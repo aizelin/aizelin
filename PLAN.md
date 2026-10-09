@@ -22,6 +22,7 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 | 2026-10-09 | GitHub (`kovarci/RISC-V`, privé) devient le dépôt de référence, builds dans `~/risc-v` | Remplace le montage Windows + `updateInstead` ; permet de travailler depuis n'importe quel PC |
 | 2026-10-09 | Rocq **9.2.0** / OCaml **4.14.2** retenus, pas « Coq 8.12 » | La CI de bedrock2 compile Kami `rv32i` avec Rocq 9.2 ; CompCert 3.18 l'accepte aussi. L'hypothèse « Kami exige Coq 8.12 » venait d'un README périmé (ADR-0001) |
 | 2026-10-09 | Sous-modules **riscv-formal, sail-riscv, riscv-arch-test reportés** à J1/J2 | Inutiles avant J1 ; alourdissent le clone ; le dépôt `riscv-arch-test` a changé de branche par défaut (`act4`) et son choix de version demande une lecture avant épinglage |
+| 2026-10-09 | L'audit J1 (matrice + énoncé bout en bout) est fait **avant** J0, par lecture du code | Il ne demande ni Linux ni build ; WSL n'étant pas installé, c'est le travail avançable. Les affirmations restent « lues, non compilées » |
 | 2026-10-09 | bedrock2 épinglé sur `f3d6551` (2026-09-18), pas sur la pointe de `master` | Dernier commit dont les jobs CI Rocq 9.2 et `master` sont tous deux verts |
 
 ## Jalons
@@ -37,9 +38,9 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 
 ### J1 — Reproduction et audit
 - [ ] Rejouer la démo ampoule : Kami → Bluespec → `bsc` → Verilog → Verilator
-- [ ] Lire et paraphraser l'énoncé du théorème de bout en bout
-- [ ] Remplir la matrice de [docs/gap-analysis.md](docs/gap-analysis.md) (M, Zicsr, traps, privilèges, PMP…)
-- [ ] **Go/no-go J3** : traps précis dans le pipeline Kami faisables, ou repli sur un cœur sans pipeline pour la partie privilégiée
+- [x] Lire et paraphraser l'énoncé du théorème de bout en bout (fait par lecture le 2026-10-09, dans [docs/gap-analysis.md](docs/gap-analysis.md))
+- [x] Remplir la matrice de [docs/gap-analysis.md](docs/gap-analysis.md) (M, Zicsr, traps, privilèges, PMP…) — **par lecture seule, sans build** ; zones non lues listées en fin de document
+- [ ] **Go/no-go J3** : traps précis dans le pipeline Kami faisables, ou repli sur un cœur sans pipeline pour la partie privilégiée — avis provisoire écrit (penche vers le repli), à confirmer après build
 
 **Sortie** : `docs/gap-analysis.md` complet.
 
