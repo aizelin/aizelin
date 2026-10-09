@@ -1,0 +1,51 @@
+# Artefacts Coq / Rocq
+*.vo
+*.vos
+*.vok
+*.vio
+*.glob
+*.aux
+.*.aux
+*.v.d
+.lia.cache
+.nia.cache
+.coqdeps.d
+CoqMakefile
+CoqMakefile.conf
+
+# OCaml / dune / opam
+_build/
+_opam/
+*.install
+
+# Matériel : sorties de synthèse, simulation, place-and-route
+hw/rtl/generated/
+hw/synth/out/
+hw/fpga/out/
+hw/asic/runs/
+*.bit
+*.svf
+*.vcd
+*.fst
+*.ghw
+obj_dir/
+work/
+
+# Logiciel embarqué
+*.o
+*.elf
+*.bin
+*.hex
+*.map
+
+# Éditeurs / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Local
+.env.local
+tmp/
+dist/

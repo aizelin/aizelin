@@ -1,0 +1,27 @@
+# Références
+
+## Socle
+- Erbsen, Gruetter, Choi, Wood, Chlipala, *Integration Verification across Software and Hardware for a Simple Embedded System*, PLDI 2021. DOI 10.1145/3453483.3454065. Page du projet : https://adam.chlipala.net/papers/LightbulbPLDI21/
+- bedrock2 (langage, compilateur vers RISC-V, `processor/`, `end2end/`) : https://github.com/mit-plv/bedrock2
+- Évaluation d'artefact du papier : https://github.com/mit-plv/bedrock2/blob/lightbulb_artifact/ArtifactEvaluation.md
+- Kami (branche `rv32i`) : https://github.com/mit-plv/kami. À utiliser via la copie vendorée de bedrock2.
+- riscv-coq (spec ISA RV32I/RV64I, extensions A et M, issue de la spec Haskell via hs-to-coq) : https://github.com/mit-plv/riscv-coq
+
+## Alternative non retenue pour le CPU
+- Kôika (compilateur de circuits vérifié, cœur RV32I 4 étages, pas de preuve d'équivalence ISA fournie) : https://github.com/mit-plv/koika
+
+## Compilateur
+- CompCert (3.18 au moment de la rédaction, cible RISC-V, Rocq 9.2) : https://compcert.org/
+- Page AbsInt sur RISC-V (RV32I/RV64I, extensions M, F, D, ABI ILP32D/LP64D) : https://absint.com/compcert/risc-v.htm
+
+## Vérification et outils matériel
+- riscv-formal (interface RVFI, SymbiYosys) : https://github.com/YosysHQ/riscv-formal
+- Sail RISC-V (spec exécutable officielle) : https://github.com/riscv/sail-riscv
+- Tests d'architecture : https://github.com/riscv-non-isa/riscv-arch-test
+- OSS CAD Suite (Yosys, eqy, SymbiYosys, nextpnr, Verilator…) : https://github.com/YosysHQ/oss-cad-suite-build
+- Compilateur Bluespec open source (`bsc`) : https://github.com/B-Lang-org/bsc
+- Carte ULX3S (ECP5) : https://github.com/emard/ulx3s
+- OpenLane (flot ASIC open source) : https://github.com/The-OpenROAD-Project/OpenLane
+
+## Pour comparer
+- seL4 : micronoyau vérifié, preuve en Isabelle/HOL, y compris RISC-V ; sert de point de repère pour les propriétés à énoncer (intégrité, confidentialité, isolation).

@@ -1,0 +1,10 @@
+# À copier en C:\Users\<vous>\.wslconfig, puis `wsl --shutdown`.
+# Machine de départ : Ryzen 5 5600G (6c/12t), 15,6 Go de RAM.
+[wsl2]
+memory=11GB
+processors=10
+swap=8GB
+# Rend à Windows la mémoire que Linux n'utilise plus
+autoMemoryReclaim=gradual
+# Fichier de swap sur D: (C: est plus contraint)
+swapfile=D:\\WSL\\swap.vhdx
