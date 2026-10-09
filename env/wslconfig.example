@@ -1,10 +1,12 @@
 # À copier en C:\Users\<vous>\.wslconfig, puis `wsl --shutdown`.
-# Machine de départ : Ryzen 5 5600G (6c/12t), 15,6 Go de RAM.
+# Machine actuelle : Intel Core Ultra 5 226V (8 cœurs / 8 threads), 15,7 Go de RAM, C: SSD (pas de D:).
 [wsl2]
+# ~70 % de la RAM : les builds Rocq de bedrock2 sont gourmands
 memory=11GB
-processors=10
+# cœurs logiques moins 2, pour garder Windows réactif
+processors=6
 swap=8GB
 # Rend à Windows la mémoire que Linux n'utilise plus
 autoMemoryReclaim=gradual
-# Fichier de swap sur D: (C: est plus contraint)
-swapfile=D:\\WSL\\swap.vhdx
+# Fichier de swap : dossier à créer d'abord (mkdir C:\WSL)
+swapfile=C:\\WSL\\swap.vhdx

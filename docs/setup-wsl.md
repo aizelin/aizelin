@@ -1,10 +1,8 @@
 # Installation de l'environnement (Windows → WSL2)
 
-Machine de départ (ancien PC) : Ryzen 5 5600G (6c/12t), 15,6 Go de RAM, virtualisation activée. Disques fixes : C: SSD 38 Go libres, D: SSD 29 Go libres, F: 209 Go libres sur un disque étiqueté « hdd » (type non confirmé comme SSD). Les SSD étaient presque pleins ; un disque dur serait nettement plus lent pour les builds Rocq. Les chemins `D:\WSL` ci-dessous sont à remplacer par le disque choisi.
+Machine actuelle (relevée le 2026-10-09 par `scripts/check-new-pc.ps1`) : Intel Core Ultra 5 226V (8 cœurs, 8 threads), 15,7 Go de RAM, Windows 11 Home, **un seul disque, C: SSD (155 Go libres sur 475)**, hyperviseur actif. WSL n'est pas encore installé. Pas de D: : la distribution reste sur C: (l'objectif d'au moins 60 Go libres est tenu).
 
-Sur un autre PC, lancer d'abord `scripts\check-new-pc.ps1` (voir [migration-nouveau-pc.md](migration-nouveau-pc.md)) : il propose le disque et le `.wslconfig` adaptés.
-
-Ces étapes demandent des droits administrateur et un redémarrage ; elles sont à faire par vous.
+Les étapes 1 et 2 demandent des droits administrateur et un redémarrage : elles sont à faire par vous.
 
 ## 1. Installer WSL2 et Ubuntu 24.04
 
@@ -20,56 +18,50 @@ Redémarrer si demandé, créer l'utilisateur Linux au premier lancement, puis v
 wsl -l -v
 ```
 
-## 2. Déplacer la distribution sur D:
+## 2. Limiter les ressources
 
 ```powershell
-mkdir D:\WSL
+mkdir C:\WSL
+copy env\wslconfig.example $env:USERPROFILE\.wslconfig
 wsl --shutdown
-wsl --export Ubuntu-24.04 D:\WSL\ubuntu-24.04.tar
-wsl --unregister Ubuntu-24.04
-wsl --import Ubuntu-24.04 D:\WSL\Ubuntu-24.04 D:\WSL\ubuntu-24.04.tar --version 2
 ```
 
-Après un `--import`, l'utilisateur par défaut redevient `root`. Pour rétablir le vôtre, dans la distribution :
+Valeurs : 11 Go de RAM, 6 processeurs, 8 Go de swap sur `C:\WSL\swap.vhdx` (voir [env/wslconfig.example](../env/wslconfig.example)).
+
+## 3. Identité git et accès au dépôt privé, dans WSL
+
+Le dépôt `kovarci/RISC-V` est privé. WSL réutilise la connexion `gh` de Windows (compte `kovarci`), sans second login. Dans le terminal Ubuntu :
 
 ```bash
-printf '[user]\ndefault=<votre-utilisateur>\n' | sudo tee -a /etc/wsl.conf
+git config --global user.name "kovarci"
+git config --global user.email "281711080+kovarci@users.noreply.github.com"
+git config --global credential.helper '!"/mnt/c/Program Files/GitHub CLI/gh.exe" auth git-credential'
 ```
 
-puis `wsl --shutdown` depuis Windows. Le fichier `D:\WSL\ubuntu-24.04.tar` peut être supprimé ensuite.
-
-## 3. Limiter les ressources
-
-Copier [env/wslconfig.example](../env/wslconfig.example) vers `C:\Users\<vous>\.wslconfig`, puis `wsl --shutdown`.
+**Ne jamais mettre un vrai email** dans `user.email` : les commits sont publics ou le deviennent.
 
 ## 4. Où travailler
 
-Les builds Rocq génèrent des milliers de fichiers ; sur `/mnt/d/…` (système de fichiers Windows vu depuis WSL) c'est nettement plus lent que sur l'ext4 de la distribution (qui, après l'étape 2, est déjà sur D:).
-
-Méthode recommandée : le dépôt Windows `D:\PROJECT\RISC-V` sert de référence, on construit dans un clone sous WSL.
+Les builds Rocq génèrent des milliers de fichiers ; sur `/mnt/c/…` (système de fichiers Windows vu depuis WSL) c'est nettement plus lent que sur l'ext4 de la distribution. On construit donc dans un clone sous `~`, et **GitHub fait la synchronisation** entre les deux côtés :
 
 ```bash
-# côté Windows (une fois), dans D:\PROJECT\RISC-V :
-git config receive.denyCurrentBranch updateInstead
-
-# côté WSL :
-git clone /mnt/d/PROJECT/RISC-V ~/risc-v
+git clone https://github.com/kovarci/RISC-V.git ~/risc-v
 cd ~/risc-v
-# ... travail, commits ...
-git push origin HEAD
 ```
 
-`updateInstead` met à jour l'arbre de travail Windows à chaque push, tant qu'il est propre. Pour de simples éditions de documentation, travailler directement sur `/mnt/d/PROJECT/RISC-V` convient.
+Édition côté Windows (`C:\Users\<vous>\Documents\RISC-V`) : `git push`, puis `git pull` dans `~/risc-v` avant de construire. On peut aussi éditer directement dans `~/risc-v`.
 
-## 5. Lancer l'installation
+## 5. Installer et construire (J0)
 
 ```bash
 cd ~/risc-v
-# 1) fixer OCAML_VERSION et ROCQ_VERSION dans env/versions.env (jalon J0)
-# 2) puis :
-bash env/setup-ubuntu.sh
+make setup     # paquets, opam, switch OCaml 4.14.2, Rocq 9.2.0
+make proofs    # sous-modules au commit épinglé, make de bedrock2, axiomes de end2end_lightbulb
 ```
+
+`make proofs` journalise dans `tmp/` (`j0-build.log`, `assumptions-lightbulb.txt`). `JOBS=4 make proofs` réduit le parallélisme si la mémoire manque. Ces scripts n'ont pas encore été exécutés : le premier passage corrigera ce qui doit l'être.
 
 ## Dépannage
-- `wsl --install` indique que la virtualisation est désactivée : l'activer dans le BIOS/UEFI (SVM sur AMD). Elle apparaît déjà activée au démarrage de ce projet.
-- Manque de place : `wsl --manage Ubuntu-24.04 --set-sparse true` (si votre version de WSL le propose) ou compacter le VHDX après nettoyage.
+- `wsl --install` indique que la virtualisation est désactivée : l'activer dans le BIOS/UEFI (Intel VT-x). Ici l'hyperviseur apparaît déjà actif.
+- Manque de place : `wsl --manage Ubuntu-24.04 --set-sparse true`, ou compacter le VHDX après nettoyage.
+- `git clone` demande un mot de passe : vérifier `gh auth status` côté Windows (compte actif `kovarci`) et la ligne `credential.helper` ci-dessus.

@@ -68,4 +68,4 @@ Write-Host ("swap={0}GB" -f $swap)
 Write-Host "autoMemoryReclaim=gradual"
 Write-Host ("swapfile={0}:\\WSL\\swap.vhdx" -f $disk)
 Write-Host ""
-Write-Host ("Adapter aussi les chemins D:\WSL de docs/setup-wsl.md si la distribution doit aller sur {0}: (type {1})" -f $disk, $best.Media)
+Write-Host ("Creer d'abord {0}:\WSL (mkdir), puis suivre docs/setup-wsl.md ; disque choisi : {0}: (type {1})" -f $disk, $best.Media)

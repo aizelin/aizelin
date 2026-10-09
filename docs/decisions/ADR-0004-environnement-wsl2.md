@@ -19,6 +19,12 @@ Les versions d'OCaml et de Rocq sont fixées en J0 d'après la CI de bedrock2, d
 - (−) Le disque (29 Go libres sur D:) est serré ; purge régulière nécessaire.
 - (−) 15,6 Go de RAM : plafond WSL ≈ 11 Go (`.wslconfig`), builds en parallélisme limité.
 
+## Mise à jour du 2026-10-09 (nouveau PC)
+Le PC a changé : Core Ultra 5 226V (8c/8t), 15,7 Go de RAM, **un seul disque C: SSD**, 155 Go libres. Les lignes ci-dessus décrivent l'ancienne machine et sont conservées pour l'historique ; ce qui change :
+- La distribution **reste sur C:** : plus d'`export`/`import` vers D:, la contrainte d'espace disparaît.
+- Le dépôt de référence n'est plus un dossier Windows mais **GitHub** (`kovarci/RISC-V`, privé) ; les builds se font dans un clone `~/risc-v` sous l'ext4 de WSL, la synchronisation passe par `git push`/`git pull` (fin du `receive.denyCurrentBranch=updateInstead`).
+- `.wslconfig` : 11 Go, 6 processeurs, swap 8 Go sur `C:\WSL`.
+
 ## Alternatives écartées
 - **Windows natif** : Rocq Platform existe pour Windows, mais la chaîne bedrock2/Kami y est très fragile.
 - **Docker / Nix** : utiles pour figer l'environnement plus tard, mais passent de toute façon par WSL2 sous Windows et ne sont pas installés.

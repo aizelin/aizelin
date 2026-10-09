@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# J0 : récupère le socle bedrock2 au commit épinglé, le compile avec la toolchain épinglée,
+# puis archive la liste des axiomes de end2end_lightbulb.
+# À lancer sous WSL, depuis un clone sur l'ext4 (~/risc-v), après `make setup`.
+# Variables : JOBS (défaut 6) = parallélisme de make.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=../env/versions.env
+source "$root/env/versions.env"
+
+case "$root" in
+  /mnt/*) echo "Refus : $root est sur un disque Windows, les builds Rocq y sont très lents. Clonez sous ~/." >&2; exit 1;;
+esac
+
+eval "$(opam env --switch="${OPAM_SWITCH}")"
+[ "$(rocq --print-version | cut -d' ' -f1)" = "${ROCQ_VERSION}" ] || {
+  echo "Rocq $(rocq --print-version | cut -d' ' -f1) actif, ${ROCQ_VERSION} attendu (env/versions.env)." >&2; exit 1; }
+
+echo "==> Sous-modules"
+git -C "$root" submodule update --init deps/bedrock2
+git -C "$root/deps/bedrock2" submodule update --init --recursive
+got="$(git -C "$root/deps/bedrock2" rev-parse HEAD)"
+[ "$got" = "${BEDROCK2_REV}" ] || { echo "bedrock2 sur $got, ${BEDROCK2_REV} attendu." >&2; exit 1; }
+
+mkdir -p "$root/tmp"
+echo "==> make bedrock2 (journal : tmp/j0-build.log)"
+( cd "$root/deps/bedrock2" && TIMED=1 make -j"${JOBS:-6}" -k ) 2>&1 | tee "$root/tmp/j0-build.log"
+
+echo "==> Print Assumptions end2end_lightbulb"
+cd "$root/deps/bedrock2/end2end"
+printf 'Require Import end2end.End2EndLightbulb.\nPrint Assumptions end2end_lightbulb.\n' > "$root/tmp/Assumptions.v"
+# shellcheck disable=SC2046
+rocq c $(tr '\n' ' ' < _CoqProject) "$root/tmp/Assumptions.v" | tee "$root/tmp/assumptions-lightbulb.txt"
+echo "Sortie dans tmp/assumptions-lightbulb.txt : à recopier dans docs/tcb.md (section « Axiomes Rocq »)."

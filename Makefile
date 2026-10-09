@@ -8,7 +8,7 @@ help:
 	@echo "Cibles :"
 	@echo "  setup   installe l'environnement (env/setup-ubuntu.sh)          [J0]"
 	@echo "  check   contrôles de cohérence du dossier (disponible)"
-	@echo "  proofs  compile les preuves Rocq (proofs/, deps/bedrock2)       [J0/J3+]"
+	@echo "  proofs  compile bedrock2 + archive les axiomes (j0-build.sh)    [J0]"
 	@echo "  hw      génère le Verilog depuis Kami                           [J1]"
 	@echo "  synth   Yosys + équivalence RTL/netlist + nextpnr               [J2]"
 	@echo "  sim     simulation RTL et gate-level (Verilator)                [J1/J2]"
@@ -20,15 +20,21 @@ setup:
 
 check:
 	bash -n env/setup-ubuntu.sh
+	bash -n scripts/j0-build.sh
 	@test -f env/versions.env || (echo "env/versions.env manquant" && exit 1)
+	@. env/versions.env; for v in OCAML_VERSION ROCQ_VERSION BEDROCK2_REV COMPCERT_REV; do \
+	  eval "val=\$$$$v"; test -n "$$val" || (echo "$$v vide dans env/versions.env" && exit 1); \
+	done
+	@. env/versions.env; test "$$(git ls-files -s deps/bedrock2 | cut -d' ' -f2)" = "$$BEDROCK2_REV" \
+	  || (echo "deps/bedrock2 (sous-module) différent de BEDROCK2_REV" && exit 1)
 	@for f in README.md PLAN.md docs/tcb.md docs/architecture.md docs/gap-analysis.md; do \
 	  test -f $$f || (echo "manquant: $$f" && exit 1); \
 	done
 	@echo "check: OK"
 
 proofs:
-	@echo "TODO(J0): make -C deps/bedrock2 ; puis J3+ : preuves de proofs/"
-	@exit 1
+	bash scripts/j0-build.sh
+	@echo "TODO(J3+): preuves propres au projet dans proofs/"
 
 hw:
 	@echo "TODO(J1): extraction Kami -> Bluespec -> bsc -> hw/rtl/generated/"

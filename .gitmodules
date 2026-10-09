@@ -1,0 +1,6 @@
+[submodule "deps/bedrock2"]
+	path = deps/bedrock2
+	url = https://github.com/mit-plv/bedrock2.git
+[submodule "deps/compcert"]
+	path = deps/compcert
+	url = https://github.com/AbsInt/CompCert.git

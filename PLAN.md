@@ -11,13 +11,26 @@ Plan rédigé le 2026-10-09. Chaque jalon livre quelque chose d'utilisable seul.
 5. Côté CompCert, les appels système sont des **fonctions externes** à trace d'événements.
 6. **Toute extension du CPU** (M, Zicsr, traps, timer, PMP) est ajoutée **avec** sa preuve de raffinement, jamais après.
 
+## Écarts au plan
+
+Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est daté et justifié ici.
+
+| Date | Écart | Raison |
+|---|---|---|
+| 2026-10-09 | Distribution WSL sur **C:** (plus de D:), pas d'export/import | Le nouveau PC n'a qu'un disque, C: SSD, 155 Go libres |
+| 2026-10-09 | `.wslconfig` : 11 Go / **6** processeurs / swap 8 Go sur `C:\WSL` | Core Ultra 5 226V : 8 threads, pas 12 ; garder 2 threads à Windows |
+| 2026-10-09 | GitHub (`kovarci/RISC-V`, privé) devient le dépôt de référence, builds dans `~/risc-v` | Remplace le montage Windows + `updateInstead` ; permet de travailler depuis n'importe quel PC |
+| 2026-10-09 | Rocq **9.2.0** / OCaml **4.14.2** retenus, pas « Coq 8.12 » | La CI de bedrock2 compile Kami `rv32i` avec Rocq 9.2 ; CompCert 3.18 l'accepte aussi. L'hypothèse « Kami exige Coq 8.12 » venait d'un README périmé (ADR-0001) |
+| 2026-10-09 | Sous-modules **riscv-formal, sail-riscv, riscv-arch-test reportés** à J1/J2 | Inutiles avant J1 ; alourdissent le clone ; le dépôt `riscv-arch-test` a changé de branche par défaut (`act4`) et son choix de version demande une lecture avant épinglage |
+| 2026-10-09 | bedrock2 épinglé sur `f3d6551` (2026-09-18), pas sur la pointe de `master` | Dernier commit dont les jobs CI Rocq 9.2 et `master` sont tous deux verts |
+
 ## Jalons
 
 ### J0 — Environnement
-- [ ] WSL2 + Ubuntu 24.04 sur D: ([docs/setup-wsl.md](docs/setup-wsl.md)), `.wslconfig`
-- [ ] Lire la CI de bedrock2 ; épingler OCaml/Rocq/dune dans `env/versions.env`
-- [ ] Ajouter en sous-modules (commits épinglés) : bedrock2 (récursif), CompCert, riscv-formal, sail-riscv, riscv-arch-test
-- [ ] `make` de bedrock2 vert
+- [ ] WSL2 + Ubuntu 24.04 sur C: ([docs/setup-wsl.md](docs/setup-wsl.md)), `.wslconfig` — **action de l'utilisateur** (admin + redémarrage)
+- [x] Lire la CI de bedrock2 ; épingler OCaml/Rocq dans `env/versions.env` (Rocq 9.2.0, OCaml 4.14.2, le 2026-10-09)
+- [x] Ajouter en sous-modules (commits épinglés) : bedrock2 (récursif) et CompCert v3.18 — riscv-formal, sail-riscv, riscv-arch-test reportés (voir « Écarts »)
+- [ ] `make` de bedrock2 vert (`make proofs` → `scripts/j0-build.sh`, jamais exécuté)
 - [ ] `Print Assumptions end2end_lightbulb` archivé dans `docs/tcb.md`
 
 **Sortie** : le socle compile chez nous et on connaît ses axiomes.
@@ -92,8 +105,8 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 | Risque | Parade |
 |---|---|
 | Dérive des versions Rocq/Coq (Kami est ancien) | Versions épinglées dans `env/versions.env`, jamais `opam upgrade` ; Kami utilisé uniquement via la copie vendorée de bedrock2 |
-| Builds longs, 15,6 Go de RAM | `.wslconfig` ≈ 11–12 Go pour WSL, `make -j` limité |
+| Builds longs, 15,7 Go de RAM | `.wslconfig` 11 Go pour WSL, `make -j6` (`JOBS=` réglable) |
 | Traps précis dans un pipeline Kami | Décision go/no-go après J1 ; repli cœur sans pipeline |
 | CompCert suppose RV IMFD + ABI hard-float (ILP32D), le CPU n'a pas F/D | Programmes entiers uniquement ; ABI vérifiée en J6 |
-| Disque (C: 38 Go, D: 29 Go libres au départ) | Distro WSL sur D:, purge régulière des artefacts de build |
+| Disque (C: 155 Go libres, SSD unique) | Distro WSL sur C:, purge régulière des artefacts de build |
 | Licence CompCert (non commercial pour la version libre) | Usage recherche/éducatif ; à revoir avant toute diffusion commerciale |
