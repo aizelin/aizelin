@@ -16,7 +16,7 @@ Ce document liste tout ce que le théorème final **suppose sans le démontrer**
 | T8 | Sémantique `Asm` de CompCert **non reliée** à riscv-coq | Écart sémantique | Pont (J7) | J7 | ouvert |
 | T9 | Équivalence des conventions d'appel (ABI ILP32D de CompCert vs ce que le noyau suppose) | Écart d'interface | Vérifiée explicitement en J6 | J6 | ouvert |
 | T10 | Horloge, alimentation, aléas physiques | Hors modèle | Aucune | – | accepté |
-| T11 | **Preuves du pipeline Kami désactivées** : dans l'arbre publié, 19 preuves de `Kami/Ex/*.v` sont en mode `SKIP_PROOF_ON` (vraie preuve en commentaire, remplacée par l'axiome `cheat`), dont `p4mm_correct` (`p4mm <<== scmm`) | Preuve non vérifiée | Réactiver avec `skip_proof.sh -r` et recompiler ; voir le résultat de l'expérience ci-dessous | J0–J1 | ouvert |
+| T11 | **Preuves du pipeline Kami désactivées** : dans l'arbre publié, 19 preuves de `Kami/Ex/*.v` sont en mode `SKIP_PROOF_ON` (vraie preuve en commentaire, remplacée par l'axiome `cheat`), dont `p4mm_correct` (`p4mm <<== scmm`) | Preuve non vérifiée | `skip_proof.sh -r` + [patch](../patches/kami/0001-reparer-preuves-pour-rocq-9.2.patch) (2 fichiers, 15 lignes ajoutées) appliqués par `scripts/j0-build.sh` | J0–J1 | **fermé le 2026-10-10** : `p4mm_correct` ne dépend plus que de `functional_extensionality_dep` et `eq_rect_eq` |
 | T12 | **4 lemmes admis** dans la preuve de raffinement du processeur : `KamiRiscvStep.kamiStep_sound_case_execLd`, `…_execLdZ`, `…_execSt` et `Consistency.fetch_ok` | Preuve manquante | Les rétablir (l'auteur écrit qu'il pense pouvoir les corriger) | J1 | ouvert |
 
 ## Axiomes Rocq
@@ -37,6 +37,18 @@ Le build complet (`make`, 615 fichiers `.vo`) est vert en 1796 s sur 6 cœurs, m
 Origine de T12 : le commit bedrock2 `67b2406f` (Andres Erbsen, 2025-07-14, « Replace tuples with $@ in Scalars ») les a admis volontairement (« This admits some KamiRiscvStep proofs … I believe they could be fixed »). Avant ce commit, ces deux fichiers ne contenaient aucun admit (relevé sur `8f1f5eee`, 2025-01-10). La CI de bedrock2 ne vérifie pas `Print Assumptions`, donc un build vert ne dit rien de leur absence.
 
 Conséquence : **le théorème de bout en bout publié n'est pas entièrement prouvé**. Toute affirmation « vérifié de bout en bout » de ce projet doit citer cette liste, qui est la référence de départ.
+
+### Même théorème, preuves Kami réactivées (relevé le 2026-10-10, après T11)
+
+Sortie brute : [docs/axioms/end2end_lightbulb-f3d6551-preuves-kami-reactivees.txt](axioms/end2end_lightbulb-f3d6551-preuves-kami-reactivees.txt). Build complet en 1240 s (`ProcThreeStInv.v` seul : 609 s ; `KamiRiscvStep.v` : 310 s).
+
+| Axiome | Nature |
+|---|---|
+| `PropExtensionality.propositional_extensionality`, `FunctionalExtensionality.functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` | standard, acceptés |
+| `CommonTactics.cheat` | **disparu** |
+| `KamiRiscvStep.kamiStep_sound_case_execLd`, `…_execLdZ`, `…_execSt`, `Consistency.fetch_ok` | **toujours admis** (T12) |
+
+Les corrections de T11 ne touchent que la désignation des hypothèses auto-générées (`H9`, `H21`… remplacés par une sélection par type, ou `congruence`) ; aucun énoncé n'est modifié et Rocq re-vérifie chaque preuve.
 
 Pour chaque théorème de `proofs/`, joindre ensuite la sortie de `Print Assumptions` dans le jalon qui le démontre. Tout axiome non standard doit être justifié ici.
 

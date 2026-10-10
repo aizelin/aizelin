@@ -25,6 +25,24 @@ git -C "$root/deps/bedrock2" submodule update --init --recursive
 got="$(git -C "$root/deps/bedrock2" rev-parse HEAD)"
 [ "$got" = "${BEDROCK2_REV}" ] || { echo "bedrock2 sur $got, ${BEDROCK2_REV} attendu." >&2; exit 1; }
 
+echo "==> Kami : réactiver les preuves désactivées (T11 de docs/tcb.md)"
+# L'arbre publié de Kami remplace 19 preuves par l'axiome `cheat` (SKIP_PROOF_ON).
+# skip_proof.sh -r les réactive ; deux fichiers ne compilent alors plus sous Rocq 9.2 (noms
+# d'hypothèses auto-générés), d'où le patch versionné. Ce sont des modifications du working
+# tree du sous-module : à ne pas commiter dans Kami, mais le patch est dans patches/kami/.
+kami="$root/deps/bedrock2/deps/kami"
+kpatch="$root/patches/kami/0001-reparer-preuves-pour-rocq-9.2.patch"
+if grep -rqs "SKIP_PROOF_ON" "$kami/Kami/Ex"; then
+  ( cd "$kami" && bash skip_proof.sh -r > /dev/null )
+fi
+if git -C "$kami" apply --check "$kpatch" 2>/dev/null; then
+  git -C "$kami" apply "$kpatch"; echo "patch Kami appliqué"
+elif git -C "$kami" apply --check -R "$kpatch" 2>/dev/null; then
+  echo "patch Kami déjà appliqué"
+else
+  echo "Le patch Kami ne s'applique pas : sous-module modifié autrement ?" >&2; exit 1
+fi
+
 mkdir -p "$root/tmp"
 echo "==> make bedrock2 (journal : tmp/j0-build.log)"
 ( cd "$root/deps/bedrock2" && TIMED=1 make -j"${JOBS:-6}" -k ) 2>&1 | tee "$root/tmp/j0-build.log"

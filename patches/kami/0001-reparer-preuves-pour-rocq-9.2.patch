@@ -1,0 +1,84 @@
+diff --git a/Kami/Ex/ProcDecSC.v b/Kami/Ex/ProcDecSC.v
+index e465ee1..b85c797 100644
+--- a/Kami/Ex/ProcDecSC.v
++++ b/Kami/Ex/ProcDecSC.v
+@@ -247,7 +247,8 @@ Section ProcDecSC.
+       kinv_custom procDec_inv_old.
+       kinv_regmap_red; kinv_red.
+       destruct pinitv.
+-      + specialize (H9 eq_refl); clear H8.
++      + match goal with H: true = true -> _ |- _ => specialize (H eq_refl) end;
++          match goal with H: true = false -> _ |- _ => clear H end.
+         kinv_custom procDec_inv_old.
+         kinv_regmap_red.
+         unfold type, ilist_to_fun_m in *; simpl in *.
+@@ -257,7 +258,8 @@ Section ProcDecSC.
+         * exists (Some "execLdZ"%string); kinv_constr; kinv_eq; kinv_finish.
+         * exists (Some "execLd"%string); kinv_constr; kinv_eq; kinv_finish.
+         
+-      + specialize (H8 eq_refl); clear H9; kinv_red.
++      + match goal with H: false = false -> _ |- _ => specialize (H eq_refl) end;
++          match goal with H: false = true -> _ |- _ => clear H end; kinv_red.
+         unfold type, ilist_to_fun_m in *; simpl in *.
+         destruct (Peano_dec.eq_nat_dec (#pinitRsOfsv + Datatypes.length x3)
+                                        (NatLib.pow2 iaddrSize - 1)).
+@@ -345,14 +347,16 @@ Section ProcDecSC.
+       kinv_regmap_red; kinv_red.
+       unfold type, ilist_to_fun_m in *; simpl in *.
+       destruct pinitv.
+-      + specialize (H9 eq_refl); clear H8.
++      + match goal with H: true = true -> _ |- _ => specialize (H eq_refl) end;
++          match goal with H: true = false -> _ |- _ => clear H end.
+         kinv_custom procDec_inv_old.
+         kinv_regmap_red.
+         destruct x; [discriminate|].
+         destruct x; [|discriminate].
+         exists (Some "execSt"%string); kinv_constr; kinv_eq; kinv_finish.
+       + exfalso.
+-        specialize (H8 eq_refl); clear H9; kinv_red.
++        match goal with H: false = false -> _ |- _ => specialize (H eq_refl) end;
++          match goal with H: false = true -> _ |- _ => clear H end; kinv_red.
+         destruct x as [|rq ?]; [discriminate|].
+         simpl in H; dest; subst.
+         simpl in H4; discriminate.
+diff --git a/Kami/Ex/ProcThreeStInv.v b/Kami/Ex/ProcThreeStInv.v
+index 7e05abd..13626e2 100644
+--- a/Kami/Ex/ProcThreeStInv.v
++++ b/Kami/Ex/ProcThreeStInv.v
+@@ -583,7 +583,7 @@ Section Invariants.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac;
+           try (destruct x0, eepochv5; intuition idtac; fail).
+-        rewrite H13 in H3; exfalso; eapply negb_eq_false; eauto.
++        first [ congruence | (rewrite H13 in H3; exfalso; eapply negb_eq_false; eauto) ].
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+@@ -596,9 +596,9 @@ Section Invariants.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+-        rewrite H3 in H2; exfalso; eapply negb_eq_false; eauto.
++        first [ congruence | (rewrite H3 in H2; exfalso; eapply negb_eq_false; eauto) ].
+       + kinv_dest_custom p3st_inv_tac.
+-        rewrite H3 in H2; exfalso; eapply negb_eq_false; eauto.
++        first [ congruence | (rewrite H3 in H2; exfalso; eapply negb_eq_false; eauto) ].
+         (* END_SKIP_PROOF_OFF *)
+   Qed.
+ 
+@@ -857,11 +857,11 @@ Section Invariants.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+-        * find_if_inside; [elim H20; auto|].
+-          find_if_inside; [elim H21; auto|].
++        * find_if_inside; [ solve [ match goal with H : _ -> False |- _ => solve [ elim H; auto ] end ] | ].
++          find_if_inside; [ solve [ match goal with H : _ -> False |- _ => solve [ elim H; auto ] end ] | ].
+           intuition idtac.
+-        * find_if_inside; [elim H20; auto|].
+-          find_if_inside; [elim H21; auto|].
++        * find_if_inside; [ solve [ match goal with H : _ -> False |- _ => solve [ elim H; auto ] end ] | ].
++          find_if_inside; [ solve [ match goal with H : _ -> False |- _ => solve [ elim H; auto ] end ] | ].
+           intuition idtac.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.

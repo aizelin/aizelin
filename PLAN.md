@@ -35,14 +35,14 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 - [x] Ajouter en sous-modules (commits épinglés) : bedrock2 (récursif) et CompCert v3.18 — riscv-formal, sail-riscv, riscv-arch-test reportés (voir « Écarts »)
 - [x] `make` de bedrock2 vert : 615 `.vo`, aucune erreur, 1796 s sur 6 cœurs (2026-10-10, `make proofs`)
 - [x] `Print Assumptions end2end_lightbulb` archivé dans [docs/tcb.md](docs/tcb.md) et [docs/axioms/](docs/axioms/) — **résultat : le théorème publié n'est pas propre** (axiome `cheat` + 4 lemmes admis, T11/T12)
-- [ ] Expérience : réactiver les 19 preuves Kami désactivées (`skip_proof.sh -r`) et relire les axiomes — en cours
+- [x] Expérience : réactiver les 19 preuves Kami désactivées (`skip_proof.sh -r`) et relire les axiomes — fait le 2026-10-10 : 2 fichiers cassés par le changement de numérotation des hypothèses de Rocq, réparés (patch de 15 lignes), `cheat` disparu
 
 **Sortie** : le socle compile chez nous et on connaît ses axiomes. Atteinte, avec un constat qui change le plan : voir « J1b ».
 
 ### J1b — Fermer les écarts de preuve du socle *(ajouté le 2026-10-10)*
-- [ ] T11 : savoir si les preuves Kami désactivées compilent sous Rocq 9.2 ; si non, les réparer
+- [x] T11 : les preuves Kami désactivées compilent sous Rocq 9.2 après réparation de `ProcDecSC.v` et `ProcThreeStInv.v` ; `p4mm_correct` n'a plus que 2 axiomes standard (`patches/kami/`, appliqué par `scripts/j0-build.sh`)
 - [ ] T12 : rétablir `kamiStep_sound_case_execLd`, `…_execLdZ`, `…_execSt` et `Consistency.fetch_ok` (les preuves d'avant juillet 2025 existent dans l'historique de bedrock2)
-- [ ] `Print Assumptions end2end_lightbulb` ne contient plus que les 3 axiomes standard
+- [ ] `Print Assumptions end2end_lightbulb` ne contient plus que les 3 axiomes standard — reste T12 (4 lemmes admis)
 
 **Sortie** : une base réellement vérifiée sur laquelle étendre (J3+), au lieu d'une base dont on croit seulement qu'elle l'est.
 
