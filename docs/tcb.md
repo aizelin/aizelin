@@ -8,7 +8,7 @@ Ce document liste tout ce que le théorème final **suppose sans le démontrer**
 |---|---|---|---|---|---|
 | T1 | Noyau de Rocq et extraction | Logiciel de confiance de base | Aucune (hors périmètre) | – | accepté |
 | T2 | Fidélité de **riscv-coq** à la spécification RISC-V officielle | Une spec écrite à la main peut se tromper | Recoupement avec sail-riscv, riscv-formal, riscv-arch-test | J1–J2 | ouvert |
-| T3 | Extraction Kami → Bluespec, puis `bsc` → Verilog | Non prouvé | riscv-formal (RVFI) sur le Verilog généré, co-simulation contre l'exécutable extrait de riscv-coq | J2 | ouvert |
+| T3 | Extraction Kami → Bluespec, puis `bsc` → Verilog | Non prouvé | riscv-formal (RVFI) sur le Verilog généré, co-simulation contre l'exécutable extrait de riscv-coq | J2 | ouvert ; **constat du 2026-10-10 : le `mkTop.v` livré date de mai 2020 (bsc build 4c45098) et n'est pas régénéré par le build** ([docs/j1-demo-ampoule.md](j1-demo-ampoule.md)) |
 | T4 | Yosys (synthèse RTL → portes) | Non prouvé | **Équivalence formelle** RTL ↔ netlist (`eqy` / SymbiYosys) | J2 | ouvert |
 | T5 | nextpnr, génération du bitstream, FPGA | Non prouvé | Aucune ; simulation gate-level et tests sur carte | J2 | ouvert |
 | T6 | Modèle des périphériques MMIO (UART, timer) | Hypothèses de spec | Spec explicite et minimale, testée sur carte | J2, J3 | ouvert |
