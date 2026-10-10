@@ -59,7 +59,7 @@ make setup     # paquets, opam, switch OCaml 4.14.2, Rocq 9.2.0
 make proofs    # sous-modules au commit épinglé, make de bedrock2, axiomes de end2end_lightbulb
 ```
 
-`make proofs` journalise dans `tmp/` (`j0-build.log`, `assumptions-lightbulb.txt`). `JOBS=4 make proofs` réduit le parallélisme si la mémoire manque. Ces scripts n'ont pas encore été exécutés : le premier passage corrigera ce qui doit l'être.
+`make proofs` journalise dans `tmp/` (`j0-build.log`, `assumptions-lightbulb.txt`). `JOBS=4 make proofs` réduit le parallélisme si la mémoire manque. Validé le 2026-10-10 sur un clone neuf depuis GitHub : `make proofs` dure environ 41 minutes sur 6 cœurs (dont ~20 min pour les exemples LiveVerif de bedrock2) et se termine par la liste d'axiomes de `end2end_lightbulb`.
 
 ## Dépannage
 - `wsl --install` indique que la virtualisation est désactivée : l'activer dans le BIOS/UEFI (Intel VT-x). Ici l'hyperviseur apparaît déjà actif.

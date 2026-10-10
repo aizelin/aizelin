@@ -62,6 +62,8 @@ Sortie brute : [docs/axioms/end2end_lightbulb-f3d6551-patchs-appliques.txt](axio
 
 **`end2end_lightbulb` n'a plus aucun axiome non standard ni lemme admis** (ni `cheat`, ni `Admitted`) : c'est la base de départ réellement vérifiée du projet. Les modifications nécessaires (deux patches, `skip_proof.sh -r` et ~1000 lignes dont ~850 de preuve nouvelle) ne changent aucun énoncé ; Rocq re-vérifie tout. Les trois lemmes `execLd`, `execLdZ`, `fetch_ok` se sont avérés n'attendre que des bornes ou un calcul arithmétique ; `execSt` demandait de réécrire les cas `sh`/`sw` (lemmes d'écriture de 2 et 4 octets, équations d'octets par `Z.bitblast`).
 
+**Reproduit depuis un clone neuf** du dépôt (`git clone` puis `scripts/j0-build.sh`, 2449 s, code 0, mêmes 3 axiomes ; l'outil `count_admits.py` de bedrock2 rapporte « 3 TOTAL »).
+
 À reprendre à chaque changement de version de bedrock2, Kami ou Rocq : relancer `make proofs` et relire `Print Assumptions`.
 
 Pour chaque théorème de `proofs/`, joindre ensuite la sortie de `Print Assumptions` dans le jalon qui le démontre. Tout axiome non standard doit être justifié ici.
