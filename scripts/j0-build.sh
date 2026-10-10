@@ -14,8 +14,10 @@ case "$root" in
 esac
 
 eval "$(opam env --switch="${OPAM_SWITCH}")"
-[ "$(rocq --print-version | cut -d' ' -f1)" = "${ROCQ_VERSION}" ] || {
-  echo "Rocq $(rocq --print-version | cut -d' ' -f1) actif, ${ROCQ_VERSION} attendu (env/versions.env)." >&2; exit 1; }
+# `rocq --print-version` n'affiche que « 9.2 » : on compare la version exacte du paquet opam.
+have="$(opam var rocq-core:version 2>/dev/null || true)"
+[ "$have" = "${ROCQ_VERSION}" ] || {
+  echo "rocq-core ${have:-absent} dans le switch, ${ROCQ_VERSION} attendu (env/versions.env)." >&2; exit 1; }
 
 echo "==> Sous-modules"
 git -C "$root" submodule update --init deps/bedrock2

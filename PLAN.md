@@ -28,7 +28,8 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 ## Jalons
 
 ### J0 — Environnement
-- [ ] WSL2 + Ubuntu 24.04 sur C: ([docs/setup-wsl.md](docs/setup-wsl.md)), `.wslconfig` — **action de l'utilisateur** (admin + redémarrage)
+- [x] WSL2 + Ubuntu 24.04 sur C: ([docs/setup-wsl.md](docs/setup-wsl.md)), `.wslconfig` — fait le 2026-10-10 ; paquets système installés (Yosys 0.33, nextpnr-ecp5, Verilator 5.020, gcc RISC-V 13.2)
+- [ ] Switch opam OCaml 4.14.2 + Rocq 9.2.0 (`env/setup-ubuntu.sh opam`) — en cours
 - [x] Lire la CI de bedrock2 ; épingler OCaml/Rocq dans `env/versions.env` (Rocq 9.2.0, OCaml 4.14.2, le 2026-10-09)
 - [x] Ajouter en sous-modules (commits épinglés) : bedrock2 (récursif) et CompCert v3.18 — riscv-formal, sail-riscv, riscv-arch-test reportés (voir « Écarts »)
 - [ ] `make` de bedrock2 vert (`make proofs` → `scripts/j0-build.sh`, jamais exécuté)
