@@ -124,10 +124,15 @@ index 5ec301ed..0f3cb332 100644
  End FetchOk.
  
 diff --git a/processor/src/processor/KamiRiscvStep.v b/processor/src/processor/KamiRiscvStep.v
-index 9d12f735..0df7a867 100644
+index 9d12f735..62aabd95 100644
 --- a/processor/src/processor/KamiRiscvStep.v
 +++ b/processor/src/processor/KamiRiscvStep.v
-@@ -1688,7 +1688,10 @@ Section Equiv.
+@@ -1,3 +1,4 @@
++Require Import coqutil.Z.bitblast.
+ Require Import Coq.micromega.Lia.
+ From Stdlib Require Import Zmod.
+ From Coq Require Import String.
+@@ -1688,7 +1689,10 @@ Section Equiv.
        all : repeat destruct_one_match_hyp; repeat Option.inversion_option; subst.
        all: cbv [int8ToReg int16ToReg uInt8ToReg uInt16ToReg int32ToReg] in *;
             cbn beta match delta [MachineWidth_XLEN] in *.
@@ -139,7 +144,7 @@ index 9d12f735..0df7a867 100644
  
        all: unfold evalExpr in Heqic; fold evalExpr in Heqic.
        all: try match goal with
-@@ -1875,7 +1878,10 @@ Section Equiv.
+@@ -1875,7 +1879,10 @@ Section Equiv.
        all : repeat destruct_one_match_hyp; repeat Option.inversion_option; subst.
        all: cbv [int8ToReg int16ToReg uInt8ToReg uInt16ToReg int32ToReg] in *;
             cbn beta match delta [MachineWidth_XLEN] in *.
@@ -151,7 +156,7 @@ index 9d12f735..0df7a867 100644
  
        all: unfold evalExpr in Heqic; fold evalExpr in Heqic.
        all: try match goal with
-@@ -2000,7 +2006,7 @@ Section Equiv.
+@@ -2000,7 +2007,7 @@ Section Equiv.
        }
  
        all: idtac "KamiRiscv: [kamiStep_sound_case_execLd] starting the Qed...".
@@ -160,7 +165,7 @@ index 9d12f735..0df7a867 100644
  
    Lemma kamiStep_sound_case_execLdZ:
      forall km1 t0 rm1 post kupd cs
-@@ -2139,7 +2145,10 @@ Section Equiv.
+@@ -2139,7 +2146,10 @@ Section Equiv.
        all : repeat destruct_one_match_hyp; repeat Option.inversion_option; subst.
        all: cbv [int8ToReg int16ToReg uInt8ToReg uInt16ToReg int32ToReg] in *;
             cbn beta match delta [MachineWidth_XLEN] in *.
@@ -172,12 +177,398 @@ index 9d12f735..0df7a867 100644
  
        all: unfold evalExpr in Heqic; fold evalExpr in Heqic.
        all: try match goal with
-@@ -2351,7 +2360,7 @@ Section Equiv.
+@@ -2351,7 +2361,279 @@ Section Equiv.
        all: prove_states_related.
  
        all: idtac "KamiRiscv: [kamiStep_sound_case_execLdZ] starting the Qed...".
 -  Time Admitted.
 +  Unshelve. all: try exact 0%Z. all: try exact (0%Zmod). Time Qed.
++
++    Lemma unchecked_store_bytes_cons:
++    forall (m: mem) (a: word) b bs,
++      Map.Memory.unchecked_store_bytes m a (b :: bs) =
++      map.put (Map.Memory.unchecked_store_bytes m (Zmod.add a (bits.of_Z (Z.of_nat nwidth) 1)) bs) a b.
++  Proof.
++    intros. cbv [Map.Memory.unchecked_store_bytes].
++    rewrite (coqutil.Map.OfListWord.map.of_list_word_at_cons width_pos).
++    rewrite <-coqutil.Map.Properties.map.put_putmany_commute.
++    reflexivity.
++  Qed.
++
++  Lemma unchecked_store_bytes_nil:
++    forall (m: mem) (a: word), Map.Memory.unchecked_store_bytes m a nil = m.
++  Proof.
++    intros. cbv [Map.Memory.unchecked_store_bytes].
++    rewrite coqutil.Map.OfListWord.map.of_list_word_nil.
++    apply coqutil.Map.Properties.map.putmany_empty_r.
++  Qed.
++
++  Lemma mem_related_store_bytes_bound:
++    forall kmem rmem, mem_related memSizeLg kmem rmem ->
++    forall (a: word) bs r, Map.Memory.store_bytes rmem a bs = Some r ->
++    forall i, (i < length bs)%nat ->
++      Zmod.unsigned (Zmod.add a (bits.of_Z _ (Z.of_nat i))) < 2 ^ memSizeLg.
++  Proof.
++    intros * Rmem * Hs * Hi.
++    cbv [Map.Memory.store_bytes] in Hs.
++    destruct (Map.Memory.load_bytes rmem a (length bs)) as [bs0|] eqn:Hl; [|discriminate].
++    pose proof (Map.Memory.length_load_bytes _ _ _ _ Hl) as Hlen.
++    pose proof (Map.Memory.nth_error_load_bytes _ _ _ _ Hl i Hi) as Hn.
++    assert (Hsome: List.nth_error bs0 i <> None).
++    { apply List.nth_error_Some. lia. }
++    rewrite Hn in Hsome.
++    specialize (Rmem (Zmod.add a (bits.of_Z _ (Z.of_nat i)))).
++    destruct (Z.ltb_spec (Zmod.unsigned (Zmod.add a (bits.of_Z _ (Z.of_nat i)))) (2 ^ memSizeLg)).
++    - assumption.
++    - rewrite Rmem in Hsome. destruct (Z.ltb_spec (Zmod.unsigned (Zmod.add a (bits.of_Z _ (Z.of_nat i)))) (2 ^ memSizeLg)); [lia|].
++      exfalso; apply Hsome; reflexivity.
++  Qed.
++
++  Lemma mem_related_store2:
++    forall kmem rmem, mem_related memSizeLg kmem rmem ->
++    forall (a: word) b0 b1 r,
++      Map.Memory.store_bytes rmem a [b0; b1] = Some r ->
++      forall k0 k1,
++        b0 = byte.of_Z (Zmod.unsigned k0) -> b1 = byte.of_Z (Zmod.unsigned k1) ->
++        mem_related memSizeLg
++          (fun w => if weq w (evalZeroExtendTrunc _ a) then k0
++                    else if weq w (evalZeroExtendTrunc _ (Zmod.add a (bits.of_Z (Z.of_nat nwidth) 1))) then k1
++                    else kmem w) r.
++  Proof.
++    intros * Rmem * Hs * Hb0 Hb1.
++    pose proof (mem_related_store_bytes_bound _ _ Rmem _ _ _ Hs 0%nat ltac:(cbn; lia)) as B0.
++    pose proof (mem_related_store_bytes_bound _ _ Rmem _ _ _ Hs 1%nat ltac:(cbn; lia)) as B1.
++    change (Zmod.add a (Zmod.of_Z (2 ^ Z.of_nat nwidth) (Z.of_nat 0))) with (Zmod.add a 0%Zmod) in B0.
++    rewrite Zmod.add_0_r in B0.
++    cbv [Map.Memory.store_bytes] in Hs.
++    destruct (Map.Memory.load_bytes rmem a _) as [bs0|]; [|discriminate].
++    injection Hs as <-.
++    rewrite !unchecked_store_bytes_cons, unchecked_store_bytes_nil.
++    eapply mem_related_put; [|exact B0|exact Hb0].
++    eapply mem_related_put; [exact Rmem|exact B1|exact Hb1].
++  Qed.
++
++  Lemma mem_related_store4:
++    forall kmem rmem, mem_related memSizeLg kmem rmem ->
++    forall (a: word) b0 b1 b2 b3 r,
++      Map.Memory.store_bytes rmem a [b0; b1; b2; b3] = Some r ->
++      forall k0 k1 k2 k3,
++        b0 = byte.of_Z (Zmod.unsigned k0) -> b1 = byte.of_Z (Zmod.unsigned k1) ->
++        b2 = byte.of_Z (Zmod.unsigned k2) -> b3 = byte.of_Z (Zmod.unsigned k3) ->
++        mem_related memSizeLg
++          (fun w => if weq w (evalZeroExtendTrunc _ a) then k0
++                    else if weq w (evalZeroExtendTrunc _ (Zmod.add a (bits.of_Z (Z.of_nat nwidth) 1))) then k1
++                    else if weq w (evalZeroExtendTrunc _ (Zmod.add (Zmod.add a (bits.of_Z (Z.of_nat nwidth) 1)) (bits.of_Z (Z.of_nat nwidth) 1))) then k2
++                    else if weq w (evalZeroExtendTrunc _ (Zmod.add (Zmod.add (Zmod.add a (bits.of_Z (Z.of_nat nwidth) 1)) (bits.of_Z (Z.of_nat nwidth) 1)) (bits.of_Z (Z.of_nat nwidth) 1))) then k3
++                    else kmem w) r.
++  Proof.
++    intros * Rmem * Hs * Hb0 Hb1 Hb2 Hb3.
++    pose proof (mem_related_store_bytes_bound _ _ Rmem _ _ _ Hs 0%nat ltac:(cbn; lia)) as B0.
++    pose proof (mem_related_store_bytes_bound _ _ Rmem _ _ _ Hs 1%nat ltac:(cbn; lia)) as B1.
++    pose proof (mem_related_store_bytes_bound _ _ Rmem _ _ _ Hs 2%nat ltac:(cbn; lia)) as B2.
++    pose proof (mem_related_store_bytes_bound _ _ Rmem _ _ _ Hs 3%nat ltac:(cbn; lia)) as B3.
++    change (Zmod.add a (Zmod.of_Z (2 ^ Z.of_nat nwidth) (Z.of_nat 0))) with (Zmod.add a 0%Zmod) in B0.
++    rewrite Zmod.add_0_r in B0.
++    assert (E2: Zmod.add (Zmod.add a (bits.of_Z (Z.of_nat nwidth) 1)) (bits.of_Z (Z.of_nat nwidth) 1)
++                = Zmod.add a (bits.of_Z (Z.of_nat nwidth) (Z.of_nat 2)))
++      by (rewrite <-Zmod.add_assoc; reflexivity).
++    assert (E3: Zmod.add (Zmod.add (Zmod.add a (bits.of_Z (Z.of_nat nwidth) 1)) (bits.of_Z (Z.of_nat nwidth) 1)) (bits.of_Z (Z.of_nat nwidth) 1)
++                = Zmod.add a (bits.of_Z (Z.of_nat nwidth) (Z.of_nat 3)))
++      by (rewrite <-!Zmod.add_assoc; reflexivity).
++    cbv [Map.Memory.store_bytes] in Hs.
++    destruct (Map.Memory.load_bytes rmem a _) as [bs0|]; [|discriminate].
++    injection Hs as <-.
++    rewrite !unchecked_store_bytes_cons, unchecked_store_bytes_nil.
++    eapply mem_related_put; [|exact B0|exact Hb0].
++    eapply mem_related_put; [|exact B1|exact Hb1].
++    eapply mem_related_put; [|rewrite E2; exact B2|exact Hb2].
++    eapply mem_related_put; [exact Rmem|rewrite E3; exact B3|exact Hb3].
++  Qed.
++
++
++  Lemma byte_of_regToInt8:
++    forall x : word,
++      byte.of_Z (Zmod.unsigned (regToInt8 x)) =
++      byte.of_Z (Zmod.unsigned (split1 BitsPerByte (3 * BitsPerByte) x)).
++  Proof.
++    intros x. apply byte.unsigned_inj.
++    rewrite !byte.unsigned_of_Z. cbv [byte.wrap].
++    cbv [regToInt8 MachineWidth_XLEN].
++    rewrite bits.unsigned_of_Z.
++    rewrite (Word.unsigned_split1 BitsPerByte (3 * BitsPerByte) x).
++    reflexivity.
++  Qed.
++
++  Lemma byte_of_regToInt16_1:
++    forall x : word,
++      byte.of_Z (Z.shiftr (Zmod.unsigned (regToInt16 x)) 8) =
++      byte.of_Z (Zmod.unsigned (split1 BitsPerByte (2 * BitsPerByte) (split2 BitsPerByte (3 * BitsPerByte) x))).
++  Proof.
++    intros x. apply byte.unsigned_inj.
++    rewrite !byte.unsigned_of_Z. cbv [byte.wrap].
++    cbv [regToInt16 MachineWidth_XLEN].
++    rewrite bits.unsigned_of_Z.
++    rewrite (Word.unsigned_split1 BitsPerByte (2 * BitsPerByte)).
++    rewrite (Word.unsigned_split2 BitsPerByte (3 * BitsPerByte) x).
++    change (Z.of_nat BitsPerByte) with 8.
++    rewrite <-(Z.shiftr_div_pow2 (Zmod.unsigned x) 8) by lia.
++    Z.bitblast.
++  Qed.
++
++  Ltac bytearith :=
++    repeat (rewrite Word.unsigned_split2 || rewrite Word.unsigned_split1);
++    change (Z.of_nat BitsPerByte) with 8;
++    repeat rewrite <-(Z.shiftr_div_pow2 _ 8) by lia;
++    Z.bitblast; try reflexivity.
++
++  Lemma byte_of_regToInt16_0:
++    forall x : word,
++      byte.of_Z (Zmod.unsigned (regToInt16 x)) =
++      byte.of_Z (Zmod.unsigned (split1 BitsPerByte (3 * BitsPerByte) x)).
++  Proof.
++    intros x. apply byte.unsigned_inj.
++    rewrite !byte.unsigned_of_Z. cbv [byte.wrap].
++    cbv [regToInt16 MachineWidth_XLEN]. rewrite bits.unsigned_of_Z.
++    bytearith.
++  Qed.
++
++  Lemma byte_of_regToInt32_0:
++    forall x : word,
++      byte.of_Z (Zmod.unsigned (regToInt32 x)) =
++      byte.of_Z (Zmod.unsigned (split1 BitsPerByte (3 * BitsPerByte) x)).
++  Proof.
++    intros x. apply byte.unsigned_inj.
++    rewrite !byte.unsigned_of_Z. cbv [byte.wrap].
++    cbv [regToInt32 MachineWidth_XLEN]. rewrite bits.unsigned_of_Z.
++    bytearith.
++  Qed.
++
++  Lemma byte_of_regToInt32_1:
++    forall x : word,
++      byte.of_Z (Z.shiftr (Zmod.unsigned (regToInt32 x)) 8) =
++      byte.of_Z (Zmod.unsigned (split1 BitsPerByte (2 * BitsPerByte) (split2 BitsPerByte (3 * BitsPerByte) x))).
++  Proof.
++    intros x. apply byte.unsigned_inj.
++    rewrite !byte.unsigned_of_Z. cbv [byte.wrap].
++    cbv [regToInt32 MachineWidth_XLEN]. rewrite bits.unsigned_of_Z.
++    bytearith.
++  Qed.
++
++  Lemma byte_of_regToInt32_2:
++    forall x : word,
++      byte.of_Z (Z.shiftr (Z.shiftr (Zmod.unsigned (regToInt32 x)) 8) 8) =
++      byte.of_Z (Zmod.unsigned (split1 BitsPerByte (1 * BitsPerByte)
++        (split2 BitsPerByte (2 * BitsPerByte) (split2 BitsPerByte (3 * BitsPerByte) x)))).
++  Proof.
++    intros x. apply byte.unsigned_inj.
++    rewrite !byte.unsigned_of_Z. cbv [byte.wrap].
++    cbv [regToInt32 MachineWidth_XLEN]. rewrite bits.unsigned_of_Z.
++    bytearith.
++  Qed.
++
++  Lemma byte_of_regToInt32_3:
++    forall x : word,
++      byte.of_Z (Z.shiftr (Z.shiftr (Z.shiftr (Zmod.unsigned (regToInt32 x)) 8) 8) 8) =
++      byte.of_Z (Zmod.unsigned (split1 BitsPerByte (0 * BitsPerByte)
++        (split2 BitsPerByte (1 * BitsPerByte)
++          (split2 BitsPerByte (2 * BitsPerByte) (split2 BitsPerByte (3 * BitsPerByte) x))))).
++  Proof.
++    intros x. apply byte.unsigned_inj.
++    rewrite !byte.unsigned_of_Z. cbv [byte.wrap].
++    cbv [regToInt32 MachineWidth_XLEN]. rewrite bits.unsigned_of_Z.
++    bytearith.
++  Qed.
++
++  Lemma RiscvXAddrsSafe_store4:
++    forall kmemi kmemd xaddrs, RiscvXAddrsSafe kmemi kmemd xaddrs ->
++    forall (a: word) k0 k1 k2 k3,
++      Zmod.unsigned a < 2 ^ memSizeLg ->
++      Zmod.unsigned (Zmod.add a (bits.of_Z (Z.of_nat nwidth) 1)) < 2 ^ memSizeLg ->
++      Zmod.unsigned (Zmod.add (Zmod.add a (bits.of_Z (Z.of_nat nwidth) 1)) (bits.of_Z (Z.of_nat nwidth) 1)) < 2 ^ memSizeLg ->
++      Zmod.unsigned (Zmod.add (Zmod.add (Zmod.add a (bits.of_Z (Z.of_nat nwidth) 1)) (bits.of_Z (Z.of_nat nwidth) 1)) (bits.of_Z (Z.of_nat nwidth) 1)) < 2 ^ memSizeLg ->
++      RiscvXAddrsSafe kmemi
++        (fun w => if weq w (evalZeroExtendTrunc _ a) then k0
++                  else if weq w (evalZeroExtendTrunc _ (Zmod.add a (bits.of_Z (Z.of_nat nwidth) 1))) then k1
++                  else if weq w (evalZeroExtendTrunc _ (Zmod.add (Zmod.add a (bits.of_Z (Z.of_nat nwidth) 1)) (bits.of_Z (Z.of_nat nwidth) 1))) then k2
++                  else if weq w (evalZeroExtendTrunc _ (Zmod.add (Zmod.add (Zmod.add a (bits.of_Z (Z.of_nat nwidth) 1)) (bits.of_Z (Z.of_nat nwidth) 1)) (bits.of_Z (Z.of_nat nwidth) 1))) then k3
++                  else kmemd w)
++        (invalidateWrittenXAddrs 4 a xaddrs).
++  Proof.
++    intros * Hs * B0 B1 B2 B3.
++    cbn [invalidateWrittenXAddrs].
++    apply RiscvXAddrsSafe_removeXAddr_write_ok; [|exact B0].
++    apply RiscvXAddrsSafe_removeXAddr_write_ok; [|exact B1].
++    apply RiscvXAddrsSafe_removeXAddr_write_ok; [|exact B2].
++    apply RiscvXAddrsSafe_removeXAddr_write_ok; [exact Hs|exact B3].
++  Qed.
++
++  Lemma le_split_S: forall n z, LittleEndianList.le_split (S n) z =
++                byte.of_Z z :: LittleEndianList.le_split n (Z.shiftr z 8).
++  Proof. reflexivity. Qed.
++  Lemma le_split_0: forall z, LittleEndianList.le_split 0 z = nil.
++  Proof. reflexivity. Qed.
++
++  Lemma add_of_nat_0: forall a : word, Zmod.add a (Zmod.of_Z (2 ^ Z.of_nat nwidth) (Z.of_nat 0)) = a.
++  Proof. intros. apply Zmod.add_0_r. Qed.
++
++  Lemma add_iter2: forall a : word,
++    Zmod.add (Zmod.add a (bits.of_Z (Z.of_nat nwidth) 1)) (bits.of_Z (Z.of_nat nwidth) 1)
++    = Zmod.add a (Zmod.of_Z (2 ^ Z.of_nat nwidth) (Z.of_nat 2)).
++  Proof. intros. rewrite <-Zmod.add_assoc. reflexivity. Qed.
++
++  Lemma add_iter3: forall a : word,
++    Zmod.add (Zmod.add (Zmod.add a (bits.of_Z (Z.of_nat nwidth) 1)) (bits.of_Z (Z.of_nat nwidth) 1)) (bits.of_Z (Z.of_nat nwidth) 1)
++    = Zmod.add a (Zmod.of_Z (2 ^ Z.of_nat nwidth) (Z.of_nat 3)).
++  Proof. intros. rewrite <-!Zmod.add_assoc. reflexivity. Qed.
++
++  Lemma mem_related_store1:
++    forall kmem rmem, mem_related memSizeLg kmem rmem ->
++    forall (a: word) b0 r,
++      Map.Memory.store_bytes rmem a [b0] = Some r ->
++      forall k0, b0 = byte.of_Z (Zmod.unsigned k0) ->
++        mem_related memSizeLg (fun w => if weq w (evalZeroExtendTrunc _ a) then k0 else kmem w) r.
++  Proof.
++    intros * Rmem * Hs * Hb0.
++    pose proof (mem_related_store_bytes_bound _ _ Rmem _ _ _ Hs 0%nat ltac:(cbn; lia)) as B0.
++    change (Zmod.add a (Zmod.of_Z (2 ^ Z.of_nat nwidth) (Z.of_nat 0))) with (Zmod.add a 0%Zmod) in B0.
++    rewrite Zmod.add_0_r in B0.
++    cbv [Map.Memory.store_bytes] in Hs.
++    destruct (Map.Memory.load_bytes rmem a _) as [bs0|]; [|discriminate].
++    injection Hs as <-.
++    rewrite !unchecked_store_bytes_cons, unchecked_store_bytes_nil.
++    eapply mem_related_put; [exact Rmem|exact B0|exact Hb0].
++  Qed.
++
++  Lemma RiscvXAddrsSafe_store2:
++    forall kmemi kmemd xaddrs, RiscvXAddrsSafe kmemi kmemd xaddrs ->
++    forall (a: word) k0 k1,
++      Zmod.unsigned a < 2 ^ memSizeLg ->
++      Zmod.unsigned (Zmod.add a (bits.of_Z (Z.of_nat nwidth) 1)) < 2 ^ memSizeLg ->
++      RiscvXAddrsSafe kmemi
++        (fun w => if weq w (evalZeroExtendTrunc _ a) then k0
++                  else if weq w (evalZeroExtendTrunc _ (Zmod.add a (bits.of_Z (Z.of_nat nwidth) 1))) then k1
++                  else kmemd w)
++        (invalidateWrittenXAddrs 2 a xaddrs).
++  Proof.
++    intros * Hs * B0 B1.
++    cbn [invalidateWrittenXAddrs].
++    apply RiscvXAddrsSafe_removeXAddr_write_ok; [|exact B0].
++    apply RiscvXAddrsSafe_removeXAddr_write_ok; [exact Hs|exact B1].
++  Qed.
  
    Lemma kamiStep_sound_case_execSt:
+     forall km1 t0 rm1 post kupd cs
+@@ -2497,7 +2779,7 @@ Section Equiv.
+       all : repeat destruct_one_match_hyp; repeat Option.inversion_option; subst.
+       all: cbv [int8ToReg int16ToReg uInt8ToReg uInt16ToReg int32ToReg] in *;
+            cbn beta match delta [MachineWidth_XLEN] in *.
+-      all : rewrite ?signed_of_Z_as_signExtend, ?bits.unsigned_of_Z_small in * by admit.
++      all : rewrite ?signed_of_Z_as_signExtend, ?bits.unsigned_of_Z_small in * by (match goal with | H : Memory.load_Z _ _ _ = Some ?z |- 0 <= ?z < _ => pose proof (Memory.load_Z_bound _ _ _ _ H) as Bz; first [exact Bz | lia] end).
+ 
+       all: unfold evalExpr in Heqic; fold evalExpr in Heqic.
+       all: try match goal with
+@@ -2711,65 +2993,46 @@ Section Equiv.
+         eapply mem_related_store_bytes_Some; eauto.
+         inversion 1.
+       }
+-      (*
+-      2: { (* [RiscvXAddrsSafe] for "sh" *)
+-        intros _.
+-        cbv [Memory.store_bytes] in *.
+-        admit.
+-      }
+-      3: { (* [RiscvXAddrsSafe] for "sw" *)
+-        intros _.
+-        admit.
+-      }
+-
+-      (* -- prove preservation of [mem_related] for {sb, sh, sw} *)
+-      all: apply mem_related_put. [|assumption
+-                                   |setoid_rewrite <-unsigned_byte_split1;
+-                                    reflexivity].
+-
+-      { (* sb *) assumption. }
+-      { (* sh *)
+-        apply mem_related_put.
+-        { assumption. }
+-        { clear -Hlv H12. (* mem_related *)
+-          cbv [Memory.load_bytes
+-                 Memory.footprint] in Hlv.
+-          repeat (destruct_one_match_hyp; [|discriminate]).
+-          erewrite H12 in E1.
+-          destruct_one_match_hyp; [|discriminate].
+-          assumption.
+-        }
+-        { setoid_rewrite <-unsigned_byte_split1.
+-          rewrite ?unsigned_split2_shiftr.
+-          reflexivity.
+-        }
+-      }
+-      { (* sw *)
+-        repeat (apply mem_related_put;
+-                [| |setoid_rewrite <-unsigned_byte_split1;
+-                    rewrite ?unsigned_split2_shiftr;
+-                    reflexivity]).
+-        1: assumption.
+-        all: match goal with
+-             | [Hmr: mem_related _ _ _ |- _] => clear -Hlv Hmr
+-             end.
+-        all: cbv [Memory.load_bytes
+-                    Memory.footprint] in Hlv.
+-        all: repeat (destruct_one_match_hyp; [|discriminate]).
+-        { erewrite H12 in E5.
+-          destruct_one_match_hyp; [assumption|discriminate].
+-        }
+-        { erewrite H12 in E3.
+-          destruct_one_match_hyp; [assumption|discriminate].
+-        }
+-        { erewrite H12 in E1.
+-          destruct_one_match_hyp; [assumption|discriminate].
+-        }
+-      }
+-
+-      all: idtac "KamiRiscv: [kamiStep_sound_case_execSt] starting the Qed...".
++      Set Printing Width 150.
++      (* 1 : mem_related, sb *)
++      1: { eapply mem_related_store1; [exact H12 | exact E0 | ].
++           regs_get_red_goal. apply byte_of_regToInt8. }
++      (* 2 : RiscvXAddrsSafe, sh *)
++      1: { intros _.
++           cbv [Memory.store_bytes Map.Memory.store_Z] in E0.
++           rewrite !le_split_S, le_split_0 in E0.
++           pose proof (mem_related_store_bytes_bound _ _ H12 _ _ _ E0 0%nat ltac:(cbn; lia)) as B0.
++           pose proof (mem_related_store_bytes_bound _ _ H12 _ _ _ E0 1%nat ltac:(cbn; lia)) as B1.
++           rewrite add_of_nat_0 in B0.
++           eapply RiscvXAddrsSafe_store2; [exact H7 | exact B0 | exact B1]. }
++      (* 3 : mem_related, sh *)
++      1: { cbv [Memory.store_bytes Map.Memory.store_Z] in E0.
++           rewrite !le_split_S, le_split_0 in E0.
++           eapply mem_related_store2; [exact H12 | exact E0 | | ].
++           { regs_get_red_goal. apply byte_of_regToInt16_0. }
++           { regs_get_red_goal. apply byte_of_regToInt16_1. } }
++
++      (* 4 : RiscvXAddrsSafe, sw *)
++      1: { intros _.
++           cbv [Memory.store_bytes Map.Memory.store_Z] in E0.
++           rewrite !le_split_S, le_split_0 in E0.
++           pose proof (mem_related_store_bytes_bound _ _ H12 _ _ _ E0 0%nat ltac:(cbn; lia)) as B0.
++           pose proof (mem_related_store_bytes_bound _ _ H12 _ _ _ E0 1%nat ltac:(cbn; lia)) as B1.
++           pose proof (mem_related_store_bytes_bound _ _ H12 _ _ _ E0 2%nat ltac:(cbn; lia)) as B2.
++           pose proof (mem_related_store_bytes_bound _ _ H12 _ _ _ E0 3%nat ltac:(cbn; lia)) as B3.
++           rewrite add_of_nat_0 in B0.
++           eapply RiscvXAddrsSafe_store4;
++             [exact H7 | exact B0 | exact B1 | rewrite add_iter2; exact B2 | rewrite add_iter3; exact B3]. }
++      (* 5 : mem_related, sw *)
++      1: { cbv [Memory.store_bytes Map.Memory.store_Z] in E0.
++           rewrite !le_split_S, le_split_0 in E0.
++           eapply mem_related_store4; [exact H12 | exact E0 | | | | ].
++           { regs_get_red_goal. simple apply byte_of_regToInt32_0. }
++           { regs_get_red_goal. simple apply byte_of_regToInt32_1. }
++           { regs_get_red_goal. simple apply byte_of_regToInt32_2. }
++           { regs_get_red_goal. simple apply byte_of_regToInt32_3. } }
++      Unshelve. all: try exact 0%Z. all: try exact (0%Zmod).
+   Time Qed.
+-       *)Admitted.
+ 
+   Lemma kamiStep_sound_case_execNm:
      forall km1 t0 rm1 post kupd cs

@@ -41,10 +41,10 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 
 ### J1b — Fermer les écarts de preuve du socle *(ajouté le 2026-10-10)*
 - [x] T11 : les preuves Kami désactivées compilent sous Rocq 9.2 après réparation de `ProcDecSC.v` et `ProcThreeStInv.v` ; `p4mm_correct` n'a plus que 2 axiomes standard (`patches/kami/`, appliqué par `scripts/j0-build.sh`)
-- [ ] T12 : rétablir les 4 lemmes admis — **3 faits** (`execLd`, `execLdZ`, `Consistency.fetch_ok`, patch `patches/bedrock2/`), **reste `kamiStep_sound_case_execSt`** (cas `sh` et `sw`, 5 buts)
-- [ ] `Print Assumptions end2end_lightbulb` ne contient plus que les 3 axiomes standard — reste T12 (4 lemmes admis)
+- [x] T12 : les 4 lemmes admis sont démontrés (`execLd`, `execLdZ`, `Consistency.fetch_ok`, `execSt`), patch `patches/bedrock2/` appliqué par `scripts/j0-build.sh`
+- [x] `Print Assumptions end2end_lightbulb` ne contient plus que les 3 axiomes standard (relevé le 2026-10-10, [docs/axioms/](docs/axioms/))
 
-**Sortie** : une base réellement vérifiée sur laquelle étendre (J3+), au lieu d'une base dont on croit seulement qu'elle l'est.
+**Sortie** : une base réellement vérifiée sur laquelle étendre (J3+), au lieu d'une base dont on croit seulement qu'elle l'est. **Atteinte le 2026-10-10.**
 
 ### J1 — Reproduction et audit
 - [ ] Rejouer la démo ampoule : Kami → Bluespec → `bsc` → Verilog → Verilator
