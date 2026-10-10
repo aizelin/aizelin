@@ -6,7 +6,9 @@ memory=11GB
 # cœurs logiques moins 2, pour garder Windows réactif
 processors=6
 swap=8GB
-# Rend à Windows la mémoire que Linux n'utilise plus
-autoMemoryReclaim=gradual
 # Fichier de swap : dossier à créer d'abord (mkdir C:\WSL)
 swapfile=C:\\WSL\\swap.vhdx
+
+[experimental]
+# Rend à Windows la mémoire que Linux n'utilise plus (clé expérimentale : section dédiée)
+autoMemoryReclaim=gradual
