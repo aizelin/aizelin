@@ -43,6 +43,17 @@ else
   echo "Le patch Kami ne s'applique pas : sous-module modifié autrement ?" >&2; exit 1
 fi
 
+echo "==> bedrock2 : preuves du processeur admises par l'amont (T12 de docs/tcb.md)"
+bpatch="$root/patches/bedrock2/0001-demontrer-lemmes-processeur-admis.patch"
+bdir="$root/deps/bedrock2"
+if git -C "$bdir" apply --check "$bpatch" 2>/dev/null; then
+  git -C "$bdir" apply "$bpatch"; echo "patch bedrock2 appliqué"
+elif git -C "$bdir" apply --check -R "$bpatch" 2>/dev/null; then
+  echo "patch bedrock2 déjà appliqué"
+else
+  echo "Le patch bedrock2 ne s'applique pas : sous-module modifié autrement ?" >&2; exit 1
+fi
+
 mkdir -p "$root/tmp"
 echo "==> make bedrock2 (journal : tmp/j0-build.log)"
 ( cd "$root/deps/bedrock2" && TIMED=1 make -j"${JOBS:-6}" -k ) 2>&1 | tee "$root/tmp/j0-build.log"

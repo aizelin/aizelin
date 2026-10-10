@@ -1,0 +1,111 @@
+Axioms:
+PropExtensionality.propositional_extensionality :
+  forall P Q : Prop, P <-> Q -> P = Q
+KamiRiscvStep.kamiStep_sound_case_execSt :
+  forall
+    (Registers : Interface.map.map BinNums.Z
+                   (ZmodDef.Zmod.Zmod
+                      (BinInt.Z.pow (BinInt.Z.pos (BinNums.xO BinNums.xH))
+                         (BinInt.Z.of_nat (BinInt.Z.to_nat KamiProc.width)))))
+    (mem : Interface.map.map
+             (ZmodDef.Zmod.Zmod
+                (BinInt.Z.pow (BinInt.Z.pos (BinNums.xO BinNums.xH))
+                   (BinInt.Z.of_nat (BinInt.Z.to_nat KamiProc.width))))
+             (Init.Byte.byte : Type))
+    (instrMemSizeLg memSizeLg : BinNums.Z)
+    (Hinstr1 : BinInt.Z.le (BinInt.Z.pos (BinNums.xI BinNums.xH))
+                 instrMemSizeLg)
+    (Hinstr2 : BinInt.Z.le instrMemSizeLg
+                 (BinInt.Z.sub KamiProc.width
+                    (BinInt.Z.pos (BinNums.xO BinNums.xH)))),
+  BinInt.Z.lt
+    (BinInt.Z.add (BinInt.Z.pos (BinNums.xO BinNums.xH)) instrMemSizeLg)
+    memSizeLg ->
+  BinInt.Z.le memSizeLg KamiProc.width ->
+  BinInt.Z.le memSizeLg
+    (BinInt.Z.pos
+       (BinNums.xO (BinNums.xO (BinNums.xO (BinNums.xO BinNums.xH))))) ->
+  forall
+    memInit : Syntax.Vec (Syntax.ConstT (Syntax.Bit MemTypes.BitsPerByte))
+                (BinInt.Z.to_nat memSizeLg),
+  Interface.map.ok Registers ->
+  Interface.map.ok mem ->
+  forall (km1 : Semantics.RegsT) (t0 : list KamiRiscvStep.Event)
+    (rm1 : MetricRiscvMachine.MetricRiscvMachine)
+    (post : MetricRiscvMachine.MetricRiscvMachine -> Prop)
+    (kupd : Semantics.UpdatesT) (cs : Semantics.MethsT),
+  SCMMInv.scmm_inv (BinInt.Z.to_nat memSizeLg) IsaRv32.rv32RfIdx
+    (IsaRv32.rv32Fetch (BinInt.Z.to_nat KamiProc.width)
+       (BinInt.Z.to_nat instrMemSizeLg)
+       (KamiProc.width_inst_valid (conj Hinstr1 Hinstr2)))
+    km1 ->
+  KamiRiscvStep.states_related instrMemSizeLg memSizeLg Hinstr1 Hinstr2
+    (km1, t0) rm1 ->
+  Primitives.mcomp_sat (Run.run1 KamiRiscvStep.iset) rm1
+    (fun _ : unit => post) ->
+  Semantics.Step
+    (KamiRiscvStep.kamiProc instrMemSizeLg memSizeLg Hinstr1 Hinstr2 memInit)
+    km1 kupd
+    {|
+      Semantics.annot :=
+        Some
+          (Some
+             (String.String
+                (Ascii.Ascii true false true false false true true false)
+                (String.String
+                   (Ascii.Ascii false false false true true true true false)
+                   (String.String
+                      (Ascii.Ascii true false true false false true true
+                         false)
+                      (String.String
+                         (Ascii.Ascii true true false false false true true
+                            false)
+                         (String.String
+                            (Ascii.Ascii true true false false true false
+                               true false)
+                            (String.String
+                               (Ascii.Ascii false false true false true true
+                                  true false)
+                               String.EmptyString)))))));
+      Semantics.defs :=
+        FMap.M.empty {x : Syntax.SignatureT & Semantics.SignT x};
+      Semantics.calls := cs
+    |} ->
+  exists
+    (rm2 : MetricRiscvMachine.MetricRiscvMachine) 
+  (t : list KamiRiscvStep.Event),
+    KamiRiscvStep.KamiLabelR
+      {|
+        Semantics.annot :=
+          Some
+            (Some
+               (String.String
+                  (Ascii.Ascii true false true false false true true false)
+                  (String.String
+                     (Ascii.Ascii false false false true true true true false)
+                     (String.String
+                        (Ascii.Ascii true false true false false true true
+                           false)
+                        (String.String
+                           (Ascii.Ascii true true false false false true true
+                              false)
+                           (String.String
+                              (Ascii.Ascii true true false false true false
+                                 true false)
+                              (String.String
+                                 (Ascii.Ascii false false true false true
+                                    true true false)
+                                 String.EmptyString)))))));
+        Semantics.defs :=
+          FMap.M.empty {x : Syntax.SignatureT & Semantics.SignT x};
+        Semantics.calls := cs
+      |} t /\
+    KamiRiscvStep.states_related instrMemSizeLg memSizeLg Hinstr1 Hinstr2
+      (FMap.M.union kupd km1, (t ++ t0)%list) rm2 /\
+    post rm2
+FunctionalExtensionality.functional_extensionality_dep :
+  forall (A : Type) (B : A -> Type) (f g : forall x : A, B x),
+  (forall x : A, f x = g x) -> f = g
+Eqdep.Eq_rect_eq.eq_rect_eq :
+  forall (U : Type) (p : U) (Q : U -> Type) (x : Q p) (h : p = p),
+  x = eq_rect p Q x p h

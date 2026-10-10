@@ -17,7 +17,7 @@ Ce document liste tout ce que le théorème final **suppose sans le démontrer**
 | T9 | Équivalence des conventions d'appel (ABI ILP32D de CompCert vs ce que le noyau suppose) | Écart d'interface | Vérifiée explicitement en J6 | J6 | ouvert |
 | T10 | Horloge, alimentation, aléas physiques | Hors modèle | Aucune | – | accepté |
 | T11 | **Preuves du pipeline Kami désactivées** : dans l'arbre publié, 19 preuves de `Kami/Ex/*.v` sont en mode `SKIP_PROOF_ON` (vraie preuve en commentaire, remplacée par l'axiome `cheat`), dont `p4mm_correct` (`p4mm <<== scmm`) | Preuve non vérifiée | `skip_proof.sh -r` + [patch](../patches/kami/0001-reparer-preuves-pour-rocq-9.2.patch) (2 fichiers, 15 lignes ajoutées) appliqués par `scripts/j0-build.sh` | J0–J1 | **fermé le 2026-10-10** : `p4mm_correct` ne dépend plus que de `functional_extensionality_dep` et `eq_rect_eq` |
-| T12 | **4 lemmes admis** dans la preuve de raffinement du processeur : `KamiRiscvStep.kamiStep_sound_case_execLd`, `…_execLdZ`, `…_execSt` et `Consistency.fetch_ok` | Preuve manquante | Les rétablir (l'auteur écrit qu'il pense pouvoir les corriger) | J1 | ouvert |
+| T12 | **1 lemme admis** dans la preuve de raffinement du processeur : `KamiRiscvStep.kamiStep_sound_case_execSt` (écritures `sb`/`sh`/`sw`). Trois autres l'étaient (`…_execLd`, `…_execLdZ`, `Consistency.fetch_ok`) et sont [démontrés](../patches/bedrock2/0001-demontrer-lemmes-processeur-admis.patch) | Preuve manquante | Finir `execSt` : la preuve du cas `sb` est active, celles de `sh`/`sw` et de la préservation de `mem_related` sont en commentaire dans la source amont (5 buts restants) | J1b | **ouvert (1 sur 4 restant)** |
 
 ## Axiomes Rocq
 
@@ -49,6 +49,17 @@ Sortie brute : [docs/axioms/end2end_lightbulb-f3d6551-preuves-kami-reactivees.tx
 | `KamiRiscvStep.kamiStep_sound_case_execLd`, `…_execLdZ`, `…_execSt`, `Consistency.fetch_ok` | **toujours admis** (T12) |
 
 Les corrections de T11 ne touchent que la désignation des hypothèses auto-générées (`H9`, `H21`… remplacés par une sélection par type, ou `congruence`) ; aucun énoncé n'est modifié et Rocq re-vérifie chaque preuve.
+
+### Après démonstration de 3 des 4 lemmes de T12 (relevé le 2026-10-10)
+
+Sortie brute : [docs/axioms/end2end_lightbulb-f3d6551-execSt-seul-admis.txt](axioms/end2end_lightbulb-f3d6551-execSt-seul-admis.txt). Build `make end2end` en 454 s (`KamiRiscvStep.v` : 346 s).
+
+| Axiome | Nature |
+|---|---|
+| `PropExtensionality.propositional_extensionality`, `FunctionalExtensionality.functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq` | standard, acceptés |
+| `KamiRiscvStep.kamiStep_sound_case_execSt` | **seul reste non standard** (T12) |
+
+Les trois lemmes fermés l'ont été sans modifier aucun énoncé : `Consistency.getmany_of_tuple_combineBytes_consistent` et `fetch_ok` par une preuve nouvelle (lecture little-endian de 4 octets, via un lemme arithmétique `lor a (shiftl b 8) = a + 256·b`), `execLd` et `execLdZ` en remplaçant des `by admit` par la borne `0 <= z < 2^(8·n)` fournie par `load_Z_bound`.
 
 Pour chaque théorème de `proofs/`, joindre ensuite la sortie de `Print Assumptions` dans le jalon qui le démontre. Tout axiome non standard doit être justifié ici.
 

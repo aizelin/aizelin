@@ -1,0 +1,183 @@
+diff --git a/processor/src/processor/Consistency.v b/processor/src/processor/Consistency.v
+index 5ec301ed..0f3cb332 100644
+--- a/processor/src/processor/Consistency.v
++++ b/processor/src/processor/Consistency.v
+@@ -233,24 +233,91 @@ Section FetchOk.
+     }
+ 
+     cbv [Memory.footprint].
+-    - pose proof (H rpc); rewrite Hrpc0 in H1.
+-      pose proof (H (Zmod.add rpc 1)); rewrite Hrpc1 in H2.
+-      pose proof (H (Zmod.add rpc 2)); rewrite Hrpc2 in H3.
+-      pose proof (H (Zmod.add rpc 3)); rewrite Hrpc3 in H4.
+-
+-      (*
+-      cbv [combine PrimitivePair.pair._1 PrimitivePair.pair._2 SC.combineBytes].
+-      rewrite <-!Z_of_N_wordToN.
+-      rewrite Z_of_N_wordToN_combine with (sz1:= 8%nat) (sz2:= 24%nat).
+-      rewrite Z_of_N_wordToN_combine with (sz1:= 8%nat) (sz2:= 16%nat).
+-      rewrite Z_of_N_wordToN_combine with (sz1:= 8%nat) (sz2:= 8%nat).
+-      rewrite Z_of_N_wordToN_combine with (sz1:= 8%nat) (sz2:= 0%nat).
+-      rewrite !byte.unsigned_of_Z.
+-      cbv [byte.wrap].
+-      rewrite !Z_of_N_wordToN, !bits.mod_to_Z.
+-      reflexivity.
+-  Qed.
+-       *) Admitted.
++    pose proof (H rpc) as H1; rewrite Hrpc0 in H1.
++    pose proof (H (Zmod.add rpc 1)) as H2; rewrite Hrpc1 in H2.
++    pose proof (H (Zmod.add rpc 2)) as H3; rewrite Hrpc2 in H3.
++    pose proof (H (Zmod.add rpc 3)) as H4; rewrite Hrpc3 in H4.
++    eexists; split.
++    { cbv [Memory.load_Z coqutil.Map.Memory.load_bytes Memory.footprint].
++      cbn [List.seq List.map].
++      change (rpc + Zmod.of_Z (2 ^ Z.of_nat nwidth) (BinIntDef.Z.of_nat 0))%Zmod with (rpc + 0)%Zmod.
++      change (rpc + Zmod.of_Z (2 ^ Z.of_nat nwidth) (BinIntDef.Z.of_nat 1))%Zmod with (rpc + 1)%Zmod.
++      change (rpc + Zmod.of_Z (2 ^ Z.of_nat nwidth) (BinIntDef.Z.of_nat 2))%Zmod with (rpc + 2)%Zmod.
++      change (rpc + Zmod.of_Z (2 ^ Z.of_nat nwidth) (BinIntDef.Z.of_nat 3))%Zmod with (rpc + 3)%Zmod.
++      rewrite Zmod.add_0_r.
++      rewrite H1, H2, H3, H4.
++      cbn [List.option_all].
++      reflexivity. }
++    cbn [SC.combineBytes].
++    assert (E1: (rpc + Word.natToWord nwidth 1)%Zmod = (rpc + 1)%Zmod) by reflexivity.
++    assert (E2: (rpc + Word.natToWord nwidth 1 + Word.natToWord nwidth 1)%Zmod = (rpc + 2)%Zmod)
++      by (rewrite <-Zmod.add_assoc; reflexivity).
++    assert (E3: (rpc + Word.natToWord nwidth 1 + Word.natToWord nwidth 1 + Word.natToWord nwidth 1)%Zmod
++                = (rpc + 3)%Zmod)
++      by (rewrite <-!Zmod.add_assoc; reflexivity).
++    rewrite E3, E2, E1.
++    set (b0 := kmem (evalZeroExtendTrunc nmemSizeLg rpc)).
++    set (b1 := kmem (evalZeroExtendTrunc nmemSizeLg (rpc + 1)%Zmod)).
++    set (b2 := kmem (evalZeroExtendTrunc nmemSizeLg (rpc + 2)%Zmod)).
++    set (b3 := kmem (evalZeroExtendTrunc nmemSizeLg (rpc + 3)%Zmod)).
++    assert (lor8: forall a b : Z, 0 <= a < 2 ^ 8 -> 0 <= b ->
++                  Z.lor a (Z.shiftl b 8) = a + 2 ^ 8 * b).
++    { intros a b Ha Hb.
++      assert (Hland: Z.land a (Z.shiftl b 8) = 0).
++      { apply Z.bits_inj'; intros n Hn.
++        rewrite Z.land_spec, Z.bits_0.
++        destruct (Z.lt_ge_cases n 8) as [Hlt|Hge].
++        - rewrite Z.shiftl_spec_low by lia. apply Bool.andb_false_r.
++        - rewrite (Z.bits_above_log2 a n); [apply Bool.andb_false_l|lia|].
++          assert (Z.log2 a < 8); [|lia].
++          destruct (Z.eq_dec a 0) as [->|Hne]; [simpl; lia|].
++          apply Z.log2_lt_pow2; lia. }
++      pose proof (Z.add_lor_land a (Z.shiftl b 8)) as Hs.
++      rewrite Hland in Hs.
++      rewrite Z.shiftl_mul_pow2 in Hs |- * by lia.
++      change (2 ^ 8) with 256 in *.
++      lia. }
++    assert (le_combine4: forall u0 u1 u2 u3 : Z,
++      0 <= u0 < 256 -> 0 <= u1 < 256 -> 0 <= u2 < 256 -> 0 <= u3 < 256 ->
++      LittleEndianList.le_combine [byte.of_Z u0; byte.of_Z u1; byte.of_Z u2; byte.of_Z u3]
++      = u0 + 256 * (u1 + 256 * (u2 + 256 * u3))).
++    { intros u0 u1 u2 u3 H0' H1' H2' H3'.
++      assert (Ecomb: forall (h : byte) (t : list byte), LittleEndianList.le_combine (h :: t) =
++                Z.lor (byte.unsigned h) (Z.shiftl (LittleEndianList.le_combine t) 8)) by reflexivity.
++      assert (lor256: forall a b : Z, 0 <= a < 256 -> 0 <= b ->
++                        Z.lor a (Z.shiftl b 8) = a + 256 * b).
++      { intros a b Ha Hb. rewrite (lor8 a b) by (change (2 ^ 8) with 256; lia).
++        reflexivity. }
++      rewrite !Ecomb, LittleEndianList.le_combine_nil.
++      rewrite !byte.unsigned_of_Z; cbv [byte.wrap]; change (2 ^ 8) with 256.
++      rewrite (Z.mod_small u0 256) by lia.
++      rewrite (Z.mod_small u1 256) by lia.
++      rewrite (Z.mod_small u2 256) by lia.
++      rewrite (Z.mod_small u3 256) by lia.
++      rewrite Z.shiftl_0_l, Z.lor_0_r.
++      rewrite (lor256 u2 u3) by lia.
++      rewrite (lor256 u1 (u2 + 256 * u3)) by lia.
++      rewrite (lor256 u0 (u1 + 256 * (u2 + 256 * u3))) by lia.
++      reflexivity. }
++    assert (key: forall x0 x1 x2 x3 : Word.word BitsPerByte,
++      LittleEndianList.le_combine
++        [byte.of_Z (Zmod.unsigned x0); byte.of_Z (Zmod.unsigned x1);
++         byte.of_Z (Zmod.unsigned x2); byte.of_Z (Zmod.unsigned x3)] =
++      Zmod.unsigned (combine x0 (combine x1 (combine x2 (combine x3 (0%Zmod : Word.word 0)))))).
++    { intros x0 x1 x2 x3.
++      pose proof (Word.unsigned_range x0) as R0.
++      pose proof (Word.unsigned_range x1) as R1.
++      pose proof (Word.unsigned_range x2) as R2.
++      pose proof (Word.unsigned_range x3) as R3.
++      assert (Z0: Zmod.unsigned (0%Zmod : Word.word 0) = 0) by reflexivity.
++      rewrite le_combine4 by (change (2 ^ Z.of_nat BitsPerByte) with 256 in *; lia).
++      rewrite !Word.unsigned_combine.
++      rewrite Z0.
++      change (2 ^ Z.of_nat BitsPerByte) with 256.
++      change (2 ^ Z.of_nat BitsPerByte) with 256 in *.
++      lia. }
++    exact (key b0 b1 b2 b3).
++    Qed.
+ 
+   Lemma fetch_ok:
+     forall (kmemi: Word.word ninstrMemSizeLg -> word)
+@@ -274,10 +341,8 @@ Section FetchOk.
+     specialize (Hxs _ H); destruct Hxs.
+     specialize (H4 H0 _ H1).
+     rewrite <-H4.
+-    (*
+     eapply getmany_of_tuple_combineBytes_consistent; assumption.
+   Qed.
+-     *) Admitted.
+ 
+ End FetchOk.
+ 
+diff --git a/processor/src/processor/KamiRiscvStep.v b/processor/src/processor/KamiRiscvStep.v
+index 9d12f735..0df7a867 100644
+--- a/processor/src/processor/KamiRiscvStep.v
++++ b/processor/src/processor/KamiRiscvStep.v
+@@ -1688,7 +1688,10 @@ Section Equiv.
+       all : repeat destruct_one_match_hyp; repeat Option.inversion_option; subst.
+       all: cbv [int8ToReg int16ToReg uInt8ToReg uInt16ToReg int32ToReg] in *;
+            cbn beta match delta [MachineWidth_XLEN] in *.
+-      all : rewrite ?signed_of_Z_as_signExtend, ?bits.unsigned_of_Z_small in * by admit.
++      all : rewrite ?signed_of_Z_as_signExtend, ?bits.unsigned_of_Z_small in * by (match goal with
++                 | H : Memory.load_Z _ _ _ = Some ?z |- 0 <= ?z < _ =>
++                     pose proof (Memory.load_Z_bound _ _ _ _ H) as Bz; first [exact Bz | lia]
++                 end).
+ 
+       all: unfold evalExpr in Heqic; fold evalExpr in Heqic.
+       all: try match goal with
+@@ -1875,7 +1878,10 @@ Section Equiv.
+       all : repeat destruct_one_match_hyp; repeat Option.inversion_option; subst.
+       all: cbv [int8ToReg int16ToReg uInt8ToReg uInt16ToReg int32ToReg] in *;
+            cbn beta match delta [MachineWidth_XLEN] in *.
+-      all : rewrite ?signed_of_Z_as_signExtend, ?bits.unsigned_of_Z_small in * by admit.
++      all : rewrite ?signed_of_Z_as_signExtend, ?bits.unsigned_of_Z_small in * by (match goal with
++                 | H : Memory.load_Z _ _ _ = Some ?z |- 0 <= ?z < _ =>
++                     pose proof (Memory.load_Z_bound _ _ _ _ H) as Bz; first [exact Bz | lia]
++                 end).
+ 
+       all: unfold evalExpr in Heqic; fold evalExpr in Heqic.
+       all: try match goal with
+@@ -2000,7 +2006,7 @@ Section Equiv.
+       }
+ 
+       all: idtac "KamiRiscv: [kamiStep_sound_case_execLd] starting the Qed...".
+-  Time Admitted.
++  Time Qed.
+ 
+   Lemma kamiStep_sound_case_execLdZ:
+     forall km1 t0 rm1 post kupd cs
+@@ -2139,7 +2145,10 @@ Section Equiv.
+       all : repeat destruct_one_match_hyp; repeat Option.inversion_option; subst.
+       all: cbv [int8ToReg int16ToReg uInt8ToReg uInt16ToReg int32ToReg] in *;
+            cbn beta match delta [MachineWidth_XLEN] in *.
+-      all : rewrite ?signed_of_Z_as_signExtend, ?bits.unsigned_of_Z_small in * by admit.
++      all : rewrite ?signed_of_Z_as_signExtend, ?bits.unsigned_of_Z_small in * by (match goal with
++                 | H : Memory.load_Z _ _ _ = Some ?z |- 0 <= ?z < _ =>
++                     pose proof (Memory.load_Z_bound _ _ _ _ H) as Bz; first [exact Bz | lia]
++                 end).
+ 
+       all: unfold evalExpr in Heqic; fold evalExpr in Heqic.
+       all: try match goal with
+@@ -2351,7 +2360,7 @@ Section Equiv.
+       all: prove_states_related.
+ 
+       all: idtac "KamiRiscv: [kamiStep_sound_case_execLdZ] starting the Qed...".
+-  Time Admitted.
++  Unshelve. all: try exact 0%Z. all: try exact (0%Zmod). Time Qed.
+ 
+   Lemma kamiStep_sound_case_execSt:
+     forall km1 t0 rm1 post kupd cs
