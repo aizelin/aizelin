@@ -23,19 +23,28 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 | 2026-10-09 | Rocq **9.2.0** / OCaml **4.14.2** retenus, pas « Coq 8.12 » | La CI de bedrock2 compile Kami `rv32i` avec Rocq 9.2 ; CompCert 3.18 l'accepte aussi. L'hypothèse « Kami exige Coq 8.12 » venait d'un README périmé (ADR-0001) |
 | 2026-10-09 | Sous-modules **riscv-formal, sail-riscv, riscv-arch-test reportés** à J1/J2 | Inutiles avant J1 ; alourdissent le clone ; le dépôt `riscv-arch-test` a changé de branche par défaut (`act4`) et son choix de version demande une lecture avant épinglage |
 | 2026-10-09 | L'audit J1 (matrice + énoncé bout en bout) est fait **avant** J0, par lecture du code | Il ne demande ni Linux ni build ; WSL n'étant pas installé, c'est le travail avançable. Les affirmations restent « lues, non compilées » |
+| 2026-10-10 | **Jalon J1b ajouté** : fermer T11/T12 avant d'étendre le CPU | Le premier `Print Assumptions` réel montre que `end2end_lightbulb` publié dépend de l'axiome `cheat` (preuves Kami désactivées) et de 4 lemmes admis volontairement par l'auteur en 2025. Étendre un socle non vérifié n'aurait pas de sens |
 | 2026-10-09 | bedrock2 épinglé sur `f3d6551` (2026-09-18), pas sur la pointe de `master` | Dernier commit dont les jobs CI Rocq 9.2 et `master` sont tous deux verts |
 
 ## Jalons
 
 ### J0 — Environnement
 - [x] WSL2 + Ubuntu 24.04 sur C: ([docs/setup-wsl.md](docs/setup-wsl.md)), `.wslconfig` — fait le 2026-10-10 ; paquets système installés (Yosys 0.33, nextpnr-ecp5, Verilator 5.020, gcc RISC-V 13.2)
-- [ ] Switch opam OCaml 4.14.2 + Rocq 9.2.0 (`env/setup-ubuntu.sh opam`) — en cours
+- [x] Switch opam OCaml 4.14.2 + Rocq 9.2.0 (`env/setup-ubuntu.sh opam`) — fait le 2026-10-10
 - [x] Lire la CI de bedrock2 ; épingler OCaml/Rocq dans `env/versions.env` (Rocq 9.2.0, OCaml 4.14.2, le 2026-10-09)
 - [x] Ajouter en sous-modules (commits épinglés) : bedrock2 (récursif) et CompCert v3.18 — riscv-formal, sail-riscv, riscv-arch-test reportés (voir « Écarts »)
-- [ ] `make` de bedrock2 vert (`make proofs` → `scripts/j0-build.sh`, jamais exécuté)
-- [ ] `Print Assumptions end2end_lightbulb` archivé dans `docs/tcb.md`
+- [x] `make` de bedrock2 vert : 615 `.vo`, aucune erreur, 1796 s sur 6 cœurs (2026-10-10, `make proofs`)
+- [x] `Print Assumptions end2end_lightbulb` archivé dans [docs/tcb.md](docs/tcb.md) et [docs/axioms/](docs/axioms/) — **résultat : le théorème publié n'est pas propre** (axiome `cheat` + 4 lemmes admis, T11/T12)
+- [ ] Expérience : réactiver les 19 preuves Kami désactivées (`skip_proof.sh -r`) et relire les axiomes — en cours
 
-**Sortie** : le socle compile chez nous et on connaît ses axiomes.
+**Sortie** : le socle compile chez nous et on connaît ses axiomes. Atteinte, avec un constat qui change le plan : voir « J1b ».
+
+### J1b — Fermer les écarts de preuve du socle *(ajouté le 2026-10-10)*
+- [ ] T11 : savoir si les preuves Kami désactivées compilent sous Rocq 9.2 ; si non, les réparer
+- [ ] T12 : rétablir `kamiStep_sound_case_execLd`, `…_execLdZ`, `…_execSt` et `Consistency.fetch_ok` (les preuves d'avant juillet 2025 existent dans l'historique de bedrock2)
+- [ ] `Print Assumptions end2end_lightbulb` ne contient plus que les 3 axiomes standard
+
+**Sortie** : une base réellement vérifiée sur laquelle étendre (J3+), au lieu d'une base dont on croit seulement qu'elle l'est.
 
 ### J1 — Reproduction et audit
 - [ ] Rejouer la démo ampoule : Kami → Bluespec → `bsc` → Verilog → Verilator

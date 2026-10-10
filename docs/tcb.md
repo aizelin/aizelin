@@ -16,16 +16,29 @@ Ce document liste tout ce que le théorème final **suppose sans le démontrer**
 | T8 | Sémantique `Asm` de CompCert **non reliée** à riscv-coq | Écart sémantique | Pont (J7) | J7 | ouvert |
 | T9 | Équivalence des conventions d'appel (ABI ILP32D de CompCert vs ce que le noyau suppose) | Écart d'interface | Vérifiée explicitement en J6 | J6 | ouvert |
 | T10 | Horloge, alimentation, aléas physiques | Hors modèle | Aucune | – | accepté |
+| T11 | **Preuves du pipeline Kami désactivées** : dans l'arbre publié, 19 preuves de `Kami/Ex/*.v` sont en mode `SKIP_PROOF_ON` (vraie preuve en commentaire, remplacée par l'axiome `cheat`), dont `p4mm_correct` (`p4mm <<== scmm`) | Preuve non vérifiée | Réactiver avec `skip_proof.sh -r` et recompiler ; voir le résultat de l'expérience ci-dessous | J0–J1 | ouvert |
+| T12 | **4 lemmes admis** dans la preuve de raffinement du processeur : `KamiRiscvStep.kamiStep_sound_case_execLd`, `…_execLdZ`, `…_execSt` et `Consistency.fetch_ok` | Preuve manquante | Les rétablir (l'auteur écrit qu'il pense pouvoir les corriger) | J1 | ouvert |
 
 ## Axiomes Rocq
 
-À remplir en J0 avec la sortie de :
+### `end2end_lightbulb`, bedrock2 `f3d6551`, Rocq 9.2.0 (relevé le 2026-10-10, arbre tel que publié)
 
-```coq
-Print Assumptions end2end_lightbulb.
-```
+Le build complet (`make`, 615 fichiers `.vo`) est vert en 1796 s sur 6 cœurs, mais `Print Assumptions end2end_lightbulb` n'est **pas** propre :
 
-Puis, pour chaque théorème de `proofs/`, joindre la sortie de `Print Assumptions` dans le jalon qui le démontre. Tout axiome non standard doit être justifié ici.
+| Axiome | Nature |
+|---|---|
+| `PropExtensionality.propositional_extensionality` | standard, accepté |
+| `FunctionalExtensionality.functional_extensionality_dep` | standard, accepté |
+| `Eqdep.Eq_rect_eq.eq_rect_eq` | standard, accepté |
+| `CommonTactics.cheat : forall t, t` | **non standard** : axiome de Kami (`Kami/Lib/CommonTactics.v:274`), utilisé par les preuves désactivées (T11). `Print Assumptions p4mm_correct` le contient aussi |
+| `KamiRiscvStep.kamiStep_sound_case_execLd`, `…_execLdZ`, `…_execSt` | **non standard** : lemmes `Admitted` (T12) |
+| `Consistency.fetch_ok` | **non standard** : lemme `Admitted` (T12) |
+
+Origine de T12 : le commit bedrock2 `67b2406f` (Andres Erbsen, 2025-07-14, « Replace tuples with $@ in Scalars ») les a admis volontairement (« This admits some KamiRiscvStep proofs … I believe they could be fixed »). Avant ce commit, ces deux fichiers ne contenaient aucun admit (relevé sur `8f1f5eee`, 2025-01-10). La CI de bedrock2 ne vérifie pas `Print Assumptions`, donc un build vert ne dit rien de leur absence.
+
+Conséquence : **le théorème de bout en bout publié n'est pas entièrement prouvé**. Toute affirmation « vérifié de bout en bout » de ce projet doit citer cette liste, qui est la référence de départ.
+
+Pour chaque théorème de `proofs/`, joindre ensuite la sortie de `Print Assumptions` dans le jalon qui le démontre. Tout axiome non standard doit être justifié ici.
 
 ## Règle de mise à jour
 Quand un jalon change l'une de ces lignes, le commit modifie ce fichier dans la même révision.
