@@ -47,7 +47,7 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 **Sortie** : une base réellement vérifiée sur laquelle étendre (J3+), au lieu d'une base dont on croit seulement qu'elle l'est. **Atteinte le 2026-10-10.**
 
 ### J1 — Reproduction et audit
-- [~] Rejouer la démo ampoule : Kami → Bluespec → `bsc` → Verilog → Verilator — **moitié faite** : simulation (iverilog) du Verilog *livré* OK ([docs/j1-demo-ampoule.md](docs/j1-demo-ampoule.md)) ; ce Verilog date de 2020 et n'est pas régénéré par le build ; reste la chaîne de génération (`bsc` absent)
+- [x] Rejouer la démo ampoule : Kami → Bluespec → `bsc` → Verilog → simulation — **fait le 2026-10-12** ([docs/j1-demo-ampoule.md](docs/j1-demo-ampoule.md)) : chaîne régénérée (`scripts/regen-verilog.sh`, `bsc` 2026.07.1) et comparée au Verilog livré de 2020, 5 650 requêtes identiques instant par instant ; Verilator reste à essayer en J2
 - [x] Lire et paraphraser l'énoncé du théorème de bout en bout (fait par lecture le 2026-10-09, dans [docs/gap-analysis.md](docs/gap-analysis.md))
 - [x] Remplir la matrice de [docs/gap-analysis.md](docs/gap-analysis.md) (M, Zicsr, traps, privilèges, PMP…) — **par lecture seule, sans build** ; zones non lues listées en fin de document
 - [ ] **Go/no-go J3** : traps précis dans le pipeline Kami faisables, ou repli sur un cœur sans pipeline pour la partie privilégiée — avis provisoire écrit (penche vers le repli), à confirmer après build

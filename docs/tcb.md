@@ -8,10 +8,10 @@ Ce document liste tout ce que le théorème final **suppose sans le démontrer**
 |---|---|---|---|---|---|
 | T1 | Noyau de Rocq et extraction | Logiciel de confiance de base | Aucune (hors périmètre) | – | accepté |
 | T2 | Fidélité de **riscv-coq** à la spécification RISC-V officielle | Une spec écrite à la main peut se tromper | Recoupement avec sail-riscv, riscv-formal, riscv-arch-test | J1–J2 | ouvert |
-| T3 | Extraction Kami → Bluespec, puis `bsc` → Verilog | Non prouvé | riscv-formal (RVFI) sur le Verilog généré, co-simulation contre l'exécutable extrait de riscv-coq | J2 | ouvert ; **constat du 2026-10-10 : le `mkTop.v` livré date de mai 2020 (bsc build 4c45098) et n'est pas régénéré par le build** ([docs/j1-demo-ampoule.md](j1-demo-ampoule.md)) |
+| T3 | Extraction Kami → Bluespec, puis `bsc` → Verilog | Non prouvé | riscv-formal (RVFI) sur le Verilog généré (J2) ; co-simulation. **Fait le 2026-10-12** : chaîne régénérée depuis les sources actuelles (`scripts/regen-verilog.sh`) et comparée au Verilog livré de 2020 par simulation différentielle (5 650 requêtes identiques, instants compris) ; l'imprimeur `PP.ml` a dû être porté (patch 0002, non vérifié), seul `p4st` est extrait (voir T6) | J2 | ouvert (atténué, [détails](j1-demo-ampoule.md)) |
 | T4 | Yosys (synthèse RTL → portes) | Non prouvé | **Équivalence formelle** RTL ↔ netlist (`eqy` / SymbiYosys) | J2 | ouvert |
 | T5 | nextpnr, génération du bitstream, FPGA | Non prouvé | Aucune ; simulation gate-level et tests sur carte | J2 | ouvert |
-| T6 | Modèle des périphériques MMIO (UART, timer) | Hypothèses de spec | Spec explicite et minimale, testée sur carte | J2, J3 | ouvert |
+| T6 | Modèle des périphériques MMIO (UART, timer) | Hypothèses de spec | Spec explicite et minimale, testée sur carte | J2, J3 | ouvert ; **ajout du 2026-10-12** : les modules Kami `iom` et `mm` du théorème (`p4mm = p4st ++ iom ++ mm`) ne sont pas extraits ; leurs homologues matériels (FIFO de `Top.bsv`, RAM/SPI/GPIO de `system.v`) sont écrits à la main |
 | T7 | CompCert : parseur C, impression de l'assembleur, assembleur et éditeur de liens GNU | Hors de la preuve de CompCert | Validateur de traduction par programme (J6), théorème de pont (J7) | J6, J7 | ouvert |
 | T8 | Sémantique `Asm` de CompCert **non reliée** à riscv-coq | Écart sémantique | Pont (J7) | J7 | ouvert |
 | T9 | Équivalence des conventions d'appel (ABI ILP32D de CompCert vs ce que le noyau suppose) | Écart d'interface | Vérifiée explicitement en J6 | J6 | ouvert |
