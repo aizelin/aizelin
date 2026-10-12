@@ -1,0 +1,43 @@
+--- a/Kami/Ext/Ocaml/PP.ml
++++ b/Kami/Ext/Ocaml/PP.ml
+@@ -364,17 +364,21 @@
+      ppKind k ^ ppDelim ^ (bstring_of_charlist kn) ^ ppSep ^ ppDelim
+      ^ ppAttrKinds ks'
+ 
+-let rec ppWord (w: word) =
+-  match w with
+-  | WO -> ""
+-  | WS (false, _, w') -> ppWord w' ^ "0"
+-  | WS (true, _, w') -> ppWord w' ^ "1"
++(* Kami représente désormais un mot par [Zmod.coq_Zmod] (valeur non signée dans
++   [coq_Private_to_Z]) et non plus par la liste de bits [WO]/[WS]. *)
++let rec posToInt (p: positive) : int =
++  match p with
++  | XH -> 1
++  | XO p' -> 2 * (posToInt p')
++  | XI p' -> 2 * (posToInt p') + 1
+ 
+-let rec wordToInt (w: word) =
+-  match w with
+-  | WO -> 0
+-  | WS (false, _, w') -> 2 * (wordToInt w')
+-  | WS (true, _, w') -> 2 * (wordToInt w') + 1
++let zToInt (z: z) : int =
++  match z with
++  | Z0 -> 0
++  | Zpos p -> posToInt p
++  | Zneg p -> - (posToInt p)
++
++let wordToInt (w: word) : int = zToInt w.Zmod.coq_Private_to_Z
+ 
+ let rec ppConst (c: constT) =
+   match c with
+@@ -501,7 +505,7 @@
+   | BBinBit (_, _, _, Concat (_, _), se1, se2) ->
+      ps ppCBracketL; ps ppRBracketL; ppBExpr se1; ps ppRBracketR;
+      ps ppComma; ps ppRBracketL; ppBExpr se2; ps ppRBracketR; ps ppCBracketR
+-  | BBinBitBool (_, _, Lt _, se1, se2) ->
++  | BBinBitBool (_, _, Lt0 _, se1, se2) ->
+      ps ppRBracketL; ppBExpr se1; ps ppRBracketR; print_space ();
+      ps ppLt; print_space (); ps ppRBracketL; ppBExpr se2; ps ppRBracketR
+   | BBinBitBool (_, _, Slt _, se1, se2) ->

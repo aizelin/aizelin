@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# J1 : régénère le Verilog du processeur depuis les sources Kami actuelles.
+#   Kami (Rocq, Extraction.v -> Target.ml) -> imprimeur OCaml (PP.ml, porté) -> Proc.bsv
+#   -> bsc -> mkTop.v / mkBramInst.v
+# Prérequis : `make proofs` fait (Target.ml est écrit par le build de Kami) et bsc installé
+# (env/setup-bsc.sh). Sortie : hw/rtl/generated/ (ignoré par git), avec PROVENANCE.txt.
+# Les étapes marquées « NON VÉRIFIÉ » font partie de l'écart T3 de docs/tcb.md.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# shellcheck source=../env/versions.env
+source "$root/env/versions.env"
+eval "$(opam env --switch="${OPAM_SWITCH}")"
+
+BSC_HOME="${BSC_HOME:-$HOME/bsc-src/inst}"
+export PATH="$BSC_HOME/bin:$PATH"
+command -v bsc >/dev/null || { echo "bsc introuvable ($BSC_HOME/bin) : lancer env/setup-bsc.sh" >&2; exit 1; }
+
+kami="$root/deps/bedrock2/deps/kami"
+vdir="$kami/Kami/Ext/BluespecFrontEnd/verilog"
+out="$root/hw/rtl/generated"
+work="$out/work"
+
+[ -f "$kami/Kami/Ext/Ocaml/Target.ml" ] || { echo "Target.ml absent : lancer make proofs d'abord." >&2; exit 1; }
+rm -rf "$out"; mkdir -p "$work/ocaml" "$work/bsv"
+
+echo "==> Imprimeur OCaml (PP.ml porté pour le type de mots Zmod : patches/kami/0002)"
+cp "$kami"/Kami/Ext/Ocaml/{Target.ml,Target.mli,PP.ml,Main.ml,Header.bsv} "$work/ocaml/"
+( cd "$work/ocaml" && mkdir -p Kami/Ext/Ocaml && cp PP.ml Kami/Ext/Ocaml/PP.ml \
+  && patch -p1 < "$root/patches/kami/0002-imprimeur-bluespec-pour-zmod.patch" > /dev/null \
+  && cp Kami/Ext/Ocaml/PP.ml PP.ml && rm -rf Kami )
+( cd "$work/ocaml" && ocamlfind ocamlopt -package str -linkpkg Target.mli Target.ml PP.ml Main.ml -o Main.native 2> ocamlopt.log )
+
+echo "==> Proc.bsv (module de tête : mkProc)"
+( cd "$work/ocaml" && ./Main.native -header Header.bsv -top Proc "$work/bsv/Proc.bsv" )
+
+# NON VÉRIFIÉ : l'imprimeur nomme l'interface du module de tête « Proc » (non déclarée) alors
+# que Top.bsv l'utilise comme « Empty » (le module n'a aucune méthode).
+sed -i 's/^  function Action enq_rqFromProc(Struct1 _)) (Proc);/  function Action enq_rqFromProc(Struct1 _)) (Empty);/' "$work/bsv/Proc.bsv"
+grep -q '(Empty);' "$work/bsv/Proc.bsv" || { echo "Interface Empty non appliquée à Proc.bsv" >&2; exit 1; }
+
+echo "==> Fichiers Bluespec de la bibliothèque Kami"
+cp "$vdir"/{Top.bsv,FRAM.bsv,MulDiv.bsv,RegFileZero.bsv} "$work/bsv/"
+# NON VÉRIFIÉ : SimpleBRAM.bsv est absent de la branche rv32i (le Makefile de Kami l'exige) ; on le
+# prend dans l'historique de Kami, version qui ne charge pas de fichier .hex.
+git -C "$kami" cat-file -e "${KAMI_SIMPLEBRAM_REV}^{commit}" 2>/dev/null || git -C "$kami" fetch -q --unshallow || true
+git -C "$kami" show "${KAMI_SIMPLEBRAM_REV}:Kami/Ext/BluespecFrontEnd/verilog/SimpleBRAM.bsv" > "$work/bsv/SimpleBRAM.bsv"
+
+echo "==> bsc ${BSC_TAG}"
+( cd "$work/bsv" && bsc -verilog +RTS -K100M -RTS -g mkTop -steps 2000000000 -u Top.bsv > bsc.log 2>&1 )
+cp "$work/bsv/mkTop.v" "$work/bsv/mkBramInst.v" "$out/"
+
+{
+  echo "Verilog régénéré le $(date -u +%Y-%m-%dT%H:%MZ)"
+  echo "bsc : $(bsc -v 2>&1 | head -1)"
+  echo "Kami (sous-module) : $(git -C "$kami" rev-parse HEAD)"
+  echo "SimpleBRAM.bsv : Kami ${KAMI_SIMPLEBRAM_REV}"
+  ( cd "$out" && sha256sum mkTop.v mkBramInst.v )
+  ( cd "$work/bsv" && sha256sum Proc.bsv Top.bsv SimpleBRAM.bsv )
+} > "$out/PROVENANCE.txt"
+cat "$out/PROVENANCE.txt"
