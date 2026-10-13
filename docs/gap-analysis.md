@@ -43,7 +43,7 @@ Conséquence : pour avoir des processus en mode U, la spec doit être **corrigé
 
 Ce que cela garantit : les seules observations du monde extérieur, les accès MMIO, restent dans la spec, **pour toute exécution** du processeur. Ce que cela ne dit pas : rien sur l'ISA au-delà de RV32I, rien sur les interruptions, les exceptions ou les modes, qui n'existent pas dans ce modèle. Le noyau et la préemption sont donc entièrement hors de ce théorème.
 
-## Go/no-go J3 : avis provisoire
+## Go/no-go J3 : avis (provisoire du 2026-10-09, mis à jour le 2026-10-13)
 
 **À confirmer en J1 par un build et la lecture de `ProcThreeStage.v` et des invariants.** Ce qui est établi par la lecture :
 
@@ -52,6 +52,22 @@ Ce que cela garantit : les seules observations du monde extérieur, les accès M
 - Côté spec, l'essentiel des instructions existe déjà (Zicsr, `ecall`, `mret`, modes) ; le travail est de corriger la fidélité de l'entrée de trap et d'ajouter interruptions et PMP.
 
 Hypothèse de travail, non tranchée : le repli (**cœur sans pipeline pour la partie privilégiée**) est probablement moins risqué que des exceptions précises dans le pipeline à 4 étages avec BTB, parce qu'il évite de reprendre les preuves de raffinement des étages. Il reste à vérifier que le cœur monocycle `scmm` se synthétise tel quel et que l'on peut l'étendre sans toucher à `p4mm`.
+
+### Mise à jour du 2026-10-13 : ce que la lecture du pipeline change
+
+Lus ce jour (toujours **sans** les compiler ni les modifier) : `K/ProcThreeStage.v` en entier, `K/ProcMemCorrect.v:120-221`, `processor/src/processor/KamiProc.v:221-303`, les en-têtes de `K/SC.v`, `K/ProcDec.v`, `K/IsaRv32.v`. Références relatives à `deps/bedrock2/deps/kami/Kami/Ex/` (`K/`).
+
+1. **La chaîne de raffinement est paramétrique.** `p4mm <<== scmm` se démontre par `p4st ⊑ p3st ⊑ pdec ⊑ pinst` (`ProcMemCorrect.v:179-195`), le tout **génériquement** en trois enregistrements abstraits `AbsFetch`, `AbsDec`, `AbsExec` (`SC.v:24-124`). Seule la dernière marche, `scmm` ⊑ riscv-coq, est propre à RV32I (`KamiRiscvStep.v`, 3 812 lignes). Conséquence directe : **tout ajout qui reste dans les trois classes d'instructions existantes (chargement, rangement, calcul « Nm ») ne touche pas aux preuves du pipeline**, seulement à `rv32DoExec` et à `KamiRiscvStep.v`. L'extension M (mul/div/rem sont des opérations de la syntaxe Kami elle-même, `Syntax.v:317-319`) tombe dans ce cas : travail circonscrit, à confirmer par un build.
+2. **Un seul point de validation, dans l'ordre.** Dans `p3st` toutes les instructions s'engagent à l'étage d'écriture (`wb`, `ProcThreeStage.v:498-657`) : écriture du fichier de registres, requête mémoire, et `commitPc` (`:484-496`), qui compare le PC suivant calculé au PC prédit et, s'ils diffèrent, inverse l'époque et réinjecte le bon PC dans l'étage de lecture. Les instructions de la mauvaise voie sont jetées par la règle `wrongEpoch` (`:503-520`). Un trap précis a donc exactement la forme d'une mauvaise prédiction : au point de validation, l'instruction fautive ne s'engage pas, on redirige vers `mtvec` et on jette tout ce qui est en vol. **La structure du cœur est favorable aux exceptions précises ; ce qui coûtera cher est la preuve, pas la microarchitecture.**
+3. **Ce qui manque pour un trap** : (a) un état CSR dans le cœur, alors que `getNextPc` ne reçoit que (fichier de registres, PC, instruction) (`NextPcT`, `SC.v:116`) ; (b) une quatrième classe d'instruction « système » (`opType` est sur 2 bits, une valeur est libre) qui sérialise le pipeline ; mais chaque niveau de la chaîne (`pinst`, `pdec`, `p3st`, `p4st`) énumère ses règles par classe (`SC.v:386-471`, `ProcDec.v:106-219`, `ProcThreeStage.v`), donc chaque raffinement et chaque invariant (`ProcThreeStInv.v`, 897 lignes) est à reprendre ; (c) l'extension de `scmm` et de `KamiRiscvStep.v` aux CSR et aux traps, après correction de la spec (écarts 1 à 5 ci-dessus).
+4. **Autre contrainte découverte : la mémoire programme.** Le cœur ne lit pas ses instructions dans la RAM : au démarrage il copie `2^iaddrSize` mots dans un registre-vecteur `pgm` (`ProcThreeStage.v:283`, règles `pgmInit*`), puis ne lit plus que cette copie. Pas de code auto-modifiant, pas de chargement dynamique de programme après le démarrage, et un noyau plus ses processus doivent tenir dans l'image copiée (1 024 mots dans la démo ampoule). Pour plusieurs processus il faudra agrandir cette mémoire (bloc RAM : possible, voir `docs/j2-synthese-ecp5.md`) ou changer le mécanisme de chargement.
+5. **Le prédicteur de branche est dans la spec comme un choix non déterministe** (`Nondet npc`, `ProcThreeStage.v:368, 398, 430`) : toute prédiction est correcte puisqu'elle est vérifiée au retrait. Le BTB de `p4mm` n'ajoute donc aucune obligation de preuve propre.
+
+**Avis mis à jour (toujours à confirmer par un build) :**
+
+- **Go pour J3a, extension M**, première étape sûre : circonscrite, utile (CompCert émet `mul/div/rem`), et elle exerce toute la boucle « modifier le cœur → recompiler les preuves → régénérer le Verilog → resynthétiser ». Point d'attention matériel : un diviseur combinatoire à 32 bits est grand et lent ; il faudra mesurer l'effet sur le chemin critique (36,58 MHz aujourd'hui pour 35 visés).
+- **Zicsr + traps précis : go conditionnel.** Mon avis provisoire du 2026-10-09 (pencher vers le repli sans pipeline) est **affaibli** : la lecture montre que le pipeline accueille naturellement les redirections au point de validation. Le risque dominant devient le volume de preuve (quatrième classe d'instruction sur quatre niveaux de raffinement), pas la faisabilité. Décision à prendre après J3a, avec une estimation fondée sur le coût réel de J3a. Le repli reste disponible : un cœur `scmm` (monocycle) étendu aux traps ne demande pas de toucher aux preuves du pipeline, au prix d'une fréquence moindre.
+- **PMP et mode U : inchangé**, après les traps.
 
 ## Non lu (à faire avant de conclure)
 
