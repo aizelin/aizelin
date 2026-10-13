@@ -38,6 +38,11 @@ verilator $vflags -DSYNTHESIS --top-module tb -Mdir rtl -o sim tb.v system.v "$g
 ./rtl/sim 2>&1 | grep '^OUT' > rtl.log
 echo "RTL : $(wc -l < rtl.log) transitions de sortie"
 
+# Le cells_sim.v de Yosys 0.33 ne contient AUCUN comportement pour DP16KD (sorties jamais pilotées,
+# donc des « x » partout) : on en fabrique une copie avec un modèle comportemental
+# (scripts/mk-dp16kd-sim.py ; hypothèses listées dans son en-tête et dans docs/tcb.md).
+python3 "$root/scripts/mk-dp16kd-sim.py" "$ysh/ecp5/cells_sim.v" cells_beh.v > /dev/null
+
 # Deux mappages de la mémoire : celui de Yosys par défaut (blocs RAM DP16KD ; c'est celui du
 # placement-routage de scripts/pnr-ecp5.sh) et sans blocs RAM (-nobram, RAM répartie).
 status=0
@@ -45,7 +50,7 @@ for variant in defaut:"" nobram:"-nobram"; do
   name="${variant%%:*}"; opts="${variant#*:}"
   mkdir -p "g-$name"
   yosys -q -p "read_verilog -sv -DSYNTHESIS system.v $gen/mkTop.v $gen/mkBramInst.v $lib/FIFO2.v $lib/SizedFIFO.v $lib/RegFile.v;     synth_ecp5 -top system $opts; write_verilog -noattr g-$name/gate.v" > /dev/null 2>&1
-  verilator $vflags --top-module tb -I"$ysh/ecp5" -Mdir "g-$name/obj" -o sim tb.v "g-$name/gate.v" "$ysh/ecp5/cells_sim.v"     > "g-$name/build.log" 2>&1
+  verilator $vflags --top-module tb -I"$ysh/ecp5" -Mdir "g-$name/obj" -o sim tb.v "g-$name/gate.v" cells_beh.v     > "g-$name/build.log" 2>&1
   "./g-$name/obj/sim" 2>&1 | grep '^OUT' > "g-$name/out.log"
   echo "--- netlist « $name » (DP16KD=$(grep -c DP16KD "g-$name/gate.v"), DPR16X4=$(grep -c TRELLIS_DPR16X4 "g-$name/gate.v")) : $(wc -l < "g-$name/out.log") transitions"
   python3 "$root/scripts/cmp-outputs.py" rtl.log "g-$name/out.log" || status=1

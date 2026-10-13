@@ -53,26 +53,34 @@ Cela couvre ce que le contrôle borné laisse de côté : la mémoire programme 
 
 (Premier essai avec `iverilog`, abandonné : 1 662 requêtes en 50 minutes, identiques aux bits indéfinis près.)
 
-### 3 bis. Système complet : le mappage de la mémoire change le comportement
+### 3 bis. Système complet : les blocs RAM, une fausse alerte puis un vrai résultat
 
-`bash scripts/system-gate-sim.sh` simule la netlist du **système complet** (`system.v` + processeur, celui qui est placé-routé) et compare ses sorties externes (LED, horloge SPI, chip-select, ampoule, et MOSI aux fronts d'horloge) au RTL du même système, avec le même banc des deux côtés. Deux mappages de la mémoire par Yosys 0.33 :
+`bash scripts/system-gate-sim.sh` simule la netlist du **système complet** (`system.v` + processeur, celui qui est placé-routé) et compare ses sorties externes (LED, horloge SPI, chip-select, ampoule, et MOSI aux fronts d'horloge) au RTL du même système, avec le même banc des deux côtés, pour deux mappages de la mémoire par Yosys 0.33 : blocs RAM `DP16KD` (défaut, c'est celui de `pnr-ecp5.sh`) et `-nobram` (RAM répartie).
 
-| Netlist | Blocs RAM `DP16KD` | RAM répartie | Résultat |
+**Correction du 2026-10-13.** Une version de ce paragraphe, écrite plus tôt le même jour, affirmait que la netlist à blocs RAM « ne démarre pas » et que la cause pouvait être Yosys. **C'était faux.** Cause réelle, vérifiée : dans Yosys 0.33, `module DP16KD` de `techlibs/ecp5/cells_sim.v` ne contient que des paramètres et des ports, **aucun `assign` ni `always`** : ses sorties ne sont jamais pilotées, donc toute lecture de bloc RAM rend `x`. Les deux simulateurs (Verilator, `iverilog`) donnaient le même résultat parce qu'ils lisaient le même fichier vide. Ce n'était pas une anomalie de la synthèse, et le constat « la netlist du placement-routage est suspecte » n'était pas fondé.
+
+**Ce qui a été fait.** `scripts/mk-dp16kd-sim.py` insère dans une copie de `cells_sim.v` un modèle comportemental de `DP16KD` (deux ports, largeurs 1/2/4/9/18, modes d'écriture `NORMAL`/`WRITETHROUGH`/`READBEFOREWRITE`, remise à zéro synchrone ou asynchrone, octets de 9 bits autorisés séparément en largeur 18). Deux contrôles :
+
+1. **Module `ram` seul** (4 mémoires d'octets de 8 192 mots, mappées sur 16 blocs RAM de largeur 2) : banc aléatoire de 20 000 cycles (lectures, écritures partielles, adresses dans et hors de la zone initialisée), RTL contre netlist : 7 606 lectures comparées, **0 écart**. Avec le `cells_sim.v` d'origine : 7 606 écarts sur 7 606.
+2. **Système complet**, netlist par défaut (18 `DP16KD`) : **équivalente au RTL** (voir le tableau ci-dessous).
+
+| Netlist | `DP16KD` | RAM répartie | Résultat |
 |---|---|---|---|
-| **défaut** (celle de `pnr-ecp5.sh`) | 18 | 0 | **ne démarre pas** : 2 transitions de sortie, contre 1 725 en RTL |
-| `-nobram` | 0 | 4 608 | **équivalente au RTL** : 1 725 transitions identiques (instants compris), 848 échantillons de MOSI identiques |
+| **défaut** (celle de `pnr-ecp5.sh`), avec le modèle de `scripts/mk-dp16kd-sim.py` | 18 | 0 | **équivalente au RTL** : 1 725 transitions de sortie identiques (instants compris), 848 échantillons de MOSI identiques |
+| `-nobram` | 0 | 4 608 | **équivalente au RTL** : mêmes nombres (ne dépend pas du modèle de `DP16KD`) |
 
-Le défaut est reproduit par deux simulateurs indépendants (Verilator et `iverilog`, 4 états), sur les mêmes modèles de cellules de Yosys (`cells_sim.v`). Ce n'est donc pas un artefact de simulateur ; en revanche je n'ai pas établi s'il vient de la synthèse (Yosys 0.33, de 2023) ou du modèle de simulation de `DP16KD`. La variante `-nolutram` (blocs RAM conservés) échoue de la même façon : la cause est bien le mappage en blocs RAM, pas la RAM répartie.
+**Ce que cela ne prouve pas** (à garder en tête, et consigné dans `tcb.md`, T4/T5) : le modèle de `DP16KD` est **le mien**, écrit d'après la description publique des blocs RAM et d'après les paramètres que Yosys produit ; je n'ai pas de modèle fourni par Lattice pour le confronter, ni de carte. Deux hypothèses précises :
 
-**Conséquence.** Le placement-routage de la section 1 (36,58 MHz, 32 % des LUT) a été fait avec ce mappage à blocs RAM. Tant que le défaut n'est pas élucidé, **rien ne garantit que le bitstream correspondant fonctionnerait comme le RTL**. Les résultats de la section 3 (`gate-sim.sh`, mémoire en RAM répartie) restent valables pour la synthèse hiérarchique.
+- *Disposition de l'initialisation* : en largeur inférieure à 9, Yosys range 8 bits de données par groupe de 9 (les `INITVAL` produits ont le motif `0x1feff` : bits 8 et 17 à zéro), et mon modèle fait de même. Le simulateur et Yosys sont donc d'accord, mais cela ne prouve pas que le silicium lit ces bits ainsi.
+- *Comportement lecture/écriture* : modes `NORMAL`, `WRITETHROUGH`, `READBEFOREWRITE` selon ma lecture de la documentation de Lattice.
 
-Une tentative de synthèse `-nobram -nolutram` (toute la mémoire en bascules) a été interrompue après 2 h 17 sans terminer.
+Ce que le test valide est le **câblage** choisi par Yosys (adresses, autorisations d'écriture, horloges, modes), pas le silicium. Le placement-routage de la section 1 n'est donc plus suspect, mais **aucun bitstream n'a été généré ni testé sur carte**.
 
-Pistes : compiler une version récente de Yosys depuis les sources (révision à épingler) et refaire la comparaison ; isoler laquelle des RAM pose problème (mémoire programme du processeur ou RAM du banc) ; relire le modèle `DP16KD` de `cells_sim.v` (latence de lecture, comportement lecture/écriture simultanées).
+Une tentative de synthèse `-nobram -nolutram` (toute la mémoire en bascules, 32 000 bits) a été interrompue après 2 h 17 sans terminer, et abandonnée : elle n'apportait plus rien.
 
 ## 4. Ce que J2 établit pour `docs/tcb.md`
 
 | Écart | Avant | Après |
 |---|---|---|
 | T4 (Yosys, RTL → portes) | rien | équivalence **bornée** à 12 cycles pour `mkTop` (toutes entrées) + simulation aux portes identique sur 5 650 requêtes ; pas de preuve non bornée du processeur |
-| T5 (placement-routage, bitstream) | rien | `nextpnr-ecp5` réussit (36,58 MHz pour 35 visés, 32 % des LUT, 18 blocs RAM) **mais** la netlist à blocs RAM ne se comporte pas comme le RTL en simulation (section 3 bis) : écart ouvert, pas de bitstream testé |
+| T5 (placement-routage, bitstream) | rien | `nextpnr-ecp5` réussit (36,58 MHz pour 35 visés, 32 % des LUT, 18 blocs RAM) et la netlist à blocs RAM se comporte comme le RTL en simulation **avec un modèle de `DP16KD` écrit ici** (section 3 bis, hypothèses non vérifiées contre le silicium) ; pas de bitstream testé |
