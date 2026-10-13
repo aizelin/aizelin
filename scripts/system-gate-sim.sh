@@ -32,21 +32,22 @@ module tb;
 endmodule
 V
 
-# netlist du système, comme dans le flux de placement-routage
-yosys -q -p "read_verilog -sv -DSYNTHESIS system.v $gen/mkTop.v $gen/mkBramInst.v $lib/FIFO2.v $lib/SizedFIFO.v $lib/RegFile.v; \
-synth_ecp5 -top system; write_verilog -noattr system-gate.v" > /dev/null 2>&1
-
 vflags="--binary --timing -Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-UNOPTFLAT -Wno-MULTIDRIVEN -Wno-CASEINCOMPLETE --x-assign 0 --x-initial 0 -j ${JOBS:-6}"
-mkdir -p rtl gate
-verilator $vflags -DSYNTHESIS --top-module tb -Mdir rtl -o sim tb.v system.v "$gen/mkTop.v" "$gen/mkBramInst.v" \
-  "$lib/FIFO2.v" "$lib/SizedFIFO.v" "$lib/RegFile.v" > rtl.build.log 2>&1
-verilator $vflags --top-module tb -I"$ysh/ecp5" -Mdir gate -o sim tb.v system-gate.v "$ysh/ecp5/cells_sim.v" > gate.build.log 2>&1
-./rtl/sim  2>&1 | grep '^OUT' > rtl.log
-./gate/sim 2>&1 | grep '^OUT' > gate.log
+mkdir -p rtl
+verilator $vflags -DSYNTHESIS --top-module tb -Mdir rtl -o sim tb.v system.v "$gen/mkTop.v" "$gen/mkBramInst.v"   "$lib/FIFO2.v" "$lib/SizedFIFO.v" "$lib/RegFile.v" > rtl.build.log 2>&1
+./rtl/sim 2>&1 | grep '^OUT' > rtl.log
+echo "RTL : $(wc -l < rtl.log) transitions de sortie"
 
-echo "transitions de sortie : RTL=$(wc -l < rtl.log), portes=$(wc -l < gate.log)"
-if cmp -s rtl.log gate.log && [ -s rtl.log ]; then
-  echo "IDENTIQUES : toutes les transitions des sorties (LED, SPI, ampoule), instant compris"
-else
-  echo "DIFFÉRENTES :"; diff rtl.log gate.log | head -6; exit 1
-fi
+# Deux mappages de la mémoire : celui de Yosys par défaut (blocs RAM DP16KD ; c'est celui du
+# placement-routage de scripts/pnr-ecp5.sh) et sans blocs RAM (-nobram, RAM répartie).
+status=0
+for variant in defaut:"" nobram:"-nobram"; do
+  name="${variant%%:*}"; opts="${variant#*:}"
+  mkdir -p "g-$name"
+  yosys -q -p "read_verilog -sv -DSYNTHESIS system.v $gen/mkTop.v $gen/mkBramInst.v $lib/FIFO2.v $lib/SizedFIFO.v $lib/RegFile.v;     synth_ecp5 -top system $opts; write_verilog -noattr g-$name/gate.v" > /dev/null 2>&1
+  verilator $vflags --top-module tb -I"$ysh/ecp5" -Mdir "g-$name/obj" -o sim tb.v "g-$name/gate.v" "$ysh/ecp5/cells_sim.v"     > "g-$name/build.log" 2>&1
+  "./g-$name/obj/sim" 2>&1 | grep '^OUT' > "g-$name/out.log"
+  echo "--- netlist « $name » (DP16KD=$(grep -c DP16KD "g-$name/gate.v"), DPR16X4=$(grep -c TRELLIS_DPR16X4 "g-$name/gate.v")) : $(wc -l < "g-$name/out.log") transitions"
+  python3 "$root/scripts/cmp-outputs.py" rtl.log "g-$name/out.log" || status=1
+done
+exit $status
