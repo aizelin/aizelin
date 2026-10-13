@@ -56,7 +56,7 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 
 ### J2 — Du RTL aux portes
 - [x] Synthèse Yosys vers ECP5, netlist de portes — fait le 2026-10-12 (`scripts/synth-ecp5.sh` : 41 121 LUT4, 2 493 bascules, tient dans un ECP5 85k)
-- [ ] **Équivalence formelle RTL ↔ netlist** (`eqy` / SymbiYosys)
+- [~] **Équivalence formelle RTL ↔ netlist** — **partielle** : contrôle borné à 12 cycles sur `mkTop` (`scripts/bmc-equiv.sh`, toutes entrées) ; la preuve non bornée par induction n'a pas abouti avec le flux natif de Yosys ; `eqy` (absent d'Ubuntu) à installer pour la suite, voir [docs/j2-synthese-ecp5.md](docs/j2-synthese-ecp5.md)
 - [x] Simulation gate-level — fait le 2026-10-13 (`scripts/gate-sim.sh`, Verilator) : 5 650 requêtes identiques au RTL
 - [ ] Harnais **riscv-formal** (port RVFI) et riscv-arch-test sur le Verilog généré
 - [ ] UART « hello » sur ULX3S (ou simulation)
@@ -107,7 +107,7 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 
 ### J9 — ASIC *(étendu)*
 - [ ] OpenLane 2, sky130 ou gf180
-- [x] Simulation gate-level — fait le 2026-10-13 (`scripts/gate-sim.sh`, Verilator) : 5 650 requêtes identiques au RTL
+- [ ] Simulation gate-level
 
 **Sortie** : GDS qui passe DRC/LVS.
 
