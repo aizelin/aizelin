@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+"""Test différentiel RV32I : générateur de programmes aléatoires + interpréteur de référence.
+
+Génère un programme aléatoire (sans boucle : sauts en avant seulement), l'écrit sous forme des
+quatre fichiers `program{0..3}.hex` attendus par `system.v` (un fichier par octet d'un mot,
+petit-boutiste), exécute le même programme avec un interpréteur RV32I écrit ici (indépendant de
+Kami, de riscv-coq et de Bluespec) et écrit la mémoire finale attendue.
+
+Le programme :
+  1. met des valeurs aléatoires dans x1..x30 (LUI + ADDI) ; x31 = base de la zone de données ;
+  2. exécute N instructions aléatoires (LUI, AUIPC, OP-IMM, OP, chargements, rangements alignés,
+     branches, JAL, JALR, ces derniers toujours vers l'avant) ;
+  3. range x1..x31 puis un marqueur à RESULT_BASE, et boucle sur place (`jal x0, 0`).
+Hors périmètre volontairement : accès non alignés, FENCE/ECALL/EBREAK, CSR (non pris en charge
+par ce cœur), instructions M/A/F.
+
+Usage : gen.py <graine> <répertoire de sortie> [nombre d'instructions [troncature]]
+(la troncature, en nombre d'instructions du corps, sert à localiser une divergence)
+Écrit : program0..3.hex (programme) et expected.txt (lignes « M <adresse mot> <valeur hex> »).
+"""
+import random
+import sys
+
+DATA_BASE = 0x4000          # x31 pendant le corps du programme ; zone accédée : [0x3800, 0x4800)
+DATA_LO, DATA_HI = 0x3800, 0x4800
+RESULT_BASE = 0x6000
+MEM_WORDS = 8192            # 32 Ko, comme LGSZW = 13 dans system.v
+MASK = 0xFFFFFFFF
+
+
+def sx(v, bits):
+    v &= (1 << bits) - 1
+    return v - (1 << bits) if v >> (bits - 1) else v
+
+
+def r_type(f7, rs2, rs1, f3, rd, op):
+    return (f7 << 25) | (rs2 << 20) | (rs1 << 15) | (f3 << 12) | (rd << 7) | op
+
+
+def i_type(imm, rs1, f3, rd, op):
+    return ((imm & 0xFFF) << 20) | (rs1 << 15) | (f3 << 12) | (rd << 7) | op
+
+
+def s_type(imm, rs2, rs1, f3, op):
+    return (((imm >> 5) & 0x7F) << 25) | (rs2 << 20) | (rs1 << 15) | (f3 << 12) | ((imm & 0x1F) << 7) | op
+
+
+def b_type(imm, rs2, rs1, f3, op):
+    return (((imm >> 12) & 1) << 31) | (((imm >> 5) & 0x3F) << 25) | (rs2 << 20) | (rs1 << 15) | \
+           (f3 << 12) | (((imm >> 1) & 0xF) << 8) | (((imm >> 11) & 1) << 7) | op
+
+
+def u_type(imm20, rd, op):
+    return ((imm20 & 0xFFFFF) << 12) | (rd << 7) | op
+
+
+def j_type(imm, rd, op):
+    return (((imm >> 20) & 1) << 31) | (((imm >> 1) & 0x3FF) << 21) | (((imm >> 11) & 1) << 20) | \
+           (((imm >> 12) & 0xFF) << 12) | (rd << 7) | op
+
+
+OP_LUI, OP_AUIPC, OP_JAL, OP_JALR, OP_BR, OP_LD, OP_ST, OP_IMM, OP_OP = \
+    0x37, 0x17, 0x6F, 0x67, 0x63, 0x03, 0x23, 0x13, 0x33
+
+
+def gen(seed, n, cut=None):
+    rnd = random.Random(seed)
+    prog = []
+    reg = lambda: rnd.randrange(1, 31)       # x1..x30 : cibles et sources (x31 réservé)
+    src = lambda: rnd.choice([0] + list(range(1, 31)))
+    # 1. initialisation
+    for r in range(1, 31):
+        v = rnd.getrandbits(32)
+        prog.append(u_type(((v + 0x800) >> 12) & 0xFFFFF, r, OP_LUI))
+        prog.append(i_type(sx(v, 12), r, 0, r, OP_IMM))
+    prog.append(u_type(DATA_BASE >> 12, 31, OP_LUI))
+    prog.append(i_type(sx(DATA_BASE, 12), 31, 0, 31, OP_IMM))
+    body_start = len(prog)
+    # 2. corps : on place les instructions une à une ; les sauts visent un indice futur
+    fixups = []                   # (indice, genre, paramètres) : sauts dont le décalage est fixé à la fin
+    while len(prog) - body_start < n:
+        k = rnd.random()
+        i = len(prog)
+        room = body_start + n - i  # instructions restantes dans le corps
+        if k < 0.04:
+            prog.append(u_type(rnd.getrandbits(20), reg(), OP_LUI))
+        elif k < 0.08:
+            prog.append(u_type(rnd.getrandbits(20), reg(), OP_AUIPC))
+        elif k < 0.30:
+            f3 = rnd.choice([0, 2, 3, 4, 6, 7, 1, 5, 5])
+            if f3 in (1, 5):
+                sh = rnd.randrange(32)
+                f7 = 0x20 if (f3 == 5 and rnd.random() < 0.5) else 0
+                prog.append(i_type((f7 << 5) | sh, src(), f3, reg(), OP_IMM))
+            else:
+                prog.append(i_type(rnd.randrange(-2048, 2048), src(), f3, reg(), OP_IMM))
+        elif k < 0.55:
+            f3 = rnd.randrange(8)
+            f7 = 0x20 if f3 in (0, 5) and rnd.random() < 0.5 else 0
+            prog.append(r_type(f7, src(), src(), f3, reg(), OP_OP))
+        elif k < 0.67:
+            f3, sz = rnd.choice([(0, 1), (1, 2), (2, 4), (4, 1), (5, 2)])
+            off = rnd.randrange(-2048, 2048) // sz * sz
+            prog.append(i_type(off, 31, f3, reg(), OP_LD))
+        elif k < 0.79:
+            f3, sz = rnd.choice([(0, 1), (1, 2), (2, 4)])
+            off = rnd.randrange(-2048, 2048) // sz * sz
+            prog.append(s_type(off, src(), 31, f3, OP_ST))
+        elif k < 0.89 and room > 6:
+            skip = rnd.randrange(1, 5)
+            f3 = rnd.choice([0, 1, 4, 5, 6, 7])
+            fixups.append((i, "br", f3, src(), src(), skip + 1))
+            prog.append(0)
+        elif k < 0.94 and room > 6:
+            skip = rnd.randrange(1, 4)
+            fixups.append((i, "jal", rnd.choice([0, reg()]), skip + 1))
+            prog.append(0)
+        elif room > 8:
+            skip = rnd.randrange(1, 4)
+            t = reg()
+            prog.append(0)                                                         # AUIPC, fixé plus loin
+            fixups.append((i + 1, "jalr", t, rnd.choice([0, reg()]), skip + 1))   # cible : i + 1 + skip + 1
+            prog.append(0)
+        else:
+            prog.append(i_type(rnd.randrange(-2048, 2048), src(), 0, reg(), OP_IMM))
+    # un peu de remplissage pour que tout saut en avant atterrisse dans le programme
+    for _ in range(6):
+        prog.append(i_type(1, reg(), 0, reg(), OP_IMM))
+    # fixation des sauts : une cible ne doit jamais être un JALR (sinon il utiliserait un registre
+    # que son AUIPC compagnon n'a pas préparé) ; dans ce cas on vise l'instruction suivante.
+    is_jalr = {i for (i, kind, *_r) in fixups if kind == "jalr"}
+    for i, kind, *a in fixups:
+        j = i + a[-1] if kind != "jalr" else i + a[-1]
+        while j in is_jalr:
+            j += 1
+        assert j < len(prog)
+        if kind == "br":
+            f3, rs2, rs1, _ = a
+            prog[i] = b_type(4 * (j - i), rs2, rs1, f3, OP_BR)
+        elif kind == "jal":
+            rd, _ = a
+            prog[i] = j_type(4 * (j - i), rd, OP_JAL)
+        else:
+            t, rd, _ = a
+            prog[i - 1] = u_type(0, t, OP_AUIPC)
+            prog[i] = i_type(4 * (j - (i - 1)), t, 0, rd, OP_JALR)
+    if cut is not None:                    # diagnostic : tronquer le corps à `cut` instructions
+        k = body_start + cut
+        assert k <= len(prog) - 6 and (prog[k] & 0x7F) != OP_JALR
+        prog = prog[:k] + [i_type(1, 1, 0, 1, OP_IMM)] * 6   # 6 NOP (addi x1,x1,1 : pas des NOP, mais ref identique)
+    # 3. rangement des registres + marqueur + boucle
+    prog.append(u_type(RESULT_BASE >> 12, 31, OP_LUI))   # x31 := RESULT_BASE (perd la base de données)
+    # (x31 avant l'écrasement est perdu : non observé ; on range x1..x30 puis un marqueur)
+    for r in range(1, 31):
+        prog.append(s_type(4 * (r - 1), r, 31, 2, OP_ST))
+    prog.append(u_type(0xC0FFE, 1, OP_LUI))
+    prog.append(s_type(4 * 30, 1, 31, 2, OP_ST))
+    prog.append(j_type(0, 0, OP_JAL))
+    assert len(prog) <= 1024, len(prog)
+    return prog
+
+
+class Ref:
+    def __init__(self, prog):
+        self.mem = bytearray(MEM_WORDS * 4)
+        for i, w in enumerate(prog):
+            self.mem[4 * i:4 * i + 4] = w.to_bytes(4, "little")
+        self.x = [0] * 32
+        self.pc = 0
+
+    def load(self, a, n):
+        assert 0 <= a and a + n <= len(self.mem), hex(a)
+        return int.from_bytes(self.mem[a:a + n], "little")
+
+    def store(self, a, n, v):
+        assert 0 <= a and a + n <= len(self.mem), hex(a)
+        self.mem[a:a + n] = (v & ((1 << (8 * n)) - 1)).to_bytes(n, "little")
+
+    def w(self, rd, v):
+        if rd:
+            self.x[rd] = v & MASK
+
+    def step(self):
+        inst = self.load(self.pc, 4)
+        op = inst & 0x7F
+        rd, f3, rs1, rs2, f7 = (inst >> 7) & 31, (inst >> 12) & 7, (inst >> 15) & 31, (inst >> 20) & 31, inst >> 25
+        a, b = self.x[rs1], self.x[rs2]
+        sa, sb = sx(a, 32), sx(b, 32)
+        npc = (self.pc + 4) & MASK
+        if op == OP_LUI:
+            self.w(rd, inst & 0xFFFFF000)
+        elif op == OP_AUIPC:
+            self.w(rd, self.pc + (inst & 0xFFFFF000))
+        elif op == OP_JAL:
+            imm = sx(((inst >> 31) << 20) | (((inst >> 12) & 0xFF) << 12) | (((inst >> 20) & 1) << 11) |
+                     (((inst >> 21) & 0x3FF) << 1), 21)
+            self.w(rd, self.pc + 4)
+            npc = (self.pc + imm) & MASK
+        elif op == OP_JALR:
+            imm = sx(inst >> 20, 12)
+            self.w(rd, self.pc + 4)
+            npc = (a + imm) & MASK & ~1
+        elif op == OP_BR:
+            imm = sx(((inst >> 31) << 12) | (((inst >> 7) & 1) << 11) | (((inst >> 25) & 0x3F) << 5) |
+                     (((inst >> 8) & 0xF) << 1), 13)
+            t = {0: a == b, 1: a != b, 4: sa < sb, 5: sa >= sb, 6: a < b, 7: a >= b}[f3]
+            if t:
+                npc = (self.pc + imm) & MASK
+        elif op == OP_LD:
+            ad = (a + sx(inst >> 20, 12)) & MASK
+            v = {0: lambda: sx(self.load(ad, 1), 8), 1: lambda: sx(self.load(ad, 2), 16),
+                 2: lambda: self.load(ad, 4), 4: lambda: self.load(ad, 1), 5: lambda: self.load(ad, 2)}[f3]()
+            self.w(rd, v)
+        elif op == OP_ST:
+            ad = (a + sx(((inst >> 25) << 5) | ((inst >> 7) & 0x1F), 12)) & MASK
+            self.store(ad, {0: 1, 1: 2, 2: 4}[f3], b)
+        elif op in (OP_IMM, OP_OP):
+            if op == OP_IMM:
+                imm = sx(inst >> 20, 12)
+                bb, sbb = imm & MASK, imm
+                sub = False
+            else:
+                bb, sbb = b, sb
+                sub = (f7 == 0x20 and f3 == 0)
+            sh = bb & 31
+            if f3 == 0:
+                v = a - bb if sub else a + bb
+            elif f3 == 1:
+                v = a << sh
+            elif f3 == 2:
+                v = int(sa < sbb)
+            elif f3 == 3:
+                v = int(a < (bb & MASK))
+            elif f3 == 4:
+                v = a ^ bb
+            elif f3 == 5:
+                v = (sa >> sh) if (inst >> 30) & 1 else (a >> sh)
+            elif f3 == 6:
+                v = a | bb
+            else:
+                v = a & bb
+            self.w(rd, v)
+        else:
+            raise ValueError(f"opcode non géré {op:#x} à pc={self.pc:#x}")
+        self.pc = npc
+
+    def run(self, limit=100000):
+        for _ in range(limit):
+            before = self.pc
+            self.step()
+            if self.pc == before:      # boucle sur place : fin
+                return
+        raise RuntimeError("pas de fin")
+
+
+def main():
+    seed, outdir = int(sys.argv[1]), sys.argv[2]
+    n = int(sys.argv[3]) if len(sys.argv) > 3 else 600
+    cut = int(sys.argv[4]) if len(sys.argv) > 4 else None
+    prog = gen(seed, n, cut)
+    for k in range(4):
+        with open(f"{outdir}/program{k}.hex", "w") as f:
+            for w in prog:
+                f.write(f"{(w >> (8 * k)) & 0xFF:02x}\n")
+    ref = Ref(prog)
+    ref.run()
+    with open(f"{outdir}/expected.txt", "w") as f:
+        for lo, hi in ((DATA_LO, DATA_HI), (RESULT_BASE, RESULT_BASE + 4 * 32)):
+            for a in range(lo, hi, 4):
+                f.write(f"M {a // 4} {ref.load(a, 4):08x}\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -78,6 +78,16 @@ Ce que le test valide est le **câblage** choisi par Yosys (adresses, autorisati
 
 Une tentative de synthèse `-nobram -nolutram` (toute la mémoire en bascules, 32 000 bits) a été interrompue après 2 h 17 sans terminer, et abandonnée : elle n'apportait plus rien.
 
+## 3 ter. Test différentiel aléatoire RV32I (RTL contre interpréteur indépendant)
+
+`bash scripts/rv32i-random.sh [graines] [instructions] [première graine]` : pour chaque graine, `verif/rv32i-random/gen.py` produit un programme aléatoire (LUI, AUIPC, OP-IMM, OP, chargements et rangements alignés de 1/2/4 octets, branches, JAL et JALR vers l'avant) et l'exécute avec un interpréteur RV32I écrit pour l'occasion (une centaine de lignes, **indépendant** de Kami, de riscv-coq et de Bluespec). Le même programme tourne sur le système complet RTL (`system.v` + `mkTop` régénéré, Verilator, 2 états). On compare les 30 registres et 1 024 mots de la zone de données.
+
+**Résultat** : 2 000 graines de 800 instructions (≈ 1,6 million d'instructions exécutées), **2 000 / 2 000 concordantes**, en 128 s. Sensibilité vérifiée par mutation de l'interpréteur (`blt` pris pour `bltu`, `sra` pris pour `srl`) : les graines divergent bien (11 / 20 et 14 / 30 concordantes).
+
+**Ce qui a été trouvé en chemin : l'écart T13** (voir `tcb.md`). Avec la RAM d'origine de `system.v`, 0 graine sur 300 concordait. La cause n'est pas le processeur : la RAM applique l'autorisation d'écriture d'octet par voie au lieu de l'appliquer à l'octet de donnée, ce qui contredit la mémoire de Kami pour `sb`/`sh` à un décalage non nul. Les écritures de mot ne sont pas touchées, ce qui explique que la démo ampoule n'ait rien montré. Le test utilise une RAM corrigée (`scripts/fix-system-ram.py`, quatre remplacements) ; `STOCK=1` rétablit la RAM d'origine pour constater l'écart.
+
+**Limites.** Accès alignés seulement (le cœur ne dit rien des accès mal alignés, voir `gap-analysis.md`) ; pas de FENCE/ECALL/CSR/M ; sauts en avant seulement (donc pas de boucles, mais les prédictions du BTB sont exercées par les branches) ; simulation du RTL, **pas** de la netlist ; ce n'est pas `riscv-arch-test` ni `riscv-formal`, qui restent à faire (port RVFI).
+
 ## 4. Ce que J2 établit pour `docs/tcb.md`
 
 | Écart | Avant | Après |

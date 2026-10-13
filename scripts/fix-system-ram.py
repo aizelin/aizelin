@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""Corrige la RAM de system.v (bedrock2, processor/integration) pour les écritures partielles.
+
+Sémantique de la mémoire de Kami (Kami/Ex/SC.v, `memStoreBytes`) : pour j = 0..3, si byteEn[j]
+alors l'octet j de la donnée est écrit à l'adresse addr + j (addr quelconque, non alignée).
+Dans system.v, la voie i (i-ième octet du mot) reçoit l'octet (i - addr[1:0]) mod 4 de la donnée
+(c'est correct), mais son autorisation d'écriture est `write_byte_enable[i]` au lieu de
+`write_byte_enable[(i - addr[1:0]) mod 4]`. Les écritures de mot (byteEn = 1111) ne sont pas
+touchées ; `sb` à un décalage 1, 2, 3 et `sh` à un décalage 2 écrivent dans le mauvais octet.
+
+Usage : fix-system-ram.py <system.v d'origine> <system.v corrigé>
+"""
+import re
+import sys
+
+s = open(sys.argv[1], encoding="utf-8").read()
+n = 0
+for i in range(4):
+    old = f"if (write_byte_enable[{i}]) begin"
+    new = f"if (write_byte_enable[2'd{i} - rq_align]) begin"
+    assert s.count(old) == 1, f"motif introuvable pour la voie {i}"
+    s = s.replace(old, new)
+    n += 1
+open(sys.argv[2], "w", encoding="utf-8", newline="\n").write(s)
+print(f"{n} autorisations corrigées")
