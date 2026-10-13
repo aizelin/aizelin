@@ -65,7 +65,7 @@ Lus ce jour (toujours **sans** les compiler ni les modifier) : `K/ProcThreeStage
 
 **Avis mis à jour (toujours à confirmer par un build) :**
 
-- **Go pour J3a, extension M**, première étape sûre : circonscrite, utile (CompCert émet `mul/div/rem`), et elle exerce toute la boucle « modifier le cœur → recompiler les preuves → régénérer le Verilog → resynthétiser ». Point d'attention matériel : un diviseur combinatoire à 32 bits est grand et lent ; il faudra mesurer l'effet sur le chemin critique (36,58 MHz aujourd'hui pour 35 visés).
+- **Go pour J3a, extension M**, première étape sûre : circonscrite, utile (CompCert émet `mul/div/rem`), et elle exerce toute la boucle « modifier le cœur → recompiler les preuves → régénérer le Verilog → resynthétiser ». Point d'attention matériel : un diviseur combinatoire à 32 bits est grand et lent ; il faudra mesurer l'effet sur le chemin critique (35,88 MHz aujourd'hui pour 35 visés).
 - **Zicsr + traps précis : go conditionnel.** Mon avis provisoire du 2026-10-09 (pencher vers le repli sans pipeline) est **affaibli** : la lecture montre que le pipeline accueille naturellement les redirections au point de validation. Le risque dominant devient le volume de preuve (quatrième classe d'instruction sur quatre niveaux de raffinement), pas la faisabilité. Décision à prendre après J3a, avec une estimation fondée sur le coût réel de J3a. Le repli reste disponible : un cœur `scmm` (monocycle) étendu aux traps ne demande pas de toucher aux preuves du pipeline, au prix d'une fréquence moindre.
 - **PMP et mode U : inchangé**, après les traps.
 

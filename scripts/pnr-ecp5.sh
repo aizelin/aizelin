@@ -17,7 +17,9 @@ out="$root/hw/fpga/out"
 [ -f "$gen/mkTop.v" ] || { echo "Verilog absent : lancer scripts/regen-verilog.sh" >&2; exit 1; }
 ( cd "$integ" && make program0.hex program1.hex program2.hex program3.hex > /dev/null )
 rm -rf "$out"; mkdir -p "$out"; cd "$out"
-cp "$integ"/system.v "$integ"/ecp5evn.lpf "$integ"/program?.hex .
+# RAM de system.v corrigée pour les écritures partielles non alignées (écart T13 de docs/tcb.md)
+python3 "$root/scripts/fix-system-ram.py" "$integ"/system.v system.v > /dev/null
+cp "$integ"/ecp5evn.lpf "$integ"/program?.hex .
 
 yosys -q -l synth.log -p "read_verilog -sv system.v $gen/mkTop.v $gen/mkBramInst.v $lib/FIFO2.v $lib/SizedFIFO.v $lib/RegFile.v; \
 synth_ecp5 -top system -json system.json" > /dev/null 2>&1

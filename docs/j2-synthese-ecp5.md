@@ -12,12 +12,14 @@ Deux synthèses coexistent, avec des choix de mémoire différents ; il faut les
 
 | Ressource | Utilisée / disponible |
 |---|---|
-| `TRELLIS_COMB` (LUT) | 26 812 / 83 640 (**32 %**) |
+| `TRELLIS_COMB` (LUT) | 26 802 / 83 640 (**32 %**) |
 | `TRELLIS_FF` | 2 502 / 83 640 (2 %) |
 | `DP16KD` (blocs RAM) | 18 / 208 (8 %) |
-| Fréquence maximale | **36,58 MHz** (objectif 35 MHz : tenu) |
+| Fréquence maximale | **35,88 MHz** (objectif 35 MHz : tenu, marge faible) |
 
 Le chemin critique (≈ 27 ns) traverse la logique de lecture des FIFO du pipeline, le calcul d'état du BTB et un signal de validation d'écriture. Ici la mémoire programme est mappée en blocs RAM. **Le design tient donc très largement dans le FPGA** ; ma remarque initiale « de justesse » venait de la synthèse hiérarchique et était fausse.
+
+Chiffres relevés le 2026-10-13 sur le système **avec la RAM corrigée** (écart T13, `scripts/fix-system-ram.py`, appliquée par `pnr-ecp5.sh`) : 5 min 47 s, graine 1. Avant la correction, la même graine donnait 26 812 LUT et 36,58 MHz : le placeur est sensible aux petits changements, la marge de 0,9 MHz ne doit pas être lue comme une garantie.
 
 Aucun flux binaire n'a été généré ni testé : il n'y a pas de carte ECP5 sur cette machine.
 
@@ -93,4 +95,4 @@ Une tentative de synthèse `-nobram -nolutram` (toute la mémoire en bascules, 3
 | Écart | Avant | Après |
 |---|---|---|
 | T4 (Yosys, RTL → portes) | rien | équivalence **bornée** à 12 cycles pour `mkTop` (toutes entrées) + simulation aux portes identique sur 5 650 requêtes ; pas de preuve non bornée du processeur |
-| T5 (placement-routage, bitstream) | rien | `nextpnr-ecp5` réussit (36,58 MHz pour 35 visés, 32 % des LUT, 18 blocs RAM) et la netlist à blocs RAM se comporte comme le RTL en simulation **avec un modèle de `DP16KD` écrit ici** (section 3 bis, hypothèses non vérifiées contre le silicium) ; pas de bitstream testé |
+| T5 (placement-routage, bitstream) | rien | `nextpnr-ecp5` réussit (35,88 MHz pour 35 visés, 32 % des LUT, 18 blocs RAM) et la netlist à blocs RAM se comporte comme le RTL en simulation **avec un modèle de `DP16KD` écrit ici** (section 3 bis, hypothèses non vérifiées contre le silicium) ; pas de bitstream testé |

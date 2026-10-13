@@ -16,7 +16,8 @@ ysh="$(dirname "$(command -v yosys)")/../share/yosys"
 w="$root/tmp/system-gate-sim"; rm -rf "$w"; mkdir -p "$w"; cd "$w"
 
 ( cd "$integ" && make program0.hex program1.hex program2.hex program3.hex > /dev/null )
-cp "$integ"/system.v "$integ"/program?.hex .
+python3 "$root/scripts/fix-system-ram.py" "$integ"/system.v system.v > /dev/null   # écart T13
+cp "$integ"/program?.hex .
 
 cat > tb.v <<'V'
 module tb;
