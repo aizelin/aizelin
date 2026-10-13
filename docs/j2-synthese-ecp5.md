@@ -2,22 +2,24 @@
 
 Relevé du 2026-10-12 et 2026-10-13, sur le Verilog régénéré par `scripts/regen-verilog.sh` (voir [j1-demo-ampoule.md](j1-demo-ampoule.md)), Yosys 0.33 (paquet Ubuntu), Verilator 5.020, `iverilog`.
 
-## 1. Synthèse
+## 1. Synthèse et placement-routage
 
-`scripts/synth-ecp5.sh` : `synth_ecp5 -top mkTop -noflatten` sur `mkTop.v` + `mkBramInst.v` + les modules `FIFO2`, `SizedFIFO`, `RegFile` de la bibliothèque Verilog de `bsc`.
+Deux synthèses coexistent, avec des choix de mémoire différents ; il faut les distinguer.
 
-| Ressource | Quantité |
+**Synthèse hiérarchique du processeur seul** (`scripts/synth-ecp5.sh`, `-noflatten`) : sert aux contrôles d'équivalence et à la simulation de `scripts/gate-sim.sh`. La mémoire programme (module `RegFile`, 1024×32, 5 ports de lecture) y est mappée en **RAM répartie** (2 560 `TRELLIS_DPR16X4` + 15 753 LUT4), d'où des totaux gonflés : 41 121 LUT4, 2 493 bascules pour l'ensemble.
+
+**Système complet placé-routé** (`scripts/pnr-ecp5.sh` : banc `system.v` avec RAM, SPI, GPIO + processeur régénéré, synthèse à plat, `nextpnr-ecp5`, dispositif LFE5UM5G-85F boîtier CABGA381 et contraintes de la carte d'évaluation, comme l'intégration de bedrock2) :
+
+| Ressource | Utilisée / disponible |
 |---|---|
-| Cellules au total | 75 007 |
-| LUT4 | 41 121 |
-| Bascules (`TRELLIS_FF`) | 2 493 |
-| Additionneurs (`CCU2C`) | 384 |
-| Multiplexeurs (`L6MUX21` + `PFUMX`) | 28 449 |
-| RAM répartie (`TRELLIS_DPR16X4`) | 2 560 |
+| `TRELLIS_COMB` (LUT) | 26 812 / 83 640 (**32 %**) |
+| `TRELLIS_FF` | 2 502 / 83 640 (2 %) |
+| `DP16KD` (blocs RAM) | 18 / 208 (8 %) |
+| Fréquence maximale | **36,58 MHz** (objectif 35 MHz : tenu) |
 
-`mkTop` (processeur sans mémoire programme) : 24 550 LUT4 et 2 255 bascules, dont 1 024 pour le banc de registres. La mémoire programme de 1024×32 octets (module `RegFile`, 5 ports de lecture répliqués) occupe 15 753 LUT4 et 2 560 `TRELLIS_DPR16X4` : Yosys la place en RAM répartie, pas en blocs RAM. Le tout tient dans un ECP5 85k (≈ 83 000 LUT4), de justesse.
+Le chemin critique (≈ 27 ns) traverse la logique de lecture des FIFO du pipeline, le calcul d'état du BTB et un signal de validation d'écriture. Ici la mémoire programme est mappée en blocs RAM. **Le design tient donc très largement dans le FPGA** ; ma remarque initiale « de justesse » venait de la synthèse hiérarchique et était fausse.
 
-Cette synthèse n'a pas encore été placée-routée : fréquence atteignable et occupation réelle restent à mesurer avec `nextpnr-ecp5`.
+Aucun flux binaire n'a été généré ni testé : il n'y a pas de carte ECP5 sur cette machine.
 
 ## 2. Équivalence RTL ↔ netlist (écart T4 de `tcb.md`)
 
