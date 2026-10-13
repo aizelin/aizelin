@@ -43,6 +43,17 @@ La mémoire programme (`RegFile`, 1024×32) et les FIFO (`FIFO2`) sont **hors** 
 
 ## 3. Simulation au niveau des portes
 
-La netlist synthétisée (mémoire programme comprise, modèles de cellules ECP5 de Yosys) est simulée sur le banc de la démo ampoule, puis comparée à la simulation RTL du même banc, requête par requête (adresse, donnée, écriture, masque d'octets, instant).
+`bash scripts/gate-sim.sh` (après `scripts/diff-verilog.sh`, qui produit la référence RTL) : la netlist synthétisée, **mémoire programme comprise** (la RAM répartie ECP5 y est simulée avec les modèles de cellules de Yosys), est simulée avec Verilator sur le banc de la démo ampoule, puis comparée à la simulation RTL du même banc, requête par requête.
 
-Avec `iverilog` : trop lent sur 75 000 cellules (1 662 requêtes sur 5 650 en 50 minutes). Sur ce préfixe, les deux journaux sont identiques aux bits indéfinis près : 2 lignes sur 1 375 diffèrent seulement par l'affichage `X` contre `x` d'une donnée non initialisée écrite par le programme (le niveau des portes résout certains bits que le RTL laisse indéfinis ; adresses, masques et instants sont identiques).
+Résultat : **5 650 requêtes, aucun écart** sur l'instant, l'adresse, le sens d'écriture, le masque d'octets et la donnée. 69 de ces requêtes écrivent une donnée indéfinie dans le RTL (le programme écrit un registre non initialisé) : elles sont comparées sur tout sauf la donnée, car Verilator est à 2 états. Durée : 124 s, dont 109 s de compilation.
+
+Cela couvre ce que le contrôle borné laisse de côté : la mémoire programme et les FIFO, et un scénario bien plus long que 12 cycles. Cela reste une simulation, sur un seul programme.
+
+(Premier essai avec `iverilog`, abandonné : 1 662 requêtes en 50 minutes, identiques aux bits indéfinis près.)
+
+## 4. Ce que J2 établit pour `docs/tcb.md`
+
+| Écart | Avant | Après |
+|---|---|---|
+| T4 (Yosys, RTL → portes) | rien | équivalence **bornée** à 12 cycles pour `mkTop` (toutes entrées) + simulation aux portes identique sur 5 650 requêtes ; pas de preuve non bornée du processeur |
+| T5 (placement-routage, bitstream) | rien | non traité : `nextpnr-ecp5` pas encore lancé |
