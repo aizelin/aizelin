@@ -847,4 +847,124 @@ Section HwCsrCase.
       + discriminate Hnt'.
       + exfalso. exact (Hnf eq_refl).
   Qed.
+
+  (** Les mots de [m_fld] : sans écriture ou hors des cinq adresses, le champ ne change pas. *)
+  Lemma m_fld_nowrite x3 w k cur nw :
+    m_trap (hf9 x3) w = false -> m_isSys w 770 = false -> andb (m_wen w) (Z.eqb (bitSlice w 20 32) k) = false ->
+    m_fld x3 w k cur nw = cur.
+  Proof. intros H1 H2 H3. cbv [m_fld]. rewrite H1, H2, H3. reflexivity. Qed.
+
+  Lemma m_fld_write x3 w k cur nw :
+    m_trap (hf9 x3) w = false -> m_isSys w 770 = false -> andb (m_wen w) (Z.eqb (bitSlice w 20 32) k) = true ->
+    m_fld x3 w k cur nw = nw.
+  Proof. intros H1 H2 H3. cbv [m_fld]. rewrite H1, H2, H3. reflexivity. Qed.
+
+  Lemma cwrite_other c12 h v :
+    0 <= c12 < 4096 -> five_addr c12 = false -> ccls_of (riscv.Spec.CSR.lookupCSR c12) <> CFive ->
+    cwrite (ccls_of (riscv.Spec.CSR.lookupCSR c12)) h (riscv.Spec.CSR.lookupCSR c12) v = h.
+  Proof.
+    intros _ _ H. destruct (ccls_of (riscv.Spec.CSR.lookupCSR c12)); try reflexivity. exfalso. exact (H eq_refl).
+  Qed.
+
+  Lemma next_fields_write x3 h md (w c12: Z) (NW: Word.word 32) :
+    hw_rel x3 h md -> bitSlice w 20 32 = c12 -> 0 <= c12 < 4096 ->
+    m_trap (hf9 x3) w = false -> m_isSys w 770 = false -> m_wen w = true ->
+    let hn := cwrite (ccls_of (riscv.Spec.CSR.lookupCSR c12)) h (riscv.Spec.CSR.lookupCSR c12) (Zmod.unsigned NW) in
+    Zmod.unsigned (m_fld x3 w 832 (hf1 x3) NW) = h_mscratch hn /\
+    Zmod.unsigned (m_fld x3 w 773 (hf2 x3) NW) = h_mtvec hn /\
+    Zmod.unsigned (if andb (m_wen w) (Z.eqb (bitSlice w 20 32) 833) then Zmod.and NW (Zmod.not K3) else hf3 x3)
+    = h_mepc hn /\
+    Zmod.unsigned (if andb (m_wen w) (Z.eqb (bitSlice w 20 32) 834) then NW else hf4 x3) = h_mcause hn /\
+    Zmod.unsigned (if andb (m_wen w) (Z.eqb (bitSlice w 20 32) 835) then NW else hf5 x3) = h_mtval hn /\
+    h_mie hn = h_mie h /\ h_mpie hn = h_mpie h /\ h_mpp hn = h_mpp h.
+  Proof.
+    intros (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9) Hc Hr Hnt S770 Hm hn.
+    cbv [m_fld]. rewrite Hnt, S770, Hm, Hc. cbn [orb andb].
+    cbv [hn].
+    destruct (Z.eqb_spec c12 832) as [-> | N832].
+    - cbv [riscv.Spec.CSR.lookupCSR]. cbn [Z.eqb Pos.eqb ccls_of cwrite csr_set h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp].
+      cbn [Z.eqb Pos.eqb]. auto 10.
+    - destruct (Z.eqb_spec c12 773) as [-> | N773].
+      + cbv [riscv.Spec.CSR.lookupCSR]. cbn [Z.eqb Pos.eqb ccls_of cwrite csr_set h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp].
+        cbn [Z.eqb Pos.eqb]. auto 10.
+      + destruct (Z.eqb_spec c12 833) as [-> | N833].
+        * cbv [riscv.Spec.CSR.lookupCSR]. cbn [Z.eqb Pos.eqb ccls_of cwrite csr_set h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp].
+          cbn [Z.eqb Pos.eqb]. rewrite unsigned_and_mask. auto 10.
+        * destruct (Z.eqb_spec c12 834) as [-> | N834].
+          -- cbv [riscv.Spec.CSR.lookupCSR]. cbn [Z.eqb Pos.eqb ccls_of cwrite csr_set h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp].
+             cbn [Z.eqb Pos.eqb]. auto 10.
+          -- destruct (Z.eqb_spec c12 835) as [-> | N835].
+             ++ cbv [riscv.Spec.CSR.lookupCSR]. cbn [Z.eqb Pos.eqb ccls_of cwrite csr_set h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp].
+                cbn [Z.eqb Pos.eqb]. auto 10.
+             ++ (* hors des cinq adresses : la classe n'est pas CFive *)
+                assert (F: five_addr c12 = false).
+                { cbv [five_addr]. rewrite !Bool.orb_false_iff. apply Z.eqb_neq in N832, N773, N833, N834, N835. tauto. }
+                pose proof (class_table c12 Hr) as T. cbv [class_ok] in T.
+                apply andb_prop in T; destruct T as [T _]; apply andb_prop in T; destruct T as [T0 _].
+                apply Bool.eqb_prop in T0.
+                assert (Hcl: ccls_of (riscv.Spec.CSR.lookupCSR c12) <> CFive).
+                { intro E. rewrite E in T0. cbn in T0. rewrite F in T0. discriminate. }
+                rewrite (cwrite_other c12 h _ Hr F Hcl).
+                apply Z.eqb_neq in N832, N773, N833, N834, N835.
+                auto 10.
+  Qed.
+
+  Lemma hw_csr_nontrap_next x3 h md (v1 pc inst: Word.word 32) (regs: Registers) :
+    hw_rel x3 h md -> @hw_ok 32 h ->
+    bitSlice (Zmod.unsigned inst) 0 7 = 115 -> six (bitSlice (Zmod.unsigned inst) 12 15) ->
+    v1 = getReg regs (bitSlice (Zmod.unsigned inst) 15 20) ->
+    m_trap (hf9 x3) (Zmod.unsigned inst) = false ->
+    ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32)) <> CFree ->
+    hw_rel (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+           (snd (csr_nontrap (mk_csr (bitSlice (Zmod.unsigned inst) 12 15) (bitSlice (Zmod.unsigned inst) 7 12)
+                                (bitSlice (Zmod.unsigned inst) 15 20) (bitSlice (Zmod.unsigned inst) 20 32))
+                   (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32))) regs h)) md.
+  Proof.
+    intros Hrel Hok Hop Hf Hv1 Hnt Hnf.
+    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9).
+    rewrite (csr_nontrap_unified _ _ _ _ _ _ _ Hf). cbn [snd].
+    pose proof (m_isSys_false_f3 (Zmod.unsigned inst) 770 Hf) as S770.
+    cbv [hw_rel].
+    rewrite ev_nx1, ev_nx2, ev_nx3, ev_nx4, ev_nx5, ev_nx6, ev_nx7, ev_nx8, ev_nx9, Hnt, S770.
+    cbn iota.
+    destruct (csr_wen (bitSlice (Zmod.unsigned inst) 12 15) (bitSlice (Zmod.unsigned inst) 15 20)) eqn:Ew.
+    - pose proof (Zmod.unsigned_range inst) as [Hw0 | [Hw0 | Hw0]]; [|lia|lia].
+      change (2 ^ Z.of_nat 32) with 4294967296 in Hw0.
+      pose proof (bitSlice_range_ex (Zmod.unsigned inst) 20 32 ltac:(split; lia)) as H12.
+      change (2 ^ (32 - 20)) with 4096 in H12.
+      assert (Hm: m_wen (Zmod.unsigned inst) = true) by exact Ew.
+      assert (Htag: ccls_tag (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32))) = 0 \/
+                    ccls_tag (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32))) = 2 \/
+                    ccls_tag (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32))) = 3).
+      { assert (Hw1: 0 <= Zmod.unsigned inst < 2 ^ 32) by exact Hw0.
+        pose proof (csr_trap_model (hf9 x3) _ Hw1 Hop Hf) as Hmod. rewrite Hnt in Hmod. symmetry in Hmod.
+        apply Bool.orb_false_iff in Hmod as [_ Hmod].
+        destruct (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32))) eqn:Ec;
+          cbn [ccls_tag] in *; try (left; reflexivity); try (right; left; reflexivity); try (right; right; reflexivity).
+        - discriminate Hmod.
+        - exfalso. exact (Hnf eq_refl). }
+      assert (HNW: m_nw x3 v1 (Zmod.unsigned inst)
+                   = csr_new (bitSlice (Zmod.unsigned inst) 12 15)
+                       (cread (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32))) h
+                              (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32)))
+                       (csr_src (bitSlice (Zmod.unsigned inst) 12 15) (bitSlice (Zmod.unsigned inst) 15 20)
+                                (getReg regs (bitSlice (Zmod.unsigned inst) 15 20)))).
+      { cbv [m_nw]. rewrite (read_model x3 h md _ Hrel H12 Htag). rewrite hw_new_eq, hw_src_eq, Hv1. reflexivity. }
+      pose proof (next_fields_write x3 h md (Zmod.unsigned inst) (bitSlice (Zmod.unsigned inst) 20 32)
+                    (m_nw x3 v1 (Zmod.unsigned inst)) Hrel eq_refl H12 Hnt S770 Hm) as F.
+      rewrite HNW in F.
+      destruct F as (F1 & F2 & F3 & F4 & F5 & F6 & F7 & F8).
+      cbv [m_fld]. rewrite Hnt, S770, Hm. cbn [orb andb].
+      rewrite HNW.
+      cbv [m_fld] in F1, F2. rewrite Hnt, S770, Hm in F1, F2. cbn [orb andb] in F1, F2.
+      rewrite Hm in F3, F4, F5. cbn [andb] in F3, F4, F5.
+      refine (conj F1 (conj F2 (conj F3 (conj F4 (conj F5 (conj _ (conj _ (conj _ R9)))))))).
+      + rewrite F6. exact R6.
+      + rewrite F7. exact R7.
+      + rewrite F8. exact R8.
+    - assert (Hnw: m_wen (Zmod.unsigned inst) = false) by (exact Ew).
+      cbv [m_fld]. rewrite Hnt, S770, Hnw. cbn [andb orb].
+      cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp].
+      auto 10.
+  Qed.
 End HwCsrCase.
