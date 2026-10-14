@@ -29,7 +29,7 @@ module tb;
     if (!done) $display("TIMEOUT");
     for (i = 3584; i < 4608; i = i + 1)
       $display("M %0d %02x%02x%02x%02x", i, dut.ram.byte3[i], dut.ram.byte2[i], dut.ram.byte1[i], dut.ram.byte0[i]);
-    for (i = 6144; i < 6176; i = i + 1)
+    for (i = 6144; i < 6181; i = i + 1)
       $display("M %0d %02x%02x%02x%02x", i, dut.ram.byte3[i], dut.ram.byte2[i], dut.ram.byte1[i], dut.ram.byte0[i]);
     $display("CYCLES %0d", cycles);
     $finish;

@@ -13,15 +13,21 @@ Le programme :
   3. range x1..x31 puis un marqueur à RESULT_BASE, et boucle sur place (`jal x0, 0`).
 Instructions M (MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU) incluses, avec des valeurs initiales
 choisies pour atteindre les cas limites (division par zéro, MIN / -1).
-Hors périmètre volontairement : accès non alignés, FENCE/ECALL/EBREAK, CSR (non pris en charge
-par ce cœur), instructions A/F.
+Avec GEN_CSR=1 (J3b/A1.3) : instructions Zicsr (CSRRW/S/C et variantes immédiates) sur les cinq CSR
+du cœur (mscratch, mtvec, mepc, mcause, mtval), avec rd quelconque ou x0 ; les cinq CSR sont lues et
+rangées à RESULT_BASE + 4*32.. avant le marqueur.
+Hors périmètre volontairement : accès non alignés, FENCE/ECALL/EBREAK, autres CSR, instructions A/F.
 
 Usage : gen.py <graine> <répertoire de sortie> [nombre d'instructions [troncature]]
 (la troncature, en nombre d'instructions du corps, sert à localiser une divergence)
 Écrit : program0..3.hex (programme) et expected.txt (lignes « M <adresse mot> <valeur hex> »).
 """
+import os
 import random
 import sys
+
+CSR_ON = os.environ.get("GEN_CSR", "0") == "1"
+CSRS = [0x340, 0x305, 0x341, 0x342, 0x343]     # mscratch, mtvec, mepc, mcause, mtval
 
 DATA_BASE = 0x4000          # x31 pendant le corps du programme ; zone accédée : [0x3800, 0x4800)
 DATA_LO, DATA_HI = 0x3800, 0x4800
@@ -63,6 +69,7 @@ def j_type(imm, rd, op):
 
 OP_LUI, OP_AUIPC, OP_JAL, OP_JALR, OP_BR, OP_LD, OP_ST, OP_IMM, OP_OP = \
     0x37, 0x17, 0x6F, 0x67, 0x63, 0x03, 0x23, 0x13, 0x33
+OP_SYSTEM = 0x73
 
 
 def gen(seed, n, cut=None, m_ext=True):
@@ -85,7 +92,11 @@ def gen(seed, n, cut=None, m_ext=True):
         k = rnd.random()
         i = len(prog)
         room = body_start + n - i  # instructions restantes dans le corps
-        if k < 0.04:
+        if CSR_ON and rnd.random() < 0.15:
+            f3 = rnd.choice([1, 2, 3, 5, 6, 7])
+            rs1f = rnd.randrange(32) if f3 >= 5 else rnd.choice([0, 0] + list(range(1, 31)))
+            prog.append(i_type(rnd.choice(CSRS), rs1f, f3, rnd.choice([0] + [reg()] * 3), OP_SYSTEM))
+        elif k < 0.04:
             prog.append(u_type(rnd.getrandbits(20), reg(), OP_LUI))
         elif k < 0.08:
             prog.append(u_type(rnd.getrandbits(20), reg(), OP_AUIPC))
@@ -158,6 +169,10 @@ def gen(seed, n, cut=None, m_ext=True):
     # (x31 avant l'écrasement est perdu : non observé ; on range x1..x30 puis un marqueur)
     for r in range(1, 31):
         prog.append(s_type(4 * (r - 1), r, 31, 2, OP_ST))
+    if CSR_ON:
+        for j, a in enumerate(CSRS):
+            prog.append(i_type(a, 0, 2, 1, OP_SYSTEM))             # csrrs x1, csr, x0 : lecture seule
+            prog.append(s_type(4 * (32 + j), 1, 31, 2, OP_ST))
     prog.append(u_type(0xC0FFE, 1, OP_LUI))
     prog.append(s_type(4 * 30, 1, 31, 2, OP_ST))
     prog.append(j_type(0, 0, OP_JAL))
@@ -172,6 +187,7 @@ class Ref:
             self.mem[4 * i:4 * i + 4] = w.to_bytes(4, "little")
         self.x = [0] * 32
         self.pc = 0
+        self.csr = {a: 0 for a in CSRS}
 
     def load(self, a, n):
         assert 0 <= a and a + n <= len(self.mem), hex(a)
@@ -249,6 +265,20 @@ class Ref:
         elif op == OP_ST:
             ad = (a + sx(((inst >> 25) << 5) | ((inst >> 7) & 0x1F), 12)) & MASK
             self.store(ad, {0: 1, 1: 2, 2: 4}[f3], b)
+        elif op == OP_SYSTEM and f3 != 0:
+            a_csr = inst >> 20
+            assert a_csr in self.csr, hex(a_csr)
+            old = self.csr[a_csr]
+            src = rs1 if f3 >= 5 else a                # variantes immédiates : champ rs1 = uimm
+            if f3 in (1, 5):
+                new, wr = src, True
+            elif f3 in (2, 6):
+                new, wr = old | src, rs1 != 0
+            else:
+                new, wr = old & ~src & MASK, rs1 != 0
+            self.w(rd, old)
+            if wr:
+                self.csr[a_csr] = new & MASK
         elif op == OP_OP and f7 == 1:
             self.w(rd, self.muldiv(f3, a, b, sa, sb))
         elif op in (OP_IMM, OP_OP):
@@ -302,7 +332,7 @@ def main():
     ref = Ref(prog)
     ref.run()
     with open(f"{outdir}/expected.txt", "w") as f:
-        for lo, hi in ((DATA_LO, DATA_HI), (RESULT_BASE, RESULT_BASE + 4 * 32)):
+        for lo, hi in ((DATA_LO, DATA_HI), (RESULT_BASE, RESULT_BASE + 4 * 37)):
             for a in range(lo, hi, 4):
                 f.write(f"M {a // 4} {ref.load(a, 4):08x}\n")
 

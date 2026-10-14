@@ -1,5 +1,5 @@
---- a/processor/src/processor/KamiRiscvStep.v	2026-10-14 10:47:31.318540358 +0200
-+++ b/processor/src/processor/KamiRiscvStep.v	2026-10-14 10:47:31.321109192 +0200
+--- a/processor/src/processor/KamiRiscvStep.v	2026-10-14 12:56:29.182875149 +0200
++++ b/processor/src/processor/KamiRiscvStep.v	2026-10-14 12:56:29.186943921 +0200
 @@ -1421,14 +1421,14 @@
    Ltac kami_cbn_all :=
      cbn [evalExpr evalUniBool evalBinBool evalBinBit
@@ -35,6 +35,22 @@
      rewrite bits.unsigned_of_Z_small in *; cycle 1.
      { simpl Z.mul.
        clear; match goal with |- context [Zmod.unsigned ?x] => pose proof wordToN_bound x; set x in * end; 
+@@ -3264,12 +3264,12 @@
+      * (before the split of goal 2: 59,60 undefined, 61 fence/CSR). *)
+ 
+     (* Fence and CSR instructions: contradiction either in decode or execute *)
+-    61: (subst rd decodeI decodeCSR resultI resultCSR results;
++    61,62: (subst rd decodeCSR resultCSR results; try subst decodeI; try subst resultI;
+          match type of H15 with (* derived from [rd <> 0] in [execNm] *)
+          | negb (?x =? ?y) = true => destruct (Z.eqb_spec x y) in *; [discriminate|]
+          end;
+-         repeat rewrite Bool.andb_false_r in Hdec; cbn in Hdec;
+-         dest_Zeqb; cbn in Hdec).
++         repeat rewrite Bool.andb_false_r in Hdec; try cbn in Hdec;
++         try dest_Zeqb; try cbn in Hdec).
+ 
+     (* Cases that require additional simplification to draw [False]
+      * by [mcomp_step_in]. *)
 @@ -3601,7 +3601,7 @@
      destruct Memory.load_Z eqn:? in *; Option.inversion_option; subst z.
      rt.
@@ -44,3 +60,46 @@
      rewrite bits.unsigned_of_Z_small in *; cycle 1.
      { simpl Z.mul.
        clear; match goal with |- context [Zmod.unsigned ?x] => pose proof wordToN_bound x; set x in * end; 
+@@ -3651,10 +3651,10 @@
+      * opcode is [opcode_OP] and the destination register is [r0].
+      * But riscv-coq always requires a complete decode, so we manually do the
+      * case analysis. *)
+-    11: (match type of H15 with (* derived from [rd <> 0] in [execNm] *)
++    11,12: (match type of H15 with (* derived from [rd <> 0] in [execNm] *)
+          | (?x =? ?y) = true => destruct (Z.eqb_spec x y) in *; [|discriminate]
+          end;
+-         subst rd decodeI decodeCSR resultI resultCSR results;
++         subst rd decodeCSR resultCSR results; try subst decodeI; try subst resultI;
+          (* It takes too much time to just use [dest_Zeqb] with [Hdec],
+           * thus we manually do case analysis first by destructing `opcode`
+           * and then by the other fields. *)
+@@ -3691,11 +3691,12 @@
+     (* RV32IM: with [rd = 0] and [opcode_OP], Kami does not decode [funct7]/[funct3] further, but
+      * riscv-coq may decode an M instruction (its result is discarded: it writes [x0]). Goal
+      * numbers refer to the order after the split of goal 2. *)
+-    43: (subst decodeM resultM; cbn in Hdec).
+-    43: (repeat rewrite ?Bool.andb_true_l, ?Bool.andb_false_l in Hdec; cbn in Hdec;
+-         repeat match type of Hdec with
+-                | context [if ?c then _ else _] => destruct c
+-                end).
++    all: try (assert_fails (subst dec; mcomp_step_in H5);
++              subst decodeM resultM; cbn in Hdec;
++              repeat rewrite ?Bool.andb_true_l, ?Bool.andb_false_l in Hdec; cbn in Hdec;
++              repeat match type of Hdec with
++                     | context [if ?c then _ else _] => destruct c
++                     end).
+ 
+     (* -- evaluate the execution of riscv-coq *)
+     all: subst dec; mcomp_step_in H5;
+@@ -3949,6 +3950,11 @@
+       apply pc_related_plus4; red; eauto.
+     }
+ 
++    (* Instructions SYSTEM avec [rd = 0] (J3b/A1.3) : le pc de Kami est [if isPriv then pc+4 else pc+4],
++     * dont les deux branches coïncident ; riscv-coq les exécute comme un simple [pc + 4]. *)
++    all: match goal with |- context [if ?c then _ else _] => destruct c end;
++         apply pc_related_plus4; red; eauto.
++
+     all: idtac "KamiRiscv: [kamiStep_sound_case_execNmZ] starting the Qed...".
+   Time Qed.
+ 
