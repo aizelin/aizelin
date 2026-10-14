@@ -60,6 +60,135 @@ Section DecodeCsr.
   Lemma decode_sret : decode RV32IM 270532723 = CSRInstruction Sret.
   Proof. vm_compute. reflexivity. Qed.
 
+
+  (** Forme du décodage de riscv-coq pour RV32IM : le résultat est toujours une instruction I, M,
+      CSR (opcode SYSTEM) ou [InvalidInstruction w]. *)
+  Lemma decode_shape (w: Z) (P: Instruction -> Prop) :
+    (forall i, P (IInstruction i)) -> (forall m, P (MInstruction m)) ->
+    (forall c, bitSlice w 0 7 = 115 -> P (CSRInstruction c)) -> P (InvalidInstruction w) ->
+    P (decode RV32IM w).
+  Proof.
+    intros HI HM HC HV.
+    cbv beta iota delta [decode]. cbn -[bitSlice].
+    match goal with |- context [isValidCSR ?d] =>
+      assert (HCv: isValidCSR d = true -> bitSlice w 0 7 = 115);
+      [ intros Hv; destruct (Z.eqb_spec (bitSlice w 0 7) 115) as [e | ne]; [exact e | exfalso];
+        assert (Hn: Z.eqb (bitSlice w 0 7) opcode_SYSTEM = false) by (apply Z.eqb_neq; exact ne);
+        rewrite Hn in Hv; cbn in Hv; discriminate Hv
+      | generalize d, HCv; clear HCv ] end.
+    match goal with |- context [isValidM ?d] => generalize d end.
+    match goal with |- context [isValidI ?d] => generalize d end.
+    intros dI dM dC HCv.
+    destruct (isValidI dI) eqn:E1; destruct (isValidM dM) eqn:E2; destruct (isValidCSR dC) eqn:E3;
+      cbn;
+      repeat match goal with |- context [Z.gtb (Z.of_nat ?n) 1] =>
+        let e := eval compute in (Z.gtb (Z.of_nat n) 1) in change (Z.gtb (Z.of_nat n) 1) with e end;
+      cbn; auto.
+  Qed.
+
+  Lemma decode_csr_op (w: Z) ci : decode RV32IM w = CSRInstruction ci -> bitSlice w 0 7 = 115.
+  Proof.
+    intros H. revert H.
+    apply (decode_shape w (fun ins => ins = CSRInstruction ci -> bitSlice w 0 7 = 115));
+      cbn; intros; try discriminate; assumption.
+  Qed.
+
+  Lemma decode_invalid_arg (w i: Z) : decode RV32IM w = InvalidInstruction i -> i = w.
+  Proof.
+    intros H. revert H.
+    apply (decode_shape w (fun ins => ins = InvalidInstruction i -> i = w));
+      cbn; intros; try discriminate; congruence.
+  Qed.
+
+  Lemma decode_cases (w: Z) :
+    (exists i, decode RV32IM w = IInstruction i) \/ (exists m, decode RV32IM w = MInstruction m) \/
+    (exists c, decode RV32IM w = CSRInstruction c) \/ decode RV32IM w = InvalidInstruction w.
+  Proof.
+    set (D := decode RV32IM w).
+    apply (decode_shape w (fun ins => (exists i, ins = IInstruction i) \/ (exists m, ins = MInstruction m) \/
+              (exists c, ins = CSRInstruction c) \/ ins = InvalidInstruction w));
+      intros; eauto 8.
+  Qed.
+
+  Definition sysD (rd rs1 rs2 f7 f12: Z) : InstructionCSR :=
+    if andb (Z.eqb rd 0) (Z.eqb f7 funct7_SFENCE_VMA) then Sfence_vma rs1 rs2
+    else if andb (Z.eqb rd 0) (andb (Z.eqb rs1 0) (Z.eqb f12 funct12_ECALL)) then Ecall
+    else if andb (Z.eqb rd 0) (andb (Z.eqb rs1 0) (Z.eqb f12 funct12_EBREAK)) then Ebreak
+    else if andb (Z.eqb rd 0) (andb (Z.eqb rs1 0) (Z.eqb f12 funct12_URET)) then Uret
+    else if andb (Z.eqb rd 0) (andb (Z.eqb rs1 0) (Z.eqb f12 funct12_SRET)) then Sret
+    else if andb (Z.eqb rd 0) (andb (Z.eqb rs1 0) (Z.eqb f12 funct12_MRET)) then Mret
+    else if andb (Z.eqb rd 0) (andb (Z.eqb rs1 0) (Z.eqb f12 funct12_WFI)) then Wfi
+    else InvalidCSR.
+
+  Lemma decode_sys0 (w: Z) :
+    bitSlice w 0 7 = 115 -> bitSlice w 12 15 = 0 ->
+    decode RV32IM w =
+      (let D := sysD (bitSlice w 7 12) (bitSlice w 15 20) (bitSlice w 20 25) (bitSlice w 25 32) (bitSlice w 20 32) in
+       if isValidCSR D then CSRInstruction D else InvalidInstruction w).
+  Proof.
+    intros Hop Hf3.
+    cbv beta iota delta [decode];
+      rewrite ?Hop, ?Hf3;
+      cbn -[bitSlice]. unfold sysD.
+    match goal with |- context [isValidCSR ?d] => generalize d as D end.
+    intros D. destruct (isValidCSR D); cbn; reflexivity.
+  Qed.
+
+  Lemma ex3 rd rs1 f12 k :
+    andb (Z.eqb rd 0) (andb (Z.eqb rs1 0) (Z.eqb f12 k)) = true -> rd = 0 /\ rs1 = 0 /\ f12 = k.
+  Proof.
+    intros H. repeat rewrite Bool.andb_true_iff in H. repeat rewrite Z.eqb_eq in H. tauto.
+  Qed.
+
+  Lemma sysD_cases rd rs1 rs2 f7 f12 c :
+    sysD rd rs1 rs2 f7 f12 = c ->
+    (c = Sfence_vma rs1 rs2) \/ (c = Ecall /\ rd = 0 /\ rs1 = 0 /\ f12 = 0) \/
+    (c = Ebreak /\ rd = 0 /\ rs1 = 0 /\ f12 = 1) \/ c = Uret \/
+    (c = Sret /\ rd = 0 /\ rs1 = 0 /\ f12 = 258) \/ (c = Mret /\ rd = 0 /\ rs1 = 0 /\ f12 = 770) \/
+    c = Wfi \/ c = InvalidCSR.
+  Proof.
+    unfold sysD. intros <-.
+    destruct (andb (Z.eqb rd 0) (Z.eqb f7 funct7_SFENCE_VMA)) eqn:E1; [left; reflexivity |].
+    destruct (andb (Z.eqb rd 0) (andb (Z.eqb rs1 0) (Z.eqb f12 funct12_ECALL))) eqn:E2.
+    { right; left. exact (conj eq_refl (ex3 _ _ _ _ E2)). }
+    destruct (andb (Z.eqb rd 0) (andb (Z.eqb rs1 0) (Z.eqb f12 funct12_EBREAK))) eqn:E3.
+    { right; right; left. exact (conj eq_refl (ex3 _ _ _ _ E3)). }
+    destruct (andb (Z.eqb rd 0) (andb (Z.eqb rs1 0) (Z.eqb f12 funct12_URET))) eqn:E4.
+    { right; right; right; left. reflexivity. }
+    destruct (andb (Z.eqb rd 0) (andb (Z.eqb rs1 0) (Z.eqb f12 funct12_SRET))) eqn:E5.
+    { right; right; right; right; left. exact (conj eq_refl (ex3 _ _ _ _ E5)). }
+    destruct (andb (Z.eqb rd 0) (andb (Z.eqb rs1 0) (Z.eqb f12 funct12_MRET))) eqn:E6.
+    { right; right; right; right; right; left. exact (conj eq_refl (ex3 _ _ _ _ E6)). }
+    destruct (andb (Z.eqb rd 0) (andb (Z.eqb rs1 0) (Z.eqb f12 funct12_WFI))) eqn:E7.
+    { right; right; right; right; right; right; left. reflexivity. }
+    right; right; right; right; right; right; right. reflexivity.
+  Qed.
+
+  (** Un mot SYSTEM que le matériel ne juge pas privilégié et que le décodage lit comme une
+      instruction CSR est un [uret], un [wfi] ou un [sfence.vma]. *)
+  Lemma decode_csr_nonpriv_aux (w: Z) ci :
+    bitSlice w 0 7 = 115 -> bitSlice w 12 15 = 0 ->
+    andb (Z.eqb (bitSlice w 7 12) 0) (andb (Z.eqb (bitSlice w 15 20) 0) (Z.eqb (bitSlice w 20 32) 0)) = false ->
+    andb (Z.eqb (bitSlice w 7 12) 0) (andb (Z.eqb (bitSlice w 15 20) 0) (Z.eqb (bitSlice w 20 32) 1)) = false ->
+    andb (Z.eqb (bitSlice w 7 12) 0) (andb (Z.eqb (bitSlice w 15 20) 0) (Z.eqb (bitSlice w 20 32) 770)) = false ->
+    andb (Z.eqb (bitSlice w 7 12) 0) (andb (Z.eqb (bitSlice w 15 20) 0) (Z.eqb (bitSlice w 20 32) 258)) = false ->
+    decode RV32IM w = CSRInstruction ci ->
+    ci = Uret \/ ci = Wfi \/ exists a b, ci = Sfence_vma a b.
+  Proof.
+    intros Hop Hf3 N0 N1 N770 N258 Hd.
+    rewrite (decode_sys0 w Hop Hf3) in Hd. cbv zeta in Hd.
+    destruct (isValidCSR (sysD _ _ _ _ _)) eqn:Hv; [| discriminate Hd].
+    injection Hd as Hd.
+    destruct (sysD_cases _ _ _ _ _ _ Hd) as [E | [E | [E | [E | [E | [E | [E | E]]]]]]].
+    - right; right. eexists; eexists; exact E.
+    - destruct E as [E1 [E2 [E3 E4]]]. exfalso. rewrite E2, E3, E4 in N0. cbn in N0. discriminate N0.
+    - destruct E as [E1 [E2 [E3 E4]]]. exfalso. rewrite E2, E3, E4 in N1. cbn in N1. discriminate N1.
+    - left. exact E.
+    - destruct E as [E1 [E2 [E3 E4]]]. exfalso. rewrite E2, E3, E4 in N258. cbn in N258. discriminate N258.
+    - destruct E as [E1 [E2 [E3 E4]]]. exfalso. rewrite E2, E3, E4 in N770. cbn in N770. discriminate N770.
+    - right; left. exact E.
+    - rewrite Hd, E in Hv. discriminate Hv.
+  Qed.
 End DecodeCsr.
 
 Section HwEval.
@@ -1239,5 +1368,37 @@ Section HwCsrCase.
         exact (hw_sret x3 h md v1 pc inst rdOld regs out Hrel Hok Hw Hout).
     - apply Bool.andb_true_iff in HP. destruct HP as [_ HP]. apply Z.eqb_eq in HP.
       exact (hw_zero x3 h md v1 pc inst rdOld regs out Hrel Hok HP Hout).
+  Qed.
+
+  (** ** Mots que le matériel ne juge pas privilégiés *)
+  Lemma isSys_nonP w c : bitSlice w 0 7 = 115 -> bitSlice w 12 15 = 0 -> m_isSys w c = false ->
+    andb (Z.eqb (bitSlice w 7 12) 0) (andb (Z.eqb (bitSlice w 15 20) 0) (Z.eqb (bitSlice w 20 32) c)) = false.
+  Proof.
+    intros Hop Hf3 H. cbv [m_isSys] in H. rewrite Hop, Hf3 in H. cbn in H.
+    rewrite <- H. btauto.
+  Qed.
+
+  Lemma nonpriv_cases (w: Z) :
+    m_isP w = false ->
+    (exists i, decode RV32IM w = IInstruction i) \/ (exists m, decode RV32IM w = MInstruction m) \/
+    decode RV32IM w = CSRInstruction Uret \/ decode RV32IM w = CSRInstruction Wfi \/
+    (exists a b, decode RV32IM w = CSRInstruction (Sfence_vma a b)) \/
+    (decode RV32IM w = InvalidInstruction w /\ w <> 0).
+  Proof.
+    intros HP. destruct (decode_cases w) as [H | [H | [[ci H] | H]]].
+    - auto.
+    - auto.
+    - pose proof (decode_csr_op _ _ H) as Hop.
+      cbv [m_isP] in HP. rewrite (proj2 (Z.eqb_eq _ _) Hop) in HP.
+      repeat rewrite Bool.orb_false_iff in HP.
+      destruct HP as [[[[Hf N0] N1] N770] N258].
+      apply Bool.negb_false_iff, Z.eqb_eq in Hf.
+      destruct (decode_csr_nonpriv_aux w ci Hop Hf (isSys_nonP _ _ Hop Hf N0) (isSys_nonP _ _ Hop Hf N1)
+                  (isSys_nonP _ _ Hop Hf N770) (isSys_nonP _ _ Hop Hf N258) H) as [E | [E | [a [b E]]]].
+      + right; right; left. rewrite H, E. reflexivity.
+      + right; right; right; left. rewrite H, E. reflexivity.
+      + right; right; right; right; left. exists a, b. rewrite H, E. reflexivity.
+    - right; right; right; right; right. split; [exact H |].
+      intros E0. subst w. cbv [m_isP] in HP. vm_compute in HP. discriminate HP.
   Qed.
 End HwCsrCase.

@@ -15,7 +15,7 @@ f="$dir/KamiRiscvStep.v"
 cp "$src/PrivPlatform.v" "$src/CsrSpec.v" "$dir/"
 if grep -q "KamiCsr (inséré)" "$f"; then echo "recollement T-priv déjà inséré"; exit 0; fi
 
-n_csr=$(grep -n "^Section DecodeCsr\." "$src/KamiCsr.v" | cut -d: -f1)
+n_csr=$(grep -n "début de l.insertion dans KamiRiscvStep" "$src/KamiCsr.v" | cut -d: -f1)
 n_req=$(grep -n "^Require Import processor.Consistency\." "$f" | head -1 | cut -d: -f1)
 n_sec=$(grep -n "^Section Equiv\." "$f" | head -1 | cut -d: -f1)
 n_end=$(grep -n "^End Equiv\." "$f" | tail -1 | cut -d: -f1)
