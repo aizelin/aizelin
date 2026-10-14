@@ -414,6 +414,11 @@ Section HwModel.
     rewrite k_op0. reflexivity.
   Qed.
 
+  Lemma ev_privIs_false x3 v1 pc inst :
+    m_isP (Zmod.unsigned inst) = false ->
+    evalExpr (rv32PrivIs nwidth type x3 v1 pc inst) = false.
+  Proof. intros H. rewrite ev_privIs. exact H. Qed.
+
   Lemma ev_csrTrap x3 inst :
     evalExpr (rv32CsrTrap type (Var type (SyntaxKind rv32PrivK) x3) (VI inst))
     = m_csrTrap (hf9 x3) (Zmod.unsigned inst).
@@ -1535,3 +1540,147 @@ Section OutFacts.
     - destruct (Z.eqb j 0); [| discriminate H]. injection H as <-. apply Ht.
   Qed.
 End OutFacts.
+
+(** ** Les mots privilégiés échouent sur la plateforme de base *)
+Section BasePriv.
+  Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)} {mmio_spec: MMIOSpec}.
+  Local Notation M := (free action result).
+  Local Notation mkM := riscv.Platform.MetricRiscvMachine.mkMetricRiscvMachine.
+
+  (** Programmes dont toute exécution rencontre une primitive que la plateforme de base refuse
+      ([getPrivMode], [getCSRField]), éventuellement après des primitives ordinaires. *)
+  Inductive FP : forall {A: Type}, M A -> Prop :=
+  | FP_mode A (k: PrivMode -> M A) : FP (Bind getPrivMode k)
+  | FP_csrf A f (k: Z -> M A) : FP (Bind (getCSRField f) k)
+  | FP_pc A (k: word -> M A) : (forall pc, FP (k pc)) -> FP (Bind getPC k)
+  | FP_leak A e (k: unit -> M A) : FP (k tt) -> FP (Bind (leakEvent e) k)
+  | FP_bind A B (m: M A) (k: A -> M B) : FP m -> FP (Bind m k).
+
+  Lemma FP_false {A} (m: M A) : FP m ->
+    forall b post, free.interp interp_action m b post -> False.
+  Proof.
+    intros Hm. induction Hm as [A k | A f k | A k Hk IH | A e k Hk IH | A B m k Hm IH]; intros b post Hi.
+    - rewrite base_bind in Hi. exact Hi.
+    - rewrite base_bind in Hi. exact Hi.
+    - rewrite base_bind in Hi. destruct b as [m0 mc0]. destruct m0. exact (IH _ _ _ Hi).
+    - rewrite base_bind in Hi. destruct b as [m0 mc0]. destruct m0. exact (IH _ _ Hi).
+    - rewrite base_bind in Hi. exact (IH _ _ Hi).
+  Qed.
+
+  Lemma tail_of_csr c :
+    tail_of (CSRInstruction c) =
+    Bind (leakEvent None) (fun _ => Bind (Execute.execute (CSRInstruction c)) (fun _ => endCycleNormal)).
+  Proof. reflexivity. Qed.
+
+  Lemma tail_of_invalid i :
+    tail_of (InvalidInstruction i) =
+    Bind (leakEvent None) (fun _ => Bind (Execute.execute (InvalidInstruction i)) (fun _ => endCycleNormal)).
+  Proof. reflexivity. Qed.
+
+  Definition PrivIns (ins: Instruction) : Prop :=
+    match ins with
+    | CSRInstruction (Csrrw _ _ _) | CSRInstruction (Csrrs _ _ _) | CSRInstruction (Csrrc _ _ _)
+    | CSRInstruction (Csrrwi _ _ _) | CSRInstruction (Csrrsi _ _ _) | CSRInstruction (Csrrci _ _ _)
+    | CSRInstruction Ecall | CSRInstruction Ebreak | CSRInstruction Mret | CSRInstruction Sret
+    | InvalidInstruction _ => True
+    | _ => False
+    end.
+
+  Lemma FP_raise (info: word) : FP (raiseExceptionWithInfo (ZToReg 0) (ZToReg 0) info : M unit).
+  Proof.
+    cbv [raiseExceptionWithInfo]. apply FP_pc. intros pc. apply FP_csrf.
+  Qed.
+
+  Ltac fp :=
+    first [ apply FP_mode | apply FP_csrf
+          | (apply FP_pc; intro; fp)
+          | (apply FP_leak; fp)
+          | (apply FP_bind; fp) ].
+
+  Lemma FP_tail ins : PrivIns ins -> FP (tail_of ins).
+  Proof.
+    intros H. destruct ins as [i0 | m0 | a0 | f0 | i64 | m64 | a64 | f64 | c | j]; try contradiction H.
+    - rewrite tail_of_csr. apply FP_leak. apply FP_bind.
+      destruct c; try contradiction H;
+        cbv [Execute.execute ExecuteCSR.execute ExecuteCSR.checkPermissions Machine.raiseException raiseExceptionWithInfo]; fp.
+    - rewrite tail_of_invalid. apply FP_leak. apply FP_bind.
+      cbv [Execute.execute raiseExceptionWithInfo]; fp.
+  Qed.
+
+  Lemma base_getPC_e m mc (post: word -> MetricRiscvMachine -> Prop) :
+    free.interp interp_action (getPC : M word) (mkM m mc) post -> post m.(RiscvMachine.getPc) (mkM m mc).
+  Proof. destruct m; intros H; exact H. Qed.
+
+  Lemma base_leak_e e m mc post :
+    free.interp interp_action (leakEvent e : M unit) (mkM m mc) post ->
+    post tt (mkM (RiscvMachine.withLeakageEvent e m) mc).
+  Proof. destruct m; intros H; exact H. Qed.
+
+  Lemma base_loadWord_fetch_e a z m mc post :
+    Memory.load_Z m.(RiscvMachine.getMem) a 4 = Some z ->
+    free.interp interp_action (Machine.loadWord Fetch a : M _) (mkM m mc) post ->
+    post (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) (mkM m (MetricLogging.addMetricLoads 1 mc)).
+  Proof.
+    intros Hl H. destruct m. cbn [RiscvMachine.getMem] in Hl.
+    cbv [free.interp] in H. cbn [free.interp_fix free.interp_body] in H.
+    cbv [interp_action MinimalMMIO.interpret_action] in H. cbn in H.
+    destruct H as [_ H]. cbn in H. rewrite Hl in H. exact H.
+  Qed.
+
+  Lemma base_priv_false m mc z post ins :
+    PrivIns ins ->
+    Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
+    decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = ins ->
+    free.interp interp_action (run1 RV32IM : M unit) (mkM m mc) post -> False.
+  Proof.
+    intros HP Hl Hd H. destruct m as [regs pc npc mem xaddrs log trace].
+    cbv [run1] in H.
+    rewrite base_bind in H. apply base_getPC_e in H. cbn beta in H.
+    rewrite base_bind in H. apply base_leak_e in H. cbn beta in H.
+    rewrite base_bind in H. apply (base_loadWord_fetch_e _ z _ _ _) in H; [| exact Hl]. cbn beta in H.
+    rewrite Hd in H.
+    exact (FP_false _ (FP_tail ins HP) _ _ H).
+  Qed.
+End BasePriv.
+
+Section PrivInsOk.
+  Lemma priv_ins_ok (w: Z) :
+    0 <= w < 4294967296 -> m_isP w = true -> PrivIns (decode RV32IM w).
+  Proof.
+    intros Hw HP. cbv [m_isP] in HP.
+    destruct (Z.eqb_spec (bitSlice w 0 7) 115) as [Hop | Hop].
+    - rewrite Bool.orb_true_iff in HP. repeat rewrite Bool.orb_true_iff in HP.
+      destruct HP as [[[[HP | HP] | HP] | HP] | HP].
+      + apply Bool.negb_true_iff in HP. apply Z.eqb_neq in HP.
+        pose proof (bitSlice_range_ex w 12 15 ltac:(split; lia)) as H3.
+        change (2 ^ (15 - 12)) with 8 in H3.
+        destruct (Z.eq_dec (bitSlice w 12 15) 4) as [E4 | N4].
+        * rewrite (decode_f3_4 _ Hop E4). exact I.
+        * assert (Hf: six (bitSlice w 12 15)) by (cbv [six]; lia).
+          rewrite (decode_csr _ _ Hop eq_refl Hf).
+          destruct Hf as [E | [E | [E | [E | [E | E]]]]]; rewrite E; exact I.
+      + pose proof (isSys_word _ _ Hw HP) as E. rewrite Z.mul_0_l, Z.add_0_r in E. rewrite E. vm_compute. exact I.
+      + pose proof (isSys_word _ _ Hw HP) as E. change (115 + 1 * 1048576) with 1048691 in E. rewrite E. vm_compute. exact I.
+      + pose proof (isSys_word _ _ Hw HP) as E. change (115 + 770 * 1048576) with 807403635 in E. rewrite E. vm_compute. exact I.
+      + pose proof (isSys_word _ _ Hw HP) as E. change (115 + 258 * 1048576) with 270532723 in E. rewrite E. vm_compute. exact I.
+    - apply Bool.andb_true_iff in HP. destruct HP as [_ HP]. apply Z.eqb_eq in HP. subst w.
+      rewrite decode_zero. exact I.
+  Qed.
+End PrivInsOk.
+
+Section BasePrivWord.
+  Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)} {mmio_spec: MMIOSpec}.
+
+  (** Si le mot lu est privilégié pour le matériel, [run1] n'est pas sûr sur la plateforme de base. *)
+  Lemma base_word_priv_false m mc z post :
+    Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
+    m_isP (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = true ->
+    free.interp interp_action (run1 RV32IM : free action result unit)
+                (riscv.Platform.MetricRiscvMachine.mkMetricRiscvMachine m mc) post -> False.
+  Proof.
+    intros Hl HP H.
+    pose proof (Zmod.unsigned_range (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) as [R | [R | R]]; [| lia | lia].
+    change (2 ^ Z.of_nat 32) with 4294967296 in R.
+    exact (base_priv_false m mc z post _ (priv_ins_ok _ R HP) Hl eq_refl H).
+  Qed.
+End BasePrivWord.
