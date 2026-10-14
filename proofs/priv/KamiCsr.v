@@ -967,4 +967,71 @@ Section HwCsrCase.
       cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp].
       auto 10.
   Qed.
+
+  Lemma hw_ok_cwrite cl h c v :
+    @hw_ok 32 h -> 0 <= v < 4294967296 -> (cl = CFive -> five c) ->
+    @hw_ok 32 (cwrite cl h c v).
+  Proof.
+    intros Hok Hv Hf. destruct cl; try exact Hok.
+    cbv [cwrite]. destruct (Hf eq_refl) as [-> | [-> | [-> | [-> | ->]]]];
+      cbv [csr_set]; destruct Hok as (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9);
+      cbv [hw_ok u32] in *; cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp] in *;
+      change (2 ^ Z.of_nat 32) with 4294967296 in *; change (2 ^ 32) with 4294967296 in *.
+    all: (destruct (land_mask_bounds v ltac:(lia)) as [B1 B2]; repeat split; try assumption; try lia).
+  Qed.
+
+  Lemma csr_addr_mk f3 rd r1 c12 : six f3 -> csr_addr_of (mk_csr f3 rd r1 c12) = c12.
+  Proof. intros Hf. destruct Hf as [-> | [-> | [-> | [-> | [-> | ->]]]]]; reflexivity. Qed.
+
+  Definition hw_post x3 (v1 pc inst rdOld: Word.word 32) (regs: Registers) (out: Out) (rd: Z) : Prop :=
+    m_trap (hf9 x3) (Zmod.unsigned inst) = o_tr out /\
+    (o_regs out = regs \/ o_regs out = setReg rd (evalExpr (rv32PrivVal nwidth type x3 v1 rdOld pc inst)) regs) /\
+    (o_tr out = true -> evalExpr (rv32PrivVal nwidth type x3 v1 rdOld pc inst) = rdOld) /\
+    evalExpr (rv32PrivNpc nwidth type x3 v1 pc inst)
+    = (match o_npc out with Some p => p | None => pc ^+ $4 end) /\
+    hw_rel (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst)) (o_h out) (o_md out) /\
+    @hw_ok 32 (o_h out).
+
+  Lemma hw_csr x3 h md (v1 pc inst rdOld: Word.word 32) (regs: Registers) out :
+    hw_rel x3 h md -> @hw_ok 32 h ->
+    bitSlice (Zmod.unsigned inst) 0 7 = 115 -> six (bitSlice (Zmod.unsigned inst) 12 15) ->
+    v1 = getReg regs (bitSlice (Zmod.unsigned inst) 15 20) ->
+    csr_out (mk_csr (bitSlice (Zmod.unsigned inst) 12 15) (bitSlice (Zmod.unsigned inst) 7 12)
+               (bitSlice (Zmod.unsigned inst) 15 20) (bitSlice (Zmod.unsigned inst) 20 32)) regs h md pc = Some out ->
+    hw_post x3 v1 pc inst rdOld regs out (bitSlice (Zmod.unsigned inst) 7 12).
+  Proof.
+    intros Hrel Hok Hop Hf Hv1 Hout.
+    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9).
+    pose proof (Zmod.unsigned_range inst) as [Hw0 | [Hw0 | Hw0]]; [|lia|lia].
+    change (2 ^ Z.of_nat 32) with 4294967296 in Hw0.
+    assert (Hw1: 0 <= Zmod.unsigned inst < 2 ^ 32) by exact Hw0.
+    pose proof (csr_trap_model (hf9 x3) _ Hw1 Hop Hf) as Hmod.
+    pose proof (m_isSys_false_f3 (Zmod.unsigned inst) 0 Hf) as S0.
+    pose proof (m_isSys_false_f3 (Zmod.unsigned inst) 1 Hf) as S1.
+    pose proof (m_isSys_false_f3 (Zmod.unsigned inst) 770 Hf) as S770.
+    assert (Hmd: md = (if hf9 x3 then User else Machine)) by exact R9.
+    rewrite <- Hmd in Hmod.
+    cbv [csr_out] in Hout. rewrite (csr_addr_mk _ _ _ _ Hf) in Hout.
+    revert Hout.
+    match goal with |- (if ?c then _ else _) = _ -> _ => destruct c eqn:Ep end.
+    - (* trap de permission *)
+      intro Hout. cbn iota in Hout. injection Hout as <-.
+      assert (Htr: m_trap (hf9 x3) (Zmod.unsigned inst) = true) by (rewrite Hmod; reflexivity).
+      destruct (hw_trap_common x3 h md v1 pc inst rdOld 2 Hrel Hok Htr
+                  ltac:(rewrite S0, S1; reflexivity) ltac:(auto)) as (T1 & T2 & T3 & T4).
+      cbv [hw_post trap_out o_tr o_regs o_npc o_h o_md]. refine (conj Htr (conj (or_introl eq_refl) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
+    - destruct (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32))) eqn:Ec.
+      + (* CFive *)
+        intro Hout. injection Hout as <-. admit.
+      + (* CTrap *)
+        intro Hout. injection Hout as <-.
+        assert (Htr: m_trap (hf9 x3) (Zmod.unsigned inst) = true).
+        { rewrite Hmod. first [reflexivity | (cbn [orb]; rewrite Ec; reflexivity)]. }
+        destruct (hw_trap_common x3 h md v1 pc inst rdOld 2 Hrel Hok Htr
+                    ltac:(rewrite S0, S1; reflexivity) ltac:(auto)) as (T1 & T2 & T3 & T4).
+        cbv [hw_post trap_out o_tr o_regs o_npc o_h o_md]. refine (conj Htr (conj (or_introl eq_refl) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
+      + intro Hout. injection Hout as <-. admit.
+      + intro Hout. injection Hout as <-. admit.
+      + intro Hout. discriminate Hout.
+  Admitted.
 End HwCsrCase.
