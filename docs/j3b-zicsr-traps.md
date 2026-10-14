@@ -43,16 +43,16 @@ Lu ligne à ligne : `SC.v` (`pinst`), `ProcDec.v` (`pdec`), `ProcThreeStage.v` (
 4. **`wb` est en ordre** (une instruction à la fois, après le test d'époque ; `wrongEpoch` jette sans effet de bord). Un état écrit seulement par `wb` est donc **précis par construction** : les CSR lues au commit sont celles de toutes les instructions précédentes, jamais d'une instruction spéculée. `wb` possède déjà des registres propres (`stall`, `stalled`, `lastPc`).
 5. **Côté pont vers riscv-coq** : `KamiRiscvStep.v:3264-3267` traite déjà « fence et CSR » comme un but **contradictoire** (le but 61 de `execNm`) ; c'est exactement le cas qui reste contradictoire pour T-user.
 
-### Décision de conception : un point d'accroche abstrait `AbsPriv`, pas de nouvelle classe
+### Décision de conception : un point d'accroche abstrait dans `AbsExec` (champs `privK`, `privInit`, `privStep`), pas de nouvelle classe d'instruction
 
-- On ajoute à `SC.v` une classe `AbsPriv` : un type d'état privilégié `privK` (initialisé par `privInit`) et **une fonction pure** `privStep : priv -> val1 -> pc -> rawInst -> Struct { priv' ; isPriv : Bool ; rdVal ; npc }`.
+- On ajoute à la classe `AbsExec` de `SC.v` (et non à une classe séparée : toutes les sections de preuve prennent déjà `exec` en paramètre, aucune signature ne change) : un type d'état privilégié `privK` (initialisé par `privInit`) et **une fonction pure** `privStep : priv -> val1 -> pc -> rawInst -> Struct { priv' ; isPriv : Bool ; rdVal ; npc }`.
 - Les règles `execNm`/`execNmZ` de `pinst` et `pdec`, et `wbNm`/`wbNmZ` de `wb`, deviennent : si `isPriv` alors résultat = `rdVal`, pc suivant = `npc`, état privilégié = `priv'` ; sinon comportement actuel, inchangé. L'état privilégié est un registre de `pinst`/`pdec` et du module `wb` (à côté de `lastPc`).
 - **Rien ne change** dans `fetchDecode`, `executer`, la file `d2e`/`e2w`, le tableau de marquage ni le BTB : l'instruction système traverse le pipeline comme un `Nm` (ses sources sont `rs1`/`rs2` lus au décodage, le registre destination est `rd`, `val1` est transporté, `rawInst` aussi). Un aléa de scoreboard parasite (ex. `csrrwi` dont le champ « rs1 » est un immédiat) ne fait que retarder, jamais bloquer : le marquage est levé à chaque commit.
-- **Les preuves génériques (`p4st ⊑ p3st ⊑ pdec ⊑ pinst`) sont faites pour un `AbsPriv` quelconque**, en prenant pour état de relation « registres privilégiés égaux ». Avec `isPriv ≡ false` et `privStep` neutre, on retombe sur le processeur actuel : c'est un test de non-régression exact (le Verilog doit rester identique au bit près modulo les registres inutilisés).
+- **Les preuves génériques (`p4st ⊑ p3st ⊑ pdec ⊑ pinst`) sont faites pour un `AbsExec` quelconque**, en prenant pour état de relation « registres privilégiés égaux ». Avec `isPriv ≡ false` et `privStep` neutre, on retombe sur le processeur actuel : c'est un test de non-régression exact (le Verilog doit rester identique au bit près modulo les registres inutilisés).
 - Le travail spécifique à RISC-V est confiné à **l'instance** : `privStep` pour RV32 (Zicsr : `mscratch`, `mtvec`, `mepc`, `mcause`, `mtval`, `mstatus` partiel ; `ecall`/`mret` en A2) et son raccord à `PrivMachine` dans `KamiRiscvStep.v` (le gros fichier de 3 990 lignes).
 
 ### Ordre de travail A1 (remplace la liste de la §2 pour A1)
-- **A1.1** `AbsPriv` + règles `pinst`/`pdec` avec `isPriv` ; preuve `pdec ⊑ pinst` (`ProcDecSC.v`/`ProcDecInv.v`), instance neutre ⇒ pas de régression de `end2end_lightbulb`.
+- **A1.1** champs `priv*` de `AbsExec` + règles `pinst`/`pdec` avec `isPriv` ; preuve `pdec ⊑ pinst` (`ProcDecSC.v`/`ProcDecInv.v`), instance neutre ⇒ pas de régression de `end2end_lightbulb`.
 - **A1.2** même chose pour `wb` (`wbNm`/`wbNmZ`) ; preuve `p3st ⊑ pdec` (`ProcThreeStDec.v`, `ProcThreeStInv.v`), puis vérifier que `p4st ⊑ p3st` est inchangé.
 - **A1.3** instance RV32 de `privStep` (Zicsr seul, mode M, sans trap) ; vérifier que `Print Assumptions end2end_lightbulb` reste à 3 axiomes.
 - **A1.4** T-priv pour Zicsr : raccord de `privStep` à `getCSRField`/`setCSRField` de `PrivMachine`.
@@ -64,4 +64,6 @@ Lu ligne à ligne : `SC.v` (`pinst`), `ProcDec.v` (`pdec`), `ProcThreeStage.v` (
 - Les `Nm` actuels exécutent `doExec` même pour une instruction système (valeur ignorée quand `isPriv`) : l'invariant `p3st_exec_inv` reste vrai tel quel.
 
 ## 6. État
-A0 fait. **A1 conçu** (§5), rien d'écrit en matériel. Prochain : A1.1, ajouter `AbsPriv` à `SC.v` et réécrire `execNm`/`execNmZ` de `pinst` et `pdec`, puis relancer la compilation Kami dans `~/risc-v` pour vérifier que seuls `ProcDecSC`/`ProcDecInv` cassent.
+A0 fait. **A1 conçu** (§5), rien d'écrit en matériel. Prochain : A1.1, ajouter les champs `priv*` à `AbsExec` (`SC.v`) et réécrire `execNm`/`execNmZ` de `pinst` et `pdec`, puis relancer la compilation Kami dans `~/risc-v` pour vérifier que seuls `ProcDecSC`/`ProcDecInv` cassent.
+
+Estimation de A1.1 faite en lisant `ProcDecSC.v` : la relation `pdec_pinst_regRel` énumère les registres un par un (`kexistv "pc"`, `"rf"`, …) dans ses trois branches ; il faut y ajouter `"priv"` et `+["priv" <- …]`. Les cas `execNm`/`execNmZ` se concluent par `kinv_eq; kinv_finish` sur des règles de forme identique des deux côtés, ce qui devrait survivre à l'ajout du `If isPriv`. Reste à vérifier à la compilation.
