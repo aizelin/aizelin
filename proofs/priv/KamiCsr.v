@@ -1404,3 +1404,41 @@ Section HwCsrCase.
       intros E0. subst w. cbv [m_isP] in HP. vm_compute in HP. discriminate HP.
   Qed.
 End HwCsrCase.
+
+(** ** Des mots non privilégiés : la sûreté privilégiée entraîne la sûreté de base *)
+Section PrivToBase.
+  Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)} {mmio_spec: MMIOSpec}.
+  Local Notation M := (free action result).
+  Local Notation sP m mc cs md := (mkMPrivMachine (riscv.Platform.MetricRiscvMachine.mkMetricRiscvMachine m mc) cs md).
+
+  Lemma priv_to_base m mc h md z post :
+    @hw_ok 32 h ->
+    Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
+    m_isP (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = false ->
+    mcomp_sat_priv (run1 RV32IM : M unit) (sP m mc (of_hw h) md) (fun _ => post) post ->
+    free.interp interp_action (run1 RV32IM : M unit) (riscv.Platform.MetricRiscvMachine.mkMetricRiscvMachine m mc)
+                (fun r b' => post (mkMPrivMachine b' (of_hw h) md)).
+  Proof.
+    intros Hok Hl Hnp H.
+    pose proof (run1_isXAddr4 RV32IM _ _ _ _ _ _ H) as Hx.
+    destruct (nonpriv_cases _ Hnp) as [[i Hd] | [[mm Hd] | [Hd | [Hd | [[a [b Hd]] | [Hd Hw0]]]]]].
+    - exact (run1_transfer RV32IM m mc _ md z _ _ _ (NAP_tail_I (Hw := eq_refl) i) Hl Hd H).
+    - exact (run1_transfer RV32IM m mc _ md z _ _ _ (NAP_tail_M mm) Hl Hd H).
+    - exact (run1_transfer RV32IM m mc _ md z _ _ _ NAP_tail_uret Hl Hd H).
+    - exfalso.
+      destruct (run1_priv (Hw := eq_refl) RV32IM m mc h md z (CSRInstruction Wfi) post Hok I Hx Hl Hd H) as (out & Hp & _).
+      cbn [psem_ins psem_ci] in Hp. discriminate Hp.
+    - exfalso.
+      destruct (run1_priv (Hw := eq_refl) RV32IM m mc h md z (CSRInstruction (Sfence_vma a b)) post Hok I Hx Hl Hd H) as (out & Hp & _).
+      cbn [psem_ins psem_ci] in Hp. discriminate Hp.
+    - exfalso.
+      assert (Hr: 0 <= Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) < 2 ^ width).
+      { pose proof (Zmod.unsigned_range (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) as [R | [R | R]]; [| lia | lia].
+        change (2 ^ width) with 4294967296. change (2 ^ (8 * Z.of_nat 4)) with 4294967296 in R. exact R. }
+      destruct (run1_priv (Hw := eq_refl) RV32IM m mc h md z (InvalidInstruction (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) post Hok Hr Hx Hl Hd H) as (out & Hp & _).
+      cbn [psem_ins] in Hp.
+      destruct (Z.eqb_spec (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) 0) as [E | NE].
+      + exact (Hw0 E).
+      + discriminate Hp.
+  Qed.
+End PrivToBase.
