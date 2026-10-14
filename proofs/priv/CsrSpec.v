@@ -9,6 +9,7 @@ Require Import coqutil.Map.Interface.
 Require Import coqutil.Z.bitblast.
 Require Import coqutil.Z.Lia.
 Require Import riscv.Utility.Utility.
+Require Import riscv.Utility.MkMachineWidth.
 Require Import riscv.Utility.Monads.
 Require Import riscv.Utility.FreeMonad.
 Require Import riscv.Spec.Decode.
@@ -28,7 +29,7 @@ Require Import riscv.Platform.MinimalMMIO.
 Require Import riscv.Platform.Run.
 Require Import riscv.Platform.Memory.
 Require Import riscv.Platform.MetricMinimalMMIO.
-Require Import Priv.PrivPlatform.
+Require Import processor.PrivPlatform.
 Import ListNotations.
 
 Section CsrSpec.
@@ -96,7 +97,7 @@ Section CsrSpec.
 
   Record Csr5 := mkCsr5 { c_mscratch: Z; c_mtvec: Z; c_mepc: Z; c_mcause: Z; c_mtval: Z }.
 
-  Definition u32 (x: Z) : Prop := 0 <= x < 2 ^ 32.
+  Definition u32 (x: Z) : Prop := 0 <= x < 2 ^ width.
   Definition csr5_ok (st: Csr5) : Prop :=
     u32 st.(c_mscratch) /\ u32 st.(c_mtvec) /\ u32 st.(c_mepc) /\ u32 st.(c_mcause) /\ u32 st.(c_mtval).
 
@@ -177,7 +178,7 @@ Section CsrSpec.
         with st.(c_mcause).
       + reflexivity.
       + assert (Hhi: forall l, 32 <= l -> Z.testbit (c_mcause st) l = false).
-        { intros l Hl. destruct Hok as (_ & _ & _ & [Hc0 Hc1] & _).
+        { intros l Hl. destruct Hok as (_ & _ & _ & [Hc0 Hc1] & _). rewrite Hw in Hc1.
           destruct (Z.eq_dec (c_mcause st) 0) as [E|E]; [rewrite E; apply Z.testbit_0_l|].
           apply Z.bits_above_log2; [exact Hc0|].
           apply Z.log2_lt_pow2; [lia|].
@@ -505,6 +506,67 @@ Section CsrSpec.
     - eapply elim_csrrwi; eauto.
     - exact (elim_csrrsi_c true _ _ _ _ _ _ _ _ Ha Hok Hrel H).
     - exact (elim_csrrsi_c false _ _ _ _ _ _ _ _ Ha Hok Hrel H).
+  Qed.
+
+  (** ** Le même résultat, côté état à cinq mots *)
+
+  Definition csr_res_st (ci: InstructionCSR) (regs: Registers) (st: Csr5) : Csr5 :=
+    match ci with
+    | Csrrw rd rs1 c12 => csr_set st (lookupCSR c12) (regToZ_unsigned (getReg regs rs1))
+    | Csrrs rd rs1 c12 =>
+        let c := lookupCSR c12 in
+        let val : word := ZToReg (csr_get st c) in
+        if negb (Z.eqb rs1 0)
+        then csr_set st c (regToZ_unsigned (or val (getReg regs rs1))) else st
+    | Csrrc rd rs1 c12 =>
+        let c := lookupCSR c12 in
+        let val : word := ZToReg (csr_get st c) in
+        if negb (Z.eqb rs1 0)
+        then csr_set st c (regToZ_unsigned (and val (lnot (getReg regs rs1)))) else st
+    | Csrrwi rd zimm c12 => csr_set st (lookupCSR c12) (regToZ_unsigned (ZToReg zimm : word))
+    | Csrrsi rd zimm c12 =>
+        let c := lookupCSR c12 in
+        let val : word := ZToReg (csr_get st c) in
+        if negb (Z.eqb zimm 0)
+        then csr_set st c (regToZ_unsigned (or val (ZToReg zimm : word))) else st
+    | Csrrci rd zimm c12 =>
+        let c := lookupCSR c12 in
+        let val : word := ZToReg (csr_get st c) in
+        if negb (Z.eqb zimm 0)
+        then csr_set st c (regToZ_unsigned (and val (lnot (ZToReg zimm : word)))) else st
+    | _ => st
+    end.
+
+  Lemma csr_res_rel ci regs cs st :
+    csr_form ci -> csr_addr_ok (csr_addr_of ci) -> csr_rel st cs ->
+    csr_rel (csr_res_st ci regs st) (snd (csr_res ci regs cs st)).
+  Proof.
+    intros Hf Ha Hrel.
+    destruct ci; try contradiction; cbn [csr_addr_of] in Ha; cbn [csr_res_st csr_res snd];
+      try (destruct (negb _); [| exact Hrel]);
+      apply csr_rel_put; try exact Hrel; apply lookup_five; exact Ha.
+  Qed.
+
+  Lemma csr5_ok_set st c v :
+    csr5_ok st -> u32 v -> csr5_ok (csr_set st c v).
+  Proof.
+    intros Hok Hv. destruct Hok as (H1 & H2 & H3 & H4 & H5).
+    destruct c; cbn [csr_set csr5_ok c_mscratch c_mtvec c_mepc c_mcause c_mtval]; refine (conj _ (conj _ (conj _ (conj _ _)))); assumption.
+  Qed.
+
+  Lemma u32_unsigned (x: word) : u32 (regToZ_unsigned x).
+  Proof.
+    pose proof (Z.pow_pos_nonneg 2 width ltac:(lia) ltac:(lia)) as Hp.
+    destruct (Zmod.unsigned_range x) as [H | [H | H]]; [exact H | lia | lia].
+  Qed.
+
+  Lemma csr_res_ok ci regs st :
+    csr_form ci -> csr5_ok st -> csr5_ok (csr_res_st ci regs st).
+  Proof.
+    intros Hf Hok.
+    destruct ci; try contradiction; cbn [csr_res_st];
+      try (destruct (negb _); [| exact Hok]);
+      apply csr5_ok_set; try exact Hok; apply u32_unsigned.
   Qed.
 
   (** ** [run1] sur une instruction CSR *)
