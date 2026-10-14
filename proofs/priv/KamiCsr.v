@@ -1114,7 +1114,9 @@ Section HwCsrCase.
 
   Definition hw_post x3 (v1 pc inst rdOld: Word.word 32) (regs: Registers) (out: Out) (rd: Z) : Prop :=
     m_trap (hf9 x3) (Zmod.unsigned inst) = o_tr out /\
-    (o_regs out = regs \/ o_regs out = setReg rd (evalExpr (rv32PrivVal nwidth type x3 v1 rdOld pc inst)) regs) /\
+    ((o_tr out = true /\ o_regs out = regs)
+     \/ o_regs out = setReg rd (evalExpr (rv32PrivVal nwidth type x3 v1 rdOld pc inst)) regs
+     \/ (rd = 0 /\ o_regs out = regs)) /\
     (o_tr out = true -> evalExpr (rv32PrivVal nwidth type x3 v1 rdOld pc inst) = rdOld) /\
     evalExpr (rv32PrivNpc nwidth type x3 v1 pc inst)
     = (match o_npc out with Some p => p | None => pc ^+ $4 end) /\
@@ -1140,7 +1142,7 @@ Section HwCsrCase.
     intros Hrel Hok Hop Hf Hv1 Hnt Hnf.
     destruct (hw_csr_nontrap_core x3 h md v1 pc inst rdOld regs Hrel Hok Hop Hf Hv1 Hnt Hnf) as [Hnpc Hval].
     pose proof (hw_csr_nontrap_next x3 h md v1 pc inst regs Hrel Hok Hop Hf Hv1 Hnt Hnf) as Hnext.
-    refine (conj Hnt (conj (or_intror _) (conj (fun H => False_ind _ (Bool.diff_false_true H)) (conj Hnpc (conj Hnext _))))).
+    refine (conj Hnt (conj (or_intror (or_introl _)) (conj (fun H => False_ind _ (Bool.diff_false_true H)) (conj Hnpc (conj Hnext _))))).
     - cbv [o_regs]. rewrite (csr_nontrap_unified _ _ _ _ _ _ _ Hf). cbn [fst]. rewrite Hval. reflexivity.
     - cbv [o_h]. rewrite (csr_nontrap_unified _ _ _ _ _ _ _ Hf). cbn [snd].
       destruct (csr_wen (bitSlice (Zmod.unsigned inst) 12 15) (bitSlice (Zmod.unsigned inst) 15 20)); [|exact Hok].
@@ -1176,7 +1178,7 @@ Section HwCsrCase.
       assert (Htr: m_trap (hf9 x3) (Zmod.unsigned inst) = true) by (rewrite Hmod; reflexivity).
       destruct (hw_trap_common x3 h md v1 pc inst rdOld 2 Hrel Hok Htr
                   ltac:(rewrite S0, S1; reflexivity) ltac:(auto)) as (T1 & T2 & T3 & T4).
-      cbv [hw_post trap_out o_tr o_regs o_npc o_h o_md]. refine (conj Htr (conj (or_introl eq_refl) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
+      cbv [hw_post trap_out o_tr o_regs o_npc o_h o_md]. refine (conj Htr (conj (or_introl (conj eq_refl eq_refl)) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
     - destruct (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32))) eqn:Ec.
       + (* CFive *)
         intro Hout. injection Hout as <-. rewrite <- Ec.
@@ -1188,7 +1190,7 @@ Section HwCsrCase.
         { rewrite Hmod. first [reflexivity | (cbn [orb]; rewrite Ec; reflexivity)]. }
         destruct (hw_trap_common x3 h md v1 pc inst rdOld 2 Hrel Hok Htr
                     ltac:(rewrite S0, S1; reflexivity) ltac:(auto)) as (T1 & T2 & T3 & T4).
-        cbv [hw_post trap_out o_tr o_regs o_npc o_h o_md]. refine (conj Htr (conj (or_introl eq_refl) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
+        cbv [hw_post trap_out o_tr o_regs o_npc o_h o_md]. refine (conj Htr (conj (or_introl (conj eq_refl eq_refl)) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
       + intro Hout. injection Hout as <-. rewrite <- Ec.
         apply hw_csr_nontrap_all; try assumption.
         all: first [ (rewrite Hmod; first [reflexivity | (cbn [orb]; rewrite Ec; reflexivity)]) | (rewrite Ec; discriminate) ].
@@ -1231,7 +1233,7 @@ Section HwCsrCase.
       as (T1 & T2 & T3 & T4).
     cbv [hw_post]. destruct (hf9 x3); subst md; cbn [orb] in Hout; injection Hout as <-;
       (cbv [hw_post trap_out o_tr o_regs o_npc o_h o_md];
-       refine (conj Htr (conj (or_introl eq_refl) (conj (fun _ => T1) (conj T2 (conj T3 T4)))))).
+       refine (conj Htr (conj (or_introl (conj eq_refl eq_refl)) (conj (fun _ => T1) (conj T2 (conj T3 T4)))))).
   Qed.
 
   Lemma hw_ebreak x3 h md (v1 pc inst rdOld: Word.word 32) (regs: Registers) out :
@@ -1248,7 +1250,7 @@ Section HwCsrCase.
                 ltac:(rewrite Hw; destruct (hf9 x3); vm_compute; reflexivity) ltac:(auto))
       as (T1 & T2 & T3 & T4).
     cbv [hw_post trap_out o_tr o_regs o_npc o_h o_md].
-    refine (conj Htr (conj (or_introl eq_refl) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
+    refine (conj Htr (conj (or_introl (conj eq_refl eq_refl)) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
   Qed.
 
   Lemma hw_sret x3 h md (v1 pc inst rdOld: Word.word 32) (regs: Registers) out :
@@ -1265,7 +1267,7 @@ Section HwCsrCase.
       as (T1 & T2 & T3 & T4).
     cbv [hw_post]. destruct (hf9 x3); subst md; cbn in Hout; [|discriminate Hout]. injection Hout as <-.
     cbv [trap_out o_tr o_regs o_npc o_h o_md].
-    refine (conj Htr (conj (or_introl eq_refl) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
+    refine (conj Htr (conj (or_introl (conj eq_refl eq_refl)) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
   Qed.
 
   Lemma hw_zero x3 h md (v1 pc inst rdOld: Word.word 32) (regs: Registers) out :
@@ -1282,7 +1284,7 @@ Section HwCsrCase.
                 ltac:(rewrite Hw; destruct (hf9 x3); vm_compute; reflexivity) ltac:(auto))
       as (T1 & T2 & T3 & T4).
     cbv [hw_post trap_out o_tr o_regs o_npc o_h o_md].
-    refine (conj Htr (conj (or_introl eq_refl) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
+    refine (conj Htr (conj (or_introl (conj eq_refl eq_refl)) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
   Qed.
 
   Lemma hw_mret x3 h md (v1 pc inst rdOld: Word.word 32) (regs: Registers) out :
@@ -1301,13 +1303,13 @@ Section HwCsrCase.
                   ltac:(rewrite Hw, Eu; vm_compute; reflexivity) ltac:(auto))
         as (T1 & T2 & T3 & T4).
       cbv [hw_post trap_out o_tr o_regs o_npc o_h o_md].
-      refine (conj Htr (conj (or_introl eq_refl) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
+      refine (conj Htr (conj (or_introl (conj eq_refl eq_refl)) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
     - (* mode M : mret *)
       subst md. cbn in Hout. injection Hout as <-.
       assert (Hnt: m_trap (hf9 x3) (Zmod.unsigned inst) = false) by (rewrite Hw, Eu; vm_compute; reflexivity).
       assert (S770: m_isSys (Zmod.unsigned inst) 770 = true) by (rewrite Hw; vm_compute; reflexivity).
       cbv [hw_post o_tr o_regs o_npc o_h o_md].
-      refine (conj Hnt (conj (or_intror _) (conj (fun H => False_ind _ (Bool.diff_false_true H)) (conj _ (conj _ _))))).
+      refine (conj Hnt (conj (or_intror (or_intror (conj _ eq_refl))) (conj (fun H => False_ind _ (Bool.diff_false_true H)) (conj _ (conj _ _))))).
       + rewrite Hw. vm_compute (bitSlice 807403635 7 12). reflexivity.
       + rewrite ev_privNpc, Hnt, S770. cbn iota. apply hw_word_eq in R3. exact R3.
       + cbv [hw_rel]. cbn [mret_hw h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp].
