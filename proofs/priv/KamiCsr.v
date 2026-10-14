@@ -1155,4 +1155,42 @@ Section HwCsrCase.
     cbv [hw_post trap_out o_tr o_regs o_npc o_h o_md].
     refine (conj Htr (conj (or_introl eq_refl) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
   Qed.
+
+  Lemma hw_mret x3 h md (v1 pc inst rdOld: Word.word 32) (regs: Registers) out :
+    hw_rel x3 h md -> @hw_ok 32 h ->
+    Zmod.unsigned inst = 807403635 ->
+    psem_ins (decode RV32IM (Zmod.unsigned inst)) regs h md pc = Some out ->
+    hw_post x3 v1 pc inst rdOld regs out (bitSlice (Zmod.unsigned inst) 7 12).
+  Proof.
+    intros Hrel Hok Hw Hout. pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9).
+    rewrite Hw in Hout. rewrite decode_mret in Hout. cbn [psem_ins psem_ci] in Hout.
+    destruct (hf9 x3) eqn:Eu.
+    - (* mode U : mret trappe *)
+      subst md. cbn in Hout. injection Hout as <-.
+      assert (Htr: m_trap (hf9 x3) (Zmod.unsigned inst) = true) by (rewrite Hw, Eu; vm_compute; reflexivity).
+      destruct (hw_trap_common x3 h User v1 pc inst rdOld 2 Hrel Hok Htr
+                  ltac:(rewrite Hw, Eu; vm_compute; reflexivity) ltac:(auto))
+        as (T1 & T2 & T3 & T4).
+      cbv [hw_post trap_out o_tr o_regs o_npc o_h o_md].
+      refine (conj Htr (conj (or_introl eq_refl) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
+    - (* mode M : mret *)
+      subst md. cbn in Hout. injection Hout as <-.
+      assert (Hnt: m_trap (hf9 x3) (Zmod.unsigned inst) = false) by (rewrite Hw, Eu; vm_compute; reflexivity).
+      assert (S770: m_isSys (Zmod.unsigned inst) 770 = true) by (rewrite Hw; vm_compute; reflexivity).
+      cbv [hw_post o_tr o_regs o_npc o_h o_md].
+      refine (conj Hnt (conj (or_intror _) (conj (fun H => False_ind _ (Bool.diff_false_true H)) (conj _ (conj _ _))))).
+      + rewrite Hw. vm_compute (bitSlice 807403635 7 12). reflexivity.
+      + rewrite ev_privNpc, Hnt, S770. cbn iota. apply hw_word_eq in R3. exact R3.
+      + cbv [hw_rel]. cbn [mret_hw h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp].
+        rewrite ev_nx1, ev_nx2, ev_nx3, ev_nx4, ev_nx5, ev_nx6, ev_nx7, ev_nx8, ev_nx9, Hnt, S770.
+        cbv [m_fld]. rewrite Hnt, S770. cbn iota.
+        refine (conj R1 (conj R2 (conj R3 (conj R4 (conj R5 (conj _ (conj _ (conj _ _)))))))).
+        * exact R7.
+        * reflexivity.
+        * reflexivity.
+        * rewrite R8. destruct (hf8 x3); reflexivity.
+      + cbv [hw_ok mret_hw u32] in *. destruct Hok as (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9).
+        cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp].
+        refine (conj O1 (conj O2 (conj O3 (conj O4 (conj O5 (conj O6 (conj O8 (conj _ _)))))))); auto.
+  Qed.
 End HwCsrCase.
