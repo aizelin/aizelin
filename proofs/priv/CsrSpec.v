@@ -1120,4 +1120,76 @@ Section CsrSpec.
     Qed.
   End Run1.
 
+  (** ** Forme unifiée des instructions Zicsr, indexée par [funct3] (c'est celle que calcule le matériel) *)
+
+  Lemma lnot_eq (x: word) : lnot x = Zmod.not x.
+  Proof.
+    apply Zmod.unsigned_inj.
+    rewrite bits.unsigned_not.
+    cbv [lnot xor maxUnsigned MachineWidth_XLEN].
+    pose proof (Z.pow_pos_nonneg 2 width ltac:(lia) ltac:(lia)) as Hp.
+    assert (Hr: 0 <= Zmod.unsigned x < 2 ^ width)
+      by (destruct (Zmod.unsigned_range x) as [H | [H | H]]; [exact H | lia | lia]).
+    cbv [Zmod.xor]. rewrite !Zmod.unsigned_of_Z.
+    rewrite (Z.mod_small (2 ^ width - 1) (2 ^ width)) by lia.
+    rewrite Z.sub_1_r. rewrite <- Z.ones_equiv by lia.
+    rewrite <- Z.land_ones by lia.
+    destruct Hr as [Hr0 Hr1].
+    Z.bitblast.
+  Qed.
+
+  (** L'instruction CSR désignée par [funct3] (champs rd, rs1 ou zimm, csr12 pris dans le mot). *)
+  Definition mk_csr (f3 rd r1 c12: Z) : InstructionCSR :=
+    match f3 with
+    | 1 => Csrrw rd r1 c12
+    | 2 => Csrrs rd r1 c12
+    | 3 => Csrrc rd r1 c12
+    | 5 => Csrrwi rd r1 c12
+    | 6 => Csrrsi rd r1 c12
+    | 7 => Csrrci rd r1 c12
+    | _ => riscv.Spec.Decode.InvalidCSR
+    end.
+
+  Definition csr_src (f3 rs1f: Z) (x: word) : word :=
+    if orb (orb (Z.eqb f3 5) (Z.eqb f3 6)) (Z.eqb f3 7) then ZToReg rs1f else x.
+
+  Definition csr_new (f3: Z) (old src: word) : word :=
+    if orb (Z.eqb f3 1) (Z.eqb f3 5) then src
+    else if orb (Z.eqb f3 2) (Z.eqb f3 6) then or old src
+    else and old (lnot src).
+
+  Definition csr_wen (f3 rs1f: Z) : bool :=
+    orb (orb (Z.eqb f3 1) (Z.eqb f3 5)) (negb (Z.eqb rs1f 0)).
+
+  Lemma setReg_zero (v: word) (regs: Registers) : setReg 0 v regs = regs.
+  Proof. reflexivity. Qed.
+
+  Lemma csr_isw_unified f3 rd r1 c12 :
+    (f3 = 1 \/ f3 = 2 \/ f3 = 3 \/ f3 = 5 \/ f3 = 6 \/ f3 = 7) ->
+    csr_isw (mk_csr f3 rd r1 c12) = csr_wen f3 r1.
+  Proof.
+    intros Hf. destruct Hf as [-> | [-> | [-> | [-> | [-> | ->]]]]];
+      cbv [mk_csr csr_isw csr_wen]; cbn [Z.eqb Pos.eqb orb]; reflexivity.
+  Qed.
+
+  Lemma csr_nontrap_unified f3 rd r1 c12 cl regs h :
+    (f3 = 1 \/ f3 = 2 \/ f3 = 3 \/ f3 = 5 \/ f3 = 6 \/ f3 = 7) ->
+    let c := lookupCSR c12 in
+    let y := cread cl h c in
+    csr_nontrap (mk_csr f3 rd r1 c12) cl regs h
+    = (setReg rd y regs,
+       if csr_wen f3 r1
+       then cwrite cl h c (regToZ_unsigned (csr_new f3 y (csr_src f3 r1 (getReg regs r1)))) else h).
+  Proof.
+    intros Hf c y. destruct Hf as [-> | [-> | [-> | [-> | [-> | ->]]]]];
+      cbv [mk_csr csr_nontrap csr_addr_of csr_wen csr_new csr_src]; cbn [Z.eqb Pos.eqb orb andb negb];
+      fold c y.
+    - destruct (Z.eqb rd 0) eqn:E; cbn [negb]; [apply Z.eqb_eq in E; subst; reflexivity | reflexivity].
+    - destruct (Z.eqb r1 0); reflexivity.
+    - destruct (Z.eqb r1 0); reflexivity.
+    - destruct (Z.eqb rd 0) eqn:E; cbn [negb]; [apply Z.eqb_eq in E; subst; reflexivity | reflexivity].
+    - destruct (Z.eqb r1 0); reflexivity.
+    - destruct (Z.eqb r1 0); reflexivity.
+  Qed.
+
 End CsrSpec.

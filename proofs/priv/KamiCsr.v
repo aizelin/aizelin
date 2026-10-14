@@ -1,14 +1,14 @@
-(** * Zicsr : décodage et matériel Kami.
+(** * Instructions privilégiées : décodage et matériel Kami.
 
-    J3b/A1.4b.  Deuxième moitié de T-priv : le décodage de riscv-coq pour les instructions CSR,
-    puis le lien entre les fonctions Kami [rv32Priv*] (IsaRv32.v, patch kami/0006) et le modèle de
-    [CsrSpec.v]. *)
+    J3b/A1.4b puis A2.1.  Deuxième moitié de T-priv : le décodage de riscv-coq pour les mots
+    privilégiés, puis le lien entre les fonctions Kami [rv32Priv*] (IsaRv32.v, patch kami/0006 et
+    0007) et le modèle de [CsrSpec.v] ([psem_ins]).  Ce fichier est inséré tel quel dans
+    [KamiRiscvStep.v] avant [Section Equiv] (scripts/mk-priv-bridge.sh). *)
 
 From Coq Require Import ZArith List String.
 Require Import coqutil.Z.Lia.
 Require Import riscv.Utility.Utility.
 Require Import riscv.Spec.Decode.
-Require Import processor.KamiRiscvStep.
 Require Import processor.CsrSpec.
 Require Import riscv.Utility.MkMachineWidth.
 Require Import Kami.Syntax Kami.Semantics Kami.Ex.IsaRv32.
@@ -16,6 +16,9 @@ Require Kami.Notations Kami.Lib.VectorFacts.
 Require Import Kami.Lib.Word.
 
 Local Open Scope Z_scope.
+
+(* >>> début de l'insertion dans KamiRiscvStep.v *)
+From Stdlib Require Import Btauto.
 
 Section DecodeCsr.
 
@@ -25,21 +28,41 @@ Section DecodeCsr.
   Lemma decode_csr (w f3: Z) :
     bitSlice w 0 7 = 115 -> bitSlice w 12 15 = f3 ->
     (f3 = 1 \/ f3 = 2 \/ f3 = 3 \/ f3 = 5 \/ f3 = 6 \/ f3 = 7) ->
-    decode iset w =
+    decode RV32IM w =
     CSRInstruction (mk_csr f3 (bitSlice w 7 12) (bitSlice w 15 20) (bitSlice w 20 32)).
   Proof.
     intros Hop Hf3 Hf.
     destruct Hf as [-> | [-> | [-> | [-> | [-> | ->]]]]];
-      cbv beta iota delta [decode iset];
+      cbv beta iota delta [decode];
       rewrite ?Hop, ?Hf3;
       cbv -[bitSlice]; repeat rewrite ite_same; reflexivity.
   Qed.
 
+  (** funct3 = 4 : aucun décodeur ne reconnaît le mot. *)
+  Lemma decode_f3_4 (w: Z) :
+    bitSlice w 0 7 = 115 -> bitSlice w 12 15 = 4 ->
+    decode RV32IM w = InvalidInstruction w.
+  Proof.
+    intros Hop Hf3.
+    cbv beta iota delta [decode];
+      rewrite ?Hop, ?Hf3;
+      cbv -[bitSlice]; repeat rewrite ite_same; reflexivity.
+  Qed.
+
+  Lemma decode_zero : decode RV32IM 0 = InvalidInstruction 0.
+  Proof. vm_compute. reflexivity. Qed.
+  Lemma decode_ecall : decode RV32IM 115 = CSRInstruction Ecall.
+  Proof. vm_compute. reflexivity. Qed.
+  Lemma decode_ebreak : decode RV32IM 1048691 = CSRInstruction Ebreak.
+  Proof. vm_compute. reflexivity. Qed.
+  Lemma decode_mret : decode RV32IM 807403635 = CSRInstruction Mret.
+  Proof. vm_compute. reflexivity. Qed.
+  Lemma decode_sret : decode RV32IM 270532723 = CSRInstruction Sret.
+  Proof. vm_compute. reflexivity. Qed.
+
 End DecodeCsr.
 
-
-
-Section HwCsr.
+Section HwEval.
   Local Notation nwidth := (Z.to_nat width).
   Local Notation VI := (Var type (SyntaxKind (MemTypes.Data rv32InstBytes))).
 
@@ -67,6 +90,10 @@ Section HwCsr.
     Zmod.unsigned (evalExpr (getFunct3E (VI inst))) = bitSlice (Zmod.unsigned inst) 12 15.
   Proof. cbv [getFunct3E]. field_tac. Qed.
 
+  Lemma rd_unsigned (inst: Word.word 32) :
+    Zmod.unsigned (evalExpr (getRdE (VI inst))) = bitSlice (Zmod.unsigned inst) 7 12.
+  Proof. cbv [getRdE]. field_tac. Qed.
+
   Lemma rs1_unsigned (inst: Word.word 32) :
     Zmod.unsigned (evalExpr (getRs1E (VI inst))) = bitSlice (Zmod.unsigned inst) 15 20.
   Proof. cbv [getRs1E]. field_tac. Qed.
@@ -75,60 +102,121 @@ Section HwCsr.
     Zmod.unsigned (evalExpr (getOffsetIE (VI inst))) = bitSlice (Zmod.unsigned inst) 20 32.
   Proof. cbv [getOffsetIE]. field_tac. Qed.
 
-  Lemma privIs_csr (x3: fullType type (SyntaxKind rv32PrivK)) (v1 pc inst: Word.word 32) :
-    bitSlice (Zmod.unsigned inst) 0 7 = 115 -> bitSlice (Zmod.unsigned inst) 12 15 <> 0 ->
-    evalExpr (rv32PrivIs nwidth type x3 v1 pc inst) = true.
-  Proof.
-    intros Hop Hf3.
-    cbv [rv32PrivIs]. cbn [evalExpr].
-    rewrite !isEq_Bit_eqb, opcode_unsigned, funct3_unsigned, Hop.
-    cbn [evalUniBool evalBinBool].
-    assert (E1: Zmod.unsigned (evalConstT (k := Bit 7) $kopcode_SYSTEM) = 115) by (vm_compute; reflexivity).
-    assert (E2: Zmod.unsigned (evalConstT (k := Bit 3) $0) = 0) by (vm_compute; reflexivity).
-    rewrite E1, E2.
-    destruct (Z.eqb_spec (bitSlice (Zmod.unsigned inst) 12 15) 0); [contradiction | reflexivity].
-  Qed.
+  Lemma bit28_unsigned (inst: Word.word 32) :
+    Zmod.unsigned (evalExpr (UniBit (ConstExtract 28 1 3) (VI inst))) = bitSlice (Zmod.unsigned inst) 28 29.
+  Proof. field_tac. Qed.
 
-  (** Le registre privilégié de Kami (une structure de cinq mots) représente un [Csr5]. *)
-  Definition hw_mscratch (x: fullType type (SyntaxKind rv32PrivK)) : Word.word 32 := x Fin.F1.
-  Definition hw_mtvec (x: fullType type (SyntaxKind rv32PrivK)) : Word.word 32 := x (Fin.FS Fin.F1).
-  Definition hw_mepc (x: fullType type (SyntaxKind rv32PrivK)) : Word.word 32 :=
-    x (Fin.FS (Fin.FS Fin.F1)).
-  Definition hw_mcause (x: fullType type (SyntaxKind rv32PrivK)) : Word.word 32 :=
+  Lemma hi2_unsigned (inst: Word.word 32) :
+    Zmod.unsigned (evalExpr (UniBit (ConstExtract 30 2 0) (VI inst))) = bitSlice (Zmod.unsigned inst) 30 32.
+  Proof. field_tac. Qed.
+
+End HwEval.
+
+Section HwModel.
+  Local Notation nwidth := (Z.to_nat width).
+  Local Notation VI := (Var type (SyntaxKind (MemTypes.Data rv32InstBytes))).
+
+  (** Le registre privilégié de Kami (une structure de neuf champs) représente un [HW] et un mode. *)
+  Definition hf1 (x: fullType type (SyntaxKind rv32PrivK)) : Word.word 32 := x Fin.F1.
+  Definition hf2 (x: fullType type (SyntaxKind rv32PrivK)) : Word.word 32 := x (Fin.FS Fin.F1).
+  Definition hf3 (x: fullType type (SyntaxKind rv32PrivK)) : Word.word 32 := x (Fin.FS (Fin.FS Fin.F1)).
+  Definition hf4 (x: fullType type (SyntaxKind rv32PrivK)) : Word.word 32 :=
     x (Fin.FS (Fin.FS (Fin.FS Fin.F1))).
-  Definition hw_mtval (x: fullType type (SyntaxKind rv32PrivK)) : Word.word 32 :=
+  Definition hf5 (x: fullType type (SyntaxKind rv32PrivK)) : Word.word 32 :=
     x (Fin.FS (Fin.FS (Fin.FS (Fin.FS Fin.F1)))).
+  Definition hf6 (x: fullType type (SyntaxKind rv32PrivK)) : bool :=
+    x (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS Fin.F1))))).
+  Definition hf7 (x: fullType type (SyntaxKind rv32PrivK)) : bool :=
+    x (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS Fin.F1)))))).
+  Definition hf8 (x: fullType type (SyntaxKind rv32PrivK)) : bool :=
+    x (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS Fin.F1))))))).
+  Definition hf9 (x: fullType type (SyntaxKind rv32PrivK)) : bool :=
+    x (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS Fin.F1)))))))).
 
-  Definition hw_rel (x: fullType type (SyntaxKind rv32PrivK)) (st: Csr5) : Prop :=
-    Zmod.unsigned (hw_mscratch x) = c_mscratch st /\
-    Zmod.unsigned (hw_mtvec x) = c_mtvec st /\
-    Zmod.unsigned (hw_mepc x) = c_mepc st /\
-    Zmod.unsigned (hw_mcause x) = c_mcause st /\
-    Zmod.unsigned (hw_mtval x) = c_mtval st.
+  Definition hw_rel (x: fullType type (SyntaxKind rv32PrivK)) (h: HW) (md: PrivMode) : Prop :=
+    Zmod.unsigned (hf1 x) = h_mscratch h /\ Zmod.unsigned (hf2 x) = h_mtvec h /\
+    Zmod.unsigned (hf3 x) = h_mepc h /\ Zmod.unsigned (hf4 x) = h_mcause h /\
+    Zmod.unsigned (hf5 x) = h_mtval h /\
+    h_mie h = (if hf6 x then 1 else 0) /\ h_mpie h = (if hf7 x then 1 else 0) /\
+    h_mpp h = (if hf8 x then 3 else 0) /\ md = (if hf9 x then User else Machine).
 
-  Lemma privVal_correct (x3: fullType type (SyntaxKind rv32PrivK)) st (v1 pc inst: Word.word 32) :
-    hw_rel x3 st -> csr_addr_ok (bitSlice (Zmod.unsigned inst) 20 32) ->
-    Zmod.unsigned (evalExpr (rv32PrivVal nwidth type x3 v1 pc inst))
-    = csr_get st (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32)).
-  Proof.
-    intros (H1 & H2 & H3 & H4 & H5) Hc.
-    cbv [rv32PrivVal rv32CsrRead]. cbn [evalExpr].
-    rewrite !isEq_Bit_eqb, csr12_unsigned.
-    assert (K1: Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_MSCRATCH) = 832) by (vm_compute; reflexivity).
-    assert (K2: Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_MTVEC) = 773) by (vm_compute; reflexivity).
-    assert (K3: Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_MEPC) = 833) by (vm_compute; reflexivity).
-    assert (K4: Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_MCAUSE) = 834) by (vm_compute; reflexivity).
-    assert (K5: Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_MTVAL) = 835) by (vm_compute; reflexivity).
-    rewrite K1, K2, K3, K4, K5.
-    destruct Hc as [E | [E | [E | [E | E]]]]; rewrite E; cbn [Z.eqb Pos.eqb];
-      cbv [riscv.Spec.CSR.lookupCSR]; cbn [Z.eqb Pos.eqb csr_get].
-    - exact H2.
-    - exact H1.
-    - exact H3.
-    - exact H4.
-    - exact H5.
-  Qed.
-  (** Valeurs numériques des constantes de funct3 / adresses, côté Kami. *)
+  (** Constantes numériques côté Kami. *)
+  Lemma k_sys : Zmod.unsigned (evalConstT (k := Bit 7) $kopcode_SYSTEM) = 115.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_op0 : Zmod.unsigned (evalConstT (k := Bit 7) $0) = 0.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_f30 : Zmod.unsigned (evalConstT (k := Bit 3) $0) = 0.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_r50 : Zmod.unsigned (evalConstT (k := Bit 5) $0) = 0.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_w0 : Zmod.unsigned (evalConstT (k := Bit 32) $0) = 0.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_b1 : Zmod.unsigned (evalConstT (k := Bit 1) $1) = 1.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_b2_3 : Zmod.unsigned (evalConstT (k := Bit 2) $3) = 3.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_c12_832 : Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_MSCRATCH) = 832.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_c12_773 : Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_MTVEC) = 773.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_c12_833 : Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_MEPC) = 833.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_c12_834 : Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_MCAUSE) = 834.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_c12_835 : Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_MTVAL) = 835.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_c12_3860 : Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_MHARTID) = 3860.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_c12_3072 : Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_CYCLE) = 3072.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_c12_3073 : Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_TIME) = 3073.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_c12_3074 : Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_INSTRET) = 3074.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_c12_0 : Zmod.unsigned (evalConstT (k := Bit 12) $0) = 0.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_c12_1 : Zmod.unsigned (evalConstT (k := Bit 12) $1) = 1.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_c12_770 : Zmod.unsigned (evalConstT (k := Bit 12) $770) = 770.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_c12_258 : Zmod.unsigned (evalConstT (k := Bit 12) $258) = 258.
+  Proof. vm_compute; reflexivity. Qed.
+
+  (** Le modèle entier des conditions matérielles. *)
+  Definition m_isCsr (w: Z) : bool :=
+    andb (Z.eqb (bitSlice w 0 7) 115) (negb (Z.eqb (bitSlice w 12 15) 0)).
+  Definition m_isSys (w c: Z) : bool :=
+    andb (andb (andb (andb (Z.eqb (bitSlice w 0 7) 115) (Z.eqb (bitSlice w 12 15) 0))
+                     (Z.eqb (bitSlice w 7 12) 0)) (Z.eqb (bitSlice w 15 20) 0)) (Z.eqb (bitSlice w 20 32) c).
+  Definition m_isP (w: Z) : bool :=
+    if Z.eqb (bitSlice w 0 7) 115
+    then orb (orb (orb (orb (negb (Z.eqb (bitSlice w 12 15) 0)) (m_isSys w 0)) (m_isSys w 1))
+             (m_isSys w 770)) (m_isSys w 258)
+    else andb (Z.eqb (bitSlice w 0 7) 0) (Z.eqb w 0).
+  Definition m_wen (w: Z) : bool :=
+    orb (orb (Z.eqb (bitSlice w 12 15) 1) (Z.eqb (bitSlice w 12 15) 5)) (negb (Z.eqb (bitSlice w 15 20) 0)).
+  Definition m_csrTrap (um: bool) (w: Z) : bool :=
+    andb (m_isCsr w)
+         (orb (orb (orb (orb (andb um (Z.eqb (bitSlice w 28 29) 1))
+                             (andb (Z.eqb (bitSlice w 30 32) 3) (m_wen w)))
+                        (Z.eqb (bitSlice w 20 32) 3072)) (Z.eqb (bitSlice w 20 32) 3073))
+              (Z.eqb (bitSlice w 20 32) 3074)).
+  Definition m_trap (um: bool) (w: Z) : bool :=
+    orb (orb (orb (orb (orb (m_csrTrap um w) (m_isSys w 0)) (m_isSys w 1)) (m_isSys w 258))
+             (Z.eqb w 0)) (andb (m_isSys w 770) um).
+
+  Ltac ev :=
+    cbn [evalExpr evalUniBool evalBinBool evalBinBit evalUniBit];
+    rewrite ?isEq_Bit_eqb, ?opcode_unsigned, ?funct3_unsigned, ?rd_unsigned, ?rs1_unsigned,
+      ?csr12_unsigned, ?bit28_unsigned, ?hi2_unsigned;
+    rewrite ?k_sys, ?k_op0, ?k_f30, ?k_r50, ?k_w0, ?k_b1, ?k_b2_3, ?k_c12_0, ?k_c12_1, ?k_c12_770,
+      ?k_c12_258, ?k_c12_3072, ?k_c12_3073, ?k_c12_3074;
+    reflexivity.
+
+  Lemma ev_isCsr (inst: Word.word 32) :
+    evalExpr (rv32IsCsr type (VI inst)) = m_isCsr (Zmod.unsigned inst).
+  Proof. cbv [rv32IsCsr m_isCsr]. ev. Qed.
+
   Lemma c_rw : Zmod.unsigned (evalConstT (k := Bit 3) $Kami.Ex.IsaRv32.funct3_CSRRW) = 1.
   Proof. vm_compute; reflexivity. Qed.
   Lemma c_rs : Zmod.unsigned (evalConstT (k := Bit 3) $Kami.Ex.IsaRv32.funct3_CSRRS) = 2.
@@ -140,25 +228,91 @@ Section HwCsr.
   Lemma c_rci : Zmod.unsigned (evalConstT (k := Bit 3) $Kami.Ex.IsaRv32.funct3_CSRRCI) = 7.
   Proof. vm_compute; reflexivity. Qed.
 
-  Lemma const_f3 (m: nat) : (m < 8)%nat ->
-    Zmod.unsigned (evalConstT (k := Bit 3) $m) = Z.of_nat m.
+  Ltac ev_sys :=
+    cbv [rv32IsEcall rv32IsEbreak rv32IsMret rv32IsSret rv32IsSys m_isSys];
+    cbn [evalExpr evalUniBool evalBinBool evalBinBit evalUniBit];
+    rewrite !isEq_Bit_eqb, opcode_unsigned, funct3_unsigned, rd_unsigned, rs1_unsigned, csr12_unsigned;
+    rewrite k_sys, k_f30, k_r50;
+    first [rewrite k_c12_0 | rewrite k_c12_1 | rewrite k_c12_770 | rewrite k_c12_258];
+    reflexivity.
+
+  Lemma ev_ecall (inst: Word.word 32) :
+    evalExpr (rv32IsEcall type (VI inst)) = m_isSys (Zmod.unsigned inst) 0.
+  Proof. ev_sys. Qed.
+  Lemma ev_ebreak (inst: Word.word 32) :
+    evalExpr (rv32IsEbreak type (VI inst)) = m_isSys (Zmod.unsigned inst) 1.
+  Proof. ev_sys. Qed.
+  Lemma ev_mret (inst: Word.word 32) :
+    evalExpr (rv32IsMret type (VI inst)) = m_isSys (Zmod.unsigned inst) 770.
+  Proof. ev_sys. Qed.
+  Lemma ev_sret (inst: Word.word 32) :
+    evalExpr (rv32IsSret type (VI inst)) = m_isSys (Zmod.unsigned inst) 258.
+  Proof. ev_sys. Qed.
+  Lemma ev_zero (inst: Word.word 32) :
+    evalExpr (rv32IsZero type (VI inst)) = Z.eqb (Zmod.unsigned inst) 0.
   Proof.
-    intros H. do 8 (destruct m as [|m]; [vm_compute; reflexivity|]). lia.
+    cbv [rv32IsZero]. cbn [evalExpr evalUniBool evalBinBool]. rewrite isEq_Bit_eqb, k_w0. reflexivity.
   Qed.
 
-  Ltac rw_f3 :=
-    rewrite ?c_rw, ?c_rs, ?c_rwi, ?c_rsi, ?c_rci.
-
-  Lemma wen_eval (inst: Word.word 32) f3 :
-    bitSlice (Zmod.unsigned inst) 12 15 = f3 ->
-    evalExpr (rv32CsrWen type (VI inst)) = csr_wen f3 (bitSlice (Zmod.unsigned inst) 15 20).
+  Lemma ev_wen (inst: Word.word 32) :
+    evalExpr (rv32CsrWen type (VI inst)) = m_wen (Zmod.unsigned inst).
   Proof.
-    intros Hf3.
-    cbv [rv32CsrWen csr_wen]. cbn [evalExpr evalUniBool evalBinBool].
-    rewrite !isEq_Bit_eqb, funct3_unsigned, rs1_unsigned, Hf3.
-    assert (E5: Zmod.unsigned (evalConstT (k := Bit 5) $0) = 0) by (vm_compute; reflexivity).
-    rewrite E5. rw_f3.
+    cbv [rv32CsrWen m_wen]. cbn [evalExpr evalUniBool evalBinBool].
+    rewrite !isEq_Bit_eqb, funct3_unsigned, rs1_unsigned, k_r50.
+    rewrite c_rw, c_rwi. reflexivity.
+  Qed.
+
+  Lemma ev_privIs x3 v1 pc inst :
+    evalExpr (rv32PrivIs nwidth type x3 v1 pc inst) = m_isP (Zmod.unsigned inst).
+  Proof.
+    cbv [rv32PrivIs m_isP]. cbn [evalExpr evalUniBool evalBinBool].
+    rewrite !isEq_Bit_eqb, opcode_unsigned, funct3_unsigned, k_sys, k_f30.
+    rewrite ev_ecall, ev_ebreak, ev_mret, ev_sret, ev_zero.
+    rewrite k_op0. reflexivity.
+  Qed.
+
+  Lemma ev_csrTrap x3 inst :
+    evalExpr (rv32CsrTrap type (Var type (SyntaxKind rv32PrivK) x3) (VI inst))
+    = m_csrTrap (hf9 x3) (Zmod.unsigned inst).
+  Proof.
+    cbv [rv32CsrTrap m_csrTrap]. cbn [evalExpr evalUniBool evalBinBool].
+    rewrite ev_isCsr, ev_wen.
+    rewrite !isEq_Bit_eqb, bit28_unsigned, hi2_unsigned, csr12_unsigned.
+    rewrite k_b1, k_b2_3, k_c12_3072, k_c12_3073, k_c12_3074.
     reflexivity.
+  Qed.
+
+  Lemma ev_trap x3 inst :
+    evalExpr (rv32TrapNow type (Var type (SyntaxKind rv32PrivK) x3) (VI inst))
+    = m_trap (hf9 x3) (Zmod.unsigned inst).
+  Proof.
+    cbv [rv32TrapNow m_trap]. cbn [evalExpr evalUniBool evalBinBool].
+    rewrite ev_csrTrap, ev_ecall, ev_ebreak, ev_sret, ev_zero, ev_mret.
+    reflexivity.
+  Qed.
+
+  Definition m_read3 (x: fullType type (SyntaxKind rv32PrivK)) (a: Z) : Word.word 32 :=
+    if Z.eqb a 832 then hf1 x else if Z.eqb a 773 then hf2 x else if Z.eqb a 833 then hf3 x
+    else if Z.eqb a 834 then hf4 x else if Z.eqb a 835 then hf5 x
+    else if Z.eqb a 3860 then Zmod.zero else Zmod.not Zmod.zero.
+
+  Lemma ev_read x inst :
+    evalExpr (rv32CsrRead type (Var type (SyntaxKind rv32PrivK) x) (getOffsetIE (VI inst)))
+    = m_read3 x (bitSlice (Zmod.unsigned inst) 20 32).
+  Proof.
+    cbv [rv32CsrRead m_read3]. cbn [evalExpr evalUniBool evalBinBool evalUniBit].
+    rewrite !isEq_Bit_eqb, csr12_unsigned.
+    rewrite k_c12_832, k_c12_773, k_c12_833, k_c12_834, k_c12_835, k_c12_3860.
+    reflexivity.
+  Qed.
+
+  Lemma ev_privVal x3 v1 rdOld pc inst :
+    evalExpr (rv32PrivVal nwidth type x3 v1 rdOld pc inst)
+    = if m_trap (hf9 x3) (Zmod.unsigned inst) then rdOld
+      else m_read3 x3 (bitSlice (Zmod.unsigned inst) 20 32).
+  Proof.
+    cbv [rv32PrivVal]. cbn [evalExpr].
+    rewrite ev_trap, ev_read. destruct (m_trap _ _); reflexivity.
   Qed.
 
   Definition hw_src (f3 rs1f: Z) (v1: Word.word 32) : Word.word 32 :=
@@ -177,7 +331,7 @@ Section HwCsr.
     intros Hf3.
     cbv [rv32CsrSrc hw_src]. cbn [evalExpr evalUniBool evalBinBool].
     rewrite !isEq_Bit_eqb, funct3_unsigned, Hf3.
-    rw_f3.
+    rewrite c_rwi, c_rsi, c_rci.
     destruct (orb (orb (Z.eqb f3 5) (Z.eqb f3 6)) (Z.eqb f3 7)) eqn:E; [|reflexivity].
     cbn [evalUniBit].
     rewrite kami_evalZeroExtendTrunc by (cbv [rv32DataBytes MemTypes.BitsPerByte]; lia).
@@ -191,59 +345,10 @@ Section HwCsr.
     intros Hf3.
     cbv [rv32CsrNewVal hw_new]. cbn [evalExpr evalUniBool evalBinBool evalBinBit evalUniBit].
     rewrite !isEq_Bit_eqb, funct3_unsigned, Hf3.
-    rw_f3.
+    rewrite c_rw, c_rwi, c_rs, c_rsi.
     destruct (orb (Z.eqb f3 1) (Z.eqb f3 5)); [reflexivity|].
     destruct (orb (Z.eqb f3 2) (Z.eqb f3 6)); reflexivity.
   Qed.
-
-  Lemma read_word (x3: fullType type (SyntaxKind rv32PrivK)) st (inst: Word.word 32) :
-    hw_rel x3 st -> @csr5_ok 32 st -> csr_addr_ok (bitSlice (Zmod.unsigned inst) 20 32) ->
-    evalExpr (rv32CsrRead type (Var type (SyntaxKind rv32PrivK) x3) (getOffsetIE (VI inst))
-              : Expr type (SyntaxKind (MemTypes.Data rv32DataBytes)))
-    = Zmod.of_Z (2 ^ 32) (csr_get st (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32))).
-  Proof.
-    intros Hrel Hok Hc.
-    apply Zmod.unsigned_inj.
-    pose proof (privVal_correct x3 st (Zmod.zero) (Zmod.zero) inst Hrel Hc) as H.
-    pose proof (@csr_get_u32 32 eq_refl st (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32)) Hok) as Hu.
-    transitivity (csr_get st (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32)));
-      [exact H|].
-    rewrite Zmod.unsigned_of_Z, Z.mod_small by (cbv [u32] in Hu; lia).
-    reflexivity.
-  Qed.
-
-  (** Les cinq champs de [rv32PrivNext], projetés. *)
-  Local Notation NW x3 v1 inst :=
-    (rv32CsrNewVal type
-       (rv32CsrRead type (Var type (SyntaxKind rv32PrivK) x3) (getOffsetIE (VI inst)))
-       (rv32CsrSrc type (Var type (SyntaxKind (MemTypes.Data rv32DataBytes)) v1) (VI inst))
-       (VI inst)).
-  Local Notation FLD x3 v1 inst nm k :=
-    (rv32CsrField type (getOffsetIE (VI inst)) k
-       (ReadField (Kami.Lib.VectorFacts.Vector_find (Kami.Notations.fieldAccessor nm) rv32PrivStr)
-                  (Var type (SyntaxKind rv32PrivK) x3))
-       (NW x3 v1 inst) (rv32CsrWen type (VI inst))).
-
-  Lemma next_1 x3 v1 pc inst :
-    hw_mscratch (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
-    = evalExpr (FLD x3 v1 inst "mscratch" kcsr_MSCRATCH).
-  Proof. reflexivity. Qed.
-  Lemma next_2 x3 v1 pc inst :
-    hw_mtvec (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
-    = evalExpr (FLD x3 v1 inst "mtvec" kcsr_MTVEC).
-  Proof. reflexivity. Qed.
-  Lemma next_3 x3 v1 pc inst :
-    hw_mepc (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
-    = evalExpr (FLD x3 v1 inst "mepc" kcsr_MEPC).
-  Proof. reflexivity. Qed.
-  Lemma next_4 x3 v1 pc inst :
-    hw_mcause (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
-    = evalExpr (FLD x3 v1 inst "mcause" kcsr_MCAUSE).
-  Proof. reflexivity. Qed.
-  Lemma next_5 x3 v1 pc inst :
-    hw_mtval (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
-    = evalExpr (FLD x3 v1 inst "mtval" kcsr_MTVAL).
-  Proof. reflexivity. Qed.
 
   Lemma field_eval (a: Expr type (SyntaxKind (Bit 12))) k (kz: Z) cur nw wen :
     Zmod.unsigned (evalConstT (k := Bit 12) $k) = kz ->
@@ -254,54 +359,346 @@ Section HwCsr.
     rewrite isEq_Bit_eqb, K. reflexivity.
   Qed.
 
-  Local Notation W := (Z.of_nat nwidth).
+  Local Notation XS x := (Var type (SyntaxKind rv32PrivK) x).
+  Local Notation RF nm x := (ReadField (Kami.Lib.VectorFacts.Vector_find (Kami.Notations.fieldAccessor nm) rv32PrivStr) (XS x)).
 
-  Lemma hw_new_eq f3 (old src: Word.word 32) :
-    hw_new f3 old src = @csr_new W BW f3 old src.
-  Proof.
-    cbv [hw_new csr_new]. rewrite (@lnot_eq W BW eq_refl). reflexivity.
-  Qed.
-
-  Lemma hw_src_eq f3 rs1f (v1: Word.word 32) :
-    hw_src f3 rs1f v1 = @csr_src W BW f3 rs1f v1.
+  (** Les neuf champs de [rv32PrivNext], projetés. *)
+  Lemma nx1 x3 v1 pc inst :
+    hf1 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    = evalExpr (rv32NxMscratch type (XS x3) (Var type (SyntaxKind (Data rv32DataBytes)) v1) (VI inst)).
+  Proof. reflexivity. Qed.
+  Lemma nx2 x3 v1 pc inst :
+    hf2 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    = evalExpr (rv32NxMtvec type (XS x3) (Var type (SyntaxKind (Data rv32DataBytes)) v1) (VI inst)).
+  Proof. reflexivity. Qed.
+  Lemma nx3 x3 v1 pc inst :
+    hf3 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    = evalExpr (rv32NxMepc nwidth type (Var type (SyntaxKind (Pc nwidth)) pc) (XS x3)
+                  (Var type (SyntaxKind (Data rv32DataBytes)) v1) (VI inst)).
+  Proof. reflexivity. Qed.
+  Lemma nx4 x3 v1 pc inst :
+    hf4 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    = evalExpr (rv32NxMcause type (XS x3) (Var type (SyntaxKind (Data rv32DataBytes)) v1) (VI inst)).
+  Proof. reflexivity. Qed.
+  Lemma nx5 x3 v1 pc inst :
+    hf5 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    = evalExpr (rv32NxMtval type (XS x3) (Var type (SyntaxKind (Data rv32DataBytes)) v1) (VI inst)).
+  Proof. reflexivity. Qed.
+  Lemma nx6 x3 v1 pc inst :
+    hf6 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst)) = evalExpr (rv32NxMie type (XS x3) (VI inst)).
+  Proof. reflexivity. Qed.
+  Lemma nx7 x3 v1 pc inst :
+    hf7 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst)) = evalExpr (rv32NxMpie type (XS x3) (VI inst)).
+  Proof. reflexivity. Qed.
+  Lemma nx8 x3 v1 pc inst :
+    hf8 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst)) = evalExpr (rv32NxMppm type (XS x3) (VI inst)).
+  Proof. reflexivity. Qed.
+  Lemma nx9 x3 v1 pc inst :
+    hf9 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst)) = evalExpr (rv32NxUmode type (XS x3) (VI inst)).
   Proof. reflexivity. Qed.
 
+  Definition m_nw (x3: fullType type (SyntaxKind rv32PrivK)) (v1: Word.word 32) (w: Z) : Word.word 32 :=
+    hw_new (bitSlice w 12 15) (m_read3 x3 (bitSlice w 20 32)) (hw_src (bitSlice w 12 15) (bitSlice w 15 20) v1).
 
-  Lemma privNext_correct (x3: fullType type (SyntaxKind rv32PrivK)) st (v1 pc inst: Word.word 32) f3 :
-    hw_rel x3 st -> @csr5_ok 32 st -> csr_addr_ok (bitSlice (Zmod.unsigned inst) 20 32) ->
-    bitSlice (Zmod.unsigned inst) 0 7 = 115 -> bitSlice (Zmod.unsigned inst) 12 15 = f3 ->
-    (f3 = 1 \/ f3 = 2 \/ f3 = 3 \/ f3 = 5 \/ f3 = 6 \/ f3 = 7) ->
-    hw_rel (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
-           (@csr_res_stx W BW
-              (mk_csr f3 (bitSlice (Zmod.unsigned inst) 7 12) (bitSlice (Zmod.unsigned inst) 15 20)
-                 (bitSlice (Zmod.unsigned inst) 20 32)) v1 st).
+  Lemma ev_nw x3 v1 inst :
+    evalExpr (rv32CsrNw type (XS x3) (Var type (SyntaxKind (Data rv32DataBytes)) v1) (VI inst))
+    = m_nw x3 v1 (Zmod.unsigned inst).
   Proof.
-    intros Hrel Hok Hc Hop Hf3 Hf.
-    pose proof (read_word x3 st inst Hrel Hok Hc) as Hold.
-    pose proof (wen_eval inst f3 Hf3) as Hwen.
-    pose proof (src_eval inst v1 f3 Hf3) as Hsrc.
-    pose proof (csr12_unsigned inst) as H12.
-    assert (K1: Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_MSCRATCH) = 832) by (vm_compute; reflexivity).
-    assert (K2: Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_MTVEC) = 773) by (vm_compute; reflexivity).
-    assert (K3: Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_MEPC) = 833) by (vm_compute; reflexivity).
-    assert (K4: Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_MCAUSE) = 834) by (vm_compute; reflexivity).
-    assert (K5: Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_MTVAL) = 835) by (vm_compute; reflexivity).
-    destruct Hrel as (R1 & R2 & R3 & R4 & R5).
-    cbv [hw_rel].
-    refine (conj _ (conj _ (conj _ (conj _ _)))).
-    1: rewrite next_1, (field_eval _ _ _ _ _ _ K1), (new_eval inst f3 _ _ Hf3), Hwen, H12, Hsrc, Hold; generalize R1; intro R.
-    2: rewrite next_2, (field_eval _ _ _ _ _ _ K2), (new_eval inst f3 _ _ Hf3), Hwen, H12, Hsrc, Hold; generalize R2; intro R.
-    3: rewrite next_3, (field_eval _ _ _ _ _ _ K3), (new_eval inst f3 _ _ Hf3), Hwen, H12, Hsrc, Hold; generalize R3; intro R.
-    4: rewrite next_4, (field_eval _ _ _ _ _ _ K4), (new_eval inst f3 _ _ Hf3), Hwen, H12, Hsrc, Hold; generalize R4; intro R.
-    5: rewrite next_5, (field_eval _ _ _ _ _ _ K5), (new_eval inst f3 _ _ Hf3), Hwen, H12, Hsrc, Hold; generalize R5; intro R.
-    all: rewrite (csr_res_stx_unified f3 _ _ _ _ _ Hf).
-    all: (destruct (csr_wen f3 (bitSlice (Zmod.unsigned inst) 15 20)) eqn:Ew; cbn [andb];
-          [ destruct Hc as [E | [E | [E | [E | E]]]]; rewrite E; cbn [Z.eqb Pos.eqb];
-            cbv [riscv.Spec.CSR.lookupCSR]; cbn [Z.eqb Pos.eqb csr_set csr_get c_mscratch c_mtvec c_mepc c_mcause c_mtval];
-            match goal with
-            | |- context [hw_new _ _ _] => rewrite hw_new_eq, hw_src_eq; reflexivity
-            | _ => exact R
-            end
-          | exact R ]).
+    cbv [rv32CsrNw m_nw].
+    rewrite (new_eval inst (bitSlice (Zmod.unsigned inst) 12 15) _ _ eq_refl).
+    rewrite (src_eval inst v1 _ eq_refl), ev_read. reflexivity.
   Qed.
-End HwCsr.
+
+  Local Notation EV1 e := (evalExpr e).
+
+  Lemma ev_mask : evalExpr (rv32Mask type) = Zmod.not (evalConstT (k := Bit 32) $3).
+  Proof. reflexivity. Qed.
+
+  (** Les neuf champs, côté modèle. *)
+  Definition m_fld (x3: fullType type (SyntaxKind rv32PrivK)) (w: Z) (k: Z) (cur nw: Word.word 32) : Word.word 32 :=
+    if m_trap (hf9 x3) w then cur
+    else if m_isSys w 770 then cur
+    else if andb (m_wen w) (Z.eqb (bitSlice w 20 32) k) then nw else cur.
+
+  Lemma ev_nx1 x3 v1 pc inst :
+    hf1 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    = m_fld x3 (Zmod.unsigned inst) 832 (hf1 x3) (m_nw x3 v1 (Zmod.unsigned inst)).
+  Proof.
+    rewrite nx1. cbv [rv32NxMscratch m_fld]. cbn [evalExpr].
+    rewrite ev_trap, ev_mret.
+    rewrite (field_eval _ _ 832 _ _ _ k_c12_832), ev_nw, ev_wen, csr12_unsigned.
+    reflexivity.
+  Qed.
+
+  Lemma ev_nx2 x3 v1 pc inst :
+    hf2 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    = m_fld x3 (Zmod.unsigned inst) 773 (hf2 x3) (m_nw x3 v1 (Zmod.unsigned inst)).
+  Proof.
+    rewrite nx2. cbv [rv32NxMtvec m_fld]. cbn [evalExpr].
+    rewrite ev_trap, ev_mret.
+    rewrite (field_eval _ _ 773 _ _ _ k_c12_773), ev_nw, ev_wen, csr12_unsigned.
+    reflexivity.
+  Qed.
+
+  Lemma ev_nx4 x3 v1 pc inst :
+    hf4 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    = if m_trap (hf9 x3) (Zmod.unsigned inst)
+      then (if m_isSys (Zmod.unsigned inst) 0 then (if hf9 x3 then evalConstT (k := Bit 32) $8 else evalConstT (k := Bit 32) $11)
+            else if m_isSys (Zmod.unsigned inst) 1 then evalConstT (k := Bit 32) $3 else evalConstT (k := Bit 32) $2)
+      else if m_isSys (Zmod.unsigned inst) 770 then hf4 x3
+      else if andb (m_wen (Zmod.unsigned inst)) (Z.eqb (bitSlice (Zmod.unsigned inst) 20 32) 834)
+           then m_nw x3 v1 (Zmod.unsigned inst) else hf4 x3.
+  Proof.
+    rewrite nx4. cbv [rv32NxMcause rv32Cause]. cbn [evalExpr].
+    rewrite ev_trap, ev_mret, ev_ecall, ev_ebreak.
+    rewrite (field_eval _ _ 834 _ _ _ k_c12_834), ev_nw, ev_wen, csr12_unsigned.
+    reflexivity.
+  Qed.
+
+  Lemma ev_nx5 x3 v1 pc inst :
+    hf5 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    = if m_trap (hf9 x3) (Zmod.unsigned inst) then evalConstT (k := Bit 32) $0
+      else if m_isSys (Zmod.unsigned inst) 770 then hf5 x3
+      else if andb (m_wen (Zmod.unsigned inst)) (Z.eqb (bitSlice (Zmod.unsigned inst) 20 32) 835)
+           then m_nw x3 v1 (Zmod.unsigned inst) else hf5 x3.
+  Proof.
+    rewrite nx5. cbv [rv32NxMtval]. cbn [evalExpr].
+    rewrite ev_trap, ev_mret.
+    rewrite (field_eval _ _ 835 _ _ _ k_c12_835), ev_nw, ev_wen, csr12_unsigned.
+    reflexivity.
+  Qed.
+
+  Lemma ev_nx6 x3 v1 pc inst :
+    hf6 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    = if m_trap (hf9 x3) (Zmod.unsigned inst) then false
+      else if m_isSys (Zmod.unsigned inst) 770 then hf7 x3 else hf6 x3.
+  Proof.
+    rewrite nx6. cbv [rv32NxMie]. cbn [evalExpr]. rewrite ev_trap, ev_mret. reflexivity.
+  Qed.
+  Lemma ev_nx7 x3 v1 pc inst :
+    hf7 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    = if m_trap (hf9 x3) (Zmod.unsigned inst) then hf6 x3
+      else if m_isSys (Zmod.unsigned inst) 770 then true else hf7 x3.
+  Proof.
+    rewrite nx7. cbv [rv32NxMpie]. cbn [evalExpr]. rewrite ev_trap, ev_mret. reflexivity.
+  Qed.
+  Lemma ev_nx8 x3 v1 pc inst :
+    hf8 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    = if m_trap (hf9 x3) (Zmod.unsigned inst) then negb (hf9 x3)
+      else if m_isSys (Zmod.unsigned inst) 770 then false else hf8 x3.
+  Proof.
+    rewrite nx8. cbv [rv32NxMppm]. cbn [evalExpr evalUniBool]. rewrite ev_trap, ev_mret. reflexivity.
+  Qed.
+  Lemma ev_nx9 x3 v1 pc inst :
+    hf9 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    = if m_trap (hf9 x3) (Zmod.unsigned inst) then false
+      else if m_isSys (Zmod.unsigned inst) 770 then negb (hf8 x3) else hf9 x3.
+  Proof.
+    rewrite nx9. cbv [rv32NxUmode]. cbn [evalExpr evalUniBool]. rewrite ev_trap, ev_mret. reflexivity.
+  Qed.
+
+  Definition K3 : Word.word 32 := evalConstT (k := Bit 32) $3.
+
+  Lemma ev_nx3 x3 v1 pc inst :
+    hf3 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    = if m_trap (hf9 x3) (Zmod.unsigned inst) then Zmod.and pc (Zmod.not K3)
+      else if m_isSys (Zmod.unsigned inst) 770 then hf3 x3
+      else if andb (m_wen (Zmod.unsigned inst)) (Z.eqb (bitSlice (Zmod.unsigned inst) 20 32) 833)
+           then Zmod.and (m_nw x3 v1 (Zmod.unsigned inst)) (Zmod.not K3) else hf3 x3.
+  Proof.
+    rewrite nx3. cbv [rv32NxMepc rv32Mask]. cbn [evalExpr evalUniBit evalBinBit].
+    rewrite ev_trap, ev_mret.
+    rewrite (field_eval _ _ 833 _ _ _ k_c12_833). cbn [evalExpr evalUniBit evalBinBit].
+    rewrite ev_nw, ev_wen, csr12_unsigned.
+    rewrite kami_evalZeroExtendTrunc_32. reflexivity.
+  Qed.
+
+  Lemma ev_privNpc x3 v1 pc inst :
+    evalExpr (rv32PrivNpc nwidth type x3 v1 pc inst)
+    = if m_trap (hf9 x3) (Zmod.unsigned inst) then Zmod.and (hf2 x3) (Zmod.not K3)
+      else if m_isSys (Zmod.unsigned inst) 770 then hf3 x3
+      else (pc ^+ $4).
+  Proof.
+    cbv [rv32PrivNpc]. cbn [evalExpr evalUniBit evalBinBit].
+    rewrite ev_trap, ev_mret.
+    destruct (m_trap _ _).
+    - rewrite kami_evalZeroExtendTrunc_32. reflexivity.
+    - destruct (m_isSys _ _); [rewrite kami_evalZeroExtendTrunc_32 |]; reflexivity.
+  Qed.
+
+End HwModel.
+
+(** * Table des classes d'adresses CSR (vérification exhaustive sur 4096 adresses) *)
+Section ClassTable.
+
+  Definition ccls_tag (c: ccls) : Z :=
+    match c with CFive => 0 | CTrap => 1 | CZero => 2 | COnes => 3 | CFree => 4 end.
+
+  Definition five_addr (a: Z) : bool :=
+    orb (orb (orb (orb (Z.eqb a 773) (Z.eqb a 832)) (Z.eqb a 833)) (Z.eqb a 834)) (Z.eqb a 835).
+  Definition trap_addr (a: Z) : bool :=
+    orb (orb (Z.eqb a 3072) (Z.eqb a 3073)) (Z.eqb a 3074).
+
+  (** Ce que le matériel suppose de la table de la spécification. *)
+  Definition class_ok (a: Z) : bool :=
+    let t := ccls_tag (ccls_of (riscv.Spec.CSR.lookupCSR a)) in
+    andb (andb (Bool.eqb (Z.eqb t 0) (five_addr a))
+               (Bool.eqb (Z.eqb t 1) (trap_addr a)))
+         (andb (Bool.eqb (Z.eqb t 2) (Z.eqb a 3860))
+               (Bool.eqb (orb (Z.eqb t 3) (Z.eqb t 4))
+                         (negb (orb (orb (five_addr a) (trap_addr a)) (Z.eqb a 3860))))).
+
+  Lemma class_table : forall a, 0 <= a < 4096 -> class_ok a = true.
+  Proof.
+    assert (H: forallb class_ok (map Z.of_nat (seq 0 4096)) = true) by (vm_compute; reflexivity).
+    intros a Ha. rewrite forallb_forall in H. apply H.
+    apply in_map_iff. exists (Z.to_nat a). split; [lia|]. apply in_seq. lia.
+  Qed.
+
+  Lemma class_five a : 0 <= a < 4096 -> five_addr a = true -> ccls_of (riscv.Spec.CSR.lookupCSR a) = CFive.
+  Proof.
+    intros Ha H. pose proof (class_table a Ha) as T. cbv [class_ok] in T.
+    destruct (ccls_of (riscv.Spec.CSR.lookupCSR a)); cbn [ccls_tag] in T;
+      repeat match goal with
+             | H1: andb _ _ = true |- _ => apply andb_prop in H1; destruct H1
+             end;
+      rewrite ?H in *; cbn in *; try discriminate; reflexivity.
+  Qed.
+End ClassTable.
+
+(** * Faits arithmétiques sur les mots et les tranches de bits *)
+Section HwArith.
+  Local Notation W := (Z.of_nat (Z.to_nat width)).
+
+  Lemma bitSlice_bitSlice w a b i j :
+    0 <= a -> 0 <= i <= j -> j <= b - a ->
+    bitSlice (bitSlice w a b) i j = bitSlice w (a + i) (a + j).
+  Proof.
+    intros Ha Hij Hjb. unfold bitSlice. Z.bitblast.
+  Qed.
+
+  Lemma K3_unsigned : Zmod.unsigned K3 = 3.
+  Proof. vm_compute. reflexivity. Qed.
+
+  Lemma unsigned_and_mask (a: Word.word 32) :
+    Zmod.unsigned (Zmod.and a (Zmod.not K3)) = Z.land (Zmod.unsigned a) (-4).
+  Proof.
+    rewrite bits.unsigned_and, bits.unsigned_not, K3_unsigned.
+    pose proof (Zmod.unsigned_range a) as [Hr | [Hr | Hr]]; [|lia|lia].
+    assert (Hhi: forall i, 32 <= i -> Z.testbit (Zmod.unsigned a) i = false).
+    { intros i Hi. destruct Hr as [Hc0 Hc1]. change (Z.of_nat 32) with 32 in Hc1.
+      destruct (Z.eq_dec (Zmod.unsigned a) 0) as [E|E]; [rewrite E; apply Z.testbit_0_l|].
+      apply Z.bits_above_log2; [exact Hc0|].
+      apply Z.log2_lt_pow2; [lia|].
+      eapply Z.lt_le_trans; [exact Hc1|]. apply Z.pow_le_mono_r; lia. }
+    change (-4) with (Z.lnot 3). Z.bitblast. rewrite Hhi by (change (Z.of_nat 32) with 32 in *; lia). reflexivity.
+  Qed.
+
+  Lemma not_zero_eq : Zmod.not (Zmod.zero : Word.word 32) = Zmod.of_Z (2 ^ 32) (-1).
+  Proof.
+    apply Zmod.unsigned_inj. rewrite bits.unsigned_not, Zmod.unsigned_of_Z, Zmod.unsigned_0.
+    cbv [Z.ones]. vm_compute. reflexivity.
+  Qed.
+
+  (** Le mode : la relation avec [hf9]. *)
+  Lemma perm_model (um: bool) (w isW: _) :
+    perm_trap (if um then User else Machine) isW (bitSlice w 20 32)
+    = orb (andb um (Z.eqb (bitSlice w 28 29) 1)) (andb (Z.eqb (bitSlice w 30 32) 3) isW).
+  Proof.
+    cbv [perm_trap].
+    rewrite (bitSlice_bitSlice w 20 32 8 10) by lia.
+    rewrite (bitSlice_bitSlice w 20 32 10 12) by lia.
+    change (20 + 8) with 28. change (20 + 10) with 30. change (20 + 12) with 32.
+    destruct um.
+    - assert (Hb: bitSlice w 28 29 = (bitSlice w 28 30) mod 2).
+      { rewrite !bitSlice_alt by lia. change (2 ^ 28) with 268435456. change (2 ^ (29 - 28)) with 2.
+        change (2 ^ (30 - 28)) with 4. lia. }
+      pose proof (bitSlice_range_ex w 28 30 ltac:(split; lia)) as Hr.
+      change (2 ^ (30 - 28)) with 4 in Hr.
+      assert (Hc: bitSlice w 28 30 = 0 \/ bitSlice w 28 30 = 1 \/ bitSlice w 28 30 = 2 \/ bitSlice w 28 30 = 3) by lia.
+      destruct Hc as [E | [E | [E | E]]]; rewrite E in Hb |- *; cbn in Hb; rewrite Hb; cbv; reflexivity.
+    - destruct (decodePrivMode (bitSlice w 28 30)); cbn; reflexivity.
+  Qed.
+End HwArith.
+
+(** * Cas des instructions Zicsr : le matériel suit [csr_out] *)
+Section HwCsrCase.
+  Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)} {mmio_spec: MMIOSpec}.
+  Local Notation nwidth := (Z.to_nat width).
+
+  Definition six (f3: Z) : Prop := f3 = 1 \/ f3 = 2 \/ f3 = 3 \/ f3 = 5 \/ f3 = 6 \/ f3 = 7.
+
+  Lemma class_tag_trap a : 0 <= a < 4096 ->
+    Z.eqb (ccls_tag (ccls_of (riscv.Spec.CSR.lookupCSR a))) 1 = trap_addr a.
+  Proof.
+    intros Ha. pose proof (class_table a Ha) as T. cbv [class_ok] in T.
+    repeat match goal with H: andb _ _ = true |- _ => apply andb_prop in H; destruct H end.
+    match goal with H: Bool.eqb (Z.eqb _ 1) _ = true |- _ => apply Bool.eqb_prop in H; exact H end.
+  Qed.
+
+  Lemma csr_trap_model (um: bool) (w: Z) :
+    0 <= w < 2 ^ 32 -> bitSlice w 0 7 = 115 -> six (bitSlice w 12 15) ->
+    m_trap um w
+    = orb (perm_trap (if um then User else Machine) (csr_isw
+              (mk_csr (bitSlice w 12 15) (bitSlice w 7 12) (bitSlice w 15 20) (bitSlice w 20 32)))
+              (bitSlice w 20 32))
+          (Z.eqb (ccls_tag (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice w 20 32)))) 1).
+  Proof.
+    intros Hw Hop Hf.
+    rewrite (csr_isw_unified (bitSlice w 12 15) (bitSlice w 7 12)
+               (bitSlice w 15 20) (bitSlice w 20 32) Hf).
+    rewrite perm_model.
+    pose proof (bitSlice_range_ex w 20 32 ltac:(split; lia)) as H12. change (2 ^ (32 - 20)) with 4096 in H12.
+    rewrite class_tag_trap by lia.
+    cbv [m_trap m_csrTrap m_isCsr m_isSys m_wen trap_addr csr_wen].
+    assert (Hw0: Z.eqb w 0 = false).
+    { destruct (Z.eqb_spec w 0) as [E0|E0]; [|reflexivity]. subst w. vm_compute in Hop. discriminate Hop. }
+    rewrite Hop. destruct Hf as [E | [E | [E | [E | [E | E]]]]]; rewrite E;
+      cbn [Z.eqb Pos.eqb orb andb negb]; rewrite Hw0; btauto.
+  Qed.
+
+  Lemma ZToReg_eq z : (ZToReg z : bits 32) = Zmod.of_Z (2 ^ 32) z.
+  Proof. reflexivity. Qed.
+
+  Lemma hw_word_eq (x: Word.word 32) z : Zmod.unsigned x = z -> x = ZToReg z.
+  Proof. intros <-. rewrite ZToReg_eq. symmetry. apply Zmod.of_Z_unsigned. Qed.
+
+  Lemma five_addr_spec a : five_addr a = true -> a = 773 \/ a = 832 \/ a = 833 \/ a = 834 \/ a = 835.
+  Proof. intros H. cbv [five_addr] in H. rewrite !Bool.orb_true_iff, !Z.eqb_eq in H. tauto. Qed.
+
+  Lemma read_model x3 h md a :
+    hw_rel x3 h md -> 0 <= a < 4096 ->
+    (ccls_tag (ccls_of (riscv.Spec.CSR.lookupCSR a)) = 0 \/ ccls_tag (ccls_of (riscv.Spec.CSR.lookupCSR a)) = 2
+     \/ ccls_tag (ccls_of (riscv.Spec.CSR.lookupCSR a)) = 3) ->
+    m_read3 x3 a = cread (ccls_of (riscv.Spec.CSR.lookupCSR a)) h (riscv.Spec.CSR.lookupCSR a).
+  Proof.
+    intros (R1 & R2 & R3 & R4 & R5 & _) Ha Ht.
+    pose proof (class_table a Ha) as T. cbv [class_ok] in T.
+    repeat match goal with H: andb _ _ = true |- _ => apply andb_prop in H; destruct H end.
+    match goal with
+    | H1: Bool.eqb (Z.eqb _ 0) (five_addr a) = true, H2: Bool.eqb (Z.eqb _ 1) _ = true,
+      H3: Bool.eqb (Z.eqb _ 2) _ = true, H4: Bool.eqb (orb _ _) _ = true |- _ =>
+        apply Bool.eqb_prop in H1; apply Bool.eqb_prop in H2; apply Bool.eqb_prop in H3; apply Bool.eqb_prop in H4;
+        rename H1 into T0; rename H2 into T1; rename H3 into T2; rename H4 into T3
+    end.
+    cbv [m_read3].
+    destruct Ht as [Ht | [Ht | Ht]].
+    - (* classe CFive *)
+      rewrite Ht in T0. cbn in T0. symmetry in T0.
+      apply five_addr_spec in T0.
+      destruct T0 as [-> | [-> | [-> | [-> | ->]]]]; cbv [riscv.Spec.CSR.lookupCSR]; cbn [Z.eqb Pos.eqb ccls_of cread csr_get];
+        cbn [Z.eqb Pos.eqb]; apply hw_word_eq; assumption.
+    - (* classe CZero *)
+      rewrite Ht in T2. cbn in T2. symmetry in T2. apply Z.eqb_eq in T2. subst a.
+      cbv [riscv.Spec.CSR.lookupCSR]; cbn [Z.eqb Pos.eqb ccls_of cread]; cbn [Z.eqb Pos.eqb].
+      rewrite ZToReg_eq. apply Zmod.unsigned_inj. rewrite Zmod.unsigned_of_Z. vm_compute. reflexivity.
+    - (* classe COnes *)
+      rewrite Ht in T3. cbn in T3. symmetry in T3.
+      apply Bool.negb_true_iff in T3. rewrite !Bool.orb_false_iff in T3.
+      destruct T3 as [[F Tr] Z0]. cbv [five_addr] in F. rewrite !Bool.orb_false_iff in F.
+      destruct F as [[[[L2 L1] L3] L4] L5].
+      rewrite L1, L2, L3, L4, L5, Z0.
+      cbv [cread]. destruct (ccls_of (riscv.Spec.CSR.lookupCSR a)) eqn:Ec; cbn [ccls_tag] in Ht; try discriminate.
+      rewrite ZToReg_eq, not_zero_eq. reflexivity.
+  Qed.
+End HwCsrCase.
