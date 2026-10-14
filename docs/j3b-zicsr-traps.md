@@ -33,5 +33,35 @@ Le théorème de bout en bout ne doit pas changer, et ne doit pas obliger à rej
 ## 4. Critères d'abandon (de l'ADR-0005)
 (1) la spécification des traps ne se raccorde pas à la plateforme du compilateur sans rejouer ses preuves — **écarté pour l'instant par `interpret_embed_free`** ; (2) étendre le pipeline oblige à reprendre plus de la moitié de `ProcThreeStInv.v` sans schéma réutilisable ; (3) quatre semaines sans premier raffinement prouvé de Zicsr.
 
-## 5. État
-A0 fait. Prochain : A1, d'abord la lecture ligne à ligne de `SC.v` (`pinst`), `ProcDec.v`, `ProcThreeStage.v` pour fixer où vit l'état CSR et comment la classe « système » traverse les quatre niveaux.
+## 5. Conception de A1, issue de la lecture du pipeline (2026-10-14)
+
+Lu ligne à ligne : `SC.v` (`pinst`), `ProcDec.v` (`pdec`), `ProcThreeStage.v` (`p3st`), `ProcFourStDec.v` (`p4st`), `KamiProc.v` (`p4mm`/`proc`). Constats :
+
+1. **La chaîne est `p4mm ⊑ scmm ⊑ …`, et `p4st` ne diffère de `p3st` que par `fetchDecode`** (cache d'instructions + BTB). `executer` et `wb` sont **partagés** par `p3st` et `p4st` (`ProcFourStDec.v:125-135`). Tout ce qui est fait à l'étage d'écriture (`wb`) vaut pour les deux niveaux.
+2. **Le pipeline connaît trois classes** (`opLd`, `opSt`, `opNm`, sur `Bit 2` : une valeur libre). Mais les invariants de `ProcThreeStInv.v` ne mentionnent `opNm` que sur 13 lignes sur 897 (grep), `ProcFDCorrect.v` sur 1 ligne de 203, `ProcDecSC.v` sur 2 de 367. Le critère d'abandon (2) n'est pas près d'être atteint **si on n'ajoute pas de classe**.
+3. **Le prédicteur de pc est non déterministe** (`Nondet npc` dans `instFetch*`) et `commitPc` (dans `wb`) redirige quand le pc réel diffère du prédit. Un trap, un `mret` ou un `ecall` ne sont donc que des **sauts dont le pc réel est calculé au commit** : le mécanisme de mauvaise prédiction existe déjà.
+4. **`wb` est en ordre** (une instruction à la fois, après le test d'époque ; `wrongEpoch` jette sans effet de bord). Un état écrit seulement par `wb` est donc **précis par construction** : les CSR lues au commit sont celles de toutes les instructions précédentes, jamais d'une instruction spéculée. `wb` possède déjà des registres propres (`stall`, `stalled`, `lastPc`).
+5. **Côté pont vers riscv-coq** : `KamiRiscvStep.v:3264-3267` traite déjà « fence et CSR » comme un but **contradictoire** (le but 61 de `execNm`) ; c'est exactement le cas qui reste contradictoire pour T-user.
+
+### Décision de conception : un point d'accroche abstrait `AbsPriv`, pas de nouvelle classe
+
+- On ajoute à `SC.v` une classe `AbsPriv` : un type d'état privilégié `privK` (initialisé par `privInit`) et **une fonction pure** `privStep : priv -> val1 -> pc -> rawInst -> Struct { priv' ; isPriv : Bool ; rdVal ; npc }`.
+- Les règles `execNm`/`execNmZ` de `pinst` et `pdec`, et `wbNm`/`wbNmZ` de `wb`, deviennent : si `isPriv` alors résultat = `rdVal`, pc suivant = `npc`, état privilégié = `priv'` ; sinon comportement actuel, inchangé. L'état privilégié est un registre de `pinst`/`pdec` et du module `wb` (à côté de `lastPc`).
+- **Rien ne change** dans `fetchDecode`, `executer`, la file `d2e`/`e2w`, le tableau de marquage ni le BTB : l'instruction système traverse le pipeline comme un `Nm` (ses sources sont `rs1`/`rs2` lus au décodage, le registre destination est `rd`, `val1` est transporté, `rawInst` aussi). Un aléa de scoreboard parasite (ex. `csrrwi` dont le champ « rs1 » est un immédiat) ne fait que retarder, jamais bloquer : le marquage est levé à chaque commit.
+- **Les preuves génériques (`p4st ⊑ p3st ⊑ pdec ⊑ pinst`) sont faites pour un `AbsPriv` quelconque**, en prenant pour état de relation « registres privilégiés égaux ». Avec `isPriv ≡ false` et `privStep` neutre, on retombe sur le processeur actuel : c'est un test de non-régression exact (le Verilog doit rester identique au bit près modulo les registres inutilisés).
+- Le travail spécifique à RISC-V est confiné à **l'instance** : `privStep` pour RV32 (Zicsr : `mscratch`, `mtvec`, `mepc`, `mcause`, `mtval`, `mstatus` partiel ; `ecall`/`mret` en A2) et son raccord à `PrivMachine` dans `KamiRiscvStep.v` (le gros fichier de 3 990 lignes).
+
+### Ordre de travail A1 (remplace la liste de la §2 pour A1)
+- **A1.1** `AbsPriv` + règles `pinst`/`pdec` avec `isPriv` ; preuve `pdec ⊑ pinst` (`ProcDecSC.v`/`ProcDecInv.v`), instance neutre ⇒ pas de régression de `end2end_lightbulb`.
+- **A1.2** même chose pour `wb` (`wbNm`/`wbNmZ`) ; preuve `p3st ⊑ pdec` (`ProcThreeStDec.v`, `ProcThreeStInv.v`), puis vérifier que `p4st ⊑ p3st` est inchangé.
+- **A1.3** instance RV32 de `privStep` (Zicsr seul, mode M, sans trap) ; vérifier que `Print Assumptions end2end_lightbulb` reste à 3 axiomes.
+- **A1.4** T-priv pour Zicsr : raccord de `privStep` à `getCSRField`/`setCSRField` de `PrivMachine`.
+- **Test matériel en parallèle** : programmes aléatoires avec CSR contre un modèle de référence (Spike/QEMU), comme pour M.
+
+### Points ouverts
+- La prise en compte d'un **accès mémoire fautif** (désalignement, A2/A4) se fait dans `reqLd`/`reqSt` de `wb`, pas dans `Nm` : il faudra un second point d'accroche (`privMemCheck`) ; à concevoir en A2.
+- **Instruction illégale** : `isPriv` peut valoir vrai pour un opcode inconnu et `privStep` y calculer l'entrée de trap ; reste à démontrer l'équivalence avec `InvalidI` de riscv-coq (A2).
+- Les `Nm` actuels exécutent `doExec` même pour une instruction système (valeur ignorée quand `isPriv`) : l'invariant `p3st_exec_inv` reste vrai tel quel.
+
+## 6. État
+A0 fait. **A1 conçu** (§5), rien d'écrit en matériel. Prochain : A1.1, ajouter `AbsPriv` à `SC.v` et réécrire `execNm`/`execNmZ` de `pinst` et `pdec`, puis relancer la compilation Kami dans `~/risc-v` pour vérifier que seuls `ProcDecSC`/`ProcDecInv` cassent.
