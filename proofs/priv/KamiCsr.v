@@ -802,4 +802,49 @@ Section HwCsrCase.
       + rewrite R9. destruct (hf9 x3); reflexivity.
       + reflexivity.
   Qed.
+
+  Lemma hw_new_eq f3 (old src: Word.word 32) :
+    hw_new f3 old src = @csr_new 32 BW f3 old src.
+  Proof. cbv [hw_new csr_new]. rewrite (@lnot_eq 32 BW eq_refl). reflexivity. Qed.
+
+  Lemma hw_src_eq f3 rs1f (v1: Word.word 32) :
+    hw_src f3 rs1f v1 = @csr_src 32 BW f3 rs1f v1.
+  Proof. reflexivity. Qed.
+
+  Lemma m_isSys_false_f3 w c : six (bitSlice w 12 15) -> m_isSys w c = false.
+  Proof.
+    intros Hf. cbv [m_isSys].
+    destruct Hf as [E | [E | [E | [E | [E | E]]]]]; rewrite E; cbn [Z.eqb Pos.eqb]; btauto.
+  Qed.
+
+  Lemma hw_csr_nontrap_core x3 h md (v1 pc inst rdOld: Word.word 32) (regs: Registers) :
+    hw_rel x3 h md -> @hw_ok 32 h ->
+    bitSlice (Zmod.unsigned inst) 0 7 = 115 -> six (bitSlice (Zmod.unsigned inst) 12 15) ->
+    v1 = getReg regs (bitSlice (Zmod.unsigned inst) 15 20) ->
+    m_trap (hf9 x3) (Zmod.unsigned inst) = false ->
+    ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32)) <> CFree ->
+    evalExpr (rv32PrivNpc nwidth type x3 v1 pc inst) = (pc ^+ $4) /\
+    evalExpr (rv32PrivVal nwidth type x3 v1 rdOld pc inst)
+    = cread (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32))) h
+            (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32)).
+  Proof.
+    intros Hrel Hok Hop Hf Hv1 Hnt Hnf.
+    pose proof (m_isSys_false_f3 (Zmod.unsigned inst) 770 Hf) as S770.
+    split.
+    - rewrite ev_privNpc, Hnt, S770. reflexivity.
+    - pose proof (Zmod.unsigned_range inst) as [Hw0 | [Hw0 | Hw0]]; [|lia|lia].
+      change (2 ^ Z.of_nat 32) with 4294967296 in Hw0.
+      assert (Hnt': Z.eqb (ccls_tag (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32)))) 1 = false).
+      { assert (Hw1: 0 <= Zmod.unsigned inst < 2 ^ 32) by exact Hw0.
+        rewrite (csr_trap_model _ _ Hw1 Hop Hf) in Hnt.
+        apply Bool.orb_false_iff in Hnt. exact (proj2 Hnt). }
+      rewrite ev_privVal, Hnt.
+      pose proof (bitSlice_range_ex (Zmod.unsigned inst) 20 32 ltac:(split; lia)) as H12.
+      change (2 ^ (32 - 20)) with 4096 in H12.
+      apply (read_model x3 h md _ Hrel H12).
+      destruct (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32))) eqn:Ec;
+        cbn [ccls_tag] in *; try (left; reflexivity); try (right; left; reflexivity); try (right; right; reflexivity).
+      + discriminate Hnt'.
+      + exfalso. exact (Hnf eq_refl).
+  Qed.
 End HwCsrCase.
