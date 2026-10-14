@@ -90,7 +90,19 @@ Une tentative de synthèse `-nobram -nolutram` (toute la mémoire en bascules, 3
 
 **Ce qui a été trouvé en chemin : l'écart T13** (voir `tcb.md`). Avec la RAM d'origine de `system.v`, 0 graine sur 300 concordait. La cause n'est pas le processeur : la RAM applique l'autorisation d'écriture d'octet par voie au lieu de l'appliquer à l'octet de donnée, ce qui contredit la mémoire de Kami pour `sb`/`sh` à un décalage non nul. Les écritures de mot ne sont pas touchées, ce qui explique que la démo ampoule n'ait rien montré. Le test utilise une RAM corrigée (`scripts/fix-system-ram.py`, quatre remplacements) ; `STOCK=1` rétablit la RAM d'origine pour constater l'écart.
 
-**Limites.** Accès alignés seulement (le cœur ne dit rien des accès mal alignés, voir `gap-analysis.md`) ; pas de FENCE/ECALL/CSR/M ; sauts en avant seulement (donc pas de boucles, mais les prédictions du BTB sont exercées par les branches) ; simulation du RTL, **pas** de la netlist ; ce n'est pas `riscv-arch-test` ni `riscv-formal`, qui restent à faire (port RVFI).
+**Limites.** Accès alignés seulement (le cœur ne dit rien des accès mal alignés, voir `gap-analysis.md`) ; pas de FENCE/ECALL/CSR (les instructions M ont été ajoutées le 2026-10-14, voir [j3a-extension-m.md](j3a-extension-m.md)) ; sauts en avant seulement (donc pas de boucles, mais les prédictions du BTB sont exercées par les branches) ; simulation du RTL, **pas** de la netlist ; ce n'est pas `riscv-formal` (port RVFI à faire) ; `riscv-arch-test` est traité en §3 quater.
+
+## 3 quater. Tests d'architecture RISC-V (riscv-arch-test 3.9.1), RV32I + RV32M
+
+`scripts/arch-test.sh` exécute les tests officiels (`riscv-test-suite/rv32i_m/I` et `M`, tag 3.9.1) sur le RTL **avec l'extension M** (voir [j3a-extension-m.md](j3a-extension-m.md)), et les compare à **QEMU 8.2.2** (`qemu-system-riscv32`, machine virt) comme modèle de référence indépendant. Cette version du dépôt ne fournit plus les signatures de référence (elles sont générées par un modèle de référence via RISCOF) : chaque test est donc exécuté deux fois, sur le RTL (Verilator, signature lue dans la RAM après un nombre de cycles fixé) et sur QEMU (signature imprimée sur l'UART par la macro de fin de test), et les signatures sont comparées mot à mot.
+
+**Résultat : 45 tests sur 45 identiques à QEMU** (37 de l'extension I, 8 de l'extension M), de 36 à 756 mots de signature.
+
+Ignorés, par choix de périmètre : `fence-01` (la spécification riscv-coq utilisée ne définit pas `fence` : c'est un cas « hors théorème » du processeur) et `misalign1-jalr-01` (saut vers une adresse non alignée : le cœur n'a pas de traps).
+
+**Contrainte découverte : la taille de la mémoire programme.** Le cœur copie `2^IADDR` mots dans sa mémoire d'instructions au démarrage (IADDR = 10 dans la démo ampoule, soit 4 Ko). Les tests d'architecture sont bien plus gros : ≈ 13 Ko pour les tests arithmétiques, 225 à 300 Ko pour `beq/bne/blt/bge/bltu/bgeu`, 1,7 Mo pour `jal`. `scripts/regen-verilog.sh` accepte donc `IADDR` et `GEN_OUT` (Verilog régénéré avec une mémoire programme de `2^IADDR` mots, la RAM de `system.v` étant dimensionnée par `LGSZW`) ; les commandes sont dans l'en-tête de `arch-test.sh` : IADDR = 12 (16 Ko) pour les 38 tests courants, 16 pour `beq`, 17 pour les autres branchements, 19 pour `jal`. La preuve de raffinement est paramétrique en cette taille (`3 <= instrMemSizeLg <= width - 2`, hypothèse de `KamiProc.v`), donc ces variantes sont des instances du même processeur vérifié ; elles ne sont **pas** le Verilator de la démo ampoule (IADDR = 10).
+
+**Ce que cela apporte** : une vérification contre un modèle indépendant et des vecteurs de test écrits par l'organisme de normalisation (couvrant les cas limites de chaque instruction), sur le Verilog qui sort de Kami → Bluespec → bsc. C'est un contrôle de T2/T3, pas une preuve. Limites : instructions de base uniquement (pas de CSR, de traps ni de `fence`) ; accès non alignés ignorés ; deux modèles de référence seulement (QEMU et l'interpréteur de `rv32i-random.sh`) ; pas de RVFI/riscv-formal.
 
 ## 4. Ce que J2 établit pour `docs/tcb.md`
 

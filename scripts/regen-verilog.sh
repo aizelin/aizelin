@@ -18,7 +18,10 @@ command -v bsc >/dev/null || { echo "bsc introuvable ($BSC_HOME/bin) : lancer en
 
 kami="$root/deps/bedrock2/deps/kami"
 vdir="$kami/Kami/Ext/BluespecFrontEnd/verilog"
-out="$root/hw/rtl/generated"
+# GEN_OUT / IADDR : variante pour les tests d'architecture (mémoire programme de 2^IADDR mots, 10 par
+# défaut comme la démo ampoule ; la preuve est paramétrique en cette taille, 3 <= IADDR <= 30).
+out="${GEN_OUT:-$root/hw/rtl/generated}"
+IADDR="${IADDR:-10}"
 work="$out/work"
 
 [ -f "$kami/Kami/Ext/Ocaml/Target.ml" ] || { echo "Target.ml absent : lancer make proofs d'abord." >&2; exit 1; }
@@ -29,6 +32,7 @@ cp "$kami"/Kami/Ext/Ocaml/{Target.ml,Target.mli,PP.ml,Main.ml,Header.bsv} "$work
 ( cd "$work/ocaml" && mkdir -p Kami/Ext/Ocaml && cp PP.ml Kami/Ext/Ocaml/PP.ml \
   && patch -p1 < "$root/patches/kami/0002-imprimeur-bluespec-pour-zmod.patch" > /dev/null   && patch -p1 < "$root/patches/kami/0004-imprimeur-bluespec-extensions-typees.patch" > /dev/null \
   && cp Kami/Ext/Ocaml/PP.ml PP.ml && rm -rf Kami )
+sed -i "s/^let iAddrSize: int = 10/let iAddrSize: int = $IADDR/" "$work/ocaml/Main.ml"
 ( cd "$work/ocaml" && ocamlfind ocamlopt -package str -linkpkg Target.mli Target.ml PP.ml Main.ml -o Main.native 2> ocamlopt.log )
 
 echo "==> Proc.bsv (module de tête : mkProc)"
@@ -50,6 +54,7 @@ cp "$vdir"/{Top.bsv,FRAM.bsv,MulDiv.bsv,RegFileZero.bsv} "$work/bsv/"
 # prend dans l'historique de Kami, version qui ne charge pas de fichier .hex.
 git -C "$kami" cat-file -e "${KAMI_SIMPLEBRAM_REV}^{commit}" 2>/dev/null || git -C "$kami" fetch -q --unshallow || true
 git -C "$kami" show "${KAMI_SIMPLEBRAM_REV}:Kami/Ext/BluespecFrontEnd/verilog/SimpleBRAM.bsv" > "$work/bsv/SimpleBRAM.bsv"
+sed -i "s/Bram#(Bit#(10), Bit#(32))/Bram#(Bit#(${IADDR}), Bit#(32))/" "$work/bsv/SimpleBRAM.bsv"
 
 echo "==> bsc ${BSC_TAG}"
 ( cd "$work/bsv" && bsc -verilog +RTS -K100M -RTS -g mkTop -steps 2000000000 -u Top.bsv > bsc.log 2>&1 )

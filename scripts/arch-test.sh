@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# J2 : tests d'architecture RISC-V (riscv-arch-test 3.9.1, RV32I et RV32M) sur le RTL régénéré,
+# avec QEMU (qemu-system-riscv32) comme modèle de référence indépendant.
+# Les références de signature ne sont plus fournies dans cette version du dépôt : chaque test est
+# donc exécuté deux fois, sur le RTL (Verilator) et sur QEMU, et les signatures sont comparées.
+#
+# Limites propres à ce cœur (le test est ignoré et listé comme tel) :
+#  - mémoire programme de 2^IADDR mots (1024 pour la démo ; ces tests, de 13 Ko environ, exigent le
+#    Verilog régénéré avec IADDR=12 : GEN_OUT=hw/rtl/generated-iaddr12 IADDR=12 scripts/regen-verilog.sh,
+#    puis GEN=hw/rtl/generated-iaddr12 CODE_LIMIT=16384 scripts/arch-test.sh) ;
+#  - pas de CSR ni de traps : fence, accès non alignés et sauts non alignés ne sont pas testés.
+#
+# Pour les tests de branchement (225 Ko de code) : IADDR=16 (256 Ko de code), LGSZW=17 (512 Ko de RAM) :
+#   GEN_OUT=hw/rtl/generated-iaddr16 IADDR=16 scripts/regen-verilog.sh
+#   GEN=hw/rtl/generated-iaddr16 CODE_LIMIT=262144 IMG_LIMIT=524288 LGSZW=17 CYCLES=3000000 scripts/arch-test.sh beq
+# Usage : ARCH_TEST=~/arch/riscv-arch-test scripts/arch-test.sh [motif]   (motif : filtre sur le nom)
+# Prérequis : riscv64-unknown-elf-gcc, qemu-system-riscv32, scripts/regen-verilog.sh déjà fait.
+set -uo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ARCH_TEST="${ARCH_TEST:-$HOME/arch/riscv-arch-test}"
+suite="$ARCH_TEST/riscv-test-suite"
+pat="${1:-}"
+BSC_HOME="${BSC_HOME:-$HOME/bsc-src/inst}"
+lib="$BSC_HOME/lib/Verilog"
+gen="${GEN:-$root/hw/rtl/generated}"
+integ="$root/deps/bedrock2/processor/integration"
+h="$root/verif/arch-test"
+w="$root/tmp/arch-test"; rm -rf "$w"; mkdir -p "$w/hw" "$w/qemu" "$w/obj"
+cc=riscv64-unknown-elf-gcc
+
+[ -d "$suite" ] || { echo "riscv-arch-test absent : $ARCH_TEST (git clone --branch 3.9.1)" >&2; exit 1; }
+
+# "modèles" : le test fait #include "model_test.h"
+cp "$h/model_common.h" "$w/hw/"; cp "$h/model_test_hw.h" "$w/hw/model_test.h"
+cp "$h/model_common.h" "$w/qemu/"; cp "$h/model_test_qemu.h" "$w/qemu/model_test.h"
+
+# simulateur du système complet (RAM de system.v corrigée, T13)
+cp "$h/tb.v" "$w/tb.v"
+python3 "$root/scripts/fix-system-ram.py" "$integ/system.v" "$w/system.v" > /dev/null
+# taille de la RAM : 2^LGSZW mots (13 = 32 Ko dans la démo)
+sed -i "s/parameter integer LGSZW = 13;/parameter integer LGSZW = ${LGSZW:-13};/" "$w/system.v"
+( cd "$w" && verilator --binary --timing -Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-UNOPTFLAT \
+    -Wno-MULTIDRIVEN -Wno-CASEINCOMPLETE --x-assign 0 --x-initial 0 -DSYNTHESIS -j "${JOBS:-6}" \
+    --top-module tb -Mdir obj -o sim tb.v system.v "$gen/mkTop.v" "$gen/mkBramInst.v" \
+    "$lib/FIFO2.v" "$lib/SizedFIFO.v" "$lib/RegFile.v" > build.log 2>&1 ) || { tail -20 "$w/build.log"; exit 1; }
+
+cflags="-march=rv32im -mabi=ilp32 -static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles \
+  -DTEST_CASE_1=True -DXLEN=32 -I$suite/env"
+ok=0; bad=0; skip=0
+declare -a skipped badlist
+run_one() {
+  local ext="$1" src="$2" name; name="$(basename "$src" .S)"
+  # hors périmètre du cœur
+  case "$name" in
+    fence*|misalign*) skipped+=("$ext/$name (hors périmètre : fence/saut non aligné)"); skip=$((skip+1)); return;;
+  esac
+  local d="$w/$ext-$name"; mkdir -p "$d"
+  $cc $cflags -I"$w/hw" -T "$h/link_hw.ld" "$src" -o "$d/hw.elf" 2> "$d/cc.log" || { echo "$ext/$name : compilation échouée"; cat "$d/cc.log" | head -5; bad=$((bad+1)); badlist+=("$ext/$name (compilation)"); return; }
+  local tsize; tsize=$(riscv64-unknown-elf-size -A "$d/hw.elf" | awk '/^\.text/ {s+=$2} END {print s+0}')
+  if [ "$tsize" -gt "${CODE_LIMIT:-4096}" ]; then skipped+=("$ext/$name (code de $tsize octets > ${CODE_LIMIT:-4096})"); skip=$((skip+1)); return; fi
+  riscv64-unknown-elf-objcopy -O binary "$d/hw.elf" "$d/hw.bin"
+  local sb se; sb=$(riscv64-unknown-elf-nm "$d/hw.elf" | awk '$3=="begin_signature"{print $1}'); se=$(riscv64-unknown-elf-nm "$d/hw.elf" | awk '$3=="end_signature"{print $1}')
+  local isize; isize=$(stat -c %s "$d/hw.bin")
+  if [ "$isize" -gt "${IMG_LIMIT:-32768}" ]; then skipped+=("$ext/$name (image de $isize octets > ${IMG_LIMIT:-32768})"); skip=$((skip+1)); return; fi
+  python3 - "$d" <<'PY'
+import sys
+d = sys.argv[1]
+b = open(d + "/hw.bin", "rb").read()
+b += b"\0" * ((-len(b)) % 4)
+for k in range(4):
+    with open(f"{d}/program{k}.hex", "w") as f:
+        for i in range(0, len(b), 4):
+            f.write(f"{b[i + k]:02x}\n")
+PY
+  local lo=$((16#$sb / 4)) hi=$((16#$se / 4))
+  ( cd "$d" && "$w/obj/sim" +lo=$lo +hi=$hi +cycles=${CYCLES:-150000} 2>&1 | grep '^S ' | cut -c3- > hw.sig )
+  # QEMU
+  $cc $cflags -I"$w/qemu" -T "$h/link_qemu.ld" "$src" -o "$d/qemu.elf" 2>> "$d/cc.log" || { echo "$ext/$name : compilation QEMU échouée"; bad=$((bad+1)); badlist+=("$ext/$name (compilation qemu)"); return; }
+  timeout 60 qemu-system-riscv32 -machine virt -nographic -bios none -kernel "$d/qemu.elf" -m 16M \
+      -serial stdio -monitor none -display none 2> "$d/qemu.err" | tr -d '\r' | grep -E '^[0-9a-f]{8}$' > "$d/qemu.sig"
+  if [ ! -s "$d/qemu.sig" ]; then echo "$ext/$name : QEMU n'a pas produit de signature"; bad=$((bad+1)); badlist+=("$ext/$name (qemu muet)"); return; fi
+  if diff -q "$d/hw.sig" "$d/qemu.sig" > /dev/null; then
+    ok=$((ok+1)); echo "OK   $ext/$name ($(wc -l < "$d/qemu.sig") mots)"
+  else
+    bad=$((bad+1)); badlist+=("$ext/$name"); echo "DIFF $ext/$name ($(diff "$d/hw.sig" "$d/qemu.sig" | grep -c '^<') mots différents)"
+  fi
+}
+
+for ext in I M; do
+  for src in "$suite/rv32i_m/$ext/src/"*.S; do
+    [ -n "$pat" ] && [[ "$(basename "$src")" != *$pat* ]] && continue
+    run_one "$ext" "$src"
+  done
+done
+echo "bilan : $ok identiques à QEMU, $bad en échec, $skip ignorés"
+for s in "${skipped[@]:-}"; do [ -n "$s" ] && echo "  ignoré : $s"; done
+for s in "${badlist[@]:-}"; do [ -n "$s" ] && echo "  ÉCHEC : $s"; done
+[ "$bad" -eq 0 ]

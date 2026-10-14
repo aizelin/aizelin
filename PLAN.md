@@ -59,7 +59,7 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 - [x] Synthèse Yosys vers ECP5, netlist de portes — fait le 2026-10-12 (`scripts/synth-ecp5.sh` : 41 121 LUT4, 2 493 bascules, tient dans un ECP5 85k)
 - [~] **Équivalence formelle RTL ↔ netlist** — **partielle** : contrôle borné à 12 cycles sur `mkTop` (`scripts/bmc-equiv.sh`, toutes entrées) ; la preuve non bornée par induction n'a pas abouti avec le flux natif de Yosys ; `eqy` (absent d'Ubuntu) à installer pour la suite, voir [docs/j2-synthese-ecp5.md](docs/j2-synthese-ecp5.md)
 - [x] Simulation gate-level — fait le 2026-10-13 (`scripts/gate-sim.sh`, Verilator) : 5 650 requêtes identiques au RTL
-- [ ] Harnais **riscv-formal** (port RVFI) et riscv-arch-test sur le Verilog généré
+- [~] Harnais **riscv-formal** (port RVFI) et riscv-arch-test sur le Verilog généré — **riscv-arch-test 3.9.1 fait le 2026-10-14** (45 tests RV32I + RV32M identiques à QEMU, `scripts/arch-test.sh`, [docs/j2-synthese-ecp5.md](docs/j2-synthese-ecp5.md) §3 quater) ; **RVFI / riscv-formal : à faire**
   - *Fait en remplacement partiel (2026-10-13)* : test différentiel aléatoire RV32I contre un interpréteur indépendant (`scripts/rv32i-random.sh`, 2 000 / 2 000 graines) ; il a révélé l'écart T13 (RAM de `system.v`). Ne remplace ni RVFI ni riscv-arch-test.
 - [ ] UART « hello » sur ULX3S (ou simulation)
 

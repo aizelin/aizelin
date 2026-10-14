@@ -20,6 +20,7 @@ _opam/
 
 # Matériel : sorties de synthèse, simulation, place-and-route
 hw/rtl/generated/
+hw/rtl/generated-iaddr*/
 hw/synth/out/
 hw/fpga/out/
 hw/asic/runs/
