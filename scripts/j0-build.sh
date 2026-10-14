@@ -61,6 +61,8 @@ echo "==> bedrock2 : le processeur raffine désormais RV32IM (J3a)"
 apply_patch "$bdir" "$root/patches/bedrock2/0002-extension-m-iset-rv32im.patch"
 echo "==> bedrock2 : le pont riscv-coq déroule le point d'accroche privilégié (J3b/A1)"
 apply_patch "$bdir" "$root/patches/bedrock2/0003-pont-riscv-coq-point-d-accroche-prive.patch"
+echo "==> bedrock2 : plateforme privilégiée et spécification de Zicsr (J3b/A1.4, proofs/priv)"
+cp "$root/proofs/priv/PrivPlatform.v" "$root/proofs/priv/CsrSpec.v" "$bdir/processor/src/processor/"
 
 mkdir -p "$root/tmp"
 echo "==> make bedrock2 (journal : tmp/j0-build.log)"
