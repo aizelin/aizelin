@@ -992,6 +992,34 @@ Section HwCsrCase.
     hw_rel (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst)) (o_h out) (o_md out) /\
     @hw_ok 32 (o_h out).
 
+  Lemma hw_csr_nontrap_all x3 h md (v1 pc inst rdOld: Word.word 32) (regs: Registers) :
+    hw_rel x3 h md -> @hw_ok 32 h ->
+    bitSlice (Zmod.unsigned inst) 0 7 = 115 -> six (bitSlice (Zmod.unsigned inst) 12 15) ->
+    v1 = getReg regs (bitSlice (Zmod.unsigned inst) 15 20) ->
+    m_trap (hf9 x3) (Zmod.unsigned inst) = false ->
+    ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32)) <> CFree ->
+    hw_post x3 v1 pc inst rdOld regs
+      (mkOut (fst (csr_nontrap (mk_csr (bitSlice (Zmod.unsigned inst) 12 15) (bitSlice (Zmod.unsigned inst) 7 12)
+                                 (bitSlice (Zmod.unsigned inst) 15 20) (bitSlice (Zmod.unsigned inst) 20 32))
+                       (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32))) regs h))
+             (snd (csr_nontrap (mk_csr (bitSlice (Zmod.unsigned inst) 12 15) (bitSlice (Zmod.unsigned inst) 7 12)
+                                 (bitSlice (Zmod.unsigned inst) 15 20) (bitSlice (Zmod.unsigned inst) 20 32))
+                       (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32))) regs h))
+             md None false)
+      (bitSlice (Zmod.unsigned inst) 7 12).
+  Proof.
+    intros Hrel Hok Hop Hf Hv1 Hnt Hnf.
+    destruct (hw_csr_nontrap_core x3 h md v1 pc inst rdOld regs Hrel Hok Hop Hf Hv1 Hnt Hnf) as [Hnpc Hval].
+    pose proof (hw_csr_nontrap_next x3 h md v1 pc inst regs Hrel Hok Hop Hf Hv1 Hnt Hnf) as Hnext.
+    refine (conj Hnt (conj (or_intror _) (conj (fun H => False_ind _ (Bool.diff_false_true H)) (conj Hnpc (conj Hnext _))))).
+    - cbv [o_regs]. rewrite (csr_nontrap_unified _ _ _ _ _ _ _ Hf). cbn [fst]. rewrite Hval. reflexivity.
+    - cbv [o_h]. rewrite (csr_nontrap_unified _ _ _ _ _ _ _ Hf). cbn [snd].
+      destruct (csr_wen (bitSlice (Zmod.unsigned inst) 12 15) (bitSlice (Zmod.unsigned inst) 15 20)); [|exact Hok].
+      apply hw_ok_cwrite; [exact Hok| | intro E; apply five_of_cls; exact E].
+      match goal with |- context [regToZ_unsigned ?x] => pose proof (Zmod.unsigned_range x) as [Hr | [Hr | Hr]] end; [|lia|lia].
+      change (2 ^ Z.of_nat 32) with 4294967296 in Hr. exact Hr.
+  Qed.
+
   Lemma hw_csr x3 h md (v1 pc inst rdOld: Word.word 32) (regs: Registers) out :
     hw_rel x3 h md -> @hw_ok 32 h ->
     bitSlice (Zmod.unsigned inst) 0 7 = 115 -> six (bitSlice (Zmod.unsigned inst) 12 15) ->
@@ -1022,7 +1050,9 @@ Section HwCsrCase.
       cbv [hw_post trap_out o_tr o_regs o_npc o_h o_md]. refine (conj Htr (conj (or_introl eq_refl) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
     - destruct (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32))) eqn:Ec.
       + (* CFive *)
-        intro Hout. injection Hout as <-. admit.
+        intro Hout. injection Hout as <-. rewrite <- Ec.
+        apply hw_csr_nontrap_all; try assumption.
+        all: first [ (rewrite Hmod; first [reflexivity | (cbn [orb]; rewrite Ec; reflexivity)]) | (rewrite Ec; discriminate) ].
       + (* CTrap *)
         intro Hout. injection Hout as <-.
         assert (Htr: m_trap (hf9 x3) (Zmod.unsigned inst) = true).
@@ -1030,8 +1060,12 @@ Section HwCsrCase.
         destruct (hw_trap_common x3 h md v1 pc inst rdOld 2 Hrel Hok Htr
                     ltac:(rewrite S0, S1; reflexivity) ltac:(auto)) as (T1 & T2 & T3 & T4).
         cbv [hw_post trap_out o_tr o_regs o_npc o_h o_md]. refine (conj Htr (conj (or_introl eq_refl) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
-      + intro Hout. injection Hout as <-. admit.
-      + intro Hout. injection Hout as <-. admit.
+      + intro Hout. injection Hout as <-. rewrite <- Ec.
+        apply hw_csr_nontrap_all; try assumption.
+        all: first [ (rewrite Hmod; first [reflexivity | (cbn [orb]; rewrite Ec; reflexivity)]) | (rewrite Ec; discriminate) ].
+      + intro Hout. injection Hout as <-. rewrite <- Ec.
+        apply hw_csr_nontrap_all; try assumption.
+        all: first [ (rewrite Hmod; first [reflexivity | (cbn [orb]; rewrite Ec; reflexivity)]) | (rewrite Ec; discriminate) ].
       + intro Hout. discriminate Hout.
-  Admitted.
+  Qed.
 End HwCsrCase.
