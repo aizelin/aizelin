@@ -626,6 +626,13 @@ Section CsrSpec.
       destruct (Z.eqb_spec rd 0); try contradiction; reflexivity.
   Qed.
 
+  Lemma csr_res_fst0 ci regs cs st :
+    csr_form ci -> rd_of ci = 0 -> fst (csr_res ci regs cs st) = regs.
+  Proof.
+    intros Hf Hrd. destruct ci; try contradiction; cbn [csr_res fst rd_of] in *; subst;
+      cbn [Z.eqb negb]; try reflexivity; cbv [setReg]; cbn; reflexivity.
+  Qed.
+
   Lemma setReg_put rd (v: word) (regs: Registers) :
     0 < rd < 32 -> setReg rd v regs = map.put regs rd v.
   Proof.
