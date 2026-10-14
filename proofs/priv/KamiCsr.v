@@ -701,4 +701,63 @@ Section HwCsrCase.
       cbv [cread]. destruct (ccls_of (riscv.Spec.CSR.lookupCSR a)) eqn:Ec; cbn [ccls_tag] in Ht; try discriminate.
       rewrite ZToReg_eq, not_zero_eq. reflexivity.
   Qed.
+
+  Lemma testbit3 l : 0 <= l -> Z.testbit 3 l = Z.ltb l 2.
+  Proof. intros Hl. change 3 with (Z.ones 2). rewrite Z.testbit_ones_nonneg by lia. reflexivity. Qed.
+
+  Lemma trap_target_unsigned (m: Z) : 0 <= m < 2 ^ 32 ->
+    Zmod.unsigned (trap_target (mkHW 0 m 0 0 0 0 0 0)) = Z.land m (-4).
+  Proof.
+    intros Hm. cbv [trap_target]. cbn [h_mtvec]. rewrite ZToReg_eq, Zmod.unsigned_of_Z.
+    assert (E: Z.shiftl m (-2) * 4 = Z.land m (-4)).
+    { replace 4 with (2 ^ 2) by reflexivity. rewrite <- Z.shiftl_mul_pow2 by lia. change (-4) with (Z.lnot 3).
+      Z.bitblast.
+      all: rewrite testbit3 by lia; first [rewrite (proj2 (Z.ltb_lt l 2)) by lia | rewrite (proj2 (Z.ltb_ge l 2)) by lia].
+      all: destruct (Z.testbit m l); reflexivity. }
+    assert (Es: Z.shiftl m (-2) = m / 4).
+    { change (Z.shiftl m (-2)) with (Z.shiftl m (- (2))). rewrite Z.shiftl_opp_r, Z.shiftr_div_pow2 by lia. reflexivity. }
+    rewrite <- E, Es. apply Z.mod_small. change (2 ^ 32) with 4294967296 in *. lia.
+  Qed.
+
+  Lemma k32_0 : Zmod.unsigned (evalConstT (k := Bit 32) $0) = 0. Proof. vm_compute; reflexivity. Qed.
+  Lemma k32_2 : Zmod.unsigned (evalConstT (k := Bit 32) $2) = 2. Proof. vm_compute; reflexivity. Qed.
+  Lemma k32_3 : Zmod.unsigned (evalConstT (k := Bit 32) $3) = 3. Proof. vm_compute; reflexivity. Qed.
+  Lemma k32_8 : Zmod.unsigned (evalConstT (k := Bit 32) $8) = 8. Proof. vm_compute; reflexivity. Qed.
+  Lemma k32_11 : Zmod.unsigned (evalConstT (k := Bit 32) $11) = 11. Proof. vm_compute; reflexivity. Qed.
+
+  Lemma land_mask_div4 (x: Z) : 0 <= x -> Z.land x (-4) = x / 4 * 4.
+  Proof.
+    intros Hx. change (-4) with (Z.lnot 3).
+    assert (E1: Z.land x (Z.lnot 3) = Z.shiftl (Z.shiftr x 2) 2).
+    { Z.bitblast.
+      all: rewrite testbit3 by lia; first [rewrite (proj2 (Z.ltb_lt l 2)) by lia | rewrite (proj2 (Z.ltb_ge l 2)) by lia].
+      all: destruct (Z.testbit x l); reflexivity. }
+    rewrite E1, Z.shiftr_div_pow2 by lia. rewrite Z.shiftl_mul_pow2 by lia. reflexivity.
+  Qed.
+
+  Lemma land_mask_bounds (x: Z) : 0 <= x < 4294967296 ->
+    0 <= Z.land x (-4) < 4294967296 /\ Z.land (Z.land x (-4)) 3 = 0.
+  Proof.
+    intros Hx. split.
+    - rewrite land_mask_div4 by lia. lia.
+    - change (-4) with (Z.lnot 3). Z.bitblast.
+  Qed.
+
+  Lemma hw_ok_trap h md (pc: Word.word 32) cause :
+    @hw_ok 32 h -> (md = User \/ md = Machine) -> (cause = 2 \/ cause = 3 \/ cause = 8 \/ cause = 11) ->
+    @hw_ok 32 (trap_hw h md (Zmod.unsigned pc) cause).
+  Proof.
+    intros (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9) Hmd Hc.
+    pose proof (Zmod.unsigned_range pc) as [Hr | [Hr | Hr]]; [|lia|lia].
+    change (2 ^ Z.of_nat 32) with 4294967296 in Hr.
+    destruct (land_mask_bounds _ Hr) as [Hl1 Hl2].
+    cbv [hw_ok trap_hw u32]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp].
+    change (2 ^ Z.of_nat 32) with 4294967296 in *. change (2 ^ 32) with 4294967296 in *.
+    refine (conj O1 (conj O2 (conj Hl1 (conj Hl2 (conj _ (conj _ (conj _ (conj _ _)))))))).
+    - destruct Hc as [E | [E | [E | E]]]; subst; lia.
+    - lia.
+    - left. reflexivity.
+    - exact O7.
+    - destruct Hmd as [E | E]; subst; cbn [encodePrivMode]; auto.
+  Qed.
 End HwCsrCase.
