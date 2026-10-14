@@ -1068,4 +1068,91 @@ Section HwCsrCase.
         all: first [ (rewrite Hmod; first [reflexivity | (cbn [orb]; rewrite Ec; reflexivity)]) | (rewrite Ec; discriminate) ].
       + intro Hout. discriminate Hout.
   Qed.
+
+  (** ** [ecall], [ebreak], [mret], [sret], mot nul *)
+
+  Lemma isSys_word (w c: Z) : 0 <= w < 4294967296 -> m_isSys w c = true -> w = 115 + c * 1048576.
+  Proof.
+    intros Hw H. cbv [m_isSys] in H.
+    repeat (apply Bool.andb_true_iff in H; destruct H as [H ?]).
+    repeat match goal with H: Z.eqb _ _ = true |- _ => apply Z.eqb_eq in H end.
+    rewrite bitSlice_alt in * by lia.
+    change (2 ^ 0) with 1 in *. change (2 ^ (7 - 0)) with 128 in *. change (2 ^ 7) with 128 in *.
+    change (2 ^ (12 - 7)) with 32 in *. change (2 ^ (15 - 12)) with 8 in *. change (2 ^ (20 - 15)) with 32 in *.
+    change (2 ^ 12) with 4096 in *. change (2 ^ 15) with 32768 in *. change (2 ^ 20) with 1048576 in *.
+    change (2 ^ (32 - 20)) with 4096 in *.
+    rewrite Z.div_1_r in *. lia.
+  Qed.
+
+  Lemma bitSlice_rd_zero (w c: Z) : 0 <= w < 4294967296 -> m_isSys w c = true -> bitSlice w 7 12 = 0.
+  Proof. intros Hw H. cbv [m_isSys] in H. repeat (apply Bool.andb_true_iff in H; destruct H as [H ?]).
+         repeat match goal with H: Z.eqb _ _ = true |- _ => apply Z.eqb_eq in H end. assumption. Qed.
+
+  Lemma hw_ecall x3 h md (v1 pc inst rdOld: Word.word 32) (regs: Registers) out :
+    hw_rel x3 h md -> @hw_ok 32 h ->
+    Zmod.unsigned inst = 115 ->
+    psem_ins (decode RV32IM (Zmod.unsigned inst)) regs h md pc = Some out ->
+    hw_post x3 v1 pc inst rdOld regs out (bitSlice (Zmod.unsigned inst) 7 12).
+  Proof.
+    intros Hrel Hok Hw Hout. pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9).
+    rewrite Hw in Hout. rewrite decode_ecall in Hout. cbn [psem_ins psem_ci] in Hout.
+    assert (Htr: m_trap (hf9 x3) (Zmod.unsigned inst) = true) by (rewrite Hw; destruct (hf9 x3); vm_compute; reflexivity).
+    destruct (hw_trap_common x3 h md v1 pc inst rdOld (if hf9 x3 then 8 else 11) Hrel Hok Htr
+                ltac:(rewrite Hw; destruct (hf9 x3); vm_compute; reflexivity) ltac:(destruct (hf9 x3); auto))
+      as (T1 & T2 & T3 & T4).
+    cbv [hw_post]. destruct (hf9 x3); subst md; cbn [orb] in Hout; injection Hout as <-;
+      (cbv [hw_post trap_out o_tr o_regs o_npc o_h o_md];
+       refine (conj Htr (conj (or_introl eq_refl) (conj (fun _ => T1) (conj T2 (conj T3 T4)))))).
+  Qed.
+
+  Lemma hw_ebreak x3 h md (v1 pc inst rdOld: Word.word 32) (regs: Registers) out :
+    hw_rel x3 h md -> @hw_ok 32 h ->
+    Zmod.unsigned inst = 1048691 ->
+    psem_ins (decode RV32IM (Zmod.unsigned inst)) regs h md pc = Some out ->
+    hw_post x3 v1 pc inst rdOld regs out (bitSlice (Zmod.unsigned inst) 7 12).
+  Proof.
+    intros Hrel Hok Hw Hout. pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9).
+    rewrite Hw in Hout. rewrite decode_ebreak in Hout. cbn [psem_ins psem_ci] in Hout.
+    injection Hout as <-.
+    assert (Htr: m_trap (hf9 x3) (Zmod.unsigned inst) = true) by (rewrite Hw; destruct (hf9 x3); vm_compute; reflexivity).
+    destruct (hw_trap_common x3 h md v1 pc inst rdOld 3 Hrel Hok Htr
+                ltac:(rewrite Hw; destruct (hf9 x3); vm_compute; reflexivity) ltac:(auto))
+      as (T1 & T2 & T3 & T4).
+    cbv [hw_post trap_out o_tr o_regs o_npc o_h o_md].
+    refine (conj Htr (conj (or_introl eq_refl) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
+  Qed.
+
+  Lemma hw_sret x3 h md (v1 pc inst rdOld: Word.word 32) (regs: Registers) out :
+    hw_rel x3 h md -> @hw_ok 32 h ->
+    Zmod.unsigned inst = 270532723 ->
+    psem_ins (decode RV32IM (Zmod.unsigned inst)) regs h md pc = Some out ->
+    hw_post x3 v1 pc inst rdOld regs out (bitSlice (Zmod.unsigned inst) 7 12).
+  Proof.
+    intros Hrel Hok Hw Hout. pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9).
+    rewrite Hw in Hout. rewrite decode_sret in Hout. cbn [psem_ins psem_ci] in Hout.
+    assert (Htr: m_trap (hf9 x3) (Zmod.unsigned inst) = true) by (rewrite Hw; destruct (hf9 x3); vm_compute; reflexivity).
+    destruct (hw_trap_common x3 h md v1 pc inst rdOld 2 Hrel Hok Htr
+                ltac:(rewrite Hw; destruct (hf9 x3); vm_compute; reflexivity) ltac:(auto))
+      as (T1 & T2 & T3 & T4).
+    cbv [hw_post]. destruct (hf9 x3); subst md; cbn in Hout; [|discriminate Hout]. injection Hout as <-.
+    cbv [trap_out o_tr o_regs o_npc o_h o_md].
+    refine (conj Htr (conj (or_introl eq_refl) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
+  Qed.
+
+  Lemma hw_zero x3 h md (v1 pc inst rdOld: Word.word 32) (regs: Registers) out :
+    hw_rel x3 h md -> @hw_ok 32 h ->
+    Zmod.unsigned inst = 0 ->
+    psem_ins (decode RV32IM (Zmod.unsigned inst)) regs h md pc = Some out ->
+    hw_post x3 v1 pc inst rdOld regs out (bitSlice (Zmod.unsigned inst) 7 12).
+  Proof.
+    intros Hrel Hok Hw Hout. pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9).
+    rewrite Hw in Hout. rewrite decode_zero in Hout. cbn [psem_ins] in Hout. cbn in Hout.
+    injection Hout as <-.
+    assert (Htr: m_trap (hf9 x3) (Zmod.unsigned inst) = true) by (rewrite Hw; destruct (hf9 x3); vm_compute; reflexivity).
+    destruct (hw_trap_common x3 h md v1 pc inst rdOld 2 Hrel Hok Htr
+                ltac:(rewrite Hw; destruct (hf9 x3); vm_compute; reflexivity) ltac:(auto))
+      as (T1 & T2 & T3 & T4).
+    cbv [hw_post trap_out o_tr o_regs o_npc o_h o_md].
+    refine (conj Htr (conj (or_introl eq_refl) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
+  Qed.
 End HwCsrCase.
