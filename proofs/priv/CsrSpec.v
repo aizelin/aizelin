@@ -510,19 +510,18 @@ Section CsrSpec.
 
   (** ** Le même résultat, côté état à cinq mots *)
 
-  Definition csr_res_st (ci: InstructionCSR) (regs: Registers) (st: Csr5) : Csr5 :=
+  (** [x] est la valeur lue dans le registre [rs1] (ignorée par les formes immédiates). *)
+  Definition csr_res_stx (ci: InstructionCSR) (x: word) (st: Csr5) : Csr5 :=
     match ci with
-    | Csrrw rd rs1 c12 => csr_set st (lookupCSR c12) (regToZ_unsigned (getReg regs rs1))
+    | Csrrw rd rs1 c12 => csr_set st (lookupCSR c12) (regToZ_unsigned x)
     | Csrrs rd rs1 c12 =>
         let c := lookupCSR c12 in
         let val : word := ZToReg (csr_get st c) in
-        if negb (Z.eqb rs1 0)
-        then csr_set st c (regToZ_unsigned (or val (getReg regs rs1))) else st
+        if negb (Z.eqb rs1 0) then csr_set st c (regToZ_unsigned (or val x)) else st
     | Csrrc rd rs1 c12 =>
         let c := lookupCSR c12 in
         let val : word := ZToReg (csr_get st c) in
-        if negb (Z.eqb rs1 0)
-        then csr_set st c (regToZ_unsigned (and val (lnot (getReg regs rs1)))) else st
+        if negb (Z.eqb rs1 0) then csr_set st c (regToZ_unsigned (and val (lnot x))) else st
     | Csrrwi rd zimm c12 => csr_set st (lookupCSR c12) (regToZ_unsigned (ZToReg zimm : word))
     | Csrrsi rd zimm c12 =>
         let c := lookupCSR c12 in
@@ -537,12 +536,18 @@ Section CsrSpec.
     | _ => st
     end.
 
+  Definition rs1_of (ci: InstructionCSR) : Z :=
+    match ci with Csrrw _ r _ | Csrrs _ r _ | Csrrc _ r _ => r | _ => 0 end.
+
+  Definition csr_res_st (ci: InstructionCSR) (regs: Registers) (st: Csr5) : Csr5 :=
+    csr_res_stx ci (getReg regs (rs1_of ci)) st.
+
   Lemma csr_res_rel ci regs cs st :
     csr_form ci -> csr_addr_ok (csr_addr_of ci) -> csr_rel st cs ->
     csr_rel (csr_res_st ci regs st) (snd (csr_res ci regs cs st)).
   Proof.
     intros Hf Ha Hrel.
-    destruct ci; try contradiction; cbn [csr_addr_of] in Ha; cbn [csr_res_st csr_res snd];
+    destruct ci; try contradiction; cbn [csr_addr_of] in Ha; cbn [csr_res_st csr_res_stx rs1_of csr_res snd];
       try (destruct (negb _); [| exact Hrel]);
       apply csr_rel_put; try exact Hrel; apply lookup_five; exact Ha.
   Qed.
@@ -560,11 +565,18 @@ Section CsrSpec.
     destruct (Zmod.unsigned_range x) as [H | [H | H]]; [exact H | lia | lia].
   Qed.
 
+  Lemma csr_get_u32 st c : csr5_ok st -> u32 (csr_get st c).
+  Proof.
+    intros Hok. destruct Hok as (H1 & H2 & H3 & H4 & H5).
+    pose proof (Z.pow_pos_nonneg 2 width ltac:(lia) ltac:(lia)) as Hp.
+    destruct c; cbn [csr_get]; try assumption; split; lia.
+  Qed.
+
   Lemma csr_res_ok ci regs st :
     csr_form ci -> csr5_ok st -> csr5_ok (csr_res_st ci regs st).
   Proof.
     intros Hf Hok.
-    destruct ci; try contradiction; cbn [csr_res_st];
+    destruct ci; try contradiction; cbn [csr_res_st csr_res_stx rs1_of];
       try (destruct (negb _); [| exact Hok]);
       apply csr5_ok_set; try exact Hok; apply u32_unsigned.
   Qed.
