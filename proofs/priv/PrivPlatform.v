@@ -113,3 +113,61 @@ Section Priv.
   Qed.
 
 End Priv.
+
+(** * Version avec métriques : la plateforme sur laquelle le pont processeur est énoncé.
+
+    Le théorème de pont de [KamiRiscvStep.v] et le théorème du compilateur parlent de
+    [MetricMinimalMMIO] (état [MetricRiscvMachine], actions = couples (mise à jour des métriques,
+    primitive)), pas de [MinimalMMIO] nu.  On refait donc l'enveloppe au-dessus de cette version :
+    même idée, mêmes lemmes. *)
+Require Import riscv.Platform.MetricRiscvMachine.
+Require Import riscv.Platform.MetricMinimalMMIO.
+Require Import riscv.Platform.MetricLogging.
+Require Import riscv.Spec.Primitives.
+
+Section MetricPriv.
+  Context {width: Z} {BW: Bitwidth width}.
+  Local Notation word := (bits width).
+  Context {Mem: map.map word byte} {Registers: map.map Register word}.
+  Context {mmio_spec: MMIOSpec}.
+  Local Notation M := (free action result).
+
+  Record MPrivMachine := mkMPrivMachine {
+    mpbase: MetricRiscvMachine;
+    mpcsrs: CSRFile;
+    mpmode: PrivMode;
+  }.
+
+  Definition interp_action_priv (a: (MetricLog -> MetricLog) * riscv_primitive)
+             (s: MPrivMachine) (post: primitive_result (snd a) -> MPrivMachine -> Prop) : Prop :=
+    interpret_priv (snd a) (mkPrivMachine s.(mpbase).(getMachine) s.(mpcsrs) s.(mpmode))
+      (fun r p => post r (mkMPrivMachine
+                            (mkMetricRiscvMachine p.(pbase) (fst a s.(mpbase).(getMetrics)))
+                            p.(pcsrs) p.(pmode)))
+      (fun _ => False).
+
+  (** [mcomp_sat] de la plateforme privilégiée avec métriques. *)
+  Definition mcomp_sat_priv {A} (m: M A) (s: MPrivMachine)
+             (post: A -> MPrivMachine -> Prop) : Prop :=
+    free.interp interp_action_priv m s post.
+
+  (** Lemme d'enfouissement : un calcul sûr sur [MetricMinimalMMIO] l'est sur la plateforme
+      privilégiée avec métriques, avec les mêmes postconditions (à CSR et mode près, qui ne
+      changent pas). *)
+  Lemma mcomp_sat_embed {A} (m: M A) (b: MetricRiscvMachine) cs md
+        (postF: A -> MetricRiscvMachine -> Prop) (PostF: A -> MPrivMachine -> Prop) :
+    (forall r b', postF r b' -> PostF r (mkMPrivMachine b' cs md)) ->
+    free.interp interp_action m b postF ->
+    mcomp_sat_priv m (mkMPrivMachine b cs md) PostF.
+  Proof.
+    revert b. induction m as [a k IH | x]; intros b HF Hi.
+    - cbv [mcomp_sat_priv free.interp] in Hi |- *.
+      cbn [free.interp_fix free.interp_body] in Hi |- *.
+      cbv [interp_action interp_action_priv] in Hi |- *.
+      cbn [mpbase mpcsrs mpmode getMachine getMetrics].
+      eapply interpret_embed; [| exact Hi].
+      intros r b' Hb'. eapply IH; [exact HF | exact Hb'].
+    - exact (HF _ _ Hi).
+  Qed.
+
+End MetricPriv.
