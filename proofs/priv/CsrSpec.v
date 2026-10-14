@@ -1,8 +1,9 @@
-(** * Zicsr sur la plateforme privilégiée : côté spécification.
+(** * Instructions privilégiées sur la plateforme privilégiée : côté spécification.
 
-    J3b/A1.4b (voir docs/j3b-zicsr-traps.md).  Ce fichier ne dépend pas de Kami : il établit, pour
-    la plateforme [MPrivMachine], les lemmes de pas des primitives utilisées par les instructions
-    CSR, puis l'effet de [run1] sur chaque forme de Zicsr (en mode M, sur les cinq CSR du cœur). *)
+    J3b/A1.4b puis A2.1 (voir docs/j3b-zicsr-traps.md).  Ce fichier ne dépend pas de Kami : il
+    établit, pour la plateforme [MPrivMachine], les lemmes de pas des primitives, puis l'effet de
+    [run1] sur chaque instruction privilégiée : Zicsr (toutes adresses, deux modes), [ecall],
+    [ebreak], [mret], et le mot nul (seule instruction illégale d'info nulle). *)
 
 From Coq Require Import ZArith List.
 Require Import coqutil.Map.Interface.
@@ -16,7 +17,6 @@ Require Import riscv.Spec.Decode.
 Require Import riscv.Spec.Machine.
 Require Import riscv.Spec.CSR.
 Require Import riscv.Spec.CSRField.
-Require Import riscv.Spec.CSRFile.
 Require Import riscv.Spec.CSRGetSet.
 Require Import riscv.Spec.CSRSpec.
 Require Import riscv.Spec.ExecuteCSR.
@@ -39,188 +39,69 @@ Section CsrSpec.
   Context {mmio_spec: MMIOSpec}.
   Local Notation M := (free action result).
 
-  Lemma interp_action_priv_weaken_post a (post1 post2: _ -> _ -> Prop) :
-    (forall r s, post1 r s -> post2 r s) ->
-    forall s, interp_action_priv a s post1 -> interp_action_priv a s post2.
-  Proof.
-    intros H s Hi. cbv [interp_action_priv] in *.
-    eapply interpret_priv_weaken_post; [| | exact Hi]; cbn; eauto.
-  Qed.
+  (** ** Lemmes de pas des primitives privilégiées *)
 
-  Lemma mcomp_sat_priv_bind {A B} (m: M A) (k: A -> M B) s post :
-    mcomp_sat_priv (Bind m k) s post <->
-    mcomp_sat_priv m s (fun a s' => mcomp_sat_priv (k a) s' post).
+  Lemma sat_bind {A B} (m: M A) (k: A -> M B) s postF postA :
+    mcomp_sat_priv (Bind m k) s postF postA <->
+    mcomp_sat_priv m s (fun a s' => mcomp_sat_priv (k a) s' postF postA) postA.
   Proof.
     cbv [mcomp_sat_priv].
-    exact (free.interp_bind interp_action_priv interp_action_priv_weaken_post s post m k).
+    exact (free.interpret_bind interp_action_priv interp_action_priv_weaken_post s postF postA m k).
   Qed.
 
-  Lemma mcomp_sat_priv_ret {A} (x: A) s post :
-    mcomp_sat_priv (Return x) s post <-> post x s.
+  Lemma sat_ret {A} (x: A) s postF postA :
+    mcomp_sat_priv (Return x) s postF postA <-> postF x s.
   Proof. reflexivity. Qed.
 
-  Lemma priv_getCSRField f (s: MPrivMachine) post :
-    mcomp_sat_priv (getCSRField f) s post <->
-    match map.get s.(mpcsrs) f with Some v => post v s | None => False end.
+  Lemma sat_getCSRField f (s: MPrivMachine) postF postA :
+    mcomp_sat_priv (getCSRField f) s postF postA <->
+    match regs_get s.(mpcsrs) f with Some v => postF v s | None => False end.
   Proof.
     destruct s as [[b mc] cs md]. cbn [mpcsrs].
-    cbv [mcomp_sat_priv getCSRField MetricMaterialize free.interp interp_action_priv].
-    cbn. destruct (map.get cs f); reflexivity.
+    cbv [mcomp_sat_priv getCSRField MetricMaterialize free.interpret interp_action_priv].
+    cbn. destruct (regs_get cs f); reflexivity.
   Qed.
 
-  Lemma priv_setCSRField f v (s: MPrivMachine) post :
-    mcomp_sat_priv (setCSRField f v) s post <->
-    match map.get s.(mpcsrs) f with
-    | Some _ => post tt (mkMPrivMachine s.(mpbase) (map.put s.(mpcsrs) f v) s.(mpmode))
+  Lemma sat_setCSRField f v (s: MPrivMachine) postF postA :
+    mcomp_sat_priv (setCSRField f v) s postF postA <->
+    match regs_set s.(mpcsrs) f v with
+    | Some r => postF tt (mkMPrivMachine s.(mpbase) r s.(mpmode))
     | None => False end.
   Proof.
     destruct s as [[b mc] cs md]. cbn [mpcsrs mpbase mpmode].
-    cbv [mcomp_sat_priv setCSRField MetricMaterialize free.interp interp_action_priv].
-    cbn. destruct (map.get cs f); reflexivity.
+    cbv [mcomp_sat_priv setCSRField MetricMaterialize free.interpret interp_action_priv].
+    cbn. destruct (regs_set cs f v); reflexivity.
   Qed.
 
-  Lemma priv_getPrivMode (s: MPrivMachine) post :
-    mcomp_sat_priv getPrivMode s post <-> post s.(mpmode) s.
+  Lemma sat_getPrivMode (s: MPrivMachine) postF postA :
+    mcomp_sat_priv getPrivMode s postF postA <-> postF s.(mpmode) s.
   Proof.
     destruct s as [[b mc] cs md]. cbn [mpmode].
-    cbv [mcomp_sat_priv getPrivMode MetricMaterialize free.interp interp_action_priv].
+    cbv [mcomp_sat_priv getPrivMode MetricMaterialize free.interpret interp_action_priv].
     cbn. reflexivity.
   Qed.
 
-  (** ** Modèle des cinq CSR du cœur *)
-  Local Open Scope Z_scope.
-  Local Notation cMScratch := (riscv.Spec.CSR.MScratch).
-  Local Notation cMTVec := (riscv.Spec.CSR.MTVec).
-  Local Notation cMEPC := (riscv.Spec.CSR.MEPC).
-  Local Notation cMCause := (riscv.Spec.CSR.MCause).
-  Local Notation cMTVal := (riscv.Spec.CSR.MTVal).
-
-  Record Csr5 := mkCsr5 { c_mscratch: Z; c_mtvec: Z; c_mepc: Z; c_mcause: Z; c_mtval: Z }.
-
-  Definition u32 (x: Z) : Prop := 0 <= x < 2 ^ width.
-  Definition csr5_ok (st: Csr5) : Prop :=
-    u32 st.(c_mscratch) /\ u32 st.(c_mtvec) /\ u32 st.(c_mepc) /\ u32 st.(c_mcause) /\ u32 st.(c_mtval).
-
-  (** Le fichier de CSR de la spécification contient les champs qui représentent ces cinq CSR
-      (et [MXL = 1], utilisé par [getXLEN]). *)
-  Definition csr_rel (st: Csr5) (cs: CSRFile) : Prop :=
-    map.get cs MXL = Some 1 /\
-    map.get cs MScratch = Some st.(c_mscratch) /\
-    map.get cs MEPC = Some st.(c_mepc) /\
-    map.get cs MTVal = Some st.(c_mtval) /\
-    map.get cs MTVecBase = Some (Z.shiftl st.(c_mtvec) (-2)) /\
-    map.get cs MTVecMode = Some (bitSlice st.(c_mtvec) 0 2) /\
-    map.get cs MCauseCode = Some (bitSlice st.(c_mcause) 0 (32 - 1)) /\
-    map.get cs MCauseInterrupt = Some (bitSlice st.(c_mcause) (32 - 1) 32).
-
-  Definition five (c: CSR) : Prop :=
-    c = cMScratch \/ c = cMTVec \/ c = cMEPC \/ c = cMCause \/ c = cMTVal.
-
-  Definition csr_get (st: Csr5) (c: CSR) : Z :=
-    match c with
-    | cMScratch => st.(c_mscratch)
-    | cMTVec => st.(c_mtvec)
-    | cMEPC => st.(c_mepc)
-    | cMCause => st.(c_mcause)
-    | cMTVal => st.(c_mtval)
-    | _ => 0
-    end.
-
-  Definition csr_set (st: Csr5) (c: CSR) (v: Z) : Csr5 :=
-    match c with
-    | cMScratch => mkCsr5 v st.(c_mtvec) st.(c_mepc) st.(c_mcause) st.(c_mtval)
-    | cMTVec => mkCsr5 st.(c_mscratch) v st.(c_mepc) st.(c_mcause) st.(c_mtval)
-    | cMEPC => mkCsr5 st.(c_mscratch) st.(c_mtvec) v st.(c_mcause) st.(c_mtval)
-    | cMCause => mkCsr5 st.(c_mscratch) st.(c_mtvec) st.(c_mepc) v st.(c_mtval)
-    | cMTVal => mkCsr5 st.(c_mscratch) st.(c_mtvec) st.(c_mepc) st.(c_mcause) v
-    | _ => st
-    end.
-
-  (** Le fichier de CSR après [setCSR c v] (suite de [map.put] exactement comme dans
-      [CSRGetSet.setCSR]). *)
-  Definition csr_put (cs: CSRFile) (c: CSR) (v: Z) : CSRFile :=
-    match c with
-    | cMScratch => map.put cs MScratch v
-    | cMTVec => map.put (map.put cs MTVecMode (bitSlice v 0 2)) MTVecBase (Z.shiftl v (-2))
-    | cMEPC => map.put cs MEPC v
-    | cMCause => map.put (map.put cs MCauseCode (bitSlice v 0 (32 - 1))) MCauseInterrupt (bitSlice v (32 - 1) 32)
-    | cMTVal => map.put cs MTVal v
-    | _ => cs
-    end.
-
-  Context {Hw: width = 32}.
-
-  Lemma priv_getCSR c st (s: MPrivMachine) post :
-    five c -> csr5_ok st -> csr_rel st s.(mpcsrs) ->
-    mcomp_sat_priv (CSRSpec.getCSR c) s post <-> post (ZToReg (csr_get st c)) s.
+  Lemma sat_setPrivMode md' (s: MPrivMachine) postF postA :
+    mcomp_sat_priv (setPrivMode md') s postF postA <->
+    postF tt (mkMPrivMachine s.(mpbase) s.(mpcsrs) md').
   Proof.
-    intros Hc Hok Hrel.
-    destruct Hrel as (Hxl & Hsc & Hepc & Htval & Hbase & Hmode & Hcode & Hint).
-    cbv [CSRSpec.getCSR].
-    rewrite mcomp_sat_priv_bind.
-    destruct Hc as [-> | [-> | [-> | [-> | ->]]]]; cbn [CSRGetSet.getCSR csr_get].
-    - rewrite priv_getCSRField, Hsc. rewrite mcomp_sat_priv_ret. reflexivity.
-    - rewrite mcomp_sat_priv_bind, priv_getCSRField, Hbase.
-      rewrite mcomp_sat_priv_bind, priv_getCSRField, Hmode.
-      rewrite mcomp_sat_priv_ret.
-      replace (Z.lor (Z.shiftl (Z.shiftl st.(c_mtvec) (-2)) 2) (bitSlice st.(c_mtvec) 0 2)) with st.(c_mtvec).
-      + reflexivity.
-      + unfold bitSlice. Z.bitblast.
-    - rewrite priv_getCSRField, Hepc. rewrite mcomp_sat_priv_ret. reflexivity.
-    - rewrite mcomp_sat_priv_bind.
-      cbv [Spec.Machine.getXLEN].
-      rewrite mcomp_sat_priv_bind, priv_getCSRField, Hxl.
-      cbn [Z.eqb Pos.eqb].
-      rewrite mcomp_sat_priv_ret, mcomp_sat_priv_bind, priv_getCSRField, Hcode.
-      rewrite mcomp_sat_priv_bind, priv_getCSRField, Hint.
-      rewrite mcomp_sat_priv_ret.
-      replace (Z.lor (Z.shiftl (bitSlice st.(c_mcause) (32 - 1) 32) (32 - 1)) (bitSlice st.(c_mcause) 0 (32 - 1)))
-        with st.(c_mcause).
-      + reflexivity.
-      + assert (Hhi: forall l, 32 <= l -> Z.testbit (c_mcause st) l = false).
-        { intros l Hl. destruct Hok as (_ & _ & _ & [Hc0 Hc1] & _). rewrite Hw in Hc1.
-          destruct (Z.eq_dec (c_mcause st) 0) as [E|E]; [rewrite E; apply Z.testbit_0_l|].
-          apply Z.bits_above_log2; [exact Hc0|].
-          apply Z.log2_lt_pow2; [lia|].
-          eapply Z.lt_le_trans; [exact Hc1|].
-          apply Z.pow_le_mono_r; lia. }
-        change (32 - 1) with 31. unfold bitSlice. Z.bitblast.
-        rewrite Hhi by lia. reflexivity.
-    - rewrite priv_getCSRField, Htval. rewrite mcomp_sat_priv_ret. reflexivity.
+    destruct s as [[b mc] cs md]. cbn [mpbase mpcsrs].
+    cbv [mcomp_sat_priv setPrivMode MetricMaterialize free.interpret interp_action_priv].
+    cbn. reflexivity.
   Qed.
 
-  Lemma csr_rel_put c st v cs :
-    five c -> csr_rel st cs -> csr_rel (csr_set st c v) (csr_put cs c v).
+  (** Un trap : fin anticipée, valide seulement pour les causes que le matériel reflète. *)
+  Lemma sat_endCycleEarly {A} (s: MPrivMachine) postF postA :
+    mcomp_sat_priv (endCycleEarly A : M A) s postF postA <->
+    trap_ok s.(mpcsrs) /\
+    postA (mkMPrivMachine
+             (mkMetricRiscvMachine (MinimalMMIO.updatePc s.(mpbase).(getMachine))
+                                   (addMetricInstructions 1 s.(mpbase).(getMetrics)))
+             (trap_final s.(mpmode) s.(mpcsrs)) Machine).
   Proof.
-    intros Hc (Hxl & Hsc & Hepc & Htval & Hbase & Hmode & Hcode & Hint).
-    destruct Hc as [-> | [-> | [-> | [-> | ->]]]]; cbn [csr_set csr_put];
-      repeat split; cbn [c_mscratch c_mtvec c_mepc c_mcause c_mtval];
-      rewrite ?map.get_put_diff by (intro Hd; discriminate Hd);
-      rewrite ?map.get_put_same; try assumption; try reflexivity.
-  Qed.
-
-  Lemma priv_setCSR c st w (s: MPrivMachine) post :
-    five c -> csr_rel st s.(mpcsrs) ->
-    mcomp_sat_priv (CSRSpec.setCSR c w) s post <->
-    post tt (mkMPrivMachine s.(mpbase) (csr_put s.(mpcsrs) c (regToZ_unsigned w)) s.(mpmode)).
-  Proof.
-    intros Hc Hrel.
-    destruct Hrel as (Hxl & Hsc & Hepc & Htval & Hbase & Hmode & Hcode & Hint).
-    cbv [CSRSpec.setCSR].
-    destruct Hc as [-> | [-> | [-> | [-> | ->]]]]; cbn [CSRGetSet.setCSR csr_put].
-    - rewrite priv_setCSRField, Hsc. reflexivity.
-    - rewrite mcomp_sat_priv_bind, priv_setCSRField, Hmode.
-      rewrite priv_setCSRField. cbn [mpcsrs mpbase mpmode].
-      rewrite map.get_put_diff by (intro Hd; discriminate Hd). rewrite Hbase. reflexivity.
-    - rewrite priv_setCSRField, Hepc. reflexivity.
-    - rewrite mcomp_sat_priv_bind.
-      cbv [Spec.Machine.getXLEN].
-      rewrite mcomp_sat_priv_bind, priv_getCSRField, Hxl.
-      cbn [Z.eqb Pos.eqb].
-      rewrite mcomp_sat_priv_ret, mcomp_sat_priv_bind, priv_setCSRField, Hcode.
-      rewrite priv_setCSRField. cbn [mpcsrs mpbase mpmode].
-      rewrite map.get_put_diff by (intro Hd; discriminate Hd). rewrite Hint. reflexivity.
-    - rewrite priv_setCSRField, Htval. reflexivity.
+    destruct s as [[b mc] cs md]. cbn [mpcsrs mpmode getMachine getMetrics mpbase].
+    cbv [mcomp_sat_priv endCycleEarly MetricMaterialize free.interpret interp_action_priv].
+    cbn. reflexivity.
   Qed.
 
   (** ** Pas de calcul sur la plateforme privilégiée *)
@@ -232,11 +113,11 @@ Section CsrSpec.
     end.
 
   (** Une primitive qui n'est ni CSR, ni mode, ni fin anticipée se comporte comme sur
-      [MetricMinimalMMIO], le fichier de CSR et le mode restant inchangés. *)
-  Lemma priv_step_nonpriv {T} f p (k: primitive_result p -> M T) b cs md post :
+      [MetricMinimalMMIO], les registres privilégiés et le mode restant inchangés. *)
+  Lemma priv_step_nonpriv {T} f p (k: primitive_result p -> M T) b cs md postF postA :
     nonpriv p ->
-    mcomp_sat_priv (free.act (f, p) k) (mkMPrivMachine b cs md) post <->
-    interp_action (f, p) b (fun r b' => mcomp_sat_priv (k r) (mkMPrivMachine b' cs md) post).
+    mcomp_sat_priv (free.act (f, p) k) (mkMPrivMachine b cs md) postF postA <->
+    interp_action (f, p) b (fun r b' => mcomp_sat_priv (k r) (mkMPrivMachine b' cs md) postF postA).
   Proof.
     intros Hn.
     destruct p; cbn in Hn; try contradiction; split; intro H; exact H.
@@ -246,9 +127,9 @@ Section CsrSpec.
 
   Local Notation mkM := mkMetricRiscvMachine.
 
-  Lemma elim_getPC m mc cs md post :
-    mcomp_sat_priv (getPC : M word) (mkMPrivMachine (mkM m mc) cs md) post ->
-    post m.(RiscvMachine.getPc) (mkMPrivMachine (mkM m mc) cs md).
+  Lemma elim_getPC m mc cs md postF postA :
+    mcomp_sat_priv (getPC : M word) (mkMPrivMachine (mkM m mc) cs md) postF postA ->
+    postF m.(RiscvMachine.getPc) (mkMPrivMachine (mkM m mc) cs md).
   Proof.
     intros H.
     change (getPC : M word) with (free.act (id, GetPC) (fun x => free.ret x) : M word) in H.
@@ -256,9 +137,9 @@ Section CsrSpec.
     exact H.
   Qed.
 
-  Lemma elim_leakEvent e m mc cs md post :
-    mcomp_sat_priv (leakEvent e : M unit) (mkMPrivMachine (mkM m mc) cs md) post ->
-    post tt (mkMPrivMachine (mkM (RiscvMachine.withLeakageEvent e m) mc) cs md).
+  Lemma elim_leakEvent e m mc cs md postF postA :
+    mcomp_sat_priv (leakEvent e : M unit) (mkMPrivMachine (mkM m mc) cs md) postF postA ->
+    postF tt (mkMPrivMachine (mkM (RiscvMachine.withLeakageEvent e m) mc) cs md).
   Proof.
     intros H.
     change (leakEvent e : M unit) with (free.act (id, LeakEvent e) (fun x => free.ret x) : M unit) in H.
@@ -266,9 +147,9 @@ Section CsrSpec.
     exact H.
   Qed.
 
-  Lemma elim_getRegister x m mc cs md post :
-    mcomp_sat_priv (getRegister x : M word) (mkMPrivMachine (mkM m mc) cs md) post ->
-    post (getReg m.(RiscvMachine.getRegs) x) (mkMPrivMachine (mkM m mc) cs md).
+  Lemma elim_getRegister x m mc cs md postF postA :
+    mcomp_sat_priv (getRegister x : M word) (mkMPrivMachine (mkM m mc) cs md) postF postA ->
+    postF (getReg m.(RiscvMachine.getRegs) x) (mkMPrivMachine (mkM m mc) cs md).
   Proof.
     intros H.
     change (getRegister x : M word) with (free.act (id, GetRegister x) (fun x => free.ret x) : M word) in H.
@@ -276,9 +157,9 @@ Section CsrSpec.
     exact H.
   Qed.
 
-  Lemma elim_setRegister x v m mc cs md post :
-    mcomp_sat_priv (setRegister x v : M unit) (mkMPrivMachine (mkM m mc) cs md) post ->
-    post tt (mkMPrivMachine (mkM (RiscvMachine.withRegs (setReg x v m.(RiscvMachine.getRegs)) m) mc) cs md).
+  Lemma elim_setRegister x v m mc cs md postF postA :
+    mcomp_sat_priv (setRegister x v : M unit) (mkMPrivMachine (mkM m mc) cs md) postF postA ->
+    postF tt (mkMPrivMachine (mkM (RiscvMachine.withRegs (setReg x v m.(RiscvMachine.getRegs)) m) mc) cs md).
   Proof.
     intros H.
     change (setRegister x v : M unit) with (free.act (id, SetRegister x v) (fun x => free.ret x) : M unit) in H.
@@ -286,11 +167,21 @@ Section CsrSpec.
     exact H.
   Qed.
 
-  Lemma elim_loadWord_fetch a z m mc cs md post :
+  Lemma elim_setPC v m mc cs md postF postA :
+    mcomp_sat_priv (setPC v : M unit) (mkMPrivMachine (mkM m mc) cs md) postF postA ->
+    postF tt (mkMPrivMachine (mkM (RiscvMachine.withNextPc v m) (addMetricJumps 1 mc)) cs md).
+  Proof.
+    intros H.
+    change (setPC v : M unit) with (free.act (addMetricJumps 1, SetPC v) (fun x => free.ret x) : M unit) in H.
+    rewrite priv_step_nonpriv in H by exact I.
+    exact H.
+  Qed.
+
+  Lemma elim_loadWord_fetch a z m mc cs md postF postA :
     isXAddr4 a m.(RiscvMachine.getXAddrs) ->
     Memory.load_Z m.(RiscvMachine.getMem) a 4 = Some z ->
-    mcomp_sat_priv (Machine.loadWord Fetch a : M _) (mkMPrivMachine (mkM m mc) cs md) post ->
-    post (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) (mkMPrivMachine (mkM m (addMetricLoads 1 mc)) cs md).
+    mcomp_sat_priv (Machine.loadWord Fetch a : M _) (mkMPrivMachine (mkM m mc) cs md) postF postA ->
+    postF (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) (mkMPrivMachine (mkM m (addMetricLoads 1 mc)) cs md).
   Proof.
     intros Hx Hl H.
     change (Machine.loadWord Fetch a : M _)
@@ -300,8 +191,8 @@ Section CsrSpec.
     destruct H as [_ H]. cbn in H. rewrite Hl in H. exact H.
   Qed.
 
-  Lemma elim_loadWord_fetch_pre a m mc cs md post :
-    mcomp_sat_priv (Machine.loadWord Fetch a : M _) (mkMPrivMachine (mkM m mc) cs md) post ->
+  Lemma elim_loadWord_fetch_pre a m mc cs md postF postA :
+    mcomp_sat_priv (Machine.loadWord Fetch a : M _) (mkMPrivMachine (mkM m mc) cs md) postF postA ->
     isXAddr4 a m.(RiscvMachine.getXAddrs).
   Proof.
     intros H.
@@ -312,9 +203,9 @@ Section CsrSpec.
     destruct H as [Hx _]. exact (Hx eq_refl).
   Qed.
 
-  Lemma elim_endCycleNormal m mc cs md post :
-    mcomp_sat_priv (endCycleNormal : M unit) (mkMPrivMachine (mkM m mc) cs md) post ->
-    post tt (mkMPrivMachine (mkM (updatePc m) (addMetricInstructions 1 mc)) cs md).
+  Lemma elim_endCycleNormal m mc cs md postF postA :
+    mcomp_sat_priv (endCycleNormal : M unit) (mkMPrivMachine (mkM m mc) cs md) postF postA ->
+    postF tt (mkMPrivMachine (mkM (updatePc m) (addMetricInstructions 1 mc)) cs md).
   Proof.
     intros H.
     change (endCycleNormal : M unit)
@@ -323,136 +214,493 @@ Section CsrSpec.
     exact H.
   Qed.
 
-  (** ** Instructions CSR (mode M, cinq CSR) *)
+  (** ** Équations par champ (aucune réduction dans les hypothèses monadiques : voir
+      docs/j3b-zicsr-traps.md, piège « cbn dans une hypothèse monadique ») *)
 
-  Definition csr_addr_ok (c12: Z) : Prop :=
-    c12 = 773 \/ c12 = 832 \/ c12 = 833 \/ c12 = 834 \/ c12 = 835.
+  Local Open Scope Z_scope.
+  Local Notation sP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md).
 
-  Lemma lookup_five c12 : csr_addr_ok c12 -> five (lookupCSR c12).
+  Local Ltac solve_get :=
+    rewrite sat_getCSRField; cbn [mpcsrs regs_get]; reflexivity.
+  Local Ltac solve_set :=
+    rewrite sat_setCSRField; cbn [mpcsrs mpbase mpmode regs_set]; reflexivity.
+
+  Lemma sat_get_mscratch m mc r md postF postA :
+    mcomp_sat_priv (getCSRField MScratch) (sP m mc r md) postF postA <-> postF r.(r_mscratch) (sP m mc r md).
+  Proof. solve_get. Qed.
+  Lemma sat_get_mepc m mc r md postF postA :
+    mcomp_sat_priv (getCSRField MEPC) (sP m mc r md) postF postA <-> postF r.(r_mepc) (sP m mc r md).
+  Proof. solve_get. Qed.
+  Lemma sat_get_mtval m mc r md postF postA :
+    mcomp_sat_priv (getCSRField MTVal) (sP m mc r md) postF postA <-> postF r.(r_mtval) (sP m mc r md).
+  Proof. solve_get. Qed.
+  Lemma sat_get_mtvb m mc r md postF postA :
+    mcomp_sat_priv (getCSRField MTVecBase) (sP m mc r md) postF postA <-> postF r.(r_mtvb) (sP m mc r md).
+  Proof. solve_get. Qed.
+  Lemma sat_get_mtvm m mc r md postF postA :
+    mcomp_sat_priv (getCSRField MTVecMode) (sP m mc r md) postF postA <-> postF r.(r_mtvm) (sP m mc r md).
+  Proof. solve_get. Qed.
+  Lemma sat_get_mcc m mc r md postF postA :
+    mcomp_sat_priv (getCSRField MCauseCode) (sP m mc r md) postF postA <-> postF r.(r_mcc) (sP m mc r md).
+  Proof. solve_get. Qed.
+  Lemma sat_get_mci m mc r md postF postA :
+    mcomp_sat_priv (getCSRField MCauseInterrupt) (sP m mc r md) postF postA <-> postF r.(r_mci) (sP m mc r md).
+  Proof. solve_get. Qed.
+  Lemma sat_get_mie m mc r md postF postA :
+    mcomp_sat_priv (getCSRField MIE) (sP m mc r md) postF postA <-> postF r.(r_mie) (sP m mc r md).
+  Proof. solve_get. Qed.
+  Lemma sat_get_mpie m mc r md postF postA :
+    mcomp_sat_priv (getCSRField MPIE) (sP m mc r md) postF postA <-> postF r.(r_mpie) (sP m mc r md).
+  Proof. solve_get. Qed.
+  Lemma sat_get_mpp m mc r md postF postA :
+    mcomp_sat_priv (getCSRField MPP) (sP m mc r md) postF postA <-> postF r.(r_mpp) (sP m mc r md).
+  Proof. solve_get. Qed.
+  Lemma sat_get_mxl m mc r md postF postA :
+    mcomp_sat_priv (getCSRField MXL) (sP m mc r md) postF postA <-> postF 1 (sP m mc r md).
+  Proof. solve_get. Qed.
+
+  Lemma sat_set_mscratch v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField MScratch v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_mscratch r v) md).
+  Proof. solve_set. Qed.
+  Lemma sat_set_mepc v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField MEPC v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_mepc r v) md).
+  Proof. solve_set. Qed.
+  Lemma sat_set_mtval v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField MTVal v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_mtval r v) md).
+  Proof. solve_set. Qed.
+  Lemma sat_set_mtvb v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField MTVecBase v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_mtvb r v) md).
+  Proof. solve_set. Qed.
+  Lemma sat_set_mtvm v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField MTVecMode v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_mtvm r v) md).
+  Proof. solve_set. Qed.
+  Lemma sat_set_mcc v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField MCauseCode v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_mcc r v) md).
+  Proof. solve_set. Qed.
+  Lemma sat_set_mci v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField MCauseInterrupt v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_mci r v) md).
+  Proof. solve_set. Qed.
+  Lemma sat_set_mie v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField MIE v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_mie r v) md).
+  Proof. solve_set. Qed.
+  Lemma sat_set_mpie v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField MPIE v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_mpie r v) md).
+  Proof. solve_set. Qed.
+  Lemma sat_set_mpp v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField MPP v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_mpp r v) md).
+  Proof. solve_set. Qed.
+
+  Lemma sat_get_mode m mc r md postF postA :
+    mcomp_sat_priv getPrivMode (sP m mc r md) postF postA <-> postF md (sP m mc r md).
+  Proof. apply sat_getPrivMode. Qed.
+  Lemma sat_set_mode md' m mc r md postF postA :
+    mcomp_sat_priv (setPrivMode md') (sP m mc r md) postF postA <-> postF tt (sP m mc r md').
+  Proof. apply sat_setPrivMode. Qed.
+
+  Lemma sat_trap {A} m mc r md postF postA :
+    mcomp_sat_priv (endCycleEarly A : M A) (sP m mc r md) postF postA <->
+    trap_ok r /\ postA (sP (MinimalMMIO.updatePc m) (addMetricInstructions 1 mc) (trap_final md r) Machine).
+  Proof. apply sat_endCycleEarly. Qed.
+
+  (** ** Un trap *)
+  Context {Hw: width = 32}.
+
+  Lemma regToZ_ZToReg_small z : 0 <= z < 2 ^ width -> regToZ_unsigned (ZToReg z : word) = z.
   Proof.
-    intros [-> | [-> | [-> | [-> | ->]]]]; cbv [five lookupCSR]; cbn;
-      [right; left | left | right; right; left | right; right; right; left
-      | right; right; right; right]; reflexivity.
+    intros H. cbv [regToZ_unsigned ZToReg MachineWidth_XLEN]. rewrite Zmod.unsigned_of_Z.
+    apply Z.mod_small. exact H.
   Qed.
 
-  Lemma elim_checkPermissions isW c12 (s: MPrivMachine) post :
-    csr_addr_ok c12 -> s.(mpmode) = Machine ->
-    mcomp_sat_priv (ExecuteCSR.checkPermissions isW c12 : M unit) s post -> post tt s.
+  (** Le fichier de registres après les cinq écritures de [raiseExceptionWithInfo]. *)
+  Definition raise_regs (r: PrivRegs) (pc code info: Z) : PrivRegs :=
+    set_mcc (set_mepc (set_mpie (set_mpp (set_mtval r info) 3) 0) pc) code.
+
+  Lemma elim_raise_regs {A} (isInt code info: word) m mc (r: PrivRegs) md postF postA :
+    mcomp_sat_priv (raiseExceptionWithInfo isInt code info : M A) (sP m mc r md) postF postA ->
+    trap_ok (raise_regs r (regToZ_unsigned m.(RiscvMachine.getPc)) (regToZ_unsigned code) (regToZ_unsigned info)) /\
+    postA (sP (updatePc (RiscvMachine.withNextPc (ZToReg (r.(r_mtvb) * 4)) m))
+              (addMetricInstructions 1 (addMetricJumps 1 mc))
+              (trap_final md (raise_regs r (regToZ_unsigned m.(RiscvMachine.getPc)) (regToZ_unsigned code)
+                                         (regToZ_unsigned info))) Machine).
   Proof.
-    intros Hc Hm H. cbv [ExecuteCSR.checkPermissions] in H.
-    rewrite mcomp_sat_priv_bind, priv_getPrivMode, Hm in H.
-    destruct Hc as [-> | [-> | [-> | [-> | ->]]]]; cbv in H; exact H.
+    intros H. cbv [raiseExceptionWithInfo] in H.
+    rewrite sat_bind in H. apply elim_getPC in H. cbn beta in H.
+    rewrite sat_bind, sat_get_mtvb in H.
+    rewrite sat_bind, sat_set_mtval in H.
+    rewrite sat_bind, sat_set_mpp in H.
+    rewrite sat_bind, sat_set_mpie in H.
+    rewrite sat_bind, sat_set_mepc in H.
+    rewrite sat_bind, sat_set_mcc in H.
+    rewrite sat_bind in H. apply elim_setPC in H.
+    rewrite sat_trap in H.
+    exact H.
   Qed.
 
-  Local Notation sP m mc cs md := (mkMPrivMachine (mkM m mc) cs md).
+  (** ** Modèle des registres privilégiés (mots de 32 bits) *)
 
-  Lemma elim_csrrw rd rs1 c12 m mc cs st post :
-    csr_addr_ok c12 -> csr5_ok st -> csr_rel st cs ->
-    mcomp_sat_priv (ExecuteCSR.execute (Csrrw rd rs1 c12) : M unit) (sP m mc cs Machine) post ->
-    let c := lookupCSR c12 in
-    post tt (sP (RiscvMachine.withRegs
-                   (if negb (Z.eqb rd 0)
-                    then setReg rd (ZToReg (csr_get st c)) m.(RiscvMachine.getRegs)
-                    else m.(RiscvMachine.getRegs)) m) mc
-               (csr_put cs c (regToZ_unsigned (getReg m.(RiscvMachine.getRegs) rs1))) Machine).
+  (** État du matériel, vu comme des mots : [mtvec] et [mcause] sont des mots entiers, que la
+      spécification éclate en champs ([of_hw]). *)
+  Record HW := mkHW {
+    h_mscratch: Z; h_mtvec: Z; h_mepc: Z; h_mcause: Z; h_mtval: Z;
+    h_mie: Z; h_mpie: Z; h_mpp: Z;
+  }.
+
+  Definition of_hw (h: HW) : PrivRegs :=
+    mkPrivRegs h.(h_mscratch) h.(h_mepc) h.(h_mtval)
+               (Z.shiftl h.(h_mtvec) (-2)) (bitSlice h.(h_mtvec) 0 2)
+               (bitSlice h.(h_mcause) 0 (32 - 1)) (bitSlice h.(h_mcause) (32 - 1) 32)
+               h.(h_mie) h.(h_mpie) h.(h_mpp).
+
+  Definition u32 (x: Z) : Prop := 0 <= x < 2 ^ width.
+
+  (** Invariant : mots de 32 bits, [mepc] aligné, bits de [mstatus] légaux. *)
+  Definition hw_ok (h: HW) : Prop :=
+    u32 h.(h_mscratch) /\ u32 h.(h_mtvec) /\ u32 h.(h_mepc) /\ Z.land h.(h_mepc) 3 = 0 /\
+    u32 h.(h_mcause) /\ u32 h.(h_mtval) /\
+    (h.(h_mie) = 0 \/ h.(h_mie) = 1) /\ (h.(h_mpie) = 0 \/ h.(h_mpie) = 1) /\
+    (h.(h_mpp) = 0 \/ h.(h_mpp) = 3).
+
+  Local Notation cMScratch := (riscv.Spec.CSR.MScratch).
+  Local Notation cMTVec := (riscv.Spec.CSR.MTVec).
+  Local Notation cMEPC := (riscv.Spec.CSR.MEPC).
+  Local Notation cMCause := (riscv.Spec.CSR.MCause).
+  Local Notation cMTVal := (riscv.Spec.CSR.MTVal).
+  Local Notation cCycle := (riscv.Spec.CSR.Cycle).
+  Local Notation cTime := (riscv.Spec.CSR.Time).
+  Local Notation cInstRet := (riscv.Spec.CSR.InstRet).
+  Local Notation cMHartID := (riscv.Spec.CSR.MHartID).
+  Local Notation cUStatus := (riscv.Spec.CSR.UStatus).
+  Local Notation cUIE := (riscv.Spec.CSR.UIE).
+  Local Notation cUTVec := (riscv.Spec.CSR.UTVec).
+  Local Notation cUScratch := (riscv.Spec.CSR.UScratch).
+  Local Notation cUEPC := (riscv.Spec.CSR.UEPC).
+  Local Notation cUCause := (riscv.Spec.CSR.UCause).
+  Local Notation cUTVal := (riscv.Spec.CSR.UTVal).
+  Local Notation cUIP := (riscv.Spec.CSR.UIP).
+  Local Notation cInvalidCSR := (riscv.Spec.CSR.InvalidCSR).
+  Local Notation cSEDeleg := (riscv.Spec.CSR.SEDeleg).
+  Local Notation cSIDeleg := (riscv.Spec.CSR.SIDeleg).
+  Local Notation cMHPM3 := (riscv.Spec.CSR.MHPMCounter3).
+  Local Notation cMHPM4 := (riscv.Spec.CSR.MHPMCounter4).
+  Local Notation cMHPM5 := (riscv.Spec.CSR.MHPMCounter5).
+  Local Notation cMHPM6 := (riscv.Spec.CSR.MHPMCounter6).
+  Local Notation cMHPM7 := (riscv.Spec.CSR.MHPMCounter7).
+  Local Notation cMHPM8 := (riscv.Spec.CSR.MHPMCounter8).
+  Local Notation cMHPM9 := (riscv.Spec.CSR.MHPMCounter9).
+  Local Notation cMHPM10 := (riscv.Spec.CSR.MHPMCounter10).
+  Local Notation cMHPM11 := (riscv.Spec.CSR.MHPMCounter11).
+  Local Notation cMHPM12 := (riscv.Spec.CSR.MHPMCounter12).
+  Local Notation cMHPM13 := (riscv.Spec.CSR.MHPMCounter13).
+  Local Notation cMHPM14 := (riscv.Spec.CSR.MHPMCounter14).
+  Local Notation cMHPM15 := (riscv.Spec.CSR.MHPMCounter15).
+  Local Notation cMHPM16 := (riscv.Spec.CSR.MHPMCounter16).
+  Local Notation cMHPM17 := (riscv.Spec.CSR.MHPMCounter17).
+  Local Notation cMHPM18 := (riscv.Spec.CSR.MHPMCounter18).
+  Local Notation cMHPM19 := (riscv.Spec.CSR.MHPMCounter19).
+  Local Notation cMHPM20 := (riscv.Spec.CSR.MHPMCounter20).
+  Local Notation cMHPM21 := (riscv.Spec.CSR.MHPMCounter21).
+  Local Notation cMHPM22 := (riscv.Spec.CSR.MHPMCounter22).
+  Local Notation cMHPM23 := (riscv.Spec.CSR.MHPMCounter23).
+  Local Notation cMHPM24 := (riscv.Spec.CSR.MHPMCounter24).
+  Local Notation cMHPM25 := (riscv.Spec.CSR.MHPMCounter25).
+  Local Notation cMHPM26 := (riscv.Spec.CSR.MHPMCounter26).
+  Local Notation cMHPM27 := (riscv.Spec.CSR.MHPMCounter27).
+  Local Notation cMHPM28 := (riscv.Spec.CSR.MHPMCounter28).
+  Local Notation cMHPM29 := (riscv.Spec.CSR.MHPMCounter29).
+  Local Notation cMHPM30 := (riscv.Spec.CSR.MHPMCounter30).
+  Local Notation cMHPM31 := (riscv.Spec.CSR.MHPMCounter31).
+
+  (** Les CSR du cœur, vues comme des mots. *)
+  Definition five (c: CSR) : Prop :=
+    c = cMScratch \/ c = cMTVec \/ c = cMEPC \/ c = cMCause \/ c = cMTVal.
+
+  Definition csr_get (h: HW) (c: CSR) : Z :=
+    match c with
+    | cMScratch => h.(h_mscratch)
+    | cMTVec => h.(h_mtvec)
+    | cMEPC => h.(h_mepc)
+    | cMCause => h.(h_mcause)
+    | cMTVal => h.(h_mtval)
+    | _ => 0
+    end.
+
+  Definition csr_set (h: HW) (c: CSR) (v: Z) : HW :=
+    match c with
+    | cMScratch => mkHW v h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
+    | cMTVec => mkHW h.(h_mscratch) v h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
+    | cMEPC => mkHW h.(h_mscratch) h.(h_mtvec) (Z.land v (-4)) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
+    | cMCause => mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) v h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
+    | cMTVal => mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) v h.(h_mie) h.(h_mpie) h.(h_mpp)
+    | _ => h
+    end.
+
+  (** Classes d'adresses CSR de la spécification. *)
+  Inductive ccls := CFive | CTrap | CZero | COnes | CFree.
+
+  Definition ccls_of (c: CSR) : ccls :=
+    match c with
+    | cMScratch | cMTVec | cMEPC | cMCause | cMTVal => CFive
+    | cCycle | cTime | cInstRet => CTrap
+    | cMHartID => CZero
+    | cUStatus | cUIE | cUTVec | cUScratch | cUEPC | cUCause | cUTVal | cUIP | cInvalidCSR | cSEDeleg | cSIDeleg
+    | cMHPM3 | cMHPM4 | cMHPM5 | cMHPM6 | cMHPM7 | cMHPM8 | cMHPM9 | cMHPM10 | cMHPM11 | cMHPM12 | cMHPM13 | cMHPM14 | cMHPM15 | cMHPM16 | cMHPM17 | cMHPM18 | cMHPM19 | cMHPM20 | cMHPM21 | cMHPM22 | cMHPM23 | cMHPM24 | cMHPM25 | cMHPM26 | cMHPM27 | cMHPM28 | cMHPM29 | cMHPM30 | cMHPM31 => COnes
+    | _ => CFree
+    end.
+
+  Definition cread (cl: ccls) (h: HW) (c: CSR) : word :=
+    match cl with
+    | CFive => ZToReg (csr_get h c)
+    | COnes => ZToReg (-1)
+    | _ => ZToReg 0
+    end.
+
+  Definition cwrite (cl: ccls) (h: HW) (c: CSR) (v: Z) : HW :=
+    match cl with
+    | CFive => csr_set h c v
+    | _ => h
+    end.
+
+  (** ** Résultat d'une instruction privilégiée *)
+
+  (** [o_npc = Some p] : l'instruction a appelé [setPC p] (saut, trap ou [mret]). *)
+  Record Out := mkOut {
+    o_regs: Registers; o_h: HW; o_md: PrivMode; o_npc: option word;
+  }.
+
+  Definition trap_hw (h: HW) (md: PrivMode) (pc cause: Z) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) (Z.land pc (-4)) cause 0 0 h.(h_mie) (encodePrivMode md).
+
+  Definition trap_target (h: HW) : word := ZToReg (Z.shiftl h.(h_mtvec) (-2) * 4).
+
+  Definition trap_out (h: HW) (md: PrivMode) (pc: word) (cause: Z) (regs: Registers) : Out :=
+    mkOut regs (trap_hw h md (regToZ_unsigned pc) cause) Machine (Some (trap_target h)).
+
+  (** État final de la plateforme : [m] et [mc] sont la machine et les métriques après la
+      recherche d'instruction et les événements de fuite, avant l'exécution. *)
+  Definition apply_out (o: Out) (m: RiscvMachine) (mc: MetricLog) : MPrivMachine :=
+    let m1 := RiscvMachine.withRegs o.(o_regs) m in
+    match o.(o_npc) with
+    | Some p => sP (updatePc (RiscvMachine.withNextPc p m1)) (addMetricInstructions 1 (addMetricJumps 1 mc))
+                   (of_hw o.(o_h)) o.(o_md)
+    | None => sP (updatePc m1) (addMetricInstructions 1 mc) (of_hw o.(o_h)) o.(o_md)
+    end.
+
+  Lemma bitSlice_small_lo x n : 0 <= x < 2 ^ n -> 0 <= n -> bitSlice x 0 n = x.
   Proof.
-    intros Hc Hok Hrel H c. cbv [ExecuteCSR.execute] in H.
-    pose proof (lookup_five c12 Hc) as Hf.
-    rewrite mcomp_sat_priv_bind in H.
-    apply (elim_checkPermissions _ c12 (sP m mc cs Machine) _ Hc eq_refl) in H.
-    rewrite mcomp_sat_priv_bind in H.
-    apply elim_getRegister in H.
-    rewrite mcomp_sat_priv_bind in H.
-    rewrite (priv_getCSR _ st) in H by assumption.
-    rewrite mcomp_sat_priv_bind in H.
-    rewrite (priv_setCSR _ st) in H by assumption.
-    cbn [mpcsrs mpbase mpmode] in H.
-    destruct (negb (Z.eqb rd 0)) eqn:E; cbv [when] in H.
+    intros H Hn. rewrite bitSlice_alt by lia. rewrite Z.pow_0_r, Z.div_1_r, Z.sub_0_r. apply Z.mod_small. exact H.
+  Qed.
+
+  Lemma bitSlice_small_hi x n m : 0 <= x < 2 ^ n -> n <= m -> 0 <= n -> bitSlice x n m = 0.
+  Proof.
+    intros H Hnm Hn. rewrite bitSlice_alt by lia. rewrite (Z.div_small x (2 ^ n)) by exact H.
+    apply Z.mod_0_l. apply Z.pow_nonzero; lia.
+  Qed.
+
+  Lemma trap_final_hw h md pc code :
+    0 <= code < 2 ^ 31 ->
+    trap_final md (raise_regs (of_hw h) pc code 0) = of_hw (trap_hw h md pc code).
+  Proof.
+    intros Hc. cbv [trap_final raise_regs of_hw trap_hw].
+    cbn [set_mcc set_mepc set_mpie set_mpp set_mtval r_mscratch r_mepc r_mtval r_mtvb r_mtvm r_mcc r_mci r_mie
+         r_mpie r_mpp h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp].
+    change (32 - 1) with 31.
+    rewrite (bitSlice_small_lo code 31 Hc ltac:(lia)), (bitSlice_small_hi code 31 32 Hc ltac:(lia) ltac:(lia)).
+    reflexivity.
+  Qed.
+
+  Lemma elim_raise_hw {A} (isInt code info: word) m mc h md postF postA :
+    mcomp_sat_priv (raiseExceptionWithInfo isInt code info : M A) (sP m mc (of_hw h) md) postF postA ->
+    regToZ_unsigned info = 0 /\
+    (regToZ_unsigned code = 2 \/ regToZ_unsigned code = 3 \/ regToZ_unsigned code = 8
+     \/ regToZ_unsigned code = 11) /\
+    postA (apply_out (trap_out h md m.(RiscvMachine.getPc) (regToZ_unsigned code) m.(RiscvMachine.getRegs)) m mc).
+  Proof.
+    intros H. apply elim_raise_regs in H. destruct H as [Htrap H].
+    cbv [trap_ok raise_regs set_mcc set_mepc set_mpie set_mpp set_mtval] in Htrap.
+    cbn in Htrap.
+    destruct Htrap as [Hi0 Hc0].
+    assert (Hi: regToZ_unsigned info = 0) by exact Hi0.
+    assert (Hc: regToZ_unsigned code = 2 \/ regToZ_unsigned code = 3 \/ regToZ_unsigned code = 8
+                \/ regToZ_unsigned code = 11) by exact Hc0.
+    assert (Hr: 0 <= regToZ_unsigned code < 2 ^ 31) by (destruct Hc as [E|[E|[E|E]]]; rewrite E; lia).
+    rewrite Hi in H.
+    rewrite (trap_final_hw h md _ _ Hr) in H.
+    refine (conj Hi (conj Hc _)).
+    destruct m as [regs pc npc mem xaddrs log trace].
+    exact H.
+  Qed.
+
+  (** ** Accès aux CSR par classe *)
+
+  Lemma five_of_cls c : ccls_of c = CFive -> five c.
+  Proof. destruct c; cbn [ccls_of]; intro Hc; try discriminate Hc; unfold five; auto 10. Qed.
+
+  Lemma sat_getCSR_five c h m mc md postF postA :
+    five c -> hw_ok h ->
+    mcomp_sat_priv (CSRSpec.getCSR c) (sP m mc (of_hw h) md) postF postA <->
+    postF (ZToReg (csr_get h c)) (sP m mc (of_hw h) md).
+  Proof.
+    intros Hc Hok. destruct Hok as (_ & _ & _ & _ & Hmc & _).
+    cbv [CSRSpec.getCSR]. rewrite sat_bind.
+    destruct Hc as [-> | [-> | [-> | [-> | ->]]]]; cbn [CSRGetSet.getCSR csr_get].
+    - rewrite sat_get_mscratch, sat_ret. reflexivity.
+    - rewrite sat_bind, sat_get_mtvb, sat_bind, sat_get_mtvm, sat_ret.
+      cbv [of_hw r_mtvb r_mtvm].
+      replace (Z.lor (Z.shiftl (Z.shiftl h.(h_mtvec) (-2)) 2) (bitSlice h.(h_mtvec) 0 2)) with h.(h_mtvec).
+      + reflexivity.
+      + unfold bitSlice. Z.bitblast.
+    - rewrite sat_get_mepc, sat_ret. reflexivity.
+    - cbv [Spec.Machine.getXLEN].
+      rewrite sat_bind, sat_bind, sat_get_mxl. cbn [Z.eqb Pos.eqb].
+      rewrite sat_ret, sat_bind, sat_get_mcc, sat_bind, sat_get_mci, sat_ret.
+      cbv [of_hw r_mcc r_mci].
+      replace (Z.lor (Z.shiftl (bitSlice h.(h_mcause) (32 - 1) 32) (32 - 1)) (bitSlice h.(h_mcause) 0 (32 - 1)))
+        with h.(h_mcause).
+      + reflexivity.
+      + assert (Hhi: forall l, 32 <= l -> Z.testbit (h_mcause h) l = false).
+        { intros l Hl. destruct Hmc as [Hc0 Hc1]. rewrite Hw in Hc1.
+          destruct (Z.eq_dec (h_mcause h) 0) as [E|E]; [rewrite E; apply Z.testbit_0_l|].
+          apply Z.bits_above_log2; [exact Hc0|].
+          apply Z.log2_lt_pow2; [lia|].
+          eapply Z.lt_le_trans; [exact Hc1|].
+          apply Z.pow_le_mono_r; lia. }
+        change (32 - 1) with 31. unfold bitSlice. Z.bitblast.
+        rewrite Hhi by lia. reflexivity.
+    - rewrite sat_get_mtval, sat_ret. reflexivity.
+  Qed.
+
+  Lemma sat_setCSR_five c w h m mc md postF postA :
+    five c ->
+    mcomp_sat_priv (CSRSpec.setCSR c w) (sP m mc (of_hw h) md) postF postA <->
+    postF tt (sP m mc (of_hw (csr_set h c (regToZ_unsigned w))) md).
+  Proof.
+    intros Hc. cbv [CSRSpec.setCSR].
+    destruct Hc as [-> | [-> | [-> | [-> | ->]]]]; cbn [CSRGetSet.setCSR csr_set].
+    - rewrite sat_set_mscratch. reflexivity.
+    - rewrite sat_bind, sat_set_mtvm, sat_set_mtvb. reflexivity.
+    - rewrite sat_set_mepc. reflexivity.
+    - cbv [Spec.Machine.getXLEN].
+      rewrite sat_bind, sat_bind, sat_get_mxl. cbn [Z.eqb Pos.eqb].
+      rewrite sat_ret, sat_bind, sat_set_mcc, sat_set_mci. reflexivity.
+    - rewrite sat_set_mtval. reflexivity.
+  Qed.
+
+  Lemma getCSR_ones c : ccls_of c = COnes -> (CSRSpec.getCSR c : M word) = Return (ZToReg (-1)).
+  Proof. destruct c; cbn [ccls_of]; intro Hc; try discriminate Hc; reflexivity. Qed.
+
+  Lemma getCSR_zero c : ccls_of c = CZero -> (CSRSpec.getCSR c : M word) = Return (ZToReg 0).
+  Proof. destruct c; cbn [ccls_of]; intro Hc; try discriminate Hc; reflexivity. Qed.
+
+  Lemma setCSR_noop c w : (ccls_of c = COnes \/ ccls_of c = CZero) -> (CSRSpec.setCSR c w : M unit) = Return tt.
+  Proof. destruct c; cbn [ccls_of]; intros [Hc|Hc]; try discriminate Hc; reflexivity. Qed.
+
+  (** Lire une CSR qui trappe ([cycle], [time], [instret]). *)
+  Lemma elim_getCSR_trap c (K: word -> M unit) m mc h md postF postA :
+    ccls_of c = CTrap ->
+    mcomp_sat_priv (Bind (CSRSpec.getCSR c) K) (sP m mc (of_hw h) md) postF postA ->
+    postA (apply_out (trap_out h md m.(RiscvMachine.getPc) 2 m.(RiscvMachine.getRegs)) m mc).
+  Proof.
+    intros Hc H.
+    assert (Hg: (CSRSpec.getCSR c : M word) =
+                Bind (raiseExceptionWithInfo (ZToReg 0) (ZToReg 2) (ZToReg 0) : M Z) (fun r => Return (ZToReg r)))
+      by (destruct c; cbn [ccls_of] in Hc; try discriminate Hc; reflexivity).
+    rewrite Hg in H. rewrite sat_bind, sat_bind in H.
+    apply elim_raise_hw in H. destruct H as (_ & _ & H).
+    assert (E: regToZ_unsigned (ZToReg 2 : word) = 2) by (apply regToZ_ZToReg_small; rewrite Hw; lia).
+    rewrite E in H. exact H.
+  Qed.
+
+  Lemma sat_get_none f m mc r md postF postA :
+    regs_get r f = None ->
+    mcomp_sat_priv (getCSRField f) (sP m mc r md) postF postA -> False.
+  Proof. intros E H. rewrite sat_getCSRField in H. cbn [mpcsrs] in H. rewrite E in H. exact H. Qed.
+
+  (** Les CSR « libres » : leur lecture touche un champ que la plateforme refuse. *)
+  Lemma getCSR_free c m mc h md (postF: word -> _) postA :
+    ccls_of c = CFree ->
+    mcomp_sat_priv (CSRSpec.getCSR c) (sP m mc (of_hw h) md) postF postA -> False.
+  Proof.
+    destruct c; cbn [ccls_of]; intro Hc; try discriminate Hc;
+      cbv [CSRSpec.getCSR CSRGetSet.getCSR CSRGetSet.getCSR_SStatus Spec.Machine.getXLEN]; intro H;
+      rewrite sat_bind in H;
+      repeat first
+        [ rewrite sat_bind in H
+        | rewrite sat_get_mxl in H; cbn beta in H; cbn [Z.eqb Pos.eqb] in H
+        | rewrite sat_get_mode in H; cbn beta in H
+        | rewrite sat_ret in H; cbn beta in H
+        | (refine (sat_get_none _ _ _ _ _ _ _ _ H); reflexivity) ].
+    all: (match goal with H : mcomp_sat_priv ?m _ _ _ |- _ => idtac "HYP:" m end; fail "reste").
+  Qed.
+
+  Lemma elim_getCSR_k c (K: word -> M unit) m mc h md postF postA :
+    hw_ok h ->
+    mcomp_sat_priv (Bind (CSRSpec.getCSR c) K) (sP m mc (of_hw h) md) postF postA ->
+    match ccls_of c with
+    | CFive | COnes | CZero =>
+        mcomp_sat_priv (K (cread (ccls_of c) h c)) (sP m mc (of_hw h) md) postF postA
+    | CTrap => postA (apply_out (trap_out h md m.(RiscvMachine.getPc) 2 m.(RiscvMachine.getRegs)) m mc)
+    | CFree => False
+    end.
+  Proof.
+    intros Hok H.
+    destruct (ccls_of c) eqn:Ec.
+    - rewrite sat_bind, (sat_getCSR_five c h) in H by (try apply five_of_cls; assumption).
+      exact H.
+    - exact (elim_getCSR_trap c K m mc h md postF postA Ec H).
+    - rewrite (getCSR_zero c Ec) in H. exact H.
+    - rewrite (getCSR_ones c Ec) in H. exact H.
+    - exfalso. rewrite sat_bind in H. exact (getCSR_free c m mc h md _ _ Ec H).
+  Qed.
+
+  (** ** Permissions et instructions CSR *)
+
+  Definition perm_trap (md: PrivMode) (isW: bool) (c12: Z) : bool :=
+    orb (PrivMode_ltb md (decodePrivMode (bitSlice c12 8 10))) (andb (Z.eqb (bitSlice c12 10 12) 3) isW).
+
+  Local Notation trapA h md m mc cause :=
+    (apply_out (trap_out h md m.(RiscvMachine.getPc) cause m.(RiscvMachine.getRegs)) m mc).
+
+  Lemma elim_perm isW c12 (K: M unit) m mc h md postF postA :
+    mcomp_sat_priv (Bind (ExecuteCSR.checkPermissions isW c12) (fun _ => K)) (sP m mc (of_hw h) md) postF postA ->
+    if perm_trap md isW c12 then postA (trapA h md m mc 2)
+    else mcomp_sat_priv K (sP m mc (of_hw h) md) postF postA.
+  Proof.
+    intros H. cbv [ExecuteCSR.checkPermissions] in H.
+    rewrite sat_bind, sat_bind, sat_get_mode in H. cbv zeta in H. cbn beta in H.
+    unfold perm_trap.
+    destruct (orb (PrivMode_ltb md (decodePrivMode (bitSlice c12 8 10)))
+                  (andb (Z.eqb (bitSlice c12 10 12) 3) isW)) eqn:E.
+    - cbv [when] in H. try rewrite E in H.
+      unfold raiseException in H. apply elim_raise_hw in H. destruct H as (_ & _ & H).
+      assert (E2: regToZ_unsigned (ZToReg 2 : word) = 2) by (apply regToZ_ZToReg_small; rewrite Hw; lia).
+      rewrite E2 in H. exact H.
+    - cbv [when] in H. try rewrite E in H. rewrite sat_ret in H. exact H.
+  Qed.
+
+  Lemma elim_setCSR_k c w (K: M unit) m mc h md postF postA :
+    (ccls_of c = CFive \/ ccls_of c = COnes \/ ccls_of c = CZero) ->
+    mcomp_sat_priv (Bind (CSRSpec.setCSR c w) (fun _ => K)) (sP m mc (of_hw h) md) postF postA ->
+    mcomp_sat_priv K (sP m mc (of_hw (cwrite (ccls_of c) h c (regToZ_unsigned w))) md) postF postA.
+  Proof.
+    intros Hc H.
+    destruct (ccls_of c) eqn:Ec; try (destruct Hc as [E|[E|E]]; discriminate E).
+    - rewrite sat_bind, (sat_setCSR_five c w h) in H by (apply five_of_cls; exact Ec). exact H.
+    - rewrite (setCSR_noop c w) in H by (right; exact Ec). exact H.
+    - rewrite (setCSR_noop c w) in H by (left; exact Ec). exact H.
+  Qed.
+
+  Lemma elim_wrrd rd y m mc cs md postF postA :
+    mcomp_sat_priv (when (negb (Z.eqb rd 0)) (setRegister rd y) : M unit) (sP m mc cs md) postF postA ->
+    postF tt (sP (RiscvMachine.withRegs (if negb (Z.eqb rd 0) then setReg rd y m.(RiscvMachine.getRegs)
+                                         else m.(RiscvMachine.getRegs)) m) mc cs md).
+  Proof.
+    intros H. cbv [when] in H.
+    destruct (negb (Z.eqb rd 0)).
     - apply elim_setRegister in H. exact H.
-    - rewrite mcomp_sat_priv_ret in H. destruct m. exact H.
+    - rewrite sat_ret in H. destruct m. exact H.
   Qed.
 
-  Lemma elim_csrrs_c (isOr: bool) rd rs1 c12 m mc cs st post :
-    csr_addr_ok c12 -> csr5_ok st -> csr_rel st cs ->
-    mcomp_sat_priv
-      (ExecuteCSR.execute (if isOr then Csrrs rd rs1 c12 else Csrrc rd rs1 c12) : M unit)
-      (sP m mc cs Machine) post ->
-    let c := lookupCSR c12 in
-    let mask := getReg m.(RiscvMachine.getRegs) rs1 in
-    let val : word := ZToReg (csr_get st c) in
-    post tt (sP (RiscvMachine.withRegs (setReg rd val m.(RiscvMachine.getRegs)) m) mc
-               (if negb (Z.eqb rs1 0)
-                then csr_put cs c (regToZ_unsigned (if isOr then or val mask else and val (lnot mask)))
-                else cs) Machine).
-  Proof.
-    intros Hc Hok Hrel H c mask val. cbv [ExecuteCSR.execute] in H.
-    pose proof (lookup_five c12 Hc) as Hf.
-    destruct isOr; rewrite mcomp_sat_priv_bind in H;
-      apply (elim_checkPermissions _ c12 (sP m mc cs Machine) _ Hc eq_refl) in H;
-      rewrite mcomp_sat_priv_bind in H; apply elim_getRegister in H;
-      rewrite mcomp_sat_priv_bind in H; rewrite (priv_getCSR _ st) in H by assumption;
-      rewrite mcomp_sat_priv_bind in H;
-      destruct (negb (Z.eqb rs1 0)) eqn:E; cbv [when] in H.
-    - rewrite (priv_setCSR _ st) in H by assumption. cbn [mpcsrs mpbase mpmode] in H.
-      apply elim_setRegister in H. exact H.
-    - rewrite mcomp_sat_priv_ret in H. apply elim_setRegister in H. exact H.
-    - rewrite (priv_setCSR _ st) in H by assumption. cbn [mpcsrs mpbase mpmode] in H.
-      apply elim_setRegister in H. exact H.
-    - rewrite mcomp_sat_priv_ret in H. apply elim_setRegister in H. exact H.
-  Qed.
-
-  Lemma elim_csrrwi rd zimm c12 m mc cs st post :
-    csr_addr_ok c12 -> csr5_ok st -> csr_rel st cs ->
-    mcomp_sat_priv (ExecuteCSR.execute (Csrrwi rd zimm c12) : M unit) (sP m mc cs Machine) post ->
-    let c := lookupCSR c12 in
-    post tt (sP (RiscvMachine.withRegs
-                   (if negb (Z.eqb rd 0)
-                    then setReg rd (ZToReg (csr_get st c)) m.(RiscvMachine.getRegs)
-                    else m.(RiscvMachine.getRegs)) m) mc
-               (csr_put cs c (regToZ_unsigned (ZToReg zimm : word))) Machine).
-  Proof.
-    intros Hc Hok Hrel H c. cbv [ExecuteCSR.execute] in H.
-    pose proof (lookup_five c12 Hc) as Hf.
-    rewrite mcomp_sat_priv_bind in H.
-    apply (elim_checkPermissions _ c12 (sP m mc cs Machine) _ Hc eq_refl) in H.
-    rewrite mcomp_sat_priv_bind in H.
-    rewrite (priv_getCSR _ st) in H by assumption.
-    rewrite mcomp_sat_priv_bind in H.
-    rewrite (priv_setCSR _ st) in H by assumption.
-    cbn [mpcsrs mpbase mpmode] in H.
-    destruct (negb (Z.eqb rd 0)) eqn:E; cbv [when] in H.
-    - apply elim_setRegister in H. exact H.
-    - rewrite mcomp_sat_priv_ret in H. destruct m. exact H.
-  Qed.
-
-  Lemma elim_csrrsi_c (isOr: bool) rd zimm c12 m mc cs st post :
-    csr_addr_ok c12 -> csr5_ok st -> csr_rel st cs ->
-    mcomp_sat_priv
-      (ExecuteCSR.execute (if isOr then Csrrsi rd zimm c12 else Csrrci rd zimm c12) : M unit)
-      (sP m mc cs Machine) post ->
-    let c := lookupCSR c12 in
-    let mask : word := ZToReg zimm in
-    let val : word := ZToReg (csr_get st c) in
-    post tt (sP (RiscvMachine.withRegs (setReg rd val m.(RiscvMachine.getRegs)) m) mc
-               (if negb (Z.eqb zimm 0)
-                then csr_put cs c (regToZ_unsigned (if isOr then or val mask else and val (lnot mask)))
-                else cs) Machine).
-  Proof.
-    intros Hc Hok Hrel H c mask val. cbv [ExecuteCSR.execute] in H.
-    pose proof (lookup_five c12 Hc) as Hf.
-    destruct isOr; rewrite mcomp_sat_priv_bind in H;
-      apply (elim_checkPermissions _ c12 (sP m mc cs Machine) _ Hc eq_refl) in H;
-      rewrite mcomp_sat_priv_bind in H; rewrite (priv_getCSR _ st) in H by assumption;
-      rewrite mcomp_sat_priv_bind in H;
-      destruct (negb (Z.eqb zimm 0)) eqn:E; cbv [when] in H.
-    - rewrite (priv_setCSR _ st) in H by assumption. cbn [mpcsrs mpbase mpmode] in H.
-      apply elim_setRegister in H. exact H.
-    - rewrite mcomp_sat_priv_ret in H. apply elim_setRegister in H. exact H.
-    - rewrite (priv_setCSR _ st) in H by assumption. cbn [mpcsrs mpbase mpmode] in H.
-      apply elim_setRegister in H. exact H.
-    - rewrite mcomp_sat_priv_ret in H. apply elim_setRegister in H. exact H.
-  Qed.
-
+  (** Les six formes de Zicsr. *)
   Definition csr_form (ci: InstructionCSR) : Prop :=
     match ci with
     | Csrrw _ _ _ | Csrrs _ _ _ | Csrrc _ _ _ | Csrrwi _ _ _ | Csrrsi _ _ _ | Csrrci _ _ _ => True
@@ -465,305 +713,410 @@ Section CsrSpec.
     | _ => 0
     end.
 
-  (** Résultat (registres, fichier de CSR) de l'exécution d'une instruction CSR en mode M. *)
-  Definition csr_res (ci: InstructionCSR) (regs: Registers) (cs: CSRFile) (st: Csr5) :
-    Registers * CSRFile :=
+  Definition csr_isw (ci: InstructionCSR) : bool :=
     match ci with
-    | Csrrw rd rs1 c12 =>
-        let c := lookupCSR c12 in
-        ((if negb (Z.eqb rd 0) then setReg rd (ZToReg (csr_get st c)) regs else regs),
-         csr_put cs c (regToZ_unsigned (getReg regs rs1)))
-    | Csrrs rd rs1 c12 =>
-        let c := lookupCSR c12 in
-        let mask := getReg regs rs1 in
-        let val : word := ZToReg (csr_get st c) in
-        (setReg rd val regs,
-         if negb (Z.eqb rs1 0) then csr_put cs c (regToZ_unsigned (or val mask)) else cs)
-    | Csrrc rd rs1 c12 =>
-        let c := lookupCSR c12 in
-        let mask := getReg regs rs1 in
-        let val : word := ZToReg (csr_get st c) in
-        (setReg rd val regs,
-         if negb (Z.eqb rs1 0) then csr_put cs c (regToZ_unsigned (and val (lnot mask))) else cs)
-    | Csrrwi rd zimm c12 =>
-        let c := lookupCSR c12 in
-        ((if negb (Z.eqb rd 0) then setReg rd (ZToReg (csr_get st c)) regs else regs),
-         csr_put cs c (regToZ_unsigned (ZToReg zimm : word)))
-    | Csrrsi rd zimm c12 =>
-        let c := lookupCSR c12 in
-        let mask : word := ZToReg zimm in
-        let val : word := ZToReg (csr_get st c) in
-        (setReg rd val regs,
-         if negb (Z.eqb zimm 0) then csr_put cs c (regToZ_unsigned (or val mask)) else cs)
-    | Csrrci rd zimm c12 =>
-        let c := lookupCSR c12 in
-        let mask : word := ZToReg zimm in
-        let val : word := ZToReg (csr_get st c) in
-        (setReg rd val regs,
-         if negb (Z.eqb zimm 0) then csr_put cs c (regToZ_unsigned (and val (lnot mask))) else cs)
-    | _ => (regs, cs)
+    | Csrrw _ _ _ | Csrrwi _ _ _ => true
+    | Csrrs _ rs1 _ | Csrrc _ rs1 _ => negb (Z.eqb rs1 0)
+    | Csrrsi _ z _ | Csrrci _ z _ => negb (Z.eqb z 0)
+    | _ => false
     end.
 
-  Lemma elim_csr ci m mc cs st post :
-    csr_form ci -> csr_addr_ok (csr_addr_of ci) -> csr5_ok st -> csr_rel st cs ->
-    mcomp_sat_priv (ExecuteCSR.execute ci : M unit) (sP m mc cs Machine) post ->
-    post tt (sP (RiscvMachine.withRegs (fst (csr_res ci m.(RiscvMachine.getRegs) cs st)) m) mc
-                (snd (csr_res ci m.(RiscvMachine.getRegs) cs st)) Machine).
-  Proof.
-    intros Hf Ha Hok Hrel H.
-    destruct ci; try contradiction; cbn [csr_addr_of] in Ha; cbn [csr_res fst snd].
-    - eapply elim_csrrw; eauto.
-    - exact (elim_csrrs_c true _ _ _ _ _ _ _ _ Ha Hok Hrel H).
-    - exact (elim_csrrs_c false _ _ _ _ _ _ _ _ Ha Hok Hrel H).
-    - eapply elim_csrrwi; eauto.
-    - exact (elim_csrrsi_c true _ _ _ _ _ _ _ _ Ha Hok Hrel H).
-    - exact (elim_csrrsi_c false _ _ _ _ _ _ _ _ Ha Hok Hrel H).
-  Qed.
-
-  (** ** Le même résultat, côté état à cinq mots *)
-
-  (** [x] est la valeur lue dans le registre [rs1] (ignorée par les formes immédiates). *)
-  Definition csr_res_stx (ci: InstructionCSR) (x: word) (st: Csr5) : Csr5 :=
+  (** Registres et CSR après une instruction CSR qui ne trappe pas. *)
+  Definition csr_nontrap (ci: InstructionCSR) (cl: ccls) (regs: Registers) (h: HW) : Registers * HW :=
+    let c := lookupCSR (csr_addr_of ci) in
+    let y := cread cl h c in
     match ci with
-    | Csrrw rd rs1 c12 => csr_set st (lookupCSR c12) (regToZ_unsigned x)
-    | Csrrs rd rs1 c12 =>
-        let c := lookupCSR c12 in
-        let val : word := ZToReg (csr_get st c) in
-        if negb (Z.eqb rs1 0) then csr_set st c (regToZ_unsigned (or val x)) else st
-    | Csrrc rd rs1 c12 =>
-        let c := lookupCSR c12 in
-        let val : word := ZToReg (csr_get st c) in
-        if negb (Z.eqb rs1 0) then csr_set st c (regToZ_unsigned (and val (lnot x))) else st
-    | Csrrwi rd zimm c12 => csr_set st (lookupCSR c12) (regToZ_unsigned (ZToReg zimm : word))
-    | Csrrsi rd zimm c12 =>
-        let c := lookupCSR c12 in
-        let val : word := ZToReg (csr_get st c) in
-        if negb (Z.eqb zimm 0)
-        then csr_set st c (regToZ_unsigned (or val (ZToReg zimm : word))) else st
-    | Csrrci rd zimm c12 =>
-        let c := lookupCSR c12 in
-        let val : word := ZToReg (csr_get st c) in
-        if negb (Z.eqb zimm 0)
-        then csr_set st c (regToZ_unsigned (and val (lnot (ZToReg zimm : word)))) else st
-    | _ => st
+    | Csrrw rd rs1 _ => ((if negb (Z.eqb rd 0) then setReg rd y regs else regs),
+                         cwrite cl h c (regToZ_unsigned (getReg regs rs1)))
+    | Csrrs rd rs1 _ => (setReg rd y regs,
+                         if negb (Z.eqb rs1 0)
+                         then cwrite cl h c (regToZ_unsigned (or y (getReg regs rs1))) else h)
+    | Csrrc rd rs1 _ => (setReg rd y regs,
+                         if negb (Z.eqb rs1 0)
+                         then cwrite cl h c (regToZ_unsigned (and y (lnot (getReg regs rs1)))) else h)
+    | Csrrwi rd z _ => ((if negb (Z.eqb rd 0) then setReg rd y regs else regs),
+                        cwrite cl h c (regToZ_unsigned (ZToReg z : word)))
+    | Csrrsi rd z _ => (setReg rd y regs,
+                        if negb (Z.eqb z 0)
+                        then cwrite cl h c (regToZ_unsigned (or y (ZToReg z : word))) else h)
+    | Csrrci rd z _ => (setReg rd y regs,
+                        if negb (Z.eqb z 0)
+                        then cwrite cl h c (regToZ_unsigned (and y (lnot (ZToReg z : word)))) else h)
+    | _ => (regs, h)
     end.
 
-  Definition rs1_of (ci: InstructionCSR) : Z :=
-    match ci with Csrrw _ r _ | Csrrs _ r _ | Csrrc _ r _ => r | _ => 0 end.
+  (** Ce que dit la sûreté de [execute ci] : un trap (permission ou lecture d'un compteur), ou
+      l'effet sans trap sur les registres et les CSR. *)
+  Definition csr_post (ci: InstructionCSR) (m: RiscvMachine) (mc: MetricLog) (h: HW) (md: PrivMode)
+             (postF: unit -> MPrivMachine -> Prop) (postA: MPrivMachine -> Prop) : Prop :=
+    let c12 := csr_addr_of ci in
+    if perm_trap md (csr_isw ci) c12 then postA (trapA h md m mc 2)
+    else match ccls_of (lookupCSR c12) with
+         | CTrap => postA (trapA h md m mc 2)
+         | CFree => False
+         | cl => postF tt (sP (RiscvMachine.withRegs (fst (csr_nontrap ci cl m.(RiscvMachine.getRegs) h)) m) mc
+                              (of_hw (snd (csr_nontrap ci cl m.(RiscvMachine.getRegs) h))) md)
+         end.
 
-  Definition csr_res_st (ci: InstructionCSR) (regs: Registers) (st: Csr5) : Csr5 :=
-    csr_res_stx ci (getReg regs (rs1_of ci)) st.
+  Lemma class_ok cl c : ccls_of c = cl -> (cl = CFive \/ cl = COnes \/ cl = CZero) ->
+    (ccls_of c = CFive \/ ccls_of c = COnes \/ ccls_of c = CZero).
+  Proof. intros E [H|[H|H]]; subst; auto. Qed.
 
-  Lemma lnot_eq (x: word) : lnot x = Zmod.not x.
+  (** Queue d'une forme « lecture, écriture conditionnelle, écriture de rd » (csrrs/csrrc et
+      variantes immédiates) : [wen] est la condition d'écriture. *)
+  Lemma elim_cond_write (wen: bool) c w (K: M unit) m mc h md postF postA :
+    (ccls_of c = CFive \/ ccls_of c = COnes \/ ccls_of c = CZero) ->
+    mcomp_sat_priv (Bind (when wen (CSRSpec.setCSR c w)) (fun _ => K)) (sP m mc (of_hw h) md) postF postA ->
+    mcomp_sat_priv K (sP m mc (of_hw (if wen then cwrite (ccls_of c) h c (regToZ_unsigned w) else h)) md) postF postA.
   Proof.
-    apply Zmod.unsigned_inj.
-    rewrite bits.unsigned_not.
-    cbv [lnot xor maxUnsigned MachineWidth_XLEN].
-    pose proof (Z.pow_pos_nonneg 2 width ltac:(lia) ltac:(lia)) as Hp.
-    assert (Hr: 0 <= Zmod.unsigned x < 2 ^ width)
-      by (destruct (Zmod.unsigned_range x) as [H | [H | H]]; [exact H | lia | lia]).
-    cbv [Zmod.xor]. rewrite !Zmod.unsigned_of_Z.
-    rewrite (Z.mod_small (2 ^ width - 1) (2 ^ width)) by lia.
-    rewrite Z.sub_1_r. rewrite <- Z.ones_equiv by lia.
-    rewrite <- Z.land_ones by lia.
-    destruct Hr as [Hr0 Hr1].
-    Z.bitblast.
+    intros Hc H. cbv [when] in H. destruct wen.
+    - exact (elim_setCSR_k c w K m mc h md postF postA Hc H).
+    - rewrite sat_bind, sat_ret in H. exact H.
   Qed.
 
-  (** L'instruction CSR désignée par [funct3] (champs rd, rs1 ou zimm, csr12 pris dans le mot). *)
-  Definition mk_csr (f3 rd r1 c12: Z) : InstructionCSR :=
-    match f3 with
-    | 1 => Csrrw rd r1 c12
-    | 2 => Csrrs rd r1 c12
-    | 3 => Csrrc rd r1 c12
-    | 5 => Csrrwi rd r1 c12
-    | 6 => Csrrsi rd r1 c12
-    | 7 => Csrrci rd r1 c12
-    | _ => riscv.Spec.Decode.InvalidCSR
-    end.
-
-  (** Forme unifiée de l'effet sur l'état des CSR, indexée par [funct3] : c'est celle que le
-      matériel calcule. *)
-  Definition csr_src (f3 rs1f: Z) (x: word) : word :=
-    if orb (orb (Z.eqb f3 5) (Z.eqb f3 6)) (Z.eqb f3 7) then ZToReg rs1f else x.
-
-  Definition csr_new (f3: Z) (old src: word) : word :=
-    if orb (Z.eqb f3 1) (Z.eqb f3 5) then src
-    else if orb (Z.eqb f3 2) (Z.eqb f3 6) then or old src
-    else and old (lnot src).
-
-  Definition csr_wen (f3 rs1f: Z) : bool :=
-    orb (orb (Z.eqb f3 1) (Z.eqb f3 5)) (negb (Z.eqb rs1f 0)).
-
-  Lemma csr_res_stx_unified f3 rd rs1f c12 x st :
-    (f3 = 1 \/ f3 = 2 \/ f3 = 3 \/ f3 = 5 \/ f3 = 6 \/ f3 = 7) ->
-    csr_res_stx (mk_csr f3 rd rs1f c12) x st
-    = if csr_wen f3 rs1f
-      then csr_set st (lookupCSR c12)
-             (regToZ_unsigned (csr_new f3 (ZToReg (csr_get st (lookupCSR c12))) (csr_src f3 rs1f x)))
-      else st.
+  Lemma elim_csr_exec ci m mc h md postF postA :
+    csr_form ci -> hw_ok h ->
+    mcomp_sat_priv (ExecuteCSR.execute ci : M unit) (sP m mc (of_hw h) md) postF postA ->
+    csr_post ci m mc h md postF postA.
   Proof.
-    intros Hf.
-    destruct Hf as [-> | [-> | [-> | [-> | [-> | ->]]]]]; cbv [mk_csr csr_res_stx csr_wen csr_new csr_src];
-      cbn [Z.eqb Pos.eqb orb negb andb]; destruct (Z.eqb rs1f 0); reflexivity.
+    intros Hf Hok H. cbv [csr_post].
+    destruct ci; try exact (False_rect _ Hf); cbn [csr_addr_of csr_isw]; cbv [ExecuteCSR.execute] in H.
+    (* Csrrw *)
+    - apply elim_perm in H.
+      destruct (perm_trap md true csr12) eqn:Ep; [exact H|].
+      rewrite sat_bind in H. apply elim_getRegister in H. cbn beta in H.
+      apply elim_getCSR_k in H; [|exact Hok].
+      destruct (ccls_of (lookupCSR csr12)) eqn:Ec; try exact H.
+      all: (cbn beta in H;
+            apply (elim_setCSR_k _ _ _ _ _ _ _ _ _ (class_ok _ _ Ec ltac:(auto))) in H;
+            apply elim_wrrd in H; try rewrite Ec in H; cbv [csr_nontrap]; cbn [fst snd csr_addr_of]; exact H).
+    (* Csrrs *)
+    - apply elim_perm in H.
+      destruct (perm_trap md (negb (Z.eqb rs1 0)) csr12) eqn:Ep; [exact H|].
+      rewrite sat_bind in H. apply elim_getRegister in H. cbn beta in H.
+      apply elim_getCSR_k in H; [|exact Hok].
+      destruct (ccls_of (lookupCSR csr12)) eqn:Ec; try exact H.
+      all: (cbn beta in H;
+            apply (elim_cond_write _ _ _ _ _ _ _ _ _ _ (class_ok _ _ Ec ltac:(auto))) in H;
+            apply elim_setRegister in H; try rewrite Ec in H; cbv [csr_nontrap]; cbn [fst snd csr_addr_of]; exact H).
+    (* Csrrc *)
+    - apply elim_perm in H.
+      destruct (perm_trap md (negb (Z.eqb rs1 0)) csr12) eqn:Ep; [exact H|].
+      rewrite sat_bind in H. apply elim_getRegister in H. cbn beta in H.
+      apply elim_getCSR_k in H; [|exact Hok].
+      destruct (ccls_of (lookupCSR csr12)) eqn:Ec; try exact H.
+      all: (cbn beta in H;
+            apply (elim_cond_write _ _ _ _ _ _ _ _ _ _ (class_ok _ _ Ec ltac:(auto))) in H;
+            apply elim_setRegister in H; try rewrite Ec in H; cbv [csr_nontrap]; cbn [fst snd csr_addr_of]; exact H).
+    (* Csrrwi *)
+    - apply elim_perm in H.
+      destruct (perm_trap md true csr12) eqn:Ep; [exact H|].
+      apply elim_getCSR_k in H; [|exact Hok].
+      destruct (ccls_of (lookupCSR csr12)) eqn:Ec; try exact H.
+      all: (cbn beta in H;
+            apply (elim_setCSR_k _ _ _ _ _ _ _ _ _ (class_ok _ _ Ec ltac:(auto))) in H;
+            apply elim_wrrd in H; try rewrite Ec in H; cbv [csr_nontrap]; cbn [fst snd csr_addr_of]; exact H).
+    (* Csrrsi *)
+    - apply elim_perm in H.
+      destruct (perm_trap md (negb (Z.eqb zimm 0)) csr12) eqn:Ep; [exact H|].
+      apply elim_getCSR_k in H; [|exact Hok].
+      destruct (ccls_of (lookupCSR csr12)) eqn:Ec; try exact H.
+      all: (cbn beta in H;
+            apply (elim_cond_write _ _ _ _ _ _ _ _ _ _ (class_ok _ _ Ec ltac:(auto))) in H;
+            apply elim_setRegister in H; try rewrite Ec in H; cbv [csr_nontrap]; cbn [fst snd csr_addr_of]; exact H).
+    (* Csrrci *)
+    - apply elim_perm in H.
+      destruct (perm_trap md (negb (Z.eqb zimm 0)) csr12) eqn:Ep; [exact H|].
+      apply elim_getCSR_k in H; [|exact Hok].
+      destruct (ccls_of (lookupCSR csr12)) eqn:Ec; try exact H.
+      all: (cbn beta in H;
+            apply (elim_cond_write _ _ _ _ _ _ _ _ _ _ (class_ok _ _ Ec ltac:(auto))) in H;
+            apply elim_setRegister in H; try rewrite Ec in H; cbv [csr_nontrap]; cbn [fst snd csr_addr_of]; exact H).
   Qed.
 
-  Definition rd_of (ci: InstructionCSR) : Z :=
+  (** ** [ecall], [ebreak], [mret], [sret], [uret], et le mot nul *)
+
+  Definition mret_hw (h: HW) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mpie) 1 0.
+
+  Definition sys_post (ci: InstructionCSR) (m: RiscvMachine) (mc: MetricLog) (h: HW) (md: PrivMode)
+             (postF: unit -> MPrivMachine -> Prop) (postA: MPrivMachine -> Prop) : Prop :=
     match ci with
-    | Csrrw rd _ _ | Csrrs rd _ _ | Csrrc rd _ _ | Csrrwi rd _ _ | Csrrsi rd _ _ | Csrrci rd _ _ => rd
-    | _ => 0
+    | Ecall => match md with
+               | User => postA (trapA h md m mc 8)
+               | Machine => postA (trapA h md m mc 11)
+               | Supervisor => False
+               end
+    | Ebreak => postA (trapA h md m mc 3)
+    | Mret => if PrivMode_ltb md Machine then postA (trapA h md m mc 2)
+              else postF tt (sP (RiscvMachine.withNextPc (ZToReg h.(h_mepc)) m) (addMetricJumps 1 mc)
+                               (of_hw (mret_hw h)) (decodePrivMode h.(h_mpp)))
+    | Sret => match md with User => postA (trapA h md m mc 2) | _ => False end
+    | Uret => postF tt (sP m mc (of_hw h) md)
+    | _ => False
     end.
 
-  (** Quand [rd <> 0], le banc de registres final est toujours « registre [rd] reçoit l'ancienne
-      valeur de la CSR ». *)
-  Lemma csr_res_fst ci regs cs st :
-    csr_form ci -> rd_of ci <> 0 ->
-    fst (csr_res ci regs cs st)
-    = setReg (rd_of ci) (ZToReg (csr_get st (lookupCSR (csr_addr_of ci)))) regs.
+  Lemma regToZ_small_ZToReg z : 0 <= z < 2 ^ width -> regToZ_unsigned (ZToReg z : word) = z.
+  Proof. apply regToZ_ZToReg_small. Qed.
+
+  Lemma elim_raiseException {A} (code: Z) (K: A -> M unit) m mc h md postF postA :
+    0 <= code < 2 ^ width ->
+    mcomp_sat_priv (raiseException (ZToReg 0) (ZToReg code) : M A) (sP m mc (of_hw h) md) postF postA ->
+    (code = 2 \/ code = 3 \/ code = 8 \/ code = 11) /\ postA (trapA h md m mc code).
   Proof.
-    intros Hf Hrd. destruct ci; try contradiction; cbn [csr_res fst rd_of csr_addr_of] in *;
-      try reflexivity;
-      destruct (Z.eqb_spec rd 0); try contradiction; reflexivity.
+    intros Hr H. unfold raiseException in H. apply elim_raise_hw in H.
+    destruct H as (_ & Hc & H). rewrite (regToZ_small_ZToReg code Hr) in Hc, H. exact (conj Hc H).
   Qed.
 
-  Lemma csr_res_fst0 ci regs cs st :
-    csr_form ci -> rd_of ci = 0 -> fst (csr_res ci regs cs st) = regs.
+  Lemma elim_sys_exec ci m mc h md postF postA :
+    (ci = Ecall \/ ci = Ebreak \/ ci = Mret \/ ci = Sret \/ ci = Uret) -> hw_ok h ->
+    mcomp_sat_priv (ExecuteCSR.execute ci : M unit) (sP m mc (of_hw h) md) postF postA ->
+    sys_post ci m mc h md postF postA.
   Proof.
-    intros Hf Hrd. destruct ci; try contradiction; cbn [csr_res fst rd_of] in *; subst;
-      cbn [Z.eqb negb]; try reflexivity; cbv [setReg]; cbn; reflexivity.
+    intros Hci Hok H.
+    assert (Hw0: forall c, 0 <= c < 32 -> 0 <= c < 2 ^ width) by (intros c Hc; rewrite Hw; lia).
+    destruct Hci as [-> | [-> | [-> | [-> | ->]]]]; cbv [ExecuteCSR.execute] in H; cbv [sys_post].
+    - (* ecall *)
+      rewrite sat_bind, sat_get_mode in H. cbn beta in H.
+      destruct md.
+      + exact (proj2 (elim_raiseException 8 (fun _ => Return tt) m mc h User _ _ (Hw0 8 ltac:(lia)) H)).
+      + exfalso. destruct (elim_raiseException 9 (fun _ => Return tt) m mc h Supervisor _ _ (Hw0 9 ltac:(lia)) H) as [Hc _].
+        lia.
+      + exact (proj2 (elim_raiseException 11 (fun _ => Return tt) m mc h Machine _ _ (Hw0 11 ltac:(lia)) H)).
+    - (* ebreak *)
+      exact (proj2 (elim_raiseException 3 (fun _ => Return tt) m mc h md _ _ (Hw0 3 ltac:(lia)) H)).
+    - (* mret *)
+      rewrite sat_bind, sat_get_mode in H. cbn beta in H. rewrite sat_bind in H.
+      destruct (PrivMode_ltb md Machine) eqn:El.
+      + cbv [when] in H. try rewrite El in H.
+        exact (proj2 (elim_raiseException 2 (fun _ => Return tt) m mc h md _ _ (Hw0 2 ltac:(lia)) H)).
+      + cbv [when] in H. try rewrite El in H. rewrite sat_ret in H.
+        rewrite sat_bind, sat_get_mpp in H. cbn beta in H.
+        rewrite sat_bind, sat_set_mpp in H. rewrite sat_bind, sat_set_mode in H.
+        rewrite sat_bind, sat_get_mpie in H. rewrite sat_bind, sat_set_mpie in H.
+        rewrite sat_bind, sat_set_mie in H. rewrite sat_bind, sat_get_mepc in H.
+        apply elim_setPC in H. exact H.
+    - (* sret *)
+      rewrite sat_bind, sat_get_mode in H. cbn beta in H. rewrite sat_bind in H.
+      destruct md.
+      + assert (E: PrivMode_ltb User Supervisor = true) by reflexivity.
+        cbv [when] in H. rewrite E in H.
+        exact (proj2 (elim_raiseException 2 (fun _ => Return tt) m mc h User _ _ (Hw0 2 ltac:(lia)) H)).
+      + exfalso. assert (E: PrivMode_ltb Supervisor Supervisor = false) by reflexivity.
+        cbv [when] in H. rewrite E in H. rewrite sat_ret, sat_bind in H.
+        (refine (sat_get_none _ _ _ _ _ _ _ _ H); reflexivity).
+      + exfalso. assert (E: PrivMode_ltb Machine Supervisor = false) by reflexivity.
+        cbv [when] in H. rewrite E in H. rewrite sat_ret, sat_bind in H.
+        (refine (sat_get_none _ _ _ _ _ _ _ _ H); reflexivity).
+    - (* uret *)
+      cbn [ExecuteCSR.execute] in H.
+      exact H.
   Qed.
 
-  Lemma setReg_put rd (v: word) (regs: Registers) :
-    0 < rd < 32 -> setReg rd v regs = map.put regs rd v.
-  Proof.
-    intros H. cbv [setReg].
-    destruct (Z.ltb_spec 0 rd); [|Lia.lia].
-    destruct (Z.ltb_spec rd 32); [|Lia.lia].
-    reflexivity.
-  Qed.
+  (** ** Sémantique de référence d'une instruction privilégiée *)
 
-  Lemma csr_res_rel ci regs cs st :
-    csr_form ci -> csr_addr_ok (csr_addr_of ci) -> csr_rel st cs ->
-    csr_rel (csr_res_st ci regs st) (snd (csr_res ci regs cs st)).
-  Proof.
-    intros Hf Ha Hrel.
-    destruct ci; try contradiction; cbn [csr_addr_of] in Ha; cbn [csr_res_st csr_res_stx rs1_of csr_res snd];
-      try (destruct (negb _); [| exact Hrel]);
-      apply csr_rel_put; try exact Hrel; apply lookup_five; exact Ha.
-  Qed.
+  Definition csr_out (ci: InstructionCSR) (regs: Registers) (h: HW) (md: PrivMode) (pc: word) : option Out :=
+    let c12 := csr_addr_of ci in
+    if perm_trap md (csr_isw ci) c12 then Some (trap_out h md pc 2 regs)
+    else match ccls_of (lookupCSR c12) with
+         | CTrap => Some (trap_out h md pc 2 regs)
+         | CFree => None
+         | cl => Some (mkOut (fst (csr_nontrap ci cl regs h)) (snd (csr_nontrap ci cl regs h)) md None)
+         end.
 
-  Lemma csr5_ok_set st c v :
-    csr5_ok st -> u32 v -> csr5_ok (csr_set st c v).
-  Proof.
-    intros Hok Hv. destruct Hok as (H1 & H2 & H3 & H4 & H5).
-    destruct c; cbn [csr_set csr5_ok c_mscratch c_mtvec c_mepc c_mcause c_mtval]; refine (conj _ (conj _ (conj _ (conj _ _)))); assumption.
-  Qed.
-
-  Lemma u32_unsigned (x: word) : u32 (regToZ_unsigned x).
-  Proof.
-    pose proof (Z.pow_pos_nonneg 2 width ltac:(lia) ltac:(lia)) as Hp.
-    destruct (Zmod.unsigned_range x) as [H | [H | H]]; [exact H | lia | lia].
-  Qed.
-
-  (** Valeur de [rs1] lue par la spécification (sans objet pour les formes immédiates). *)
-  Definition rs1_val (ci: InstructionCSR) (x: word) (regs: Registers) : Prop :=
+  Definition psem_ci (ci: InstructionCSR) (regs: Registers) (h: HW) (md: PrivMode) (pc: word) : option Out :=
     match ci with
-    | Csrrw _ r _ | Csrrs _ r _ | Csrrc _ r _ => x = getReg regs r
-    | _ => True
+    | Csrrw _ _ _ | Csrrs _ _ _ | Csrrc _ _ _ | Csrrwi _ _ _ | Csrrsi _ _ _ | Csrrci _ _ _ =>
+        csr_out ci regs h md pc
+    | Ecall => match md with
+               | User => Some (trap_out h md pc 8 regs)
+               | Machine => Some (trap_out h md pc 11 regs)
+               | Supervisor => None
+               end
+    | Ebreak => Some (trap_out h md pc 3 regs)
+    | Mret => if PrivMode_ltb md Machine then Some (trap_out h md pc 2 regs)
+              else Some (mkOut regs (mret_hw h) (decodePrivMode h.(h_mpp)) (Some (ZToReg h.(h_mepc))))
+    | Sret => match md with User => Some (trap_out h md pc 2 regs) | _ => None end
+    | Wfi | Sfence_vma _ _ => None
+    | _ => Some (mkOut regs h md None)
     end.
 
-  Lemma csr_res_stx_rel ci x regs cs st :
-    csr_form ci -> csr_addr_ok (csr_addr_of ci) -> csr_rel st cs -> rs1_val ci x regs ->
-    csr_rel (csr_res_stx ci x st) (snd (csr_res ci regs cs st)).
+  Definition psem_ins (ins: Instruction) (regs: Registers) (h: HW) (md: PrivMode) (pc: word) : option Out :=
+    match ins with
+    | CSRInstruction ci => psem_ci ci regs h md pc
+    | InvalidInstruction i => if Z.eqb i 0 then Some (trap_out h md pc 2 regs) else None
+    | _ => None
+    end.
+
+  Lemma csr_to_out ci m mc h md (PF: unit -> MPrivMachine -> Prop) post :
+    csr_form ci ->
+    (forall regs' h', PF tt (sP (RiscvMachine.withRegs regs' m) mc (of_hw h') md) ->
+                      post (apply_out (mkOut regs' h' md None) m mc)) ->
+    csr_post ci m mc h md PF post ->
+    exists out, csr_out ci m.(RiscvMachine.getRegs) h md m.(RiscvMachine.getPc) = Some out /\
+                post (apply_out out m mc).
   Proof.
-    intros Hf Ha Hrel Hx.
-    destruct ci; try contradiction; cbn [csr_addr_of rs1_val] in *;
-      cbn [csr_res_stx csr_res snd]; try subst x;
-      try (destruct (negb _); [| exact Hrel]);
-      apply csr_rel_put; try exact Hrel; apply lookup_five; exact Ha.
+    intros Hf Hend Hc. cbv [csr_post] in Hc. cbv [csr_out].
+    destruct (perm_trap md (csr_isw ci) (csr_addr_of ci)).
+    - eexists; split; [reflexivity | exact Hc].
+    - destruct (ccls_of (lookupCSR (csr_addr_of ci))).
+      + eexists; split; [reflexivity | apply Hend; exact Hc].
+      + eexists; split; [reflexivity | exact Hc].
+      + eexists; split; [reflexivity | apply Hend; exact Hc].
+      + eexists; split; [reflexivity | apply Hend; exact Hc].
+      + contradiction.
   Qed.
 
-  Lemma csr_get_u32 st c : csr5_ok st -> u32 (csr_get st c).
+  Lemma sys_to_out ci m mc h md (PF: unit -> MPrivMachine -> Prop) post :
+    (ci = Ecall \/ ci = Ebreak \/ ci = Mret \/ ci = Sret \/ ci = Uret) ->
+    (forall regs' h' md' np,
+        PF tt (sP (match np with Some p => RiscvMachine.withNextPc p (RiscvMachine.withRegs regs' m)
+                   | None => RiscvMachine.withRegs regs' m end)
+                  (match np with Some _ => addMetricJumps 1 mc | None => mc end) (of_hw h') md') ->
+        post (apply_out (mkOut regs' h' md' np) m mc)) ->
+    sys_post ci m mc h md PF post ->
+    exists out, psem_ci ci m.(RiscvMachine.getRegs) h md m.(RiscvMachine.getPc) = Some out /\
+                post (apply_out out m mc).
   Proof.
-    intros Hok. destruct Hok as (H1 & H2 & H3 & H4 & H5).
-    pose proof (Z.pow_pos_nonneg 2 width ltac:(lia) ltac:(lia)) as Hp.
-    destruct c; cbn [csr_get]; try assumption; split; lia.
+    intros Hci Hend Hs.
+    destruct Hci as [-> | [-> | [-> | [-> | ->]]]]; cbv [sys_post psem_ci] in *.
+    - destruct md; [ | contradiction | ]; (eexists; split; [reflexivity | exact Hs]).
+    - eexists; split; [reflexivity | exact Hs].
+    - destruct (PrivMode_ltb md Machine).
+      + eexists; split; [reflexivity | exact Hs].
+      + eexists; split; [reflexivity | ].
+        exact (Hend m.(RiscvMachine.getRegs) (mret_hw h) (decodePrivMode h.(h_mpp)) (Some (ZToReg h.(h_mepc)))
+                    ltac:(destruct m; exact Hs)).
+    - destruct md; [ | contradiction | contradiction ]; (eexists; split; [reflexivity | exact Hs]).
+    - eexists; split; [reflexivity | ].
+      exact (Hend m.(RiscvMachine.getRegs) h md None ltac:(destruct m; exact Hs)).
   Qed.
 
-  Lemma csr_res_stx_ok ci x st :
-    csr_form ci -> csr5_ok st -> csr5_ok (csr_res_stx ci x st).
+  Ltac csr_case ci m mc h md post Hok H Hend :=
+    apply (csr_to_out ci m mc h md (fun _ s => mcomp_sat_priv (endCycleNormal : M unit) s (fun _ => post) post));
+    [ exact I
+    | intros regs' h' E; exact (Hend regs' h' md None E)
+    | exact (elim_csr_exec ci m mc h md (fun (_: unit) (s: MPrivMachine) => mcomp_sat_priv (endCycleNormal : M unit) s (fun _ => post) post) post I Hok H) ].
+
+  Ltac sys_case ci m mc h md post Hok H Hend :=
+    apply (sys_to_out ci m mc h md (fun _ s => mcomp_sat_priv (endCycleNormal : M unit) s (fun _ => post) post));
+    [ clear H Hend; auto 10
+    | intros regs' h' md' np E; exact (Hend regs' h' md' np E)
+    | exact (elim_sys_exec ci m mc h md (fun (_: unit) (s: MPrivMachine) => mcomp_sat_priv (endCycleNormal : M unit) s (fun _ => post) post) post ltac:(clear H Hend; auto 10) Hok H) ].
+
+  (** Le lemme central côté spécification : la sûreté de « exécuter puis terminer le cycle »
+      détermine l'effet de l'instruction privilégiée. *)
+  Lemma exec_priv ins m mc h md post :
+    hw_ok h ->
+    (match ins with CSRInstruction _ => True | InvalidInstruction i => 0 <= i < 2 ^ width | _ => False end) ->
+    mcomp_sat_priv (Bind (Execute.execute ins) (fun _ => endCycleNormal) : M unit) (sP m mc (of_hw h) md)
+                   (fun _ => post) post ->
+    exists out, psem_ins ins m.(RiscvMachine.getRegs) h md m.(RiscvMachine.getPc) = Some out /\
+                post (apply_out out m mc).
   Proof.
-    intros Hf Hok.
-    destruct ci; try contradiction; cbn [csr_res_stx];
-      try (destruct (negb _); [| exact Hok]);
-      apply csr5_ok_set; try exact Hok; apply u32_unsigned.
+    intros Hok Hi H.
+    destruct ins as [i|i|i|i|i|i|i|i|ci|i].
+    1-8: exfalso; exact Hi.
+    - (* CSRInstruction *)
+      change (Execute.execute (CSRInstruction ci)) with (ExecuteCSR.execute ci : M unit) in H.
+      rewrite sat_bind in H. cbv [psem_ins].
+      assert (Hend: forall regs' h' md' np,
+                 mcomp_sat_priv (endCycleNormal : M unit)
+                   (sP (match np with Some p => RiscvMachine.withNextPc p (RiscvMachine.withRegs regs' m)
+                        | None => RiscvMachine.withRegs regs' m end)
+                       (match np with Some _ => addMetricJumps 1 mc | None => mc end) (of_hw h') md')
+                   (fun _ => post) post ->
+                 post (apply_out (mkOut regs' h' md' np) m mc)).
+      { intros regs' h' md' np E. apply elim_endCycleNormal in E.
+        destruct m as [r0 p0 n0 me0 x0 l0 t0]. destruct np; exact E. }
+      destruct ci as [ | | | | | | r1 r2 | rd rs1 c | rd rs1 c | rd rs1 c | rd z c | rd z c | rd z c | ].
+      + sys_case Ecall m mc h md post Hok H Hend.
+      + sys_case Ebreak m mc h md post Hok H Hend.
+      + sys_case Uret m mc h md post Hok H Hend.
+      + sys_case Sret m mc h md post Hok H Hend.
+      + sys_case Mret m mc h md post Hok H Hend.
+      + (* Wfi *)
+        exfalso. cbv [ExecuteCSR.execute] in H. rewrite sat_bind, sat_get_mode in H. cbn beta in H. rewrite sat_bind in H.
+        cbn beta in H. (refine (sat_get_none _ _ _ _ _ _ _ _ H); reflexivity).
+      + (* Sfence_vma *)
+        exfalso. cbv [ExecuteCSR.execute] in H. rewrite sat_bind, sat_get_mode in H. cbn beta in H. rewrite sat_bind in H.
+        cbn beta in H. (refine (sat_get_none _ _ _ _ _ _ _ _ H); reflexivity).
+      + csr_case (Csrrw rd rs1 c) m mc h md post Hok H Hend.
+      + csr_case (Csrrs rd rs1 c) m mc h md post Hok H Hend.
+      + csr_case (Csrrc rd rs1 c) m mc h md post Hok H Hend.
+      + csr_case (Csrrwi rd z c) m mc h md post Hok H Hend.
+      + csr_case (Csrrsi rd z c) m mc h md post Hok H Hend.
+      + csr_case (Csrrci rd z c) m mc h md post Hok H Hend.
+      + (* InvalidCSR : Return tt *)
+        cbv [psem_ci]. eexists; split; [reflexivity | ].
+        cbn [ExecuteCSR.execute] in H.
+        exact (Hend m.(RiscvMachine.getRegs) h md None ltac:(destruct m; exact H)).
+    - (* InvalidInstruction i *)
+      change (Execute.execute (InvalidInstruction i))
+        with (raiseExceptionWithInfo (ZToReg 0) (ZToReg 2) (ZToReg i) : M unit) in H.
+      rewrite sat_bind in H.
+      apply elim_raise_hw in H. destruct H as (Hi0 & _ & H).
+      rewrite (regToZ_small_ZToReg i Hi) in Hi0. subst i.
+      cbv [psem_ins]. cbn [Z.eqb Pos.eqb].
+      assert (E2: regToZ_unsigned (ZToReg 2 : word) = 2) by (apply regToZ_ZToReg_small; rewrite Hw; lia).
+      rewrite E2 in H.
+      eexists; split; [reflexivity | exact H].
   Qed.
 
-  Lemma csr_res_ok ci regs st :
-    csr_form ci -> csr5_ok st -> csr5_ok (csr_res_st ci regs st).
-  Proof.
-    intros Hf Hok.
-    destruct ci; try contradiction; cbn [csr_res_st csr_res_stx rs1_of];
-      try (destruct (negb _); [| exact Hok]);
-      apply csr5_ok_set; try exact Hok; apply u32_unsigned.
-  Qed.
-
-  (** ** [run1] sur une instruction CSR *)
+  (** ** [run1] sur une instruction privilégiée *)
   Section Run1.
     Context (iset: InstructionSet).
 
     (** La précondition de recherche d'instruction : extraite de la sûreté de [run1]. *)
-    Lemma run1_isXAddr4 m mc cs md post :
-      mcomp_sat_priv (run1 iset : M unit) (mkMPrivMachine (mkM m mc) cs md) post ->
+    Lemma run1_isXAddr4 m mc cs md postF postA :
+      mcomp_sat_priv (run1 iset : M unit) (sP m mc cs md) postF postA ->
       isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs).
     Proof.
       intros H.
       destruct m as [regs pc npc mem xaddrs log trace].
       cbv [run1] in H.
-      rewrite mcomp_sat_priv_bind in H.
+      rewrite sat_bind in H.
       apply elim_getPC in H. cbn beta in H.
-      rewrite mcomp_sat_priv_bind in H.
+      rewrite sat_bind in H.
       apply elim_leakEvent in H.
-      rewrite mcomp_sat_priv_bind in H.
+      rewrite sat_bind in H.
       apply elim_loadWord_fetch_pre in H.
       exact H.
     Qed.
 
-    Lemma run1_csr m mc cs st ci z post :
-      csr_form ci -> csr_addr_ok (csr_addr_of ci) -> csr5_ok st -> csr_rel st cs ->
+    Local Notation m1 m := (RiscvMachine.withLeakageEvent None
+                              (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m)).
+
+    Lemma run1_priv m mc h md z ins post :
+      hw_ok h ->
+      (match ins with CSRInstruction _ => True | InvalidInstruction i => 0 <= i < 2 ^ width | _ => False end) ->
       isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs) ->
       Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
-      decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = CSRInstruction ci ->
-      mcomp_sat_priv (run1 iset : M unit) (sP m mc cs Machine) post ->
-      post tt (sP (updatePc
-                     (RiscvMachine.withRegs (fst (csr_res ci m.(RiscvMachine.getRegs) cs st))
-                        (RiscvMachine.withLeakageEvent None
-                           (RiscvMachine.withLeakageEvent
-                              (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m))))
-                  (addMetricInstructions 1 (addMetricLoads 1 mc))
-                  (snd (csr_res ci m.(RiscvMachine.getRegs) cs st)) Machine).
+      decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = ins ->
+      mcomp_sat_priv (run1 iset : M unit) (sP m mc (of_hw h) md) (fun _ => post) post ->
+      exists out, psem_ins ins m.(RiscvMachine.getRegs) h md m.(RiscvMachine.getPc) = Some out /\
+                  post (apply_out out (m1 m) (addMetricLoads 1 mc)).
     Proof.
-      intros Hf Ha Hok Hrel Hx Hl Hd H.
+      intros Hok Hi Hx Hl Hd H.
       destruct m as [regs pc npc mem xaddrs log trace].
       cbv [run1] in H.
-      rewrite mcomp_sat_priv_bind in H.
+      rewrite sat_bind in H.
       apply elim_getPC in H. cbn beta in H.
-      rewrite mcomp_sat_priv_bind in H.
+      rewrite sat_bind in H.
       apply elim_leakEvent in H.
-      rewrite mcomp_sat_priv_bind in H.
+      rewrite sat_bind in H.
       eapply (elim_loadWord_fetch _ z) in H; [| exact Hx | exact Hl]. cbn beta in H.
-      rewrite mcomp_sat_priv_bind in H.
+      rewrite sat_bind in H.
       match type of H with context [decode iset ?x] =>
-        assert (Hd': decode iset x = CSRInstruction ci) by exact Hd; rewrite Hd' in H end.
-      change (LeakageOfInstr.leakage_of_instr getRegister (CSRInstruction ci))
-        with (Return None : M (option LeakageOfInstr.LeakageEvent)) in H.
-      rewrite mcomp_sat_priv_ret, mcomp_sat_priv_bind in H.
+        assert (Hd': decode iset x = ins) by exact Hd; rewrite Hd' in H end.
+      match type of H with context [LeakageOfInstr.leakage_of_instr ?g ?i] =>
+        assert (Hleak: LeakageOfInstr.leakage_of_instr g i = (Return None : M (option LeakageOfInstr.LeakageEvent)))
+          by (destruct i; try exact (False_rect _ Hi); reflexivity);
+        rewrite Hleak in H
+      end.
+      rewrite sat_ret, sat_bind in H.
       apply elim_leakEvent in H.
-      rewrite mcomp_sat_priv_bind in H.
-      change (Execute.execute (CSRInstruction ci)) with (ExecuteCSR.execute ci : M unit) in H.
-      eapply elim_csr in H; [| exact Hf | exact Ha | exact Hok | exact Hrel].
-      apply elim_endCycleNormal in H.
-      exact H.
+      exact (exec_priv ins _ _ h md post Hok Hi H).
     Qed.
   End Run1.
 

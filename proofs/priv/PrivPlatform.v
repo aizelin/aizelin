@@ -1,19 +1,30 @@
-(** * Plateforme « privilégiée » : MinimalMMIO + fichier de CSR + mode + fin de cycle anticipée.
+(** * Plateforme « privilégiée » : MinimalMMIO + CSR + mode + traps.
 
-    J3b/A, étape de cadrage (voir docs/j3b-zicsr-traps.md).
+    J3b/A (voir docs/j3b-zicsr-traps.md, §5 et §7).
 
     Idée : ne pas toucher à [RiscvMachine] ni à la plateforme [MinimalMMIO], dont dépendent tous
-    les théorèmes du compilateur bedrock2. On enveloppe l'état de [MinimalMMIO] dans un état
-    plus riche ([PrivMachine]) et on interprète les primitives ainsi :
+    les théorèmes du compilateur bedrock2, ni à riscv-coq.  On enveloppe l'état de [MinimalMMIO]
+    dans un état plus riche ([PrivMachine]) et on interprète les primitives ainsi :
     - les primitives de CSR, de mode et la fin de cycle anticipée ([EndCycleEarly], c'est-à-dire
       un trap) sont traitées ici ;
     - toutes les autres sont déléguées telles quelles à [MinimalMMIO.interpret_action].
 
-    Lemme central ([mcomp_sat_embed]) : un calcul qui est sûr sur [MinimalMMIO] (donc qui
-    n'utilise ni CSR ni mode ni trap, car [MinimalMMIO] les rejette) l'est aussi sur
-    [PrivMachine], avec les mêmes postconditions, quel que soit le fichier de CSR et le mode.
-    C'est ce qui permet de brancher un processeur qui sait gérer des traps sur le théorème du
-    compilateur, qui parle de [MinimalMMIO]. *)
+    Cette plateforme **est** la spécification du matériel privilégié.  Ses choix :
+    - registres pris en charge : [mscratch], [mepc], [mtval], [mtvec] (champs base et mode),
+      [mcause] (champs code et interruption), et trois bits de [mstatus] ([MIE], [MPIE], [MPP])
+      qu'aucune instruction CSR ne lit ni n'écrit directement mais que les traps et [mret]
+      manipulent ; tout autre champ est un **échec de plateforme** (exclu des théorèmes) ;
+    - [MEPC] est WARL : les deux bits de poids faible sont forcés à 0 (IALIGN = 32), donc le pc
+      reste aligné sur 4 après [mret] ; [MPP] n'accepte que 0 (User) et 3 (Machine) ;
+    - un trap ([EndCycleEarly]) corrige les écarts de [raiseExceptionWithInfo] (voir
+      [gap-analysis.md]) : au moment où il arrive, le mode et [MIE] n'ont pas encore changé, donc
+      la plateforme finalise : [MPP] ← mode courant, [MPIE] ← [MIE], [MIE] ← 0, [MCauseInterrupt]
+      ← 0, mode ← Machine.  Elle n'accepte que les causes que le matériel reflète exactement
+      ([trap_ok]) ; les autres sont des échecs de plateforme.
+
+    Lemme central ([mcomp_sat_embed]) : un calcul qui est sûr sur [MetricMinimalMMIO] (donc qui
+    n'utilise ni CSR ni mode ni trap) l'est aussi sur la plateforme privilégiée, avec les mêmes
+    postconditions, quels que soient les registres privilégiés et le mode. *)
 
 From Coq Require Import ZArith List.
 Require Import coqutil.Map.Interface.
@@ -23,11 +34,84 @@ Require Import riscv.Spec.LeakageOfInstr.
 Require Import riscv.Utility.FreeMonad.
 Require Import riscv.Spec.Machine.
 Require Import riscv.Spec.CSRField.
-Require Import riscv.Spec.CSRFile.
 Require Import riscv.Platform.RiscvMachine.
 Require Import riscv.Platform.MaterializeRiscvProgram.
 Require Import riscv.Platform.MinimalMMIO.
 Import ListNotations.
+
+Local Open Scope Z_scope.
+
+(** Registres privilégiés de la spécification (un champ de CSR par champ d'enregistrement). *)
+Record PrivRegs := mkPrivRegs {
+  r_mscratch: Z; r_mepc: Z; r_mtval: Z;
+  r_mtvb: Z; r_mtvm: Z;       (* MTVecBase, MTVecMode *)
+  r_mcc: Z; r_mci: Z;         (* MCauseCode, MCauseInterrupt *)
+  r_mie: Z; r_mpie: Z; r_mpp: Z;
+}.
+
+Definition regs_get (r: PrivRegs) (f: CSRField) : option Z :=
+  match f with
+  | MXL => Some 1
+  | MScratch => Some r.(r_mscratch)
+  | MEPC => Some r.(r_mepc)
+  | MTVal => Some r.(r_mtval)
+  | MTVecBase => Some r.(r_mtvb)
+  | MTVecMode => Some r.(r_mtvm)
+  | MCauseCode => Some r.(r_mcc)
+  | MCauseInterrupt => Some r.(r_mci)
+  | MIE => Some r.(r_mie)
+  | MPIE => Some r.(r_mpie)
+  | MPP => Some r.(r_mpp)
+  | _ => None
+  end.
+
+Definition set_mscratch (r: PrivRegs) (v: Z) : PrivRegs :=
+  mkPrivRegs v r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp).
+Definition set_mepc (r: PrivRegs) (v: Z) : PrivRegs := (* WARL : alignement sur 4 *)
+  mkPrivRegs r.(r_mscratch) (Z.land v (-4)) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp).
+Definition set_mtval (r: PrivRegs) (v: Z) : PrivRegs :=
+  mkPrivRegs r.(r_mscratch) r.(r_mepc) v r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp).
+Definition set_mtvb (r: PrivRegs) (v: Z) : PrivRegs :=
+  mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) v r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp).
+Definition set_mtvm (r: PrivRegs) (v: Z) : PrivRegs :=
+  mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) v r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp).
+Definition set_mcc (r: PrivRegs) (v: Z) : PrivRegs :=
+  mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) v r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp).
+Definition set_mci (r: PrivRegs) (v: Z) : PrivRegs :=
+  mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) v r.(r_mie) r.(r_mpie) r.(r_mpp).
+Definition set_mie (r: PrivRegs) (v: Z) : PrivRegs :=
+  mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) v r.(r_mpie) r.(r_mpp).
+Definition set_mpie (r: PrivRegs) (v: Z) : PrivRegs :=
+  mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) v r.(r_mpp).
+Definition set_mpp (r: PrivRegs) (v: Z) : PrivRegs := (* WARL : seulement User (0) et Machine (3) *)
+  if orb (Z.eqb v 0) (Z.eqb v 3)
+  then mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) v
+  else r.
+
+Definition regs_set (r: PrivRegs) (f: CSRField) (v: Z) : option PrivRegs :=
+  match f with
+  | MScratch => Some (set_mscratch r v)
+  | MEPC => Some (set_mepc r v)
+  | MTVal => Some (set_mtval r v)
+  | MTVecBase => Some (set_mtvb r v)
+  | MTVecMode => Some (set_mtvm r v)
+  | MCauseCode => Some (set_mcc r v)
+  | MCauseInterrupt => Some (set_mci r v)
+  | MIE => Some (set_mie r v)
+  | MPIE => Some (set_mpie r v)
+  | MPP => Some (set_mpp r v)
+  | _ => None
+  end.
+
+(** Causes de trap que le matériel reflète : instruction illégale d'info nulle (2), point
+    d'arrêt (3), appel système depuis U (8) ou M (11) ; toujours avec [mtval] = 0. *)
+Definition trap_ok (r: PrivRegs) : Prop :=
+  r.(r_mtval) = 0 /\ (r.(r_mcc) = 2 \/ r.(r_mcc) = 3 \/ r.(r_mcc) = 8 \/ r.(r_mcc) = 11).
+
+(** Finalisation d'un trap levé depuis le mode [md] (voir l'en-tête). *)
+Definition trap_final (md: PrivMode) (r: PrivRegs) : PrivRegs :=
+  mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) 0
+             0 r.(r_mie) (encodePrivMode md).
 
 Section Priv.
   Context {width: Z} {BW: Bitwidth width}.
@@ -37,33 +121,36 @@ Section Priv.
 
   Record PrivMachine := mkPrivMachine {
     pbase: RiscvMachine;       (* registres, pc, mémoire, journal MMIO : comme MinimalMMIO *)
-    pcsrs: CSRFile;            (* champs de CSR pris en charge ; un champ absent est refusé *)
+    pcsrs: PrivRegs;
     pmode: PrivMode;
   }.
 
   Definition withBase(b: RiscvMachine)(s: PrivMachine): PrivMachine :=
     mkPrivMachine b s.(pcsrs) s.(pmode).
 
-  (** Une fin de cycle anticipée est un trap : l'état final est celui où le PC a déjà été
-      redirigé (par [raiseExceptionWithInfo]) ; on y applique [updatePc], comme MinimalMMIO. *)
+  (** Un trap : l'état final est celui où le PC a déjà été redirigé (par [raiseExceptionWithInfo]),
+      on y applique [updatePc] comme MinimalMMIO, puis la finalisation. *)
+  Definition finalize_trap (s: PrivMachine) : PrivMachine :=
+    mkPrivMachine (MinimalMMIO.updatePc s.(pbase)) (trap_final s.(pmode) s.(pcsrs)) Machine.
+
   Definition interpret_priv (a: riscv_primitive) (s: PrivMachine) :
     (primitive_result a -> PrivMachine -> Prop) -> (PrivMachine -> Prop) -> Prop :=
     match a return ((primitive_result a -> PrivMachine -> Prop) -> (PrivMachine -> Prop) -> Prop) with
     | GetCSRField f => fun postF postA =>
-        match map.get s.(pcsrs) f with
+        match regs_get s.(pcsrs) f with
         | Some v => postF v s
         | None => False
         end
     | SetCSRField f v => fun postF postA =>
-        match map.get s.(pcsrs) f with
-        | Some _ => postF tt (mkPrivMachine s.(pbase) (map.put s.(pcsrs) f v) s.(pmode))
+        match regs_set s.(pcsrs) f v with
+        | Some r => postF tt (mkPrivMachine s.(pbase) r s.(pmode))
         | None => False
         end
     | GetPrivMode => fun postF postA => postF s.(pmode) s
     | SetPrivMode m => fun postF postA =>
         postF tt (mkPrivMachine s.(pbase) s.(pcsrs) m)
     | EndCycleEarly _ => fun postF postA =>
-        postA (withBase (MinimalMMIO.updatePc s.(pbase)) s)
+        trap_ok s.(pcsrs) /\ postA (finalize_trap s)
     | a0 => fun postF postA =>
         interpret_action a0 s.(pbase)
           (fun r b => postF r (withBase b s))
@@ -77,8 +164,10 @@ Section Priv.
   Proof.
     intros HF HA s H.
     destruct a; cbn [interpret_priv] in *;
-      try solve [destruct (map.get s.(pcsrs) _); eauto];
+      try solve [destruct (regs_get _ _); eauto];
+      try solve [destruct (regs_set _ _ _); eauto];
       try solve [eauto];
+      try solve [destruct H as [Hok H]; split; eauto];
       (eapply interpret_action_weaken_post; [| |exact H]; eauto).
   Qed.
 
@@ -119,7 +208,8 @@ End Priv.
     Le théorème de pont de [KamiRiscvStep.v] et le théorème du compilateur parlent de
     [MetricMinimalMMIO] (état [MetricRiscvMachine], actions = couples (mise à jour des métriques,
     primitive)), pas de [MinimalMMIO] nu.  On refait donc l'enveloppe au-dessus de cette version :
-    même idée, mêmes lemmes. *)
+    même idée, mêmes lemmes.  La satisfaction [mcomp_sat_priv] a **deux** postconditions :
+    [postF] pour une fin normale du calcul, [postA] pour une fin anticipée (un trap). *)
 Require Import riscv.Platform.MetricRiscvMachine.
 Require Import riscv.Platform.MetricMinimalMMIO.
 Require Import riscv.Platform.MetricLogging.
@@ -134,35 +224,54 @@ Section MetricPriv.
 
   Record MPrivMachine := mkMPrivMachine {
     mpbase: MetricRiscvMachine;
-    mpcsrs: CSRFile;
+    mpcsrs: PrivRegs;
     mpmode: PrivMode;
   }.
 
-  Definition interp_action_priv (a: (MetricLog -> MetricLog) * riscv_primitive)
-             (s: MPrivMachine) (post: primitive_result (snd a) -> MPrivMachine -> Prop) : Prop :=
-    interpret_priv (snd a) (mkPrivMachine s.(mpbase).(getMachine) s.(mpcsrs) s.(mpmode))
-      (fun r p => post r (mkMPrivMachine
-                            (mkMetricRiscvMachine p.(pbase) (fst a s.(mpbase).(getMetrics)))
-                            p.(pcsrs) p.(pmode)))
-      (fun _ => False).
+  Definition rewrap (a: (MetricLog -> MetricLog) * riscv_primitive) (s: MPrivMachine)
+             (p: PrivMachine) : MPrivMachine :=
+    mkMPrivMachine (mkMetricRiscvMachine p.(pbase) (fst a s.(mpbase).(getMetrics)))
+                   p.(pcsrs) p.(pmode).
 
-  (** [mcomp_sat] de la plateforme privilégiée avec métriques. *)
+  Definition interp_action_priv (a: (MetricLog -> MetricLog) * riscv_primitive)
+             (s: MPrivMachine) (postF: primitive_result (snd a) -> MPrivMachine -> Prop)
+             (postA: MPrivMachine -> Prop) : Prop :=
+    interpret_priv (snd a) (mkPrivMachine s.(mpbase).(getMachine) s.(mpcsrs) s.(mpmode))
+      (fun r p => postF r (rewrap a s p))
+      (fun p => postA (rewrap a s p)).
+
+  (** [mcomp_sat] de la plateforme privilégiée avec métriques, à deux postconditions. *)
   Definition mcomp_sat_priv {A} (m: M A) (s: MPrivMachine)
-             (post: A -> MPrivMachine -> Prop) : Prop :=
-    free.interp interp_action_priv m s post.
+             (postF: A -> MPrivMachine -> Prop) (postA: MPrivMachine -> Prop) : Prop :=
+    free.interpret interp_action_priv m s postF postA.
+
+  (** Cas d'une instruction : [run1] se termine normalement ou par un trap, et dans les deux cas
+      l'état final vérifie [post]. *)
+  Definition sat_step (m: M unit) (s: MPrivMachine) (post: MPrivMachine -> Prop) : Prop :=
+    mcomp_sat_priv m s (fun _ => post) post.
+
+  Lemma interp_action_priv_weaken_post a (postF1 postF2: _ -> _ -> Prop) (postA1 postA2: _ -> Prop) :
+    (forall r s, postF1 r s -> postF2 r s) ->
+    (forall s, postA1 s -> postA2 s) ->
+    forall s, interp_action_priv a s postF1 postA1 -> interp_action_priv a s postF2 postA2.
+  Proof.
+    intros HF HA s Hi. cbv [interp_action_priv] in *.
+    eapply interpret_priv_weaken_post; [| | exact Hi]; cbn; eauto.
+  Qed.
 
   (** Lemme d'enfouissement : un calcul sûr sur [MetricMinimalMMIO] l'est sur la plateforme
-      privilégiée avec métriques, avec les mêmes postconditions (à CSR et mode près, qui ne
-      changent pas). *)
+      privilégiée avec métriques, avec les mêmes postconditions (aux registres privilégiés et au
+      mode près, qui ne changent pas), quelle que soit la postcondition de fin anticipée. *)
   Lemma mcomp_sat_embed {A} (m: M A) (b: MetricRiscvMachine) cs md
-        (postF: A -> MetricRiscvMachine -> Prop) (PostF: A -> MPrivMachine -> Prop) :
+        (postF: A -> MetricRiscvMachine -> Prop) (PostF: A -> MPrivMachine -> Prop) PostA :
     (forall r b', postF r b' -> PostF r (mkMPrivMachine b' cs md)) ->
     free.interp interp_action m b postF ->
-    mcomp_sat_priv m (mkMPrivMachine b cs md) PostF.
+    mcomp_sat_priv m (mkMPrivMachine b cs md) PostF PostA.
   Proof.
     revert b. induction m as [a k IH | x]; intros b HF Hi.
-    - cbv [mcomp_sat_priv free.interp] in Hi |- *.
-      cbn [free.interp_fix free.interp_body] in Hi |- *.
+    - cbv [mcomp_sat_priv free.interpret] in Hi |- *.
+      cbn [free.interpret_fix free.interpret_body] in Hi |- *.
+      cbn [free.interp_fix free.interp_body] in Hi.
       cbv [interp_action interp_action_priv] in Hi |- *.
       cbn [mpbase mpcsrs mpmode getMachine getMetrics].
       eapply interpret_embed; [| exact Hi].
