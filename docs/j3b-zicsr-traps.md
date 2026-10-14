@@ -64,6 +64,12 @@ Lu ligne à ligne : `SC.v` (`pinst`), `ProcDec.v` (`pdec`), `ProcThreeStage.v` (
 - Les `Nm` actuels exécutent `doExec` même pour une instruction système (valeur ignorée quand `isPriv`) : l'invariant `p3st_exec_inv` reste vrai tel quel.
 
 ## 6. État
-A0 fait. **A1 conçu** (§5), rien d'écrit en matériel. Prochain : A1.1, ajouter les champs `priv*` à `AbsExec` (`SC.v`) et réécrire `execNm`/`execNmZ` de `pinst` et `pdec`, puis relancer la compilation Kami dans `~/risc-v` pour vérifier que seuls `ProcDecSC`/`ProcDecInv` cassent.
-
-Estimation de A1.1 faite en lisant `ProcDecSC.v` : la relation `pdec_pinst_regRel` énumère les registres un par un (`kexistv "pc"`, `"rf"`, …) dans ses trois branches ; il faut y ajouter `"priv"` et `+["priv" <- …]`. Les cas `execNm`/`execNmZ` se concluent par `kinv_eq; kinv_finish` sur des règles de forme identique des deux côtés, ce qui devrait survivre à l'ajout du `If isPriv`. Reste à vérifier à la compilation.
+- **A0 fait.** **A1 conçu** (§5).
+- **A1.1 + A1.2 faits (2026-10-14, commit 471c8de)** avec une **instance neutre** (état `Bool`, `isPriv ≡ false`) :
+  - `patches/kami/0006` : champs `privK/privInit/privIs/privVal/privNpc/privNext` dans `AbsExec`, registre `priv` dans `pinst`, `pdec` et `wb`, `execNm`/`execNmZ`/`wbNm`/`wbNmZ` avec `isPriv`, `nextPcP`/`commitPcP`.
+  - Preuves refaites : `pdec ⊑ pinst` (`ProcDecSC`, 54 s) ; `p3st ⊑ pdec` (`ProcThreeStInv` 10 min + `ProcThreeStDec`) ; `p4st`, `p4mm` et le reste de Kami inchangés (150 s en tout). Deux ajustements seulement : (1) `"priv"` dans `pdec_pinst_regRel` et dans `p3st_pdec_regMap` — **à sa place dans l'ordre des registres de `pdec`**, sinon l'égalité syntaxique des `+` de `FMap` échoue (`meq` n'est pas appelé) ; (2) invariant `Hprivv` (le registre `priv` existe avec son type) dans `p3st_pinit_inv`, indispensable parce que `decKind` ne se réduit pas sur un `Kind` abstrait.
+  - `patches/bedrock2/0003` : le pont `KamiRiscvStep.v` déroule `nextPcP`, `rv32Priv*` dans `kami_cbn_*` ; `rewrite H11` remplacé par une recherche par motif (le numéro avait glissé).
+  - **`make` complet de bedrock2 vert (627 s), `Print Assumptions end2end_lightbulb` = les 3 mêmes axiomes** (`propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`).
+  - Verilog régénéré : ne diffère de l'ancien que par un registre `proc_m13_priv` d'un bit, jamais lu (`D_IN = lui-même`), et par des noms de temporaires.
+  - Leçon pour le critère d'abandon (2) : **aucune reprise de `ProcThreeStInv.v` au-delà d'un champ d'invariant** ; 7 fichiers Kami touchés, 133 lignes ajoutées.
+- **Prochain : A1.3**, instance RV32 de `privStep` pour Zicsr (mode M, sans trap), puis A1.4 (T-priv).
