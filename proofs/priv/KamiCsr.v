@@ -10,6 +10,7 @@ Require Import riscv.Utility.Utility.
 Require Import riscv.Spec.Decode.
 Require Import processor.KamiRiscvStep.
 Require Import processor.CsrSpec.
+Require Import riscv.Utility.MkMachineWidth.
 Require Import Kami.Syntax Kami.Semantics Kami.Ex.IsaRv32.
 Require Kami.Notations Kami.Lib.VectorFacts.
 Require Import Kami.Lib.Word.
@@ -20,18 +21,6 @@ Section DecodeCsr.
 
   Lemma ite_same {A} (b: bool) (x: A) : (if b then x else x) = x.
   Proof. destruct b; reflexivity. Qed.
-
-  (** L'instruction CSR désignée par [funct3] (les champs rd, rs1 ou zimm, csr12 viennent du mot). *)
-  Definition mk_csr (f3 rd r1 c12: Z) : InstructionCSR :=
-    match f3 with
-    | 1 => Csrrw rd r1 c12
-    | 2 => Csrrs rd r1 c12
-    | 3 => Csrrc rd r1 c12
-    | 5 => Csrrwi rd r1 c12
-    | 6 => Csrrsi rd r1 c12
-    | 7 => Csrrci rd r1 c12
-    | _ => InvalidCSR
-    end.
 
   Lemma decode_csr (w f3: Z) :
     bitSlice w 0 7 = 115 -> bitSlice w 12 15 = f3 ->
@@ -151,11 +140,10 @@ Section HwCsr.
 
   Lemma wen_eval (inst: Word.word 32) f3 :
     bitSlice (Zmod.unsigned inst) 12 15 = f3 ->
-    evalExpr (rv32CsrWen type (VI inst)) =
-    orb (orb (Z.eqb f3 1) (Z.eqb f3 5)) (negb (Z.eqb (bitSlice (Zmod.unsigned inst) 15 20) 0)).
+    evalExpr (rv32CsrWen type (VI inst)) = csr_wen f3 (bitSlice (Zmod.unsigned inst) 15 20).
   Proof.
     intros Hf3.
-    cbv [rv32CsrWen]. cbn [evalExpr evalUniBool evalBinBool].
+    cbv [rv32CsrWen csr_wen]. cbn [evalExpr evalUniBool evalBinBool].
     rewrite !isEq_Bit_eqb, funct3_unsigned, rs1_unsigned, Hf3.
     assert (E5: Zmod.unsigned (evalConstT (k := Bit 5) $0) = 0) by (vm_compute; reflexivity).
     rewrite E5. cbv [funct3_CSRRW funct3_CSRRWI]. rw_f3. cbn [Z.of_nat Pos.of_succ_nat Pos.succ].
@@ -258,6 +246,17 @@ Section HwCsr.
 
   Local Notation W := (Z.of_nat nwidth).
 
+  Lemma hw_new_eq f3 (old src: Word.word 32) :
+    hw_new f3 old src = @csr_new W BW f3 old src.
+  Proof.
+    cbv [hw_new csr_new]. rewrite (@lnot_eq W BW eq_refl). reflexivity.
+  Qed.
+
+  Lemma hw_src_eq f3 rs1f (v1: Word.word 32) :
+    hw_src f3 rs1f v1 = @csr_src W BW f3 rs1f v1.
+  Proof. reflexivity. Qed.
+
+
   Lemma privNext_correct (x3: fullType type (SyntaxKind rv32PrivK)) st (v1 pc inst: Word.word 32) f3 :
     hw_rel x3 st -> @csr5_ok 32 st -> csr_addr_ok (bitSlice (Zmod.unsigned inst) 20 32) ->
     bitSlice (Zmod.unsigned inst) 0 7 = 115 -> bitSlice (Zmod.unsigned inst) 12 15 = f3 ->
@@ -285,16 +284,14 @@ Section HwCsr.
     3: rewrite next_3, (field_eval _ _ _ _ _ _ K3), (new_eval inst f3 _ _ Hf3), Hwen, H12, Hsrc, Hold; generalize R3; intro R.
     4: rewrite next_4, (field_eval _ _ _ _ _ _ K4), (new_eval inst f3 _ _ Hf3), Hwen, H12, Hsrc, Hold; generalize R4; intro R.
     5: rewrite next_5, (field_eval _ _ _ _ _ _ K5), (new_eval inst f3 _ _ Hf3), Hwen, H12, Hsrc, Hold; generalize R5; intro R.
-    all: destruct Hc as [E | [E | [E | [E | E]]]]; rewrite E;
-         destruct Hf as [F | [F | [F | [F | [F | F]]]]]; rewrite F;
-         cbn [mk_csr csr_res_stx Z.eqb Pos.eqb].
-    all: (cbv [hw_new hw_src riscv.Spec.CSR.lookupCSR];
-          cbn [Z.eqb Pos.eqb orb andb negb csr_set csr_get c_mscratch c_mtvec c_mepc c_mcause c_mtval];
-          repeat (match goal with
-                  | |- context [Z.eqb (bitSlice (Zmod.unsigned ?i) 15 20) 0] =>
-                      destruct (Z.eqb (bitSlice (Zmod.unsigned i) 15 20) 0)
-                  end);
-          cbn [orb andb negb];
-          try first [exact R | reflexivity | (cbv; reflexivity)]).
+    all: rewrite (csr_res_stx_unified f3 _ _ _ _ _ Hf).
+    all: (destruct (csr_wen f3 (bitSlice (Zmod.unsigned inst) 15 20)) eqn:Ew; cbn [andb];
+          [ destruct Hc as [E | [E | [E | [E | E]]]]; rewrite E; cbn [Z.eqb Pos.eqb];
+            cbv [riscv.Spec.CSR.lookupCSR]; cbn [Z.eqb Pos.eqb csr_set csr_get c_mscratch c_mtvec c_mepc c_mcause c_mtval];
+            match goal with
+            | |- context [hw_new _ _ _] => rewrite hw_new_eq, hw_src_eq; reflexivity
+            | _ => exact R
+            end
+          | exact R ]).
   Qed.
 End HwCsr.

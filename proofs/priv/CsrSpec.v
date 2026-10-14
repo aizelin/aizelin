@@ -542,6 +542,60 @@ Section CsrSpec.
   Definition csr_res_st (ci: InstructionCSR) (regs: Registers) (st: Csr5) : Csr5 :=
     csr_res_stx ci (getReg regs (rs1_of ci)) st.
 
+  Lemma lnot_eq (x: word) : lnot x = Zmod.not x.
+  Proof.
+    apply Zmod.unsigned_inj.
+    rewrite bits.unsigned_not.
+    cbv [lnot xor maxUnsigned MachineWidth_XLEN].
+    pose proof (Z.pow_pos_nonneg 2 width ltac:(lia) ltac:(lia)) as Hp.
+    assert (Hr: 0 <= Zmod.unsigned x < 2 ^ width)
+      by (destruct (Zmod.unsigned_range x) as [H | [H | H]]; [exact H | lia | lia]).
+    cbv [Zmod.xor]. rewrite !Zmod.unsigned_of_Z.
+    rewrite (Z.mod_small (2 ^ width - 1) (2 ^ width)) by lia.
+    rewrite Z.sub_1_r. rewrite <- Z.ones_equiv by lia.
+    rewrite <- Z.land_ones by lia.
+    destruct Hr as [Hr0 Hr1].
+    Z.bitblast.
+  Qed.
+
+  (** L'instruction CSR désignée par [funct3] (champs rd, rs1 ou zimm, csr12 pris dans le mot). *)
+  Definition mk_csr (f3 rd r1 c12: Z) : InstructionCSR :=
+    match f3 with
+    | 1 => Csrrw rd r1 c12
+    | 2 => Csrrs rd r1 c12
+    | 3 => Csrrc rd r1 c12
+    | 5 => Csrrwi rd r1 c12
+    | 6 => Csrrsi rd r1 c12
+    | 7 => Csrrci rd r1 c12
+    | _ => riscv.Spec.Decode.InvalidCSR
+    end.
+
+  (** Forme unifiée de l'effet sur l'état des CSR, indexée par [funct3] : c'est celle que le
+      matériel calcule. *)
+  Definition csr_src (f3 rs1f: Z) (x: word) : word :=
+    if orb (orb (Z.eqb f3 5) (Z.eqb f3 6)) (Z.eqb f3 7) then ZToReg rs1f else x.
+
+  Definition csr_new (f3: Z) (old src: word) : word :=
+    if orb (Z.eqb f3 1) (Z.eqb f3 5) then src
+    else if orb (Z.eqb f3 2) (Z.eqb f3 6) then or old src
+    else and old (lnot src).
+
+  Definition csr_wen (f3 rs1f: Z) : bool :=
+    orb (orb (Z.eqb f3 1) (Z.eqb f3 5)) (negb (Z.eqb rs1f 0)).
+
+  Lemma csr_res_stx_unified f3 rd rs1f c12 x st :
+    (f3 = 1 \/ f3 = 2 \/ f3 = 3 \/ f3 = 5 \/ f3 = 6 \/ f3 = 7) ->
+    csr_res_stx (mk_csr f3 rd rs1f c12) x st
+    = if csr_wen f3 rs1f
+      then csr_set st (lookupCSR c12)
+             (regToZ_unsigned (csr_new f3 (ZToReg (csr_get st (lookupCSR c12))) (csr_src f3 rs1f x)))
+      else st.
+  Proof.
+    intros Hf.
+    destruct Hf as [-> | [-> | [-> | [-> | [-> | ->]]]]]; cbv [mk_csr csr_res_stx csr_wen csr_new csr_src];
+      cbn [Z.eqb Pos.eqb orb negb andb]; destruct (Z.eqb rs1f 0); reflexivity.
+  Qed.
+
   Lemma csr_res_rel ci regs cs st :
     csr_form ci -> csr_addr_ok (csr_addr_of ci) -> csr_rel st cs ->
     csr_rel (csr_res_st ci regs st) (snd (csr_res ci regs cs st)).
