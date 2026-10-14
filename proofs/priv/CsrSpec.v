@@ -464,7 +464,7 @@ Section CsrSpec.
 
   (** [o_npc = Some p] : l'instruction a appelé [setPC p] (saut, trap ou [mret]). *)
   Record Out := mkOut {
-    o_regs: Registers; o_h: HW; o_md: PrivMode; o_npc: option word;
+    o_regs: Registers; o_h: HW; o_md: PrivMode; o_npc: option word; o_tr: bool;
   }.
 
   Definition trap_hw (h: HW) (md: PrivMode) (pc cause: Z) : HW :=
@@ -473,7 +473,7 @@ Section CsrSpec.
   Definition trap_target (h: HW) : word := ZToReg (Z.shiftl h.(h_mtvec) (-2) * 4).
 
   Definition trap_out (h: HW) (md: PrivMode) (pc: word) (cause: Z) (regs: Registers) : Out :=
-    mkOut regs (trap_hw h md (regToZ_unsigned pc) cause) Machine (Some (trap_target h)).
+    mkOut regs (trap_hw h md (regToZ_unsigned pc) cause) Machine (Some (trap_target h)) true.
 
   (** État final de la plateforme : [m] et [mc] sont la machine et les métriques après la
       recherche d'instruction et les événements de fuite, avant l'exécution. *)
@@ -921,7 +921,7 @@ Section CsrSpec.
     else match ccls_of (lookupCSR c12) with
          | CTrap => Some (trap_out h md pc 2 regs)
          | CFree => None
-         | cl => Some (mkOut (fst (csr_nontrap ci cl regs h)) (snd (csr_nontrap ci cl regs h)) md None)
+         | cl => Some (mkOut (fst (csr_nontrap ci cl regs h)) (snd (csr_nontrap ci cl regs h)) md None false)
          end.
 
   Definition psem_ci (ci: InstructionCSR) (regs: Registers) (h: HW) (md: PrivMode) (pc: word) : option Out :=
@@ -935,10 +935,10 @@ Section CsrSpec.
                end
     | Ebreak => Some (trap_out h md pc 3 regs)
     | Mret => if PrivMode_ltb md Machine then Some (trap_out h md pc 2 regs)
-              else Some (mkOut regs (mret_hw h) (decodePrivMode h.(h_mpp)) (Some (ZToReg h.(h_mepc))))
+              else Some (mkOut regs (mret_hw h) (decodePrivMode h.(h_mpp)) (Some (ZToReg h.(h_mepc))) false)
     | Sret => match md with User => Some (trap_out h md pc 2 regs) | _ => None end
     | Wfi | Sfence_vma _ _ => None
-    | _ => Some (mkOut regs h md None)
+    | _ => Some (mkOut regs h md None false)
     end.
 
   Definition psem_ins (ins: Instruction) (regs: Registers) (h: HW) (md: PrivMode) (pc: word) : option Out :=
@@ -951,7 +951,7 @@ Section CsrSpec.
   Lemma csr_to_out ci m mc h md (PF: unit -> MPrivMachine -> Prop) post :
     csr_form ci ->
     (forall regs' h', PF tt (sP (RiscvMachine.withRegs regs' m) mc (of_hw h') md) ->
-                      post (apply_out (mkOut regs' h' md None) m mc)) ->
+                      post (apply_out (mkOut regs' h' md None false) m mc)) ->
     csr_post ci m mc h md PF post ->
     exists out, csr_out ci m.(RiscvMachine.getRegs) h md m.(RiscvMachine.getPc) = Some out /\
                 post (apply_out out m mc).
@@ -973,7 +973,7 @@ Section CsrSpec.
         PF tt (sP (match np with Some p => RiscvMachine.withNextPc p (RiscvMachine.withRegs regs' m)
                    | None => RiscvMachine.withRegs regs' m end)
                   (match np with Some _ => addMetricJumps 1 mc | None => mc end) (of_hw h') md') ->
-        post (apply_out (mkOut regs' h' md' np) m mc)) ->
+        post (apply_out (mkOut regs' h' md' np false) m mc)) ->
     sys_post ci m mc h md PF post ->
     exists out, psem_ci ci m.(RiscvMachine.getRegs) h md m.(RiscvMachine.getPc) = Some out /\
                 post (apply_out out m mc).
@@ -1026,7 +1026,7 @@ Section CsrSpec.
                         | None => RiscvMachine.withRegs regs' m end)
                        (match np with Some _ => addMetricJumps 1 mc | None => mc end) (of_hw h') md')
                    (fun _ => post) post ->
-                 post (apply_out (mkOut regs' h' md' np) m mc)).
+                 post (apply_out (mkOut regs' h' md' np false) m mc)).
       { intros regs' h' md' np E. apply elim_endCycleNormal in E.
         destruct m as [r0 p0 n0 me0 x0 l0 t0]. destruct np; exact E. }
       destruct ci as [ | | | | | | r1 r2 | rd rs1 c | rd rs1 c | rd rs1 c | rd z c | rd z c | rd z c | ].
