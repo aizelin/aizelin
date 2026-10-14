@@ -440,22 +440,113 @@ Section CsrSpec.
     - rewrite mcomp_sat_priv_ret in H. apply elim_setRegister in H. exact H.
   Qed.
 
-  (** ** [run1] sur une instruction CSR : exploration *)
+  Definition csr_form (ci: InstructionCSR) : Prop :=
+    match ci with
+    | Csrrw _ _ _ | Csrrs _ _ _ | Csrrc _ _ _ | Csrrwi _ _ _ | Csrrsi _ _ _ | Csrrci _ _ _ => True
+    | _ => False
+    end.
+
+  Definition csr_addr_of (ci: InstructionCSR) : Z :=
+    match ci with
+    | Csrrw _ _ c | Csrrs _ _ c | Csrrc _ _ c | Csrrwi _ _ c | Csrrsi _ _ c | Csrrci _ _ c => c
+    | _ => 0
+    end.
+
+  (** Résultat (registres, fichier de CSR) de l'exécution d'une instruction CSR en mode M. *)
+  Definition csr_res (ci: InstructionCSR) (regs: Registers) (cs: CSRFile) (st: Csr5) :
+    Registers * CSRFile :=
+    match ci with
+    | Csrrw rd rs1 c12 =>
+        let c := lookupCSR c12 in
+        ((if negb (Z.eqb rd 0) then setReg rd (ZToReg (csr_get st c)) regs else regs),
+         csr_put cs c (regToZ_unsigned (getReg regs rs1)))
+    | Csrrs rd rs1 c12 =>
+        let c := lookupCSR c12 in
+        let mask := getReg regs rs1 in
+        let val : word := ZToReg (csr_get st c) in
+        (setReg rd val regs,
+         if negb (Z.eqb rs1 0) then csr_put cs c (regToZ_unsigned (or val mask)) else cs)
+    | Csrrc rd rs1 c12 =>
+        let c := lookupCSR c12 in
+        let mask := getReg regs rs1 in
+        let val : word := ZToReg (csr_get st c) in
+        (setReg rd val regs,
+         if negb (Z.eqb rs1 0) then csr_put cs c (regToZ_unsigned (and val (lnot mask))) else cs)
+    | Csrrwi rd zimm c12 =>
+        let c := lookupCSR c12 in
+        ((if negb (Z.eqb rd 0) then setReg rd (ZToReg (csr_get st c)) regs else regs),
+         csr_put cs c (regToZ_unsigned (ZToReg zimm : word)))
+    | Csrrsi rd zimm c12 =>
+        let c := lookupCSR c12 in
+        let mask : word := ZToReg zimm in
+        let val : word := ZToReg (csr_get st c) in
+        (setReg rd val regs,
+         if negb (Z.eqb zimm 0) then csr_put cs c (regToZ_unsigned (or val mask)) else cs)
+    | Csrrci rd zimm c12 =>
+        let c := lookupCSR c12 in
+        let mask : word := ZToReg zimm in
+        let val : word := ZToReg (csr_get st c) in
+        (setReg rd val regs,
+         if negb (Z.eqb zimm 0) then csr_put cs c (regToZ_unsigned (and val (lnot mask))) else cs)
+    | _ => (regs, cs)
+    end.
+
+  Lemma elim_csr ci m mc cs st post :
+    csr_form ci -> csr_addr_ok (csr_addr_of ci) -> csr5_ok st -> csr_rel st cs ->
+    mcomp_sat_priv (ExecuteCSR.execute ci : M unit) (sP m mc cs Machine) post ->
+    post tt (sP (RiscvMachine.withRegs (fst (csr_res ci m.(RiscvMachine.getRegs) cs st)) m) mc
+                (snd (csr_res ci m.(RiscvMachine.getRegs) cs st)) Machine).
+  Proof.
+    intros Hf Ha Hok Hrel H.
+    destruct ci; try contradiction; cbn [csr_addr_of] in Ha; cbn [csr_res fst snd].
+    - eapply elim_csrrw; eauto.
+    - exact (elim_csrrs_c true _ _ _ _ _ _ _ _ Ha Hok Hrel H).
+    - exact (elim_csrrs_c false _ _ _ _ _ _ _ _ Ha Hok Hrel H).
+    - eapply elim_csrrwi; eauto.
+    - exact (elim_csrrsi_c true _ _ _ _ _ _ _ _ Ha Hok Hrel H).
+    - exact (elim_csrrsi_c false _ _ _ _ _ _ _ _ Ha Hok Hrel H).
+  Qed.
+
+  (** ** [run1] sur une instruction CSR *)
   Section Run1.
     Context (iset: InstructionSet).
 
-    Lemma explore_csrrw (b: MetricRiscvMachine) cs rd rs1 csr12 (inst: bits (8 * Z.of_nat 4)) post :
-      isXAddr4 b.(getPc) b.(getXAddrs) ->
-      Memory.load_bytes 4 b.(getMem) b.(getPc) = Some inst ->
-      decode iset (Zmod.unsigned inst) = CSRInstruction (Csrrw rd rs1 csr12) ->
-      mcomp_sat_priv (run1 iset : M unit) (mkMPrivMachine b cs Machine) post -> False.
+    Lemma run1_csr m mc cs st ci z post :
+      csr_form ci -> csr_addr_ok (csr_addr_of ci) -> csr5_ok st -> csr_rel st cs ->
+      isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs) ->
+      Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
+      decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = CSRInstruction ci ->
+      mcomp_sat_priv (run1 iset : M unit) (sP m mc cs Machine) post ->
+      post tt (sP (updatePc
+                     (RiscvMachine.withRegs (fst (csr_res ci m.(RiscvMachine.getRegs) cs st))
+                        (RiscvMachine.withLeakageEvent None
+                           (RiscvMachine.withLeakageEvent
+                              (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m))))
+                  (addMetricInstructions 1 (addMetricLoads 1 mc))
+                  (snd (csr_res ci m.(RiscvMachine.getRegs) cs st)) Machine).
     Proof.
-      intros Hx Hld Hdec H.
+      intros Hf Ha Hok Hrel Hx Hl Hd H.
+      destruct m as [regs pc npc mem xaddrs log trace].
       cbv [run1] in H.
       rewrite mcomp_sat_priv_bind in H.
-      cbv [getPC MetricMaterialize] in H.
-      Show.
-    Admitted.
+      apply elim_getPC in H. cbn beta in H.
+      rewrite mcomp_sat_priv_bind in H.
+      apply elim_leakEvent in H.
+      rewrite mcomp_sat_priv_bind in H.
+      eapply (elim_loadWord_fetch _ z) in H; [| exact Hx | exact Hl]. cbn beta in H.
+      rewrite mcomp_sat_priv_bind in H.
+      match type of H with context [decode iset ?x] =>
+        assert (Hd': decode iset x = CSRInstruction ci) by exact Hd; rewrite Hd' in H end.
+      change (LeakageOfInstr.leakage_of_instr getRegister (CSRInstruction ci))
+        with (Return None : M (option LeakageOfInstr.LeakageEvent)) in H.
+      rewrite mcomp_sat_priv_ret, mcomp_sat_priv_bind in H.
+      apply elim_leakEvent in H.
+      rewrite mcomp_sat_priv_bind in H.
+      change (Execute.execute (CSRInstruction ci)) with (ExecuteCSR.execute ci : M unit) in H.
+      eapply elim_csr in H; [| exact Hf | exact Ha | exact Hok | exact Hrel].
+      apply elim_endCycleNormal in H.
+      exact H.
+    Qed.
   End Run1.
 
 End CsrSpec.
