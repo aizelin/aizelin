@@ -300,6 +300,18 @@ Section CsrSpec.
     destruct H as [_ H]. cbn in H. rewrite Hl in H. exact H.
   Qed.
 
+  Lemma elim_loadWord_fetch_pre a m mc cs md post :
+    mcomp_sat_priv (Machine.loadWord Fetch a : M _) (mkMPrivMachine (mkM m mc) cs md) post ->
+    isXAddr4 a m.(RiscvMachine.getXAddrs).
+  Proof.
+    intros H.
+    change (Machine.loadWord Fetch a : M _)
+      with (free.act (addMetricLoads 1, LoadWord Fetch a) (fun x => free.ret x) : M _) in H.
+    rewrite priv_step_nonpriv in H by exact I.
+    cbv [interp_action MinimalMMIO.interpret_action] in H. cbn in H.
+    destruct H as [Hx _]. exact (Hx eq_refl).
+  Qed.
+
   Lemma elim_endCycleNormal m mc cs md post :
     mcomp_sat_priv (endCycleNormal : M unit) (mkMPrivMachine (mkM m mc) cs md) post ->
     post tt (mkMPrivMachine (mkM (updatePc m) (addMetricInstructions 1 mc)) cs md).
@@ -596,6 +608,33 @@ Section CsrSpec.
       cbn [Z.eqb Pos.eqb orb negb andb]; destruct (Z.eqb rs1f 0); reflexivity.
   Qed.
 
+  Definition rd_of (ci: InstructionCSR) : Z :=
+    match ci with
+    | Csrrw rd _ _ | Csrrs rd _ _ | Csrrc rd _ _ | Csrrwi rd _ _ | Csrrsi rd _ _ | Csrrci rd _ _ => rd
+    | _ => 0
+    end.
+
+  (** Quand [rd <> 0], le banc de registres final est toujours « registre [rd] reçoit l'ancienne
+      valeur de la CSR ». *)
+  Lemma csr_res_fst ci regs cs st :
+    csr_form ci -> rd_of ci <> 0 ->
+    fst (csr_res ci regs cs st)
+    = setReg (rd_of ci) (ZToReg (csr_get st (lookupCSR (csr_addr_of ci)))) regs.
+  Proof.
+    intros Hf Hrd. destruct ci; try contradiction; cbn [csr_res fst rd_of csr_addr_of] in *;
+      try reflexivity;
+      destruct (Z.eqb_spec rd 0); try contradiction; reflexivity.
+  Qed.
+
+  Lemma setReg_put rd (v: word) (regs: Registers) :
+    0 < rd < 32 -> setReg rd v regs = map.put regs rd v.
+  Proof.
+    intros H. cbv [setReg].
+    destruct (Z.ltb_spec 0 rd); [|Lia.lia].
+    destruct (Z.ltb_spec rd 32); [|Lia.lia].
+    reflexivity.
+  Qed.
+
   Lemma csr_res_rel ci regs cs st :
     csr_form ci -> csr_addr_ok (csr_addr_of ci) -> csr_rel st cs ->
     csr_rel (csr_res_st ci regs st) (snd (csr_res ci regs cs st)).
@@ -619,11 +658,38 @@ Section CsrSpec.
     destruct (Zmod.unsigned_range x) as [H | [H | H]]; [exact H | lia | lia].
   Qed.
 
+  (** Valeur de [rs1] lue par la spécification (sans objet pour les formes immédiates). *)
+  Definition rs1_val (ci: InstructionCSR) (x: word) (regs: Registers) : Prop :=
+    match ci with
+    | Csrrw _ r _ | Csrrs _ r _ | Csrrc _ r _ => x = getReg regs r
+    | _ => True
+    end.
+
+  Lemma csr_res_stx_rel ci x regs cs st :
+    csr_form ci -> csr_addr_ok (csr_addr_of ci) -> csr_rel st cs -> rs1_val ci x regs ->
+    csr_rel (csr_res_stx ci x st) (snd (csr_res ci regs cs st)).
+  Proof.
+    intros Hf Ha Hrel Hx.
+    destruct ci; try contradiction; cbn [csr_addr_of rs1_val] in *;
+      cbn [csr_res_stx csr_res snd]; try subst x;
+      try (destruct (negb _); [| exact Hrel]);
+      apply csr_rel_put; try exact Hrel; apply lookup_five; exact Ha.
+  Qed.
+
   Lemma csr_get_u32 st c : csr5_ok st -> u32 (csr_get st c).
   Proof.
     intros Hok. destruct Hok as (H1 & H2 & H3 & H4 & H5).
     pose proof (Z.pow_pos_nonneg 2 width ltac:(lia) ltac:(lia)) as Hp.
     destruct c; cbn [csr_get]; try assumption; split; lia.
+  Qed.
+
+  Lemma csr_res_stx_ok ci x st :
+    csr_form ci -> csr5_ok st -> csr5_ok (csr_res_stx ci x st).
+  Proof.
+    intros Hf Hok.
+    destruct ci; try contradiction; cbn [csr_res_stx];
+      try (destruct (negb _); [| exact Hok]);
+      apply csr5_ok_set; try exact Hok; apply u32_unsigned.
   Qed.
 
   Lemma csr_res_ok ci regs st :
@@ -638,6 +704,23 @@ Section CsrSpec.
   (** ** [run1] sur une instruction CSR *)
   Section Run1.
     Context (iset: InstructionSet).
+
+    (** La précondition de recherche d'instruction : extraite de la sûreté de [run1]. *)
+    Lemma run1_isXAddr4 m mc cs md post :
+      mcomp_sat_priv (run1 iset : M unit) (mkMPrivMachine (mkM m mc) cs md) post ->
+      isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs).
+    Proof.
+      intros H.
+      destruct m as [regs pc npc mem xaddrs log trace].
+      cbv [run1] in H.
+      rewrite mcomp_sat_priv_bind in H.
+      apply elim_getPC in H. cbn beta in H.
+      rewrite mcomp_sat_priv_bind in H.
+      apply elim_leakEvent in H.
+      rewrite mcomp_sat_priv_bind in H.
+      apply elim_loadWord_fetch_pre in H.
+      exact H.
+    Qed.
 
     Lemma run1_csr m mc cs st ci z post :
       csr_form ci -> csr_addr_ok (csr_addr_of ci) -> csr5_ok st -> csr_rel st cs ->

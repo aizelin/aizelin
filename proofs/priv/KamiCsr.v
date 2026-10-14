@@ -129,6 +129,17 @@ Section HwCsr.
     - exact H5.
   Qed.
   (** Valeurs numériques des constantes de funct3 / adresses, côté Kami. *)
+  Lemma c_rw : Zmod.unsigned (evalConstT (k := Bit 3) $funct3_CSRRW) = 1.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma c_rs : Zmod.unsigned (evalConstT (k := Bit 3) $funct3_CSRRS) = 2.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma c_rwi : Zmod.unsigned (evalConstT (k := Bit 3) $funct3_CSRRWI) = 5.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma c_rsi : Zmod.unsigned (evalConstT (k := Bit 3) $funct3_CSRRSI) = 6.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma c_rci : Zmod.unsigned (evalConstT (k := Bit 3) $funct3_CSRRCI) = 7.
+  Proof. vm_compute; reflexivity. Qed.
+
   Lemma const_f3 (m: nat) : (m < 8)%nat ->
     Zmod.unsigned (evalConstT (k := Bit 3) $m) = Z.of_nat m.
   Proof.
@@ -136,7 +147,7 @@ Section HwCsr.
   Qed.
 
   Ltac rw_f3 :=
-    rewrite ?const_f3 by lia.
+    rewrite ?c_rw, ?c_rs, ?c_rwi, ?c_rsi, ?c_rci.
 
   Lemma wen_eval (inst: Word.word 32) f3 :
     bitSlice (Zmod.unsigned inst) 12 15 = f3 ->
@@ -146,7 +157,7 @@ Section HwCsr.
     cbv [rv32CsrWen csr_wen]. cbn [evalExpr evalUniBool evalBinBool].
     rewrite !isEq_Bit_eqb, funct3_unsigned, rs1_unsigned, Hf3.
     assert (E5: Zmod.unsigned (evalConstT (k := Bit 5) $0) = 0) by (vm_compute; reflexivity).
-    rewrite E5. cbv [funct3_CSRRW funct3_CSRRWI]. rw_f3. cbn [Z.of_nat Pos.of_succ_nat Pos.succ].
+    rewrite E5. rw_f3.
     reflexivity.
   Qed.
 
@@ -166,7 +177,7 @@ Section HwCsr.
     intros Hf3.
     cbv [rv32CsrSrc hw_src]. cbn [evalExpr evalUniBool evalBinBool].
     rewrite !isEq_Bit_eqb, funct3_unsigned, Hf3.
-    cbv [funct3_CSRRWI funct3_CSRRSI funct3_CSRRCI]. rw_f3. cbn [Z.of_nat Pos.of_succ_nat Pos.succ].
+    rw_f3.
     destruct (orb (orb (Z.eqb f3 5) (Z.eqb f3 6)) (Z.eqb f3 7)) eqn:E; [|reflexivity].
     cbn [evalUniBit].
     rewrite kami_evalZeroExtendTrunc by (cbv [rv32DataBytes MemTypes.BitsPerByte]; lia).
@@ -180,8 +191,7 @@ Section HwCsr.
     intros Hf3.
     cbv [rv32CsrNewVal hw_new]. cbn [evalExpr evalUniBool evalBinBool evalBinBit evalUniBit].
     rewrite !isEq_Bit_eqb, funct3_unsigned, Hf3.
-    cbv [funct3_CSRRW funct3_CSRRWI funct3_CSRRS funct3_CSRRSI]. rw_f3.
-    cbn [Z.of_nat Pos.of_succ_nat Pos.succ].
+    rw_f3.
     destruct (orb (Z.eqb f3 1) (Z.eqb f3 5)); [reflexivity|].
     destruct (orb (Z.eqb f3 2) (Z.eqb f3 6)); reflexivity.
   Qed.
