@@ -1193,4 +1193,51 @@ Section HwCsrCase.
         cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp].
         refine (conj O1 (conj O2 (conj O3 (conj O4 (conj O5 (conj O6 (conj O8 (conj _ _)))))))); auto.
   Qed.
+
+  Lemma psem_ci_mk f3 rd r1 c12 regs h md pc :
+    six f3 -> psem_ci (mk_csr f3 rd r1 c12) regs h md pc = csr_out (mk_csr f3 rd r1 c12) regs h md pc.
+  Proof. intros Hf. destruct Hf as [-> | [-> | [-> | [-> | [-> | ->]]]]]; reflexivity. Qed.
+
+  (** Le résultat central : sur un mot que le matériel juge privilégié, ce qu'il calcule est
+      ce que [psem_ins] dit. *)
+  Lemma hw_matches x3 h md (v1 pc inst rdOld: Word.word 32) (regs: Registers) out :
+    hw_rel x3 h md -> @hw_ok 32 h ->
+    m_isP (Zmod.unsigned inst) = true ->
+    v1 = getReg regs (bitSlice (Zmod.unsigned inst) 15 20) ->
+    psem_ins (decode RV32IM (Zmod.unsigned inst)) regs h md pc = Some out ->
+    hw_post x3 v1 pc inst rdOld regs out (bitSlice (Zmod.unsigned inst) 7 12).
+  Proof.
+    intros Hrel Hok HP Hv1 Hout.
+    pose proof (Zmod.unsigned_range inst) as [Hw0 | [Hw0 | Hw0]]; [|lia|lia].
+    change (2 ^ Z.of_nat 32) with 4294967296 in Hw0.
+    cbv [m_isP] in HP.
+    destruct (Z.eqb_spec (bitSlice (Zmod.unsigned inst) 0 7) 115) as [Hop | Hop].
+    - rewrite Bool.orb_true_iff in HP. repeat rewrite Bool.orb_true_iff in HP.
+      destruct HP as [[[[HP | HP] | HP] | HP] | HP].
+      + (* funct3 <> 0 *)
+        apply Bool.negb_true_iff in HP. apply Z.eqb_neq in HP.
+        pose proof (bitSlice_range_ex (Zmod.unsigned inst) 12 15 ltac:(split; lia)) as H3.
+        change (2 ^ (15 - 12)) with 8 in H3.
+        destruct (Z.eq_dec (bitSlice (Zmod.unsigned inst) 12 15) 4) as [E4 | N4].
+        * (* funct3 = 4 : mot invalide non nul *)
+          exfalso. rewrite (decode_f3_4 _ Hop E4) in Hout. cbn [psem_ins] in Hout.
+          assert (Hnz: Z.eqb (Zmod.unsigned inst) 0 = false).
+          { destruct (Z.eqb_spec (Zmod.unsigned inst) 0) as [E0 | _]; [|reflexivity].
+            rewrite E0 in Hop. vm_compute in Hop. discriminate Hop. }
+          rewrite Hnz in Hout. discriminate Hout.
+        * assert (Hf: six (bitSlice (Zmod.unsigned inst) 12 15)) by (cbv [six]; lia).
+          rewrite (decode_csr _ _ Hop eq_refl Hf) in Hout. cbn [psem_ins] in Hout.
+          rewrite (psem_ci_mk _ _ _ _ _ _ _ _ Hf) in Hout.
+          exact (hw_csr x3 h md v1 pc inst rdOld regs out Hrel Hok Hop Hf Hv1 Hout).
+      + pose proof (isSys_word _ _ Hw0 HP) as Hw. rewrite Z.mul_0_l, Z.add_0_r in Hw.
+        exact (hw_ecall x3 h md v1 pc inst rdOld regs out Hrel Hok Hw Hout).
+      + pose proof (isSys_word _ _ Hw0 HP) as Hw. change (115 + 1 * 1048576) with 1048691 in Hw.
+        exact (hw_ebreak x3 h md v1 pc inst rdOld regs out Hrel Hok Hw Hout).
+      + pose proof (isSys_word _ _ Hw0 HP) as Hw. change (115 + 770 * 1048576) with 807403635 in Hw.
+        exact (hw_mret x3 h md v1 pc inst rdOld regs out Hrel Hok Hw Hout).
+      + pose proof (isSys_word _ _ Hw0 HP) as Hw. change (115 + 258 * 1048576) with 270532723 in Hw.
+        exact (hw_sret x3 h md v1 pc inst rdOld regs out Hrel Hok Hw Hout).
+    - apply Bool.andb_true_iff in HP. destruct HP as [_ HP]. apply Z.eqb_eq in HP.
+      exact (hw_zero x3 h md v1 pc inst rdOld regs out Hrel Hok HP Hout).
+  Qed.
 End HwCsrCase.
