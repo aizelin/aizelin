@@ -189,6 +189,20 @@ Section DecodeCsr.
     - right; left. exact E.
     - rewrite Hd, E in Hv. discriminate Hv.
   Qed.
+
+  (** Un mot d'opcode SYSTEM se décode en instruction CSR ou n'est pas valide. *)
+  Lemma decode_op115 (w: Z) :
+    bitSlice w 0 7 = 115 ->
+    (exists c, decode RV32IM w = CSRInstruction c) \/ decode RV32IM w = InvalidInstruction w.
+  Proof.
+    intros Hop.
+    cbv beta iota delta [decode]; rewrite ?Hop; cbn -[bitSlice].
+    match goal with |- context [isValidCSR ?d] => generalize d as D end.
+    intros D. destruct (isValidCSR D); cbn;
+      repeat match goal with |- context [Z.gtb (Z.of_nat ?n) 1] =>
+        let e := eval compute in (Z.gtb (Z.of_nat n) 1) in change (Z.gtb (Z.of_nat n) 1) with e end;
+      cbn; eauto.
+  Qed.
 End DecodeCsr.
 
 Section HwEval.
@@ -1403,6 +1417,17 @@ Section HwCsrCase.
     - right; right; right; right; right. split; [exact H |].
       intros E0. subst w. cbv [m_isP] in HP. vm_compute in HP. discriminate HP.
   Qed.
+
+  Lemma priv_shape (w: Z) :
+    m_isP w = true ->
+    (exists ci, decode RV32IM w = CSRInstruction ci) \/ decode RV32IM w = InvalidInstruction w.
+  Proof.
+    intros HP. cbv [m_isP] in HP.
+    destruct (Z.eqb_spec (bitSlice w 0 7) 115) as [Hop | Hop].
+    - exact (decode_op115 w Hop).
+    - apply Bool.andb_true_iff in HP. destruct HP as [_ HP]. apply Z.eqb_eq in HP. subst w.
+      right. exact decode_zero.
+  Qed.
 End HwCsrCase.
 
 (** ** Des mots non privilégiés : la sûreté privilégiée entraîne la sûreté de base *)
@@ -1442,3 +1467,71 @@ Section PrivToBase.
       + discriminate Hp.
   Qed.
 End PrivToBase.
+
+(** ** Compléments sur les résultats privilégiés *)
+Section OutFacts.
+  Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)} {mmio_spec: MMIOSpec}.
+
+  (** La machine finale de [apply_out], champ par champ. *)
+  Lemma apply_out_fields (o: Out) (m: RiscvMachine.RiscvMachine) (mc: MetricLogging.MetricLog) :
+    exists regs' pc' npc' mem' xa' log' trace' mt',
+      apply_out o m mc =
+      mkMPrivMachine (riscv.Platform.MetricRiscvMachine.mkMetricRiscvMachine
+                        (RiscvMachine.mkRiscvMachine regs' pc' npc' mem' xa' log' trace') mt')
+                     (of_hw (o_h o)) (o_md o) /\
+      regs' = o_regs o /\ mem' = m.(RiscvMachine.getMem) /\ xa' = m.(RiscvMachine.getXAddrs) /\
+      log' = m.(RiscvMachine.getLog) /\
+      pc' = (match o_npc o with Some p => p | None => m.(RiscvMachine.getNextPc) end) /\
+      npc' = Zmod.add pc' 4.
+  Proof.
+    destruct m as [regs pc npc mem xa log trace].
+    cbv [apply_out]. destruct (o_npc o) as [p |]; cbn;
+      do 8 eexists; (split; [reflexivity |]); repeat split; reflexivity.
+  Qed.
+
+  Definition ok_out (out: Out (Registers := Registers)) : Prop :=
+    match o_npc out with Some p => regToZ_unsigned p mod 4 = 0 | None => True end.
+
+  Lemma csr_out_ok ci regs h md pc out :
+    ok_out (trap_out h md pc 2 regs) -> csr_out ci regs h md pc = Some out -> ok_out out.
+  Proof.
+    intros Ht H. cbv [csr_out] in H.
+    destruct (perm_trap md (csr_isw ci) (csr_addr_of ci)); [injection H as <-; exact Ht |].
+    destruct (ccls_of (riscv.Spec.CSR.lookupCSR (csr_addr_of ci)));
+      first [discriminate H | (injection H as <-; first [exact Ht | exact I])].
+  Qed.
+
+  (** Les cibles de saut sont alignées. *)
+  Lemma out_aligned ins regs h md pc out :
+    @hw_ok 32 h ->
+    psem_ins ins regs h md pc = Some out -> ok_out out.
+  Proof.
+    intros Hok H.
+    destruct Hok as (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9).
+    cbv [u32] in O2, O3. change (2 ^ width) with 4294967296 in O2, O3. change (2 ^ 32) with 4294967296 in O2, O3.
+    assert (Ht: forall md' pc' cause regs', ok_out (trap_out h md' pc' cause regs')).
+    { intros. cbv [ok_out trap_out o_npc trap_target].
+      rewrite (regToZ_ZToReg_small).
+      - apply Z.mod_mul. lia.
+      - change (2 ^ width) with 4294967296.
+        rewrite Z.shiftl_div_pow2 by lia. change (2 ^ - -2) with 4.
+        pose proof (Z.mul_div_le (h_mtvec h) 4 ltac:(lia)).
+        pose proof (Z.div_pos (h_mtvec h) 4 ltac:(lia) ltac:(lia)).
+        lia. }
+    assert (Hm: regToZ_unsigned (ZToReg (h_mepc h) : word) mod 4 = 0).
+    { rewrite (regToZ_ZToReg_small) by (match goal with |- context [2 ^ ?w] => replace (2 ^ w) with 4294967296 by reflexivity end; lia).
+      pose proof (Z.land_ones (h_mepc h) 2 ltac:(lia)). change (Z.ones 2) with 3 in H0. change (2 ^ 2) with 4 in H0.
+      rewrite <- H0. exact O4. }
+    cbv [psem_ins] in H.
+    destruct ins as [i0 | m0 | a0 | f0 | i64 | m64 | a64 | f64 | c | j]; try discriminate H.
+    - destruct c; cbn [psem_ci] in H;
+        first [ exact (csr_out_ok _ _ _ _ _ _ (Ht md pc 2 regs) H)
+              | (injection H as <-; exact I)
+              | (destruct md; try discriminate H; injection H as <-; apply Ht)
+              | (injection H as <-; apply Ht)
+              | idtac ].
+      destruct (PrivMode_ltb md Machine); [injection H as <-; apply Ht |].
+      injection H as <-. exact Hm.
+    - destruct (Z.eqb j 0); [| discriminate H]. injection H as <-. apply Ht.
+  Qed.
+End OutFacts.
