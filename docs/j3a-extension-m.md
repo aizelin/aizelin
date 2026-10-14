@@ -30,6 +30,8 @@ L'ordre d'application est dans `scripts/j0-build.sh` (0001, 0003 pour Kami ; 000
 - `execLd`, `execLdZ`, `execSt` compilent **sans modification** sous `RV32IM`.
 - `make processor end2end` complet vert ; **`Print Assumptions end2end_lightbulb` = les 3 axiomes standard**, inchangés (`PropExtensionality.propositional_extensionality`, `FunctionalExtensionality.functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`), relevé archivé dans [axioms/end2end_lightbulb-rv32im-2026-10-14.txt](axioms/end2end_lightbulb-rv32im-2026-10-14.txt). Le théorème de bout en bout vaut donc pour le processeur **avec** l'extension M.
 - Les patchs, appliqués dans l'ordre à des fichiers pristines, redonnent octet pour octet l'arbre qui a été compilé (vérifié par `cmp`).
+- **Reproduction depuis un clone neuf** (2026-10-14) : `git clone` de `kovarci/RISC-V` au commit `11c80d6`, puis `scripts/j0-build.sh` : les quatre patchs s'appliquent, `make` complet vert (58 min de mur sur 6 cœurs, machine chargée par d'autres tâches), `Print Assumptions end2end_lightbulb` = les mêmes 3 axiomes. `scripts/regen-verilog.sh` dans ce clone redonne un `Proc.bsv` identique et un Verilog identique au caractère près, hors les commentaires d'en-tête de `bsc` (date).
+- **Tests d'architecture officiels** sur ce matériel : 45 / 45 identiques à QEMU (voir [j2-synthese-ecp5.md](j2-synthese-ecp5.md) §3 quater).
 
 ### Matériel (régénéré avec `scripts/regen-verilog.sh`)
 
