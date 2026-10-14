@@ -760,4 +760,46 @@ Section HwCsrCase.
     - exact O7.
     - destruct Hmd as [E | E]; subst; cbn [encodePrivMode]; auto.
   Qed.
+
+  Lemma unsigned_cause_expr (s0 s1 um: bool) :
+    Zmod.unsigned (if s0 then (if um then evalConstT (k := Bit 32) $8 else evalConstT (k := Bit 32) $11)
+                   else if s1 then evalConstT (k := Bit 32) $3 else evalConstT (k := Bit 32) $2)
+    = (if s0 then (if um then 8 else 11) else if s1 then 3 else 2).
+  Proof. destruct s0; [destruct um | destruct s1]; vm_compute; reflexivity. Qed.
+
+  (** Un trap côté matériel : tout ce que le matériel écrit est celui de [trap_out]. *)
+  Lemma hw_trap_common x3 h md (v1 pc inst rdOld: Word.word 32) (cause: Z) :
+    hw_rel x3 h md -> @hw_ok 32 h ->
+    m_trap (hf9 x3) (Zmod.unsigned inst) = true ->
+    (if m_isSys (Zmod.unsigned inst) 0 then (if hf9 x3 then 8 else 11)
+     else if m_isSys (Zmod.unsigned inst) 1 then 3 else 2) = cause ->
+    (cause = 2 \/ cause = 3 \/ cause = 8 \/ cause = 11) ->
+    evalExpr (rv32PrivVal nwidth type x3 v1 rdOld pc inst) = rdOld /\
+    evalExpr (rv32PrivNpc nwidth type x3 v1 pc inst) = trap_target h /\
+    hw_rel (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst)) (trap_hw h md (Zmod.unsigned pc) cause) Machine /\
+    @hw_ok 32 (trap_hw h md (Zmod.unsigned pc) cause).
+  Proof.
+    intros Hrel Hok Ht Hcause Hc.
+    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9).
+    assert (Hmd: md = User \/ md = Machine) by (rewrite R9; destruct (hf9 x3); auto).
+    refine (conj _ (conj _ (conj _ (hw_ok_trap h md pc cause Hok Hmd Hc)))).
+    - rewrite ev_privVal, Ht. reflexivity.
+    - rewrite ev_privNpc, Ht.
+      apply Zmod.unsigned_inj. rewrite unsigned_and_mask.
+      replace (trap_target h) with (trap_target (mkHW 0 (h_mtvec h) 0 0 0 0 0 0)) by reflexivity.
+      rewrite trap_target_unsigned, R2; [reflexivity|].
+      pose proof (Zmod.unsigned_range (hf2 x3)) as [Hr | [Hr | Hr]]; [|lia|lia].
+      rewrite R2 in Hr. change (2 ^ Z.of_nat 32) with 4294967296 in Hr. change (2 ^ 32) with 4294967296. exact Hr.
+    - cbv [hw_rel]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp trap_hw].
+      rewrite ev_nx1, ev_nx2, ev_nx3, ev_nx4, ev_nx5, ev_nx6, ev_nx7, ev_nx8, ev_nx9, Ht.
+      cbv [m_fld]. rewrite Ht.
+      refine (conj R1 (conj R2 (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _)))))))).
+      + rewrite unsigned_and_mask. reflexivity.
+      + rewrite unsigned_cause_expr. exact Hcause.
+      + vm_compute. reflexivity.
+      + reflexivity.
+      + exact R6.
+      + rewrite R9. destruct (hf9 x3); reflexivity.
+      + reflexivity.
+  Qed.
 End HwCsrCase.
