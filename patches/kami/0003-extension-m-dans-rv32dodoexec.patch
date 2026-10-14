@@ -1,0 +1,56 @@
+diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
+index d832d7f..a72647c 100644
+--- a/Kami/Ex/IsaRv32.v
++++ b/Kami/Ex/IsaRv32.v
+@@ -435,6 +435,51 @@ Section RV32IM.
+         register_op_funct3 inst funct3_SRA (#val1 ~>> (UniBit (Trunc 5 _) #val2))%kami_expr.
+         rv32_undefined.
+       }
++
++      (* Extension M (funct7 = 1). Les cas limites (division par zéro, MIN / -1) suivent
++         exactement [ExecuteM.v] de riscv-coq. Les parties hautes des produits sont calculées sur
++         64 bits : le produit modulo 2^64 de deux opérandes étendus (signe ou zéro) est le même
++         quelle que soit la signature de [Mul], donc on utilise [SignUU]. *)
++      refine (IF (getFunct7E #inst == $$(WO~0~0~0~0~0~0~1)) then _ else _)%kami_expr.
++      1: {
++        register_op_funct3 inst funct3_MUL (BinBit (Mul _ SignUU) #val1 #val2)%kami_expr.
++        register_op_funct3 inst funct3_MULH
++                           (UniBit (TruncLsb 32 32)
++                                   (BinBit (Mul 64 SignUU)
++                                           (UniBit (SignExtendTrunc 32 64) #val1)
++                                           (UniBit (SignExtendTrunc 32 64) #val2)))%kami_expr.
++        register_op_funct3 inst funct3_MULHSU
++                           (UniBit (TruncLsb 32 32)
++                                   (BinBit (Mul 64 SignUU)
++                                           (UniBit (SignExtendTrunc 32 64) #val1)
++                                           (UniBit (ZeroExtendTrunc 32 64) #val2)))%kami_expr.
++        register_op_funct3 inst funct3_MULHU
++                           (UniBit (TruncLsb 32 32)
++                                   (BinBit (Mul 64 SignUU)
++                                           (UniBit (ZeroExtendTrunc 32 64) #val1)
++                                           (UniBit (ZeroExtendTrunc 32 64) #val2)))%kami_expr.
++        register_op_funct3 inst funct3_DIV
++                           (IF (#val2 == $$(natToWord 32 0))
++                            then (UniBit (Inv _) ($$(natToWord 32 0)))
++                            else (IF (#val1 == {$$(natToWord 1 1), $$(natToWord 31 0)} && #val2 == UniBit (Inv _) ($$(natToWord 32 0)))
++                                  then #val1
++                                  else BinBit (Div _ true) #val1 #val2))%kami_expr.
++        register_op_funct3 inst funct3_DIVU
++                           (IF (#val2 == $$(natToWord 32 0))
++                            then (UniBit (Inv _) ($$(natToWord 32 0)))
++                            else BinBit (Div _ false) #val1 #val2)%kami_expr.
++        register_op_funct3 inst funct3_REM
++                           (IF (#val2 == $$(natToWord 32 0))
++                            then #val1
++                            else (IF (#val1 == {$$(natToWord 1 1), $$(natToWord 31 0)} && #val2 == UniBit (Inv _) ($$(natToWord 32 0)))
++                                  then $$(natToWord 32 0)
++                                  else BinBit (Rem _ true) #val1 #val2))%kami_expr.
++        register_op_funct3 inst funct3_REMU
++                           (IF (#val2 == $$(natToWord 32 0))
++                            then #val1
++                            else BinBit (Rem _ false) #val1 #val2)%kami_expr.
++        rv32_undefined.
++      }
+       
+       rv32_undefined.
+     }

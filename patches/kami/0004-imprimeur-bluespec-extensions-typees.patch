@@ -1,0 +1,22 @@
+--- a/Kami/Ext/Ocaml/PP.ml
++++ b/Kami/Ext/Ocaml/PP.ml
+@@ -434,11 +434,15 @@
+      ps ppRBracketL; ppBExpr se; ps ppRBracketR;
+      ps ppBracketL; ps (string_of_int (n1 - 1)); ps ppColon; ps "0"; ps ppBracketR
+   | BUniBit (fn, tn, ZeroExtendTrunc _, se) ->
+-     (if (fn >= tn) then ps ppTruncate else ps ppZeroExtend);
+-     ps ppRBracketL; ppBExpr se; ps ppRBracketR
++     (* extension annotée de sa largeur : bsc refuse « Bit vector of unknown size » quand
++        l'extension est l'argument d'une fonction polymorphe (multiply_unsigned, ...) *)
++     if (fn >= tn) then (ps ppTruncate; ps ppRBracketL; ppBExpr se; ps ppRBracketR)
++     else (ps "((Bit#("; ps (string_of_int tn); ps "))'("; ps ppZeroExtend;
++           ps ppRBracketL; ppBExpr se; ps ppRBracketR; ps "))")
+   | BUniBit (fn, tn, SignExtendTrunc _, se) ->
+-     (if (fn >= tn) then ps ppTruncate else ps ppSignExtend);
+-     ps ppRBracketL; ppBExpr se; ps ppRBracketR
++     if (fn >= tn) then (ps ppTruncate; ps ppRBracketL; ppBExpr se; ps ppRBracketR)
++     else (ps "((Bit#("; ps (string_of_int tn); ps "))'("; ps ppSignExtend;
++           ps ppRBracketL; ppBExpr se; ps ppRBracketR; ps "))")
+   | BUniBit (_, _, TruncLsb (n1, n2), se) ->
+      ps ppRBracketL; ppBExpr se; ps ppRBracketR;
+      ps ppBracketL; ps (string_of_int (n1 + n2 - 1)); ps ppColon;

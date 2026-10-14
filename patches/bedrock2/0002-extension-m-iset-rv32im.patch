@@ -1,0 +1,259 @@
+--- a/processor/src/processor/KamiRiscvStep.v
++++ b/processor/src/processor/KamiRiscvStep.v
+@@ -419,6 +419,101 @@
+     rewrite Z_of_nat_wordToNat, Z_of_N_wordToN; reflexivity.
+   Qed.
+ 
++  (** Extension M : parties hautes des produits (MULH, MULHSU, MULHU).
++      Côté Kami, le produit est calculé sur 64 bits après extension des opérandes ;
++      côté riscv-coq, [highBits] prend [bitSlice (x * y) 32 64]. *)
++  Lemma bitSlice_32_64: forall z, bitSlice z 32 64 = (z / 2^32) mod 2^32.
++  Proof.
++    intros. unfold bitSlice.
++    rewrite Z.shiftr_div_pow2 by lia.
++    replace (Z.lnot (Z.shiftl (-1) (64 - 32))) with (Z.ones 32) by reflexivity.
++    rewrite Z.land_ones by lia. reflexivity.
++  Qed.
++
++  Lemma hi32_mod64: forall P : Z,
++    ((P mod 2 ^ 64) / 2 ^ 32) mod 2 ^ 32 = ((P / 2 ^ 32) mod 2 ^ 32) mod 2 ^ 32.
++  Proof.
++    intros P.
++    replace (2 ^ 64) with 18446744073709551616 by reflexivity.
++    replace (2 ^ 32) with 4294967296 by reflexivity.
++    lia.
++  Qed.
++
++  Lemma mulh_ok: forall x y : word,
++    split2 32 32 (Zmod.mul (Zmod.of_Z (2^64) (signExtend 32 (Zmod.unsigned x)))
++                           (Zmod.of_Z (2^64) (signExtend 32 (Zmod.unsigned y))))
++    = highBits (MachineWidth:=MachineWidth_XLEN)
++               (regToZ_signed (MachineWidth:=MachineWidth_XLEN) x
++                * regToZ_signed (MachineWidth:=MachineWidth_XLEN) y).
++  Proof.
++    intros.
++    apply Zmod.unsigned_inj.
++    rewrite <-Z_of_N_wordToN, unsigned_split2_as_bitSlice.
++    cbv [highBits regToZ_signed MachineWidth_XLEN].
++    rewrite Zmod.unsigned_of_Z.
++    rewrite Z_of_N_wordToN.
++    rewrite Zmod.unsigned_mul, !Zmod.unsigned_of_Z.
++    change (Z.of_nat 32) with 32.
++    rewrite !bitSlice_32_64.
++    pose proof (signExtend_unsigned_signed 32 x) as Hx.
++    pose proof (signExtend_unsigned_signed 32 y) as Hy.
++    rewrite Z_of_N_wordToN in Hx, Hy.
++    change (Z.of_nat 32) with 32 in Hx, Hy.
++    rewrite Hx, Hy.
++    rewrite <-Z.mul_mod by lia.
++    change (2 * 32) with 64.
++    exact (hi32_mod64 _).
++  Qed.
++
++  Lemma mulhsu_ok: forall x y : word,
++    split2 32 32 (Zmod.mul (Zmod.of_Z (2^64) (signExtend 32 (Zmod.unsigned x)))
++                           (evalZeroExtendTrunc 64 y))
++    = highBits (MachineWidth:=MachineWidth_XLEN)
++               (regToZ_signed (MachineWidth:=MachineWidth_XLEN) x
++                * regToZ_unsigned (MachineWidth:=MachineWidth_XLEN) y).
++  Proof.
++    intros.
++    rewrite kami_evalZeroExtendTrunc by (cbv [nwidth width]; lia).
++    apply Zmod.unsigned_inj.
++    rewrite <-Z_of_N_wordToN, unsigned_split2_as_bitSlice.
++    cbv [highBits regToZ_signed regToZ_unsigned MachineWidth_XLEN].
++    rewrite Zmod.unsigned_of_Z.
++    rewrite Z_of_N_wordToN.
++    rewrite Zmod.unsigned_mul, !Zmod.unsigned_of_Z.
++    change (Z.of_nat 32) with 32. change (Z.of_nat 64) with 64.
++    rewrite !bitSlice_32_64.
++    pose proof (signExtend_unsigned_signed 32 x) as Hx.
++    rewrite Z_of_N_wordToN in Hx.
++    change (Z.of_nat 32) with 32 in Hx.
++    rewrite Hx.
++    rewrite Z_of_N_wordToN.
++    rewrite <-Z.mul_mod by lia.
++    change (2 * 32) with 64.
++    exact (hi32_mod64 _).
++  Qed.
++
++  Lemma mulhu_ok: forall x y : word,
++    split2 32 32 (Zmod.mul (evalZeroExtendTrunc 64 x) (evalZeroExtendTrunc 64 y))
++    = highBits (MachineWidth:=MachineWidth_XLEN)
++               (regToZ_unsigned (MachineWidth:=MachineWidth_XLEN) x
++                * regToZ_unsigned (MachineWidth:=MachineWidth_XLEN) y).
++  Proof.
++    intros.
++    rewrite !kami_evalZeroExtendTrunc by (cbv [nwidth width]; lia).
++    apply Zmod.unsigned_inj.
++    rewrite <-Z_of_N_wordToN, unsigned_split2_as_bitSlice.
++    cbv [highBits regToZ_unsigned MachineWidth_XLEN].
++    rewrite Zmod.unsigned_of_Z.
++    rewrite Z_of_N_wordToN.
++    rewrite Zmod.unsigned_mul, !Zmod.unsigned_of_Z.
++    change (Z.of_nat 32) with 32. change (Z.of_nat 64) with 64.
++    rewrite !bitSlice_32_64.
++    rewrite !Z_of_N_wordToN.
++    rewrite <-Z.mul_mod by lia.
++    change (2 * 32) with 64.
++    exact (hi32_mod64 _).
++  Qed.
++
+ End WordZ.
+ 
+ Section Equiv.
+@@ -460,7 +555,7 @@
+   Local Notation RiscvXAddrsSafe :=
+     (RiscvXAddrsSafe instrMemSizeLg memSizeLg (conj Hinstr1 Hinstr2)).
+ 
+-  Definition iset: InstructionSet := RV32I.
++  Definition iset: InstructionSet := RV32IM.
+ 
+   (* redefine mcomp_sat to simplify for the case where no answer is returned *)
+   Local Notation mcomp_sat_unit m initialL post :=
+@@ -3034,6 +3129,42 @@
+       Unshelve. all: try exact 0%Z. all: try exact (0%Zmod).
+   Time Qed.
+ 
++  (** Extension M : divisions et restes. Après le découpage de Kami (division par zéro,
++      MIN / -1, cas général), chaque but compare une valeur de Kami à l'expression de
++      riscv-coq ([ExecuteM.v]). On décide les tests [Zmod.eqb] de riscv-coq avec les
++      hypothèses sur [Zmod.unsigned (krf ...)] que le découpage a laissées dans le contexte. *)
++  Ltac eqb_true_tac x :=
++    apply Zmod.eqb_eq; apply Zmod.unsigned_inj;
++    match goal with H : Zmod.unsigned x = _ |- _ => rewrite H; vm_compute; reflexivity end.
++
++  Ltac eqb_false_tac x :=
++    apply word.eqb_ne; let Hx := fresh "Hx" in intro Hx; apply (f_equal Zmod.unsigned) in Hx;
++    first [ match goal with H : Zmod.unsigned x <> _ |- _ => apply H; rewrite Hx; vm_compute; reflexivity end
++          | match goal with H : Zmod.unsigned x = _ |- _ => rewrite H in Hx; vm_compute in Hx; discriminate Hx end ].
++
++  Ltac mdecide :=
++    repeat match goal with
++    | |- context [ (Zmod.eqb ?x ?y && Zmod.eqb ?z ?w)%bool ] =>
++        first
++        [ let H := fresh in assert (H : Zmod.eqb x y = false) by eqb_false_tac x; rewrite H, Bool.andb_false_l
++        | let H := fresh in assert (H : Zmod.eqb z w = false) by eqb_false_tac z; rewrite H, Bool.andb_false_r
++        | let H := fresh in let H2 := fresh in
++          assert (H : Zmod.eqb x y = true) by eqb_true_tac x;
++          assert (H2 : Zmod.eqb z w = true) by eqb_true_tac z; rewrite H, H2 ]
++    | |- context [ if Zmod.eqb ?x ?y then _ else _ ] =>
++        first
++        [ let H := fresh in assert (H : Zmod.eqb x y = true) by eqb_true_tac x; rewrite H
++        | let H := fresh in assert (H : Zmod.eqb x y = false) by eqb_false_tac x; rewrite H ]
++    end;
++    cbn iota beta.
++
++  Ltac mdivrem :=
++    regs_get_red_goal;
++    cbv [reg_eqb div rem divu remu negate ZToReg minSigned maxUnsigned MachineWidth_XLEN];
++    change (Z.of_nat nwidth) with 32;
++    mdecide;
++    first [ reflexivity | (vm_compute; reflexivity) ].
++
+   Lemma kamiStep_sound_case_execNm:
+     forall km1 t0 rm1 post kupd cs
+            (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1),
+@@ -3121,12 +3252,19 @@
+     all: eval_decode.
+     all: try subst opcode; try subst funct3; try subst funct6; try subst funct7;
+       try subst shamtHi; try subst shamtHiTest.
+-    all: eval_decodeI decodeI.
++    all: try eval_decodeI decodeI.
+ 
+     (* -- evaluate the execution of riscv-coq *)
+ 
++    (* With [iset := RV32IM] the decoder also evaluates [decodeM]/[resultM]. The 18 goals of
++     * the M instructions (4 products, then DIV/DIVU/REM/REMU with their edge cases) sit
++     * between the base-ISA goals and the last ones, and one more goal appears for an
++     * undefined [funct7]. The numbers below refer to this order: 1..40 base ISA, 41
++     * undefined [funct7], 42..59 M (after the split of goal 2), 59..61 the old tail
++     * (before the split of goal 2: 59,60 undefined, 61 fence/CSR). *)
++
+     (* Fence and CSR instructions: contradiction either in decode or execute *)
+-    42: (subst rd decodeI decodeCSR resultI resultCSR results;
++    61: (subst rd decodeI decodeCSR resultI resultCSR results;
+          match type of H15 with (* derived from [rd <> 0] in [execNm] *)
+          | negb (?x =? ?y) = true => destruct (Z.eqb_spec x y) in *; [discriminate|]
+          end;
+@@ -3135,7 +3273,7 @@
+ 
+     (* Cases that require additional simplification to draw [False]
+      * by [mcomp_step_in]. *)
+-    40,41: (subst decodeI resultI results;
++    59,60: (subst decodeI resultI results;
+             repeat rewrite Bool.andb_false_r in Hdec; cbn in Hdec).
+     2: let t := eval unfold decodeI in decodeI in
+        match t with
+@@ -3144,6 +3282,30 @@
+        subst decodeI resultI results;
+        cbn in Hdec.
+ 
++    (* M instructions and the goals where the decoder also evaluates [decodeM]: finish the
++     * evaluation of [Hdec] only where [mcomp_step_in] would otherwise fail to progress. *)
++    all: try (assert_fails (subst dec; mcomp_step_in H5);
++              first
++              [ (subst decodeM resultM results; cbn in Hdec;
++                 assert_succeeds (subst dec; mcomp_step_in H5))
++              | (subst decodeM resultM results; cbn in Hdec;
++                 repeat rewrite Bool.andb_false_r in Hdec; cbn in Hdec;
++                 assert_succeeds (subst dec; mcomp_step_in H5))
++              | (subst decodeM resultM; cbn in Hdec;
++                 assert_succeeds (subst dec; mcomp_step_in H5))
++              | (subst decodeM resultM; cbn in Hdec;
++                 repeat rewrite Bool.andb_false_r in Hdec; cbn in Hdec;
++                 assert_succeeds (subst dec; mcomp_step_in H5))
++              | (subst decodeI resultI decodeM resultM results; cbn in Hdec;
++                 repeat rewrite Bool.andb_false_r in Hdec; cbn in Hdec;
++                 assert_succeeds (subst dec; mcomp_step_in H5))
++              | (subst decodeI resultI results;
++                 repeat rewrite Bool.andb_false_r in Hdec; cbn in Hdec;
++                 assert_succeeds (subst dec; mcomp_step_in H5))
++              | (subst decodeI resultI;
++                 repeat rewrite Bool.andb_false_r in Hdec; cbn in Hdec;
++                 assert_succeeds (subst dec; mcomp_step_in H5)) ]).
++
+     all: subst dec; mcomp_step_in H5;
+       repeat match goal with
+              | H : False |- _ => case H
+@@ -3386,6 +3548,13 @@
+       reflexivity.
+     }
+ 
++    (* -- extension M ([mul] is closed by [reflexivity] above) *)
++    { (* mulh *) exact (f_equal Zmod.unsigned (mulh_ok _ _)). }
++    { (* mulhsu *) exact (f_equal Zmod.unsigned (mulhsu_ok _ _)). }
++    { (* mulhu *) exact (f_equal Zmod.unsigned (mulhu_ok _ _)). }
++    (* div, divu, rem, remu *)
++    all: first [ (subst q v1 v2; mdivrem) | (subst r v1 v2; mdivrem) ].
++
+     all: idtac "KamiRiscv: [kamiStep_sound_case_execNm] starting the Qed...".
+   Time Qed.
+ 
+@@ -3519,6 +3688,15 @@
+        subst decodeI resultI results;
+        cbn in Hdec.
+ 
++    (* RV32IM: with [rd = 0] and [opcode_OP], Kami does not decode [funct7]/[funct3] further, but
++     * riscv-coq may decode an M instruction (its result is discarded: it writes [x0]). Goal
++     * numbers refer to the order after the split of goal 2. *)
++    43: (subst decodeM resultM; cbn in Hdec).
++    43: (repeat rewrite ?Bool.andb_true_l, ?Bool.andb_false_l in Hdec; cbn in Hdec;
++         repeat match type of Hdec with
++                | context [if ?c then _ else _] => destruct c
++                end).
++
+     (* -- evaluate the execution of riscv-coq *)
+     all: subst dec; mcomp_step_in H5;
+       repeat match goal with
+--- a/end2end/src/end2end/End2EndPipeline.v
++++ b/end2end/src/end2end/End2EndPipeline.v
+@@ -268,7 +268,7 @@
+   Qed.
+ 
+   #[export]
+-  Instance BWM_RV32I : FlatToRiscvCommon.bitwidth_iset 32 RV32I. constructor. Defined.
++  Instance BWM_RV32IM : FlatToRiscvCommon.bitwidth_iset 32 RV32IM. constructor. Defined.
+ 
+   (* end to end, but still generic over the program *)
+   Lemma end2end:

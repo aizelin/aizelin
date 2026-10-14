@@ -31,28 +31,32 @@ echo "==> Kami : réactiver les preuves désactivées (T11 de docs/tcb.md)"
 # d'hypothèses auto-générés), d'où le patch versionné. Ce sont des modifications du working
 # tree du sous-module : à ne pas commiter dans Kami, mais le patch est dans patches/kami/.
 kami="$root/deps/bedrock2/deps/kami"
-kpatch="$root/patches/kami/0001-reparer-preuves-pour-rocq-9.2.patch"
+# Applique un patch ($2) au sous-module ($1) s'il n'est pas déjà appliqué.
+apply_patch() {
+  local dir="$1" patch="$2" name; name="$(basename "$2")"
+  if git -C "$dir" apply --check "$patch" 2>/dev/null; then
+    git -C "$dir" apply "$patch"; echo "patch appliqué : $name"
+  elif git -C "$dir" apply --check -R "$patch" 2>/dev/null; then
+    echo "patch déjà appliqué : $name"
+  else
+    echo "Le patch $name ne s'applique pas : sous-module modifié autrement ?" >&2; exit 1
+  fi
+}
+
+kami="$root/deps/bedrock2/deps/kami"
 if grep -rqs "SKIP_PROOF_ON" "$kami/Kami/Ex"; then
   ( cd "$kami" && bash skip_proof.sh -r > /dev/null )
 fi
-if git -C "$kami" apply --check "$kpatch" 2>/dev/null; then
-  git -C "$kami" apply "$kpatch"; echo "patch Kami appliqué"
-elif git -C "$kami" apply --check -R "$kpatch" 2>/dev/null; then
-  echo "patch Kami déjà appliqué"
-else
-  echo "Le patch Kami ne s'applique pas : sous-module modifié autrement ?" >&2; exit 1
-fi
+apply_patch "$kami" "$root/patches/kami/0001-reparer-preuves-pour-rocq-9.2.patch"
+# 0002 et 0004 portent sur l'imprimeur Bluespec : appliqués par regen-verilog.sh, pas ici.
+echo "==> Kami : extension M dans le décodeur-exécuteur (J3a, docs/j3a-extension-m.md)"
+apply_patch "$kami" "$root/patches/kami/0003-extension-m-dans-rv32dodoexec.patch"
 
 echo "==> bedrock2 : preuves du processeur admises par l'amont (T12 de docs/tcb.md)"
-bpatch="$root/patches/bedrock2/0001-demontrer-lemmes-processeur-admis.patch"
 bdir="$root/deps/bedrock2"
-if git -C "$bdir" apply --check "$bpatch" 2>/dev/null; then
-  git -C "$bdir" apply "$bpatch"; echo "patch bedrock2 appliqué"
-elif git -C "$bdir" apply --check -R "$bpatch" 2>/dev/null; then
-  echo "patch bedrock2 déjà appliqué"
-else
-  echo "Le patch bedrock2 ne s'applique pas : sous-module modifié autrement ?" >&2; exit 1
-fi
+apply_patch "$bdir" "$root/patches/bedrock2/0001-demontrer-lemmes-processeur-admis.patch"
+echo "==> bedrock2 : le processeur raffine désormais RV32IM (J3a)"
+apply_patch "$bdir" "$root/patches/bedrock2/0002-extension-m-iset-rv32im.patch"
 
 mkdir -p "$root/tmp"
 echo "==> make bedrock2 (journal : tmp/j0-build.log)"

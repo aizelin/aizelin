@@ -24,10 +24,10 @@ work="$out/work"
 [ -f "$kami/Kami/Ext/Ocaml/Target.ml" ] || { echo "Target.ml absent : lancer make proofs d'abord." >&2; exit 1; }
 rm -rf "$out"; mkdir -p "$work/ocaml" "$work/bsv"
 
-echo "==> Imprimeur OCaml (PP.ml porté pour le type de mots Zmod : patches/kami/0002)"
+echo "==> Imprimeur OCaml (PP.ml porté pour le type de mots Zmod : patches/kami/0002 ; extensions annotées : 0004)"
 cp "$kami"/Kami/Ext/Ocaml/{Target.ml,Target.mli,PP.ml,Main.ml,Header.bsv} "$work/ocaml/"
 ( cd "$work/ocaml" && mkdir -p Kami/Ext/Ocaml && cp PP.ml Kami/Ext/Ocaml/PP.ml \
-  && patch -p1 < "$root/patches/kami/0002-imprimeur-bluespec-pour-zmod.patch" > /dev/null \
+  && patch -p1 < "$root/patches/kami/0002-imprimeur-bluespec-pour-zmod.patch" > /dev/null   && patch -p1 < "$root/patches/kami/0004-imprimeur-bluespec-extensions-typees.patch" > /dev/null \
   && cp Kami/Ext/Ocaml/PP.ml PP.ml && rm -rf Kami )
 ( cd "$work/ocaml" && ocamlfind ocamlopt -package str -linkpkg Target.mli Target.ml PP.ml Main.ml -o Main.native 2> ocamlopt.log )
 
@@ -41,6 +41,11 @@ grep -q '(Empty);' "$work/bsv/Proc.bsv" || { echo "Interface Empty non appliqué
 
 echo "==> Fichiers Bluespec de la bibliothèque Kami"
 cp "$vdir"/{Top.bsv,FRAM.bsv,MulDiv.bsv,RegFileZero.bsv} "$work/bsv/"
+# Extension M (J3a) : les fonctions de division/reste de MulDiv.bsv étendent les opérandes à 2n bits
+# avant de diviser (diviseur de 64 bits : 97 600 LUT, ne tient pas). Le patch 0005 les ramène à n bits.
+# NON VÉRIFIÉ (écart T3) : MulDiv.bsv n'est pas couvert par les preuves ; le test différentiel
+# aléatoire (scripts/rv32i-random.sh) exerce les huit instructions M contre un interpréteur indépendant.
+( cd "$work/bsv" && mkdir -p Kami/Ext/BluespecFrontEnd/verilog && cp MulDiv.bsv Kami/Ext/BluespecFrontEnd/verilog/   && patch -p1 < "$root/patches/kami/0005-muldiv-diviseurs-de-largeur-n.patch" > /dev/null   && cp Kami/Ext/BluespecFrontEnd/verilog/MulDiv.bsv MulDiv.bsv && rm -rf Kami )
 # NON VÉRIFIÉ : SimpleBRAM.bsv est absent de la branche rv32i (le Makefile de Kami l'exige) ; on le
 # prend dans l'historique de Kami, version qui ne charge pas de fichier .hex.
 git -C "$kami" cat-file -e "${KAMI_SIMPLEBRAM_REV}^{commit}" 2>/dev/null || git -C "$kami" fetch -q --unshallow || true

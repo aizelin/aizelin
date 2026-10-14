@@ -11,8 +11,10 @@ Le programme :
   2. exécute N instructions aléatoires (LUI, AUIPC, OP-IMM, OP, chargements, rangements alignés,
      branches, JAL, JALR, ces derniers toujours vers l'avant) ;
   3. range x1..x31 puis un marqueur à RESULT_BASE, et boucle sur place (`jal x0, 0`).
+Instructions M (MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU) incluses, avec des valeurs initiales
+choisies pour atteindre les cas limites (division par zéro, MIN / -1).
 Hors périmètre volontairement : accès non alignés, FENCE/ECALL/EBREAK, CSR (non pris en charge
-par ce cœur), instructions M/A/F.
+par ce cœur), instructions A/F.
 
 Usage : gen.py <graine> <répertoire de sortie> [nombre d'instructions [troncature]]
 (la troncature, en nombre d'instructions du corps, sert à localiser une divergence)
@@ -63,14 +65,15 @@ OP_LUI, OP_AUIPC, OP_JAL, OP_JALR, OP_BR, OP_LD, OP_ST, OP_IMM, OP_OP = \
     0x37, 0x17, 0x6F, 0x67, 0x63, 0x03, 0x23, 0x13, 0x33
 
 
-def gen(seed, n, cut=None):
+def gen(seed, n, cut=None, m_ext=True):
     rnd = random.Random(seed)
     prog = []
     reg = lambda: rnd.randrange(1, 31)       # x1..x30 : cibles et sources (x31 réservé)
     src = lambda: rnd.choice([0] + list(range(1, 31)))
     # 1. initialisation
+    special = [0, 1, MASK, 0x80000000, 0x7FFFFFFF, 2, MASK - 1]
     for r in range(1, 31):
-        v = rnd.getrandbits(32)
+        v = rnd.choice(special) if (m_ext and rnd.random() < 0.3) else rnd.getrandbits(32)
         prog.append(u_type(((v + 0x800) >> 12) & 0xFFFFF, r, OP_LUI))
         prog.append(i_type(sx(v, 12), r, 0, r, OP_IMM))
     prog.append(u_type(DATA_BASE >> 12, 31, OP_LUI))
@@ -97,6 +100,8 @@ def gen(seed, n, cut=None):
         elif k < 0.55:
             f3 = rnd.randrange(8)
             f7 = 0x20 if f3 in (0, 5) and rnd.random() < 0.5 else 0
+            if m_ext and rnd.random() < 0.35:
+                f7 = 1                      # extension M : MUL MULH MULHSU MULHU DIV DIVU REM REMU
             prog.append(r_type(f7, src(), src(), f3, reg(), OP_OP))
         elif k < 0.67:
             f3, sz = rnd.choice([(0, 1), (1, 2), (2, 4), (4, 1), (5, 2)])
@@ -180,6 +185,36 @@ class Ref:
         if rd:
             self.x[rd] = v & MASK
 
+    @staticmethod
+    def muldiv(f3, a, b, sa, sb):
+        """Extension M, d'après la spécification RISC-V non privilégiée (chap. M)."""
+        def tdiv(x, y):                    # division entière tronquée vers zéro
+            q = abs(x) // abs(y)
+            return q if (x < 0) == (y < 0) else -q
+        if f3 == 0:
+            return (a * b) & MASK
+        if f3 == 1:
+            return ((sa * sb) >> 32) & MASK
+        if f3 == 2:
+            return ((sa * b) >> 32) & MASK
+        if f3 == 3:
+            return (a * b) >> 32
+        if f3 == 4:
+            if b == 0:
+                return MASK
+            if a == 0x80000000 and b == MASK:
+                return a
+            return tdiv(sa, sb) & MASK
+        if f3 == 5:
+            return MASK if b == 0 else a // b
+        if f3 == 6:
+            if b == 0:
+                return a
+            if a == 0x80000000 and b == MASK:
+                return 0
+            return (sa - sb * tdiv(sa, sb)) & MASK
+        return a if b == 0 else a % b
+
     def step(self):
         inst = self.load(self.pc, 4)
         op = inst & 0x7F
@@ -214,6 +249,8 @@ class Ref:
         elif op == OP_ST:
             ad = (a + sx(((inst >> 25) << 5) | ((inst >> 7) & 0x1F), 12)) & MASK
             self.store(ad, {0: 1, 1: 2, 2: 4}[f3], b)
+        elif op == OP_OP and f7 == 1:
+            self.w(rd, self.muldiv(f3, a, b, sa, sb))
         elif op in (OP_IMM, OP_OP):
             if op == OP_IMM:
                 imm = sx(inst >> 20, 12)
