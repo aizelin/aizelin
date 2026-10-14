@@ -1,5 +1,7 @@
 # J2 : du RTL aux portes (ECP5)
 
+> **Mise à jour du 2026-10-14.** Tout ce document porte sur le processeur **sans** l'extension M. Le matériel régénéré avec M (J3a) a un autre profil : 38 122 LUT (45 %), 5,9 MHz ; l'équivalence bornée et la simulation aux portes ne sont pas refaites pour lui. Voir [j3a-extension-m.md](j3a-extension-m.md).
+
 Relevé du 2026-10-12 et 2026-10-13, sur le Verilog régénéré par `scripts/regen-verilog.sh` (voir [j1-demo-ampoule.md](j1-demo-ampoule.md)), Yosys 0.33 (paquet Ubuntu), Verilator 5.020, `iverilog`.
 
 ## 1. Synthèse et placement-routage

@@ -25,6 +25,7 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 | 2026-10-09 | L'audit J1 (matrice + énoncé bout en bout) est fait **avant** J0, par lecture du code | Il ne demande ni Linux ni build ; WSL n'étant pas installé, c'est le travail avançable. Les affirmations restent « lues, non compilées » |
 | 2026-10-10 | **Jalon J1b ajouté** : fermer T11/T12 avant d'étendre le CPU | Le premier `Print Assumptions` réel montre que `end2end_lightbulb` publié dépend de l'axiome `cheat` (preuves Kami désactivées) et de 4 lemmes admis volontairement par l'auteur en 2025. Étendre un socle non vérifié n'aurait pas de sens |
 | 2026-10-09 | bedrock2 épinglé sur `f3d6551` (2026-09-18), pas sur la pointe de `master` | Dernier commit dont les jobs CI Rocq 9.2 et `master` sont tous deux verts |
+| 2026-10-14 | Extension M faite **avant** Zicsr/traps, avec division combinatoire à un cycle | Premier pas de J3 le plus circonscrit (la chaîne de raffinement du pipeline est générique en `AbsExec`, donc seule la dernière marche de preuve change). Un diviseur multi-cycle demande de caler l'étage d'exécution, donc de reprendre les preuves du pipeline : reporté, et la fréquence (5,9 MHz) en est le prix |
 
 ## Jalons
 
@@ -66,7 +67,7 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 
 ### J3 — Extensions du CPU (le plus risqué)
 Dans l'ordre, chacune avec sa preuve de raffinement :
-- [ ] Extension M (si absente)
+- [x] Extension M — fait le 2026-10-14 ([docs/j3a-extension-m.md](docs/j3a-extension-m.md)) : preuve de raffinement contre `run1 RV32IM`, `end2end_lightbulb` toujours à 3 axiomes standard, RTL testé (4 000 programmes aléatoires). **Coût : fréquence maximale 5,9 MHz** (division combinatoire en un cycle), 45 % des LUT
 - [ ] Zicsr + traps précis (vidage du pipeline)
 - [ ] Timer MMIO (mtime / mtimecmp)
 - [ ] Mode U + PMP
