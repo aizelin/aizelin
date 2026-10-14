@@ -51,12 +51,16 @@ apply_patch "$kami" "$root/patches/kami/0001-reparer-preuves-pour-rocq-9.2.patch
 # 0002 et 0004 portent sur l'imprimeur Bluespec : appliqués par regen-verilog.sh, pas ici.
 echo "==> Kami : extension M dans le décodeur-exécuteur (J3a, docs/j3a-extension-m.md)"
 apply_patch "$kami" "$root/patches/kami/0003-extension-m-dans-rv32dodoexec.patch"
+echo "==> Kami : point d'accroche privilégié dans AbsExec (J3b/A1, docs/j3b-zicsr-traps.md)"
+apply_patch "$kami" "$root/patches/kami/0006-point-d-accroche-prive-dans-absexec.patch"
 
 echo "==> bedrock2 : preuves du processeur admises par l'amont (T12 de docs/tcb.md)"
 bdir="$root/deps/bedrock2"
 apply_patch "$bdir" "$root/patches/bedrock2/0001-demontrer-lemmes-processeur-admis.patch"
 echo "==> bedrock2 : le processeur raffine désormais RV32IM (J3a)"
 apply_patch "$bdir" "$root/patches/bedrock2/0002-extension-m-iset-rv32im.patch"
+echo "==> bedrock2 : le pont riscv-coq déroule le point d'accroche privilégié (J3b/A1)"
+apply_patch "$bdir" "$root/patches/bedrock2/0003-pont-riscv-coq-point-d-accroche-prive.patch"
 
 mkdir -p "$root/tmp"
 echo "==> make bedrock2 (journal : tmp/j0-build.log)"
