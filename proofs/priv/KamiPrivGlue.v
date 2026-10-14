@@ -105,7 +105,7 @@
         exact (pc_related_plus4 kpc rpc (conj H2 H3)).
       + (* registres *)
         rewrite (privIs_csr x4 _ kpc kinst Hop Hf3a); cbv iota.
-        assert (Hnb: (if weq (evalUniBit (Trunc 7 25) kinst) $opcode_BRANCH then true else false) = false).
+        assert (Hnb: (if weq (evalUniBit (Trunc 7 25) kinst) $Kami.Ex.IsaRv32.opcode_BRANCH then true else false) = false).
         { refine (eq_trans (isEq_Bit_eqb 7 _ _) _).
           replace (Zmod.unsigned (evalUniBit (Trunc 7 25) kinst)) with (bitSlice Z0 0 7)
             by (symmetry; exact (opcode_unsigned kinst)).
@@ -232,7 +232,7 @@
         rewrite (privIs_csr x4 _ kpc kinst Hop Hf3a); cbv iota.
         exact (pc_related_plus4 kpc rpc (conj H2 H3)).
       + (* registres : rd = 0, le banc de registres ne change pas *)
-        assert (Hnb: (if weq (evalUniBit (Trunc 7 25) kinst) $opcode_BRANCH then true else false) = false).
+        assert (Hnb: (if weq (evalUniBit (Trunc 7 25) kinst) $Kami.Ex.IsaRv32.opcode_BRANCH then true else false) = false).
         { refine (eq_trans (isEq_Bit_eqb 7 _ _) _).
           replace (Zmod.unsigned (evalUniBit (Trunc 7 25) kinst)) with (bitSlice Z0 0 7)
             by (symmetry; exact (opcode_unsigned kinst)).

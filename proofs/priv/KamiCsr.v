@@ -129,15 +129,15 @@ Section HwCsr.
     - exact H5.
   Qed.
   (** Valeurs numériques des constantes de funct3 / adresses, côté Kami. *)
-  Lemma c_rw : Zmod.unsigned (evalConstT (k := Bit 3) $funct3_CSRRW) = 1.
+  Lemma c_rw : Zmod.unsigned (evalConstT (k := Bit 3) $Kami.Ex.IsaRv32.funct3_CSRRW) = 1.
   Proof. vm_compute; reflexivity. Qed.
-  Lemma c_rs : Zmod.unsigned (evalConstT (k := Bit 3) $funct3_CSRRS) = 2.
+  Lemma c_rs : Zmod.unsigned (evalConstT (k := Bit 3) $Kami.Ex.IsaRv32.funct3_CSRRS) = 2.
   Proof. vm_compute; reflexivity. Qed.
-  Lemma c_rwi : Zmod.unsigned (evalConstT (k := Bit 3) $funct3_CSRRWI) = 5.
+  Lemma c_rwi : Zmod.unsigned (evalConstT (k := Bit 3) $Kami.Ex.IsaRv32.funct3_CSRRWI) = 5.
   Proof. vm_compute; reflexivity. Qed.
-  Lemma c_rsi : Zmod.unsigned (evalConstT (k := Bit 3) $funct3_CSRRSI) = 6.
+  Lemma c_rsi : Zmod.unsigned (evalConstT (k := Bit 3) $Kami.Ex.IsaRv32.funct3_CSRRSI) = 6.
   Proof. vm_compute; reflexivity. Qed.
-  Lemma c_rci : Zmod.unsigned (evalConstT (k := Bit 3) $funct3_CSRRCI) = 7.
+  Lemma c_rci : Zmod.unsigned (evalConstT (k := Bit 3) $Kami.Ex.IsaRv32.funct3_CSRRCI) = 7.
   Proof. vm_compute; reflexivity. Qed.
 
   Lemma const_f3 (m: nat) : (m < 8)%nat ->
