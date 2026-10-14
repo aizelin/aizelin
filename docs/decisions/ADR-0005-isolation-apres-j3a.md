@@ -1,6 +1,6 @@
 # ADR-0005 — Comment obtenir l'isolation des processus après J3a
 
-- Statut : **proposé** (décision à prendre par l'utilisateur)
+- Statut : **A retenue le 2026-10-14** par l'utilisateur (« full focus sur A, on changera le plan si ça ne fonctionne vraiment pas »). B et C restent les replis documentés ; voir la section « Décision » en fin de document
 - Date : 2026-10-14
 
 ## Contexte
@@ -31,3 +31,7 @@ Coût : quelques semaines. Ne touche ni à la spécification riscv-coq ni aux pr
 
 ## Ce qu'il faut de l'utilisateur
 Choisir A, B ou C (ou autre). Le choix change J3 à J8 : A = plan actuel ; B/C = réécriture des jalons J3-J5 (les jalons J6-J8 : programmes CompCert, pont, théorème, restent).
+
+## Décision (2026-10-14)
+Option **A**, avec abandon vers B ou C seulement si un obstacle se révèle bloquant. Critères d'abandon fixés d'avance, pour ne pas s'obstiner : (1) la spécification des traps ne peut pas être raccordée à la plateforme du théorème du compilateur sans reprendre les preuves du compilateur bedrock2 ; (2) l'extension du pipeline à une classe d'instruction « système » exige de reprendre plus de la moitié de `ProcThreeStInv.v` sans schéma réutilisable ; (3) plus de quatre semaines sans premier raffinement prouvé de Zicsr.
+Découpage en étapes, chacune livrant matériel + preuve + tests : **A1** instructions Zicsr sur un petit jeu de CSR, mode M ; **A2** `ecall`/`ebreak`/instruction illégale, `mepc`/`mcause`/`mtvec`, `mret` ; **A3** timer MMIO et interruptions ; **A4** mode U et PMP. Voir `docs/j3b-zicsr-traps.md`.

@@ -68,7 +68,7 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 ### J3 — Extensions du CPU (le plus risqué)
 Dans l'ordre, chacune avec sa preuve de raffinement :
 - [x] Extension M — fait le 2026-10-14 ([docs/j3a-extension-m.md](docs/j3a-extension-m.md)) : preuve de raffinement contre `run1 RV32IM`, `end2end_lightbulb` toujours à 3 axiomes standard, RTL testé (4 000 programmes aléatoires). **Coût : fréquence maximale 5,9 MHz** (division combinatoire en un cycle), 45 % des LUT
-- [ ] Zicsr + traps précis (vidage du pipeline)
+- [ ] Zicsr + traps précis (vidage du pipeline) — **option A retenue le 2026-10-14**, plan et étapes A0–A4 dans [docs/j3b-zicsr-traps.md](docs/j3b-zicsr-traps.md) (A0 fait : plateforme privilégiée + lemme d'enfouissement, `proofs/priv/`)
 - [ ] Timer MMIO (mtime / mtimecmp)
 - [ ] Mode U + PMP
 
