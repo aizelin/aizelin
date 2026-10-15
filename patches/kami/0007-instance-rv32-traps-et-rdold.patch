@@ -1,0 +1,286 @@
+diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
+--- a/Kami/Ex/IsaRv32.v	2026-10-15 10:13:29.383698322 +0200
++++ b/Kami/Ex/IsaRv32.v	2026-10-15 10:13:29.385144185 +0200
+@@ -580,30 +580,40 @@
+        getSrc2 := rv32GetSrc2;
+        getDst := rv32GetDst |}.
+ 
+-  (* Point d'accroche privilégié (J3b/A1.3) : Zicsr en mode M, sans trap.
+-     L'état privilégié regroupe cinq CSR de 32 bits ; les autres adresses se lisent 0 et
+-     ignorent les écritures (côté spécification, une CSR non prise en charge est un échec
+-     de la plateforme, donc exclue du théorème).  Une instruction est privilégiée si son
+-     opcode est SYSTEM avec funct3 <> 0 (CSRRW/S/C et variantes immédiates) ; ecall, ebreak
+-     et mret (funct3 = 0) ne le sont pas encore (A2). *)
++  (* Point d'accroche privilégié (J3b/A1.3, étendu en A2.1) : Zicsr, traps, ecall/ebreak/mret, deux
++     modes (M et U).  L'état privilégié regroupe cinq CSR de 32 bits et quatre bits :
++     mie, mpie, mppm (vrai = Machine) et umode (vrai = User ; faux au reset, donc Machine).
++     Une instruction est privilégiée si : opcode SYSTEM avec funct3 <> 0 (Zicsr) ; ou si c'est
++     exactement ecall, ebreak, mret ou sret ; ou si c'est le mot nul.  Voir
++     docs/j3b-zicsr-traps.md §7 pour la spécification qu'elle reflète. *)
+   Definition kopcode_SYSTEM: nat := 115.
+   Definition kcsr_MSCRATCH: nat := 832. (* 0x340 *)
+   Definition kcsr_MTVEC: nat := 773.    (* 0x305 *)
+   Definition kcsr_MEPC: nat := 833.     (* 0x341 *)
+   Definition kcsr_MCAUSE: nat := 834.   (* 0x342 *)
+   Definition kcsr_MTVAL: nat := 835.    (* 0x343 *)
++  Definition kcsr_MHARTID: nat := 3860. (* 0xF14 *)
++  Definition kcsr_CYCLE: nat := 3072.   (* 0xC00 *)
++  Definition kcsr_TIME: nat := 3073.
++  Definition kcsr_INSTRET: nat := 3074.
+ 
+   Definition rv32PrivStr :=
+     STRUCT { "mscratch" :: Bit 32;
+              "mtvec" :: Bit 32;
+              "mepc" :: Bit 32;
+              "mcause" :: Bit 32;
+-             "mtval" :: Bit 32 }.
++             "mtval" :: Bit 32;
++             "mie" :: Bool;
++             "mpie" :: Bool;
++             "mppm" :: Bool;
++             "umode" :: Bool }.
+   Definition rv32PrivK: Kind := Struct rv32PrivStr.
+ 
+   Section CsrOps.
+     Variable ty: Kind -> Type.
+ 
++    (* Lecture d'une CSR : les cinq du cœur ; mhartid vaut 0 ; toute autre adresse se lit -1
++       (valeur par défaut de la spécification pour les CSR sans champ). *)
+     Definition rv32CsrRead (st: Expr ty (SyntaxKind rv32PrivK))
+                (a: Expr ty (SyntaxKind (Bit 12))): Expr ty (SyntaxKind (Bit 32)) :=
+       (IF a == $kcsr_MSCRATCH then st!rv32PrivStr@."mscratch"
+@@ -611,7 +621,8 @@
+        else IF a == $kcsr_MEPC then st!rv32PrivStr@."mepc"
+        else IF a == $kcsr_MCAUSE then st!rv32PrivStr@."mcause"
+        else IF a == $kcsr_MTVAL then st!rv32PrivStr@."mtval"
+-       else $0)%kami_expr.
++       else IF a == $kcsr_MHARTID then $0
++       else UniBit (Inv _) ($0 : Expr ty (SyntaxKind (Bit 32))))%kami_expr.
+ 
+     Definition rv32CsrSrc (val1 inst: Expr ty (SyntaxKind (Data rv32DataBytes)))
+       : Expr ty (SyntaxKind (Data rv32DataBytes)) :=
+@@ -637,34 +648,135 @@
+                (cur nw: Expr ty (SyntaxKind (Bit 32))) (wen: Expr ty (SyntaxKind Bool))
+       : Expr ty (SyntaxKind (Bit 32)) :=
+       (IF (wen && a == $k) then nw else cur)%kami_expr.
++
++    (* Classification de l'instruction. *)
++    Definition rv32IsCsr (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
++      (getOpcodeE inst == $kopcode_SYSTEM && getFunct3E inst != $0)%kami_expr.
++    Definition rv32IsSys (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) (c12: nat) : Expr ty (SyntaxKind Bool) :=
++      (getOpcodeE inst == $kopcode_SYSTEM && getFunct3E inst == $0 && getRdE inst == $0
++       && getRs1E inst == $0 && getOffsetIE inst == $c12)%kami_expr.
++    Definition rv32IsEcall (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
++      rv32IsSys inst 0.
++    Definition rv32IsEbreak (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
++      rv32IsSys inst 1.
++    Definition rv32IsMret (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
++      rv32IsSys inst 770.
++    Definition rv32IsSret (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
++      rv32IsSys inst 258.
++    Definition rv32IsZero (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
++      (inst == $0)%kami_expr.
++
++    (* Trap d'une instruction CSR : permission (mode U sur une CSR M/S, écriture d'une CSR en
++       lecture seule) ou lecture de cycle/time/instret. *)
++    Definition rv32CsrTrap (st: Expr ty (SyntaxKind rv32PrivK))
++               (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
++      (rv32IsCsr inst &&
++       ((st!rv32PrivStr@."umode" && UniBit (ConstExtract 28 1 3) inst == $1)
++        || (UniBit (ConstExtract 30 2 0) inst == $3 && rv32CsrWen inst)
++        || getOffsetIE inst == $kcsr_CYCLE || getOffsetIE inst == $kcsr_TIME
++        || getOffsetIE inst == $kcsr_INSTRET))%kami_expr.
++
++    Definition rv32TrapNow (st: Expr ty (SyntaxKind rv32PrivK))
++               (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
++      (rv32CsrTrap st inst || rv32IsEcall inst || rv32IsEbreak inst || rv32IsSret inst
++       || rv32IsZero inst || (rv32IsMret inst && st!rv32PrivStr@."umode"))%kami_expr.
++
++    Definition rv32Cause (st: Expr ty (SyntaxKind rv32PrivK))
++               (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind (Bit 32)) :=
++      (IF rv32IsEcall inst then (IF st!rv32PrivStr@."umode" then $8 else $11)
++       else IF rv32IsEbreak inst then $3
++       else $2)%kami_expr.
++
++    (* Chaque champ du nouvel état privilégié est une expression nommée (pour les preuves). *)
++    Variable pc: Expr ty (SyntaxKind (Pc rv32AddrSize)).
++    Variable st: Expr ty (SyntaxKind rv32PrivK).
++    Variable val1 inst: Expr ty (SyntaxKind (Data rv32DataBytes)).
++
++    Definition rv32CsrNw: Expr ty (SyntaxKind (Data rv32DataBytes)) :=
++      rv32CsrNewVal (rv32CsrRead st (getOffsetIE inst)) (rv32CsrSrc val1 inst) inst.
++    Definition rv32Mask: Expr ty (SyntaxKind (Bit 32)) :=
++      (UniBit (Inv _) ($3 : Expr ty (SyntaxKind (Bit 32))))%kami_expr.
++
++    Definition rv32NxMscratch: Expr ty (SyntaxKind (Bit 32)) :=
++      (IF rv32TrapNow st inst then st!rv32PrivStr@."mscratch"
++       else IF rv32IsMret inst then st!rv32PrivStr@."mscratch"
++       else rv32CsrField (getOffsetIE inst) kcsr_MSCRATCH (st!rv32PrivStr@."mscratch") rv32CsrNw
++                         (rv32CsrWen inst))%kami_expr.
++    Definition rv32NxMtvec: Expr ty (SyntaxKind (Bit 32)) :=
++      (IF rv32TrapNow st inst then st!rv32PrivStr@."mtvec"
++       else IF rv32IsMret inst then st!rv32PrivStr@."mtvec"
++       else rv32CsrField (getOffsetIE inst) kcsr_MTVEC (st!rv32PrivStr@."mtvec") rv32CsrNw
++                         (rv32CsrWen inst))%kami_expr.
++    Definition rv32NxMepc: Expr ty (SyntaxKind (Bit 32)) :=
++      (IF rv32TrapNow st inst then ((_zeroExtend_ pc) ~& rv32Mask)
++       else IF rv32IsMret inst then st!rv32PrivStr@."mepc"
++       else rv32CsrField (getOffsetIE inst) kcsr_MEPC (st!rv32PrivStr@."mepc") (rv32CsrNw ~& rv32Mask)
++                         (rv32CsrWen inst))%kami_expr.
++    Definition rv32NxMcause: Expr ty (SyntaxKind (Bit 32)) :=
++      (IF rv32TrapNow st inst then rv32Cause st inst
++       else IF rv32IsMret inst then st!rv32PrivStr@."mcause"
++       else rv32CsrField (getOffsetIE inst) kcsr_MCAUSE (st!rv32PrivStr@."mcause") rv32CsrNw
++                         (rv32CsrWen inst))%kami_expr.
++    Definition rv32NxMtval: Expr ty (SyntaxKind (Bit 32)) :=
++      (IF rv32TrapNow st inst then $0
++       else IF rv32IsMret inst then st!rv32PrivStr@."mtval"
++       else rv32CsrField (getOffsetIE inst) kcsr_MTVAL (st!rv32PrivStr@."mtval") rv32CsrNw
++                         (rv32CsrWen inst))%kami_expr.
++    Definition rv32NxMie: Expr ty (SyntaxKind Bool) :=
++      (IF rv32TrapNow st inst then $$false
++       else IF rv32IsMret inst then st!rv32PrivStr@."mpie"
++       else st!rv32PrivStr@."mie")%kami_expr.
++    Definition rv32NxMpie: Expr ty (SyntaxKind Bool) :=
++      (IF rv32TrapNow st inst then st!rv32PrivStr@."mie"
++       else IF rv32IsMret inst then $$true
++       else st!rv32PrivStr@."mpie")%kami_expr.
++    Definition rv32NxMppm: Expr ty (SyntaxKind Bool) :=
++      (IF rv32TrapNow st inst then !(st!rv32PrivStr@."umode")
++       else IF rv32IsMret inst then $$false
++       else st!rv32PrivStr@."mppm")%kami_expr.
++    Definition rv32NxUmode: Expr ty (SyntaxKind Bool) :=
++      (IF rv32TrapNow st inst then $$false
++       else IF rv32IsMret inst then !(st!rv32PrivStr@."mppm")
++       else st!rv32PrivStr@."umode")%kami_expr.
+   End CsrOps.
+ 
+   Definition rv32PrivIs: PrivFunT rv32AddrSize rv32InstBytes rv32DataBytes
+                                   rv32PrivK (SyntaxKind Bool) :=
+     fun ty st val1 pc inst =>
+-      (getOpcodeE #inst == $kopcode_SYSTEM && getFunct3E #inst != $0)%kami_expr.
+-
+-  Definition rv32PrivVal: PrivFunT rv32AddrSize rv32InstBytes rv32DataBytes
+-                                   rv32PrivK (SyntaxKind (Data rv32DataBytes)) :=
+-    fun ty st val1 pc inst => rv32CsrRead ty (#st)%kami_expr (getOffsetIE #inst)%kami_expr.
++      (IF getOpcodeE #inst == $kopcode_SYSTEM
++       then (getFunct3E #inst != $0 || rv32IsEcall ty (#inst)%kami_expr
++             || rv32IsEbreak ty (#inst)%kami_expr || rv32IsMret ty (#inst)%kami_expr
++             || rv32IsSret ty (#inst)%kami_expr)
++       else (getOpcodeE #inst == $0 && rv32IsZero ty (#inst)%kami_expr))%kami_expr.
++
++  Definition rv32PrivVal: PrivValFunT rv32AddrSize rv32InstBytes rv32DataBytes rv32PrivK :=
++    fun ty st val1 rdOld pc inst =>
++      (IF rv32TrapNow ty (#st)%kami_expr (#inst)%kami_expr
++       then #rdOld
++       else rv32CsrRead ty (#st)%kami_expr (getOffsetIE #inst)%kami_expr)%kami_expr.
+ 
+   Definition rv32PrivNpc: PrivFunT rv32AddrSize rv32InstBytes rv32DataBytes
+                                    rv32PrivK (SyntaxKind (Pc rv32AddrSize)) :=
+-    fun ty st val1 pc inst => (#pc + $4)%kami_expr.
++    fun ty st val1 pc inst =>
++      (IF rv32TrapNow ty (#st)%kami_expr (#inst)%kami_expr
++       then _zeroExtend_ ((#st!rv32PrivStr@."mtvec") ~& (UniBit (Inv _) ($3 : Expr ty (SyntaxKind (Bit 32)))))
++       else IF rv32IsMret ty (#inst)%kami_expr then _zeroExtend_ (#st!rv32PrivStr@."mepc")
++       else (#pc + $4))%kami_expr.
+ 
+   Definition rv32PrivNext: PrivFunT rv32AddrSize rv32InstBytes rv32DataBytes
+                                     rv32PrivK (SyntaxKind rv32PrivK) :=
+     fun ty st val1 pc inst =>
+-      let a := (getOffsetIE #inst)%kami_expr in
+-      let old := rv32CsrRead ty (#st)%kami_expr a in
+-      let nw := rv32CsrNewVal ty old (rv32CsrSrc ty (#val1)%kami_expr (#inst)%kami_expr)
+-                              (#inst)%kami_expr in
+-      let wen := rv32CsrWen ty (#inst)%kami_expr in
+-      (STRUCT { "mscratch" ::= rv32CsrField ty a kcsr_MSCRATCH (#st!rv32PrivStr@."mscratch") nw wen;
+-                "mtvec" ::= rv32CsrField ty a kcsr_MTVEC (#st!rv32PrivStr@."mtvec") nw wen;
+-                "mepc" ::= rv32CsrField ty a kcsr_MEPC (#st!rv32PrivStr@."mepc") nw wen;
+-                "mcause" ::= rv32CsrField ty a kcsr_MCAUSE (#st!rv32PrivStr@."mcause") nw wen;
+-                "mtval" ::= rv32CsrField ty a kcsr_MTVAL (#st!rv32PrivStr@."mtval") nw wen })%kami_expr.
++      (STRUCT {
++         "mscratch" ::= rv32NxMscratch ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "mtvec" ::= rv32NxMtvec ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "mepc" ::= rv32NxMepc ty (#pc)%kami_expr (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "mcause" ::= rv32NxMcause ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "mtval" ::= rv32NxMtval ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "mie" ::= rv32NxMie ty (#st)%kami_expr (#inst)%kami_expr;
++         "mpie" ::= rv32NxMpie ty (#st)%kami_expr (#inst)%kami_expr;
++         "mppm" ::= rv32NxMppm ty (#st)%kami_expr (#inst)%kami_expr;
++         "umode" ::= rv32NxUmode ty (#st)%kami_expr (#inst)%kami_expr })%kami_expr.
++
+ 
+   Instance rv32Exec:
+     AbsExec rv32AddrSize rv32InstBytes rv32DataBytes rv32RfIdx :=
+diff --git a/Kami/Ex/ProcDec.v b/Kami/Ex/ProcDec.v
+--- a/Kami/Ex/ProcDec.v	2026-10-15 10:13:29.378599147 +0200
++++ b/Kami/Ex/ProcDec.v	2026-10-15 10:13:29.380477443 +0200
+@@ -220,7 +220,8 @@
+       Read priv : privKind <- "priv";
+       LET isP <- privIs _ priv val1 ppc rawInst;
+       LET npcP <- privNpc _ priv val1 ppc rawInst;
+-      LET rdVal <- (IF #isP then privVal _ priv val1 ppc rawInst else #execVal);
++      LET rdOld <- #rf@[#dst];
++      LET rdVal <- (IF #isP then privVal _ priv val1 rdOld ppc rawInst else #execVal);
+       Write "rf" <- #rf@[#dst <- #rdVal];
+       Write "priv" <- (IF #isP then privNext _ priv val1 ppc rawInst else #priv);
+       nextPcP exec ppc rf rawInst isP npcP
+diff --git a/Kami/Ex/ProcThreeStage.v b/Kami/Ex/ProcThreeStage.v
+--- a/Kami/Ex/ProcThreeStage.v	2026-10-15 10:13:29.381355718 +0200
++++ b/Kami/Ex/ProcThreeStage.v	2026-10-15 10:13:29.382674015 +0200
+@@ -656,7 +656,8 @@
+         Read priv : privKind <- "priv";
+         LET isP <- privIs _ priv val1 ppc rawInst;
+         LET npcP <- privNpc _ priv val1 ppc rawInst;
+-        LET rdVal <- (IF #isP then privVal _ priv val1 ppc rawInst else #val);
++        LET rdOld <- #rf@[#dst];
++        LET rdVal <- (IF #isP then privVal _ priv val1 rdOld ppc rawInst else #val);
+         Call setRf(#rf@[#dst <- #rdVal]);
+         Write "priv" <- (IF #isP then privNext _ priv val1 ppc rawInst else #priv);
+         Call sbRemove(#dst);
+diff --git a/Kami/Ex/SC.v b/Kami/Ex/SC.v
+--- a/Kami/Ex/SC.v	2026-10-15 10:13:29.376251996 +0200
++++ b/Kami/Ex/SC.v	2026-10-15 10:13:29.377634817 +0200
+@@ -158,6 +158,15 @@
+                fullType ty (SyntaxKind (Data instBytes)) -> (* rawInst *)
+                Expr ty k.
+ 
++  (* La valeur écrite dans rd reçoit aussi l'ancienne valeur de rd : un trap ne doit pas la modifier. *)
++  Definition PrivValFunT (pk: Kind) :=
++    forall ty, fullType ty (SyntaxKind pk) -> (* privileged state *)
++               fullType ty (SyntaxKind (Data dataBytes)) -> (* val1 *)
++               fullType ty (SyntaxKind (Data dataBytes)) -> (* rdOld *)
++               fullType ty (SyntaxKind Pc) -> (* pc *)
++               fullType ty (SyntaxKind (Data instBytes)) -> (* rawInst *)
++               Expr ty (SyntaxKind (Data dataBytes)).
++
+   Class AbsExec :=
+     { calcLdVal: LdValCalcT;
+       doExec: ExecT;
+@@ -165,7 +174,7 @@
+       privK: Kind;
+       privInit: ConstT privK;
+       privIs: PrivFunT privK (SyntaxKind Bool);
+-      privVal: PrivFunT privK (SyntaxKind (Data dataBytes));
++      privVal: PrivValFunT privK;
+       privNpc: PrivFunT privK (SyntaxKind Pc);
+       privNext: PrivFunT privK (SyntaxKind privK)
+     }.
+@@ -183,7 +192,7 @@
+      LdTypeK LdTypeE LdTypeT f3Lb f3Lh f3Lw f3Lbu f3Lhu LdValCalcT
+      StAddrK StAddrE StAddrT StSrcK StSrcE StSrcT StAddrCalcT StByteEnCalcT
+      StVSrcK StVSrcE StVSrcT Src1K Src1E Src1T Src2K Src2E Src2T
+-     StateK StateE StateT ExecT NextPcT ToIAddrT ToAddrT AlignInstT PrivFunT : MethDefs.
++     StateK StateE StateT ExecT NextPcT ToIAddrT ToAddrT AlignInstT PrivFunT PrivValFunT : MethDefs.
+ 
+ Section MemInst.
+   Variables (addrSize maddrSize dataBytes: nat)
+@@ -497,7 +506,8 @@
+       Read priv : privKind <- "priv";
+       LET isP <- privIs _ priv val1 ppc rawInst;
+       LET npcP <- privNpc _ priv val1 ppc rawInst;
+-      LET rdVal <- (IF #isP then privVal _ priv val1 ppc rawInst else #execVal);
++      LET rdOld <- #rf@[#dst];
++      LET rdVal <- (IF #isP then privVal _ priv val1 rdOld ppc rawInst else #execVal);
+       Write "rf" <- #rf@[#dst <- #rdVal];
+       Write "priv" <- (IF #isP then privNext _ priv val1 ppc rawInst else #priv);
+       nextPcP ppc rf rawInst isP npcP

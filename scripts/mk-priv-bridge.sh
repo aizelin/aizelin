@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# J3b/A1.4b : insère le recollement T-priv pour Zicsr dans KamiRiscvStep.v (sous-module bedrock2).
-#   - en-tête : imports de processor.PrivPlatform et processor.CsrSpec ;
-#   - avant « Section Equiv. » : proofs/priv/KamiCsr.v (décodage et correction matérielle) ;
-#   - avant le dernier « End Equiv. » : proofs/priv/KamiPrivGlue.v (kamiStep_priv_case_csr_*).
-# Copie aussi PrivPlatform.v et CsrSpec.v dans processor/src/processor (le Makefile de bedrock2 y
-# prend tous les .v). Idempotent : sort sans rien faire si le recollement est déjà inséré.
+# J3b/A2.1 : insère le recollement T-priv dans KamiRiscvStep.v (sous-module bedrock2) après les patchs.
+#   - en-tête : imports de processor.PrivPlatform, processor.CsrSpec et processor.Transfer ;
+#   - avant « Section Equiv. » : proofs/priv/KamiCsr.v (décodage, correction matérielle, échec de
+#     la plateforme de base sur les mots privilégiés) ;
+#   - avant le dernier « End Equiv. » : proofs/priv/KamiPrivGlue.v (kamiStep_priv_sound).
+# Copie aussi PrivPlatform.v, CsrSpec.v et Transfer.v dans processor/src/processor (le Makefile de
+# bedrock2 y prend tous les .v). Idempotent : sort sans rien faire si le recollement est déjà inséré.
+# Les modifications du pont T-user lui-même (préface sur m_isP des lemmes execNm/execNmZ) sont dans
+# le patch patches/bedrock2/0003 ; elles ne compilent qu'une fois ce recollement inséré.
 # Usage : scripts/mk-priv-bridge.sh [racine du dépôt]   (défaut : le dépôt de ce script)
 set -euo pipefail
 root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -12,7 +15,7 @@ src="$root/proofs/priv"
 dir="$root/deps/bedrock2/processor/src/processor"
 f="$dir/KamiRiscvStep.v"
 
-cp "$src/PrivPlatform.v" "$src/CsrSpec.v" "$dir/"
+cp "$src/PrivPlatform.v" "$src/CsrSpec.v" "$src/Transfer.v" "$dir/"
 if grep -q "KamiCsr (inséré)" "$f"; then echo "recollement T-priv déjà inséré"; exit 0; fi
 
 n_csr=$(grep -n "début de l.insertion dans KamiRiscvStep" "$src/KamiCsr.v" | cut -d: -f1)
@@ -24,16 +27,16 @@ n_end=$(grep -n "^End Equiv\." "$f" | tail -1 | cut -d: -f1)
 tmp="$f.new"
 {
   sed -n "1,${n_req}p" "$f"
-  echo "Require Import processor.PrivPlatform processor.CsrSpec."
+  echo "Require Import processor.PrivPlatform processor.CsrSpec processor.Transfer."
   echo "Require Kami.Notations Kami.Lib.VectorFacts."
   sed -n "$((n_req + 1)),$((n_sec - 1))p" "$f"
   echo "(* ===== KamiCsr (inséré) : proofs/priv/KamiCsr.v ===== *)"
-  tail -n +"$n_csr" "$src/KamiCsr.v" | sed 's/cbv beta iota delta \[decode iset\]/cbv beta iota delta [decode]/; s/decode iset w/decode RV32IM w/'
+  tail -n +"$n_csr" "$src/KamiCsr.v"
   echo "(* ===== fin KamiCsr ===== *)"
   sed -n "${n_sec},$((n_end - 1))p" "$f"
-  echo "(* ===== T-priv Zicsr (inséré) : proofs/priv/KamiPrivGlue.v ===== *)"
+  echo "(* ===== T-priv (inséré) : proofs/priv/KamiPrivGlue.v ===== *)"
   cat "$src/KamiPrivGlue.v"
-  echo "(* ===== fin T-priv Zicsr ===== *)"
+  echo "(* ===== fin T-priv ===== *)"
   sed -n "${n_end},\$p" "$f"
 } > "$tmp"
 mv "$tmp" "$f"
