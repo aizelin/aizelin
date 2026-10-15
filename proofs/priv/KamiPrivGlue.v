@@ -962,3 +962,42 @@
     - exact (kamiStep_priv_case_execNmZ_P km1 t0 _ h md post kupd cs x3 z Hkinv Hsr Hpriv Hrel Hok Hz Hp Hrun Hstep).
     - exact (kamiStep_priv_case_execNmZ_NP km1 t0 _ h md post kupd cs x3 z Hkinv Hsr Hpriv Hrel Hok Hz Hp Hrun Hstep).
   Qed.
+
+  (** * T-priv : un pas de Kami correspond à un pas de la spécification privilégiée
+
+      Même découpage que [kamiStep_sound] (T-user), avec en plus l'invariant du registre privilégié
+      [priv] : [hw_rel] avec l'état [(h, md)] de la plateforme privilégiée et [hw_ok]. *)
+  Lemma kamiStep_priv_sound:
+    forall (m1 m2: KamiMachine) (klbl: Kami.Semantics.LabelT)
+           (m1': RiscvMachine) (t0: list Event) (post: MPrivMachine -> Prop)
+           (h: HW) (md: PrivMode) (x3: fullType type (SyntaxKind rv32PrivK))
+           (Hkreach: Kami.Semantics.reachable m1 kamiProc),
+      kamiStep m1 m2 klbl ->
+      states_related (m1, t0) m1' ->
+      FMap.M.find "priv"%string m1 = Some (existT _ (SyntaxKind rv32PrivK) x3) ->
+      hw_rel x3 h md -> @hw_ok 32 h ->
+      mcomp_sat_priv (run1 iset : M unit) (sPriv m1' (of_hw h) md) (fun _ => post) post ->
+      (states_related (m2, t0) m1' /\ klbl.(calls) = FMap.M.empty _ /\
+       FMap.M.find "priv"%string m2 = Some (existT _ (SyntaxKind rv32PrivK) x3)) \/
+      exists m2' h2 md2 t,
+        KamiLabelR klbl t /\ states_related (m2, t ++ t0) m2' /\
+        (exists x3', FMap.M.find "priv"%string m2 = Some (existT _ (SyntaxKind rv32PrivK) x3') /\
+                     hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
+        post (sPriv m2' (of_hw h2) md2).
+  Proof.
+    intros m1 m2 klbl m1' t0 post h md x3 Hkreach Hks Hsr Hpriv Hrel Hok Hrun.
+    destruct Hks as [kupd [? ?]]; subst.
+    assert (PHide (Step kamiProc m1 kupd klbl)) by (constructor; assumption).
+    apply scmm_inv_ok in Hkreach; [|reflexivity|apply pgm_init_not_mmio].
+    kinvert.
+
+    - left; FMap.mred; fail.
+    - left; FMap.mred; fail.
+    - kinvert_pre; left; eapply kamiStep_priv_case_pgmInit; eauto.
+    - kinvert_pre; left; eapply kamiStep_priv_case_pgmInitEnd; eauto.
+    - kinvert_pre; right; eapply kamiStep_priv_case_execLd; eauto.
+    - kinvert_pre; right; eapply kamiStep_priv_case_execLdZ; eauto.
+    - kinvert_pre; right; eapply kamiStep_priv_case_execSt; eauto.
+    - kinvert_pre; right; eapply kamiStep_priv_case_execNm; eauto.
+    - kinvert_pre; right; eapply kamiStep_priv_case_execNmZ; eauto.
+  Qed.
