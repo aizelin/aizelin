@@ -1,7 +1,7 @@
 diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
---- a/Kami/Ex/IsaRv32.v	2026-10-15 19:55:10.049210035 +0200
-+++ b/Kami/Ex/IsaRv32.v	2026-10-15 19:55:10.052409121 +0200
-@@ -580,30 +580,40 @@
+--- a/Kami/Ex/IsaRv32.v	2026-10-15 22:32:02.928867513 +0200
++++ b/Kami/Ex/IsaRv32.v	2026-10-15 22:32:02.930331986 +0200
+@@ -580,30 +580,41 @@
         getSrc2 := rv32GetSrc2;
         getDst := rv32GetDst |}.
  
@@ -18,6 +18,7 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 +     exactement ecall, ebreak, mret ou sret ; ou si c'est le mot nul.  Voir
 +     docs/j3b-zicsr-traps.md §7 pour la spécification qu'elle reflète. *)
    Definition kopcode_SYSTEM: nat := 115.
++  Definition kopcode_MISC_MEM: nat := 15.
    Definition kcsr_MSCRATCH: nat := 832. (* 0x340 *)
    Definition kcsr_MTVEC: nat := 773.    (* 0x305 *)
    Definition kcsr_MEPC: nat := 833.     (* 0x341 *)
@@ -49,7 +50,7 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
      Definition rv32CsrRead (st: Expr ty (SyntaxKind rv32PrivK))
                 (a: Expr ty (SyntaxKind (Bit 12))): Expr ty (SyntaxKind (Bit 32)) :=
        (IF a == $kcsr_MSCRATCH then st!rv32PrivStr@."mscratch"
-@@ -611,7 +621,8 @@
+@@ -611,7 +622,8 @@
         else IF a == $kcsr_MEPC then st!rv32PrivStr@."mepc"
         else IF a == $kcsr_MCAUSE then st!rv32PrivStr@."mcause"
         else IF a == $kcsr_MTVAL then st!rv32PrivStr@."mtval"
@@ -59,14 +60,14 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
  
      Definition rv32CsrSrc (val1 inst: Expr ty (SyntaxKind (Data rv32DataBytes)))
        : Expr ty (SyntaxKind (Data rv32DataBytes)) :=
-@@ -637,34 +648,201 @@
+@@ -637,34 +649,234 @@
                 (cur nw: Expr ty (SyntaxKind (Bit 32))) (wen: Expr ty (SyntaxKind Bool))
        : Expr ty (SyntaxKind (Bit 32)) :=
        (IF (wen && a == $k) then nw else cur)%kami_expr.
 +
 +    (* Classification de l'instruction. *)
 +    Definition rv32IsCsr (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
-+      (getOpcodeE inst == $kopcode_SYSTEM && getFunct3E inst != $0)%kami_expr.
++      ((getOpcodeE inst == $kopcode_SYSTEM) && ((getFunct3E inst != $0) && (getFunct3E inst != $4)))%kami_expr.
 +    Definition rv32IsSys (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) (c12: nat) : Expr ty (SyntaxKind Bool) :=
 +      (getOpcodeE inst == $kopcode_SYSTEM && getFunct3E inst == $0 && getRdE inst == $0
 +       && getRs1E inst == $0 && getOffsetIE inst == $c12)%kami_expr.
@@ -78,8 +79,42 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 +      rv32IsSys inst 770.
 +    Definition rv32IsSret (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
 +      rv32IsSys inst 258.
-+    Definition rv32IsZero (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
-+      (inst == $0)%kami_expr.
++    (* Légalité d'un mot (A2.3) : valide pour le décodeur de riscv-coq (RV32IM + SYSTEM), ou
++       d'opcode LOAD, STORE ou BRANCH (le matériel les exécute comme lw/sw/branche, la plateforme
++       privilégiée refuse leurs traps).  Copie conforme de [m_legal] (proofs/priv/DecodeValid.v). *)
++    Definition rv32OpImmOk (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
++      (((getFunct3E inst != $1) && (getFunct3E inst != $5))
++       || (((getFunct3E inst == $1) && ((getFunct6E inst == $0) && (getHiShamtE inst == $0)))
++           || ((getFunct3E inst == $5)
++               && (((getFunct6E inst == $0) || (getFunct6E inst == $16)) && (getHiShamtE inst == $0)))))%kami_expr.
++    Definition rv32OpOk (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
++      (((getFunct7E inst == $0) || (getFunct7E inst == $1))
++       || ((getFunct7E inst == $32) && ((getFunct3E inst == $0) || (getFunct3E inst == $5))))%kami_expr.
++    Definition rv32MiscOk (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
++      ((getRdE inst == $0)
++       && ((getRs1E inst == $0)
++           && (((getFunct3E inst == $0) && (UniBit (ConstExtract 28 4 0) inst == $0))
++               || ((getFunct3E inst == $1) && (getOffsetIE inst == $0)))))%kami_expr.
++    Definition rv32SysOk (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
++      (((getFunct3E inst != $0) && (getFunct3E inst != $4))
++       || ((getFunct3E inst == $0)
++           && ((getRdE inst == $0)
++               && ((getFunct7E inst == $9)
++                   || ((getRs1E inst == $0)
++                       && ((((getOffsetIE inst == $0) || (getOffsetIE inst == $1))
++                            || ((getOffsetIE inst == $2) || (getOffsetIE inst == $258)))
++                           || ((getOffsetIE inst == $770) || (getOffsetIE inst == $261))))))))%kami_expr.
++    Definition rv32Legal (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
++      ((((getOpcodeE inst == $opcode_LOAD) || (getOpcodeE inst == $opcode_STORE))
++        || ((getOpcodeE inst == $opcode_BRANCH) || (getOpcodeE inst == $opcode_LUI)))
++       || ((((getOpcodeE inst == $opcode_AUIPC) || (getOpcodeE inst == $opcode_JAL))
++            || ((getOpcodeE inst == $opcode_JALR) && (getFunct3E inst == $0)))
++           || ((((getOpcodeE inst == $opcode_OP_IMM) && rv32OpImmOk inst)
++                || ((getOpcodeE inst == $opcode_OP) && rv32OpOk inst))
++               || (((getOpcodeE inst == $kopcode_MISC_MEM) && rv32MiscOk inst)
++                   || ((getOpcodeE inst == $kopcode_SYSTEM) && rv32SysOk inst)))))%kami_expr.
++    Definition rv32IsIllegal (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
++      (!(rv32Legal inst))%kami_expr.
 +
 +    (* Trap d'une instruction CSR : permission (mode U sur une CSR M/S, écriture d'une CSR en
 +       lecture seule) ou lecture de cycle/time/instret. *)
@@ -94,7 +129,7 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 +    Definition rv32TrapNow (st: Expr ty (SyntaxKind rv32PrivK))
 +               (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
 +      (rv32CsrTrap st inst || rv32IsEcall inst || rv32IsEbreak inst || rv32IsSret inst
-+       || rv32IsZero inst || (rv32IsMret inst && st!rv32PrivStr@."umode"))%kami_expr.
++       || rv32IsIllegal inst || (rv32IsMret inst && st!rv32PrivStr@."umode"))%kami_expr.
 +
 +    Definition rv32Cause (st: Expr ty (SyntaxKind rv32PrivK))
 +               (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind (Bit 32)) :=
@@ -133,7 +168,7 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 +       else rv32CsrField (getOffsetIE inst) kcsr_MCAUSE (st!rv32PrivStr@."mcause") rv32CsrNw
 +                         (rv32CsrWen inst))%kami_expr.
 +    Definition rv32NxMtval: Expr ty (SyntaxKind (Bit 32)) :=
-+      (IF rv32TrapNow st inst then $0
++      (IF rv32TrapNow st inst then (IF rv32IsIllegal inst then inst else $0)
 +       else IF rv32IsMret inst then st!rv32PrivStr@."mtval"
 +       else rv32CsrField (getOffsetIE inst) kcsr_MTVAL (st!rv32PrivStr@."mtval") rv32CsrNw
 +                         (rv32CsrWen inst))%kami_expr.
@@ -194,11 +229,10 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 -                                   rv32PrivK (SyntaxKind (Data rv32DataBytes)) :=
 -    fun ty st val1 pc inst => rv32CsrRead ty (#st)%kami_expr (getOffsetIE #inst)%kami_expr.
 +    fun ty st val1 val2 pc inst =>
-+      (IF getOpcodeE #inst == $kopcode_SYSTEM
-+       then (getFunct3E #inst != $0 || rv32IsEcall ty (#inst)%kami_expr
-+             || rv32IsEbreak ty (#inst)%kami_expr || rv32IsMret ty (#inst)%kami_expr
-+             || rv32IsSret ty (#inst)%kami_expr)
-+       else (getOpcodeE #inst == $0 && rv32IsZero ty (#inst)%kami_expr))%kami_expr.
++      ((((rv32IsCsr ty (#inst)%kami_expr || rv32IsEcall ty (#inst)%kami_expr)
++         || rv32IsEbreak ty (#inst)%kami_expr)
++        || (rv32IsMret ty (#inst)%kami_expr || rv32IsSret ty (#inst)%kami_expr))
++       || rv32IsIllegal ty (#inst)%kami_expr)%kami_expr.
 +
 +  Definition rv32PrivVal: PrivValFunT rv32AddrSize rv32InstBytes rv32DataBytes rv32PrivK :=
 +    fun ty st val1 val2 rdOld pc inst =>
@@ -279,7 +313,7 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
  
    Instance rv32Exec:
      AbsExec rv32AddrSize rv32InstBytes rv32DataBytes rv32RfIdx :=
-@@ -673,10 +851,10 @@
+@@ -673,10 +885,10 @@
         getNextPc := rv32NextPc;
         privK := rv32PrivK;
         privInit := getDefaultConst rv32PrivK;
@@ -295,8 +329,8 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
  End RV32IM.
  
 diff --git a/Kami/Ex/ProcDec.v b/Kami/Ex/ProcDec.v
---- a/Kami/Ex/ProcDec.v	2026-10-15 19:55:10.032647326 +0200
-+++ b/Kami/Ex/ProcDec.v	2026-10-15 19:55:10.035342399 +0200
+--- a/Kami/Ex/ProcDec.v	2026-10-15 22:32:02.920065676 +0200
++++ b/Kami/Ex/ProcDec.v	2026-10-15 22:32:02.921773807 +0200
 @@ -218,11 +218,12 @@
        Assert (#dst != $0);
        LET execVal <- doExec _ val1 val2 ppc rawInst;
@@ -331,8 +365,8 @@ diff --git a/Kami/Ex/ProcDec.v b/Kami/Ex/ProcDec.v
    }.
  
 diff --git a/Kami/Ex/ProcFourStDec.v b/Kami/Ex/ProcFourStDec.v
---- a/Kami/Ex/ProcFourStDec.v	2026-10-15 19:55:10.037836711 +0200
-+++ b/Kami/Ex/ProcFourStDec.v	2026-10-15 19:55:10.040399690 +0200
+--- a/Kami/Ex/ProcFourStDec.v	2026-10-15 22:32:02.923306975 +0200
++++ b/Kami/Ex/ProcFourStDec.v	2026-10-15 22:32:02.924907364 +0200
 @@ -131,7 +131,7 @@
                                       d2eRawInst d2eCurPc e2wPack)
                          ++ epoch
@@ -343,8 +377,8 @@ diff --git a/Kami/Ex/ProcFourStDec.v b/Kami/Ex/ProcFourStDec.v
  
    Definition p3st := ProcThreeStage.p3st
 diff --git a/Kami/Ex/ProcThreeStage.v b/Kami/Ex/ProcThreeStage.v
---- a/Kami/Ex/ProcThreeStage.v	2026-10-15 19:55:10.043040681 +0200
-+++ b/Kami/Ex/ProcThreeStage.v	2026-10-15 19:55:10.045853557 +0200
+--- a/Kami/Ex/ProcThreeStage.v	2026-10-15 22:32:02.926151378 +0200
++++ b/Kami/Ex/ProcThreeStage.v	2026-10-15 22:32:02.927716791 +0200
 @@ -653,12 +653,14 @@
          LET npcp <- d2eNextPc _ d2e;
          LET rawInst <- d2eRawInst _ d2e;
@@ -389,8 +423,8 @@ diff --git a/Kami/Ex/ProcThreeStage.v b/Kami/Ex/ProcThreeStage.v
                     e2wDecInst e2wVal).
    Proof.
 diff --git a/Kami/Ex/SC.v b/Kami/Ex/SC.v
---- a/Kami/Ex/SC.v	2026-10-15 19:55:10.026022303 +0200
-+++ b/Kami/Ex/SC.v	2026-10-15 19:55:10.029190738 +0200
+--- a/Kami/Ex/SC.v	2026-10-15 22:32:02.916916139 +0200
++++ b/Kami/Ex/SC.v	2026-10-15 22:32:02.918798878 +0200
 @@ -154,10 +154,21 @@
    Definition PrivFunT (pk: Kind) (k: FullKind) :=
      forall ty, fullType ty (SyntaxKind pk) -> (* privileged state *)

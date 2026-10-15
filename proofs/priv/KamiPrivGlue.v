@@ -64,15 +64,14 @@
     clearbody kinst.
     assert (Hp: m_isP (Zmod.unsigned kinst) = true).
     { rewrite H5 in Hz. injection Hz as <-. rewrite H11, Zmod.of_Z_unsigned in Hp0. exact Hp0. }
-    assert (Hop: bitSlice (Zmod.unsigned kinst) 0 7 = 115 \/ bitSlice (Zmod.unsigned kinst) 0 7 = 0).
-    { destruct (m_isP_op _ Hp) as [E | [E _]]; auto. }
+    destruct (m_isP_op _ Hp) as (Hn3 & Hn35 & Hn99).
     assert (Hnb: (if weq (evalUniBit (Trunc 7 25) kinst) $Kami.Ex.IsaRv32.opcode_BRANCH then true else false) = false).
     { refine (eq_trans (isEq_Bit_eqb 7 _ _) _).
       replace (Zmod.unsigned (evalUniBit (Trunc 7 25) kinst)) with (bitSlice (Zmod.unsigned kinst) 0 7)
         by (symmetry; exact (opcode_unsigned kinst)).
-      destruct Hop as [E | E]; rewrite E; vm_compute; reflexivity. }
+      rewrite k_opbr. apply Z.eqb_neq. exact Hn99. }
     rewrite Hnb in H, H14. cbv iota in H, H14.
-    pose proof (jmis_nonP (krf (evalUniBit (ConstExtract 15 5 12) kinst)) (krf (evalUniBit (ConstExtract 20 5 7) kinst)) kpc kinst Hop) as HJf.
+    pose proof (jmis_nonP (krf (evalUniBit (ConstExtract 15 5 12) kinst)) (krf (evalUniBit (ConstExtract 20 5 7) kinst)) kpc kinst Hp) as HJf.
     rewrite ev_privIsJ, Hp, HJf in H. cbv beta iota delta [orb] in H.
     rewrite (ev_privValJ_F x4 _ _ _ kpc kinst HJf), (ev_privNpcJ_F x4 _ _ kpc kinst HJf), (ev_privNextJ_F x4 _ _ kpc kinst HJf) in H.
     cbv iota in H.
@@ -206,15 +205,14 @@
     clearbody kinst.
     assert (Hp: m_isP (Zmod.unsigned kinst) = true).
     { rewrite H5 in Hz. injection Hz as <-. rewrite H11, Zmod.of_Z_unsigned in Hp0. exact Hp0. }
-    assert (Hop: bitSlice (Zmod.unsigned kinst) 0 7 = 115 \/ bitSlice (Zmod.unsigned kinst) 0 7 = 0).
-    { destruct (m_isP_op _ Hp) as [E | [E _]]; auto. }
+    destruct (m_isP_op _ Hp) as (Hn3 & Hn35 & Hn99).
     assert (Hnb: (if weq (evalUniBit (Trunc 7 25) kinst) $Kami.Ex.IsaRv32.opcode_BRANCH then true else false) = false).
     { refine (eq_trans (isEq_Bit_eqb 7 _ _) _).
       replace (Zmod.unsigned (evalUniBit (Trunc 7 25) kinst)) with (bitSlice (Zmod.unsigned kinst) 0 7)
         by (symmetry; exact (opcode_unsigned kinst)).
-      destruct Hop as [E | E]; rewrite E; vm_compute; reflexivity. }
+      rewrite k_opbr. apply Z.eqb_neq. exact Hn99. }
     rewrite Hnb in *. cbv iota in H.
-    pose proof (jmis_nonP (krf (evalUniBit (ConstExtract 15 5 12) kinst)) (krf (evalUniBit (ConstExtract 20 5 7) kinst)) kpc kinst Hop) as HJf.
+    pose proof (jmis_nonP (krf (evalUniBit (ConstExtract 15 5 12) kinst)) (krf (evalUniBit (ConstExtract 20 5 7) kinst)) kpc kinst Hp) as HJf.
     rewrite ev_privIsJ, Hp, HJf in H. cbv beta iota delta [orb] in H.
     rewrite (ev_privNpcJ_F x4 _ _ kpc kinst HJf), (ev_privNextJ_F x4 _ _ kpc kinst HJf) in H.
     cbv iota in H.
@@ -705,11 +703,11 @@
     (if weq (evalUniBit (Trunc 7 25) inst) $Kami.Ex.IsaRv32.opcode_LOAD then true else false) = false /\
     (if weq (evalUniBit (Trunc 7 25) inst) $Kami.Ex.IsaRv32.opcode_STORE then true else false) = false.
   Proof.
-    intros Hp. destruct (m_isP_op _ Hp) as [E | [E _]]; split;
+    intros Hp. destruct (m_isP_op _ Hp) as (H3 & H35 & H99). split;
       (refine (eq_trans (isEq_Bit_eqb 7 _ _) _);
        replace (Zmod.unsigned (evalUniBit (Trunc 7 25) inst)) with (bitSlice (Zmod.unsigned inst) 0 7)
          by (symmetry; exact (opcode_unsigned inst));
-       rewrite E; vm_compute; reflexivity).
+       first [ (rewrite k_opld; apply Z.eqb_neq; exact H3) | (rewrite k_opst; apply Z.eqb_neq; exact H35) ]).
   Qed.
 
   Ltac fin_nonpriv e :=
