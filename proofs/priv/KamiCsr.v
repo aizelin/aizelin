@@ -1805,6 +1805,142 @@ Section JM.
   Qed.
 End JM.
 
+Section JW.
+  Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)}.
+  Local Notation nwidth := (Z.to_nat width).
+  Local Notation VD := (Var type (SyntaxKind (MemTypes.Data rv32DataBytes))).
+  Local Notation VP := (Var type (SyntaxKind (Pc nwidth))).
+  Local Notation VI := (Var type (SyntaxKind (MemTypes.Data rv32InstBytes))).
+
+  Lemma ev_privIsJ x3 v1 v2 pc inst :
+    evalExpr (rv32PrivIsJ nwidth type x3 v1 v2 pc inst)
+    = orb (m_isP (Zmod.unsigned inst)) (evalExpr (rv32Jmis nwidth type (VD v1) (VD v2) (VP pc) (VI inst))).
+  Proof.
+    cbv [rv32PrivIsJ]. cbn [evalExpr evalBinBool].
+    change (evalExpr (rv32PrivIs nwidth type x3 v1 v2 pc inst)) with (evalExpr (rv32PrivIs nwidth type x3 v1 v1 pc inst)).
+    rewrite ev_privIs. reflexivity.
+  Qed.
+
+  Lemma hw_ok_jtrap h md (pc t: Word.word 32) :
+    @hw_ok 32 h -> (md = User \/ md = Machine) ->
+    @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) 0 (Zmod.unsigned t)).
+  Proof.
+    intros (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9) Hmd.
+    pose proof (Zmod.unsigned_range pc) as [Hr | [Hr | Hr]]; [|lia|lia].
+    change (2 ^ Z.of_nat 32) with 4294967296 in Hr.
+    pose proof (Zmod.unsigned_range t) as [Ht | [Ht | Ht]]; [|lia|lia].
+    change (2 ^ Z.of_nat 32) with 4294967296 in Ht.
+    destruct (land_mask_bounds _ Hr) as [Hl1 Hl2].
+    cbv [hw_ok trap_hw_i u32]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp].
+    change (2 ^ Z.of_nat 32) with 4294967296 in *. change (2 ^ 32) with 4294967296 in *.
+    refine (conj O1 (conj O2 (conj Hl1 (conj Hl2 (conj _ (conj _ (conj _ (conj _ _)))))))).
+    - lia.
+    - lia.
+    - left. reflexivity.
+    - exact O7.
+    - destruct Hmd as [E | E]; subst; cbn [encodePrivMode]; auto.
+  Qed.
+
+  Local Notation XS x := (Var type (SyntaxKind rv32PrivK) x).
+
+  Lemma hw_jtrap x3 h md (v1 v2 pc inst rdOld t: Word.word 32) :
+    hw_rel x3 h md -> @hw_ok 32 h ->
+    evalExpr (rv32Jmis nwidth type (VD v1) (VD v2) (VP pc) (VI inst)) = true ->
+    evalExpr (rv32JTarget nwidth type (VD v1) (VP pc) (VI inst)) = t ->
+    evalExpr (rv32PrivValJ nwidth type x3 v1 v2 rdOld pc inst) = rdOld /\
+    evalExpr (rv32PrivNpcJ nwidth type x3 v1 v2 pc inst) = trap_target h /\
+    hw_rel (evalExpr (rv32PrivNextJ nwidth type x3 v1 v2 pc inst))
+           (trap_hw_i h md (Zmod.unsigned pc) 0 (Zmod.unsigned t)) Machine /\
+    @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) 0 (Zmod.unsigned t)).
+  Proof.
+    intros Hrel Hok HJ Ht.
+    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9).
+    assert (Hmd: md = User \/ md = Machine) by (rewrite R9; destruct (hf9 x3); auto).
+    refine (conj _ (conj _ (conj _ (hw_ok_jtrap h md pc t Hok Hmd)))).
+    - cbv [rv32PrivValJ]. cbn [evalExpr]. rewrite HJ. reflexivity.
+    - cbv [rv32PrivNpcJ]. cbn [evalExpr evalUniBit evalBinBit]. rewrite HJ.
+      change (evalZeroExtendTrunc 32 (Zmod.and (hf2 x3) (Zmod.not K3)) = trap_target h).
+      rewrite kami_evalZeroExtendTrunc_32.
+      apply Zmod.unsigned_inj. rewrite unsigned_and_mask.
+      replace (trap_target h) with (trap_target (mkHW 0 (h_mtvec h) 0 0 0 0 0 0)) by reflexivity.
+      rewrite trap_target_unsigned, R2; [reflexivity|].
+      pose proof (Zmod.unsigned_range (hf2 x3)) as [Hr | [Hr | Hr]]; [|lia|lia].
+      rewrite R2 in Hr. change (2 ^ Z.of_nat 32) with 4294967296 in Hr. change (2 ^ 32) with 4294967296. exact Hr.
+    - cbv [rv32PrivNextJ]. cbn [evalExpr]. rewrite HJ. cbv iota.
+      cbv [hw_rel]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp trap_hw_i].
+      refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _)))))))).
+      + exact R1.
+      + exact R2.
+      + change (Zmod.unsigned (Zmod.and (evalZeroExtendTrunc 32 pc) (Zmod.not K3)) = Z.land (Zmod.unsigned pc) (-4)).
+        rewrite kami_evalZeroExtendTrunc_32, unsigned_and_mask. reflexivity.
+      + exact k32_0.
+      + change (Zmod.unsigned (evalZeroExtendTrunc 32 (evalExpr (rv32JTarget nwidth type (VD v1) (VP pc) (VI inst)))) = Zmod.unsigned t).
+        rewrite kami_evalZeroExtendTrunc_32, Ht. reflexivity.
+      + reflexivity.
+      + exact R6.
+      + change (encodePrivMode md = (if negb (hf9 x3) then 3 else 0)).
+        rewrite R9. destruct (hf9 x3); reflexivity.
+      + reflexivity.
+  Qed.
+
+  Lemma ev_privValJ_F x3 v1 v2 rdOld pc inst :
+    evalExpr (rv32Jmis nwidth type (VD v1) (VD v2) (VP pc) (VI inst)) = false ->
+    evalExpr (rv32PrivValJ nwidth type x3 v1 v2 rdOld pc inst)
+    = evalExpr (rv32PrivVal nwidth type x3 v1 v1 rdOld pc inst).
+  Proof. intros HJ. cbv [rv32PrivValJ]. cbn [evalExpr]. rewrite HJ. reflexivity. Qed.
+
+  Lemma ev_privNpcJ_F x3 v1 v2 pc inst :
+    evalExpr (rv32Jmis nwidth type (VD v1) (VD v2) (VP pc) (VI inst)) = false ->
+    evalExpr (rv32PrivNpcJ nwidth type x3 v1 v2 pc inst)
+    = evalExpr (rv32PrivNpc nwidth type x3 v1 v1 pc inst).
+  Proof. intros HJ. cbv [rv32PrivNpcJ]. cbn [evalExpr]. rewrite HJ. reflexivity. Qed.
+
+  Lemma ev_privNextJ_F x3 v1 v2 pc inst :
+    evalExpr (rv32Jmis nwidth type (VD v1) (VD v2) (VP pc) (VI inst)) = false ->
+    evalExpr (rv32PrivNextJ nwidth type x3 v1 v2 pc inst)
+    = evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst).
+  Proof. intros HJ. cbv [rv32PrivNextJ]. cbn [evalExpr]. rewrite HJ. reflexivity. Qed.
+
+  Definition hw_postJ x3 (v1 v2 pc inst rdOld: Word.word 32) (regs: Registers) (out: Out) (rd: Z) : Prop :=
+    ((o_tr out = true /\ o_regs out = regs)
+     \/ o_regs out = setReg rd (evalExpr (rv32PrivValJ nwidth type x3 v1 v2 rdOld pc inst)) regs
+     \/ (rd = 0 /\ o_regs out = regs)) /\
+    (o_tr out = true -> evalExpr (rv32PrivValJ nwidth type x3 v1 v2 rdOld pc inst) = rdOld) /\
+    evalExpr (rv32PrivNpcJ nwidth type x3 v1 v2 pc inst)
+    = (match o_npc out with Some p => p | None => pc ^+ $4 end) /\
+    hw_rel (evalExpr (rv32PrivNextJ nwidth type x3 v1 v2 pc inst)) (o_h out) (o_md out) /\
+    @hw_ok 32 (o_h out).
+
+  Lemma hw_matchesJ x3 h md (v1 v2 pc inst rdOld: Word.word 32) (regs: Registers) out :
+    hw_rel x3 h md -> @hw_ok 32 h ->
+    orb (m_isP (Zmod.unsigned inst)) (evalExpr (rv32Jmis nwidth type (VD v1) (VD v2) (VP pc) (VI inst))) = true ->
+    v1 = getReg regs (bitSlice (Zmod.unsigned inst) 15 20) ->
+    v2 = getReg regs (bitSlice (Zmod.unsigned inst) 20 25) ->
+    psem_ins (decode RV32IM (Zmod.unsigned inst)) regs h md pc = Some out ->
+    hw_postJ x3 v1 v2 pc inst rdOld regs out (bitSlice (Zmod.unsigned inst) 7 12).
+  Proof.
+    intros Hrel Hok HPJ Hv1 Hv2 Hout.
+    destruct (m_isP (Zmod.unsigned inst)) eqn:HP.
+    - assert (HJ: evalExpr (rv32Jmis nwidth type (VD v1) (VD v2) (VP pc) (VI inst)) = false).
+      { apply jmis_nonP. destruct (m_isP_op _ HP) as [E | [E _]]; auto. }
+      pose proof (hw_matches x3 h md v1 pc inst rdOld regs out Hrel Hok HP Hv1 Hout) as Hpost.
+      destruct Hpost as (_ & Hregs & Hval & Hnpc & Hnrel & Hnok).
+      cbv [hw_postJ]. rewrite ev_privValJ_F, ev_privNpcJ_F, ev_privNextJ_F by exact HJ.
+      exact (conj Hregs (conj Hval (conj Hnpc (conj Hnrel Hnok)))).
+    - cbn [orb] in HPJ.
+      pose proof (jmis_isjump v1 v2 pc inst HPJ) as Hj.
+      destruct (decode RV32IM (Zmod.unsigned inst)) as [i | | | | | | | | | ] eqn:Hd; try contradiction Hj.
+      destruct (jmis_jump regs v1 v2 pc inst i Hv1 Hv2 Hd Hj) as [HJ' HT].
+      rewrite HPJ in HJ'.
+      cbn [psem_ins] in Hout. cbv [jump_trap] in Hout. rewrite <- HJ' in Hout.
+      injection Hout as <-.
+      destruct (hw_jtrap x3 h md v1 v2 pc inst rdOld (jtgt (IInstruction i) regs pc) Hrel Hok HPJ HT)
+        as (Hval & Hnpc & Hnrel & Hnok).
+      cbv [hw_postJ jtrap trap_out_i o_tr o_regs o_npc o_h o_md].
+      refine (conj (or_introl (conj eq_refl eq_refl)) (conj (fun _ => Hval) (conj Hnpc (conj Hnrel Hnok)))).
+  Qed.
+End JW.
+
 (** ** Des mots non privilégiés : la sûreté privilégiée entraîne la sûreté de base *)
 Section PrivToBase.
   Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)} {mmio_spec: MMIOSpec}.
