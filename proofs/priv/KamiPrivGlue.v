@@ -8,19 +8,58 @@
 
   Local Notation sPriv rm cs md := (mkMPrivMachine rm cs md).
 
-  Lemma probe_execNm:
-    forall km1 t0 rm1 h md post kupd cs x3
+  Lemma getReg_krf (krf: Word.word rv32RfIdx -> word) (rrf: Registers) (w: Word.word rv32RfIdx) :
+    krf $0 = $0 -> regs_related krf rrf -> krf w = getReg rrf (Z.of_N (wordToN w)).
+  Proof.
+    intros H0 Hrel.
+    rewrite (regs_related_get krf H0 rrf Hrel w _ eq_refl).
+    pose proof (wordToN_bound w) as Hb.
+    apply N2Z.inj_lt in Hb. rewrite NatLib.Z_of_N_Npow2 in Hb.
+    replace (2 ^ Z.of_nat rv32RfIdx) with 32 in Hb by reflexivity.
+    pose proof (N2Z.is_nonneg (wordToN w)) as Hnn.
+    cbv [getReg].
+    destruct (Z.eq_dec (Z.of_N (wordToN w)) 0) as [E | NE].
+    - rewrite E. reflexivity.
+    - destruct (Z.ltb_spec 0 (Z.of_N (wordToN w))); [|Lia.lia].
+      destruct (Z.ltb_spec (Z.of_N (wordToN w)) 32); [|Lia.lia].
+      reflexivity.
+  Qed.
+
+  Lemma AddrAligned_of_mod4 (a: word) : Zmod.unsigned a mod 4 = 0 -> AddrAligned a.
+  Proof.
+    intros H. cbv [AddrAligned].
+    apply wordToN_inj. apply N2Z.inj_iff.
+    rewrite unsigned_split1_as_bitSlice.
+    match goal with | |- context [@wordToN ?sz _] => change sz with 32%nat end.
+    rewrite bitSlice_alt by Lia.lia.
+    cbn. rewrite Z.div_1_r. rewrite <- Z_of_N_wordToN in H. exact H.
+  Qed.
+
+  Lemma kamiStep_priv_case_execNm_P:
+    forall km1 t0 rm1 h md post kupd cs x3 z
            (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1),
       states_related (km1, t0) rm1 ->
       FMap.M.find "priv"%string km1 = Some (existT _ (SyntaxKind rv32PrivK) x3) ->
       hw_rel x3 h md -> @hw_ok 32 h ->
+      Memory.load_Z rm1.(getMachine).(RiscvMachine.getMem) rm1.(getMachine).(RiscvMachine.getPc) 4 = Some z ->
+      m_isP (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = true ->
       mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
       Step kamiProc km1 kupd
            {| annot := Some (Some "execNm"%string);
               defs := FMap.M.empty _;
-              calls := cs |} -> False.
+              calls := cs |} ->
+      exists rm2 h2 md2 t,
+        KamiLabelR
+          {| annot := Some (Some "execNm"%string);
+             defs := FMap.M.empty _;
+             calls := cs |} t /\
+        states_related (FMap.M.union kupd km1, t ++ t0) rm2 /\
+        (exists x3', FMap.M.find "priv"%string (FMap.M.union kupd km1)
+                     = Some (existT _ (SyntaxKind rv32PrivK) x3') /\
+                     hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
+        post (sPriv rm2 (of_hw h2) md2).
   Proof.
-    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hrun Hstep.
+    intros km1 t0 rm1 h md post kupd cs x3 z Hkinv Hsr Hpriv Hrel Hok Hz Hp0 Hrun Hstep.
     match goal with
     | [H: states_related _ _ |- _] => inversion H; subst; clear H
     end.
@@ -35,5 +74,103 @@
     change (isXAddr4 rpc riscvXAddrs) in Hxa.
     rt. eval_kami_fetch. rt.
     kami_cbn_nopriv.
-    Show.
-  Abort.
+    match goal with
+    | [H: context [instrMem ?ipc] |- _] => set (kinst:= instrMem ipc)
+    end.
+    repeat match goal with [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H end.
+    clearbody kinst.
+    assert (Hp: m_isP (Zmod.unsigned kinst) = true).
+    { rewrite H5 in Hz. injection Hz as <-. rewrite H11, Zmod.of_Z_unsigned in Hp0. exact Hp0. }
+    assert (Hop: bitSlice (Zmod.unsigned kinst) 0 7 = 115 \/ bitSlice (Zmod.unsigned kinst) 0 7 = 0).
+    { destruct (m_isP_op _ Hp) as [E | [E _]]; auto. }
+    assert (Hnb: (if weq (evalUniBit (Trunc 7 25) kinst) $Kami.Ex.IsaRv32.opcode_BRANCH then true else false) = false).
+    { refine (eq_trans (isEq_Bit_eqb 7 _ _) _).
+      replace (Zmod.unsigned (evalUniBit (Trunc 7 25) kinst)) with (bitSlice (Zmod.unsigned kinst) 0 7)
+        by (symmetry; exact (opcode_unsigned kinst)).
+      destruct Hop as [E | E]; rewrite E; vm_compute; reflexivity. }
+    rewrite Hnb in H, H14. cbv iota in H, H14.
+    rewrite ev_privIs, Hp in H.
+    cbv iota in H.
+    red in H3. subst kpc.
+    assert (Hrdk: Z.of_N (wordToN (evalUniBit (ConstExtract 7 5 20) kinst)) = bitSlice (Zmod.unsigned kinst) 7 12)
+      by exact (unsigned_split2_split1_as_bitSlice' 7 5 20 kinst).
+    assert (Hrdnz: bitSlice (Zmod.unsigned kinst) 7 12 <> 0).
+    { intro Hzz.
+      assert (Ez: evalUniBit (ConstExtract 7 5 20) kinst = $0).
+      { apply Zmod.unsigned_inj. rewrite <- Z_of_N_wordToN, Hrdk, Hzz. vm_compute. reflexivity. }
+      rewrite Ez in H14. revert H14.
+      match goal with |- context [weq ?a ?b] => destruct (weq a b) as [_ | Ne] end.
+      - cbn. intro H14. inversion H14.
+      - exfalso. apply Ne. reflexivity. }
+    assert (Hrdlt: bitSlice (Zmod.unsigned kinst) 7 12 < 32).
+    { pose proof (bitSlice_range_ex (Zmod.unsigned kinst) 7 12 ltac:(split; Lia.lia)) as Hr.
+      replace (2 ^ (12 - 7)) with 32 in Hr by reflexivity. Lia.lia. }
+    pose proof (bitSlice_range_ex (Zmod.unsigned kinst) 7 12 ltac:(split; Lia.lia)) as Hrdge.
+    assert (Hrdw0: evalUniBit (ConstExtract 7 5 20) kinst <> $0).
+    { intro E. apply Hrdnz. rewrite <- Hrdk, E. vm_compute. reflexivity. }
+    pose proof (priv_shape _ Hp) as Hsh.
+    assert (Hshape: match decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) rinst)) with
+                    | CSRInstruction _ => True
+                    | InvalidInstruction i => 0 <= i < 2 ^ width
+                    | _ => False end).
+    { rewrite H11, Zmod.of_Z_unsigned. change iset with RV32IM.
+      destruct Hsh as [[ci E] | E]; rewrite E; [exact I |].
+      pose proof (Zmod.unsigned_range kinst) as [R | [R | R]]; [| Lia.lia | Lia.lia].
+      change (2 ^ Z.of_nat 32) with 4294967296 in R.
+      change (2 ^ width) with 4294967296.
+      exact R. }
+    match type of Hrun with
+    | mcomp_sat_priv _ (mkMPrivMachine (mkMetricRiscvMachine ?m ?mc) _ _) _ _ =>
+        destruct (run1_priv (Hw := eq_refl) iset m mc h md rinst _ post Hok Hshape Hxaddr H5 eq_refl Hrun)
+          as (out & Hpsem & Hpost)
+    end.
+    assert (Hk0: krf $0 = $0) by exact H17.
+    assert (Hv1: krf (evalUniBit (ConstExtract 15 5 12) kinst) = getReg rrf (bitSlice (Zmod.unsigned kinst) 15 20)).
+    { rewrite (getReg_krf krf rrf _ Hk0 H7). rewrite (unsigned_split2_split1_as_bitSlice' 15 5 12 kinst). reflexivity. }
+    match type of H with context [evalExpr (rv32PrivVal nwidth type x4 _ ?rdOld0 _ _)] => set (rdOld := rdOld0) in * end.
+    assert (Hpsem': psem_ins (decode RV32IM (Zmod.unsigned kinst)) rrf h md rpc = Some out).
+    { change iset with RV32IM in Hpsem. rewrite H11, Zmod.of_Z_unsigned in Hpsem. exact Hpsem. }
+    pose proof (hw_matches x4 h md _ rpc kinst rdOld rrf out Hrel Hok Hp Hv1 Hpsem') as Hpost'.
+    pose proof Hpost' as HPost.
+    destruct Hpost' as (Htr & Hregs & Hval & Hnpc & Hnrel & Hnok).
+    pose proof (out_aligned _ _ _ _ _ _ Hok Hpsem') as Hal.
+    match type of Hpost with
+    | post (apply_out _ ?m1 ?mc1) =>
+        destruct (apply_out_fields out m1 mc1)
+          as (regs' & pc' & npc' & mem' & xa' & log' & trace' & mt' & Eap & Er & Em & Ex & El & Ep & En)
+    end.
+    rewrite Eap in Hpost.
+    refine (ex_intro _ (mkMetricRiscvMachine (RiscvMachine.mkRiscvMachine regs' pc' npc' mem' xa' log' trace') mt') _).
+    exists (o_h out), (o_md out), nil.
+    refine (conj _ (conj _ (conj _ _))); [ | | | exact Hpost ].
+    - eapply KamiSilent; reflexivity.
+    - (* états reliés *)
+      subst kupd. econstructor.
+      + rewrite El. exact H1.
+      + clear; cbv [RegsToT pRegsToT]; kregmap_red; exact eq_refl.
+      + clear; intro; discriminate.
+      + intros _. rewrite Ex. exact H4.
+      + rewrite Ep.
+        match goal with |- context [match ?x with Some _ => _ | None => _ end] => destruct x as [p |] eqn:Enp end.
+        * cbv [ok_out] in Hal. rewrite Enp in Hal.
+          cbn iota. split.
+          -- apply AddrAligned_of_mod4. exact Hal.
+          -- red. exact (hw_post_npc_some x4 _ rpc kinst rdOld rrf out _ p HPost Enp).
+        * cbn iota.
+          rewrite (hw_post_npc_none x4 _ rpc kinst rdOld rrf out _ HPost Enp). exact (pc_related_plus4 rpc rpc (conj H2 eq_refl)).
+      + exact En.
+      + rewrite Er.
+        destruct Hregs as [[Htr1 Hr] | [Hr | [Hz0 Hr0]]].
+        * rewrite Hr. intros w Hw. destruct (weq w (evalUniBit (ConstExtract 7 5 20) kinst)) as [E | NE].
+          -- subst w. match goal with |- context [if ?c then _ else _] => destruct c as [_ | NE0]; [ | exfalso; apply NE0; reflexivity] end; cbv iota.
+             rewrite (Hval Htr1). exact (H7 _ Hrdw0).
+          -- match goal with |- context [if ?c then _ else _] => destruct c as [E2 | _]; [exfalso; apply NE; exact E2 | ] end; cbv iota.
+             exact (H7 w Hw).
+        * rewrite Hr. rewrite setReg_put by (split; Lia.lia).
+          refine (regs_related_put Registers_ok _ _ _ _ _ _ H7 Hrdk _). reflexivity.
+        * exfalso. exact (Hrdnz Hz0).
+      + rewrite Em. exact H9.
+    - (* registre privilégié *)
+      subst kupd. kregmap_red.
+      eexists. refine (conj eq_refl (conj Hnrel Hnok)).
+  Qed.

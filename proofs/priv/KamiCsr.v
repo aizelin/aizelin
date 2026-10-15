@@ -1142,6 +1142,16 @@ Section HwCsrCase.
     hw_rel (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst)) (o_h out) (o_md out) /\
     @hw_ok 32 (o_h out).
 
+  Lemma hw_post_npc_some x3 v1 pc inst rdOld regs out rd p :
+    hw_post x3 v1 pc inst rdOld regs out rd -> o_npc out = Some p ->
+    evalExpr (rv32PrivNpc nwidth type x3 v1 pc inst) = p.
+  Proof. intros (_ & _ & _ & H & _) E. rewrite E in H. exact H. Qed.
+
+  Lemma hw_post_npc_none x3 v1 pc inst rdOld regs out rd :
+    hw_post x3 v1 pc inst rdOld regs out rd -> o_npc out = None ->
+    evalExpr (rv32PrivNpc nwidth type x3 v1 pc inst) = (pc ^+ $4)%Zmod.
+  Proof. intros (_ & _ & _ & H & _) E. rewrite E in H. exact H. Qed.
+
   Lemma hw_csr_nontrap_all x3 h md (v1 pc inst rdOld: Word.word 32) (regs: Registers) :
     hw_rel x3 h md -> @hw_ok 32 h ->
     bitSlice (Zmod.unsigned inst) 0 7 = 115 -> six (bitSlice (Zmod.unsigned inst) 12 15) ->
@@ -1433,6 +1443,13 @@ Section HwCsrCase.
     - apply Bool.andb_true_iff in HP. destruct HP as [_ HP]. apply Z.eqb_eq in HP. subst w.
       right. exact decode_zero.
   Qed.
+
+  Lemma m_isP_op w : m_isP w = true -> bitSlice w 0 7 = 115 \/ (bitSlice w 0 7 = 0 /\ w = 0).
+  Proof.
+    intros H. cbv [m_isP] in H.
+    destruct (Z.eqb_spec (bitSlice w 0 7) 115) as [E | N]; [left; exact E |].
+    right. apply Bool.andb_true_iff in H. destruct H as [H1 H2]. apply Z.eqb_eq in H1, H2. split; assumption.
+  Qed.
 End HwCsrCase.
 
 (** ** Des mots non privilégiés : la sûreté privilégiée entraîne la sûreté de base *)
@@ -1492,6 +1509,13 @@ Section OutFacts.
     destruct m as [regs pc npc mem xa log trace].
     cbv [apply_out]. destruct (o_npc o) as [p |]; cbn;
       do 8 eexists; (split; [reflexivity |]); repeat split; reflexivity.
+  Qed.
+
+  Lemma setReg_put r (v: bits 32) (regs: Registers) : 0 < r < 32 -> setReg r v regs = map.put regs r v.
+  Proof.
+    intros [H1 H2]. unfold setReg.
+    replace (((0 <? r) && (r <? 32))%bool) with true by (symmetry; apply Bool.andb_true_iff; split; apply Z.ltb_lt; lia).
+    reflexivity.
   Qed.
 
   Definition ok_out (out: Out (Registers := Registers)) : Prop :=
@@ -1682,5 +1706,16 @@ Section BasePrivWord.
     pose proof (Zmod.unsigned_range (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) as [R | [R | R]]; [| lia | lia].
     change (2 ^ Z.of_nat 32) with 4294967296 in R.
     exact (base_priv_false m mc z post _ (priv_ins_ok _ R HP) Hl eq_refl H).
+  Qed.
+
+  (** Version sur la queue de [run1], telle que les preuves de Kami la voient. *)
+  Lemma base_tail_priv_false (inst: Word.word 32) b post :
+    m_isP (Zmod.unsigned inst) = true ->
+    free.interp interp_action (tail_of (decode RV32IM (Zmod.unsigned inst)) : free action result unit) b post -> False.
+  Proof.
+    intros HP H.
+    pose proof (Zmod.unsigned_range inst) as [R | [R | R]]; [| lia | lia].
+    change (2 ^ Z.of_nat 32) with 4294967296 in R.
+    exact (FP_false _ (FP_tail _ (priv_ins_ok _ R HP)) _ _ H).
   Qed.
 End BasePrivWord.
