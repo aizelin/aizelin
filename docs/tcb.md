@@ -67,6 +67,9 @@ Sortie brute : [docs/axioms/end2end_lightbulb-f3d6551-patchs-appliques.txt](axio
 
 **Reproduit depuis un clone neuf** du dépôt (`git clone` puis `scripts/j0-build.sh`, 2449 s, code 0, mêmes 3 axiomes ; l'outil `count_admits.py` de bedrock2 rapporte « 3 TOTAL »).
 
+
+**J3b/A2.1 (2026-10-15)** — après les patchs `kami/0007` et `bedrock2/0003` et le recollement `proofs/priv/` : `Print Assumptions end2end_lightbulb` donne toujours exactement ces 3 axiomes. Le théorème T-priv `kamiStep_priv_sound` (un pas de Kami correspond à un pas de la spécification privilégiée, traps `ecall`/`ebreak`/`mret`/mot nul/permission CSR) ne dépend que de `functional_extensionality_dep` et `eq_rect_eq`. **Ce qui n'est pas dans le théorème** : la plateforme privilégiée (`PrivPlatform.v`) est une *spécification du matériel*, pas la sémantique officielle de RISC-V : elle n'accepte que les causes 2/3/8/11 avec `mtval = 0`, `mepc` WARL, modes U/M ; tout le reste (sauts désalignés, instruction illégale de `mtval ≠ 0`, `sret`, `wfi`, CSR sans modèle) est un **échec de plateforme**, donc exclu des énoncés. Le matériel n'est vérifié contre `riscv-coq` que pour `run1 RV32IM` ; MulDiv.bsv et la RAM de `system.v` restent hors preuve (T3, T13).
+
 À reprendre à chaque changement de version de bedrock2, Kami ou Rocq : relancer `make proofs` et relire `Print Assumptions`.
 
 Pour chaque théorème de `proofs/`, joindre ensuite la sortie de `Print Assumptions` dans le jalon qui le démontre. Tout axiome non standard doit être justifié ici.
