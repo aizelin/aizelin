@@ -1452,6 +1452,359 @@ Section HwCsrCase.
   Qed.
 End HwCsrCase.
 
+(** ** Sauts et branches à cible désalignée (A2.2) : le matériel [rv32Jmis]/[rv32JTarget] face à [jmisb]/[jtgt] *)
+  Ltac jp_zcstP x :=
+    let x := rdelta x in
+    let t := isZcst x in
+    constr_eq t true.
+  Ltac jp_natcstP x :=
+    assert_fails (constr_eq x BitsPerByte);
+    let x := rdelta x in
+    let t := isnatcst x in
+    constr_eq t true.
+  Ltac jp_combine :=
+    repeat
+      match goal with
+      | |- context [Z.of_N (wordToN (@Word.combine ?sz1 _ ?sz2 _))] =>
+        rewrite @unsigned_combine_shiftl_lor with (sa:= sz1) (sb:= sz2)
+      end;
+    repeat rewrite ?unsigned_split2_split1_as_bitSlice,
+    ?unsigned_split1_as_bitSlice,
+    ?unsigned_split2_as_bitSlice;
+    repeat match goal with
+           | |- context [Z.of_nat ?n] =>
+             jp_natcstP n;
+             let nn := eval cbv in (Z.of_nat n) in
+             change (Z.of_nat n) with nn
+           | |- context [Z.add ?z1 ?z2] =>
+             jp_zcstP z1; jp_zcstP z2;
+             let zz := eval cbv in (Z.add z1 z2) in
+             change (Z.add z1 z2) with zz
+           | _ => repeat rewrite ?Z.lor_0_r, ?Z.shiftl_lor, ?Z.shiftl_shiftl by lia
+           end;
+    rewrite ?Z_of_N_wordToN.
+
+Section JP.
+  Local Notation nwidth := (Z.to_nat width).
+  Local Notation VD := (Var type (SyntaxKind (MemTypes.Data rv32DataBytes))).
+  Local Notation VP := (Var type (SyntaxKind (Pc nwidth))).
+  Local Notation VI := (Var type (SyntaxKind (MemTypes.Data rv32InstBytes))).
+  Definition jimm_of (w: Z) : Z :=
+    signExtend 21 (Z.lor (Z.lor (Z.lor (Z.shiftl (bitSlice w 31 32) 20) (Z.shiftl (bitSlice w 21 31) 1))
+                          (Z.shiftl (bitSlice w 20 21) 11)) (Z.shiftl (bitSlice w 12 20) 12)).
+  Definition oimm_of (w: Z) : Z := signExtend 12 (bitSlice w 20 32).
+  Definition sbimm_of (w: Z) : Z :=
+    signExtend 13 (Z.lor (Z.lor (Z.lor (Z.shiftl (bitSlice w 31 32) 12) (Z.shiftl (bitSlice w 25 31) 5))
+                         (Z.shiftl (bitSlice w 8 12) 1)) (Z.shiftl (bitSlice w 7 8) 11)).
+
+  Lemma k_jal : Zmod.unsigned (evalConstT (k := Bit 7) $Kami.Ex.IsaRv32.opcode_JAL) = 111.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_jalr : Zmod.unsigned (evalConstT (k := Bit 7) $Kami.Ex.IsaRv32.opcode_JALR) = 103.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_brn : Zmod.unsigned (evalConstT (k := Bit 7) $Kami.Ex.IsaRv32.opcode_BRANCH) = 99.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_beq : Zmod.unsigned (evalConstT (k := Bit 3) $Kami.Ex.IsaRv32.funct3_BEQ) = 0.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_bne : Zmod.unsigned (evalConstT (k := Bit 3) $Kami.Ex.IsaRv32.funct3_BNE) = 1.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_blt : Zmod.unsigned (evalConstT (k := Bit 3) $Kami.Ex.IsaRv32.funct3_BLT) = 4.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_bge : Zmod.unsigned (evalConstT (k := Bit 3) $Kami.Ex.IsaRv32.funct3_BGE) = 5.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_bltu : Zmod.unsigned (evalConstT (k := Bit 3) $Kami.Ex.IsaRv32.funct3_BLTU) = 6.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_bgeu : Zmod.unsigned (evalConstT (k := Bit 3) $Kami.Ex.IsaRv32.funct3_BGEU) = 7.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_b2_0 : Zmod.unsigned (evalConstT (k := Bit 2) $0) = 0.
+  Proof. vm_compute; reflexivity. Qed.
+
+  Lemma ev_jt_jal (v1 pc inst: Word.word 32) :
+    bitSlice (Zmod.unsigned inst) 0 7 = 111 ->
+    evalExpr (rv32JTarget nwidth type (VD v1) (VP pc) (VI inst))
+    = Zmod.add pc (Zmod.of_Z (2 ^ 32) (jimm_of (Zmod.unsigned inst))).
+  Proof.
+    intros Hop.
+    cbv [rv32JTarget]. cbn [evalExpr evalUniBool evalBinBool evalBinBit evalUniBit].
+    rewrite isEq_Bit_eqb, opcode_unsigned, Hop, k_jal. cbn [Z.eqb Pos.eqb]. cbv iota.
+    f_equal.
+    cbv [getOffsetUJE]. cbn [evalExpr evalUniBit evalBinBit].
+    rewrite kami_evalSignExtendTrunc by (cbv; Lia.lia).
+    cbv [jimm_of]. repeat f_equal. jp_combine.
+    replace (Z.of_nat (10 + 1)) with 11 by reflexivity.
+    replace (8 + (11 + 1)) with 20 by reflexivity.
+    replace (11 + 1) with 12 by reflexivity.
+    apply Z_lor_comm_four_variant_1.
+  Qed.
+
+  Lemma ev_jt_jalr (v1 pc inst: Word.word 32) :
+    bitSlice (Zmod.unsigned inst) 0 7 = 103 ->
+    evalExpr (rv32JTarget nwidth type (VD v1) (VP pc) (VI inst))
+    = Zmod.and (Zmod.add v1 (Zmod.of_Z (2 ^ 32) (oimm_of (Zmod.unsigned inst)))) (lnot (Zmod.of_Z (2 ^ 32) 1)).
+  Proof.
+    intros Hop.
+    cbv [rv32JTarget]. cbn [evalExpr evalUniBool evalBinBool evalBinBit evalUniBit].
+    rewrite isEq_Bit_eqb, opcode_unsigned, Hop, k_jal. cbn [Z.eqb Pos.eqb]. cbv iota.
+    rewrite isEq_Bit_eqb, opcode_unsigned, Hop, k_jalr. cbn [Z.eqb Pos.eqb]. cbv iota.
+    rewrite kami_evalSignExtendTrunc_32.
+    cbv [getOffsetIE]. cbn [evalExpr evalUniBit].
+    rewrite kami_evalSignExtendTrunc by (cbv; Lia.lia).
+    cbv [lnot].
+    match goal with |- Zmod.and ?a ?b = Zmod.and ?a2 ?b2 =>
+      replace b with b2 by (vm_compute; reflexivity);
+      replace a with a2; [reflexivity |] end.
+    cbv [oimm_of]. jp_combine.
+    reflexivity.
+  Qed.
+
+  Lemma ev_jt_br (v1 pc inst: Word.word 32) :
+    bitSlice (Zmod.unsigned inst) 0 7 = 99 ->
+    evalExpr (rv32JTarget nwidth type (VD v1) (VP pc) (VI inst))
+    = Zmod.add pc (Zmod.of_Z (2 ^ 32) (sbimm_of (Zmod.unsigned inst))).
+  Proof.
+    intros Hop.
+    cbv [rv32JTarget]. cbn [evalExpr evalUniBool evalBinBool evalBinBit evalUniBit].
+    rewrite isEq_Bit_eqb, opcode_unsigned, Hop, k_jal. cbn [Z.eqb Pos.eqb]. cbv iota.
+    rewrite isEq_Bit_eqb, opcode_unsigned, Hop, k_jalr. cbn [Z.eqb Pos.eqb]. cbv iota.
+    f_equal.
+    cbv [getOffsetSBE]. cbn [evalExpr evalUniBit evalBinBit].
+    rewrite kami_evalSignExtendTrunc by (cbv; Lia.lia).
+    cbv [sbimm_of]. repeat f_equal. jp_combine.
+    replace (Z.of_nat (4 + 6)) with 10 by reflexivity.
+    replace (1 + (10 + 1)) with 12 by reflexivity.
+    replace (10 + 1) with 11 by reflexivity.
+    apply Z_lor_comm_four_variant_2.
+  Qed.
+
+  Definition br_cond (f3: Z) (a b: Word.word 32) : bool :=
+    if f3 =? 0 then Zmod.unsigned a =? Zmod.unsigned b
+    else if f3 =? 1 then negb (Zmod.unsigned a =? Zmod.unsigned b)
+    else if f3 =? 4 then Zmod.signed a <? Zmod.signed b
+    else if f3 =? 5 then negb (Zmod.signed a <? Zmod.signed b)
+    else if f3 =? 6 then Zmod.unsigned a <? Zmod.unsigned b
+    else if f3 =? 7 then negb (Zmod.unsigned a <? Zmod.unsigned b)
+    else false.
+
+  Lemma ev_brtaken (v1 v2 inst: Word.word 32) :
+    evalExpr (rv32BrTaken type (VD v1) (VD v2) (VI inst))
+    = br_cond (bitSlice (Zmod.unsigned inst) 12 15) v1 v2.
+  Proof.
+    cbv [rv32BrTaken]. cbn [evalExpr evalUniBool evalBinBool evalBinBit evalBinBitBool evalUniBit].
+    rewrite !isEq_Bit_eqb, !funct3_unsigned, ?k_beq, ?k_bne, ?k_blt, ?k_bge, ?k_bltu, ?k_bgeu.
+    reflexivity.
+  Qed.
+
+  Lemma unsigned_split1_2 (t: Word.word 32) : Zmod.unsigned (split1 2 30 t) = Zmod.unsigned t mod 4.
+  Proof.
+    pose proof (unsigned_split1_as_bitSlice 2 30 t) as H.
+    rewrite !Z_of_N_wordToN in H. cbn in H.
+    rewrite H. rewrite bitSlice_alt by Lia.lia.
+    cbn. rewrite Z.div_1_r. reflexivity.
+  Qed.
+
+  Definition jsel (opc f3: Z) (tk: bool) : bool :=
+    orb (orb (opc =? 111) (andb (opc =? 103) (f3 =? 0))) (andb (opc =? 99) tk).
+
+  Lemma ev_jmis_val (v1 v2 pc inst: Word.word 32) :
+    evalExpr (rv32Jmis nwidth type (VD v1) (VD v2) (VP pc) (VI inst))
+    = andb (jsel (bitSlice (Zmod.unsigned inst) 0 7) (bitSlice (Zmod.unsigned inst) 12 15)
+                 (br_cond (bitSlice (Zmod.unsigned inst) 12 15) v1 v2))
+           (negb (Z.eqb (Zmod.unsigned (evalExpr (rv32JTarget nwidth type (VD v1) (VP pc) (VI inst))) mod 4) 0)).
+  Proof.
+    cbv [rv32Jmis]. cbn [evalExpr evalUniBool evalBinBool evalBinBit evalBinBitBool evalUniBit].
+    rewrite ev_brtaken.
+    rewrite !isEq_Bit_eqb, opcode_unsigned, funct3_unsigned, ?k_jal, ?k_jalr, ?k_brn, ?k_f30.
+    rewrite kami_evalZeroExtendTrunc_32, unsigned_split1_2, k_b2_0.
+    reflexivity.
+  Qed.
+End JP.
+Section JI.
+  Lemma ite_false_true (a b: bool) : (if a then b else false) = true -> a = true /\ b = true.
+  Proof. destruct a, b; simpl; intros; try discriminate; auto. Qed.
+
+  Lemma decode_jump_inv (w: Z) (ins: InstructionI) :
+    isjump (IInstruction ins) -> decode RV32IM w = IInstruction ins ->
+    bitSlice w 0 7 = 111 \/ (bitSlice w 0 7 = 103 /\ bitSlice w 12 15 = 0) \/
+    (bitSlice w 0 7 = 99 /\ (bitSlice w 12 15 = 0 \/ bitSlice w 12 15 = 1 \/ bitSlice w 12 15 = 4 \/
+                              bitSlice w 12 15 = 5 \/ bitSlice w 12 15 = 6 \/ bitSlice w 12 15 = 7)).
+  Proof.
+    intros Hj H. destruct ins; try contradiction Hj;
+    cbv -[bitSlice signExtend Z.lor Z.shiftl Z.eqb] in H;
+    repeat match type of H with
+    | context [if ?c then _ else _] => destruct c eqn:?E; cbv iota in H; try discriminate H
+    end;
+    try (left; apply Z.eqb_eq; assumption).
+    all: match goal with
+            | E: (if (bitSlice _ 0 7 =? ?o) then (bitSlice _ 12 15 =? ?f) else false) = true |- _ =>
+                destruct (ite_false_true _ _ E) as [Ea Eb];
+                apply Z.eqb_eq in Ea; apply Z.eqb_eq in Eb; clear -Ea Eb
+            end.
+
+    all: Lia.lia.
+  Qed.
+End JI.
+Section JD.
+  Lemma decode_jal (w: Z) :
+    bitSlice w 0 7 = 111 ->
+    decode RV32IM w = IInstruction (Jal (bitSlice w 7 12) (jimm_of w)).
+  Proof.
+    intros Hop. cbv beta iota delta [decode].
+    rewrite ?Hop. cbv -[bitSlice signExtend Z.lor Z.shiftl]. repeat rewrite ite_same. reflexivity.
+  Qed.
+
+  Lemma decode_jalr (w: Z) :
+    bitSlice w 0 7 = 103 -> bitSlice w 12 15 = 0 ->
+    decode RV32IM w = IInstruction (Jalr (bitSlice w 7 12) (bitSlice w 15 20) (oimm_of w)).
+  Proof.
+    intros Hop Hf. cbv beta iota delta [decode].
+    rewrite ?Hop, ?Hf. cbv -[bitSlice signExtend Z.lor Z.shiftl]. repeat rewrite ite_same. reflexivity.
+  Qed.
+
+  Definition mk_br (f3 rs1 rs2 imm: Z) : Instruction :=
+    IInstruction (match f3 with
+                  | 0 => Beq rs1 rs2 imm | 1 => Bne rs1 rs2 imm | 4 => Blt rs1 rs2 imm
+                  | 5 => Bge rs1 rs2 imm | 6 => Bltu rs1 rs2 imm | _ => Bgeu rs1 rs2 imm end).
+
+  Lemma decode_br (w f3: Z) :
+    bitSlice w 0 7 = 99 -> bitSlice w 12 15 = f3 ->
+    (f3 = 0 \/ f3 = 1 \/ f3 = 4 \/ f3 = 5 \/ f3 = 6 \/ f3 = 7) ->
+    decode RV32IM w = mk_br f3 (bitSlice w 15 20) (bitSlice w 20 25) (sbimm_of w).
+  Proof.
+    intros Hop Hf3 Hf.
+    destruct Hf as [-> | [-> | [-> | [-> | [-> | ->]]]]];
+      cbv beta iota delta [decode];
+      rewrite ?Hop, ?Hf3;
+      cbv -[bitSlice signExtend Z.lor Z.shiftl]; repeat rewrite ite_same; reflexivity.
+  Qed.
+End JD.
+Section JL.
+  Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)}.
+  Local Notation nwidth := (Z.to_nat width).
+
+  Lemma misal_hw (t: Word.word 32) :
+    misal t = negb (Z.eqb (Zmod.unsigned t mod 4) 0).
+  Proof.
+    cbv [misal reg_eqb remu ZToReg MachineWidth_XLEN].
+    f_equal. cbv [Zmod.eqb]. rewrite Zmod.unsigned_umod.
+    assert (E4: Zmod.unsigned (4 : Zmod (2 ^ Z.of_nat 32)) = 4) by (vm_compute; reflexivity).
+    assert (E0: Zmod.unsigned (Zmod.of_Z (2 ^ Z.of_nat 32) 0) = 0) by (vm_compute; reflexivity).
+    rewrite E4, E0. reflexivity.
+  Qed.
+
+  Lemma jtgt_jal (w: Z) (regs: Registers) (pc: Word.word 32) :
+    jtgt (IInstruction (Jal (bitSlice w 7 12) (jimm_of w))) regs pc
+    = Zmod.add pc (Zmod.of_Z (2 ^ 32) (jimm_of w)).
+  Proof. reflexivity. Qed.
+
+  Lemma jtgt_jalr (w: Z) (regs: Registers) (pc: Word.word 32) :
+    jtgt (IInstruction (Jalr (bitSlice w 7 12) (bitSlice w 15 20) (oimm_of w))) regs pc
+    = Zmod.and (Zmod.add (getReg regs (bitSlice w 15 20)) (Zmod.of_Z (2 ^ 32) (oimm_of w))) (lnot (Zmod.of_Z (2 ^ 32) 1)).
+  Proof. reflexivity. Qed.
+
+  Lemma jtgt_br (w f3: Z) (regs: Registers) (pc: Word.word 32) :
+    (f3 = 0 \/ f3 = 1 \/ f3 = 4 \/ f3 = 5 \/ f3 = 6 \/ f3 = 7) ->
+    jtgt (mk_br f3 (bitSlice w 15 20) (bitSlice w 20 25) (sbimm_of w)) regs pc
+    = Zmod.add pc (Zmod.of_Z (2 ^ 32) (sbimm_of w)).
+  Proof. intros [-> | [-> | [-> | [-> | [-> | ->]]]]]; reflexivity. Qed.
+
+  Lemma jcond_br (w f3: Z) (regs: Registers) :
+    (f3 = 0 \/ f3 = 1 \/ f3 = 4 \/ f3 = 5 \/ f3 = 6 \/ f3 = 7) ->
+    jcond (mk_br f3 (bitSlice w 15 20) (bitSlice w 20 25) (sbimm_of w)) regs
+    = br_cond f3 (getReg regs (bitSlice w 15 20)) (getReg regs (bitSlice w 20 25)).
+  Proof. intros [-> | [-> | [-> | [-> | [-> | ->]]]]]; reflexivity. Qed.
+End JL.
+Section JM.
+  Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)}.
+  Local Notation nwidth := (Z.to_nat width).
+  Local Notation VD := (Var type (SyntaxKind (MemTypes.Data rv32DataBytes))).
+  Local Notation VP := (Var type (SyntaxKind (Pc nwidth))).
+  Local Notation VI := (Var type (SyntaxKind (MemTypes.Data rv32InstBytes))).
+
+  Definition six' (f3: Z) : Prop := f3 = 0 \/ f3 = 1 \/ f3 = 4 \/ f3 = 5 \/ f3 = 6 \/ f3 = 7.
+
+  Lemma br_cond_six f3 a b : br_cond f3 a b = true -> six' f3.
+  Proof.
+    intros H. unfold br_cond in H.
+    repeat match type of H with
+    | context [if Z.eqb ?f ?k then _ else _] =>
+        let E := fresh "E" in
+        destruct (Z.eqb f k) eqn:E; try rewrite E in H; cbv iota in H;
+        [ apply Z.eqb_eq in E; clear H; unfold six'; Lia.lia | ]
+    end.
+    discriminate H.
+  Qed.
+
+  Lemma jmis_jump (regs: Registers) (v1 v2 pc inst: Word.word 32) ins :
+    v1 = getReg regs (bitSlice (Zmod.unsigned inst) 15 20) ->
+    v2 = getReg regs (bitSlice (Zmod.unsigned inst) 20 25) ->
+    decode RV32IM (Zmod.unsigned inst) = IInstruction ins -> isjump (IInstruction ins) ->
+    evalExpr (rv32Jmis nwidth type (VD v1) (VD v2) (VP pc) (VI inst)) = jmisb (IInstruction ins) regs pc /\
+    evalExpr (rv32JTarget nwidth type (VD v1) (VP pc) (VI inst)) = jtgt (IInstruction ins) regs pc.
+  Proof.
+    intros Hv1 Hv2 Hd Hj.
+    destruct (decode_jump_inv _ _ Hj Hd) as [Hop | [[Hop Hf] | [Hop Hf]]].
+    - rewrite (decode_jal _ Hop) in Hd. injection Hd as <-.
+      rewrite ev_jmis_val, (ev_jt_jal v1 pc inst Hop), Hop.
+      cbv [jsel jmisb isjumpb jcond]. cbn [andb]. rewrite jtgt_jal, misal_hw.
+      split; reflexivity.
+    - rewrite (decode_jalr _ Hop Hf) in Hd. injection Hd as <-.
+      rewrite ev_jmis_val, (ev_jt_jalr v1 pc inst Hop), Hop, Hf.
+      cbv [jsel jmisb isjumpb jcond]. cbn [andb]. rewrite jtgt_jalr, misal_hw, <- Hv1.
+      split; reflexivity.
+    - rewrite (decode_br _ _ Hop eq_refl Hf) in Hd.
+      rewrite ev_jmis_val, (ev_jt_br v1 pc inst Hop), Hop.
+      destruct Hf as [Hf|[Hf|[Hf|[Hf|[Hf|Hf]]]]]; rewrite Hf in Hd |- *; cbv [mk_br] in Hd; injection Hd as <-;
+        cbv [jsel jmisb isjumpb jcond jtgt]; cbn [andb orb]; rewrite misal_hw; subst v1 v2.
+
+      all: (split; reflexivity).
+  Qed.
+
+  Lemma nonjump_ok ins (regs: Registers) pc : ~ isjump ins -> jump_ok ins regs pc.
+  Proof.
+    intros H. destruct ins as [i | | | | | | | | | ]; try exact I.
+    destruct i; first [exact I | (exfalso; apply H; exact I)].
+  Qed.
+
+  Lemma jmis_isjump (v1 v2 pc inst: Word.word 32) :
+    evalExpr (rv32Jmis nwidth type (VD v1) (VD v2) (VP pc) (VI inst)) = true ->
+    isjump (decode RV32IM (Zmod.unsigned inst)).
+  Proof.
+    intros H. rewrite ev_jmis_val in H. apply Bool.andb_true_iff in H as [Hs _].
+    cbv [jsel] in Hs.
+    apply Bool.orb_true_iff in Hs as [Hs | Hs]; [apply Bool.orb_true_iff in Hs as [Hs | Hs] | ].
+    - apply Z.eqb_eq in Hs. rewrite (decode_jal _ Hs). exact I.
+    - apply Bool.andb_true_iff in Hs as [Ha Hb]. apply Z.eqb_eq in Ha, Hb.
+      rewrite (decode_jalr _ Ha Hb). exact I.
+    - apply Bool.andb_true_iff in Hs as [Ha Hb]. apply Z.eqb_eq in Ha.
+      pose proof (br_cond_six _ _ _ Hb) as Hf.
+      rewrite (decode_br _ _ Ha eq_refl Hf).
+      destruct Hf as [Hf|[Hf|[Hf|[Hf|[Hf|Hf]]]]]; rewrite Hf; exact I.
+  Qed.
+
+  Lemma jmis_nonP (v1 v2 pc inst: Word.word 32) :
+    bitSlice (Zmod.unsigned inst) 0 7 = 115 \/ bitSlice (Zmod.unsigned inst) 0 7 = 0 ->
+    evalExpr (rv32Jmis nwidth type (VD v1) (VD v2) (VP pc) (VI inst)) = false.
+  Proof.
+    intros Hop. rewrite ev_jmis_val. cbv [jsel].
+    destruct Hop as [Hop | Hop]; rewrite Hop; reflexivity.
+  Qed.
+
+  Lemma jmis_false_ok (regs: Registers) (v1 v2 pc inst: Word.word 32) :
+    v1 = getReg regs (bitSlice (Zmod.unsigned inst) 15 20) ->
+    v2 = getReg regs (bitSlice (Zmod.unsigned inst) 20 25) ->
+    evalExpr (rv32Jmis nwidth type (VD v1) (VD v2) (VP pc) (VI inst)) = false ->
+    jump_ok (decode RV32IM (Zmod.unsigned inst)) regs pc.
+  Proof.
+    intros Hv1 Hv2 H.
+    destruct (decode RV32IM (Zmod.unsigned inst)) as [i | | | | | | | | c | ] eqn:Hd;
+      try exact I.
+    destruct i; try exact I;
+      (destruct (jmis_jump regs v1 v2 pc inst _ Hv1 Hv2 Hd I) as [HJ _];
+       match goal with |- jump_ok ?x _ _ =>
+         let Hj := fresh "Hj" in assert (Hj: isjump x) by exact I;
+         apply (proj2 (jump_ok_jmisb x regs pc Hj)); rewrite <- HJ; exact H end).
+  Qed.
+End JM.
+
 (** ** Des mots non privilégiés : la sûreté privilégiée entraîne la sûreté de base *)
 Section PrivToBase.
   Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)} {mmio_spec: MMIOSpec}.
