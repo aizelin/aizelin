@@ -8,23 +8,6 @@
 
   Local Notation sPriv rm cs md := (mkMPrivMachine rm cs md).
 
-  Lemma getReg_krf (krf: Word.word rv32RfIdx -> word) (rrf: Registers) (w: Word.word rv32RfIdx) :
-    krf $0 = $0 -> regs_related krf rrf -> krf w = getReg rrf (Z.of_N (wordToN w)).
-  Proof.
-    intros H0 Hrel.
-    rewrite (regs_related_get krf H0 rrf Hrel w _ eq_refl).
-    pose proof (wordToN_bound w) as Hb.
-    apply N2Z.inj_lt in Hb. rewrite NatLib.Z_of_N_Npow2 in Hb.
-    replace (2 ^ Z.of_nat rv32RfIdx) with 32 in Hb by reflexivity.
-    pose proof (N2Z.is_nonneg (wordToN w)) as Hnn.
-    cbv [getReg].
-    destruct (Z.eq_dec (Z.of_N (wordToN w)) 0) as [E | NE].
-    - rewrite E. reflexivity.
-    - destruct (Z.ltb_spec 0 (Z.of_N (wordToN w))); [|Lia.lia].
-      destruct (Z.ltb_spec (Z.of_N (wordToN w)) 32); [|Lia.lia].
-      reflexivity.
-  Qed.
-
   Lemma AddrAligned_of_mod4 (a: word) : Zmod.unsigned a mod 4 = 0 -> AddrAligned a.
   Proof.
     intros H. cbv [AddrAligned].

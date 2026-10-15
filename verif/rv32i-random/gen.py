@@ -108,6 +108,14 @@ def gen(seed, n, cut=None, m_ext=True):
         room = body_start + n - i  # instructions restantes dans le corps
         if TRAP_ON and rnd.random() < 0.04:
             prog.append(rnd.choice([0x00000073, 0x00100073, 0x00000000]))    # ecall, ebreak, mot nul
+        elif TRAP_ON and rnd.random() < 0.04:                 # A2.2 : saut ou branche à cible désalignée (ne saute jamais)
+            kind = rnd.choice(["jal", "jalr", "br"])
+            if kind == "jal":
+                prog.append(j_type(rnd.randrange(-4096, 4096) * 4 + 2, rnd.choice([0, reg()]), OP_JAL))
+            elif kind == "jalr":
+                prog.append(i_type(rnd.randrange(-512, 512) * 4 + rnd.choice([2, 3]), 0, 0, rnd.choice([0, reg()]), OP_JALR))
+            else:
+                prog.append(b_type(rnd.randrange(-512, 512) * 4 + 2, src(), src(), rnd.choice([0, 1, 4, 5, 6, 7]), OP_BR))
         elif CSR_ON and rnd.random() < 0.15:
             f3 = rnd.choice([1, 2, 3, 5, 6, 7])
             rs1f = rnd.randrange(32) if f3 >= 5 else rnd.choice([0, 0] + list(range(1, 31)))
@@ -214,11 +222,11 @@ class Ref:
         self.pc = 0
         self.csr = {a: 0 for a in CSRS}
 
-    def trap(self, cause):
-        """Entrée de trap en mode M : mepc := pc, mcause := cause, mtval := 0, pc := mtvec (base, mode ignoré)."""
+    def trap(self, cause, tval=0):
+        """Entrée de trap en mode M : mepc := pc, mcause := cause, mtval := tval, pc := mtvec (base, mode ignoré)."""
         self.csr[0x341] = self.pc & ~3 & MASK
         self.csr[0x342] = cause
-        self.csr[0x343] = 0
+        self.csr[0x343] = tval & MASK
         self.pc = self.csr[0x305] & ~3 & MASK
 
     def load(self, a, n):
@@ -280,10 +288,16 @@ class Ref:
         elif op == OP_JAL:
             imm = sx(((inst >> 31) << 20) | (((inst >> 12) & 0xFF) << 12) | (((inst >> 20) & 1) << 11) |
                      (((inst >> 21) & 0x3FF) << 1), 21)
+            if (self.pc + imm) & 3:                    # cible désalignée : cause 0, mtval = cible, rd inchangé (A2.2)
+                self.trap(0, (self.pc + imm) & MASK)
+                return
             self.w(rd, self.pc + 4)
             npc = (self.pc + imm) & MASK
         elif op == OP_JALR:
             imm = sx(inst >> 20, 12)
+            if (a + imm) & MASK & 2:                   # cible désalignée (le bit 0 est effacé) : cause 0
+                self.trap(0, (a + imm) & MASK & ~1)
+                return
             self.w(rd, self.pc + 4)
             npc = (a + imm) & MASK & ~1
         elif op == OP_BR:
@@ -291,6 +305,9 @@ class Ref:
                      (((inst >> 8) & 0xF) << 1), 13)
             t = {0: a == b, 1: a != b, 4: sa < sb, 5: sa >= sb, 6: a < b, 7: a >= b}[f3]
             if t:
+                if (self.pc + imm) & 3:
+                    self.trap(0, (self.pc + imm) & MASK)
+                    return
                 npc = (self.pc + imm) & MASK
         elif op == OP_LD:
             ad = (a + sx(inst >> 20, 12)) & MASK

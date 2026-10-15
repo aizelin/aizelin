@@ -1,6 +1,6 @@
 diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
---- a/Kami/Ex/IsaRv32.v	2026-10-15 10:13:29.383698322 +0200
-+++ b/Kami/Ex/IsaRv32.v	2026-10-15 10:13:29.385144185 +0200
+--- a/Kami/Ex/IsaRv32.v	2026-10-15 18:28:04.793104439 +0200
++++ b/Kami/Ex/IsaRv32.v	2026-10-15 18:28:04.795782305 +0200
 @@ -580,30 +580,40 @@
         getSrc2 := rv32GetSrc2;
         getDst := rv32GetDst |}.
@@ -59,7 +59,7 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
  
      Definition rv32CsrSrc (val1 inst: Expr ty (SyntaxKind (Data rv32DataBytes)))
        : Expr ty (SyntaxKind (Data rv32DataBytes)) :=
-@@ -637,34 +648,135 @@
+@@ -637,34 +648,201 @@
                 (cur nw: Expr ty (SyntaxKind (Bit 32))) (wen: Expr ty (SyntaxKind Bool))
        : Expr ty (SyntaxKind (Bit 32)) :=
        (IF (wen && a == $k) then nw else cur)%kami_expr.
@@ -155,14 +155,45 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 +       else st!rv32PrivStr@."umode")%kami_expr.
    End CsrOps.
  
++
++  (** Sauts et branches à cible désalignée (A2.2) : la cible architecturale et le test d'alignement. *)
++  Section Jmp.
++    Variable ty: Kind -> Type.
++    Variables (val1 val2: Expr ty (SyntaxKind (Data rv32DataBytes)))
++              (pc: Expr ty (SyntaxKind (Pc rv32AddrSize)))
++              (inst: Expr ty (SyntaxKind (Data rv32InstBytes))).
++
++    Definition rv32JTarget: Expr ty (SyntaxKind (Pc rv32AddrSize)) :=
++      (IF (getOpcodeE inst == $opcode_JAL)
++       then pc + (_signExtend_ {getOffsetUJE inst, $$(WO~0)})
++       else IF (getOpcodeE inst == $opcode_JALR)
++       then ((_signExtend_ val1 + _signExtend_ (getOffsetIE inst)) ~& (UniBit (Inv _) $1))
++       else pc + (_signExtend_ {getOffsetSBE inst, $$(WO~0)}))%kami_expr.
++
++    Definition rv32BrTaken: Expr ty (SyntaxKind Bool) :=
++      (IF (getFunct3E inst == $funct3_BEQ) then val1 == val2
++       else IF (getFunct3E inst == $funct3_BNE) then val1 != val2
++       else IF (getFunct3E inst == $funct3_BLT) then val1 <s val2
++       else IF (getFunct3E inst == $funct3_BGE) then val1 >s= val2
++       else IF (getFunct3E inst == $funct3_BLTU) then val1 < val2
++       else IF (getFunct3E inst == $funct3_BGEU) then val1 >= val2
++       else $$false)%kami_expr.
++
++    Definition rv32Jmis: Expr ty (SyntaxKind Bool) :=
++      ((getOpcodeE inst == $opcode_JAL || (getOpcodeE inst == $opcode_JALR && getFunct3E inst == $0)
++        || (getOpcodeE inst == $opcode_BRANCH && rv32BrTaken))
++       && ((UniBit (Trunc 2 30) ((_zeroExtend_ rv32JTarget) : Expr ty (SyntaxKind (Bit 32)))) != $0))%kami_expr.
++  End Jmp.
++
    Definition rv32PrivIs: PrivFunT rv32AddrSize rv32InstBytes rv32DataBytes
                                    rv32PrivK (SyntaxKind Bool) :=
-     fun ty st val1 pc inst =>
+-    fun ty st val1 pc inst =>
 -      (getOpcodeE #inst == $kopcode_SYSTEM && getFunct3E #inst != $0)%kami_expr.
 -
 -  Definition rv32PrivVal: PrivFunT rv32AddrSize rv32InstBytes rv32DataBytes
 -                                   rv32PrivK (SyntaxKind (Data rv32DataBytes)) :=
 -    fun ty st val1 pc inst => rv32CsrRead ty (#st)%kami_expr (getOffsetIE #inst)%kami_expr.
++    fun ty st val1 val2 pc inst =>
 +      (IF getOpcodeE #inst == $kopcode_SYSTEM
 +       then (getFunct3E #inst != $0 || rv32IsEcall ty (#inst)%kami_expr
 +             || rv32IsEbreak ty (#inst)%kami_expr || rv32IsMret ty (#inst)%kami_expr
@@ -170,7 +201,7 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 +       else (getOpcodeE #inst == $0 && rv32IsZero ty (#inst)%kami_expr))%kami_expr.
 +
 +  Definition rv32PrivVal: PrivValFunT rv32AddrSize rv32InstBytes rv32DataBytes rv32PrivK :=
-+    fun ty st val1 rdOld pc inst =>
++    fun ty st val1 val2 rdOld pc inst =>
 +      (IF rv32TrapNow ty (#st)%kami_expr (#inst)%kami_expr
 +       then #rdOld
 +       else rv32CsrRead ty (#st)%kami_expr (getOffsetIE #inst)%kami_expr)%kami_expr.
@@ -178,7 +209,7 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
    Definition rv32PrivNpc: PrivFunT rv32AddrSize rv32InstBytes rv32DataBytes
                                     rv32PrivK (SyntaxKind (Pc rv32AddrSize)) :=
 -    fun ty st val1 pc inst => (#pc + $4)%kami_expr.
-+    fun ty st val1 pc inst =>
++    fun ty st val1 val2 pc inst =>
 +      (IF rv32TrapNow ty (#st)%kami_expr (#inst)%kami_expr
 +       then _zeroExtend_ ((#st!rv32PrivStr@."mtvec") ~& (UniBit (Inv _) ($3 : Expr ty (SyntaxKind (Bit 32)))))
 +       else IF rv32IsMret ty (#inst)%kami_expr then _zeroExtend_ (#st!rv32PrivStr@."mepc")
@@ -186,7 +217,7 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
  
    Definition rv32PrivNext: PrivFunT rv32AddrSize rv32InstBytes rv32DataBytes
                                      rv32PrivK (SyntaxKind rv32PrivK) :=
-     fun ty st val1 pc inst =>
+-    fun ty st val1 pc inst =>
 -      let a := (getOffsetIE #inst)%kami_expr in
 -      let old := rv32CsrRead ty (#st)%kami_expr a in
 -      let nw := rv32CsrNewVal ty old (rv32CsrSrc ty (#val1)%kami_expr (#inst)%kami_expr)
@@ -197,6 +228,7 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 -                "mepc" ::= rv32CsrField ty a kcsr_MEPC (#st!rv32PrivStr@."mepc") nw wen;
 -                "mcause" ::= rv32CsrField ty a kcsr_MCAUSE (#st!rv32PrivStr@."mcause") nw wen;
 -                "mtval" ::= rv32CsrField ty a kcsr_MTVAL (#st!rv32PrivStr@."mtval") nw wen })%kami_expr.
++    fun ty st val1 val2 pc inst =>
 +      (STRUCT {
 +         "mscratch" ::= rv32NxMscratch ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
 +         "mtvec" ::= rv32NxMtvec ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
@@ -208,39 +240,163 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 +         "mppm" ::= rv32NxMppm ty (#st)%kami_expr (#inst)%kami_expr;
 +         "umode" ::= rv32NxUmode ty (#st)%kami_expr (#inst)%kami_expr })%kami_expr.
 +
++
++
++  Definition rv32PrivIsJ: PrivFunT rv32AddrSize rv32InstBytes rv32DataBytes
++                                   rv32PrivK (SyntaxKind Bool) :=
++    fun ty st val1 val2 pc inst =>
++      (rv32PrivIs ty st val1 val2 pc inst
++       || rv32Jmis ty (#val1)%kami_expr (#val2)%kami_expr (#pc)%kami_expr (#inst)%kami_expr)%kami_expr.
++
++  Definition rv32PrivValJ: PrivValFunT rv32AddrSize rv32InstBytes rv32DataBytes rv32PrivK :=
++    fun ty st val1 val2 rdOld pc inst =>
++      (IF rv32Jmis ty (#val1)%kami_expr (#val2)%kami_expr (#pc)%kami_expr (#inst)%kami_expr
++       then #rdOld
++       else rv32PrivVal ty st val1 val2 rdOld pc inst)%kami_expr.
++
++  Definition rv32PrivNpcJ: PrivFunT rv32AddrSize rv32InstBytes rv32DataBytes
++                                    rv32PrivK (SyntaxKind (Pc rv32AddrSize)) :=
++    fun ty st val1 val2 pc inst =>
++      (IF rv32Jmis ty (#val1)%kami_expr (#val2)%kami_expr (#pc)%kami_expr (#inst)%kami_expr
++       then _zeroExtend_ ((#st!rv32PrivStr@."mtvec") ~& (UniBit (Inv _) ($3 : Expr ty (SyntaxKind (Bit 32)))))
++       else rv32PrivNpc ty st val1 val2 pc inst)%kami_expr.
++
++  Definition rv32PrivNextJ: PrivFunT rv32AddrSize rv32InstBytes rv32DataBytes
++                                     rv32PrivK (SyntaxKind rv32PrivK) :=
++    fun ty st val1 val2 pc inst =>
++      (IF rv32Jmis ty (#val1)%kami_expr (#val2)%kami_expr (#pc)%kami_expr (#inst)%kami_expr
++       then (STRUCT {
++         "mscratch" ::= (#st!rv32PrivStr@."mscratch");
++         "mtvec" ::= (#st!rv32PrivStr@."mtvec");
++         "mepc" ::= ((_zeroExtend_ (#pc)) ~& (UniBit (Inv _) ($3 : Expr ty (SyntaxKind (Bit 32)))));
++         "mcause" ::= ($0 : Expr ty (SyntaxKind (Bit 32)));
++         "mtval" ::= _zeroExtend_ (rv32JTarget ty (#val1)%kami_expr (#pc)%kami_expr (#inst)%kami_expr);
++         "mie" ::= ($$false : Expr ty (SyntaxKind Bool));
++         "mpie" ::= (#st!rv32PrivStr@."mie");
++         "mppm" ::= (!(#st!rv32PrivStr@."umode"));
++         "umode" ::= ($$false : Expr ty (SyntaxKind Bool)) })
++       else rv32PrivNext ty st val1 val2 pc inst)%kami_expr.
  
    Instance rv32Exec:
      AbsExec rv32AddrSize rv32InstBytes rv32DataBytes rv32RfIdx :=
+@@ -673,10 +851,10 @@
+        getNextPc := rv32NextPc;
+        privK := rv32PrivK;
+        privInit := getDefaultConst rv32PrivK;
+-       privIs := rv32PrivIs;
+-       privVal := rv32PrivVal;
+-       privNpc := rv32PrivNpc;
+-       privNext := rv32PrivNext |}.
++       privIs := rv32PrivIsJ;
++       privVal := rv32PrivValJ;
++       privNpc := rv32PrivNpcJ;
++       privNext := rv32PrivNextJ |}.
+ 
+ End RV32IM.
+ 
 diff --git a/Kami/Ex/ProcDec.v b/Kami/Ex/ProcDec.v
---- a/Kami/Ex/ProcDec.v	2026-10-15 10:13:29.378599147 +0200
-+++ b/Kami/Ex/ProcDec.v	2026-10-15 10:13:29.380477443 +0200
-@@ -220,7 +220,8 @@
+--- a/Kami/Ex/ProcDec.v	2026-10-15 18:28:04.775618203 +0200
++++ b/Kami/Ex/ProcDec.v	2026-10-15 18:28:04.778163251 +0200
+@@ -218,11 +218,12 @@
+       Assert (#dst != $0);
+       LET execVal <- doExec _ val1 val2 ppc rawInst;
        Read priv : privKind <- "priv";
-       LET isP <- privIs _ priv val1 ppc rawInst;
-       LET npcP <- privNpc _ priv val1 ppc rawInst;
+-      LET isP <- privIs _ priv val1 ppc rawInst;
+-      LET npcP <- privNpc _ priv val1 ppc rawInst;
 -      LET rdVal <- (IF #isP then privVal _ priv val1 ppc rawInst else #execVal);
++      LET isP <- privIs _ priv val1 val2 ppc rawInst;
++      LET npcP <- privNpc _ priv val1 val2 ppc rawInst;
 +      LET rdOld <- #rf@[#dst];
-+      LET rdVal <- (IF #isP then privVal _ priv val1 rdOld ppc rawInst else #execVal);
++      LET rdVal <- (IF #isP then privVal _ priv val1 val2 rdOld ppc rawInst else #execVal);
        Write "rf" <- #rf@[#dst <- #rdVal];
-       Write "priv" <- (IF #isP then privNext _ priv val1 ppc rawInst else #priv);
+-      Write "priv" <- (IF #isP then privNext _ priv val1 ppc rawInst else #priv);
++      Write "priv" <- (IF #isP then privNext _ priv val1 val2 ppc rawInst else #priv);
        nextPcP exec ppc rf rawInst isP npcP
+ 
+     with Rule "execNmZ" :=
+@@ -239,10 +240,12 @@
+       Assert (#dst == $0);
+       LET src1 <- getSrc1 _ rawInst;
+       LET val1 <- #rf@[#src1];
++      LET src2 <- getSrc2 _ rawInst;
++      LET val2 <- #rf@[#src2];
+       Read priv : privKind <- "priv";
+-      LET isP <- privIs _ priv val1 ppc rawInst;
+-      LET npcP <- privNpc _ priv val1 ppc rawInst;
+-      Write "priv" <- (IF #isP then privNext _ priv val1 ppc rawInst else #priv);
++      LET isP <- privIs _ priv val1 val2 ppc rawInst;
++      LET npcP <- privNpc _ priv val1 val2 ppc rawInst;
++      Write "priv" <- (IF #isP then privNext _ priv val1 val2 ppc rawInst else #priv);
+       nextPcP exec ppc rf rawInst isP npcP
+   }.
+ 
+diff --git a/Kami/Ex/ProcFourStDec.v b/Kami/Ex/ProcFourStDec.v
+--- a/Kami/Ex/ProcFourStDec.v	2026-10-15 18:28:04.780810345 +0200
++++ b/Kami/Ex/ProcFourStDec.v	2026-10-15 18:28:04.785229565 +0200
+@@ -131,7 +131,7 @@
+                                      d2eRawInst d2eCurPc e2wPack)
+                         ++ epoch
+                         ++ PrimFifo.fifo PrimFifo.primPipelineFifoName e2wFifoName e2wElt
+-                        ++ (wb dec exec d2eOpType d2eDst d2eAddr d2eByteEn d2eVal1 d2eRawInst
++                        ++ (wb dec exec d2eOpType d2eDst d2eAddr d2eByteEn d2eVal1 d2eVal2 d2eRawInst
+                                d2eCurPc d2eNextPc d2eEpoch e2wDecInst e2wVal))%kami.
+ 
+   Definition p3st := ProcThreeStage.p3st
 diff --git a/Kami/Ex/ProcThreeStage.v b/Kami/Ex/ProcThreeStage.v
---- a/Kami/Ex/ProcThreeStage.v	2026-10-15 10:13:29.381355718 +0200
-+++ b/Kami/Ex/ProcThreeStage.v	2026-10-15 10:13:29.382674015 +0200
-@@ -656,7 +656,8 @@
+--- a/Kami/Ex/ProcThreeStage.v	2026-10-15 18:28:04.787721024 +0200
++++ b/Kami/Ex/ProcThreeStage.v	2026-10-15 18:28:04.790446023 +0200
+@@ -653,12 +653,14 @@
+         LET npcp <- d2eNextPc _ d2e;
+         LET rawInst <- d2eRawInst _ d2e;
+         LET val1 <- d2eVal1 _ d2e;
++        LET val2 <- d2eVal2 _ d2e;
          Read priv : privKind <- "priv";
-         LET isP <- privIs _ priv val1 ppc rawInst;
-         LET npcP <- privNpc _ priv val1 ppc rawInst;
+-        LET isP <- privIs _ priv val1 ppc rawInst;
+-        LET npcP <- privNpc _ priv val1 ppc rawInst;
 -        LET rdVal <- (IF #isP then privVal _ priv val1 ppc rawInst else #val);
++        LET isP <- privIs _ priv val1 val2 ppc rawInst;
++        LET npcP <- privNpc _ priv val1 val2 ppc rawInst;
 +        LET rdOld <- #rf@[#dst];
-+        LET rdVal <- (IF #isP then privVal _ priv val1 rdOld ppc rawInst else #val);
++        LET rdVal <- (IF #isP then privVal _ priv val1 val2 rdOld ppc rawInst else #val);
          Call setRf(#rf@[#dst <- #rdVal]);
-         Write "priv" <- (IF #isP then privNext _ priv val1 ppc rawInst else #priv);
+-        Write "priv" <- (IF #isP then privNext _ priv val1 ppc rawInst else #priv);
++        Write "priv" <- (IF #isP then privNext _ priv val1 val2 ppc rawInst else #priv);
          Call sbRemove(#dst);
+         commitPcP ppc npcp rf rawInst isP npcP
+ 
+@@ -681,10 +683,11 @@
+         LET npcp <- d2eNextPc _ d2e;
+         LET rawInst <- d2eRawInst _ d2e;
+         LET val1 <- d2eVal1 _ d2e;
++        LET val2 <- d2eVal2 _ d2e;
+         Read priv : privKind <- "priv";
+-        LET isP <- privIs _ priv val1 ppc rawInst;
+-        LET npcP <- privNpc _ priv val1 ppc rawInst;
+-        Write "priv" <- (IF #isP then privNext _ priv val1 ppc rawInst else #priv);
++        LET isP <- privIs _ priv val1 val2 ppc rawInst;
++        LET npcP <- privNpc _ priv val1 val2 ppc rawInst;
++        Write "priv" <- (IF #isP then privNext _ priv val1 val2 ppc rawInst else #priv);
+         commitPcP ppc npcp rf rawInst isP npcP
+     }.
+     
+@@ -866,7 +869,7 @@
+   
+   Lemma wb_ModEquiv:
+     ModPhoasWf (wb dec exec
+-                   d2eOpType d2eDst d2eAddr d2eByteEn d2eVal1
++                   d2eOpType d2eDst d2eAddr d2eByteEn d2eVal1 d2eVal2
+                    d2eRawInst d2eCurPc d2eNextPc d2eEpoch
+                    e2wDecInst e2wVal).
+   Proof.
 diff --git a/Kami/Ex/SC.v b/Kami/Ex/SC.v
---- a/Kami/Ex/SC.v	2026-10-15 10:13:29.376251996 +0200
-+++ b/Kami/Ex/SC.v	2026-10-15 10:13:29.377634817 +0200
-@@ -158,6 +158,15 @@
+--- a/Kami/Ex/SC.v	2026-10-15 18:28:04.769914869 +0200
++++ b/Kami/Ex/SC.v	2026-10-15 18:28:04.772916318 +0200
+@@ -154,10 +154,21 @@
+   Definition PrivFunT (pk: Kind) (k: FullKind) :=
+     forall ty, fullType ty (SyntaxKind pk) -> (* privileged state *)
+                fullType ty (SyntaxKind (Data dataBytes)) -> (* val1 *)
++               fullType ty (SyntaxKind (Data dataBytes)) -> (* val2 *)
+                fullType ty (SyntaxKind Pc) -> (* pc *)
                 fullType ty (SyntaxKind (Data instBytes)) -> (* rawInst *)
                 Expr ty k.
  
@@ -248,6 +404,7 @@ diff --git a/Kami/Ex/SC.v b/Kami/Ex/SC.v
 +  Definition PrivValFunT (pk: Kind) :=
 +    forall ty, fullType ty (SyntaxKind pk) -> (* privileged state *)
 +               fullType ty (SyntaxKind (Data dataBytes)) -> (* val1 *)
++               fullType ty (SyntaxKind (Data dataBytes)) -> (* val2 *)
 +               fullType ty (SyntaxKind (Data dataBytes)) -> (* rdOld *)
 +               fullType ty (SyntaxKind Pc) -> (* pc *)
 +               fullType ty (SyntaxKind (Data instBytes)) -> (* rawInst *)
@@ -256,7 +413,7 @@ diff --git a/Kami/Ex/SC.v b/Kami/Ex/SC.v
    Class AbsExec :=
      { calcLdVal: LdValCalcT;
        doExec: ExecT;
-@@ -165,7 +174,7 @@
+@@ -165,7 +176,7 @@
        privK: Kind;
        privInit: ConstT privK;
        privIs: PrivFunT privK (SyntaxKind Bool);
@@ -265,7 +422,7 @@ diff --git a/Kami/Ex/SC.v b/Kami/Ex/SC.v
        privNpc: PrivFunT privK (SyntaxKind Pc);
        privNext: PrivFunT privK (SyntaxKind privK)
      }.
-@@ -183,7 +192,7 @@
+@@ -183,7 +194,7 @@
       LdTypeK LdTypeE LdTypeT f3Lb f3Lh f3Lw f3Lbu f3Lhu LdValCalcT
       StAddrK StAddrE StAddrT StSrcK StSrcE StSrcT StAddrCalcT StByteEnCalcT
       StVSrcK StVSrcE StVSrcT Src1K Src1E Src1T Src2K Src2E Src2T
@@ -274,13 +431,36 @@ diff --git a/Kami/Ex/SC.v b/Kami/Ex/SC.v
  
  Section MemInst.
    Variables (addrSize maddrSize dataBytes: nat)
-@@ -497,7 +506,8 @@
+@@ -495,11 +506,12 @@
+       Assert (#dst != $0);
+       LET execVal <- doExec _ val1 val2 ppc rawInst;
        Read priv : privKind <- "priv";
-       LET isP <- privIs _ priv val1 ppc rawInst;
-       LET npcP <- privNpc _ priv val1 ppc rawInst;
+-      LET isP <- privIs _ priv val1 ppc rawInst;
+-      LET npcP <- privNpc _ priv val1 ppc rawInst;
 -      LET rdVal <- (IF #isP then privVal _ priv val1 ppc rawInst else #execVal);
++      LET isP <- privIs _ priv val1 val2 ppc rawInst;
++      LET npcP <- privNpc _ priv val1 val2 ppc rawInst;
 +      LET rdOld <- #rf@[#dst];
-+      LET rdVal <- (IF #isP then privVal _ priv val1 rdOld ppc rawInst else #execVal);
++      LET rdVal <- (IF #isP then privVal _ priv val1 val2 rdOld ppc rawInst else #execVal);
        Write "rf" <- #rf@[#dst <- #rdVal];
-       Write "priv" <- (IF #isP then privNext _ priv val1 ppc rawInst else #priv);
+-      Write "priv" <- (IF #isP then privNext _ priv val1 ppc rawInst else #priv);
++      Write "priv" <- (IF #isP then privNext _ priv val1 val2 ppc rawInst else #priv);
        nextPcP ppc rf rawInst isP npcP
+ 
+     with Rule "execNmZ" :=
+@@ -514,10 +526,12 @@
+       Assert (#dst == $0);
+       LET src1 <- getSrc1 _ rawInst;
+       LET val1 <- #rf@[#src1];
++      LET src2 <- getSrc2 _ rawInst;
++      LET val2 <- #rf@[#src2];
+       Read priv : privKind <- "priv";
+-      LET isP <- privIs _ priv val1 ppc rawInst;
+-      LET npcP <- privNpc _ priv val1 ppc rawInst;
+-      Write "priv" <- (IF #isP then privNext _ priv val1 ppc rawInst else #priv);
++      LET isP <- privIs _ priv val1 val2 ppc rawInst;
++      LET npcP <- privNpc _ priv val1 val2 ppc rawInst;
++      Write "priv" <- (IF #isP then privNext _ priv val1 val2 ppc rawInst else #priv);
+       nextPcP ppc rf rawInst isP npcP
+   }.
+ 

@@ -2353,3 +2353,78 @@ Section BasePrivWord.
     exact (FP_false _ (FP_tail _ (priv_ins_ok _ R HP)) _ _ H).
   Qed.
 End BasePrivWord.
+
+Section JB.
+  Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)} {mmio_spec: MMIOSpec}.
+  Local Notation M := (free action result).
+  Local Notation mkM := riscv.Platform.MetricRiscvMachine.mkMetricRiscvMachine.
+
+  Lemma bf_assoc {A B C} (m: M A) (f: A -> M B) (g: B -> M C) b post :
+    free.interp interp_action (Bind (Bind m f) g) b post ->
+    free.interp interp_action (Bind m (fun x => Bind (f x) g)) b post.
+  Proof. intros H. replace (Bind m (fun x => Bind (f x) g)) with (Bind (Bind m f) g) by exact (free.bind_assoc m f g). exact H. Qed.
+  Lemma bf_ret {A B} (x: A) (k: A -> M B) b post :
+    free.interp interp_action (Bind (Monads.Return x) k) b post -> free.interp interp_action (k x) b post.
+  Proof. intros H. exact H. Qed.
+  Lemma bf_getPC {A} (k: word -> M A) m mc post :
+    free.interp interp_action (Bind getPC k) (mkM m mc) post ->
+    free.interp interp_action (k m.(RiscvMachine.getPc)) (mkM m mc) post.
+  Proof. destruct m; intros H; exact H. Qed.
+  Lemma bf_getRegister {A} x (k: word -> M A) m mc post :
+    free.interp interp_action (Bind (getRegister x) k) (mkM m mc) post ->
+    free.interp interp_action (k (getReg m.(RiscvMachine.getRegs) x)) (mkM m mc) post.
+  Proof. destruct m; intros H; exact H. Qed.
+  Lemma bf_leak {A} e (k: unit -> M A) m mc post :
+    free.interp interp_action (Bind (leakEvent e) k) (mkM m mc) post ->
+    free.interp interp_action (k tt) (mkM (RiscvMachine.withLeakageEvent e m) mc) post.
+  Proof. destruct m; intros H; exact H. Qed.
+
+  Ltac bf1 H :=
+    lazymatch type of H with
+    | free.interp _ (Bind (Bind _ _) _) _ _ => apply bf_assoc in H
+    | free.interp _ (Bind (Monads.Return _) _) _ _ => apply bf_ret in H
+    | free.interp _ (Bind getPC _) _ _ => apply bf_getPC in H
+    | free.interp _ (Bind (getRegister _) _) _ _ => apply bf_getRegister in H
+    | free.interp _ (Bind (leakEvent _) _) _ _ => apply bf_leak in H
+    end.
+
+  Ltac closeJ H Hok :=
+    lazymatch type of H with
+    | free.interp _ (Bind (if ?c then _ else _) _) _ _ =>
+        let E := fresh "E" in destruct c eqn:E; cbv iota in H; closeJ H Hok
+    | free.interp _ (Bind (raiseExceptionWithInfo _ _ _) _) _ _ =>
+        exact (FP_false _ (FP_bind _ _ _ _ (FP_raise _)) _ _ H)
+    | _ => exfalso; apply Hok; congruence
+    end.
+
+  Lemma base_tail_jump_false m mc ins post :
+    isjump ins -> ~ jump_ok ins m.(RiscvMachine.getRegs) m.(RiscvMachine.getPc) ->
+    free.interp interp_action (tail_of ins : M unit) (mkM m mc) post -> False.
+  Proof.
+    destruct m as [regs pc npc mem xa log trace]. cbn [RiscvMachine.getRegs RiscvMachine.getPc].
+    intros Hj Hok H. unfold tail_of in H.
+    destruct ins as [i | | | | | | | | | ]; try contradiction Hj. destruct i; try contradiction Hj;
+      cbv [jump_ok] in Hok; unfold misal in Hok;
+      cbv [LeakageOfInstr.leakage_of_instr LeakageOfInstr.instr_leakage LeakageOfInstr.leakage_of_instr_I Execute.execute ExecuteI.execute when] in H.
+    all: repeat (bf1 H; cbn [RiscvMachine.getPc RiscvMachine.getRegs RiscvMachine.withLeakageEvent] in H).
+    all: closeJ H Hok.
+  Qed.
+End JB.
+
+Section JB2.
+  Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)} {mmio_spec: MMIOSpec}.
+  Local Notation M := (free action result).
+  Local Notation mkM := riscv.Platform.MetricRiscvMachine.mkMetricRiscvMachine.
+
+  Lemma base_tail_jmis_false (inst: Word.word 32) m mc post :
+    jmisb (decode RV32IM (Zmod.unsigned inst)) m.(RiscvMachine.getRegs) m.(RiscvMachine.getPc) = true ->
+    free.interp interp_action (tail_of (decode RV32IM (Zmod.unsigned inst)) : M unit) (mkM m mc) post -> False.
+  Proof.
+    intros Hj H. pose proof Hj as Hj0.
+    destruct (decode RV32IM (Zmod.unsigned inst)) as [i | | | | | | | | c | j] eqn:Hd;
+      unfold jmisb in Hj; apply Bool.andb_true_iff in Hj; destruct Hj as [Ej _]; try discriminate Ej.
+    pose proof (isjumpb_isjump _ Ej) as Hjp.
+    refine (base_tail_jump_false m mc _ post Hjp _ H).
+    intros Hok. apply (jump_ok_jmisb _ _ _ Hjp) in Hok. rewrite Hok in Hj0. discriminate Hj0.
+  Qed.
+End JB2.

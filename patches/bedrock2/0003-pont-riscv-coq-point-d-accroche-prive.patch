@@ -1,5 +1,5 @@
---- a/processor/src/processor/KamiRiscvStep.v	2026-10-15 10:14:22.756990965 +0200
-+++ b/processor/src/processor/KamiRiscvStep.v	2026-10-15 10:14:22.758611645 +0200
+--- a/processor/src/processor/KamiRiscvStep.v	2026-10-15 18:27:46.194551095 +0200
++++ b/processor/src/processor/KamiRiscvStep.v	2026-10-15 18:27:46.197375713 +0200
 @@ -1421,14 +1421,14 @@
    Ltac kami_cbn_all :=
      cbn [evalExpr evalUniBool evalBinBool evalBinBit
@@ -26,7 +26,31 @@
      in t in
      let Ht := fresh "H" in
      assert (Ht: t = tc) by reflexivity;
-@@ -3199,7 +3199,7 @@
+@@ -3165,6 +3165,23 @@
+     mdecide;
+     first [ reflexivity | (vm_compute; reflexivity) ].
+ 
++  Lemma getReg_krf (krf: Word.word rv32RfIdx -> word) (rrf: Registers) (w: Word.word rv32RfIdx) :
++    krf $0 = $0 -> regs_related krf rrf -> krf w = getReg rrf (Z.of_N (wordToN w)).
++  Proof.
++    intros H0 Hrel.
++    rewrite (regs_related_get krf H0 rrf Hrel w _ eq_refl).
++    pose proof (wordToN_bound w) as Hb.
++    apply N2Z.inj_lt in Hb. rewrite NatLib.Z_of_N_Npow2 in Hb.
++    replace (2 ^ Z.of_nat rv32RfIdx) with 32 in Hb by reflexivity.
++    pose proof (N2Z.is_nonneg (wordToN w)) as Hnn.
++    cbv [getReg].
++    destruct (Z.eq_dec (Z.of_N (wordToN w)) 0) as [E | NE].
++    - rewrite E. reflexivity.
++    - destruct (Z.ltb_spec 0 (Z.of_N (wordToN w))); [|Lia.lia].
++      destruct (Z.ltb_spec (Z.of_N (wordToN w)) 32); [|Lia.lia].
++      reflexivity.
++  Qed.
++
+   Lemma kamiStep_sound_case_execNm:
+     forall km1 t0 rm1 post kupd cs
+            (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1),
+@@ -3199,7 +3216,7 @@
      destruct Memory.load_Z eqn:? in *; Option.inversion_option; subst z.
      rt.
      subst inst'.
@@ -35,24 +59,43 @@
      rewrite bits.unsigned_of_Z_small in *; cycle 1.
      { simpl Z.mul.
        clear; match goal with |- context [Zmod.unsigned ?x] => pose proof wordToN_bound x; set x in * end; 
-@@ -3219,6 +3219,16 @@
+@@ -3219,6 +3236,35 @@
        end.
      clearbody kinst.
  
-+    (* J3b/A2.1 : un mot que le matériel juge privilégié ne passe pas la plateforme de base ;
-+     * sinon [isP] est faux et le matériel retrouve exactement les équations de T-user. *)
++    (* J3b/A2.2 : un mot que le matériel juge privilégié, ou un saut/branche pris à cible désalignée
++     * (il lève une exception), ne passe pas la plateforme de base ; sinon [isP] est faux et le
++     * matériel retrouve exactement les équations de T-user. *)
 +    destruct (m_isP (Zmod.unsigned kinst)) eqn:Hpriv.
 +    { exfalso.
 +      match goal with
 +      | [Hs: mcomp_sat _ _ _ |- _] => exact (base_tail_priv_false kinst _ _ Hpriv Hs)
 +      end. }
-+    rewrite (ev_privIs_false _ _ _ _ Hpriv) in *.
++    match goal with
++    | [H: context [evalExpr (rv32PrivIsJ nwidth type ?x ?v1 ?v2 ?pc kinst)] |- _] =>
++        pose proof (ev_privIsJ x v1 v2 pc kinst) as Hiv; rewrite Hpriv in Hiv; cbn [orb] in Hiv;
++        destruct (evalExpr (rv32PrivIsJ nwidth type x v1 v2 pc kinst)) eqn:HPJ;
++        [ exfalso;
++          match goal with
++          | [Hs: mcomp_sat _ _ _, Hrr: regs_related ?krf ?rrf, Hpc: pc_related ?kpc ?rpc,
++             Hz: scmm_inv_rf_zero ?krf |- _] =>
++              assert (Hv1: krf (evalUniBit (ConstExtract 15 5 12) kinst) = getReg rrf (bitSlice (Zmod.unsigned kinst) 15 20));
++              [ rewrite (getReg_krf krf rrf _ Hz Hrr); rewrite (unsigned_split2_split1_as_bitSlice' 15 5 12 kinst); reflexivity | ];
++              assert (Hv2: krf (evalUniBit (ConstExtract 20 5 7) kinst) = getReg rrf (bitSlice (Zmod.unsigned kinst) 20 25));
++              [ rewrite (getReg_krf krf rrf _ Hz Hrr); rewrite (unsigned_split2_split1_as_bitSlice' 20 5 7 kinst); reflexivity | ];
++              assert (Hke: pc = rpc) by (red in Hpc; first [congruence | (subst; reflexivity)]);
++              pose proof (jmis_eq rrf _ _ pc kinst Hv1 Hv2) as HJe;
++              try rewrite HPJ in Hiv; rewrite <- Hiv in HJe; rewrite Hke in HJe;
++              refine (base_tail_jmis_false kinst _ _ _ _ Hs); exact (eq_sym HJe)
++          end
++        | clear Hiv HPJ ]
++    end.
 +    cbv iota in *.
 +
      (* -- pick the execution function for simplification *)
      match goal with
      | [H: context [@evalExpr ?fk (rv32DoExec ?sz ?ty ?rs1 ?rs2 ?pc ?inst)] |- _] =>
-@@ -3265,8 +3275,8 @@
+@@ -3265,8 +3311,8 @@
  
      (* Fence and CSR instructions: contradiction either in decode or execute *)
      61: (subst rd decodeI decodeCSR resultI resultCSR results;
@@ -63,7 +106,7 @@
           end;
           repeat rewrite Bool.andb_false_r in Hdec; cbn in Hdec;
           dest_Zeqb; cbn in Hdec).
-@@ -3601,7 +3611,7 @@
+@@ -3601,7 +3647,7 @@
      destruct Memory.load_Z eqn:? in *; Option.inversion_option; subst z.
      rt.
      subst inst'.
@@ -72,24 +115,43 @@
      rewrite bits.unsigned_of_Z_small in *; cycle 1.
      { simpl Z.mul.
        clear; match goal with |- context [Zmod.unsigned ?x] => pose proof wordToN_bound x; set x in * end; 
-@@ -3621,6 +3631,16 @@
+@@ -3621,6 +3667,35 @@
        end.
      clearbody kinst.
  
-+    (* J3b/A2.1 : un mot que le matériel juge privilégié ne passe pas la plateforme de base ;
-+     * sinon [isP] est faux et le matériel retrouve exactement les équations de T-user. *)
++    (* J3b/A2.2 : un mot que le matériel juge privilégié, ou un saut/branche pris à cible désalignée
++     * (il lève une exception), ne passe pas la plateforme de base ; sinon [isP] est faux et le
++     * matériel retrouve exactement les équations de T-user. *)
 +    destruct (m_isP (Zmod.unsigned kinst)) eqn:Hpriv.
 +    { exfalso.
 +      match goal with
 +      | [Hs: mcomp_sat _ _ _ |- _] => exact (base_tail_priv_false kinst _ _ Hpriv Hs)
 +      end. }
-+    rewrite (ev_privIs_false _ _ _ _ Hpriv) in *.
++    match goal with
++    | [H: context [evalExpr (rv32PrivIsJ nwidth type ?x ?v1 ?v2 ?pc kinst)] |- _] =>
++        pose proof (ev_privIsJ x v1 v2 pc kinst) as Hiv; rewrite Hpriv in Hiv; cbn [orb] in Hiv;
++        destruct (evalExpr (rv32PrivIsJ nwidth type x v1 v2 pc kinst)) eqn:HPJ;
++        [ exfalso;
++          match goal with
++          | [Hs: mcomp_sat _ _ _, Hrr: regs_related ?krf ?rrf, Hpc: pc_related ?kpc ?rpc,
++             Hz: scmm_inv_rf_zero ?krf |- _] =>
++              assert (Hv1: krf (evalUniBit (ConstExtract 15 5 12) kinst) = getReg rrf (bitSlice (Zmod.unsigned kinst) 15 20));
++              [ rewrite (getReg_krf krf rrf _ Hz Hrr); rewrite (unsigned_split2_split1_as_bitSlice' 15 5 12 kinst); reflexivity | ];
++              assert (Hv2: krf (evalUniBit (ConstExtract 20 5 7) kinst) = getReg rrf (bitSlice (Zmod.unsigned kinst) 20 25));
++              [ rewrite (getReg_krf krf rrf _ Hz Hrr); rewrite (unsigned_split2_split1_as_bitSlice' 20 5 7 kinst); reflexivity | ];
++              assert (Hke: pc = rpc) by (red in Hpc; first [congruence | (subst; reflexivity)]);
++              pose proof (jmis_eq rrf _ _ pc kinst Hv1 Hv2) as HJe;
++              try rewrite HPJ in Hiv; rewrite <- Hiv in HJe; rewrite Hke in HJe;
++              refine (base_tail_jmis_false kinst _ _ _ _ Hs); exact (eq_sym HJe)
++          end
++        | clear Hiv HPJ ]
++    end.
 +    cbv iota in *.
 +
      (* -- [execNmZ] does no execution; just pick the nextPc function *)
      match goal with
      | [H: context [@evalExpr ?fk (rv32NextPc ?sz ?ty ?rf ?pc ?inst)] |- _] =>
-@@ -3949,6 +3969,11 @@
+@@ -3949,6 +4024,11 @@
        apply pc_related_plus4; red; eauto.
      }
  
