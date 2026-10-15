@@ -1326,7 +1326,7 @@ Section CsrSpec.
         end.
         rewrite sat_ret, sat_bind in H.
         apply elim_leakEvent in H.
-        destruct (exec_priv _ _ _ h md post Hok Hi H) as (out & Hp & Hpost).
+        destruct (exec_priv (CSRInstruction ci) _ _ h md post Hok Hi H) as (out & Hp & Hpost).
         exists out, None. exact (conj Hp Hpost).
       - rewrite sat_bind in H.
         match type of H with context [LeakageOfInstr.leakage_of_instr ?g ?i0] =>
@@ -1336,7 +1336,7 @@ Section CsrSpec.
         end.
         rewrite sat_ret, sat_bind in H.
         apply elim_leakEvent in H.
-        destruct (exec_priv _ _ _ h md post Hok Hi H) as (out & Hp & Hpost).
+        destruct (exec_priv (InvalidInstruction i) _ _ h md post Hok Hi H) as (out & Hp & Hpost).
         exists out, None. exact (conj Hp Hpost).
     Qed.
   End Run1.
