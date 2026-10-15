@@ -76,3 +76,5 @@ Pour chaque théorème de `proofs/`, joindre ensuite la sortie de `Print Assumpt
 
 ## Règle de mise à jour
 Quand un jalon change l'une de ces lignes, le commit modifie ce fichier dans la même révision.
+
+**J3b/A2.2 (2026-10-15)** — sauts et branches à cible désalignée (cause 0, `mtval` = cible) : après les patchs `kami/0007` et `bedrock2/0003` régénérés et le recollement `proofs/priv/`, `Print Assumptions end2end_lightbulb` donne toujours exactement les 3 axiomes standard ci-dessus ; `kamiStep_priv_sound` et `run1_priv` ne dépendent que de `functional_extensionality_dep` et `eq_rect_eq`. `trap_ok` accepte maintenant aussi `mcause = 0 ∧ mtval mod 4 ≠ 0`. Un saut désaligné reste un **échec de la plateforme de base** (T-user) : il est exclu des énoncés, pas une erreur silencieuse. Tests : GEN_TRAP 300/300 (avec sauts désalignés), base 40/40, CSR 60/60.

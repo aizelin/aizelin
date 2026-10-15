@@ -1,6 +1,6 @@
 diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
---- a/Kami/Ex/IsaRv32.v	2026-10-15 18:28:04.793104439 +0200
-+++ b/Kami/Ex/IsaRv32.v	2026-10-15 18:28:04.795782305 +0200
+--- a/Kami/Ex/IsaRv32.v	2026-10-15 19:55:10.049210035 +0200
++++ b/Kami/Ex/IsaRv32.v	2026-10-15 19:55:10.052409121 +0200
 @@ -580,30 +580,40 @@
         getSrc2 := rv32GetSrc2;
         getDst := rv32GetDst |}.
@@ -182,7 +182,7 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 +    Definition rv32Jmis: Expr ty (SyntaxKind Bool) :=
 +      ((getOpcodeE inst == $opcode_JAL || (getOpcodeE inst == $opcode_JALR && getFunct3E inst == $0)
 +        || (getOpcodeE inst == $opcode_BRANCH && rv32BrTaken))
-+       && ((UniBit (Trunc 2 30) ((_zeroExtend_ rv32JTarget) : Expr ty (SyntaxKind (Bit 32)))) != $0))%kami_expr.
++       && ((((_zeroExtend_ rv32JTarget) : Expr ty (SyntaxKind (Bit 32))) ~& ($3 : Expr ty (SyntaxKind (Bit 32)))) != $0))%kami_expr.
 +  End Jmp.
 +
    Definition rv32PrivIs: PrivFunT rv32AddrSize rv32InstBytes rv32DataBytes
@@ -295,8 +295,8 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
  End RV32IM.
  
 diff --git a/Kami/Ex/ProcDec.v b/Kami/Ex/ProcDec.v
---- a/Kami/Ex/ProcDec.v	2026-10-15 18:28:04.775618203 +0200
-+++ b/Kami/Ex/ProcDec.v	2026-10-15 18:28:04.778163251 +0200
+--- a/Kami/Ex/ProcDec.v	2026-10-15 19:55:10.032647326 +0200
++++ b/Kami/Ex/ProcDec.v	2026-10-15 19:55:10.035342399 +0200
 @@ -218,11 +218,12 @@
        Assert (#dst != $0);
        LET execVal <- doExec _ val1 val2 ppc rawInst;
@@ -331,8 +331,8 @@ diff --git a/Kami/Ex/ProcDec.v b/Kami/Ex/ProcDec.v
    }.
  
 diff --git a/Kami/Ex/ProcFourStDec.v b/Kami/Ex/ProcFourStDec.v
---- a/Kami/Ex/ProcFourStDec.v	2026-10-15 18:28:04.780810345 +0200
-+++ b/Kami/Ex/ProcFourStDec.v	2026-10-15 18:28:04.785229565 +0200
+--- a/Kami/Ex/ProcFourStDec.v	2026-10-15 19:55:10.037836711 +0200
++++ b/Kami/Ex/ProcFourStDec.v	2026-10-15 19:55:10.040399690 +0200
 @@ -131,7 +131,7 @@
                                       d2eRawInst d2eCurPc e2wPack)
                          ++ epoch
@@ -343,8 +343,8 @@ diff --git a/Kami/Ex/ProcFourStDec.v b/Kami/Ex/ProcFourStDec.v
  
    Definition p3st := ProcThreeStage.p3st
 diff --git a/Kami/Ex/ProcThreeStage.v b/Kami/Ex/ProcThreeStage.v
---- a/Kami/Ex/ProcThreeStage.v	2026-10-15 18:28:04.787721024 +0200
-+++ b/Kami/Ex/ProcThreeStage.v	2026-10-15 18:28:04.790446023 +0200
+--- a/Kami/Ex/ProcThreeStage.v	2026-10-15 19:55:10.043040681 +0200
++++ b/Kami/Ex/ProcThreeStage.v	2026-10-15 19:55:10.045853557 +0200
 @@ -653,12 +653,14 @@
          LET npcp <- d2eNextPc _ d2e;
          LET rawInst <- d2eRawInst _ d2e;
@@ -389,8 +389,8 @@ diff --git a/Kami/Ex/ProcThreeStage.v b/Kami/Ex/ProcThreeStage.v
                     e2wDecInst e2wVal).
    Proof.
 diff --git a/Kami/Ex/SC.v b/Kami/Ex/SC.v
---- a/Kami/Ex/SC.v	2026-10-15 18:28:04.769914869 +0200
-+++ b/Kami/Ex/SC.v	2026-10-15 18:28:04.772916318 +0200
+--- a/Kami/Ex/SC.v	2026-10-15 19:55:10.026022303 +0200
++++ b/Kami/Ex/SC.v	2026-10-15 19:55:10.029190738 +0200
 @@ -154,10 +154,21 @@
    Definition PrivFunT (pk: Kind) (k: FullKind) :=
      forall ty, fullType ty (SyntaxKind pk) -> (* privileged state *)

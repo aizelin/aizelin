@@ -1601,6 +1601,7 @@ Section JP.
     cbn. rewrite Z.div_1_r. reflexivity.
   Qed.
 
+Lemma land3_mod4 (x: Z) : Z.land x 3 = x mod 4.  Proof. rewrite <- (Z.land_ones x 2) by Lia.lia. reflexivity. Qed.
   Definition jsel (opc f3: Z) (tk: bool) : bool :=
     orb (orb (opc =? 111) (andb (opc =? 103) (f3 =? 0))) (andb (opc =? 99) tk).
 
@@ -1613,7 +1614,10 @@ Section JP.
     cbv [rv32Jmis]. cbn [evalExpr evalUniBool evalBinBool evalBinBit evalBinBitBool evalUniBit].
     rewrite ev_brtaken.
     rewrite !isEq_Bit_eqb, opcode_unsigned, funct3_unsigned, ?k_jal, ?k_jalr, ?k_brn, ?k_f30.
-    rewrite kami_evalZeroExtendTrunc_32, unsigned_split1_2, k_b2_0.
+    rewrite kami_evalZeroExtendTrunc_32, Zmod.unsigned_and, k32_3, k32_0, land3_mod4.
+    rewrite (Z.mod_small (Zmod.unsigned (evalExpr (rv32JTarget nwidth type (VD v1) (VP pc) (VI inst))) mod 4) (2 ^ Z.of_nat 32)).
+    2: { pose proof (Z.mod_pos_bound (Zmod.unsigned (evalExpr (rv32JTarget nwidth type (VD v1) (VP pc) (VI inst)))) 4 ltac:(Lia.lia)) as Hb.
+         change (2 ^ Z.of_nat 32) with 4294967296. Lia.lia. }
     reflexivity.
   Qed.
 End JP.
