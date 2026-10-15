@@ -1941,6 +1941,134 @@ Section JW.
   Qed.
 End JW.
 
+Section JE.
+  Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)}.
+  Local Notation nwidth := (Z.to_nat width).
+  Local Notation VD := (Var type (SyntaxKind (MemTypes.Data rv32DataBytes))).
+  Local Notation VP := (Var type (SyntaxKind (Pc nwidth))).
+  Local Notation VI := (Var type (SyntaxKind (MemTypes.Data rv32InstBytes))).
+
+  Lemma isjumpb_isjump ins : isjumpb ins = true -> isjump ins.
+  Proof. destruct ins as [i | | | | | | | | | ]; try discriminate; destruct i; first [discriminate | exact (fun _ => I)]. Qed.
+
+  Lemma jmis_eq (regs: Registers) (v1 v2 pc inst: Word.word 32) :
+    v1 = getReg regs (bitSlice (Zmod.unsigned inst) 15 20) ->
+    v2 = getReg regs (bitSlice (Zmod.unsigned inst) 20 25) ->
+    evalExpr (rv32Jmis nwidth type (VD v1) (VD v2) (VP pc) (VI inst))
+    = jmisb (decode RV32IM (Zmod.unsigned inst)) regs pc.
+  Proof.
+    intros Hv1 Hv2.
+    pose proof (jmis_isjump v1 v2 pc inst) as Hij.
+    destruct (decode RV32IM (Zmod.unsigned inst)) as [i | | | | | | | | | ] eqn:Hd;
+      try (destruct i); try rewrite Hd in Hij;
+      first [ exact (proj1 (jmis_jump regs v1 v2 pc inst _ Hv1 Hv2 Hd I))
+            | (cbv [jmisb isjumpb]; cbn [andb];
+               destruct (evalExpr (rv32Jmis nwidth type (VD v1) (VD v2) (VP pc) (VI inst))) eqn:HJ;
+               [exfalso; exact (Hij eq_refl) | reflexivity]) ].
+  Qed.
+End JE.
+
+Section JS.
+  Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)}.
+
+  Lemma hshape_j w (regs: Registers) pc :
+    jmisb (decode RV32IM w) regs pc = true ->
+    match decode RV32IM w with
+    | CSRInstruction _ => True
+    | InvalidInstruction i => 0 <= i < 2 ^ width
+    | IInstruction _ => isjump (decode RV32IM w) /\ ~ jump_ok (decode RV32IM w) regs pc
+    | _ => False end.
+  Proof.
+    intros H. pose proof H as H0.
+    destruct (decode RV32IM w) as [i | | | | | | | | c | j] eqn:Hd;
+      unfold jmisb in H; apply Bool.andb_true_iff in H; destruct H as [Ej _]; try discriminate Ej.
+    pose proof (isjumpb_isjump _ Ej) as Hj.
+    split; [exact Hj |].
+    intros Hok. apply (jump_ok_jmisb _ _ _ Hj) in Hok.
+    rewrite Hok in H0. discriminate H0.
+  Qed.
+End JS.
+
+Section JF.
+  Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)}.
+  Local Notation nwidth := (Z.to_nat width).
+  Local Notation VD := (Var type (SyntaxKind (MemTypes.Data rv32DataBytes))).
+  Local Notation VP := (Var type (SyntaxKind (Pc nwidth))).
+  Local Notation VI := (Var type (SyntaxKind (MemTypes.Data rv32InstBytes))).
+
+  Lemma jump_ok_J_false (regs: Registers) (v1 v2 pc inst: Word.word 32) :
+    v1 = getReg regs (bitSlice (Zmod.unsigned inst) 15 20) ->
+    v2 = getReg regs (bitSlice (Zmod.unsigned inst) 20 25) ->
+    jump_ok (decode RV32IM (Zmod.unsigned inst)) regs pc ->
+    evalExpr (rv32Jmis nwidth type (VD v1) (VD v2) (VP pc) (VI inst)) = false.
+  Proof.
+    intros Hv1 Hv2 Hok. rewrite (jmis_eq regs v1 v2 pc inst Hv1 Hv2).
+    destruct (jmisb (decode RV32IM (Zmod.unsigned inst)) regs pc) eqn:E; [exfalso | reflexivity].
+    assert (Ej: isjumpb (decode RV32IM (Zmod.unsigned inst)) = true).
+    { unfold jmisb in E. destruct (isjumpb (decode RV32IM (Zmod.unsigned inst))); [reflexivity | discriminate E]. }
+    pose proof (isjumpb_isjump _ Ej) as Hj.
+    rewrite (proj1 (jump_ok_jmisb _ _ _ Hj) Hok) in E. discriminate E.
+  Qed.
+
+  Lemma guard_nonjump (e: Word.word 32) (regs: Registers) pc (c: Word.word 7) :
+    (if weq (evalUniBit (Trunc 7 25) e) c then true else false) = true ->
+    Zmod.unsigned c <> 111 -> Zmod.unsigned c <> 103 -> Zmod.unsigned c <> 99 ->
+    jump_ok (decode RV32IM (Zmod.unsigned e)) regs pc.
+  Proof.
+    intros HG N1 N2 N3.
+    rewrite isEq_Bit_eqb in HG. apply Z.eqb_eq in HG. rewrite opcode_unsigned in HG.
+    apply nonjump_ok. intros Hj.
+    destruct (decode RV32IM (Zmod.unsigned e)) as [i | | | | | | | | | ] eqn:Hd; try contradiction Hj.
+    destruct (decode_jump_inv _ _ Hj Hd) as [H | [[H _] | [H _]]]; Lia.lia.
+  Qed.
+End JF.
+
+Section JT.
+  Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)}.
+
+  Lemma isjump_isjumpb ins : isjump ins -> isjumpb ins = true.
+  Proof. intros H. destruct ins as [i | | | | | | | | | ]; try (exfalso; exact H). destruct i; first [reflexivity | (exfalso; exact H)]. Qed.
+
+  Lemma jmisb_false_ok ins (regs: Registers) pc : jmisb ins regs pc = false -> jump_ok ins regs pc.
+  Proof.
+    intros H. destruct (isjumpb ins) eqn:Ej.
+    - exact (proj2 (jump_ok_jmisb _ _ _ (isjumpb_isjump _ Ej)) H).
+    - apply nonjump_ok. intros Hj. rewrite (isjump_isjumpb _ Hj) in Ej. discriminate Ej.
+  Qed.
+
+  Lemma psem_jump_regs ins (regs: Registers) h md pc out :
+    jmisb ins regs pc = true -> psem_ins ins regs h md pc = Some out ->
+    o_regs out = regs /\ o_tr out = true.
+  Proof.
+    intros Hj Hp.
+    destruct ins as [i | | | | | | | | | ]; unfold jmisb in Hj; apply Bool.andb_true_iff in Hj; destruct Hj as [Ej _];
+      try discriminate Ej.
+    cbn [psem_ins] in Hp. cbv [jump_trap] in Hp.
+    destruct (jmisb (IInstruction i) regs pc) eqn:E; [| discriminate Hp].
+    injection Hp as <-. cbv [jtrap trap_out_i o_regs o_tr]. split; reflexivity.
+  Qed.
+End JT.
+
+Section JG.
+  Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)}.
+
+  Lemma optype_nonjump {n} (e: Word.word 32) (regs: Registers) pc (opLd opSt opNm c: Word.word n) :
+    (if weq opNm c then true else false) = false ->
+    (if weq (if (if weq (evalUniBit (Trunc 7 25) e) $Kami.Ex.IsaRv32.opcode_LOAD then true else false)
+             then opLd
+             else if (if weq (evalUniBit (Trunc 7 25) e) $Kami.Ex.IsaRv32.opcode_STORE then true else false)
+                  then opSt else opNm) c then true else false) = true ->
+    jump_ok (decode RV32IM (Zmod.unsigned e)) regs pc.
+  Proof.
+    intros Hne H.
+    destruct (if weq (evalUniBit (Trunc 7 25) e) $Kami.Ex.IsaRv32.opcode_LOAD then true else false) eqn:E1.
+    - refine (guard_nonjump e regs pc _ E1 _ _ _); vm_compute; discriminate.
+    - destruct (if weq (evalUniBit (Trunc 7 25) e) $Kami.Ex.IsaRv32.opcode_STORE then true else false) eqn:E2.
+      + refine (guard_nonjump e regs pc _ E2 _ _ _); vm_compute; discriminate.
+      + rewrite Hne in H. discriminate H.
+  Qed.
+End JG.
+
 (** ** Des mots non privilégiés : la sûreté privilégiée entraîne la sûreté de base *)
 Section PrivToBase.
   Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)} {mmio_spec: MMIOSpec}.
