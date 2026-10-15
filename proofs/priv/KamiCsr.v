@@ -406,7 +406,7 @@ Section HwModel.
   Qed.
 
   Lemma ev_privIs x3 v1 pc inst :
-    evalExpr (rv32PrivIs nwidth type x3 v1 pc inst) = m_isP (Zmod.unsigned inst).
+    evalExpr (rv32PrivIs nwidth type x3 v1 v1 pc inst) = m_isP (Zmod.unsigned inst).
   Proof.
     cbv [rv32PrivIs m_isP]. cbn [evalExpr evalUniBool evalBinBool].
     rewrite !isEq_Bit_eqb, opcode_unsigned, funct3_unsigned, k_sys, k_f30.
@@ -416,7 +416,7 @@ Section HwModel.
 
   Lemma ev_privIs_false x3 v1 pc inst :
     m_isP (Zmod.unsigned inst) = false ->
-    evalExpr (rv32PrivIs nwidth type x3 v1 pc inst) = false.
+    evalExpr (rv32PrivIs nwidth type x3 v1 v1 pc inst) = false.
   Proof. intros H. rewrite ev_privIs. exact H. Qed.
 
   Lemma ev_csrTrap x3 inst :
@@ -455,7 +455,7 @@ Section HwModel.
   Qed.
 
   Lemma ev_privVal x3 v1 rdOld pc inst :
-    evalExpr (rv32PrivVal nwidth type x3 v1 rdOld pc inst)
+    evalExpr (rv32PrivVal nwidth type x3 v1 v1 rdOld pc inst)
     = if m_trap (hf9 x3) (Zmod.unsigned inst) then rdOld
       else m_read3 x3 (bitSlice (Zmod.unsigned inst) 20 32).
   Proof.
@@ -512,37 +512,37 @@ Section HwModel.
 
   (** Les neuf champs de [rv32PrivNext], projetés. *)
   Lemma nx1 x3 v1 pc inst :
-    hf1 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    hf1 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
     = evalExpr (rv32NxMscratch type (XS x3) (Var type (SyntaxKind (Data rv32DataBytes)) v1) (VI inst)).
   Proof. reflexivity. Qed.
   Lemma nx2 x3 v1 pc inst :
-    hf2 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    hf2 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
     = evalExpr (rv32NxMtvec type (XS x3) (Var type (SyntaxKind (Data rv32DataBytes)) v1) (VI inst)).
   Proof. reflexivity. Qed.
   Lemma nx3 x3 v1 pc inst :
-    hf3 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    hf3 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
     = evalExpr (rv32NxMepc nwidth type (Var type (SyntaxKind (Pc nwidth)) pc) (XS x3)
                   (Var type (SyntaxKind (Data rv32DataBytes)) v1) (VI inst)).
   Proof. reflexivity. Qed.
   Lemma nx4 x3 v1 pc inst :
-    hf4 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    hf4 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
     = evalExpr (rv32NxMcause type (XS x3) (Var type (SyntaxKind (Data rv32DataBytes)) v1) (VI inst)).
   Proof. reflexivity. Qed.
   Lemma nx5 x3 v1 pc inst :
-    hf5 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    hf5 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
     = evalExpr (rv32NxMtval type (XS x3) (Var type (SyntaxKind (Data rv32DataBytes)) v1) (VI inst)).
   Proof. reflexivity. Qed.
   Lemma nx6 x3 v1 pc inst :
-    hf6 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst)) = evalExpr (rv32NxMie type (XS x3) (VI inst)).
+    hf6 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst)) = evalExpr (rv32NxMie type (XS x3) (VI inst)).
   Proof. reflexivity. Qed.
   Lemma nx7 x3 v1 pc inst :
-    hf7 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst)) = evalExpr (rv32NxMpie type (XS x3) (VI inst)).
+    hf7 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst)) = evalExpr (rv32NxMpie type (XS x3) (VI inst)).
   Proof. reflexivity. Qed.
   Lemma nx8 x3 v1 pc inst :
-    hf8 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst)) = evalExpr (rv32NxMppm type (XS x3) (VI inst)).
+    hf8 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst)) = evalExpr (rv32NxMppm type (XS x3) (VI inst)).
   Proof. reflexivity. Qed.
   Lemma nx9 x3 v1 pc inst :
-    hf9 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst)) = evalExpr (rv32NxUmode type (XS x3) (VI inst)).
+    hf9 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst)) = evalExpr (rv32NxUmode type (XS x3) (VI inst)).
   Proof. reflexivity. Qed.
 
   Definition m_nw (x3: fullType type (SyntaxKind rv32PrivK)) (v1: Word.word 32) (w: Z) : Word.word 32 :=
@@ -569,7 +569,7 @@ Section HwModel.
     else if andb (m_wen w) (Z.eqb (bitSlice w 20 32) k) then nw else cur.
 
   Lemma ev_nx1 x3 v1 pc inst :
-    hf1 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    hf1 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
     = m_fld x3 (Zmod.unsigned inst) 832 (hf1 x3) (m_nw x3 v1 (Zmod.unsigned inst)).
   Proof.
     rewrite nx1. cbv [rv32NxMscratch m_fld]. cbn [evalExpr].
@@ -579,7 +579,7 @@ Section HwModel.
   Qed.
 
   Lemma ev_nx2 x3 v1 pc inst :
-    hf2 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    hf2 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
     = m_fld x3 (Zmod.unsigned inst) 773 (hf2 x3) (m_nw x3 v1 (Zmod.unsigned inst)).
   Proof.
     rewrite nx2. cbv [rv32NxMtvec m_fld]. cbn [evalExpr].
@@ -589,7 +589,7 @@ Section HwModel.
   Qed.
 
   Lemma ev_nx4 x3 v1 pc inst :
-    hf4 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    hf4 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
     = if m_trap (hf9 x3) (Zmod.unsigned inst)
       then (if m_isSys (Zmod.unsigned inst) 0 then (if hf9 x3 then evalConstT (k := Bit 32) $8 else evalConstT (k := Bit 32) $11)
             else if m_isSys (Zmod.unsigned inst) 1 then evalConstT (k := Bit 32) $3 else evalConstT (k := Bit 32) $2)
@@ -604,7 +604,7 @@ Section HwModel.
   Qed.
 
   Lemma ev_nx5 x3 v1 pc inst :
-    hf5 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    hf5 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
     = if m_trap (hf9 x3) (Zmod.unsigned inst) then evalConstT (k := Bit 32) $0
       else if m_isSys (Zmod.unsigned inst) 770 then hf5 x3
       else if andb (m_wen (Zmod.unsigned inst)) (Z.eqb (bitSlice (Zmod.unsigned inst) 20 32) 835)
@@ -617,28 +617,28 @@ Section HwModel.
   Qed.
 
   Lemma ev_nx6 x3 v1 pc inst :
-    hf6 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    hf6 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
     = if m_trap (hf9 x3) (Zmod.unsigned inst) then false
       else if m_isSys (Zmod.unsigned inst) 770 then hf7 x3 else hf6 x3.
   Proof.
     rewrite nx6. cbv [rv32NxMie]. cbn [evalExpr]. rewrite ev_trap, ev_mret. reflexivity.
   Qed.
   Lemma ev_nx7 x3 v1 pc inst :
-    hf7 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    hf7 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
     = if m_trap (hf9 x3) (Zmod.unsigned inst) then hf6 x3
       else if m_isSys (Zmod.unsigned inst) 770 then true else hf7 x3.
   Proof.
     rewrite nx7. cbv [rv32NxMpie]. cbn [evalExpr]. rewrite ev_trap, ev_mret. reflexivity.
   Qed.
   Lemma ev_nx8 x3 v1 pc inst :
-    hf8 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    hf8 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
     = if m_trap (hf9 x3) (Zmod.unsigned inst) then negb (hf9 x3)
       else if m_isSys (Zmod.unsigned inst) 770 then false else hf8 x3.
   Proof.
     rewrite nx8. cbv [rv32NxMppm]. cbn [evalExpr evalUniBool]. rewrite ev_trap, ev_mret. reflexivity.
   Qed.
   Lemma ev_nx9 x3 v1 pc inst :
-    hf9 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    hf9 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
     = if m_trap (hf9 x3) (Zmod.unsigned inst) then false
       else if m_isSys (Zmod.unsigned inst) 770 then negb (hf8 x3) else hf9 x3.
   Proof.
@@ -648,7 +648,7 @@ Section HwModel.
   Definition K3 : Word.word 32 := evalConstT (k := Bit 32) $3.
 
   Lemma ev_nx3 x3 v1 pc inst :
-    hf3 (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    hf3 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
     = if m_trap (hf9 x3) (Zmod.unsigned inst) then Zmod.and pc (Zmod.not K3)
       else if m_isSys (Zmod.unsigned inst) 770 then hf3 x3
       else if andb (m_wen (Zmod.unsigned inst)) (Z.eqb (bitSlice (Zmod.unsigned inst) 20 32) 833)
@@ -662,7 +662,7 @@ Section HwModel.
   Qed.
 
   Lemma ev_privNpc x3 v1 pc inst :
-    evalExpr (rv32PrivNpc nwidth type x3 v1 pc inst)
+    evalExpr (rv32PrivNpc nwidth type x3 v1 v1 pc inst)
     = if m_trap (hf9 x3) (Zmod.unsigned inst) then Zmod.and (hf2 x3) (Zmod.not K3)
       else if m_isSys (Zmod.unsigned inst) 770 then hf3 x3
       else (pc ^+ $4).
@@ -899,7 +899,7 @@ Section HwCsrCase.
     pose proof (Zmod.unsigned_range pc) as [Hr | [Hr | Hr]]; [|lia|lia].
     change (2 ^ Z.of_nat 32) with 4294967296 in Hr.
     destruct (land_mask_bounds _ Hr) as [Hl1 Hl2].
-    cbv [hw_ok trap_hw u32]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp].
+    cbv [hw_ok trap_hw trap_hw_i u32]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp].
     change (2 ^ Z.of_nat 32) with 4294967296 in *. change (2 ^ 32) with 4294967296 in *.
     refine (conj O1 (conj O2 (conj Hl1 (conj Hl2 (conj _ (conj _ (conj _ (conj _ _)))))))).
     - destruct Hc as [E | [E | [E | E]]]; subst; lia.
@@ -922,9 +922,9 @@ Section HwCsrCase.
     (if m_isSys (Zmod.unsigned inst) 0 then (if hf9 x3 then 8 else 11)
      else if m_isSys (Zmod.unsigned inst) 1 then 3 else 2) = cause ->
     (cause = 2 \/ cause = 3 \/ cause = 8 \/ cause = 11) ->
-    evalExpr (rv32PrivVal nwidth type x3 v1 rdOld pc inst) = rdOld /\
-    evalExpr (rv32PrivNpc nwidth type x3 v1 pc inst) = trap_target h /\
-    hw_rel (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst)) (trap_hw h md (Zmod.unsigned pc) cause) Machine /\
+    evalExpr (rv32PrivVal nwidth type x3 v1 v1 rdOld pc inst) = rdOld /\
+    evalExpr (rv32PrivNpc nwidth type x3 v1 v1 pc inst) = trap_target h /\
+    hw_rel (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst)) (trap_hw h md (Zmod.unsigned pc) cause) Machine /\
     @hw_ok 32 (trap_hw h md (Zmod.unsigned pc) cause).
   Proof.
     intros Hrel Hok Ht Hcause Hc.
@@ -938,7 +938,7 @@ Section HwCsrCase.
       rewrite trap_target_unsigned, R2; [reflexivity|].
       pose proof (Zmod.unsigned_range (hf2 x3)) as [Hr | [Hr | Hr]]; [|lia|lia].
       rewrite R2 in Hr. change (2 ^ Z.of_nat 32) with 4294967296 in Hr. change (2 ^ 32) with 4294967296. exact Hr.
-    - cbv [hw_rel]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp trap_hw].
+    - cbv [hw_rel]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp trap_hw trap_hw_i].
       rewrite ev_nx1, ev_nx2, ev_nx3, ev_nx4, ev_nx5, ev_nx6, ev_nx7, ev_nx8, ev_nx9, Ht.
       cbv [m_fld]. rewrite Ht.
       refine (conj R1 (conj R2 (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _)))))))).
@@ -971,8 +971,8 @@ Section HwCsrCase.
     v1 = getReg regs (bitSlice (Zmod.unsigned inst) 15 20) ->
     m_trap (hf9 x3) (Zmod.unsigned inst) = false ->
     ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32)) <> CFree ->
-    evalExpr (rv32PrivNpc nwidth type x3 v1 pc inst) = (pc ^+ $4) /\
-    evalExpr (rv32PrivVal nwidth type x3 v1 rdOld pc inst)
+    evalExpr (rv32PrivNpc nwidth type x3 v1 v1 pc inst) = (pc ^+ $4) /\
+    evalExpr (rv32PrivVal nwidth type x3 v1 v1 rdOld pc inst)
     = cread (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32))) h
             (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32)).
   Proof.
@@ -1063,7 +1063,7 @@ Section HwCsrCase.
     v1 = getReg regs (bitSlice (Zmod.unsigned inst) 15 20) ->
     m_trap (hf9 x3) (Zmod.unsigned inst) = false ->
     ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32)) <> CFree ->
-    hw_rel (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst))
+    hw_rel (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
            (snd (csr_nontrap (mk_csr (bitSlice (Zmod.unsigned inst) 12 15) (bitSlice (Zmod.unsigned inst) 7 12)
                                 (bitSlice (Zmod.unsigned inst) 15 20) (bitSlice (Zmod.unsigned inst) 20 32))
                    (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32))) regs h)) md.
@@ -1134,22 +1134,22 @@ Section HwCsrCase.
   Definition hw_post x3 (v1 pc inst rdOld: Word.word 32) (regs: Registers) (out: Out) (rd: Z) : Prop :=
     m_trap (hf9 x3) (Zmod.unsigned inst) = o_tr out /\
     ((o_tr out = true /\ o_regs out = regs)
-     \/ o_regs out = setReg rd (evalExpr (rv32PrivVal nwidth type x3 v1 rdOld pc inst)) regs
+     \/ o_regs out = setReg rd (evalExpr (rv32PrivVal nwidth type x3 v1 v1 rdOld pc inst)) regs
      \/ (rd = 0 /\ o_regs out = regs)) /\
-    (o_tr out = true -> evalExpr (rv32PrivVal nwidth type x3 v1 rdOld pc inst) = rdOld) /\
-    evalExpr (rv32PrivNpc nwidth type x3 v1 pc inst)
+    (o_tr out = true -> evalExpr (rv32PrivVal nwidth type x3 v1 v1 rdOld pc inst) = rdOld) /\
+    evalExpr (rv32PrivNpc nwidth type x3 v1 v1 pc inst)
     = (match o_npc out with Some p => p | None => pc ^+ $4 end) /\
-    hw_rel (evalExpr (rv32PrivNext nwidth type x3 v1 pc inst)) (o_h out) (o_md out) /\
+    hw_rel (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst)) (o_h out) (o_md out) /\
     @hw_ok 32 (o_h out).
 
   Lemma hw_post_npc_some x3 v1 pc inst rdOld regs out rd p :
     hw_post x3 v1 pc inst rdOld regs out rd -> o_npc out = Some p ->
-    evalExpr (rv32PrivNpc nwidth type x3 v1 pc inst) = p.
+    evalExpr (rv32PrivNpc nwidth type x3 v1 v1 pc inst) = p.
   Proof. intros (_ & _ & _ & H & _) E. rewrite E in H. exact H. Qed.
 
   Lemma hw_post_npc_none x3 v1 pc inst rdOld regs out rd :
     hw_post x3 v1 pc inst rdOld regs out rd -> o_npc out = None ->
-    evalExpr (rv32PrivNpc nwidth type x3 v1 pc inst) = (pc ^+ $4)%Zmod.
+    evalExpr (rv32PrivNpc nwidth type x3 v1 v1 pc inst) = (pc ^+ $4)%Zmod.
   Proof. intros (_ & _ & _ & H & _) E. rewrite E in H. exact H. Qed.
 
   Lemma hw_csr_nontrap_all x3 h md (v1 pc inst rdOld: Word.word 32) (regs: Registers) :
@@ -1458,31 +1458,44 @@ Section PrivToBase.
   Local Notation M := (free action result).
   Local Notation sP m mc cs md := (mkMPrivMachine (riscv.Platform.MetricRiscvMachine.mkMetricRiscvMachine m mc) cs md).
 
+  Lemma nj_or_j i : nonjump i \/ isjump (IInstruction i).
+  Proof. destruct i; first [ (left; exact I) | (right; exact I) ]. Qed.
+
   Lemma priv_to_base m mc h md z post :
     @hw_ok 32 h ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     m_isP (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = false ->
+    jump_ok (decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)))
+            m.(RiscvMachine.getRegs) m.(RiscvMachine.getPc) ->
     mcomp_sat_priv (run1 RV32IM : M unit) (sP m mc (of_hw h) md) (fun _ => post) post ->
     free.interp interp_action (run1 RV32IM : M unit) (riscv.Platform.MetricRiscvMachine.mkMetricRiscvMachine m mc)
                 (fun r b' => post (mkMPrivMachine b' (of_hw h) md)).
   Proof.
-    intros Hok Hl Hnp H.
+    intros Hok Hl Hnp Hjok H.
     pose proof (run1_isXAddr4 RV32IM _ _ _ _ _ _ H) as Hx.
     destruct (nonpriv_cases _ Hnp) as [[i Hd] | [[mm Hd] | [Hd | [Hd | [[a [b Hd]] | [Hd Hw0]]]]]].
-    - exact (run1_transfer RV32IM m mc _ md z _ _ _ (NAP_tail_I (Hw := eq_refl) i) Hl Hd H).
+    - destruct (nj_or_j i) as [Hnj | Hj].
+      + exact (run1_transfer RV32IM m mc _ md z _ _ _ (NAP_tail_I i Hnj) Hl Hd H).
+      + rewrite Hd in Hjok.
+        refine (run1_transfer_safe RV32IM m mc _ md z _ _ _ _ Hl Hd H).
+        assert (Hj2: jump_ok (IInstruction i)
+                  (RiscvMachine.getRegs (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr (RiscvMachine.getPc m))) m))
+                  (RiscvMachine.getPc (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr (RiscvMachine.getPc m))) m))).
+        { clear -Hjok. destruct m as [regs pc npc mem xa log tr]. cbn in Hjok |- *. exact Hjok. }
+        exact (Safe_tail_jump _ (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr (RiscvMachine.getPc m))) m) (MetricLogging.addMetricLoads 1 mc) Hj Hj2).
     - exact (run1_transfer RV32IM m mc _ md z _ _ _ (NAP_tail_M mm) Hl Hd H).
     - exact (run1_transfer RV32IM m mc _ md z _ _ _ NAP_tail_uret Hl Hd H).
     - exfalso.
-      destruct (run1_priv (Hw := eq_refl) RV32IM m mc h md z (CSRInstruction Wfi) post Hok I Hx Hl Hd H) as (out & Hp & _).
+      destruct (run1_priv (Hw := eq_refl) RV32IM m mc h md z (CSRInstruction Wfi) post Hok I Hx Hl Hd H) as (out & le & Hp & _).
       cbn [psem_ins psem_ci] in Hp. discriminate Hp.
     - exfalso.
-      destruct (run1_priv (Hw := eq_refl) RV32IM m mc h md z (CSRInstruction (Sfence_vma a b)) post Hok I Hx Hl Hd H) as (out & Hp & _).
+      destruct (run1_priv (Hw := eq_refl) RV32IM m mc h md z (CSRInstruction (Sfence_vma a b)) post Hok I Hx Hl Hd H) as (out & le & Hp & _).
       cbn [psem_ins psem_ci] in Hp. discriminate Hp.
     - exfalso.
       assert (Hr: 0 <= Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) < 2 ^ width).
       { pose proof (Zmod.unsigned_range (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) as [R | [R | R]]; [| lia | lia].
         change (2 ^ width) with 4294967296. change (2 ^ (8 * Z.of_nat 4)) with 4294967296 in R. exact R. }
-      destruct (run1_priv (Hw := eq_refl) RV32IM m mc h md z (InvalidInstruction (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) post Hok Hr Hx Hl Hd H) as (out & Hp & _).
+      destruct (run1_priv (Hw := eq_refl) RV32IM m mc h md z (InvalidInstruction (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) post Hok Hr Hx Hl Hd H) as (out & le & Hp & _).
       cbn [psem_ins] in Hp.
       destruct (Z.eqb_spec (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) 0) as [E | NE].
       + exact (Hw0 E).
@@ -1538,8 +1551,8 @@ Section OutFacts.
     intros Hok H.
     destruct Hok as (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9).
     cbv [u32] in O2, O3. change (2 ^ width) with 4294967296 in O2, O3. change (2 ^ 32) with 4294967296 in O2, O3.
-    assert (Ht: forall md' pc' cause regs', ok_out (trap_out h md' pc' cause regs')).
-    { intros. cbv [ok_out trap_out o_npc trap_target].
+    assert (Ht2: forall md' pc' cause info regs', ok_out (trap_out_i h md' pc' cause info regs')).
+    { intros. cbv [ok_out trap_out_i o_npc trap_target].
       rewrite (regToZ_ZToReg_small).
       - apply Z.mod_mul. lia.
       - change (2 ^ width) with 4294967296.
@@ -1547,12 +1560,16 @@ Section OutFacts.
         pose proof (Z.mul_div_le (h_mtvec h) 4 ltac:(lia)).
         pose proof (Z.div_pos (h_mtvec h) 4 ltac:(lia) ltac:(lia)).
         lia. }
+    assert (Ht: forall md' pc' cause regs', ok_out (trap_out h md' pc' cause regs'))
+      by (intros; exact (Ht2 md' pc' cause 0 regs')).
     assert (Hm: regToZ_unsigned (ZToReg (h_mepc h) : word) mod 4 = 0).
     { rewrite (regToZ_ZToReg_small) by (match goal with |- context [2 ^ ?w] => replace (2 ^ w) with 4294967296 by reflexivity end; lia).
       pose proof (Z.land_ones (h_mepc h) 2 ltac:(lia)). change (Z.ones 2) with 3 in H0. change (2 ^ 2) with 4 in H0.
       rewrite <- H0. exact O4. }
     cbv [psem_ins] in H.
     destruct ins as [i0 | m0 | a0 | f0 | i64 | m64 | a64 | f64 | c | j]; try discriminate H.
+    - cbv [jump_trap] in H. destruct (jmisb _ _ _); [| discriminate H].
+      injection H as <-. cbv [jtrap]. apply Ht2.
     - destruct c; cbn [psem_ci] in H;
         first [ exact (csr_out_ok _ _ _ _ _ _ (Ht md pc 2 regs) H)
               | (injection H as <-; exact I)
