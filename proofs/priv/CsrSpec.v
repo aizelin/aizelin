@@ -1015,24 +1015,55 @@ Section CsrSpec.
   Definition jtrap (h: HW) (md: PrivMode) (pc t: word) (regs: Registers) : Out :=
     trap_out_i h md pc 0 (regToZ_unsigned t) regs.
 
+  Definition isjumpb (ins: Instruction) : bool :=
+    match ins with
+    | IInstruction (Jal _ _) | IInstruction (Jalr _ _ _) | IInstruction (Beq _ _ _) | IInstruction (Bne _ _ _)
+    | IInstruction (Blt _ _ _) | IInstruction (Bge _ _ _) | IInstruction (Bltu _ _ _)
+    | IInstruction (Bgeu _ _ _) => true
+    | _ => false
+    end.
+
+  (** La condition de prise du saut, la cible, et « le saut lève une exception ». *)
+  Definition jcond (ins: Instruction) (regs: Registers) : bool :=
+    let x := fun r => getReg regs r in
+    match ins with
+    | IInstruction (Jal _ _) | IInstruction (Jalr _ _ _) => true
+    | IInstruction (Beq rs1 rs2 _) => reg_eqb (x rs1) (x rs2)
+    | IInstruction (Bne rs1 rs2 _) => negb (reg_eqb (x rs1) (x rs2))
+    | IInstruction (Blt rs1 rs2 _) => signed_less_than (x rs1) (x rs2)
+    | IInstruction (Bge rs1 rs2 _) => negb (signed_less_than (x rs1) (x rs2))
+    | IInstruction (Bltu rs1 rs2 _) => ltu (x rs1) (x rs2)
+    | IInstruction (Bgeu rs1 rs2 _) => negb (ltu (x rs1) (x rs2))
+    | _ => false
+    end.
+
+  Definition jtgt (ins: Instruction) (regs: Registers) (pc: word) : word :=
+    match ins with
+    | IInstruction (Jal _ imm) => add pc (ZToReg imm)
+    | IInstruction (Jalr _ rs1 imm) => and (add (getReg regs rs1) (ZToReg imm)) (lnot (ZToReg 1))
+    | IInstruction (Beq _ _ imm) | IInstruction (Bne _ _ imm) | IInstruction (Blt _ _ imm)
+    | IInstruction (Bge _ _ imm) | IInstruction (Bltu _ _ imm) | IInstruction (Bgeu _ _ imm) =>
+        add pc (ZToReg imm)
+    | _ => pc
+    end.
+
+  Definition jmisb (ins: Instruction) (regs: Registers) (pc: word) : bool :=
+    andb (isjumpb ins) (andb (jcond ins regs) (misal (jtgt ins regs pc))).
+
   (** Sémantique du trap d'un saut : [Some] exactement quand une exception est levée. *)
   Definition jump_trap (ins: Instruction) (regs: Registers) (h: HW) (md: PrivMode) (pc: word) : option Out :=
-    let x := fun r => getReg regs r in
-    let br := fun (c: bool) imm =>
-      let t := add pc (ZToReg imm) in if andb c (misal t) then Some (jtrap h md pc t regs) else None in
-    match ins with
-    | IInstruction (Jal _ imm) => br true imm
-    | IInstruction (Jalr _ rs1 imm) =>
-        let t := and (add (x rs1) (ZToReg imm)) (lnot (ZToReg 1)) in
-        if misal t then Some (jtrap h md pc t regs) else None
-    | IInstruction (Beq rs1 rs2 imm) => br (reg_eqb (x rs1) (x rs2)) imm
-    | IInstruction (Bne rs1 rs2 imm) => br (negb (reg_eqb (x rs1) (x rs2))) imm
-    | IInstruction (Blt rs1 rs2 imm) => br (signed_less_than (x rs1) (x rs2)) imm
-    | IInstruction (Bge rs1 rs2 imm) => br (negb (signed_less_than (x rs1) (x rs2))) imm
-    | IInstruction (Bltu rs1 rs2 imm) => br (ltu (x rs1) (x rs2)) imm
-    | IInstruction (Bgeu rs1 rs2 imm) => br (negb (ltu (x rs1) (x rs2))) imm
-    | _ => None
-    end.
+    if jmisb ins regs pc then Some (jtrap h md pc (jtgt ins regs pc) regs) else None.
+
+  Lemma jump_ok_jmisb ins regs pc :
+    isjump ins -> (jump_ok ins regs pc <-> jmisb ins regs pc = false).
+  Proof.
+    intros Hj. destruct ins as [i | | | | | | | | | ]; try contradiction Hj.
+    destruct i; try contradiction Hj; cbv [jump_ok jmisb isjumpb jcond jtgt]; cbn [andb];
+      first [ tauto
+            | (match goal with |- context [misal ?t] => generalize (misal t) end;
+               match goal with |- context [(?c = true -> _)] => generalize c end;
+               intros cc m; destruct cc, m; cbn; intuition discriminate) ].
+  Qed.
 
 
   Definition psem_ins (ins: Instruction) (regs: Registers) (h: HW) (md: PrivMode) (pc: word) : option Out :=
@@ -1212,7 +1243,7 @@ Section CsrSpec.
       assert (Z0: regToZ_unsigned (ZToReg 0 : word) = 0) by (apply regToZ_ZToReg_small; rewrite Hw; lia);
       rewrite Z0 in Hc; lia
     | eexists; eexists; split;
-      [ cbv [jump_trap jtrap]; cbv zeta;
+      [ cbv [jump_trap jtrap jmisb isjumpb jcond jtgt]; cbv zeta;
         match goal with |- context [if ?g then _ else _] =>
           let Eg := fresh "Eg" in
           destruct g eqn:Eg;
