@@ -104,9 +104,11 @@ Definition regs_set (r: PrivRegs) (f: CSRField) (v: Z) : option PrivRegs :=
   end.
 
 (** Causes de trap que le matériel reflète : instruction illégale d'info nulle (2), point
-    d'arrêt (3), appel système depuis U (8) ou M (11) ; toujours avec [mtval] = 0. *)
+    d'arrêt (3), appel système depuis U (8) ou M (11), toujours avec [mtval] = 0 ; saut ou branche
+    à cible désalignée (0), dont [mtval] est la cible, donc un mot non multiple de 4 (A2.2). *)
 Definition trap_ok (r: PrivRegs) : Prop :=
-  r.(r_mtval) = 0 /\ (r.(r_mcc) = 2 \/ r.(r_mcc) = 3 \/ r.(r_mcc) = 8 \/ r.(r_mcc) = 11).
+  (r.(r_mtval) = 0 /\ (r.(r_mcc) = 2 \/ r.(r_mcc) = 3 \/ r.(r_mcc) = 8 \/ r.(r_mcc) = 11))
+  \/ (r.(r_mcc) = 0 /\ r.(r_mtval) mod 4 <> 0).
 
 (** Finalisation d'un trap levé depuis le mode [md] (voir l'en-tête). *)
 Definition trap_final (md: PrivMode) (r: PrivRegs) : PrivRegs :=

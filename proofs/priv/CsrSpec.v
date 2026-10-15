@@ -20,6 +20,9 @@ Require Import riscv.Spec.CSRField.
 Require Import riscv.Spec.CSRGetSet.
 Require Import riscv.Spec.CSRSpec.
 Require Import riscv.Spec.ExecuteCSR.
+Require Import riscv.Spec.Execute.
+Require Import riscv.Spec.ExecuteI.
+Require Import riscv.Spec.LeakageOfInstr.
 Require Import riscv.Platform.RiscvMachine.
 Require Import riscv.Platform.MetricRiscvMachine.
 Require Import riscv.Platform.MetricLogging.
@@ -467,13 +470,17 @@ Section CsrSpec.
     o_regs: Registers; o_h: HW; o_md: PrivMode; o_npc: option word; o_tr: bool;
   }.
 
-  Definition trap_hw (h: HW) (md: PrivMode) (pc cause: Z) : HW :=
-    mkHW h.(h_mscratch) h.(h_mtvec) (Z.land pc (-4)) cause 0 0 h.(h_mie) (encodePrivMode md).
+  (** Le trap d'info [info] (A2.2 : cause 0, [mtval] = cible du saut) ; [trap_hw] est le cas [info = 0]. *)
+  Definition trap_hw_i (h: HW) (md: PrivMode) (pc cause info: Z) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) (Z.land pc (-4)) cause info 0 h.(h_mie) (encodePrivMode md).
+  Definition trap_hw (h: HW) (md: PrivMode) (pc cause: Z) : HW := trap_hw_i h md pc cause 0.
 
   Definition trap_target (h: HW) : word := ZToReg (Z.shiftl h.(h_mtvec) (-2) * 4).
 
+  Definition trap_out_i (h: HW) (md: PrivMode) (pc: word) (cause info: Z) (regs: Registers) : Out :=
+    mkOut regs (trap_hw_i h md (regToZ_unsigned pc) cause info) Machine (Some (trap_target h)) true.
   Definition trap_out (h: HW) (md: PrivMode) (pc: word) (cause: Z) (regs: Registers) : Out :=
-    mkOut regs (trap_hw h md (regToZ_unsigned pc) cause) Machine (Some (trap_target h)) true.
+    trap_out_i h md pc cause 0 regs.
 
   (** État final de la plateforme : [m] et [mc] sont la machine et les métriques après la
       recherche d'instruction et les événements de fuite, avant l'exécution. *)
@@ -496,11 +503,11 @@ Section CsrSpec.
     apply Z.mod_0_l. apply Z.pow_nonzero; lia.
   Qed.
 
-  Lemma trap_final_hw h md pc code :
+  Lemma trap_final_hw_i h md pc code info :
     0 <= code < 2 ^ 31 ->
-    trap_final md (raise_regs (of_hw h) pc code 0) = of_hw (trap_hw h md pc code).
+    trap_final md (raise_regs (of_hw h) pc code info) = of_hw (trap_hw_i h md pc code info).
   Proof.
-    intros Hc. cbv [trap_final raise_regs of_hw trap_hw].
+    intros Hc. cbv [trap_final raise_regs of_hw trap_hw_i].
     cbn [set_mcc set_mepc set_mpie set_mpp set_mtval r_mscratch r_mepc r_mtval r_mtvb r_mtvm r_mcc r_mci r_mie
          r_mpie r_mpp h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp].
     change (32 - 1) with 31.
@@ -510,24 +517,49 @@ Section CsrSpec.
 
   Lemma elim_raise_hw {A} (isInt code info: word) m mc h md postF postA :
     mcomp_sat_priv (raiseExceptionWithInfo isInt code info : M A) (sP m mc (of_hw h) md) postF postA ->
+    (regToZ_unsigned info = 0 /\
+     (regToZ_unsigned code = 2 \/ regToZ_unsigned code = 3 \/ regToZ_unsigned code = 8
+      \/ regToZ_unsigned code = 11) /\
+     postA (apply_out (trap_out h md m.(RiscvMachine.getPc) (regToZ_unsigned code) m.(RiscvMachine.getRegs)) m mc))
+    \/
+    (regToZ_unsigned code = 0 /\ regToZ_unsigned info mod 4 <> 0 /\
+     postA (apply_out (trap_out_i h md m.(RiscvMachine.getPc) 0 (regToZ_unsigned info) m.(RiscvMachine.getRegs)) m mc)).
+  Proof.
+    intros H. apply elim_raise_regs in H. destruct H as [Htrap H].
+    cbv [trap_ok raise_regs set_mcc set_mepc set_mpie set_mpp set_mtval] in Htrap.
+    cbn in Htrap.
+    destruct Htrap as [[Hi0 Hc0] | [Hc0 Hi0]].
+    - left.
+      assert (Hi: regToZ_unsigned info = 0) by exact Hi0.
+      assert (Hc: regToZ_unsigned code = 2 \/ regToZ_unsigned code = 3 \/ regToZ_unsigned code = 8
+                  \/ regToZ_unsigned code = 11) by exact Hc0.
+      assert (Hr: 0 <= regToZ_unsigned code < 2 ^ 31) by (destruct Hc as [E|[E|[E|E]]]; rewrite E; lia).
+      rewrite Hi in H.
+      rewrite (trap_final_hw_i h md _ _ 0 Hr) in H.
+      refine (conj Hi (conj Hc _)).
+      destruct m as [regs pc npc mem xaddrs log trace].
+      exact H.
+    - right.
+      assert (Hc: regToZ_unsigned code = 0) by exact Hc0.
+      assert (Hi: regToZ_unsigned info mod 4 <> 0) by exact Hi0.
+      assert (Hr: 0 <= regToZ_unsigned code < 2 ^ 31) by (rewrite Hc; lia).
+      rewrite (trap_final_hw_i h md _ _ _ Hr) in H.
+      refine (conj Hc (conj Hi _)).
+      rewrite Hc in H.
+      destruct m as [regs pc npc mem xaddrs log trace].
+      exact H.
+  Qed.
+
+  (** Cas où l'appelant sait que la cause n'est pas 0 (anciens utilisateurs). *)
+  Lemma elim_raise_hw_nz {A} (isInt code info: word) m mc h md postF postA :
+    regToZ_unsigned code <> 0 ->
+    mcomp_sat_priv (raiseExceptionWithInfo isInt code info : M A) (sP m mc (of_hw h) md) postF postA ->
     regToZ_unsigned info = 0 /\
     (regToZ_unsigned code = 2 \/ regToZ_unsigned code = 3 \/ regToZ_unsigned code = 8
      \/ regToZ_unsigned code = 11) /\
     postA (apply_out (trap_out h md m.(RiscvMachine.getPc) (regToZ_unsigned code) m.(RiscvMachine.getRegs)) m mc).
   Proof.
-    intros H. apply elim_raise_regs in H. destruct H as [Htrap H].
-    cbv [trap_ok raise_regs set_mcc set_mepc set_mpie set_mpp set_mtval] in Htrap.
-    cbn in Htrap.
-    destruct Htrap as [Hi0 Hc0].
-    assert (Hi: regToZ_unsigned info = 0) by exact Hi0.
-    assert (Hc: regToZ_unsigned code = 2 \/ regToZ_unsigned code = 3 \/ regToZ_unsigned code = 8
-                \/ regToZ_unsigned code = 11) by exact Hc0.
-    assert (Hr: 0 <= regToZ_unsigned code < 2 ^ 31) by (destruct Hc as [E|[E|[E|E]]]; rewrite E; lia).
-    rewrite Hi in H.
-    rewrite (trap_final_hw h md _ _ Hr) in H.
-    refine (conj Hi (conj Hc _)).
-    destruct m as [regs pc npc mem xaddrs log trace].
-    exact H.
+    intros Hnz H. apply elim_raise_hw in H. destruct H as [H | [Hc _]]; [exact H | contradiction].
   Qed.
 
   (** ** Accès aux CSR par classe *)
@@ -605,8 +637,8 @@ Section CsrSpec.
                 Bind (raiseExceptionWithInfo (ZToReg 0) (ZToReg 2) (ZToReg 0) : M Z) (fun r => Return (ZToReg r)))
       by (destruct c; cbn [ccls_of] in Hc; try discriminate Hc; reflexivity).
     rewrite Hg in H. rewrite sat_bind, sat_bind in H.
-    apply elim_raise_hw in H. destruct H as (_ & _ & H).
     assert (E: regToZ_unsigned (ZToReg 2 : word) = 2) by (apply regToZ_ZToReg_small; rewrite Hw; lia).
+    apply elim_raise_hw_nz in H; [| rewrite E; lia]. destruct H as (_ & _ & H).
     rewrite E in H. exact H.
   Qed.
 
@@ -671,8 +703,9 @@ Section CsrSpec.
     destruct (orb (PrivMode_ltb md (decodePrivMode (bitSlice c12 8 10)))
                   (andb (Z.eqb (bitSlice c12 10 12) 3) isW)) eqn:E.
     - cbv [when] in H. try rewrite E in H.
-      unfold raiseException in H. apply elim_raise_hw in H. destruct H as (_ & _ & H).
+      unfold raiseException in H.
       assert (E2: regToZ_unsigned (ZToReg 2 : word) = 2) by (apply regToZ_ZToReg_small; rewrite Hw; lia).
+      apply elim_raise_hw_nz in H; [| rewrite E2; lia]. destruct H as (_ & _ & H).
       rewrite E2 in H. exact H.
     - cbv [when] in H. try rewrite E in H. rewrite sat_ret in H. exact H.
   Qed.
@@ -860,12 +893,14 @@ Section CsrSpec.
   Proof. apply regToZ_ZToReg_small. Qed.
 
   Lemma elim_raiseException {A} (code: Z) (K: A -> M unit) m mc h md postF postA :
-    0 <= code < 2 ^ width ->
+    0 < code < 2 ^ width ->
     mcomp_sat_priv (raiseException (ZToReg 0) (ZToReg code) : M A) (sP m mc (of_hw h) md) postF postA ->
     (code = 2 \/ code = 3 \/ code = 8 \/ code = 11) /\ postA (trapA h md m mc code).
   Proof.
-    intros Hr H. unfold raiseException in H. apply elim_raise_hw in H.
-    destruct H as (_ & Hc & H). rewrite (regToZ_small_ZToReg code Hr) in Hc, H. exact (conj Hc H).
+    intros Hr H. unfold raiseException in H.
+    assert (Hr': 0 <= code < 2 ^ width) by lia.
+    apply elim_raise_hw_nz in H; [| rewrite (regToZ_small_ZToReg code Hr'); lia].
+    destruct H as (_ & Hc & H). rewrite (regToZ_small_ZToReg code Hr') in Hc, H. exact (conj Hc H).
   Qed.
 
   Lemma elim_sys_exec ci m mc h md postF postA :
@@ -874,7 +909,7 @@ Section CsrSpec.
     sys_post ci m mc h md postF postA.
   Proof.
     intros Hci Hok H.
-    assert (Hw0: forall c, 0 <= c < 32 -> 0 <= c < 2 ^ width) by (intros c Hc; rewrite Hw; lia).
+    assert (Hw0: forall c, 0 < c < 32 -> 0 < c < 2 ^ width) by (intros c Hc; rewrite Hw; lia).
     destruct Hci as [-> | [-> | [-> | [-> | ->]]]]; cbv [ExecuteCSR.execute] in H; cbv [sys_post].
     - (* ecall *)
       rewrite sat_bind, sat_get_mode in H. cbn beta in H.
@@ -941,10 +976,70 @@ Section CsrSpec.
     | _ => Some (mkOut regs h md None false)
     end.
 
+  (** ** Sauts et branches à cible désalignée (A2.2) *)
+
+  (** Le test d'alignement de la cible, exactement celui de [ExecuteI.execute]. *)
+  Definition misal (t: word) : bool := negb (reg_eqb (remu t (ZToReg 4)) (ZToReg 0)).
+
+  (** Le saut ne lève pas d'exception pour l'état [(regs, pc)] : cible alignée si le saut est pris. *)
+  Definition jump_ok (ins: Instruction) (regs: Registers) (pc: word) : Prop :=
+    match ins with
+    | IInstruction (Jal _ imm) => misal (add pc (ZToReg imm)) = false
+    | IInstruction (Jalr _ rs1 imm) =>
+        misal (and (add (getReg regs rs1) (ZToReg imm)) (lnot (ZToReg 1))) = false
+    | IInstruction (Beq rs1 rs2 imm) =>
+        reg_eqb (getReg regs rs1) (getReg regs rs2) = true -> misal (add pc (ZToReg imm)) = false
+    | IInstruction (Bne rs1 rs2 imm) =>
+        negb (reg_eqb (getReg regs rs1) (getReg regs rs2)) = true -> misal (add pc (ZToReg imm)) = false
+    | IInstruction (Blt rs1 rs2 imm) =>
+        signed_less_than (getReg regs rs1) (getReg regs rs2) = true -> misal (add pc (ZToReg imm)) = false
+    | IInstruction (Bge rs1 rs2 imm) =>
+        negb (signed_less_than (getReg regs rs1) (getReg regs rs2)) = true ->
+        misal (add pc (ZToReg imm)) = false
+    | IInstruction (Bltu rs1 rs2 imm) =>
+        ltu (getReg regs rs1) (getReg regs rs2) = true -> misal (add pc (ZToReg imm)) = false
+    | IInstruction (Bgeu rs1 rs2 imm) =>
+        negb (ltu (getReg regs rs1) (getReg regs rs2)) = true -> misal (add pc (ZToReg imm)) = false
+    | _ => True
+    end.
+
+  Definition isjump (ins: Instruction) : Prop :=
+    match ins with
+    | IInstruction (Jal _ _) | IInstruction (Jalr _ _ _) | IInstruction (Beq _ _ _) | IInstruction (Bne _ _ _)
+    | IInstruction (Blt _ _ _) | IInstruction (Bge _ _ _) | IInstruction (Bltu _ _ _)
+    | IInstruction (Bgeu _ _ _) => True
+    | _ => False
+    end.
+
+  (** Le trap d'un saut désaligné : cause 0, [mtval] = la cible. *)
+  Definition jtrap (h: HW) (md: PrivMode) (pc t: word) (regs: Registers) : Out :=
+    trap_out_i h md pc 0 (regToZ_unsigned t) regs.
+
+  (** Sémantique du trap d'un saut : [Some] exactement quand une exception est levée. *)
+  Definition jump_trap (ins: Instruction) (regs: Registers) (h: HW) (md: PrivMode) (pc: word) : option Out :=
+    let x := fun r => getReg regs r in
+    let br := fun (c: bool) imm =>
+      let t := add pc (ZToReg imm) in if andb c (misal t) then Some (jtrap h md pc t regs) else None in
+    match ins with
+    | IInstruction (Jal _ imm) => br true imm
+    | IInstruction (Jalr _ rs1 imm) =>
+        let t := and (add (x rs1) (ZToReg imm)) (lnot (ZToReg 1)) in
+        if misal t then Some (jtrap h md pc t regs) else None
+    | IInstruction (Beq rs1 rs2 imm) => br (reg_eqb (x rs1) (x rs2)) imm
+    | IInstruction (Bne rs1 rs2 imm) => br (negb (reg_eqb (x rs1) (x rs2))) imm
+    | IInstruction (Blt rs1 rs2 imm) => br (signed_less_than (x rs1) (x rs2)) imm
+    | IInstruction (Bge rs1 rs2 imm) => br (negb (signed_less_than (x rs1) (x rs2))) imm
+    | IInstruction (Bltu rs1 rs2 imm) => br (ltu (x rs1) (x rs2)) imm
+    | IInstruction (Bgeu rs1 rs2 imm) => br (negb (ltu (x rs1) (x rs2))) imm
+    | _ => None
+    end.
+
+
   Definition psem_ins (ins: Instruction) (regs: Registers) (h: HW) (md: PrivMode) (pc: word) : option Out :=
     match ins with
     | CSRInstruction ci => psem_ci ci regs h md pc
     | InvalidInstruction i => if Z.eqb i 0 then Some (trap_out h md pc 2 regs) else None
+    | IInstruction _ => jump_trap ins regs h md pc
     | _ => None
     end.
 
@@ -1055,12 +1150,105 @@ Section CsrSpec.
       change (Execute.execute (InvalidInstruction i))
         with (raiseExceptionWithInfo (ZToReg 0) (ZToReg 2) (ZToReg i) : M unit) in H.
       rewrite sat_bind in H.
-      apply elim_raise_hw in H. destruct H as (Hi0 & _ & H).
+      assert (E2: regToZ_unsigned (ZToReg 2 : word) = 2) by (apply regToZ_ZToReg_small; rewrite Hw; lia).
+      apply elim_raise_hw_nz in H; [| rewrite E2; lia]. destruct H as (Hi0 & _ & H).
       rewrite (regToZ_small_ZToReg i Hi) in Hi0. subst i.
       cbv [psem_ins]. cbn [Z.eqb Pos.eqb].
-      assert (E2: regToZ_unsigned (ZToReg 2 : word) = 2) by (apply regToZ_ZToReg_small; rewrite Hw; lia).
       rewrite E2 in H.
       eexists; split; [reflexivity | exact H].
+  Qed.
+
+  (** ** Pas de calcul sur la plateforme privilégiée, forme « Bind » (élimination) *)
+
+  Lemma pb_assoc {A B C} (m: M A) (f: A -> M B) (g: B -> M C) s pf pa :
+    mcomp_sat_priv (Bind (Bind m f) g) s pf pa -> mcomp_sat_priv (Bind m (fun x => Bind (f x) g)) s pf pa.
+  Proof.
+    intros H. replace (Bind m (fun x => Bind (f x) g)) with (Bind (Bind m f) g)
+      by exact (free.bind_assoc m f g).
+    exact H.
+  Qed.
+
+  Lemma pb_ret {A B} (x: A) (k: A -> M B) s pf pa :
+    mcomp_sat_priv (Bind (Return x) k) s pf pa -> mcomp_sat_priv (k x) s pf pa.
+  Proof. intros H. exact H. Qed.
+
+  Lemma pb_getPC {A} (k: word -> M A) m mc cs md pf pa :
+    mcomp_sat_priv (Bind getPC k) (sP m mc cs md) pf pa ->
+    mcomp_sat_priv (k m.(RiscvMachine.getPc)) (sP m mc cs md) pf pa.
+  Proof. intros H. rewrite sat_bind in H. exact (elim_getPC _ _ _ _ _ _ H). Qed.
+
+  Lemma pb_getRegister {A} x (k: word -> M A) m mc cs md pf pa :
+    mcomp_sat_priv (Bind (getRegister x) k) (sP m mc cs md) pf pa ->
+    mcomp_sat_priv (k (getReg m.(RiscvMachine.getRegs) x)) (sP m mc cs md) pf pa.
+  Proof. intros H. rewrite sat_bind in H. exact (elim_getRegister _ _ _ _ _ _ _ H). Qed.
+
+  Lemma pb_leak {A} e (k: unit -> M A) m mc cs md pf pa :
+    mcomp_sat_priv (Bind (leakEvent e) k) (sP m mc cs md) pf pa ->
+    mcomp_sat_priv (k tt) (sP (RiscvMachine.withLeakageEvent e m) mc cs md) pf pa.
+  Proof. intros H. rewrite sat_bind in H. exact (elim_leakEvent _ _ _ _ _ _ _ H). Qed.
+
+  Ltac pe1 H :=
+    lazymatch type of H with
+    | mcomp_sat_priv (Bind (Bind _ _) _) _ _ _ => apply pb_assoc in H
+    | mcomp_sat_priv (Bind (Return _) _) _ _ _ => apply pb_ret in H
+    | mcomp_sat_priv (Bind getPC _) _ _ _ => apply pb_getPC in H
+    | mcomp_sat_priv (Bind (getRegister _) _) _ _ _ => apply pb_getRegister in H
+    | mcomp_sat_priv (Bind (leakEvent _) _) _ _ _ => apply pb_leak in H
+    end.
+  Ltac pnorm H :=
+    cbv beta iota delta [RiscvMachine.withLeakageEvent RiscvMachine.getPc RiscvMachine.getRegs] in H.
+  Ltac pe H := repeat (pe1 H; pnorm H).
+
+  (** Queue de [run1] après le décodage : fuite, événement de fuite, exécution, fin de cycle. *)
+  Definition tail_of (ins: Instruction) : M unit :=
+    Bind (LeakageOfInstr.leakage_of_instr getRegister ins) (fun le =>
+      Bind (leakEvent le) (fun _ =>
+        Bind (Execute.execute ins) (fun _ => endCycleNormal))).
+
+  Ltac jraise H :=
+    rewrite sat_bind in H; apply elim_raise_hw in H;
+    destruct H as [(_ & Hc & _) | (_ & _ & H)];
+    [ exfalso;
+      assert (Z0: regToZ_unsigned (ZToReg 0 : word) = 0) by (apply regToZ_ZToReg_small; rewrite Hw; lia);
+      rewrite Z0 in Hc; lia
+    | eexists; eexists; split;
+      [ cbv [jump_trap jtrap]; cbv zeta;
+        match goal with |- context [if ?g then _ else _] =>
+          let Eg := fresh "Eg" in
+          destruct g eqn:Eg;
+          [ reflexivity
+          | exfalso; unfold misal in Eg;
+            repeat match goal with Ex: _ = true |- _ => rewrite Ex in Eg end;
+            cbn [andb negb] in Eg; first [discriminate Eg | (match goal with Ex: ?T |- _ => idtac "HYP" T end; fail)] ]
+        end
+      | exact H ] ].
+
+  Ltac jstep :=
+    lazymatch goal with
+    | H: mcomp_sat_priv (Bind (raiseExceptionWithInfo _ _ _) _) _ _ _ |- _ => jraise H
+    | H: mcomp_sat_priv (Bind (if ?c then _ else _) _) _ _ _ |- _ =>
+        let E := fresh "E" in
+        destruct c eqn:E; cbv iota in H;
+        [ jstep
+        | exfalso; match goal with Hb: ~ jump_ok _ _ _ |- _ =>
+            apply Hb; cbv [jump_ok]; first [ exact E | (intros Hc; congruence) | (intros _; exact E) ] end ]
+    end.
+
+  (** Un saut ou une branche à cible désalignée lève une exception de cause 0 : l'effet de la
+      queue de [run1] est [jump_trap]. *)
+  Lemma tail_jump_priv ins m mc h md post :
+    isjump ins -> ~ jump_ok ins m.(RiscvMachine.getRegs) m.(RiscvMachine.getPc) ->
+    mcomp_sat_priv (tail_of ins) (sP m mc (of_hw h) md) (fun _ => post) post ->
+    exists out le, jump_trap ins m.(RiscvMachine.getRegs) h md m.(RiscvMachine.getPc) = Some out /\
+                   post (apply_out out (RiscvMachine.withLeakageEvent le m) mc).
+  Proof.
+    destruct m as [regs pc npc mem xa log trace]. cbn [RiscvMachine.getRegs RiscvMachine.getPc].
+    intros Hj Hbad H. unfold tail_of in H.
+    destruct ins as [i | | | | | | | | | ]; try contradiction Hj.
+    destruct i; try contradiction Hj;
+      cbv [LeakageOfInstr.leakage_of_instr LeakageOfInstr.instr_leakage LeakageOfInstr.leakage_of_instr_I
+           Execute.execute ExecuteI.execute when] in H;
+      pe H; jstep.
   Qed.
 
   (** ** [run1] sur une instruction privilégiée *)
@@ -1089,13 +1277,20 @@ Section CsrSpec.
 
     Lemma run1_priv m mc h md z ins post :
       hw_ok h ->
-      (match ins with CSRInstruction _ => True | InvalidInstruction i => 0 <= i < 2 ^ width | _ => False end) ->
+      (match ins with
+       | CSRInstruction _ => True
+       | InvalidInstruction i => 0 <= i < 2 ^ width
+       | IInstruction _ => isjump ins /\ ~ jump_ok ins m.(RiscvMachine.getRegs) m.(RiscvMachine.getPc)
+       | _ => False end) ->
       isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs) ->
       Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
       decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = ins ->
       mcomp_sat_priv (run1 iset : M unit) (sP m mc (of_hw h) md) (fun _ => post) post ->
-      exists out, psem_ins ins m.(RiscvMachine.getRegs) h md m.(RiscvMachine.getPc) = Some out /\
-                  post (apply_out out (m1 m) (addMetricLoads 1 mc)).
+      exists out le, psem_ins ins m.(RiscvMachine.getRegs) h md m.(RiscvMachine.getPc) = Some out /\
+                     post (apply_out out
+                             (RiscvMachine.withLeakageEvent le
+                                (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m))
+                             (addMetricLoads 1 mc)).
     Proof.
       intros Hok Hi Hx Hl Hd H.
       destruct m as [regs pc npc mem xaddrs log trace].
@@ -1106,17 +1301,43 @@ Section CsrSpec.
       apply elim_leakEvent in H.
       rewrite sat_bind in H.
       eapply (elim_loadWord_fetch _ z) in H; [| exact Hx | exact Hl]. cbn beta in H.
-      rewrite sat_bind in H.
       match type of H with context [decode iset ?x] =>
         assert (Hd': decode iset x = ins) by exact Hd; rewrite Hd' in H end.
-      match type of H with context [LeakageOfInstr.leakage_of_instr ?g ?i] =>
-        assert (Hleak: LeakageOfInstr.leakage_of_instr g i = (Return None : M (option LeakageOfInstr.LeakageEvent)))
-          by (destruct i; try exact (False_rect _ Hi); reflexivity);
-        rewrite Hleak in H
-      end.
-      rewrite sat_ret, sat_bind in H.
-      apply elim_leakEvent in H.
-      exact (exec_priv ins _ _ h md post Hok Hi H).
+      destruct ins as [i|i|i|i|i|i|i|i|ci|i].
+      - (* saut ou branche à cible désalignée *)
+        destruct Hi as [Hj Hbad].
+        match type of H with
+        | mcomp_sat_priv _ (mkMPrivMachine (mkMetricRiscvMachine ?m1 ?mc1) _ _) _ _ =>
+            destruct (tail_jump_priv (IInstruction i) m1 mc1 h md post Hj Hbad H) as (out & le & Hp & Hpost)
+        end.
+        exists out, le. exact (conj Hp Hpost).
+      - exfalso; exact Hi.
+      - exfalso; exact Hi.
+      - exfalso; exact Hi.
+      - exfalso; exact Hi.
+      - exfalso; exact Hi.
+      - exfalso; exact Hi.
+      - exfalso; exact Hi.
+      - rewrite sat_bind in H.
+        match type of H with context [LeakageOfInstr.leakage_of_instr ?g ?i0] =>
+          assert (Hleak: LeakageOfInstr.leakage_of_instr g i0 = (Return None : M (option LeakageOfInstr.LeakageEvent)))
+            by reflexivity;
+          rewrite Hleak in H
+        end.
+        rewrite sat_ret, sat_bind in H.
+        apply elim_leakEvent in H.
+        destruct (exec_priv _ _ _ h md post Hok Hi H) as (out & Hp & Hpost).
+        exists out, None. exact (conj Hp Hpost).
+      - rewrite sat_bind in H.
+        match type of H with context [LeakageOfInstr.leakage_of_instr ?g ?i0] =>
+          assert (Hleak: LeakageOfInstr.leakage_of_instr g i0 = (Return None : M (option LeakageOfInstr.LeakageEvent)))
+            by reflexivity;
+          rewrite Hleak in H
+        end.
+        rewrite sat_ret, sat_bind in H.
+        apply elim_leakEvent in H.
+        destruct (exec_priv _ _ _ h md post Hok Hi H) as (out & Hp & Hpost).
+        exists out, None. exact (conj Hp Hpost).
     Qed.
   End Run1.
 

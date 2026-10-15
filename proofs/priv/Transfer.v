@@ -1,13 +1,17 @@
 (** * Transfert : plateforme privilégiée -> MetricMinimalMMIO pour les instructions ordinaires.
 
-    J3b/A2.1.  Pour une instruction RV32I/M qui n'est pas privilégiée, la sûreté de [run1] sur la
-    plateforme privilégiée entraîne celle de [run1] sur [MetricMinimalMMIO] (avec les mêmes
+    J3b/A2.1 et A2.2.  Pour une instruction RV32I/M qui n'est pas privilégiée, la sûreté de [run1]
+    sur la plateforme privilégiée entraîne celle de [run1] sur [MetricMinimalMMIO] (avec les mêmes
     postconditions, à registres privilégiés et mode près, qui ne changent pas).  Cela permet de
     réutiliser telle quelle la preuve de pont de T-user pour tout ce qui n'est pas privilégié.
 
-    Les seules primitives privilégiées qui apparaissent dans ces instructions sont dans
-    [raiseExceptionWithInfo] (sauts et branches à cible désalignée, cause 0), que la plateforme
-    refuse ([trap_ok]) : ces branches sont fausses des deux côtés. *)
+    Deux mécanismes :
+    - [NAP] (« no allowed priv ») : un prédicat syntaxique sur le programme monadique, pour les
+      instructions dont le calcul n'atteint jamais de primitive privilégiée ;
+    - [Safe] + [safe_transfer] : un prédicat sémantique (le calcul est sûr sur la plateforme de base
+      avec une postcondition triviale), pour les sauts et branches dont le comportement dépend de
+      l'état (alignement de la cible : A2.2).  Une cible désalignée lève une exception de cause 0,
+      que la plateforme privilégiée accepte ([trap_ok]) et que la plateforme de base refuse. *)
 
 From Coq Require Import ZArith List.
 Require Import coqutil.Map.Interface.
@@ -45,16 +49,11 @@ Section Transfer.
   Local Notation sP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md).
   Local Notation mkM := mkMetricRiscvMachine.
 
-  (** [NAP m] : aucune primitive privilégiée de [m] n'est atteignable avec succès, sauf sous un
-      [raiseExceptionWithInfo] dont la cause est refusée par la plateforme. *)
+  (** [NAP m] : aucune primitive privilégiée de [m] n'est atteignable. *)
   Inductive NAP {A: Type} : M A -> Prop :=
   | NAP_ret x : NAP (free.ret x)
   | NAP_act f p (k: primitive_result p -> M A) :
-      nonpriv p -> (forall r, NAP (k r)) -> NAP (free.act (f, p) k)
-  | NAP_raise B isInt code info (k: B -> M A) :
-      ~ (regToZ_unsigned code = 2 \/ regToZ_unsigned code = 3 \/ regToZ_unsigned code = 8
-         \/ regToZ_unsigned code = 11) ->
-      NAP (Bind (raiseExceptionWithInfo isInt code info : M B) k).
+      nonpriv p -> (forall r, NAP (k r)) -> NAP (free.act (f, p) k).
 
   Lemma NAP_bind {A B} (m: M A) (k: A -> M B) :
     NAP m -> (forall x, NAP (k x)) -> NAP (Bind m k).
@@ -63,27 +62,10 @@ Section Transfer.
     - exact (Hk x).
     - cbn [Bind free.Monad_free]. cbv [free.bind]. cbn.
       apply NAP_act; [assumption |]. intros r. apply H1.
-    - match goal with |- NAP (Bind (Bind ?r ?k0) ?k) => assert (E: Bind (Bind r k0) k = Bind r (fun x => Bind (k0 x) k)) by exact (free.bind_assoc _ _ _); rewrite E end.
-      apply NAP_raise. assumption.
   Qed.
 
   Lemma NAP_if {A} (c: bool) (t e: M A) : NAP t -> NAP e -> NAP (if c then t else e).
   Proof. destruct c; auto. Qed.
-
-  Lemma NAP_raise_plain {A} (isInt code info: word) :
-    ~ (regToZ_unsigned code = 2 \/ regToZ_unsigned code = 3 \/ regToZ_unsigned code = 8
-       \/ regToZ_unsigned code = 11) ->
-    NAP (raiseExceptionWithInfo isInt code info : M A).
-  Proof.
-    intros H. rewrite <- (free.bind_ret_r (raiseExceptionWithInfo isInt code info : M A)).
-    apply NAP_raise. exact H.
-  Qed.
-
-  Lemma NAP_raise_cause0 {A} (info: word) :
-    NAP (raiseExceptionWithInfo (ZToReg 0) (ZToReg 0) info : M A).
-  Proof.
-    apply NAP_raise_plain. rewrite (regToZ_ZToReg_small 0) by (rewrite Hw; lia). lia.
-  Qed.
 
   (** Le transfert. *)
   Lemma transfer {A} (m: M A) : NAP m ->
@@ -91,33 +73,36 @@ Section Transfer.
       mcomp_sat_priv m (mkMPrivMachine b cs md) postF postA ->
       free.interp interp_action m b (fun r b' => postF r (mkMPrivMachine b' cs md)).
   Proof.
-    intros Hm. induction Hm as [x | f p k Hp Hk IH | B isInt code info k Hn]; intros b cs md postF postA H.
+    intros Hm. induction Hm as [x | f p k Hp Hk IH]; intros b cs md postF postA H.
     - exact H.
     - rewrite priv_step_nonpriv in H by exact Hp.
       cbv [free.interp]. cbn [free.interp_fix free.interp_body].
       eapply interp_action_weaken_post; [| exact H].
       intros r b' Hb'. eapply IH. exact Hb'.
-    - destruct b as [m0 mc0]. rewrite sat_bind in H.
-      apply elim_raise_regs in H. destruct H as [Htrap _].
-      cbv [trap_ok raise_regs set_mcc set_mepc set_mpie set_mpp set_mtval] in Htrap.
-      cbn in Htrap. destruct Htrap as [_ Hc]. exfalso. apply Hn.
-      exact Hc.
   Qed.
 
   Ltac nap :=
     first
       [ apply NAP_ret
-      | apply NAP_raise_cause0
       | (apply NAP_if; nap)
       | (apply NAP_bind; [nap | let x := fresh "x" in intro x; nap])
       | (eapply NAP_act; [exact I | let r := fresh "r" in intro r; nap])
       | (cbv [when]; apply NAP_if; nap) ].
 
+  (** Les sauts et branches : le calcul teste l'alignement de la cible (A2.2). *)
+  Definition nonjump (i: InstructionI) : Prop :=
+    match i with
+    | Jal _ _ | Jalr _ _ _ | Beq _ _ _ | Bne _ _ _ | Blt _ _ _ | Bge _ _ _ | Bltu _ _ _ | Bgeu _ _ _ => False
+    | _ => True
+    end.
+
   Lemma NAP_exec_end i :
+    nonjump i ->
     NAP (Bind (Execute.execute (IInstruction i)) (fun _ => endCycleNormal) : M unit).
   Proof.
+    intros Hnj.
     apply NAP_bind.
-    - cbv [Execute.execute]. destruct i; cbv [ExecuteI.execute]; nap.
+    - cbv [Execute.execute]. destruct i; cbv [ExecuteI.execute]; try (exfalso; exact Hnj); nap.
     - intros _. nap.
   Qed.
 
@@ -129,17 +114,11 @@ Section Transfer.
     - intros _. nap.
   Qed.
 
-  (** Queue de [run1] après le décodage : fuite, événement de fuite, exécution, fin de cycle. *)
-  Definition tail_of (ins: Instruction) : M unit :=
-    Bind (LeakageOfInstr.leakage_of_instr getRegister ins) (fun le =>
-      Bind (leakEvent le) (fun _ =>
-        Bind (Execute.execute ins) (fun _ => endCycleNormal))).
-
-  Lemma NAP_tail_I i : NAP (tail_of (IInstruction i)).
+  Lemma NAP_tail_I i : nonjump i -> NAP (tail_of (IInstruction i)).
   Proof.
-    unfold tail_of. apply NAP_bind.
+    intros Hnj. unfold tail_of. apply NAP_bind.
     - cbv [LeakageOfInstr.leakage_of_instr]. destruct i; cbv [LeakageOfInstr.leakage_of_instr_I]; nap.
-    - intros le. apply NAP_bind; [nap | intros _; apply NAP_exec_end].
+    - intros le. apply NAP_bind; [nap | intros _; apply NAP_exec_end; exact Hnj].
   Qed.
 
   Lemma NAP_tail_M i : NAP (tail_of (MInstruction i)).
@@ -203,6 +182,98 @@ Section Transfer.
     match type of H with context [decode iset ?x] =>
       assert (Hd': decode iset x = ins) by exact Hd; rewrite Hd' in H end.
     pose proof (transfer _ Hnap _ _ _ _ _ H) as Htail.
+    rewrite base_bind. apply base_getPC. cbn beta.
+    rewrite base_bind. apply base_leak. cbn beta.
+    rewrite base_bind. eapply base_loadWord_fetch; [exact Hx | exact Hl |]. cbn beta.
+    rewrite Hd'. exact Htail.
+  Qed.
+
+  (** ** Transfert sémantique : [Safe] (A2.2) *)
+
+  (** Le calcul [m] est sûr sur la plateforme de base, avec une postcondition triviale : il
+      n'atteint aucune primitive refusée par elle (CSR, mode, fin anticipée). *)
+  Definition Safe {A} (m: M A) (b: MetricRiscvMachine) : Prop :=
+    free.interp interp_action m b (fun _ _ => True).
+
+  Lemma nonmem_load_and n s a (mach: RiscvMachine) (P1 P2: bits (8 * Z.of_nat n) -> RiscvMachine -> Prop) :
+    MinimalMMIO.nonmem_load n s a mach P1 -> MinimalMMIO.nonmem_load n s a mach P2 ->
+    MinimalMMIO.nonmem_load n s a mach (fun v m => P1 v m /\ P2 v m).
+  Proof.
+    intros (A & B & C & D) (A' & B' & C' & D').
+    refine (conj A (conj B (conj C _))). intros v Hv. exact (conj (D v Hv) (D' v Hv)).
+  Qed.
+
+  Lemma load_and n s a (mach: RiscvMachine) (P1 P2: bits (8 * Z.of_nat n) -> RiscvMachine -> Prop) :
+    ((s = Fetch -> isXAddr4 a mach.(getXAddrs)) /\ match Memory.load_bytes n mach.(getMem) a with
+     | Some v => P1 v mach | None => MinimalMMIO.nonmem_load n s a mach P1 end) ->
+    ((s = Fetch -> isXAddr4 a mach.(getXAddrs)) /\ match Memory.load_bytes n mach.(getMem) a with
+     | Some v => P2 v mach | None => MinimalMMIO.nonmem_load n s a mach P2 end) ->
+    ((s = Fetch -> isXAddr4 a mach.(getXAddrs)) /\ match Memory.load_bytes n mach.(getMem) a with
+     | Some v => P1 v mach /\ P2 v mach | None => MinimalMMIO.nonmem_load n s a mach (fun v m => P1 v m /\ P2 v m) end).
+  Proof.
+    intros [F1 M1] [F2 M2]. split; [exact F1 |].
+    destruct (Memory.load_bytes n mach.(getMem) a); [exact (conj M1 M2) | exact (nonmem_load_and _ _ _ _ _ _ M1 M2)].
+  Qed.
+
+  Lemma store_and n s a v (mach: RiscvMachine) (Q1 Q2: RiscvMachine -> Prop) :
+    MinimalMMIO.store n s a v mach Q1 -> MinimalMMIO.store n s a v mach Q2 ->
+    MinimalMMIO.store n s a v mach (fun m => Q1 m /\ Q2 m).
+  Proof.
+    unfold MinimalMMIO.store. destruct (Memory.store_bytes n mach.(getMem) a v); [intros H1 H2; exact (conj H1 H2) |].
+    unfold MinimalMMIO.nonmem_store. intros (A & B & C) (A' & B' & C'). exact (conj A (conj B (conj C C'))).
+  Qed.
+
+  Lemma interpret_action_and a (mach: RiscvMachine) (P1 P2: _ -> RiscvMachine -> Prop) :
+    MinimalMMIO.interpret_action a mach P1 (fun _ => False) ->
+    MinimalMMIO.interpret_action a mach P2 (fun _ => False) ->
+    MinimalMMIO.interpret_action a mach (fun r m => P1 r m /\ P2 r m) (fun _ => False).
+  Proof.
+    intros H1 H2.
+    destruct a; cbn [MinimalMMIO.interpret_action] in *;
+      first [ exact (conj H1 H2)
+            | exact (load_and _ _ _ _ _ _ H1 H2)
+            | exact (store_and _ _ _ _ _ _ _ H1 H2)
+            | contradiction ].
+  Qed.
+
+  Lemma safe_transfer {A} (m: M A) : forall b cs md (postF: A -> MPrivMachine -> Prop) postA,
+    Safe m b ->
+    mcomp_sat_priv m (mkMPrivMachine b cs md) postF postA ->
+    free.interp interp_action m b (fun r b' => postF r (mkMPrivMachine b' cs md)).
+  Proof.
+    induction m as [[f p] k IH | x]; intros b cs md postF postA Hs H.
+    - assert (Hnp: nonpriv p).
+      { destruct p; first [exact I | (exfalso; exact Hs)]. }
+      rewrite priv_step_nonpriv in H by exact Hnp.
+      cbv [Safe free.interp] in Hs |- *. cbn [free.interp_fix free.interp_body] in Hs |- *.
+      cbv [interp_action] in Hs, H |- *.
+      pose proof (interpret_action_and _ _ _ _ Hs H) as Hc.
+      eapply MinimalMMIO.interpret_action_weaken_post; [| |exact Hc].
+      + intros r mach [H1 H2]. exact (IH r _ cs md postF postA H1 H2).
+      + intros s Hf. exact Hf.
+    - exact H.
+  Qed.
+
+  Lemma run1_transfer_safe iset m mc cs md z ins postF postA :
+    Safe (tail_of ins) (mkM (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m)
+                            (addMetricLoads 1 mc)) ->
+    Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
+    decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = ins ->
+    mcomp_sat_priv (run1 iset : M unit) (sP m mc cs md) postF postA ->
+    free.interp interp_action (run1 iset : M unit) (mkM m mc)
+                (fun r b' => postF r (mkMPrivMachine b' cs md)).
+  Proof.
+    intros Hsafe Hl Hd H.
+    destruct m as [regs pc npc mem xaddrs log trace].
+    cbv [run1] in H |- *.
+    rewrite sat_bind in H. apply elim_getPC in H. cbn beta in H.
+    rewrite sat_bind in H. apply elim_leakEvent in H.
+    rewrite sat_bind in H.
+    pose proof (elim_loadWord_fetch_pre _ _ _ _ _ _ _ H) as Hx.
+    eapply (elim_loadWord_fetch _ z) in H; [| exact Hx | exact Hl]. cbn beta in H.
+    match type of H with context [decode iset ?x] =>
+      assert (Hd': decode iset x = ins) by exact Hd; rewrite Hd' in H end.
+    pose proof (safe_transfer _ _ _ _ _ _ Hsafe H) as Htail.
     rewrite base_bind. apply base_getPC. cbn beta.
     rewrite base_bind. apply base_leak. cbn beta.
     rewrite base_bind. eapply base_loadWord_fetch; [exact Hx | exact Hl |]. cbn beta.
