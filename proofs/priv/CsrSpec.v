@@ -33,6 +33,7 @@ Require Import riscv.Platform.Run.
 Require Import riscv.Platform.Memory.
 Require Import riscv.Platform.MetricMinimalMMIO.
 Require Import processor.PrivPlatform.
+Require Import processor.DecodeValid.
 Import ListNotations.
 
 Section CsrSpec.
@@ -523,12 +524,15 @@ Section CsrSpec.
      postA (apply_out (trap_out h md m.(RiscvMachine.getPc) (regToZ_unsigned code) m.(RiscvMachine.getRegs)) m mc))
     \/
     (regToZ_unsigned code = 0 /\ regToZ_unsigned info mod 4 <> 0 /\
-     postA (apply_out (trap_out_i h md m.(RiscvMachine.getPc) 0 (regToZ_unsigned info) m.(RiscvMachine.getRegs)) m mc)).
+     postA (apply_out (trap_out_i h md m.(RiscvMachine.getPc) 0 (regToZ_unsigned info) m.(RiscvMachine.getRegs)) m mc))
+    \/
+    (regToZ_unsigned code = 2 /\ memop (regToZ_unsigned info) = false /\
+     postA (apply_out (trap_out_i h md m.(RiscvMachine.getPc) 2 (regToZ_unsigned info) m.(RiscvMachine.getRegs)) m mc)).
   Proof.
     intros H. apply elim_raise_regs in H. destruct H as [Htrap H].
     cbv [trap_ok raise_regs set_mcc set_mepc set_mpie set_mpp set_mtval] in Htrap.
     cbn in Htrap.
-    destruct Htrap as [[Hi0 Hc0] | [Hc0 Hi0]].
+    destruct Htrap as [[Hi0 Hc0] | [[Hc0 Hi0] | [Hc0 Hm]]].
     - left.
       assert (Hi: regToZ_unsigned info = 0) by exact Hi0.
       assert (Hc: regToZ_unsigned code = 2 \/ regToZ_unsigned code = 3 \/ regToZ_unsigned code = 8
@@ -539,7 +543,7 @@ Section CsrSpec.
       refine (conj Hi (conj Hc _)).
       destruct m as [regs pc npc mem xaddrs log trace].
       exact H.
-    - right.
+    - right; left.
       assert (Hc: regToZ_unsigned code = 0) by exact Hc0.
       assert (Hi: regToZ_unsigned info mod 4 <> 0) by exact Hi0.
       assert (Hr: 0 <= regToZ_unsigned code < 2 ^ 31) by (rewrite Hc; lia).
@@ -548,18 +552,32 @@ Section CsrSpec.
       rewrite Hc in H.
       destruct m as [regs pc npc mem xaddrs log trace].
       exact H.
+    - right; right.
+      assert (Hc: regToZ_unsigned code = 2) by exact Hc0.
+      assert (Hm': memop (regToZ_unsigned info) = false) by exact Hm.
+      assert (Hr: 0 <= regToZ_unsigned code < 2 ^ 31) by (rewrite Hc; lia).
+      rewrite (trap_final_hw_i h md _ _ _ Hr) in H.
+      refine (conj Hc (conj Hm' _)).
+      rewrite Hc in H.
+      destruct m as [regs pc npc mem xaddrs log trace].
+      exact H.
   Qed.
 
-  (** Cas où l'appelant sait que la cause n'est pas 0 (anciens utilisateurs). *)
-  Lemma elim_raise_hw_nz {A} (isInt code info: word) m mc h md postF postA :
+  (** Cas où l'appelant sait que la cause n'est pas 0 et que l'info est nulle ([raiseException]). *)
+  Lemma elim_raise_hw_nz {A} (isInt code: word) m mc h md postF postA :
     regToZ_unsigned code <> 0 ->
-    mcomp_sat_priv (raiseExceptionWithInfo isInt code info : M A) (sP m mc (of_hw h) md) postF postA ->
-    regToZ_unsigned info = 0 /\
+    mcomp_sat_priv (raiseExceptionWithInfo isInt code (ZToReg 0) : M A) (sP m mc (of_hw h) md) postF postA ->
+    regToZ_unsigned (ZToReg 0 : word) = 0 /\
     (regToZ_unsigned code = 2 \/ regToZ_unsigned code = 3 \/ regToZ_unsigned code = 8
      \/ regToZ_unsigned code = 11) /\
     postA (apply_out (trap_out h md m.(RiscvMachine.getPc) (regToZ_unsigned code) m.(RiscvMachine.getRegs)) m mc).
   Proof.
-    intros Hnz H. apply elim_raise_hw in H. destruct H as [H | [Hc _]]; [exact H | contradiction].
+    intros Hnz H. apply elim_raise_hw in H.
+    assert (Hz: regToZ_unsigned (ZToReg 0 : word) = 0) by (apply regToZ_ZToReg_small; rewrite Hw; lia).
+    destruct H as [H | [[Hc _] | [Hc [Hm H]]]].
+    - exact H.
+    - contradiction.
+    - refine (conj Hz (conj (or_introl Hc) _)). rewrite Hz in H. rewrite Hc. exact H.
   Qed.
 
   (** ** Accès aux CSR par classe *)
@@ -1069,7 +1087,7 @@ Section CsrSpec.
   Definition psem_ins (ins: Instruction) (regs: Registers) (h: HW) (md: PrivMode) (pc: word) : option Out :=
     match ins with
     | CSRInstruction ci => psem_ci ci regs h md pc
-    | InvalidInstruction i => if Z.eqb i 0 then Some (trap_out h md pc 2 regs) else None
+    | InvalidInstruction i => if memop i then None else Some (trap_out_i h md pc 2 i regs)
     | IInstruction _ => jump_trap ins regs h md pc
     | _ => None
     end.
@@ -1182,11 +1200,18 @@ Section CsrSpec.
         with (raiseExceptionWithInfo (ZToReg 0) (ZToReg 2) (ZToReg i) : M unit) in H.
       rewrite sat_bind in H.
       assert (E2: regToZ_unsigned (ZToReg 2 : word) = 2) by (apply regToZ_ZToReg_small; rewrite Hw; lia).
-      apply elim_raise_hw_nz in H; [| rewrite E2; lia]. destruct H as (Hi0 & _ & H).
-      rewrite (regToZ_small_ZToReg i Hi) in Hi0. subst i.
-      cbv [psem_ins]. cbn [Z.eqb Pos.eqb].
-      rewrite E2 in H.
-      eexists; split; [reflexivity | exact H].
+      assert (Ei: regToZ_unsigned (ZToReg i : word) = i) by (apply regToZ_ZToReg_small; exact Hi).
+      apply elim_raise_hw in H.
+      destruct H as [(Hi0 & _ & H) | [(Hc & _) | (_ & Hm & H)]].
+      + (* info = 0 : le mot nul *)
+        rewrite Ei in Hi0. subst i. rewrite E2 in H.
+        assert (Hm: memop 0 = false) by (vm_compute; reflexivity).
+        cbv [psem_ins]. rewrite Hm.
+        eexists; split; [reflexivity | exact H].
+      + exfalso. rewrite E2 in Hc. lia.
+      + rewrite Ei in H. rewrite Ei in Hm.
+        cbv [psem_ins]. rewrite Hm.
+        eexists; split; [reflexivity | exact H].
   Qed.
 
   (** ** Pas de calcul sur la plateforme privilégiée, forme « Bind » (élimination) *)
@@ -1238,7 +1263,7 @@ Section CsrSpec.
 
   Ltac jraise H :=
     rewrite sat_bind in H; apply elim_raise_hw in H;
-    destruct H as [(_ & Hc & _) | (_ & _ & H)];
+    destruct H as [(_ & Hc & _) | [(_ & _ & H) | (Hc & _ & _)]];
     [ exfalso;
       assert (Z0: regToZ_unsigned (ZToReg 0 : word) = 0) by (apply regToZ_ZToReg_small; rewrite Hw; lia);
       rewrite Z0 in Hc; lia
@@ -1252,7 +1277,10 @@ Section CsrSpec.
             repeat match goal with Ex: _ = true |- _ => rewrite Ex in Eg end;
             cbn [andb negb] in Eg; first [discriminate Eg | (match goal with Ex: ?T |- _ => idtac "HYP" T end; fail)] ]
         end
-      | exact H ] ].
+      | exact H ]
+    | exfalso;
+      assert (Z0: regToZ_unsigned (ZToReg 0 : word) = 0) by (apply regToZ_ZToReg_small; rewrite Hw; lia);
+      rewrite Z0 in Hc; lia ].
 
   Ltac jstep :=
     lazymatch goal with

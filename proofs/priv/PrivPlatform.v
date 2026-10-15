@@ -37,6 +37,7 @@ Require Import riscv.Spec.CSRField.
 Require Import riscv.Platform.RiscvMachine.
 Require Import riscv.Platform.MaterializeRiscvProgram.
 Require Import riscv.Platform.MinimalMMIO.
+Require Import processor.DecodeValid.
 Import ListNotations.
 
 Local Open Scope Z_scope.
@@ -103,12 +104,16 @@ Definition regs_set (r: PrivRegs) (f: CSRField) (v: Z) : option PrivRegs :=
   | _ => None
   end.
 
-(** Causes de trap que le matériel reflète : instruction illégale d'info nulle (2), point
-    d'arrêt (3), appel système depuis U (8) ou M (11), toujours avec [mtval] = 0 ; saut ou branche
-    à cible désalignée (0), dont [mtval] est la cible, donc un mot non multiple de 4 (A2.2). *)
+(** Causes de trap que le matériel reflète : point d'arrêt (3), appel système depuis U (8) ou M
+    (11), instruction illégale d'info nulle (2, permission CSR, [mret] en mode U, mot nul) ; saut
+    ou branche à cible désalignée (0), dont [mtval] est la cible, donc un mot non multiple de 4
+    (A2.2) ; instruction illégale (2) dont [mtval] est le mot, sauf s'il est d'opcode LOAD, STORE
+    ou BRANCH (A2.3 : le matériel exécute ces encodages réservés comme [lw]/[sw]/branche non prise,
+    ce n'est donc pas un trap qu'il sait lever : échec de plateforme, [memop]). *)
 Definition trap_ok (r: PrivRegs) : Prop :=
   (r.(r_mtval) = 0 /\ (r.(r_mcc) = 2 \/ r.(r_mcc) = 3 \/ r.(r_mcc) = 8 \/ r.(r_mcc) = 11))
-  \/ (r.(r_mcc) = 0 /\ r.(r_mtval) mod 4 <> 0).
+  \/ (r.(r_mcc) = 0 /\ r.(r_mtval) mod 4 <> 0)
+  \/ (r.(r_mcc) = 2 /\ memop r.(r_mtval) = false).
 
 (** Finalisation d'un trap levé depuis le mode [md] (voir l'en-tête). *)
 Definition trap_final (md: PrivMode) (r: PrivRegs) : PrivRegs :=

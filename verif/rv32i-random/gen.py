@@ -18,7 +18,12 @@ du cœur (mscratch, mtvec, mepc, mcause, mtval), avec rd quelconque ou x0 ; les 
 rangées à RESULT_BASE + 4*32.. avant le marqueur.
 Avec GEN_TRAP=1 (J3b/A2.1) : ecall, ebreak, mot nul (instruction illégale), accès aux CSR particulières (mhartid, cycle,
 time, instret, adresses sans champ) ; mtvec pointe sur un gestionnaire (mepc += 4 ; mret) placé à 0xF00.
-Hors périmètre volontairement : accès non alignés, FENCE, autres CSR, instructions A/F, mode U.
+Avec GEN_TRAP=1 (J3b/A2.3), instructions illégales générales (mots aléatoires, encodages valides altérés :
+OP/OP-IMM à funct7 faux, JALR à funct3 non nul, fence/fence.i mal formés, SYSTEM à funct3 = 4 ou à champs faux,
+opcodes inexistants) : trap de cause 2, mtval = le mot ; fence et fence.i valides s'exécutent comme des NOP.
+Hors périmètre volontairement : accès non alignés, autres CSR, instructions A/F, mode U, wfi / sfence.vma / uret /
+sret (échecs de plateforme), encodages réservés d'opcode LOAD, STORE ou BRANCH (le matériel les exécute comme lw,
+sw, branche non prise : la plateforme refuse leur trap).
 
 Usage : gen.py <graine> <répertoire de sortie> [nombre d'instructions [troncature]]
 (la troncature, en nombre d'instructions du corps, sert à localiser une divergence)
@@ -80,6 +85,71 @@ def j_type(imm, rd, op):
 OP_LUI, OP_AUIPC, OP_JAL, OP_JALR, OP_BR, OP_LD, OP_ST, OP_IMM, OP_OP = \
     0x37, 0x17, 0x6F, 0x67, 0x63, 0x03, 0x23, 0x13, 0x33
 OP_SYSTEM = 0x73
+OP_MISC = 0x0F
+
+
+def classify(inst):
+    """Classe un mot d'après la spécification RISC-V (RV32IM + Zicsr + fence/fence.i + SYSTEM), écrite ici,
+    indépendamment de Kami et de riscv-coq : « ok » (instruction valide que le générateur sait exécuter),
+    « illegal » (trap de cause 2), « mem » (opcode LOAD/STORE/BRANCH : hors périmètre), « fail » (valide
+    mais non prise en charge par la plateforme : sfence.vma, wfi, uret, sret)."""
+    op, f3, f7 = inst & 0x7F, (inst >> 12) & 7, inst >> 25
+    rd, rs1, imm12 = (inst >> 7) & 31, (inst >> 15) & 31, inst >> 20
+    if op in (OP_LD, OP_ST, OP_BR):
+        return "mem"
+    if op in (OP_LUI, OP_AUIPC, OP_JAL):
+        return "ok"
+    if op == OP_JALR:
+        return "ok" if f3 == 0 else "illegal"
+    if op == OP_IMM:
+        if f3 == 1:
+            return "ok" if f7 == 0 else "illegal"
+        if f3 == 5:
+            return "ok" if f7 in (0, 0x20) else "illegal"
+        return "ok"
+    if op == OP_OP:
+        if f7 in (0, 1):
+            return "ok"
+        if f7 == 0x20:
+            return "ok" if f3 in (0, 5) else "illegal"
+        return "illegal"
+    if op == OP_MISC:
+        if rd == 0 and rs1 == 0 and f3 == 0 and (inst >> 28) == 0:
+            return "ok"                                   # fence
+        if rd == 0 and rs1 == 0 and f3 == 1 and imm12 == 0:
+            return "ok"                                   # fence.i
+        return "illegal"
+    if op == OP_SYSTEM:
+        if f3 in (1, 2, 3, 5, 6, 7):
+            return "ok"
+        if f3 == 4:
+            return "illegal"
+        if rd == 0 and f7 == 9:
+            return "fail"                                 # sfence.vma
+        if rd == 0 and rs1 == 0:
+            if imm12 in (0, 1, 0x302):
+                return "ok"                               # ecall, ebreak, mret
+            if imm12 in (0x002, 0x102, 0x105):
+                return "fail"                             # uret, sret, wfi
+        return "illegal"
+    return "illegal"
+
+
+def rand_illegal(rnd):
+    """Un mot de classe « illegal » : mot aléatoire ou encodage valide dont on altère quelques bits."""
+    bases = [r_type(0, 1, 2, 0, 3, OP_OP), r_type(0x20, 1, 2, 5, 3, OP_OP), r_type(1, 1, 2, 4, 3, OP_OP),
+             i_type(3, 1, 1, 2, OP_IMM), i_type(0x403, 1, 5, 2, OP_IMM), i_type(7, 1, 5, 2, OP_IMM),
+             i_type(0, 1, 0, 2, OP_JALR), 0x0000000F, 0x0000100F, 0x0FF0000F, 0x00000073, 0x00100073, 0x30200073,
+             i_type(0x341, 1, 1, 2, OP_SYSTEM), u_type(5, 2, OP_LUI), u_type(5, 2, OP_AUIPC), j_type(8, 1, OP_JAL)]
+    while True:
+        if rnd.random() < 0.3:
+            w = rnd.getrandbits(32)
+        else:
+            w = rnd.choice(bases)
+            for _ in range(rnd.choice([1, 1, 2, 3])):
+                w ^= 1 << rnd.randrange(32)
+        if classify(w) == "illegal":
+            return w
 
 
 def gen(seed, n, cut=None, m_ext=True):
@@ -108,6 +178,10 @@ def gen(seed, n, cut=None, m_ext=True):
         room = body_start + n - i  # instructions restantes dans le corps
         if TRAP_ON and rnd.random() < 0.04:
             prog.append(rnd.choice([0x00000073, 0x00100073, 0x00000000]))    # ecall, ebreak, mot nul
+        elif TRAP_ON and rnd.random() < 0.06:
+            prog.append(rand_illegal(rnd))                        # A2.3 : instruction illégale générale
+        elif TRAP_ON and rnd.random() < 0.02:
+            prog.append(rnd.choice([OP_MISC | (rnd.randrange(256) << 20), 0x0000100F]))    # fence, fence.i valides
         elif TRAP_ON and rnd.random() < 0.04:                 # A2.2 : saut ou branche à cible désalignée (ne saute jamais)
             kind = rnd.choice(["jal", "jalr", "br"])
             if kind == "jal":
@@ -273,8 +347,8 @@ class Ref:
 
     def step(self):
         inst = self.load(self.pc, 4)
-        if TRAP_ON and inst == 0:                      # mot nul : instruction illégale
-            self.trap(2)
+        if TRAP_ON and classify(inst) == "illegal":    # instruction illégale (A2.3) : cause 2, mtval = le mot
+            self.trap(2, inst)
             return
         op = inst & 0x7F
         rd, f3, rs1, rs2, f7 = (inst >> 7) & 31, (inst >> 12) & 7, (inst >> 15) & 31, (inst >> 20) & 31, inst >> 25
@@ -346,6 +420,8 @@ class Ref:
             self.w(rd, old)
             if wen and a_csr in self.csr:
                 self.csr[a_csr] = new & (MASK & ~3 if a_csr == 0x341 else MASK)
+        elif op == OP_MISC:                            # fence, fence.i valides : sans effet (classify a écarté le reste)
+            assert classify(inst) == "ok", hex(inst)
         elif op == OP_OP and f7 == 1:
             self.w(rd, self.muldiv(f3, a, b, sa, sb))
         elif op in (OP_IMM, OP_OP):
