@@ -63,6 +63,8 @@ echo "==> bedrock2 : le processeur raffine désormais RV32IM (J3a)"
 apply_patch "$bdir" "$root/patches/bedrock2/0002-extension-m-iset-rv32im.patch"
 echo "==> bedrock2 : le pont riscv-coq déroule le point d'accroche privilégié (J3b/A1)"
 apply_patch "$bdir" "$root/patches/bedrock2/0003-pont-riscv-coq-point-d-accroche-prive.patch"
+echo "==> bedrock2 : la relation de T-user porte l invariant du registre privilégié (J3b/A3.1)"
+apply_patch "$bdir" "$root/patches/bedrock2/0004-relation-de-t-user-invariant-de-priv.patch"
 echo "==> bedrock2 : plateforme privilégiée, spécification des traps et recollement T-priv (J3b/A2, proofs/priv)"
 bash "$root/scripts/mk-priv-bridge.sh" "$root"
 

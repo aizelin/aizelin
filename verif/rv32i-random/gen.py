@@ -37,7 +37,8 @@ import os
 import random
 import sys
 
-TRAP_ON = os.environ.get("GEN_TRAP", "0") == "1"
+IRQ_ON = os.environ.get("GEN_IRQ", "0") == "1"          # J3b/A3.1 : interruptions (MSIP) et mode U
+TRAP_ON = os.environ.get("GEN_TRAP", "0") == "1" or IRQ_ON
 CSR_ON = os.environ.get("GEN_CSR", "0") == "1" or TRAP_ON
 CSRS = [0x340, 0x305, 0x341, 0x342, 0x343]     # mscratch, mtvec, mepc, mcause, mtval
 # J3b/A2.1 : en mode GEN_TRAP, mscratch (sauvegarde de x31 par le gestionnaire) et mtvec (adresse du
@@ -51,6 +52,11 @@ CSR_SABS = [0x100, 0x104, 0x144]               # sstatus, sie, sip : cœur sans 
 CSR_READBACK = CSRS + CSR_NEW + CSR_SABS       # lues et rangées à RESULT_BASE + 4*32.. en fin de programme
 N_RB = len(CSR_READBACK)
 HANDLER = 0xF00             # adresse du gestionnaire de trap (mtvec) : dans les 1024 mots de la mémoire programme
+# A3.1 : journal des traps et interruptions tenu par le gestionnaire (mscratch pointe dessus pendant le corps) :
+# mot 0 = x30 sauvé, mot 1 = x29 sauvé, mot 2 = nombre d'entrées, puis (mepc, mcause) par entrée.
+LOG_BASE = 0x5000
+LOG_BYTES = 0x800
+LOG_MAX = (LOG_BYTES - 12) // 8 - 2
 
 DATA_BASE = 0x4000          # x31 pendant le corps du programme ; zone accédée : [0x3800, 0x4800)
 DATA_LO, DATA_HI = 0x3800, 0x4800
@@ -160,6 +166,61 @@ def rand_illegal(rnd):
             return w
 
 
+def user_inst(rnd, reg, src):
+    """Une instruction sans effet de privilège (pour les blocs en mode U) : LUI, AUIPC, OP-IMM (sans décalage), OP,
+    chargement ou rangement relatifs à x31."""
+    k = rnd.random()
+    if k < 0.15:
+        return u_type(rnd.getrandbits(20), reg(), OP_LUI)
+    if k < 0.25:
+        return u_type(rnd.getrandbits(20), reg(), OP_AUIPC)
+    if k < 0.55:
+        return i_type(rnd.randrange(-2048, 2048), src(), rnd.choice([0, 2, 3, 4, 6, 7]), reg(), OP_IMM)
+    if k < 0.80:
+        f3 = rnd.randrange(8)
+        return r_type(0x20 if f3 in (0, 5) and rnd.random() < 0.5 else 0, src(), src(), f3, reg(), OP_OP)
+    if k < 0.90:
+        f3, sz = rnd.choice([(0, 1), (1, 2), (2, 4), (4, 1), (5, 2)])
+        return i_type(rnd.randrange(-2048, 2048) // sz * sz, 31, f3, reg(), OP_LD)
+    f3, sz = rnd.choice([(0, 1), (1, 2), (2, 4)])
+    return s_type(rnd.randrange(-2048, 2048) // sz * sz, src(), 31, f3, OP_ST)
+
+
+def irq_handler():
+    """Gestionnaire unique (A3.1), à HANDLER : journalise (mepc, mcause) dans le journal pointé par mscratch,
+    puis (interruption, mcause < 0) efface MSIP, ou (trap) avance mepc de 4 et, pour un ecall venu du mode U,
+    remet MPP := M ; revient par mret.  Préserve x1..x31 (x29 et x30 sont sauvés dans le journal, x31 dans mscratch)."""
+    h = [i_type(0x340, 31, 1, 31, OP_SYSTEM),       # 0  csrrw x31, mscratch, x31 : x31 := journal, mscratch := x31 du corps
+         s_type(0, 30, 31, 2, OP_ST),               # 1  sw x30, 0(x31)
+         s_type(4, 29, 31, 2, OP_ST),               # 2  sw x29, 4(x31)
+         i_type(8, 31, 2, 30, OP_LD),               # 3  lw x30, 8(x31) : nombre d'entrées
+         i_type(3, 30, 1, 29, OP_IMM),              # 4  slli x29, x30, 3
+         r_type(0, 31, 29, 0, 29, OP_OP),           # 5  add x29, x29, x31
+         i_type(1, 30, 0, 30, OP_IMM),              # 6  addi x30, x30, 1
+         s_type(8, 30, 31, 2, OP_ST),               # 7  sw x30, 8(x31)
+         i_type(0x341, 0, 2, 30, OP_SYSTEM),        # 8  csrrs x30, mepc, x0
+         s_type(12, 30, 29, 2, OP_ST),              # 9  sw x30, 12(x29)
+         i_type(0x342, 0, 2, 30, OP_SYSTEM),        # 10 csrrs x30, mcause, x0
+         s_type(16, 30, 29, 2, OP_ST),              # 11 sw x30, 16(x29)
+         b_type(4 * (22 - 12), 0, 30, 4, OP_BR),    # 12 blt x30, x0, 22 : interruption
+         i_type(-8, 30, 0, 29, OP_IMM),             # 13 addi x29, x30, -8
+         b_type(4 * (18 - 14), 0, 29, 1, OP_BR),    # 14 bne x29, x0, 18 : pas un ecall venu de U
+         u_type(2, 29, OP_LUI),                     # 15 lui x29, 2
+         i_type(-2048, 29, 0, 29, OP_IMM),          # 16 addi x29, x29, -2048 : 0x1800 (masque de MPP)
+         i_type(0x300, 29, 2, 0, OP_SYSTEM),        # 17 csrrs x0, mstatus, x29 : MPP := M
+         i_type(0x341, 0, 2, 30, OP_SYSTEM),        # 18 csrrs x30, mepc, x0
+         i_type(4, 30, 0, 30, OP_IMM),              # 19 addi x30, x30, 4
+         i_type(0x341, 30, 1, 0, OP_SYSTEM),        # 20 csrrw x0, mepc, x30
+         j_type(4 * (24 - 21), 0, OP_JAL),          # 21 jal x0, 24
+         i_type(8, 0, 0, 30, OP_IMM),               # 22 addi x30, x0, 8
+         i_type(0x344, 30, 3, 0, OP_SYSTEM),        # 23 csrrc x0, mip, x30 : MSIP := 0
+         i_type(0, 31, 2, 30, OP_LD),               # 24 lw x30, 0(x31)
+         i_type(4, 31, 2, 29, OP_LD),               # 25 lw x29, 4(x31)
+         i_type(0x340, 31, 1, 31, OP_SYSTEM),       # 26 csrrw x31, mscratch, x31 : x31 restauré, mscratch := journal
+         0x30200073]                                # 27 mret
+    return h
+
+
 def gen(seed, n, cut=None, m_ext=True):
     rnd = random.Random(seed)
     prog = []
@@ -169,6 +230,12 @@ def gen(seed, n, cut=None, m_ext=True):
         prog.append(u_type(1, 1, OP_LUI))                        # x1 = 0x1000
         prog.append(i_type(HANDLER - 0x1000, 1, 0, 1, OP_IMM))    # x1 = HANDLER
         prog.append(i_type(0x305, 1, 1, 0, OP_SYSTEM))          # csrrw x0, mtvec, x1
+        if IRQ_ON:                                               # A3.1 : mscratch := journal du gestionnaire
+            prog.append(u_type(LOG_BASE >> 12, 1, OP_LUI))
+            prog.append(i_type(0x340, 1, 1, 0, OP_SYSTEM))      # csrrw x0, mscratch, x1
+            if rnd.random() < 0.8:                              # MSIE := 1 et MIE := 1 (sinon les interruptions restent rares)
+                prog.append(i_type(0x304, 8, 6, 0, OP_SYSTEM))  # csrrsi x0, mie, 8
+                prog.append(i_type(0x300, 8, 6, 0, OP_SYSTEM))  # csrrsi x0, mstatus, 8
     # 1. initialisation
     special = [0, 1, MASK, 0x80000000, 0x7FFFFFFF, 2, MASK - 1]
     for r in range(1, 31):
@@ -180,11 +247,33 @@ def gen(seed, n, cut=None, m_ext=True):
     body_start = len(prog)
     # 2. corps : on place les instructions une à une ; les sauts visent un indice futur
     fixups = []                   # (indice, genre, paramètres) : sauts dont le décalage est fixé à la fin
+    forbidden = set()             # A3.1 : indices intérieurs aux blocs en mode U : un saut n'y atterrit jamais
     while len(prog) - body_start < n:
         k = rnd.random()
         i = len(prog)
         room = body_start + n - i  # instructions restantes dans le corps
-        if TRAP_ON and rnd.random() < 0.04:
+        if IRQ_ON and rnd.random() < 0.10:                    # A3.1 : poser ou lever MSIP, MSIE, MIE
+            prog.append(rnd.choice([
+                i_type(0x344, 8, 6, 0, OP_SYSTEM), i_type(0x344, 8, 6, 0, OP_SYSTEM),    # csrrsi x0, mip, 8  (MSIP := 1)
+                i_type(0x304, 8, 6, 0, OP_SYSTEM),                                       # csrrsi x0, mie, 8  (MSIE := 1)
+                i_type(0x300, 8, 6, 0, OP_SYSTEM), i_type(0x300, 8, 6, 0, OP_SYSTEM),    # csrrsi x0, mstatus, 8 (MIE := 1)
+                i_type(0x300, 8, 7, 0, OP_SYSTEM),                                       # csrrci x0, mstatus, 8 (MIE := 0)
+                i_type(0x304, 8, 7, 0, OP_SYSTEM),                                       # csrrci x0, mie, 8  (MSIE := 0)
+                i_type(0x344, 8, 7, 0, OP_SYSTEM)]))                                     # csrrci x0, mip, 8  (MSIP := 0)
+        elif IRQ_ON and rnd.random() < 0.03 and room > 24:    # A3.1 : bloc exécuté en mode U
+            r = reg()
+            blk = [i_type(rnd.choice([0, 0x80]), 0, 0, r, OP_IMM),   # addi r, x0, MPIE
+                   i_type(0x300, r, 1, 0, OP_SYSTEM),               # csrrw x0, mstatus, r  (MIE := 0, MPP := U)
+                   u_type(0, r, OP_AUIPC),                          # auipc r, 0
+                   i_type(16, r, 0, r, OP_IMM),                     # addi r, r, 16 : adresse du premier mot du bloc U
+                   i_type(0x341, r, 1, 0, OP_SYSTEM),               # csrrw x0, mepc, r
+                   0x30200073]                                      # mret : passe en mode U
+            for _ in range(rnd.randrange(1, 7)):
+                blk.append(user_inst(rnd, reg, src))
+            blk.append(0x00000073)                                  # ecall depuis U (cause 8) : le gestionnaire revient en M
+            forbidden.update(range(i + 1, i + len(blk)))
+            prog.extend(blk)
+        elif TRAP_ON and rnd.random() < 0.04:
             prog.append(rnd.choice([0x00000073, 0x00100073, 0x00000000]))    # ecall, ebreak, mot nul
         elif TRAP_ON and rnd.random() < 0.06:
             prog.append(rand_illegal(rnd))                        # A2.3 : instruction illégale générale
@@ -207,6 +296,8 @@ def gen(seed, n, cut=None, m_ext=True):
                 addr = rnd.choice(CSRS_BODY + (CSRS_ODD + CSR_SABS if rnd.random() < 0.4 else []))
             else:
                 addr = rnd.choice(CSRS_BODY + (CSR_SABS if rnd.random() < 0.2 else []))
+            if addr == 0x344 and not IRQ_ON:      # A3.1 : sans gestionnaire d'interruption, MSIP ne doit jamais être posé
+                f3 = rnd.choice([3, 7])           # (csrrc / csrrci)
             prog.append(i_type(addr, rs1f, f3, rnd.choice([0] + [reg()] * 3), OP_SYSTEM))
         elif k < 0.04:
             prog.append(u_type(rnd.getrandbits(20), reg(), OP_LUI))
@@ -259,7 +350,7 @@ def gen(seed, n, cut=None, m_ext=True):
     is_jalr = {i for (i, kind, *_r) in fixups if kind == "jalr"}
     for i, kind, *a in fixups:
         j = i + a[-1] if kind != "jalr" else i + a[-1]
-        while j in is_jalr:
+        while j in is_jalr or j in forbidden:
             j += 1
         assert j < len(prog)
         if kind == "br":
@@ -285,11 +376,16 @@ def gen(seed, n, cut=None, m_ext=True):
         for j, a in enumerate(CSR_READBACK):
             prog.append(i_type(a, 0, 2, 1, OP_SYSTEM))             # csrrs x1, csr, x0 : lecture seule
             prog.append(s_type(4 * (32 + j), 1, 31, 2, OP_ST))
+    if IRQ_ON:                                                  # A3.1 : plus d'interruption avant le marqueur final
+        prog.append(i_type(0x304, 0, 1, 0, OP_SYSTEM))          # csrrw x0, mie, x0
     prog.append(u_type(0xC0FFE, 1, OP_LUI))
     prog.append(s_type(4 * 30, 1, 31, 2, OP_ST))
     prog.append(j_type(0, 0, OP_JAL))
     assert len(prog) <= (HANDLER // 4 if TRAP_ON else 1024), len(prog)
-    if TRAP_ON:                            # gestionnaire de trap à HANDLER : mepc += 4 puis mret
+    if IRQ_ON:                             # A3.1 : gestionnaire unique des traps et des interruptions, avec journal
+        prog += [i_type(0, 0, 0, 0, OP_IMM)] * (HANDLER // 4 - len(prog))
+        prog += irq_handler()
+    elif TRAP_ON:                          # gestionnaire de trap à HANDLER : mepc += 4 puis mret
         prog += [i_type(0, 0, 0, 0, OP_IMM)] * (HANDLER // 4 - len(prog))
         prog += [i_type(0x340, 31, 1, 31, OP_SYSTEM),       # csrrw x31, mscratch, x31 (sauve x31)
                  i_type(0x341, 0, 2, 31, OP_SYSTEM),        # csrrs x31, mepc, x0
@@ -310,6 +406,7 @@ class Ref:
         self.csr = {a: 0 for a in CSRS}
         # J3b/A3.0 : champs de mstatus, mie, mip (remise à zéro : MPP = U, tout à 0)
         self.mie = self.mpie = self.mpp = 0
+        self.mode = 3                                  # A3.1 : mode courant (3 = M, 0 = U) ; remise à zéro : M
         self.mtie = self.msie = self.meie = self.msip = 0
 
     def csr_read(self, a):
@@ -340,8 +437,8 @@ class Ref:
         # les autres (mhartid, S absents, sans champ) : écriture ignorée
 
     def trap(self, cause, tval=0):
-        """Entrée de trap en mode M : mepc := pc, mcause := cause, mtval := tval, pc := mtvec (base, mode ignoré)."""
-        self.mpie, self.mie, self.mpp = self.mie, 0, 3
+        """Entrée de trap : MPIE := MIE, MIE := 0, MPP := mode, mode := M, mepc := pc, mcause := cause, mtval := tval, pc := mtvec (base, mode ignoré)."""
+        self.mpie, self.mie, self.mpp, self.mode = self.mie, 0, self.mode, 3
         self.csr[0x341] = self.pc & ~3 & MASK
         self.csr[0x342] = cause
         self.csr[0x343] = tval & MASK
@@ -389,8 +486,20 @@ class Ref:
             return (sa - sb * tdiv(sa, sb)) & MASK
         return a if b == 0 else a % b
 
+    def irq(self):
+        """Entrée d'interruption logicielle de la machine (A3.1) : comme un trap, avec mcause := 2^31 + 3 et mtval := 0."""
+        self.trap(0x80000003)
+
     def step(self):
         inst = self.load(self.pc, 4)
+        # A3.1 : le matériel prend une interruption en attente et activée (MSIE et MSIP, et mode U ou MIE) à la place de
+        # l'instruction qui arrive au commit, sauf si c'est un chargement ou un rangement (elle est alors prise à la première
+        # instruction suivante qui n'en est pas un : décision D2 de docs/j3b-zicsr-traps.md).
+        if IRQ_ON and self.msie and self.msip and (self.mode == 0 or self.mie) and (inst & 0x7F) not in (OP_LD, OP_ST):
+            self.irq()
+            return
+        if self.mode == 0:                             # en mode U, le générateur n'émet que ecall et des instructions sans privilège
+            assert (inst & 0x7F) != OP_SYSTEM or inst == 0x73, hex(inst)
         if TRAP_ON and classify(inst) == "illegal":    # instruction illégale (A2.3) : cause 2, mtval = le mot
             self.trap(2, inst)
             return
@@ -437,11 +546,12 @@ class Ref:
             self.store(ad, {0: 1, 1: 2, 2: 4}[f3], b)
         elif op == OP_SYSTEM and f3 == 0 and rd == 0 and rs1 == 0 and (inst >> 20) in (0, 1, 0x302):
             if (inst >> 20) == 0x302:                  # mret : retour à mepc, MIE := MPIE, MPIE := 1, MPP := U
-                assert self.mpp == 3                   # le programme reste en mode M (tout trap met MPP := M)
-                self.mie, self.mpie, self.mpp = self.mpie, 1, 0
+                assert self.mode == 3                  # mret depuis U serait un trap : non généré
+                newmode = self.mpp
+                self.mie, self.mpie, self.mpp, self.mode = self.mpie, 1, 0, newmode
                 npc = self.csr[0x341]
             else:                                      # ecall (cause 11), ebreak (cause 3), en mode M
-                self.trap(11 if (inst >> 20) == 0 else 3)
+                self.trap((11 if self.mode == 3 else 8) if (inst >> 20) == 0 else 3)
                 return
         elif op == OP_SYSTEM and f3 != 0:
             a_csr = inst >> 20
@@ -516,8 +626,9 @@ def main():
                 f.write(f"{(w >> (8 * k)) & 0xFF:02x}\n")
     ref = Ref(prog)
     ref.run()
+    assert ref.load(LOG_BASE + 8, 4) <= LOG_MAX, "journal plein"
     with open(f"{outdir}/expected.txt", "w") as f:
-        for lo, hi in ((DATA_LO, DATA_HI), (RESULT_BASE, RESULT_BASE + 4 * (32 + N_RB))):
+        for lo, hi in ((DATA_LO, DATA_HI), (LOG_BASE, LOG_BASE + LOG_BYTES), (RESULT_BASE, RESULT_BASE + 4 * (32 + N_RB))):
             for a in range(lo, hi, 4):
                 f.write(f"M {a // 4} {ref.load(a, 4):08x}\n")
 

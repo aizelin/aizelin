@@ -171,6 +171,31 @@ Definition trap_final (md: PrivMode) (r: PrivRegs) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) 0
              0 r.(r_mie) (encodePrivMode md) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip).
 
+(** * Interruptions (A3.1, docs/j3b-zicsr-traps.md §8.3)
+
+    Source : [MSIP] seul (mémorisé, écrit par [csrw mip]) ; [MTIP] et [MEIP] valent 0 tant que le
+    timer n'est pas branché (A3.2), donc [MTIE] et [MEIE] sont sans effet.  Cause = [2^31 + 3]
+    (interruption logicielle de la machine).  L'interruption prend la place de l'instruction qui
+    arrive au commit (précise : registres et mémoire inchangés) ; elle se comporte comme un trap
+    pour [mepc] (= pc, aligné), [mtval] (= 0), [MPIE] ← [MIE], [MIE] ← 0, [MPP] ← mode, mode ←
+    Machine, pc ← base de [mtvec] (mode direct). *)
+Definition irq_pend (r: PrivRegs) : bool :=
+  andb (Z.eqb r.(r_msie) 1) (Z.eqb r.(r_msip) 1).
+
+(** Une interruption est prise pour les registres [r] et le mode [md] : une source est en attente
+    et activée ([irq_pend]), et le mode l'autorise (en mode U elles sont toujours autorisées, en
+    mode M il faut [MIE]). *)
+Definition irq_takenR (r: PrivRegs) (md: PrivMode) : Prop :=
+  irq_pend r = true /\ (md = User \/ (md = Machine /\ r.(r_mie) = 1)).
+
+(** Le mot [mcause] d'une interruption logicielle de la machine : [2^31 + 3]. *)
+Definition irq_mcause : Z := 2 ^ 31 + 3.
+
+(** Finalisation d'une interruption prise en mode [md] au compteur ordinal [pc] (valeur non signée). *)
+Definition irq_final (md: PrivMode) (pc: Z) (r: PrivRegs) : PrivRegs :=
+  mkPrivRegs r.(r_mscratch) (Z.land pc (-4)) 0 r.(r_mtvb) r.(r_mtvm) 3 1
+             0 r.(r_mie) (encodePrivMode md) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip).
+
 Section Priv.
   Context {width: Z} {BW: Bitwidth width}.
   Local Notation word := (bits width).
@@ -307,6 +332,27 @@ Section MetricPriv.
       l'état final vérifie [post]. *)
   Definition sat_step (m: M unit) (s: MPrivMachine) (post: MPrivMachine -> Prop) : Prop :=
     mcomp_sat_priv m s (fun _ => post) post.
+
+  (** Une interruption est prise dans l'état [s]. *)
+  Definition irq_taken (s: MPrivMachine) : Prop := irq_takenR s.(mpcsrs) s.(mpmode).
+
+  (** L'état après l'entrée d'interruption.  Les métriques sont celles d'un saut (comme un
+      trap) : elles ne sont pas contraintes par le matériel. *)
+  Definition irq_entry (s: MPrivMachine) : MPrivMachine :=
+    let m := s.(mpbase).(getMachine) in
+    mkMPrivMachine
+      (mkMetricRiscvMachine
+         (MinimalMMIO.updatePc (RiscvMachine.withNextPc (ZToReg (s.(mpcsrs).(r_mtvb) * 4)) m))
+         (addMetricInstructions 1 (addMetricJumps 1 s.(mpbase).(getMetrics))))
+      (irq_final s.(mpmode) (regToZ_unsigned m.(RiscvMachine.getPc)) s.(mpcsrs))
+      Machine.
+
+  (** Un pas de la spécification **permissive** (décision D1) : si une interruption est prise, son
+      entrée vérifie la postcondition (avec [mtvec] en mode direct : sinon échec de plateforme,
+      décision D8) ; et l'exécution normale d'une instruction vérifie aussi la postcondition (le
+      matériel a le droit de retarder l'interruption jusqu'à l'instruction « Nm » suivante). *)
+  Definition sat_step_irq (m: M unit) (s: MPrivMachine) (post: MPrivMachine -> Prop) : Prop :=
+    (irq_taken s -> s.(mpcsrs).(r_mtvm) = 0 /\ post (irq_entry s)) /\ sat_step m s post.
 
   Lemma interp_action_priv_weaken_post a (postF1 postF2: _ -> _ -> Prop) (postA1 postA2: _ -> Prop) :
     (forall r s, postF1 r s -> postF2 r s) ->

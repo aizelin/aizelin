@@ -3,7 +3,8 @@
 #   - en-tête : imports de processor.DecodeValid, processor.PrivPlatform, processor.CsrSpec et processor.Transfer ;
 #   - avant « Section Equiv. » : proofs/priv/KamiCsr.v (décodage, correction matérielle, échec de
 #     la plateforme de base sur les mots privilégiés) ;
-#   - avant le dernier « End Equiv. » : proofs/priv/KamiPrivGlue.v (kamiStep_priv_sound).
+#   - avant le dernier « End Equiv. » : proofs/priv/KamiUserPriv.v (invariant de T-user : kamiStep_sound_q)
+#     puis proofs/priv/KamiPrivGlue.v (kamiStep_priv_sound).
 # Copie aussi DecodeValid.v, PrivPlatform.v, CsrSpec.v et Transfer.v dans processor/src/processor (le Makefile de
 # bedrock2 y prend tous les .v). Idempotent : sort sans rien faire si le recollement est déjà inséré.
 # Les modifications du pont T-user lui-même (préface sur m_isP des lemmes execNm/execNmZ) sont dans
@@ -34,6 +35,9 @@ tmp="$f.new"
   tail -n +"$n_csr" "$src/KamiCsr.v"
   echo "(* ===== fin KamiCsr ===== *)"
   sed -n "${n_sec},$((n_end - 1))p" "$f"
+  echo "(* ===== KamiUserPriv (inséré) : proofs/priv/KamiUserPriv.v ===== *)"
+  cat "$src/KamiUserPriv.v"
+  echo "(* ===== fin KamiUserPriv ===== *)"
   echo "(* ===== T-priv (inséré) : proofs/priv/KamiPrivGlue.v ===== *)"
   cat "$src/KamiPrivGlue.v"
   echo "(* ===== fin T-priv ===== *)"

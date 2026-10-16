@@ -91,7 +91,7 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
  
      Definition rv32CsrSrc (val1 inst: Expr ty (SyntaxKind (Data rv32DataBytes)))
        : Expr ty (SyntaxKind (Data rv32DataBytes)) :=
-@@ -637,34 +680,289 @@
+@@ -637,34 +680,343 @@
                 (cur nw: Expr ty (SyntaxKind (Bit 32))) (wen: Expr ty (SyntaxKind Bool))
        : Expr ty (SyntaxKind (Bit 32)) :=
        (IF (wen && a == $k) then nw else cur)%kami_expr.
@@ -396,10 +396,64 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 +         "meie" ::= (#st!rv32PrivStr@."meie");
 +         "msip" ::= (#st!rv32PrivStr@."msip") })
 +       else rv32PrivNext ty st val1 val2 pc inst)%kami_expr.
++
++  (** Interruptions (A3.1).  Une interruption est prise au commit d'une instruction de classe
++      « Nm » (donc jamais avant un chargement ou un rangement) : elle prend la place de cette
++      instruction, comme un trap.  Source : MSIP seul (MTIP et MEIP valent 0 avant A3.2), d'où
++      [irqNow = msie && msip && (umode || mie)].  Cause = 2^31 + 3 (interruption logicielle M).
++      Les enveloppes [rv32Priv*I] complètent les enveloppes [rv32Priv*J] (sauts désalignés). *)
++  Section Irq.
++    Variable ty: Kind -> Type.
++
++    Definition rv32IrqNow (st: Expr ty (SyntaxKind rv32PrivK)): Expr ty (SyntaxKind Bool) :=
++      ((st!rv32PrivStr@."msie" && st!rv32PrivStr@."msip")
++       && (st!rv32PrivStr@."umode" || st!rv32PrivStr@."mie"))%kami_expr.
++
++    Definition rv32IrqCause: Expr ty (SyntaxKind (Bit 32)) :=
++      ({$$(natToWord 1 1), $$(natToWord 31 3)} : Expr ty (SyntaxKind (Bit 32)))%kami_expr.
++  End Irq.
++
++  Definition rv32PrivIsI: PrivFunT rv32AddrSize rv32InstBytes rv32DataBytes
++                                   rv32PrivK (SyntaxKind Bool) :=
++    fun ty st val1 val2 pc inst =>
++      (rv32PrivIsJ ty st val1 val2 pc inst || rv32IrqNow ty (#st)%kami_expr)%kami_expr.
++
++  Definition rv32PrivValI: PrivValFunT rv32AddrSize rv32InstBytes rv32DataBytes rv32PrivK :=
++    fun ty st val1 val2 rdOld pc inst =>
++      (IF rv32IrqNow ty (#st)%kami_expr
++       then #rdOld
++       else rv32PrivValJ ty st val1 val2 rdOld pc inst)%kami_expr.
++
++  Definition rv32PrivNpcI: PrivFunT rv32AddrSize rv32InstBytes rv32DataBytes
++                                    rv32PrivK (SyntaxKind (Pc rv32AddrSize)) :=
++    fun ty st val1 val2 pc inst =>
++      (IF rv32IrqNow ty (#st)%kami_expr
++       then _zeroExtend_ ((#st!rv32PrivStr@."mtvec") ~& (UniBit (Inv _) ($3 : Expr ty (SyntaxKind (Bit 32)))))
++       else rv32PrivNpcJ ty st val1 val2 pc inst)%kami_expr.
++
++  Definition rv32PrivNextI: PrivFunT rv32AddrSize rv32InstBytes rv32DataBytes
++                                      rv32PrivK (SyntaxKind rv32PrivK) :=
++    fun ty st val1 val2 pc inst =>
++      (IF rv32IrqNow ty (#st)%kami_expr
++       then (STRUCT {
++         "mscratch" ::= (#st!rv32PrivStr@."mscratch");
++         "mtvec" ::= (#st!rv32PrivStr@."mtvec");
++         "mepc" ::= ((_zeroExtend_ (#pc)) ~& (UniBit (Inv _) ($3 : Expr ty (SyntaxKind (Bit 32)))));
++         "mcause" ::= rv32IrqCause ty;
++         "mtval" ::= ($0 : Expr ty (SyntaxKind (Bit 32)));
++         "mie" ::= ($$false : Expr ty (SyntaxKind Bool));
++         "mpie" ::= (#st!rv32PrivStr@."mie");
++         "mppm" ::= (!(#st!rv32PrivStr@."umode"));
++         "umode" ::= ($$false : Expr ty (SyntaxKind Bool));
++         "mtie" ::= (#st!rv32PrivStr@."mtie");
++         "msie" ::= (#st!rv32PrivStr@."msie");
++         "meie" ::= (#st!rv32PrivStr@."meie");
++         "msip" ::= (#st!rv32PrivStr@."msip") })
++       else rv32PrivNextJ ty st val1 val2 pc inst)%kami_expr.
  
    Instance rv32Exec:
      AbsExec rv32AddrSize rv32InstBytes rv32DataBytes rv32RfIdx :=
-@@ -673,10 +971,10 @@
+@@ -673,10 +1025,10 @@
         getNextPc := rv32NextPc;
         privK := rv32PrivK;
         privInit := getDefaultConst rv32PrivK;
@@ -407,10 +461,10 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 -       privVal := rv32PrivVal;
 -       privNpc := rv32PrivNpc;
 -       privNext := rv32PrivNext |}.
-+       privIs := rv32PrivIsJ;
-+       privVal := rv32PrivValJ;
-+       privNpc := rv32PrivNpcJ;
-+       privNext := rv32PrivNextJ |}.
++       privIs := rv32PrivIsI;
++       privVal := rv32PrivValI;
++       privNpc := rv32PrivNpcI;
++       privNext := rv32PrivNextI |}.
  
  End RV32IM.
  

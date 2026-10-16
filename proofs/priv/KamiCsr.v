@@ -2573,6 +2573,149 @@ Section JW.
   Qed.
 End JW.
 
+(** * Interruptions (A3.1) : les enveloppes [rv32Priv*I] valent l'entrée d'interruption de la
+    spécification quand [irqNow] est vrai, et les enveloppes [J] sinon. *)
+Section IR.
+  Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)}.
+  Local Notation nwidth := (Z.to_nat width).
+  Local Notation VD := (Var type (SyntaxKind (MemTypes.Data rv32DataBytes))).
+  Local Notation VP := (Var type (SyntaxKind (Pc nwidth))).
+  Local Notation VI := (Var type (SyntaxKind (MemTypes.Data rv32InstBytes))).
+
+  (** [irqNow] côté matériel : MSIE et MSIP, et (mode U ou MIE). *)
+  Definition m_irq (x: fullType type (SyntaxKind rv32PrivK)) : bool :=
+    andb (andb (hf11 x) (hf13 x)) (orb (hf9 x) (hf6 x)).
+
+  Lemma ev_irqNow x :
+    evalExpr (rv32IrqNow type (Var type (SyntaxKind rv32PrivK) x)) = m_irq x.
+  Proof. reflexivity. Qed.
+
+  Lemma m_irq_iff x h md : hw_rel x h md -> (m_irq x = true <-> irq_takenR (of_hw h) md).
+  Proof.
+    intros (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13).
+    cbv [irq_takenR irq_pend of_hw m_irq]. cbn [r_msie r_msip r_mie].
+    rewrite R6, R9, R11, R13.
+    destruct (hf6 x), (hf9 x), (hf11 x), (hf13 x); cbn; split; intro H;
+      first [ discriminate H | reflexivity | (destruct H as [H1 H2]; first [discriminate H1 | (destruct H2 as [H2 | [H2 H3]]; discriminate)]) | idtac ].
+    all: try (destruct H as [H1 H2]; cbn in H1; discriminate H1).
+    all: try (split; [reflexivity | first [left; reflexivity | right; split; reflexivity]]).
+  Qed.
+
+  Lemma hw_ok_irq h md (pc: Word.word 32) :
+    @hw_ok 32 h -> (md = User \/ md = Machine) ->
+    @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) irq_mcause 0).
+  Proof.
+    intros (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13) Hmd.
+    pose proof (Zmod.unsigned_range pc) as [Hr | [Hr | Hr]]; [|lia|lia].
+    change (2 ^ Z.of_nat 32) with 4294967296 in Hr.
+    destruct (land_mask_bounds _ Hr) as [Hl1 Hl2].
+    cbv [hw_ok trap_hw_i u32]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip].
+    change (2 ^ Z.of_nat 32) with 4294967296 in *. change (2 ^ 32) with 4294967296 in *.
+    refine (conj O1 (conj O2 (conj Hl1 (conj Hl2 (conj _ (conj _ (conj _ (conj _ (conj _ (conj O10 (conj O11 (conj O12 O13)))))))))))).
+    - rewrite irq_mcause_val. lia.
+    - lia.
+    - left. reflexivity.
+    - exact O7.
+    - destruct Hmd as [E | E]; subst; cbn [encodePrivMode]; auto.
+  Qed.
+
+  Local Notation XS x := (Var type (SyntaxKind rv32PrivK) x).
+
+  Lemma ev_privIsI x3 v1 v2 pc inst :
+    evalExpr (rv32PrivIsI nwidth type x3 v1 v2 pc inst)
+    = orb (evalExpr (rv32PrivIsJ nwidth type x3 v1 v2 pc inst)) (m_irq x3).
+  Proof. cbv [rv32PrivIsI]. cbn [evalExpr evalBinBool]. rewrite ev_irqNow. reflexivity. Qed.
+
+  Lemma ev_privIsI_T x3 v1 v2 pc inst :
+    m_irq x3 = true ->
+    evalExpr (rv32PrivIsI nwidth type x3 v1 v2 pc inst) = true.
+  Proof. intros H. rewrite ev_privIsI, H. apply Bool.orb_true_r. Qed.
+
+  Lemma ev_privIsI_F x3 v1 v2 pc inst :
+    m_irq x3 = false ->
+    evalExpr (rv32PrivIsI nwidth type x3 v1 v2 pc inst) = evalExpr (rv32PrivIsJ nwidth type x3 v1 v2 pc inst).
+  Proof. intros H. rewrite ev_privIsI, H. apply Bool.orb_false_r. Qed.
+
+  Lemma ev_privValI_F x3 v1 v2 rdOld pc inst :
+    m_irq x3 = false ->
+    evalExpr (rv32PrivValI nwidth type x3 v1 v2 rdOld pc inst)
+    = evalExpr (rv32PrivValJ nwidth type x3 v1 v2 rdOld pc inst).
+  Proof. intros H. cbv [rv32PrivValI]. cbn [evalExpr]. rewrite ev_irqNow, H. reflexivity. Qed.
+
+  Lemma ev_privNpcI_F x3 v1 v2 pc inst :
+    m_irq x3 = false ->
+    evalExpr (rv32PrivNpcI nwidth type x3 v1 v2 pc inst) = evalExpr (rv32PrivNpcJ nwidth type x3 v1 v2 pc inst).
+  Proof. intros H. cbv [rv32PrivNpcI]. cbn [evalExpr]. rewrite ev_irqNow, H. reflexivity. Qed.
+
+  Lemma ev_privNextI_F x3 v1 v2 pc inst :
+    m_irq x3 = false ->
+    evalExpr (rv32PrivNextI nwidth type x3 v1 v2 pc inst) = evalExpr (rv32PrivNextJ nwidth type x3 v1 v2 pc inst).
+  Proof. intros H. cbv [rv32PrivNextI]. cbn [evalExpr]. rewrite ev_irqNow, H. reflexivity. Qed.
+
+  Lemma hw_irq x3 h md (v1 v2 pc inst rdOld: Word.word 32) :
+    hw_rel x3 h md -> @hw_ok 32 h -> m_irq x3 = true ->
+    evalExpr (rv32PrivValI nwidth type x3 v1 v2 rdOld pc inst) = rdOld /\
+    evalExpr (rv32PrivNpcI nwidth type x3 v1 v2 pc inst) = trap_target h /\
+    hw_rel (evalExpr (rv32PrivNextI nwidth type x3 v1 v2 pc inst))
+           (trap_hw_i h md (Zmod.unsigned pc) irq_mcause 0) Machine /\
+    @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) irq_mcause 0).
+  Proof.
+    intros Hrel Hok HI.
+    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13).
+    assert (Hmd: md = User \/ md = Machine) by (rewrite R9; destruct (hf9 x3); auto).
+    refine (conj _ (conj _ (conj _ (hw_ok_irq h md pc Hok Hmd)))).
+    - cbv [rv32PrivValI]. cbn [evalExpr]. rewrite ev_irqNow, HI. reflexivity.
+    - cbv [rv32PrivNpcI]. cbn [evalExpr evalUniBit evalBinBit]. rewrite ev_irqNow, HI.
+      change (evalZeroExtendTrunc 32 (Zmod.and (hf2 x3) (Zmod.not K3)) = trap_target h).
+      rewrite kami_evalZeroExtendTrunc_32.
+      apply Zmod.unsigned_inj. rewrite unsigned_and_mask.
+      replace (trap_target h) with (trap_target (mkHW 0 (h_mtvec h) 0 0 0 0 0 0 0 0 0 0)) by reflexivity.
+      rewrite trap_target_unsigned, R2; [reflexivity|].
+      pose proof (Zmod.unsigned_range (hf2 x3)) as [Hr | [Hr | Hr]]; [|lia|lia].
+      rewrite R2 in Hr. change (2 ^ Z.of_nat 32) with 4294967296 in Hr. change (2 ^ 32) with 4294967296. exact Hr.
+    - cbv [rv32PrivNextI]. cbn [evalExpr]. rewrite ev_irqNow, HI. cbv iota.
+      cbv [hw_rel]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip trap_hw_i].
+      refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj R10 (conj R11 (conj R12 R13)))))))))))).
+      + exact R1.
+      + exact R2.
+      + change (Zmod.unsigned (Zmod.and (evalZeroExtendTrunc 32 pc) (Zmod.not K3)) = Z.land (Zmod.unsigned pc) (-4)).
+        rewrite kami_evalZeroExtendTrunc_32, unsigned_and_mask. reflexivity.
+      + cbv [rv32IrqCause]. cbn [evalExpr evalBinBit]. rewrite irq_mcause_val. vm_compute. reflexivity.
+      + exact k32_0.
+      + reflexivity.
+      + exact R6.
+      + change (encodePrivMode md = (if negb (hf9 x3) then 3 else 0)).
+        rewrite R9. destruct (hf9 x3); reflexivity.
+      + reflexivity.
+  Qed.
+
+  Definition hw_postI x3 (v1 v2 pc inst rdOld: Word.word 32) (regs: Registers) (out: Out) (rd: Z) : Prop :=
+    ((o_tr out = true /\ o_regs out = regs)
+     \/ o_regs out = setReg rd (evalExpr (rv32PrivValI nwidth type x3 v1 v2 rdOld pc inst)) regs
+     \/ (rd = 0 /\ o_regs out = regs)) /\
+    (o_tr out = true -> evalExpr (rv32PrivValI nwidth type x3 v1 v2 rdOld pc inst) = rdOld) /\
+    evalExpr (rv32PrivNpcI nwidth type x3 v1 v2 pc inst)
+    = (match o_npc out with Some p => p | None => pc ^+ $4 end) /\
+    hw_rel (evalExpr (rv32PrivNextI nwidth type x3 v1 v2 pc inst)) (o_h out) (o_md out) /\
+    @hw_ok 32 (o_h out).
+
+  Lemma hw_matchesI x3 h md (v1 v2 pc inst rdOld: Word.word 32) (regs: Registers) :
+    hw_rel x3 h md -> @hw_ok 32 h -> m_irq x3 = true ->
+    hw_postI x3 v1 v2 pc inst rdOld regs (irq_out h md pc regs) (bitSlice (Zmod.unsigned inst) 7 12).
+  Proof.
+    intros Hrel Hok HI.
+    destruct (hw_irq x3 h md v1 v2 pc inst rdOld Hrel Hok HI) as (Hval & Hnpc & Hnrel & Hnok).
+    cbv [hw_postI irq_out trap_out_i o_tr o_regs o_npc o_h o_md].
+    refine (conj (or_introl (conj eq_refl eq_refl)) (conj (fun _ => Hval) (conj Hnpc (conj Hnrel Hnok)))).
+  Qed.
+
+  (** Les registres privilégiés « sans interruption possible » : l'invariant de T-user (décision D5).
+      Il est établi par l'état initial (rien n'est activé) et conservé par tout pas d'un mot non
+      privilégié, qui ne touche pas au registre privilégié. *)
+  Definition priv_quiet (km: RegsT) : Prop :=
+    exists x, FMap.M.find "priv"%string km = Some (existT _ (SyntaxKind rv32PrivK) x) /\ m_irq x = false.
+End IR.
+
 Section JE.
   Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)}.
   Local Notation nwidth := (Z.to_nat width).
@@ -2822,6 +2965,24 @@ Section OutFacts.
     - destruct (memop j); [discriminate H |]. injection H as <-. apply Ht2.
   Qed.
 End OutFacts.
+
+Section OutIrq.
+  Context {Mem: map.map (bits 32) byte} {Registers: map.map Register (bits 32)} {mmio_spec: MMIOSpec}.
+  Lemma ok_out_irq h md pc (regs: Registers) :
+    @hw_ok 32 h -> ok_out (irq_out h md pc regs).
+  Proof.
+    intros (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13).
+    cbv [u32] in O2. change (2 ^ width) with 4294967296 in O2. change (2 ^ 32) with 4294967296 in O2.
+    cbv [ok_out irq_out trap_out_i o_npc trap_target].
+    rewrite (regToZ_ZToReg_small).
+    - apply Z.mod_mul. lia.
+    - change (2 ^ width) with 4294967296.
+      rewrite Z.shiftl_div_pow2 by lia. change (2 ^ - -2) with 4.
+      pose proof (Z.mul_div_le (h_mtvec h) 4 ltac:(lia)).
+      pose proof (Z.div_pos (h_mtvec h) 4 ltac:(lia) ltac:(lia)).
+      lia.
+  Qed.
+End OutIrq.
 
 (** ** Les mots privilégiés échouent sur la plateforme de base *)
 Section BasePriv.

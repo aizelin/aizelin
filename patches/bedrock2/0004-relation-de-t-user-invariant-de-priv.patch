@@ -1,0 +1,101 @@
+--- a/processor/src/processor/KamiRiscv.v
++++ b/processor/src/processor/KamiRiscv.v
+@@ -152,9 +152,12 @@
+ 
+   Definition cstep1(m1: CState)(P: CState -> Prop): Prop := mcomp_sat_unit (run1 iset) m1 P.
+ 
++  (* J3b/A3.1 : l'état relié porte l'invariant [priv_quiet] (le registre privilégié ne peut déclencher
++   * aucune interruption), que [kamiStep_sound_q] conserve : voir KamiUserPriv.v. *)
+   Inductive related: KState -> CState -> Prop :=
+   | Related: forall km kt eventTrace rm,
+       Kami.Semantics.reachable km kamiProc ->
++      priv_quiet km ->
+       states_related (km, eventTrace) rm ->
+       KamiLabelSeqR kt eventTrace ->
+       related (km, kt) rm.
+@@ -166,20 +169,22 @@
+       related ks2 rs1 \/
+       exists rs2, related ks2 rs2 /\ P rs2.
+   Proof.
+-    intros.
+-    pose proof (KamiRiscvStep.kamiStep_sound instrMemSizeLg memSizeLg Hinstr1 Hinstr2
++    intros ks1 ks2 rs1 P Hrel Hks Hcs.
++    pose proof (KamiRiscvStep.kamiStep_sound_q instrMemSizeLg memSizeLg Hinstr1 Hinstr2
+       Hkmem1 Hkmem2 Hkmemdisj memInit Registers_ok mem_ok) as Q.
+     unfold cstep1, kamiStep in *.
+-    inversion H. inversion H0. subst. inversion H8. subst. clear H H0 H8.
+-    specialize Q with (1 := H2) (3 := H3) (4 := H1).
+-    edestruct Q as [A | A]; clear Q.
+-    - eauto.
++    inversion Hrel as [km kt eventTrace rm Hreach Hquiet Hsr Hseq]. subst.
++    inversion Hks as [m1 t1 kupd klbl Hstep]. subst.
++    clear Hrel Hks.
++    edestruct (Q _ _ _ _ _ _ Hreach Hquiet (ex_intro _ kupd (conj Hstep eq_refl)) Hsr Hcs)
++      as [Hq2 [A | A]]; clear Q.
+     - left. destruct A as [Q1 Q2]. econstructor.
+       + unfold reachable in *.
+-        destruct H2 as [sigma H2]. inversion H2. subst; clear H2.
++        destruct Hreach as [sigma H2]. inversion H2. subst; clear H2.
+         eexists. constructor. eapply Multi; eassumption.
++      + exact Hq2.
+       + eassumption.
+-      + inversion H4; subst; clear H4.
++      + inversion Hseq; subst; clear Hseq.
+         * change (KamiLabelSeqR [klbl] ([] ++ [])).
+           eapply KamiSeqCons. 1: exact KamiSeqNil.
+           eapply KamiSilent. assumption.
+@@ -188,10 +193,11 @@
+           repeat eapply KamiSeqCons; try assumption. constructor. assumption.
+     - right. destruct A as [rs2 [tNew' [A [B C]]]].
+       exists rs2. split. 2: exact C.
+-      econstructor. 2: exact B.
++      econstructor. 3: exact B.
+       + unfold reachable in *.
+-        destruct H2 as [sigma H2]. inversion H2. subst; clear H2.
++        destruct Hreach as [sigma H2]. inversion H2. subst; clear H2.
+         eexists. constructor. eapply Multi; eassumption.
++      + exact Hq2.
+       + eapply KamiSeqCons; eassumption.
+   Qed.
+ 
+@@ -516,6 +522,17 @@
+       lia.
+   Qed.
+ 
++  (* J3b/A3.1 : à la mise sous tension le registre privilégié est nul : aucune interruption n'est possible. *)
++  Lemma priv_quiet_init:
++    priv_quiet
++      (initRegs (getRegInits (proc Hinstr kamiMemInit (kami_AbsMMIO (Z.to_N memSizeLg))))).
++  Proof.
++    cbv [priv_quiet].
++    eexists. split.
++    - simpl. kregmap_red. reflexivity.
++    - vm_compute. reflexivity.
++  Qed.
++
+   Lemma riscv_to_kamiImplProcessor:
+     forall (traceProp: list Event -> Prop)
+            (* --- hypotheses which will be proven by the compiler --- *)
+@@ -557,6 +574,7 @@
+     edestruct ksteps_sound as (rs2 & Rel & Inv). 2: unfold calways; split.
+     - econstructor.
+       + eapply Kami.SemFacts.reachable_init.
++      + eapply priv_quiet_init.
+       + eapply states_related_init.
+       + eapply KamiSeqNil.
+     - eapply establishRvInv; try reflexivity.
+@@ -578,11 +596,11 @@
+       simpl in useRvInv.
+       destruct useRvInv as (t''' & R' & p).
+       eexists. split; [|exact p].
+-      rewrite app_nil_r in H5.
+-      inversion H3. subst. clear H3.
++      rewrite app_nil_r in H6.
++      inversion H4. subst. clear H4.
+       eapply equivalentLabelSeq_preserves_KamiLabelSeqR.
+       1: eassumption.
+-      pose proof (traces_related_unique R' H4). subst t'''.
++      pose proof (traces_related_unique R' H5). subst t'''.
+       assumption.
+   Qed.
+ 

@@ -640,6 +640,35 @@ Section CsrSpec.
     reflexivity.
   Qed.
 
+  (** ** Interruptions (A3.1) : l'entrée est un trap de cause [2^31 + 3] et d'info nulle. *)
+
+  Definition irq_out (h: HW) (md: PrivMode) (pc: word) (regs: Registers) : Out :=
+    trap_out_i h md pc irq_mcause 0 regs.
+
+  Lemma irq_mcause_val : irq_mcause = 2147483651.
+  Proof. reflexivity. Qed.
+
+  Lemma irq_final_hw h md pc :
+    irq_final md pc (of_hw h) = of_hw (trap_hw_i h md pc irq_mcause 0).
+  Proof.
+    cbv [irq_final of_hw trap_hw_i]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp
+         h_mtie h_msie h_meie h_msip r_mscratch r_mepc r_mtval r_mtvb r_mtvm r_mcc r_mci r_mie r_mpie r_mpp
+         r_mtie r_msie r_meie r_msip].
+    cbv [irq_mcause]. change (32 - 1) with 31.
+    replace (bitSlice (2 ^ 31 + 3) 0 31) with 3 by (vm_compute; reflexivity).
+    replace (bitSlice (2 ^ 31 + 3) 31 32) with 1 by (vm_compute; reflexivity).
+    reflexivity.
+  Qed.
+
+  Lemma irq_entry_apply (m: RiscvMachine) mc h md :
+    irq_entry (sP m mc (of_hw h) md)
+    = apply_out (irq_out h md m.(RiscvMachine.getPc) m.(RiscvMachine.getRegs)) m mc.
+  Proof.
+    destruct m as [regs pc npc mem xa log trace].
+    cbv [irq_entry apply_out irq_out trap_out_i o_npc o_h o_md o_regs]. cbn.
+    rewrite irq_final_hw. reflexivity.
+  Qed.
+
   Lemma elim_raise_hw {A} (isInt code info: word) m mc h md postF postA :
     mcomp_sat_priv (raiseExceptionWithInfo isInt code info : M A) (sP m mc (of_hw h) md) postF postA ->
     (regToZ_unsigned info = 0 /\

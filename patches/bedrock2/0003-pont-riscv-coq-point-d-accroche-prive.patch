@@ -1,5 +1,5 @@
---- a/processor/src/processor/KamiRiscvStep.v	2026-10-15 18:27:46.194551095 +0200
-+++ b/processor/src/processor/KamiRiscvStep.v	2026-10-15 18:27:46.197375713 +0200
+--- a/processor/src/processor/KamiRiscvStep.v
++++ b/processor/src/processor/KamiRiscvStep.v
 @@ -1421,14 +1421,14 @@
    Ltac kami_cbn_all :=
      cbn [evalExpr evalUniBool evalBinBool evalBinBit
@@ -26,7 +26,7 @@
      in t in
      let Ht := fresh "H" in
      assert (Ht: t = tc) by reflexivity;
-@@ -3165,6 +3165,23 @@
+@@ -3165,9 +3165,26 @@
      mdecide;
      first [ reflexivity | (vm_compute; reflexivity) ].
  
@@ -49,8 +49,20 @@
 +
    Lemma kamiStep_sound_case_execNm:
      forall km1 t0 rm1 post kupd cs
-            (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1),
-@@ -3199,7 +3216,7 @@
+-           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1),
++           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1) (Hq: priv_quiet km1),
+       states_related (km1, t0) rm1 ->
+       mcomp_sat_unit (run1 iset) rm1 post ->
+       Step kamiProc km1 kupd
+@@ -3182,6 +3199,7 @@
+         states_related (FMap.M.union kupd km1, t ++ t0) rm2 /\ post rm2.
+   Proof.
+     intros.
++    destruct Hq as (xq & Hprivq & HI).
+     match goal with
+     | [H: states_related _ _ |- _] => inversion H; subst; clear H
+     end.
+@@ -3199,7 +3217,7 @@
      destruct Memory.load_Z eqn:? in *; Option.inversion_option; subst z.
      rt.
      subst inst'.
@@ -59,10 +71,12 @@
      rewrite bits.unsigned_of_Z_small in *; cycle 1.
      { simpl Z.mul.
        clear; match goal with |- context [Zmod.unsigned ?x] => pose proof wordToN_bound x; set x in * end; 
-@@ -3219,6 +3236,35 @@
+@@ -3218,6 +3236,36 @@
+       | [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H
        end.
      clearbody kinst.
- 
++    rewrite ?(ev_privIsI_F _ _ _ _ _ HI) in *.
++
 +    (* J3b/A2.2 : un mot que le matériel juge privilégié, ou un saut/branche pris à cible désalignée
 +     * (il lève une exception), ne passe pas la plateforme de base ; sinon [isP] est faux et le
 +     * matériel retrouve exactement les équations de T-user. *)
@@ -91,11 +105,10 @@
 +        | clear Hiv HPJ ]
 +    end.
 +    cbv iota in *.
-+
+ 
      (* -- pick the execution function for simplification *)
      match goal with
-     | [H: context [@evalExpr ?fk (rv32DoExec ?sz ?ty ?rs1 ?rs2 ?pc ?inst)] |- _] =>
-@@ -3265,8 +3311,8 @@
+@@ -3265,8 +3313,8 @@
  
      (* Fence and CSR instructions: contradiction either in decode or execute *)
      61: (subst rd decodeI decodeCSR resultI resultCSR results;
@@ -106,7 +119,24 @@
           end;
           repeat rewrite Bool.andb_false_r in Hdec; cbn in Hdec;
           dest_Zeqb; cbn in Hdec).
-@@ -3601,7 +3647,7 @@
+@@ -3569,7 +3617,7 @@
+ 
+   Lemma kamiStep_sound_case_execNmZ:
+     forall km1 t0 rm1 post kupd cs
+-           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1),
++           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1) (Hq: priv_quiet km1),
+       states_related (km1, t0) rm1 ->
+       mcomp_sat_unit (run1 iset) rm1 post ->
+       Step kamiProc km1 kupd
+@@ -3584,6 +3632,7 @@
+         states_related (FMap.M.union kupd km1, t ++ t0) rm2 /\ post rm2.
+   Proof.
+     intros.
++    destruct Hq as (xq & Hprivq & HI).
+     match goal with
+     | [H: states_related _ _ |- _] => inversion H; subst; clear H
+     end.
+@@ -3601,7 +3650,7 @@
      destruct Memory.load_Z eqn:? in *; Option.inversion_option; subst z.
      rt.
      subst inst'.
@@ -115,10 +145,12 @@
      rewrite bits.unsigned_of_Z_small in *; cycle 1.
      { simpl Z.mul.
        clear; match goal with |- context [Zmod.unsigned ?x] => pose proof wordToN_bound x; set x in * end; 
-@@ -3621,6 +3667,35 @@
+@@ -3620,6 +3669,36 @@
+       | [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H
        end.
      clearbody kinst.
- 
++    rewrite ?(ev_privIsI_F _ _ _ _ _ HI) in *.
++
 +    (* J3b/A2.2 : un mot que le matériel juge privilégié, ou un saut/branche pris à cible désalignée
 +     * (il lève une exception), ne passe pas la plateforme de base ; sinon [isP] est faux et le
 +     * matériel retrouve exactement les équations de T-user. *)
@@ -147,11 +179,10 @@
 +        | clear Hiv HPJ ]
 +    end.
 +    cbv iota in *.
-+
+ 
      (* -- [execNmZ] does no execution; just pick the nextPc function *)
      match goal with
-     | [H: context [@evalExpr ?fk (rv32NextPc ?sz ?ty ?rf ?pc ?inst)] |- _] =>
-@@ -3949,6 +4024,11 @@
+@@ -3949,13 +4028,18 @@
        apply pc_related_plus4; red; eauto.
      }
  
@@ -163,3 +194,11 @@
      all: idtac "KamiRiscv: [kamiStep_sound_case_execNmZ] starting the Qed...".
    Time Qed.
  
+   Lemma kamiStep_sound:
+     forall (m1 m2: KamiMachine) (klbl: Kami.Semantics.LabelT)
+            (m1': RiscvMachine) (t0: list Event) (post: RiscvMachine -> Prop)
+-           (Hkreach: Kami.Semantics.reachable m1 kamiProc),
++           (Hkreach: Kami.Semantics.reachable m1 kamiProc) (Hq: priv_quiet m1),
+       kamiStep m1 m2 klbl ->
+       states_related (m1, t0) m1' ->
+       mcomp_sat_unit (run1 iset) m1' post ->
