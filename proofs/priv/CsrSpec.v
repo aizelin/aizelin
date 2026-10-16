@@ -262,6 +262,29 @@ Section CsrSpec.
   Lemma sat_get_mxl m mc r md postF postA :
     mcomp_sat_priv (getCSRField MXL) (sP m mc r md) postF postA <-> postF 1 (sP m mc r md).
   Proof. solve_get. Qed.
+  Lemma sat_get_mtie m mc r md postF postA :
+    mcomp_sat_priv (getCSRField MTIE) (sP m mc r md) postF postA <-> postF r.(r_mtie) (sP m mc r md).
+  Proof. solve_get. Qed.
+  Lemma sat_get_msie m mc r md postF postA :
+    mcomp_sat_priv (getCSRField MSIE) (sP m mc r md) postF postA <-> postF r.(r_msie) (sP m mc r md).
+  Proof. solve_get. Qed.
+  Lemma sat_get_meie m mc r md postF postA :
+    mcomp_sat_priv (getCSRField MEIE) (sP m mc r md) postF postA <-> postF r.(r_meie) (sP m mc r md).
+  Proof. solve_get. Qed.
+  Lemma sat_get_msip m mc r md postF postA :
+    mcomp_sat_priv (getCSRField MSIP) (sP m mc r md) postF postA <-> postF r.(r_msip) (sP m mc r md).
+  Proof. solve_get. Qed.
+
+  (** Champs figés à 0 (A3.0, D7) : lecture 0, écriture sans effet. *)
+  Lemma sat_get_const f v m mc r md postF postA :
+    regs_get r f = Some v ->
+    mcomp_sat_priv (getCSRField f) (sP m mc r md) postF postA <-> postF v (sP m mc r md).
+  Proof. intros E. rewrite sat_getCSRField. cbn [mpcsrs]. rewrite E. reflexivity. Qed.
+
+  Lemma sat_set_ign f v m mc r md postF postA :
+    regs_set r f v = Some r ->
+    mcomp_sat_priv (setCSRField f v) (sP m mc r md) postF postA <-> postF tt (sP m mc r md).
+  Proof. intros E. rewrite sat_setCSRField. cbn [mpcsrs mpbase mpmode]. rewrite E. reflexivity. Qed.
 
   Lemma sat_set_mscratch v m mc r md postF postA :
     mcomp_sat_priv (setCSRField MScratch v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_mscratch r v) md).
@@ -293,6 +316,24 @@ Section CsrSpec.
   Lemma sat_set_mpp v m mc r md postF postA :
     mcomp_sat_priv (setCSRField MPP v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_mpp r v) md).
   Proof. solve_set. Qed.
+  Lemma sat_set_mtie v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField MTIE v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_mtie r v) md).
+  Proof. solve_set. Qed.
+  Lemma sat_set_msie v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField MSIE v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_msie r v) md).
+  Proof. solve_set. Qed.
+  Lemma sat_set_meie v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField MEIE v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_meie r v) md).
+  Proof. solve_set. Qed.
+  Lemma sat_set_msip v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField MSIP v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_msip r v) md).
+  Proof. solve_set. Qed.
+
+  (** Réécrit les lectures et écritures de champs figés dans une hypothèse ou un but. *)
+  Ltac rw_frozen_goal :=
+    first [ rewrite sat_get_const by reflexivity | rewrite sat_set_ign by reflexivity ].
+  Ltac rw_frozen_in H :=
+    first [ rewrite sat_get_const in H by reflexivity | rewrite sat_set_ign in H by reflexivity ].
 
   Lemma sat_get_mode m mc r md postF postA :
     mcomp_sat_priv getPrivMode (sP m mc r md) postF postA <-> postF md (sP m mc r md).
@@ -300,6 +341,19 @@ Section CsrSpec.
   Lemma sat_set_mode md' m mc r md postF postA :
     mcomp_sat_priv (setPrivMode md') (sP m mc r md) postF postA <-> postF tt (sP m mc r md').
   Proof. apply sat_setPrivMode. Qed.
+
+  (** Boucle de réduction dans une hypothèse monadique (lectures et écritures de champs figés ou
+      mémorisés, changements de mode, [when] à condition constante). *)
+  Ltac fzloop_in H :=
+    repeat first
+      [ rewrite sat_bind in H
+      | (rewrite sat_ret in H; cbn beta in H)
+      | (rewrite sat_get_const in H by reflexivity; cbn beta in H)
+      | (rewrite sat_set_ign in H by reflexivity; cbn beta in H)
+      | (rewrite sat_set_mode in H; cbn beta in H)
+      | (progress cbv [when] in H)
+      | (progress cbn [Z.eqb Pos.eqb PrivMode_eqb PrivMode_ltb andb orb] in H)
+      | (progress cbn iota in H) ].
 
   Lemma sat_trap {A} m mc r md postF postA :
     mcomp_sat_priv (endCycleEarly A : M A) (sP m mc r md) postF postA <->
@@ -347,22 +401,64 @@ Section CsrSpec.
   Record HW := mkHW {
     h_mscratch: Z; h_mtvec: Z; h_mepc: Z; h_mcause: Z; h_mtval: Z;
     h_mie: Z; h_mpie: Z; h_mpp: Z;
+    (* A3.0, à la fin comme dans [PrivRegs] et dans la structure Kami *)
+    h_mtie: Z; h_msie: Z; h_meie: Z; h_msip: Z;
   }.
+
+  (** Mises à jour de champ (chacune ne change que son champ). *)
+  Definition hs_mscratch (h: HW) (v: Z) : HW :=
+    mkHW v h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+  Definition hs_mtvec (h: HW) (v: Z) : HW :=
+    mkHW h.(h_mscratch) v h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+  Definition hs_mepc (h: HW) (v: Z) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) v h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+  Definition hs_mcause (h: HW) (v: Z) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) v h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+  Definition hs_mtval (h: HW) (v: Z) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) v h.(h_mie) h.(h_mpie) h.(h_mpp)
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+  Definition hs_mie (h: HW) (v: Z) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) v h.(h_mpie) h.(h_mpp)
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+  Definition hs_mpie (h: HW) (v: Z) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) v h.(h_mpp)
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+  Definition hs_mpp (h: HW) (v: Z) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) v
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+  Definition hs_mtie (h: HW) (v: Z) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
+         v h.(h_msie) h.(h_meie) h.(h_msip).
+  Definition hs_msie (h: HW) (v: Z) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
+         h.(h_mtie) v h.(h_meie) h.(h_msip).
+  Definition hs_meie (h: HW) (v: Z) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
+         h.(h_mtie) h.(h_msie) v h.(h_msip).
+  Definition hs_msip (h: HW) (v: Z) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
+         h.(h_mtie) h.(h_msie) h.(h_meie) v.
 
   Definition of_hw (h: HW) : PrivRegs :=
     mkPrivRegs h.(h_mscratch) h.(h_mepc) h.(h_mtval)
                (Z.shiftl h.(h_mtvec) (-2)) (bitSlice h.(h_mtvec) 0 2)
                (bitSlice h.(h_mcause) 0 (32 - 1)) (bitSlice h.(h_mcause) (32 - 1) 32)
-               h.(h_mie) h.(h_mpie) h.(h_mpp).
+               h.(h_mie) h.(h_mpie) h.(h_mpp) h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
 
   Definition u32 (x: Z) : Prop := 0 <= x < 2 ^ width.
 
-  (** Invariant : mots de 32 bits, [mepc] aligné, bits de [mstatus] légaux. *)
+  (** Invariant : mots de 32 bits, [mepc] aligné, bits de [mstatus], [mie] et [mip] légaux. *)
   Definition hw_ok (h: HW) : Prop :=
     u32 h.(h_mscratch) /\ u32 h.(h_mtvec) /\ u32 h.(h_mepc) /\ Z.land h.(h_mepc) 3 = 0 /\
     u32 h.(h_mcause) /\ u32 h.(h_mtval) /\
     (h.(h_mie) = 0 \/ h.(h_mie) = 1) /\ (h.(h_mpie) = 0 \/ h.(h_mpie) = 1) /\
-    (h.(h_mpp) = 0 \/ h.(h_mpp) = 3).
+    (h.(h_mpp) = 0 \/ h.(h_mpp) = 3) /\
+    (h.(h_mtie) = 0 \/ h.(h_mtie) = 1) /\ (h.(h_msie) = 0 \/ h.(h_msie) = 1) /\
+    (h.(h_meie) = 0 \/ h.(h_meie) = 1) /\ (h.(h_msip) = 0 \/ h.(h_msip) = 1).
 
   Local Notation cMScratch := (riscv.Spec.CSR.MScratch).
   Local Notation cMTVec := (riscv.Spec.CSR.MTVec).
@@ -382,6 +478,12 @@ Section CsrSpec.
   Local Notation cUTVal := (riscv.Spec.CSR.UTVal).
   Local Notation cUIP := (riscv.Spec.CSR.UIP).
   Local Notation cInvalidCSR := (riscv.Spec.CSR.InvalidCSR).
+  Local Notation cMStatus := (riscv.Spec.CSR.MStatus).
+  Local Notation cMIE := (riscv.Spec.CSR.MIE).
+  Local Notation cMIP := (riscv.Spec.CSR.MIP).
+  Local Notation cSStatus := (riscv.Spec.CSR.SStatus).
+  Local Notation cSIE := (riscv.Spec.CSR.SIE).
+  Local Notation cSIP := (riscv.Spec.CSR.SIP).
   Local Notation cSEDeleg := (riscv.Spec.CSR.SEDeleg).
   Local Notation cSIDeleg := (riscv.Spec.CSR.SIDeleg).
   Local Notation cMHPM3 := (riscv.Spec.CSR.MHPMCounter3).
@@ -414,9 +516,23 @@ Section CsrSpec.
   Local Notation cMHPM30 := (riscv.Spec.CSR.MHPMCounter30).
   Local Notation cMHPM31 := (riscv.Spec.CSR.MHPMCounter31).
 
-  (** Les CSR du cœur, vues comme des mots. *)
+  (** Les CSR du cœur (classe [CFive], nom historique : ils sont huit depuis A3.0). *)
   Definition five (c: CSR) : Prop :=
-    c = cMScratch \/ c = cMTVec \/ c = cMEPC \/ c = cMCause \/ c = cMTVal.
+    c = cMScratch \/ c = cMTVec \/ c = cMEPC \/ c = cMCause \/ c = cMTVal \/
+    c = cMStatus \/ c = cMIE \/ c = cMIP.
+
+  (** [mstatus], [mie] et [mip] vus comme des mots de 32 bits : les champs mémorisés à leur place
+      (MIE bit 3, MPIE bit 7, MPP bits 12:11 ; MSIE/MSIP bit 3, MTIE bit 7, MEIE bit 11), tout le
+      reste à 0 (D7). *)
+  Definition mstatus_word (h: HW) : Z :=
+    Z.lor (Z.lor (Z.shiftl h.(h_mpp) 11) (Z.shiftl h.(h_mpie) 7)) (Z.shiftl h.(h_mie) 3).
+  Definition mie_word (h: HW) : Z :=
+    Z.lor (Z.lor (Z.shiftl h.(h_msie) 3) (Z.shiftl h.(h_mtie) 7)) (Z.shiftl h.(h_meie) 11).
+  Definition mip_word (h: HW) : Z := Z.shiftl h.(h_msip) 3.
+
+  (** Filtre WARL de [MPP] : seules les valeurs 0 (U) et 3 (M) sont acceptées, sinon le champ
+      garde sa valeur (comme [set_mpp]). *)
+  Definition mpp_filter (cur p: Z) : Z := if orb (Z.eqb p 0) (Z.eqb p 3) then p else cur.
 
   Definition csr_get (h: HW) (c: CSR) : Z :=
     match c with
@@ -425,16 +541,22 @@ Section CsrSpec.
     | cMEPC => h.(h_mepc)
     | cMCause => h.(h_mcause)
     | cMTVal => h.(h_mtval)
+    | cMStatus => mstatus_word h
+    | cMIE => mie_word h
+    | cMIP => mip_word h
     | _ => 0
     end.
 
   Definition csr_set (h: HW) (c: CSR) (v: Z) : HW :=
     match c with
-    | cMScratch => mkHW v h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
-    | cMTVec => mkHW h.(h_mscratch) v h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
-    | cMEPC => mkHW h.(h_mscratch) h.(h_mtvec) (Z.land v (-4)) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
-    | cMCause => mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) v h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
-    | cMTVal => mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) v h.(h_mie) h.(h_mpie) h.(h_mpp)
+    | cMScratch => hs_mscratch h v
+    | cMTVec => hs_mtvec h v
+    | cMEPC => hs_mepc h (Z.land v (-4))
+    | cMCause => hs_mcause h v
+    | cMTVal => hs_mtval h v
+    | cMStatus => hs_mie (hs_mpie (hs_mpp h (mpp_filter h.(h_mpp) (bitSlice v 11 13))) (bitSlice v 7 8)) (bitSlice v 3 4)
+    | cMIE => hs_msie (hs_mtie (hs_meie h (bitSlice v 11 12)) (bitSlice v 7 8)) (bitSlice v 3 4)
+    | cMIP => hs_msip h (bitSlice v 3 4)
     | _ => h
     end.
 
@@ -443,9 +565,9 @@ Section CsrSpec.
 
   Definition ccls_of (c: CSR) : ccls :=
     match c with
-    | cMScratch | cMTVec | cMEPC | cMCause | cMTVal => CFive
+    | cMScratch | cMTVec | cMEPC | cMCause | cMTVal | cMStatus | cMIE | cMIP => CFive
     | cCycle | cTime | cInstRet => CTrap
-    | cMHartID => CZero
+    | cMHartID | cSStatus | cSIE | cSIP => CZero
     | cUStatus | cUIE | cUTVec | cUScratch | cUEPC | cUCause | cUTVal | cUIP | cInvalidCSR | cSEDeleg | cSIDeleg
     | cMHPM3 | cMHPM4 | cMHPM5 | cMHPM6 | cMHPM7 | cMHPM8 | cMHPM9 | cMHPM10 | cMHPM11 | cMHPM12 | cMHPM13 | cMHPM14 | cMHPM15 | cMHPM16 | cMHPM17 | cMHPM18 | cMHPM19 | cMHPM20 | cMHPM21 | cMHPM22 | cMHPM23 | cMHPM24 | cMHPM25 | cMHPM26 | cMHPM27 | cMHPM28 | cMHPM29 | cMHPM30 | cMHPM31 => COnes
     | _ => CFree
@@ -473,7 +595,8 @@ Section CsrSpec.
 
   (** Le trap d'info [info] (A2.2 : cause 0, [mtval] = cible du saut) ; [trap_hw] est le cas [info = 0]. *)
   Definition trap_hw_i (h: HW) (md: PrivMode) (pc cause info: Z) : HW :=
-    mkHW h.(h_mscratch) h.(h_mtvec) (Z.land pc (-4)) cause info 0 h.(h_mie) (encodePrivMode md).
+    mkHW h.(h_mscratch) h.(h_mtvec) (Z.land pc (-4)) cause info 0 h.(h_mie) (encodePrivMode md)
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
   Definition trap_hw (h: HW) (md: PrivMode) (pc cause: Z) : HW := trap_hw_i h md pc cause 0.
 
   Definition trap_target (h: HW) : word := ZToReg (Z.shiftl h.(h_mtvec) (-2) * 4).
@@ -510,7 +633,8 @@ Section CsrSpec.
   Proof.
     intros Hc. cbv [trap_final raise_regs of_hw trap_hw_i].
     cbn [set_mcc set_mepc set_mpie set_mpp set_mtval r_mscratch r_mepc r_mtval r_mtvb r_mtvm r_mcc r_mci r_mie
-         r_mpie r_mpp h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp].
+         r_mpie r_mpp r_mtie r_msie r_meie r_msip h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp
+         h_mtie h_msie h_meie h_msip].
     change (32 - 1) with 31.
     rewrite (bitSlice_small_lo code 31 Hc ltac:(lia)), (bitSlice_small_hi code 31 32 Hc ltac:(lia) ltac:(lia)).
     reflexivity.
@@ -583,16 +707,42 @@ Section CsrSpec.
   (** ** Accès aux CSR par classe *)
 
   Lemma five_of_cls c : ccls_of c = CFive -> five c.
-  Proof. destruct c; cbn [ccls_of]; intro Hc; try discriminate Hc; unfold five; auto 10. Qed.
+  Proof. destruct c; cbn [ccls_of]; intro Hc; try discriminate Hc; unfold five; auto 20. Qed.
+
+  Lemma ZToReg_mod z1 z2 : z1 mod 2 ^ width = z2 mod 2 ^ width -> (ZToReg z1 : word) = ZToReg z2.
+  Proof.
+    intros H. cbv [ZToReg MachineWidth_XLEN]. apply Zmod.unsigned_inj.
+    rewrite !Zmod.unsigned_of_Z. exact H.
+  Qed.
+
+  (** Boucle de réduction d'une lecture de CSR : [Bind], [Return], champs mémorisés ou figés. *)
+  Ltac getloop :=
+    repeat first
+      [ rewrite sat_bind
+      | rewrite sat_ret
+      | (rewrite sat_get_const by reflexivity; cbn beta)
+      | (progress cbn [Z.eqb Pos.eqb Z.gtb Z.compare Pos.compare Pos.compare_cont]) ].
+
+  (** Boucle générale : lectures et écritures de champs mémorisés ou figés. *)
+  Ltac fzloop :=
+    repeat first
+      [ rewrite sat_bind
+      | rewrite sat_ret
+      | (rewrite sat_get_const by reflexivity; cbn beta)
+      | (progress cbn [Z.eqb Pos.eqb Z.gtb Z.compare Pos.compare Pos.compare_cont])
+      | (rewrite sat_set_ign by reflexivity; cbn beta)
+      | (rewrite sat_set_mpp; cbn beta) | (rewrite sat_set_mpie; cbn beta) | (rewrite sat_set_mie; cbn beta)
+      | (rewrite sat_set_mtie; cbn beta) | (rewrite sat_set_msie; cbn beta) | (rewrite sat_set_meie; cbn beta)
+      | (rewrite sat_set_msip; cbn beta) ].
 
   Lemma sat_getCSR_five c h m mc md postF postA :
     five c -> hw_ok h ->
     mcomp_sat_priv (CSRSpec.getCSR c) (sP m mc (of_hw h) md) postF postA <->
     postF (ZToReg (csr_get h c)) (sP m mc (of_hw h) md).
   Proof.
-    intros Hc Hok. destruct Hok as (_ & _ & _ & _ & Hmc & _).
+    intros Hc Hok. pose proof Hok as Hok0. destruct Hok as (_ & _ & _ & _ & Hmc & _).
     cbv [CSRSpec.getCSR]. rewrite sat_bind.
-    destruct Hc as [-> | [-> | [-> | [-> | ->]]]]; cbn [CSRGetSet.getCSR csr_get].
+    destruct Hc as [-> | [-> | [-> | [-> | [-> | [-> | [-> | ->]]]]]]]; cbn [CSRGetSet.getCSR csr_get].
     - rewrite sat_get_mscratch, sat_ret. reflexivity.
     - rewrite sat_bind, sat_get_mtvb, sat_bind, sat_get_mtvm, sat_ret.
       cbv [of_hw r_mtvb r_mtvm].
@@ -617,6 +767,39 @@ Section CsrSpec.
         change (32 - 1) with 31. unfold bitSlice. Z.bitblast.
         rewrite Hhi by lia. reflexivity.
     - rewrite sat_get_mtval, sat_ret. reflexivity.
+    - (* mstatus *)
+      cbv [CSRGetSet.getCSR_SStatus Spec.Machine.getXLEN]. getloop.
+      cbn [of_hw r_mie r_mpie r_mpp].
+      match goal with |- (?pf ?x ?s <-> ?pf ?y ?s) =>
+        assert (Ex: x = y); [| rewrite Ex; reflexivity] end.
+      apply ZToReg_mod. rewrite Hw.
+      destruct Hok0 as (_ & _ & _ & _ & _ & _ & O7 & O8 & O9 & _).
+      cbv [mstatus_word].
+      destruct O7 as [E7 | E7], O8 as [E8 | E8], O9 as [E9 | E9]; rewrite E7, E8, E9; vm_compute; reflexivity.
+    - (* mie *)
+      getloop.
+      cbn [of_hw r_mtie r_msie r_meie].
+      match goal with |- (?pf ?x ?s <-> ?pf ?y ?s) =>
+        assert (Ex: x = y); [| rewrite Ex; reflexivity] end.
+      apply ZToReg_mod. rewrite Hw.
+      destruct Hok0 as (_ & _ & _ & _ & _ & _ & _ & _ & _ & O10 & O11 & O12 & _).
+      cbv [mie_word].
+      destruct O10 as [E10 | E10], O11 as [E11 | E11], O12 as [E12 | E12]; rewrite E10, E11, E12; vm_compute; reflexivity.
+    - (* mip *)
+      getloop.
+      cbn [of_hw r_msip].
+      match goal with |- (?pf ?x ?s <-> ?pf ?y ?s) =>
+        assert (Ex: x = y); [| rewrite Ex; reflexivity] end.
+      apply ZToReg_mod. rewrite Hw.
+      destruct Hok0 as (_ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & O13).
+      cbv [mip_word].
+      destruct O13 as [E13 | E13]; rewrite E13; vm_compute; reflexivity.
+  Qed.
+
+  (** [set_mpp] est le filtre WARL de [mpp_filter] appliqué au champ. *)
+  Lemma of_hw_set_mpp h p : set_mpp (of_hw h) p = of_hw (hs_mpp h (mpp_filter h.(h_mpp) p)).
+  Proof.
+    cbv [set_mpp mpp_filter]. destruct (orb (Z.eqb p 0) (Z.eqb p 3)); reflexivity.
   Qed.
 
   Lemma sat_setCSR_five c w h m mc md postF postA :
@@ -625,7 +808,7 @@ Section CsrSpec.
     postF tt (sP m mc (of_hw (csr_set h c (regToZ_unsigned w))) md).
   Proof.
     intros Hc. cbv [CSRSpec.setCSR].
-    destruct Hc as [-> | [-> | [-> | [-> | ->]]]]; cbn [CSRGetSet.setCSR csr_set].
+    destruct Hc as [-> | [-> | [-> | [-> | [-> | [-> | [-> | ->]]]]]]]; cbn [CSRGetSet.setCSR csr_set].
     - rewrite sat_set_mscratch. reflexivity.
     - rewrite sat_bind, sat_set_mtvm, sat_set_mtvb. reflexivity.
     - rewrite sat_set_mepc. reflexivity.
@@ -633,16 +816,44 @@ Section CsrSpec.
       rewrite sat_bind, sat_bind, sat_get_mxl. cbn [Z.eqb Pos.eqb].
       rewrite sat_ret, sat_bind, sat_set_mcc, sat_set_mci. reflexivity.
     - rewrite sat_set_mtval. reflexivity.
+    - (* mstatus *)
+      cbv [CSRGetSet.setCSR_SStatus CSRGetSet.getCSR_SStatus Spec.Machine.getXLEN].
+      fzloop.
+      rewrite of_hw_set_mpp. reflexivity.
+    - (* mie *)
+      fzloop. reflexivity.
+    - (* mip *)
+      fzloop. reflexivity.
   Qed.
 
   Lemma getCSR_ones c : ccls_of c = COnes -> (CSRSpec.getCSR c : M word) = Return (ZToReg (-1)).
   Proof. destruct c; cbn [ccls_of]; intro Hc; try discriminate Hc; reflexivity. Qed.
 
-  Lemma getCSR_zero c : ccls_of c = CZero -> (CSRSpec.getCSR c : M word) = Return (ZToReg 0).
-  Proof. destruct c; cbn [ccls_of]; intro Hc; try discriminate Hc; reflexivity. Qed.
+  (** Les CSR de classe [CZero] se lisent 0 : [mhartid] et les registres S absents ([sstatus],
+      [sie], [sip]), dont tous les champs sont figés. *)
+  Lemma sat_getCSR_zero c s postF postA :
+    ccls_of c = CZero ->
+    mcomp_sat_priv (CSRSpec.getCSR c) s postF postA <-> postF (ZToReg 0) s.
+  Proof.
+    destruct s as [[m mc] r md].
+    destruct c; cbn [ccls_of]; intro Hc; try discriminate Hc;
+      cbv [CSRSpec.getCSR CSRGetSet.getCSR CSRGetSet.getCSR_SStatus Spec.Machine.getXLEN];
+      getloop; reflexivity.
+  Qed.
 
-  Lemma setCSR_noop c w : (ccls_of c = COnes \/ ccls_of c = CZero) -> (CSRSpec.setCSR c w : M unit) = Return tt.
-  Proof. destruct c; cbn [ccls_of]; intros [Hc|Hc]; try discriminate Hc; reflexivity. Qed.
+  (** ... et leur écriture est sans effet. *)
+  Lemma sat_setCSR_zero c w (K: M unit) s postF postA :
+    ccls_of c = CZero ->
+    mcomp_sat_priv (Bind (CSRSpec.setCSR c w) (fun _ => K)) s postF postA <-> mcomp_sat_priv K s postF postA.
+  Proof.
+    destruct s as [[m mc] r md].
+    destruct c; cbn [ccls_of]; intro Hc; try discriminate Hc;
+      cbv [CSRSpec.setCSR CSRGetSet.setCSR CSRGetSet.setCSR_SStatus CSRGetSet.getCSR_SStatus Spec.Machine.getXLEN];
+      fzloop; reflexivity.
+  Qed.
+
+  Lemma setCSR_ones c w : ccls_of c = COnes -> (CSRSpec.setCSR c w : M unit) = Return tt.
+  Proof. destruct c; cbn [ccls_of]; intro Hc; try discriminate Hc; reflexivity. Qed.
 
   (** Lire une CSR qui trappe ([cycle], [time], [instret]). *)
   Lemma elim_getCSR_trap c (K: word -> M unit) m mc h md postF postA :
@@ -678,6 +889,7 @@ Section CsrSpec.
         | rewrite sat_get_mxl in H; cbn beta in H; cbn [Z.eqb Pos.eqb] in H
         | rewrite sat_get_mode in H; cbn beta in H
         | rewrite sat_ret in H; cbn beta in H
+        | (rewrite sat_get_const in H by reflexivity; cbn beta in H; cbv [when] in H; cbn [Z.eqb Pos.eqb] in H)
         | (refine (sat_get_none _ _ _ _ _ _ _ _ H); reflexivity) ].
     all: (match goal with H : mcomp_sat_priv ?m _ _ _ |- _ => idtac "HYP:" m end; fail "reste").
   Qed.
@@ -697,7 +909,7 @@ Section CsrSpec.
     - rewrite sat_bind, (sat_getCSR_five c h) in H by (try apply five_of_cls; assumption).
       exact H.
     - exact (elim_getCSR_trap c K m mc h md postF postA Ec H).
-    - rewrite (getCSR_zero c Ec) in H. exact H.
+    - rewrite sat_bind, (sat_getCSR_zero c _ _ _ Ec) in H. exact H.
     - rewrite (getCSR_ones c Ec) in H. exact H.
     - exfalso. rewrite sat_bind in H. exact (getCSR_free c m mc h md _ _ Ec H).
   Qed.
@@ -736,8 +948,8 @@ Section CsrSpec.
     intros Hc H.
     destruct (ccls_of c) eqn:Ec; try (destruct Hc as [E|[E|E]]; discriminate E).
     - rewrite sat_bind, (sat_setCSR_five c w h) in H by (apply five_of_cls; exact Ec). exact H.
-    - rewrite (setCSR_noop c w) in H by (right; exact Ec). exact H.
-    - rewrite (setCSR_noop c w) in H by (left; exact Ec). exact H.
+    - rewrite (sat_setCSR_zero c w K _ _ _ Ec) in H. exact H.
+    - rewrite (setCSR_ones c w Ec) in H. exact H.
   Qed.
 
   Lemma elim_wrrd rd y m mc cs md postF postA :
@@ -888,7 +1100,8 @@ Section CsrSpec.
   (** ** [ecall], [ebreak], [mret], [sret], [uret], et le mot nul *)
 
   Definition mret_hw (h: HW) : HW :=
-    mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mpie) 1 0.
+    mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mpie) 1 0
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
 
   Definition sys_post (ci: InstructionCSR) (m: RiscvMachine) (mc: MetricLog) (h: HW) (md: PrivMode)
              (postF: unit -> MPrivMachine -> Prop) (postA: MPrivMachine -> Prop) : Prop :=
@@ -956,14 +1169,41 @@ Section CsrSpec.
         cbv [when] in H. rewrite E in H.
         exact (proj2 (elim_raiseException 2 (fun _ => Return tt) m mc h User _ _ (Hw0 2 ltac:(lia)) H)).
       + exfalso. assert (E: PrivMode_ltb Supervisor Supervisor = false) by reflexivity.
-        cbv [when] in H. rewrite E in H. rewrite sat_ret, sat_bind in H.
-        (refine (sat_get_none _ _ _ _ _ _ _ _ H); reflexivity).
+        cbv [when] in H. rewrite E in H. rewrite sat_ret in H.
+        fzloop_in H. (refine (sat_get_none _ _ _ _ _ _ _ _ H); reflexivity).
       + exfalso. assert (E: PrivMode_ltb Machine Supervisor = false) by reflexivity.
-        cbv [when] in H. rewrite E in H. rewrite sat_ret, sat_bind in H.
-        (refine (sat_get_none _ _ _ _ _ _ _ _ H); reflexivity).
+        cbv [when] in H. rewrite E in H. rewrite sat_ret in H.
+        fzloop_in H. (refine (sat_get_none _ _ _ _ _ _ _ _ H); reflexivity).
     - (* uret *)
       cbn [ExecuteCSR.execute] in H.
       exact H.
+  Qed.
+
+  (** [wfi] et [sfence.vma] : sans effet sur le cœur M + U sans S (A3.0) — [TW] et [TVM] sont figés
+      à 0, donc ni l'un ni l'autre ne trappe, et [flushTLB] vaut [Return tt]. *)
+  Lemma sat_wfi_nop m mc cs md postF postA :
+    mcomp_sat_priv (ExecuteCSR.execute Wfi : M unit) (sP m mc cs md) postF postA ->
+    postF tt (sP m mc cs md).
+  Proof.
+    intros H. cbv [ExecuteCSR.execute] in H.
+    rewrite sat_bind, sat_get_mode in H. cbn beta in H.
+    rewrite sat_bind in H. rewrite sat_get_const in H by reflexivity. cbn beta in H.
+    cbv [when] in H. change (Z.eqb 0 1) with false in H. rewrite Bool.andb_false_r in H. cbv iota in H.
+    rewrite sat_ret in H. exact H.
+  Qed.
+
+  Lemma sat_sfence_nop a b m mc cs md postF postA :
+    mcomp_sat_priv (ExecuteCSR.execute (Sfence_vma a b) : M unit) (sP m mc cs md) postF postA ->
+    postF tt (sP m mc cs md).
+  Proof.
+    intros H. cbv [ExecuteCSR.execute] in H.
+    rewrite sat_bind, sat_get_mode in H. cbn beta in H.
+    rewrite sat_bind in H. rewrite sat_get_const in H by reflexivity. cbn beta in H.
+    rewrite sat_bind in H.
+    cbv [when] in H. change (Z.eqb 0 1) with false in H. rewrite Bool.andb_false_r in H. cbv iota in H.
+    rewrite sat_ret in H.
+    assert (E: (Spec.Machine.flushTLB : M unit) = Return tt) by reflexivity.
+    rewrite E in H. rewrite sat_ret in H. exact H.
   Qed.
 
   (** ** Sémantique de référence d'une instruction privilégiée *)
@@ -990,7 +1230,6 @@ Section CsrSpec.
     | Mret => if PrivMode_ltb md Machine then Some (trap_out h md pc 2 regs)
               else Some (mkOut regs (mret_hw h) (decodePrivMode h.(h_mpp)) (Some (ZToReg h.(h_mepc))) false)
     | Sret => match md with User => Some (trap_out h md pc 2 regs) | _ => None end
-    | Wfi | Sfence_vma _ _ => None
     | _ => Some (mkOut regs h md None false)
     end.
 
@@ -1179,12 +1418,14 @@ Section CsrSpec.
       + sys_case Uret m mc h md post Hok H Hend.
       + sys_case Sret m mc h md post Hok H Hend.
       + sys_case Mret m mc h md post Hok H Hend.
-      + (* Wfi *)
-        exfalso. cbv [ExecuteCSR.execute] in H. rewrite sat_bind, sat_get_mode in H. cbn beta in H. rewrite sat_bind in H.
-        cbn beta in H. (refine (sat_get_none _ _ _ _ _ _ _ _ H); reflexivity).
-      + (* Sfence_vma *)
-        exfalso. cbv [ExecuteCSR.execute] in H. rewrite sat_bind, sat_get_mode in H. cbn beta in H. rewrite sat_bind in H.
-        cbn beta in H. (refine (sat_get_none _ _ _ _ _ _ _ _ H); reflexivity).
+      + (* Wfi : sans effet (TW figé à 0) *)
+        cbv [psem_ci]. eexists; split; [reflexivity | ].
+        pose proof (sat_wfi_nop _ _ _ _ _ _ H) as H1.
+        exact (Hend m.(RiscvMachine.getRegs) h md None ltac:(destruct m; exact H1)).
+      + (* Sfence_vma : sans effet (TVM figé à 0 ; flushTLB = Return tt) *)
+        cbv [psem_ci]. eexists; split; [reflexivity | ].
+        pose proof (sat_sfence_nop _ _ _ _ _ _ _ _ H) as H1.
+        exact (Hend m.(RiscvMachine.getRegs) h md None ltac:(destruct m; exact H1)).
       + csr_case (Csrrw rd rs1 c) m mc h md post Hok H Hend.
       + csr_case (Csrrs rd rs1 c) m mc h md post Hok H Hend.
       + csr_case (Csrrc rd rs1 c) m mc h md post Hok H Hend.

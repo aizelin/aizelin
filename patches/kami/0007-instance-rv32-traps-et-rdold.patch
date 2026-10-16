@@ -1,7 +1,7 @@
 diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
---- a/Kami/Ex/IsaRv32.v	2026-10-15 22:32:02.928867513 +0200
-+++ b/Kami/Ex/IsaRv32.v	2026-10-15 22:32:02.930331986 +0200
-@@ -580,30 +580,41 @@
+--- a/Kami/Ex/IsaRv32.v
++++ b/Kami/Ex/IsaRv32.v
+@@ -580,30 +580,69 @@
         getSrc2 := rv32GetSrc2;
         getDst := rv32GetDst |}.
  
@@ -28,7 +28,17 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 +  Definition kcsr_CYCLE: nat := 3072.   (* 0xC00 *)
 +  Definition kcsr_TIME: nat := 3073.
 +  Definition kcsr_INSTRET: nat := 3074.
++  Definition kcsr_MSTATUS: nat := 768.  (* 0x300 *)
++  Definition kcsr_MIE: nat := 772.      (* 0x304 *)
++  Definition kcsr_MIP: nat := 836.      (* 0x344 *)
++  Definition kcsr_SSTATUS: nat := 256.  (* 0x100 : se lit 0, cœur sans S *)
++  Definition kcsr_SIE: nat := 260.      (* 0x104 *)
++  Definition kcsr_SIP: nat := 324.      (* 0x144 *)
++  (* masque de MPP (bits 12:11) : 6144 > 5000, que Rocq extrait en Nat.of_num_uint ; une somme évite ce type *)
++  Definition kmask_MPP: nat := 4096 + 2048.
  
++  (* A3.0 : quatre bits ajoutés À LA FIN (mtie, msie, meie, msip) pour que les champs 1 à 9 gardent
++     leur rang (hf1 à hf9 des preuves).  mstatus, mie et mip sont lus et écrits champ par champ. *)
    Definition rv32PrivStr :=
      STRUCT { "mscratch" :: Bit 32;
               "mtvec" :: Bit 32;
@@ -39,28 +49,49 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 +             "mie" :: Bool;
 +             "mpie" :: Bool;
 +             "mppm" :: Bool;
-+             "umode" :: Bool }.
++             "umode" :: Bool;
++             "mtie" :: Bool;
++             "msie" :: Bool;
++             "meie" :: Bool;
++             "msip" :: Bool }.
    Definition rv32PrivK: Kind := Struct rv32PrivStr.
  
    Section CsrOps.
      Variable ty: Kind -> Type.
  
-+    (* Lecture d'une CSR : les cinq du cœur ; mhartid vaut 0 ; toute autre adresse se lit -1
-+       (valeur par défaut de la spécification pour les CSR sans champ). *)
++    (* mstatus, mie et mip vus comme des mots : MIE bit 3, MPIE bit 7, MPP bits 12:11 (3 = Machine,
++       0 = User) ; MSIE/MSIP bit 3, MTIE bit 7, MEIE bit 11 ; tout le reste à 0. *)
++    Definition rv32MstatusWord (st: Expr ty (SyntaxKind rv32PrivK)): Expr ty (SyntaxKind (Bit 32)) :=
++      (((IF st!rv32PrivStr@."mie" then ($8 : Expr ty (SyntaxKind (Bit 32))) else $0)
++        ~| (IF st!rv32PrivStr@."mpie" then ($128 : Expr ty (SyntaxKind (Bit 32))) else $0))
++       ~| (IF st!rv32PrivStr@."mppm" then ($kmask_MPP : Expr ty (SyntaxKind (Bit 32))) else $0))%kami_expr.
++    Definition rv32MieWord (st: Expr ty (SyntaxKind rv32PrivK)): Expr ty (SyntaxKind (Bit 32)) :=
++      (((IF st!rv32PrivStr@."msie" then ($8 : Expr ty (SyntaxKind (Bit 32))) else $0)
++        ~| (IF st!rv32PrivStr@."mtie" then ($128 : Expr ty (SyntaxKind (Bit 32))) else $0))
++       ~| (IF st!rv32PrivStr@."meie" then ($2048 : Expr ty (SyntaxKind (Bit 32))) else $0))%kami_expr.
++    Definition rv32MipWord (st: Expr ty (SyntaxKind rv32PrivK)): Expr ty (SyntaxKind (Bit 32)) :=
++      (IF st!rv32PrivStr@."msip" then ($8 : Expr ty (SyntaxKind (Bit 32))) else $0)%kami_expr.
++
++    (* Lecture d'une CSR : les cinq du cœur, mstatus, mie, mip ; mhartid et les registres S
++       absents (sstatus, sie, sip) valent 0 ; toute autre adresse se lit -1 (valeur par défaut de la
++       spécification pour les CSR sans champ). *)
      Definition rv32CsrRead (st: Expr ty (SyntaxKind rv32PrivK))
                 (a: Expr ty (SyntaxKind (Bit 12))): Expr ty (SyntaxKind (Bit 32)) :=
        (IF a == $kcsr_MSCRATCH then st!rv32PrivStr@."mscratch"
-@@ -611,7 +622,8 @@
+@@ -611,7 +650,11 @@
         else IF a == $kcsr_MEPC then st!rv32PrivStr@."mepc"
         else IF a == $kcsr_MCAUSE then st!rv32PrivStr@."mcause"
         else IF a == $kcsr_MTVAL then st!rv32PrivStr@."mtval"
 -       else $0)%kami_expr.
-+       else IF a == $kcsr_MHARTID then $0
++       else IF a == $kcsr_MSTATUS then rv32MstatusWord st
++       else IF a == $kcsr_MIE then rv32MieWord st
++       else IF a == $kcsr_MIP then rv32MipWord st
++       else IF (a == $kcsr_MHARTID || a == $kcsr_SSTATUS || a == $kcsr_SIE || a == $kcsr_SIP) then $0
 +       else UniBit (Inv _) ($0 : Expr ty (SyntaxKind (Bit 32))))%kami_expr.
  
      Definition rv32CsrSrc (val1 inst: Expr ty (SyntaxKind (Data rv32DataBytes)))
        : Expr ty (SyntaxKind (Data rv32DataBytes)) :=
-@@ -637,34 +649,234 @@
+@@ -637,34 +680,289 @@
                 (cur nw: Expr ty (SyntaxKind (Bit 32))) (wen: Expr ty (SyntaxKind Bool))
        : Expr ty (SyntaxKind (Bit 32)) :=
        (IF (wen && a == $k) then nw else cur)%kami_expr.
@@ -79,6 +110,12 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 +      rv32IsSys inst 770.
 +    Definition rv32IsSret (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
 +      rv32IsSys inst 258.
++    Definition rv32IsWfi (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
++      rv32IsSys inst 261.
++    (* sfence.vma : opcode SYSTEM, funct3 = 0, rd = 0, funct7 = 9 (rs1 et rs2 quelconques). *)
++    Definition rv32IsSfence (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
++      (getOpcodeE inst == $kopcode_SYSTEM && getFunct3E inst == $0 && getRdE inst == $0
++       && getFunct7E inst == $9)%kami_expr.
 +    (* Légalité d'un mot (A2.3) : valide pour le décodeur de riscv-coq (RV32IM + SYSTEM), ou
 +       d'opcode LOAD, STORE ou BRANCH (le matériel les exécute comme lw/sw/branche, la plateforme
 +       privilégiée refuse leurs traps).  Copie conforme de [m_legal] (proofs/priv/DecodeValid.v). *)
@@ -172,18 +209,58 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 +       else IF rv32IsMret inst then st!rv32PrivStr@."mtval"
 +       else rv32CsrField (getOffsetIE inst) kcsr_MTVAL (st!rv32PrivStr@."mtval") rv32CsrNw
 +                         (rv32CsrWen inst))%kami_expr.
++    (* Écriture (csrw/csrs/csrc) à l'adresse k, et bits de la nouvelle valeur : mstatus, mie, mip
++       sont mis à jour champ par champ à partir de la valeur écrite (A3.0). *)
++    Definition rv32WrAt (k: nat): Expr ty (SyntaxKind Bool) :=
++      (rv32CsrWen inst && getOffsetIE inst == $k)%kami_expr.
++    Definition rv32NwB3: Expr ty (SyntaxKind Bool) :=
++      (UniBit (ConstExtract 3 1 28) rv32CsrNw == $1)%kami_expr.
++    Definition rv32NwB7: Expr ty (SyntaxKind Bool) :=
++      (UniBit (ConstExtract 7 1 24) rv32CsrNw == $1)%kami_expr.
++    Definition rv32NwB11: Expr ty (SyntaxKind Bool) :=
++      (UniBit (ConstExtract 11 1 20) rv32CsrNw == $1)%kami_expr.
++    (* MPP écrit (bits 12:11) : seules les valeurs 3 (Machine) et 0 (User) sont acceptées (WARL),
++       sinon le champ garde sa valeur. *)
++    Definition rv32NwMppm: Expr ty (SyntaxKind Bool) :=
++      (IF UniBit (ConstExtract 11 2 19) rv32CsrNw == $3 then $$true
++       else IF UniBit (ConstExtract 11 2 19) rv32CsrNw == $0 then $$false
++       else st!rv32PrivStr@."mppm")%kami_expr.
++
 +    Definition rv32NxMie: Expr ty (SyntaxKind Bool) :=
 +      (IF rv32TrapNow st inst then $$false
 +       else IF rv32IsMret inst then st!rv32PrivStr@."mpie"
++       else IF rv32WrAt kcsr_MSTATUS then rv32NwB3
 +       else st!rv32PrivStr@."mie")%kami_expr.
 +    Definition rv32NxMpie: Expr ty (SyntaxKind Bool) :=
 +      (IF rv32TrapNow st inst then st!rv32PrivStr@."mie"
 +       else IF rv32IsMret inst then $$true
++       else IF rv32WrAt kcsr_MSTATUS then rv32NwB7
 +       else st!rv32PrivStr@."mpie")%kami_expr.
 +    Definition rv32NxMppm: Expr ty (SyntaxKind Bool) :=
 +      (IF rv32TrapNow st inst then !(st!rv32PrivStr@."umode")
 +       else IF rv32IsMret inst then $$false
++       else IF rv32WrAt kcsr_MSTATUS then rv32NwMppm
 +       else st!rv32PrivStr@."mppm")%kami_expr.
++    Definition rv32NxMtie: Expr ty (SyntaxKind Bool) :=
++      (IF rv32TrapNow st inst then st!rv32PrivStr@."mtie"
++       else IF rv32IsMret inst then st!rv32PrivStr@."mtie"
++       else IF rv32WrAt kcsr_MIE then rv32NwB7
++       else st!rv32PrivStr@."mtie")%kami_expr.
++    Definition rv32NxMsie: Expr ty (SyntaxKind Bool) :=
++      (IF rv32TrapNow st inst then st!rv32PrivStr@."msie"
++       else IF rv32IsMret inst then st!rv32PrivStr@."msie"
++       else IF rv32WrAt kcsr_MIE then rv32NwB3
++       else st!rv32PrivStr@."msie")%kami_expr.
++    Definition rv32NxMeie: Expr ty (SyntaxKind Bool) :=
++      (IF rv32TrapNow st inst then st!rv32PrivStr@."meie"
++       else IF rv32IsMret inst then st!rv32PrivStr@."meie"
++       else IF rv32WrAt kcsr_MIE then rv32NwB11
++       else st!rv32PrivStr@."meie")%kami_expr.
++    Definition rv32NxMsip: Expr ty (SyntaxKind Bool) :=
++      (IF rv32TrapNow st inst then st!rv32PrivStr@."msip"
++       else IF rv32IsMret inst then st!rv32PrivStr@."msip"
++       else IF rv32WrAt kcsr_MIP then rv32NwB3
++       else st!rv32PrivStr@."msip")%kami_expr.
 +    Definition rv32NxUmode: Expr ty (SyntaxKind Bool) :=
 +      (IF rv32TrapNow st inst then $$false
 +       else IF rv32IsMret inst then !(st!rv32PrivStr@."mppm")
@@ -229,10 +306,11 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 -                                   rv32PrivK (SyntaxKind (Data rv32DataBytes)) :=
 -    fun ty st val1 pc inst => rv32CsrRead ty (#st)%kami_expr (getOffsetIE #inst)%kami_expr.
 +    fun ty st val1 val2 pc inst =>
-+      ((((rv32IsCsr ty (#inst)%kami_expr || rv32IsEcall ty (#inst)%kami_expr)
++      (((((rv32IsCsr ty (#inst)%kami_expr || rv32IsEcall ty (#inst)%kami_expr)
 +         || rv32IsEbreak ty (#inst)%kami_expr)
 +        || (rv32IsMret ty (#inst)%kami_expr || rv32IsSret ty (#inst)%kami_expr))
-+       || rv32IsIllegal ty (#inst)%kami_expr)%kami_expr.
++       || rv32IsIllegal ty (#inst)%kami_expr)
++       || (rv32IsWfi ty (#inst)%kami_expr || rv32IsSfence ty (#inst)%kami_expr))%kami_expr.
 +
 +  Definition rv32PrivVal: PrivValFunT rv32AddrSize rv32InstBytes rv32DataBytes rv32PrivK :=
 +    fun ty st val1 val2 rdOld pc inst =>
@@ -269,10 +347,14 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 +         "mepc" ::= rv32NxMepc ty (#pc)%kami_expr (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
 +         "mcause" ::= rv32NxMcause ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
 +         "mtval" ::= rv32NxMtval ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
-+         "mie" ::= rv32NxMie ty (#st)%kami_expr (#inst)%kami_expr;
-+         "mpie" ::= rv32NxMpie ty (#st)%kami_expr (#inst)%kami_expr;
-+         "mppm" ::= rv32NxMppm ty (#st)%kami_expr (#inst)%kami_expr;
-+         "umode" ::= rv32NxUmode ty (#st)%kami_expr (#inst)%kami_expr })%kami_expr.
++         "mie" ::= rv32NxMie ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "mpie" ::= rv32NxMpie ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "mppm" ::= rv32NxMppm ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "umode" ::= rv32NxUmode ty (#st)%kami_expr (#inst)%kami_expr;
++         "mtie" ::= rv32NxMtie ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "msie" ::= rv32NxMsie ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "meie" ::= rv32NxMeie ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "msip" ::= rv32NxMsip ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr })%kami_expr.
 +
 +
 +
@@ -308,12 +390,16 @@ diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
 +         "mie" ::= ($$false : Expr ty (SyntaxKind Bool));
 +         "mpie" ::= (#st!rv32PrivStr@."mie");
 +         "mppm" ::= (!(#st!rv32PrivStr@."umode"));
-+         "umode" ::= ($$false : Expr ty (SyntaxKind Bool)) })
++         "umode" ::= ($$false : Expr ty (SyntaxKind Bool));
++         "mtie" ::= (#st!rv32PrivStr@."mtie");
++         "msie" ::= (#st!rv32PrivStr@."msie");
++         "meie" ::= (#st!rv32PrivStr@."meie");
++         "msip" ::= (#st!rv32PrivStr@."msip") })
 +       else rv32PrivNext ty st val1 val2 pc inst)%kami_expr.
  
    Instance rv32Exec:
      AbsExec rv32AddrSize rv32InstBytes rv32DataBytes rv32RfIdx :=
-@@ -673,10 +885,10 @@
+@@ -673,10 +971,10 @@
         getNextPc := rv32NextPc;
         privK := rv32PrivK;
         privInit := getDefaultConst rv32PrivK;

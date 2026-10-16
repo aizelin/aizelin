@@ -21,9 +21,13 @@ time, instret, adresses sans champ) ; mtvec pointe sur un gestionnaire (mepc += 
 Avec GEN_TRAP=1 (J3b/A2.3), instructions illégales générales (mots aléatoires, encodages valides altérés :
 OP/OP-IMM à funct7 faux, JALR à funct3 non nul, fence/fence.i mal formés, SYSTEM à funct3 = 4 ou à champs faux,
 opcodes inexistants) : trap de cause 2, mtval = le mot ; fence et fence.i valides s'exécutent comme des NOP.
-Hors périmètre volontairement : accès non alignés, autres CSR, instructions A/F, mode U, wfi / sfence.vma / uret /
-sret (échecs de plateforme), encodages réservés d'opcode LOAD, STORE ou BRANCH (le matériel les exécute comme lw,
-sw, branche non prise : la plateforme refuse leur trap).
+Avec GEN_CSR=1 ou GEN_TRAP=1 (J3b/A3.0) : mstatus (0x300), mie (0x304), mip (0x344) lus et écrits champ par champ
+(MIE bit 3, MPIE bit 7, MPP bits 12:11 filtré sur {0, 3} ; MSIE/MSIP bit 3, MTIE bit 7, MEIE bit 11 ; tous les autres
+bits lisent 0 et s'écrivent sans effet), sstatus / sie / sip (0x100, 0x104, 0x144 : lisent 0, écriture ignorée), wfi et
+sfence.vma (sans effet) ; les traps mettent MPIE := MIE, MIE := 0, MPP := M ; mret met MIE := MPIE, MPIE := 1, MPP := U.
+Hors périmètre volontairement : accès non alignés, autres CSR, instructions A/F, mode U, uret / sret (échecs de
+plateforme), encodages réservés d'opcode LOAD, STORE ou BRANCH (le matériel les exécute comme lw, sw, branche non
+prise : la plateforme refuse leur trap).
 
 Usage : gen.py <graine> <répertoire de sortie> [nombre d'instructions [troncature]]
 (la troncature, en nombre d'instructions du corps, sert à localiser une divergence)
@@ -40,8 +44,12 @@ CSRS = [0x340, 0x305, 0x341, 0x342, 0x343]     # mscratch, mtvec, mepc, mcause, 
 # gestionnaire) sont réservés ; le corps touche mepc, mcause, mtval et quelques CSR à comportement
 # particulier : mhartid (lecture 0, écriture = trap), cycle/time/instret (tout accès = trap) et des
 # adresses sans champ (lecture -1, écriture ignorée).
-CSRS_BODY = [0x341, 0x342, 0x343] if TRAP_ON else CSRS
 CSRS_ODD = [0xF14, 0xC00, 0xC01, 0xC02, 0x000, 0xB03, 0x102]
+CSR_NEW = [0x300, 0x304, 0x344]                # J3b/A3.0 : mstatus, mie, mip
+CSRS_BODY = ([0x341, 0x342, 0x343] if TRAP_ON else CSRS) + CSR_NEW
+CSR_SABS = [0x100, 0x104, 0x144]               # sstatus, sie, sip : cœur sans mode S, lisent 0, écriture ignorée
+CSR_READBACK = CSRS + CSR_NEW + CSR_SABS       # lues et rangées à RESULT_BASE + 4*32.. en fin de programme
+N_RB = len(CSR_READBACK)
 HANDLER = 0xF00             # adresse du gestionnaire de trap (mtvec) : dans les 1024 mots de la mémoire programme
 
 DATA_BASE = 0x4000          # x31 pendant le corps du programme ; zone accédée : [0x3800, 0x4800)
@@ -125,12 +133,12 @@ def classify(inst):
         if f3 == 4:
             return "illegal"
         if rd == 0 and f7 == 9:
-            return "fail"                                 # sfence.vma
+            return "ok"                                   # sfence.vma (A3.0 : sans effet)
         if rd == 0 and rs1 == 0:
-            if imm12 in (0, 1, 0x302):
-                return "ok"                               # ecall, ebreak, mret
-            if imm12 in (0x002, 0x102, 0x105):
-                return "fail"                             # uret, sret, wfi
+            if imm12 in (0, 1, 0x302, 0x105):
+                return "ok"                               # ecall, ebreak, mret, wfi (A3.0 : sans effet)
+            if imm12 in (0x002, 0x102):
+                return "fail"                             # uret, sret
         return "illegal"
     return "illegal"
 
@@ -190,10 +198,15 @@ def gen(seed, n, cut=None, m_ext=True):
                 prog.append(i_type(rnd.randrange(-512, 512) * 4 + rnd.choice([2, 3]), 0, 0, rnd.choice([0, reg()]), OP_JALR))
             else:
                 prog.append(b_type(rnd.randrange(-512, 512) * 4 + 2, src(), src(), rnd.choice([0, 1, 4, 5, 6, 7]), OP_BR))
+        elif CSR_ON and rnd.random() < 0.03:                   # A3.0 : wfi et sfence.vma sont des NOP
+            prog.append(rnd.choice([0x10500073, r_type(9, src(), src(), 0, 0, OP_SYSTEM)]))
         elif CSR_ON and rnd.random() < 0.15:
             f3 = rnd.choice([1, 2, 3, 5, 6, 7])
             rs1f = rnd.randrange(32) if f3 >= 5 else rnd.choice([0, 0] + list(range(1, 31)))
-            addr = rnd.choice(CSRS_BODY + (CSRS_ODD if rnd.random() < 0.4 else [])) if TRAP_ON else rnd.choice(CSRS)
+            if TRAP_ON:
+                addr = rnd.choice(CSRS_BODY + (CSRS_ODD + CSR_SABS if rnd.random() < 0.4 else []))
+            else:
+                addr = rnd.choice(CSRS_BODY + (CSR_SABS if rnd.random() < 0.2 else []))
             prog.append(i_type(addr, rs1f, f3, rnd.choice([0] + [reg()] * 3), OP_SYSTEM))
         elif k < 0.04:
             prog.append(u_type(rnd.getrandbits(20), reg(), OP_LUI))
@@ -269,7 +282,7 @@ def gen(seed, n, cut=None, m_ext=True):
     for r in range(1, 31):
         prog.append(s_type(4 * (r - 1), r, 31, 2, OP_ST))
     if CSR_ON:
-        for j, a in enumerate(CSRS):
+        for j, a in enumerate(CSR_READBACK):
             prog.append(i_type(a, 0, 2, 1, OP_SYSTEM))             # csrrs x1, csr, x0 : lecture seule
             prog.append(s_type(4 * (32 + j), 1, 31, 2, OP_ST))
     prog.append(u_type(0xC0FFE, 1, OP_LUI))
@@ -295,9 +308,40 @@ class Ref:
         self.x = [0] * 32
         self.pc = 0
         self.csr = {a: 0 for a in CSRS}
+        # J3b/A3.0 : champs de mstatus, mie, mip (remise à zéro : MPP = U, tout à 0)
+        self.mie = self.mpie = self.mpp = 0
+        self.mtie = self.msie = self.meie = self.msip = 0
+
+    def csr_read(self, a):
+        if a in self.csr:
+            return self.csr[a]
+        if a == 0x300:
+            return (self.mpp << 11) | (self.mpie << 7) | (self.mie << 3)
+        if a == 0x304:
+            return (self.meie << 11) | (self.mtie << 7) | (self.msie << 3)
+        if a == 0x344:
+            return self.msip << 3
+        if a in (0xF14, 0x100, 0x104, 0x144):
+            return 0
+        assert a in CSRS_ODD, hex(a)                  # sans champ : lecture -1
+        return MASK
+
+    def csr_write(self, a, new):
+        if a in self.csr:
+            self.csr[a] = new & (MASK & ~3 if a == 0x341 else MASK)
+        elif a == 0x300:
+            self.mie, self.mpie = (new >> 3) & 1, (new >> 7) & 1
+            if (new >> 11) & 3 in (0, 3):             # MPP : WARL, seulement U (0) et M (3)
+                self.mpp = (new >> 11) & 3
+        elif a == 0x304:
+            self.msie, self.mtie, self.meie = (new >> 3) & 1, (new >> 7) & 1, (new >> 11) & 1
+        elif a == 0x344:
+            self.msip = (new >> 3) & 1
+        # les autres (mhartid, S absents, sans champ) : écriture ignorée
 
     def trap(self, cause, tval=0):
         """Entrée de trap en mode M : mepc := pc, mcause := cause, mtval := tval, pc := mtvec (base, mode ignoré)."""
+        self.mpie, self.mie, self.mpp = self.mie, 0, 3
         self.csr[0x341] = self.pc & ~3 & MASK
         self.csr[0x342] = cause
         self.csr[0x343] = tval & MASK
@@ -392,7 +436,9 @@ class Ref:
             ad = (a + sx(((inst >> 25) << 5) | ((inst >> 7) & 0x1F), 12)) & MASK
             self.store(ad, {0: 1, 1: 2, 2: 4}[f3], b)
         elif op == OP_SYSTEM and f3 == 0 and rd == 0 and rs1 == 0 and (inst >> 20) in (0, 1, 0x302):
-            if (inst >> 20) == 0x302:                  # mret : retour à mepc
+            if (inst >> 20) == 0x302:                  # mret : retour à mepc, MIE := MPIE, MPIE := 1, MPP := U
+                assert self.mpp == 3                   # le programme reste en mode M (tout trap met MPP := M)
+                self.mie, self.mpie, self.mpp = self.mpie, 1, 0
                 npc = self.csr[0x341]
             else:                                      # ecall (cause 11), ebreak (cause 3), en mode M
                 self.trap(11 if (inst >> 20) == 0 else 3)
@@ -403,13 +449,7 @@ class Ref:
             if a_csr in (0xC00, 0xC01, 0xC02) or (a_csr == 0xF14 and wen):
                 self.trap(2)                           # cycle/time/instret : toujours ; mhartid : écriture
                 return
-            if a_csr in self.csr:
-                old = self.csr[a_csr]
-            elif a_csr == 0xF14:
-                old = 0
-            else:
-                assert a_csr in CSRS_ODD, hex(a_csr)   # sans champ : lecture -1, écriture ignorée
-                old = MASK
+            old = self.csr_read(a_csr)
             src = rs1 if f3 >= 5 else a                # variantes immédiates : champ rs1 = uimm
             if f3 in (1, 5):
                 new = src
@@ -418,8 +458,10 @@ class Ref:
             else:
                 new = old & ~src & MASK
             self.w(rd, old)
-            if wen and a_csr in self.csr:
-                self.csr[a_csr] = new & (MASK & ~3 if a_csr == 0x341 else MASK)
+            if wen:
+                self.csr_write(a_csr, new)
+        elif op == OP_SYSTEM and f3 == 0 and rd == 0 and (f7 == 9 or (rs1 == 0 and (inst >> 20) == 0x105)):
+            pass                                       # sfence.vma, wfi : sans effet (A3.0)
         elif op == OP_MISC:                            # fence, fence.i valides : sans effet (classify a écarté le reste)
             assert classify(inst) == "ok", hex(inst)
         elif op == OP_OP and f7 == 1:
@@ -475,7 +517,7 @@ def main():
     ref = Ref(prog)
     ref.run()
     with open(f"{outdir}/expected.txt", "w") as f:
-        for lo, hi in ((DATA_LO, DATA_HI), (RESULT_BASE, RESULT_BASE + 4 * 37)):
+        for lo, hi in ((DATA_LO, DATA_HI), (RESULT_BASE, RESULT_BASE + 4 * (32 + N_RB))):
             for a in range(lo, hi, 4):
                 f.write(f"M {a // 4} {ref.load(a, 4):08x}\n")
 
