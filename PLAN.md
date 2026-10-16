@@ -26,6 +26,7 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 | 2026-10-10 | **Jalon J1b ajouté** : fermer T11/T12 avant d'étendre le CPU | Le premier `Print Assumptions` réel montre que `end2end_lightbulb` publié dépend de l'axiome `cheat` (preuves Kami désactivées) et de 4 lemmes admis volontairement par l'auteur en 2025. Étendre un socle non vérifié n'aurait pas de sens |
 | 2026-10-09 | bedrock2 épinglé sur `f3d6551` (2026-09-18), pas sur la pointe de `master` | Dernier commit dont les jobs CI Rocq 9.2 et `master` sont tous deux verts |
 | 2026-10-14 | Extension M faite **avant** Zicsr/traps, avec division combinatoire à un cycle | Premier pas de J3 le plus circonscrit (la chaîne de raffinement du pipeline est générique en `AbsExec`, donc seule la dernière marche de preuve change). Un diviseur multi-cycle demande de caler l'étage d'exécution, donc de reprendre les preuves du pipeline : reporté, et la fréquence (5,9 MHz) en est le prix |
+| 2026-10-16 | A3 (timer) en **trois paliers** (CSR d'interruption, entrée d'interruption à source logicielle `MSIP`, puis timer externe + fil `MTIP`) ; le timer `mtime`/`mtimecmp` est un **périphérique externe** et son fil est un **oracle** dans la spécification ; le matériel ne prend une interruption qu'**avant une instruction hors accès mémoire** | Riscv-coq ne modélise aucune interruption et n'a pas de CSR `mtimecmp` ; intercepter le comparateur dans le cœur ou prendre l'interruption avant un `lw`/`sw` exigerait un second point d'accroche dans `reqLd`/`reqSt` (invariants mémoire de `ProcThreeStInv.v`). La spécification permissive autorise le retard ; coût : latence bornée par une suite d'accès mémoire, aucune garantie de vivacité (`docs/j3b-zicsr-traps.md` §8) |
 
 ## Jalons
 
@@ -69,7 +70,7 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 Dans l'ordre, chacune avec sa preuve de raffinement :
 - [x] Extension M — fait le 2026-10-14 ([docs/j3a-extension-m.md](docs/j3a-extension-m.md)) : preuve de raffinement contre `run1 RV32IM`, `end2end_lightbulb` toujours à 3 axiomes standard, RTL testé (4 000 programmes aléatoires). **Coût : fréquence maximale 5,9 MHz** (division combinatoire en un cycle), 45 % des LUT
 - [ ] Zicsr + traps précis (vidage du pipeline) — **option A retenue le 2026-10-14**, plan et étapes A0–A4 dans [docs/j3b-zicsr-traps.md](docs/j3b-zicsr-traps.md) (A0 fait : plateforme privilégiée + lemme d'enfouissement, `proofs/priv/`)
-- [ ] Timer MMIO (mtime / mtimecmp)
+- [ ] Timer et interruptions (A3, **cadré le 2026-10-16**, [docs/j3b-zicsr-traps.md](docs/j3b-zicsr-traps.md) §8) : A3.0 CSR `mstatus`/`mie`/`mip`, A3.1 entrée d'interruption (source `MSIP`), A3.2 timer MMIO `mtime`/`mtimecmp` externe + fil `MTIP` (oracle dans la spécification)
 - [ ] Mode U + PMP
 
 **Sortie** : théorème de raffinement du cœur étendu, tests d'architecture verts.
