@@ -276,3 +276,15 @@ Dernier palier de l'option A : le noyau doit pouvoir **interdire** à un process
 
 **Chaque étape dure plus d'une heure : elles seront annoncées avant lancement** (règle du projet).
 
+### 9.5 Constat avant A4.0 (2026-10-17, lecture de riscv-coq) : les registres PMP ne peuvent pas être de simples CSR de plus
+
+`CSR` et `CSRField` (`deps/riscv-coq/src/riscv/Spec/CSR.v`, `CSRField.v`) sont des **types inductifs fermés**, engendrés depuis le Haskell de la spécification (hs-to-coq). Aucune constante `pmpcfg*` / `pmpaddr*` n'y figure. Conséquence, déjà notée au §8.1-3 pour `mtimecmp` : une instruction `csrrw` vers une adresse inconnue donne `InvalidCSR` (lecture −1, **aucune primitive de la plateforme n'est appelée à l'écriture**) ; la plateforme privilégiée ne peut donc pas modéliser ces registres sans modifier riscv-coq.
+
+Options :
+- **(a) Patcher riscv-coq** (patch versionné `patches/riscv-coq/`) : ajouter `PMPCFG0`, `PMPADDR0` à `PMPADDR3` à `CSR` et les champs correspondants à `CSRField`, puis suivre les définitions dérivées (`CSRField_to_Z` et sa preuve d'injectivité, `lookupCSR`, `getCSR`/`setCSR`, valeurs initiales de `MinimalCSRs`). Mécanique mais touche environ six fichiers de la spécification de base, **élargit T2** (la spécification de base n'est plus celle de l'amont) et force la recompilation de tout bedrock2 (build complet ≈ 1 h) à chaque essai. C'est la voie qui reste conforme à l'ISA (adresses `0x3A0`, `0x3B0`…).
+- **(b) Détourner des CSR existants** de riscv-coq (par exemple `mhpmevent3` à `mhpmevent6`) comme registres de régions : évite de toucher à riscv-coq, mais **non conforme à l'ISA** (le noyau ne tourne plus sur QEMU ni sur du matériel standard) ; écarté.
+- **(c) Registres de protection en MMIO** (comme le CLINT) : inutilisable pour une preuve d'isolation, car le contrôle d'accès doit être dans le cœur, donc dans les théorèmes.
+- **(d) Repli (option B de l'ADR-0005)** : isolation par la colle mémoire du noyau, sans PMP matérielle.
+
+**Recommandation** : (a), avec A4.0 réduit à « riscv-coq connaît les CSR PMP, sans vérification d'accès », puis A4.1 à A4.3 inchangés. Le critère de repli (d) du §9.4 reste valable ; il s'applique aussi si le patch de riscv-coq se révèle plus invasif qu'estimé (plus de la moitié des fichiers de `Spec/` touchés, ou rupture de la preuve du compilateur bedrock2).
+
