@@ -1,6 +1,6 @@
 # Feuille de route
 
-Plan rédigé le 2026-10-09. Chaque jalon livre quelque chose d'utilisable seul. J0–J2 donnent déjà une chaîne « CPU vérifié → portes logiques ». J3–J8 forment un projet de recherche de longue haleine (le travail PLDI'21 dont on part est celui d'une équipe) : les points d'arrêt sont volontaires.
+Plan rédigé le 2026-10-09, mis à jour le 2026-10-17 (bilan, limites et pistes en fin de document). Chaque jalon livre quelque chose d'utilisable seul. J0–J2 donnent déjà une chaîne « CPU vérifié → portes logiques ». J3–J8 forment un projet de recherche de longue haleine (le travail PLDI'21 dont on part est celui d'une équipe) : les points d'arrêt sont volontaires.
 
 ## Principes d'architecture
 
@@ -27,6 +27,11 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 | 2026-10-09 | bedrock2 épinglé sur `f3d6551` (2026-09-18), pas sur la pointe de `master` | Dernier commit dont les jobs CI Rocq 9.2 et `master` sont tous deux verts |
 | 2026-10-14 | Extension M faite **avant** Zicsr/traps, avec division combinatoire à un cycle | Premier pas de J3 le plus circonscrit (la chaîne de raffinement du pipeline est générique en `AbsExec`, donc seule la dernière marche de preuve change). Un diviseur multi-cycle demande de caler l'étage d'exécution, donc de reprendre les preuves du pipeline : reporté, et la fréquence (5,9 MHz) en est le prix |
 | 2026-10-16 | A3 (timer) en **trois paliers** (CSR d'interruption, entrée d'interruption à source logicielle `MSIP`, puis timer externe + fil `MTIP`) ; le timer `mtime`/`mtimecmp` est un **périphérique externe** et son fil est un **oracle** dans la spécification ; le matériel ne prend une interruption qu'**avant une instruction hors accès mémoire** | Riscv-coq ne modélise aucune interruption et n'a pas de CSR `mtimecmp` ; intercepter le comparateur dans le cœur ou prendre l'interruption avant un `lw`/`sw` exigerait un second point d'accroche dans `reqLd`/`reqSt` (invariants mémoire de `ProcThreeStInv.v`). La spécification permissive autorise le retard ; coût : latence bornée par une suite d'accès mémoire, aucune garantie de vivacité (`docs/j3b-zicsr-traps.md` §8) |
+| 2026-10-14 | **Option A** (traps matériels dans le pipeline Kami) retenue pour la partie privilégiée, au lieu du repli sans pipeline | Le go/no-go de J1 penchait vers le repli ; les paliers A1 et A2 ont montré que le point d'accroche (`privIs`/`privVal`/`privNpc`/`privNext` dans `AbsExec`) tient sans toucher aux preuves génériques du pipeline. Critères de repli B/C conservés (ADR-0005) |
+| 2026-10-14 | **Deux théorèmes** (T-user inchangé, T-priv nouveau) | Garder le théorème de la démo intact ; la plateforme privilégiée (`proofs/priv/`) enveloppe `MinimalMMIO` sans le modifier |
+| 2026-10-17 | Interface du fil de timer : **registre `mtip` + règle silencieuse `irqSample` (`Nondet`) + argument de plus aux fonctions `priv*`** (E5), au lieu de `Call irqPoll` (E2) ou méthode d'entrée (E1) du cadrage | Aucun changement de `KamiLabelR`, de `mm` ni de `rv32PrivStr` ; coût très inférieur au critère d'abandon (une puce par lemme d'invariant, un champ d'existence, une instanciation). `docs/j3b-zicsr-traps.md` §8.10 |
+| 2026-10-17 | `mip.MTIP` se lit toujours 0 (le fil est un oracle, pas un registre) | Évite un champ `r_mtip` dans la plateforme et un recollement de plus ; écart à l'ISA consigné (`docs/tcb.md`) |
+| 2026-10-17 | PMP (A4) proposée **sans vérification d'accès instruction** (chargements et rangements seulement) | Évite de toucher au fetch ; à valider avec l'utilisateur (`docs/j3b-zicsr-traps.md` §9) |
 
 ## Jalons
 
@@ -52,15 +57,15 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 - [x] Rejouer la démo ampoule : Kami → Bluespec → `bsc` → Verilog → simulation — **fait le 2026-10-12** ([docs/j1-demo-ampoule.md](docs/j1-demo-ampoule.md)) : chaîne régénérée (`scripts/regen-verilog.sh`, `bsc` 2026.07.1) et comparée au Verilog livré de 2020, 5 650 requêtes identiques instant par instant ; Verilator reste à essayer en J2
 - [x] Lire et paraphraser l'énoncé du théorème de bout en bout (fait par lecture le 2026-10-09, dans [docs/gap-analysis.md](docs/gap-analysis.md))
 - [x] Remplir la matrice de [docs/gap-analysis.md](docs/gap-analysis.md) (M, Zicsr, traps, privilèges, PMP…) — **par lecture seule, sans build** ; zones non lues listées en fin de document
-- [ ] **Go/no-go J3** : traps précis dans le pipeline Kami faisables, ou repli sur un cœur sans pipeline pour la partie privilégiée — avis provisoire écrit (penche vers le repli), à confirmer après build
+- [x] **Go/no-go J3** : traps précis dans le pipeline Kami — **go** (option A retenue le 2026-10-14, confirmée par A1 à A3.2 : traps, interruptions et timer sont dans le pipeline, preuves faites)
 
 **Sortie** : `docs/gap-analysis.md` complet.
 
 ### J2 — Du RTL aux portes
-- [x] Synthèse Yosys vers ECP5, netlist de portes — fait le 2026-10-12 (`scripts/synth-ecp5.sh` : 41 121 LUT4, 2 493 bascules, tient dans un ECP5 85k)
+- [x] Synthèse Yosys vers ECP5, netlist de portes — fait le 2026-10-12 (`scripts/synth-ecp5.sh` : 41 121 LUT4, 2 493 bascules, tient dans un ECP5 85k) ; **refaite le 2026-10-17 avec M, traps, interruptions et timer : 50 096 LUT4, 2 692 bascules, 10 MULT18X18D (≈ 60 %), placement-routage du système 5,83 MHz**
 - [~] **Équivalence formelle RTL ↔ netlist** — **partielle** : contrôle borné à 12 cycles sur `mkTop` (`scripts/bmc-equiv.sh`, toutes entrées) ; la preuve non bornée par induction n'a pas abouti avec le flux natif de Yosys ; `eqy` (absent d'Ubuntu) à installer pour la suite, voir [docs/j2-synthese-ecp5.md](docs/j2-synthese-ecp5.md)
 - [x] Simulation gate-level — fait le 2026-10-13 (`scripts/gate-sim.sh`, Verilator) : 5 650 requêtes identiques au RTL
-- [~] Harnais **riscv-formal** (port RVFI) et riscv-arch-test sur le Verilog généré — **riscv-arch-test 3.9.1 fait le 2026-10-14** (45 tests RV32I + RV32M identiques à QEMU, `scripts/arch-test.sh`, [docs/j2-synthese-ecp5.md](docs/j2-synthese-ecp5.md) §3 quater) ; **RVFI / riscv-formal : à faire**
+- [~] Harnais **riscv-formal** (port RVFI) et riscv-arch-test sur le Verilog généré — **riscv-arch-test 3.9.1 fait le 2026-10-14** (45 tests RV32I + RV32M identiques à QEMU), **refait le 2026-10-17 sur le Verilog avec traps et timer : 38 identiques, 0 échec, 9 ignorés** (`scripts/arch-test.sh`, [docs/j2-synthese-ecp5.md](docs/j2-synthese-ecp5.md) §3 quater) ; **RVFI / riscv-formal : à faire**
   - *Fait en remplacement partiel (2026-10-13)* : test différentiel aléatoire RV32I contre un interpréteur indépendant (`scripts/rv32i-random.sh`, 2 000 / 2 000 graines) ; il a révélé l'écart T13 (RAM de `system.v`). Ne remplace ni RVFI ni riscv-arch-test.
 - [ ] UART « hello » sur ULX3S (ou simulation)
 
@@ -69,9 +74,9 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 ### J3 — Extensions du CPU (le plus risqué)
 Dans l'ordre, chacune avec sa preuve de raffinement :
 - [x] Extension M — fait le 2026-10-14 ([docs/j3a-extension-m.md](docs/j3a-extension-m.md)) : preuve de raffinement contre `run1 RV32IM`, `end2end_lightbulb` toujours à 3 axiomes standard, RTL testé (4 000 programmes aléatoires). **Coût : fréquence maximale 5,9 MHz** (division combinatoire en un cycle), 45 % des LUT
-- [ ] Zicsr + traps précis (vidage du pipeline) — **option A retenue le 2026-10-14**, plan et étapes A0–A4 dans [docs/j3b-zicsr-traps.md](docs/j3b-zicsr-traps.md) (A0 fait : plateforme privilégiée + lemme d'enfouissement, `proofs/priv/`)
-- [ ] Timer et interruptions (A3, **cadré le 2026-10-16**, [docs/j3b-zicsr-traps.md](docs/j3b-zicsr-traps.md) §8) : A3.0 CSR `mstatus`/`mie`/`mip`, A3.1 entrée d'interruption (source `MSIP`), A3.2 timer MMIO `mtime`/`mtimecmp` externe + fil `MTIP` (oracle dans la spécification)
-- [ ] Mode U + PMP
+- [x] **Zicsr + traps précis** (paliers A0 à A2.3, 2026-10-14 à 2026-10-16, [docs/j3b-zicsr-traps.md](docs/j3b-zicsr-traps.md)) : plateforme privilégiée (A0) ; point d'accroche privilégié dans `AbsExec` et Zicsr sur cinq CSR (A1) ; `ecall`, `ebreak`, `mret`, mot nul, permission CSR (A2.1) ; sauts et branches à cible désalignée (A2.2) ; instruction illégale générale, avec `dec_inv_iff` (A2.3). T-user inchangé, T-priv démontré, 3 axiomes standard
+- [x] **Timer et interruptions** (A3, 2026-10-16 à 2026-10-17, [§8](docs/j3b-zicsr-traps.md)) : A3.0 CSR `mstatus`/`mie`/`mip` (champs WARL, `wfi` et `sfence.vma` sans effet) ; A3.1 entrée d'interruption à source `MSIP`, mode U, invariant `priv_quiet` de T-user (patch `bedrock2/0004`) ; **A3.2 interruption de timer** : registre `mtip` + règle `irqSample`, argument `mtip` des fonctions `priv*`, cause MSI/MTI, hypothèse `∀ b` dans T-priv, CLINT (`hw/rtl/clint.v`), extraction `irqIn` (patchs `kami/0008`, `0009`, `bedrock2/0005`). Vérifié depuis un clone neuf (3 axiomes standard) ; tests `GEN_TIMER` 300/300 ; **reproduction intégrale en cours** (voir « Bilan »)
+- [ ] **A4 — Mode U complet + PMP** : cadrage écrit le 2026-10-17 ([§9](docs/j3b-zicsr-traps.md)), rien d'implémenté ; étapes A4.0 (CSR PMP), A4.1 (spécification de la vérification), A4.2 (matériel + preuve, **risque élevé**), A4.3 (tests, synthèse). Critère de repli : isolation dans la colle mémoire (ADR-0005, option B) si A4.2 dépasse le critère de coût
 
 **Sortie** : théorème de raffinement du cœur étendu, tests d'architecture verts.
 
@@ -114,13 +119,66 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 
 **Sortie** : GDS qui passe DRC/LVS.
 
+## Bilan au 2026-10-17
+
+| Palier | Date | Résultat | Preuve / test |
+|---|---|---|---|
+| J0 | 10-10 | WSL2, Rocq 9.2.0, bedrock2 compile (615 `.vo`, 1796 s) | `Print Assumptions` archivé |
+| J1b | 10-10 | T11 (19 preuves Kami réactivées, 2 fichiers réparés) et T12 (4 lemmes admis démontrés) fermés | `end2end_lightbulb` : 3 axiomes standard |
+| J1 | 10-12 | Verilog régénéré = Verilog livré de 2020 (5 650 requêtes identiques) | `scripts/diff-verilog.sh` |
+| J2 | 10-13 | Synthèse, placement-routage, simulation aux portes, équivalence bornée à 12 cycles | écart T13 (RAM de `system.v`) trouvé et corrigé par test différentiel |
+| J3a | 10-14 | Extension M | 4 000 programmes aléatoires, arch-test 45/45 |
+| A1 | 10-14 | Point d'accroche privilégié, Zicsr (5 CSR) | 540/540 |
+| A2.1 à A2.3 | 10-15 à 10-16 | Traps (`ecall`/`ebreak`/`mret`/illégale/désalignement) | `GEN_TRAP` 300/300 puis 800/800, arch-test 38/38 |
+| A3.0 | 10-16 | `mstatus`/`mie`/`mip` | `GEN_CSR` 60/60 |
+| A3.1 | 10-16/17 | Interruption `MSIP`, mode U | `GEN_IRQ` 800/800 ; clone neuf : 3 axiomes |
+| A3.2 | 10-17 | Interruption de timer, CLINT, extraction `irqIn` | `GEN_TIMER` 300/300, `GEN_IRQ` 200/200 ; clone neuf : 3 axiomes pour T-user, 2 pour T-priv ; synthèse 50 096 LUT4, 5,83 MHz ; arch-test 38/0/9 |
+
+**Théorèmes disponibles** : T-user (`end2end_lightbulb`, énoncé inchangé, 3 axiomes standard) ; T-priv (`kamiStep_priv_sound` : un pas du matériel correspond à un pas de la plateforme privilégiée, sous `functional_extensionality_dep` et `eq_rect_eq` seulement).
+
+**En cours / à clore** : reproduction intégrale depuis un clone neuf de la branche `a3.2-wip` (la vérification précédente avait repris un `make` après correction d'un patch : voir `docs/tcb.md`) ; puis fusion dans `main` (avance rapide, 0 conflit).
+
+## Ce qui reste, dans l'ordre proposé
+
+1. Clore A3.2 (reproduction intégrale, fusion dans `main`).
+2. **A4 — PMP** (A4.0 à A4.3) ; décision à valider d'avance : pas de vérification de l'accès instruction.
+3. Restes de J2 : équivalence non bornée (`eqy`), RVFI + riscv-formal, UART « hello ».
+4. J4 : spécification « noyau en mode M, interruptions masquées », stubs `trap_entry`/`trap_exit` prouvés au niveau ISA.
+5. J5 : micronoyau (processus, endpoints, ordonnanceur, partitions), correction de chaque appel système, théorème d'isolation.
+6. J6 à J8 : programmes CompCert, pont CompCert ↔ riscv-coq, théorème de bout en bout.
+7. J9 (étendu) : ASIC.
+
+## Limites connues
+
+Voir [docs/tcb.md](docs/tcb.md) pour la liste complète et à jour. En résumé :
+- **Non prouvés** : noyau de Rocq, extraction Kami → Bluespec (dont l'extension `irqIn`), `bsc`, Yosys, nextpnr, FPGA ; `MulDiv.bsv` et la RAM de `system.v` (hors preuve, couverts par tests).
+- **Spécification écrite ici** pour les traps privilégiés et les interruptions (riscv-coq n'en a pas) : contrôlée par test différentiel et QEMU, pas par une preuve de fidélité.
+- **CLINT et fil `mtip`** : Verilog écrit à la main, traité comme un oracle ; aucune garantie de vivacité ni de latence.
+- **Écarts à l'ISA officielle** : `mip.MTIP` lu à 0 ; `MSIP` écrit par `csrw mip` ; `MPRV`/`TW` figés ; `wfi`/`sfence.vma` NOP ; `mtvec` direct seulement ; encodages réservés LOAD/STORE/BRANCH exclus ; pas de mode S.
+- **Pas de protection mémoire** tant que A4 n'est pas fait.
+- **Performances** : ≈ 6 MHz, ≈ 60 % de la puce ; aucun essai sur carte.
+- **Reproductibilité** : build de ≈ 90 minutes ; `j0-build.sh` non idempotent sur un arbre déjà patché ; preuves du pont fragiles aux numéros d'hypothèses.
+- **CompCert** : sémantique non reliée à riscv-coq (T8), ABI ILP32D (T9), licence non commerciale.
+
+## Pistes d'amélioration
+
+- **Fréquence et surface** : diviseur multi-cycle ; réduire les LUT avant la PMP.
+- **Interruptions** : `mip.MTIP` lisible, `mtvec` vectoriel (A3.3), interruption avant chargement/rangement (partage le second point d'accroche de la PMP), `MEIP`.
+- **Preuves** : sélections par structure plutôt que par numéro d'hypothèse ; sessions `rocq repl` persistantes pour les preuves du pont (15 à 35 min par compilation sinon) ; découper `KamiRiscvStep.v`.
+- **Vérification** : `eqy`, RVFI + riscv-formal, comparaison à Sail, carte ULX3S.
+- **Outillage** : `j0-build.sh` idempotent ; un seul script qui régénère tous les patchs (pièges rencontrés : fichiers ignorés par `.gitignore`, ordre des patchs) ; intégration continue.
+- **Isolation** : vérification d'accès instruction, régions PMP supplémentaires.
+
 ## Risques
 
 | Risque | Parade |
 |---|---|
 | Dérive des versions Rocq/Coq (Kami est ancien) | Versions épinglées dans `env/versions.env`, jamais `opam upgrade` ; Kami utilisé uniquement via la copie vendorée de bedrock2 |
 | Builds longs, 15,7 Go de RAM | `.wslconfig` 11 Go pour WSL, `make -j6` (`JOBS=` réglable) |
-| Traps précis dans un pipeline Kami | Décision go/no-go après J1 ; repli cœur sans pipeline |
+| Traps précis dans un pipeline Kami | **Levé** (A1 à A3.2 faits, 2026-10-14 à 2026-10-17) ; le même risque revient pour la PMP (A4.2), avec critère de repli |
 | CompCert suppose RV IMFD + ABI hard-float (ILP32D), le CPU n'a pas F/D | Programmes entiers uniquement ; ABI vérifiée en J6 |
 | Disque (C: 155 Go libres, SSD unique) | Distro WSL sur C:, purge régulière des artefacts de build |
 | Licence CompCert (non commercial pour la version libre) | Usage recherche/éducatif ; à revoir avant toute diffusion commerciale |
+| Surface de la puce (≈ 60 % de l'ECP5-85k) et fréquence (≈ 6 MHz) | Mesurer à chaque palier ; réduire avant la PMP ; diviseur multi-cycle |
+| Preuves du pont fragiles (numéros d'hypothèses) et builds longs | Sélections par structure, `quiet_prop` opaque, sessions `rocq repl` ; reproduction depuis un clone neuf avant chaque fusion |
+| PMP : second point d'accroche dans les accès mémoire du pipeline (A4.2) | Critère de repli du cadrage (§9.4) : s'arrêter à A4.1 et isoler dans la colle mémoire |
