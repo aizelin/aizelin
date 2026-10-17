@@ -110,7 +110,7 @@
         destruct (run1_priv (Hw := eq_refl) iset m mc h md rinst _ post Hok Hshape Hxaddr H5 eq_refl Hrun)
           as (out & le & Hpsem & Hpost)
     end.
-    assert (Hk0: krf $0 = $0) by exact H17.
+    assert (Hk0: krf $0 = $0) by assumption.
     assert (Hv1: krf (evalUniBit (ConstExtract 15 5 12) kinst) = getReg rrf (bitSlice (Zmod.unsigned kinst) 15 20)).
     { rewrite (getReg_krf krf rrf _ Hk0 H7). rewrite (unsigned_split2_split1_as_bitSlice' 15 5 12 kinst). reflexivity. }
     match type of H with context [evalExpr (rv32PrivVal nwidth type x4 _ _ ?rdOld0 _ _)] => set (rdOld := rdOld0) in * end.
@@ -245,7 +245,7 @@
         destruct (run1_priv (Hw := eq_refl) iset m mc h md rinst _ post Hok Hshape Hxaddr H5 eq_refl Hrun)
           as (out & le & Hpsem & Hpost)
     end.
-    assert (Hk0: krf $0 = $0) by exact H17.
+    assert (Hk0: krf $0 = $0) by assumption.
     assert (Hv1: krf (evalUniBit (ConstExtract 15 5 12) kinst) = getReg rrf (bitSlice (Zmod.unsigned kinst) 15 20)).
     { rewrite (getReg_krf krf rrf _ Hk0 H7). rewrite (unsigned_split2_split1_as_bitSlice' 15 5 12 kinst). reflexivity. }
     pose (rdOld := krf (evalUniBit (ConstExtract 7 5 20) kinst)).
@@ -340,7 +340,7 @@
     { rewrite H5 in Hz. injection Hz as <-. rewrite H11, Zmod.of_Z_unsigned in Hp0. exact Hp0. }
     assert (Hj: jmisb (decode RV32IM (Zmod.unsigned kinst)) rrf rpc = true).
     { rewrite H5 in Hz. injection Hz as <-. rewrite H11, Zmod.of_Z_unsigned in Hj0. exact Hj0. }
-    assert (Hk0: krf $0 = $0) by exact H17.
+    assert (Hk0: krf $0 = $0) by assumption.
     assert (Hv1: krf (evalUniBit (ConstExtract 15 5 12) kinst) = getReg rrf (bitSlice (Zmod.unsigned kinst) 15 20)).
     { rewrite (getReg_krf krf rrf _ Hk0 H7). rewrite (unsigned_split2_split1_as_bitSlice' 15 5 12 kinst). reflexivity. }
     assert (Hv2: krf (evalUniBit (ConstExtract 20 5 7) kinst) = getReg rrf (bitSlice (Zmod.unsigned kinst) 20 25)).
@@ -486,7 +486,7 @@
     { rewrite H5 in Hz. injection Hz as <-. rewrite H11, Zmod.of_Z_unsigned in Hp0. exact Hp0. }
     assert (Hj: jmisb (decode RV32IM (Zmod.unsigned kinst)) rrf rpc = true).
     { rewrite H5 in Hz. injection Hz as <-. rewrite H11, Zmod.of_Z_unsigned in Hj0. exact Hj0. }
-    assert (Hk0: krf $0 = $0) by exact H17.
+    assert (Hk0: krf $0 = $0) by assumption.
     assert (Hv1: krf (evalUniBit (ConstExtract 15 5 12) kinst) = getReg rrf (bitSlice (Zmod.unsigned kinst) 15 20)).
     { rewrite (getReg_krf krf rrf _ Hk0 H7). rewrite (unsigned_split2_split1_as_bitSlice' 15 5 12 kinst). reflexivity. }
     assert (Hv2: krf (evalUniBit (ConstExtract 20 5 7) kinst) = getReg rrf (bitSlice (Zmod.unsigned kinst) 20 25)).
@@ -783,7 +783,7 @@
         | [Hl: Memory.load_Z _ _ 4 = Some rinst, He: rinst = Zmod.unsigned kinst |- _] =>
             rewrite Hl in Hz; injection Hz as <-; rewrite He, Zmod.of_Z_unsigned in Hnp; exact Hnp
         end. }
-      assert (Hk0: krf $0 = $0) by exact H17.
+      assert (Hk0: krf $0 = $0) by assumption.
       assert (Hv1: krf (evalUniBit (ConstExtract 15 5 12) kinst) = getReg rrf (bitSlice (Zmod.unsigned kinst) 15 20)).
       { rewrite (getReg_krf krf rrf _ Hk0 H9). rewrite (unsigned_split2_split1_as_bitSlice' 15 5 12 kinst). reflexivity. }
       assert (Hv2: krf (evalUniBit (ConstExtract 20 5 7) kinst) = getReg rrf (bitSlice (Zmod.unsigned kinst) 20 25)).
@@ -861,7 +861,7 @@
         | [Hl: Memory.load_Z _ _ 4 = Some rinst, He: rinst = Zmod.unsigned kinst |- _] =>
             rewrite Hl in Hz; injection Hz as <-; rewrite He, Zmod.of_Z_unsigned in Hnp; exact Hnp
         end. }
-      assert (Hk0: krf $0 = $0) by exact H17.
+      assert (Hk0: krf $0 = $0) by assumption.
       assert (Hv1: krf (evalUniBit (ConstExtract 15 5 12) kinst) = getReg rrf (bitSlice (Zmod.unsigned kinst) 15 20)).
       { rewrite (getReg_krf krf rrf _ Hk0 H9). rewrite (unsigned_split2_split1_as_bitSlice' 15 5 12 kinst). reflexivity. }
       assert (Hv2: krf (evalUniBit (ConstExtract 20 5 7) kinst) = getReg rrf (bitSlice (Zmod.unsigned kinst) 20 25)).
@@ -1346,6 +1346,22 @@
 
       Même découpage que [kamiStep_sound] (T-user), avec en plus l'invariant du registre privilégié
       [priv] : [hw_rel] avec l'état [(h, md)] de la plateforme privilégiée et [hw_ok]. *)
+  Lemma kamiStep_priv_case_irqSample:
+    forall km1 t0 rm1 kupd cs x3,
+      states_related (km1, t0) rm1 ->
+      FMap.M.find "priv"%string km1 = Some (existT _ (SyntaxKind rv32PrivK) x3) ->
+      Step kamiProc km1 kupd
+           {| annot := Some (Some "irqSample"%string);
+              defs := FMap.M.empty _;
+              calls := cs |} ->
+      states_related (FMap.M.union kupd km1, t0) rm1 /\ cs = FMap.M.empty _ /\
+      FMap.M.find "priv"%string (FMap.M.union kupd km1) = Some (existT _ (SyntaxKind rv32PrivK) x3).
+  Proof.
+    intros km1 t0 rm1 kupd cs x3 Hsr Hpriv Hstep.
+    destruct (kamiStep_sound_case_irqSample km1 t0 rm1 kupd cs Hsr Hstep) as [H1 H2].
+    refine (conj H1 (conj H2 _)). rewrite (priv_unch_irqSample km1 kupd cs Hstep). exact Hpriv.
+  Qed.
+
   Lemma kamiStep_priv_sound:
     forall (m1 m2: KamiMachine) (klbl: Kami.Semantics.LabelT)
            (m1': RiscvMachine) (t0: list Event) (post: MPrivMachine -> Prop)
@@ -1380,4 +1396,5 @@
     - kinvert_pre; right; eapply kamiStep_priv_case_execSt; eauto.
     - kinvert_pre; right; eapply kamiStep_priv_case_execNm; eauto.
     - kinvert_pre; right; eapply kamiStep_priv_case_execNmZ; eauto.
+    - kinvert_pre; left; eapply kamiStep_priv_case_irqSample; eauto.
   Qed.

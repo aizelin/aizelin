@@ -55,6 +55,8 @@ echo "==> Kami : point d'accroche privilégié dans AbsExec (J3b/A1, docs/j3b-zi
 apply_patch "$kami" "$root/patches/kami/0006-point-d-accroche-prive-dans-absexec.patch"
 echo "==> Kami : traps matériels (ecall, ebreak, mret, mot nul), instance RV32 du point d'accroche (J3b/A2)"
 apply_patch "$kami" "$root/patches/kami/0007-instance-rv32-traps-et-rdold.patch"
+echo "==> Kami : fil d'interruption (registre mtip, règle irqSample à Nondet) à tous les niveaux (J3b/A3.2, en cours)"
+apply_patch "$kami" "$root/patches/kami/0008-fil-d-interruption-mtip-irqsample.patch"
 
 echo "==> bedrock2 : preuves du processeur admises par l'amont (T12 de docs/tcb.md)"
 bdir="$root/deps/bedrock2"
@@ -65,6 +67,8 @@ echo "==> bedrock2 : le pont riscv-coq déroule le point d'accroche privilégié
 apply_patch "$bdir" "$root/patches/bedrock2/0003-pont-riscv-coq-point-d-accroche-prive.patch"
 echo "==> bedrock2 : la relation de T-user porte l invariant du registre privilégié (J3b/A3.1)"
 apply_patch "$bdir" "$root/patches/bedrock2/0004-relation-de-t-user-invariant-de-priv.patch"
+echo "==> bedrock2 : le pont connaît la règle irqSample (J3b/A3.2, en cours)"
+apply_patch "$bdir" "$root/patches/bedrock2/0005-fil-d-interruption-irqsample-dans-le-pont.patch"
 echo "==> bedrock2 : plateforme privilégiée, spécification des traps et recollement T-priv (J3b/A2, proofs/priv)"
 bash "$root/scripts/mk-priv-bridge.sh" "$root"
 

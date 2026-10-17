@@ -1,0 +1,401 @@
+diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
+index 63d3ca1..0e5cea0 100644
+--- a/Kami/Ex/IsaRv32.v
++++ b/Kami/Ex/IsaRv32.v
+@@ -1028,7 +1028,8 @@ Section RV32IM.
+        privIs := rv32PrivIsI;
+        privVal := rv32PrivValI;
+        privNpc := rv32PrivNpcI;
+-       privNext := rv32PrivNextI |}.
++       privNext := rv32PrivNextI;
++       privIrq := (fun _ st _ => (#st)%kami_expr) |}.
+ 
+ End RV32IM.
+ 
+diff --git a/Kami/Ex/ProcDec.v b/Kami/Ex/ProcDec.v
+index f15d102..5fffb56 100644
+--- a/Kami/Ex/ProcDec.v
++++ b/Kami/Ex/ProcDec.v
+@@ -37,6 +37,7 @@ Section ProcDec.
+     Register "pc" : Pc addrSize <- (pcInit procInit)
+     with Register "rf" : Vector (Data dataBytes) rfIdx <- (rfInit procInit)
+     with Register "priv" : privKind <- privInitC
++    with Register "mtip" : Bool <- Default
+     with Register "pinit" : Bool <- Default
+     with Register "pinitRq" : Bool <- Default
+     with Register "pinitRqOfs" : Bit iaddrSize <- Default
+@@ -218,12 +219,14 @@ Section ProcDec.
+       Assert (#dst != $0);
+       LET execVal <- doExec _ val1 val2 ppc rawInst;
+       Read priv : privKind <- "priv";
+-      LET isP <- privIs _ priv val1 val2 ppc rawInst;
+-      LET npcP <- privNpc _ priv val1 val2 ppc rawInst;
++      Read mtip : Bool <- "mtip";
++      LET privE <- privIrq _ priv mtip;
++      LET isP <- privIs _ privE val1 val2 ppc rawInst;
++      LET npcP <- privNpc _ privE val1 val2 ppc rawInst;
+       LET rdOld <- #rf@[#dst];
+-      LET rdVal <- (IF #isP then privVal _ priv val1 val2 rdOld ppc rawInst else #execVal);
++      LET rdVal <- (IF #isP then privVal _ privE val1 val2 rdOld ppc rawInst else #execVal);
+       Write "rf" <- #rf@[#dst <- #rdVal];
+-      Write "priv" <- (IF #isP then privNext _ priv val1 val2 ppc rawInst else #priv);
++      Write "priv" <- (IF #isP then privNext _ privE val1 val2 ppc rawInst else #priv);
+       nextPcP exec ppc rf rawInst isP npcP
+ 
+     with Rule "execNmZ" :=
+@@ -243,10 +246,18 @@ Section ProcDec.
+       LET src2 <- getSrc2 _ rawInst;
+       LET val2 <- #rf@[#src2];
+       Read priv : privKind <- "priv";
+-      LET isP <- privIs _ priv val1 val2 ppc rawInst;
+-      LET npcP <- privNpc _ priv val1 val2 ppc rawInst;
+-      Write "priv" <- (IF #isP then privNext _ priv val1 val2 ppc rawInst else #priv);
++      Read mtip : Bool <- "mtip";
++      LET privE <- privIrq _ priv mtip;
++      LET isP <- privIs _ privE val1 val2 ppc rawInst;
++      LET npcP <- privNpc _ privE val1 val2 ppc rawInst;
++      Write "priv" <- (IF #isP then privNext _ privE val1 val2 ppc rawInst else #priv);
+       nextPcP exec ppc rf rawInst isP npcP
++
++    (** Fil d'interruption : échantillon quelconque (J3b/A3.2) *)
++    with Rule "irqSample" :=
++      Nondet b : SyntaxKind Bool;
++      Write "mtip" <- #b;
++      Retv
+   }.
+ 
+ End ProcDec.
+diff --git a/Kami/Ex/ProcDecInv.v b/Kami/Ex/ProcDecInv.v
+index 4774acd..df261e0 100644
+--- a/Kami/Ex/ProcDecInv.v
++++ b/Kami/Ex/ProcDecInv.v
+@@ -364,6 +364,8 @@ Section Invariants.
+       + kinv_dest_custom procDec_inv_tac; kinv_constr.
+         procDec_inv_next 0.
+ 
++      + kinv_dest_custom procDec_inv_tac; kinv_constr.
++        all: first [assumption | (unfold or3; tauto)].
+       + kinv_dest_custom procDec_inv_tac; kinv_constr.
+         * apply pgm_init_rq_inv_deq; assumption.
+         * rewrite H2.
+diff --git a/Kami/Ex/ProcDecSC.v b/Kami/Ex/ProcDecSC.v
+index e9e6260..992fd2b 100644
+--- a/Kami/Ex/ProcDecSC.v
++++ b/Kami/Ex/ProcDecSC.v
+@@ -53,6 +53,7 @@ Section ProcDecSC.
+     kexistv "pc"%string pcv ir (Pc addrSize).
+     kexistv "rf"%string rfv ir (Vector (Data dataBytes) rfIdx).
+     kexistv "priv"%string privv ir (@privK addrSize instBytes dataBytes rfIdx exec).
++    kexistv "mtip"%string mtipv ir Bool.
+     kexistv "pinit"%string pinitv ir Bool.
+     kexistv "pgm"%string pgmv ir (Vector (Data instBytes) iaddrSize).
+     kexistnv "rsToProc"--"elt" oeltv ir (listEltK (Struct RsToProc) type).
+@@ -69,12 +70,14 @@ Section ProcDecSC.
+                    +["pinit" <- (existT _ _ pinitv)]
+                    +["rf" <- (existT _ _ rfv)]
+                    +["priv" <- (existT _ _ privv)]
++                   +["mtip" <- (existT _ _ mtipv)]
+                    +["pc" <- (existT _ _ pcv)])%fmap).
+     - set (rawInst := pgmv (evalExpr (toIAddr _ pcv))).
+       exact (sr = (["pgm" <- existT _ _ pgmv]
+                    +["pinitOfs" <- (existT _ _ pinitRsOfsv)]
+                    +["pinit" <- (existT _ _ pinitv)]
+                    +["priv" <- (existT _ _ privv)]
++                   +["mtip" <- (existT _ _ mtipv)]
+                    +["rf" <- let opc := evalExpr (getOptype _ rawInst) in
+                              if weq opc opLd
+                              then if weq (evalExpr (getLdDst _ rawInst)) $0
+@@ -107,6 +110,7 @@ Section ProcDecSC.
+                                          then true else false))]
+                    +["rf" <- (existT _ _ rfv)]
+                    +["priv" <- (existT _ _ privv)]
++                   +["mtip" <- (existT _ _ mtipv)]
+                    +["pc" <- (existT _ _ pcv)])%fmap).
+   Defined.
+   #[local] Hint Unfold pdec_pinst_regRel: MapDefs.
+@@ -247,6 +251,20 @@ Section ProcDecSC.
+       exists (Some "execNmZ"%string); kinv_constr;
+         kinv_eq; kinv_finish.
+ 
++    - kinv_action_dest.
++      kinv_custom procDec_inv_old.
++      kinv_regmap_red.
++      all: (exists (Some "irqSample"%string); kinv_constr).
++      all: (match goal with
++            | [ |- context[?e] ] => is_evar e; unify e x
++            end; subst;
++            first [meq | (destruct pinitv; [destruct oeltv|]; meq)]).
++      all: (exfalso;
++            match goal with
++            | [H: ?o = _, Hq: Some _ = (?o @[_])%fmap |- _] => rewrite H in Hq
++            end;
++            mred).
++
+     - kinv_action_dest.
+       kinv_custom procDec_inv_old.
+       kinv_regmap_red; kinv_red.
+diff --git a/Kami/Ex/ProcThreeStDec.v b/Kami/Ex/ProcThreeStDec.v
+index b2d796e..669a743 100644
+--- a/Kami/Ex/ProcThreeStDec.v
++++ b/Kami/Ex/ProcThreeStDec.v
+@@ -115,7 +115,8 @@ Section ProcThreeStDec.
+       "repLdZ" |-> "repLdZ";
+       "repSt" |-> "repSt";
+       "wbNm" |-> "execNm";
+-      "wbNmZ" |-> "execNmZ"; ||.
++      "wbNmZ" |-> "execNmZ";
++      "irqSample" |-> "irqSample"; ||.
+   #[local] Hint Unfold p3st_pdec_ruleMap: MethDefs.
+ 
+   Definition p3st_pdec_regMap (r: RegsT): RegsT :=
+@@ -136,6 +137,7 @@ Section ProcThreeStDec.
+        mlet stallv : Bool <- r |> "stall";
+        mlet stalledv : d2eElt <- r |> "stalled";
+        mlet privv : (@privK addrSize instBytes dataBytes rfIdx exec) <- r |> "priv";
++       mlet mtipv : Bool <- r |> "mtip";
+ 
+        (["stall" <- existT _ _ stallv]
+         +["pgm" <- existT _ _ pgmv]
+@@ -143,6 +145,7 @@ Section ProcThreeStDec.
+         +["pinitRqOfs" <- existT _ _ pinitRqOfsv]
+         +["pinitRq" <- existT _ _ pinitRqv]
+         +["pinit" <- existT _ _ pinitv]
++        +["mtip" <- existT _ _ mtipv]
+         +["priv" <- existT _ _ privv]
+         +["rf" <- existT _ _ rfv]
+         +["pc" <- existT _ (SyntaxKind (Pc addrSize))
+@@ -257,6 +260,7 @@ Section ProcThreeStDec.
+     - kinv_magic_with p3st_dest_tac p3st_inv_tac.
+     - kinv_magic_with p3st_dest_tac p3st_inv_tac.
+     - kinv_magic_with p3st_dest_tac p3st_inv_tac.
++    - kinv_magic_with p3st_dest_tac p3st_inv_tac.
+     - kinv_magic_with p3st_dest_tac p3st_inv_tac.
+     
+       (* kami_ok p3stConfig p3st_dest_tac p3st_inv_tac. *)
+diff --git a/Kami/Ex/ProcThreeStInv.v b/Kami/Ex/ProcThreeStInv.v
+index c899e74..684ec65 100644
+--- a/Kami/Ex/ProcThreeStInv.v
++++ b/Kami/Ex/ProcThreeStInv.v
+@@ -161,6 +161,9 @@ Section Invariants.
+       (* J3b/A1 : l'état privilégié existe toujours, avec son type *)
+       privv : fullType type (SyntaxKind (@privK addrSize instBytes dataBytes rfIdx exec));
+       Hprivv : M.find "priv"%string o = Some (existT _ _ privv);
++      (* J3b/A3.2 : le bit de fil d'interruption existe toujours *)
++      mtipv : fullType type (SyntaxKind Bool);
++      Hmtipv : M.find "mtip"%string o = Some (existT _ _ mtipv);
+ 
+       Hinvf : p3st_pinit_inv_body
+                 pinitv fepochv sbv
+@@ -561,6 +564,7 @@ Section Invariants.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
++      + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+         (* END_SKIP_PROOF_OFF *)
+   Qed.
+@@ -603,6 +607,7 @@ Section Invariants.
+         first [ congruence | (rewrite H3 in H2; exfalso; eapply negb_eq_false; eauto) ].
+       + kinv_dest_custom p3st_inv_tac.
+         first [ congruence | (rewrite H3 in H2; exfalso; eapply negb_eq_false; eauto) ].
++      + kinv_dest_custom p3st_inv_tac.
+         (* END_SKIP_PROOF_OFF *)
+   Qed.
+ 
+@@ -641,6 +646,7 @@ Section Invariants.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
++      + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+         (* END_SKIP_PROOF_OFF *)
+   Qed.
+@@ -684,6 +690,7 @@ Section Invariants.
+       + kinv_dest_custom p3st_inv_tac; try (find_if_inside; intuition idtac; fail).
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac; try (find_if_inside; intuition idtac; fail).
++      + kinv_dest_custom p3st_inv_tac; try (find_if_inside; intuition idtac; fail).
+       + kinv_dest_custom p3st_inv_tac; try (find_if_inside; intuition idtac; fail).
+         (* END_SKIP_PROOF_OFF *)
+   Qed.
+@@ -747,6 +754,7 @@ Section Invariants.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
++      + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+         (* END_SKIP_PROOF_OFF *)
+   Qed.
+@@ -787,6 +795,7 @@ Section Invariants.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac;
+           try (find_if_inside; [exfalso; intuition auto|intuition idtac]; fail).
++      + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+         (* END_SKIP_PROOF_OFF *)
+   Qed.
+@@ -825,6 +834,7 @@ Section Invariants.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
++      + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+         (* END_SKIP_PROOF_OFF *)
+   Qed.
+@@ -870,6 +880,7 @@ Section Invariants.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
++      + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+         (* END_SKIP_PROOF_OFF *)
+   Qed.
+diff --git a/Kami/Ex/ProcThreeStage.v b/Kami/Ex/ProcThreeStage.v
+index 1cdcd8b..461da12 100644
+--- a/Kami/Ex/ProcThreeStage.v
++++ b/Kami/Ex/ProcThreeStage.v
+@@ -520,6 +520,7 @@ Section ProcThreeStage.
+       with Register "stalled" : d2eElt <- Default
+       with Register "lastPc" : Pc addrSize <- Default
+       with Register "priv" : privKind <- privInitC
++      with Register "mtip" : Bool <- Default
+                                        
+       with Rule "wrongEpoch" :=
+         Read stall <- "stall";
+@@ -655,12 +656,14 @@ Section ProcThreeStage.
+         LET val1 <- d2eVal1 _ d2e;
+         LET val2 <- d2eVal2 _ d2e;
+         Read priv : privKind <- "priv";
+-        LET isP <- privIs _ priv val1 val2 ppc rawInst;
+-        LET npcP <- privNpc _ priv val1 val2 ppc rawInst;
++        Read mtip : Bool <- "mtip";
++        LET privE <- privIrq _ priv mtip;
++        LET isP <- privIs _ privE val1 val2 ppc rawInst;
++        LET npcP <- privNpc _ privE val1 val2 ppc rawInst;
+         LET rdOld <- #rf@[#dst];
+-        LET rdVal <- (IF #isP then privVal _ priv val1 val2 rdOld ppc rawInst else #val);
++        LET rdVal <- (IF #isP then privVal _ privE val1 val2 rdOld ppc rawInst else #val);
+         Call setRf(#rf@[#dst <- #rdVal]);
+-        Write "priv" <- (IF #isP then privNext _ priv val1 val2 ppc rawInst else #priv);
++        Write "priv" <- (IF #isP then privNext _ privE val1 val2 ppc rawInst else #priv);
+         Call sbRemove(#dst);
+         commitPcP ppc npcp rf rawInst isP npcP
+ 
+@@ -685,10 +688,18 @@ Section ProcThreeStage.
+         LET val1 <- d2eVal1 _ d2e;
+         LET val2 <- d2eVal2 _ d2e;
+         Read priv : privKind <- "priv";
+-        LET isP <- privIs _ priv val1 val2 ppc rawInst;
+-        LET npcP <- privNpc _ priv val1 val2 ppc rawInst;
+-        Write "priv" <- (IF #isP then privNext _ priv val1 val2 ppc rawInst else #priv);
++        Read mtip : Bool <- "mtip";
++        LET privE <- privIrq _ priv mtip;
++        LET isP <- privIs _ privE val1 val2 ppc rawInst;
++        LET npcP <- privNpc _ privE val1 val2 ppc rawInst;
++        Write "priv" <- (IF #isP then privNext _ privE val1 val2 ppc rawInst else #priv);
+         commitPcP ppc npcp rf rawInst isP npcP
++
++      (** Fil d'interruption : échantillon quelconque (J3b/A3.2) *)
++      with Rule "irqSample" :=
++        Nondet b : SyntaxKind Bool;
++        Write "mtip" <- #b;
++        Retv
+     }.
+     
+   End WriteBack.
+diff --git a/Kami/Ex/SC.v b/Kami/Ex/SC.v
+index 91c41d9..73e7c28 100644
+--- a/Kami/Ex/SC.v
++++ b/Kami/Ex/SC.v
+@@ -169,6 +169,11 @@ Section DecExec.
+                fullType ty (SyntaxKind (Data instBytes)) -> (* rawInst *)
+                Expr ty (SyntaxKind (Data dataBytes)).
+ 
++  (* Fil d'interruption (J3b/A3.2) : l'état privilégié vu par l'instruction « Nm » est l'état
++     enregistré où l'on a injecté le bit [mtip] échantillonné par la règle [irqSample]. *)
++  Definition PrivIrqT (pk: Kind) :=
++    forall ty, fullType ty (SyntaxKind pk) -> fullType ty (SyntaxKind Bool) -> Expr ty (SyntaxKind pk).
++
+   Class AbsExec :=
+     { calcLdVal: LdValCalcT;
+       doExec: ExecT;
+@@ -178,7 +183,8 @@ Section DecExec.
+       privIs: PrivFunT privK (SyntaxKind Bool);
+       privVal: PrivValFunT privK;
+       privNpc: PrivFunT privK (SyntaxKind Pc);
+-      privNext: PrivFunT privK (SyntaxKind privK)
++      privNext: PrivFunT privK (SyntaxKind privK);
++      privIrq: PrivIrqT privK
+     }.
+ 
+   Class AbsIsa :=
+@@ -194,7 +200,7 @@ End DecExec.
+      LdTypeK LdTypeE LdTypeT f3Lb f3Lh f3Lw f3Lbu f3Lhu LdValCalcT
+      StAddrK StAddrE StAddrT StSrcK StSrcE StSrcT StAddrCalcT StByteEnCalcT
+      StVSrcK StVSrcE StVSrcT Src1K Src1E Src1T Src2K Src2E Src2T
+-     StateK StateE StateT ExecT NextPcT ToIAddrT ToAddrT AlignInstT PrivFunT PrivValFunT : MethDefs.
++     StateK StateE StateT ExecT NextPcT ToIAddrT ToAddrT AlignInstT PrivFunT PrivValFunT PrivIrqT : MethDefs.
+ 
+ Section MemInst.
+   Variables (addrSize maddrSize dataBytes: nat)
+@@ -380,6 +386,7 @@ Section ProcInst.
+     Register "pc" : Pc addrSize <- (pcInit procInit)
+     with Register "rf" : Vector (Data dataBytes) rfIdx <- (rfInit procInit)
+     with Register "priv" : privKind <- privInitC
++    with Register "mtip" : Bool <- Default
+ 
+     with Register "pinit" : Bool <- Default
+     with Register "pinitOfs" : Bit iaddrSize <- Default
+@@ -506,12 +513,14 @@ Section ProcInst.
+       Assert (#dst != $0);
+       LET execVal <- doExec _ val1 val2 ppc rawInst;
+       Read priv : privKind <- "priv";
+-      LET isP <- privIs _ priv val1 val2 ppc rawInst;
+-      LET npcP <- privNpc _ priv val1 val2 ppc rawInst;
++      Read mtip : Bool <- "mtip";
++      LET privE <- privIrq _ priv mtip;
++      LET isP <- privIs _ privE val1 val2 ppc rawInst;
++      LET npcP <- privNpc _ privE val1 val2 ppc rawInst;
+       LET rdOld <- #rf@[#dst];
+-      LET rdVal <- (IF #isP then privVal _ priv val1 val2 rdOld ppc rawInst else #execVal);
++      LET rdVal <- (IF #isP then privVal _ privE val1 val2 rdOld ppc rawInst else #execVal);
+       Write "rf" <- #rf@[#dst <- #rdVal];
+-      Write "priv" <- (IF #isP then privNext _ priv val1 val2 ppc rawInst else #priv);
++      Write "priv" <- (IF #isP then privNext _ privE val1 val2 ppc rawInst else #priv);
+       nextPcP ppc rf rawInst isP npcP
+ 
+     with Rule "execNmZ" :=
+@@ -529,10 +538,18 @@ Section ProcInst.
+       LET src2 <- getSrc2 _ rawInst;
+       LET val2 <- #rf@[#src2];
+       Read priv : privKind <- "priv";
+-      LET isP <- privIs _ priv val1 val2 ppc rawInst;
+-      LET npcP <- privNpc _ priv val1 val2 ppc rawInst;
+-      Write "priv" <- (IF #isP then privNext _ priv val1 val2 ppc rawInst else #priv);
++      Read mtip : Bool <- "mtip";
++      LET privE <- privIrq _ priv mtip;
++      LET isP <- privIs _ privE val1 val2 ppc rawInst;
++      LET npcP <- privNpc _ privE val1 val2 ppc rawInst;
++      Write "priv" <- (IF #isP then privNext _ privE val1 val2 ppc rawInst else #priv);
+       nextPcP ppc rf rawInst isP npcP
++
++    (** Fil d'interruption : échantillon quelconque (J3b/A3.2) *)
++    with Rule "irqSample" :=
++      Nondet b : SyntaxKind Bool;
++      Write "mtip" <- #b;
++      Retv
+   }.
+ 
+ End ProcInst.
+diff --git a/Kami/Ex/SCMMInv.v b/Kami/Ex/SCMMInv.v
+index adf729a..8edb9c7 100644
+--- a/Kami/Ex/SCMMInv.v
++++ b/Kami/Ex/SCMMInv.v
+@@ -160,6 +160,7 @@ Section Invariants.
+         * intros; discriminate.
+       + kinv_dest_custom scmm_inv_tac.
+         intros; discriminate.
++      + kinv_dest_custom scmm_inv_tac.
+   Qed.
+ 
+   Lemma scmm_inv_ok:

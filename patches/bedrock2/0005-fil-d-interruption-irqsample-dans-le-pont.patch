@@ -1,0 +1,110 @@
+diff --git a/processor/src/processor/KamiProc.v b/processor/src/processor/KamiProc.v
+index 87dc3d7..2dad072 100644
+--- a/processor/src/processor/KamiProc.v
++++ b/processor/src/processor/KamiProc.v
+@@ -80,6 +80,40 @@ Section Parametrized.
+   Definition PgmInitNotMMIO :=
+     Kami.Ex.SCMMInv.PgmInitNotMMIO fetch ammio.
+ 
++  (** J3b/A3.2 : le bit de fil d'interruption [mtip] n'entre pas dans [pRegsToT]. *)
++  Lemma pRegsToT_irq:
++    forall (r r2: Kami.Semantics.RegsT),
++      (forall k, k <> "mtip"%string -> FMap.M.find k r2 = FMap.M.find k r) ->
++      pRegsToT r2 = pRegsToT r.
++  Proof.
++    intros r r2 H.
++    unfold pRegsToT.
++    rewrite (H "pc"%string ltac:(discriminate)).
++    rewrite (H "rf"%string ltac:(discriminate)).
++    rewrite (H "pinit"%string ltac:(discriminate)).
++    rewrite (H "pgm"%string ltac:(discriminate)).
++    rewrite (H "mem"%string ltac:(discriminate)).
++    reflexivity.
++  Qed.
++
++  Lemma invert_Kami_irqSample:
++    forall km1 kupd klbl,
++      Step pproc km1 kupd klbl ->
++      klbl.(annot) = Some (Some "irqSample"%string) ->
++      klbl.(calls) = FMap.M.empty _ /\
++      forall k, k <> "mtip"%string ->
++                FMap.M.find k (FMap.M.union kupd km1) = FMap.M.find k km1.
++  Proof.
++    intros.
++    kinvert_more.
++    kinv_action_dest.
++    split; [assumption|].
++    intros k Hk.
++    rewrite FMap.M.find_union, FMap.M.find_add_2 by exact Hk.
++    rewrite FMap.M.find_empty.
++    reflexivity.
++  Qed.
++
+   Lemma invert_Kami_pgmInit:
+     forall (Hi: PgmInitNotMMIO) km1 kt1 kupd klbl,
+       pRegsToT km1 = Some kt1 ->
+@@ -271,6 +305,15 @@ Section PerInstAddr.
+   Definition RegsToT (r: hst): option st :=
+     pRegsToT nwidth nmemSizeLg ninstrMemSizeLg rv32InstBytes rv32DataBytes rv32RfIdx r.
+ 
++  (** J3b/A3.2 : [mtip] n'entre pas dans [RegsToT]. *)
++  Lemma RegsToT_irq:
++    forall (r r2: hst),
++      (forall k, k <> "mtip"%string -> FMap.M.find k r2 = FMap.M.find k r) ->
++      RegsToT r2 = RegsToT r.
++  Proof.
++    intros r r2 H. unfold RegsToT. apply pRegsToT_irq; assumption.
++  Qed.
++
+   (** Refinement from [p4mm] to [proc] (as a spec) *)
+ 
+   Definition getBTBIndex ty
+diff --git a/processor/src/processor/KamiRiscvStep.v b/processor/src/processor/KamiRiscvStep.v
+index b01e458..9744473 100644
+--- a/processor/src/processor/KamiRiscvStep.v
++++ b/processor/src/processor/KamiRiscvStep.v
+@@ -4036,6 +4036,36 @@ Section Equiv.
+     all: idtac "KamiRiscv: [kamiStep_sound_case_execNmZ] starting the Qed...".
+   Time Qed.
+ 
++  (** J3b/A3.2 : la règle [irqSample] n'écrit que le registre [mtip], hors de [RegsToT]. *)
++  Lemma states_related_irq:
++    forall m1 m2 t rm,
++      states_related (m1, t) rm ->
++      (forall k, k <> "mtip"%string -> FMap.M.find k m2 = FMap.M.find k m1) ->
++      states_related (m2, t) rm.
++  Proof.
++    intros m1 m2 t rm H Hk.
++    inversion H; subst.
++    econstructor; try eassumption.
++    all: try reflexivity.
++    rewrite (KamiProc.RegsToT_irq _ _ Hk). eassumption.
++  Qed.
++
++  Lemma kamiStep_sound_case_irqSample:
++    forall km1 t0 rm1 kupd cs,
++      states_related (km1, t0) rm1 ->
++      Step kamiProc km1 kupd
++           {| annot := Some (Some "irqSample"%string);
++              defs := FMap.M.empty _;
++              calls := cs |} ->
++      states_related (FMap.M.union kupd km1, t0) rm1 /\ cs = FMap.M.empty _.
++  Proof.
++    intros km1 t0 rm1 kupd cs Hsr Hstep.
++    eapply KamiProc.invert_Kami_irqSample in Hstep; [|reflexivity].
++    destruct Hstep as [Hc Hk].
++    simpl in Hc. split; [|exact Hc].
++    exact (states_related_irq _ _ _ _ Hsr Hk).
++  Qed.
++
+   Lemma kamiStep_sound:
+     forall (m1 m2: KamiMachine) (klbl: Kami.Semantics.LabelT)
+            (m1': RiscvMachine) (t0: list Event) (post: RiscvMachine -> Prop)
+@@ -4069,6 +4099,7 @@ Section Equiv.
+     - kinvert_pre; right; eapply kamiStep_sound_case_execSt; eauto.
+     - kinvert_pre; right; eapply kamiStep_sound_case_execNm; eauto.
+     - kinvert_pre; right; eapply kamiStep_sound_case_execNmZ; eauto.
++    - kinvert_pre; left; eapply kamiStep_sound_case_irqSample; eauto.
+   Qed.
+ 
+ End Equiv.

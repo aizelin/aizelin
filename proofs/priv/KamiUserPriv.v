@@ -274,6 +274,20 @@
     subst kupd. kregmap_red. reflexivity.
   Qed.
 
+  Lemma priv_unch_irqSample:
+    forall km1 kupd cs,
+      Step kamiProc km1 kupd
+           {| annot := Some (Some "irqSample"%string);
+              defs := FMap.M.empty _;
+              calls := cs |} ->
+      FMap.M.find "priv"%string (FMap.M.union kupd km1) = FMap.M.find "priv"%string km1.
+  Proof.
+    intros km1 kupd cs Hstep.
+    eapply KamiProc.invert_Kami_irqSample in Hstep; [|reflexivity].
+    destruct Hstep as [_ Hk].
+    apply Hk. discriminate.
+  Qed.
+
   Lemma priv_quiet_step:
     forall (m1 m2: KamiMachine) (klbl: Kami.Semantics.LabelT)
            (m1': RiscvMachine) (t0: list Event) (post: RiscvMachine -> Prop)
@@ -298,6 +312,7 @@
     - kinvert_pre; eapply priv_quiet_of_unch; [exact Hq | eapply priv_unch_execSt; eauto].
     - kinvert_pre; eapply priv_quiet_of_unch; [exact Hq | eapply user_priv_unch_execNm; eauto].
     - kinvert_pre; eapply priv_quiet_of_unch; [exact Hq | eapply user_priv_unch_execNmZ; eauto].
+    - kinvert_pre; eapply priv_quiet_of_unch; [exact Hq | eapply priv_unch_irqSample; eauto].
   Qed.
 
   (** [kamiStep_sound] avec l'invariant : c'est ce théorème que [KamiRiscv.v] utilise. *)
