@@ -1,3 +1,23 @@
+diff --git a/Kami/Ext/BSyntax.v b/Kami/Ext/BSyntax.v
+index fcd0724..b2176ff 100644
+--- a/Kami/Ext/BSyntax.v
++++ b/Kami/Ext/BSyntax.v
+@@ -177,8 +177,13 @@ Section BluespecSubset.
+                (exprSToBExpr e)
+                  >>= (fun be => Some (BLet idx (Some k) be :: bc)))
+     | LetS_ (NativeKind _ _) _ _ _ => None
+-    (* Currently nondeterministic reads are not allowed to be synthesized. *)
+-    | ReadNondetS _ _ => None 
++    (* J3b/A3.2 : une lecture nondeterministe BOOLEENNE est synthetisee comme l'appel d'une methode
++       externe `irqIn` (sans argument), dont la valeur est fournie par l'environnement : c'est le
++       fil d'interruption de timer ; toute autre lecture nondeterministe reste refusee. *)
++    | ReadNondetS Bool idx cont =>
++      (actionSToBAction cont)
++        >>= (fun bc => Some (BMCall idx "irqIn"%string {| arg := Bit 0; ret := Bool |} (BVar 0) :: bc))
++    | ReadNondetS _ _ _ => None
+     | ReadRegS reg idx cont =>
+       (actionSToBAction cont)
+         >>= (fun bc => Some (BLet idx None (BReadReg reg) :: bc))
 diff --git a/Kami/Synthesize.v b/Kami/Synthesize.v
 index eeae0f4..81d18b5 100644
 --- a/Kami/Synthesize.v
