@@ -21,5 +21,15 @@ for i in range(4):
     assert s.count(old) == 1, f"motif introuvable pour la voie {i}"
     s = s.replace(old, new)
     n += 1
+# J3b/A3.2 : le CLINT (hw/rtl/clint.v) est branché dans le même system.v ; NO_CLINT=1 pour l'omettre
+# (comparaison avec l'ancien Verilog de la démo ampoule, qui n'a pas d'entrée mtip).
+import importlib.util
+import os
+if os.environ.get("NO_CLINT") != "1":
+    here = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.spec_from_file_location("add_clint", os.path.join(here, "add-clint.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    s = mod.add_clint(s, open(mod.default_clint_path(), encoding="utf-8").read())
 open(sys.argv[2], "w", encoding="utf-8", newline="\n").write(s)
 print(f"{n} autorisations corrigées")

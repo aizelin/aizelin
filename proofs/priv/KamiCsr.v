@@ -2582,20 +2582,31 @@ Section IR.
   Local Notation VP := (Var type (SyntaxKind (Pc nwidth))).
   Local Notation VI := (Var type (SyntaxKind (MemTypes.Data rv32InstBytes))).
 
-  (** [irqNow] côté matériel : MSIE et MSIP, et (mode U ou MIE). *)
-  Definition m_irq (x: fullType type (SyntaxKind rv32PrivK)) : bool :=
-    andb (andb (hf11 x) (hf13 x)) (orb (hf9 x) (hf6 x)).
+  (** [irqNow] côté matériel : (MSIE et MSIP) ou (MTIE et le fil [b]), et (mode U ou MIE). *)
+  Definition m_irq (x: fullType type (SyntaxKind rv32PrivK)) (b: bool) : bool :=
+    andb (orb (andb (hf11 x) (hf13 x)) (andb (hf10 x) b)) (orb (hf9 x) (hf6 x)).
 
-  Lemma ev_irqNow x :
-    evalExpr (rv32IrqNow type (Var type (SyntaxKind rv32PrivK) x)) = m_irq x.
+  Lemma ev_irqNow x b :
+    evalExpr (rv32IrqNow type (Var type (SyntaxKind rv32PrivK) x) (Var type (SyntaxKind Bool) b)) = m_irq x b.
   Proof. reflexivity. Qed.
 
-  Lemma m_irq_iff x h md : hw_rel x h md -> (m_irq x = true <-> irq_takenR (of_hw h) md).
+  (** Valeur du champ [mcause] d'une interruption : 2^31 + 3 (MSI) ou 2^31 + 7 (MTI). *)
+  Lemma ev_irqCause x :
+    Zmod.unsigned (evalExpr (rv32IrqCause type (Var type (SyntaxKind rv32PrivK) x)))
+    = 2 ^ 31 + (if andb (hf11 x) (hf13 x) then 3 else 7).
+  Proof.
+    cbv [rv32IrqCause]. cbn [evalExpr evalBinBit evalUniBit].
+    match goal with |- context [if ?c then _ else _] => destruct c eqn:E end.
+    - change (andb (hf11 x) (hf13 x) = true) in E. rewrite E. vm_compute. reflexivity.
+    - change (andb (hf11 x) (hf13 x) = false) in E. rewrite E. vm_compute. reflexivity.
+  Qed.
+
+  Lemma m_irq_iff x b h md : hw_rel x h md -> (m_irq x b = true <-> irq_takenR (of_hw h) md b).
   Proof.
     intros (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13).
-    cbv [irq_takenR irq_pend of_hw m_irq]. cbn [r_msie r_msip r_mie].
-    rewrite R6, R9, R11, R13.
-    destruct (hf6 x), (hf9 x), (hf11 x), (hf13 x); cbn; split; intro H;
+    cbv [irq_takenR irq_pend of_hw m_irq]. cbn [r_msie r_msip r_mie r_mtie].
+    rewrite R6, R9, R10, R11, R13.
+    destruct (hf6 x), (hf9 x), (hf10 x), (hf11 x), (hf13 x), b; cbn; split; intro H;
       first [ discriminate H | reflexivity | (destruct H as [H1 H2]; first [discriminate H1 | (destruct H2 as [H2 | [H2 H3]]; discriminate)]) | idtac ].
     all: try (destruct H as [H1 H2]; cbn in H1; discriminate H1).
     all: try (split; [reflexivity | first [left; reflexivity | right; split; reflexivity]]).
@@ -2603,7 +2614,7 @@ Section IR.
 
   Lemma hw_ok_irq h md (pc: Word.word 32) :
     @hw_ok 32 h -> (md = User \/ md = Machine) ->
-    @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) irq_mcause 0).
+    @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) (irq_mcause (of_hw h)) 0).
   Proof.
     intros (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13) Hmd.
     pose proof (Zmod.unsigned_range pc) as [Hr | [Hr | Hr]]; [|lia|lia].
@@ -2612,7 +2623,7 @@ Section IR.
     cbv [hw_ok trap_hw_i u32]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip].
     change (2 ^ Z.of_nat 32) with 4294967296 in *. change (2 ^ 32) with 4294967296 in *.
     refine (conj O1 (conj O2 (conj Hl1 (conj Hl2 (conj _ (conj _ (conj _ (conj _ (conj _ (conj O10 (conj O11 (conj O12 O13)))))))))))).
-    - rewrite irq_mcause_val. lia.
+    - exact (irq_mcause_bounds (width := 32) (of_hw h)).
     - lia.
     - left. reflexivity.
     - exact O7.
@@ -2621,44 +2632,44 @@ Section IR.
 
   Local Notation XS x := (Var type (SyntaxKind rv32PrivK) x).
 
-  Lemma ev_privIsI x3 v1 v2 pc inst :
-    evalExpr (rv32PrivIsI nwidth type x3 v1 v2 pc inst)
-    = orb (evalExpr (rv32PrivIsJ nwidth type x3 v1 v2 pc inst)) (m_irq x3).
+  Lemma ev_privIsI x3 b v1 v2 pc inst :
+    evalExpr (rv32PrivIsI nwidth type x3 b v1 v2 pc inst)
+    = orb (evalExpr (rv32PrivIsJ nwidth type x3 v1 v2 pc inst)) (m_irq x3 b).
   Proof. cbv [rv32PrivIsI]. cbn [evalExpr evalBinBool]. rewrite ev_irqNow. reflexivity. Qed.
 
-  Lemma ev_privIsI_T x3 v1 v2 pc inst :
-    m_irq x3 = true ->
-    evalExpr (rv32PrivIsI nwidth type x3 v1 v2 pc inst) = true.
+  Lemma ev_privIsI_T x3 b v1 v2 pc inst :
+    m_irq x3 b = true ->
+    evalExpr (rv32PrivIsI nwidth type x3 b v1 v2 pc inst) = true.
   Proof. intros H. rewrite ev_privIsI, H. apply Bool.orb_true_r. Qed.
 
-  Lemma ev_privIsI_F x3 v1 v2 pc inst :
-    m_irq x3 = false ->
-    evalExpr (rv32PrivIsI nwidth type x3 v1 v2 pc inst) = evalExpr (rv32PrivIsJ nwidth type x3 v1 v2 pc inst).
+  Lemma ev_privIsI_F x3 b v1 v2 pc inst :
+    m_irq x3 b = false ->
+    evalExpr (rv32PrivIsI nwidth type x3 b v1 v2 pc inst) = evalExpr (rv32PrivIsJ nwidth type x3 v1 v2 pc inst).
   Proof. intros H. rewrite ev_privIsI, H. apply Bool.orb_false_r. Qed.
 
-  Lemma ev_privValI_F x3 v1 v2 rdOld pc inst :
-    m_irq x3 = false ->
-    evalExpr (rv32PrivValI nwidth type x3 v1 v2 rdOld pc inst)
+  Lemma ev_privValI_F x3 b v1 v2 rdOld pc inst :
+    m_irq x3 b = false ->
+    evalExpr (rv32PrivValI nwidth type x3 b v1 v2 rdOld pc inst)
     = evalExpr (rv32PrivValJ nwidth type x3 v1 v2 rdOld pc inst).
   Proof. intros H. cbv [rv32PrivValI]. cbn [evalExpr]. rewrite ev_irqNow, H. reflexivity. Qed.
 
-  Lemma ev_privNpcI_F x3 v1 v2 pc inst :
-    m_irq x3 = false ->
-    evalExpr (rv32PrivNpcI nwidth type x3 v1 v2 pc inst) = evalExpr (rv32PrivNpcJ nwidth type x3 v1 v2 pc inst).
+  Lemma ev_privNpcI_F x3 b v1 v2 pc inst :
+    m_irq x3 b = false ->
+    evalExpr (rv32PrivNpcI nwidth type x3 b v1 v2 pc inst) = evalExpr (rv32PrivNpcJ nwidth type x3 v1 v2 pc inst).
   Proof. intros H. cbv [rv32PrivNpcI]. cbn [evalExpr]. rewrite ev_irqNow, H. reflexivity. Qed.
 
-  Lemma ev_privNextI_F x3 v1 v2 pc inst :
-    m_irq x3 = false ->
-    evalExpr (rv32PrivNextI nwidth type x3 v1 v2 pc inst) = evalExpr (rv32PrivNextJ nwidth type x3 v1 v2 pc inst).
+  Lemma ev_privNextI_F x3 b v1 v2 pc inst :
+    m_irq x3 b = false ->
+    evalExpr (rv32PrivNextI nwidth type x3 b v1 v2 pc inst) = evalExpr (rv32PrivNextJ nwidth type x3 v1 v2 pc inst).
   Proof. intros H. cbv [rv32PrivNextI]. cbn [evalExpr]. rewrite ev_irqNow, H. reflexivity. Qed.
 
-  Lemma hw_irq x3 h md (v1 v2 pc inst rdOld: Word.word 32) :
-    hw_rel x3 h md -> @hw_ok 32 h -> m_irq x3 = true ->
-    evalExpr (rv32PrivValI nwidth type x3 v1 v2 rdOld pc inst) = rdOld /\
-    evalExpr (rv32PrivNpcI nwidth type x3 v1 v2 pc inst) = trap_target h /\
-    hw_rel (evalExpr (rv32PrivNextI nwidth type x3 v1 v2 pc inst))
-           (trap_hw_i h md (Zmod.unsigned pc) irq_mcause 0) Machine /\
-    @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) irq_mcause 0).
+  Lemma hw_irq x3 b h md (v1 v2 pc inst rdOld: Word.word 32) :
+    hw_rel x3 h md -> @hw_ok 32 h -> m_irq x3 b = true ->
+    evalExpr (rv32PrivValI nwidth type x3 b v1 v2 rdOld pc inst) = rdOld /\
+    evalExpr (rv32PrivNpcI nwidth type x3 b v1 v2 pc inst) = trap_target h /\
+    hw_rel (evalExpr (rv32PrivNextI nwidth type x3 b v1 v2 pc inst))
+           (trap_hw_i h md (Zmod.unsigned pc) (irq_mcause (of_hw h)) 0) Machine /\
+    @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) (irq_mcause (of_hw h)) 0).
   Proof.
     intros Hrel Hok HI.
     pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13).
@@ -2680,7 +2691,12 @@ Section IR.
       + exact R2.
       + change (Zmod.unsigned (Zmod.and (evalZeroExtendTrunc 32 pc) (Zmod.not K3)) = Z.land (Zmod.unsigned pc) (-4)).
         rewrite kami_evalZeroExtendTrunc_32, unsigned_and_mask. reflexivity.
-      + cbv [rv32IrqCause]. cbn [evalExpr evalBinBit]. rewrite irq_mcause_val. vm_compute. reflexivity.
+      + (* mcause : MSI (3) l'emporte sur MTI (7) *)
+        match goal with |- Zmod.unsigned (hf4 ?st) = _ =>
+          replace (hf4 st) with (evalExpr (rv32IrqCause type (Var type (SyntaxKind rv32PrivK) x3))) by reflexivity end.
+        rewrite ev_irqCause.
+        cbv [irq_mcause irq_code]. cbn [of_hw r_msie r_msip]. rewrite R11, R13.
+        destruct (hf11 x3), (hf13 x3); reflexivity.
       + exact k32_0.
       + reflexivity.
       + exact R6.
@@ -2689,22 +2705,22 @@ Section IR.
       + reflexivity.
   Qed.
 
-  Definition hw_postI x3 (v1 v2 pc inst rdOld: Word.word 32) (regs: Registers) (out: Out) (rd: Z) : Prop :=
+  Definition hw_postI x3 b (v1 v2 pc inst rdOld: Word.word 32) (regs: Registers) (out: Out) (rd: Z) : Prop :=
     ((o_tr out = true /\ o_regs out = regs)
-     \/ o_regs out = setReg rd (evalExpr (rv32PrivValI nwidth type x3 v1 v2 rdOld pc inst)) regs
+     \/ o_regs out = setReg rd (evalExpr (rv32PrivValI nwidth type x3 b v1 v2 rdOld pc inst)) regs
      \/ (rd = 0 /\ o_regs out = regs)) /\
-    (o_tr out = true -> evalExpr (rv32PrivValI nwidth type x3 v1 v2 rdOld pc inst) = rdOld) /\
-    evalExpr (rv32PrivNpcI nwidth type x3 v1 v2 pc inst)
+    (o_tr out = true -> evalExpr (rv32PrivValI nwidth type x3 b v1 v2 rdOld pc inst) = rdOld) /\
+    evalExpr (rv32PrivNpcI nwidth type x3 b v1 v2 pc inst)
     = (match o_npc out with Some p => p | None => pc ^+ $4 end) /\
-    hw_rel (evalExpr (rv32PrivNextI nwidth type x3 v1 v2 pc inst)) (o_h out) (o_md out) /\
+    hw_rel (evalExpr (rv32PrivNextI nwidth type x3 b v1 v2 pc inst)) (o_h out) (o_md out) /\
     @hw_ok 32 (o_h out).
 
-  Lemma hw_matchesI x3 h md (v1 v2 pc inst rdOld: Word.word 32) (regs: Registers) :
-    hw_rel x3 h md -> @hw_ok 32 h -> m_irq x3 = true ->
-    hw_postI x3 v1 v2 pc inst rdOld regs (irq_out h md pc regs) (bitSlice (Zmod.unsigned inst) 7 12).
+  Lemma hw_matchesI x3 b h md (v1 v2 pc inst rdOld: Word.word 32) (regs: Registers) :
+    hw_rel x3 h md -> @hw_ok 32 h -> m_irq x3 b = true ->
+    hw_postI x3 b v1 v2 pc inst rdOld regs (irq_out h md pc regs) (bitSlice (Zmod.unsigned inst) 7 12).
   Proof.
     intros Hrel Hok HI.
-    destruct (hw_irq x3 h md v1 v2 pc inst rdOld Hrel Hok HI) as (Hval & Hnpc & Hnrel & Hnok).
+    destruct (hw_irq x3 b h md v1 v2 pc inst rdOld Hrel Hok HI) as (Hval & Hnpc & Hnrel & Hnok).
     cbv [hw_postI irq_out trap_out_i o_tr o_regs o_npc o_h o_md].
     refine (conj (or_introl (conj eq_refl eq_refl)) (conj (fun _ => Hval) (conj Hnpc (conj Hnrel Hnok)))).
   Qed.
@@ -2713,7 +2729,29 @@ Section IR.
       Il est établi par l'état initial (rien n'est activé) et conservé par tout pas d'un mot non
       privilégié, qui ne touche pas au registre privilégié. *)
   Definition priv_quiet (km: RegsT) : Prop :=
-    exists x, FMap.M.find "priv"%string km = Some (existT _ (SyntaxKind rv32PrivK) x) /\ m_irq x = false.
+    exists x, FMap.M.find "priv"%string km = Some (existT _ (SyntaxKind rv32PrivK) x) /\ forall b, m_irq x b = false.
+
+  (** Version faible, pour les lemmes de pas : [m_irq] est faux pour le bit [b] que porte réellement
+      le registre [mtip] (A3.2). *)
+  (** Opaque pour l'automatisation de [kinvert]/[kinv_simpl], qui instancierait sinon le [forall b]. *)
+  Definition quiet_prop (km: RegsT) (x: fullType type (SyntaxKind rv32PrivK)) : Prop :=
+    forall b, FMap.M.find "mtip"%string km = Some (existT _ (SyntaxKind Bool) b) -> m_irq x b = false.
+  Arguments quiet_prop : simpl never.
+
+  Definition priv_quiet_w (km: RegsT) : Prop :=
+    exists x, FMap.M.find "priv"%string km = Some (existT _ (SyntaxKind rv32PrivK) x) /\ quiet_prop km x.
+
+  Lemma priv_quiet_w_of_quiet km : priv_quiet km -> priv_quiet_w km.
+  Proof. intros (x & Hf & HI). exists x. split; [exact Hf | unfold quiet_prop; intros b _; exact (HI b)]. Qed.
+
+  Lemma quiet_w_of_at km x b :
+    FMap.M.find "priv"%string km = Some (existT _ (SyntaxKind rv32PrivK) x) ->
+    FMap.M.find "mtip"%string km = Some (existT _ (SyntaxKind Bool) b) ->
+    m_irq x b = false -> priv_quiet_w km.
+  Proof.
+    intros Hp Hm HI. exists x. split; [exact Hp |].
+    unfold quiet_prop. intros b' Hb'. rewrite Hm in Hb'. injection Hb' as Hb'. apply Eqdep.EqdepTheory.inj_pair2 in Hb'. subst b'. exact HI.
+  Qed.
 End IR.
 
 Section JE.

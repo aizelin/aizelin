@@ -111,7 +111,7 @@
   (** Un pas de la règle [execNm] accepté par la plateforme de base ne touche pas au registre privilégié. *)
   Lemma user_priv_unch_execNm:
     forall km1 t0 rm1 post kupd cs
-           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1) (Hq: priv_quiet km1),
+           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1) (Hq: priv_quiet_w km1),
       states_related (km1, t0) rm1 ->
       mcomp_sat_unit (run1 iset) rm1 post ->
       Step kamiProc km1 kupd
@@ -158,7 +158,7 @@
       | [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H
       end.
     clearbody kinst.
-    rewrite ?(ev_privIsI_F _ _ _ _ _ HI) in *.
+    rewrite ?(ev_privIsI_F _ _ _ _ _ _ (HI _ ltac:(eassumption))) in *.
 
     (* J3b/A2.2 : un mot que le matériel juge privilégié, ou un saut/branche pris à cible désalignée
      * (il lève une exception), ne passe pas la plateforme de base ; sinon [isP] est faux et le
@@ -194,7 +194,7 @@
   (** Un pas de la règle [execNmZ] accepté par la plateforme de base ne touche pas au registre privilégié. *)
   Lemma user_priv_unch_execNmZ:
     forall km1 t0 rm1 post kupd cs
-           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1) (Hq: priv_quiet km1),
+           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1) (Hq: priv_quiet_w km1),
       states_related (km1, t0) rm1 ->
       mcomp_sat_unit (run1 iset) rm1 post ->
       Step kamiProc km1 kupd
@@ -241,7 +241,7 @@
       | [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H
       end.
     clearbody kinst.
-    rewrite ?(ev_privIsI_F _ _ _ _ _ HI) in *.
+    rewrite ?(ev_privIsI_F _ _ _ _ _ _ (HI _ ltac:(eassumption))) in *.
 
     (* J3b/A2.2 : un mot que le matériel juge privilégié, ou un saut/branche pris à cible désalignée
      * (il lève une exception), ne passe pas la plateforme de base ; sinon [isP] est faux et le
@@ -298,6 +298,7 @@
       priv_quiet m2.
   Proof.
     intros m1 m2 klbl m1' t0 post Hkreach Hq Hks Hsr Hsat.
+    pose proof (priv_quiet_w_of_quiet _ Hq) as Hqw.
     destruct Hks as [kupd [? ?]]; subst.
     assert (PHide (Step kamiProc m1 kupd klbl)) by (constructor; assumption).
     apply scmm_inv_ok in Hkreach; [|reflexivity|apply pgm_init_not_mmio].

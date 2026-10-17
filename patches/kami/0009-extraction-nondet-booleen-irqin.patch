@@ -1,0 +1,22 @@
+diff --git a/Kami/Synthesize.v b/Kami/Synthesize.v
+index eeae0f4..81d18b5 100644
+--- a/Kami/Synthesize.v
++++ b/Kami/Synthesize.v
+@@ -16,7 +16,7 @@ Inductive ActionS (lretT: Kind) : Type :=
+     ActionS lretT ->
+     ActionS lretT
+ | LetS_ lretT': ExprS lretT' -> nat -> ActionS lretT -> ActionS lretT
+-| ReadNondetS:
++| ReadNondetS (k: Kind):
+     nat -> ActionS lretT -> ActionS lretT
+ | ReadRegS (r: string):
+     nat -> ActionS lretT -> ActionS lretT
+@@ -49,7 +49,7 @@ Fixpoint getActionS (n: nat) lret (a: ActionT tyS lret) {struct a}
+   | ReadNondet k cn =>
+     match k return (nat * ActionS lret) -> nat * ActionS lret with
+     | SyntaxKind k => fun v => (fst v,
+-                                ReadNondetS n (snd v))
++                                ReadNondetS k n (snd v))
+     | NativeKind _ _ => fun _ => (n, ReturnS (Const tyS Default))
+     end (@getActionS (S n) _ (cn match k with
+                                  | SyntaxKind _ => n

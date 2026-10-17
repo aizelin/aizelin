@@ -28,6 +28,12 @@ for ((s = first; s < first + count; s++)); do
   d="seed-$s"; mkdir -p "$d"
   python3 "$root/verif/rv32i-random/gen.py" "$s" "$d" "$ninst"
   ( cd "$d" && ../obj/sim 2>&1 | grep -E '^(M |TIMEOUT|CYCLES)' > actual.txt )
+  if [ "${GEN_TIMER:-0}" = 1 ] && ! grep -q TIMEOUT "$d/actual.txt"; then
+    # A3.2 : le fil MTIP est un oracle ; la référence rejoue les interruptions MTI que le matériel a prises
+    # (journal du gestionnaire) et vérifie que chacune est légale.
+    REPLAY="$d/actual.txt" python3 "$root/verif/rv32i-random/gen.py" "$s" "$d" "$ninst" \
+      || { echo "graine $s : INTERRUPTION MTI ILLÉGALE ou non rejouée"; bad=$((bad + 1)); continue; }
+  fi
   if grep -q TIMEOUT "$d/actual.txt"; then
     echo "graine $s : TIMEOUT"; bad=$((bad + 1))
   elif diff <(grep '^M ' "$d/actual.txt") "$d/expected.txt" > "$d/diff.txt"; then

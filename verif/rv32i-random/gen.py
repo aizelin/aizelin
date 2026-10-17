@@ -37,7 +37,8 @@ import os
 import random
 import sys
 
-IRQ_ON = os.environ.get("GEN_IRQ", "0") == "1"          # J3b/A3.1 : interruptions (MSIP) et mode U
+TIMER_ON = os.environ.get("GEN_TIMER", "0") == "1"        # J3b/A3.2 : interruptions de timer (MTIP), rejeu d'oracle
+IRQ_ON = os.environ.get("GEN_IRQ", "0") == "1" or TIMER_ON    # J3b/A3.1 : interruptions (MSIP) et mode U
 TRAP_ON = os.environ.get("GEN_TRAP", "0") == "1" or IRQ_ON
 CSR_ON = os.environ.get("GEN_CSR", "0") == "1" or TRAP_ON
 CSRS = [0x340, 0x305, 0x341, 0x342, 0x343]     # mscratch, mtvec, mepc, mcause, mtval
@@ -211,9 +212,12 @@ def irq_handler():
          i_type(0x341, 0, 2, 30, OP_SYSTEM),        # 18 csrrs x30, mepc, x0
          i_type(4, 30, 0, 30, OP_IMM),              # 19 addi x30, x30, 4
          i_type(0x341, 30, 1, 0, OP_SYSTEM),        # 20 csrrw x0, mepc, x30
-         j_type(4 * (24 - 21), 0, OP_JAL),          # 21 jal x0, 24
+         j_type(4 * ((27 if TIMER_ON else 24) - 21), 0, OP_JAL),   # 21 jal x0, 24 (27 en mode timer)
          i_type(8, 0, 0, 30, OP_IMM),               # 22 addi x30, x0, 8
          i_type(0x344, 30, 3, 0, OP_SYSTEM),        # 23 csrrc x0, mip, x30 : MSIP := 0
+         ] + ([u_type(0x02004, 30, OP_LUI),                # 24 lui x30, 0x02004 : base du comparateur du CLINT
+               i_type(-1, 0, 0, 29, OP_IMM),               # 25 addi x29, x0, -1
+               s_type(4, 29, 30, 2, OP_ST)] if TIMER_ON else []) + [   # 26 sw x29, 4(x30) : mtimecmp haut := -1 (plus de MTIP)
          i_type(0, 31, 2, 30, OP_LD),               # 24 lw x30, 0(x31)
          i_type(4, 31, 2, 29, OP_LD),               # 25 lw x29, 4(x31)
          i_type(0x340, 31, 1, 31, OP_SYSTEM),       # 26 csrrw x31, mscratch, x31 : x31 restauré, mscratch := journal
@@ -236,6 +240,9 @@ def gen(seed, n, cut=None, m_ext=True):
             if rnd.random() < 0.8:                              # MSIE := 1 et MIE := 1 (sinon les interruptions restent rares)
                 prog.append(i_type(0x304, 8, 6, 0, OP_SYSTEM))  # csrrsi x0, mie, 8
                 prog.append(i_type(0x300, 8, 6, 0, OP_SYSTEM))  # csrrsi x0, mstatus, 8
+            if TIMER_ON and rnd.random() < 0.9:                 # A3.2 : MTIE := 1
+                prog.append(i_type(0x80, 0, 0, 1, OP_IMM))      # addi x1, x0, 0x80
+                prog.append(i_type(0x304, 1, 2, 0, OP_SYSTEM))  # csrrs x0, mie, x1
     # 1. initialisation
     special = [0, 1, MASK, 0x80000000, 0x7FFFFFFF, 2, MASK - 1]
     for r in range(1, 31):
@@ -252,7 +259,18 @@ def gen(seed, n, cut=None, m_ext=True):
         k = rnd.random()
         i = len(prog)
         room = body_start + n - i  # instructions restantes dans le corps
-        if IRQ_ON and rnd.random() < 0.10:                    # A3.1 : poser ou lever MSIP, MSIE, MIE
+        if TIMER_ON and rnd.random() < 0.05 and room > 8:      # A3.2 : programmer le comparateur ou basculer MTIE
+            if rnd.random() < 0.75:
+                blk = [u_type(0x02004, 30, OP_LUI),                   # lui x30, 0x02004
+                       s_type(4, 0, 30, 2, OP_ST),                    # sw x0, 4(x30) : mtimecmp haut := 0
+                       i_type(rnd.randrange(20, 1500), 0, 0, 29, OP_IMM),   # addi x29, x0, delai
+                       s_type(0, 29, 30, 2, OP_ST)]                   # sw x29, 0(x30) : mtimecmp bas := delai
+            else:
+                blk = [i_type(0x80, 0, 0, 30, OP_IMM),                # addi x30, x0, 0x80
+                       i_type(0x304, 30, rnd.choice([2, 3]), 0, OP_SYSTEM)]   # csrrs/csrrc x0, mie, x30
+            forbidden.update(range(i + 1, i + len(blk)))              # un saut n'atterrit jamais au milieu du bloc
+            prog.extend(blk)
+        elif IRQ_ON and rnd.random() < 0.10:                  # A3.1 : poser ou lever MSIP, MSIE, MIE
             prog.append(rnd.choice([
                 i_type(0x344, 8, 6, 0, OP_SYSTEM), i_type(0x344, 8, 6, 0, OP_SYSTEM),    # csrrsi x0, mip, 8  (MSIP := 1)
                 i_type(0x304, 8, 6, 0, OP_SYSTEM),                                       # csrrsi x0, mie, 8  (MSIE := 1)
@@ -397,7 +415,7 @@ def gen(seed, n, cut=None, m_ext=True):
 
 
 class Ref:
-    def __init__(self, prog):
+    def __init__(self, prog, replay=None):
         self.mem = bytearray(MEM_WORDS * 4)
         for i, w in enumerate(prog):
             self.mem[4 * i:4 * i + 4] = w.to_bytes(4, "little")
@@ -408,6 +426,7 @@ class Ref:
         self.mie = self.mpie = self.mpp = 0
         self.mode = 3                                  # A3.1 : mode courant (3 = M, 0 = U) ; remise à zéro : M
         self.mtie = self.msie = self.meie = self.msip = 0
+        self.replay = list(replay or [])              # A3.2 : pc des interruptions MTI prises par le matériel, dans l'ordre
 
     def csr_read(self, a):
         if a in self.csr:
@@ -449,6 +468,9 @@ class Ref:
         return int.from_bytes(self.mem[a:a + n], "little")
 
     def store(self, a, n, v):
+        if 0x02000000 <= a < 0x02010000:            # A3.2 : registres du CLINT (hors mémoire) : sans effet sur le modèle
+            assert TIMER_ON, hex(a)
+            return
         assert 0 <= a and a + n <= len(self.mem), hex(a)
         self.mem[a:a + n] = (v & ((1 << (8 * n)) - 1)).to_bytes(n, "little")
 
@@ -497,6 +519,14 @@ class Ref:
         # instruction suivante qui n'en est pas un : décision D2 de docs/j3b-zicsr-traps.md).
         if IRQ_ON and self.msie and self.msip and (self.mode == 0 or self.mie) and (inst & 0x7F) not in (OP_LD, OP_ST):
             self.irq()
+            return
+        # A3.2 : le fil MTIP est un ORACLE : on rejoue les interruptions MTI que le matériel a prises (journal du
+        # gestionnaire) ; chacune doit être légale ici (MTIE, mode U ou MIE, instruction ni chargement ni rangement).
+        if TIMER_ON and self.replay and self.replay[0] == self.pc:
+            assert self.mtie and (self.mode == 0 or self.mie) and (inst & 0x7F) not in (OP_LD, OP_ST), \
+                f"interruption MTI illégale à pc={self.pc:#x}"
+            self.replay.pop(0)
+            self.trap(0x80000007)
             return
         if self.mode == 0:                             # en mode U, le générateur n'émet que ecall et des instructions sans privilège
             assert (inst & 0x7F) != OP_SYSTEM or inst == 0x73, hex(inst)
@@ -624,8 +654,21 @@ def main():
         with open(f"{outdir}/program{k}.hex", "w") as f:
             for w in prog:
                 f.write(f"{(w >> (8 * k)) & 0xFF:02x}\n")
-    ref = Ref(prog)
+    replay = None
+    rp = os.environ.get("REPLAY")                    # A3.2 : journal du matériel (lignes « M <mot> <hex> » de actual.txt)
+    if rp:
+        mem = {}
+        for line in open(rp):
+            if line.startswith("M "):
+                _, a, v = line.split()
+                mem[int(a)] = int(v, 16)
+        base = LOG_BASE // 4
+        cnt = mem[base + 2]
+        replay = [mem[base + 3 + 2 * k] for k in range(cnt) if mem[base + 4 + 2 * k] == 0x80000007]
+    ref = Ref(prog, replay)
     ref.run()
+    if replay is not None:
+        assert not ref.replay, f"interruptions MTI non rejouées : {[hex(x) for x in ref.replay]}"
     assert ref.load(LOG_BASE + 8, 4) <= LOG_MAX, "journal plein"
     with open(f"{outdir}/expected.txt", "w") as f:
         for lo, hi in ((DATA_LO, DATA_HI), (LOG_BASE, LOG_BASE + LOG_BYTES), (RESULT_BASE, RESULT_BASE + 4 * (32 + N_RB))):

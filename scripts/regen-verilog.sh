@@ -45,6 +45,8 @@ grep -q '(Empty);' "$work/bsv/Proc.bsv" || { echo "Interface Empty non appliqué
 
 echo "==> Fichiers Bluespec de la bibliothèque Kami"
 cp "$vdir"/{Top.bsv,FRAM.bsv,MulDiv.bsv,RegFileZero.bsv} "$work/bsv/"
+# J3b/A3.2 : fil d'interruption de timer (appel externe irqIn du coeur, méthode setMtip de mkTop)
+python3 "$root/scripts/patch-top-bsv.py" "$work/bsv/Top.bsv" "$work/bsv/Proc.bsv"
 # Extension M (J3a) : les fonctions de division/reste de MulDiv.bsv étendent les opérandes à 2n bits
 # avant de diviser (diviseur de 64 bits : 97 600 LUT, ne tient pas). Le patch 0005 les ramène à n bits.
 # NON VÉRIFIÉ (écart T3) : MulDiv.bsv n'est pas couvert par les preuves ; le test différentiel

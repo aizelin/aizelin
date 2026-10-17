@@ -59,10 +59,59 @@ index 87dc3d7..2dad072 100644
    (** Refinement from [p4mm] to [proc] (as a spec) *)
  
    Definition getBTBIndex ty
+diff --git a/processor/src/processor/KamiRiscv.v b/processor/src/processor/KamiRiscv.v
+index fcf1258..b0ef4bf 100644
+--- a/processor/src/processor/KamiRiscv.v
++++ b/processor/src/processor/KamiRiscv.v
+@@ -530,7 +530,7 @@ Section Equiv.
+     cbv [priv_quiet].
+     eexists. split.
+     - simpl. kregmap_red. reflexivity.
+-    - vm_compute. reflexivity.
++    - intros b. vm_compute. reflexivity.
+   Qed.
+ 
+   Lemma riscv_to_kamiImplProcessor:
 diff --git a/processor/src/processor/KamiRiscvStep.v b/processor/src/processor/KamiRiscvStep.v
-index b01e458..9744473 100644
+index b01e458..7f6a62e 100644
 --- a/processor/src/processor/KamiRiscvStep.v
 +++ b/processor/src/processor/KamiRiscvStep.v
+@@ -3184,7 +3184,7 @@ Section Equiv.
+ 
+   Lemma kamiStep_sound_case_execNm:
+     forall km1 t0 rm1 post kupd cs
+-           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1) (Hq: priv_quiet km1),
++           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1) (Hq: priv_quiet_w km1),
+       states_related (km1, t0) rm1 ->
+       mcomp_sat_unit (run1 iset) rm1 post ->
+       Step kamiProc km1 kupd
+@@ -3236,7 +3236,7 @@ Section Equiv.
+       | [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H
+       end.
+     clearbody kinst.
+-    rewrite ?(ev_privIsI_F _ _ _ _ _ HI) in *.
++    rewrite ?(ev_privIsI_F _ _ _ _ _ _ (HI _ ltac:(eassumption))) in *.
+ 
+     (* J3b/A2.2 : un mot que le matériel juge privilégié, ou un saut/branche pris à cible désalignée
+      * (il lève une exception), ne passe pas la plateforme de base ; sinon [isP] est faux et le
+@@ -3617,7 +3617,7 @@ Section Equiv.
+ 
+   Lemma kamiStep_sound_case_execNmZ:
+     forall km1 t0 rm1 post kupd cs
+-           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1) (Hq: priv_quiet km1),
++           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1) (Hq: priv_quiet_w km1),
+       states_related (km1, t0) rm1 ->
+       mcomp_sat_unit (run1 iset) rm1 post ->
+       Step kamiProc km1 kupd
+@@ -3669,7 +3669,7 @@ Section Equiv.
+       | [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H
+       end.
+     clearbody kinst.
+-    rewrite ?(ev_privIsI_F _ _ _ _ _ HI) in *.
++    rewrite ?(ev_privIsI_F _ _ _ _ _ _ (HI _ ltac:(eassumption))) in *.
+ 
+     (* J3b/A2.2 : un mot que le matériel juge privilégié, ou un saut/branche pris à cible désalignée
+      * (il lève une exception), ne passe pas la plateforme de base ; sinon [isP] est faux et le
 @@ -4036,6 +4036,36 @@ Section Equiv.
      all: idtac "KamiRiscv: [kamiStep_sound_case_execNmZ] starting the Qed...".
    Time Qed.
@@ -100,7 +149,15 @@ index b01e458..9744473 100644
    Lemma kamiStep_sound:
      forall (m1 m2: KamiMachine) (klbl: Kami.Semantics.LabelT)
             (m1': RiscvMachine) (t0: list Event) (post: RiscvMachine -> Prop)
-@@ -4069,6 +4099,7 @@ Section Equiv.
+@@ -4051,6 +4081,7 @@ Section Equiv.
+         KamiLabelR klbl t /\ states_related (m2, t ++ t0) m2' /\ post m2'.
+   Proof.
+     intros.
++    pose proof (priv_quiet_w_of_quiet _ Hq) as Hqw.
+     destruct H as [kupd [? ?]]; subst.
+     assert (PHide (Step kamiProc m1 kupd klbl)) by (constructor; assumption).
+     apply scmm_inv_ok in Hkreach; [|reflexivity|apply pgm_init_not_mmio].
+@@ -4069,6 +4100,7 @@ Section Equiv.
      - kinvert_pre; right; eapply kamiStep_sound_case_execSt; eauto.
      - kinvert_pre; right; eapply kamiStep_sound_case_execNm; eauto.
      - kinvert_pre; right; eapply kamiStep_sound_case_execNmZ; eauto.
