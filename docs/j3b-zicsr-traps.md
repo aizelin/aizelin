@@ -239,3 +239,40 @@ Chaque étape dure plus d'une heure : **chacune sera annoncée à l'utilisateur 
 **Tests.** Mode `GEN_TIMER=1` de `verif/rv32i-random/gen.py` : le corps programme `mtimecmp` et bascule `MTIE`, le gestionnaire éteint le comparateur avant `mret` ; la référence (`REPLAY`, voir `scripts/rv32i-random.sh`) rejoue les interruptions MTI que le matériel a prises (journal du gestionnaire) et vérifie qu'elles sont légales. Résultats et axiomes : `docs/tcb.md`.
 
 **Matériel.** Synthèse ECP5 (50 096 LUT4, ≈ 60 %), placement-routage 5,83 MHz, riscv-arch-test 38 / 0 / 9 : voir `docs/tcb.md`. **Reste.** A3.3 (mtvec vectoriel, facultatif), puis A4 (mode U complet, PMP).
+
+## 9. A4 — protection mémoire (PMP) : cadrage écrit le 2026-10-17, rien d'implémenté
+
+Dernier palier de l'option A : le noyau doit pouvoir **interdire** à un processus en mode U de lire ou d'écrire hors de sa partition. En RISC-V, c'est le rôle de la PMP (« Physical Memory Protection » : des registres `pmpcfgN` et `pmpaddrN` qui décrivent des plages d'adresses et leurs droits lecture / écriture / exécution).
+
+### 9.1 Constats de lecture (riscv-coq au commit épinglé)
+
+1. **riscv-coq ne sait rien de la PMP** : aucun CSR `pmpcfg`/`pmpaddr`, aucune vérification. Comme pour les interruptions, la sémantique sera écrite ici (écart T2 de plus), contrôlée seulement par un test différentiel contre une référence indépendante.
+2. **Le bon point d'accroche existe côté spécification** : `Machine.v` déclare `translate (accessType: AccessType) (alignment addr: t) : M t` avec `AccessType = Instr | Load | Store` ; la plateforme actuelle le laisse en identité (plus une vérification d'alignement). Une faute PMP se modélise donc comme une exception levée par `translate` (causes 1 / 5 / 7 : faute d'accès instruction / chargement / rangement), sans toucher aux instructions elles-mêmes.
+3. **Côté matériel, c'est le point dur** : une faute d'accès se détecte dans `reqLd` / `reqSt` du module `wb` (avant l'appel mémoire), pas dans la règle `Nm` où vivent tous les traps déjà faits ; `repLd` / `repSt` et les invariants mémoire de `ProcThreeStInv.v` en dépendent. C'est le « second point d'accroche » déjà identifié au §8.1-5.
+4. **L'accès instruction** (cause 1) se joue à l'étage de fetch, encore plus loin du reste.
+
+### 9.2 Décisions proposées (à valider avant de lancer)
+
+| # | Décision | Raison |
+|---|---|---|
+| **E1** | **Chargements et rangements seulement** ; l'accès instruction n'est pas vérifié par le matériel (un saut hors de la partition reste permis). La plateforme le déclare **échec de plateforme** (comme les encodages réservés de l'A2.3), donc exclu des théorèmes. | Évite de toucher au fetch. Le noyau peut empêcher les sauts hors partition autrement (code des processus vérifié ou mis en mémoire non exécutable par construction). À réexaminer avec l'utilisateur. |
+| **E2** | **Un nombre fixe de régions** (ex. 4), mode `NAPOT` et `TOR` seulement, pas de verrouillage `L` (le noyau tourne en mode M, qui n'est pas contraint). | Réduit la preuve et la surface matérielle ; suffit pour 2 à 4 partitions statiques (plan, §J4). |
+| **E3** | **Spécification d'abord** : une fonction pure `pmp_ok regs mode accessType addr` dans `PrivPlatform.v`, branchée sur `translate` ; le matériel doit lui être égal sur les chargements et rangements. | Même méthode que pour les interruptions (spécification, puis `hw_matches`, puis glue). |
+| **E4** | **Fautes permissives** comme pour les interruptions : la spécification autorise le trap, et les tests exigent que le matériel le prenne quand la PMP l'impose. | Évite d'imposer un comportement temporel. |
+
+### 9.3 Étapes proposées
+
+| Étape | Contenu | Risque / durée estimée |
+|---|---|---|
+| **A4.0 — CSR PMP, sans vérification** | `pmpcfg0`, `pmpaddr0..3` lisibles et écrivables (champs WARL), comme A3.0 pour `mstatus` ; aucun accès refusé | faible ; 1 session |
+| **A4.1 — spécification de la vérification** | `pmp_ok` et son branchement sur `translate` dans la plateforme privilégiée, lemmes de base (régions disjointes, mode M non contraint) | moyen ; 1 session |
+| **A4.2 — matériel et preuve** | second point d'accroche dans `reqLd` / `reqSt` de `wb` (et leurs homologues `pdec`, `pinst`), faute précise (rd inchangé, aucun effet mémoire), cas du pont `kamiStep_priv_case_execLd/St` ; mêmes méthodes que A3.2 (argument de plus aux fonctions, arrêt si le coût dépasse le critère de §4) | **élevé** ; 2 à 3 sessions |
+| **A4.3 — tests et matériel** | mode `GEN_PMP` de `gen.py` (régions aléatoires, accès en mode U), synthèse ECP5, clone neuf | moyen ; 1 session |
+
+### 9.4 Critères de repli
+
+- Si A4.2 reprend plus de la moitié de `ProcThreeStInv.v` (critère (2) du §4) : s'arrêter à A4.1 et déplacer l'isolation dans la colle mémoire (option B de l'ADR-0005), à réexaminer avec l'utilisateur.
+- Si la vérification se révèle trop coûteuse en LUT (la puce est déjà à ≈ 60 %) : réduire à 2 régions.
+
+**Chaque étape dure plus d'une heure : elles seront annoncées avant lancement** (règle du projet).
+
