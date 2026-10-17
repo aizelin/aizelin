@@ -238,4 +238,4 @@ Chaque étape dure plus d'une heure : **chacune sera annoncée à l'utilisateur 
 
 **Tests.** Mode `GEN_TIMER=1` de `verif/rv32i-random/gen.py` : le corps programme `mtimecmp` et bascule `MTIE`, le gestionnaire éteint le comparateur avant `mret` ; la référence (`REPLAY`, voir `scripts/rv32i-random.sh`) rejoue les interruptions MTI que le matériel a prises (journal du gestionnaire) et vérifie qu'elles sont légales. Résultats et axiomes : `docs/tcb.md`.
 
-**Reste.** Synthèse ECP5 et placement-routage (non refaits depuis A1), riscv-arch-test sur ce Verilog, A3.3 (mtvec vectoriel, facultatif), puis A4 (mode U complet, PMP).
+**Matériel.** Synthèse ECP5 (50 096 LUT4, ≈ 60 %), placement-routage 5,83 MHz, riscv-arch-test 38 / 0 / 9 : voir `docs/tcb.md`. **Reste.** A3.3 (mtvec vectoriel, facultatif), puis A4 (mode U complet, PMP).
