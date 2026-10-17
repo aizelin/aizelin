@@ -75,7 +75,7 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 Dans l'ordre, chacune avec sa preuve de raffinement :
 - [x] Extension M — fait le 2026-10-14 ([docs/j3a-extension-m.md](docs/j3a-extension-m.md)) : preuve de raffinement contre `run1 RV32IM`, `end2end_lightbulb` toujours à 3 axiomes standard, RTL testé (4 000 programmes aléatoires). **Coût : fréquence maximale 5,9 MHz** (division combinatoire en un cycle), 45 % des LUT
 - [x] **Zicsr + traps précis** (paliers A0 à A2.3, 2026-10-14 à 2026-10-16, [docs/j3b-zicsr-traps.md](docs/j3b-zicsr-traps.md)) : plateforme privilégiée (A0) ; point d'accroche privilégié dans `AbsExec` et Zicsr sur cinq CSR (A1) ; `ecall`, `ebreak`, `mret`, mot nul, permission CSR (A2.1) ; sauts et branches à cible désalignée (A2.2) ; instruction illégale générale, avec `dec_inv_iff` (A2.3). T-user inchangé, T-priv démontré, 3 axiomes standard
-- [x] **Timer et interruptions** (A3, 2026-10-16 à 2026-10-17, [§8](docs/j3b-zicsr-traps.md)) : A3.0 CSR `mstatus`/`mie`/`mip` (champs WARL, `wfi` et `sfence.vma` sans effet) ; A3.1 entrée d'interruption à source `MSIP`, mode U, invariant `priv_quiet` de T-user (patch `bedrock2/0004`) ; **A3.2 interruption de timer** : registre `mtip` + règle `irqSample`, argument `mtip` des fonctions `priv*`, cause MSI/MTI, hypothèse `∀ b` dans T-priv, CLINT (`hw/rtl/clint.v`), extraction `irqIn` (patchs `kami/0008`, `0009`, `bedrock2/0005`). Vérifié depuis un clone neuf (3 axiomes standard) ; tests `GEN_TIMER` 300/300 ; **reproduction intégrale en cours** (voir « Bilan »)
+- [x] **Timer et interruptions** (A3, 2026-10-16 à 2026-10-17, [§8](docs/j3b-zicsr-traps.md)) : A3.0 CSR `mstatus`/`mie`/`mip` (champs WARL, `wfi` et `sfence.vma` sans effet) ; A3.1 entrée d'interruption à source `MSIP`, mode U, invariant `priv_quiet` de T-user (patch `bedrock2/0004`) ; **A3.2 interruption de timer** : registre `mtip` + règle `irqSample`, argument `mtip` des fonctions `priv*`, cause MSI/MTI, hypothèse `∀ b` dans T-priv, CLINT (`hw/rtl/clint.v`), extraction `irqIn` (patchs `kami/0008`, `0009`, `bedrock2/0005`). Vérifié depuis un clone neuf, y compris une reproduction entièrement vierge (3 axiomes standard) ; tests `GEN_TIMER` 300/300
 - [ ] **A4 — Mode U complet + PMP** : cadrage écrit le 2026-10-17 ([§9](docs/j3b-zicsr-traps.md)), rien d'implémenté ; étapes A4.0 (CSR PMP), A4.1 (spécification de la vérification), A4.2 (matériel + preuve, **risque élevé**), A4.3 (tests, synthèse). Critère de repli : isolation dans la colle mémoire (ADR-0005, option B) si A4.2 dépasse le critère de coût
 
 **Sortie** : théorème de raffinement du cœur étendu, tests d'architecture verts.
@@ -136,11 +136,11 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 
 **Théorèmes disponibles** : T-user (`end2end_lightbulb`, énoncé inchangé, 3 axiomes standard) ; T-priv (`kamiStep_priv_sound` : un pas du matériel correspond à un pas de la plateforme privilégiée, sous `functional_extensionality_dep` et `eq_rect_eq` seulement).
 
-**En cours / à clore** : reproduction intégrale depuis un clone neuf de la branche `a3.2-wip` (la vérification précédente avait repris un `make` après correction d'un patch : voir `docs/tcb.md`) ; puis fusion dans `main` (avance rapide, 0 conflit).
+**Reproduction intégralement vierge faite le 2026-10-17** (clone neuf, 52 min, 3 axiomes standard pour T-user, 2 pour T-priv : `docs/tcb.md`) ; reste la fusion de `a3.2-wip` dans `main` (avance rapide, 0 conflit).
 
 ## Ce qui reste, dans l'ordre proposé
 
-1. Clore A3.2 (reproduction intégrale, fusion dans `main`).
+1. Fusionner `a3.2-wip` dans `main` (reproduction vierge faite).
 2. **A4 — PMP** (A4.0 à A4.3) ; décision à valider d'avance : pas de vérification de l'accès instruction.
 3. Restes de J2 : équivalence non bornée (`eqy`), RVFI + riscv-formal, UART « hello ».
 4. J4 : spécification « noyau en mode M, interruptions masquées », stubs `trap_entry`/`trap_exit` prouvés au niveau ISA.

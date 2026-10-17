@@ -49,7 +49,7 @@ Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journal technique du
 2. **J2 restant** : équivalence RTL↔netlist non bornée (`eqy` à installer), port RVFI + riscv-formal, UART « hello » (simulation ou carte).
 3. **J4 à J8** : modèle d'exécution du noyau, micronoyau prouvé (isolation), programmes CompCert, pont CompCert↔riscv-coq, théorème de bout en bout.
 4. **J9** (étendu) : ASIC.
-5. **Fusion** de la branche `a3.2-wip` dans `main` (en attente de la reproduction intégrale depuis un clone neuf).
+5. **Fusion** de la branche `a3.2-wip` dans `main` (la reproduction intégrale depuis un clone neuf est faite : 52 min, 3 axiomes standard).
 
 ## Choix structurants (et pourquoi)
 
