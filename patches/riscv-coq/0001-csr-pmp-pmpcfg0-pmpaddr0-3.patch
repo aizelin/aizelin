@@ -1,0 +1,101 @@
+diff --git a/src/riscv/Spec/CSR.v b/src/riscv/Spec/CSR.v
+index b461c59..51b47bd 100644
+--- a/src/riscv/Spec/CSR.v
++++ b/src/riscv/Spec/CSR.v
+@@ -95,6 +95,11 @@ Inductive CSR : Type :=
+   | Time : CSR
+   | Cycle : CSR
+   | InstRet : CSR
++  | PMPCfg0 : CSR
++  | PMPAddr0 : CSR
++  | PMPAddr1 : CSR
++  | PMPAddr2 : CSR
++  | PMPAddr3 : CSR
+   | InvalidCSR : CSR.
+ 
+ (* Converted value declarations: *)
+@@ -173,6 +178,11 @@ Definition lookupCSR : Utility.Utility.MachineInt -> CSR :=
+     if Z.eqb x 3073 : bool then Time else
+     if Z.eqb x 3074 : bool then InstRet else
+     if Z.eqb x 3860 : bool then MHartID else
++    if Z.eqb x 928 : bool then PMPCfg0 else
++    if Z.eqb x 944 : bool then PMPAddr0 else
++    if Z.eqb x 945 : bool then PMPAddr1 else
++    if Z.eqb x 946 : bool then PMPAddr2 else
++    if Z.eqb x 947 : bool then PMPAddr3 else
+     InvalidCSR.
+ 
+ (* External variables:
+diff --git a/src/riscv/Spec/CSRField.v b/src/riscv/Spec/CSRField.v
+index 1d23a04..8785071 100644
+--- a/src/riscv/Spec/CSRField.v
++++ b/src/riscv/Spec/CSRField.v
+@@ -97,7 +97,12 @@ Inductive CSRField : Type :=
+   | ASID : CSRField
+   | PPN : CSRField
+   | FFlags : CSRField
+-  | FRM : CSRField.
++  | FRM : CSRField
++  | PMPCfg0 : CSRField
++  | PMPAddr0 : CSRField
++  | PMPAddr1 : CSRField
++  | PMPAddr2 : CSRField
++  | PMPAddr3 : CSRField.
+ 
+ (* Converted value declarations: *)
+ 
+@@ -139,5 +144,10 @@ Definition fieldType : CSRField -> FieldType :=
+     | MODE => WARL
+     | ASID => WARL
+     | PPN => WARL
++    | PMPCfg0 => WARL
++    | PMPAddr0 => WARL
++    | PMPAddr1 => WARL
++    | PMPAddr2 => WARL
++    | PMPAddr3 => WARL
+     | _ => RW
+     end.
+diff --git a/src/riscv/Spec/CSRFile.v b/src/riscv/Spec/CSRFile.v
+index 7592668..6f1b874 100644
+--- a/src/riscv/Spec/CSRFile.v
++++ b/src/riscv/Spec/CSRFile.v
+@@ -78,6 +78,11 @@ Definition CSRField_to_Z(f: CSRField): Z :=
+   | PPN => 67
+   | FFlags => 68
+   | FRM => 69
++  | PMPCfg0 => 70
++  | PMPAddr0 => 71
++  | PMPAddr1 => 72
++  | PMPAddr2 => 73
++  | PMPAddr3 => 74
+   end.
+ 
+ Lemma CSRField_to_Z_inj: forall f1 f2,
+diff --git a/src/riscv/Spec/CSRGetSet.v b/src/riscv/Spec/CSRGetSet.v
+index b019905..1f73459 100644
+--- a/src/riscv/Spec/CSRGetSet.v
++++ b/src/riscv/Spec/CSRGetSet.v
+@@ -143,6 +143,11 @@ Definition getCSR {p : Type -> Type} {t : Type} `{Spec.Machine.RiscvMachine p t}
+     | Spec.CSR.MInstRet => Spec.Machine.getCSRField Spec.CSRField.MInstRet
+     | Spec.CSR.MEPC => Spec.Machine.getCSRField Spec.CSRField.MEPC
+     | Spec.CSR.MScratch => Spec.Machine.getCSRField Spec.CSRField.MScratch
++    | Spec.CSR.PMPCfg0 => Spec.Machine.getCSRField Spec.CSRField.PMPCfg0
++    | Spec.CSR.PMPAddr0 => Spec.Machine.getCSRField Spec.CSRField.PMPAddr0
++    | Spec.CSR.PMPAddr1 => Spec.Machine.getCSRField Spec.CSRField.PMPAddr1
++    | Spec.CSR.PMPAddr2 => Spec.Machine.getCSRField Spec.CSRField.PMPAddr2
++    | Spec.CSR.PMPAddr3 => Spec.Machine.getCSRField Spec.CSRField.PMPAddr3
+     | Spec.CSR.InstRet => Spec.Machine.getCSR_InstRet
+     | Spec.CSR.Time => Spec.Machine.getCSR_Time
+     | Spec.CSR.Cycle => Spec.Machine.getCSR_Cycle
+@@ -364,6 +369,11 @@ Definition setCSR {p : Type -> Type} {t : Type} `{Spec.Machine.RiscvMachine p t}
+                         Bind (Spec.Machine.setCSRField Spec.CSRField.MTM mtm) (fun _ =>
+                                 Spec.Machine.setCSRField Spec.CSRField.MCY mcy)))
+     | Spec.CSR.MScratch, val => Spec.Machine.setCSRField Spec.CSRField.MScratch val
++    | Spec.CSR.PMPCfg0, val => Spec.Machine.setCSRField Spec.CSRField.PMPCfg0 val
++    | Spec.CSR.PMPAddr0, val => Spec.Machine.setCSRField Spec.CSRField.PMPAddr0 val
++    | Spec.CSR.PMPAddr1, val => Spec.Machine.setCSRField Spec.CSRField.PMPAddr1 val
++    | Spec.CSR.PMPAddr2, val => Spec.Machine.setCSRField Spec.CSRField.PMPAddr2 val
++    | Spec.CSR.PMPAddr3, val => Spec.Machine.setCSRField Spec.CSRField.PMPAddr3 val
+     | Spec.CSR.MCause, val =>
+         Bind Spec.Machine.getXLEN (fun xlen =>
+                 Bind (Spec.Machine.setCSRField Spec.CSRField.MCauseCode
