@@ -83,6 +83,9 @@ mkdir -p "$root/tmp"
 echo "==> make bedrock2 (journal : tmp/j0-build.log)"
 ( cd "$root/deps/bedrock2" && TIMED=1 make -j"${JOBS:-6}" -k ) 2>&1 | tee "$root/tmp/j0-build.log"
 
+echo "==> proofs/priv : spécification de la PMP (A4.1, hors théorèmes tant que le matériel ne vérifie rien)"
+bash "$root/scripts/proofs-build.sh" "$root/proofs/priv/PmpSpec.v"
+
 echo "==> Print Assumptions end2end_lightbulb"
 cd "$root/deps/bedrock2/end2end"
 printf 'Require Import end2end.End2EndLightbulb.\nPrint Assumptions end2end_lightbulb.\n' > "$root/tmp/Assumptions.v"

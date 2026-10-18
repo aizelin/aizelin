@@ -22,7 +22,7 @@ Chaque flèche est soit un théorème Rocq, soit un écart explicitement listé 
 | J1b | Fermer les écarts de preuve du socle (preuves désactivées, lemmes admis) | **fait** (2026-10-10) : plus aucun axiome non standard |
 | J1 | Reproduction de la démo ampoule + audit d'écarts | **fait** (2026-10-12) ; reste la confirmation du go/no-go (résolu en pratique par J3) |
 | J2 | RTL → portes, équivalence, FPGA | **en grande partie** : synthèse, placement-routage, simulation aux portes, tests d'architecture ; restent l'équivalence non bornée, RVFI/riscv-formal, un essai sur carte |
-| J3 | Extensions du CPU | **presque fait** : M, Zicsr, traps précis, interruptions (logicielles et timer) ; **reste la PMP (A4)** : A4.0 (registres PMP lisibles et écrivables, sans vérification d'accès) fait le 2026-10-18 ; A4.1 à A4.3 restent |
+| J3 | Extensions du CPU | **presque fait** : M, Zicsr, traps précis, interruptions (logicielles et timer) ; **reste la PMP (A4)** : A4.0 (registres PMP lisibles et écrivables, sans vérification d'accès) fait le 2026-10-18 ; A4.1 (spécification de la vérification, hors théorèmes) fait le même jour ; A4.2 et A4.3 restent |
 | J4 | Modèle d'exécution du noyau | à faire |
 | J5 | Micronoyau prouvé | à faire |
 | J6 | Programmes utilisateur CompCert | à faire |
@@ -45,7 +45,7 @@ Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journal technique du
 
 ### Ce qui reste
 
-1. **A4 — protection mémoire (PMP)**, dernier palier de J3 : [cadrage écrit](docs/j3b-zicsr-traps.md) (§9) ; **A4.0 fait le 2026-10-18** (§9.6 : `pmpcfg0`, `pmpaddr0..3` dans riscv-coq patché, le matériel et les preuves ; aucun accès encore refusé). Reste A4.1 (spécification de la vérification), A4.2 (matériel + preuve), A4.3 (tests). C'est le palier le plus risqué (second point d'accroche dans les accès mémoire du pipeline) ; un critère de repli est fixé.
+1. **A4 — protection mémoire (PMP)**, dernier palier de J3 : [cadrage écrit](docs/j3b-zicsr-traps.md) (§9) ; **A4.0 fait le 2026-10-18** (§9.6 : `pmpcfg0`, `pmpaddr0..3` dans riscv-coq patché, le matériel et les preuves ; aucun accès encore refusé) et **A4.1 fait** (§9.7 : `proofs/priv/PmpSpec.v`, fonction `pmp_ok`, `translate` vérifiant, lemmes « mode M non contraint » et « isolation en mode U » ; pas encore branché sur les théorèmes). Reste A4.2 (matériel + preuve, le palier risqué) et A4.3 (tests). C'est le palier le plus risqué (second point d'accroche dans les accès mémoire du pipeline) ; un critère de repli est fixé.
 2. **J2 restant** : équivalence RTL↔netlist non bornée (`eqy` à installer), port RVFI + riscv-formal, UART « hello » (simulation ou carte).
 3. **J4 à J8** : modèle d'exécution du noyau, micronoyau prouvé (isolation), programmes CompCert, pont CompCert↔riscv-coq, théorème de bout en bout.
 4. **J9** (étendu) : ASIC.
