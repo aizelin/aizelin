@@ -1,14 +1,12 @@
-(** * Spécification de la protection mémoire (PMP), A4.1 (docs/j3b-zicsr-traps.md §9).
+(** * Règle de la protection mémoire (PMP), A4.1-A4.2 (docs/j3b-zicsr-traps.md §9).
 
-    riscv-coq passe toute adresse de chargement ou de rangement par [translate] (méthode de la
-    classe [RiscvMachine]) ; l'instance utilisée jusqu'ici ([DefaultRiscvState]) la laisse en
-    identité.  Ce fichier écrit la vérification PMP et une implémentation de [translate] qui la
-    consulte ([pmp_translate]), sans encore la brancher sur les théorèmes : elle le sera avec le
-    matériel (A4.2), en même temps que [trap_ok] acceptera les fautes d'accès (causes 5 et 7).
+    Partie pure : [pmp_ok cfg0 a0 a1 a2 a3 mode accès adresse taille] et ses lemmes.  La
+    plateforme privilégiée ([PrivPlatform.v]) l'applique aux primitives d'accès aux données
+    (décision P4 du §9.8) ; le matériel ([rv32MemFault] de [IsaRv32.v]) en est démontré égal.
 
-    Choix (spécification privilégiée, §3.7, restreinte par les décisions E1 à E4 du §9.2) :
+    Choix (spécification privilégiée, §3.7, restreinte par les décisions du §9.2 et du §9.8) :
     - quatre entrées ([pmpcfg0] octet par octet, [pmpaddr0..3]) ; modes [OFF] et [TOR] seulement
-      (décision P1 du §9.8 : le masque WARL 0x0F0F0F0F fixe à 0 le bit haut du champ A) ;
+      (décision P1 : le masque WARL 0x0F0F0F0F fixe à 0 le bit haut du champ A) ;
     - pas de verrou L (forcé à 0 par le masque) : le mode M n'est contraint que par la règle
       « une entrée qui ne couvre qu'une partie de l'accès le fait échouer » ;
     - l'entrée de plus petit numéro qui touche un octet de l'accès décide ; si aucune ne le touche,
@@ -16,27 +14,10 @@
     - [pmpaddrN] porte les bits 33..2 de l'adresse physique : on raisonne en **indices de mot**
       (adresse / 4), toutes les régions sont des intervalles [lo, hi) de tels indices.
 
-    L'accès instruction ([Instr]) a sa règle (bit X) mais run1 ne passe pas le fetch par
-    [translate] : il n'est donc pas vérifié (décision E1). *)
+    L'accès instruction a sa règle (bit X) mais n'est pas vérifié (décision E1). *)
 
-From Coq Require Import ZArith List.
-Require Import coqutil.Map.Interface.
-Require Import coqutil.Z.Lia.
-Require Import riscv.Utility.Utility.
-Require Import riscv.Utility.Monads.
-Require Import riscv.Utility.FreeMonad.
-Require Import riscv.Spec.Decode.
+From Coq Require Import ZArith List Lia.
 Require Import riscv.Spec.Machine.
-Require Import riscv.Spec.CSRField.
-Require Import riscv.Platform.RiscvMachine.
-Require Import riscv.Platform.MetricRiscvMachine.
-Require Import riscv.Platform.MetricLogging.
-Require Import riscv.Platform.MetricMaterializeRiscvProgram.
-Require Import riscv.Platform.MaterializeRiscvProgram.
-Require Import riscv.Platform.MinimalMMIO.
-Require Import riscv.Platform.MetricMinimalMMIO.
-Require Import processor.PrivPlatform.
-Require Import processor.CsrSpec.
 
 Local Open Scope Z_scope.
 
@@ -105,9 +86,6 @@ Definition pmp_ok (cfg0 a0 a1 a2 a3: Z) (md: PrivMode) (at_: AccessType) (addr s
   else if entry_match cfg0 a0 a1 a2 a3 2 w0 w1 then entry_ok cfg0 a0 a1 a2 a3 md at_ 2 w0 w1
   else if entry_match cfg0 a0 a1 a2 a3 3 w0 w1 then entry_ok cfg0 a0 a1 a2 a3 md at_ 3 w0 w1
   else no_match_ok md.
-
-Definition pmp_okR (r: PrivRegs) (md: PrivMode) (at_: AccessType) (addr sz: Z) : bool :=
-  pmp_ok r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3) md at_ addr sz.
 
 (** ** Lemmes de base *)
 
@@ -183,79 +161,3 @@ Proof.
     [intros H; destruct (entry_ok_user_sound _ _ _ _ _ _ _ _ _ H) as (lo & hi & ?); exists 3%nat, lo, hi; intuition lia|].
   cbv [no_match_ok]. discriminate.
 Qed.
-
-(** ** [translate] avec vérification PMP, sur la plateforme privilégiée avec métriques *)
-
-Section Translate.
-  Context {width: Z} {BW: Bitwidth width}.
-  Local Notation word := (bits width).
-  Context {Mem: map.map word byte} {Registers: map.map Register word}.
-  Context {mmio_spec: MMIOSpec}.
-  Local Notation M := (free action result).
-
-  (** Cause d'une faute d'accès : 1 (instruction), 5 (chargement), 7 (rangement). *)
-  Definition pmp_cause (at_: AccessType) : Z :=
-    match at_ with Instr => 1 | Load => 5 | Store => 7 end.
-
-  (** [alignment] vaut la taille de l'accès (1, 2 ou 4 dans [ExecuteI]) ; [mtval] = l'adresse. *)
-  Definition pmp_translate (at_: AccessType) (alignment addr: word) : M word :=
-    Bind getPrivMode (fun md =>
-    Bind (getCSRField PMPCfg0) (fun c =>
-    Bind (getCSRField PMPAddr0) (fun a0 =>
-    Bind (getCSRField PMPAddr1) (fun a1 =>
-    Bind (getCSRField PMPAddr2) (fun a2 =>
-    Bind (getCSRField PMPAddr3) (fun a3 =>
-    if pmp_ok c a0 a1 a2 a3 md at_ (regToZ_unsigned addr) (regToZ_unsigned alignment)
-    then Return addr
-    else raiseExceptionWithInfo (ZToReg 0) (ZToReg (pmp_cause at_)) addr)))))).
-
-  (** Implémentation de [RiscvMachine] avec cette vérification ; les autres méthodes sont celles de
-      [DefaultRiscvState].  Ce n'est pas une instance déclarée : les théorèmes actuels gardent
-      [DefaultRiscvState] tant que le matériel ne vérifie rien (A4.2). *)
-  Definition PmpRiscvMachine : @riscv.Spec.Machine.RiscvMachine M word _ _ _ := {|
-    riscv.Spec.Machine.translate := pmp_translate;
-    riscv.Spec.Machine.flushTLB := Return tt;
-    riscv.Spec.Machine.getCSR_InstRet := raiseException (ZToReg 0) (ZToReg 2);
-    riscv.Spec.Machine.getCSR_Time := raiseException (ZToReg 0) (ZToReg 2);
-    riscv.Spec.Machine.getCSR_Cycle := raiseException (ZToReg 0) (ZToReg 2);
-  |}.
-
-  (** En mode M, sur un accès aligné, [pmp_translate] se comporte comme le [translate] identité de
-      [DefaultRiscvState] : la vérification PMP ne change rien au noyau. *)
-  Lemma pmp_translate_machine at_ alignment addr (k: word -> M unit) b cs postF postA :
-    (regToZ_unsigned alignment = 1 \/ regToZ_unsigned alignment = 2 \/ regToZ_unsigned alignment = 4) ->
-    regToZ_unsigned addr mod regToZ_unsigned alignment = 0 ->
-    0 <= regToZ_unsigned addr ->
-    mcomp_sat_priv (Bind (pmp_translate at_ alignment addr) k) (mkMPrivMachine b cs Machine) postF postA <->
-    mcomp_sat_priv (k addr) (mkMPrivMachine b cs Machine) postF postA.
-  Proof.
-    intros Hs Hm H0. rewrite sat_bind. cbv [pmp_translate].
-    rewrite sat_bind, sat_getPrivMode. cbn [mpmode].
-    rewrite sat_bind, sat_getCSRField. cbn [mpcsrs regs_get].
-    rewrite sat_bind, sat_getCSRField. cbn [mpcsrs regs_get].
-    rewrite sat_bind, sat_getCSRField. cbn [mpcsrs regs_get].
-    rewrite sat_bind, sat_getCSRField. cbn [mpcsrs regs_get].
-    rewrite sat_bind, sat_getCSRField. cbn [mpcsrs regs_get].
-    rewrite (pmp_ok_machine _ _ _ _ _ at_ _ _ H0 Hs Hm).
-    rewrite sat_ret. reflexivity.
-  Qed.
-
-  (** En mode U, un accès que [pmp_translate] laisse passer vérifie [pmp_okR] ; sinon c'est une
-      faute d'accès (trap de cause 5 ou 7, [mtval] = l'adresse). *)
-  Lemma pmp_translate_user_ok at_ alignment addr (k: word -> M unit) b cs postF postA :
-    pmp_okR cs User at_ (regToZ_unsigned addr) (regToZ_unsigned alignment) = true ->
-    mcomp_sat_priv (Bind (pmp_translate at_ alignment addr) k) (mkMPrivMachine b cs User) postF postA <->
-    mcomp_sat_priv (k addr) (mkMPrivMachine b cs User) postF postA.
-  Proof.
-    intros Hok. rewrite sat_bind. cbv [pmp_translate].
-    rewrite sat_bind, sat_getPrivMode. cbn [mpmode].
-    rewrite sat_bind, sat_getCSRField. cbn [mpcsrs regs_get].
-    rewrite sat_bind, sat_getCSRField. cbn [mpcsrs regs_get].
-    rewrite sat_bind, sat_getCSRField. cbn [mpcsrs regs_get].
-    rewrite sat_bind, sat_getCSRField. cbn [mpcsrs regs_get].
-    rewrite sat_bind, sat_getCSRField. cbn [mpcsrs regs_get].
-    cbv [pmp_okR] in Hok. rewrite Hok.
-    rewrite sat_ret. reflexivity.
-  Qed.
-
-End Translate.

@@ -311,6 +311,8 @@
     - kinvert_pre; eapply priv_quiet_of_unch; [exact Hq | eapply priv_unch_execLd; eauto].
     - kinvert_pre; eapply priv_quiet_of_unch; [exact Hq | eapply priv_unch_execLdZ; eauto].
     - kinvert_pre; eapply priv_quiet_of_unch; [exact Hq | eapply priv_unch_execSt; eauto].
+    - kinvert_pre; exfalso; eapply kamiStep_no_execLdF; eauto.
+    - kinvert_pre; exfalso; eapply kamiStep_no_execStF; eauto.
     - kinvert_pre; eapply priv_quiet_of_unch; [exact Hq | eapply user_priv_unch_execNm; eauto].
     - kinvert_pre; eapply priv_quiet_of_unch; [exact Hq | eapply user_priv_unch_execNmZ; eauto].
     - kinvert_pre; eapply priv_quiet_of_unch; [exact Hq | eapply priv_unch_irqSample; eauto].

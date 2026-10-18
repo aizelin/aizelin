@@ -2857,6 +2857,153 @@ Section IR.
   Definition pmp_off (x: fullType type (SyntaxKind rv32PrivK)) : Prop :=
     hf9 x = false /\ Zmod.unsigned (hf14 x) = 0.
 
+  Local Notation RFp nm x := (Kami.Lib.VectorFacts.Vector_nth_map (Struct.attrType (A:=Kind)) type rv32PrivStr x
+                               (Kami.Lib.VectorFacts.Vector_find (Kami.Notations.fieldAccessor nm) rv32PrivStr)).
+
+  Lemma memFault_off x (a i: Word.word 32) : pmp_off x -> evalExpr (rv32MemFault nwidth type x a i) = false.
+  Proof.
+    intros [H9 H14].
+    assert (E14: hf14 x = Zmod.zero) by (apply Zmod.unsigned_inj; rewrite H14; reflexivity).
+    cbv [rv32MemFault rv32PmpOk rv32PmpEntry fst snd].
+    cbn [evalExpr evalUniBool evalBinBool evalUniBit evalBinBit].
+    change (RFp "pmpcfg0" x) with (hf14 x). change (RFp "umode" x) with (hf9 x).
+    rewrite E14, H9. vm_compute. reflexivity.
+  Qed.
+
+  (** Contradiction pour les règles de faute [execLdF]/[execStF] quand la PMP est éteinte (T-user). *)
+  Ltac no_fault_tac x Hx Hoff :=
+    match goal with
+    | [Hr: FMap.M.find "priv"%string _ = Some (existT _ _ ?y), Ha: evalExpr (memFault _ ?y _ _) = true |- _] =>
+        rewrite Hx in Hr; injection Hr as Hr; apply Eqdep.EqdepTheory.inj_pair2 in Hr; subst y;
+        rewrite (memFault_off x _ _ Hoff) in Ha; discriminate Ha
+    end.
+
+  (** ** A4.2 : la vérification PMP du matériel ([rv32MemFault]) est la règle [pmp_ok] de la spécification. *)
+  Lemma pmp_split (n1 n2 n3: nat) (w: Word.word (n1 + n2 + n3)) :
+    Zmod.unsigned (split2 n1 n2 (split1 (n1 + n2) n3 w)) = bitSlice (Zmod.unsigned w) (Z.of_nat n1) (Z.of_nat n1 + Z.of_nat n2).
+  Proof. rewrite <- Z_of_N_wordToN. exact (unsigned_split2_split1_as_bitSlice' n1 n2 n3 w). Qed.
+
+  Lemma bitSlice1_testbit u k : 0 <= k -> bitSlice u k (k + 1) = Z.b2z (Z.testbit u k).
+  Proof. intros Hk. rewrite bitSlice_alt by lia. replace (k + 1 - k) with 1 by lia. rewrite Z.pow_1_r. rewrite Z.testbit_spec' by lia. reflexivity. Qed.
+
+  Lemma pmp_cfgbit (n1 n3: nat) (w: Word.word (n1 + 1 + n3)) :
+    (if isEq (Bit 1) (split2 n1 1 (split1 (n1 + 1) n3 w)) (evalConstT $1) then true else false)
+    = Z.testbit (Zmod.unsigned w) (Z.of_nat n1).
+  Proof.
+    rewrite isEq_Bit_eqb, pmp_split. change (Z.of_nat 1) with 1. rewrite bitSlice1_testbit by lia.
+    assert (E1: Zmod.unsigned (evalConstT (k := Bit 1) $1) = 1) by (vm_compute; reflexivity). rewrite E1.
+    destruct (Z.testbit _ _); reflexivity.
+  Qed.
+
+  Lemma pmp_ltb n (a b: Word.word n) : evalBinBitBool (Lt n) a b = Z.ltb (Zmod.unsigned a) (Zmod.unsigned b).
+  Proof. reflexivity. Qed.
+
+
+  Lemma pmp_w1 (a: Word.word 32) (c: Word.word 34) : Zmod.unsigned c <= 3 ->
+    Zmod.unsigned (split2 2 32 (split1 (2 + 32) 0 (evalZeroExtendTrunc 34 a + c)%Zmod)) = (Zmod.unsigned a + Zmod.unsigned c) / 4.
+  Proof.
+    intros Hc. rewrite pmp_split. rewrite Zmod.unsigned_add.
+    rewrite kami_evalZeroExtendTrunc by lia. rewrite Zmod.unsigned_of_Z, Z_of_N_wordToN.
+    pose proof (Zmod.unsigned_range a) as [Ha | [Ha | Ha]]; [|lia|lia].
+    pose proof (Zmod.unsigned_range c) as [Hc0 | [Hc0 | Hc0]]; [|lia|lia].
+    set (ua := Zmod.unsigned a) in *. set (uc := Zmod.unsigned c) in *.
+    assert (P32: 2 ^ Z.of_nat 32 = 4294967296) by reflexivity.
+    assert (P34: 2 ^ Z.of_nat 34 = 17179869184) by reflexivity.
+    rewrite P34. rewrite P32 in Ha.
+    rewrite bitSlice_alt by lia. change (Z.of_nat 2) with 2. change (Z.of_nat 32) with 32.
+    change (2 ^ (2 + 32 - 2)) with 4294967296. change (2 ^ 2) with 4.
+    rewrite (Z.mod_small ua 17179869184) by lia.
+    rewrite (Z.mod_small (ua + uc) 17179869184) by lia.
+    apply Z.mod_small. split; [apply Z.div_pos; lia | apply Z.div_lt_upper_bound; lia].
+  Qed.
+
+  Lemma pmp_w0 (a: Word.word 32) :
+    Zmod.unsigned (split2 2 32 (split1 (2 + 32) 0 (evalZeroExtendTrunc 34 a))) = Zmod.unsigned a / 4.
+  Proof.
+    rewrite pmp_split. rewrite kami_evalZeroExtendTrunc by lia. rewrite Zmod.unsigned_of_Z, Z_of_N_wordToN.
+    pose proof (Zmod.unsigned_range a) as [Ha | [Ha | Ha]]; [|lia|lia].
+    set (ua := Zmod.unsigned a) in *.
+    assert (P32: 2 ^ Z.of_nat 32 = 4294967296) by reflexivity.
+    assert (P34: 2 ^ Z.of_nat 34 = 17179869184) by reflexivity.
+    rewrite P34. rewrite P32 in Ha.
+    rewrite bitSlice_alt by lia. change (Z.of_nat 2) with 2. change (Z.of_nat 32) with 32.
+    change (2 ^ (2 + 32 - 2)) with 4294967296. change (2 ^ 2) with 4.
+    rewrite (Z.mod_small ua 17179869184) by lia.
+    apply Z.mod_small. split; [apply Z.div_pos; lia | apply Z.div_lt_upper_bound; lia].
+  Qed.
+
+  Definition m_pmp_at (w: Z) : AccessType := if Z.eqb (bitSlice w 0 7) 35 then Store else Load.
+  Definition m_pmp_szm1 (w: Z) : Z := if Z.eqb (bitSlice w 12 14) 0 then 0 else if Z.eqb (bitSlice w 12 14) 1 then 1 else 3.
+
+  Lemma pmp_cfg_testbit c s k : 0 <= s -> 0 <= k < 8 -> Z.testbit (Z.land (Z.shiftr c s) 255) k = Z.testbit c (s + k).
+  Proof.
+    intros Hs Hk. change 255 with (Z.ones 8). rewrite Z.land_spec, Z.ones_spec_low by lia.
+    rewrite Bool.andb_true_r, Z.shiftr_spec by lia. f_equal; lia.
+  Qed.
+
+
+  Lemma ev_memFault x (a i: Word.word 32) :
+    evalExpr (rv32MemFault nwidth type x a i) =
+    negb (pmp_ok (Zmod.unsigned (hf14 x)) (Zmod.unsigned (hf15 x)) (Zmod.unsigned (hf16 x))
+                 (Zmod.unsigned (hf17 x)) (Zmod.unsigned (hf18 x))
+                 (if hf9 x then User else Machine) (m_pmp_at (Zmod.unsigned i))
+                 (Zmod.unsigned a) (m_pmp_szm1 (Zmod.unsigned i) + 1)).
+  Proof.
+    cbv [rv32MemFault rv32PmpOk rv32PmpEntry fst snd rv32PmpW0 rv32PmpW1 rv32PmpA34 rv32PmpSzM1 rv32PmpIsSt].
+    cbn [evalExpr evalUniBool evalBinBool evalUniBit evalBinBit].
+    change (RFp "pmpcfg0" x) with (hf14 x). change (RFp "umode" x) with (hf9 x).
+    change (RFp "pmpaddr0" x) with (hf15 x). change (RFp "pmpaddr1" x) with (hf16 x).
+    change (RFp "pmpaddr2" x) with (hf17 x). change (RFp "pmpaddr3" x) with (hf18 x).
+    simpl evalExpr.
+    rewrite (pmp_cfgbit 3 (31 - 3) (hf14 x)), (pmp_cfgbit 0 (31 - 0) (hf14 x)), (pmp_cfgbit 1 (31 - 1) (hf14 x)), (pmp_cfgbit 11 (31 - 11) (hf14 x)), (pmp_cfgbit 8 (31 - 8) (hf14 x)), (pmp_cfgbit 9 (31 - 9) (hf14 x)), (pmp_cfgbit 19 (31 - 19) (hf14 x)), (pmp_cfgbit 16 (31 - 16) (hf14 x)), (pmp_cfgbit 17 (31 - 17) (hf14 x)), (pmp_cfgbit 27 (31 - 27) (hf14 x)), (pmp_cfgbit 24 (31 - 24) (hf14 x)), (pmp_cfgbit 25 (31 - 25) (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (3 + 1 + (31 - 3))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (0 + 1 + (31 - 0))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (1 + 1 + (31 - 1))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (11 + 1 + (31 - 11))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (8 + 1 + (31 - 8))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (9 + 1 + (31 - 9))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (19 + 1 + (31 - 19))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (16 + 1 + (31 - 16))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (17 + 1 + (31 - 17))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (27 + 1 + (31 - 27))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (24 + 1 + (31 - 24))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (25 + 1 + (31 - 25))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    cbn [evalBinBitBool].
+    rewrite (pmp_w0 a).
+    set (f := split2 12 2 (split1 (12 + 2) 18 i)).
+    assert (Hf: Zmod.unsigned f = bitSlice (Zmod.unsigned i) 12 14) by (subst f; rewrite pmp_split; reflexivity).
+    assert (HS3: forall (S: Word.word 34),
+                 S = (if (if isEq (Bit 2) f (evalConstT $0) then true else false) then evalConstT $0
+                      else if (if isEq (Bit 2) f (evalConstT $1) then true else false) then evalConstT $1 else evalConstT $3) ->
+                 Zmod.unsigned S = m_pmp_szm1 (Zmod.unsigned i)).
+    { intros S ->. rewrite !isEq_Bit_eqb. cbv [m_pmp_szm1]. rewrite <- Hf.
+      assert (E0: Zmod.unsigned (evalConstT (k := Bit 2) $0) = 0) by (vm_compute; reflexivity).
+      assert (E1: Zmod.unsigned (evalConstT (k := Bit 2) $1) = 1) by (vm_compute; reflexivity).
+      rewrite E0, E1.
+      destruct (Zmod.unsigned f =? 0); [vm_compute; reflexivity|].
+      destruct (Zmod.unsigned f =? 1); vm_compute; reflexivity. }
+    match goal with |- context [(evalZeroExtendTrunc 34 a + ?c)%Zmod] => set (S := c) end.
+    pose proof (HS3 S eq_refl) as HS.
+    rewrite (pmp_w1 a S) by (rewrite HS; cbv [m_pmp_szm1]; repeat (destruct (_ =? _)); lia).
+    rewrite HS.
+    assert (Hs1: Zmod.unsigned (split1 7 25 i) = bitSlice (Zmod.unsigned i) 0 7)
+      by (rewrite <- !Z_of_N_wordToN; exact (unsigned_split1_as_bitSlice 7 25 i)).
+    assert (Hst: Zmod.unsigned (evalConstT (k := Bit 7) $IsaRv32.opcode_STORE) = 35) by (vm_compute; reflexivity).
+    rewrite !isEq_Bit_eqb, Hs1, Hst.
+    assert (Z0: Zmod.unsigned (evalConstT (k := Bit 32) $0) = 0) by (vm_compute; reflexivity).
+    rewrite ?Z0.
+    cbv [pmp_ok entry_match entry_ok region overlaps contains perm cfg_r cfg_w no_match_ok pmp_cfg pmp_addr m_pmp_at].
+    cbv [PmpSpec.pmp_addr].
+    rewrite !pmp_cfg_testbit by lia.
+    replace (Zmod.unsigned a + (m_pmp_szm1 (Zmod.unsigned i) + 1) - 1) with (Zmod.unsigned a + m_pmp_szm1 (Zmod.unsigned i)) by lia.
+    try change (8 * Z.of_nat 0 + 0) with 0. try change (8 * Z.of_nat 0 + 1) with 1. try change (8 * Z.of_nat 0 + 3) with 3. try change (8 * Z.of_nat 1 + 0) with 8. try change (8 * Z.of_nat 1 + 1) with 9. try change (8 * Z.of_nat 1 + 3) with 11. try change (8 * Z.of_nat 2 + 0) with 16. try change (8 * Z.of_nat 2 + 1) with 17. try change (8 * Z.of_nat 2 + 3) with 19. try change (8 * Z.of_nat 3 + 0) with 24. try change (8 * Z.of_nat 3 + 1) with 25. try change (8 * Z.of_nat 3 + 3) with 27.
+    try change (Z.of_nat 3) with 3. try change (Z.of_nat 0) with 0. try change (Z.of_nat 1) with 1. try change (Z.of_nat 11) with 11. try change (Z.of_nat 8) with 8. try change (Z.of_nat 9) with 9. try change (Z.of_nat 19) with 19. try change (Z.of_nat 16) with 16. try change (Z.of_nat 17) with 17. try change (Z.of_nat 27) with 27. try change (Z.of_nat 24) with 24. try change (Z.of_nat 25) with 25.
+    set (u := Zmod.unsigned (hf14 x)).
+    destruct (Z.testbit u 3), (Z.testbit u 11), (Z.testbit u 19), (Z.testbit u 27),
+             (hf9 x), (bitSlice (Zmod.unsigned i) 0 7 =? 35);
+      cbv beta iota; cbn [andb orb negb]; rewrite ?Z.leb_antisym; try reflexivity.
+  Qed.
+
   Definition priv_quiet (km: RegsT) : Prop :=
     exists x, FMap.M.find "priv"%string km = Some (existT _ (SyntaxKind rv32PrivK) x) /\
               (forall b, m_irq x b = false) /\ pmp_off x.
@@ -3027,17 +3174,19 @@ Section PrivToBase.
     m_isP (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = false ->
     jump_ok (decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)))
             m.(RiscvMachine.getRegs) m.(RiscvMachine.getPc) ->
+    (* A4.2 : ni chargement ni rangement (leur accès aux données passe par la PMP) *)
+    (forall i, decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = IInstruction i -> nonmem i) ->
     mcomp_sat_priv (run1 RV32IM : M unit) (sP m mc (of_hw h) md) (fun _ => post) post ->
     free.interp interp_action (run1 RV32IM : M unit) (riscv.Platform.MetricRiscvMachine.mkMetricRiscvMachine m mc)
                 (fun r b' => post (mkMPrivMachine b' (of_hw h) md)).
   Proof.
-    intros Hok Hl Hnp Hjok H.
+    intros Hok Hl Hnp Hjok Hnm H.
     pose proof (run1_isXAddr4 RV32IM _ _ _ _ _ _ H) as Hx.
     destruct (nonpriv_cases _ Hnp) as [[i Hd] | [[mm Hd] | [Hd | [Hd Hw0]]]].
     - destruct (nj_or_j i) as [Hnj | Hj].
-      + exact (run1_transfer RV32IM m mc _ md z _ _ _ (NAP_tail_I i Hnj) Hl Hd H).
+      + exact (run1_transfer RV32IM m mc _ md z _ _ _ (NAP_tail_I i Hnj (Hnm i Hd)) Hl Hd H).
       + rewrite Hd in Hjok.
-        refine (run1_transfer_safe RV32IM m mc _ md z _ _ _ _ Hl Hd H).
+        refine (run1_transfer_safe RV32IM m mc _ md z _ _ _ (ND_tail_jump _ Hj) _ Hl Hd H).
         assert (Hj2: jump_ok (IInstruction i)
                   (RiscvMachine.getRegs (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr (RiscvMachine.getPc m))) m))
                   (RiscvMachine.getPc (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr (RiscvMachine.getPc m))) m))).

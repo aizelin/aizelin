@@ -1,0 +1,75 @@
+diff --git a/processor/src/processor/KamiRiscv.v b/processor/src/processor/KamiRiscv.v
+index b0ef4bf..54cfb37 100644
+--- a/processor/src/processor/KamiRiscv.v
++++ b/processor/src/processor/KamiRiscv.v
+@@ -522,7 +522,8 @@ Section Equiv.
+       lia.
+   Qed.
+ 
+-  (* J3b/A3.1 : à la mise sous tension le registre privilégié est nul : aucune interruption n'est possible. *)
++  (* J3b/A3.1 : à la mise sous tension le registre privilégié est nul : aucune interruption n'est possible ;
++     A4.2 : la PMP est éteinte et le mode est M, aucun accès mémoire n'est refusé. *)
+   Lemma priv_quiet_init:
+     priv_quiet
+       (initRegs (getRegInits (proc Hinstr kamiMemInit (kami_AbsMMIO (Z.to_N memSizeLg))))).
+@@ -530,7 +531,9 @@ Section Equiv.
+     cbv [priv_quiet].
+     eexists. split.
+     - simpl. kregmap_red. reflexivity.
+-    - intros b. vm_compute. reflexivity.
++    - split.
++      + intros b. vm_compute. reflexivity.
++      + (* A4.2 : PMP éteinte, mode M *) cbv [pmp_off]. split; vm_compute; reflexivity.
+   Qed.
+ 
+   Lemma riscv_to_kamiImplProcessor:
+diff --git a/processor/src/processor/KamiRiscvStep.v b/processor/src/processor/KamiRiscvStep.v
+index 7f6a62e..a824b43 100644
+--- a/processor/src/processor/KamiRiscvStep.v
++++ b/processor/src/processor/KamiRiscvStep.v
+@@ -4066,6 +4066,36 @@ Section Equiv.
+     exact (states_related_irq _ _ _ _ Hsr Hk).
+   Qed.
+ 
++  (* J3b/A4.2 : sous [priv_quiet] (PMP éteinte, mode M), aucun chargement ni rangement n'est refusé :
++     les règles de faute [execLdF] et [execStF] ne peuvent pas s'exécuter. *)
++  Lemma kamiStep_no_execLdF:
++    forall km1 kupd cs,
++      priv_quiet km1 ->
++      Step kamiProc km1 kupd
++           {| annot := Some (Some "execLdF"%string);
++              defs := FMap.M.empty _;
++              calls := cs |} -> False.
++  Proof.
++    intros km1 kupd cs (x & Hx & _ & Hoff) Hstep.
++    kinvert_more.
++    kinv_action_dest_nosimpl.
++    no_fault_tac x Hx Hoff.
++  Qed.
++
++  Lemma kamiStep_no_execStF:
++    forall km1 kupd cs,
++      priv_quiet km1 ->
++      Step kamiProc km1 kupd
++           {| annot := Some (Some "execStF"%string);
++              defs := FMap.M.empty _;
++              calls := cs |} -> False.
++  Proof.
++    intros km1 kupd cs (x & Hx & _ & Hoff) Hstep.
++    kinvert_more.
++    kinv_action_dest_nosimpl.
++    no_fault_tac x Hx Hoff.
++  Qed.
++
+   Lemma kamiStep_sound:
+     forall (m1 m2: KamiMachine) (klbl: Kami.Semantics.LabelT)
+            (m1': RiscvMachine) (t0: list Event) (post: RiscvMachine -> Prop)
+@@ -4098,6 +4128,8 @@ Section Equiv.
+     - kinvert_pre; right; eapply kamiStep_sound_case_execLd; eauto.
+     - kinvert_pre; right; eapply kamiStep_sound_case_execLdZ; eauto.
+     - kinvert_pre; right; eapply kamiStep_sound_case_execSt; eauto.
++    - kinvert_pre; exfalso; eapply kamiStep_no_execLdF; eauto.
++    - kinvert_pre; exfalso; eapply kamiStep_no_execStF; eauto.
+     - kinvert_pre; right; eapply kamiStep_sound_case_execNm; eauto.
+     - kinvert_pre; right; eapply kamiStep_sound_case_execNmZ; eauto.
+     - kinvert_pre; left; eapply kamiStep_sound_case_irqSample; eauto.

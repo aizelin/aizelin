@@ -78,6 +78,8 @@ echo "==> bedrock2 : la relation de T-user porte l invariant du registre privil�
 apply_patch "$bdir" "$root/patches/bedrock2/0004-relation-de-t-user-invariant-de-priv.patch"
 echo "==> bedrock2 : le pont connaît la règle irqSample (J3b/A3.2)"
 apply_patch "$bdir" "$root/patches/bedrock2/0005-fil-d-interruption-irqsample-dans-le-pont.patch"
+echo "==> bedrock2 : règles de faute PMP dans le pont, PMP éteinte à l'état initial (A4.2)"
+apply_patch "$bdir" "$root/patches/bedrock2/0006-pmp-regles-de-faute-dans-le-pont.patch"
 echo "==> bedrock2 : plateforme privilégiée, spécification des traps et recollement T-priv (J3b/A2, proofs/priv)"
 bash "$root/scripts/mk-priv-bridge.sh" "$root"
 

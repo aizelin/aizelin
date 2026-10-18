@@ -26,9 +26,12 @@
       ← 0, mode ← Machine.  Elle n'accepte que les causes que le matériel reflète exactement
       ([trap_ok]) ; les autres sont des échecs de plateforme.
 
+    - (A4.2) les accès aux données sont vérifiés par la PMP (voir [pmp_gate] plus bas).
+
     Lemme central ([mcomp_sat_embed]) : un calcul qui est sûr sur [MetricMinimalMMIO] (donc qui
     n'utilise ni CSR ni mode ni trap) l'est aussi sur la plateforme privilégiée, avec les mêmes
-    postconditions, quels que soient les registres privilégiés et le mode. *)
+    postconditions, quels que soient les registres privilégiés et le mode, pourvu que la PMP
+    permette tout accès (A4.2 ; c'est le cas PMP éteinte en mode M, [pmp_gate_off]). *)
 
 From Coq Require Import ZArith List.
 Require Import coqutil.Map.Interface.
@@ -42,6 +45,7 @@ Require Import riscv.Platform.RiscvMachine.
 Require Import riscv.Platform.MaterializeRiscvProgram.
 Require Import riscv.Platform.MinimalMMIO.
 Require Import processor.DecodeValid.
+Require Import processor.PmpSpec.
 Import ListNotations.
 
 Local Open Scope Z_scope.
@@ -195,6 +199,34 @@ Definition trap_final (md: PrivMode) (r: PrivRegs) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) 0
              0 r.(r_mie) (encodePrivMode md) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 
+(** * Protection mémoire (A4.2, docs/j3b-zicsr-traps.md §9.8, décision P4)
+
+    Les accès aux données (primitives de chargement et de rangement de source [Execute]) sont
+    vérifiés par [pmp_ok] ([PmpSpec.v]) ; un accès refusé ne touche pas la mémoire et termine le
+    pas comme un trap : cause 5 (chargement) ou 7 (rangement), [mtval] = l'adresse, [mepc] = le pc,
+    [MPIE] ← [MIE], [MIE] ← 0, [MPP] ← mode, mode ← Machine, pc ← base de [mtvec].  Le fetch
+    (source [Fetch]) n'est pas vérifié (décision E1). *)
+Definition pmp_okR (r: PrivRegs) (md: PrivMode) (at_: AccessType) (addr sz: Z) : bool :=
+  pmp_ok r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3) md at_ addr sz.
+
+Definition pmp_gate (src: SourceType) (r: PrivRegs) (md: PrivMode) (at_: AccessType) (addr sz: Z) : bool :=
+  match src with
+  | Execute => pmp_okR r md at_ addr sz
+  | _ => true
+  end.
+
+Definition pmp_cause (at_: AccessType) : Z :=
+  match at_ with Instr => 1 | Load => 5 | Store => 7 end.
+
+Definition pmp_fault_final (md: PrivMode) (pc addr cause: Z) (r: PrivRegs) : PrivRegs :=
+  mkPrivRegs r.(r_mscratch) (Z.land pc (-4)) addr r.(r_mtvb) r.(r_mtvm) cause 0
+             0 r.(r_mie) (encodePrivMode md) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
+
+(** PMP éteinte ([pmpcfg0] = 0) en mode M : tout accès est permis. *)
+Lemma pmp_gate_off src r at_ a n :
+  r.(r_pmpcfg0) = 0 -> pmp_gate src r Machine at_ a n = true.
+Proof. intros H. destruct src; [reflexivity | reflexivity |]. cbv [pmp_gate pmp_okR]. rewrite H. reflexivity. Qed.
+
 (** * Interruptions (A3.1, docs/j3b-zicsr-traps.md §8.3)
 
     Sources : [MSIP] (mémorisé, écrit par [csrw mip]) et, depuis A3.2, [MTIP] = le bit [b] du fil du
@@ -243,6 +275,14 @@ Section Priv.
   Definition finalize_trap (s: PrivMachine) : PrivMachine :=
     mkPrivMachine (MinimalMMIO.updatePc s.(pbase)) (trap_final s.(pmode) s.(pcsrs)) Machine.
 
+  (** Faute d'accès PMP (A4.2) : l'état après le trap, depuis l'état [s] de l'instruction fautive. *)
+  Definition pmp_fault (s: PrivMachine) (at_: AccessType) (addr: word) : PrivMachine :=
+    mkPrivMachine
+      (MinimalMMIO.updatePc (RiscvMachine.withNextPc (ZToReg (s.(pcsrs).(r_mtvb) * 4)) s.(pbase)))
+      (pmp_fault_final s.(pmode) (regToZ_unsigned s.(pbase).(RiscvMachine.getPc)) (regToZ_unsigned addr)
+                       (pmp_cause at_) s.(pcsrs))
+      Machine.
+
   Definition interpret_priv (a: riscv_primitive) (s: PrivMachine) :
     (primitive_result a -> PrivMachine -> Prop) -> (PrivMachine -> Prop) -> Prop :=
     match a return ((primitive_result a -> PrivMachine -> Prop) -> (PrivMachine -> Prop) -> Prop) with
@@ -261,6 +301,42 @@ Section Priv.
         postF tt (mkPrivMachine s.(pbase) s.(pcsrs) m)
     | EndCycleEarly _ => fun postF postA =>
         trap_ok s.(pcsrs) /\ postA (finalize_trap s)
+    | LoadByte src addr => fun postF postA =>
+        if pmp_gate src s.(pcsrs) s.(pmode) Load (regToZ_unsigned addr) 1
+        then interpret_action (LoadByte src addr) s.(pbase)
+               (fun r b => postF r (withBase b s))
+               (fun b => postA (withBase b s))
+        else postA (pmp_fault s Load addr)
+    | LoadHalf src addr => fun postF postA =>
+        if pmp_gate src s.(pcsrs) s.(pmode) Load (regToZ_unsigned addr) 2
+        then interpret_action (LoadHalf src addr) s.(pbase)
+               (fun r b => postF r (withBase b s))
+               (fun b => postA (withBase b s))
+        else postA (pmp_fault s Load addr)
+    | LoadWord src addr => fun postF postA =>
+        if pmp_gate src s.(pcsrs) s.(pmode) Load (regToZ_unsigned addr) 4
+        then interpret_action (LoadWord src addr) s.(pbase)
+               (fun r b => postF r (withBase b s))
+               (fun b => postA (withBase b s))
+        else postA (pmp_fault s Load addr)
+    | StoreByte src addr v => fun postF postA =>
+        if pmp_gate src s.(pcsrs) s.(pmode) Store (regToZ_unsigned addr) 1
+        then interpret_action (StoreByte src addr v) s.(pbase)
+               (fun r b => postF r (withBase b s))
+               (fun b => postA (withBase b s))
+        else postA (pmp_fault s Store addr)
+    | StoreHalf src addr v => fun postF postA =>
+        if pmp_gate src s.(pcsrs) s.(pmode) Store (regToZ_unsigned addr) 2
+        then interpret_action (StoreHalf src addr v) s.(pbase)
+               (fun r b => postF r (withBase b s))
+               (fun b => postA (withBase b s))
+        else postA (pmp_fault s Store addr)
+    | StoreWord src addr v => fun postF postA =>
+        if pmp_gate src s.(pcsrs) s.(pmode) Store (regToZ_unsigned addr) 4
+        then interpret_action (StoreWord src addr v) s.(pbase)
+               (fun r b => postF r (withBase b s))
+               (fun b => postA (withBase b s))
+        else postA (pmp_fault s Store addr)
     | a0 => fun postF postA =>
         interpret_action a0 s.(pbase)
           (fun r b => postF r (withBase b s))
@@ -278,19 +354,26 @@ Section Priv.
       try solve [destruct (regs_set _ _ _); eauto];
       try solve [eauto];
       try solve [destruct H as [Hok H]; split; eauto];
+      try solve [match goal with
+                 | H: context [if pmp_gate ?a ?b ?c ?d ?e ?f then _ else _] |- _ =>
+                     destruct (pmp_gate a b c d e f);
+                     [ (eapply interpret_action_weaken_post; [| |exact H]; eauto) | eauto ]
+                 end];
       (eapply interpret_action_weaken_post; [| |exact H]; eauto).
   Qed.
 
   (** Lemme d'enfouissement, pour une primitive. *)
+  (** A4.2 : il faut que la PMP permette tout accès ([pmp_gate_off] : PMP éteinte en mode M). *)
   Lemma interpret_embed a (b: RiscvMachine) cs md
         (postF: primitive_result a -> RiscvMachine -> Prop)
         (PostF: primitive_result a -> PrivMachine -> Prop) PostA :
+    (forall src at_ x n, pmp_gate src cs md at_ x n = true) ->
     (forall r b', postF r b' -> PostF r (mkPrivMachine b' cs md)) ->
     interpret_action a b postF (fun _ => False) ->
     interpret_priv a (mkPrivMachine b cs md) PostF PostA.
   Proof.
-    intros HF H.
-    destruct a; cbn [interpret_priv];
+    intros Hpmp HF H.
+    destruct a; cbn [interpret_priv]; cbn [pcsrs pmode]; rewrite ?Hpmp;
       try (cbn [interpret_action] in H; contradiction);
       (eapply interpret_action_weaken_post; [intros; eauto | intros ? Hf; exact (False_rect _ Hf) | exact H]).
   Qed.
@@ -299,14 +382,15 @@ Section Priv.
   Lemma interpret_embed_free {T} (p: free riscv_primitive primitive_result T)
         (b: RiscvMachine) cs md
         (postF: T -> RiscvMachine -> Prop) (PostF: T -> PrivMachine -> Prop) PostA :
+    (forall src at_ x n, pmp_gate src cs md at_ x n = true) ->
     (forall r b', postF r b' -> PostF r (mkPrivMachine b' cs md)) ->
     free.interpret interpret_action p b postF (fun _ => False) ->
     free.interpret interpret_priv p (mkPrivMachine b cs md) PostF PostA.
   Proof.
-    revert b. induction p as [a k IH | x]; intros b HF Hi.
+    intros Hpmp. revert b. induction p as [a k IH | x]; intros b HF Hi.
     - cbv [free.interpret] in Hi |- *.
       cbn [free.interpret_fix free.interpret_body] in Hi |- *.
-      eapply interpret_embed; [|exact Hi].
+      eapply interpret_embed; [exact Hpmp | |exact Hi].
       intros r b' Hb'. eapply IH; [exact HF | exact Hb'].
     - exact (HF _ _ Hi).
   Qed.
@@ -395,17 +479,18 @@ Section MetricPriv.
       mode près, qui ne changent pas), quelle que soit la postcondition de fin anticipée. *)
   Lemma mcomp_sat_embed {A} (m: M A) (b: MetricRiscvMachine) cs md
         (postF: A -> MetricRiscvMachine -> Prop) (PostF: A -> MPrivMachine -> Prop) PostA :
+    (forall src at_ x n, pmp_gate src cs md at_ x n = true) ->
     (forall r b', postF r b' -> PostF r (mkMPrivMachine b' cs md)) ->
     free.interp interp_action m b postF ->
     mcomp_sat_priv m (mkMPrivMachine b cs md) PostF PostA.
   Proof.
-    revert b. induction m as [a k IH | x]; intros b HF Hi.
+    intros Hpmp. revert b. induction m as [a k IH | x]; intros b HF Hi.
     - cbv [mcomp_sat_priv free.interpret] in Hi |- *.
       cbn [free.interpret_fix free.interpret_body] in Hi |- *.
       cbn [free.interp_fix free.interp_body] in Hi.
       cbv [interp_action interp_action_priv] in Hi |- *.
       cbn [mpbase mpcsrs mpmode getMachine getMetrics].
-      eapply interpret_embed; [| exact Hi].
+      eapply interpret_embed; [exact Hpmp | | exact Hi].
       intros r b' Hb'. eapply IH; [exact HF | exact Hb'].
     - exact (HF _ _ Hi).
   Qed.

@@ -113,6 +113,9 @@ Section CsrSpec.
   Definition nonpriv (p: riscv_primitive) : Prop :=
     match p with
     | GetCSRField _ | SetCSRField _ _ | GetPrivMode | SetPrivMode _ | EndCycleEarly _ => False
+    (* A4.2 : les accès aux données passent par la PMP ; le fetch n'est pas vérifié. *)
+    | LoadByte Execute _ | LoadHalf Execute _ | LoadWord Execute _
+    | StoreByte Execute _ _ | StoreHalf Execute _ _ | StoreWord Execute _ _ => False
     | _ => True
     end.
 
@@ -124,7 +127,8 @@ Section CsrSpec.
     interp_action (f, p) b (fun r b' => mcomp_sat_priv (k r) (mkMPrivMachine b' cs md) postF postA).
   Proof.
     intros Hn.
-    destruct p; cbn in Hn; try contradiction; split; intro H; exact H.
+    destruct p; try match goal with s: SourceType |- _ => destruct s end;
+      cbn in Hn; try contradiction; split; intro H; exact H.
   Qed.
 
   (** ** Lemmes d'élimination des primitives non privilégiées *)

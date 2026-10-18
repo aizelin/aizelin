@@ -96,13 +96,20 @@ Section Transfer.
     | _ => True
     end.
 
+  (** Les chargements et rangements : leur accès aux données passe par la PMP (A4.2). *)
+  Definition nonmem (i: InstructionI) : Prop :=
+    match i with
+    | Lb _ _ _ | Lh _ _ _ | Lw _ _ _ | Lbu _ _ _ | Lhu _ _ _ | Sb _ _ _ | Sh _ _ _ | Sw _ _ _ => False
+    | _ => True
+    end.
+
   Lemma NAP_exec_end i :
-    nonjump i ->
+    nonjump i -> nonmem i ->
     NAP (Bind (Execute.execute (IInstruction i)) (fun _ => endCycleNormal) : M unit).
   Proof.
-    intros Hnj.
+    intros Hnj Hnm.
     apply NAP_bind.
-    - cbv [Execute.execute]. destruct i; cbv [ExecuteI.execute]; try (exfalso; exact Hnj); nap.
+    - cbv [Execute.execute]. destruct i; cbv [ExecuteI.execute]; try (exfalso; exact Hnj); try (exfalso; exact Hnm); nap.
     - intros _. nap.
   Qed.
 
@@ -114,11 +121,11 @@ Section Transfer.
     - intros _. nap.
   Qed.
 
-  Lemma NAP_tail_I i : nonjump i -> NAP (tail_of (IInstruction i)).
+  Lemma NAP_tail_I i : nonjump i -> nonmem i -> NAP (tail_of (IInstruction i)).
   Proof.
-    intros Hnj. unfold tail_of. apply NAP_bind.
+    intros Hnj Hnm. unfold tail_of. apply NAP_bind.
     - cbv [LeakageOfInstr.leakage_of_instr]. destruct i; cbv [LeakageOfInstr.leakage_of_instr_I]; nap.
-    - intros le. apply NAP_bind; [nap | intros _; apply NAP_exec_end; exact Hnj].
+    - intros le. apply NAP_bind; [nap | intros _; apply NAP_exec_end; [exact Hnj | exact Hnm]].
   Qed.
 
   Lemma NAP_tail_M i : NAP (tail_of (MInstruction i)).
@@ -236,14 +243,41 @@ Section Transfer.
             | contradiction ].
   Qed.
 
-  Lemma safe_transfer {A} (m: M A) : forall b cs md (postF: A -> MPrivMachine -> Prop) postA,
+  (** A4.2 : accès aux données (vérifiés par la PMP de la plateforme privilégiée). *)
+  Definition datap (p: riscv_primitive) : Prop :=
+    match p with
+    | LoadByte Execute _ | LoadHalf Execute _ | LoadWord Execute _
+    | StoreByte Execute _ _ | StoreHalf Execute _ _ | StoreWord Execute _ _ => True
+    | _ => False
+    end.
+
+  (** [NoData m] : aucun accès aux données n'est atteignable dans [m]. *)
+  Inductive NoData {A: Type} : M A -> Prop :=
+  | ND_ret x : NoData (free.ret x)
+  | ND_act f p (k: primitive_result p -> M A) :
+      ~ datap p -> (forall r, NoData (k r)) -> NoData (free.act (f, p) k).
+
+  Lemma ND_bind {A B} (m: M A) (k: A -> M B) :
+    NoData m -> (forall x, NoData (k x)) -> NoData (Bind m k).
+  Proof.
+    intros Hm Hk. induction Hm.
+    - exact (Hk x).
+    - cbn [Bind free.Monad_free]. cbv [free.bind]. cbn.
+      apply ND_act; [assumption |]. intros r. apply H1.
+  Qed.
+
+  Lemma ND_if {A} (c: bool) (t e: M A) : NoData t -> NoData e -> NoData (if c then t else e).
+  Proof. destruct c; auto. Qed.
+
+  Lemma safe_transfer {A} (m: M A) : NoData m -> forall b cs md (postF: A -> MPrivMachine -> Prop) postA,
     Safe m b ->
     mcomp_sat_priv m (mkMPrivMachine b cs md) postF postA ->
     free.interp interp_action m b (fun r b' => postF r (mkMPrivMachine b' cs md)).
   Proof.
-    induction m as [[f p] k IH | x]; intros b cs md postF postA Hs H.
+    intros Hnd. induction Hnd as [x | f p k Hdp Hk IH]; intros b cs md postF postA Hs H; [exact H |].
     - assert (Hnp: nonpriv p).
-      { destruct p; first [exact I | (exfalso; exact Hs)]. }
+      { destruct p; try match goal with s: SourceType |- _ => destruct s end;
+          first [exact I | exact (Hdp I) | (exfalso; exact Hs)]. }
       rewrite priv_step_nonpriv in H by exact Hnp.
       cbv [Safe free.interp] in Hs |- *. cbn [free.interp_fix free.interp_body] in Hs |- *.
       cbv [interp_action] in Hs, H |- *.
@@ -251,10 +285,10 @@ Section Transfer.
       eapply MinimalMMIO.interpret_action_weaken_post; [| |exact Hc].
       + intros r mach [H1 H2]. exact (IH r _ cs md postF postA H1 H2).
       + intros s Hf. exact Hf.
-    - exact H.
   Qed.
 
   Lemma run1_transfer_safe iset m mc cs md z ins postF postA :
+    NoData (tail_of ins) ->
     Safe (tail_of ins) (mkM (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m)
                             (addMetricLoads 1 mc)) ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
@@ -263,7 +297,7 @@ Section Transfer.
     free.interp interp_action (run1 iset : M unit) (mkM m mc)
                 (fun r b' => postF r (mkMPrivMachine b' cs md)).
   Proof.
-    intros Hsafe Hl Hd H.
+    intros Hnd Hsafe Hl Hd H.
     destruct m as [regs pc npc mem xaddrs log trace].
     cbv [run1] in H |- *.
     rewrite sat_bind in H. apply elim_getPC in H. cbn beta in H.
@@ -273,7 +307,7 @@ Section Transfer.
     eapply (elim_loadWord_fetch _ z) in H; [| exact Hx | exact Hl]. cbn beta in H.
     match type of H with context [decode iset ?x] =>
       assert (Hd': decode iset x = ins) by exact Hd; rewrite Hd' in H end.
-    pose proof (safe_transfer _ _ _ _ _ _ Hsafe H) as Htail.
+    pose proof (safe_transfer _ Hnd _ _ _ _ _ Hsafe H) as Htail.
     rewrite base_bind. apply base_getPC. cbn beta.
     rewrite base_bind. apply base_leak. cbn beta.
     rewrite base_bind. eapply base_loadWord_fetch; [exact Hx | exact Hl |]. cbn beta.
@@ -363,4 +397,21 @@ Section Transfer.
       bs.
   Qed.
 
+  Ltac nd :=
+    first
+      [ apply ND_ret
+      | (apply ND_if; nd)
+      | (apply ND_bind; [nd | let x := fresh "x" in intro x; nd])
+      | (eapply ND_act; [exact (fun x => x) | let r := fresh "r" in intro r; nd])
+      | (cbv [when]; apply ND_if; nd) ].
+
+  (** Les sauts et branches ne font aucun accès aux données (A4.2). *)
+  Lemma ND_tail_jump ins : isjump ins -> NoData (tail_of ins).
+  Proof.
+    intros Hj. unfold tail_of.
+    destruct ins as [i | | | | | | | | | ]; try contradiction Hj. destruct i; try contradiction Hj;
+      cbv [LeakageOfInstr.leakage_of_instr LeakageOfInstr.instr_leakage LeakageOfInstr.leakage_of_instr_I
+           Execute.execute ExecuteI.execute when raiseExceptionWithInfo raiseException];
+      nd.
+  Qed.
 End Transfer.
