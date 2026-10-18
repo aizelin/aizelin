@@ -625,7 +625,7 @@ Section CsrSpec.
     | cMStatus => hs_mie (hs_mpie (hs_mpp h (mpp_filter h.(h_mpp) (bitSlice v 11 13))) (bitSlice v 7 8)) (bitSlice v 3 4)
     | cMIE => hs_msie (hs_mtie (hs_meie h (bitSlice v 11 12)) (bitSlice v 7 8)) (bitSlice v 3 4)
     | cMIP => hs_msip h (bitSlice v 3 4)
-    | cPMPCfg0 => hs_pmpcfg0 h (Z.land v 522133279)
+    | cPMPCfg0 => hs_pmpcfg0 h (Z.land v 252645135)
     | cPMPAddr0 => hs_pmpaddr0 h v
     | cPMPAddr1 => hs_pmpaddr1 h v
     | cPMPAddr2 => hs_pmpaddr2 h v

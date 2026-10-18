@@ -7,8 +7,8 @@
     matériel (A4.2), en même temps que [trap_ok] acceptera les fautes d'accès (causes 5 et 7).
 
     Choix (spécification privilégiée, §3.7, restreinte par les décisions E1 à E4 du §9.2) :
-    - quatre entrées ([pmpcfg0] octet par octet, [pmpaddr0..3]) ; modes [OFF], [TOR], [NA4], [NAPOT]
-      (le masque WARL du matériel laisse passer les quatre valeurs du champ A, on les traite toutes) ;
+    - quatre entrées ([pmpcfg0] octet par octet, [pmpaddr0..3]) ; modes [OFF] et [TOR] seulement
+      (décision P1 du §9.8 : le masque WARL 0x0F0F0F0F fixe à 0 le bit haut du champ A) ;
     - pas de verrou L (forcé à 0 par le masque) : le mode M n'est contraint que par la règle
       « une entrée qui ne couvre qu'une partie de l'accès le fait échouer » ;
     - l'entrée de plus petit numéro qui touche un octet de l'accès décide ; si aucune ne le touche,
@@ -47,20 +47,12 @@ Definition pmp_cfg (cfg0: Z) (i: nat) : Z := Z.land (Z.shiftr cfg0 (8 * Z.of_nat
 Definition cfg_r (c: Z) : bool := Z.testbit c 0.
 Definition cfg_w (c: Z) : bool := Z.testbit c 1.
 Definition cfg_x (c: Z) : bool := Z.testbit c 2.
-Definition cfg_a (c: Z) : Z := Z.land (Z.shiftr c 3) 3.
 
 Definition perm (c: Z) (at_: AccessType) : bool :=
   match at_ with
   | Load => cfg_r c
   | Store => cfg_w c
   | Instr => cfg_x c
-  end.
-
-(** Nombre de bits à 1 de poids faible (codage NAPOT), sur [n] bits. *)
-Fixpoint trailing_ones (n: nat) (x: Z) : Z :=
-  match n with
-  | O => 0
-  | S n' => if Z.testbit x 0 then 1 + trailing_ones n' (Z.shiftr x 1) else 0
   end.
 
 Definition pmp_addr (a0 a1 a2 a3: Z) (i: nat) : Z :=
@@ -71,17 +63,12 @@ Definition pmp_addr (a0 a1 a2 a3: Z) (i: nat) : Z :=
   | _ => a3
   end.
 
-(** Région de l'entrée [i], en indices de mot : [None] si l'entrée est éteinte. *)
+(** Région de l'entrée [i], en indices de mot : [None] si l'entrée est éteinte.  Le masque WARL
+    de [pmpcfg0] (0x0F0F0F0F, A4.2) réduit le champ A à {OFF, TOR} : l'entrée est TOR si le bit
+    bas de A (bit 3 de l'octet) vaut 1, et couvre alors [pmpaddr(i-1), pmpaddr(i)). *)
 Definition region (cfg0 a0 a1 a2 a3: Z) (i: nat) : option (Z * Z) :=
-  let a := cfg_a (pmp_cfg cfg0 i) in
-  let p := pmp_addr a0 a1 a2 a3 i in
-  if Z.eqb a 1 then                                    (* TOR : [pmpaddr(i-1), pmpaddr(i)) *)
-    Some (match i with O => 0 | S j => pmp_addr a0 a1 a2 a3 j end, p)
-  else if Z.eqb a 2 then Some (p, p + 1)               (* NA4 : un mot *)
-  else if Z.eqb a 3 then                               (* NAPOT : 2^(t+1) mots *)
-    let t := trailing_ones 32 p in
-    let base := Z.land p (Z.lnot (2 ^ t - 1)) in
-    Some (base, base + 2 ^ (t + 1))
+  if Z.testbit (pmp_cfg cfg0 i) 3
+  then Some (match i with O => 0 | S j => pmp_addr a0 a1 a2 a3 j end, pmp_addr a0 a1 a2 a3 i)
   else None.
 
 (** L'accès touche les mots [w0..w1] (bornes incluses). *)

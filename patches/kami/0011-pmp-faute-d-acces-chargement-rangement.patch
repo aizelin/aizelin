@@ -1,0 +1,627 @@
+diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
+index b19c709..ad34aad 100644
+--- a/Kami/Ex/IsaRv32.v
++++ b/Kami/Ex/IsaRv32.v
+@@ -784,10 +784,11 @@ Section RV32IM.
+       rv32CsrNewVal (rv32CsrRead st (getOffsetIE inst)) (rv32CsrSrc val1 inst) inst.
+     Definition rv32Mask: Expr ty (SyntaxKind (Bit 32)) :=
+       (UniBit (Inv _) ($3 : Expr ty (SyntaxKind (Bit 32))))%kami_expr.
+-    (* A4.0 : masque WARL de pmpcfg0 (0x1F1F1F1F : R W X A de chaque octet ; verrou L et bits réservés à 0).
++    (* A4.0/A4.2 : masque WARL de pmpcfg0 (0x0F0F0F0F : R W X et bit bas de A de chaque octet, donc A dans {OFF, TOR} ;
++       verrou L et bits réservés à 0).
+        Construit par concaténation : un littéral > 5000 casserait l'imprimeur Bluespec. *)
+     Definition rv32PmpMask: Expr ty (SyntaxKind (Bit 32)) :=
+-      ({$$(natToWord 8 31), {$$(natToWord 8 31), {$$(natToWord 8 31), $$(natToWord 8 31)}}}
++      ({$$(natToWord 8 15), {$$(natToWord 8 15), {$$(natToWord 8 15), $$(natToWord 8 15)}}}
+         : Expr ty (SyntaxKind (Bit 32)))%kami_expr.
+ 
+     Definition rv32NxMscratch: Expr ty (SyntaxKind (Bit 32)) :=
+@@ -1085,6 +1086,86 @@ Section RV32IM.
+          "pmpaddr3" ::= (#st!rv32PrivStr@."pmpaddr3") })
+        else rv32PrivNextJ ty st val1 val2 pc inst)%kami_expr.
+ 
++  (** * J3b/A4.2 : vérification PMP des chargements et rangements (docs/j3b-zicsr-traps.md §9.8)
++
++      Quatre entrées TOR (le masque WARL réduit le champ A à {OFF, TOR}) ; on compare des indices
++      de mot (adresse / 4) sur 32 bits ; l'entrée de plus petit numéro qui touche l'accès décide,
++      elle doit le couvrir entièrement ; en mode M (pas de verrou) les droits R/W ne s'appliquent
++      pas ; sans entrée concernée, M réussit et U échoue. *)
++  Section Pmp.
++    Variable ty: Kind -> Type.
++    Variable st: Expr ty (SyntaxKind rv32PrivK).
++    Variable addr: Expr ty (SyntaxKind (Pc rv32AddrSize)).
++    Variable inst: Expr ty (SyntaxKind (Data rv32InstBytes)).
++
++    Definition rv32PmpIsSt: Expr ty (SyntaxKind Bool) :=
++      (getOpcodeE inst == $opcode_STORE)%kami_expr.
++    (* taille - 1 : 0, 1 ou 3 octets selon funct3 (b, h, w ; bu, hu) *)
++    Definition rv32PmpSzM1: Expr ty (SyntaxKind (Bit 34)) :=
++      (IF (UniBit (ConstExtract 12 2 18) inst == $0) then $0
++       else IF (UniBit (ConstExtract 12 2 18) inst == $1) then $1
++       else $3)%kami_expr.
++    Definition rv32PmpA34: Expr ty (SyntaxKind (Bit 34)) :=
++      (UniBit (ZeroExtendTrunc rv32AddrSize 34) addr)%kami_expr.
++    Definition rv32PmpW0: Expr ty (SyntaxKind (Bit 32)) :=
++      (UniBit (ConstExtract 2 32 0) rv32PmpA34)%kami_expr.
++    Definition rv32PmpW1: Expr ty (SyntaxKind (Bit 32)) :=
++      (UniBit (ConstExtract 2 32 0) (rv32PmpA34 + rv32PmpSzM1))%kami_expr.
++
++    (* bit k de pmpcfg0 (k littéral : la largeur k + 1 + (31 - k) se calcule) *)
++    Local Notation cfgb k :=
++      (UniBit (ConstExtract k 1 (31 - k)) (st!rv32PrivStr@."pmpcfg0") == $1)%kami_expr.
++
++    (* entrée : bits A (TOR), R, W ; bornes [lo, hi) en indices de mot *)
++    Definition rv32PmpEntry (aB rB wB: Expr ty (SyntaxKind Bool)) (lo hi: Expr ty (SyntaxKind (Bit 32))) :
++      Expr ty (SyntaxKind Bool) * Expr ty (SyntaxKind Bool) :=
++      let m := (aB && (lo < hi) && !(rv32PmpW1 < lo) && (rv32PmpW0 < hi))%kami_expr in
++      let c := (!(rv32PmpW0 < lo) && (rv32PmpW1 < hi))%kami_expr in
++      let p := (IF rv32PmpIsSt then wB else rB)%kami_expr in
++      (m, (c && (!(st!rv32PrivStr@."umode") || p))%kami_expr).
++
++    Definition rv32PmpOk: Expr ty (SyntaxKind Bool) :=
++      let e0 := rv32PmpEntry (cfgb 3) (cfgb 0) (cfgb 1) ($0)%kami_expr (st!rv32PrivStr@."pmpaddr0")%kami_expr in
++      let e1 := rv32PmpEntry (cfgb 11) (cfgb 8) (cfgb 9) (st!rv32PrivStr@."pmpaddr0")%kami_expr (st!rv32PrivStr@."pmpaddr1")%kami_expr in
++      let e2 := rv32PmpEntry (cfgb 19) (cfgb 16) (cfgb 17) (st!rv32PrivStr@."pmpaddr1")%kami_expr (st!rv32PrivStr@."pmpaddr2")%kami_expr in
++      let e3 := rv32PmpEntry (cfgb 27) (cfgb 24) (cfgb 25) (st!rv32PrivStr@."pmpaddr2")%kami_expr (st!rv32PrivStr@."pmpaddr3")%kami_expr in
++      (IF fst e0 then snd e0
++       else IF fst e1 then snd e1
++       else IF fst e2 then snd e2
++       else IF fst e3 then snd e3
++       else !(st!rv32PrivStr@."umode"))%kami_expr.
++  End Pmp.
++
++  Definition rv32MemFault: PrivMemFunT rv32AddrSize rv32InstBytes rv32PrivK :=
++    fun ty st addr inst => (!(rv32PmpOk ty (#st)%kami_expr (#addr)%kami_expr (#inst)%kami_expr))%kami_expr.
++
++  Definition rv32FaultNpc: PrivFaultNpcT rv32AddrSize rv32PrivK :=
++    fun ty st =>
++      (_zeroExtend_ ((#st!rv32PrivStr@."mtvec") ~& (UniBit (Inv _) ($3 : Expr ty (SyntaxKind (Bit 32))))))%kami_expr.
++
++  Definition rv32FaultNext: PrivFaultNextT rv32AddrSize rv32InstBytes rv32PrivK :=
++    fun ty st pc addr inst =>
++      (STRUCT {
++         "mscratch" ::= (#st!rv32PrivStr@."mscratch");
++         "mtvec" ::= (#st!rv32PrivStr@."mtvec");
++         "mepc" ::= ((_zeroExtend_ (#pc)) ~& (UniBit (Inv _) ($3 : Expr ty (SyntaxKind (Bit 32)))));
++         "mcause" ::= (IF rv32PmpIsSt ty (#inst)%kami_expr then ($7 : Expr ty (SyntaxKind (Bit 32)))
++                       else ($5 : Expr ty (SyntaxKind (Bit 32))));
++         "mtval" ::= (_zeroExtend_ (#addr) : Expr ty (SyntaxKind (Bit 32)));
++         "mie" ::= ($$false : Expr ty (SyntaxKind Bool));
++         "mpie" ::= (#st!rv32PrivStr@."mie");
++         "mppm" ::= (!(#st!rv32PrivStr@."umode"));
++         "umode" ::= ($$false : Expr ty (SyntaxKind Bool));
++         "mtie" ::= (#st!rv32PrivStr@."mtie");
++         "msie" ::= (#st!rv32PrivStr@."msie");
++         "meie" ::= (#st!rv32PrivStr@."meie");
++         "msip" ::= (#st!rv32PrivStr@."msip");
++         "pmpcfg0" ::= (#st!rv32PrivStr@."pmpcfg0");
++         "pmpaddr0" ::= (#st!rv32PrivStr@."pmpaddr0");
++         "pmpaddr1" ::= (#st!rv32PrivStr@."pmpaddr1");
++         "pmpaddr2" ::= (#st!rv32PrivStr@."pmpaddr2");
++         "pmpaddr3" ::= (#st!rv32PrivStr@."pmpaddr3") })%kami_expr.
++
+   Instance rv32Exec:
+     AbsExec rv32AddrSize rv32InstBytes rv32DataBytes rv32RfIdx :=
+     {| calcLdVal := rv32CalcLdVal;
+@@ -1095,7 +1176,10 @@ Section RV32IM.
+        privIs := rv32PrivIsI;
+        privVal := rv32PrivValI;
+        privNpc := rv32PrivNpcI;
+-       privNext := rv32PrivNextI |}.
++       privNext := rv32PrivNextI;
++       memFault := rv32MemFault;
++       faultNext := rv32FaultNext;
++       faultNpc := rv32FaultNpc |}.
+ 
+ End RV32IM.
+ 
+diff --git a/Kami/Ex/ProcDec.v b/Kami/Ex/ProcDec.v
+index fafd9a9..37b2002 100644
+--- a/Kami/Ex/ProcDec.v
++++ b/Kami/Ex/ProcDec.v
+@@ -122,6 +122,8 @@ Section ProcDec.
+       LET srcIdx <- getLdSrc _ rawInst;
+       LET srcVal <- #rf@[#srcIdx];
+       LET laddr <- calcLdAddr _ addr srcVal;
++      Read priv : privKind <- "priv";
++      Assert !(memFault _ priv laddr rawInst);
+       Call memReq(STRUCT { "addr" ::= #laddr;
+                            "op" ::= $$false;
+                            "byteEn" ::= $$Default;
+@@ -146,6 +148,8 @@ Section ProcDec.
+       LET stVal <- #rf@[#vsrcIdx];
+       LET saddr <- calcStAddr _ addr srcVal;
+       LET byteEn <- calcStByteEn _ rawInst;
++      Read priv : privKind <- "priv";
++      Assert !(memFault _ priv saddr rawInst);
+       Call memReq(STRUCT { "addr" ::= #saddr;
+                            "op" ::= $$true;
+                            "byteEn" ::= #byteEn;
+@@ -153,6 +157,47 @@ Section ProcDec.
+       Write "stall" <- $$true;
+       Retv
+                       
++    (** J3b/A4.2 : chargement ou rangement refusé par la PMP : aucune requête mémoire, trap. *)
++    with Rule "reqLdF" :=
++      Read stall <- "stall";
++      Assert !#stall;
++      Read ppc : Pc addrSize <- "pc";
++      Read rf <- "rf";
++      Read pinit <- "pinit";
++      Read pgm : Vector (Data instBytes) iaddrSize <- "pgm";
++      Assert #pinit;
++      LET rawInst <- #pgm@[toIAddr _ ppc];
++      Assert (getOptype _ rawInst == $$opLd);
++      LET addr <- getLdAddr _ rawInst;
++      LET srcIdx <- getLdSrc _ rawInst;
++      LET srcVal <- #rf@[#srcIdx];
++      LET laddr <- calcLdAddr _ addr srcVal;
++      Read priv : privKind <- "priv";
++      Assert (memFault _ priv laddr rawInst);
++      Write "priv" <- faultNext _ priv ppc laddr rawInst;
++      Write "pc" <- faultNpc _ priv;
++      Retv
++
++    with Rule "reqStF" :=
++      Read stall <- "stall";
++      Assert !#stall;
++      Read ppc : Pc addrSize <- "pc";
++      Read rf <- "rf";
++      Read pinit <- "pinit";
++      Read pgm : Vector (Data instBytes) iaddrSize <- "pgm";
++      Assert #pinit;
++      LET rawInst <- #pgm@[toIAddr _ ppc];
++      Assert (getOptype _ rawInst == $$opSt);
++      LET addr <- getStAddr _ rawInst;
++      LET srcIdx <- getStSrc _ rawInst;
++      LET srcVal <- #rf@[#srcIdx];
++      LET saddr <- calcStAddr _ addr srcVal;
++      Read priv : privKind <- "priv";
++      Assert (memFault _ priv saddr rawInst);
++      Write "priv" <- faultNext _ priv ppc saddr rawInst;
++      Write "pc" <- faultNpc _ priv;
++      Retv
++
+     with Rule "repLd" :=
+       Call val <- memRep();
+       Read ppc : Pc addrSize <- "pc";
+diff --git a/Kami/Ex/ProcDecInv.v b/Kami/Ex/ProcDecInv.v
+index df261e0..1df74d6 100644
+--- a/Kami/Ex/ProcDecInv.v
++++ b/Kami/Ex/ProcDecInv.v
+@@ -136,14 +136,32 @@ Section Invariants.
+                rq (RqFromProc !! "byteEn") =
+                evalExpr (calcStByteEn _ rawInst))))%kami_expr.
+   Defined.
++  (* J3b/A4.2 : la requête mémoire en attente n'est pas refusée par la PMP. *)
++  Definition mem_nofault_inv
++             (rawInst: fullType type (SyntaxKind (Data instBytes)))
++             (rf: fullType type (SyntaxKind (Vector (Data dataBytes) rfIdx)))
++             (priv: fullType type (SyntaxKind (@privK addrSize instBytes dataBytes rfIdx exec))) : Prop :=
++    (evalExpr (getOptype _ rawInst) = opLd ->
++     evalExpr (memFault _ priv
++                 (evalExpr (calcLdAddr _ (evalExpr (getLdAddr _ rawInst))
++                                       (evalExpr (#rf@[getLdSrc _ rawInst])%kami_expr)))
++                 rawInst) = false) /\
++    (evalExpr (getOptype _ rawInst) = opSt ->
++     evalExpr (memFault _ priv
++                 (evalExpr (calcStAddr _ (evalExpr (getStAddr _ rawInst))
++                                       (evalExpr (#rf@[getStSrc _ rawInst])%kami_expr)))
++                 rawInst) = false).
++
+   #[local] Hint Unfold pgm_init_rq_rs_inv fifo_empty_inv fifo_not_empty_inv
+-       mem_request_inv: InvDefs.
++       mem_request_inv mem_nofault_inv: InvDefs.
+ 
+   Record procDec_inv (o: RegsT) : Prop :=
+     { pcv : fullType type (SyntaxKind (Pc addrSize));
+       Hpcv : M.find "pc"%string o = Some (existT _ _ pcv);
+       rfv : fullType type (SyntaxKind (Vector (Data dataBytes) rfIdx));
+       Hrfv : M.find "rf"%string o = Some (existT _ _ rfv);
++      privv : fullType type (SyntaxKind (@privK addrSize instBytes dataBytes rfIdx exec));
++      Hprivv : M.find "priv"%string o = Some (existT _ _ privv);
+ 
+       pinitv : fullType type (SyntaxKind Bool);
+       Hpinitv : M.find "pinit"%string o = Some (existT _ _ pinitv);
+@@ -172,7 +190,8 @@ Section Invariants.
+         (pinitv = true ->
+          or3 (stallv = false /\ fifo_empty_inv ieltv /\ fifo_empty_inv oeltv)
+              ((stallv = true /\ fifo_not_empty_inv ieltv /\ fifo_empty_inv oeltv) /\
+-              (mem_request_inv (pgmv (evalExpr (toIAddr _ pcv))) rfv ieltv))
++              (mem_request_inv (pgmv (evalExpr (toIAddr _ pcv))) rfv ieltv) /\
++              (mem_nofault_inv (pgmv (evalExpr (toIAddr _ pcv))) rfv privv))
+              (stallv = true /\ fifo_empty_inv ieltv /\ fifo_not_empty_inv oeltv))
+         }.
+ 
+@@ -344,9 +363,25 @@ Section Invariants.
+       + kinv_dest_custom procDec_inv_tac; kinv_constr.
+         procDec_inv_next 1; kinv_eq.
+         simpl; kinv_constr; kinv_finish.
++        all: try (apply Bool.negb_true_iff; assumption).
++        all: try (exfalso; match goal with
++                       | [H: evalExpr (getOptype _ _) = _, e: evalExpr (getOptype _ _) = _ |- _] =>
++                           let C := fresh in pose proof (eq_trans (eq_sym e) H) as C;
++                           apply (f_equal Zmod.unsigned) in C; vm_compute in C; discriminate C
++                       end).
+       + kinv_dest_custom procDec_inv_tac; kinv_constr.
+         procDec_inv_next 1; kinv_eq.
+         simpl; kinv_constr; kinv_finish.
++        all: try (apply Bool.negb_true_iff; assumption).
++        all: try (exfalso; match goal with
++                       | [H: evalExpr (getOptype _ _) = _, e: evalExpr (getOptype _ _) = _ |- _] =>
++                           let C := fresh in pose proof (eq_trans (eq_sym e) H) as C;
++                           apply (f_equal Zmod.unsigned) in C; vm_compute in C; discriminate C
++                       end).
++      + kinv_dest_custom procDec_inv_tac; kinv_constr.
++        procDec_inv_next 0.
++      + kinv_dest_custom procDec_inv_tac; kinv_constr.
++        procDec_inv_next 0.
+       + kinv_dest_custom procDec_inv_tac; kinv_constr.
+         procDec_inv_next 0.
+         destruct x; [discriminate|].
+diff --git a/Kami/Ex/ProcDecSC.v b/Kami/Ex/ProcDecSC.v
+index 992fd2b..cb0a0f1 100644
+--- a/Kami/Ex/ProcDecSC.v
++++ b/Kami/Ex/ProcDecSC.v
+@@ -143,6 +143,14 @@ Section ProcDecSC.
+     rewrite <-Zmod.add_assoc, <-natToWord_plus; reflexivity.
+   Qed.
+   
++  (* J3b/A4.2 : la garde !memFault des règles execLd/execLdZ/execSt vient de mem_nofault_inv. *)
++  Ltac nofault_tac :=
++    apply Bool.negb_true_iff;
++    match goal with
++    | [Hn: mem_nofault_inv _ _ _ _ _ |- _] =>
++        first [ apply (proj1 Hn) | apply (proj2 Hn) ]; first [assumption | kinv_finish | idtac]
++    end.
++
+   Lemma pdec_refines_pinst: pdec <<== pinst.
+   Proof. (* SKIP_PROOF_OFF *)
+ 
+@@ -215,6 +223,19 @@ Section ProcDecSC.
+       kinv_regmap_red.
+       exists None; kinv_constr.
+ 
++    (* J3b/A4.2 : reqLdF, reqStF *)
++    - kinv_action_dest.
++      kinv_custom procDec_inv_old.
++      kinv_regmap_red.
++      exists (Some "execLdF"%string); kinv_constr;
++        kinv_eq; kinv_finish.
++
++    - kinv_action_dest.
++      kinv_custom procDec_inv_old.
++      kinv_regmap_red.
++      exists (Some "execStF"%string); kinv_constr;
++        kinv_eq; kinv_finish.
++
+     - kinv_action_dest.
+       kinv_custom procDec_inv_old.
+       kinv_regmap_red.
+@@ -277,8 +298,8 @@ Section ProcDecSC.
+         destruct x; [discriminate|].
+         destruct x; [|discriminate].
+         destruct (weq (evalExpr (getLdDst _ (pgmv (evalExpr (toIAddr _ pcv))))) $0).
+-        * exists (Some "execLdZ"%string); kinv_constr; kinv_eq; kinv_finish.
+-        * exists (Some "execLd"%string); kinv_constr; kinv_eq; kinv_finish.
++        * exists (Some "execLdZ"%string); kinv_constr; kinv_eq; kinv_finish; nofault_tac.
++        * exists (Some "execLd"%string); kinv_constr; kinv_eq; kinv_finish; nofault_tac.
+         
+       + match goal with H: false = false -> _ |- _ => specialize (H eq_refl) end;
+           match goal with H: false = true -> _ |- _ => clear H end; kinv_red.
+@@ -375,7 +396,7 @@ Section ProcDecSC.
+         kinv_regmap_red.
+         destruct x; [discriminate|].
+         destruct x; [|discriminate].
+-        exists (Some "execSt"%string); kinv_constr; kinv_eq; kinv_finish.
++        exists (Some "execSt"%string); kinv_constr; kinv_eq; kinv_finish; nofault_tac.
+       + exfalso.
+         match goal with H: false = false -> _ |- _ => specialize (H eq_refl) end;
+           match goal with H: false = true -> _ |- _ => clear H end; kinv_red.
+diff --git a/Kami/Ex/ProcThreeStDec.v b/Kami/Ex/ProcThreeStDec.v
+index 669a743..f71d80d 100644
+--- a/Kami/Ex/ProcThreeStDec.v
++++ b/Kami/Ex/ProcThreeStDec.v
+@@ -111,6 +111,8 @@ Section ProcThreeStDec.
+       "pgmInitRsEnd" |-> "pgmInitRsEnd";
+       "reqLd" |-> "reqLd";
+       "reqSt" |-> "reqSt";
++      "reqLdF" |-> "reqLdF";
++      "reqStF" |-> "reqStF";
+       "repLd" |-> "repLd";
+       "repLdZ" |-> "repLdZ";
+       "repSt" |-> "repSt";
+@@ -261,6 +263,8 @@ Section ProcThreeStDec.
+     - kinv_magic_with p3st_dest_tac p3st_inv_tac.
+     - kinv_magic_with p3st_dest_tac p3st_inv_tac.
+     - kinv_magic_with p3st_dest_tac p3st_inv_tac.
++    - kinv_magic_with p3st_dest_tac p3st_inv_tac.
++    - kinv_magic_with p3st_dest_tac p3st_inv_tac.
+     - kinv_magic_with p3st_dest_tac p3st_inv_tac.
+     
+       (* kami_ok p3stConfig p3st_dest_tac p3st_inv_tac. *)
+diff --git a/Kami/Ex/ProcThreeStInv.v b/Kami/Ex/ProcThreeStInv.v
+index 684ec65..852901d 100644
+--- a/Kami/Ex/ProcThreeStInv.v
++++ b/Kami/Ex/ProcThreeStInv.v
+@@ -565,6 +565,8 @@ Section Invariants.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
++      + kinv_dest_custom p3st_inv_tac.
++      + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+         (* END_SKIP_PROOF_OFF *)
+   Qed.
+@@ -600,6 +602,10 @@ Section Invariants.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
++      + kinv_dest_custom p3st_inv_tac.
++        first [ congruence | (rewrite H3 in H2; exfalso; eapply negb_eq_false; eauto) ].
++      + kinv_dest_custom p3st_inv_tac.
++        first [ congruence | (rewrite H3 in H2; exfalso; eapply negb_eq_false; eauto) ].
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+@@ -647,6 +653,8 @@ Section Invariants.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
++      + kinv_dest_custom p3st_inv_tac.
++      + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+         (* END_SKIP_PROOF_OFF *)
+   Qed.
+@@ -688,6 +696,8 @@ Section Invariants.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac; try (find_if_inside; intuition idtac; fail).
+       + kinv_dest_custom p3st_inv_tac; try (find_if_inside; intuition idtac; fail).
++      + kinv_dest_custom p3st_inv_tac; try (find_if_inside; intuition idtac; fail).
++      + kinv_dest_custom p3st_inv_tac; try (find_if_inside; intuition idtac; fail).
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac; try (find_if_inside; intuition idtac; fail).
+       + kinv_dest_custom p3st_inv_tac; try (find_if_inside; intuition idtac; fail).
+@@ -755,6 +765,8 @@ Section Invariants.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
++      + kinv_dest_custom p3st_inv_tac.
++      + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+         (* END_SKIP_PROOF_OFF *)
+   Qed.
+@@ -789,6 +801,8 @@ Section Invariants.
+       + kinv_dest_custom p3st_inv_tac; try (simpl; intuition idtac).
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
++      + kinv_dest_custom p3st_inv_tac.
++      + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac;
+           try (find_if_inside; [exfalso; intuition auto|intuition idtac]; fail).
+       + kinv_dest_custom p3st_inv_tac.
+@@ -835,6 +849,8 @@ Section Invariants.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
++      + kinv_dest_custom p3st_inv_tac.
++      + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+         (* END_SKIP_PROOF_OFF *)
+   Qed.
+@@ -870,6 +886,8 @@ Section Invariants.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
++      + kinv_dest_custom p3st_inv_tac.
++      + kinv_dest_custom p3st_inv_tac.
+       + kinv_dest_custom p3st_inv_tac.
+         * find_if_inside; [ solve [ match goal with H : _ -> False |- _ => solve [ elim H; auto ] end ] | ].
+           find_if_inside; [ solve [ match goal with H : _ -> False |- _ => solve [ elim H; auto ] end ] | ].
+diff --git a/Kami/Ex/ProcThreeStage.v b/Kami/Ex/ProcThreeStage.v
+index 7d6caf3..3963683 100644
+--- a/Kami/Ex/ProcThreeStage.v
++++ b/Kami/Ex/ProcThreeStage.v
+@@ -553,6 +553,9 @@ Section ProcThreeStage.
+ 
+         Assert d2eOpType _ d2e == $$opLd;
+         LET laddr <- d2eAddr _ d2e;
++        LET rawInst <- d2eRawInst _ d2e;
++        Read priv : privKind <- "priv";
++        Assert !(memFault _ priv laddr rawInst);
+         Call memReq(STRUCT { "addr" ::= #laddr;
+                              "op" ::= $$false;
+                              "byteEn" ::= $$Default;
+@@ -574,6 +577,9 @@ Section ProcThreeStage.
+         Assert d2eOpType _ d2e == $$opSt;
+         LET saddr <- d2eAddr _ d2e;
+         LET byteEn <- d2eByteEn _ d2e;
++        LET rawInst <- d2eRawInst _ d2e;
++        Read priv : privKind <- "priv";
++        Assert !(memFault _ priv saddr rawInst);
+         Call memReq(STRUCT { "addr" ::= #saddr;
+                              "op" ::= $$true;
+                              "byteEn" ::= #byteEn;
+@@ -582,6 +588,56 @@ Section ProcThreeStage.
+         Write "stalled" <- #d2e;
+         Retv
+                                 
++      (** J3b/A4.2 : chargement ou rangement refusé par la PMP : aucune requête mémoire, trap
++          (le pc est redirigé comme pour une instruction privilégiée). *)
++      with Rule "reqLdF" :=
++        Read stall <- "stall";
++        Assert !#stall;
++        Call rf <- getRf2();
++        Call e2w <- e2wDeq();
++        LET d2e <- e2wDecInst _ e2w;
++
++        LET fEpoch <- d2eEpoch _ d2e;
++        Call eEpoch <- getEpoch();
++        Assert (#fEpoch == #eEpoch);
++
++        Assert d2eOpType _ d2e == $$opLd;
++        LET laddr <- d2eAddr _ d2e;
++        LET rawInst <- d2eRawInst _ d2e;
++        LET ppc <- d2eCurPc _ d2e;
++        LET npcp <- d2eNextPc _ d2e;
++        Read priv : privKind <- "priv";
++        Assert (memFault _ priv laddr rawInst);
++        LET dst <- d2eDst _ d2e;
++        Call sbRemove(#dst);
++        Write "priv" <- faultNext _ priv ppc laddr rawInst;
++        LET isF <- $$true;
++        LET npcF <- faultNpc _ priv;
++        commitPcP ppc npcp rf rawInst isF npcF
++
++      with Rule "reqStF" :=
++        Read stall <- "stall";
++        Assert !#stall;
++        Call rf <- getRf2();
++        Call e2w <- e2wDeq();
++        LET d2e <- e2wDecInst _ e2w;
++
++        LET fEpoch <- d2eEpoch _ d2e;
++        Call eEpoch <- getEpoch();
++        Assert (#fEpoch == #eEpoch);
++
++        Assert d2eOpType _ d2e == $$opSt;
++        LET saddr <- d2eAddr _ d2e;
++        LET rawInst <- d2eRawInst _ d2e;
++        LET ppc <- d2eCurPc _ d2e;
++        LET npcp <- d2eNextPc _ d2e;
++        Read priv : privKind <- "priv";
++        Assert (memFault _ priv saddr rawInst);
++        Write "priv" <- faultNext _ priv ppc saddr rawInst;
++        LET isF <- $$true;
++        LET npcF <- faultNpc _ priv;
++        commitPcP ppc npcp rf rawInst isF npcF
++
+       with Rule "repLd" :=
+         Read stall <- "stall";
+         Assert #stall;
+diff --git a/Kami/Ex/SC.v b/Kami/Ex/SC.v
+index 3d1ce68..6920ab5 100644
+--- a/Kami/Ex/SC.v
++++ b/Kami/Ex/SC.v
+@@ -192,6 +192,23 @@ Section DecExec.
+                fullType ty (SyntaxKind (Data instBytes)) -> (* rawInst *)
+                Expr ty (SyntaxKind (Data dataBytes)).
+ 
++  (* J3b/A4.2 : protection mémoire (PMP).  [memFault st addr rawInst] : l'accès (chargement ou
++     rangement selon l'instruction) à [addr] est refusé ; [faultNext st pc addr rawInst] : état
++     privilégié après la faute ; [faultNpc st] : pc du gestionnaire. *)
++  Definition PrivMemFunT (pk: Kind) :=
++    forall ty, fullType ty (SyntaxKind pk) -> (* privileged state *)
++               fullType ty (SyntaxKind Pc) -> (* access address *)
++               fullType ty (SyntaxKind (Data instBytes)) -> (* rawInst *)
++               Expr ty (SyntaxKind Bool).
++  Definition PrivFaultNextT (pk: Kind) :=
++    forall ty, fullType ty (SyntaxKind pk) -> (* privileged state *)
++               fullType ty (SyntaxKind Pc) -> (* pc *)
++               fullType ty (SyntaxKind Pc) -> (* access address *)
++               fullType ty (SyntaxKind (Data instBytes)) -> (* rawInst *)
++               Expr ty (SyntaxKind pk).
++  Definition PrivFaultNpcT (pk: Kind) :=
++    forall ty, fullType ty (SyntaxKind pk) -> Expr ty (SyntaxKind Pc).
++
+   Class AbsExec :=
+     { calcLdVal: LdValCalcT;
+       doExec: ExecT;
+@@ -201,7 +218,10 @@ Section DecExec.
+       privIs: PrivFunT privK (SyntaxKind Bool);
+       privVal: PrivValFunT privK;
+       privNpc: PrivFunT privK (SyntaxKind Pc);
+-      privNext: PrivFunT privK (SyntaxKind privK)
++      privNext: PrivFunT privK (SyntaxKind privK);
++      memFault: PrivMemFunT privK;
++      faultNext: PrivFaultNextT privK;
++      faultNpc: PrivFaultNpcT privK
+     }.
+ 
+   Class AbsIsa :=
+@@ -461,6 +481,8 @@ Section ProcInst.
+       LET srcIdx <- getLdSrc _ rawInst;
+       LET srcVal <- #rf@[#srcIdx];
+       LET laddr <- calcLdAddr _ addr srcVal;
++      Read priv : privKind <- "priv";
++      Assert !(memFault _ priv laddr rawInst);
+       Call ldRep <- memOp(STRUCT { "addr" ::= #laddr;
+                                    "op" ::= $$false;
+                                    "byteEn" ::= $$Default;
+@@ -487,6 +509,8 @@ Section ProcInst.
+       LET srcIdx <- getLdSrc _ rawInst;
+       LET srcVal <- #rf@[#srcIdx];
+       LET laddr <- calcLdAddr _ addr srcVal;
++      Read priv : privKind <- "priv";
++      Assert !(memFault _ priv laddr rawInst);
+       Call memOp(STRUCT { "addr" ::= #laddr;
+                           "op" ::= $$false;
+                           "byteEn" ::= $$Default;
+@@ -508,12 +532,51 @@ Section ProcInst.
+       LET stVal <- #rf@[#vsrcIdx];
+       LET saddr <- calcStAddr _ addr srcVal;
+       LET byteEn <- calcStByteEn _ rawInst;
++      Read priv : privKind <- "priv";
++      Assert !(memFault _ priv saddr rawInst);
+       Call memOp(STRUCT { "addr" ::= #saddr;
+                           "op" ::= $$true;
+                           "byteEn" ::= #byteEn;
+                           "data" ::= #stVal });
+       nextPc ppc rf rawInst
+ 
++    (** J3b/A4.2 : chargement ou rangement refusé par la PMP : aucun accès mémoire, trap. *)
++    with Rule "execLdF" :=
++      Read ppc : Pc addrSize <- "pc";
++      Read rf : Vector (Data dataBytes) rfIdx <- "rf";
++      Read pinit : Bool <- "pinit";
++      Read pgm : Vector (Data instBytes) iaddrSize <- "pgm";
++      Assert #pinit;
++      LET rawInst <- #pgm@[toIAddr _ ppc];
++      Assert (getOptype _ rawInst == $$opLd);
++      LET addr <- getLdAddr _ rawInst;
++      LET srcIdx <- getLdSrc _ rawInst;
++      LET srcVal <- #rf@[#srcIdx];
++      LET laddr <- calcLdAddr _ addr srcVal;
++      Read priv : privKind <- "priv";
++      Assert (memFault _ priv laddr rawInst);
++      Write "priv" <- faultNext _ priv ppc laddr rawInst;
++      Write "pc" <- faultNpc _ priv;
++      Retv
++
++    with Rule "execStF" :=
++      Read ppc : Pc addrSize <- "pc";
++      Read rf : Vector (Data dataBytes) rfIdx <- "rf";
++      Read pinit : Bool <- "pinit";
++      Read pgm : Vector (Data instBytes) iaddrSize <- "pgm";
++      Assert #pinit;
++      LET rawInst <- #pgm@[toIAddr _ ppc];
++      Assert (getOptype _ rawInst == $$opSt);
++      LET addr <- getStAddr _ rawInst;
++      LET srcIdx <- getStSrc _ rawInst;
++      LET srcVal <- #rf@[#srcIdx];
++      LET saddr <- calcStAddr _ addr srcVal;
++      Read priv : privKind <- "priv";
++      Assert (memFault _ priv saddr rawInst);
++      Write "priv" <- faultNext _ priv ppc saddr rawInst;
++      Write "pc" <- faultNpc _ priv;
++      Retv
++
+     with Rule "execNm" :=
+       Read ppc : Pc addrSize <- "pc";
+       Read rf : Vector (Data dataBytes) rfIdx <- "rf";
+diff --git a/Kami/Ex/SCMMInv.v b/Kami/Ex/SCMMInv.v
+index 8edb9c7..a364839 100644
+--- a/Kami/Ex/SCMMInv.v
++++ b/Kami/Ex/SCMMInv.v
+@@ -155,6 +155,11 @@ Section Invariants.
+       + kinv_dest_custom scmm_inv_tac.
+         * intros; discriminate.
+         * intros; discriminate.
++      (* J3b/A4.2 : execLdF, execStF *)
++      + kinv_dest_custom scmm_inv_tac.
++        all: try (intros; discriminate).
++      + kinv_dest_custom scmm_inv_tac.
++        all: try (intros; discriminate).
+       + kinv_dest_custom scmm_inv_tac.
+         * destruct (weq _ _); [exfalso; auto|assumption].
+         * intros; discriminate.

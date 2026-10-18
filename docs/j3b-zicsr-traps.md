@@ -308,3 +308,20 @@ Options :
 - **`pmp_translate`** : lit le mode et les cinq CSR, rend l'adresse si `pmp_ok`, sinon lève une faute d'accès (cause 5 chargement, 7 rangement, `mtval` = l'adresse). `PmpRiscvMachine` est l'implémentation de `RiscvMachine` correspondante, **non déclarée comme instance** : les théorèmes actuels gardent `DefaultRiscvState`.
 - **Lemmes** : `pmp_ok_machine` (mode M, accès aligné de 1, 2 ou 4 octets : toujours permis, aucun axiome) ; `pmp_ok_user_off` (`pmpcfg0` = 0 : le mode U ne peut rien lire ni écrire) ; `pmp_ok_user_sound` (isolation : un accès permis en mode U est entièrement dans la région d'une entrée allumée qui a le bon droit, aucun axiome) ; `pmp_translate_machine` (en mode M, sur un accès aligné, `pmp_translate` équivaut au `translate` identité : la PMP ne change rien au noyau) et `pmp_translate_user_ok` (accès permis en mode U : idem), qui n'utilisent que `functional_extensionality_dep`.
 - **Pas encore fait** : brancher `PmpRiscvMachine` sur T-priv. Cela exige le matériel (A4.2 : vérification dans `reqLd`/`reqSt`, faute précise) et l'ajout des causes 5 et 7 à `trap_ok`, faute de quoi le théorème deviendrait faux (la spécification refuserait des accès que le matériel exécute).
+
+### 9.8 Conception de A4.2 (2026-10-18, lecture du pipeline et des preuves)
+
+**Constats.** (1) L'adresse d'un chargement ou d'un rangement est calculée au décodage (`instFetchLd`/`instFetchSt`) et voyage dans `d2eAddr` jusqu'à l'étage `wb`, qui possède le registre `priv` : la vérification peut s'y faire sans nouveau chemin de données. (2) Dans T-priv, les cas `execLd`/`execLdZ`/`execSt` passent par `priv_to_base` (le pas est non privilégié, donc ramené au pont de T-user) ; avec la PMP, `run1` lit le mode et les CSR avant l'accès, il faut donc un lemme « `run1` avec `PmpRiscvMachine` = `run1` avec `DefaultRiscvState` quand `pmp_ok` », écrit par cas d'instruction de chargement/rangement (8 cas). (3) Les autres cas de T-priv ne rencontrent jamais `translate` : ils doivent passer tels quels quand l'instance change.
+
+**Décisions.**
+
+| # | Décision | Raison |
+|---|---|---|
+| **P1** | Masque WARL de `pmpcfg0` réduit à `0x0F0F0F0F` : champ A ∈ {OFF, TOR} seulement (NA4 et NAPOT non pris en charge, permis par la spécification car A est WARL) | Le matériel n'a que des comparaisons (TOR), pas de recherche de bits à 1 (NAPOT) ; TOR suffit pour des partitions contiguës |
+| **P2** | Point d'accroche : trois fonctions de plus dans `AbsExec` (`memFault priv addr rawInst`, `faultNext priv pc addr rawInst`, `faultNpc priv`) | Même méthode que `privIs`/`privNext` ; aucune donnée nouvelle dans les FIFO |
+| **P3** | Nouvelles règles `execLdF`/`execStF` (spécification `SC.v`) et `reqLdF`/`reqStF` (étage `wb`) : pas d'appel mémoire, `rd` inchangé, `priv` ← entrée de trap (cause 5 ou 7, `mtval` = adresse), pc ← `mtvec` ; les règles existantes reçoivent `Assert !memFault` | Faute précise sans toucher au fetch ni au décodage |
+| **P4** | `trap_ok` accepte les causes 5 et 7 (`mtval` quelconque) ; T-priv est énoncé avec `PmpRiscvMachine` | Sinon une faute serait un échec de plateforme et le théorème ne dirait rien de l'isolation |
+| **P5** | `priv_quiet` (invariant de T-user) reçoit `pmpcfg0 = 0` ; en mode M sans entrée allumée, `memFault` est faux, donc les nouvelles règles sont impossibles dans T-user | `end2end_lightbulb` doit rester inchangé |
+
+**Ordre de travail.** (a) Kami : masque, point d'accroche, règles et toute la chaîne de raffinement (fichiers déjà touchés par `kami/0008`) ; (b) pont bedrock2 : cas T-user des nouvelles règles ; (c) `proofs/priv` : `trap_ok`, égalité matériel/spécification de `memFault`, lemme de `run1` par cas, cas T-priv ; (d) tests (`GEN_PMP`), synthèse, clone neuf. **Durée estimée : 2 à 4 longues sessions** ; critère de repli du §9.4 inchangé.
+

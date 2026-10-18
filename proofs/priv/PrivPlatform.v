@@ -56,8 +56,8 @@ Record PrivRegs := mkPrivRegs {
      numérotation des champs du matériel, hf1 à hf9, ne change pas). *)
   r_mtie: Z; r_msie: Z; r_meie: Z;   (* MTIE, MSIE, MEIE : mémorisés *)
   r_msip: Z;                          (* MSIP : mémorisé, écrit par csrw mip *)
-  (* A4.0 : registres de la protection mémoire (PMP), ajoutés à la fin ; pmpcfg0 est WARL (bits R W X A de
-     chaque octet, verrou L et bits réservés à 0), les pmpaddr sont des mots entiers. *)
+  (* A4.0 : registres de la protection mémoire (PMP), ajoutés à la fin ; pmpcfg0 est WARL (A4.2 : bits R W X et bit bas
+     de A de chaque octet, donc A dans {OFF, TOR} ; verrou L et bits réservés à 0), les pmpaddr sont des mots entiers. *)
   r_pmpcfg0: Z; r_pmpaddr0: Z; r_pmpaddr1: Z; r_pmpaddr2: Z; r_pmpaddr3: Z;
 }.
 
@@ -145,7 +145,7 @@ Definition set_msip (r: PrivRegs) (v: Z) : PrivRegs :=
              r.(r_mtie) r.(r_msie) r.(r_meie) v r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 
 Definition set_pmpcfg0 (r: PrivRegs) (v: Z) : PrivRegs :=
-  mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) (Z.land v 522133279) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
+  mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) (Z.land v 252645135) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 Definition set_pmpaddr0 (r: PrivRegs) (v: Z) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) v r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 Definition set_pmpaddr1 (r: PrivRegs) (v: Z) : PrivRegs :=

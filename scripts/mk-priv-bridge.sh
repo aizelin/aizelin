@@ -5,7 +5,7 @@
 #     la plateforme de base sur les mots privilégiés) ;
 #   - avant le dernier « End Equiv. » : proofs/priv/KamiUserPriv.v (invariant de T-user : kamiStep_sound_q)
 #     puis proofs/priv/KamiPrivGlue.v (kamiStep_priv_sound).
-# Copie aussi DecodeValid.v, PrivPlatform.v, CsrSpec.v et Transfer.v dans processor/src/processor (le Makefile de
+# Copie aussi DecodeValid.v, PrivPlatform.v, CsrSpec.v, Transfer.v et PmpSpec.v (A4.2) dans processor/src/processor (le Makefile de
 # bedrock2 y prend tous les .v). Idempotent : sort sans rien faire si le recollement est déjà inséré.
 # Les modifications du pont T-user lui-même (préface sur m_isP des lemmes execNm/execNmZ) sont dans
 # le patch patches/bedrock2/0003 ; elles ne compilent qu'une fois ce recollement inséré.
@@ -16,7 +16,7 @@ src="$root/proofs/priv"
 dir="$root/deps/bedrock2/processor/src/processor"
 f="$dir/KamiRiscvStep.v"
 
-cp "$src/DecodeValid.v" "$src/PrivPlatform.v" "$src/CsrSpec.v" "$src/Transfer.v" "$dir/"
+cp "$src/DecodeValid.v" "$src/PrivPlatform.v" "$src/CsrSpec.v" "$src/Transfer.v" "$src/PmpSpec.v" "$dir/"
 if grep -q "KamiCsr (inséré)" "$f"; then echo "recollement T-priv déjà inséré"; exit 0; fi
 
 n_csr=$(grep -n "début de l.insertion dans KamiRiscvStep" "$src/KamiCsr.v" | cut -d: -f1)
@@ -28,7 +28,7 @@ n_end=$(grep -n "^End Equiv\." "$f" | tail -1 | cut -d: -f1)
 tmp="$f.new"
 {
   sed -n "1,${n_req}p" "$f"
-  echo "Require Import processor.DecodeValid processor.PrivPlatform processor.CsrSpec processor.Transfer."
+  echo "Require Import processor.DecodeValid processor.PrivPlatform processor.CsrSpec processor.Transfer processor.PmpSpec."
   echo "Require Kami.Notations Kami.Lib.VectorFacts."
   sed -n "$((n_req + 1)),$((n_sec - 1))p" "$f"
   echo "(* ===== KamiCsr (inséré) : proofs/priv/KamiCsr.v ===== *)"

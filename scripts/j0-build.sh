@@ -61,6 +61,8 @@ echo "==> Kami : le Nondet booléen de la règle irqSample s'extrait en appel ex
 apply_patch "$kami" "$root/patches/kami/0009-extraction-nondet-booleen-irqin.patch"
 echo "==> Kami : CSR de protection mémoire pmpcfg0 et pmpaddr0-3 dans l'état privilégié (A4.0)"
 apply_patch "$kami" "$root/patches/kami/0010-csr-pmp-pmpcfg0-pmpaddr0-3.patch"
+echo "==> Kami : vérification PMP des chargements et rangements, règles de faute à tous les niveaux (A4.2)"
+apply_patch "$kami" "$root/patches/kami/0011-pmp-faute-d-acces-chargement-rangement.patch"
 
 echo "==> riscv-coq : CSR de la protection mémoire (pmpcfg0, pmpaddr0 à 3), spécification de base étendue (J3b/A4.0)"
 apply_patch "$root/deps/bedrock2/deps/riscv-coq" "$root/patches/riscv-coq/0001-csr-pmp-pmpcfg0-pmpaddr0-3.patch"
@@ -82,9 +84,6 @@ bash "$root/scripts/mk-priv-bridge.sh" "$root"
 mkdir -p "$root/tmp"
 echo "==> make bedrock2 (journal : tmp/j0-build.log)"
 ( cd "$root/deps/bedrock2" && TIMED=1 make -j"${JOBS:-6}" -k ) 2>&1 | tee "$root/tmp/j0-build.log"
-
-echo "==> proofs/priv : spécification de la PMP (A4.1, hors théorèmes tant que le matériel ne vérifie rien)"
-bash "$root/scripts/proofs-build.sh" "$root/proofs/priv/PmpSpec.v"
 
 echo "==> Print Assumptions end2end_lightbulb"
 cd "$root/deps/bedrock2/end2end"

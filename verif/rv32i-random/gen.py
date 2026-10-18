@@ -48,7 +48,7 @@ CSRS = [0x340, 0x305, 0x341, 0x342, 0x343]     # mscratch, mtvec, mepc, mcause, 
 # adresses sans champ (lecture -1, écriture ignorée).
 CSRS_ODD = [0xF14, 0xC00, 0xC01, 0xC02, 0x000, 0xB03, 0x102]
 CSR_PMP = [0x3A0, 0x3B0, 0x3B1, 0x3B2, 0x3B3]    # J3b/A4.0 : pmpcfg0, pmpaddr0..3 (lecture/écriture ; pmpcfg0 filtré par PMP_MASK)
-PMP_MASK = 0x1F1F1F1F                          # R W X A de chaque octet ; verrou L et bits réservés à 0
+PMP_MASK = 0x0F0F0F0F                          # R W X et bit bas de A (OFF/TOR) de chaque octet ; L et réservés à 0
 CSR_NEW = [0x300, 0x304, 0x344] + CSR_PMP       # J3b/A3.0 : mstatus, mie, mip ; A4.0 : + PMP
 CSRS_BODY = ([0x341, 0x342, 0x343] if TRAP_ON else CSRS) + CSR_NEW
 CSR_SABS = [0x100, 0x104, 0x144]               # sstatus, sie, sip : cœur sans mode S, lisent 0, écriture ignorée

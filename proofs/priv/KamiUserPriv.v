@@ -105,7 +105,7 @@
     FMap.M.find "priv"%string km2 = FMap.M.find "priv"%string km1 ->
     priv_quiet km2.
   Proof.
-    intros (x & Hf & HI) Hu. exists x. split; [rewrite Hu; exact Hf | exact HI].
+    intros (x & Hf & HI & HP) Hu. exists x. refine (conj _ (conj HI HP)). rewrite Hu; exact Hf.
   Qed.
 
   (** Un pas de la règle [execNm] accepté par la plateforme de base ne touche pas au registre privilégié. *)

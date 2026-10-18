@@ -1598,10 +1598,10 @@ Section HwCsrCase.
       + cbn [orb]. rewrite Hp. reflexivity.
   Qed.
 
-  Lemma pmp_mask_unsigned : Zmod.unsigned (evalExpr (rv32PmpMask type)) = 522133279.
+  Lemma pmp_mask_unsigned : Zmod.unsigned (evalExpr (rv32PmpMask type)) = 252645135.
   Proof. vm_compute. reflexivity. Qed.
   Lemma unsigned_pmp_and (a: Word.word 32) :
-    Zmod.unsigned (Zmod.and a (evalExpr (rv32PmpMask type))) = Z.land (Zmod.unsigned a) 522133279.
+    Zmod.unsigned (Zmod.and a (evalExpr (rv32PmpMask type))) = Z.land (Zmod.unsigned a) 252645135.
   Proof. rewrite bits.unsigned_and, pmp_mask_unsigned. reflexivity. Qed.
 
   Ltac nfw_close :=
@@ -1719,16 +1719,16 @@ Section HwCsrCase.
       repeat split; assumption.
   Qed.
 
-  Lemma land_pmp_bounds v : 0 <= v -> 0 <= Z.land v 522133279 < 4294967296.
+  Lemma land_pmp_bounds v : 0 <= v -> 0 <= Z.land v 252645135 < 4294967296.
   Proof.
     intros H. split; [apply Z.land_nonneg; right; lia|].
-    destruct (Z.eq_dec (Z.land v 522133279) 0) as [E|E]; [rewrite E; lia|].
-    assert (Hp: 0 < Z.land v 522133279) by (pose proof (Z.land_nonneg v 522133279); lia).
+    destruct (Z.eq_dec (Z.land v 252645135) 0) as [E|E]; [rewrite E; lia|].
+    assert (Hp: 0 < Z.land v 252645135) by (pose proof (Z.land_nonneg v 252645135); lia).
     apply (Z.lt_le_trans _ (2 ^ 32)); [|vm_compute; discriminate].
     apply Z.log2_lt_pow2; [exact Hp|].
-    pose proof (Z.log2_land v 522133279 H ltac:(lia)) as L.
-    assert (E28: Z.log2 522133279 = 28) by (vm_compute; reflexivity).
-    pose proof (Z.le_min_r (Z.log2 v) (Z.log2 522133279)) as M. lia.
+    pose proof (Z.log2_land v 252645135 H ltac:(lia)) as L.
+    assert (E28: Z.log2 252645135 = 27) by (vm_compute; reflexivity).
+    pose proof (Z.le_min_r (Z.log2 v) (Z.log2 252645135)) as M. lia.
   Qed.
 
   Lemma hw_ok_cwrite cl h c v :
@@ -2852,8 +2852,14 @@ Section IR.
   (** Les registres privilégiés « sans interruption possible » : l'invariant de T-user (décision D5).
       Il est établi par l'état initial (rien n'est activé) et conservé par tout pas d'un mot non
       privilégié, qui ne touche pas au registre privilégié. *)
+  (** A4.2 : PMP éteinte et mode M ([pmpcfg0] = 0, valeur de remise à zéro) : aucun accès mémoire
+      n'est refusé ([memFault_off]). *)
+  Definition pmp_off (x: fullType type (SyntaxKind rv32PrivK)) : Prop :=
+    hf9 x = false /\ Zmod.unsigned (hf14 x) = 0.
+
   Definition priv_quiet (km: RegsT) : Prop :=
-    exists x, FMap.M.find "priv"%string km = Some (existT _ (SyntaxKind rv32PrivK) x) /\ forall b, m_irq x b = false.
+    exists x, FMap.M.find "priv"%string km = Some (existT _ (SyntaxKind rv32PrivK) x) /\
+              (forall b, m_irq x b = false) /\ pmp_off x.
 
   (** Version faible, pour les lemmes de pas : [m_irq] est faux pour le bit [b] que porte réellement
       le registre [mtip] (A3.2). *)
@@ -2866,7 +2872,7 @@ Section IR.
     exists x, FMap.M.find "priv"%string km = Some (existT _ (SyntaxKind rv32PrivK) x) /\ quiet_prop km x.
 
   Lemma priv_quiet_w_of_quiet km : priv_quiet km -> priv_quiet_w km.
-  Proof. intros (x & Hf & HI). exists x. split; [exact Hf | unfold quiet_prop; intros b _; exact (HI b)]. Qed.
+  Proof. intros (x & Hf & HI & _). exists x. split; [exact Hf | unfold quiet_prop; intros b _; exact (HI b)]. Qed.
 
   Lemma quiet_w_of_at km x b :
     FMap.M.find "priv"%string km = Some (existT _ (SyntaxKind rv32PrivK) x) ->
