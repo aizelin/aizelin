@@ -59,6 +59,8 @@ echo "==> Kami : fil d'interruption (registre mtip, règle irqSample à Nondet) 
 apply_patch "$kami" "$root/patches/kami/0008-fil-d-interruption-mtip-irqsample.patch"
 echo "==> Kami : le Nondet booléen de la règle irqSample s'extrait en appel externe irqIn (J3b/A3.2)"
 apply_patch "$kami" "$root/patches/kami/0009-extraction-nondet-booleen-irqin.patch"
+echo "==> Kami : CSR de protection mémoire pmpcfg0 et pmpaddr0-3 dans l'état privilégié (A4.0)"
+apply_patch "$kami" "$root/patches/kami/0010-csr-pmp-pmpcfg0-pmpaddr0-3.patch"
 
 echo "==> riscv-coq : CSR de la protection mémoire (pmpcfg0, pmpaddr0 à 3), spécification de base étendue (J3b/A4.0)"
 apply_patch "$root/deps/bedrock2/deps/riscv-coq" "$root/patches/riscv-coq/0001-csr-pmp-pmpcfg0-pmpaddr0-3.patch"

@@ -56,6 +56,9 @@ Record PrivRegs := mkPrivRegs {
      numérotation des champs du matériel, hf1 à hf9, ne change pas). *)
   r_mtie: Z; r_msie: Z; r_meie: Z;   (* MTIE, MSIE, MEIE : mémorisés *)
   r_msip: Z;                          (* MSIP : mémorisé, écrit par csrw mip *)
+  (* A4.0 : registres de la protection mémoire (PMP), ajoutés à la fin ; pmpcfg0 est WARL (bits R W X A de
+     chaque octet, verrou L et bits réservés à 0), les pmpaddr sont des mots entiers. *)
+  r_pmpcfg0: Z; r_pmpaddr0: Z; r_pmpaddr1: Z; r_pmpaddr2: Z; r_pmpaddr3: Z;
 }.
 
 (** Champs que le cœur (M + U, sans S) fige à 0 : lecture 0, écriture ignorée (décision D7 de
@@ -87,54 +90,70 @@ Definition regs_get (r: PrivRegs) (f: CSRField) : option Z :=
   | MSIE => Some r.(r_msie)
   | MEIE => Some r.(r_meie)
   | MSIP => Some r.(r_msip)
+  | PMPCfg0 => Some r.(r_pmpcfg0)
+  | PMPAddr0 => Some r.(r_pmpaddr0)
+  | PMPAddr1 => Some r.(r_pmpaddr1)
+  | PMPAddr2 => Some r.(r_pmpaddr2)
+  | PMPAddr3 => Some r.(r_pmpaddr3)
   | _ => if frozen_field f then Some 0 else None
   end.
 
 (** Mises à jour de champ : chacune ne touche que son champ. *)
 Definition set_mscratch (r: PrivRegs) (v: Z) : PrivRegs :=
   mkPrivRegs v r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp)
-             r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip).
+             r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 Definition set_mepc (r: PrivRegs) (v: Z) : PrivRegs := (* WARL : alignement sur 4 *)
   mkPrivRegs r.(r_mscratch) (Z.land v (-4)) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp)
-             r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip).
+             r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 Definition set_mtval (r: PrivRegs) (v: Z) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) r.(r_mepc) v r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp)
-             r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip).
+             r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 Definition set_mtvb (r: PrivRegs) (v: Z) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) v r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp)
-             r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip).
+             r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 Definition set_mtvm (r: PrivRegs) (v: Z) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) v r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp)
-             r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip).
+             r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 Definition set_mcc (r: PrivRegs) (v: Z) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) v r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp)
-             r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip).
+             r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 Definition set_mci (r: PrivRegs) (v: Z) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) v r.(r_mie) r.(r_mpie) r.(r_mpp)
-             r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip).
+             r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 Definition set_mie (r: PrivRegs) (v: Z) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) v r.(r_mpie) r.(r_mpp)
-             r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip).
+             r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 Definition set_mpie (r: PrivRegs) (v: Z) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) v r.(r_mpp)
-             r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip).
+             r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 Definition set_mpp (r: PrivRegs) (v: Z) : PrivRegs := (* WARL : seulement User (0) et Machine (3) *)
   if orb (Z.eqb v 0) (Z.eqb v 3)
   then mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) v
-                  r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip)
+                  r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3)
   else r.
 Definition set_mtie (r: PrivRegs) (v: Z) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp)
-             v r.(r_msie) r.(r_meie) r.(r_msip).
+             v r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 Definition set_msie (r: PrivRegs) (v: Z) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp)
-             r.(r_mtie) v r.(r_meie) r.(r_msip).
+             r.(r_mtie) v r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 Definition set_meie (r: PrivRegs) (v: Z) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp)
-             r.(r_mtie) r.(r_msie) v r.(r_msip).
+             r.(r_mtie) r.(r_msie) v r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 Definition set_msip (r: PrivRegs) (v: Z) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp)
-             r.(r_mtie) r.(r_msie) r.(r_meie) v.
+             r.(r_mtie) r.(r_msie) r.(r_meie) v r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
+
+Definition set_pmpcfg0 (r: PrivRegs) (v: Z) : PrivRegs :=
+  mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) (Z.land v 522133279) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
+Definition set_pmpaddr0 (r: PrivRegs) (v: Z) : PrivRegs :=
+  mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) v r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
+Definition set_pmpaddr1 (r: PrivRegs) (v: Z) : PrivRegs :=
+  mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) v r.(r_pmpaddr2) r.(r_pmpaddr3).
+Definition set_pmpaddr2 (r: PrivRegs) (v: Z) : PrivRegs :=
+  mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) v r.(r_pmpaddr3).
+Definition set_pmpaddr3 (r: PrivRegs) (v: Z) : PrivRegs :=
+  mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) v.
 
 Definition regs_set (r: PrivRegs) (f: CSRField) (v: Z) : option PrivRegs :=
   match f with
@@ -152,6 +171,11 @@ Definition regs_set (r: PrivRegs) (f: CSRField) (v: Z) : option PrivRegs :=
   | MSIE => Some (set_msie r v)
   | MEIE => Some (set_meie r v)
   | MSIP => Some (set_msip r v)
+  | PMPCfg0 => Some (set_pmpcfg0 r v)
+  | PMPAddr0 => Some (set_pmpaddr0 r v)
+  | PMPAddr1 => Some (set_pmpaddr1 r v)
+  | PMPAddr2 => Some (set_pmpaddr2 r v)
+  | PMPAddr3 => Some (set_pmpaddr3 r v)
   | _ => if frozen_field f then Some r else None
   end.
 
@@ -169,7 +193,7 @@ Definition trap_ok (r: PrivRegs) : Prop :=
 (** Finalisation d'un trap levé depuis le mode [md] (voir l'en-tête). *)
 Definition trap_final (md: PrivMode) (r: PrivRegs) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) 0
-             0 r.(r_mie) (encodePrivMode md) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip).
+             0 r.(r_mie) (encodePrivMode md) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 
 (** * Interruptions (A3.1, docs/j3b-zicsr-traps.md §8.3)
 
@@ -197,7 +221,7 @@ Definition irq_mcause (r: PrivRegs) : Z := 2 ^ 31 + irq_code r.
 (** Finalisation d'une interruption prise en mode [md] au compteur ordinal [pc] (valeur non signée). *)
 Definition irq_final (md: PrivMode) (pc: Z) (r: PrivRegs) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) (Z.land pc (-4)) 0 r.(r_mtvb) r.(r_mtvm) (irq_code r) 1
-             0 r.(r_mie) (encodePrivMode md) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip).
+             0 r.(r_mie) (encodePrivMode md) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 
 Section Priv.
   Context {width: Z} {BW: Bitwidth width}.

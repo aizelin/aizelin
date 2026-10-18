@@ -1,0 +1,129 @@
+diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
+index ed0902d..b19c709 100644
+--- a/Kami/Ex/IsaRv32.v
++++ b/Kami/Ex/IsaRv32.v
+@@ -603,6 +603,12 @@ Section RV32IM.
+   Definition kcsr_SSTATUS: nat := 256.  (* 0x100 : se lit 0, cœur sans S *)
+   Definition kcsr_SIE: nat := 260.      (* 0x104 *)
+   Definition kcsr_SIP: nat := 324.      (* 0x144 *)
++  (* A4.0 : registres de la protection mémoire (PMP) *)
++  Definition kcsr_PMPCFG0: nat := 928.  (* 0x3A0 *)
++  Definition kcsr_PMPADDR0: nat := 944. (* 0x3B0 *)
++  Definition kcsr_PMPADDR1: nat := 945.
++  Definition kcsr_PMPADDR2: nat := 946.
++  Definition kcsr_PMPADDR3: nat := 947.
+   (* masque de MPP (bits 12:11) : 6144 > 5000, que Rocq extrait en Nat.of_num_uint ; une somme évite ce type *)
+   Definition kmask_MPP: nat := 4096 + 2048.
+ 
+@@ -621,7 +627,12 @@ Section RV32IM.
+              "mtie" :: Bool;
+              "msie" :: Bool;
+              "meie" :: Bool;
+-             "msip" :: Bool }.
++             "msip" :: Bool;
++             "pmpcfg0" :: Bit 32;
++             "pmpaddr0" :: Bit 32;
++             "pmpaddr1" :: Bit 32;
++             "pmpaddr2" :: Bit 32;
++             "pmpaddr3" :: Bit 32 }.
+   Definition rv32PrivK: Kind := Struct rv32PrivStr.
+ 
+   Section CsrOps.
+@@ -653,6 +664,11 @@ Section RV32IM.
+        else IF a == $kcsr_MSTATUS then rv32MstatusWord st
+        else IF a == $kcsr_MIE then rv32MieWord st
+        else IF a == $kcsr_MIP then rv32MipWord st
++       else IF a == $kcsr_PMPCFG0 then st!rv32PrivStr@."pmpcfg0"
++       else IF a == $kcsr_PMPADDR0 then st!rv32PrivStr@."pmpaddr0"
++       else IF a == $kcsr_PMPADDR1 then st!rv32PrivStr@."pmpaddr1"
++       else IF a == $kcsr_PMPADDR2 then st!rv32PrivStr@."pmpaddr2"
++       else IF a == $kcsr_PMPADDR3 then st!rv32PrivStr@."pmpaddr3"
+        else IF (a == $kcsr_MHARTID || a == $kcsr_SSTATUS || a == $kcsr_SIE || a == $kcsr_SIP) then $0
+        else UniBit (Inv _) ($0 : Expr ty (SyntaxKind (Bit 32))))%kami_expr.
+ 
+@@ -768,6 +784,11 @@ Section RV32IM.
+       rv32CsrNewVal (rv32CsrRead st (getOffsetIE inst)) (rv32CsrSrc val1 inst) inst.
+     Definition rv32Mask: Expr ty (SyntaxKind (Bit 32)) :=
+       (UniBit (Inv _) ($3 : Expr ty (SyntaxKind (Bit 32))))%kami_expr.
++    (* A4.0 : masque WARL de pmpcfg0 (0x1F1F1F1F : R W X A de chaque octet ; verrou L et bits réservés à 0).
++       Construit par concaténation : un littéral > 5000 casserait l'imprimeur Bluespec. *)
++    Definition rv32PmpMask: Expr ty (SyntaxKind (Bit 32)) :=
++      ({$$(natToWord 8 31), {$$(natToWord 8 31), {$$(natToWord 8 31), $$(natToWord 8 31)}}}
++        : Expr ty (SyntaxKind (Bit 32)))%kami_expr.
+ 
+     Definition rv32NxMscratch: Expr ty (SyntaxKind (Bit 32)) :=
+       (IF rv32TrapNow st inst then st!rv32PrivStr@."mscratch"
+@@ -846,6 +867,31 @@ Section RV32IM.
+        else IF rv32IsMret inst then st!rv32PrivStr@."msip"
+        else IF rv32WrAt kcsr_MIP then rv32NwB3
+        else st!rv32PrivStr@."msip")%kami_expr.
++    Definition rv32NxPmpcfg0: Expr ty (SyntaxKind (Bit 32)) :=
++      (IF rv32TrapNow st inst then st!rv32PrivStr@."pmpcfg0"
++       else IF rv32IsMret inst then st!rv32PrivStr@."pmpcfg0"
++       else rv32CsrField (getOffsetIE inst) kcsr_PMPCFG0 (st!rv32PrivStr@."pmpcfg0") (rv32CsrNw ~& rv32PmpMask)
++                         (rv32CsrWen inst))%kami_expr.
++    Definition rv32NxPmpaddr0: Expr ty (SyntaxKind (Bit 32)) :=
++      (IF rv32TrapNow st inst then st!rv32PrivStr@."pmpaddr0"
++       else IF rv32IsMret inst then st!rv32PrivStr@."pmpaddr0"
++       else rv32CsrField (getOffsetIE inst) kcsr_PMPADDR0 (st!rv32PrivStr@."pmpaddr0") rv32CsrNw
++                         (rv32CsrWen inst))%kami_expr.
++    Definition rv32NxPmpaddr1: Expr ty (SyntaxKind (Bit 32)) :=
++      (IF rv32TrapNow st inst then st!rv32PrivStr@."pmpaddr1"
++       else IF rv32IsMret inst then st!rv32PrivStr@."pmpaddr1"
++       else rv32CsrField (getOffsetIE inst) kcsr_PMPADDR1 (st!rv32PrivStr@."pmpaddr1") rv32CsrNw
++                         (rv32CsrWen inst))%kami_expr.
++    Definition rv32NxPmpaddr2: Expr ty (SyntaxKind (Bit 32)) :=
++      (IF rv32TrapNow st inst then st!rv32PrivStr@."pmpaddr2"
++       else IF rv32IsMret inst then st!rv32PrivStr@."pmpaddr2"
++       else rv32CsrField (getOffsetIE inst) kcsr_PMPADDR2 (st!rv32PrivStr@."pmpaddr2") rv32CsrNw
++                         (rv32CsrWen inst))%kami_expr.
++    Definition rv32NxPmpaddr3: Expr ty (SyntaxKind (Bit 32)) :=
++      (IF rv32TrapNow st inst then st!rv32PrivStr@."pmpaddr3"
++       else IF rv32IsMret inst then st!rv32PrivStr@."pmpaddr3"
++       else rv32CsrField (getOffsetIE inst) kcsr_PMPADDR3 (st!rv32PrivStr@."pmpaddr3") rv32CsrNw
++                         (rv32CsrWen inst))%kami_expr.
+     Definition rv32NxUmode: Expr ty (SyntaxKind Bool) :=
+       (IF rv32TrapNow st inst then $$false
+        else IF rv32IsMret inst then !(st!rv32PrivStr@."mppm")
+@@ -921,7 +967,12 @@ Section RV32IM.
+          "mtie" ::= rv32NxMtie ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
+          "msie" ::= rv32NxMsie ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
+          "meie" ::= rv32NxMeie ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
+-         "msip" ::= rv32NxMsip ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr })%kami_expr.
++         "msip" ::= rv32NxMsip ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "pmpcfg0" ::= rv32NxPmpcfg0 ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "pmpaddr0" ::= rv32NxPmpaddr0 ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "pmpaddr1" ::= rv32NxPmpaddr1 ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "pmpaddr2" ::= rv32NxPmpaddr2 ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "pmpaddr3" ::= rv32NxPmpaddr3 ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr })%kami_expr.
+ 
+ 
+ 
+@@ -961,7 +1012,12 @@ Section RV32IM.
+          "mtie" ::= (#st!rv32PrivStr@."mtie");
+          "msie" ::= (#st!rv32PrivStr@."msie");
+          "meie" ::= (#st!rv32PrivStr@."meie");
+-         "msip" ::= (#st!rv32PrivStr@."msip") })
++         "msip" ::= (#st!rv32PrivStr@."msip");
++         "pmpcfg0" ::= (#st!rv32PrivStr@."pmpcfg0");
++         "pmpaddr0" ::= (#st!rv32PrivStr@."pmpaddr0");
++         "pmpaddr1" ::= (#st!rv32PrivStr@."pmpaddr1");
++         "pmpaddr2" ::= (#st!rv32PrivStr@."pmpaddr2");
++         "pmpaddr3" ::= (#st!rv32PrivStr@."pmpaddr3") })
+        else rv32PrivNext ty st val1 val2 pc inst)%kami_expr.
+ 
+   (** Interruptions (A3.1).  Une interruption est prise au commit d'une instruction de classe
+@@ -1021,7 +1077,12 @@ Section RV32IM.
+          "mtie" ::= (#st!rv32PrivStr@."mtie");
+          "msie" ::= (#st!rv32PrivStr@."msie");
+          "meie" ::= (#st!rv32PrivStr@."meie");
+-         "msip" ::= (#st!rv32PrivStr@."msip") })
++         "msip" ::= (#st!rv32PrivStr@."msip");
++         "pmpcfg0" ::= (#st!rv32PrivStr@."pmpcfg0");
++         "pmpaddr0" ::= (#st!rv32PrivStr@."pmpaddr0");
++         "pmpaddr1" ::= (#st!rv32PrivStr@."pmpaddr1");
++         "pmpaddr2" ::= (#st!rv32PrivStr@."pmpaddr2");
++         "pmpaddr3" ::= (#st!rv32PrivStr@."pmpaddr3") })
+        else rv32PrivNextJ ty st val1 val2 pc inst)%kami_expr.
+ 
+   Instance rv32Exec:

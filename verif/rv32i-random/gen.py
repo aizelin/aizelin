@@ -47,7 +47,9 @@ CSRS = [0x340, 0x305, 0x341, 0x342, 0x343]     # mscratch, mtvec, mepc, mcause, 
 # particulier : mhartid (lecture 0, écriture = trap), cycle/time/instret (tout accès = trap) et des
 # adresses sans champ (lecture -1, écriture ignorée).
 CSRS_ODD = [0xF14, 0xC00, 0xC01, 0xC02, 0x000, 0xB03, 0x102]
-CSR_NEW = [0x300, 0x304, 0x344]                # J3b/A3.0 : mstatus, mie, mip
+CSR_PMP = [0x3A0, 0x3B0, 0x3B1, 0x3B2, 0x3B3]    # J3b/A4.0 : pmpcfg0, pmpaddr0..3 (lecture/écriture ; pmpcfg0 filtré par PMP_MASK)
+PMP_MASK = 0x1F1F1F1F                          # R W X A de chaque octet ; verrou L et bits réservés à 0
+CSR_NEW = [0x300, 0x304, 0x344] + CSR_PMP       # J3b/A3.0 : mstatus, mie, mip ; A4.0 : + PMP
 CSRS_BODY = ([0x341, 0x342, 0x343] if TRAP_ON else CSRS) + CSR_NEW
 CSR_SABS = [0x100, 0x104, 0x144]               # sstatus, sie, sip : cœur sans mode S, lisent 0, écriture ignorée
 CSR_READBACK = CSRS + CSR_NEW + CSR_SABS       # lues et rangées à RESULT_BASE + 4*32.. en fin de programme
@@ -422,6 +424,7 @@ class Ref:
         self.x = [0] * 32
         self.pc = 0
         self.csr = {a: 0 for a in CSRS}
+        self.pmp = {a: 0 for a in CSR_PMP}              # A4.0
         # J3b/A3.0 : champs de mstatus, mie, mip (remise à zéro : MPP = U, tout à 0)
         self.mie = self.mpie = self.mpp = 0
         self.mode = 3                                  # A3.1 : mode courant (3 = M, 0 = U) ; remise à zéro : M
@@ -431,6 +434,8 @@ class Ref:
     def csr_read(self, a):
         if a in self.csr:
             return self.csr[a]
+        if a in self.pmp:
+            return self.pmp[a]
         if a == 0x300:
             return (self.mpp << 11) | (self.mpie << 7) | (self.mie << 3)
         if a == 0x304:
@@ -445,6 +450,8 @@ class Ref:
     def csr_write(self, a, new):
         if a in self.csr:
             self.csr[a] = new & (MASK & ~3 if a == 0x341 else MASK)
+        elif a in self.pmp:
+            self.pmp[a] = new & (PMP_MASK if a == 0x3A0 else MASK)
         elif a == 0x300:
             self.mie, self.mpie = (new >> 3) & 1, (new >> 7) & 1
             if (new >> 11) & 3 in (0, 3):             # MPP : WARL, seulement U (0) et M (3)

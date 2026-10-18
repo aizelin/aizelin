@@ -31,7 +31,7 @@ module tb;
       $display("M %0d %02x%02x%02x%02x", i, dut.ram.byte3[i], dut.ram.byte2[i], dut.ram.byte1[i], dut.ram.byte0[i]);
     for (i = 5120; i < 5632; i = i + 1)
       $display("M %0d %02x%02x%02x%02x", i, dut.ram.byte3[i], dut.ram.byte2[i], dut.ram.byte1[i], dut.ram.byte0[i]);
-    for (i = 6144; i < 6187; i = i + 1)
+    for (i = 6144; i < 6192; i = i + 1)
       $display("M %0d %02x%02x%02x%02x", i, dut.ram.byte3[i], dut.ram.byte2[i], dut.ram.byte1[i], dut.ram.byte0[i]);
     $display("CYCLES %0d", cycles);
     $finish;

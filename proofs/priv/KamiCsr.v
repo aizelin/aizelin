@@ -320,6 +320,17 @@ Section HwModel.
   Definition hf13 (x: fullType type (SyntaxKind rv32PrivK)) : bool :=
     x (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS Fin.F1)))))))))))).
 
+  Definition hf14 (x: fullType type (SyntaxKind rv32PrivK)) : Word.word 32 :=
+    x (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS Fin.F1))))))))))))).
+  Definition hf15 (x: fullType type (SyntaxKind rv32PrivK)) : Word.word 32 :=
+    x (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS Fin.F1)))))))))))))).
+  Definition hf16 (x: fullType type (SyntaxKind rv32PrivK)) : Word.word 32 :=
+    x (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS Fin.F1))))))))))))))).
+  Definition hf17 (x: fullType type (SyntaxKind rv32PrivK)) : Word.word 32 :=
+    x (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS Fin.F1)))))))))))))))).
+  Definition hf18 (x: fullType type (SyntaxKind rv32PrivK)) : Word.word 32 :=
+    x (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS (Fin.FS Fin.F1))))))))))))))))).
+
   Definition hw_rel (x: fullType type (SyntaxKind rv32PrivK)) (h: HW) (md: PrivMode) : Prop :=
     Zmod.unsigned (hf1 x) = h_mscratch h /\ Zmod.unsigned (hf2 x) = h_mtvec h /\
     Zmod.unsigned (hf3 x) = h_mepc h /\ Zmod.unsigned (hf4 x) = h_mcause h /\
@@ -327,7 +338,10 @@ Section HwModel.
     h_mie h = (if hf6 x then 1 else 0) /\ h_mpie h = (if hf7 x then 1 else 0) /\
     h_mpp h = (if hf8 x then 3 else 0) /\ md = (if hf9 x then User else Machine) /\
     h_mtie h = (if hf10 x then 1 else 0) /\ h_msie h = (if hf11 x then 1 else 0) /\
-    h_meie h = (if hf12 x then 1 else 0) /\ h_msip h = (if hf13 x then 1 else 0).
+    h_meie h = (if hf12 x then 1 else 0) /\ h_msip h = (if hf13 x then 1 else 0) /\
+    Zmod.unsigned (hf14 x) = h_pmpcfg0 h /\ Zmod.unsigned (hf15 x) = h_pmpaddr0 h /\
+    Zmod.unsigned (hf16 x) = h_pmpaddr1 h /\ Zmod.unsigned (hf17 x) = h_pmpaddr2 h /\
+    Zmod.unsigned (hf18 x) = h_pmpaddr3 h.
 
   (** Constantes numériques côté Kami. *)
   Lemma k_sys : Zmod.unsigned (evalConstT (k := Bit 7) $kopcode_SYSTEM) = 115.
@@ -387,6 +401,16 @@ Section HwModel.
   Lemma k_c12_260 : Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_SIE) = 260.
   Proof. vm_compute; reflexivity. Qed.
   Lemma k_c12_324 : Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_SIP) = 324.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_c12_928 : Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_PMPCFG0) = 928.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_c12_944 : Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_PMPADDR0) = 944.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_c12_945 : Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_PMPADDR1) = 945.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_c12_946 : Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_PMPADDR2) = 946.
+  Proof. vm_compute; reflexivity. Qed.
+  Lemma k_c12_947 : Zmod.unsigned (evalConstT (k := Bit 12) $kcsr_PMPADDR3) = 947.
   Proof. vm_compute; reflexivity. Qed.
   Lemma k_b2_0z : Zmod.unsigned (evalConstT (k := Bit 2) $0) = 0.
   Proof. vm_compute; reflexivity. Qed.
@@ -633,6 +657,8 @@ Section HwModel.
     else if Z.eqb a 834 then hf4 x else if Z.eqb a 835 then hf5 x
     else if Z.eqb a 768 then m_mstatusW x else if Z.eqb a 772 then m_mieW x
     else if Z.eqb a 836 then m_mipW x
+    else if Z.eqb a 928 then hf14 x else if Z.eqb a 944 then hf15 x else if Z.eqb a 945 then hf16 x
+    else if Z.eqb a 946 then hf17 x else if Z.eqb a 947 then hf18 x
     else if orb (orb (orb (Z.eqb a 3860) (Z.eqb a 256)) (Z.eqb a 260)) (Z.eqb a 324) then Zmod.zero
     else Zmod.not Zmod.zero.
 
@@ -643,8 +669,6 @@ Section HwModel.
     cbv [rv32CsrRead m_read3 rv32MstatusWord rv32MieWord rv32MipWord m_mstatusW m_mieW m_mipW K8 K128 K2048 K6144].
     cbn [evalExpr evalUniBool evalBinBool evalUniBit evalBinBit].
     rewrite !isEq_Bit_eqb, csr12_unsigned.
-    rewrite k_c12_832, k_c12_773, k_c12_833, k_c12_834, k_c12_835, k_c12_3860,
-      k_c12_768, k_c12_772, k_c12_836, k_c12_256, k_c12_260, k_c12_324.
     reflexivity.
   Qed.
 
@@ -753,6 +777,27 @@ Section HwModel.
   Lemma nx13 x3 v1 pc inst :
     hf13 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
     = evalExpr (rv32NxMsip type (XS x3) (Var type (SyntaxKind (Data rv32DataBytes)) v1) (VI inst)).
+  Proof. reflexivity. Qed.
+
+  Lemma nx14 x3 v1 pc inst :
+    hf14 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
+    = evalExpr (rv32NxPmpcfg0 type (XS x3) (Var type (SyntaxKind (Data rv32DataBytes)) v1) (VI inst)).
+  Proof. reflexivity. Qed.
+  Lemma nx15 x3 v1 pc inst :
+    hf15 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
+    = evalExpr (rv32NxPmpaddr0 type (XS x3) (Var type (SyntaxKind (Data rv32DataBytes)) v1) (VI inst)).
+  Proof. reflexivity. Qed.
+  Lemma nx16 x3 v1 pc inst :
+    hf16 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
+    = evalExpr (rv32NxPmpaddr1 type (XS x3) (Var type (SyntaxKind (Data rv32DataBytes)) v1) (VI inst)).
+  Proof. reflexivity. Qed.
+  Lemma nx17 x3 v1 pc inst :
+    hf17 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
+    = evalExpr (rv32NxPmpaddr2 type (XS x3) (Var type (SyntaxKind (Data rv32DataBytes)) v1) (VI inst)).
+  Proof. reflexivity. Qed.
+  Lemma nx18 x3 v1 pc inst :
+    hf18 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
+    = evalExpr (rv32NxPmpaddr3 type (XS x3) (Var type (SyntaxKind (Data rv32DataBytes)) v1) (VI inst)).
   Proof. reflexivity. Qed.
 
   Definition m_nw (x3: fullType type (SyntaxKind rv32PrivK)) (v1: Word.word 32) (w: Z) : Word.word 32 :=
@@ -949,6 +994,54 @@ Section HwModel.
     rewrite ev_trap, ev_mret, (ev_wrat _ _ _ k_c12_836), ev_nwB3. reflexivity.
   Qed.
 
+  Lemma ev_nx14 x3 v1 pc inst :
+    hf14 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
+    = m_fld x3 (Zmod.unsigned inst) 928 (hf14 x3)
+        (Zmod.and (m_nw x3 v1 (Zmod.unsigned inst)) (evalExpr (rv32PmpMask type))).
+  Proof.
+    rewrite nx14. cbv [rv32NxPmpcfg0 m_fld]. cbn [evalExpr evalBinBit].
+    rewrite ev_trap, ev_mret.
+    rewrite (field_eval _ _ 928 _ _ _ k_c12_928). cbn [evalExpr evalBinBit].
+    rewrite ev_nw, ev_wen, csr12_unsigned.
+    reflexivity.
+  Qed.
+  Lemma ev_nx15 x3 v1 pc inst :
+    hf15 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
+    = m_fld x3 (Zmod.unsigned inst) 944 (hf15 x3) (m_nw x3 v1 (Zmod.unsigned inst)).
+  Proof.
+    rewrite nx15. cbv [rv32NxPmpaddr0 m_fld]. cbn [evalExpr].
+    rewrite ev_trap, ev_mret.
+    rewrite (field_eval _ _ 944 _ _ _ k_c12_944), ev_nw, ev_wen, csr12_unsigned.
+    reflexivity.
+  Qed.
+  Lemma ev_nx16 x3 v1 pc inst :
+    hf16 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
+    = m_fld x3 (Zmod.unsigned inst) 945 (hf16 x3) (m_nw x3 v1 (Zmod.unsigned inst)).
+  Proof.
+    rewrite nx16. cbv [rv32NxPmpaddr1 m_fld]. cbn [evalExpr].
+    rewrite ev_trap, ev_mret.
+    rewrite (field_eval _ _ 945 _ _ _ k_c12_945), ev_nw, ev_wen, csr12_unsigned.
+    reflexivity.
+  Qed.
+  Lemma ev_nx17 x3 v1 pc inst :
+    hf17 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
+    = m_fld x3 (Zmod.unsigned inst) 946 (hf17 x3) (m_nw x3 v1 (Zmod.unsigned inst)).
+  Proof.
+    rewrite nx17. cbv [rv32NxPmpaddr2 m_fld]. cbn [evalExpr].
+    rewrite ev_trap, ev_mret.
+    rewrite (field_eval _ _ 946 _ _ _ k_c12_946), ev_nw, ev_wen, csr12_unsigned.
+    reflexivity.
+  Qed.
+  Lemma ev_nx18 x3 v1 pc inst :
+    hf18 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst))
+    = m_fld x3 (Zmod.unsigned inst) 947 (hf18 x3) (m_nw x3 v1 (Zmod.unsigned inst)).
+  Proof.
+    rewrite nx18. cbv [rv32NxPmpaddr3 m_fld]. cbn [evalExpr].
+    rewrite ev_trap, ev_mret.
+    rewrite (field_eval _ _ 947 _ _ _ k_c12_947), ev_nw, ev_wen, csr12_unsigned.
+    reflexivity.
+  Qed.
+
   Definition K3 : Word.word 32 := evalConstT (k := Bit 32) $3.
 
   Lemma ev_nx3 x3 v1 pc inst :
@@ -986,9 +1079,12 @@ Section ClassTable.
   Definition ccls_tag (c: ccls) : Z :=
     match c with CFive => 0 | CTrap => 1 | CZero => 2 | COnes => 3 | CFree => 4 end.
 
-  Definition five_addr (a: Z) : bool :=
+  Definition five_addr8 (a: Z) : bool :=
     orb (orb (orb (orb (orb (orb (orb (Z.eqb a 773) (Z.eqb a 832)) (Z.eqb a 833)) (Z.eqb a 834)) (Z.eqb a 835))
                   (Z.eqb a 768)) (Z.eqb a 772)) (Z.eqb a 836).
+  Definition pmp_addr (a: Z) : bool :=
+    orb (orb (orb (orb (Z.eqb a 928) (Z.eqb a 944)) (Z.eqb a 945)) (Z.eqb a 946)) (Z.eqb a 947).
+  Definition five_addr (a: Z) : bool := orb (five_addr8 a) (pmp_addr a).
   (** Adresses lues 0 : [mhartid], et les registres S absents [sstatus], [sie], [sip]. *)
   Definition zero_addr (a: Z) : bool :=
     orb (orb (orb (Z.eqb a 3860) (Z.eqb a 256)) (Z.eqb a 260)) (Z.eqb a 324).
@@ -1214,8 +1310,9 @@ Section HwCsrCase.
   Proof. intros <-. rewrite ZToReg_eq. symmetry. apply Zmod.of_Z_unsigned. Qed.
 
   Lemma five_addr_spec a : five_addr a = true ->
-    a = 773 \/ a = 832 \/ a = 833 \/ a = 834 \/ a = 835 \/ a = 768 \/ a = 772 \/ a = 836.
-  Proof. intros H. cbv [five_addr] in H. rewrite !Bool.orb_true_iff, !Z.eqb_eq in H. tauto. Qed.
+    a = 773 \/ a = 832 \/ a = 833 \/ a = 834 \/ a = 835 \/ a = 768 \/ a = 772 \/ a = 836 \/
+    a = 928 \/ a = 944 \/ a = 945 \/ a = 946 \/ a = 947.
+  Proof. intros H. cbv [five_addr five_addr8 pmp_addr] in H. rewrite !Bool.orb_true_iff, !Z.eqb_eq in H. tauto. Qed.
 
   (** [mstatus], [mie], [mip] du matériel valent ceux de la spécification (A3.0). *)
   Lemma mstatusW_unsigned x h md : hw_rel x h md -> Zmod.unsigned (m_mstatusW x) = mstatus_word h.
@@ -1230,7 +1327,7 @@ Section HwCsrCase.
   Qed.
   Lemma mipW_unsigned x h md : hw_rel x h md -> Zmod.unsigned (m_mipW x) = mip_word h.
   Proof.
-    intros (_ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & R13). cbv [m_mipW mip_word].
+    intros (_ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & R13 & _ & _ & _ & _ & _). cbv [m_mipW mip_word].
     rewrite R13. destruct (hf13 x); vm_compute; reflexivity.
   Qed.
 
@@ -1240,7 +1337,7 @@ Section HwCsrCase.
      \/ ccls_tag (ccls_of (riscv.Spec.CSR.lookupCSR a)) = 3) ->
     m_read3 x3 a = cread (ccls_of (riscv.Spec.CSR.lookupCSR a)) h (riscv.Spec.CSR.lookupCSR a).
   Proof.
-    intros Hrel Ha Ht. pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & _).
+    intros Hrel Ha Ht. pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & _ & _ & _ & _ & _ & _ & _ & _ & R14 & R15 & R16 & R17 & R18).
     pose proof (class_table a Ha) as T. cbv [class_ok] in T.
     repeat match goal with H: andb _ _ = true |- _ => apply andb_prop in H; destruct H end.
     match goal with
@@ -1254,9 +1351,10 @@ Section HwCsrCase.
     - (* classe CFive *)
       rewrite Ht in T0. cbn in T0. symmetry in T0.
       apply five_addr_spec in T0.
-      destruct T0 as [-> | [-> | [-> | [-> | [-> | [-> | [-> | ->]]]]]]]; cbv [riscv.Spec.CSR.lookupCSR];
+      destruct T0 as [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | ->]]]]]]]]]]]]; cbv [riscv.Spec.CSR.lookupCSR];
         cbn [Z.eqb Pos.eqb ccls_of cread csr_get]; cbn [Z.eqb Pos.eqb].
       1-5: apply hw_word_eq; assumption.
+      4-8: apply hw_word_eq; assumption.
       + apply hw_word_eq. exact (mstatusW_unsigned x3 h md Hrel).
       + apply hw_word_eq. exact (mieW_unsigned x3 h md Hrel).
       + apply hw_word_eq. exact (mipW_unsigned x3 h md Hrel).
@@ -1268,10 +1366,10 @@ Section HwCsrCase.
     - (* classe COnes *)
       rewrite Ht in T3. cbn in T3. symmetry in T3.
       apply Bool.negb_true_iff in T3. rewrite !Bool.orb_false_iff in T3.
-      destruct T3 as [[F Tr] Z0]. cbv [five_addr] in F. rewrite !Bool.orb_false_iff in F.
-      destruct F as [[[[[[[L2 L1] L3] L4] L5] L6] L7] L8].
+      destruct T3 as [[F Tr] Z0]. cbv [five_addr five_addr8 pmp_addr] in F. rewrite !Bool.orb_false_iff in F.
+      destruct F as [[[[[[[[L2 L1] L3] L4] L5] L6] L7] L8] [[[[P1 P2] P3] P4] P5]].
       cbv [zero_addr] in Z0. rewrite !Bool.orb_false_iff in Z0. destruct Z0 as [[[Z1 Z2] Z3] Z4].
-      rewrite L1, L2, L3, L4, L5, L6, L7, L8, Z1, Z2, Z3, Z4.
+      rewrite L1, L2, L3, L4, L5, L6, L7, L8, P1, P2, P3, P4, P5, Z1, Z2, Z3, Z4.
       cbv [cread]. destruct (ccls_of (riscv.Spec.CSR.lookupCSR a)) eqn:Ec; cbn [ccls_tag] in Ht; try discriminate.
       rewrite ZToReg_eq, not_zero_eq. reflexivity.
   Qed.
@@ -1279,7 +1377,7 @@ Section HwCsrCase.
   Proof. intros Hl. change 3 with (Z.ones 2). rewrite Z.testbit_ones_nonneg by lia. reflexivity. Qed.
 
   Lemma trap_target_unsigned (m: Z) : 0 <= m < 2 ^ 32 ->
-    Zmod.unsigned (trap_target (mkHW 0 m 0 0 0 0 0 0 0 0 0 0)) = Z.land m (-4).
+    Zmod.unsigned (trap_target (mkHW 0 m 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)) = Z.land m (-4).
   Proof.
     intros Hm. cbv [trap_target]. cbn [h_mtvec]. rewrite ZToReg_eq, Zmod.unsigned_of_Z.
     assert (E: Z.shiftl m (-2) * 4 = Z.land m (-4)).
@@ -1321,13 +1419,13 @@ Section HwCsrCase.
     0 <= info < 4294967296 ->
     @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) cause info).
   Proof.
-    intros (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13) Hmd Hc Hinfo.
+    intros (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13 & O14 & O15 & O16 & O17 & O18) Hmd Hc Hinfo.
     pose proof (Zmod.unsigned_range pc) as [Hr | [Hr | Hr]]; [|lia|lia].
     change (2 ^ Z.of_nat 32) with 4294967296 in Hr.
     destruct (land_mask_bounds _ Hr) as [Hl1 Hl2].
-    cbv [hw_ok trap_hw_i u32]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip].
+    cbv [hw_ok trap_hw_i u32]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
     change (2 ^ Z.of_nat 32) with 4294967296 in *. change (2 ^ 32) with 4294967296 in *.
-    refine (conj O1 (conj O2 (conj Hl1 (conj Hl2 (conj _ (conj _ (conj _ (conj _ (conj _ (conj O10 (conj O11 (conj O12 O13)))))))))))).
+    refine (conj O1 (conj O2 (conj Hl1 (conj Hl2 (conj _ (conj _ (conj _ (conj _ (conj _ (conj O10 (conj O11 (conj O12 (conj O13 (conj O14 (conj O15 (conj O16 (conj O17 O18))))))))))))))))).
     - destruct Hc as [E | [E | [E | E]]]; subst; lia.
     - lia.
     - left. reflexivity.
@@ -1361,7 +1459,7 @@ Section HwCsrCase.
     @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) cause info).
   Proof.
     intros Hrel Hok Ht Hcause Hc Hinfo.
-    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13).
+    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
     assert (Hmd: md = User \/ md = Machine) by (rewrite R9; destruct (hf9 x3); auto).
     assert (Hib: 0 <= info < 4294967296).
     { rewrite <- Hinfo. pose proof (Zmod.unsigned_range inst) as [Hr | [Hr | Hr]]; [|lia|lia].
@@ -1370,14 +1468,14 @@ Section HwCsrCase.
     - rewrite ev_privVal, Ht. reflexivity.
     - rewrite ev_privNpc, Ht.
       apply Zmod.unsigned_inj. rewrite unsigned_and_mask.
-      replace (trap_target h) with (trap_target (mkHW 0 (h_mtvec h) 0 0 0 0 0 0 0 0 0 0)) by reflexivity.
+      replace (trap_target h) with (trap_target (mkHW 0 (h_mtvec h) 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)) by reflexivity.
       rewrite trap_target_unsigned, R2; [reflexivity|].
       pose proof (Zmod.unsigned_range (hf2 x3)) as [Hr | [Hr | Hr]]; [|lia|lia].
       rewrite R2 in Hr. change (2 ^ Z.of_nat 32) with 4294967296 in Hr. change (2 ^ 32) with 4294967296. exact Hr.
-    - cbv [hw_rel]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip trap_hw trap_hw_i].
-      rewrite ev_nx1, ev_nx2, ev_nx3, ev_nx4, ev_nx5, ev_nx6, ev_nx7, ev_nx8, ev_nx9, ev_nx10, ev_nx11, ev_nx12, ev_nx13, Ht.
+    - cbv [hw_rel]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3 trap_hw trap_hw_i].
+      rewrite ev_nx1, ev_nx2, ev_nx3, ev_nx4, ev_nx5, ev_nx6, ev_nx7, ev_nx8, ev_nx9, ev_nx10, ev_nx11, ev_nx12, ev_nx13, ev_nx14, ev_nx15, ev_nx16, ev_nx17, ev_nx18, Ht.
       cbv [m_fld]. rewrite Ht.
-      refine (conj R1 (conj R2 (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj R10 (conj R11 (conj R12 R13)))))))))))).
+      refine (conj R1 (conj R2 (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj R10 (conj R11 (conj R12 (conj R13 (conj R14 (conj R15 (conj R16 (conj R17 R18))))))))))))))))).
       + rewrite unsigned_and_mask. reflexivity.
       + rewrite unsigned_cause_expr. exact Hcause.
       + cbn iota. rewrite <- Hinfo.
@@ -1500,11 +1598,18 @@ Section HwCsrCase.
       + cbn [orb]. rewrite Hp. reflexivity.
   Qed.
 
+  Lemma pmp_mask_unsigned : Zmod.unsigned (evalExpr (rv32PmpMask type)) = 522133279.
+  Proof. vm_compute. reflexivity. Qed.
+  Lemma unsigned_pmp_and (a: Word.word 32) :
+    Zmod.unsigned (Zmod.and a (evalExpr (rv32PmpMask type))) = Z.land (Zmod.unsigned a) 522133279.
+  Proof. rewrite bits.unsigned_and, pmp_mask_unsigned. reflexivity. Qed.
+
   Ltac nfw_close :=
     repeat split;
     first [ assumption
           | reflexivity
           | (rewrite unsigned_and_mask; reflexivity)
+          | (rewrite unsigned_pmp_and; reflexivity)
           | (symmetry; apply bit_of_b2z; lia)
           | (apply mppw_ok; assumption) ].
 
@@ -1524,30 +1629,35 @@ Section HwCsrCase.
     h_mtie hn = (if (if Z.eqb c12 772 then bit_of NW 7 else hf10 x3) then 1 else 0) /\
     h_msie hn = (if (if Z.eqb c12 772 then bit_of NW 3 else hf11 x3) then 1 else 0) /\
     h_meie hn = (if (if Z.eqb c12 772 then bit_of NW 11 else hf12 x3) then 1 else 0) /\
-    h_msip hn = (if (if Z.eqb c12 836 then bit_of NW 3 else hf13 x3) then 1 else 0).
+    h_msip hn = (if (if Z.eqb c12 836 then bit_of NW 3 else hf13 x3) then 1 else 0) /\
+    Zmod.unsigned (m_fld x3 w 928 (hf14 x3) (Zmod.and NW (evalExpr (rv32PmpMask type)))) = h_pmpcfg0 hn /\
+    Zmod.unsigned (m_fld x3 w 944 (hf15 x3) NW) = h_pmpaddr0 hn /\
+    Zmod.unsigned (m_fld x3 w 945 (hf16 x3) NW) = h_pmpaddr1 hn /\
+    Zmod.unsigned (m_fld x3 w 946 (hf17 x3) NW) = h_pmpaddr2 hn /\
+    Zmod.unsigned (m_fld x3 w 947 (hf18 x3) NW) = h_pmpaddr3 hn.
   Proof.
     intros Hrel Hc Hr Hnt S770 Hm hn.
-    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13).
+    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
     cbv [m_fld]. rewrite Hnt, S770, Hm, Hc. cbn [orb andb].
     cbv [hn].
     destruct (five_addr c12) eqn:F5.
-    - destruct (five_addr_spec c12 F5) as [-> | [-> | [-> | [-> | [-> | [-> | [-> | ->]]]]]]];
+    - destruct (five_addr_spec c12 F5) as [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | ->]]]]]]]]]]]];
         cbv [riscv.Spec.CSR.lookupCSR];
         cbn [Z.eqb Pos.eqb ccls_of cwrite csr_set hs_mscratch hs_mtvec hs_mepc hs_mcause hs_mtval hs_mie hs_mpie
-             hs_mpp hs_mtie hs_msie hs_meie hs_msip
-             h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip];
+             hs_mpp hs_mtie hs_msie hs_meie hs_msip hs_pmpcfg0 hs_pmpaddr0 hs_pmpaddr1 hs_pmpaddr2 hs_pmpaddr3
+             h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3];
         cbn [Z.eqb Pos.eqb];
         nfw_close.
-    - cbv [five_addr] in F5. rewrite !Bool.orb_false_iff in F5.
-      destruct F5 as [[[[[[[E773 E832] E833] E834] E835] E768] E772] E836].
-      assert (F5': five_addr c12 = false) by (cbv [five_addr]; rewrite E773, E832, E833, E834, E835, E768, E772, E836; reflexivity).
+    - cbv [five_addr five_addr8 pmp_addr] in F5. rewrite !Bool.orb_false_iff in F5.
+      destruct F5 as [[[[[[[[E773 E832] E833] E834] E835] E768] E772] E836] [[[[E928 E944] E945] E946] E947]].
+      assert (F5': five_addr c12 = false) by (cbv [five_addr five_addr8 pmp_addr]; rewrite E773, E832, E833, E834, E835, E768, E772, E836, E928, E944, E945, E946, E947; reflexivity).
       pose proof (class_table c12 Hr) as T. cbv [class_ok] in T.
       apply andb_prop in T; destruct T as [T _]; apply andb_prop in T; destruct T as [T0 _].
       apply Bool.eqb_prop in T0.
       assert (Hcl: ccls_of (riscv.Spec.CSR.lookupCSR c12) <> CFive).
       { intro E. rewrite E in T0. cbn in T0. rewrite F5' in T0. discriminate. }
       rewrite (cwrite_other c12 h _ Hr F5' Hcl).
-      rewrite E773, E832, E833, E834, E835, E768, E772, E836. cbn [andb].
+      rewrite E773, E832, E833, E834, E835, E768, E772, E836, E928, E944, E945, E946, E947. cbn [andb].
       nfw_close.
   Qed.
 
@@ -1563,12 +1673,12 @@ Section HwCsrCase.
                    (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice (Zmod.unsigned inst) 20 32))) regs h)) md.
   Proof.
     intros Hrel Hok Hop Hf Hv1 Hnt Hnf.
-    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13).
+    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
     rewrite (csr_nontrap_unified _ _ _ _ _ _ _ Hf). cbn [snd].
     pose proof (m_isSys_false_f3 (Zmod.unsigned inst) 770 Hf) as S770.
     cbv [hw_rel].
     rewrite ev_nx1, ev_nx2, ev_nx3, ev_nx4, ev_nx5, ev_nx6, ev_nx7, ev_nx8, ev_nx9,
-      ev_nx10, ev_nx11, ev_nx12, ev_nx13, Hnt, S770.
+      ev_nx10, ev_nx11, ev_nx12, ev_nx13, ev_nx14, ev_nx15, ev_nx16, ev_nx17, ev_nx18, Hnt, S770.
     cbn iota.
     destruct (csr_wen (bitSlice (Zmod.unsigned inst) 12 15) (bitSlice (Zmod.unsigned inst) 15 20)) eqn:Ew.
     - pose proof (Zmod.unsigned_range inst) as [Hw0 | [Hw0 | Hw0]]; [|lia|lia].
@@ -1596,16 +1706,29 @@ Section HwCsrCase.
       pose proof (next_fields_write x3 h md (Zmod.unsigned inst) (bitSlice (Zmod.unsigned inst) 20 32)
                     (m_nw x3 v1 (Zmod.unsigned inst)) Hrel eq_refl H12 Hnt S770 Hm) as F.
       rewrite HNW in F.
-      destruct F as (F1 & F2 & F3 & F4 & F5 & F6 & F7 & F8 & F10 & F11 & F12 & F13).
+      destruct F as (F1 & F2 & F3 & F4 & F5 & F6 & F7 & F8 & F10 & F11 & F12 & F13 & F14 & F15 & F16 & F17 & F18).
       cbv [m_fld]. rewrite Hnt, S770, Hm. cbn [orb andb].
       rewrite HNW.
       cbv [m_fld] in F1, F2. rewrite Hnt, S770, Hm in F1, F2. cbn [orb andb] in F1, F2.
       rewrite Hm in F3, F4, F5. cbn [andb] in F3, F4, F5.
-      refine (conj F1 (conj F2 (conj F3 (conj F4 (conj F5 (conj F6 (conj F7 (conj F8 (conj R9 (conj F10 (conj F11 (conj F12 F13)))))))))))).
+      cbv [m_fld] in F14, F15, F16, F17, F18. rewrite Hnt, S770, Hm in F14, F15, F16, F17, F18. cbn [orb andb] in F14, F15, F16, F17, F18.
+      refine (conj F1 (conj F2 (conj F3 (conj F4 (conj F5 (conj F6 (conj F7 (conj F8 (conj R9 (conj F10 (conj F11 (conj F12 (conj F13 (conj F14 (conj F15 (conj F16 (conj F17 F18))))))))))))))))).
     - assert (Hnw: m_wen (Zmod.unsigned inst) = false) by (exact Ew).
       cbv [m_fld]. rewrite Hnt, S770, Hnw. cbn [andb orb].
-      cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip].
+      cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
       repeat split; assumption.
+  Qed.
+
+  Lemma land_pmp_bounds v : 0 <= v -> 0 <= Z.land v 522133279 < 4294967296.
+  Proof.
+    intros H. split; [apply Z.land_nonneg; right; lia|].
+    destruct (Z.eq_dec (Z.land v 522133279) 0) as [E|E]; [rewrite E; lia|].
+    assert (Hp: 0 < Z.land v 522133279) by (pose proof (Z.land_nonneg v 522133279); lia).
+    apply (Z.lt_le_trans _ (2 ^ 32)); [|vm_compute; discriminate].
+    apply Z.log2_lt_pow2; [exact Hp|].
+    pose proof (Z.log2_land v 522133279 H ltac:(lia)) as L.
+    assert (E28: Z.log2 522133279 = 28) by (vm_compute; reflexivity).
+    pose proof (Z.le_min_r (Z.log2 v) (Z.log2 522133279)) as M. lia.
   Qed.
 
   Lemma hw_ok_cwrite cl h c v :
@@ -1613,12 +1736,12 @@ Section HwCsrCase.
     @hw_ok 32 (cwrite cl h c v).
   Proof.
     intros Hok Hv Hf. destruct cl; try exact Hok.
-    cbv [cwrite]. destruct (Hf eq_refl) as [-> | [-> | [-> | [-> | [-> | [-> | [-> | ->]]]]]]];
-      cbv [csr_set]; destruct Hok as (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13);
-      cbv [hw_ok u32 hs_mscratch hs_mtvec hs_mepc hs_mcause hs_mtval hs_mie hs_mpie hs_mpp hs_mtie hs_msie hs_meie hs_msip] in *;
-      cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip] in *;
+    cbv [cwrite]. destruct (Hf eq_refl) as [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | ->]]]]]]]]]]]];
+      cbv [csr_set]; destruct Hok as (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13 & O14 & O15 & O16 & O17 & O18);
+      cbv [hw_ok u32 hs_mscratch hs_mtvec hs_mepc hs_mcause hs_mtval hs_mie hs_mpie hs_mpp hs_mtie hs_msie hs_meie hs_msip hs_pmpcfg0 hs_pmpaddr0 hs_pmpaddr1 hs_pmpaddr2 hs_pmpaddr3] in *;
+      cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3] in *;
       change (2 ^ Z.of_nat 32) with 4294967296 in *; change (2 ^ 32) with 4294967296 in *.
-    all: (destruct (land_mask_bounds v ltac:(lia)) as [B1 B2]; repeat split; try assumption; try lia;
+    all: (destruct (land_mask_bounds v ltac:(lia)) as [B1 B2]; destruct (land_pmp_bounds v ltac:(lia)) as [B3 B4]; repeat split; try assumption; try lia;
           try (exact (bs1_01 v 3 ltac:(lia))); try (exact (bs1_01 v 7 ltac:(lia))); try (exact (bs1_01 v 11 ltac:(lia)));
           try (apply mpp_filter_ok; assumption)).
   Qed.
@@ -1684,7 +1807,7 @@ Section HwCsrCase.
     hw_post x3 v1 pc inst rdOld regs out (bitSlice (Zmod.unsigned inst) 7 12).
   Proof.
     intros Hrel Hok Hop Hf Hv1 Hout.
-    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13).
+    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
     pose proof (Zmod.unsigned_range inst) as [Hw0 | [Hw0 | Hw0]]; [|lia|lia].
     change (2 ^ Z.of_nat 32) with 4294967296 in Hw0.
     assert (Hw1: 0 <= Zmod.unsigned inst < 2 ^ 32) by exact Hw0.
@@ -1749,7 +1872,7 @@ Section HwCsrCase.
     psem_ins (decode RV32IM (Zmod.unsigned inst)) regs h md pc = Some out ->
     hw_post x3 v1 pc inst rdOld regs out (bitSlice (Zmod.unsigned inst) 7 12).
   Proof.
-    intros Hrel Hok Hw Hout. pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13).
+    intros Hrel Hok Hw Hout. pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
     rewrite Hw in Hout. rewrite decode_ecall in Hout. cbn [psem_ins psem_ci] in Hout.
     assert (Htr: m_trap (hf9 x3) (Zmod.unsigned inst) = true) by (rewrite Hw; destruct (hf9 x3); vm_compute; reflexivity).
     destruct (hw_trap_common x3 h md v1 pc inst rdOld (if hf9 x3 then 8 else 11) Hrel Hok Htr
@@ -1767,7 +1890,7 @@ Section HwCsrCase.
     psem_ins (decode RV32IM (Zmod.unsigned inst)) regs h md pc = Some out ->
     hw_post x3 v1 pc inst rdOld regs out (bitSlice (Zmod.unsigned inst) 7 12).
   Proof.
-    intros Hrel Hok Hw Hout. pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13).
+    intros Hrel Hok Hw Hout. pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
     rewrite Hw in Hout. rewrite decode_ebreak in Hout. cbn [psem_ins psem_ci] in Hout.
     injection Hout as <-.
     assert (Htr: m_trap (hf9 x3) (Zmod.unsigned inst) = true) by (rewrite Hw; destruct (hf9 x3); vm_compute; reflexivity).
@@ -1785,7 +1908,7 @@ Section HwCsrCase.
     psem_ins (decode RV32IM (Zmod.unsigned inst)) regs h md pc = Some out ->
     hw_post x3 v1 pc inst rdOld regs out (bitSlice (Zmod.unsigned inst) 7 12).
   Proof.
-    intros Hrel Hok Hw Hout. pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13).
+    intros Hrel Hok Hw Hout. pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
     rewrite Hw in Hout. rewrite decode_sret in Hout. cbn [psem_ins psem_ci] in Hout.
     assert (Htr: m_trap (hf9 x3) (Zmod.unsigned inst) = true) by (rewrite Hw; destruct (hf9 x3); vm_compute; reflexivity).
     destruct (hw_trap_common x3 h md v1 pc inst rdOld 2 Hrel Hok Htr
@@ -1804,7 +1927,7 @@ Section HwCsrCase.
     psem_ins (decode RV32IM (Zmod.unsigned inst)) regs h md pc = Some out ->
     hw_post x3 v1 pc inst rdOld regs out (bitSlice (Zmod.unsigned inst) 7 12).
   Proof.
-    intros Hrel Hok Hill Hout. pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13).
+    intros Hrel Hok Hill Hout. pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
     pose proof (Zmod.unsigned_range inst) as [Hr | [Hr | Hr]]; [|lia|lia].
     change (2 ^ Z.of_nat 32) with 4294967296 in Hr.
     rewrite (legal_sound _ ltac:(unfold m_ill in Hill; apply Bool.negb_true_iff in Hill; exact Hill)) in Hout.
@@ -1834,7 +1957,7 @@ Section HwCsrCase.
     psem_ins (decode RV32IM (Zmod.unsigned inst)) regs h md pc = Some out ->
     hw_post x3 v1 pc inst rdOld regs out (bitSlice (Zmod.unsigned inst) 7 12).
   Proof.
-    intros Hrel Hok Hw Hout. pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13).
+    intros Hrel Hok Hw Hout. pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
     rewrite Hw in Hout. rewrite decode_mret in Hout. cbn [psem_ins psem_ci] in Hout.
     destruct (hf9 x3) eqn:Eu.
     - (* mode U : mret trappe *)
@@ -1854,18 +1977,18 @@ Section HwCsrCase.
       refine (conj Hnt (conj (or_intror (or_intror (conj _ eq_refl))) (conj (fun H => False_ind _ (Bool.diff_false_true H)) (conj _ (conj _ _))))).
       + rewrite Hw. vm_compute (bitSlice 807403635 7 12). reflexivity.
       + rewrite ev_privNpc, Hnt, S770. cbn iota. apply hw_word_eq in R3. exact R3.
-      + cbv [hw_rel]. cbn [mret_hw h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip].
+      + cbv [hw_rel]. cbn [mret_hw h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
         rewrite ev_nx1, ev_nx2, ev_nx3, ev_nx4, ev_nx5, ev_nx6, ev_nx7, ev_nx8, ev_nx9,
-          ev_nx10, ev_nx11, ev_nx12, ev_nx13, Hnt, S770.
+          ev_nx10, ev_nx11, ev_nx12, ev_nx13, ev_nx14, ev_nx15, ev_nx16, ev_nx17, ev_nx18, Hnt, S770.
         cbv [m_fld]. rewrite Hnt, S770. cbn iota.
-        refine (conj R1 (conj R2 (conj R3 (conj R4 (conj R5 (conj _ (conj _ (conj _ (conj _ (conj R10 (conj R11 (conj R12 R13)))))))))))).
+        refine (conj R1 (conj R2 (conj R3 (conj R4 (conj R5 (conj _ (conj _ (conj _ (conj _ (conj R10 (conj R11 (conj R12 (conj R13 (conj R14 (conj R15 (conj R16 (conj R17 R18))))))))))))))))).
         * exact R7.
         * reflexivity.
         * reflexivity.
         * rewrite R8. destruct (hf8 x3); reflexivity.
-      + cbv [hw_ok mret_hw u32] in *. destruct Hok as (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13).
-        cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip].
-        refine (conj O1 (conj O2 (conj O3 (conj O4 (conj O5 (conj O6 (conj O8 (conj _ (conj _ (conj O10 (conj O11 (conj O12 O13)))))))))))); auto.
+      + cbv [hw_ok mret_hw u32] in *. destruct Hok as (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13 & O14 & O15 & O16 & O17 & O18).
+        cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
+        refine (conj O1 (conj O2 (conj O3 (conj O4 (conj O5 (conj O6 (conj O8 (conj _ (conj _ (conj O10 (conj O11 (conj O12 (conj O13 (conj O14 (conj O15 (conj O16 (conj O17 O18))))))))))))))))); auto.
   Qed.
 
   (** [wfi] et [sfence.vma] : le matériel ne change aucun champ (A3.0). *)
@@ -1905,10 +2028,11 @@ Section HwCsrCase.
     - rewrite ev_privNpc, Hnt, S770. reflexivity.
     - cbv [hw_rel].
       rewrite ev_nx1, ev_nx2, ev_nx3, ev_nx4, ev_nx5, ev_nx6, ev_nx7, ev_nx8, ev_nx9,
-        ev_nx10, ev_nx11, ev_nx12, ev_nx13, Hnt, S770.
+        ev_nx10, ev_nx11, ev_nx12, ev_nx13, ev_nx14, ev_nx15, ev_nx16, ev_nx17, ev_nx18, Hnt, S770.
       cbv [m_fld]. rewrite Hnt, S770.
       rewrite (Hnw 832 ltac:(lia)), (Hnw 773 ltac:(lia)), (Hnw 833 ltac:(lia)), (Hnw 834 ltac:(lia)),
-        (Hnw 835 ltac:(lia)), (Hnw 768 ltac:(lia)), (Hnw 772 ltac:(lia)), (Hnw 836 ltac:(lia)).
+        (Hnw 835 ltac:(lia)), (Hnw 768 ltac:(lia)), (Hnw 772 ltac:(lia)), (Hnw 836 ltac:(lia)),
+        (Hnw 928 ltac:(lia)), (Hnw 944 ltac:(lia)), (Hnw 945 ltac:(lia)), (Hnw 946 ltac:(lia)), (Hnw 947 ltac:(lia)).
       cbn iota. exact Hrel.
   Qed.
 
@@ -2457,15 +2581,15 @@ Section JW.
     @hw_ok 32 h -> (md = User \/ md = Machine) ->
     @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) 0 (Zmod.unsigned t)).
   Proof.
-    intros (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13) Hmd.
+    intros (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13 & O14 & O15 & O16 & O17 & O18) Hmd.
     pose proof (Zmod.unsigned_range pc) as [Hr | [Hr | Hr]]; [|lia|lia].
     change (2 ^ Z.of_nat 32) with 4294967296 in Hr.
     pose proof (Zmod.unsigned_range t) as [Ht | [Ht | Ht]]; [|lia|lia].
     change (2 ^ Z.of_nat 32) with 4294967296 in Ht.
     destruct (land_mask_bounds _ Hr) as [Hl1 Hl2].
-    cbv [hw_ok trap_hw_i u32]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip].
+    cbv [hw_ok trap_hw_i u32]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
     change (2 ^ Z.of_nat 32) with 4294967296 in *. change (2 ^ 32) with 4294967296 in *.
-    refine (conj O1 (conj O2 (conj Hl1 (conj Hl2 (conj _ (conj _ (conj _ (conj _ (conj _ (conj O10 (conj O11 (conj O12 O13)))))))))))).
+    refine (conj O1 (conj O2 (conj Hl1 (conj Hl2 (conj _ (conj _ (conj _ (conj _ (conj _ (conj O10 (conj O11 (conj O12 (conj O13 (conj O14 (conj O15 (conj O16 (conj O17 O18))))))))))))))))).
     - lia.
     - lia.
     - left. reflexivity.
@@ -2486,7 +2610,7 @@ Section JW.
     @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) 0 (Zmod.unsigned t)).
   Proof.
     intros Hrel Hok HJ Ht.
-    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13).
+    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
     assert (Hmd: md = User \/ md = Machine) by (rewrite R9; destruct (hf9 x3); auto).
     refine (conj _ (conj _ (conj _ (hw_ok_jtrap h md pc t Hok Hmd)))).
     - cbv [rv32PrivValJ]. cbn [evalExpr]. rewrite HJ. reflexivity.
@@ -2494,13 +2618,13 @@ Section JW.
       change (evalZeroExtendTrunc 32 (Zmod.and (hf2 x3) (Zmod.not K3)) = trap_target h).
       rewrite kami_evalZeroExtendTrunc_32.
       apply Zmod.unsigned_inj. rewrite unsigned_and_mask.
-      replace (trap_target h) with (trap_target (mkHW 0 (h_mtvec h) 0 0 0 0 0 0 0 0 0 0)) by reflexivity.
+      replace (trap_target h) with (trap_target (mkHW 0 (h_mtvec h) 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)) by reflexivity.
       rewrite trap_target_unsigned, R2; [reflexivity|].
       pose proof (Zmod.unsigned_range (hf2 x3)) as [Hr | [Hr | Hr]]; [|lia|lia].
       rewrite R2 in Hr. change (2 ^ Z.of_nat 32) with 4294967296 in Hr. change (2 ^ 32) with 4294967296. exact Hr.
     - cbv [rv32PrivNextJ]. cbn [evalExpr]. rewrite HJ. cbv iota.
-      cbv [hw_rel]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip trap_hw_i].
-      refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj R10 (conj R11 (conj R12 R13)))))))))))).
+      cbv [hw_rel]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3 trap_hw_i].
+      refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj R10 (conj R11 (conj R12 (conj R13 (conj R14 (conj R15 (conj R16 (conj R17 R18))))))))))))))))).
       + exact R1.
       + exact R2.
       + change (Zmod.unsigned (Zmod.and (evalZeroExtendTrunc 32 pc) (Zmod.not K3)) = Z.land (Zmod.unsigned pc) (-4)).
@@ -2603,7 +2727,7 @@ Section IR.
 
   Lemma m_irq_iff x b h md : hw_rel x h md -> (m_irq x b = true <-> irq_takenR (of_hw h) md b).
   Proof.
-    intros (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13).
+    intros (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
     cbv [irq_takenR irq_pend of_hw m_irq]. cbn [r_msie r_msip r_mie r_mtie].
     rewrite R6, R9, R10, R11, R13.
     destruct (hf6 x), (hf9 x), (hf10 x), (hf11 x), (hf13 x), b; cbn; split; intro H;
@@ -2616,13 +2740,13 @@ Section IR.
     @hw_ok 32 h -> (md = User \/ md = Machine) ->
     @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) (irq_mcause (of_hw h)) 0).
   Proof.
-    intros (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13) Hmd.
+    intros (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13 & O14 & O15 & O16 & O17 & O18) Hmd.
     pose proof (Zmod.unsigned_range pc) as [Hr | [Hr | Hr]]; [|lia|lia].
     change (2 ^ Z.of_nat 32) with 4294967296 in Hr.
     destruct (land_mask_bounds _ Hr) as [Hl1 Hl2].
-    cbv [hw_ok trap_hw_i u32]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip].
+    cbv [hw_ok trap_hw_i u32]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
     change (2 ^ Z.of_nat 32) with 4294967296 in *. change (2 ^ 32) with 4294967296 in *.
-    refine (conj O1 (conj O2 (conj Hl1 (conj Hl2 (conj _ (conj _ (conj _ (conj _ (conj _ (conj O10 (conj O11 (conj O12 O13)))))))))))).
+    refine (conj O1 (conj O2 (conj Hl1 (conj Hl2 (conj _ (conj _ (conj _ (conj _ (conj _ (conj O10 (conj O11 (conj O12 (conj O13 (conj O14 (conj O15 (conj O16 (conj O17 O18))))))))))))))))).
     - exact (irq_mcause_bounds (width := 32) (of_hw h)).
     - lia.
     - left. reflexivity.
@@ -2672,7 +2796,7 @@ Section IR.
     @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) (irq_mcause (of_hw h)) 0).
   Proof.
     intros Hrel Hok HI.
-    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13).
+    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
     assert (Hmd: md = User \/ md = Machine) by (rewrite R9; destruct (hf9 x3); auto).
     refine (conj _ (conj _ (conj _ (hw_ok_irq h md pc Hok Hmd)))).
     - cbv [rv32PrivValI]. cbn [evalExpr]. rewrite ev_irqNow, HI. reflexivity.
@@ -2680,13 +2804,13 @@ Section IR.
       change (evalZeroExtendTrunc 32 (Zmod.and (hf2 x3) (Zmod.not K3)) = trap_target h).
       rewrite kami_evalZeroExtendTrunc_32.
       apply Zmod.unsigned_inj. rewrite unsigned_and_mask.
-      replace (trap_target h) with (trap_target (mkHW 0 (h_mtvec h) 0 0 0 0 0 0 0 0 0 0)) by reflexivity.
+      replace (trap_target h) with (trap_target (mkHW 0 (h_mtvec h) 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)) by reflexivity.
       rewrite trap_target_unsigned, R2; [reflexivity|].
       pose proof (Zmod.unsigned_range (hf2 x3)) as [Hr | [Hr | Hr]]; [|lia|lia].
       rewrite R2 in Hr. change (2 ^ Z.of_nat 32) with 4294967296 in Hr. change (2 ^ 32) with 4294967296. exact Hr.
     - cbv [rv32PrivNextI]. cbn [evalExpr]. rewrite ev_irqNow, HI. cbv iota.
-      cbv [hw_rel]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip trap_hw_i].
-      refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj R10 (conj R11 (conj R12 R13)))))))))))).
+      cbv [hw_rel]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3 trap_hw_i].
+      refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj R10 (conj R11 (conj R12 (conj R13 (conj R14 (conj R15 (conj R16 (conj R17 R18))))))))))))))))).
       + exact R1.
       + exact R2.
       + change (Zmod.unsigned (Zmod.and (evalZeroExtendTrunc 32 pc) (Zmod.not K3)) = Z.land (Zmod.unsigned pc) (-4)).
@@ -2971,7 +3095,7 @@ Section OutFacts.
     psem_ins ins regs h md pc = Some out -> ok_out out.
   Proof.
     intros Hok H.
-    destruct Hok as (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13).
+    destruct Hok as (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13 & O14 & O15 & O16 & O17 & O18).
     cbv [u32] in O2, O3. change (2 ^ width) with 4294967296 in O2, O3. change (2 ^ 32) with 4294967296 in O2, O3.
     assert (Ht2: forall md' pc' cause info regs', ok_out (trap_out_i h md' pc' cause info regs')).
     { intros. cbv [ok_out trap_out_i o_npc trap_target].
@@ -3009,7 +3133,7 @@ Section OutIrq.
   Lemma ok_out_irq h md pc (regs: Registers) :
     @hw_ok 32 h -> ok_out (irq_out h md pc regs).
   Proof.
-    intros (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13).
+    intros (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13 & O14 & O15 & O16 & O17 & O18).
     cbv [u32] in O2. change (2 ^ width) with 4294967296 in O2. change (2 ^ 32) with 4294967296 in O2.
     cbv [ok_out irq_out trap_out_i o_npc trap_target].
     rewrite (regToZ_ZToReg_small).

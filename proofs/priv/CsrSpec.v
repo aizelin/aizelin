@@ -274,6 +274,21 @@ Section CsrSpec.
   Lemma sat_get_msip m mc r md postF postA :
     mcomp_sat_priv (getCSRField MSIP) (sP m mc r md) postF postA <-> postF r.(r_msip) (sP m mc r md).
   Proof. solve_get. Qed.
+  Lemma sat_get_pmpcfg0 m mc r md postF postA :
+    mcomp_sat_priv (getCSRField PMPCfg0) (sP m mc r md) postF postA <-> postF r.(r_pmpcfg0) (sP m mc r md).
+  Proof. solve_get. Qed.
+  Lemma sat_get_pmpaddr0 m mc r md postF postA :
+    mcomp_sat_priv (getCSRField PMPAddr0) (sP m mc r md) postF postA <-> postF r.(r_pmpaddr0) (sP m mc r md).
+  Proof. solve_get. Qed.
+  Lemma sat_get_pmpaddr1 m mc r md postF postA :
+    mcomp_sat_priv (getCSRField PMPAddr1) (sP m mc r md) postF postA <-> postF r.(r_pmpaddr1) (sP m mc r md).
+  Proof. solve_get. Qed.
+  Lemma sat_get_pmpaddr2 m mc r md postF postA :
+    mcomp_sat_priv (getCSRField PMPAddr2) (sP m mc r md) postF postA <-> postF r.(r_pmpaddr2) (sP m mc r md).
+  Proof. solve_get. Qed.
+  Lemma sat_get_pmpaddr3 m mc r md postF postA :
+    mcomp_sat_priv (getCSRField PMPAddr3) (sP m mc r md) postF postA <-> postF r.(r_pmpaddr3) (sP m mc r md).
+  Proof. solve_get. Qed.
 
   (** Champs figés à 0 (A3.0, D7) : lecture 0, écriture sans effet. *)
   Lemma sat_get_const f v m mc r md postF postA :
@@ -327,6 +342,21 @@ Section CsrSpec.
   Proof. solve_set. Qed.
   Lemma sat_set_msip v m mc r md postF postA :
     mcomp_sat_priv (setCSRField MSIP v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_msip r v) md).
+  Proof. solve_set. Qed.
+  Lemma sat_set_pmpcfg0 v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField PMPCfg0 v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_pmpcfg0 r v) md).
+  Proof. solve_set. Qed.
+  Lemma sat_set_pmpaddr0 v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField PMPAddr0 v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_pmpaddr0 r v) md).
+  Proof. solve_set. Qed.
+  Lemma sat_set_pmpaddr1 v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField PMPAddr1 v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_pmpaddr1 r v) md).
+  Proof. solve_set. Qed.
+  Lemma sat_set_pmpaddr2 v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField PMPAddr2 v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_pmpaddr2 r v) md).
+  Proof. solve_set. Qed.
+  Lemma sat_set_pmpaddr3 v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField PMPAddr3 v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_pmpaddr3 r v) md).
   Proof. solve_set. Qed.
 
   (** Réécrit les lectures et écritures de champs figés dans une hypothèse ou un but. *)
@@ -403,51 +433,77 @@ Section CsrSpec.
     h_mie: Z; h_mpie: Z; h_mpp: Z;
     (* A3.0, à la fin comme dans [PrivRegs] et dans la structure Kami *)
     h_mtie: Z; h_msie: Z; h_meie: Z; h_msip: Z;
+    (* A4.0 *)
+    h_pmpcfg0: Z; h_pmpaddr0: Z; h_pmpaddr1: Z; h_pmpaddr2: Z; h_pmpaddr3: Z;
   }.
 
   (** Mises à jour de champ (chacune ne change que son champ). *)
   Definition hs_mscratch (h: HW) (v: Z) : HW :=
     mkHW v h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
-         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
+         h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3).
   Definition hs_mtvec (h: HW) (v: Z) : HW :=
     mkHW h.(h_mscratch) v h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
-         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
+         h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3).
   Definition hs_mepc (h: HW) (v: Z) : HW :=
     mkHW h.(h_mscratch) h.(h_mtvec) v h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
-         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
+         h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3).
   Definition hs_mcause (h: HW) (v: Z) : HW :=
     mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) v h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
-         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
+         h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3).
   Definition hs_mtval (h: HW) (v: Z) : HW :=
     mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) v h.(h_mie) h.(h_mpie) h.(h_mpp)
-         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
+         h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3).
   Definition hs_mie (h: HW) (v: Z) : HW :=
     mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) v h.(h_mpie) h.(h_mpp)
-         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
+         h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3).
   Definition hs_mpie (h: HW) (v: Z) : HW :=
     mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) v h.(h_mpp)
-         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
+         h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3).
   Definition hs_mpp (h: HW) (v: Z) : HW :=
     mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) v
-         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
+         h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3).
   Definition hs_mtie (h: HW) (v: Z) : HW :=
     mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
-         v h.(h_msie) h.(h_meie) h.(h_msip).
+         v h.(h_msie) h.(h_meie) h.(h_msip)
+         h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3).
   Definition hs_msie (h: HW) (v: Z) : HW :=
     mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
-         h.(h_mtie) v h.(h_meie) h.(h_msip).
+         h.(h_mtie) v h.(h_meie) h.(h_msip)
+         h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3).
   Definition hs_meie (h: HW) (v: Z) : HW :=
     mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
-         h.(h_mtie) h.(h_msie) v h.(h_msip).
+         h.(h_mtie) h.(h_msie) v h.(h_msip)
+         h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3).
   Definition hs_msip (h: HW) (v: Z) : HW :=
     mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
-         h.(h_mtie) h.(h_msie) h.(h_meie) v.
+         h.(h_mtie) h.(h_msie) h.(h_meie) v
+         h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3).
+
+  Definition hs_pmpcfg0 (h: HW) (v: Z) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp) h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip) v h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3).
+  Definition hs_pmpaddr0 (h: HW) (v: Z) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp) h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip) h.(h_pmpcfg0) v h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3).
+  Definition hs_pmpaddr1 (h: HW) (v: Z) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp) h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip) h.(h_pmpcfg0) h.(h_pmpaddr0) v h.(h_pmpaddr2) h.(h_pmpaddr3).
+  Definition hs_pmpaddr2 (h: HW) (v: Z) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp) h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip) h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) v h.(h_pmpaddr3).
+  Definition hs_pmpaddr3 (h: HW) (v: Z) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp) h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip) h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) v.
 
   Definition of_hw (h: HW) : PrivRegs :=
     mkPrivRegs h.(h_mscratch) h.(h_mepc) h.(h_mtval)
                (Z.shiftl h.(h_mtvec) (-2)) (bitSlice h.(h_mtvec) 0 2)
                (bitSlice h.(h_mcause) 0 (32 - 1)) (bitSlice h.(h_mcause) (32 - 1) 32)
-               h.(h_mie) h.(h_mpie) h.(h_mpp) h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+               h.(h_mie) h.(h_mpie) h.(h_mpp) h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
+         h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3).
 
   Definition u32 (x: Z) : Prop := 0 <= x < 2 ^ width.
 
@@ -458,7 +514,8 @@ Section CsrSpec.
     (h.(h_mie) = 0 \/ h.(h_mie) = 1) /\ (h.(h_mpie) = 0 \/ h.(h_mpie) = 1) /\
     (h.(h_mpp) = 0 \/ h.(h_mpp) = 3) /\
     (h.(h_mtie) = 0 \/ h.(h_mtie) = 1) /\ (h.(h_msie) = 0 \/ h.(h_msie) = 1) /\
-    (h.(h_meie) = 0 \/ h.(h_meie) = 1) /\ (h.(h_msip) = 0 \/ h.(h_msip) = 1).
+    (h.(h_meie) = 0 \/ h.(h_meie) = 1) /\ (h.(h_msip) = 0 \/ h.(h_msip) = 1) /\
+    u32 h.(h_pmpcfg0) /\ u32 h.(h_pmpaddr0) /\ u32 h.(h_pmpaddr1) /\ u32 h.(h_pmpaddr2) /\ u32 h.(h_pmpaddr3).
 
   Local Notation cMScratch := (riscv.Spec.CSR.MScratch).
   Local Notation cMTVec := (riscv.Spec.CSR.MTVec).
@@ -481,6 +538,11 @@ Section CsrSpec.
   Local Notation cMStatus := (riscv.Spec.CSR.MStatus).
   Local Notation cMIE := (riscv.Spec.CSR.MIE).
   Local Notation cMIP := (riscv.Spec.CSR.MIP).
+  Local Notation cPMPCfg0 := (riscv.Spec.CSR.PMPCfg0).
+  Local Notation cPMPAddr0 := (riscv.Spec.CSR.PMPAddr0).
+  Local Notation cPMPAddr1 := (riscv.Spec.CSR.PMPAddr1).
+  Local Notation cPMPAddr2 := (riscv.Spec.CSR.PMPAddr2).
+  Local Notation cPMPAddr3 := (riscv.Spec.CSR.PMPAddr3).
   Local Notation cSStatus := (riscv.Spec.CSR.SStatus).
   Local Notation cSIE := (riscv.Spec.CSR.SIE).
   Local Notation cSIP := (riscv.Spec.CSR.SIP).
@@ -519,7 +581,8 @@ Section CsrSpec.
   (** Les CSR du cœur (classe [CFive], nom historique : ils sont huit depuis A3.0). *)
   Definition five (c: CSR) : Prop :=
     c = cMScratch \/ c = cMTVec \/ c = cMEPC \/ c = cMCause \/ c = cMTVal \/
-    c = cMStatus \/ c = cMIE \/ c = cMIP.
+    c = cMStatus \/ c = cMIE \/ c = cMIP \/
+    c = cPMPCfg0 \/ c = cPMPAddr0 \/ c = cPMPAddr1 \/ c = cPMPAddr2 \/ c = cPMPAddr3.
 
   (** [mstatus], [mie] et [mip] vus comme des mots de 32 bits : les champs mémorisés à leur place
       (MIE bit 3, MPIE bit 7, MPP bits 12:11 ; MSIE/MSIP bit 3, MTIE bit 7, MEIE bit 11), tout le
@@ -544,6 +607,11 @@ Section CsrSpec.
     | cMStatus => mstatus_word h
     | cMIE => mie_word h
     | cMIP => mip_word h
+    | cPMPCfg0 => h.(h_pmpcfg0)
+    | cPMPAddr0 => h.(h_pmpaddr0)
+    | cPMPAddr1 => h.(h_pmpaddr1)
+    | cPMPAddr2 => h.(h_pmpaddr2)
+    | cPMPAddr3 => h.(h_pmpaddr3)
     | _ => 0
     end.
 
@@ -557,6 +625,11 @@ Section CsrSpec.
     | cMStatus => hs_mie (hs_mpie (hs_mpp h (mpp_filter h.(h_mpp) (bitSlice v 11 13))) (bitSlice v 7 8)) (bitSlice v 3 4)
     | cMIE => hs_msie (hs_mtie (hs_meie h (bitSlice v 11 12)) (bitSlice v 7 8)) (bitSlice v 3 4)
     | cMIP => hs_msip h (bitSlice v 3 4)
+    | cPMPCfg0 => hs_pmpcfg0 h (Z.land v 522133279)
+    | cPMPAddr0 => hs_pmpaddr0 h v
+    | cPMPAddr1 => hs_pmpaddr1 h v
+    | cPMPAddr2 => hs_pmpaddr2 h v
+    | cPMPAddr3 => hs_pmpaddr3 h v
     | _ => h
     end.
 
@@ -565,7 +638,8 @@ Section CsrSpec.
 
   Definition ccls_of (c: CSR) : ccls :=
     match c with
-    | cMScratch | cMTVec | cMEPC | cMCause | cMTVal | cMStatus | cMIE | cMIP => CFive
+    | cMScratch | cMTVec | cMEPC | cMCause | cMTVal | cMStatus | cMIE | cMIP
+    | cPMPCfg0 | cPMPAddr0 | cPMPAddr1 | cPMPAddr2 | cPMPAddr3 => CFive
     | cCycle | cTime | cInstRet => CTrap
     | cMHartID | cSStatus | cSIE | cSIP => CZero
     | cUStatus | cUIE | cUTVec | cUScratch | cUEPC | cUCause | cUTVal | cUIP | cInvalidCSR | cSEDeleg | cSIDeleg
@@ -596,7 +670,8 @@ Section CsrSpec.
   (** Le trap d'info [info] (A2.2 : cause 0, [mtval] = cible du saut) ; [trap_hw] est le cas [info = 0]. *)
   Definition trap_hw_i (h: HW) (md: PrivMode) (pc cause info: Z) : HW :=
     mkHW h.(h_mscratch) h.(h_mtvec) (Z.land pc (-4)) cause info 0 h.(h_mie) (encodePrivMode md)
-         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
+         h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3).
   Definition trap_hw (h: HW) (md: PrivMode) (pc cause: Z) : HW := trap_hw_i h md pc cause 0.
 
   Definition trap_target (h: HW) : word := ZToReg (Z.shiftl h.(h_mtvec) (-2) * 4).
@@ -633,8 +708,8 @@ Section CsrSpec.
   Proof.
     intros Hc. cbv [trap_final raise_regs of_hw trap_hw_i].
     cbn [set_mcc set_mepc set_mpie set_mpp set_mtval r_mscratch r_mepc r_mtval r_mtvb r_mtvm r_mcc r_mci r_mie
-         r_mpie r_mpp r_mtie r_msie r_meie r_msip h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp
-         h_mtie h_msie h_meie h_msip].
+         r_mpie r_mpp r_mtie r_msie r_meie r_msip r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3 h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp
+         h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
     change (32 - 1) with 31.
     rewrite (bitSlice_small_lo code 31 Hc ltac:(lia)), (bitSlice_small_hi code 31 32 Hc ltac:(lia) ltac:(lia)).
     reflexivity.
@@ -662,8 +737,8 @@ Section CsrSpec.
     irq_final md pc (of_hw h) = of_hw (trap_hw_i h md pc (irq_mcause (of_hw h)) 0).
   Proof.
     cbv [irq_final of_hw trap_hw_i irq_mcause irq_code]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp
-         h_mtie h_msie h_meie h_msip r_mscratch r_mepc r_mtval r_mtvb r_mtvm r_mcc r_mci r_mie r_mpie r_mpp
-         r_mtie r_msie r_meie r_msip].
+         h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3 r_mscratch r_mepc r_mtval r_mtvb r_mtvm r_mcc r_mci r_mie r_mpie r_mpp
+         r_mtie r_msie r_meie r_msip r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3].
     change (32 - 1) with 31.
     match goal with |- context [if ?c then _ else _] => destruct c end.
     - replace (bitSlice (2 ^ 31 + 3) 0 31) with 3 by (vm_compute; reflexivity).
@@ -786,7 +861,7 @@ Section CsrSpec.
   Proof.
     intros Hc Hok. pose proof Hok as Hok0. destruct Hok as (_ & _ & _ & _ & Hmc & _).
     cbv [CSRSpec.getCSR]. rewrite sat_bind.
-    destruct Hc as [-> | [-> | [-> | [-> | [-> | [-> | [-> | ->]]]]]]]; cbn [CSRGetSet.getCSR csr_get].
+    destruct Hc as [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | ->]]]]]]]]]]]]; cbn [CSRGetSet.getCSR csr_get].
     - rewrite sat_get_mscratch, sat_ret. reflexivity.
     - rewrite sat_bind, sat_get_mtvb, sat_bind, sat_get_mtvm, sat_ret.
       cbv [of_hw r_mtvb r_mtvm].
@@ -835,9 +910,14 @@ Section CsrSpec.
       match goal with |- (?pf ?x ?s <-> ?pf ?y ?s) =>
         assert (Ex: x = y); [| rewrite Ex; reflexivity] end.
       apply ZToReg_mod. rewrite Hw.
-      destruct Hok0 as (_ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & O13).
+      destruct Hok0 as (_ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & O13 & _).
       cbv [mip_word].
       destruct O13 as [E13 | E13]; rewrite E13; vm_compute; reflexivity.
+    - rewrite sat_get_pmpcfg0, sat_ret. reflexivity.
+    - rewrite sat_get_pmpaddr0, sat_ret. reflexivity.
+    - rewrite sat_get_pmpaddr1, sat_ret. reflexivity.
+    - rewrite sat_get_pmpaddr2, sat_ret. reflexivity.
+    - rewrite sat_get_pmpaddr3, sat_ret. reflexivity.
   Qed.
 
   (** [set_mpp] est le filtre WARL de [mpp_filter] appliqué au champ. *)
@@ -852,7 +932,7 @@ Section CsrSpec.
     postF tt (sP m mc (of_hw (csr_set h c (regToZ_unsigned w))) md).
   Proof.
     intros Hc. cbv [CSRSpec.setCSR].
-    destruct Hc as [-> | [-> | [-> | [-> | [-> | [-> | [-> | ->]]]]]]]; cbn [CSRGetSet.setCSR csr_set].
+    destruct Hc as [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | ->]]]]]]]]]]]]; cbn [CSRGetSet.setCSR csr_set].
     - rewrite sat_set_mscratch. reflexivity.
     - rewrite sat_bind, sat_set_mtvm, sat_set_mtvb. reflexivity.
     - rewrite sat_set_mepc. reflexivity.
@@ -868,6 +948,11 @@ Section CsrSpec.
       fzloop. reflexivity.
     - (* mip *)
       fzloop. reflexivity.
+    - rewrite sat_set_pmpcfg0. reflexivity.
+    - rewrite sat_set_pmpaddr0. reflexivity.
+    - rewrite sat_set_pmpaddr1. reflexivity.
+    - rewrite sat_set_pmpaddr2. reflexivity.
+    - rewrite sat_set_pmpaddr3. reflexivity.
   Qed.
 
   Lemma getCSR_ones c : ccls_of c = COnes -> (CSRSpec.getCSR c : M word) = Return (ZToReg (-1)).
@@ -1145,7 +1230,8 @@ Section CsrSpec.
 
   Definition mret_hw (h: HW) : HW :=
     mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mpie) 1 0
-         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip).
+         h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
+         h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3).
 
   Definition sys_post (ci: InstructionCSR) (m: RiscvMachine) (mc: MetricLog) (h: HW) (md: PrivMode)
              (postF: unit -> MPrivMachine -> Prop) (postA: MPrivMachine -> Prop) : Prop :=
