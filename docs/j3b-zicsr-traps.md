@@ -288,3 +288,12 @@ Options :
 
 **Recommandation** : (a), avec A4.0 réduit à « riscv-coq connaît les CSR PMP, sans vérification d'accès », puis A4.1 à A4.3 inchangés. Le critère de repli (d) du §9.4 reste valable ; il s'applique aussi si le patch de riscv-coq se révèle plus invasif qu'estimé (plus de la moitié des fichiers de `Spec/` touchés, ou rupture de la preuve du compilateur bedrock2).
 
+### 9.6 A4.0 fait (2026-10-18, branche `a4-wip`)
+
+- **riscv-coq** (`patches/riscv-coq/0001`, 36 lignes) : `PMPCFG0`, `PMPADDR0` à `PMPADDR3` ajoutés à `CSR` (adresses 0x3A0, 0x3B0 à 0x3B3) et les champs correspondants à `CSRField`, avec `lookupCSR` et les accès dérivés.
+- **Plateforme privilégiée** (`PrivPlatform.v`, `CsrSpec.v`) : cinq champs de plus ; `pmpcfg0` est **WARL** avec le masque `0x1F1F1F1F` (bits R, W, X, A de chaque octet ; verrou L et bits réservés lus à 0) ; `pmpaddr0..3` gardent leurs 32 bits.
+- **Matériel** (`patches/kami/0010`, `IsaRv32.v`) : cinq registres de 32 bits dans l'état privilégié (registre `priv` de 168 à 328 bits), lecture par `csrr*`, écriture par `csrw*` avec le même masque. Le masque est écrit par concaténation d'octets (piège de l'imprimeur Bluespec pour les littéraux > 5000).
+- **Preuves** (`KamiCsr.v`) : relation matériel/spécification portée de 13 à 18 champs ; T-user (`end2end_lightbulb`) inchangé, 3 axiomes standard ; T-priv (`kamiStep_priv_sound`) : `functional_extensionality_dep` et `eq_rect_eq` seulement.
+- **Tests** : `gen.py` tire les cinq CSR dans les modes CSR/TRAP/IRQ/TIMER et la référence Python applique le masque ; base 40/40, `GEN_CSR` 60/60, `GEN_TRAP` 300/300, `GEN_IRQ` 200/200, `GEN_TIMER` 300/300. riscv-arch-test : 38 identiques à QEMU, 0 échec, 9 ignorés.
+- **Synthèse ECP5** : 49 701 LUT4 pour le système, 5,78 MHz (sous la cible de 6 MHz, comme au palier A3.2 : la limite reste la division combinatoire).
+- **Aucun accès mémoire n'est encore refusé** : les registres existent, la vérification viendra en A4.1 (spécification) et A4.2 (matériel).
