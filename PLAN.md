@@ -81,9 +81,12 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 
 **Sortie** : théorème de raffinement du cœur étendu, tests d'architecture verts.
 
-### J4 — Modèle d'exécution du noyau
-- [ ] Spec « noyau en mode M, interruptions masquées » sur riscv-coq
-- [ ] Stubs `trap_entry` / `trap_exit` prouvés au niveau ISA
+### J4 — Modèle d'exécution du noyau (conception : [docs/j4-modele-noyau.md](docs/j4-modele-noyau.md))
+- [x] J4.0 conception (2026-10-19) : décisions K1 à K6
+- [ ] J4.1 `KernelModel.v` : `steps`, `prog_at`, lemmes d'avance (instruction ordinaire, `csrrw`)
+- [ ] J4.2 `trap_entry` prouvé au niveau ISA
+- [ ] J4.3 `trap_exit` prouvé (`mret`)
+- [ ] J4.4 composition avec le noyau compilé par bedrock2 (`compiler_correct`)
 
 **Sortie** : lemme d'entrée/sortie de trap composable avec `compiler.Pipeline.compiler_correct`.
 
