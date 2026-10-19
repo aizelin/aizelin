@@ -84,7 +84,7 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 ### J4 — Modèle d'exécution du noyau (conception : [docs/j4-modele-noyau.md](docs/j4-modele-noyau.md))
 - [x] J4.0 conception (2026-10-19) : décisions K1 à K6
 - [x] J4.1 `proofs/priv/KernelModel.v` (`runs`, `runs_add`, `runs_step_embed`) et `proofs/priv/KernelCsr.v` (`step_csrrw_mscratch`, forme « élimination ») faits et compilés le 2026-10-19 ; le pas ordinaire reste à faire (voir [docs/j4-modele-noyau.md](docs/j4-modele-noyau.md) §4)
-- [~] J4.2 `trap_entry` prouvé au niveau ISA : pas élémentaires faits (`KernelStep.v` : addi, lw, sw ; `KernelCsr.v` : csrrw mscratch, voir [docs/j4-modele-noyau.md](docs/j4-modele-noyau.md) §5) ; restent csrr de mepc/mcause/mtval, jal et l'assemblage de la suite
+- [~] J4.2 `trap_entry` prouvé au niveau ISA : pas élémentaires faits (`KernelStep.v` : addi, lw, sw, jal ; `KernelCsr.v` : csrrw mscratch, csrr ; `KernelRuns.v` : version `runs` ; `KernelProg.v` : `decode_fetched`), voir [docs/j4-modele-noyau.md](docs/j4-modele-noyau.md) §5-6 ; restent les lemmes de mémoire (écritures qui réussissent, code et mots sauvés intacts) et l'assemblage des ~45 pas
 - [ ] J4.3 `trap_exit` prouvé (`mret`)
 - [ ] J4.4 composition avec le noyau compilé par bedrock2 (`compiler_correct`)
 
