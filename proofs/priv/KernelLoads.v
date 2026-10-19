@@ -61,7 +61,7 @@ Section KernelLoads.
   Proof.
     induction L as [|[r o] L IH]; intros pc regs mem xa h Hb Hnd Hr Hsub Hal Hrd Hcode Hxa.
     - exists regs. split; [|split; [exact Hb|split; [intros; reflexivity|intros r o z []]]].
-      intros k s post Hs H. exists s. split; [exact Hs|exact H].
+      intros s Post HP Hs H. exists s. split; [exact Hs|exact H].
     - cbn [map length fst snd CodeAt] in *.
       destruct Hcode as (Hl & Hv & Hcode'). destruct Hxa as (Hx & Hxa').
       apply NoDup_cons_iff in Hnd as [Hnotin Hnd'].

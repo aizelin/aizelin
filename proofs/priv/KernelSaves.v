@@ -123,7 +123,7 @@ Section KernelSaves.
   Proof.
     induction L as [|[r o] L IH]; intros pc regs mem xa h Hb Hnd Hsub Hal Hfar Hrd Hcode Hxa Hfc.
     - exists mem, xa. split; [|split; [|split]].
-      + intros k s post Hs H. exists s. split; [exact Hs|exact H].
+      + intros s Post HP Hs H. exists s. split; [exact Hs|exact H].
       + intros r o [].
       + intros; reflexivity.
       + intros; assumption.

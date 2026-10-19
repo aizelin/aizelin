@@ -86,7 +86,7 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 - [x] J4.1 `proofs/priv/KernelModel.v` (`runs`, `runs_add`, `runs_step_embed`) et `proofs/priv/KernelCsr.v` (`step_csrrw_mscratch`, forme « élimination ») faits et compilés le 2026-10-19 ; le pas ordinaire reste à faire (voir [docs/j4-modele-noyau.md](docs/j4-modele-noyau.md) §4)
 - [x] J4.2 `trap_entry` prouvé au niveau ISA (2026-10-19) : `KernelMem.v` (lemmes de mémoire), `KernelTrip.v` (triplets `Trip`/`St`), `KernelSaves.v` (`Trip_saves`), `KernelEntry.v` (`trap_entry_correct`, 42 instructions, seul axiome `functional_extensionality_dep`), voir [docs/j4-modele-noyau.md](docs/j4-modele-noyau.md) §5-7
 - [x] J4.3 `trap_exit` prouvé (2026-10-19) : `KernelLoads.v`, `KernelExit.v` (`trap_exit_correct`, 35 instructions, `mret` compris), voir [docs/j4-modele-noyau.md](docs/j4-modele-noyau.md) §8
-- [ ] J4.4 composition avec le noyau compilé par bedrock2 (`compiler_correct`)
+- [x] J4.4 composition (2026-10-19) : `KernelRT.v` (`RT`, `RT_embed`, `RT_after_embed`), `Trip` refondu sur `RT`, `KernelRoundtrip.v` (`kernel_then_exit`), seul axiome `functional_extensionality_dep` ; l'instanciation avec `compiler_correct` pour le noyau réel est laissée à J5, voir [docs/j4-modele-noyau.md](docs/j4-modele-noyau.md) §9
 
 **Sortie** : lemme d'entrée/sortie de trap composable avec `compiler.Pipeline.compiler_correct`.
 
