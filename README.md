@@ -22,7 +22,7 @@ Chaque flèche est soit un théorème Rocq, soit un écart explicitement listé 
 | J1b | Fermer les écarts de preuve du socle (preuves désactivées, lemmes admis) | **fait** (2026-10-10) : plus aucun axiome non standard |
 | J1 | Reproduction de la démo ampoule + audit d'écarts | **fait** (2026-10-12) ; reste la confirmation du go/no-go (résolu en pratique par J3) |
 | J2 | RTL → portes, équivalence, FPGA | **en grande partie** : synthèse, placement-routage, simulation aux portes, tests d'architecture ; restent l'équivalence non bornée, RVFI/riscv-formal, un essai sur carte |
-| J3 | Extensions du CPU | **presque fait** : M, Zicsr, traps précis, interruptions (logicielles et timer) ; **reste la PMP (A4)** : A4.0 (registres PMP lisibles et écrivables, sans vérification d'accès) fait le 2026-10-18 ; A4.1 (spécification de la vérification, hors théorèmes) fait le même jour ; A4.2 et A4.3 restent |
+| J3 | Extensions du CPU | **fait** (branche `a4-wip`, 2026-10-19) : M, Zicsr, traps précis, interruptions (logicielles et timer) et **protection mémoire PMP** (A4.0 registres, A4.1 spécification, A4.2 vérification par le matériel avec fautes précises de cause 5 et 7, T-priv démontré) ; reste A2.3b (encodages réservés de chargement/rangement/branche), optionnel |
 | J4 | Modèle d'exécution du noyau | à faire |
 | J5 | Micronoyau prouvé | à faire |
 | J6 | Programmes utilisateur CompCert | à faire |
@@ -45,11 +45,10 @@ Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journal technique du
 
 ### Ce qui reste
 
-1. **A4 — protection mémoire (PMP)**, dernier palier de J3 : [cadrage écrit](docs/j3b-zicsr-traps.md) (§9) ; **A4.0 fait le 2026-10-18** (§9.6 : `pmpcfg0`, `pmpaddr0..3` dans riscv-coq patché, le matériel et les preuves ; aucun accès encore refusé) et **A4.1 fait** (§9.7 : `proofs/priv/PmpSpec.v`, fonction `pmp_ok`, `translate` vérifiant, lemmes « mode M non contraint » et « isolation en mode U » ; pas encore branché sur les théorèmes). Reste A4.2 (matériel + preuve, le palier risqué) et A4.3 (tests). C'est le palier le plus risqué (second point d'accroche dans les accès mémoire du pipeline) ; un critère de repli est fixé.
+1. **Fusion** de la branche `a4-wip` dans `main` (A4.0 à A4.2 faits ; vérification depuis un clone neuf consignée dans [docs/tcb.md](docs/tcb.md)) : sur accord de l'utilisateur. Le journal technique de la PMP est dans [docs/j3b-zicsr-traps.md](docs/j3b-zicsr-traps.md) (§9.6 à §9.9) : registres, spécification `pmp_ok`, vérification par le matériel (méthode `sbNop` pour lever un cycle d'ordonnancement de `bsc`), T-priv ; matériel mesuré : 50 196 LUT4, 5,80 MHz ; `GEN_PMP` 300/300.
 2. **J2 restant** : équivalence RTL↔netlist non bornée (`eqy` à installer), port RVFI + riscv-formal, UART « hello » (simulation ou carte).
 3. **J4 à J8** : modèle d'exécution du noyau, micronoyau prouvé (isolation), programmes CompCert, pont CompCert↔riscv-coq, théorème de bout en bout.
 4. **J9** (étendu) : ASIC.
-5. **Fusion** de la branche `a3.2-wip` dans `main` (la reproduction intégrale depuis un clone neuf est faite : 52 min, 3 axiomes standard).
 
 ## Choix structurants (et pourquoi)
 
