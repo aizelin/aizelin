@@ -70,4 +70,39 @@ Section KernelCsr.
     rewrite psem_csrrw_mscratch in Hp. injection Hp as <-.
     exists le. exact Hpost.
   Qed.
+
+
+  (** Lecture d'un CSR de classe « cinq » en mode M : [csrrs rd, c12, x0] ([csrr rd, c12]). *)
+  Lemma psem_csrr regs h pc rd c12 :
+    perm_trap Machine false c12 = false ->
+    ccls_of (lookupCSR c12) = CFive ->
+    psem_ins (CSRInstruction (Csrrs rd 0 c12)) regs h Machine pc
+    = Some (mkOut (setReg rd (ZToReg (csr_get h (lookupCSR c12))) regs) h Machine None false).
+  Proof.
+    intros Hp Hc.
+    cbv [psem_ins psem_ci csr_out csr_nontrap csr_addr_of csr_isw]. cbn [negb Z.eqb Pos.eqb].
+    rewrite Hp, Hc. cbn [cread cwrite fst snd]. reflexivity.
+  Qed.
+
+  Lemma step_csrr m mc h z rd c12 post :
+    @hw_ok width h ->
+    perm_trap Machine false c12 = false ->
+    ccls_of (lookupCSR c12) = CFive ->
+    isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs) ->
+    Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
+    decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = CSRInstruction (Csrrs rd 0 c12) ->
+    mcomp_sat_priv (run1 RV32IM : free action result unit)
+      (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h) Machine) (fun _ => post) post ->
+    exists le,
+      post (apply_out (mkOut (setReg rd (ZToReg (csr_get h (lookupCSR c12))) m.(RiscvMachine.getRegs)) h Machine None false)
+             (RiscvMachine.withLeakageEvent le
+                (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m))
+             (MetricLogging.addMetricLoads 1 mc)).
+  Proof.
+    intros Hok Hp Hc Hx Hl Hd Hrun.
+    destruct (run1_priv (Hw := Hw) RV32IM m mc h Machine z (CSRInstruction (Csrrs rd 0 c12)) post Hok I Hx Hl Hd Hrun)
+      as (out & le & Hq & Hpost).
+    rewrite psem_csrr in Hq by assumption. injection Hq as <-.
+    exists le. exact Hpost.
+  Qed.
 End KernelCsr.

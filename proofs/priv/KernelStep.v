@@ -11,6 +11,7 @@ Require Import riscv.Utility.FreeMonad.
 Require Import riscv.Spec.Primitives.
 Require Import riscv.Spec.Decode.
 Require Import riscv.Spec.Machine.
+Require Import riscv.Utility.MkMachineWidth.
 Require Import riscv.Spec.Execute.
 Require Import riscv.Spec.ExecuteI.
 Require Import riscv.Spec.LeakageOfInstr.
@@ -223,5 +224,42 @@ Section KernelStep.
   Proof.
     intros Hx Hl Hd H. cbn [runs] in H.
     exact (step_addi m mc cs md z rd rs imm _ Hx Hl Hd (runs_to_sat _ _ _ H)).
+  Qed.
+
+
+  Lemma step_jal m mc cs md z rd imm post :
+    isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs) ->
+    Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
+    decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = IInstruction (Jal rd imm) ->
+    Utility.remu (Utility.add m.(RiscvMachine.getPc) (ZToReg imm)) (ZToReg 4) = ZToReg 0 ->
+    mcomp_sat_priv (run1 RV32IM : M unit) (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md) (fun _ => post) post ->
+    exists le, post (mkMPrivMachine (mkMetricRiscvMachine
+            (MinimalMMIO.updatePc (RiscvMachine.withNextPc (Utility.add m.(RiscvMachine.getPc) (ZToReg imm))
+               (RiscvMachine.withRegs
+                  (setReg rd (Utility.add m.(RiscvMachine.getPc) (ZToReg 4)) m.(RiscvMachine.getRegs))
+                  (RiscvMachine.withLeakageEvent le
+                    (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m)))))
+            (addMetricInstructions 1 (addMetricJumps 1 (addMetricLoads 1 mc)))) cs md).
+  Proof.
+    intros Hx Hl Hd Hal H.
+    destruct m as [regs pc npc mem xaddrs log trace].
+    pose proof (run1_prefix RV32IM (RiscvMachine.mkRiscvMachine regs pc npc mem xaddrs log trace) mc cs md z _ _ _ Hx Hl Hd H) as H1.
+    unfold tail_of in H1.
+    cbv [LeakageOfInstr.leakage_of_instr LeakageOfInstr.instr_leakage LeakageOfInstr.leakage_of_instr_I] in H1.
+    repeat first [rewrite sat_bind in H1 | rewrite sat_ret in H1].
+    cbn beta in H1.
+    apply elim_leakEvent in H1.
+    cbv [Execute.execute ExecuteI.execute] in H1.
+    rewrite sat_bind in H1. rewrite sat_bind in H1. apply elim_getPC in H1. cbn beta in H1.
+    cbn [RiscvMachine.getPc RiscvMachine.withLeakageEvent] in H1.
+    cbn [RiscvMachine.getPc] in Hal. rewrite Hal in H1.
+    assert (Hc: negb (Utility.reg_eqb (ZToReg 0 : word) (ZToReg 0)) = false).
+    { cbv [Utility.reg_eqb MkMachineWidth.MachineWidth_XLEN]. rewrite (proj2 (Zmod.eqb_eq _ _) eq_refl). reflexivity. }
+    match type of H1 with context [if ?c then _ else _] => replace c with false in H1 by (symmetry; exact Hc) end.
+    cbn iota in H1.
+    rewrite sat_bind in H1. apply elim_setRegister in H1. cbn beta in H1.
+    apply elim_setPC in H1. cbn beta in H1.
+    apply elim_endCycleNormal in H1.
+    eexists. exact H1.
   Qed.
 End KernelStep.
