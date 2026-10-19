@@ -53,3 +53,26 @@ Méthode : `run1_prefix` ramène `run1` à `tail_of ins` ; la queue est élimin�
 
 - Faits : `step_jal` (`KernelStep.v`), `step_csrr` (lecture d'un CSR de classe « cinq » en mode M, `KernelCsr.v`), et `KernelRuns.v` : `runs_lw`, `runs_sw`, `runs_jal`, `runs_csrr`, `runs_csrrw_mscratch` (et `runs_addi` dans `KernelStep.v`), tous de la forme « `runs (S k)` depuis l'état courant ⇒ `runs k` depuis l'état calculé ». Les six fichiers `Kernel*.v` sont copiés par `scripts/mk-priv-bridge.sh` et compilés par le `make` de bedrock2 (`processor.Kernel*`).
 - **Reste pour `trap_entry`** : (1) le décodage de l'instruction lue : `decode_encode` + `encode_range` de riscv-coq donnent `decode RV32IM (unsigned (of_Z _ (encode i))) = i` si `verify i RV32IM` (modèle : `go_fetch_inst` de `compiler/GoFlatToRiscv.v`) ; (2) la mémoire : une écriture réussit si l'adresse est dans la zone de contexte (`Memory.store_bytes`), et elle laisse intacts le code et les mots déjà sauvés (lemmes `load_store_bytes_*` de riscv-coq) ; (3) le programme `trap_entry` (≈ 45 instructions) et son énoncé : registres sauvés dans la zone de contexte, `mscratch` et `sp`, `mepc`/`mcause`/`mtval` copiés, mode M, pc = `kernel_trap`. L'enchaînement se fait par une tactique qui applique le bon `runs_*`.
+
+## 7. `trap_entry` démontré (2026-10-19, nuit)
+
+**Fait** (tous compilés par le `make` de bedrock2 comme `processor.Kernel*`, copiés par `scripts/mk-priv-bridge.sh`, aucun `Admitted`) :
+
+| Fichier | Contenu |
+|---|---|
+| `KernelMem.v` | `far a b` (deux mots de 4 octets disjoints), `store4_ok`, `load4_store4_same`, `load4_store4_far`, `load_Z_unchecked_far`, `isXAddr4_invalidate_far` : écrire 4 octets ne change ni les lectures ni les `xaddrs` d'un mot éloigné |
+| `KernelTrip.v` | `Trip n P Q` (n pas depuis P, sûrs, arrivent dans Q et la suite `runs k` tient), `Trip_seq`, `St pc regs mem xa h` (état exact en mode M), et les triplets `Trip_lw/sw/jal/csrr/csrrw_mscratch` |
+| `KernelSaves.v` | `Trip_saves` : par récurrence sur la liste, une suite de `sw base, r, o` range chaque registre dans `ctx + o` et ne touche ni le code ni les mots éloignés |
+| `KernelEntry.v` | `entry_prog` (42 instructions) et `trap_entry_correct` |
+
+**Énoncé de `trap_entry_correct`** (hypothèses : code en mémoire et exécutable, `ctx = mscratch` aligné, zone de contexte de 144 octets lisible et disjointe du code, saut `jal` aligné) : il existe `regs'`, `mem'`, `xa'`, `h'` et `ksp` tels que `Trip 42` mène de l'état d'entrée à un état de pc `kernel_trap`, avec
+- `h' = hs_mscratch h0 0` (mode M : `mscratch = 0`, convention K2), les autres CSR inchangés ;
+- `ra = pc_jal + 4`, `sp` = la pile du noyau lue à `ctx + 140`, `t0` = `mtval` ; tout autre registre est celui de l'entrée ;
+- `ctx + 4r` contient le registre `xr` de l'entrée (r = 1, 3..31), `ctx + 8` le `sp` utilisateur, `ctx + 128/132/136` `mepc/mcause/mtval` ;
+- mémoire et `xaddrs` inchangés loin des mots écrits (`Unch`).
+
+Axiome : `Print Assumptions trap_entry_correct` donne seulement `functional_extensionality_dep`.
+
+**Pièges rencontrés** : (1) `lia` ne sait pas les congruences (`x mod 4 = 0` ⊢ `4 ≤ y − x`) : passer par `Z.mod_divide` ; (2) `repeat split` descend sous les `forall`/`→` ; (3) un `subst` d'une égalité `getReg regs b = ctx` supprime `ctx` ; (4) `set … in *` rend les variables opaques au `rewrite` ; (5) les fonctions `with*` de `RiscvMachine` s'écrivent par filtrage : ouvrir la machine (`destruct m`) avant de projeter.
+
+**Reste** : J4.3 `trap_exit` (`mret` : `mepc`, registres, mode), J4.4 composition avec le noyau compilé (`compiler_correct`, passage de la forme `Trip` à la logique de séparation de bedrock2).
