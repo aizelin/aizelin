@@ -131,6 +131,57 @@ Section CsrSpec.
       cbn in Hn; try contradiction; split; intro H; exact H.
   Qed.
 
+  (** A4.2 : un accès aux données que la PMP permet se comporte comme sur [MetricMinimalMMIO] ; un accès
+      refusé termine le pas par la faute [pmp_fault]. *)
+  Definition data_gate (cs: PrivRegs) (md: PrivMode) (p: riscv_primitive) : option bool :=
+    match p with
+    | LoadByte src a => Some (pmp_gate src cs md Load (regToZ_unsigned a) 1)
+    | LoadHalf src a => Some (pmp_gate src cs md Load (regToZ_unsigned a) 2)
+    | LoadWord src a => Some (pmp_gate src cs md Load (regToZ_unsigned a) 4)
+    | StoreByte src a _ => Some (pmp_gate src cs md Store (regToZ_unsigned a) 1)
+    | StoreHalf src a _ => Some (pmp_gate src cs md Store (regToZ_unsigned a) 2)
+    | StoreWord src a _ => Some (pmp_gate src cs md Store (regToZ_unsigned a) 4)
+    | _ => None
+    end.
+
+  Lemma priv_step_gate_ok {T} f p (k: primitive_result p -> M T) b cs md postF postA :
+    data_gate cs md p = Some true ->
+    mcomp_sat_priv (free.act (f, p) k) (mkMPrivMachine b cs md) postF postA <->
+    interp_action (f, p) b (fun r b' => mcomp_sat_priv (k r) (mkMPrivMachine b' cs md) postF postA).
+  Proof.
+    intros Hg.
+    destruct p; cbn in Hg; try discriminate Hg; injection Hg as Hg;
+      cbv [mcomp_sat_priv free.interpret]; cbn [free.interpret_fix free.interpret_body];
+      cbv [interp_action_priv]; cbn [interpret_priv pcsrs pmode mpcsrs mpmode]; destruct b; cbn; rewrite Hg; reflexivity.
+  Qed.
+
+  Definition data_access (p: riscv_primitive) : option (AccessType * word) :=
+    match p with
+    | LoadByte _ a | LoadHalf _ a | LoadWord _ a => Some (Load, a)
+    | StoreByte _ a _ | StoreHalf _ a _ | StoreWord _ a _ => Some (Store, a)
+    | _ => None
+    end.
+
+  (** Accès refusé : la fin anticipée porte l'état de faute (mtval = l'adresse, mepc = le pc). *)
+  Lemma priv_step_gate_fault {T} f p (k: primitive_result p -> M T) b cs md postF postA :
+    data_gate cs md p = Some false ->
+    mcomp_sat_priv (free.act (f, p) k) (mkMPrivMachine b cs md) postF postA ->
+    exists at_ a, data_access p = Some (at_, a) /\
+      postA (mkMPrivMachine
+               (mkMetricRiscvMachine
+                  (MinimalMMIO.updatePc (RiscvMachine.withNextPc (ZToReg (cs.(r_mtvb) * 4)) b.(getMachine)))
+                  (f b.(getMetrics)))
+               (pmp_fault_final md (regToZ_unsigned b.(getMachine).(RiscvMachine.getPc)) (regToZ_unsigned a)
+                                (pmp_cause at_) cs)
+               Machine).
+  Proof.
+    intros Hg H.
+    destruct p; cbn in Hg; try discriminate Hg; injection Hg as Hg;
+      cbv [mcomp_sat_priv free.interpret] in H; cbn [free.interpret_fix free.interpret_body] in H;
+      cbv [interp_action_priv] in H; cbn [interpret_priv pcsrs pmode mpcsrs mpmode] in H; destruct b;
+      cbn in H; rewrite Hg in H; eexists; eexists; (split; [reflexivity | exact H]).
+  Qed.
+
   (** ** Lemmes d'élimination des primitives non privilégiées *)
 
   Local Notation mkM := mkMetricRiscvMachine.

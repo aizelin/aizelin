@@ -38,7 +38,8 @@ import random
 import sys
 
 TIMER_ON = os.environ.get("GEN_TIMER", "0") == "1"        # J3b/A3.2 : interruptions de timer (MTIP), rejeu d'oracle
-IRQ_ON = os.environ.get("GEN_IRQ", "0") == "1" or TIMER_ON    # J3b/A3.1 : interruptions (MSIP) et mode U
+PMP_ON = os.environ.get("GEN_PMP", "0") == "1"            # J3b/A4.2 : régions PMP aléatoires avant les blocs en mode U
+IRQ_ON = os.environ.get("GEN_IRQ", "0") == "1" or TIMER_ON or PMP_ON    # J3b/A3.1 : interruptions (MSIP) et mode U
 TRAP_ON = os.environ.get("GEN_TRAP", "0") == "1" or IRQ_ON
 CSR_ON = os.environ.get("GEN_CSR", "0") == "1" or TRAP_ON
 CSRS = [0x340, 0x305, 0x341, 0x342, 0x343]     # mscratch, mtvec, mepc, mcause, mtval
@@ -282,7 +283,18 @@ def gen(seed, n, cut=None, m_ext=True):
                 i_type(0x344, 8, 7, 0, OP_SYSTEM)]))                                     # csrrci x0, mip, 8  (MSIP := 0)
         elif IRQ_ON and rnd.random() < 0.03 and room > 24:    # A3.1 : bloc exécuté en mode U
             r = reg()
-            blk = [i_type(rnd.choice([0, 0x80]), 0, 0, r, OP_IMM),   # addi r, x0, MPIE
+            blk = []
+            if PMP_ON and rnd.random() < 0.8:                  # A4.2 : deux régions TOR autour de la zone de données
+                v0 = (DATA_BASE + rnd.randrange(-2048, 2048)) >> 2
+                v1 = v0 + rnd.randrange(0, 600)
+                cfg = (0x08 | rnd.randrange(8)) | ((0x08 | rnd.randrange(8)) << 8) if rnd.random() < 0.7 else (0x08 | rnd.randrange(8))
+                if rnd.random() < 0.15:
+                    v0 = MASK                                  # région 0 couvrant tout l'espace
+                for csr_a, v in ((0x3B0, v0), (0x3B1, v1), (0x3A0, cfg)):
+                    blk += [u_type(((v + 0x800) >> 12) & 0xFFFFF, r, OP_LUI),
+                            i_type(sx(v & 0xFFF, 12), r, 0, r, OP_IMM),
+                            i_type(csr_a, r, 1, 0, OP_SYSTEM)]  # csrrw x0, csr, r
+            blk += [i_type(rnd.choice([0, 0x80]), 0, 0, r, OP_IMM),   # addi r, x0, MPIE
                    i_type(0x300, r, 1, 0, OP_SYSTEM),               # csrrw x0, mstatus, r  (MIE := 0, MPP := U)
                    u_type(0, r, OP_AUIPC),                          # auipc r, 0
                    i_type(16, r, 0, r, OP_IMM),                     # addi r, r, 16 : adresse du premier mot du bloc U
@@ -462,6 +474,23 @@ class Ref:
             self.msip = (new >> 3) & 1
         # les autres (mhartid, S absents, sans champ) : écriture ignorée
 
+    def pmp_ok(self, store, addr, sz):
+        """A4.2 : règle PMP (TOR seulement, entrée de plus petit numéro, couverture totale, mode M sans verrou)."""
+        cfg = self.pmp[0x3A0]
+        a = [self.pmp[0x3B0 + j] for j in range(4)]
+        w0, w1 = addr >> 2, (addr + sz - 1) >> 2
+        for j in range(4):
+            c = (cfg >> (8 * j)) & 0xFF
+            if not (c >> 3) & 1:
+                continue
+            lo, hi = (0 if j == 0 else a[j - 1]), a[j]
+            if lo < hi and lo <= w1 and w0 < hi:
+                cont = lo <= w0 and w1 < hi
+                if self.mode == 3:
+                    return cont
+                return cont and bool((c >> (1 if store else 0)) & 1)
+        return self.mode == 3
+
     def trap(self, cause, tval=0):
         """Entrée de trap : MPIE := MIE, MIE := 0, MPP := mode, mode := M, mepc := pc, mcause := cause, mtval := tval, pc := mtvec (base, mode ignoré)."""
         self.mpie, self.mie, self.mpp, self.mode = self.mie, 0, self.mode, 3
@@ -575,11 +604,17 @@ class Ref:
                 npc = (self.pc + imm) & MASK
         elif op == OP_LD:
             ad = (a + sx(inst >> 20, 12)) & MASK
+            if not self.pmp_ok(False, ad, {0: 1, 1: 2, 2: 4, 4: 1, 5: 2}[f3]):   # A4.2 : faute d'accès (cause 5)
+                self.trap(5, ad)
+                return
             v = {0: lambda: sx(self.load(ad, 1), 8), 1: lambda: sx(self.load(ad, 2), 16),
                  2: lambda: self.load(ad, 4), 4: lambda: self.load(ad, 1), 5: lambda: self.load(ad, 2)}[f3]()
             self.w(rd, v)
         elif op == OP_ST:
             ad = (a + sx(((inst >> 25) << 5) | ((inst >> 7) & 0x1F), 12)) & MASK
+            if not self.pmp_ok(True, ad, {0: 1, 1: 2, 2: 4}[f3]):          # A4.2 : faute d'accès (cause 7)
+                self.trap(7, ad)
+                return
             self.store(ad, {0: 1, 1: 2, 2: 4}[f3], b)
         elif op == OP_SYSTEM and f3 == 0 and rd == 0 and rs1 == 0 and (inst >> 20) in (0, 1, 0x302):
             if (inst >> 20) == 0x302:                  # mret : retour à mepc, MIE := MPIE, MPIE := 1, MPP := U

@@ -414,4 +414,238 @@ Section Transfer.
            Execute.execute ExecuteI.execute when raiseExceptionWithInfo raiseException];
       nd.
   Qed.
+
+  (** ** A4.2 : chargements et rangements (accès aux données vérifiés par la PMP de la plateforme) *)
+
+  (** Avant l'accès : lectures de registres et événements de fuite seulement ; l'accès est permis ; ensuite NAP. *)
+  Inductive NAPR (cs: PrivRegs) (md: PrivMode) (regs: Registers) {A: Type} : M A -> Prop :=
+  | NR_ret x : NAPR cs md regs (free.ret x)
+  | NR_get f x (k: word -> M A) : NAPR cs md regs (k (getReg regs x)) -> NAPR cs md regs (free.act (f, GetRegister x) k)
+  | NR_leak f e (k: unit -> M A) : NAPR cs md regs (k tt) -> NAPR cs md regs (free.act (f, LeakEvent e) k)
+  | NR_data f p (k: primitive_result p -> M A) :
+      data_gate cs md p = Some true -> (forall r, NAP (k r)) -> NAPR cs md regs (free.act (f, p) k).
+
+  Lemma transfer_napr {A} cs md regs (m: M A) : NAPR cs md regs m ->
+    forall mach mc postF postA, mach.(RiscvMachine.getRegs) = regs ->
+      mcomp_sat_priv m (sP mach mc cs md) postF postA ->
+      free.interp interp_action m (mkM mach mc) (fun r b' => postF r (mkMPrivMachine b' cs md)).
+  Proof.
+    induction 1 as [x | f x k Hk IH | f e k Hk IH | f p k Hg Hk]; intros mach mc postF postA Hr H.
+    - exact H.
+    - rewrite priv_step_nonpriv in H by exact I.
+      destruct mach. cbn in Hr. subst regs.
+      cbv [free.interp]. cbn [free.interp_fix free.interp_body].
+      cbv [interp_action MinimalMMIO.interpret_action] in H |- *. cbn in H |- *.
+      refine (IH _ _ _ _ _ H); reflexivity.
+    - rewrite priv_step_nonpriv in H by exact I.
+      destruct mach. cbn in Hr. subst regs.
+      cbv [free.interp]. cbn [free.interp_fix free.interp_body].
+      cbv [interp_action MinimalMMIO.interpret_action] in H |- *. cbn in H |- *.
+      refine (IH _ _ _ _ _ H); reflexivity.
+    - rewrite priv_step_gate_ok in H by exact Hg.
+      cbv [free.interp]. cbn [free.interp_fix free.interp_body].
+      eapply interp_action_weaken_post; [| exact H].
+      intros r b' Hb'. destruct b' as [m' mc'].
+      exact (transfer _ (Hk r) _ _ _ _ _ Hb').
+  Qed.
+
+  Lemma NR_assoc cs md regs {A B C} (m: M A) (f: A -> M B) (g: B -> M C) :
+    NAPR cs md regs (Bind m (fun x => Bind (f x) g)) -> NAPR cs md regs (Bind (Bind m f) g).
+  Proof. intros H. replace (Bind (Bind m f) g) with (Bind m (fun x => Bind (f x) g)) by exact (eq_sym (free.bind_assoc m f g)). exact H. Qed.
+  Lemma NR_ret' cs md regs {A B} (v: A) (k: A -> M B) : NAPR cs md regs (k v) -> NAPR cs md regs (Bind (Return v) k).
+  Proof. intros H. exact H. Qed.
+  Lemma NR_get' cs md regs {B} x (k: word -> M B) : NAPR cs md regs (k (getReg regs x)) -> NAPR cs md regs (Bind (getRegister x) k).
+  Proof. intros H. apply NR_get. exact H. Qed.
+  Lemma NR_leak' cs md regs {B} e (k: unit -> M B) : NAPR cs md regs (k tt) -> NAPR cs md regs (Bind (leakEvent e) k).
+  Proof. intros H. apply NR_leak. exact H. Qed.
+
+  Lemma NR_data' cs md regs {B} f p (k: primitive_result p -> M B) :
+    data_gate cs md p = Some true -> (forall r, NAP (k r)) -> NAPR cs md regs (Bind (free.act (f, p) free.ret) k).
+  Proof. intros Hg Hk. apply NR_data; [exact Hg|]. intros r. exact (Hk r). Qed.
+
+  Ltac nr1 :=
+    lazymatch goal with
+    | |- NAPR _ _ _ (Bind (Bind _ _) _) => apply NR_assoc
+    | |- NAPR _ _ _ (Bind (Return _) _) => apply NR_ret'
+    | |- NAPR _ _ _ (Bind (getRegister _) _) => apply NR_get'
+    | |- NAPR _ _ _ (Bind (leakEvent _) _) => apply NR_leak'
+    end.
+
+  Ltac nap2 :=
+    first
+      [ apply NAP_ret
+      | (apply NAP_if; nap2)
+      | (apply NAP_bind; [nap2 | let x := fresh "x" in intro x; nap2])
+      | (eapply NAP_act; [exact I | let r := fresh "r" in intro r; nap2])
+      | (cbv [when]; apply NAP_if; nap2) ].
+
+  (** L'accès aux données d'une instruction de chargement ou de rangement est permis par la PMP. *)
+  Definition mem_gate (cs: PrivRegs) (md: PrivMode) (regs: Registers) (i: InstructionI) : bool :=
+    match i with
+    | Lb _ rs1 imm | Lbu _ rs1 imm => pmp_okR cs md Load (regToZ_unsigned (add (getReg regs rs1) (ZToReg imm))) 1
+    | Lh _ rs1 imm | Lhu _ rs1 imm => pmp_okR cs md Load (regToZ_unsigned (add (getReg regs rs1) (ZToReg imm))) 2
+    | Lw _ rs1 imm => pmp_okR cs md Load (regToZ_unsigned (add (getReg regs rs1) (ZToReg imm))) 4
+    | Sb rs1 _ imm => pmp_okR cs md Store (regToZ_unsigned (add (getReg regs rs1) (ZToReg imm))) 1
+    | Sh rs1 _ imm => pmp_okR cs md Store (regToZ_unsigned (add (getReg regs rs1) (ZToReg imm))) 2
+    | Sw rs1 _ imm => pmp_okR cs md Store (regToZ_unsigned (add (getReg regs rs1) (ZToReg imm))) 4
+    | _ => true
+    end.
+
+  Lemma napr_tail cs md regs i :
+    ~ nonmem i -> mem_gate cs md regs i = true -> NAPR cs md regs (tail_of (IInstruction i) : M unit).
+  Proof.
+    intros Hm Hg. destruct i; try (exfalso; exact (Hm I)); unfold tail_of;
+      cbv [LeakageOfInstr.leakage_of_instr LeakageOfInstr.instr_leakage LeakageOfInstr.leakage_of_instr_I
+           Execute.execute ExecuteI.execute translate DefaultRiscvState
+           Machine.loadByte Machine.loadHalf Machine.loadWord Machine.storeByte Machine.storeHalf Machine.storeWord
+           MetricMaterialize];
+      repeat (nr1; cbv beta);
+      (apply NR_data'; [ cbv [mem_gate] in Hg; cbv [data_gate pmp_gate]; rewrite Hg; reflexivity
+                       | let r := fresh "r" in intros r; nap2 ]).
+  Qed.
+
+  Lemma tail_mem_transfer i mach mc cs md postF postA :
+    ~ nonmem i -> mem_gate cs md mach.(RiscvMachine.getRegs) i = true ->
+    mcomp_sat_priv (tail_of (IInstruction i)) (sP mach mc cs md) postF postA ->
+    free.interp interp_action (tail_of (IInstruction i)) (mkM mach mc) (fun r b' => postF r (mkMPrivMachine b' cs md)).
+  Proof.
+    intros Hm Hg H. exact (transfer_napr _ _ _ _ (napr_tail _ _ _ _ Hm Hg) mach mc postF postA eq_refl H).
+  Qed.
+  (** Accès refusé : même préfixe, l'accès [(at0, a0)] lève la faute. *)
+  Inductive NAPRF (cs: PrivRegs) (md: PrivMode) (regs: Registers) (at0: AccessType) (a0: word) {A: Type} : M A -> Prop :=
+  | NF_get f x (k: word -> M A) :
+      NAPRF cs md regs at0 a0 (k (getReg regs x)) -> NAPRF cs md regs at0 a0 (free.act (f, GetRegister x) k)
+  | NF_leak f e (k: unit -> M A) :
+      NAPRF cs md regs at0 a0 (k tt) -> NAPRF cs md regs at0 a0 (free.act (f, LeakEvent e) k)
+  | NF_data f p (k: primitive_result p -> M A) :
+      data_gate cs md p = Some false -> data_access p = Some (at0, a0) -> NAPRF cs md regs at0 a0 (free.act (f, p) k).
+
+  Definition same_but_trace (m1 m2: RiscvMachine) : Prop :=
+    m1.(RiscvMachine.getRegs) = m2.(RiscvMachine.getRegs) /\ m1.(RiscvMachine.getPc) = m2.(RiscvMachine.getPc) /\
+    m1.(RiscvMachine.getNextPc) = m2.(RiscvMachine.getNextPc) /\ m1.(RiscvMachine.getMem) = m2.(RiscvMachine.getMem) /\
+    m1.(RiscvMachine.getXAddrs) = m2.(RiscvMachine.getXAddrs) /\ m1.(RiscvMachine.getLog) = m2.(RiscvMachine.getLog).
+
+  Lemma fault_naprf {A} cs md regs at0 a0 (m: M A) : NAPRF cs md regs at0 a0 m ->
+    forall mach mc postF postA,
+      mcomp_sat_priv m (sP mach mc cs md) postF postA -> mach.(RiscvMachine.getRegs) = regs ->
+      exists mach' mc', same_but_trace mach' mach /\
+        postA (mkMPrivMachine
+                 (mkM (MinimalMMIO.updatePc (RiscvMachine.withNextPc (ZToReg (cs.(r_mtvb) * 4)) mach')) mc')
+                 (pmp_fault_final md (regToZ_unsigned mach'.(RiscvMachine.getPc)) (regToZ_unsigned a0)
+                                  (pmp_cause at0) cs) Machine).
+  Proof.
+    induction 1 as [f x k Hk IH | f e k Hk IH | f p k Hg Ha0]; intros mach mc postF postA H Hr.
+    - rewrite priv_step_nonpriv in H by exact I.
+      destruct mach. cbn in Hr. subst regs.
+      cbv [interp_action MinimalMMIO.interpret_action] in H. cbn in H.
+      destruct (IH _ _ _ _ H eq_refl) as (mach' & mc' & Hs & Hp).
+      exists mach', mc'. exact (conj Hs Hp).
+    - rewrite priv_step_nonpriv in H by exact I.
+      destruct mach. cbn in Hr. subst regs.
+      cbv [interp_action MinimalMMIO.interpret_action] in H. cbn in H.
+      destruct (IH _ _ _ _ H eq_refl) as (mach' & mc' & Hs & Hp).
+      exists mach', mc'. refine (conj _ Hp).
+      destruct Hs as (H1 & H2 & H3 & H4 & H5 & H6). cbn in *. repeat split; assumption.
+    - destruct (priv_step_gate_fault _ _ _ _ _ _ _ _ Hg H) as (at_ & a & Ha & Hp).
+      rewrite Ha0 in Ha. injection Ha as <- <-.
+      exists mach, (f mc). split; [repeat split | exact Hp].
+  Qed.
+
+  Lemma NF_assoc cs md regs at0 a0 {A B C} (m: M A) (f: A -> M B) (g: B -> M C) :
+    NAPRF cs md regs at0 a0 (Bind m (fun x => Bind (f x) g)) -> NAPRF cs md regs at0 a0 (Bind (Bind m f) g).
+  Proof. intros H. replace (Bind (Bind m f) g) with (Bind m (fun x => Bind (f x) g)) by exact (eq_sym (free.bind_assoc m f g)). exact H. Qed.
+  Lemma NF_ret' cs md regs at0 a0 {A B} (v: A) (k: A -> M B) :
+    NAPRF cs md regs at0 a0 (k v) -> NAPRF cs md regs at0 a0 (Bind (Return v) k).
+  Proof. intros H. exact H. Qed.
+  Lemma NF_get' cs md regs at0 a0 {B} x (k: word -> M B) :
+    NAPRF cs md regs at0 a0 (k (getReg regs x)) -> NAPRF cs md regs at0 a0 (Bind (getRegister x) k).
+  Proof. intros H. apply NF_get. exact H. Qed.
+  Lemma NF_leak' cs md regs at0 a0 {B} e (k: unit -> M B) :
+    NAPRF cs md regs at0 a0 (k tt) -> NAPRF cs md regs at0 a0 (Bind (leakEvent e) k).
+  Proof. intros H. apply NF_leak. exact H. Qed.
+  Lemma NF_data' cs md regs at0 a0 {B} f p (k: primitive_result p -> M B) :
+    data_gate cs md p = Some false -> data_access p = Some (at0, a0) ->
+    NAPRF cs md regs at0 a0 (Bind (free.act (f, p) free.ret) k).
+  Proof. intros Hg Ha. apply NF_data; assumption. Qed.
+
+  Ltac nf1 :=
+    lazymatch goal with
+    | |- NAPRF _ _ _ _ _ (Bind (Bind _ _) _) => apply NF_assoc
+    | |- NAPRF _ _ _ _ _ (Bind (Return _) _) => apply NF_ret'
+    | |- NAPRF _ _ _ _ _ (Bind (getRegister _) _) => apply NF_get'
+    | |- NAPRF _ _ _ _ _ (Bind (leakEvent _) _) => apply NF_leak'
+    end.
+
+  Definition mem_at (i: InstructionI) : AccessType :=
+    match i with Sb _ _ _ | Sh _ _ _ | Sw _ _ _ => Store | _ => Load end.
+  Definition mem_addr (regs: Registers) (i: InstructionI) : word :=
+    match i with
+    | Lb _ rs1 imm | Lbu _ rs1 imm | Lh _ rs1 imm | Lhu _ rs1 imm | Lw _ rs1 imm
+    | Sb rs1 _ imm | Sh rs1 _ imm | Sw rs1 _ imm => add (getReg regs rs1) (ZToReg imm)
+    | _ => ZToReg 0
+    end.
+
+  Lemma naprf_tail cs md regs i :
+    ~ nonmem i -> mem_gate cs md regs i = false ->
+    NAPRF cs md regs (mem_at i) (mem_addr regs i) (tail_of (IInstruction i) : M unit).
+  Proof.
+    intros Hm Hg. destruct i; try (exfalso; exact (Hm I)); unfold tail_of;
+      cbv [LeakageOfInstr.leakage_of_instr LeakageOfInstr.instr_leakage LeakageOfInstr.leakage_of_instr_I
+           Execute.execute ExecuteI.execute translate DefaultRiscvState
+           Machine.loadByte Machine.loadHalf Machine.loadWord Machine.storeByte Machine.storeHalf Machine.storeWord
+           MetricMaterialize];
+      repeat (nf1; cbv beta);
+      (apply NF_data'; [ cbv [mem_gate] in Hg; cbv [data_gate pmp_gate]; rewrite Hg; reflexivity | reflexivity ]).
+  Qed.
+  Lemma run1_mem_transfer iset m mc cs md z i postF postA :
+    ~ nonmem i -> mem_gate cs md m.(RiscvMachine.getRegs) i = true ->
+    Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
+    decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = IInstruction i ->
+    mcomp_sat_priv (run1 iset : M unit) (sP m mc cs md) postF postA ->
+    free.interp interp_action (run1 iset : M unit) (mkM m mc)
+                (fun r b' => postF r (mkMPrivMachine b' cs md)).
+  Proof.
+    intros Hm Hg Hl Hd H.
+    destruct m as [regs pc npc mem xaddrs log trace].
+    cbv [run1] in H |- *.
+    rewrite sat_bind in H. apply elim_getPC in H. cbn beta in H.
+    rewrite sat_bind in H. apply elim_leakEvent in H.
+    rewrite sat_bind in H.
+    pose proof (elim_loadWord_fetch_pre _ _ _ _ _ _ _ H) as Hx.
+    eapply (elim_loadWord_fetch _ z) in H; [| exact Hx | exact Hl]. cbn beta in H.
+    match type of H with context [decode iset ?x] =>
+      assert (Hd': decode iset x = IInstruction i) by exact Hd; rewrite Hd' in H end.
+    pose proof (fun Hg' => tail_mem_transfer i _ _ _ _ _ _ Hm Hg' H) as Htail. specialize (Htail Hg).
+    rewrite base_bind. apply base_getPC. cbn beta.
+    rewrite base_bind. apply base_leak. cbn beta.
+    rewrite base_bind. eapply base_loadWord_fetch; [exact Hx | exact Hl |]. cbn beta.
+    rewrite Hd'. exact Htail.
+  Qed.
+
+  Lemma run1_mem_fault iset m mc cs md z i postF postA :
+    ~ nonmem i -> mem_gate cs md m.(RiscvMachine.getRegs) i = false ->
+    Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
+    decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = IInstruction i ->
+    mcomp_sat_priv (run1 iset : M unit) (sP m mc cs md) postF postA ->
+    exists mach' mc', same_but_trace mach' m /\
+      postA (mkMPrivMachine
+               (mkM (MinimalMMIO.updatePc (RiscvMachine.withNextPc (ZToReg (cs.(r_mtvb) * 4)) mach')) mc')
+               (pmp_fault_final md (regToZ_unsigned m.(RiscvMachine.getPc))
+                                (regToZ_unsigned (mem_addr m.(RiscvMachine.getRegs) i))
+                                (pmp_cause (mem_at i)) cs) Machine).
+  Proof.
+    intros Hm Hg Hl Hd H.
+    destruct m as [regs pc npc mem xaddrs log trace].
+    cbv [run1] in H.
+    rewrite sat_bind in H. apply elim_getPC in H. cbn beta in H.
+    rewrite sat_bind in H. apply elim_leakEvent in H.
+    rewrite sat_bind in H.
+    pose proof (elim_loadWord_fetch_pre _ _ _ _ _ _ _ H) as Hx.
+    eapply (elim_loadWord_fetch _ z) in H; [| exact Hx | exact Hl]. cbn beta in H.
+    match type of H with context [decode iset ?x] =>
+      assert (Hd': decode iset x = IInstruction i) by exact Hd; rewrite Hd' in H end.
+    destruct (fault_naprf _ _ _ _ _ _ (naprf_tail cs md regs i Hm Hg) _ _ _ _ H eq_refl) as (mach' & mc' & Hs & Hp).
+    exists mach', mc'. destruct Hs as (H1 & H2 & H3 & H4 & H5 & H6). cbn in *.
+    split; [repeat split; assumption |]. rewrite H2 in Hp. exact Hp.
+  Qed.
 End Transfer.

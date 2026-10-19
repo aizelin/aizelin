@@ -1444,6 +1444,79 @@ Section HwCsrCase.
     = (if s0 then (if um then 8 else 11) else if s1 then 3 else 2).
   Proof. destruct s0; [destruct um | destruct s1]; vm_compute; reflexivity. Qed.
 
+  Lemma hw_ok_trap_g h md (pc: Word.word 32) cause info :
+    @hw_ok 32 h -> (md = User \/ md = Machine) -> 0 <= cause < 4294967296 ->
+    0 <= info < 4294967296 ->
+    @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) cause info).
+  Proof.
+    intros (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13 & O14 & O15 & O16 & O17 & O18) Hmd Hc Hinfo.
+    pose proof (Zmod.unsigned_range pc) as [Hr | [Hr | Hr]]; [|lia|lia].
+    change (2 ^ Z.of_nat 32) with 4294967296 in Hr.
+    destruct (land_mask_bounds _ Hr) as [Hl1 Hl2].
+    cbv [hw_ok trap_hw_i u32]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
+    change (2 ^ Z.of_nat 32) with 4294967296 in *. change (2 ^ 32) with 4294967296 in *.
+    refine (conj O1 (conj O2 (conj Hl1 (conj Hl2 (conj _ (conj _ (conj _ (conj _ (conj _ (conj O10 (conj O11 (conj O12 (conj O13 (conj O14 (conj O15 (conj O16 (conj O17 O18))))))))))))))))).
+    - lia.
+    - lia.
+    - left. reflexivity.
+    - exact O7.
+    - destruct Hmd as [E | E]; subst; cbn [encodePrivMode]; auto.
+  Qed.
+
+  (** A4.2 : faute d'accès PMP côté matériel (règles [execLdF]/[execStF]) : un trap de cause 5
+      (chargement) ou 7 (rangement), [mtval] = l'adresse, pc ← base de [mtvec]. *)
+  Definition pmp_hw_cause (inst: Z) : Z := if Z.eqb (bitSlice inst 0 7) 35 then 7 else 5.
+
+  Lemma hw_pmp_fault x3 h md (pc addr inst: Word.word 32) :
+    hw_rel x3 h md -> @hw_ok 32 h ->
+    evalExpr (rv32FaultNpc nwidth type x3) = trap_target h /\
+    hw_rel (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))
+           (trap_hw_i h md (Zmod.unsigned pc) (pmp_hw_cause (Zmod.unsigned inst)) (Zmod.unsigned addr)) Machine /\
+    @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) (pmp_hw_cause (Zmod.unsigned inst)) (Zmod.unsigned addr)).
+  Proof.
+    intros Hrel Hok.
+    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
+    assert (Hmd: md = User \/ md = Machine) by (rewrite R9; destruct (hf9 x3); auto).
+    assert (Hc: 0 <= pmp_hw_cause (Zmod.unsigned inst) < 4294967296)
+      by (cbv [pmp_hw_cause]; destruct (_ =? 35); lia).
+    assert (Hib: 0 <= Zmod.unsigned addr < 4294967296).
+    { pose proof (Zmod.unsigned_range addr) as [Hr | [Hr | Hr]]; [|lia|lia].
+      change (2 ^ Z.of_nat 32) with 4294967296 in Hr. exact Hr. }
+    refine (conj _ (conj _ (hw_ok_trap_g h md pc _ _ Hok Hmd Hc Hib))).
+    - cbv [rv32FaultNpc]. cbn [evalExpr evalUniBit evalBinBit].
+      rewrite kami_evalZeroExtendTrunc_32.
+      apply Zmod.unsigned_inj. change (Zmod.unsigned (Zmod.and (hf2 x3) (Zmod.not K3)) = Zmod.unsigned (trap_target h)).
+      rewrite unsigned_and_mask.
+      replace (trap_target h) with (trap_target (mkHW 0 (h_mtvec h) 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)) by reflexivity.
+      rewrite trap_target_unsigned, R2; [reflexivity|].
+      pose proof (Zmod.unsigned_range (hf2 x3)) as [Hr | [Hr | Hr]]; [|lia|lia].
+      rewrite R2 in Hr. change (2 ^ Z.of_nat 32) with 4294967296 in Hr. change (2 ^ 32) with 4294967296. exact Hr.
+    - cbv [hw_rel]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3 trap_hw_i].
+      change (hf1 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf1 x3).
+      change (hf2 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf2 x3).
+      change (hf10 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf10 x3).
+      change (hf11 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf11 x3).
+      change (hf12 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf12 x3).
+      change (hf13 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf13 x3).
+      change (hf14 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf14 x3).
+      change (hf15 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf15 x3).
+      change (hf16 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf16 x3).
+      change (hf17 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf17 x3).
+      change (hf18 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf18 x3).
+      refine (conj R1 (conj R2 (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj R10 (conj R11 (conj R12 (conj R13 (conj R14 (conj R15 (conj R16 (conj R17 R18))))))))))))))))).
+      + cbv [hf3 rv32FaultNext]. cbn [evalExpr evalUniBit evalBinBit]. rewrite kami_evalZeroExtendTrunc_32.
+        change (Zmod.unsigned (Zmod.and pc (Zmod.not K3)) = Z.land (Zmod.unsigned pc) (-4)).
+        rewrite unsigned_and_mask. reflexivity.
+      + cbv [hf4 rv32FaultNext pmp_hw_cause rv32PmpIsSt]. cbn [evalExpr evalUniBit evalBinBit].
+        rewrite isEq_Bit_eqb, opcode_unsigned, k_opst.
+        destruct (bitSlice (Zmod.unsigned inst) 0 7 =? 35); vm_compute; reflexivity.
+      + cbv [hf5 rv32FaultNext]. cbn [evalExpr evalUniBit evalBinBit]. rewrite kami_evalZeroExtendTrunc_32. reflexivity.
+      + reflexivity.
+      + exact R6.
+      + rewrite R9. destruct (hf9 x3); reflexivity.
+      + reflexivity.
+  Qed.
+
   (** Un trap côté matériel : tout ce que le matériel écrit est celui de [trap_out_i] (A2.3 : l'info
       du trap est le mot lui-même quand il est illégal, 0 sinon). *)
   Lemma hw_trap_common_i x3 h md (v1 pc inst rdOld: Word.word 32) (cause info: Z) :
@@ -2377,6 +2450,23 @@ Section JI.
 
     all: Lia.lia.
   Qed.
+
+  (** A4.2 : un chargement ou un rangement décodé a l'opcode LOAD (3) ou STORE (35). *)
+  Lemma decode_mem_inv (w: Z) (ins: InstructionI) :
+    ~ nonmem ins -> decode RV32IM w = IInstruction ins ->
+    bitSlice w 0 7 = 3 \/ bitSlice w 0 7 = 35.
+  Proof.
+    intros Hm H. destruct ins; try (exfalso; exact (Hm I));
+    cbv -[bitSlice signExtend Z.lor Z.shiftl Z.eqb] in H;
+    repeat match type of H with
+    | context [if ?c then _ else _] => destruct c eqn:?E; cbv iota in H; try discriminate H
+    end.
+    all: match goal with
+         | E: (if (bitSlice _ 0 7 =? ?o) then (bitSlice _ 12 15 =? ?f) else false) = true |- _ =>
+             destruct (ite_false_true _ _ E) as [Ea Eb]; apply Z.eqb_eq in Ea; clear -Ea
+         end.
+    all: Lia.lia.
+  Qed.
 End JI.
 Section JD.
   Lemma decode_jal (w: Z) :
@@ -2870,14 +2960,6 @@ Section IR.
     rewrite E14, H9. vm_compute. reflexivity.
   Qed.
 
-  (** Contradiction pour les règles de faute [execLdF]/[execStF] quand la PMP est éteinte (T-user). *)
-  Ltac no_fault_tac x Hx Hoff :=
-    match goal with
-    | [Hr: FMap.M.find "priv"%string _ = Some (existT _ _ ?y), Ha: evalExpr (memFault _ ?y _ _) = true |- _] =>
-        rewrite Hx in Hr; injection Hr as Hr; apply Eqdep.EqdepTheory.inj_pair2 in Hr; subst y;
-        rewrite (memFault_off x _ _ Hoff) in Ha; discriminate Ha
-    end.
-
   (** ** A4.2 : la vérification PMP du matériel ([rv32MemFault]) est la règle [pmp_ok] de la spécification. *)
   Lemma pmp_split (n1 n2 n3: nat) (w: Word.word (n1 + n2 + n3)) :
     Zmod.unsigned (split2 n1 n2 (split1 (n1 + n2) n3 w)) = bitSlice (Zmod.unsigned w) (Z.of_nat n1) (Z.of_nat n1 + Z.of_nat n2).
@@ -3156,6 +3238,33 @@ Section JG.
     - destruct (if weq (evalUniBit (Trunc 7 25) e) $Kami.Ex.IsaRv32.opcode_STORE then true else false) eqn:E2.
       + refine (guard_nonjump e regs pc _ E2 _ _ _); vm_compute; discriminate.
       + rewrite Hne in H. discriminate H.
+  Qed.
+
+  (** A4.2 : la garde Kami « opNm » exclut les chargements et rangements. *)
+  Lemma optype_nonmem {n} (e: Word.word 32) (opLd opSt opNm c: Word.word n) :
+    (if weq opLd c then true else false) = false ->
+    (if weq opSt c then true else false) = false ->
+    (if weq (if (if weq (evalUniBit (Trunc 7 25) e) $Kami.Ex.IsaRv32.opcode_LOAD then true else false)
+             then opLd
+             else if (if weq (evalUniBit (Trunc 7 25) e) $Kami.Ex.IsaRv32.opcode_STORE then true else false)
+                  then opSt else opNm) c then true else false) = true ->
+    forall i, decode RV32IM (Zmod.unsigned e) = IInstruction i -> nonmem i.
+  Proof.
+    intros Hl Hs H i Hd.
+    destruct (if weq (evalUniBit (Trunc 7 25) e) $Kami.Ex.IsaRv32.opcode_LOAD then true else false) eqn:E1;
+      [rewrite Hl in H; discriminate H |].
+    destruct (if weq (evalUniBit (Trunc 7 25) e) $Kami.Ex.IsaRv32.opcode_STORE then true else false) eqn:E2;
+      [rewrite Hs in H; discriminate H |].
+    pose proof (eq_trans (eq_sym (isEq_Bit_eqb 7 _ _)) E1) as F1.
+    pose proof (eq_trans (eq_sym (isEq_Bit_eqb 7 _ _)) E2) as F2.
+    apply Z.eqb_neq in F1. apply Z.eqb_neq in F2.
+    rewrite opcode_unsigned in F1, F2. rewrite k_opld in F1. rewrite k_opst in F2.
+    destruct i; cbn [nonmem]; try exact I; exfalso;
+      match type of Hd with
+      | _ = IInstruction ?ii =>
+          assert (Hn: ~ nonmem ii) by (cbn; exact (fun x => x));
+          destruct (decode_mem_inv _ _ Hn Hd) as [Hop | Hop]; Lia.lia
+      end.
   Qed.
 End JG.
 

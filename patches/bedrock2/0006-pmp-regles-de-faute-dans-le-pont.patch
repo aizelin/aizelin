@@ -24,10 +24,10 @@ index b0ef4bf..54cfb37 100644
  
    Lemma riscv_to_kamiImplProcessor:
 diff --git a/processor/src/processor/KamiRiscvStep.v b/processor/src/processor/KamiRiscvStep.v
-index 7f6a62e..a824b43 100644
+index 7f6a62e..0d538b6 100644
 --- a/processor/src/processor/KamiRiscvStep.v
 +++ b/processor/src/processor/KamiRiscvStep.v
-@@ -4066,6 +4066,36 @@ Section Equiv.
+@@ -4066,6 +4066,50 @@ Section Equiv.
      exact (states_related_irq _ _ _ _ Hsr Hk).
    Qed.
  
@@ -44,7 +44,14 @@ index 7f6a62e..a824b43 100644
 +    intros km1 kupd cs (x & Hx & _ & Hoff) Hstep.
 +    kinvert_more.
 +    kinv_action_dest_nosimpl.
-+    no_fault_tac x Hx Hoff.
++    repeat match goal with
++           | [Hr: FMap.M.find "priv"%string km1 = Some (existT _ _ ?y) |- _] =>
++               tryif (constr_eq y x) then fail else
++                 (rewrite Hx in Hr; injection Hr as Hr; apply Eqdep.EqdepTheory.inj_pair2 in Hr; subst y)
++           end.
++    match goal with
++    | [Ha: evalExpr (rv32MemFault _ _ _ _ _) = true |- _] => rewrite (memFault_off _ _ _ Hoff) in Ha; discriminate Ha
++    end.
 +  Qed.
 +
 +  Lemma kamiStep_no_execStF:
@@ -58,13 +65,20 @@ index 7f6a62e..a824b43 100644
 +    intros km1 kupd cs (x & Hx & _ & Hoff) Hstep.
 +    kinvert_more.
 +    kinv_action_dest_nosimpl.
-+    no_fault_tac x Hx Hoff.
++    repeat match goal with
++           | [Hr: FMap.M.find "priv"%string km1 = Some (existT _ _ ?y) |- _] =>
++               tryif (constr_eq y x) then fail else
++                 (rewrite Hx in Hr; injection Hr as Hr; apply Eqdep.EqdepTheory.inj_pair2 in Hr; subst y)
++           end.
++    match goal with
++    | [Ha: evalExpr (rv32MemFault _ _ _ _ _) = true |- _] => rewrite (memFault_off _ _ _ Hoff) in Ha; discriminate Ha
++    end.
 +  Qed.
 +
    Lemma kamiStep_sound:
      forall (m1 m2: KamiMachine) (klbl: Kami.Semantics.LabelT)
             (m1': RiscvMachine) (t0: list Event) (post: RiscvMachine -> Prop)
-@@ -4098,6 +4128,8 @@ Section Equiv.
+@@ -4098,6 +4142,8 @@ Section Equiv.
      - kinvert_pre; right; eapply kamiStep_sound_case_execLd; eauto.
      - kinvert_pre; right; eapply kamiStep_sound_case_execLdZ; eauto.
      - kinvert_pre; right; eapply kamiStep_sound_case_execSt; eauto.
