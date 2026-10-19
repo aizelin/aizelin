@@ -83,7 +83,7 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 
 ### J4 — Modèle d'exécution du noyau (conception : [docs/j4-modele-noyau.md](docs/j4-modele-noyau.md))
 - [x] J4.0 conception (2026-10-19) : décisions K1 à K6
-- [ ] J4.1 `KernelModel.v` : `steps`, `prog_at`, lemmes d'avance (instruction ordinaire, `csrrw`)
+- [~] J4.1 `proofs/priv/KernelModel.v` : `runs` (n pas sans trap), `runs_add`, `runs_step_embed` (pas ordinaire) faits et compilés le 2026-10-19 ; restent `prog_at` et le pas `csrrw` (il faut les réciproques des lemmes `elim_*` de `CsrSpec.v`, qui ne vont que dans le sens matériel -> spécification)
 - [ ] J4.2 `trap_entry` prouvé au niveau ISA
 - [ ] J4.3 `trap_exit` prouvé (`mret`)
 - [ ] J4.4 composition avec le noyau compilé par bedrock2 (`compiler_correct`)
