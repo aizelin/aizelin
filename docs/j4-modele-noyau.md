@@ -33,3 +33,18 @@ Objectif du jalon ([PLAN.md](../PLAN.md)) : une spécification du noyau qui s'ex
 - **Forme « élimination ».** Les théorèmes du projet ont la forme « si le calcul est sûr sur la plateforme, alors... » (`run1_priv`) ; la sûreté est une hypothèse de l'énoncé de plus haut niveau (comme celle de `compiler_correct`). Les stubs seront donc énoncés sous cette forme : on n'a pas besoin des réciproques de `elim_*` (la décision de l'étape J4.1 initiale est abandonnée).
 - **Fait.** `proofs/priv/KernelModel.v` : `runs`, `runs_add`, `runs_step_embed`. `proofs/priv/KernelCsr.v` : `psem_csrrw_mscratch` (effet exact de `csrrw rd, mscratch, rs` en mode M) et `step_csrrw_mscratch` (si le pas est sûr, la postcondition tient sur l'état calculé).
 - **Reste pour J4.2.** (1) Le pas ordinaire (`lw`, `sw`, `addi`, `jal`) sous forme d'élimination : les lemmes de bedrock2 (`RunInstruction.v`) sont dans le sens direct, avec `valid_machine` et `program` de la logique de séparation du compilateur ; pour en tirer une élimination il faut (a) un lemme de non-vacuité de `free.interp` et (b) la conjonction de deux postconditions (`interpret_action_and`, déjà dans `Transfer.v`). (2) Les pas `csrr` de `mepc`, `mcause`, `mtval` et `mret` : mêmes lemmes que `step_csrrw_mscratch` avec d'autres CSR. (3) L'assemblage des ~45 pas de `trap_entry`.
+
+## 5. Pas ordinaires (2026-10-19, soir)
+
+`proofs/priv/KernelStep.v` (compilé par le `make` de bedrock2 comme `processor.KernelStep`, copié par `scripts/mk-priv-bridge.sh`) donne, **sans réciproque et sans passer par bedrock2**, l'effet exact d'un pas pour :
+
+| Lemme | Instruction | Hypothèses propres |
+|---|---|---|
+| `step_addi` | `addi rd, rs, imm` | aucune (hors fetch) |
+| `step_lw` | `lw rd, imm(rs)` | garde PMP vraie, mot lisible à l'adresse |
+| `step_sw` | `sw rs2, imm(rs1)` | garde PMP vraie, écriture de 4 octets réussie ; invalide les `xaddrs` écrits |
+| `step_csrrw_mscratch` (`KernelCsr.v`) | `csrrw rd, mscratch, rs` | mode M, `hw_ok` |
+
+Méthode : `run1_prefix` ramène `run1` à `tail_of ins` ; la queue est éliminée par les lemmes `elim_*` de `CsrSpec.v` plus `elim_loadWord_exec` et `elim_storeWord_exec` (nouveaux, qui passent par `priv_step_gate_ok`). Piège : il faut ouvrir la machine (`destruct m`) avant d'éliminer, sinon `getRegs (withLeakageEvent …)` ne se réduit pas ; et `apply elim_getRegister in H` peut déplier `Execute.execute` par conversion (compter les `rewrite sat_bind` à la main). `runs_to_sat` + `runs_addi` montrent le branchement avec `runs` (n pas sans trap).
+
+**Reste pour `trap_entry`** : les variantes `csrrs`/`csrr` de `mepc`, `mcause`, `mtval` (copie de `step_csrrw_mscratch`), `jal` (appel du noyau) ; les formes `runs_lw`/`runs_sw`/`runs_csrrw` (même schéma que `runs_addi`) ; l'assemblage de la suite d'instructions avec ses conditions de mémoire (adresses de la zone de contexte distinctes, écritures qui réussissent, instructions non réécrites). Cela se fait mieux avec une fonction de « pas calculé » unique que par une preuve à la main de ~45 pas : c'est l'objet de l'étape suivante.
