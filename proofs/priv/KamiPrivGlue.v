@@ -1596,13 +1596,80 @@
       (chargement) ou 7 (rangement), [mtval] = l'adresse, pc ← base de [mtvec]. *)
   Definition pmp_hw_cause (inst: Z) : Z := if Z.eqb (bitSlice inst 0 7) 35 then 7 else 5.
 
+  Lemma fn_mepc x3 pc addr (inst: Word.word 32) :
+    Zmod.unsigned (hf3 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) = Z.land (Zmod.unsigned pc) (-4).
+  Proof.
+    change (hf3 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst)))
+      with (evalBinBit (Band 32) (evalUniBit (ZeroExtendTrunc nwidth 32) pc) (evalUniBit (Inv 32) (evalConstT (k := Bit 32) $3))).
+    cbv [evalBinBit evalUniBit]. change nwidth with 32%nat.
+    rewrite kami_evalZeroExtendTrunc_32.
+    change (Zmod.unsigned (Zmod.and pc (Zmod.not (evalConstT (k := Bit 32) $3))) = Z.land (Zmod.unsigned pc) (-4)).
+    rewrite unsigned_and_mask. reflexivity.
+  Qed.
+
+  Lemma fn_mtval x3 pc addr (inst: Word.word 32) :
+    Zmod.unsigned (hf5 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) = Zmod.unsigned addr.
+  Proof.
+    change (hf5 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (evalUniBit (ZeroExtendTrunc nwidth 32) addr).
+    cbv [evalUniBit]. change nwidth with 32%nat. rewrite kami_evalZeroExtendTrunc_32. reflexivity.
+  Qed.
+
+  Lemma fn_mcause x3 pc addr (inst: Word.word 32) :
+    Zmod.unsigned (hf4 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) = pmp_hw_cause (Zmod.unsigned inst).
+  Proof.
+    change (hf4 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst)))
+      with (if evalExpr (rv32PmpIsSt type (Var type (SyntaxKind (Data rv32InstBytes)) inst)) then evalConstT (k := Bit 32) $7 else evalConstT (k := Bit 32) $5).
+    cbv [pmp_hw_cause rv32PmpIsSt]. cbn [evalExpr]. cbv [evalUniBit evalBinBit evalUniBool].
+    rewrite isEq_Bit_eqb, opcode_unsigned, k_opst.
+    destruct (bitSlice (Zmod.unsigned inst) 0 7 =? 35); vm_compute; reflexivity.
+  Qed.
+
   Lemma hw_pmp_fault x3 h md (pc addr inst: Word.word 32) :
     hw_rel x3 h md -> @hw_ok 32 h ->
     evalExpr (rv32FaultNpc nwidth type x3) = trap_target h /\
     hw_rel (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))
            (trap_hw_i h md (Zmod.unsigned pc) (pmp_hw_cause (Zmod.unsigned inst)) (Zmod.unsigned addr)) Machine /\
     @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) (pmp_hw_cause (Zmod.unsigned inst)) (Zmod.unsigned addr)).
-  Proof. Admitted. (* A4.2 : preuve en cours de mise au point *)
+  Proof.
+    intros Hrel Hok.
+    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
+    assert (Hmd: md = User \/ md = Machine) by (rewrite R9; destruct (hf9 x3); auto).
+    assert (Hc: 0 <= pmp_hw_cause (Zmod.unsigned inst) < 4294967296)
+      by (cbv [pmp_hw_cause]; destruct (_ =? 35); lia).
+    assert (Hib: 0 <= Zmod.unsigned addr < 4294967296).
+    { pose proof (Zmod.unsigned_range addr) as [Hr | [Hr | Hr]]; [|lia|lia].
+      change (2 ^ Z.of_nat 32) with 4294967296 in Hr. exact Hr. }
+    refine (conj _ (conj _ (hw_ok_trap_g h md pc _ _ Hok Hmd Hc Hib))).
+    - change (evalExpr (rv32FaultNpc nwidth type x3))
+        with (evalUniBit (ZeroExtendTrunc 32 nwidth) (evalBinBit (Band 32) (hf2 x3) (evalUniBit (Inv 32) (evalConstT (k := Bit 32) $3)))).
+      cbv [evalUniBit evalBinBit]. change nwidth with 32%nat. rewrite kami_evalZeroExtendTrunc_32.
+      apply Zmod.unsigned_inj.
+      change (Zmod.unsigned (Zmod.and (hf2 x3) (Zmod.not (evalConstT (k := Bit 32) $3))) = Zmod.unsigned (trap_target h)).
+      rewrite unsigned_and_mask.
+      replace (trap_target h) with (trap_target (mkHW 0 (h_mtvec h) 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)) by reflexivity.
+      rewrite trap_target_unsigned, R2; [reflexivity|].
+      pose proof (Zmod.unsigned_range (hf2 x3)) as [Hr | [Hr | Hr]]; [|lia|lia].
+      rewrite R2 in Hr. change (2 ^ Z.of_nat 32) with 4294967296 in Hr. change (2 ^ 32) with 4294967296. exact Hr.
+    - cbv [hw_rel]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3 trap_hw_i].
+      change (hf1 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf1 x3).
+      change (hf2 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf2 x3).
+      change (hf8 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (negb (hf9 x3)).
+      change (hf10 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf10 x3).
+      change (hf11 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf11 x3).
+      change (hf12 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf12 x3).
+      change (hf13 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf13 x3).
+      change (hf14 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf14 x3).
+      change (hf15 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf15 x3).
+      change (hf16 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf16 x3).
+      change (hf17 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf17 x3).
+      change (hf18 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf18 x3).
+      refine (conj R1 (conj R2 (conj (fn_mepc x3 pc addr inst) (conj (fn_mcause x3 pc addr inst) (conj (fn_mtval x3 pc addr inst)
+              (conj _ (conj _ (conj _ (conj _ (conj R10 (conj R11 (conj R12 (conj R13 (conj R14 (conj R15 (conj R16 (conj R17 R18))))))))))))))))).
+      + reflexivity.
+      + exact R6.
+      + rewrite R9. destruct (hf9 x3); reflexivity.
+      + reflexivity.
+  Qed.
 
   Lemma trap_target_aligned h : @hw_ok 32 h -> regToZ_unsigned (trap_target h) mod 4 = 0.
   Proof.
@@ -1611,7 +1678,7 @@
     cbv [trap_target].
     rewrite (regToZ_ZToReg_small).
     - apply Z.mod_mul. lia.
-    - change (2 ^ width) with 4294967296.
+    - change (2 ^ width) with 4294967296. change (2 ^ Z.of_nat nwidth) with 4294967296.
       rewrite Z.shiftl_div_pow2 by lia. change (2 ^ - -2) with 4.
       pose proof (Z.mul_div_le (h_mtvec h) 4 ltac:(lia)).
       pose proof (Z.div_pos (h_mtvec h) 4 ltac:(lia) ltac:(lia)).
@@ -1906,31 +1973,42 @@
     repeat match goal with [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H end.
     clearbody kinst.
     cbn in Hz, Hpost.
-    assert (Hwk: w = kinst).
-    { apply Zmod.unsigned_inj. rewrite Hw.
-      rewrite H5 in Hz. injection Hz as <-. rewrite H11, Zmod.of_Z_unsigned. reflexivity. }
+    match goal with
+    | [Hl: Memory.load_Z _ _ 4 = Some ?r, He: ?r = Zmod.unsigned kinst |- _] =>
+        assert (Hwk: w = kinst) by
+          (apply Zmod.unsigned_inj; rewrite Hw; rewrite Hl in Hz; injection Hz as <-; rewrite He, Zmod.of_Z_unsigned; reflexivity)
+    end.
     subst w.
-    assert (Hk0: krf $0 = $0) by assumption.
-    red in H3. subst kpc.
-    rewrite (kaddr_ld' krf rrf kinst Hk0 H7) in H.
-    pose proof (hw_pmp_fault x4 h md rpc (ld_addr rrf (Zmod.unsigned kinst)) kinst Hrel Hok) as (Hnpc & Hnrel & Hnok).
+    match goal with
+    | [Hpc: pc_related ?kpc ?rpc |- _] => red in Hpc; subst kpc
+    end.
+    match goal with
+    | [Hrr: regs_related ?krf ?rrf, Hk: kupd = _ |- _] =>
+        let Hk0 := fresh "Hk0" in
+        assert (Hk0: krf $0 = $0) by assumption;
+        rewrite (kaddr_ld' krf rrf kinst Hk0 Hrr) in Hk
+    end.
+    match goal with
+    | [Hrl: hw_rel ?x4 h md |- _] =>
+        pose proof (hw_pmp_fault x4 h md rpc (ld_addr rrf (Zmod.unsigned kinst)) kinst Hrl Hok) as (Hnpc & Hnrel & Hnok)
+    end.
     refine (ex_intro _ (mkMetricRiscvMachine
                           (MinimalMMIO.updatePc (RiscvMachine.withNextPc (ZToReg ((of_hw h).(r_mtvb) * 4))
                              (RiscvMachine.mkRiscvMachine rrf rpc (rpc + 4) rdataMem riscvXAddrs t' tr'))) mc') _).
-    exists (trap_hw_i h md (regToZ_unsigned rpc) (pmp_hw_cause (Zmod.unsigned kinst)) (Zmod.unsigned (ld_addr rrf (Zmod.unsigned kinst)))), Machine, nil.
+    eexists (trap_hw_i h md _ (pmp_hw_cause (Zmod.unsigned kinst)) _), Machine, nil.
     refine (conj _ (conj _ (conj _ Hpost))).
     - eapply KamiSilent; reflexivity.
     - subst kupd. econstructor.
-      + exact H1.
+      + assumption.
       + clear; cbv [RegsToT pRegsToT]; kregmap_red; exact eq_refl.
       + clear; intro; discriminate.
-      + intros _. exact H4.
+      + intros _. assumption.
       + cbn. split.
         * apply AddrAligned_of_mod4. exact (trap_target_aligned h Hok).
         * red. exact Hnpc.
       + cbn. reflexivity.
-      + exact H7.
-      + exact H9.
+      + assumption.
+      + assumption.
     - subst kupd. kregmap_red.
       eexists. refine (conj eq_refl (conj Hnrel Hnok)).
   Qed.
@@ -1984,31 +2062,42 @@
     repeat match goal with [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H end.
     clearbody kinst.
     cbn in Hz, Hpost.
-    assert (Hwk: w = kinst).
-    { apply Zmod.unsigned_inj. rewrite Hw.
-      rewrite H5 in Hz. injection Hz as <-. rewrite H11, Zmod.of_Z_unsigned. reflexivity. }
+    match goal with
+    | [Hl: Memory.load_Z _ _ 4 = Some ?r, He: ?r = Zmod.unsigned kinst |- _] =>
+        assert (Hwk: w = kinst) by
+          (apply Zmod.unsigned_inj; rewrite Hw; rewrite Hl in Hz; injection Hz as <-; rewrite He, Zmod.of_Z_unsigned; reflexivity)
+    end.
     subst w.
-    assert (Hk0: krf $0 = $0) by assumption.
-    red in H3. subst kpc.
-    rewrite (kaddr_st' krf rrf kinst Hk0 H7) in H.
-    pose proof (hw_pmp_fault x4 h md rpc (st_addr rrf (Zmod.unsigned kinst)) kinst Hrel Hok) as (Hnpc & Hnrel & Hnok).
+    match goal with
+    | [Hpc: pc_related ?kpc ?rpc |- _] => red in Hpc; subst kpc
+    end.
+    match goal with
+    | [Hrr: regs_related ?krf ?rrf, Hk: kupd = _ |- _] =>
+        let Hk0 := fresh "Hk0" in
+        assert (Hk0: krf $0 = $0) by assumption;
+        rewrite (kaddr_st' krf rrf kinst Hk0 Hrr) in Hk
+    end.
+    match goal with
+    | [Hrl: hw_rel ?x4 h md |- _] =>
+        pose proof (hw_pmp_fault x4 h md rpc (st_addr rrf (Zmod.unsigned kinst)) kinst Hrl Hok) as (Hnpc & Hnrel & Hnok)
+    end.
     refine (ex_intro _ (mkMetricRiscvMachine
                           (MinimalMMIO.updatePc (RiscvMachine.withNextPc (ZToReg ((of_hw h).(r_mtvb) * 4))
                              (RiscvMachine.mkRiscvMachine rrf rpc (rpc + 4) rdataMem riscvXAddrs t' tr'))) mc') _).
-    exists (trap_hw_i h md (regToZ_unsigned rpc) (pmp_hw_cause (Zmod.unsigned kinst)) (Zmod.unsigned (st_addr rrf (Zmod.unsigned kinst)))), Machine, nil.
+    eexists (trap_hw_i h md _ (pmp_hw_cause (Zmod.unsigned kinst)) _), Machine, nil.
     refine (conj _ (conj _ (conj _ Hpost))).
     - eapply KamiSilent; reflexivity.
     - subst kupd. econstructor.
-      + exact H1.
+      + assumption.
       + clear; cbv [RegsToT pRegsToT]; kregmap_red; exact eq_refl.
       + clear; intro; discriminate.
-      + intros _. exact H4.
+      + intros _. assumption.
       + cbn. split.
         * apply AddrAligned_of_mod4. exact (trap_target_aligned h Hok).
         * red. exact Hnpc.
       + cbn. reflexivity.
-      + exact H7.
-      + exact H9.
+      + assumption.
+      + assumption.
     - subst kupd. kregmap_red.
       eexists. refine (conj eq_refl (conj Hnrel Hnok)).
   Qed.

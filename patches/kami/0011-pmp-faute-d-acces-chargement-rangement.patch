@@ -419,10 +419,33 @@ index 684ec65..852901d 100644
          * find_if_inside; [ solve [ match goal with H : _ -> False |- _ => solve [ elim H; auto ] end ] | ].
            find_if_inside; [ solve [ match goal with H : _ -> False |- _ => solve [ elim H; auto ] end ] | ].
 diff --git a/Kami/Ex/ProcThreeStage.v b/Kami/Ex/ProcThreeStage.v
-index 7d6caf3..3963683 100644
+index 7d6caf3..305b894 100644
 --- a/Kami/Ex/ProcThreeStage.v
 +++ b/Kami/Ex/ProcThreeStage.v
-@@ -553,6 +553,9 @@ Section ProcThreeStage.
+@@ -257,6 +257,14 @@ Section ProcThreeStage.
+         Read flags <- "sbFlags";
+         Write "sbFlags" <- #flags@[#nidx <- $$false];
+         Retv
++
++      (** J3b/A4.2 : réécriture de l'état tel quel (sans effet).  Appelée par [reqStF], elle la met en
++          conflit avec le décodage (qui écrit aussi les marqueurs), ce qui évite un cycle d'ordonnancement
++          dans bsc ; elle ne modifie aucun invariant du tableau. *)
++      with Method "sbNop" () : Void :=
++        Read flags : Vector Bool rfIdx <- "sbFlags";
++        Write "sbFlags" <- #flags;
++        Retv
+     }.
+ 
+     Definition sbSearch1_Ld := MethodSig "sbSearch1_Ld"(Bit rfIdx) : Bool.
+@@ -268,6 +276,7 @@ Section ProcThreeStage.
+     Definition sbSearch3_Nm := MethodSig "sbSearch3_Nm"(Bit rfIdx) : Bool.
+     Definition sbInsert := MethodSig "sbInsert"(Bit rfIdx) : Void.
+     Definition sbRemove := MethodSig "sbRemove"(Bit rfIdx) : Void.
++Definition sbNop := MethodSig "sbNop"() : Void.
+     
+   End ScoreBoard.
+ 
+@@ -553,6 +562,9 @@ Section ProcThreeStage.
  
          Assert d2eOpType _ d2e == $$opLd;
          LET laddr <- d2eAddr _ d2e;
@@ -432,7 +455,7 @@ index 7d6caf3..3963683 100644
          Call memReq(STRUCT { "addr" ::= #laddr;
                               "op" ::= $$false;
                               "byteEn" ::= $$Default;
-@@ -574,6 +577,9 @@ Section ProcThreeStage.
+@@ -574,6 +586,9 @@ Section ProcThreeStage.
          Assert d2eOpType _ d2e == $$opSt;
          LET saddr <- d2eAddr _ d2e;
          LET byteEn <- d2eByteEn _ d2e;
@@ -442,7 +465,7 @@ index 7d6caf3..3963683 100644
          Call memReq(STRUCT { "addr" ::= #saddr;
                               "op" ::= $$true;
                               "byteEn" ::= #byteEn;
-@@ -582,6 +588,56 @@ Section ProcThreeStage.
+@@ -582,6 +597,57 @@ Section ProcThreeStage.
          Write "stalled" <- #d2e;
          Retv
                                  
@@ -491,6 +514,7 @@ index 7d6caf3..3963683 100644
 +        LET npcp <- d2eNextPc _ d2e;
 +        Read priv : privKind <- "priv";
 +        Assert (memFault _ priv saddr rawInst);
++        Call sbNop();
 +        Write "priv" <- faultNext _ priv ppc saddr rawInst;
 +        LET isF <- $$true;
 +        LET npcF <- faultNpc _ priv;
@@ -499,6 +523,15 @@ index 7d6caf3..3963683 100644
        with Rule "repLd" :=
          Read stall <- "stall";
          Assert #stall;
+@@ -723,7 +789,7 @@ End ProcThreeStage.
+      e2wFifoName e2wEnq e2wDeq
+      sbSearch1_Ld sbSearch2_Ld sbSearch1_St sbSearch2_St
+      sbSearch1_Nm sbSearch2_Nm sbSearch3_Nm
+-     sbInsert sbRemove
++     sbInsert sbRemove sbNop
+      commitPc commitPcP : MethDefs.
+ 
+ Section ProcThreeStageM.
 diff --git a/Kami/Ex/SC.v b/Kami/Ex/SC.v
 index 3d1ce68..0d60e81 100644
 --- a/Kami/Ex/SC.v
