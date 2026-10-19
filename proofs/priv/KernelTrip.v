@@ -180,4 +180,49 @@ Section KernelTrip.
     eexists _, _. split; [reflexivity|].
     cbn. repeat split; reflexivity.
   Qed.
+
+  Lemma Trip_csrrw pc regs mem xa h rd rs c12 :
+    perm_trap Machine true c12 = false ->
+    ccls_of (lookupCSR c12) = CFive ->
+    (@hw_ok width h -> @hw_ok width (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs)))) ->
+    fetchable pc mem xa (CSRInstruction (Csrrw rd rs c12)) ->
+    Trip 1 (St pc regs mem xa h)
+           (St (Zmod.add pc 4)
+               (if negb (Z.eqb rd 0) then setReg rd (ZToReg (csr_get h (lookupCSR c12))) regs else regs) mem xa
+               (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs)))).
+  Proof.
+    intros Hp Hc Hok' (Hx & Hl & Hv) k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa) H.
+    cbn [Nat.add] in H.
+    destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
+      RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa; subst.
+    destruct (runs_csrrw (Hw := Hw) k ltac:(exact_m H) mc h _ rd rs c12 post Hok Hp Hc Hx Hl
+               (decode_fetched _ _ Hv eq_refl) H) as (le & H').
+    eexists. split; [|exact H'].
+    split; [exact (Hok' Hok)|]. eexists _, _. split; [reflexivity|].
+    cbn. repeat split; reflexivity.
+  Qed.
+
+  (** État après [mret] : pc = mepc, mode = MPP, CSR = [mret_hw]. *)
+  Definition StRet (regs: Registers) (mem: Mem) (xa: XAddrs) (h: HW) : MPrivMachine -> Prop :=
+    fun s => @hw_ok width (mret_hw h) /\ exists m mc,
+      s = sP m mc (of_hw (mret_hw h)) (decodePrivMode h.(h_mpp)) /\
+      m.(RiscvMachine.getPc) = ZToReg h.(h_mepc) /\
+      m.(RiscvMachine.getNextPc) = Zmod.add (ZToReg h.(h_mepc)) 4 /\
+      m.(RiscvMachine.getRegs) = regs /\ m.(RiscvMachine.getMem) = mem /\ m.(RiscvMachine.getXAddrs) = xa.
+
+  Lemma Trip_mret pc regs mem xa h :
+    (@hw_ok width h -> @hw_ok width (mret_hw h)) ->
+    fetchable pc mem xa (CSRInstruction Mret) ->
+    Trip 1 (St pc regs mem xa h) (StRet regs mem xa h).
+  Proof.
+    intros Hok' (Hx & Hl & Hv) k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa) H.
+    cbn [Nat.add] in H.
+    destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
+      RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa; subst.
+    destruct (runs_mret (Hw := Hw) k ltac:(exact_m H) mc h _ post Hok Hx Hl
+               (decode_fetched _ _ Hv eq_refl) H) as (le & H').
+    eexists. split; [|exact H'].
+    split; [exact (Hok' Hok)|]. eexists _, _. split; [reflexivity|].
+    cbn. repeat split; reflexivity.
+  Qed.
 End KernelTrip.

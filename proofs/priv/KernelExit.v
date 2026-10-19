@@ -1,0 +1,184 @@
+(** * J4.3 : le stub [trap_exit].
+
+    Programme (mode M, [sp] = adresse de la zone de contexte [ctx]) :
+    - [lw t0, 128(sp) ; csrw mepc, t0] : le pc de reprise ;
+    - [csrw mscratch, sp] : [mscratch] = [ctx] (convention K2 en mode utilisateur) ;
+    - [lw xr, 4r(sp)] pour r = 1, 3..31 : restauration des registres ;
+    - [lw sp, 8(sp)] : le [sp] utilisateur ;
+    - [mret]. *)
+
+From Coq Require Import ZArith List Lia.
+Require Import coqutil.Map.Interface.
+Require Import riscv.Utility.Utility.
+Require Import riscv.Utility.MkMachineWidth.
+Require Import riscv.Spec.Decode.
+Require Import riscv.Spec.Machine.
+Require Import riscv.Spec.CSR.
+Require Import riscv.Utility.Encode.
+Require Import riscv.Platform.Memory.
+Require Import riscv.Platform.RiscvMachine.
+Require Import riscv.Platform.MinimalMMIO.
+Require Import processor.PrivPlatform.
+Require Import processor.CsrSpec.
+Require Import processor.KernelMem.
+Require Import processor.KernelTrip.
+Require Import processor.KernelSaves.
+Require Import processor.KernelLoads.
+Require Import processor.KernelEntry.
+Import ListNotations.
+
+Local Open Scope Z_scope.
+
+Section KernelExit.
+  Context {width: Z} {BW: Bitwidth width}.
+  Local Notation word := (bits width).
+  Context {Mem: map.map word byte} {Mem_ok: map.ok Mem}.
+  Context {Registers: map.map Register word} {Registers_ok: map.ok Registers}.
+  Context {mmio_spec: MMIOSpec}.
+  Context {Hw: width = 32}.
+
+  Lemma land_m4 v : 0 <= v -> Z.land v (-4) = 4 * (v / 4).
+  Proof.
+    intros H. change (-4) with (Z.lnot (Z.ones 2)). rewrite <-Z.ldiff_land.
+    rewrite Z.ldiff_ones_r by lia.
+    rewrite Z.shiftl_mul_pow2, Z.shiftr_div_pow2 by lia. change (2 ^ 2) with 4. lia.
+  Qed.
+
+  Lemma hw_ok_mepc h v : @hw_ok width h -> 0 <= v < 2 ^ 32 -> @hw_ok width (hs_mepc h (Z.land v (-4))).
+  Proof.
+    intros Hok Hv.
+    destruct Hok as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17).
+    cbv [hw_ok hs_mepc u32]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp
+      h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
+    rewrite (land_m4 v) by lia. subst width. change (2 ^ 32) with 4294967296 in *. cbv [u32] in *. change (2 ^ 32) with 4294967296 in *.
+    repeat match goal with H: _ /\ _ |- _ => destruct H end.
+    repeat split. all: try assumption.
+    - Z.div_mod_to_equations; lia.
+    - Z.div_mod_to_equations; lia.
+    - assert (E: Z.land (4 * (v / 4)) 3 = (4 * (v / 4)) mod 4).
+      { change 3 with (Z.ones 2). rewrite Z.land_ones by lia. reflexivity. }
+      rewrite E. rewrite Z.mul_comm. apply Z.mod_mul. lia.
+  Qed.
+
+  Lemma hw_ok_mret h : @hw_ok width h -> @hw_ok width (mret_hw h).
+  Proof.
+    intros Hok.
+    destruct Hok as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17).
+    cbv [hw_ok mret_hw u32] in *. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp
+      h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
+    repeat match goal with H: _ /\ _ |- _ => destruct H end.
+    repeat split; try assumption; first [left; reflexivity | right; reflexivity].
+  Qed.
+
+  Lemma unsigned_int32ToReg z : 0 <= z < 2 ^ 32 ->
+    Zmod.unsigned (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) : word) = z.
+  Proof.
+    intros H. subst width.
+    change (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))
+      with (Zmod.of_Z (2 ^ 32) (Zmod.signed (Zmod.of_Z (2 ^ 32) z))).
+    rewrite Zmod.unsigned_of_Z, Zmod.mod_signed, Zmod.unsigned_of_Z. apply Z.mod_small. lia.
+  Qed.
+
+  Definition exit_head : list Instruction :=
+    [IInstruction (Lw 5 2 128); CSRInstruction (Csrrw 0 5 833); CSRInstruction (Csrrw 0 2 832)].
+  Definition exit_loads : list Instruction := map (fun p => IInstruction (Lw (fst p) 2 (snd p))) save_list.
+  Definition exit_tail : list Instruction := [IInstruction (Lw 2 2 8); CSRInstruction Mret].
+  Definition exit_prog : list Instruction := exit_head ++ exit_loads ++ exit_tail.
+
+  Lemma length_exit_head : length exit_head = 3%nat. Proof. reflexivity. Qed.
+  Lemma length_exit_loads : length exit_loads = 30%nat. Proof. reflexivity. Qed.
+
+  Lemma nodup_fst_save_list : NoDup (map fst save_list).
+  Proof.
+    cbv [save_list save_regs]. cbn [map fst].
+    repeat (constructor; [cbn [In]; intros H; repeat (destruct H as [H|H]; [lia|]); exact H|]).
+    constructor.
+  Qed.
+
+  Lemma save_list_regs : forall p, In p save_list -> 0 < fst p < 32 /\ fst p <> 2.
+  Proof.
+    intros p Hp. cbv [save_list] in Hp. apply in_map_iff in Hp as [r [<- Hr]]. cbn [fst].
+    pose proof (save_regs_range (width := width) r Hr). assert (r <> 2) by (intros ->; exact (not_in_save_regs_2 Hr)). lia.
+  Qed.
+
+  Theorem trap_exit_correct (ex ctx: word) (regs0: Registers) (mem0: Mem) (xa0: XAddrs) (h0: HW) z128 z8 :
+    Zmod.unsigned ctx mod 4 = 0 -> Zmod.unsigned ctx + 144 <= 2 ^ 32 ->
+    getReg regs0 2 = ctx ->
+    CodeAt mem0 ex exit_prog -> XAt xa0 ex 35 ->
+    Memory.load_Z mem0 (slot ctx 128) 4 = Some z128 ->
+    Memory.load_Z mem0 (slot ctx 8) 4 = Some z8 ->
+    (forall r, In r save_regs -> exists z, Memory.load_Z mem0 (slot ctx (4 * r)) 4 = Some z) ->
+    exists regs' h',
+      Trip 35 (St ex regs0 mem0 xa0 h0) (StRet regs' mem0 xa0 h') /\
+      h' = hs_mscratch (hs_mepc h0 (Z.land z128 (-4))) (Zmod.unsigned ctx) /\
+      getReg regs' 2 = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z8) /\
+      (forall r z, In r save_regs -> Memory.load_Z mem0 (slot ctx (4 * r)) 4 = Some z ->
+         getReg regs' r = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)).
+  Proof.
+    intros Hca Hcr Hr0 Hcode Hxa Hz128 Hz8 Hrd.
+    destruct (zone_slot (Hw := Hw) ctx Hca Hcr) as [Hal _].
+    assert (Hzone128: zone_p 128) by (split; [split; lia|reflexivity]).
+    assert (Hzone8: zone_p 8) by (split; [split; lia|reflexivity]).
+    assert (Hb128: 0 <= z128 < 2 ^ 32) by (pose proof (Map.Memory.load_Z_bound _ _ _ _ Hz128); cbn in H; lia).
+    assert (Hb8: 0 <= z8 < 2 ^ 32) by (pose proof (Map.Memory.load_Z_bound _ _ _ _ Hz8); cbn in H; lia).
+    unfold exit_prog in Hcode.
+    apply CodeAt_app in Hcode as [Hhead Hcode]. rewrite length_exit_head in Hcode.
+    apply CodeAt_app in Hcode as [Hlds Htl]. rewrite length_exit_loads, adv_add in Htl.
+    cbv [exit_head] in Hhead. cbn [CodeAt] in Hhead.
+    destruct Hhead as (Hl1 & Hv1 & Hl2 & Hv2 & Hl3 & Hv3 & _).
+    cbv [exit_tail] in Htl. cbn [CodeAt] in Htl.
+    destruct Htl as (Hl5 & Hv5x & Hl6 & Hv6 & _).
+    change (XAt xa0 ex 35) with (XAt xa0 ex (3 + (30 + 2))) in Hxa.
+    apply XAt_add in Hxa as [Hxh Hxa]. apply XAt_add in Hxa as [Hxl Hxt].
+    rewrite adv_add in Hxt.
+    cbn [XAt] in Hxh, Hxt. destruct Hxh as (Hx1 & Hx2 & Hx3 & _). destruct Hxt as (Hx5 & Hx6 & _).
+    (* 1 : lw t0, 128(sp) *)
+    assert (Haddr128: Utility.add (getReg regs0 2) (ZToReg 128) = slot ctx 128) by (rewrite Hr0; reflexivity).
+    assert (T1: Trip 1 (St ex regs0 mem0 xa0 h0)
+                 (St (Zmod.add ex 4) (setReg 5 (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z128)) regs0) mem0 xa0 h0)).
+    { pose proof (Trip_lw (Hw := Hw) ex regs0 mem0 xa0 h0 5 2 128 z128 (conj Hx1 (conj Hl1 Hv1))) as T.
+      rewrite Haddr128 in T. apply T; [apply Hal; exact Hzone128|exact Hz128]. }
+    set (regs1 := setReg 5 (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z128)) regs0).
+    assert (Hv5: regToZ_unsigned (getReg regs1 5) = z128).
+    { unfold regs1. rewrite getReg_setReg_same by lia. exact (unsigned_int32ToReg z128 Hb128). }
+    (* 2 : csrw mepc, t0 *)
+    set (h1 := hs_mepc h0 (Z.land z128 (-4))).
+    assert (T2: Trip 1 (St (Zmod.add ex 4) regs1 mem0 xa0 h0) (St (Zmod.add (Zmod.add ex 4) 4) regs1 mem0 xa0 h1)).
+    { pose proof (Trip_csrrw (Hw := Hw) (Zmod.add ex 4) regs1 mem0 xa0 h0 0 5 833 eq_refl eq_refl) as T.
+      rewrite Hv5 in T. apply T; [|exact (conj Hx2 (conj Hl2 Hv2))].
+      intros Hok. exact (hw_ok_mepc h0 z128 Hok Hb128). }
+    (* 3 : csrw mscratch, sp *)
+    assert (Hr1: getReg regs1 2 = ctx) by (unfold regs1; rewrite getReg_setReg_diff by lia; exact Hr0).
+    assert (Hrng: 0 <= Zmod.unsigned ctx < 2 ^ width)
+      by (pose proof (bits.unsigned_range ctx) as R; apply R; lia).
+    set (h2 := hs_mscratch h1 (Zmod.unsigned ctx)).
+    assert (T3: Trip 1 (St (Zmod.add (Zmod.add ex 4) 4) regs1 mem0 xa0 h1)
+                 (St (Zmod.add (Zmod.add (Zmod.add ex 4) 4) 4) regs1 mem0 xa0 h2)).
+    { pose proof (Trip_csrrw (Hw := Hw) (Zmod.add (Zmod.add ex 4) 4) regs1 mem0 xa0 h1 0 2 832 eq_refl eq_refl) as T.
+      rewrite Hr1 in T. apply T; [|exact (conj Hx3 (conj Hl3 Hv3))].
+      intros Hok. exact (hw_ok_hs_mscratch h1 (Zmod.unsigned ctx) Hok Hrng). }
+    (* 4 : les restaurations *)
+    assert (Hrd': forall p, In p save_list -> exists z, Memory.load_Z mem0 (slot ctx (snd p)) 4 = Some z).
+    { intros p Hp. cbv [save_list] in Hp. apply in_map_iff in Hp as [r [<- Hr]]. cbn [snd]. exact (Hrd r Hr). }
+    destruct (Trip_loads (Hw := Hw) 2 ctx zone_p save_list (adv ex 3) regs1 mem0 xa0 h2 Hr1
+                nodup_fst_save_list save_list_regs (zone_save_list (width := width) (Hw := Hw)) Hal Hrd' Hlds Hxl)
+      as (regs2 & T4 & Hb2 & _ & Hval).
+    (* 5 : lw sp, 8(sp) *)
+    assert (Haddr8: Utility.add (getReg regs2 2) (ZToReg 8) = slot ctx 8) by (rewrite Hb2; reflexivity).
+    assert (T5: Trip 1 (St (adv ex 33) regs2 mem0 xa0 h2)
+                 (St (Zmod.add (adv ex 33) 4) (setReg 2 (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z8)) regs2) mem0 xa0 h2)).
+    { pose proof (Trip_lw (Hw := Hw) (adv ex 33) regs2 mem0 xa0 h2 2 2 8 z8 (conj Hx5 (conj Hl5 Hv5x))) as T.
+      rewrite Haddr8 in T. apply T; [apply Hal; exact Hzone8|exact Hz8]. }
+    set (regs3 := setReg 2 (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z8)) regs2).
+    (* 6 : mret *)
+    pose proof (Trip_mret (Hw := Hw) (Zmod.add (adv ex 33) 4) regs3 mem0 xa0 h2 (hw_ok_mret h2)
+                  (conj Hx6 (conj Hl6 Hv6))) as T6.
+    exists regs3, h2. split; [|split; [reflexivity|split]].
+    - refine (Trip_seq _ _ _ _ _ T1 (Trip_seq _ _ _ _ _ T2 (Trip_seq _ _ _ _ _ T3 (Trip_seq _ _ _ _ _ T4 (Trip_seq _ _ _ _ _ T5 T6))))).
+    - unfold regs3. apply getReg_setReg_same. lia.
+    - intros r z Hr Hz. unfold regs3.
+      assert (Hne2: r <> 2) by (intros ->; exact (not_in_save_regs_2 Hr)).
+      rewrite getReg_setReg_diff by lia.
+      apply (Hval r (4 * r) z); [apply in_map_iff; exists r; split; [reflexivity|exact Hr]|exact Hz].
+  Qed.
+End KernelExit.

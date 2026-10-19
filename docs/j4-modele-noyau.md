@@ -76,3 +76,13 @@ Axiome : `Print Assumptions trap_entry_correct` donne seulement `functional_exte
 **Pièges rencontrés** : (1) `lia` ne sait pas les congruences (`x mod 4 = 0` ⊢ `4 ≤ y − x`) : passer par `Z.mod_divide` ; (2) `repeat split` descend sous les `forall`/`→` ; (3) un `subst` d'une égalité `getReg regs b = ctx` supprime `ctx` ; (4) `set … in *` rend les variables opaques au `rewrite` ; (5) les fonctions `with*` de `RiscvMachine` s'écrivent par filtrage : ouvrir la machine (`destruct m`) avant de projeter.
 
 **Reste** : J4.3 `trap_exit` (`mret` : `mepc`, registres, mode), J4.4 composition avec le noyau compilé (`compiler_correct`, passage de la forme `Trip` à la logique de séparation de bedrock2).
+
+## 8. `trap_exit` démontré (2026-10-19, nuit)
+
+Nouveaux fichiers : `KernelLoads.v` (`Trip_loads` : suite de `lw` depuis la zone de contexte, mémoire inchangée), `KernelExit.v` (`exit_prog`, 35 instructions, et `trap_exit_correct`). Ajouts : `psem_csrrw`/`step_csrrw`/`psem_mret`/`step_mret` (`KernelCsr.v`), `runs_csrrw`/`runs_mret` (`KernelRuns.v`), `Trip_csrrw`/`Trip_mret`/`StRet` (`KernelTrip.v`).
+
+Programme : `lw t0,128(sp) ; csrw mepc,t0 ; csrw mscratch,sp ; lw xr,4r(sp)` (r = 1, 3..31) ; `lw sp,8(sp) ; mret`. Hypothèses : `sp = ctx` aligné, zone de contexte lisible, code en mémoire et exécutable. Conclusion : `Trip 35` mène à l'état `StRet` (pc = `mepc` restauré, mode = `MPP`, CSR = `mret_hw h'`) avec `h' = hs_mscratch (hs_mepc h0 (land z128 (-4))) ctx`, `sp` = mot de `ctx+8`, et chaque `xr` = mot de `ctx+4r`. Seul axiome : `functional_extensionality_dep`.
+
+Piège : `lia` de cet environnement ne traite pas `/` ; utiliser `Z.div_mod_to_equations; lia`. Les hypothèses `u32 x` (conjonctions) doivent être dépliées et décomposées avant `lia`.
+
+**Reste** : J4.4, composition entrée → noyau compilé → sortie (`compiler_correct`), qui demande de relier `Trip`/`St` à la logique de séparation de bedrock2.
