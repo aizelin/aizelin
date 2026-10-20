@@ -87,18 +87,26 @@ Section KernelUser.
     exists le. exact Hpost.
   Qed.
 
-  (** Les CSR de l'état d'arrivée sont valides. *)
-  Lemma hw_ok_trap_user h pc :
-    @hw_ok width h -> 0 <= pc < 2 ^ 32 -> @hw_ok width (trap_hw h User pc 8).
+  (** Les CSR de l'état d'arrivée sont valides (cause et info quelconques dans leurs bornes). *)
+  Lemma hw_ok_trap_i_user h pc cause info :
+    @hw_ok width h -> 0 <= pc < 2 ^ 32 -> 0 <= cause < 2 ^ 31 -> 0 <= info < 2 ^ width ->
+    @hw_ok width (trap_hw_i h User pc cause info).
   Proof.
-    intros Hok Hpc.
+    intros Hok Hpc Hc Hi.
     pose proof (hw_ok_mepc (Hw := Hw) (Mem := Mem) (Registers := Registers) (mmio_spec := mmio_spec) h pc Hok Hpc) as H1.
     destruct H1 as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17).
     destruct Hok as (B1 & B2 & B3 & B4 & B5 & B6 & B7 & B8 & B9 & B10 & B11 & B12 & B13 & B14 & B15 & B16 & B17).
-    cbv [hw_ok trap_hw trap_hw_i hs_mepc u32 encodePrivMode] in *.
+    cbv [hw_ok trap_hw_i hs_mepc u32 encodePrivMode] in *.
     cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp
       h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3] in *.
-    subst width. change (2 ^ 32) with 4294967296 in *.
+    subst width. change (2 ^ 32) with 4294967296 in *. change (2 ^ 31) with 2147483648 in *.
     repeat split; try assumption; first [lia | left; reflexivity | right; reflexivity].
+  Qed.
+
+  Lemma hw_ok_trap_user h pc :
+    @hw_ok width h -> 0 <= pc < 2 ^ 32 -> @hw_ok width (trap_hw h User pc 8).
+  Proof.
+    intros Hok Hpc. exact (hw_ok_trap_i_user h pc 8 0 Hok Hpc ltac:(split; [lia | change (2 ^ 31) with 2147483648; lia])
+                             ltac:(split; [lia | rewrite Hw; change (2 ^ 32) with 4294967296; lia])).
   Qed.
 End KernelUser.
