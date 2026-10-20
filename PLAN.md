@@ -99,8 +99,8 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 **Sortie** : noyau prouvé contre la spec abstraite, avec raffinement sur riscv-coq.
 
 ### J6 — Programmes utilisateur
-- [ ] C freestanding compilé par CompCert (`-nostdlib`, runtime `__compcert_*`, linker script, ABI ILP32D vérifiée)
-- [ ] Bibliothèque de syscalls
+- [x] C freestanding compilé par CompCert (2026-10-20, `scripts/setup-compcert.sh`, `scripts/build-user.sh`, [docs/j6-programmes-utilisateur.md](docs/j6-programmes-utilisateur.md)) ; ABI : entiers seulement, contrôle anti-flottants
+- [x] Bibliothèque de syscalls (`sw/user/sys.s`, `syscall.h`)
 - [ ] **Validateur de traduction** : décodeur Coq de riscv-coq qui vérifie le binaire final contre le `.s` de CompCert
 - [ ] Démo : 2–3 processus qui communiquent par IPC et écrivent sur l'UART
 
