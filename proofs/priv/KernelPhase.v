@@ -220,7 +220,7 @@ Section KernelPhase.
   (** Un pas depuis un état utilisateur sûr : pas ordinaire, trap, ou instruction privilégiée sans trap. *)
   Lemma user_step_cases K h m mc mid :
     @hw_ok width h -> ValidB m ->
-    (forall p, data_gate (of_hw h) User p = Some true -> okp K p) ->
+    (forall p, datap p -> data_gate (of_hw h) User p = Some true -> okp K p) ->
     mcomp_sat_priv (run1 RV32IM : M unit) (mkMPrivMachine (mkM m mc) (of_hw h) User)
       (fun _ => mid) mid ->
     mcomp_sat_priv (run1 RV32IM : M unit) (mkMPrivMachine (mkM m mc) (of_hw h) User)
@@ -336,7 +336,7 @@ Section KernelPhase.
 
   Theorem phase_of_UT K s0 h0 (P: MPrivMachine -> Prop) :
     @hw_ok width h0 -> s0.(mpcsrs) = of_hw h0 -> s0.(mpmode) = User ->
-    (forall p, data_gate (of_hw h0) User p = Some true -> okp K p) ->
+    (forall p, datap p -> data_gate (of_hw h0) User p = Some true -> okp K p) ->
     (forall t, P t -> t.(mpmode) = Machine) ->
     forall s, UT s P -> PC K s0 s -> ValidB s.(mpbase).(getMachine) ->
       Phase K h0 s0 s (fun _ t => P t).

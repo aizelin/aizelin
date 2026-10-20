@@ -103,8 +103,8 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 - [x] Bibliothèque de syscalls (`sw/user/sys.s`, `syscall.h`)
 - [x] **Validateur de traduction** (2026-10-20, `proofs/user/Validate.v`, `scripts/validate-user.sh`) : décodeur Coq de riscv-coq qui vérifie le binaire final contre le `.s` de CompCert
 - [x] Démo (2026-10-20, `scripts/demo.sh`, [docs/j6-programmes-utilisateur.md](docs/j6-programmes-utilisateur.md)) : 2 processus CompCert qui communiquent par IPC via le noyau bedrock2 sur le RTL (Verilator), sortie sur le port de sortie (registre LED) ; limites listées dans le doc
-
-- [x] Cycle d'une trap prouvé de bout en bout côté noyau (2026-10-20) : `trap_cycle` (vecteur → noyau → sortie) et `user_trap_cycle` (depuis l'`ecall` en mode U, `KernelUser.v`, `KChain3.v`), voir [docs/j6-programmes-utilisateur.md](docs/j6-programmes-utilisateur.md) ; reste le maintien de l'invariant pendant l'exécution en mode U (hypothèse `CUser`)
+- [x] Cycle d'une trap prouvé de bout en bout côté noyau (2026-10-20) : `trap_cycle` (vecteur → noyau → sortie) et `user_trap_cycle` (depuis l'`ecall` en mode U, `KernelUser.v`, `KChain3.v`), voir [docs/j6-programmes-utilisateur.md](docs/j6-programmes-utilisateur.md) 
+- [x] Confinement du mode utilisateur (2026-10-20) : `KChain4.user_phase_cycle` (toute exécution RV32IM en mode U ne touche pas au noyau, grâce à la PMP, puis le cycle du noyau s'applique) ; ferme l'hypothèse `CUser` ; restent le bouclage des phases (J8), les instructions CSR utilisateur sans trap, la sûreté globale, le plan mémoire vérifié sur l'image
 
 **Sortie** : démo sur FPGA ou simulation, noyau compilé par bedrock2, utilisateurs par CompCert.
 

@@ -132,16 +132,17 @@ Section KernelConf2.
   | NRS_leak f e (k: unit -> M A) :
       NAPRS cs md regs (k tt) -> NAPRS cs md regs (free.act (f, LeakEvent e) k)
   | NRS_data f p (k: primitive_result p -> M A) :
-      data_gate cs md p = Some true -> (forall r, NAPS (k r)) -> NAPRS cs md regs (free.act (f, p) k).
+      datap p -> data_gate cs md p = Some true -> (forall r, NAPS (k r)) ->
+      NAPRS cs md regs (free.act (f, p) k).
 
   Lemma conf_naprs {A} cs md regs (m: M A) : NAPRS cs md regs m ->
-    forall K, (forall p, data_gate cs md p = Some true -> okp K p) ->
+    forall K, (forall p, datap p -> data_gate cs md p = Some true -> okp K p) ->
     forall mach mc (PF: A -> MPrivMachine -> Prop) PA PA2, mach.(RiscvMachine.getRegs) = regs ->
       mcomp_sat_priv m (mkMPrivMachine (mkMetricRiscvMachine mach mc) cs md) PF PA ->
       mcomp_sat_priv m (mkMPrivMachine (mkMetricRiscvMachine mach mc) cs md)
         (fun r s' => PF r s' /\ PC K (mkMPrivMachine (mkMetricRiscvMachine mach mc) cs md) s') PA2.
   Proof.
-    induction 1 as [x | f x k Hk IH | f e k Hk IH | f p k Hg Hk]; intros K Hprot mach mc PF PA PA2 Hr H.
+    induction 1 as [x | f x k Hk IH | f e k Hk IH | f p k Hdp Hg Hk]; intros K Hprot mach mc PF PA PA2 Hr H.
     - exact (conj H (PC_refl _ _)).
     - rewrite priv_step_nonpriv in H |- * by exact I.
       destruct mach as [r0 p0 n0 m0 x0 l0 t0]. cbn in Hr. subst r0.
@@ -152,7 +153,7 @@ Section KernelConf2.
       cbv [interp_action MinimalMMIO.interpret_action] in H |- *. cbn in H |- *.
       unshelve eapply (IH K Hprot _ _ _ _ _ _ H); reflexivity.
     - rewrite priv_step_gate_ok in H |- * by exact Hg.
-      pose proof (interp_action_BC_m K (f, p) _ _ (Hprot p Hg) H) as H1.
+      pose proof (interp_action_BC_m K (f, p) _ _ (Hprot p Hdp Hg) H) as H1.
       eapply interp_action_weaken_post; [| exact H1].
       intros r b' (Hb' & Hbc).
       eapply sat_weaken; [| intros s' Hf; exact Hf | exact (conf_naps _ (Hk r) K _ _ _ _ _ _ Hb')].
@@ -275,9 +276,9 @@ Section KernelConf2.
     NAPRS cs md regs (k tt) -> NAPRS cs md regs (Bind (leakEvent e) k).
   Proof. intros H. apply NRS_leak. exact H. Qed.
   Lemma NRS_data' cs md regs {B} f p (k: primitive_result p -> M B) :
-    data_gate cs md p = Some true -> (forall r, NAPS (k r)) ->
+    datap p -> data_gate cs md p = Some true -> (forall r, NAPS (k r)) ->
     NAPRS cs md regs (Bind (free.act (f, p) free.ret) k).
-  Proof. intros Hg Hk. apply NRS_data; [exact Hg|]. intros r. exact (Hk r). Qed.
+  Proof. intros Hdp Hg Hk. apply NRS_data; [exact Hdp | exact Hg|]. intros r. exact (Hk r). Qed.
 
   Ltac nrs1 :=
     lazymatch goal with
@@ -296,7 +297,8 @@ Section KernelConf2.
            Machine.loadByte Machine.loadHalf Machine.loadWord Machine.storeByte Machine.storeHalf Machine.storeWord
            MetricMaterialize];
       repeat (nrs1; cbv beta);
-      (apply NRS_data'; [ cbv [mem_gate] in Hg; cbv [data_gate pmp_gate]; rewrite Hg; reflexivity
+      (apply NRS_data'; [ exact I
+                        | cbv [mem_gate] in Hg; cbv [data_gate pmp_gate]; rewrite Hg; reflexivity
                         | let r := fresh "r" in intros r; naps ]).
   Qed.
 
@@ -389,7 +391,7 @@ Section KernelConf2.
 
   Lemma step_conf_naprs iset m mc cs md z i K PF PA PA2 :
     ~ nonmem i -> mem_gate cs md m.(RiscvMachine.getRegs) i = true ->
-    (forall p, data_gate cs md p = Some true -> okp K p) ->
+    (forall p, datap p -> data_gate cs md p = Some true -> okp K p) ->
     isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs) ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = IInstruction i ->
