@@ -72,3 +72,15 @@ Restent : `kernel_trap` (avance de `mepc`, ordonnancement en tourniquet), puis l
 - arithmétique de l'incrément/retour à zéro : `inc_eq_iff`, `next_wrap`, `next_nowrap`.
 
 Restent : instanciation de `compiler_correct` pour `kernel_trap` et liaison à `kernel_then_exit` (J5.4), isolation de bout en bout (J5.5). Le lien avec `Layout.v` n'est plus nécessaire.
+
+## J5.4a — le noyau compilé (2026-10-20)
+
+**Contrainte découverte** : le compilateur de bedrock2 limite le nombre d'arguments d'une fonction (8 registres `a0..a7`) ; `kernel_trap` en avait 9 et `compile` échouait. Le nombre de processus `np` est désormais lu en mémoire : `cur` pointe sur un bloc de deux mots (`cur` = processus courant, `cur+4` = `np`). `kernel_trap_ok` est refait avec cette précondition (toujours 0 axiome).
+
+`proofs/kernel/KCompile.v` :
+- `fs_kernel = &[,kernel_trap; syscall; send; recv]` ; `compile` réussit (295 instructions, pile requise 57 mots, `kernel_trap` à l'offset 848) ; `valid_src_funs` vaut `true` ;
+- `kernel_specs` : `spec_of_kernel_trap` dans l'environnement concret (enchaînement `send_ok`, `recv_ok`, `syscall_ok`, `kernel_trap_ok`) ;
+- `kernel_trap_compiled` (via `compiler_correct_wp`) : depuis une machine RISC-V dont la mémoire satisfait la précondition de `kernel_trap` (`machine_ok` du compilateur, pc à l'entrée, `ra = ret_addr`, arguments dans `a0..a7`), l'exécution atteint `ret_addr` avec `a0 = nextctx`, la mémoire de la postcondition (contextes et files mis à jour, `cur` avancé), le journal d'E/S inchangé, `machine_ok` conservé et un `agree_abs` avec `AbsKernel.step`.
+Axiomes de `kernel_trap_compiled` : `propositional_extensionality` et `functional_extensionality_dep` (comme l'exemple `memequal` de bedrock2 ; deux des trois axiomes de `docs/tcb.md`).
+
+Reste (J5.4b) : le pont avec `kernel_then_exit`. À la sortie du noyau compilé `sp` vaut la pile du noyau alors que `trap_exit` attend `sp = ctx` : il faut une instruction de liaison `mv sp, a0` avant `exit_prog`, puis relier `machine_ok` aux hypothèses `Hpk` (code de `exit_prog` en `Rexec`, mots du contexte lisibles).

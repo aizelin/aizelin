@@ -35,8 +35,9 @@ Definition syscall := func! (cbase, p, qbase, tdom, tsrc, tdst, ne, cap) {
 
 (** Gestionnaire de trap : avance [mepc] de 4, traite l'appel système, passe au processus suivant
     (tourniquet) et renvoie son contexte. *)
-Definition kernel_trap := func! (cur, cbase, qbase, tdom, tsrc, tdst, np, ne, cap) ~> nextctx {
+Definition kernel_trap := func! (cur, cbase, qbase, tdom, tsrc, tdst, ne, cap) ~> nextctx {
   p = load4(cur);
+  np = load4(cur + $4);
   c = cbase + $144 * p;
   pc = load4(c + $128);
   store4(c + $128, pc + $4);
@@ -723,12 +724,13 @@ Section WithParameters.
   Qed.
 
   Global Instance spec_of_kernel_trap : spec_of "kernel_trap" :=
-    fnspec! "kernel_trap" cur cbase qbase tdom tsrc tdst np ne cap /
+    fnspec! "kernel_trap" cur cbase qbase tdom tsrc tdst ne cap /
       (curp : word) (ctxs : list word) (qs : list (list word * list word))
       (doms srcs dsts : list word) (npn nen capn : nat) R ~> nextctx,
     { requires k t m :=
-        m =* scalar32 cur curp * KArrs cbase qbase tdom tsrc tdst capn ctxs qs doms srcs dsts * R /\
-        np = N2W npn /\ ne = N2W nen /\ cap = N2W capn /\
+        m =* scalar32 cur curp * scalar32 (cur + bits.of_Z 32 4) (N2W npn) *
+             KArrs cbase qbase tdom tsrc tdst capn ctxs qs doms srcs dsts * R /\
+        ne = N2W nen /\ cap = N2W capn /\
         (0 < npn)%nat /\ length ctxs = (36 * npn)%nat /\ length qs = nen /\
         length doms = npn /\ length srcs = nen /\ length dsts = nen /\
         (W2N curp < npn)%nat /\
@@ -737,7 +739,7 @@ Section WithParameters.
       ensures K T M :=
         T = t /\ (exists k', K = k' ++ k) /\
         exists ctxs' qs',
-          M =* scalar32 cur (N2W ((W2N curp + 1) mod npn)%nat) *
+          M =* scalar32 cur (N2W ((W2N curp + 1) mod npn)%nat) * scalar32 (cur + bits.of_Z 32 4) (N2W npn) *
                KArrs cbase qbase tdom tsrc tdst capn ctxs' qs' doms srcs dsts * R /\
           nextctx = Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)) /\
           length ctxs' = length ctxs /\ length qs' = nen /\
@@ -764,12 +766,12 @@ Section WithParameters.
     rewrite E1 in Hc1.
     repeat straightline.
     rewrite E1 in Hb1.
-    lazymatch goal with Hh: (sep (scalar32 (c + 128) _) Rest1 _) |- _ => pose proof (Hb1 _ _ Hh) as H3 end.
+    lazymatch goal with Hh: (sep (scalar32 (c + 128) _) Rest1 _) |- _ => pose proof (Hb1 _ _ Hh) as HmA end.
     set (ctxs1 := setn (36 * W2N curp + 32) v0 ctxs) in *.
     assert (Hl1: length ctxs1 = (36 * npn)%nat) by (subst ctxs1; rewrite length_setn; lia).
     repeat straightline.
     straightline_call.
-    { refine (conj _ (conj Hcp (conj eq_refl (conj eq_refl (conj H10 (conj Hl1 (conj H6 (conj H7 (conj H8 (conj H9 (conj H11 H12))))))))))).
+    { refine (conj _ (conj Hcp (conj eq_refl (conj eq_refl (conj H9 (conj Hl1 (conj H5 (conj H6 (conj H7 (conj H8 (conj H10 H11))))))))))).
       unfold KArrs. pose proof (Hb1 _ _ H1) as H1'. ecancel_assumption. }
     intros (Hr0 & Ht & (k' & Hk) & ctxs2 & qs2 & Hm2 & Hlen2 & Hqlen2 & Hinv2 & Hagree).
     subst a3 a1.
@@ -780,7 +782,7 @@ Section WithParameters.
     - repeat straightline.
       apply cond_eqw in Hv.
       assert (Hpn32 : Z.of_nat npn < 2^32) by lia.
-      pose proof (next_wrap curp npn H10 Hpn32 Hv) as Hw.
+      pose proof (next_wrap curp npn H9 Hpn32 Hv) as Hw.
       rewrite <- nextctx_eq, Hw.
       split.
       { unfold a0. close_trace. }
@@ -789,11 +791,11 @@ Section WithParameters.
       { unfold KArrs in H2. ecancel_assumption. }
       { reflexivity. }
       { lia. }
-      { eapply agree_final; [exact H10 | exact H5 | exact Hi | exact Hagree]. }
+      { eapply agree_final; [exact H9 | exact H4 | exact Hi | exact Hagree]. }
     - repeat straightline.
-      assert (Hne : (curp + Zmod.of_Z (2^32) 1)%Zmod <> np) by (intro E; exact (proj2 (cond_eqw _ _) E Hv)).
+      assert (Hne : (curp + Zmod.of_Z (2^32) 1)%Zmod <> N2W npn) by (intro E; exact (proj2 (cond_eqw _ _) E Hv)).
       assert (Hpn32 : Z.of_nat npn < 2^32) by lia.
-      pose proof (next_nowrap curp npn H10 Hpn32 Hne) as Hw.
+      pose proof (next_nowrap curp npn H9 Hpn32 Hne) as Hw.
       rewrite <- nextctx_eq, Hw.
       split.
       { unfold a0. close_trace. }
@@ -802,6 +804,6 @@ Section WithParameters.
       { unfold KArrs in H2. ecancel_assumption. }
       { reflexivity. }
       { lia. }
-      { eapply agree_final; [exact H10 | exact H5 | exact Hi | exact Hagree]. }
+      { eapply agree_final; [exact H9 | exact H4 | exact Hi | exact Hagree]. }
   Qed.
 End WithParameters.
