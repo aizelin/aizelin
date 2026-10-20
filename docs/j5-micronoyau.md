@@ -47,3 +47,16 @@ Reste pour J5.3 : `recv` (boucle de décalage, invariant de boucle), `compute`/d
 - Pièges : `tailrec` prend d'abord la liste des types des **fantômes** (pas des locaux) ; le nombre de `_` après `lt` est `3 + nombre de fantômes` ; `Set Printing All` sur une hypothèse `unsigned br = 0` montre que `br` est une définition locale (`unfold br`) ; une fois une trace `k'` introduite par `straightline`, `close_trace` demande `unfold k'`.
 
 Reste pour J5 : le dispatch `kernel_trap` (appel système, mise à jour du contexte), le lien entre la mémoire `queue` et la fonction `Layout.impl`, et l'instanciation de `compiler_correct`.
+
+## J5.3c — `syscall` en bedrock2 (2026-10-20)
+
+`AbsKernel.v` est généralisé aux valeurs quelconques (`Context {V : Type}`) : l'état local d'un processus peut être un mot. `Layout.v` (mémoire fonctionnelle) est conservé mais n'est plus sur le chemin critique : le noyau concret raffine directement `AbsKernel.step` en logique de séparation.
+
+`proofs/kernel/KArr.v` : lentille générique sur les tableaux bedrock2 (`array_lens` : un élément et la façon de le remplacer ; `array_split`, `array_setn`).
+
+`proofs/kernel/Kernel.v` :
+- `syscall(cbase, p, qbase, tdom, tsrc, tdst, ne, cap)` : lit `a7` (numéro), `a0` (endpoint), `a1` (valeur) dans le contexte du processus `p` ; numéro 1 = `send`, 2 = `recv` ; vérifie `e < ne` et la permission (`tsrc[e] = tdom[p]` pour l'envoi, `tdst[e] = tdom[p]` pour la réception) avant d'appeler `send`/`recv` de `KSend`/`KRecv`.
+- Disposition : tous les contextes forment **un seul tableau de mots** (36 par processus ; état local = mot 11 = `a1`) ; les files forment un tableau d'éléments `queue`.
+- `syscall_ok` démontré : le résultat mémoire raffine `AbsKernel.step` appliqué à l'action décodée (`decode`) : `Send e`, `Recv e` ou `Compute id`, pour les 9 cas (numéro, borne, permission, file pleine/vide).
+
+Restent : `kernel_trap` (avance de `mepc`, ordonnancement en tourniquet), puis le lien `compiler_correct` (J5.4) et l'isolation de bout en bout (J5.5).

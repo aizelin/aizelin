@@ -37,21 +37,21 @@ Section Layout.
     intros H. unfold mk_list. apply map_ext_in. intros i Hi. apply in_seq in Hi. apply H. lia.
   Qed.
 
-  Definition abs (m : CMem) : State :=
+  Definition abs (m : CMem) : @State nat :=
     mkState (fun p => m p) (fun e => mk_list (fun i => m (qb e + 1 + i)) (m (qb e))).
 
   (** Bonne formation : chaque file contient au plus [cap] messages. *)
   Definition Wf (m : CMem) : Prop := forall e, e < ne -> m (qb e) <= cap.
 
   (** Action valide : processus et endpoint dans les bornes. *)
-  Definition Valid (a : Action) : Prop :=
+  Definition Valid (a : @Action nat) : Prop :=
     match a with
     | Act p (Compute _) => p < np
     | Act p (Send e) => p < np /\ e < ne
     | Act p (Recv e) => p < np /\ e < ne
     end.
 
-  Definition impl (m : CMem) (a : Action) : CMem :=
+  Definition impl (m : CMem) (a : @Action nat) : CMem :=
     match a with
     | Act p (Compute f) => upd m p (f (m p))
     | Act p (Send e) =>
@@ -71,7 +71,7 @@ Section Layout.
     end.
 
   (** Accord de l'état concret et de l'état abstrait, pour les processus et endpoints en bornes. *)
-  Definition agree (m : CMem) (s : State) : Prop :=
+  Definition agree (m : CMem) (s : @State nat) : Prop :=
     (forall p, p < np -> m p = locals s p) /\ (forall e, e < ne -> mk_list (fun i => m (qb e + 1 + i)) (m (qb e)) = mbox s e).
 
   Lemma upd_same {A} (f : nat -> A) k v : upd f k v k = v.

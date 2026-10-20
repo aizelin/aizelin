@@ -38,7 +38,7 @@ Section WithParameters.
   Context {mem: map.map word Byte.byte} {mem_ok: map.ok mem}.
   Context {pick_sp: PickSp}.
 
-  Instance spec_of_recv : spec_of "recv" :=
+  Global Instance spec_of_recv : spec_of "recv" :=
     fnspec! "recv" q / (used free : list word) R ~> ok msg,
     { requires k t m := m =* queue q used free * R /\ Z.of_nat (length used + length free) < 2 ^ 31;
       ensures K T M :=

@@ -18,14 +18,15 @@ From Stdlib Require Import List Arith Relations Lia.
 Import ListNotations.
 
 Section AbsKernel.
+  Context {V : Type}.
   Variables (dom : nat -> nat) (ep_src ep_dst : nat -> nat) (cap : nat).
 
-  Record State := mkState { locals : nat -> nat; mbox : nat -> list nat }.
+  Record State := mkState { locals : nat -> V; mbox : nat -> list V }.
 
   Definition upd {A} (f : nat -> A) (k : nat) (v : A) : nat -> A :=
     fun x => if Nat.eqb x k then v else f x.
 
-  Inductive Op := Compute (f : nat -> nat) | Send (e : nat) | Recv (e : nat).
+  Inductive Op := Compute (f : V -> V) | Send (e : nat) | Recv (e : nat).
   Inductive Action := Act (p : nat) (op : Op).
 
   Definition actor (a : Action) : nat := match a with Act p _ => p end.

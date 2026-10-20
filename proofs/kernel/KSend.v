@@ -65,7 +65,7 @@ Section WithParameters.
     | |- ?X = ?kp ++ ?k => let p := pfx X k in unify kp p; cbn [app]; rewrite <-?List.app_assoc; cbn [app]; reflexivity
     end.
 
-  Instance spec_of_send : spec_of "send" :=
+  Global Instance spec_of_send : spec_of "send" :=
     fnspec! "send" q cap v / (used free : list word) R ~> ret,
     { requires k t m :=
         m =* queue q used free * R /\
