@@ -1,0 +1,18 @@
+#!/bin/bash
+# Compile les preuves du micronoyau (proofs/kernel) contre un arbre bedrock2 dont le dossier
+# processor est déjà construit (make processor). Usage : scripts/kernel-build.sh [racine-du-clone]
+# Le résultat (.vo) va dans $OUT (par défaut ~/kernel-build).
+set -e
+ROOT=${1:-$HOME/risc-v}
+B=$ROOT/deps/bedrock2
+OUT=${OUT:-$HOME/kernel-build}
+source "$ROOT/env/versions.env"; eval "$(opam env --switch="${OPAM_SWITCH}")"
+mkdir -p "$OUT"; cp "$(dirname "$0")"/../proofs/kernel/*.v "$OUT"/
+cd "$OUT"
+flags="-Q $B/deps/coqutil/src/coqutil coqutil -Q $B/deps/riscv-coq/src/riscv riscv -Q $B/bedrock2/src/bedrock2 bedrock2 -Q $B/bedrock2/src/bedrock2Examples bedrock2Examples -Q $B/compiler/src/compiler compiler -Q $B/LiveVerif/src/LiveVerif LiveVerif -Q $B/processor/src/processor processor -Q $B/deps/kami/Kami Kami -Q . ''"
+for f in AbsKernel KArr KSend KRecv Kernel KCompile KLink KEnd; do
+  echo "== $f"; eval rocq c $flags $f.v 2>&1 | grep -v "^Warning\|deprecated\|^\[\|^$\|tolerat\|higher level\|level at\|custom:\|^File.*characters" || true
+  test -f $f.vo
+done
+printf 'Require Import KEnd.\nPrint Assumptions KEnd.kernel_roundtrip.\n' > pa.v
+eval rocq c $flags pa.v 2>&1 | grep -v "^Warning\|deprecated" | tail -8

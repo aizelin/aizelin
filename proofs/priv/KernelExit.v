@@ -181,4 +181,48 @@ Section KernelExit.
       rewrite getReg_setReg_diff by lia.
       apply (Hval r (4 * r) z); [apply in_map_iff; exists r; split; [reflexivity|exact Hr]|exact Hz].
   Qed.
+
+  (** Variante où le noyau compilé rend le contexte dans [a0] (registre 10) : deux instructions de
+      liaison, [csrw mscratch, a0 ; csrr sp, mscratch], posent [sp = ctx] puis on enchaîne
+      sur [trap_exit]. *)
+  Definition exit_prog_a0 : list Instruction :=
+    [CSRInstruction (Csrrw 0 10 832); CSRInstruction (Csrrs 2 0 832)] ++ exit_prog.
+
+  Lemma ZToReg_unsigned (ctx: word) : (ZToReg (Zmod.unsigned ctx) : word) = ctx.
+  Proof. subst width. apply Zmod.of_Z_unsigned. Qed.
+
+  Theorem trap_exit_a0_correct (ex ctx: word) (regs0: Registers) (mem0: Mem) (xa0: XAddrs) (h0: HW) z128 z8 :
+    Zmod.unsigned ctx mod 4 = 0 -> Zmod.unsigned ctx + 144 <= 2 ^ 32 ->
+    getReg regs0 10 = ctx ->
+    CodeAt mem0 ex exit_prog_a0 -> XAt xa0 ex 37 ->
+    Memory.load_Z mem0 (slot ctx 128) 4 = Some z128 ->
+    Memory.load_Z mem0 (slot ctx 8) 4 = Some z8 ->
+    (forall r, In r save_regs -> exists z, Memory.load_Z mem0 (slot ctx (4 * r)) 4 = Some z) ->
+    exists regs' h',
+      Trip 37 (St ex regs0 mem0 xa0 h0) (StRet regs' mem0 xa0 h') /\
+      h' = hs_mscratch (hs_mepc (hs_mscratch h0 (Zmod.unsigned ctx)) (Z.land z128 (-4))) (Zmod.unsigned ctx) /\
+      getReg regs' 2 = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z8) /\
+      (forall r z, In r save_regs -> Memory.load_Z mem0 (slot ctx (4 * r)) 4 = Some z ->
+         getReg regs' r = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)).
+  Proof.
+    intros Hca Hcr Hr0 Hcode Hxa Hz128 Hz8 Hrd.
+    unfold exit_prog_a0 in Hcode. cbn [app] in Hcode. cbn [CodeAt] in Hcode.
+    destruct Hcode as (Hl1 & Hv1 & Hl2 & Hv2 & Hcode).
+    change (XAt xa0 ex 37) with (XAt xa0 ex (2 + 35)) in Hxa.
+    apply XAt_add in Hxa as [Hxh Hxa]. cbn [XAt] in Hxh. destruct Hxh as (Hx1 & Hx2 & _).
+    set (h1 := hs_mscratch h0 (Zmod.unsigned ctx)).
+    assert (T1: Trip 1 (St ex regs0 mem0 xa0 h0) (St (Zmod.add ex 4) regs0 mem0 xa0 h1)).
+    { pose proof (Trip_csrrw_mscratch (Hw := Hw) ex regs0 mem0 xa0 h0 0 10 (conj Hx1 (conj Hl1 Hv1))) as T.
+      rewrite Hr0 in T. exact T. }
+    set (regs1 := setReg 2 (ZToReg (csr_get h1 (lookupCSR 832))) regs0).
+    assert (Hr1: getReg regs1 2 = ctx).
+    { unfold regs1. rewrite getReg_setReg_same by lia. exact (ZToReg_unsigned ctx). }
+    assert (T2: Trip 1 (St (Zmod.add ex 4) regs0 mem0 xa0 h1) (St (Zmod.add (Zmod.add ex 4) 4) regs1 mem0 xa0 h1)).
+    { exact (Trip_csrr (Hw := Hw) (Zmod.add ex 4) regs0 mem0 xa0 h1 2 832 eq_refl eq_refl (conj Hx2 (conj Hl2 Hv2))). }
+    destruct (trap_exit_correct (Zmod.add (Zmod.add ex 4) 4) ctx regs1 mem0 xa0 h1 z128 z8
+                Hca Hcr Hr1 Hcode Hxa
+                Hz128 Hz8 Hrd) as (regs' & h' & T3 & Hh' & Hsp & Hregs).
+    exists regs', h'. split; [|split; [exact Hh'|split; [exact Hsp|exact Hregs]]].
+    exact (Trip_seq _ _ _ _ _ T1 (Trip_seq _ _ _ _ _ T2 T3)).
+  Qed.
 End KernelExit.

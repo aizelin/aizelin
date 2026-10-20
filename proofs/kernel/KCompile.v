@@ -22,7 +22,7 @@ Local Instance localsL32 : map.map Z (bits 32) := SortedListZ.map (bits 32).
 Local Instance localsL32_ok : map.ok localsL32 := SortedListZ.ok _.
 Local Instance localsH32: map.map string (bits 32) := SortedListString.map (bits 32).
 Local Instance localsH32_ok : map.ok localsH32 := SortedListString.ok _.
-Local Instance RV32I_bitwidth: FlatToRiscvCommon.bitwidth_iset 32 RV32I := eq_refl.
+Local Instance RV32I_bitwidth: FlatToRiscvCommon.bitwidth_iset 32 RV32IM := eq_refl.
 
 Definition fs_kernel := &[,kernel_trap; syscall; send; recv].
 Definition ok_of {A} (r : Result.result A) := match r with Success _ => true | _ => false end.
@@ -105,7 +105,7 @@ Section Compiled2.
              LowerPipeline.machine_ok p_funcs stack_lo stack_hi instrs_kernel mH' Rdata Rexec final).
   Proof.
     intros p_funcs stack_hi ret_addr kL.
-    edestruct (@compiler_correct_wp _ _ mem32 _ leakage_ext_spec _ _ leakage_ext_spec_ok _ _ _ _ _ _ _ RV32I _ compile_ext_call leak_ext_call compile_ext_call_correct ltac:(reflexivity) fs_kernel instrs_kernel finfo_kernel req_stack_size_kernel fname_kernel p_funcs stack_hi ret_addr f_rel_pos_kernel ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity) [] kL) as [f_ [pick_sp_ H] ].
+    edestruct (@compiler_correct_wp _ _ mem32 _ leakage_ext_spec _ _ leakage_ext_spec_ok _ _ _ _ _ _ _ RV32IM _ compile_ext_call leak_ext_call compile_ext_call_correct ltac:(reflexivity) fs_kernel instrs_kernel finfo_kernel req_stack_size_kernel fname_kernel p_funcs stack_hi ret_addr f_rel_pos_kernel ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity) [] kL) as [f_ [pick_sp_ H] ].
     exists f_. intros cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn R mH stack_lo Rdata Rexec initial.
     intros HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpc Htr Hra Hra4 Hargs Hmok.
     pose proof (kernel_specs pick_sp_) as spec.

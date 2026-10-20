@@ -98,4 +98,50 @@ Section KernelRoundtrip.
     exact (ex_intro _ regs' (ex_intro _ h' (ex_intro _ z128 (ex_intro _ z8
       (conj Hsf (conj Hz128 (conj Hz8 (conj Hh' (conj Hsp Hregs))))))))).
   Qed.
+
+  (** Variante où le noyau compilé rend le contexte dans [a0] (registre 10) : voir [trap_exit_a0_correct]. *)
+  Definition ExitFinalA (ex ctx: word) (h1: HW) (b': MetricRiscvMachine) (sf: MPrivMachine) : Prop :=
+    exists regs'' h'' z128 z8,
+      StRet regs'' b'.(getMem) b'.(getXAddrs) h'' sf /\
+      Memory.load_Z b'.(getMem) (slot ctx 128) 4 = Some z128 /\
+      Memory.load_Z b'.(getMem) (slot ctx 8) 4 = Some z8 /\
+      h'' = hs_mscratch (hs_mepc (hs_mscratch h1 (Zmod.unsigned ctx)) (Z.land z128 (-4))) (Zmod.unsigned ctx) /\
+      getReg regs'' 2 = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z8) /\
+      (forall r z, In r save_regs -> Memory.load_Z b'.(getMem) (slot ctx (4 * r)) 4 = Some z ->
+         getReg regs'' r = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)).
+
+  Theorem kernel_then_exit_a0 (ex ctx: word) (h1: HW) (b1: MetricRiscvMachine) (Pk: MetricRiscvMachine -> Prop) :
+    @hw_ok width h1 ->
+    Zmod.unsigned ctx mod 4 = 0 -> Zmod.unsigned ctx + 144 <= 2 ^ 32 ->
+    (forall src at_ x n, pmp_gate src (of_hw h1) Machine at_ x n = true) ->
+    runsToNonDet.runsTo (fun (b: MetricRiscvMachine) (mid: MetricRiscvMachine -> Prop) =>
+                           free.interp interp_action (run1 RV32IM : M unit) b (fun _ => mid)) b1 Pk ->
+    (forall b', Pk b' ->
+        b'.(getPc) = ex /\ b'.(getNextPc) = Zmod.add ex 4 /\ getReg b'.(getRegs) 10 = ctx /\
+        CodeAt b'.(getMem) ex exit_prog_a0 /\ XAt b'.(getXAddrs) ex 37 /\
+        (exists z, Memory.load_Z b'.(getMem) (slot ctx 128) 4 = Some z) /\
+        (exists z, Memory.load_Z b'.(getMem) (slot ctx 8) 4 = Some z) /\
+        (forall r, In r save_regs -> exists z, Memory.load_Z b'.(getMem) (slot ctx (4 * r)) 4 = Some z)) ->
+    RT (mkMPrivMachine b1 (of_hw h1) Machine) PostU ->
+    RT (mkMPrivMachine b1 (of_hw h1) Machine)
+       (fun s => exists b', s = mkMPrivMachine b' (of_hw h1) Machine /\ Pk b' /\
+          exists sf, ExitFinalA ex ctx h1 b' sf /\ RT sf PostU).
+  Proof.
+    intros Hok Hca Hcr Hpmp Hk Hpk HR.
+    pose proof (RT_after_embed (of_hw h1) PostU Pk b1 Hpmp (fun s H => H) Hk HR) as H1.
+    eapply RT_bind; [exact H1|].
+    intros s ((b' & -> & HPk) & HRs).
+    destruct (Hpk b' HPk) as (Hpc & Hnp & Hr2 & Hcode & Hxa & (z128 & Hz128) & (z8 & Hz8) & Hrd).
+    destruct b' as [m mc]. cbn [getMem getXAddrs getPc getNextPc getRegs getMachine getMetrics] in *.
+    destruct (trap_exit_a0_correct (Hw := Hw) ex ctx m.(RiscvMachine.getRegs) m.(RiscvMachine.getMem)
+                m.(RiscvMachine.getXAddrs) h1 z128 z8 Hca Hcr Hr2 Hcode Hxa Hz128 Hz8 Hrd)
+      as (regs' & h' & Texit & Hh' & Hsp & Hregs).
+    destruct (Texit (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h1) Machine) PostU (fun s H => H)
+                ltac:(split; [exact Hok|exists m, mc; repeat split; assumption]) HRs)
+      as (sf & Hsf & Hrest).
+    apply RT_done. exists (mkMetricRiscvMachine m mc). split; [reflexivity|]. split; [exact HPk|]. exists sf. split; [|exact Hrest].
+    cbn [getMem getXAddrs].
+    exact (ex_intro _ regs' (ex_intro _ h' (ex_intro _ z128 (ex_intro _ z8
+      (conj Hsf (conj Hz128 (conj Hz8 (conj Hh' (conj Hsp Hregs))))))))).
+  Qed.
 End KernelRoundtrip.

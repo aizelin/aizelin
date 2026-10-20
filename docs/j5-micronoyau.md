@@ -84,3 +84,18 @@ Restent : instanciation de `compiler_correct` pour `kernel_trap` et liaison à `
 Axiomes de `kernel_trap_compiled` : `propositional_extensionality` et `functional_extensionality_dep` (comme l'exemple `memequal` de bedrock2 ; deux des trois axiomes de `docs/tcb.md`).
 
 Reste (J5.4b) : le pont avec `kernel_then_exit`. À la sortie du noyau compilé `sp` vaut la pile du noyau alors que `trap_exit` attend `sp = ctx` : il faut une instruction de liaison `mv sp, a0` avant `exit_prog`, puis relier `machine_ok` aux hypothèses `Hpk` (code de `exit_prog` en `Rexec`, mots du contexte lisibles).
+
+## J5.4b/c — noyau compilé + sortie (2026-10-20)
+
+**Deux désaccords découverts et réglés.**
+1. *Jeu d'instructions* : le compilateur était instancié avec `RV32I` alors que le processeur raffine `RV32IM` (`patches/bedrock2/0002`). `KCompile.v` est instancié avec `RV32IM` (`bitwidth_iset 32 RV32IM`), comme `end2end` ; le `runsTo` de `compiler_correct_wp` s'identifie alors par unification à celui de `kernel_then_exit`.
+2. *Registre du contexte* : à la sortie du noyau compilé, `sp` vaut la pile du noyau et le contexte du processus suivant est dans `a0` (valeur de retour), alors que `trap_exit` attendait `sp = ctx`. `KernelExit.v` : `exit_prog_a0 = [csrw mscratch,a0 ; csrr sp,mscratch] ++ exit_prog` (37 instructions) et `trap_exit_a0_correct` (même conclusion que `trap_exit_correct`, `mscratch` écrit deux fois avec `ctx`) ; `KernelRoundtrip.v` : `ExitFinalA` et `kernel_then_exit_a0`.
+
+**Ponts `machine_ok` → `CodeAt`/`XAt`** (`proofs/kernel/KLink.v`) : `program_CodeAt` (un `program` en logique de séparation, sans `InvalidInstruction`, donne `CodeAt` : chargement de l'encodage par `load_Z_of_sep`, `verify` par `invert_ptsto_instr`) et `program_XAt` (l'empreinte de `program` incluse dans les `xaddrs` donne `XAt`).
+
+**Théorème** (`proofs/kernel/KEnd.v`) `kernel_roundtrip` : pour la mémoire de `kernel_trap` (précondition de `kernel_trap_ok`), un `machine_ok` du compilateur où `Rexec = program RV32IM ret_addr exit_prog_a0` (le code de sortie est rangé à l'adresse de retour du noyau), `hw_ok h1`, la PMP permissive en mode M, `cbase` aligné et la table des contextes sans débordement, et la sûreté globale `RT … PostU` : toute exécution depuis la machine initiale (pc à l'entrée de `kernel_trap`, `ra = ret_addr`) atteint un état où `KPost` tient (postcondition de `kernel_trap_compiled`, y compris `agree_abs` avec `AbsKernel.step` et `a0 = ctx` du processus suivant) puis, 37 pas plus tard, l'état de sortie `ExitFinalA` (pc = `mepc` restauré, mode = MPP, registres restaurés depuis la mémoire laissée par le noyau) d'où la suite reste sûre.
+Axiomes de `kernel_roundtrip` (`Print Assumptions`) : `propositional_extensionality` et `functional_extensionality_dep`.
+
+**Hypothèses non démontrées ici** (elles restent des hypothèses du théorème) : `RT … PostU` (sûreté globale en style « élimination », comme pour `kernel_then_exit`), `machine_ok` à l'entrée du noyau, et `hw_ok`/PMP permissive en mode M. Les construire pour l'état réel après `trap_entry` (exécution du stub d'entrée, `jal` vers `kernel_trap`) est le travail de J5.5.
+
+**Build** : `scripts/kernel-build.sh` compile `proofs/kernel/*.v` (dans l'ordre `AbsKernel KArr KSend KRecv Kernel KCompile KLink KEnd`) contre un arbre où `make processor` est fait ; il imprime les axiomes.
