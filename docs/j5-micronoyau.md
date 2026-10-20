@@ -17,3 +17,13 @@ Processus `p` dans un domaine `dom p` ; endpoints `e` de domaine émetteur `ep_s
 **Théorème `noninterference`** : si deux suites d'actions ne diffèrent que par des actions de domaines qui n'atteignent pas `d` (relation `Related`), et si les états initiaux s'accordent sur la vue de tous les domaines qui atteignent `d`, alors les états finaux s'accordent aussi. Preuve classique par « unwinding » : `local_respect` (une action d'un domaine qui n'atteint pas `d` ne change rien de ce qui compte) et `step_consistent` (une action d'un domaine qui atteint `d` se comporte pareil dans deux états qui s'accordent).
 
 **Ce que ça ne dit pas** : le modèle n'a ni canal temporel, ni ordonnancement observable, ni mémoire partagée ; l'état local est un seul entier. C'est une spécification, pas encore le noyau. Les liens avec la mémoire et le code sont l'objet de J5.2 à J5.4.
+
+## J5.2 — disposition en mémoire (2026-10-20)
+
+`AbsKernel.v` gagne une capacité `cap` : `Send` est sans effet si la file est pleine (les lemmes `local_respect`, `step_consistent` et `noninterference` sont refaits, toujours sans axiome).
+
+`proofs/kernel/Layout.v` : la mémoire est une fonction `nat -> nat` (mots) ; l'état local du processus `p` est au mot `p` ; l'endpoint `e` occupe `cap + 1` mots à partir de `qb e` (compteur, puis les messages du plus ancien au plus récent ; le retrait **décale** les messages, ce qui évite toute arithmétique modulaire). Hypothèses sur `qb` : au-dessus de la table des processus, zones deux à deux disjointes. `abs` est la fonction d'abstraction ; `impl` réalise `Compute`, `Send`, `Recv` sur la mémoire.
+- `impl_wf` : l'invariant « chaque file contient au plus `cap` messages » est préservé ;
+- `impl_refines` : pour toute action valide (processus et endpoint dans les bornes), `abs (impl m a)` s'accorde avec `step (abs m) a` sur les processus et endpoints en bornes.
+
+Reste pour J5.3 : réaliser `impl` en bedrock2 (boucle de décalage de `Recv`) et relier la mémoire fonctionnelle à la logique de séparation du compilateur.

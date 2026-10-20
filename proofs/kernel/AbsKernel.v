@@ -18,7 +18,7 @@ From Stdlib Require Import List Arith Relations Lia.
 Import ListNotations.
 
 Section AbsKernel.
-  Variables (dom : nat -> nat) (ep_src ep_dst : nat -> nat).
+  Variables (dom : nat -> nat) (ep_src ep_dst : nat -> nat) (cap : nat).
 
   Record State := mkState { locals : nat -> nat; mbox : nat -> list nat }.
 
@@ -35,7 +35,9 @@ Section AbsKernel.
     | Act p (Compute f) => mkState (upd (locals s) p (f (locals s p))) (mbox s)
     | Act p (Send e) =>
         if Nat.eqb (ep_src e) (dom p)
-        then mkState (locals s) (upd (mbox s) e (mbox s e ++ [locals s p]))
+        then (if Nat.ltb (length (mbox s e)) cap
+              then mkState (locals s) (upd (mbox s) e (mbox s e ++ [locals s p]))
+              else s)
         else s
     | Act p (Recv e) =>
         if Nat.eqb (ep_dst e) (dom p)
@@ -83,6 +85,7 @@ Section AbsKernel.
     - split; [|intros; reflexivity]. intros q Hq. cbn [locals]. unfold upd.
       destruct (Nat.eqb_spec q p); [subst; congruence | reflexivity].
     - destruct (Nat.eqb_spec (ep_src x) (dom p)); [|split; intros; reflexivity].
+      destruct (Nat.ltb (length (mbox s x)) cap); [|split; intros; reflexivity].
       split; [intros; reflexivity|]. intros y Hy. cbn [mbox]. unfold upd.
       destruct (Nat.eqb_spec y x); [|reflexivity]. subst y.
       exfalso. apply Hn. eapply flows_reach; [|exact He]. exists x. split; [exact e0 | exact Hy].
@@ -107,10 +110,20 @@ Section AbsKernel.
     - split; [|intros; cbn; apply Me; assumption]. intros q Hq'. cbn [locals]. unfold upd.
       destruct (Nat.eqb_spec q p); [subst; rewrite Hlp; reflexivity | apply Le; exact Hq'].
     - destruct (Nat.eqb_spec (ep_src x) (dom p)); [|exact (Hq _ He)].
-      split; [intros; cbn; apply Le; assumption|].
-      intros y Hy. cbn [mbox]. unfold upd. destruct (Nat.eqb_spec y x).
-      + subst y. rewrite Me by exact Hy. rewrite Hlp. reflexivity.
-      + apply Me. exact Hy.
+      destruct (Nat.ltb (length (mbox s1 x)) cap) eqn:C1; destruct (Nat.ltb (length (mbox s2 x)) cap) eqn:C2.
+      + split; [intros; cbn; apply Le; assumption|].
+        intros y Hy. cbn [mbox]. unfold upd. destruct (Nat.eqb_spec y x).
+        * subst y. rewrite Me by exact Hy. rewrite Hlp. reflexivity.
+        * apply Me. exact Hy.
+      + assert (Hn: ep_dst x <> e) by (intros Hd; pose proof (Me x Hd) as E; rewrite E in C1; congruence).
+        split; [intros q Hq'; cbn; apply Le; exact Hq'|].
+        intros y Hy. cbn [mbox]. unfold upd. destruct (Nat.eqb_spec y x);
+          [subst y; exfalso; exact (Hn Hy) | apply Me; exact Hy].
+      + assert (Hn: ep_dst x <> e) by (intros Hd; pose proof (Me x Hd) as E; rewrite E in C1; congruence).
+        split; [intros q Hq'; cbn; apply Le; exact Hq'|].
+        intros y Hy. cbn [mbox]. unfold upd. destruct (Nat.eqb_spec y x);
+          [subst y; exfalso; exact (Hn Hy) | apply Me; exact Hy].
+      + exact (Hq _ He).
     - destruct (Nat.eqb_spec (ep_dst x) (dom p)); [|exact (Hq _ He)].
       assert (Hmx: mbox s1 x = mbox s2 x) by (apply Mp; exact e0).
       rewrite Hmx. destruct (mbox s2 x) as [|m r]; [exact (Hq _ He)|].
