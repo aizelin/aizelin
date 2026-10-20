@@ -101,6 +101,17 @@ Section KernelSaves.
     - rewrite IH. tauto.
   Qed.
 
+  (** Le rangement d'un mot [v] à l'adresse [ctx + o] (octets little-endian). *)
+  Definition stw (ctx: word) (o: Z) (v: word) (mem: Mem) : Mem :=
+    Map.Memory.unchecked_store_bytes mem (slot ctx o) (le_split 4 (Zmod.unsigned (regToInt32 v))).
+
+  (** La mémoire après la suite de [sw base, r, o] pour [(r, o)] dans [L]. *)
+  Fixpoint saves_mem (ctx: word) (regs: Registers) (L: list (Z * Z)) (mem: Mem) : Mem :=
+    match L with
+    | nil => mem
+    | (r, o) :: L' => saves_mem ctx regs L' (stw ctx o (getReg regs r) mem)
+    end.
+
   Lemma Trip_saves base ctx (Zs: Z -> Prop) :
     forall (L: list (Z * Z)) pc regs mem xa h,
     getReg regs base = ctx ->
@@ -119,14 +130,16 @@ Section KernelSaves.
       (forall p, (forall o, In o (map snd L) -> far (slot ctx o) p) ->
          Memory.load_Z mem' p 4 = Memory.load_Z mem p 4) /\
       (forall p, (forall o, In o (map snd L) -> far (slot ctx o) p) ->
-         isXAddr4 p xa -> isXAddr4 p xa').
+         isXAddr4 p xa -> isXAddr4 p xa') /\
+      mem' = saves_mem ctx regs L mem.
   Proof.
     induction L as [|[r o] L IH]; intros pc regs mem xa h Hb Hnd Hsub Hal Hfar Hrd Hcode Hxa Hfc.
-    - exists mem, xa. split; [|split; [|split]].
+    - exists mem, xa. split; [|split; [|split; [|split]]].
       + intros s Post HP Hs H. exists s. split; [exact Hs|exact H].
       + intros r o [].
       + intros; reflexivity.
       + intros; assumption.
+      + reflexivity.
     - cbn [map length fst snd CodeAt] in *.
       destruct Hcode as (Hl & Hv & Hcode').
       destruct Hxa as (Hx & Hxa').
@@ -156,14 +169,14 @@ Section KernelSaves.
       assert (Hmap: length (map (fun p : Z * Z => IInstruction (Sw base (fst p) (snd p))) L) = length L)
         by apply map_length.
       destruct (IH (Zmod.add pc 4) regs mem1 xa1 h Hb Hnd' Hsubl Hal Hfar) as
-        (mem2 & xa2 & T2 & Hsl & Hun & Hxs).
+        (mem2 & xa2 & T2 & Hsl & Hun & Hxs & Hm2).
       + intros o' Ho'. rewrite (Hun1 _ (Hfo o' Ho')).
         apply Hrd. right. exact Ho'.
       + apply (CodeAt_store_far mem a0 bs _ Hlen); [|exact Hcode'].
         rewrite Hmap. destruct (Hfc o (or_introl eq_refl)) as [_ Hf]. exact Hf.
       + apply XAt_invalidate_far; [|exact Hxa']. destruct (Hfc o (or_introl eq_refl)) as [_ Hf]. exact Hf.
       + intros o' Ho'. destruct (Hfc o' (or_intror Ho')) as [_ Hf]. exact Hf.
-      + exists mem2, xa2. split; [|split; [|split]].
+      + exists mem2, xa2. split; [|split; [|split; [|split]]].
         * exact (Trip_seq _ _ _ _ _ Tsw T2).
         * intros r' o' [Heq|Hin].
           { injection Heq as <- <-. cbn [fst snd] in *.
@@ -176,5 +189,6 @@ Section KernelSaves.
           apply Hp. left. reflexivity.
         * intros p Hp Hxp. apply (Hxs p); [intros o' Ho'; apply Hp; right; exact Ho'|].
           exact (isXAddr4_invalidate_far (Hw := Hw) a0 p xa (Hp o (or_introl eq_refl)) Hxp).
+        * rewrite Hm2. reflexivity.
   Qed.
 End KernelSaves.
