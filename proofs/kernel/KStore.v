@@ -150,4 +150,25 @@ Section Store.
     apply stw_array; [lia| exact (slot_addr cbase p 2)|].
     exact H1.
   Qed.
+
+  Lemma length_entry_ctxs (p : nat) (regs0 : regsT) (h0 : HW) (ctxs : list word) :
+    (36 * p + 35 <= length ctxs)%nat -> length (entry_ctxs p regs0 h0 ctxs) = length ctxs.
+  Proof.
+    intros Hl.
+    assert (Hlen1: length (saves_ctxs p regs0 save_list ctxs) = length ctxs).
+    { apply length_saves_ctxs. intros ro Hro. cbv [save_list] in Hro.
+      apply in_map_iff in Hro as [ r [ <- Hr ] ]. cbn [snd].
+      pose proof (save_regs_range (width := 32) r Hr) as Rg.
+      assert (Hd: Z.to_nat (4 * r / 4) = Z.to_nat r) by (rewrite Z.mul_comm, Z.div_mul by lia; reflexivity).
+      rewrite Hd. lia. }
+    unfold entry_ctxs.
+    set (c0 := saves_ctxs p regs0 save_list ctxs) in *.
+    set (c1 := setn (36 * p + 2) (getReg regs0 2) c0).
+    set (c2 := setn (36 * p + 32) (ZToReg (h_mepc h0)) c1).
+    set (c3 := setn (36 * p + 33) (ZToReg (h_mcause h0)) c2).
+    assert (l1: length c1 = length ctxs) by (subst c1; rewrite length_setn by lia; exact Hlen1).
+    assert (l2: length c2 = length ctxs) by (subst c2; rewrite length_setn by lia; exact l1).
+    assert (l3: length c3 = length ctxs) by (subst c3; rewrite length_setn by lia; exact l2).
+    rewrite length_setn by lia. exact l3.
+  Qed.
 End Store.
