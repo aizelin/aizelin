@@ -27,3 +27,14 @@ Processus `p` dans un domaine `dom p` ; endpoints `e` de domaine émetteur `ep_s
 - `impl_refines` : pour toute action valide (processus et endpoint dans les bornes), `abs (impl m a)` s'accorde avec `step (abs m) a` sur les processus et endpoints en bornes.
 
 Reste pour J5.3 : réaliser `impl` en bedrock2 (boucle de décalage de `Recv`) et relier la mémoire fonctionnelle à la logique de séparation du compilateur.
+
+## J5.3a — l'appel `send` en bedrock2 (2026-10-20)
+
+`proofs/kernel/KSend.v` : `send(q, cap, v)` écrit en bedrock2 (`func!`), avec sa spécification en logique de séparation et sa preuve `send_ok` (programme logique avec fuites de bedrock2, `Print Assumptions` : aucun axiome).
+- Représentation : `queue q used free` = `scalar32 q |used|` ⋆ `array scalar32 4 (q+4) used` ⋆ `array scalar32 4 (q+4+4|used|) free` ; la capacité est `|used| + |free|`.
+- Spécification : si `free = []` la file est inchangée et `send` renvoie 0 ; sinon `send` renvoie 1 et la file devient `queue q (used ++ [v]) rest` (lemme `queue_push`, qui ne repose que sur `array_append`/`array_cons`).
+- La trace de fuite est cachée dans `exists k', K = k' ++ k` (tactique `close_trace`) : la spécification n'en dit pas plus.
+
+Pièges : `seprewrite` avec un lemme qui échoue ne dit pas pourquoi (« No matching clauses for match ») ; l'`iff1` se réécrit proprement par `apply (proj2 (Proper_sep_iff1 _ _ lemme _ _ (reflexivity _) m))` ; `ring` sait manipuler `Zmod.of_Z` pour les égalités d'adresses.
+
+Reste pour J5.3 : `recv` (boucle de décalage, invariant de boucle), `compute`/dispatch `kernel_trap`, puis le lien entre `queue` et `Layout.impl` (J5.4).
