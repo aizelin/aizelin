@@ -60,3 +60,15 @@ Reste pour J5 : le dispatch `kernel_trap` (appel système, mise à jour du conte
 - `syscall_ok` démontré : le résultat mémoire raffine `AbsKernel.step` appliqué à l'action décodée (`decode`) : `Send e`, `Recv e` ou `Compute id`, pour les 9 cas (numéro, borne, permission, file pleine/vide).
 
 Restent : `kernel_trap` (avance de `mepc`, ordonnancement en tourniquet), puis le lien `compiler_correct` (J5.4) et l'isolation de bout en bout (J5.5).
+
+## J5.3d — `kernel_trap` en bedrock2 (2026-10-20)
+
+`kernel_trap(cur, cbase, qbase, tdom, tsrc, tdst, np, ne, cap) ~> nextctx` (dans `proofs/kernel/Kernel.v`) : lit le processus courant `p` (mot à l'adresse `cur`), avance son `mepc` de 4 (contexte, mot 32), appelle `syscall`, passe au processus suivant en tourniquet (`p+1`, ramené à 0 en `np`), écrit `p` dans `cur` et renvoie l'adresse du contexte suivant (`cbase + 144·p`).
+
+`kernel_trap_ok` démontré (`Print Assumptions` : *Closed under the global context*, aucun axiome) :
+- trace : suffixe de la trace d'entrée, aucune E/S ;
+- mémoire : `cur` contient `(p+1) mod np`, les contextes et les files sont remplacés par `ctxs'`, `qs'` de mêmes longueurs, invariant de capacité conservé ;
+- `agree_abs` : l'état abstrait (`absOf ctxs' qs'`) coïncide avec `AbsKernel.step` appliqué à l'état abstrait initial et à l'action décodée du processus `p` (l'avance de `mepc` n'est pas visible dans l'état abstrait : lemmes `decode_setn_pc`, `absOf_setn_pc`, `agree_final`).
+- arithmétique de l'incrément/retour à zéro : `inc_eq_iff`, `next_wrap`, `next_nowrap`.
+
+Restent : instanciation de `compiler_correct` pour `kernel_trap` et liaison à `kernel_then_exit` (J5.4), isolation de bout en bout (J5.5). Le lien avec `Layout.v` n'est plus nécessaire.

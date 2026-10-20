@@ -333,6 +333,139 @@ Section WithParameters.
     apply Zmod.unsigned_inj. lia.
   Qed.
 
+  (** Incrément du processus courant : [p+1], ramené à 0 quand il atteint [np]. *)
+  Lemma W2N_Z (a : word) : Z.of_nat (W2N a) = Zmod.unsigned a.
+  Proof.
+    unfold W2N. pose proof (bits.unsigned_range a ltac:(lia)). rewrite Z2Nat.id; lia.
+  Qed.
+
+  Lemma unsigned_N2W n : Zmod.unsigned (N2W n) = Z.of_nat n mod 2^32.
+  Proof. unfold N2W. rewrite Zmod.unsigned_of_Z. reflexivity. Qed.
+
+  Lemma unsigned_inc (a : word) :
+    Zmod.unsigned (a + Zmod.of_Z (2^32) 1)%Zmod = (Zmod.unsigned a + 1) mod 2^32.
+  Proof.
+    first [rewrite Zmod.unsigned_add | rewrite bits.unsigned_add].
+    rewrite Zmod.unsigned_of_Z. rewrite (Z.mod_small 1 (2^32)) by lia. reflexivity.
+  Qed.
+
+  Lemma inc_eq_iff (curp : word) npn :
+    (W2N curp < npn)%nat -> (Z.of_nat npn < 2^32) ->
+    ((curp + Zmod.of_Z (2^32) 1)%Zmod = N2W npn <-> (W2N curp + 1)%nat = npn).
+  Proof.
+    intros H1 H2. split; intros H.
+    - pose proof (f_equal Zmod.unsigned H) as E.
+      rewrite unsigned_inc, unsigned_N2W in E.
+      pose proof (W2N_Z curp). pose proof (bits.unsigned_range curp ltac:(lia)).
+      rewrite (Z.mod_small (Z.of_nat npn) (2^32)) in E by lia.
+      rewrite (Z.mod_small (Zmod.unsigned curp + 1) (2^32)) in E by lia.
+      lia.
+    - subst npn. apply Zmod.unsigned_inj. rewrite unsigned_inc, unsigned_N2W.
+      rewrite Nat2Z.inj_add, W2N_Z. reflexivity.
+  Qed.
+
+  Lemma next_wrap (curp : word) npn :
+    (W2N curp < npn)%nat -> (Z.of_nat npn < 2^32) ->
+    (curp + Zmod.of_Z (2^32) 1)%Zmod = N2W npn ->
+    N2W ((W2N curp + 1) mod npn) = Zmod.of_Z (2^32) 0.
+  Proof.
+    intros H1 H2 H3. apply (inc_eq_iff curp npn H1 H2) in H3. rewrite H3.
+    rewrite Nat.Div0.mod_same. reflexivity.
+  Qed.
+
+  Lemma next_nowrap (curp : word) npn :
+    (W2N curp < npn)%nat -> (Z.of_nat npn < 2^32) ->
+    (curp + Zmod.of_Z (2^32) 1)%Zmod <> N2W npn ->
+    N2W ((W2N curp + 1) mod npn) = (curp + Zmod.of_Z (2^32) 1)%Zmod.
+  Proof.
+    intros H1 H2 H3.
+    assert (Hn: (W2N curp + 1)%nat <> npn) by (intro E; apply H3; apply (inc_eq_iff curp npn H1 H2); exact E).
+    rewrite Nat.mod_small by lia.
+    apply Zmod.unsigned_inj. rewrite unsigned_inc, unsigned_N2W.
+    rewrite Nat2Z.inj_add, W2N_Z. reflexivity.
+  Qed.
+
+  Lemma agree_trans np ne (S1 S2 S3 : @State word) :
+    agree_abs np ne S1 S2 -> agree_abs np ne S2 S3 -> agree_abs np ne S1 S3.
+  Proof.
+    intros [A B] [C D]. split; intros; [rewrite A, C|rewrite B, D]; auto.
+  Qed.
+
+  Definition valid_act np ne (a : @Action word) : Prop :=
+    match a with
+    | Act p (Compute _) => (p < np)%nat
+    | Act p (Send e) => (p < np)%nat /\ (e < ne)%nat
+    | Act p (Recv e) => (p < np)%nat /\ (e < ne)%nat
+    end.
+
+  Lemma decode_valid ctxs pn np ne : (pn < np)%nat -> valid_act np ne (decode ctxs pn ne).
+  Proof.
+    intros H. unfold decode. cbv zeta.
+    destruct (andb (Z.eqb (Zmod.unsigned (nth (36 * pn + 17) ctxs (bits.of_Z 32 0))) 1)
+                   (Nat.ltb (W2N (nth (36 * pn + 10) ctxs (bits.of_Z 32 0))) ne)) eqn:H1.
+    - apply andb_prop in H1 as [_ H2]. apply Nat.ltb_lt in H2. cbn. split; [exact H|exact H2].
+    - destruct (andb (Z.eqb (Zmod.unsigned (nth (36 * pn + 17) ctxs (bits.of_Z 32 0))) 2)
+                     (Nat.ltb (W2N (nth (36 * pn + 10) ctxs (bits.of_Z 32 0))) ne)) eqn:H2.
+      + apply andb_prop in H2 as [_ H3]. apply Nat.ltb_lt in H3. cbn. split; [exact H|exact H3].
+      + cbn. exact H.
+  Qed.
+
+
+  Section Pure3.
+    Variables (dom src dst : nat -> nat) (cap : nat).
+    Local Notation stp := (step dom src dst cap).
+
+    Lemma step_congr np ne (S1 S2 : @State word) a :
+      agree_abs np ne S1 S2 -> valid_act np ne a -> agree_abs np ne (stp S1 a) (stp S2 a).
+    Proof.
+      intros [A B] Hv. destruct a as [p [f|e|e]]; cbn [valid_act] in Hv; cbn [step].
+      - split; [|intros; cbn; apply B; auto]. intros q Hq. cbn [locals]. unfold upd.
+        destruct (Nat.eqb_spec q p); [subst; rewrite (A p Hv); reflexivity|apply A; exact Hq].
+      - destruct Hv as [Hp He]. rewrite (B e He).
+        destruct (Nat.eqb (src e) (dom p)); [|split; assumption].
+        destruct (Nat.ltb (length (mbox S2 e)) cap); [|split; assumption].
+        split.
+        + intros q Hq. cbn [locals]. apply A. exact Hq.
+        + intros e' He'. cbn [mbox]. unfold upd. destruct (Nat.eqb_spec e' e) as [->|Hn]; [rewrite (A p Hp); reflexivity|apply B; exact He'].
+      - destruct Hv as [Hp He]. rewrite (B e He).
+        destruct (Nat.eqb (dst e) (dom p)); [|split; assumption].
+        destruct (mbox S2 e) as [|m r]; [split; assumption|].
+        split.
+        + intros q Hq. cbn [locals]. unfold upd. destruct (Nat.eqb_spec q p); [reflexivity|apply A; exact Hq].
+        + intros e' He'. cbn [mbox]. unfold upd. destruct (Nat.eqb_spec e' e); [reflexivity|apply B; exact He'].
+    Qed.
+  End Pure3.
+
+  Lemma nextctx_eq (cbase : word) n :
+    (cbase + 144 * N2W n)%Zmod = (cbase + Zmod.of_Z (2^32) (144 * Z.of_nat n))%Zmod.
+  Proof. unfold N2W. rewrite Zmod.of_Z_mul. reflexivity. Qed.
+
+  Lemma decode_setn_pc ctxs pn nen v :
+    (36 * pn + 32 < length ctxs)%nat ->
+    decode (setn (36 * pn + 32) v ctxs) pn nen = decode ctxs pn nen.
+  Proof.
+    intros H. unfold decode. cbv zeta. rewrite !nth_setn_other by lia. reflexivity.
+  Qed.
+
+  Lemma absOf_setn_pc npn nen ctxs qs pn v :
+    (pn < npn)%nat -> length ctxs = (36 * npn)%nat ->
+    agree_abs npn nen (absOf (setn (36 * pn + 32) v ctxs) qs) (absOf ctxs qs).
+  Proof.
+    intros H Hl. split; [|intros; reflexivity]. intros q Hq. cbn [absOf locals].
+    rewrite nth_setn_other; [reflexivity|lia|lia].
+  Qed.
+
+  Lemma agree_final (dom src dst : nat -> nat) (cap : nat) np ne ctxs qs ctxs2 qs2 pn v :
+    (pn < np)%nat -> length ctxs = (36 * np)%nat -> (36 * pn + 32 < length ctxs)%nat ->
+    agree_abs np ne (absOf ctxs2 qs2)
+      (step dom src dst cap (absOf (setn (36 * pn + 32) v ctxs) qs) (decode (setn (36 * pn + 32) v ctxs) pn ne)) ->
+    agree_abs np ne (absOf ctxs2 qs2) (step dom src dst cap (absOf ctxs qs) (decode ctxs pn ne)).
+  Proof.
+    intros H1 H2 H3 H4. rewrite decode_setn_pc in H4 by exact H3.
+    eapply agree_trans; [exact H4|].
+    apply step_congr; [apply absOf_setn_pc; assumption | apply decode_valid; exact H1].
+  Qed.
+
   Lemma syscall_ok : program_logic_goal_for_function! syscall.
   Proof.
     repeat straightline.
@@ -587,5 +720,88 @@ Section WithParameters.
         { ecancel_assumption. }
         { rewrite (decode_other ctxs pn nen) by (left; split; assumption).
           apply agree_compute_id. }
+  Qed.
+
+  Global Instance spec_of_kernel_trap : spec_of "kernel_trap" :=
+    fnspec! "kernel_trap" cur cbase qbase tdom tsrc tdst np ne cap /
+      (curp : word) (ctxs : list word) (qs : list (list word * list word))
+      (doms srcs dsts : list word) (npn nen capn : nat) R ~> nextctx,
+    { requires k t m :=
+        m =* scalar32 cur curp * KArrs cbase qbase tdom tsrc tdst capn ctxs qs doms srcs dsts * R /\
+        np = N2W npn /\ ne = N2W nen /\ cap = N2W capn /\
+        (0 < npn)%nat /\ length ctxs = (36 * npn)%nat /\ length qs = nen /\
+        length doms = npn /\ length srcs = nen /\ length dsts = nen /\
+        (W2N curp < npn)%nat /\
+        (forall uf, In uf qs -> (length (fst uf) + length (snd uf) = capn)%nat) /\
+        Z.of_nat (npn + nen + capn)%nat < 2 ^ 20;
+      ensures K T M :=
+        T = t /\ (exists k', K = k' ++ k) /\
+        exists ctxs' qs',
+          M =* scalar32 cur (N2W ((W2N curp + 1) mod npn)%nat) *
+               KArrs cbase qbase tdom tsrc tdst capn ctxs' qs' doms srcs dsts * R /\
+          nextctx = Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)) /\
+          length ctxs' = length ctxs /\ length qs' = nen /\
+          (forall uf, In uf qs' -> (length (fst uf) + length (snd uf) = capn)%nat) /\
+          agree_abs npn nen (absOf ctxs' qs')
+                    (step (fun p => W2N (nth p doms (bits.of_Z 32 0)))
+                          (fun e => W2N (nth e srcs (bits.of_Z 32 0)))
+                          (fun e => W2N (nth e dsts (bits.of_Z 32 0))) capn
+                          (absOf ctxs qs) (decode ctxs (W2N curp) nen)) }.
+
+  Lemma kernel_trap_ok : program_logic_goal_for_function! kernel_trap.
+  Proof.
+    repeat straightline.
+    unfold KArrs in *.
+    assert (Hp32: 2 ^ 32 = 4294967296) by reflexivity.
+    assert (Hp20: 2 ^ 20 = 1048576) by reflexivity.
+    assert (Hcp: curp = N2W (W2N curp)) by (symmetry; apply N2W_W2N).
+    assert (Hi: (36 * W2N curp + 32 < length ctxs)%nat) by lia.
+    eassert (Hm0: (sep (array scalar32 (bits.of_Z 32 4) cbase ctxs) _) m) by ecancel_assumption.
+    destruct (array_lens scalar32 (bits.of_Z 32 4) (bits.of_Z 32 0) cbase (36 * W2N curp + 32) ctxs _ m Hi Hm0)
+      as (Rest1 & Hc1 & Hb1).
+    assert (E1: addr_at (bits.of_Z 32 4) cbase (36 * W2N curp + 32) = (c + 128)%Zmod).
+    { subst c. rewrite (ctx_addr cbase (W2N curp) 32 128 eq_refl). rewrite N2W_W2N. reflexivity. }
+    rewrite E1 in Hc1.
+    repeat straightline.
+    rewrite E1 in Hb1.
+    lazymatch goal with Hh: (sep (scalar32 (c + 128) _) Rest1 _) |- _ => pose proof (Hb1 _ _ Hh) as H3 end.
+    set (ctxs1 := setn (36 * W2N curp + 32) v0 ctxs) in *.
+    assert (Hl1: length ctxs1 = (36 * npn)%nat) by (subst ctxs1; rewrite length_setn; lia).
+    repeat straightline.
+    straightline_call.
+    { refine (conj _ (conj Hcp (conj eq_refl (conj eq_refl (conj H10 (conj Hl1 (conj H6 (conj H7 (conj H8 (conj H9 (conj H11 H12))))))))))).
+      unfold KArrs. pose proof (Hb1 _ _ H1) as H1'. ecancel_assumption. }
+    intros (Hr0 & Ht & (k' & Hk) & ctxs2 & qs2 & Hm2 & Hlen2 & Hqlen2 & Hinv2 & Hagree).
+    subst a3 a1.
+    eexists; split; [reflexivity|].
+    repeat straightline.
+    hnf. eexists. eexists. split; [repeat straightline|].
+    split; intros Hv.
+    - repeat straightline.
+      apply cond_eqw in Hv.
+      assert (Hpn32 : Z.of_nat npn < 2^32) by lia.
+      pose proof (next_wrap curp npn H10 Hpn32 Hv) as Hw.
+      rewrite <- nextctx_eq, Hw.
+      split.
+      { unfold a0. close_trace. }
+      exists ctxs2, qs2.
+      refine (conj _ (conj _ (conj _ (conj Hqlen2 (conj Hinv2 _))))).
+      { unfold KArrs in H2. ecancel_assumption. }
+      { reflexivity. }
+      { lia. }
+      { eapply agree_final; [exact H10 | exact H5 | exact Hi | exact Hagree]. }
+    - repeat straightline.
+      assert (Hne : (curp + Zmod.of_Z (2^32) 1)%Zmod <> np) by (intro E; exact (proj2 (cond_eqw _ _) E Hv)).
+      assert (Hpn32 : Z.of_nat npn < 2^32) by lia.
+      pose proof (next_nowrap curp npn H10 Hpn32 Hne) as Hw.
+      rewrite <- nextctx_eq, Hw.
+      split.
+      { unfold a0. close_trace. }
+      exists ctxs2, qs2.
+      refine (conj _ (conj _ (conj _ (conj Hqlen2 (conj Hinv2 _))))).
+      { unfold KArrs in H2. ecancel_assumption. }
+      { reflexivity. }
+      { lia. }
+      { eapply agree_final; [exact H10 | exact H5 | exact Hi | exact Hagree]. }
   Qed.
 End WithParameters.
