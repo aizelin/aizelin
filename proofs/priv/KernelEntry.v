@@ -18,6 +18,7 @@ Require Import riscv.Spec.Machine.
 Require Import riscv.Spec.CSR.
 Require Import riscv.Utility.Encode.
 Require Import riscv.Platform.Memory.
+Require Import riscv.Spec.Primitives.
 Require Import riscv.Platform.RiscvMachine.
 Require Import riscv.Platform.MinimalMMIO.
 Require Import processor.PrivPlatform.
@@ -53,6 +54,22 @@ Section KernelEntry.
     destruct (((0 <? r) && (r <? 32))%bool) eqn:E; [|reflexivity].
     destruct (((0 <? r') && (r' <? 32))%bool) eqn:E'; [|reflexivity].
     rewrite map.get_put_diff by (intros ->; exact (H eq_refl)). reflexivity.
+  Qed.
+
+  (** Version « carte » : [map.get] (et non [getReg]), pour l'initialisation des registres. *)
+  Lemma mget_setReg_same (regs: Registers) r v : 0 < r < 32 -> map.get (setReg r v regs) r = Some v.
+  Proof.
+    intros H.
+    assert (E1: (0 <? r) = true) by (apply Z.ltb_lt; lia).
+    assert (E2: (r <? 32) = true) by (apply Z.ltb_lt; lia).
+    cbv [setReg]. rewrite E1, E2. cbn [andb]. apply map.get_put_same.
+  Qed.
+
+  Lemma mget_setReg_diff (regs: Registers) r r' v : r <> r' -> map.get (setReg r v regs) r' = map.get regs r'.
+  Proof.
+    intros H. cbv [setReg].
+    destruct (((0 <? r) && (r <? 32))%bool) eqn:E; [|reflexivity].
+    apply map.get_put_diff. intros ->. exact (H eq_refl).
   Qed.
 
   Lemma getReg_0 (regs: Registers) : getReg regs 0 = ZToReg 0.
@@ -216,7 +233,7 @@ Section KernelEntry.
            (St (adv pc 2) (setReg 5 (ZToReg (csr_get h (lookupCSR c))) regs) mem' xa' h) /\
       Memory.load_Z mem' (slot ctx o) 4 =
         Some (Zmod.unsigned (regToInt32 (ZToReg (csr_get h (lookupCSR c))))) /\
-      Unch ctx [o] mem mem' xa xa' /\ mem' = stw ctx o (ZToReg (csr_get h (lookupCSR c))) mem.
+      Unch ctx [o] mem mem' xa xa' /\ mem' = stw ctx o (ZToReg (csr_get h (lookupCSR c))) mem /\ xa' = invalidateWrittenXAddrs 4 (slot ctx o) xa.
   Proof.
     intros Hp Hc Hr2 Ho Hal Hfar Hrd (Hl1 & Hv1 & Hl2 & Hv2 & _) (Hx1 & Hx2 & _) Hfc.
     set (v := ZToReg (csr_get h (lookupCSR c))).
@@ -224,7 +241,7 @@ Section KernelEntry.
     assert (Hr2': getReg (setReg 5 v regs) 2 = ctx).
     { rewrite getReg_setReg_diff by lia. exact Hr2. }
     destruct (Trip_saves (Hw := Hw) 2 ctx zone_p [(5, o)] (Zmod.add pc 4) (setReg 5 v regs) mem xa h
-                Hr2' (NoDup_cons o (fun H : In o (@nil Z) => H) (NoDup_nil _))) as (mem' & xa' & T2 & Hs & Hu & Hxs & Hmm).
+                Hr2' (NoDup_cons o (fun H : In o (@nil Z) => H) (NoDup_nil _))) as (mem' & xa' & T2 & Hs & Hu & Hxs & Hmm & Hxx).
     - intros p [<-|[]]. exact Ho.
     - exact Hal.
     - exact Hfar.
@@ -235,8 +252,9 @@ Section KernelEntry.
     - exists mem', xa'. split; [|split].
       + exact (Trip_seq _ _ _ _ _ T1 T2).
       + pose proof (Hs 5 o (or_introl eq_refl)) as H. rewrite getReg_setReg_same in H by lia. exact H.
-      + split; [split; [exact Hu|exact Hxs]|].
-        rewrite Hmm. cbn [saves_mem]. rewrite getReg_setReg_same by lia. reflexivity.
+      + split; [split; [exact Hu|exact Hxs]|split].
+        * rewrite Hmm. cbn [saves_mem]. rewrite getReg_setReg_same by lia. reflexivity.
+        * rewrite Hxx. cbn [saves_xa]. reflexivity.
   Qed.
 
   (** * Le programme *)
@@ -388,7 +406,7 @@ Section KernelEntry.
              (St (adv (adv entry k) 2) (setReg 5 (ZToReg (csr_get h (lookupCSR c))) regs) mem' xa' h) /\
       Memory.load_Z mem' (slot ctx o) 4 =
         Some (Zmod.unsigned (regToInt32 (ZToReg (csr_get h (lookupCSR c))))) /\
-      Unch ctx [o] mem mem' xa xa' /\ mem' = stw ctx o (ZToReg (csr_get h (lookupCSR c))) mem.
+      Unch ctx [o] mem mem' xa xa' /\ mem' = stw ctx o (ZToReg (csr_get h (lookupCSR c))) mem /\ xa' = invalidateWrittenXAddrs 4 (slot ctx o) xa.
   Proof.
     intros Hp Hc Hr2 Ho Hal Hfar Hfc Hk Hrd HS U Hcode Hxa.
     assert (Hrd': exists z, Memory.load_Z mem (slot ctx o) 4 = Some z).
@@ -445,7 +463,14 @@ Section KernelEntry.
       Unch ctx Sf mem0 mem' xa0 xa' /\
       mem' = stw ctx 136 (ZToReg (h_mtval h0)) (stw ctx 132 (ZToReg (h_mcause h0))
                (stw ctx 128 (ZToReg (h_mepc h0)) (stw ctx 8 (getReg regs0 2)
-                 (saves_mem ctx (setReg 2 ctx regs0) save_list mem0)))).
+                 (saves_mem ctx (setReg 2 ctx regs0) save_list mem0)))) /\
+      xa' = invalidateWrittenXAddrs 4 (slot ctx 136) (invalidateWrittenXAddrs 4 (slot ctx 132)
+              (invalidateWrittenXAddrs 4 (slot ctx 128) (invalidateWrittenXAddrs 4 (slot ctx 8)
+                (saves_xa ctx save_list xa0)))) /\
+      (forall r, r <> 1 -> r <> 2 -> r <> 5 -> map.get regs' r = map.get regs0 r) /\
+      map.get regs' 1 = Some (Utility.add (adv entry 41) (ZToReg 4)) /\
+      map.get regs' 2 = Some (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) ksp)) /\
+      (exists v, map.get regs' 5 = Some v).
   Proof.
     intros Hea Her Hctx Hca Hcr Hdisj Hcode Hxa Hrd Hjal.
     destruct (zone_slot ctx Hca Hcr) as [Hal Hfar].
@@ -474,7 +499,7 @@ Section KernelEntry.
       by (intros o Ho; exact (Hfc o 1%nat 30%nat (Hzs o Ho) ltac:(lia))).
     destruct (Trip_saves (Hw := Hw) 2 ctx zone_p save_list (Zmod.add entry 4) regs1 mem0 xa0 h1
                 Hr1 nodup_save_list zone_save_list Hal Hfar Hrd_save Hsc Hxs Hfc_save)
-      as (mem1 & xa1 & TB & SB & UB1 & UB2 & EB).
+      as (mem1 & xa1 & TB & SB & UB1 & UB2 & EB & EBx).
     assert (UB: Unch ctx (map snd save_list) mem0 mem1 xa0 xa1) by (split; assumption).
     (* découpage du reste du code *)
     cbv [entry_tail] in Htl.
@@ -498,7 +523,7 @@ Section KernelEntry.
     destruct (phase_C entry ctx 31%nat 832 8 regs1 mem0 mem1 xa0 xa1 h1 (map snd save_list)
                 eq_refl eq_refl Hr1 Hz8 Hal Hfar Hfc ltac:(lia) (Hrd 8 Hz8)
                 (fun o' Ho' => let f := save_snd_facts o' Ho' in conj (proj1 f) (proj1 (proj2 f)))
-                UB Hc1 Hxc1) as (mem2 & xa2 & TC1 & SC1 & UC1 & EC1).
+                UB Hc1 Hxc1) as (mem2 & xa2 & TC1 & SC1 & UC1 & EC1 & EX1).
     set (regs2 := setReg 5 (ZToReg (csr_get h1 (lookupCSR 832))) regs1) in *.
     assert (Hr2: getReg regs2 2 = ctx) by (subst regs2; rewrite getReg_setReg_diff by lia; exact Hr1).
     assert (U2: Unch ctx (map snd save_list ++ [8]) mem0 mem2 xa0 xa2)
@@ -507,7 +532,7 @@ Section KernelEntry.
     destruct (phase_C entry ctx 33%nat 833 128 regs2 mem0 mem2 xa0 xa2 h1 (map snd save_list ++ [8])
                 eq_refl eq_refl Hr2 Hz128 Hal Hfar Hfc ltac:(lia) (Hrd 128 Hz128)
                 (HS_app _ _ _ (HS_save 128 ltac:(tauto)) (single_ne 8 128 Hz8 ltac:(lia)))
-                U2 Hc2 Hxc2) as (mem3 & xa3 & TC2 & SC2 & UC2 & EC2).
+                U2 Hc2 Hxc2) as (mem3 & xa3 & TC2 & SC2 & UC2 & EC2 & EX2).
     set (regs3 := setReg 5 (ZToReg (csr_get h1 (lookupCSR 833))) regs2) in *.
     assert (Hr3: getReg regs3 2 = ctx) by (subst regs3; rewrite getReg_setReg_diff by lia; exact Hr2).
     assert (U3: Unch ctx ((map snd save_list ++ [8]) ++ [128]) mem0 mem3 xa0 xa3)
@@ -517,7 +542,7 @@ Section KernelEntry.
                 eq_refl eq_refl Hr3 Hz132 Hal Hfar Hfc ltac:(lia) (Hrd 132 Hz132)
                 (HS_app _ _ _ (HS_app _ _ _ (HS_save 132 ltac:(tauto)) (single_ne 8 132 Hz8 ltac:(lia)))
                         (single_ne 128 132 Hz128 ltac:(lia)))
-                U3 Hc3 Hxc3) as (mem4 & xa4 & TC3 & SC3 & UC3 & EC3).
+                U3 Hc3 Hxc3) as (mem4 & xa4 & TC3 & SC3 & UC3 & EC3 & EX3).
     set (regs4 := setReg 5 (ZToReg (csr_get h1 (lookupCSR 834))) regs3) in *.
     assert (Hr4: getReg regs4 2 = ctx) by (subst regs4; rewrite getReg_setReg_diff by lia; exact Hr3).
     assert (U4: Unch ctx (((map snd save_list ++ [8]) ++ [128]) ++ [132]) mem0 mem4 xa0 xa4)
@@ -527,7 +552,7 @@ Section KernelEntry.
                 eq_refl eq_refl Hr4 Hz136 Hal Hfar Hfc ltac:(lia) (Hrd 136 Hz136)
                 (HS_app _ _ _ (HS_app _ _ _ (HS_app _ _ _ (HS_save 136 ltac:(tauto)) (single_ne 8 136 Hz8 ltac:(lia)))
                         (single_ne 128 136 Hz128 ltac:(lia))) (single_ne 132 136 Hz132 ltac:(lia)))
-                U4 Hc4 Hxc4) as (mem5 & xa5 & TC4 & SC4 & UC4 & EC4).
+                U4 Hc4 Hxc4) as (mem5 & xa5 & TC4 & SC4 & UC4 & EC4 & EX4).
     set (regs5 := setReg 5 (ZToReg (csr_get h1 (lookupCSR 835))) regs4) in *.
     assert (Hr5: getReg regs5 2 = ctx) by (subst regs5; rewrite getReg_setReg_diff by lia; exact Hr4).
     assert (U5: Unch ctx ((((map snd save_list ++ [8]) ++ [128]) ++ [132]) ++ [136]) mem0 mem5 xa0 xa5)
@@ -626,6 +651,21 @@ Section KernelEntry.
     split; [exact U5f|].
     assert (E8': ZToReg (csr_get h1 (lookupCSR 832)) = getReg regs0 2)
       by (change (ZToReg (Zmod.unsigned (getReg regs0 2)) = getReg regs0 2); apply Zmod.of_Z_unsigned).
-    rewrite EC4, EC3, EC2, EC1, EB, E8'. reflexivity.
+    split; [rewrite EC4, EC3, EC2, EC1, EB, E8'; reflexivity|].
+    split; [rewrite EX4, EX3, EX2, EX1, EBx; reflexivity|].
+    split.
+    { intros r Hn1 Hn2 Hn5. unfold regs7. rewrite mget_setReg_diff by lia.
+      unfold regs6. rewrite mget_setReg_diff by lia.
+      unfold regs5. rewrite mget_setReg_diff by lia.
+      unfold regs4. rewrite mget_setReg_diff by lia.
+      unfold regs3. rewrite mget_setReg_diff by lia.
+      unfold regs2. rewrite mget_setReg_diff by lia.
+      unfold regs1. apply mget_setReg_diff. lia. }
+    split.
+    { unfold regs7. apply mget_setReg_same. lia. }
+    split.
+    { unfold regs7. rewrite mget_setReg_diff by lia. unfold regs6. apply mget_setReg_same. lia. }
+    { unfold regs7. rewrite mget_setReg_diff by lia. unfold regs6. rewrite mget_setReg_diff by lia.
+      unfold regs5. eexists. apply mget_setReg_same. lia. }
   Qed.
 End KernelEntry.

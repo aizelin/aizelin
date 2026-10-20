@@ -105,6 +105,13 @@ Section KernelSaves.
   Definition stw (ctx: word) (o: Z) (v: word) (mem: Mem) : Mem :=
     Map.Memory.unchecked_store_bytes mem (slot ctx o) (le_split 4 (Zmod.unsigned (regToInt32 v))).
 
+  (** Les adresses exécutables après la même suite. *)
+  Fixpoint saves_xa (ctx: word) (L: list (Z * Z)) (xa: XAddrs) : XAddrs :=
+    match L with
+    | nil => xa
+    | (r, o) :: L' => saves_xa ctx L' (invalidateWrittenXAddrs 4 (slot ctx o) xa)
+    end.
+
   (** La mémoire après la suite de [sw base, r, o] pour [(r, o)] dans [L]. *)
   Fixpoint saves_mem (ctx: word) (regs: Registers) (L: list (Z * Z)) (mem: Mem) : Mem :=
     match L with
@@ -131,7 +138,7 @@ Section KernelSaves.
          Memory.load_Z mem' p 4 = Memory.load_Z mem p 4) /\
       (forall p, (forall o, In o (map snd L) -> far (slot ctx o) p) ->
          isXAddr4 p xa -> isXAddr4 p xa') /\
-      mem' = saves_mem ctx regs L mem.
+      mem' = saves_mem ctx regs L mem /\ xa' = saves_xa ctx L xa.
   Proof.
     induction L as [|[r o] L IH]; intros pc regs mem xa h Hb Hnd Hsub Hal Hfar Hrd Hcode Hxa Hfc.
     - exists mem, xa. split; [|split; [|split; [|split]]].
@@ -139,7 +146,7 @@ Section KernelSaves.
       + intros r o [].
       + intros; reflexivity.
       + intros; assumption.
-      + reflexivity.
+      + split; reflexivity.
     - cbn [map length fst snd CodeAt] in *.
       destruct Hcode as (Hl & Hv & Hcode').
       destruct Hxa as (Hx & Hxa').
@@ -169,7 +176,7 @@ Section KernelSaves.
       assert (Hmap: length (map (fun p : Z * Z => IInstruction (Sw base (fst p) (snd p))) L) = length L)
         by apply map_length.
       destruct (IH (Zmod.add pc 4) regs mem1 xa1 h Hb Hnd' Hsubl Hal Hfar) as
-        (mem2 & xa2 & T2 & Hsl & Hun & Hxs & Hm2).
+        (mem2 & xa2 & T2 & Hsl & Hun & Hxs & Hm2 & Hxa2).
       + intros o' Ho'. rewrite (Hun1 _ (Hfo o' Ho')).
         apply Hrd. right. exact Ho'.
       + apply (CodeAt_store_far mem a0 bs _ Hlen); [|exact Hcode'].
@@ -189,6 +196,6 @@ Section KernelSaves.
           apply Hp. left. reflexivity.
         * intros p Hp Hxp. apply (Hxs p); [intros o' Ho'; apply Hp; right; exact Ho'|].
           exact (isXAddr4_invalidate_far (Hw := Hw) a0 p xa (Hp o (or_introl eq_refl)) Hxp).
-        * rewrite Hm2. reflexivity.
+        * split; [rewrite Hm2; reflexivity|rewrite Hxa2; reflexivity].
   Qed.
 End KernelSaves.
