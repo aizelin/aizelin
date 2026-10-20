@@ -73,7 +73,11 @@ Section KernelTramp.
       (forall r z i, (i < 8)%nat -> r = 10 + Z.of_nat i ->
          Memory.load_Z mem (slot ksp (4 * Z.of_nat i)) 4 = Some z ->
          getReg regs' r = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) /\
-      (forall r, (r < 10 \/ 18 <= r) -> getReg regs' r = getReg regs r).
+      (forall r, (r < 10 \/ 18 <= r) -> getReg regs' r = getReg regs r) /\
+      (forall r z i, (i < 8)%nat -> r = 10 + Z.of_nat i ->
+         Memory.load_Z mem (slot ksp (4 * Z.of_nat i)) 4 = Some z ->
+         map.get regs' r = Some (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) /\
+      (forall r, (r < 10 \/ 18 <= r) -> map.get regs' r = map.get regs r).
   Proof.
     intros Hca Hcr Hr2 Hrd Hcode Hxa Hal.
     destruct (zone_slot (Hw := Hw) ksp Hca Hcr) as [Hzal _].
@@ -85,15 +89,19 @@ Section KernelTramp.
     cbn [XAt] in Hxj. destruct Hxj as (Hxj & _).
     destruct (Trip_loads (Hw := Hw) 2 ksp zone_p tramp_loads pc regs mem xa h Hr2 nodup_tramp_loads
                 tramp_loads_range tramp_loads_zone Hzal Hrd Hlds Hxl)
-      as (regs1 & T1 & Hb & Hother & Hval).
+      as (regs1 & T1 & Hb & Hother & Hval & Hmap & Hset).
     pose proof (Trip_jal (adv pc (length tramp_loads)) regs1 mem xa h 0 jal_imm
                   (conj Hxj (conj Hlj Hvj)) Hal) as T2.
     rewrite setReg_zero in T2.
-    exists regs1. split; [|split; [exact Hb|split]].
+    exists regs1. refine (conj _ (conj Hb (conj _ (conj _ (conj _ _))))).
     - exact (Trip_seq _ _ _ _ _ T1 T2).
     - intros r z i Hi -> Hz. apply (Hval (10 + Z.of_nat i) (4 * Z.of_nat i) z); [|exact Hz].
       cbv [tramp_loads]. apply in_map_iff. exists i. split; [reflexivity|]. apply in_seq. lia.
     - intros r Hr. apply Hother. intros p Hp. cbv [tramp_loads] in Hp. apply in_map_iff in Hp as [i [<- Hi]].
+      cbn [fst]. apply in_seq in Hi. lia.
+    - intros r z i Hi -> Hz. apply (Hset (10 + Z.of_nat i) (4 * Z.of_nat i) z); [|exact Hz].
+      cbv [tramp_loads]. apply in_map_iff. exists i. split; [reflexivity|]. apply in_seq. lia.
+    - intros r Hr. apply Hmap. intros p Hp. cbv [tramp_loads] in Hp. apply in_map_iff in Hp as [i [<- Hi]].
       cbn [fst]. apply in_seq in Hi. lia.
   Qed.
 End KernelTramp.

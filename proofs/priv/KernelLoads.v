@@ -42,6 +42,21 @@ Section KernelLoads.
     rewrite map.get_put_diff by (intros ->; exact (H eq_refl)). reflexivity.
   Qed.
 
+  Lemma get_setReg_same (regs: Registers) r v : 0 < r < 32 -> map.get (setReg r v regs) r = Some v.
+  Proof.
+    intros H.
+    assert (E1: (0 <? r) = true) by (apply Z.ltb_lt; lia).
+    assert (E2: (r <? 32) = true) by (apply Z.ltb_lt; lia).
+    cbv [setReg]. rewrite E1, E2. cbn [andb]. apply map.get_put_same.
+  Qed.
+
+  Lemma get_setReg_diff (regs: Registers) r r' v : r <> r' -> map.get (setReg r v regs) r' = map.get regs r'.
+  Proof.
+    intros H. cbv [setReg].
+    destruct (((0 <? r) && (r <? 32))%bool) eqn:E; [|reflexivity].
+    apply map.get_put_diff. intros ->. exact (H eq_refl).
+  Qed.
+
   Lemma Trip_loads base ctx (Zs: Z -> Prop) :
     forall (L: list (Z * Z)) pc regs mem xa h,
     getReg regs base = ctx ->
@@ -57,10 +72,15 @@ Section KernelLoads.
       getReg regs' base = ctx /\
       (forall r, (forall p, In p L -> fst p <> r) -> getReg regs' r = getReg regs r) /\
       (forall r o z, In (r, o) L -> Memory.load_Z mem (slot ctx o) 4 = Some z ->
-         getReg regs' r = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)).
+         getReg regs' r = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) /\
+      (forall r, (forall p, In p L -> fst p <> r) -> map.get regs' r = map.get regs r) /\
+      (forall r o z, In (r, o) L -> Memory.load_Z mem (slot ctx o) 4 = Some z ->
+         map.get regs' r = Some (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))).
   Proof.
     induction L as [|[r o] L IH]; intros pc regs mem xa h Hb Hnd Hr Hsub Hal Hrd Hcode Hxa.
-    - exists regs. split; [|split; [exact Hb|split; [intros; reflexivity|intros r o z []]]].
+    - exists regs.
+      refine (conj _ (conj Hb (conj (fun _ _ => eq_refl) (conj (fun r o z H => False_ind _ H)
+                (conj (fun _ _ => eq_refl) (fun r o z H => False_ind _ H)))))).
       intros s Post HP Hs H. exists s. split; [exact Hs|exact H].
     - cbn [map length fst snd CodeAt] in *.
       destruct Hcode as (Hl & Hv & Hcode'). destruct Hxa as (Hx & Hxa').
@@ -79,8 +99,9 @@ Section KernelLoads.
       destruct (IH (Zmod.add pc 4) regs1 mem xa h Hb1 Hnd'
                   (fun p Hp => Hr p (or_intror Hp)) (fun p Hp => Hsub p (or_intror Hp)) Hal
                   (fun p Hp => Hrd p (or_intror Hp)) Hcode' Hxa')
-        as (regs2 & T2 & Hb2 & Hother & Hval).
-      exists regs2. split; [|split; [exact Hb2|split]].
+        as (regs2 & T2 & Hb2 & Hother & Hval & Hmap & Hset).
+      exists regs2.
+      refine (conj _ (conj Hb2 (conj _ (conj _ (conj _ _))))).
       + exact (Trip_seq _ _ _ _ _ Tlw T2).
       + intros r' Hne. rewrite (Hother r'); [|intros p Hp; apply Hne; right; exact Hp].
         subst regs1. apply getReg_setReg_diff'. apply (Hne (r, o)). left. reflexivity.
@@ -90,5 +111,12 @@ Section KernelLoads.
              rewrite Hz0 in Hz. injection Hz as <-. reflexivity.
           -- intros p Hp. intros E. apply Hnotin. apply in_map_iff. exists p. split; [exact E|exact Hp].
         * exact (Hval r' o' z Hin Hz).
+      + intros r' Hne. rewrite (Hmap r'); [|intros p Hp; apply Hne; right; exact Hp].
+        subst regs1. apply get_setReg_diff. intros E. apply (Hne (r, o)); [left; reflexivity|exact E].
+      + intros r' o' z [Heq|Hin] Hz.
+        * injection Heq as <- <-. rewrite (Hmap r).
+          -- subst regs1. rewrite get_setReg_same by exact (proj1 Hrr). rewrite Hz0 in Hz. injection Hz as <-. reflexivity.
+          -- intros p Hp. intros E. apply Hnotin. apply in_map_iff. exists p. split; [exact E|exact Hp].
+        * exact (Hset r' o' z Hin Hz).
   Qed.
 End KernelLoads.

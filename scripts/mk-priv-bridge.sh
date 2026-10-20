@@ -16,7 +16,7 @@ src="$root/proofs/priv"
 dir="$root/deps/bedrock2/processor/src/processor"
 f="$dir/KamiRiscvStep.v"
 
-cp "$src/DecodeValid.v" "$src/PrivPlatform.v" "$src/CsrSpec.v" "$src/Transfer.v" "$src/PmpSpec.v" "$src/KernelModel.v" "$src/KernelCsr.v" "$src/KernelStep.v" "$src/KernelRuns.v" "$src/KernelProg.v" "$src/KernelMem.v" "$src/KernelTrip.v" "$src/KernelSaves.v" "$src/KernelEntry.v" "$src/KernelLoads.v" "$src/KernelExit.v" "$src/KernelRT.v" "$src/KernelRoundtrip.v" "$src/KernelTramp.v" "$dir/"
+cp "$src/DecodeValid.v" "$src/PrivPlatform.v" "$src/CsrSpec.v" "$src/Transfer.v" "$src/PmpSpec.v" "$src/KernelModel.v" "$src/KernelCsr.v" "$src/KernelStep.v" "$src/KernelRuns.v" "$src/KernelProg.v" "$src/KernelMem.v" "$src/KernelTrip.v" "$src/KernelSaves.v" "$src/KernelEntry.v" "$src/KernelLoads.v" "$src/KernelExit.v" "$src/KernelRT.v" "$src/KernelRoundtrip.v" "$src/KernelTramp.v" "$src/KernelForget.v" "$dir/"
 if grep -q "KamiCsr (inséré)" "$f"; then echo "recollement T-priv déjà inséré"; exit 0; fi
 
 n_csr=$(grep -n "début de l.insertion dans KamiRiscvStep" "$src/KamiCsr.v" | cut -d: -f1)

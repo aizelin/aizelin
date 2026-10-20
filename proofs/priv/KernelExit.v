@@ -162,7 +162,7 @@ Section KernelExit.
     { intros p Hp. cbv [save_list] in Hp. apply in_map_iff in Hp as [r [<- Hr]]. cbn [snd]. exact (Hrd r Hr). }
     destruct (Trip_loads (Hw := Hw) 2 ctx zone_p save_list (adv ex 3) regs1 mem0 xa0 h2 Hr1
                 nodup_fst_save_list save_list_regs (zone_save_list (width := width) (Hw := Hw)) Hal Hrd' Hlds Hxl)
-      as (regs2 & T4 & Hb2 & _ & Hval).
+      as (regs2 & T4 & Hb2 & _ & Hval & _ & _).
     (* 5 : lw sp, 8(sp) *)
     assert (Haddr8: Utility.add (getReg regs2 2) (ZToReg 8) = slot ctx 8) by (rewrite Hb2; reflexivity).
     assert (T5: Trip 1 (St (adv ex 33) regs2 mem0 xa0 h2)
