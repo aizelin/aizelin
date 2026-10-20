@@ -264,7 +264,6 @@ Section Chain.
         (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] Rdata0)
         (RexecK tramp_pc jal_imm ret_addr) b0 ->
       @hw_ok 32 h1 ->
-      (forall src at_ x n, pmp_gate src (of_hw h1) Machine at_ x n = true) ->
       Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
       RT (mkMPrivMachine b0 (of_hw h1) Machine) PostU ->
       exists b1 : RiscvMachine,
@@ -280,7 +279,7 @@ Section Chain.
   Proof.
     intros p_funcs stack_hi ret_addr cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
       R mH stack_lo Rdata0 b0 h1 tramp_pc jal_imm HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-      Hpc0 Hjal Halr Halu Hra Hra4 Hca4 Hcr4 Hmok Hhw Hpmp Hca Hcb Hrt.
+      Hpc0 Hjal Halr Halu Hra Hra4 Hca4 Hcr4 Hmok Hhw Hca Hcb Hrt.
     set (args := [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap]) in *.
     pose proof Hmok as Hmok_full.
     unfold LowerPipeline.machine_ok in Hmok.
@@ -372,7 +371,7 @@ Section Chain.
       - replace (getRegs (mkMetricRiscvMachine m1 mc1)) with regs1 by (symmetry; exact Hr1). exact Hargs1. }
     refine (kernel_then_exit_a0 (Hw := eq_refl) ret_addr
               (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) h1
-              (mkMetricRiscvMachine m1 mc1) _ Hhw _ _ Hpmp Hk _ HR1).
+              (mkMetricRiscvMachine m1 mc1) _ Hhw _ _ Hk _ HR1).
     - pose proof (ctx_unsigned cbase npn ((W2N curp + 1) mod npn) ltac:(apply Nat.mod_upper_bound; lia) Hcb) as E.
       rewrite E. Z.div_mod_to_equations. lia.
     - pose proof (ctx_unsigned cbase npn ((W2N curp + 1) mod npn) ltac:(apply Nat.mod_upper_bound; lia) Hcb) as E.

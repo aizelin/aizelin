@@ -127,7 +127,6 @@ Section UserCycle.
                                   (RexecK (tramp_of entry ie) it (ret_of entry))) b ->
          forall o, zone_p o -> forall i, (i < 4)%nat ->
            b <> Zmod.add (slot (ctx_of cbase (W2N curp)) o) (bits.of_Z 32 (Z.of_nat i))) ->
-      (forall src at_ x n, pmp_gate src (of_hw h) Machine at_ x n = true) ->
       Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
       exists b1 : MetricRiscvMachine,
         getPc b1 = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) /\
@@ -146,7 +145,7 @@ Section UserCycle.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
       R mH stack_lo Rdata00 m mc h h0 z entry ie it HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
       Hok Hx Hl Hd Hsafe Hent Hh0 Hmscr Hksp Hea Her Hdisj Hxa_e Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
-      Hmok Hcodefar Hpmp Hca Hcb.
+      Hmok Hcodefar Hca Hcb.
     destruct (step_ecall_user (Hw := eq_refl) m mc h z (fun s => RT s PostU) Hok Hx Hl Hd Hsafe) as (le & Hrt).
     pose proof (bits.unsigned_range (RiscvMachine.getPc m) ltac:(lia)) as Hpc.
     assert (Hhw : @hw_ok 32 h0).
@@ -158,11 +157,10 @@ Section UserCycle.
     destruct m as [regs pc npc mem xa lg tr].
     refine (trap_cycle p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
               R mH stack_lo Rdata00 _ _ entry ie it HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 _ _ Hksp Hea Her Hdisj _
-              Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hmok' Hcodefar Hhw _ Hca Hcb _).
+              Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hmok' Hcodefar Hhw Hca Hcb _).
     - exact (eq_trans (trap_mach_pc h _ le) (eq_sym Hent)).
     - exact Hmscr.
     - exact Hxa_e.
-    - exact Hpmp.
     - exact Hrt.
   Qed.
 End UserCycle.

@@ -92,11 +92,11 @@ Piège : `lia` de cet environnement ne traite pas `/` ; utiliser `Z.div_mod_to_e
 **Difficulté de fond.** `compiler_correct` donne une conclusion de type *introduction* (`runsTo` : toute exécution du noyau est sûre et atteint `Pk`), alors que les stubs sont prouvés en *élimination* (si l'exécution est sûre, alors l'état est tel). Pour les combiner il faut une notion d'atteignabilité sur la plateforme privilégiée et deux lemmes de pont.
 
 **Fait** (`KernelRT.v`, `KernelTrip.v` refondu, `KernelRoundtrip.v`) :
-- `RT s post` = `runsTo` de bedrock2 sur la plateforme privilégiée ; `RT_step_inv` (un pas est sûr si `post` est faux), `RT_embed` (un `runsTo` de bedrock2 donne un `RT`, PMP permissive) ;
+- `RT s post` = `runsTo` de bedrock2 sur la plateforme privilégiée ; `RT_step_inv` (un pas est sûr si `post` est faux), `RT_embed` (un `runsTo` de bedrock2 donne un `RT`, PMP permissive ; pour le noyau on utilise `RT_after_base` de `KernelRT2.v`, sans hypothèse sur la PMP) ;
 - `interpret_priv_and` / `mcomp_sat_priv_and` : la conjonction de deux sûretés sans trap est une sûreté ;
 - `RT_after_embed` : si le noyau atteint `Pk` et si la suite est sûre jusqu'à `PostU` (mode non-Machine), alors la suite est sûre depuis chaque état `Pk` atteint ;
 - `Trip n P Q` est désormais énoncé sur `RT` : depuis `P`, si toute exécution est sûre et atteint `Post` (jamais en mode Machine), alors n pas plus tard on est dans `Q` et la suite est encore sûre. L'ancienne forme (sur `runs`) s'appelle `TripE` ; `Trip_of_E` passe de l'une à l'autre. `trap_entry_correct`, `trap_exit_correct` sont inchangés dans leur énoncé et valent pour la nouvelle forme ;
-- `kernel_then_exit` : si `runsTo b1 Pk` (le noyau), si tout état `Pk` est une entrée valide de `trap_exit`, si la PMP permet tout accès en mode M et si `RT s1 PostU` (hypothèse de sûreté globale), alors toute exécution atteint un état de retour du noyau d'où, 35 pas plus tard, l'état de sortie existe avec les propriétés de `trap_exit_correct` et la suite reste sûre. Seul axiome : `functional_extensionality_dep`.
+- `kernel_then_exit` : si `runsTo b1 Pk` (le noyau), si tout état `Pk` est une entrée valide de `trap_exit`, si `RT s1 PostU` (hypothèse de sûreté globale), alors toute exécution atteint un état de retour du noyau d'où, 35 pas plus tard, l'état de sortie existe avec les propriétés de `trap_exit_correct` et la suite reste sûre. Seul axiome : `functional_extensionality_dep`.
 
 **Piège.** Une conclusion `RT s0 Post` serait de l'introduction, donc impossible à tirer d'hypothèses en élimination : les théorèmes concluent « ∃ état de sortie, et la suite reste sûre ».
 

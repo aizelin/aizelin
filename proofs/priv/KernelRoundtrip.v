@@ -6,7 +6,9 @@
       (c'est la conclusion de [compiler_correct] pour la fonction compilée, via [runsTo]) ;
     - [Hpk] : tout état [Pk] est une entrée valide de [trap_exit] (pc, [sp] = [ctx], code et
       zone de contexte lisibles) ;
-    - [Hpmp] : la PMP permet tout accès en mode M (cas [pmpcfg0 = 0], [pmp_gate_off]) ;
+    - (la PMP : aucune hypothèse, la sûreté [RT] de la suite contient la réussite de chaque accès,
+      voir [KernelRT2.RT_after_base] ; l'ancienne hypothèse « la PMP laisse tout passer » était fausse
+      dès qu'une entrée PMP est allumée) ;
     - [RT s1 PostU] : toute exécution est sûre et atteint le mode non-Machine (l'hypothèse de sûreté
       de plus haut niveau, dans le style « élimination » du projet).
     Conclusion : toute exécution atteint un état de sortie décrit par [trap_exit_correct] : pc =
@@ -30,6 +32,7 @@ Require Import riscv.Platform.MetricMinimalMMIO.
 Require Import processor.PrivPlatform.
 Require Import processor.CsrSpec.
 Require Import processor.KernelRT.
+Require Import processor.KernelRT2.
 Require Import processor.KernelTrip.
 Require Import processor.KernelSaves.
 Require Import processor.KernelEntry.
@@ -67,7 +70,6 @@ Section KernelRoundtrip.
   Theorem kernel_then_exit (ex ctx: word) (h1: HW) (b1: MetricRiscvMachine) (Pk: MetricRiscvMachine -> Prop) :
     @hw_ok width h1 ->
     Zmod.unsigned ctx mod 4 = 0 -> Zmod.unsigned ctx + 144 <= 2 ^ 32 ->
-    (forall src at_ x n, pmp_gate src (of_hw h1) Machine at_ x n = true) ->
     runsToNonDet.runsTo (fun (b: MetricRiscvMachine) (mid: MetricRiscvMachine -> Prop) =>
                            free.interp interp_action (run1 RV32IM : M unit) b (fun _ => mid)) b1 Pk ->
     (forall b', Pk b' ->
@@ -81,8 +83,8 @@ Section KernelRoundtrip.
        (fun s => exists b', s = mkMPrivMachine b' (of_hw h1) Machine /\ Pk b' /\
           exists sf, ExitFinal ex ctx h1 b' sf /\ RT sf PostU).
   Proof.
-    intros Hok Hca Hcr Hpmp Hk Hpk HR.
-    pose proof (RT_after_embed (of_hw h1) PostU Pk b1 Hpmp (fun s H => H) Hk HR) as H1.
+    intros Hok Hca Hcr Hk Hpk HR.
+    pose proof (RT_after_base (of_hw h1) PostU Pk b1 (fun s H => H) Hk HR) as H1.
     eapply RT_bind; [exact H1|].
     intros s ((b' & -> & HPk) & HRs).
     destruct (Hpk b' HPk) as (Hpc & Hnp & Hr2 & Hcode & Hxa & (z128 & Hz128) & (z8 & Hz8) & Hrd).
@@ -113,7 +115,6 @@ Section KernelRoundtrip.
   Theorem kernel_then_exit_a0 (ex ctx: word) (h1: HW) (b1: MetricRiscvMachine) (Pk: MetricRiscvMachine -> Prop) :
     @hw_ok width h1 ->
     Zmod.unsigned ctx mod 4 = 0 -> Zmod.unsigned ctx + 144 <= 2 ^ 32 ->
-    (forall src at_ x n, pmp_gate src (of_hw h1) Machine at_ x n = true) ->
     runsToNonDet.runsTo (fun (b: MetricRiscvMachine) (mid: MetricRiscvMachine -> Prop) =>
                            free.interp interp_action (run1 RV32IM : M unit) b (fun _ => mid)) b1 Pk ->
     (forall b', Pk b' ->
@@ -127,8 +128,8 @@ Section KernelRoundtrip.
        (fun s => exists b', s = mkMPrivMachine b' (of_hw h1) Machine /\ Pk b' /\
           exists sf, ExitFinalA ex ctx h1 b' sf /\ RT sf PostU).
   Proof.
-    intros Hok Hca Hcr Hpmp Hk Hpk HR.
-    pose proof (RT_after_embed (of_hw h1) PostU Pk b1 Hpmp (fun s H => H) Hk HR) as H1.
+    intros Hok Hca Hcr Hk Hpk HR.
+    pose proof (RT_after_base (of_hw h1) PostU Pk b1 (fun s H => H) Hk HR) as H1.
     eapply RT_bind; [exact H1|].
     intros s ((b' & -> & HPk) & HRs).
     destruct (Hpk b' HPk) as (Hpc & Hnp & Hr2 & Hcode & Hxa & (z128 & Hz128) & (z8 & Hz8) & Hrd).

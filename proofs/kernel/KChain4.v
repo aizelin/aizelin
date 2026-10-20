@@ -147,7 +147,6 @@ Section SystemCycle.
                                   (RexecK (tramp_of entry ie) it (ret_of entry))) b ->
          forall o, zone_p o -> forall i, (i < 4)%nat ->
            b <> Zmod.add (slot (ctx_of cbase (W2N curp)) o) (bits.of_Z 32 (Z.of_nat i))) ->
-      (forall src at_ x n, pmp_gate src (of_hw h0) Machine at_ x n = true) ->
       Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
       (* l'état initial *)
       (Separation.sep (Fk p_funcs stack_lo stack_hi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it Rdata00
@@ -171,7 +170,7 @@ Section SystemCycle.
   Proof.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
       R stack_lo Rdata00 m0 mc0 h0 entry ie it sl t Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-      Hok0 Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hpmp Hca Hcb
+      Hok0 Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
       HF0 Hsub0 Hxe0 Hregs0 Hvalid0 HPC HTS Hrt.
     destruct sl as [ [ml mcl] csl mdl ].
     pose proof HPC as HPC0.
@@ -220,7 +219,7 @@ Section SystemCycle.
                 npn nen capn R' mH' stack_lo Rdata00 (mkMetricRiscvMachine mach' mc') h' entry ie it
                 HBR' Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
                 (eq_trans Hpc' (eq_sym Hent)) Hmscr Hksp Hea Her Hdisj Hxa_e Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
-                Hmok' Hcodefar Hhw' Hpmp Hca Hcb Hrt) as (b1 & Hb1 & Hrt1).
+                Hmok' Hcodefar Hhw' Hca Hcb Hrt) as (b1 & Hb1 & Hrt1).
     exists (mkMetricRiscvMachine mach' mc'), h', R'. split; [reflexivity|].
     exists b1. exact (conj Hb1 Hrt1).
   Qed.
@@ -260,7 +259,6 @@ Section SystemCycle.
                                   (RexecK (tramp_of entry ie) it (ret_of entry))) b ->
          forall o, zone_p o -> forall i, (i < 4)%nat ->
            b <> Zmod.add (slot (ctx_of cbase (W2N curp)) o) (bits.of_Z 32 (Z.of_nat i))) ->
-      (forall src at_ x n, pmp_gate src (of_hw h0) Machine at_ x n = true) ->
       Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
       (* l'état utilisateur initial *)
       (Separation.sep (Fk p_funcs stack_lo stack_hi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it Rdata00
@@ -290,7 +288,7 @@ Section SystemCycle.
   Proof.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
       R stack_lo Rdata00 m0 mc0 h0 lo entry ie it Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-      Hok0 Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hpmp Hca Hcb
+      Hok0 Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
       HF0 Hsub0 Hxe0 Hregs0 Hvalid0 Hwr Hklt HUT.
     set (s0 := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
     pose proof (prot_of_range (Hw := eq_refl) (of_hw h0) lo _ Hwr Hklt) as Hprot.
@@ -300,7 +298,7 @@ Section SystemCycle.
     intros sl t HPC HTS HP.
     exact (leaf_cycle p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
              R stack_lo Rdata00 m0 mc0 h0 entry ie it sl t Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-             Hok0 Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hpmp Hca Hcb
+             Hok0 Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
              HF0 Hsub0 Hxe0 Hregs0 Hvalid0 HPC HTS (proj2 HP)).
   Qed.
 End SystemCycle.

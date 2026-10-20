@@ -132,7 +132,6 @@ Section Cycle.
          forall o, zone_p o -> forall i, (i < 4)%nat ->
            b <> Zmod.add (slot (ctx_of cbase (W2N curp)) o) (bits.of_Z 32 (Z.of_nat i))) ->
       @hw_ok 32 h0 ->
-      (forall src at_ x n, pmp_gate src (of_hw h0) Machine at_ x n = true) ->
       Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
       RT (mkMPrivMachine b_in (of_hw h0) Machine) PostU ->
       exists b1 : RiscvMachine,
@@ -151,7 +150,7 @@ Section Cycle.
   Proof.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
       R mH stack_lo Rdata00 b_in h0 entry ie it HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-      Hpc_in Hmscr Hksp Hea Her Hdisj Hxa_e Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hmok Hcodefar Hhw Hpmp Hca Hcb Hrt.
+      Hpc_in Hmscr Hksp Hea Her Hdisj Hxa_e Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hmok Hcodefar Hhw Hca Hcb Hrt.
     destruct b_in as [ m0 mc0 ].
     unfold machine_ok_in in Hmok.
     destruct Hmok as (Hmem & Hsub & Hal4 & Hnpc & Hinit & Hvalid).
@@ -270,7 +269,6 @@ Section Cycle.
     { rewrite length_entry_ctxs by (rewrite Hl1; lia). exact Hl1. }
     assert (Hhw': @hw_ok 32 (hs_mscratch h0 0)).
     { exact (hw_ok_hs_mscratch h0 0 Hhw ltac:(split; [lia|reflexivity])). }
-    assert (Hpmp': forall src at_ x n, pmp_gate src (of_hw (hs_mscratch h0 0)) Machine at_ x n = true) by exact Hpmp.
     assert (Hra': map.get (getRegs (mkMetricRiscvMachine m1 mc1)) RegisterNames.ra = Some (ret_of entry)).
     { replace (getRegs (mkMetricRiscvMachine m1 mc1)) with regs' by (symmetry; exact Hr1). exact Hmap1. }
     destruct (tramp_kernel_exit p_funcs stack_hi (ret_of entry) cur cbase qbase tdom tsrc tdst ne cap curp
@@ -278,7 +276,7 @@ Section Cycle.
                 (Separation.sep (compiler.SeparationLogic.program RV32IM entry (entry_prog ie)) Rdata00)
                 (mkMetricRiscvMachine m1 mc1) (hs_mscratch h0 0) (tramp_of entry ie) it
                 HP' Hne Hcap Hnp Hl1' Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpcb1 Hjal Halr Halu Hra' Hra4 Hca4 Hcr4
-                Hmok_t Hhw' Hpmp' Hca Hcb HR1) as (b1 & Hb1pc & Hb1RT).
+                Hmok_t Hhw' Hca Hcb HR1) as (b1 & Hb1pc & Hb1RT).
     exists b1. exact (conj Hb1pc Hb1RT).
   Unshelve. all: try reflexivity.
   Qed.

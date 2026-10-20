@@ -5,7 +5,7 @@
 #     la plateforme de base sur les mots privilégiés) ;
 #   - avant le dernier « End Equiv. » : proofs/priv/KamiUserPriv.v (invariant de T-user : kamiStep_sound_q)
 #     puis proofs/priv/KamiPrivGlue.v (kamiStep_priv_sound).
-# Copie aussi DecodeValid.v, PrivPlatform.v, CsrSpec.v, Transfer.v et PmpSpec.v (A4.2) dans processor/src/processor (le Makefile de
+# Copie (cp -u : seulement si la source est plus récente, pour ne pas toucher les .vo à jour) aussi DecodeValid.v, PrivPlatform.v, CsrSpec.v, Transfer.v et PmpSpec.v (A4.2) dans processor/src/processor (le Makefile de
 # bedrock2 y prend tous les .v). Idempotent : sort sans rien faire si le recollement est déjà inséré.
 # Les modifications du pont T-user lui-même (préface sur m_isP des lemmes execNm/execNmZ) sont dans
 # le patch patches/bedrock2/0003 ; elles ne compilent qu'une fois ce recollement inséré.
@@ -16,7 +16,7 @@ src="$root/proofs/priv"
 dir="$root/deps/bedrock2/processor/src/processor"
 f="$dir/KamiRiscvStep.v"
 
-cp "$src/DecodeValid.v" "$src/PrivPlatform.v" "$src/CsrSpec.v" "$src/Transfer.v" "$src/PmpSpec.v" "$src/KernelModel.v" "$src/KernelCsr.v" "$src/KernelStep.v" "$src/KernelRuns.v" "$src/KernelProg.v" "$src/KernelMem.v" "$src/KernelTrip.v" "$src/KernelSaves.v" "$src/KernelEntry.v" "$src/KernelLoads.v" "$src/KernelExit.v" "$src/KernelRT.v" "$src/KernelRoundtrip.v" "$src/KernelTramp.v" "$src/KernelForget.v" "$src/KernelUser.v" "$src/KernelConf.v" "$src/KernelConf2.v" "$src/KernelPhase.v" "$src/KernelProt.v" "$dir/"
+cp -u "$src/DecodeValid.v" "$src/PrivPlatform.v" "$src/CsrSpec.v" "$src/Transfer.v" "$src/PmpSpec.v" "$src/KernelModel.v" "$src/KernelCsr.v" "$src/KernelStep.v" "$src/KernelRuns.v" "$src/KernelProg.v" "$src/KernelMem.v" "$src/KernelTrip.v" "$src/KernelSaves.v" "$src/KernelEntry.v" "$src/KernelLoads.v" "$src/KernelExit.v" "$src/KernelRT.v" "$src/KernelRoundtrip.v" "$src/KernelTramp.v" "$src/KernelForget.v" "$src/KernelUser.v" "$src/KernelConf.v" "$src/KernelConf2.v" "$src/KernelPhase.v" "$src/KernelProt.v" "$src/KernelRT2.v" "$dir/"
 if grep -q "KamiCsr (inséré)" "$f"; then echo "recollement T-priv déjà inséré"; exit 0; fi
 
 n_csr=$(grep -n "début de l.insertion dans KamiRiscvStep" "$src/KamiCsr.v" | cut -d: -f1)

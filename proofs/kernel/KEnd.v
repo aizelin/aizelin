@@ -141,7 +141,6 @@ Section End2End.
       LowerPipeline.machine_ok p_funcs stack_lo stack_hi instrs_kernel mH Rdata
         (compiler.SeparationLogic.program RV32IM ret_addr exit_prog_a0) initial ->
       @hw_ok 32 h1 ->
-      (forall src at_ x n, pmp_gate src (of_hw h1) Machine at_ x n = true) ->
       Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
       RT (mkMPrivMachine initial (of_hw h1) Machine) PostU ->
       RT (mkMPrivMachine initial (of_hw h1) Machine)
@@ -155,12 +154,12 @@ Section End2End.
     intros p_funcs stack_hi ret_addr kL.
     destruct (kernel_trap_compiled p_funcs stack_hi ret_addr kL) as [f Hf].
     exists f. intros cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn R mH stack_lo Rdata initial h1.
-    intros HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpc Htr Hra Hra4 Hargs Hmok Hhw Hpmp Hca4 Hcb HR.
+    intros HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpc Htr Hra Hra4 Hargs Hmok Hhw Hca4 Hcb HR.
     pose proof (Hf cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn R mH stack_lo Rdata
       (compiler.SeparationLogic.program RV32IM ret_addr exit_prog_a0) initial
       HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpc Htr Hra Hra4 Hargs Hmok) as Hrun.
     refine (kernel_then_exit_a0 (Hw := eq_refl) ret_addr
-              (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) h1 initial _ Hhw _ _ Hpmp Hrun _ HR).
+              (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) h1 initial _ Hhw _ _ Hrun _ HR).
     - (* alignement du contexte *)
       pose proof (ctx_unsigned cbase npn ((W2N curp + 1) mod npn) ltac:(apply Nat.mod_upper_bound; lia) Hcb) as E.
       rewrite E. Z.div_mod_to_equations. lia.
