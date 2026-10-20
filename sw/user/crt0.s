@@ -5,6 +5,6 @@
 _start:
 	la	sp, __stack_top
 	call	main
-1:	li	a7, 0
+_halt:	li	a7, 0
 	ecall
-	j	1b
+	j	_halt

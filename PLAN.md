@@ -101,7 +101,7 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 ### J6 — Programmes utilisateur
 - [x] C freestanding compilé par CompCert (2026-10-20, `scripts/setup-compcert.sh`, `scripts/build-user.sh`, [docs/j6-programmes-utilisateur.md](docs/j6-programmes-utilisateur.md)) ; ABI : entiers seulement, contrôle anti-flottants
 - [x] Bibliothèque de syscalls (`sw/user/sys.s`, `syscall.h`)
-- [ ] **Validateur de traduction** : décodeur Coq de riscv-coq qui vérifie le binaire final contre le `.s` de CompCert
+- [x] **Validateur de traduction** (2026-10-20, `proofs/user/Validate.v`, `scripts/validate-user.sh`) : décodeur Coq de riscv-coq qui vérifie le binaire final contre le `.s` de CompCert
 - [ ] Démo : 2–3 processus qui communiquent par IPC et écrivent sur l'UART
 
 **Sortie** : démo sur FPGA ou simulation, noyau compilé par bedrock2, utilisateurs par CompCert.
