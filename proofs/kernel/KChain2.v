@@ -56,6 +56,19 @@ Section Cycle.
     exists mA, mP. split; [exact Hs|]. split; [exact HA|reflexivity].
   Qed.
 
+  (** [LowerPipeline.machine_ok] sans la clause [sp = stack_pastend] : à l'arrivée d'un trap, [sp] est
+      celui du programme utilisateur ; c'est [trap_entry] qui installe la pile du noyau. *)
+  Definition machine_ok_in (p_functions stack_start stack_pastend : word) (finstrs : list Instruction)
+             (mH : mem32) (Rdata Rexec : mem32 -> Prop) (mach : MetricRiscvMachine) : Prop :=
+    (compiler.SeparationLogic.program RV32IM p_functions finstrs *
+     LowerPipeline.mem_available stack_start stack_pastend * Rdata * Rexec * eq mH)%sep (getMem mach) /\
+    PropSet.subset (footpr.footpr (compiler.SeparationLogic.program RV32IM p_functions finstrs * Rexec)%sep)
+                   (PropSet.of_list (getXAddrs mach)) /\
+    Zmod.unsigned (getPc mach) mod 4 = 0 /\
+    getNextPc mach = Zmod.add (getPc mach) (bits.of_Z 32 4) /\
+    regs_initialized.regs_initialized (getRegs mach) /\
+    Primitives.valid_machine mach.
+
   Definition ctx_of (cbase : word) (p : nat) : word := Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat p)).
   Definition tramp_of (entry : word) (ie : Z) : word := Utility.add (adv entry 41) (ZToReg ie).
   Definition ret_of (entry : word) : word := Utility.add (adv entry 41) (ZToReg 4).
@@ -109,7 +122,7 @@ Section Cycle.
       Zmod.unsigned (Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel)) mod 4 = 0 ->
       Zmod.unsigned (ret_of entry) mod 4 = 0 ->
       Zmod.unsigned stack_hi mod 4 = 0 -> Zmod.unsigned stack_hi + 144 <= 2 ^ 32 ->
-      LowerPipeline.machine_ok p_funcs stack_lo stack_hi instrs_kernel mH
+      machine_ok_in p_funcs stack_lo stack_hi instrs_kernel mH
         (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap]
            (Separation.sep (compiler.SeparationLogic.program RV32IM entry (entry_prog ie)) Rdata00))
         (RexecK (tramp_of entry ie) it (ret_of entry)) b_in ->
@@ -140,9 +153,8 @@ Section Cycle.
       R mH stack_lo Rdata00 b_in h0 entry ie it HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
       Hpc_in Hmscr Hksp Hea Her Hdisj Hxa_e Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hmok Hcodefar Hhw Hpmp Hca Hcb Hrt.
     destruct b_in as [ m0 mc0 ].
-    pose proof Hmok as Hmok_full.
-    unfold LowerPipeline.machine_ok in Hmok.
-    destruct Hmok as (Hmem & Hsub & Hal4 & Hnpc & Hinit & Hsp & Hvalid).
+    unfold machine_ok_in in Hmok.
+    destruct Hmok as (Hmem & Hsub & Hal4 & Hnpc & Hinit & Hvalid).
     set (p := W2N curp) in *.
     set (ctx := ctx_of cbase p) in *.
     set (args := [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap]) in *.
