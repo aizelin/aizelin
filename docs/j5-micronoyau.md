@@ -38,3 +38,12 @@ Reste pour J5.3 : réaliser `impl` en bedrock2 (boucle de décalage de `Recv`) e
 Pièges : `seprewrite` avec un lemme qui échoue ne dit pas pourquoi (« No matching clauses for match ») ; l'`iff1` se réécrit proprement par `apply (proj2 (Proper_sep_iff1 _ _ lemme _ _ (reflexivity _) m))` ; `ring` sait manipuler `Zmod.of_Z` pour les égalités d'adresses.
 
 Reste pour J5.3 : `recv` (boucle de décalage, invariant de boucle), `compute`/dispatch `kernel_trap`, puis le lien entre `queue` et `Layout.impl` (J5.4).
+
+## J5.3b — l'appel `recv` en bedrock2 (2026-10-20)
+
+`proofs/kernel/KRecv.v` : `recv(q)` renvoie `(ok, msg)` ; si la file est vide `(0, 0)`, sinon `(1, tête)` : le message de tête est lu, les suivants sont décalés d'un cran par une boucle `while i + 1 < c`, puis le compteur est décrémenté. `recv_ok` est démontré (aucun axiome).
+- Spécification : `used = []` ⇒ file inchangée ; `used = x :: rest` ⇒ `msg = x` et la file devient `queue q rest (junk :: free)` (le mot libéré contient un reste, d'où le `junk`, sans importance pour l'abstraction).
+- Boucle (`LeakageLoops.tailrec`, un fantôme `j`) : invariant « les `j` premiers mots de la file sont `firstn j rest`, le reste est `skipn j (x :: rest)` », mesure `|rest| - j` ; le pas utilise `array_cons` deux fois, `firstn_S_snoc` et `array_append`.
+- Pièges : `tailrec` prend d'abord la liste des types des **fantômes** (pas des locaux) ; le nombre de `_` après `lt` est `3 + nombre de fantômes` ; `Set Printing All` sur une hypothèse `unsigned br = 0` montre que `br` est une définition locale (`unfold br`) ; une fois une trace `k'` introduite par `straightline`, `close_trace` demande `unfold k'`.
+
+Reste pour J5 : le dispatch `kernel_trap` (appel système, mise à jour du contexte), le lien entre la mémoire `queue` et la fonction `Layout.impl`, et l'instanciation de `compiler_correct`.
