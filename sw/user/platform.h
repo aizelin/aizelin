@@ -1,5 +1,5 @@
 /* Plan mémoire et périphériques (docs/j6-programmes-utilisateur.md). */
 #ifndef PLATFORM_H
 #define PLATFORM_H
-#define UART_TX ((volatile unsigned char *) 0x10013000u)
+#define OUT_PORT ((volatile unsigned *) 0x1001200cu)
 #endif

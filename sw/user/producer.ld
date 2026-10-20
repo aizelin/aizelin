@@ -1,6 +1,6 @@
-/* Partition de producer : 16 Kio à 0x4000 ; pile au sommet. */
+/* Partition de producer : 4 Kio à 0x2000 ; pile au sommet. */
 ENTRY(_start)
-MEMORY { PART (rwx) : ORIGIN = 0x4000, LENGTH = 0x4000 }
+MEMORY { PART (rwx) : ORIGIN = 0x2000, LENGTH = 0x1000 }
 SECTIONS {
   .text : { *(.text.start) *(.text*) } > PART
   .rodata : { *(.rodata*) *(.sdata2*) *(.srodata*) } > PART

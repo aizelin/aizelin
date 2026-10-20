@@ -34,5 +34,34 @@ Pièges rencontrés : `(_ :: _ as r)` se lit `_ :: (_ as r)` en Coq (il faut `((
 ## Reste à faire pour clore J6
 
 1. ~~Validateur de traduction~~ : fait, voir ci-dessus (reste à étendre aux données et à la couverture).
-2. **Image du système** : binaire du noyau (`instrs_kernel`, `entry_prog`, `exit_prog_a0` extraits de Coq), initialisation (contextes, `mtvec`, `mscratch`, PMP, `mstatus`), concaténés avec les partitions utilisateur.
-3. **Démo** en simulation (Verilator sur le RTL) : les deux processus échangent des caractères, l'UART affiche le message.
+2. ~~Image du système~~ : faite, voir ci-dessus.
+3. ~~Démo en simulation~~ : faite, voir ci-dessus.
+
+## Fait : image du système et démo en simulation (2026-10-20)
+
+`scripts/demo.sh` assemble une image mémoire et l'exécute sur le RTL régénéré (Verilator, Kami A4.2, `IADDR=12`, Verilog produit par `scripts/regen-verilog.sh` dans un clone neuf) : **le producteur et le consommateur, compilés par CompCert, tournent en mode utilisateur sous PMP et échangent le message « Hello from CompCert » caractère par caractère à travers le noyau compilé par bedrock2 ; le consommateur l'écrit sur le port de sortie, que le banc affiche** (3 000 000 de cycles : 742 caractères = 37 lignes complètes + « He », aucun caractère perdu ni altéré).
+
+**Plan mémoire (RAM de 32 Kio, `system.v`).**
+
+| Adresse | Contenu | Origine |
+|---|---|---|
+| `0x0000` | initialisation en mode M (`sw/boot/boot.s`) | assembleur, **non prouvé** |
+| `0x0100` | `trap_entry` (42 mots, `mtvec`) | Coq : `entry_prog`, `trap_entry_correct` |
+| `0x01A8` | `trap_exit` (37 mots) | Coq : `exit_prog_a0`, `trap_exit_a0_correct` |
+| `0x0240` | tremplin : huit `lw a0..a7` depuis `sp` puis `j kernel_trap` | Coq (encodé) mais **non prouvé** |
+| `0x0280` | noyau compilé, 295 mots, `kernel_trap` à `0x05D0` | `compiler_correct_wp`, `kernel_roundtrip` |
+| `0x0800` | `{cur = 0, np = 2}` ; `0x0840` contextes (2 × 144 o) ; `0x0A00` files (2 × 5 mots) ; `0x0A40/50/60` tables `dom`, `src`, `dst` | données initiales de `scripts/mk-image.py` |
+| `0x1000–0x1800` | pile du noyau (`stack_lo`/`stack_hi`) ; `0x1800` : les 8 arguments de `kernel_trap` | idem |
+| `0x2000` / `0x3000` | producteur / consommateur (4 Kio chacun, pile au sommet) | CompCert + validateur |
+| `0x1001200c` | port de sortie (registre LED du système) | MMIO du banc ; octet 23:16 du mot écrit |
+
+**Comment les arguments arrivent au noyau.** `kernel_trap` a huit arguments (a0–a7) mais, à la sortie de `trap_entry`, a0–a7 contiennent encore les registres de l'utilisateur. Le tremplin les remplace par huit mots rangés au sommet de la pile du noyau (`sp` = la pile du noyau juste après `lw sp, 140(sp)`), puis saute (`jal x0`) à `kernel_trap` en gardant `ra` = début de `trap_exit`. C'est ce qui fait que `a0` à la sortie est le contexte du processus suivant, consommé par `trap_exit` (voir `exit_prog_a0`).
+
+**PMP** (modes OFF/TOR seulement, `boot.s`) : entrée 0 `[0, 0x2000)` interdit, entrée 1 `[0x2000, 0x4000)` RWX, entrée 2 `[0x4000, 0x10012000)` interdit, entrée 3 `[0x10012000, 0x10013000)` RW. Le mode U ne voit donc ni le noyau ni ses données ; le mode M n'est pas concerné (pas de verrou).
+
+**Ce que la démo ne montre pas / limites (à ne pas confondre avec les théorèmes).**
+1. `boot.s` et le tremplin ne sont pas prouvés (le tremplin se prouverait avec `Trip_loads` et `Trip_jal`, comme `trap_exit` ; non fait). L'image et le placement des données ne sont pas formellement reliés aux hypothèses de `kernel_roundtrip` (`machine_ok`, `Rexec`, mémoire de `kernel_trap`) : c'est vérifié par l'exécution, pas par un théorème.
+2. La PMP n'est pas reconfigurée à chaque changement de processus (le noyau prouvé n'écrit pas les CSR PMP) : **les deux processus ne sont pas isolés l'un de l'autre en mémoire**, seulement du noyau. L'isolation prouvée (`KIso`) porte sur les états locaux et les files, sous l'hypothèse de modélisation `CUser`. La vérification PMP des *fetchs* n'existe pas (décision E1 de A4.2).
+3. Le noyau traite toute trap comme un appel système décodé depuis `a7/a0/a1` (il ne lit pas `mcause`) : une faute PMP est donc « sautée » (`mepc` + 4) et peut être interprétée comme un appel avec les registres du moment. C'est cohérent avec le modèle prouvé mais n'est pas une politique de faute.
+4. Ordonnancement coopératif (`yield` = `ecall` inconnu) ; pas d'interruption de timer dans la démo ; le « port de sortie » est le registre LED du système de démonstration, pas un UART.
+5. Le Verilog simulé est celui de la génération `regen-verilog.sh` (bsc) : l'écart T3 (imprimeur Bluespec, bsc) de `docs/tcb.md` s'applique.

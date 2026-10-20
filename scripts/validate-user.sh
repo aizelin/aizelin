@@ -13,7 +13,7 @@ cd "$V"
 flags="-Q $B/deps/coqutil/src/coqutil coqutil -Q $B/deps/riscv-coq/src/riscv riscv -Q . ''"
 filt() { grep -v -e '^Warning' -e deprecated -e '^\[' -e Abbrev || true; }
 eval rocq c $flags Validate.v 2>&1 | filt
-for p in producer:0x4000 consumer:0x8000; do
+for p in producer:0x2000 consumer:0x3000; do
   n=${p%%:*}; base=${p##*:}
   riscv64-unknown-elf-nm "$OUT/$n.elf" > "$n.nm"
   python3 "$root/scripts/mk-validate-data.py" "$n" "$base" "$OUT/$n.bin" "$n.nm" \
@@ -25,6 +25,6 @@ done
 # Contrôle de non-trivialité : un binaire falsifié (un octet d'une instruction de main) doit être refusé.
 cp "$OUT/producer.bin" bad.bin
 printf '\x01' | dd of=bad.bin bs=1 seek=$((0x18+0x14+2)) conv=notrunc 2>/dev/null
-python3 "$root/scripts/mk-validate-data.py" bad 0x4000 bad.bin producer.nm "prog:main:$OUT/producer.s" > badData.v
+python3 "$root/scripts/mk-validate-data.py" bad 0x2000 bad.bin producer.nm "prog:main:$OUT/producer.s" > badData.v
 if eval rocq c $flags badData.v >/dev/null 2>&1; then echo "ERREUR : le binaire falsifié a été accepté" >&2; exit 1; fi
 echo "binaire falsifié : refusé (comme attendu)"

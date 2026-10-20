@@ -102,7 +102,7 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 - [x] C freestanding compilé par CompCert (2026-10-20, `scripts/setup-compcert.sh`, `scripts/build-user.sh`, [docs/j6-programmes-utilisateur.md](docs/j6-programmes-utilisateur.md)) ; ABI : entiers seulement, contrôle anti-flottants
 - [x] Bibliothèque de syscalls (`sw/user/sys.s`, `syscall.h`)
 - [x] **Validateur de traduction** (2026-10-20, `proofs/user/Validate.v`, `scripts/validate-user.sh`) : décodeur Coq de riscv-coq qui vérifie le binaire final contre le `.s` de CompCert
-- [ ] Démo : 2–3 processus qui communiquent par IPC et écrivent sur l'UART
+- [x] Démo (2026-10-20, `scripts/demo.sh`, [docs/j6-programmes-utilisateur.md](docs/j6-programmes-utilisateur.md)) : 2 processus CompCert qui communiquent par IPC via le noyau bedrock2 sur le RTL (Verilator), sortie sur le port de sortie (registre LED) ; limites listées dans le doc
 
 **Sortie** : démo sur FPGA ou simulation, noyau compilé par bedrock2, utilisateurs par CompCert.
 

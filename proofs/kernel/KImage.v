@@ -1,0 +1,43 @@
+(** * J6 : mots machine des morceaux de l'image système qui viennent de Coq.
+
+    Ce fichier ne démontre rien : il écrit (via [Redirect]) les mots 32 bits encodés par l'encodeur de
+    riscv-coq des quatre morceaux de code de confiance prouvée :
+    - [entry.txt]  : [entry_prog] (le stub [trap_entry], prouvé par [trap_entry_correct]) ;
+    - [exit.txt]   : [exit_prog_a0] (le stub [trap_exit], prouvé par [trap_exit_a0_correct]) ;
+    - [tramp.txt]  : le tremplin d'arguments (huit [lw] depuis la pile du noyau, puis un saut) ;
+    - [kernel.txt] : [instrs_kernel], le noyau compilé par le compilateur vérifié de bedrock2.
+    Les constantes de disposition doivent coïncider avec [scripts/mk-image.py] (qui le vérifie). *)
+
+From Stdlib Require Import ZArith List.
+Import ListNotations.
+Require Import riscv.Spec.Decode riscv.Utility.Encode.
+Require Import processor.KernelEntry processor.KernelExit.
+Require Import KCompile.
+
+Open Scope Z_scope.
+
+Definition ENTRY : Z := 256.      (* 0x100 : mtvec *)
+Definition TRAMP : Z := 576.      (* 0x240 *)
+Definition KBASE : Z := 640.      (* 0x280 : p_funcs du noyau compilé *)
+
+Definition entry_words : list Z :=
+  List.map encode (entry_prog (TRAMP - (ENTRY + 4 * 41))).
+
+Definition exit_words : list Z := List.map encode exit_prog_a0.
+
+(** Tremplin : les huit arguments de [kernel_trap] sont rangés au sommet de la pile du noyau
+    ([sp] = pile du noyau juste après [trap_entry]) ; on les charge dans a0..a7 puis on saute au
+    noyau en gardant [ra] (qui pointe sur [exit_prog_a0]). *)
+Definition tramp_prog : list Instruction :=
+  List.map (fun i => IInstruction (Lw (10 + Z.of_nat i) 2 (4 * Z.of_nat i))) (List.seq 0 8)
+  ++ [IInstruction (Jal 0 ((KBASE + f_rel_pos_kernel) - (TRAMP + 4 * 8)))].
+
+Definition tramp_words : list Z := List.map encode tramp_prog.
+Definition kernel_words : list Z := List.map encode instrs_kernel.
+
+Redirect "entry.txt" Compute entry_words.
+Redirect "exit.txt" Compute exit_words.
+Redirect "tramp.txt" Compute tramp_words.
+Redirect "kernel.txt" Compute kernel_words.
+Redirect "consts.txt" Compute (ENTRY, TRAMP, KBASE, f_rel_pos_kernel,
+  List.length entry_words, List.length exit_words, List.length tramp_words, List.length kernel_words).

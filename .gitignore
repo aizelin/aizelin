@@ -50,3 +50,4 @@ Thumbs.db
 .env.local
 tmp/
 dist/
+__pycache__/
