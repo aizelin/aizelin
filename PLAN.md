@@ -91,7 +91,7 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 **Sortie** : lemme d'entrée/sortie de trap composable avec `compiler.Pipeline.compiler_correct`.
 
 ### J5 — Micronoyau
-- [ ] Spec abstraite : processus, endpoints, ordonnanceur, partitions
+- [x] Spec abstraite et théorème d'isolation (2026-10-20) : `proofs/kernel/AbsKernel.v`, voir [docs/j5-micronoyau.md](docs/j5-micronoyau.md)
 - [ ] Code bedrock2 (+ LiveVerif)
 - [ ] Correction fonctionnelle de chaque appel système
 - [ ] Théorème d'isolation
