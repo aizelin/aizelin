@@ -12,7 +12,7 @@ Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
 
 Open Scope Z_scope. Open Scope string_scope. Open Scope ilist_scope.
-Require Import KSend KRecv KArr Kernel KCompile KLink.
+Require Import KSend KRecv KArr Kernel KCompile KLink KIso.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip.
 Require Import bedrock2.Map.Separation bedrock2.Map.SeparationLogic bedrock2.Array bedrock2.Scalars.
@@ -192,5 +192,19 @@ Section End2End.
         replace (4 * r) with (4 * Z.of_nat (Z.to_nat r)) by lia.
         exact (Hload (Z.to_nat r) ltac:(lia)).
   Unshelve. all: try reflexivity.
+  Qed.
+
+  (** La postcondition du noyau compilé est un pas [CTrap] du modèle d'isolation ([KIso]). *)
+  Lemma KPost_cstep f p_funcs ret_addr stack_lo stack_hi Rdata Rexec cur cbase qbase tdom tsrc tdst curp ctxs qs
+    doms srcs dsts npn nen capn R initial final :
+    length qs = nen ->
+    KPost f p_funcs ret_addr stack_lo stack_hi Rdata Rexec cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts
+      npn nen capn R initial final ->
+    exists ctxs' qs',
+      KIso.CStep npn nen capn doms srcs dsts (KIso.mkCS ctxs qs (W2N curp))
+        (decode ctxs (W2N curp) nen) (KIso.mkCS ctxs' qs' ((W2N curp + 1) mod npn)).
+  Proof.
+    intros Hq (mH' & kH' & nextctx & ctxs' & qs' & _ & _ & _ & _ & _ & _ & _ & Hl1 & Hl2 & _ & Hag & _).
+    exists ctxs', qs'. refine (KIso.CTrap npn nen capn doms srcs dsts (mkCS ctxs qs (W2N curp)) ctxs' qs' _ _ Hag); cbn [cctxs cqs ccur]; lia.
   Qed.
 End End2End.

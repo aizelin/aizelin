@@ -94,7 +94,7 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 - [x] Spec abstraite et théorème d'isolation (2026-10-20) : `proofs/kernel/AbsKernel.v`, voir [docs/j5-micronoyau.md](docs/j5-micronoyau.md)
 - [x] Code bedrock2 : `send`, `recv`, `syscall`, `kernel_trap` (2026-10-20, `proofs/kernel/K*.v`)
 - [x] Correction fonctionnelle contre `AbsKernel.step` : `send_ok`, `recv_ok`, `syscall_ok`, `kernel_trap_ok` (0 axiome, [docs/j5-micronoyau.md](docs/j5-micronoyau.md) J5.3d) ; reste `compiler_correct` (J5.4)
-- [x] Noyau compilé + sortie (2026-10-20) : `kernel_trap_compiled`, `kernel_roundtrip` (2 axiomes standard, [docs/j5-micronoyau.md](docs/j5-micronoyau.md) J5.4) ; reste le théorème d'isolation de bout en bout (J5.5)
+- [x] Noyau compilé + sortie (2026-10-20) : `kernel_trap_compiled`, `kernel_roundtrip` (2 axiomes standard, [docs/j5-micronoyau.md](docs/j5-micronoyau.md) J5.4) ; théorème d'isolation concret `KIso.isolation_concrete` (J5.5, 0 axiome) ; restent la liaison machine↔modèle (hypothèse `CUser`, induction sur les exécutions machine) et J6
 
 **Sortie** : noyau prouvé contre la spec abstraite, avec raffinement sur riscv-coq.
 

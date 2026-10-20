@@ -98,4 +98,23 @@ Axiomes de `kernel_roundtrip` (`Print Assumptions`) : `propositional_extensional
 
 **Hypothèses non démontrées ici** (elles restent des hypothèses du théorème) : `RT … PostU` (sûreté globale en style « élimination », comme pour `kernel_then_exit`), `machine_ok` à l'entrée du noyau, et `hw_ok`/PMP permissive en mode M. Les construire pour l'état réel après `trap_entry` (exécution du stub d'entrée, `jal` vers `kernel_trap`) est le travail de J5.5.
 
-**Build** : `scripts/kernel-build.sh` compile `proofs/kernel/*.v` (dans l'ordre `AbsKernel KArr KSend KRecv Kernel KCompile KLink KEnd`) contre un arbre où `make processor` est fait ; il imprime les axiomes.
+**Build** : `scripts/kernel-build.sh` compile `proofs/kernel/*.v` (dans l'ordre `AbsKernel KArr KSend KRecv Kernel KIso KCompile KLink KEnd`) contre un arbre où `make processor` est fait ; il imprime les axiomes.
+
+## J5.5 — isolation de bout en bout (2026-10-20)
+
+`proofs/kernel/KIso.v`, **0 axiome** (`Print Assumptions` : *Closed under the global context*).
+
+**Modèle d'exécution concret.** État `CS = (ctxs, qs, cur)`. Deux sortes de pas :
+- `CUser` : le processus courant calcule en mode utilisateur ; seul son bloc de 36 mots de contexte change, ce qui se lit dans l'abstrait comme `Compute` sur son état local (mot 11) ;
+- `CTrap` : le noyau traite une trap ; la précondition de ce pas est exactement la postcondition de `kernel_trap_ok` (`agree_abs` avec `AbsKernel.step` sur l'action décodée) et `cur` devient `(cur+1) mod np`.
+`KEnd.KPost_cstep` (0 axiome) montre que la postcondition `KPost` du noyau compilé (`kernel_roundtrip`) est un pas `CTrap`.
+
+**Résultats.** `sim_step`/`sim_run` : toute exécution concrète bien formée (`wf`) est simulée par l'exécution abstraite (`run` de `AbsKernel`), sur les indices valides ; `run_congr` (les accords se propagent par `step_congr`) ; et
+
+`isolation_concrete` : deux exécutions concrètes dont les suites d'actions sont `Related d` (elles ne diffèrent que par des domaines qui n'atteignent pas `d`) et dont les états initiaux s'accordent (`eqv_reach d`) donnent, à la fin, les mêmes mots d'état local (a1) pour tous les processus de `d` et les mêmes files dont `d` est destinataire.
+
+**Ce que le théorème ne couvre pas (hypothèses/modèles restants)** :
+1. `CUser` est une *hypothèse de modélisation* : l'exécution utilisateur ne touche que le bloc de contexte de son processus (et sa propre mémoire). La preuve demande de composer `trap_entry` (sauvegarde dans le bloc du processus), la PMP (mémoire des autres processus inaccessible en mode U) et le comportement des programmes utilisateur (J6/J7 : CompCert) ;
+2. l'enchaînement des pas `CTrap` du modèle avec les exécutions machine de `kernel_roundtrip` (l'état mémoire après `trap_exit` et `mret` redonne un `CS`, y compris `mscratch`, `mepc`) n'est pas écrit : chaque pas est justifié individuellement mais l'induction sur toute l'exécution machine reste à faire ;
+3. les hypothèses de `kernel_roundtrip` (`RT … PostU`, `machine_ok` d'entrée, PMP permissive en mode M) ;
+4. l'action abstraite d'un processus ne dépend que de a7/a0/a1 : l'isolation porte sur ces mots et les files, pas sur les autres registres ni sur la mémoire utilisateur.
