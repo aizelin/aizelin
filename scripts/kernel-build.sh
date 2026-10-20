@@ -15,4 +15,4 @@ for f in AbsKernel KArr KSend KRecv Kernel KIso KCompile KLink KEnd KChain KStor
   test -f $f.vo
 done
 printf 'Require Import KEnd KIso KChain KChain2 KChain3 KChain4.\nPrint Assumptions KEnd.kernel_roundtrip.\nPrint Assumptions KIso.isolation_concrete.\nPrint Assumptions KChain.tramp_kernel_exit.\nPrint Assumptions KChain2.trap_cycle.\nPrint Assumptions KChain3.user_trap_cycle.\nPrint Assumptions KChain4.user_phase_cycle.\n' > pa.v
-eval rocq c $flags pa.v 2>&1 | grep -v "^Warning\|deprecated" | tail -60
+eval rocq c $flags pa.v 2>&1 | grep -v "^Warning\|deprecated" | tail -90
