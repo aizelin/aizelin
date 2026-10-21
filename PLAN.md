@@ -143,12 +143,29 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 
 **Décisions de la période (2026-10-21).** (1) Périmètre de J7 = binaire des deux programmes, pas de théorème de simulation général. (2) PMP à code non inscriptible (`pmpcfg0 = 0x0B0B0D08`, `lo = 0x4000`, piles dans la RAM) pour que le code utilisateur entre dans `Rexec` et reste exécutable après le noyau ; prix consigné dans `docs/tcb.md` (plage `[0x4000, 0x10012000)` inscriptible). (3) Le noyau garantit `pc` sauvé + 4 (`ctxs_trap`). (4) La sûreté du noyau reste une hypothèse explicite (`KSafe`).
 
-## Ce qui reste, dans l'ordre proposé
+## Plan de fin de projet (2026-10-21)
 
-1. **`KSafe`** : sûreté et terminaison du cycle du noyau (entrée, noyau compilé, sortie) depuis tout état d'arrivée de trap de l'invariant.
-2. **J8** : énoncé final assemblé, disposition de l'image vérifiée par calcul, `Print Assumptions` complet.
-3. **J2 restant** : équivalence non bornée, RVFI + riscv-formal, UART, essai sur carte.
-4. **J9** (étendu) : ASIC.
+Chaque ligne : ce qu'il faut, difficulté, dépendance. « Fait » = commité et vérifié depuis un clone neuf.
+
+**A. Fermer les hypothèses du théorème de bouclage (logiciel, faisable ici)**
+1. **A1 — Disposition de l'image par calcul** : instancier `Params` avec les adresses réelles de `scripts/mk-image.py` (entrée 0x100, noyau 0x280, contextes 0x840, piles 0x1000–0x1800, code utilisateur 0x2000–0x3080) et démontrer les conditions arithmétiques de `Stat` ; `Hklt` (l'empreinte du noyau est sous `lo`) par calcul d'empreintes. Difficulté moyenne (≈ 300–500 lignes Coq). Dépend de rien.
+2. **A2 — État d'amorçage** : démontrer `DynBoot`, `UHi` et `CtxAll` initial pour l'image de `mk-image.py` (contenu des contextes, files vides, RAM présente). Difficulté moyenne. Dépend de A1.
+3. **A3 — Énoncé final J8** : un théorème unique `system_runs` (de l'état de reset, autant de cycles qu'on veut) avec sa liste d'axiomes et les seules hypothèses `KSafe`, `Hled`, reset. Difficulté faible. Dépend de A1, A2.
+4. **A4 — Lien avec l'isolation abstraite** : chaque cycle du système raffine un pas de `AbsKernel.step` (déjà dans `KPostM`) ; énoncer que la suite des états abstraits est une `CRun`, ce qui applique `isolation_concrete` aux exécutions réelles. Difficulté moyenne à élevée (renforcer `Live`). Dépend de A3.
+
+**B. Sûreté du noyau `KSafe` (le gros chantier)**
+5. **B1 — Règles d'introduction du mode M** pour les ≈ 90 instructions des stubs (`csrrw`, `csrrs`, `lw`, `sw`, `addi`, `jal`, `mret`…), sur le modèle de `KernelUT.v`. Difficulté moyenne (long, répétitif).
+6. **B2 — Alignement des accès du noyau compilé** (obstacle de `docs/tcb.md`) : soit prouver que tout accès du code généré est aligné, soit retirer l'exigence en rendant le mode M insensible aux frontières PMP (touche T-priv). Difficulté élevée : décision d'architecture. **Bloquant pour `KSafe`.**
+7. **B3 — Terminaison** du cycle du noyau (déjà fournie par `compiler_correct_wp`), assemblage de `RT t PostU`. Dépend de B1, B2.
+
+**C. Matériel et chaîne de synthèse (demande une carte ou des outils)**
+8. **C1 — Essai sur carte** : brochage de la carte achetée (`UART_PIN`), vérifier fréquence, afficher le message. Dépend de l'achat.
+9. **C2 — Modèle `DP16KD`** confronté au composant réel (par le comportement sur carte). Dépend de C1.
+10. **C3 — Équivalence RTL↔netlist non bornée (`eqy`)**, RVFI + riscv-formal. Difficulté moyenne, outils à installer.
+11. **C4 — Isolation mémoire entre les deux processus et vérification du fetch** : reconfigurer la PMP à chaque changement de processus (le noyau devrait écrire les CSR PMP) et vérifier l'accès instruction dans le cœur ; chantier de conception (matériel + noyau + preuves).
+12. **C5 — ASIC (J9)** : hors de portée sans accès à une fonderie ; seulement des études (Yosys/OpenROAD).
+
+**Ordre d'exécution** : A1 → A2 → A3 → A4, puis B1 (en attendant la décision sur B2), C3 ; C1/C2/C4 quand la carte est disponible.
 
 ## Limites connues
 
