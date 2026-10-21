@@ -200,13 +200,22 @@ Section Loop.
       (hs_mscratch h' 0) b' sf.
 
   (** ** Le cycle du noyau rétablit les hypothèses de la phase suivante *)
-  Lemma good_after_cycle (P : Params) curp ctxs qs R m0 mc0 h0 (h' : HW) (regs_in : regsT) R' (b' : MetricRiscvMachine) sf :
+  Lemma good_after_cycle_x (P : Params) curp ctxs qs R m0 mc0 h0 (h' : HW) (regs_in : regsT) R' (b' : MetricRiscvMachine) sf :
     Stat P -> Dyn P curp ctxs qs R m0 mc0 h0 ->
     h_mpp h' = 0 -> Z.shiftl (h_mtvec h') (-2) = Z.shiftl (h_mtvec h0) (-2) ->
     h_pmpcfg0 h' = h_pmpcfg0 h0 -> h_pmpaddr0 h' = h_pmpaddr0 h0 -> h_pmpaddr1 h' = h_pmpaddr1 h0 ->
     h_pmpaddr2 h' = h_pmpaddr2 h0 -> h_pmpaddr3 h' = h_pmpaddr3 h0 ->
     KPostP P curp ctxs qs R' regs_in h' b' -> ExitP P curp h' b' sf ->
-    Good P sf.
+    exists curp' ctxs' qs' m mc h2,
+      sf = mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h2) User /\
+      Dyn P curp' ctxs' qs' R' m mc h2 /\
+      W2N curp' = ((W2N curp + 1) mod pr_npn P)%nat /\
+      ctxs_trap (W2N curp) (entry_ctxs (W2N curp) regs_in h' ctxs) ctxs' /\
+      RiscvMachine.getPc m = ZToReg (Z.land (Zmod.unsigned (nth (36 * W2N curp' + 32) ctxs' (bits.of_Z 32 0))) (-4)) /\
+      (forall r, In r save_regs -> getReg (RiscvMachine.getRegs m) r = nth (36 * W2N curp' + Z.to_nat r) ctxs' (bits.of_Z 32 0)) /\
+      RiscvMachine.getNextPc m = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4) /\
+      h_pmpcfg0 h2 = h_pmpcfg0 h0 /\ h_pmpaddr0 h2 = h_pmpaddr0 h0 /\ h_pmpaddr1 h2 = h_pmpaddr1 h0 /\
+      h_pmpaddr2 h2 = h_pmpaddr2 h0 /\ h_pmpaddr3 h2 = h_pmpaddr3 h0.
   Proof.
     intros HS HD Hmpp Hbase Hp0 Hp1 Hp2 Hp3 Hp4 HK HE.
     destruct P as [pf shi slo cur cbase qbase tdom tsrc tdst ne cap doms srcs dsts npn nen capn R00 entry ie it lo].
@@ -230,13 +239,15 @@ Section Loop.
                       (Z.land z128 (-4)))
                       (Zmod.unsigned (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)))))) = User).
     { cbv [hs_mscratch hs_mepc]. cbn [h_mpp]. rewrite Hmpp. reflexivity. }
+    pose proof Hrel as Hrel0.
     destruct Hrel as (Hrl & Hru & Hpcc).
     assert (Hlen_e : length (entry_ctxs (W2N curp) regs_in h' ctxs) = (36 * npn)%nat).
     { rewrite length_entry_ctxs by (rewrite Hl1; lia). exact Hl1. }
-    exists (N2W ((W2N curp + 1) mod npn)), ctxs', qs', R', m, mc.
+    exists (N2W ((W2N curp + 1) mod npn)), ctxs', qs', m, mc.
     eexists. split.
     - rewrite Hsf. rewrite Hmode. reflexivity.
-    - cbv [Dyn].
+    - refine (conj _ _).
+      { cbv [Dyn].
       refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _)))))))))))).
       + rewrite Hrl. exact Hlen_e.
       + exact Hlq.
@@ -270,6 +281,46 @@ Section Loop.
         * exact (eq_sym Hp2).
         * exact (eq_sym Hp3).
         * exact (eq_sym Hp4).
+      }
+      { pose proof (sep_eq_mem _ _ _ _ Hmem Hsep) as HM2.
+        set (q := ((W2N curp + 1) mod npn)%nat) in *.
+        assert (Hlq' : (36 * q + 35 < length ctxs')%nat) by (rewrite Hrl, Hlen_e; lia).
+        eassert (Harr2 : (array scalar32 (bits.of_Z 32 4) cbase ctxs' * ?[R2])%sep (getMem b')).
+        { unfold KArrs in HM2. ecancel_assumption. }
+        assert (Hz128 : Memory.load_Z (getMem b') (slot (ctx_of cbase q) (4 * Z.of_nat 32)) 4
+                        = Some (Zmod.unsigned (nth (36 * q + 32) ctxs' (bits.of_Z 32 0)))).
+        { exact (ctx_load_val cbase ctxs' q 32 _ _ ltac:(lia) Harr2). }
+        assert (Hzz : z128 = Zmod.unsigned (nth (36 * q + 32) ctxs' (bits.of_Z 32 0))).
+        { pose proof (eq_trans (eq_sym Hl128) Hz128) as E. injection E as E. exact E. }
+        rewrite Hw2n.
+        refine (conj eq_refl (conj Hrel0 (conj _ (conj _ (conj _ _))))).
+        - rewrite Hpc1. cbv [hs_mscratch hs_mepc]. cbn [h_mepc]. rewrite Hzz. reflexivity.
+        - intros r Hr.
+          assert (Hrg := save_regs_range (width := 32) r Hr).
+          assert (Hzr : Memory.load_Z (getMem b') (slot (ctx_of cbase q) (4 * r)) 4
+                        = Some (Zmod.unsigned (nth (36 * q + Z.to_nat r) ctxs' (bits.of_Z 32 0)))).
+          { replace (4 * r) with (4 * Z.of_nat (Z.to_nat r)) by lia.
+            exact (ctx_load_val cbase ctxs' q (Z.to_nat r) _ _ ltac:(lia) Harr2). }
+          rewrite Hr1. rewrite (Hregs r _ Hr Hzr).
+          apply Zmod.unsigned_inj. rewrite (unsigned_int32ToReg (Hw := eq_refl)).
+          + reflexivity.
+          + apply bits.unsigned_range; lia.
+        - rewrite Hnp1, Hpc1. reflexivity.
+        - cbv [mret_hw hs_mscratch hs_mepc]. cbn [h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
+          repeat split; assumption. }
+  Qed.
+
+  Lemma good_after_cycle (P : Params) curp ctxs qs R m0 mc0 h0 (h' : HW) (regs_in : regsT) R' (b' : MetricRiscvMachine) sf :
+    Stat P -> Dyn P curp ctxs qs R m0 mc0 h0 ->
+    h_mpp h' = 0 -> Z.shiftl (h_mtvec h') (-2) = Z.shiftl (h_mtvec h0) (-2) ->
+    h_pmpcfg0 h' = h_pmpcfg0 h0 -> h_pmpaddr0 h' = h_pmpaddr0 h0 -> h_pmpaddr1 h' = h_pmpaddr1 h0 ->
+    h_pmpaddr2 h' = h_pmpaddr2 h0 -> h_pmpaddr3 h' = h_pmpaddr3 h0 ->
+    KPostP P curp ctxs qs R' regs_in h' b' -> ExitP P curp h' b' sf ->
+    Good P sf.
+  Proof.
+    intros. destruct (good_after_cycle_x P curp ctxs qs R m0 mc0 h0 h' regs_in R' b' sf H H0 H1 H2 H3 H4 H5 H6 H7 H8 H9)
+      as (c & xx & qq & m & mc & h2 & Hs & HD & _).
+    exists c, xx, qq, R', m, mc, h2. split; assumption.
   Qed.
 
   (** ** Une phase utilisateur suivie du cycle du noyau : les états de sortie sont de nouveau bons *)

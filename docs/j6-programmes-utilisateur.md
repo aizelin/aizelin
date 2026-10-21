@@ -181,3 +181,9 @@ Périmètre choisi : **le binaire des deux programmes** (sans sémantique CompCe
 - `KernelUCons.v` : les phases du **consommateur** (départ, reprise après `sys_recv` avec l'écriture sur le port de sortie quand le caractère reçu n'est pas −1, reprise après `sys_yield`).
 
 **Hypothèses de ces lemmes** (à fournir par l'invariant système) : le code est en mémoire et exécutable (`CodeAt`, `XAt`), la PMP est celle de `boot.s` (`PmpBoot`), la RAM utilisateur est présente (`RamMapped`), le rodata du producteur est lisible avec `msg[20] = 0`, le port de sortie n'est pas dans la mémoire et est un périphérique de la plateforme (`Hled`).
+
+## J7 (étape 2, 2026-10-21) : l'invariant utilisateur relié au bouclage
+
+- `KernelUSys.v` : `USt3 pc ra s0` (les six points de reprise sains), `TrapSite`/`TrapAny` (les quatre `ecall`), **`user_UT`** : de tout état de `USt3` dont l'environnement `UEnv` est bon, `UT` jusqu'à un trap de `TrapAny`.
+- `Kernel.v` : `ctxs_trap` (le `pc` sauvé du processus courant avance de 4, seule `a1` change ailleurs) ; `KChain2.RexE` contient `RuserCode` (le code des deux programmes) ; `KConf.frame_transport` expose la mémoire restante `mQ` ; `KChain4.Qcycle` : `mQ` coïncide avec la mémoire du trap et couvre tout ce qui est hors de l'empreinte du noyau ; `KChain6.good_after_cycle_x` expose le contexte repris, ses registres et le `pc`.
+- `KChain8.v` : `Good2` (= `Good` + `PmpBoot` + RAM présente et port absent + `USt3` de l'état + `CtxAll` des contextes), `UEnv_of_Dyn` (code, rodata et `xaddrs` viennent de l'empreinte du noyau), `good2_after_cycle`, **`loop_step2`**, **`live_all2`**, `boot_good2`, **`boot_live2`** (du démarrage, autant de cycles qu'on veut), sous `Stat2`, `KSafe` (sûreté du noyau, non démontrée), `Hled` et l'état d'amorçage.
