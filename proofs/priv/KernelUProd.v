@@ -208,6 +208,147 @@ Section Common.
 
   Lemma reg_eqb_refl32 (x: word) : Utility.reg_eqb x x = true.
   Proof. cbv [Utility.reg_eqb MkMachineWidth.MachineWidth_XLEN]. exact (proj2 (Zmod.eqb_eq _ _) eq_refl). Qed.
+
+  Lemma add_of_Z0 (b: word) : Zmod.add b (bits.of_Z 32 0) = b.
+  Proof.
+    apply Zmod.unsigned_inj. rewrite Zmod.unsigned_add, bits.unsigned_of_Z_small by lia.
+    rewrite Z.add_0_r. apply Z.mod_small.
+    assert (Rb: 0 <= Zmod.unsigned b < 2 ^ 32) by (apply bits.unsigned_range; lia).
+    change (2 ^ 32) with 4294967296 in *. lia.
+  Qed.
+
+  Lemma load1_store_below (m: Mem) (a b: word) bs :
+    length bs = 4%nat -> Zmod.unsigned b < Zmod.unsigned a -> Zmod.unsigned a + 4 <= 4294967296 ->
+    Memory.load_Z (Map.Memory.unchecked_store_bytes m a bs) b 1 = Memory.load_Z m b 1.
+  Proof.
+    intros Hl Hlt Hbig. cbv [Map.Memory.load_Z Map.Memory.load_bytes Map.Memory.footprint].
+    cbn [seq List.map Z.of_nat Pos.of_succ_nat].
+    rewrite add_of_Z0.
+    rewrite (get_store_below m a b bs Hl Hlt Hbig). reflexivity.
+  Qed.
+
+  Lemma get_store_above (m: Mem) (a b: word) bs :
+    length bs = 4%nat -> Zmod.unsigned a + 4 <= Zmod.unsigned b ->
+    map.get (Map.Memory.unchecked_store_bytes m a bs) b = map.get m b.
+  Proof.
+    intros Hl Hle. rewrite get_unchecked_store.
+    destruct (nth_error bs _) as [x|] eqn:E; [exfalso|reflexivity].
+    apply nth_error_Some_bound_index in E. rewrite Hl in E.
+    rewrite Zmod.unsigned_sub in E.
+    assert (Ra: 0 <= Zmod.unsigned a < 2 ^ 32) by (apply bits.unsigned_range; lia).
+    assert (Rb: 0 <= Zmod.unsigned b < 2 ^ 32) by (apply bits.unsigned_range; lia).
+    change (2 ^ 32) with 4294967296 in *.
+    rewrite Z.mod_small in E by lia. lia.
+  Qed.
+
+  (** L'environnement des deux programmes : le code est en mémoire et exécutable, la PMP est celle de [boot.s], les octets
+      de [msg] (0x20a0 .. 0x20b4, terminé par 0) sont lisibles, la RAM utilisateur est présente, le port de sortie
+      n'est pas dans la mémoire. *)
+  Definition UEnv (mem: Mem) (xa: XAddrs) (h: HW) : Prop :=
+    CodeAt mem (pcZ 0x2000) prod_prog /\ XAt xa (pcZ 0x2000) 39 /\ PmpBoot h /\
+    (forall k, 0 <= k <= 20 -> exists z, Memory.load_Z mem (pcZ (0x20a0 + k)) 1 = Some z) /\
+    Memory.load_Z mem (pcZ (0x20a0 + 20)) 1 = Some 0 /\ RamMapped mem /\
+    CodeAt mem (pcZ 0x3000) cons_prog /\ XAt xa (pcZ 0x3000) 31 /\ map.get mem (pcZ 0x1001200c) = None.
+
+  (** Un rangement de 4 octets dans la RAM utilisateur conserve l'environnement. *)
+  Lemma UEnv_store (mem: Mem) (xa: XAddrs) h (a: word) bs :
+    UEnv mem xa h -> length bs = 4%nat -> Zmod.unsigned a mod 4 = 0 ->
+    0x4000 <= Zmod.unsigned a -> Zmod.unsigned a + 4 <= 0x8000 ->
+    UEnv (Map.Memory.unchecked_store_bytes mem a bs) (invalidateWrittenXAddrs 4 a xa) h.
+  Proof.
+    intros (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0) Hl Ha Hlo Hhi.
+    assert (Hf1: FarCode a (pcZ 0x2000) 39).
+    { refine (FarCode_of_Z (Hw := eq_refl) a Ha 39 (pcZ 0x2000) _ _ _).
+      - unfold pcZ. rewrite unsigned_ZToReg32 by lia. reflexivity.
+      - unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia.
+      - unfold pcZ. rewrite unsigned_ZToReg32 by lia. right. lia. }
+    assert (Hf2: FarCode a (pcZ 0x3000) 31).
+    { refine (FarCode_of_Z (Hw := eq_refl) a Ha 31 (pcZ 0x3000) _ _ _).
+      - unfold pcZ. rewrite unsigned_ZToReg32 by lia. reflexivity.
+      - unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia.
+      - unfold pcZ. rewrite unsigned_ZToReg32 by lia. right. lia. }
+    assert (Hb: forall k, 0 <= k <= 20 ->
+                Memory.load_Z (Map.Memory.unchecked_store_bytes mem a bs) (pcZ (0x20a0 + k)) 1 =
+                Memory.load_Z mem (pcZ (0x20a0 + k)) 1).
+    { intros k Hk. apply load1_store_below; [exact Hl| |lia].
+      unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
+    refine (conj _ (conj _ (conj Hpmp (conj _ (conj _ (conj _ (conj _ (conj _ _)))))))).
+    - exact (CodeAt_store_far (Hw := eq_refl) mem a bs prod_prog Hl _ Hf1 HC).
+    - exact (XAt_invalidate_far (Hw := eq_refl) a xa 39 _ Hf1 HX).
+    - intros k Hk. rewrite (Hb k Hk). exact (Hmsg k Hk).
+    - rewrite (Hb 20 ltac:(lia)). exact Hz.
+    - exact (ram_store_mapped _ _ _ Hram).
+    - exact (CodeAt_store_far (Hw := eq_refl) mem a bs cons_prog Hl _ Hf2 HCc).
+    - exact (XAt_invalidate_far (Hw := eq_refl) a xa 31 _ Hf2 HXc).
+    - rewrite (get_store_above mem a _ bs Hl); [exact Hl0|].
+      unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia.
+  Qed.
+
+  (** La PMP de [boot.s] permet d'écrire un mot sur le port de sortie. *)
+  Lemma gate_mmio h :
+    PmpBoot h -> pmp_gate Execute (of_hw h) User Store (regToZ_unsigned (ZToReg 0x1001200c : word)) 4 = true.
+  Proof.
+    intros (E0 & E1 & E2 & E3 & E4).
+    cbv [pmp_gate pmp_okR of_hw]. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3].
+    rewrite E0, E1, E2, E3, E4. vm_compute. reflexivity.
+  Qed.
+
+  (** Un mot écrit à une adresse absente de la mémoire : [store_bytes] échoue. *)
+  Lemma store_none_led (mem: Mem) v :
+    map.get mem (pcZ 0x1001200c) = None -> Memory.store_bytes 4 mem (pcZ 0x1001200c) v = None.
+  Proof.
+    intros H. cbv [Memory.store_bytes Map.Memory.store_Z Map.Memory.store_bytes].
+    rewrite length_le_split.
+    cbv [Map.Memory.load_bytes Map.Memory.footprint]. cbn [seq List.map Z.of_nat Pos.of_succ_nat].
+    rewrite add_of_Z0, H. reflexivity.
+  Qed.
+
+  (** Le rangement sur le port de sortie conserve l'environnement (la mémoire ne change pas ; seuls les [xaddrs] du
+      port, absents du code, sont retirés). *)
+  Lemma UEnv_mmio (mem: Mem) (xa: XAddrs) h :
+    UEnv mem xa h -> UEnv mem (invalidateWrittenXAddrs 4 (pcZ 0x1001200c) xa) h.
+  Proof.
+    intros (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
+    assert (Hf: forall (n: nat) (base: Z), 0 <= base -> base + 4 * Z.of_nat n <= 0x4000 ->
+                  base mod 4 = 0 -> FarCode (pcZ 0x1001200c) (pcZ base) n).
+    { intros n base H1 H2 H3.
+      refine (FarCode_of_Z (Hw := eq_refl) (pcZ 0x1001200c) _ n (pcZ base) _ _ _).
+      - unfold pcZ. rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia). reflexivity.
+      - unfold pcZ. rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia). exact H3.
+      - unfold pcZ. rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia).
+        change (2 ^ 32) with 4294967296. lia.
+      - unfold pcZ. rewrite !unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia). right. lia. }
+    refine (conj HC (conj _ (conj Hpmp (conj Hmsg (conj Hz (conj Hram (conj HCc (conj _ Hl0)))))))).
+    - exact (XAt_invalidate_far (Hw := eq_refl) _ xa 39 _ (Hf 39%nat 0x2000 ltac:(lia) ltac:(lia) ltac:(reflexivity)) HX).
+    - exact (XAt_invalidate_far (Hw := eq_refl) _ xa 31 _ (Hf 31%nat 0x3000 ltac:(lia) ltac:(lia) ltac:(reflexivity)) HXc).
+  Qed.
+
+  Lemma TrapAt_weak pcE Rp (E E': Mem -> @XAddrs 32 -> Prop) h t :
+    TrapAt pcE Rp E h t -> (forall m x, E m x -> E' m x) -> TrapAt pcE Rp E' h t.
+  Proof. intros (m & mc & H1 & H2 & H3 & H4) Hw. exists m, mc. refine (conj H1 (conj H2 (conj H3 _))). apply Hw. exact H4. Qed.
+
+  Lemma EqEnv_UEnv mem xa h : UEnv mem xa h -> forall m x, EqEnv mem xa m x -> UEnv m x h.
+  Proof. intros H m x (-> & ->). exact H. Qed.
+
+  (** Un [sw sp, rs2, off] vers la pile : la suite reçoit n'importe quel nouvel état de mémoire qui conserve l'environnement. *)
+  Lemma sw_stack_u regs mem xa h pc rs2 off sp0 P :
+    UEnv mem xa h -> fetchable pc mem xa (IInstruction (Sw 2 rs2 off)) ->
+    getReg regs 2 = ZToReg sp0 -> 0x4000 <= sp0 + off -> sp0 + off + 4 <= 0x8000 -> (sp0 + off) mod 4 = 0 ->
+    (forall mem' xa', UEnv mem' xa' h -> UTs (USt (Zmod.add pc 4) regs mem' xa' h) P) ->
+    UTs (USt pc regs mem xa h) P.
+  Proof.
+    intros HE Hf Hsp Ho0 Ho1 Ho2 Hk. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
+    destruct (ram_load4_Z mem (sp0 + off)) as (z & Hz4); [exact Hram|lia|lia|].
+    eapply (UT_sw (width := 32));
+      [ exact Hf
+      | rewrite Hsp, add_ZToReg32; apply gate_data; [exact Hpmp | right; reflexivity | lia | lia | lia]
+      | rewrite Hsp, add_ZToReg32; exact (store4_ok _ _ _ _ Hz4)
+      | ].
+    rewrite Hsp, add_ZToReg32. apply Hk.
+    assert (Hu: Zmod.unsigned (ZToReg (sp0 + off) : word) = sp0 + off)
+      by (apply unsigned_ZToReg32; change (2 ^ 32) with 4294967296; lia).
+    apply UEnv_store; [exact HE | apply length_le_split | rewrite Hu; (Z.div_mod_to_equations; lia) | rewrite Hu; lia | rewrite Hu; lia].
+  Qed.
 End Common.
 
 Ltac rsimp :=
@@ -249,54 +390,8 @@ Section Prod.
   Local Notation UTsw := (UT_sw (width := 32)).
   Local Notation UTecall := (UT_ecall (Hw := eq_refl)).
 
-  (** L'environnement du producteur : le code est en mémoire et exécutable, la PMP est celle de [boot.s], les
-      octets de [msg] (0x20a0 .. 0x20b4, terminé par 0) sont lisibles. *)
-  Definition PEnv (mem: Mem) (xa: XAddrs) (h: HW) : Prop :=
-    CodeAt mem (pcZ 0x2000) prod_prog /\ XAt xa (pcZ 0x2000) 39 /\ PmpBoot h /\
-    (forall k, 0 <= k <= 20 -> exists z, Memory.load_Z mem (pcZ (0x20a0 + k)) 1 = Some z) /\
-    Memory.load_Z mem (pcZ (0x20a0 + 20)) 1 = Some 0 /\ RamMapped mem.
-
   Ltac pfetch HC HX k :=
     eapply (fetchable_nth _ _ prod_prog (pcZ 0x2000) k _ _ HC HX); [reflexivity | vm_compute; reflexivity].
-
-  Lemma load1_store_below (m: Mem) (a b: word) bs :
-    length bs = 4%nat -> Zmod.unsigned b < Zmod.unsigned a -> Zmod.unsigned a + 4 <= 4294967296 ->
-    Memory.load_Z (Map.Memory.unchecked_store_bytes m a bs) b 1 = Memory.load_Z m b 1.
-  Proof.
-    intros Hl Hlt Hbig. cbv [Map.Memory.load_Z Map.Memory.load_bytes Map.Memory.footprint].
-    cbn [seq List.map Z.of_nat Pos.of_succ_nat].
-    assert (Hb0: Zmod.add b (bits.of_Z 32 0) = b).
-    { apply Zmod.unsigned_inj. rewrite Zmod.unsigned_add, bits.unsigned_of_Z_small by lia.
-      rewrite Z.add_0_r. apply Z.mod_small. pose proof (bits.unsigned_range b ltac:(lia)).
-      change (2 ^ 32) with 4294967296 in *. lia. }
-    rewrite Hb0.
-    rewrite (get_store_below m a b bs Hl Hlt Hbig). reflexivity.
-  Qed.
-
-  (** Un rangement dans la RAM utilisateur conserve l'environnement du producteur. *)
-  Lemma PEnv_store (mem: Mem) (xa: XAddrs) h (a: word) bs :
-    PEnv mem xa h -> length bs = 4%nat -> Zmod.unsigned a mod 4 = 0 ->
-    0x4000 <= Zmod.unsigned a -> Zmod.unsigned a + 4 <= 0x8000 ->
-    PEnv (Map.Memory.unchecked_store_bytes mem a bs) (invalidateWrittenXAddrs 4 a xa) h.
-  Proof.
-    intros (HC & HX & Hpmp & Hmsg & Hz & Hram) Hl Ha Hlo Hhi.
-    assert (Hf: FarCode a (pcZ 0x2000) 39).
-    { refine (FarCode_of_Z (Hw := eq_refl) a Ha 39 (pcZ 0x2000) _ _ _).
-      - unfold pcZ. rewrite unsigned_ZToReg32 by lia. reflexivity.
-      - unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia.
-      - unfold pcZ. rewrite unsigned_ZToReg32 by lia. right. lia. }
-    assert (Hb: forall k, 0 <= k <= 20 ->
-                Memory.load_Z (Map.Memory.unchecked_store_bytes mem a bs) (pcZ (0x20a0 + k)) 1 =
-                Memory.load_Z mem (pcZ (0x20a0 + k)) 1).
-    { intros k Hk. apply load1_store_below; [exact Hl| |lia].
-      unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
-    refine (conj _ (conj _ (conj Hpmp (conj _ (conj _ _))))).
-    - exact (CodeAt_store_far (Hw := eq_refl) mem a bs prod_prog Hl _ Hf HC).
-    - exact (XAt_invalidate_far (Hw := eq_refl) a xa 39 _ Hf HX).
-    - intros k Hk. rewrite (Hb k Hk). exact (Hmsg k Hk).
-    - rewrite (Hb 20 ltac:(lia)). exact Hz.
-    - exact (ram_store_mapped _ _ _ Hram).
-  Qed.
 
   (** Registres au point d'arrêt de l'[ecall] de [sys_yield] : [a7 = 0], [ra] vers la boucle, [s0] dans [0, 19]. *)
   Definition YieldRp (r: Registers) : Prop :=
@@ -304,10 +399,10 @@ Section Prod.
 
   (** De [0x2068] (appel de [sys_yield]) jusqu'à l'[ecall] de [0x2094]. *)
   Lemma phase_tail regs mem xa h s' :
-    PEnv mem xa h -> getReg regs 8 = ZToReg s' -> 0 <= s' <= 19 ->
+    UEnv mem xa h -> getReg regs 8 = ZToReg s' -> 0 <= s' <= 19 ->
     UTs (USt (pcZ 0x2068) regs mem xa h) (TrapAt 0x2094 YieldRp (EqEnv mem xa) h).
   Proof.
-    intros (HC & HX & Hpmp & Hmsg & Hz & Hram) H8 Hs.
+    intros (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0) H8 Hs.
     eapply UTjal; [pfetch HC HX 26%nat | vm_compute; reflexivity | ]. pcn 0x2090.
     eapply UTaddi; [pfetch HC HX 36%nat | ]. pcn 0x2094.
     eapply UTecall; [pfetch HC HX 37%nat | ].
@@ -318,10 +413,10 @@ Section Prod.
 
   (** Après le [lbu] de [0x2054] : la branche de [0x2058]. *)
   Lemma phase_beq regs mem xa h s :
-    PEnv mem xa h -> getReg regs 8 = ZToReg s -> 0 <= s <= 19 -> (s = 19 -> getReg regs 14 = ZToReg 0) ->
+    UEnv mem xa h -> getReg regs 8 = ZToReg s -> 0 <= s <= 19 -> (s = 19 -> getReg regs 14 = ZToReg 0) ->
     UTs (USt (pcZ 0x2058) regs mem xa h) (TrapAt 0x2094 YieldRp (EqEnv mem xa) h).
   Proof.
-    intros HE H8 Hs H14. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram).
+    intros HE H8 Hs H14. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
     destruct (Utility.reg_eqb (getReg regs 14) (getReg regs 0)) eqn:Hb.
     - eapply UTbeqt; [pfetch HC HX 22%nat | exact Hb | vm_compute; reflexivity | ]. pcn 0x2064.
       eapply UTaddi; [pfetch HC HX 25%nat | ]. pcn 0x2068.
@@ -337,11 +432,11 @@ Section Prod.
 
   (** Reprise du producteur à [0x2078] (retour de [sys_send]) jusqu'à l'[ecall] de [sys_yield]. *)
   Lemma phase_send_resume regs mem xa h s :
-    PEnv mem xa h ->
+    UEnv mem xa h ->
     getReg regs 1 = pcZ 0x2048 -> getReg regs 8 = ZToReg s -> 0 <= s <= 19 ->
     UTs (USt (pcZ 0x2078) regs mem xa h) (TrapAt 0x2094 YieldRp (EqEnv mem xa) h).
   Proof.
-    intros HE Hra Hs0 Hs. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram).
+    intros HE Hra Hs0 Hs. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
     eapply UTjalr; [pfetch HC HX 30%nat | rewrite Hra; vm_compute; reflexivity | ].
     rewrite setReg_0, Hra. pcn 0x2048.
     eapply UTauipc; [pfetch HC HX 18%nat | ]. pcn 0x204c.
@@ -368,10 +463,10 @@ Section Prod.
 
   (** De [0x2030] (haut de boucle) jusqu'à l'[ecall] de [sys_send] à [0x2074]. *)
   Lemma phase_loop_top regs mem xa h s :
-    PEnv mem xa h -> getReg regs 8 = ZToReg s -> 0 <= s <= 19 ->
+    UEnv mem xa h -> getReg regs 8 = ZToReg s -> 0 <= s <= 19 ->
     UTs (USt (pcZ 0x2030) regs mem xa h) (TrapAt 0x2074 SendRp (EqEnv mem xa) h).
   Proof.
-    intros HE H8 Hs. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram).
+    intros HE H8 Hs. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
     eapply UTaddi; [pfetch HC HX 12%nat | ]. pcn 0x2034.
     eapply UTauipc; [pfetch HC HX 13%nat | ]. pcn 0x2038.
     eapply UTaddi; [pfetch HC HX 14%nat | ]. pcn 0x203c.
@@ -395,43 +490,23 @@ Section Prod.
 
   (** Reprise du producteur à [0x2098] (retour de [sys_yield]) jusqu'à l'[ecall] de [sys_send]. *)
   Lemma phase_yield_resume regs mem xa h s :
-    PEnv mem xa h -> getReg regs 1 = pcZ 0x206c -> getReg regs 8 = ZToReg s -> 0 <= s <= 19 ->
+    UEnv mem xa h -> getReg regs 1 = pcZ 0x206c -> getReg regs 8 = ZToReg s -> 0 <= s <= 19 ->
     UTs (USt (pcZ 0x2098) regs mem xa h) (TrapAt 0x2074 SendRp (EqEnv mem xa) h).
   Proof.
-    intros HE Hra H8 Hs. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram).
+    intros HE Hra H8 Hs. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
     eapply UTjalr; [pfetch HC HX 38%nat | rewrite Hra; vm_compute; reflexivity | ].
     rewrite setReg_0, Hra. pcn 0x206c.
     eapply UTjal; [pfetch HC HX 27%nat | vm_compute; reflexivity | ]. pcn 0x2030.
     eapply (phase_loop_top _ _ _ _ s); [exact HE | rsimp; exact H8 | exact Hs].
   Qed.
 
-  (** Un [sw sp, rs2, off] vers la pile (sp = 0x5ff0) : la suite reçoit n'importe quel nouvel état de mémoire
-      qui conserve l'environnement. *)
-  Lemma sw_stack regs mem xa h pc idx rs2 off P :
-    PEnv mem xa h -> nth_error prod_prog idx = Some (IInstruction (Sw 2 rs2 off)) -> pc = adv (pcZ 0x2000) idx ->
-    getReg regs 2 = ZToReg 24560 -> 0 <= off -> off + 4 <= 16 -> off mod 4 = 0 ->
-    (forall mem' xa', PEnv mem' xa' h -> UTs (USt (Zmod.add pc 4) regs mem' xa' h) P) ->
-    UTs (USt pc regs mem xa h) P.
-  Proof.
-    intros HE Hn Hpc Hsp Ho0 Ho1 Ho2 Hk. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram).
-    destruct (ram_load4_Z mem (24560 + off)) as (z & Hz4); [exact Hram|lia|lia|].
-    eapply UTsw;
-      [ exact (fetchable_nth _ _ prod_prog (pcZ 0x2000) idx _ _ HC HX Hn Hpc)
-      | rewrite Hsp, add_ZToReg32; apply gate_data; [exact Hpmp | right; reflexivity | lia | lia | lia]
-      | rewrite Hsp, add_ZToReg32; exact (store4_ok _ _ _ _ Hz4)
-      | ].
-    rewrite Hsp, add_ZToReg32. apply Hk.
-    assert (Hu: Zmod.unsigned (ZToReg (24560 + off) : word) = 24560 + off) by (apply unsigned_ZToReg32; change (2 ^ 32) with 4294967296; lia).
-    apply PEnv_store; [exact HE | apply length_le_split | rewrite Hu; (Z.div_mod_to_equations; lia) | rewrite Hu; lia | rewrite Hu; lia].
-  Qed.
-
   (** Départ du producteur à [0x2000] : prologue (sp = 0x5ff0, trois rangements), puis la boucle jusqu'au premier
       [ecall] ([sys_send]). *)
   Lemma phase_start regs mem xa h :
-    PEnv mem xa h ->
-    UTs (USt (pcZ 0x2000) regs mem xa h) (TrapAt 0x2074 SendRp (fun m x => PEnv m x h) h).
+    UEnv mem xa h ->
+    UTs (USt (pcZ 0x2000) regs mem xa h) (TrapAt 0x2074 SendRp (fun m x => UEnv m x h) h).
   Proof.
-    intros HE. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram).
+    intros HE. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
     eapply UTauipc; [pfetch HC HX 0%nat | ]. pcn 0x2004.
     eapply UTaddi; [pfetch HC HX 1%nat | ]. pcn 0x2008.
     eapply UTjal; [pfetch HC HX 2%nat | vm_compute; reflexivity | ]. pcn 0x2018.
@@ -440,11 +515,11 @@ Section Prod.
     lazymatch goal with |- UTs (USt ?p ?r ?m ?x ?hh) ?P =>
       assert (Hsp: getReg r 2 = ZToReg 24560) by (rsimp; repeat rewrite add_ZToReg32; reflexivity);
       revert Hsp; generalize r; intros R Hsp end.
-    eapply (sw_stack _ _ _ _ _ 8%nat 30 0); [exact HE | reflexivity | reflexivity | exact Hsp | lia | lia | reflexivity | ].
-    intros mem1 xa1 HE1. pcn 0x2024.
-    eapply (sw_stack _ _ _ _ _ 9%nat 1 4); [exact HE1 | reflexivity | reflexivity | exact Hsp | lia | lia | reflexivity | ].
-    intros mem2 xa2 HE2. pcn 0x2028.
-    eapply (sw_stack _ _ _ _ _ 10%nat 8 8); [exact HE2 | reflexivity | reflexivity | exact Hsp | lia | lia | reflexivity | ].
+    eapply (sw_stack_u _ _ _ _ _ 30 0 24560); [exact HE | pfetch HC HX 8%nat | exact Hsp | lia | lia | reflexivity | ].
+    intros mem1 xa1 HE1. pcn 0x2024. pose proof HE1 as (HC1 & HX1 & _).
+    eapply (sw_stack_u _ _ _ _ _ 1 4 24560); [exact HE1 | pfetch HC1 HX1 9%nat | exact Hsp | lia | lia | reflexivity | ].
+    intros mem2 xa2 HE2. pcn 0x2028. pose proof HE2 as (HC2 & HX2 & _).
+    eapply (sw_stack_u _ _ _ _ _ 8 8 24560); [exact HE2 | pfetch HC2 HX2 10%nat | exact Hsp | lia | lia | reflexivity | ].
     intros mem3 xa3 HE3. pcn 0x202c.
     pose proof HE3 as (HC3 & HX3 & _).
     eapply UTaddi; [pfetch HC3 HX3 11%nat | ]. pcn 0x2030.

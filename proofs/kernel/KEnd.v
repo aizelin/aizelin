@@ -85,7 +85,7 @@ Section End2End.
          (Scalars.scalar32 (cur + bits.of_Z 32 4)%Zmod (N2W npn)))
          (KArrs cbase qbase tdom tsrc tdst capn ctxs' qs' doms srcs dsts)) R) mH' /\
       nextctx = Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)) /\
-      ctxs_rel (W2N curp) ctxs ctxs' /\ length qs' = nen /\
+      ctxs_trap (W2N curp) ctxs ctxs' /\ length qs' = nen /\
       (forall uf, In uf qs' -> (length (fst uf) + length (snd uf) = capn)%nat) /\
       agree_abs npn nen (absOf ctxs' qs')
              (AbsKernel.step (fun p => W2N (nth p doms (bits.of_Z 32 0)))

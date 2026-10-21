@@ -24,7 +24,9 @@ Section Frame.
   Lemma frame_transport (Fk R : mem32 -> Prop) (m m' : mem32) :
     (Fk * R)%sep m ->
     (forall x, footprint_overapprox Fk x -> map.get m' x = map.get m x) ->
-    exists R', (Fk * R')%sep m'.
+    exists mQ, (Fk * eq mQ)%sep m' /\
+      (forall x, map.get mQ x <> None -> map.get mQ x = map.get m' x) /\
+      (forall x, ~ footprint_overapprox Fk x -> map.get m' x <> None -> map.get mQ x <> None).
   Proof.
     intros (m1 & m2 & (Hm & Hd) & HF & HR) Hagree.
     assert (Hall: map.forall_keys (fun k : word => map.get m1 k <> None \/ map.get m1 k = None) m').
@@ -44,7 +46,11 @@ Section Frame.
         rewrite Hm', map.get_putmany_dec, HgQ in Ha. rewrite Hgm in Ha. rewrite <- Ha. reflexivity.
       - destruct (map.get mP k) as [w|] eqn:E2; [|reflexivity].
         exfalso. pose proof (HP k w E2) as Hp. cbv beta in Hp. congruence. }
-    subst mP. exists (fun m2' => m2' = mQ). exists m1, mQ.
-    split; [exact (conj Hm' HdPQ) | split; [exact HF | reflexivity]].
+    subst mP. exists mQ. split; [exists m1, mQ; split; [exact (conj Hm' HdPQ) | split; [exact HF | reflexivity]]|].
+    split.
+    - intros x Hx. rewrite Hm', map.get_putmany_dec. destruct (map.get mQ x) as [w|] eqn:E; [reflexivity|exfalso; exact (Hx eq_refl)].
+    - intros x Hx Hn Hq. rewrite Hm', map.get_putmany_dec, Hq in Hn.
+      destruct (map.get m1 x) as [v|] eqn:E1; [exfalso; apply Hx; exists m1, v; split; [exact HF | exact E1]|].
+      exact (Hn eq_refl).
   Qed.
 End Frame.

@@ -94,8 +94,13 @@ Section SystemCycle.
   Definition Qcycle p_funcs stack_hi stack_lo (cur cbase qbase tdom tsrc tdst ne cap curp : word) (ctxs : list word)
     (qs : list (list word * list word)) (doms srcs dsts : list word) (npn nen capn : nat)
     (Rdata00 : mem32 -> Prop) (entry : word) (ie it : Z) (t : MPrivMachine) : Prop :=
-    exists (b_in : MetricRiscvMachine) (h' : HW) (R' : mem32 -> Prop),
+    exists (b_in : MetricRiscvMachine) (h' : HW) (mQ : mem32),
       t = mkMPrivMachine b_in (of_hw h') Machine /\
+      (* le reste de la mémoire [mQ] est celui de l'état d'arrivée du trap, et il couvre tout ce qui est hors de l'empreinte du noyau *)
+      (forall x, map.get mQ x <> None -> map.get mQ x = map.get (getMem b_in) x) /\
+      (forall x, ~ footprint_overapprox (Fk p_funcs stack_lo stack_hi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it
+                                           Rdata00 cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn capn) x ->
+                 map.get (getMem b_in) x <> None -> map.get mQ x <> None) /\
       exists b1 : MetricRiscvMachine,
         getPc b1 = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) /\
         RT (mkMPrivMachine b1 (of_hw (hs_mscratch h' 0)) Machine)
@@ -103,7 +108,7 @@ Section SystemCycle.
               KPostM p_funcs (ret_of entry) stack_lo stack_hi
                 (RdataK stack_hi (args8 cur cbase qbase tdom tsrc tdst ne cap) Rdata00)
                 (RexE entry ie it) cur cbase qbase tdom tsrc tdst curp
-                (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) qs doms srcs dsts npn nen capn R' b' /\
+                (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) qs doms srcs dsts npn nen capn (eq mQ) b' /\
               exists sf, ExitFinalA (ret_of entry)
                 (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)))
                 (hs_mscratch h' 0) b' sf /\
@@ -179,7 +184,7 @@ Section SystemCycle.
     destruct Hbc as (Bd & Bk & Bx & Bkx & Br).
     (* le cadre séparant se transporte *)
     destruct (frame_transport _ R (RiscvMachine.getMem m0) (RiscvMachine.getMem ml) HF0
-                (fun x Hx => Bk x (or_introl Hx))) as (R' & HFR').
+                (fun x Hx => Bk x (or_introl Hx))) as (mQ & HFR' & HQ1 & HQ2).
     unfold Fk in HFR'.
     pose proof (proj1 (sep_assoc _ _ _ _) HFR') as Hassoc.
     destruct (sep_to_eq _ _ _ Hassoc) as (mH' & HBR' & HAeq).
@@ -207,11 +212,13 @@ Section SystemCycle.
         intros r Hr. destruct (Hregs0 r Hr) as (v & Hv). exact (Br r (ex_intro _ v Hv)).
       - exact Hvl. }
     destruct (trap_cycle p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts
-                npn nen capn R' mH' stack_lo Rdata00 (mkMetricRiscvMachine mach' mc') h' entry ie it
+                npn nen capn (eq mQ) mH' stack_lo Rdata00 (mkMetricRiscvMachine mach' mc') h' entry ie it
                 HBR' Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
                 (eq_trans Hpc' (eq_sym Hent)) Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
                 Hmok' Hcodefar Hhw' Hca Hcb Hrt) as (b1 & Hb1 & Hrt1).
-    exists (mkMetricRiscvMachine mach' mc'), h', R'. split; [reflexivity|].
+    exists (mkMetricRiscvMachine mach' mc'), h', mQ. split; [reflexivity|].
+    split; [intros x Hx; change (map.get mQ x = map.get (RiscvMachine.getMem mach') x); rewrite Hmem'; exact (HQ1 x Hx)|].
+    split; [intros x Hx Hn; change (map.get (RiscvMachine.getMem mach') x <> None) in Hn; rewrite Hmem' in Hn; exact (HQ2 x Hx Hn)|].
     exists b1. exact (conj Hb1 Hrt1).
   Qed.
 

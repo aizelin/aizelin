@@ -230,7 +230,7 @@ Section Loop.
                       (Z.land z128 (-4)))
                       (Zmod.unsigned (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)))))) = User).
     { cbv [hs_mscratch hs_mepc]. cbn [h_mpp]. rewrite Hmpp. reflexivity. }
-    destruct Hrel as [Hrl Hru].
+    destruct Hrel as (Hrl & Hru & Hpcc).
     assert (Hlen_e : length (entry_ctxs (W2N curp) regs_in h' ctxs) = (36 * npn)%nat).
     { rewrite length_entry_ctxs by (rewrite Hl1; lia). exact Hl1. }
     exists (N2W ((W2N curp + 1) mod npn)), ctxs', qs', R', m, mc.
@@ -299,7 +299,7 @@ Section Loop.
                   R slo R00 m0 mc0 h0 entry ie it sl t Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
                   Hok0 Hent Hmscr (Hksp _ Hcur) Hea Her (Hdisj _ Hcur) Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
                   (Hcodefar _ Hcur) Hca Hcb HF0 Hsub0 Hregs0 Hvalid0 HPC HTS (proj2 HP)) as HQ.
-    unfold Qcycle in HQ. destruct HQ as (b_in & h' & R' & Ht & b1 & Hb1pc & Hrt1).
+    unfold Qcycle in HQ. destruct HQ as (b_in & h' & mQ & Ht & HQ1 & HQ2 & b1 & Hb1pc & Hrt1).
     destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & _ & _ & Ht' & _).
     pose proof (f_equal mpcsrs (eq_trans (eq_sym Ht) Ht')) as Hcs.
     assert (Hp0 : h_pmpcfg0 h' = h_pmpcfg0 h0) by exact (f_equal r_pmpcfg0 Hcs).
@@ -314,7 +314,7 @@ Section Loop.
     eapply RT_bind; [exact Hrt1|].
     intros s (b' & Hs & HK & sf & HE & HRs). apply RT_done.
     exists b', sf. split; [exact Hs|]. split; [|exact HRs].
-    exact (good_after_cycle _ curp ctxs qs R m0 mc0 h0 h' (RiscvMachine.getRegs (getMachine b_in)) R' b' sf
+    exact (good_after_cycle _ curp ctxs qs R m0 mc0 h0 h' (RiscvMachine.getRegs (getMachine b_in)) (eq mQ) b' sf
              HS0 HD0 Hmpp Hbase Hp0 Hp1 Hp2 Hp3 Hp4 HK HE).
   Qed.
 

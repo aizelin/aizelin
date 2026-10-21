@@ -100,16 +100,25 @@ Section WithParameters.
     (forall p, (p < np)%nat -> locals S1 p = locals S2 p) /\
     (forall e, (e < ne)%nat -> mbox S1 e = mbox S2 e).
 
-  (** Relation entre les contextes avant et après le noyau : même longueur, et seules les cases [a1]
-      (indice 11 du bloc de chaque processus) et le [pc] sauvé du processus [p] (indice 32) peuvent
-      changer.  C'est ce qui garantit que le mot [ksp] (indice 35) de chaque contexte survit au noyau. *)
+  (** Relation entre les contextes avant et après [syscall] : même longueur, et seules les cases [a1]
+      (indice 11 du bloc de chaque processus) peuvent changer (le paramètre [p] est inutilisé). *)
   Definition ctxs_rel (p : nat) (ctxs ctxs' : list word) : Prop :=
     length ctxs' = length ctxs /\
-    forall i, (i < length ctxs)%nat -> (i mod 36 <> 11)%nat -> i <> (36 * p + 32)%nat ->
+    forall i, (i < length ctxs)%nat -> (i mod 36 <> 11)%nat ->
       nth i ctxs' (bits.of_Z 32 0) = nth i ctxs (bits.of_Z 32 0).
 
+  (** Relation entre les contextes avant et après [kernel_trap] : seules les cases [a1] (indice 11) et le [pc]
+      sauvé du processus [p] (indice 32) peuvent changer, et ce [pc] avance de 4.  C'est ce qui garantit que le
+      mot [ksp] (indice 35) de chaque contexte survit au noyau, et que le processus reprend 4 octets après son
+      [ecall]. *)
+  Definition ctxs_trap (p : nat) (ctxs ctxs' : list word) : Prop :=
+    length ctxs' = length ctxs /\
+    (forall i, (i < length ctxs)%nat -> (i mod 36 <> 11)%nat -> i <> (36 * p + 32)%nat ->
+      nth i ctxs' (bits.of_Z 32 0) = nth i ctxs (bits.of_Z 32 0)) /\
+    nth (36 * p + 32) ctxs' (bits.of_Z 32 0) = Zmod.add (nth (36 * p + 32) ctxs (bits.of_Z 32 0)) (bits.of_Z 32 4).
+
   Lemma ctxs_rel_refl p ctxs : ctxs_rel p ctxs ctxs.
-  Proof. exact (conj eq_refl (fun _ _ _ _ => eq_refl)). Qed.
+  Proof. exact (conj eq_refl (fun _ _ _ => eq_refl)). Qed.
 
   Global Instance spec_of_syscall : spec_of "syscall" :=
     fnspec! "syscall" cbase p qbase tdom tsrc tdst ne cap /
@@ -180,16 +189,23 @@ Section WithParameters.
   Lemma ctxs_rel_setn11 p pn x ctxs : (36 * pn + 11 < length ctxs)%nat -> ctxs_rel p ctxs (setn (36 * pn + 11) x ctxs).
   Proof.
     intros H. split; [apply length_setn; exact H|].
-    intros i Hi Hm Hp. apply nth_setn_other; [exact H|]. intros E. apply Hm. subst i.
+    intros i Hi Hm. apply nth_setn_other; [exact H|]. intros E. apply Hm. subst i.
     replace (36 * pn + 11)%nat with (11 + pn * 36)%nat by lia.
     first [rewrite Nat.Div0.mod_add | rewrite Nat.mod_add by lia]. reflexivity.
   Qed.
 
-  Lemma ctxs_rel_trans32 p v ctxs ctxs2 :
-    ctxs_rel p (setn (36 * p + 32) v ctxs) ctxs2 -> (36 * p + 32 < length ctxs)%nat -> ctxs_rel p ctxs ctxs2.
+  Lemma ctxs_trap_of p v ctxs ctxs2 :
+    ctxs_rel p (setn (36 * p + 32) v ctxs) ctxs2 -> (36 * p + 32 < length ctxs)%nat ->
+    v = Zmod.add (nth (36 * p + 32) ctxs (bits.of_Z 32 0)) (bits.of_Z 32 4) -> ctxs_trap p ctxs ctxs2.
   Proof.
-    intros (Hl & Hu) H. split; [rewrite Hl; apply length_setn; exact H|].
-    intros i Hi Hm Hp. rewrite Hu; [apply nth_setn_other; [exact H|exact Hp] | rewrite length_setn by exact H; exact Hi | exact Hm | exact Hp].
+    intros (Hl & Hu) H Hv. refine (conj _ (conj _ _)).
+    - rewrite Hl; apply length_setn; exact H.
+    - intros i Hi Hm Hp. rewrite Hu; [apply nth_setn_other; [exact H|exact Hp] | rewrite length_setn by exact H; exact Hi | exact Hm].
+    - assert (Hm32 : ((36 * p + 32) mod 36 <> 11)%nat).
+      { replace (36 * p + 32)%nat with (32 + p * 36)%nat by lia.
+        first [rewrite Nat.Div0.mod_add | rewrite Nat.mod_add by lia]. cbn. lia. }
+      rewrite Hu; [| rewrite length_setn by exact H; exact H | exact Hm32].
+      rewrite nth_setn_same by exact H. exact Hv.
   Qed.
 
   Section Pure.
@@ -768,7 +784,7 @@ Section WithParameters.
           M =* scalar32 cur (N2W ((W2N curp + 1) mod npn)%nat) * scalar32 (cur + bits.of_Z 32 4) (N2W npn) *
                KArrs cbase qbase tdom tsrc tdst capn ctxs' qs' doms srcs dsts * R /\
           nextctx = Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)) /\
-          ctxs_rel (W2N curp) ctxs ctxs' /\ length qs' = nen /\
+          ctxs_trap (W2N curp) ctxs ctxs' /\ length qs' = nen /\
           (forall uf, In uf qs' -> (length (fst uf) + length (snd uf) = capn)%nat) /\
           agree_abs npn nen (absOf ctxs' qs')
                     (step (fun p => W2N (nth p doms (bits.of_Z 32 0)))
@@ -793,6 +809,7 @@ Section WithParameters.
     repeat straightline.
     rewrite E1 in Hb1.
     lazymatch goal with Hh: (sep (scalar32 (c + 128) _) Rest1 _) |- _ => pose proof (Hb1 _ _ Hh) as HmA end.
+    assert (Hv0 : v0 = Zmod.add (nth (36 * W2N curp + 32) ctxs (bits.of_Z 32 0)) (bits.of_Z 32 4)) by (subst v0; first [reflexivity | (subst v; reflexivity) | (cbv; reflexivity)]).
     set (ctxs1 := setn (36 * W2N curp + 32) v0 ctxs) in *.
     assert (Hl1: length ctxs1 = (36 * npn)%nat) by (subst ctxs1; rewrite length_setn; lia).
     repeat straightline.
@@ -816,7 +833,7 @@ Section WithParameters.
       refine (conj _ (conj _ (conj _ (conj Hqlen2 (conj Hinv2 _))))).
       { unfold KArrs in H2. ecancel_assumption. }
       { reflexivity. }
-      { exact (ctxs_rel_trans32 _ _ _ _ Hlen2 Hi). }
+      { exact (ctxs_trap_of _ _ _ _ Hlen2 Hi Hv0). }
       { eapply agree_final; [exact H9 | exact H4 | exact Hi | exact Hagree]. }
     - repeat straightline.
       assert (Hne : (curp + Zmod.of_Z (2^32) 1)%Zmod <> N2W npn) by (intro E; exact (proj2 (cond_eqw _ _) E Hv)).
@@ -829,7 +846,7 @@ Section WithParameters.
       refine (conj _ (conj _ (conj _ (conj Hqlen2 (conj Hinv2 _))))).
       { unfold KArrs in H2. ecancel_assumption. }
       { reflexivity. }
-      { exact (ctxs_rel_trans32 _ _ _ _ Hlen2 Hi). }
+      { exact (ctxs_trap_of _ _ _ _ Hlen2 Hi Hv0). }
       { eapply agree_final; [exact H9 | exact H4 | exact Hi | exact Hagree]. }
   Qed.
 End WithParameters.

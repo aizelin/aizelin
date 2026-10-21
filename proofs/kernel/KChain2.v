@@ -19,6 +19,7 @@ Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.Instru
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
 Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom.
+Require Import processor.KernelProgs.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp.
 Require Import bedrock2.Map.Separation bedrock2.Map.SeparationLogic bedrock2.Array bedrock2.Scalars.
@@ -75,8 +76,15 @@ Section Cycle.
 
   (** Tout le code exécutable de la trap : tremplin, sortie et code d'entrée (que le noyau compilé laisse
       exécutable, pour que la trap suivante puisse y entrer). *)
+  (** Le code des deux programmes utilisateur (0x2000 et 0x3000, voir [KernelProgs.v]) : exécutable, donc conservé comme
+      tel par le noyau compilé, et dans l'empreinte du noyau (la PMP de [boot.s] ne permet pas de l'écrire). *)
+  Definition RuserCode : mem32 -> Prop :=
+    (compiler.SeparationLogic.program RV32IM (ZToReg 0x2000 : word) prod_prog *
+     compiler.SeparationLogic.program RV32IM (ZToReg 0x3000 : word) cons_prog)%sep.
+
   Definition RexE (entry : word) (ie it : Z) : mem32 -> Prop :=
-    RexecKx (tramp_of entry ie) it (ret_of entry) (compiler.SeparationLogic.program RV32IM entry (entry_prog ie)).
+    RexecKx (tramp_of entry ie) it (ret_of entry)
+      (compiler.SeparationLogic.program RV32IM entry (entry_prog ie) * RuserCode)%sep.
 
   Lemma ctx_load_val (cbase : word) (ctxs : list word) p k R (m : mem32) :
     (36 * p + k < length ctxs)%nat ->
@@ -176,7 +184,9 @@ Section Cycle.
     assert (Hxa_e : XAt (getXAddrs (mkMetricRiscvMachine m0 mc0)) entry 42).
     { assert (Hlen : length (entry_prog ie) = 42%nat) by reflexivity.
       rewrite <- Hlen. apply program_XAt.
-      eapply footpr.footpr_sep_subset_r. eapply footpr.footpr_sep_subset_r. exact Hsub. }
+      pose proof (footpr.footpr_sep_subset_r _ _ _ Hsub) as H1. unfold RexE, RexecKx in H1.
+      pose proof (footpr.footpr_sep_subset_r _ _ _ H1) as H2.
+      exact (footpr.footpr_sep_subset_l _ _ _ H2). }
     assert (Hksp_val: Memory.load_Z (getMem (mkMetricRiscvMachine m0 mc0)) (slot ctx 140) 4 = Some (Zmod.unsigned stack_hi)).
     { rewrite <- Hksp. exact (ctx_load_val cbase ctxs p 35 _ _ ltac:(rewrite Hl1; lia) Harr). }
     pose proof (trap_entry_correct (Hw := eq_refl) entry ctx ie (getRegs (mkMetricRiscvMachine m0 mc0))
@@ -279,7 +289,7 @@ Section Cycle.
     { replace (getRegs (mkMetricRiscvMachine m1 mc1)) with regs' by (symmetry; exact Hr1). exact Hmap1. }
     destruct (tramp_kernel_exit p_funcs stack_hi (ret_of entry) cur cbase qbase tdom tsrc tdst ne cap curp
                 (entry_ctxs p regs0 h0 ctxs) qs doms srcs dsts npn nen capn R mH' stack_lo
-                Rdata00 (compiler.SeparationLogic.program RV32IM entry (entry_prog ie))
+                Rdata00 (compiler.SeparationLogic.program RV32IM entry (entry_prog ie) * RuserCode)%sep
                 (mkMetricRiscvMachine m1 mc1) (hs_mscratch h0 0) (tramp_of entry ie) it
                 HP' Hne Hcap Hnp Hl1' Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpcb1 Hjal Halr Halu Hra' Hra4 Hca4 Hcr4
                 Hmok_t Hhw' Hca Hcb HR1) as (b1 & Hb1pc & Hb1RT).
