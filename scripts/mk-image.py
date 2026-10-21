@@ -14,7 +14,7 @@ ENTRY, EXIT_, TRAMP, KBASE = 0x100, 0x1A8, 0x240, 0x280
 CUR, CBASE, QBASE, TDOM, TSRC, TDST = 0x800, 0x840, 0xA00, 0xA40, 0xA50, 0xA60
 KSP, NP, NE, CAP = 0x1800, 2, 2, 4
 PARTS = [0x2000, 0x3000]          # points d'entrée des processus 0 et 1
-PART_TOP = [0x3000, 0x4000]
+PART_TOP = [0x6000, 0x8000]
 
 
 def words(path):

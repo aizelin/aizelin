@@ -83,7 +83,7 @@ Definition boot_head : list Instruction :=
     CSRInstruction (Csrrw 0 5 0x3b2);
     IInstruction (Lui 5 0x4005000); IInstruction (Addi 5 5 (-1024));
     CSRInstruction (Csrrw 0 5 0x3b3);
-    IInstruction (Lui 5 0xb081000); IInstruction (Addi 5 5 (-248));
+    IInstruction (Lui 5 0xb0b1000); IInstruction (Addi 5 5 (-760));
     CSRInstruction (Csrrw 0 5 0x3a0);
     CSRInstruction (Csrrw 0 0 0x300) ].
 
@@ -108,8 +108,8 @@ Definition boot_words : list Z :=
    0x040052b7;
    0xc0028293;
    0x3b329073;
-   0x0b0812b7;
-   0xf0828293;
+   0x0b0b12b7;
+   0xd0828293;
    0x3a029073;
    0x30001073;
    0x30200073].
@@ -339,7 +339,7 @@ Section KernelBoot2.
       de [mie]/[mip] gardent leur valeur de reset. *)
   Definition hboot (h: HW) : HW :=
     mkHW 0x840 0x100 0x2000 h.(h_mcause) h.(h_mtval) 0 0 0 h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
-         0x0B080F08 0x800 0x1000 0x4004800 0x4004C00.
+         0x0B0B0D08 0x800 0x1000 0x4004800 0x4004C00.
 
   Lemma boot_head_len : length boot_head = 22%nat.
   Proof. reflexivity. Qed.
@@ -408,7 +408,7 @@ Section KernelBoot2.
       Les CSR du premier état utilisateur sont ceux de [mret_hw (hboot h)] : le vecteur de trap vaut
       [0x100] (donc [trap_target = 0x100]), [mscratch = 0x840] (le contexte du processus 0),
       interruptions masquées ([MIE = 0]), et la PMP de [boot.s] n'autorise l'écriture qu'à partir de
-      [0x2000]. *)
+      [0x4000]. *)
   Definition hfirst (h: HW) : HW := mret_hw (hboot h).
 
   Lemma boot_first (h: HW) :
@@ -417,6 +417,6 @@ Section KernelBoot2.
     h_mie (hfirst h) = 0 /\ h_mpp (hfirst h) = 0.
   Proof. repeat split; reflexivity. Qed.
 
-  Lemma boot_first_pmp (h: HW) : pmp_writable_from (of_hw (hfirst h)) 0x2000.
+  Lemma boot_first_pmp (h: HW) : pmp_writable_from (of_hw (hfirst h)) 0x4000.
   Proof. exact (boot_pmp_writable (width := width) (of_hw (hfirst h)) eq_refl eq_refl eq_refl eq_refl eq_refl). Qed.
 End KernelBoot2.

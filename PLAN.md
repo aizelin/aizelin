@@ -113,6 +113,8 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 
 ### J7 — Pont CompCert ↔ riscv-coq *(étendu, recherche)*
 - [ ] Théorème de simulation `Asm` CompCert → riscv-coq, ou validateur par programme si la preuve générale est trop chère
+- [x] Étape 1 (2026-10-21, périmètre « binaire des deux programmes ») : règles d'introduction `UT_*` (`KernelUT.v`), code machine des programmes (`KernelProgs.v`), phases du producteur (`KernelUProd.v`) et du consommateur (`KernelUCons.v`) jusqu'à chaque `ecall` ; PMP à code non inscriptible (`pmpcfg0 = 0x0B0B0D08`, `lo = 0x4000`, piles dans la RAM 0x4000–0x8000)
+- [ ] Étape 2 : invariant système (contextes, registres de reprise, mémoire utilisateur) relié à `loop_step`/`live_all`, sûreté du noyau `KS`
 
 **Sortie** : écart retiré de [docs/tcb.md](docs/tcb.md).
 

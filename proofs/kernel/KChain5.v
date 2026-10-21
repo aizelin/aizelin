@@ -4,9 +4,9 @@
     par [KernelBoot.boot_correct] : mode U, pc = 0x2000, CSR [hfirst h], registres et mémoire de
     l'image) satisfait les hypothèses de [KChain4.user_phase_cycle] : vecteur de trap [0x100],
     [mscratch = 0x840] (contexte du processus 0), PMP qui n'autorise l'écriture qu'à partir de
-    [0x2000].  On obtient donc, pour le premier programme utilisateur, la phase suivie du cycle du
+    [0x4000].  On obtient donc, pour le premier programme utilisateur, la phase suivie du cycle du
     noyau — sans plus aucune hypothèse sur les CSR (elles viennent de [boot.s], prouvé), mais avec
-    les hypothèses de disposition de l'image (le noyau est au-dessous de 0x2000 ; le contexte du
+    les hypothèses de disposition de l'image (le noyau est au-dessous de 0x4000 ; le contexte du
     processus 0 est à 0x840 ; le code d'entrée est au vecteur 0x100). *)
 
 Require Import Coq.Lists.List.
@@ -120,10 +120,10 @@ Section BootPhase.
                      (PropSet.of_list (RiscvMachine.getXAddrs mb)) ->
       regs_initialized.regs_initialized (RiscvMachine.getRegs mb) ->
       ValidB mb ->
-      (* le noyau est entièrement au-dessous de 0x2000, début des régions inscriptibles de la PMP de boot.s *)
+      (* le noyau (et le code des programmes utilisateur) est entièrement au-dessous de 0x4000, début des régions inscriptibles de la PMP de boot.s *)
       (forall x, Kset p_funcs stack_lo stack_hi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it Rdata00
                    cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn capn x ->
-                 Zmod.unsigned x < 0x2000) ->
+                 Zmod.unsigned x < 0x4000) ->
       (* toute exécution du premier programme utilisateur est sûre jusqu'à un trap, dont la suite est sûre *)
       (forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h))
                     (RiscvMachine.getMem mb) (RiscvMachine.getXAddrs mb) (hboot h) s0 ->
@@ -152,7 +152,7 @@ Section BootPhase.
                   npn nen capn R stack_lo Rdata00
                   (RiscvMachine.mkRiscvMachine (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) p0 n0
                      (RiscvMachine.getMem mb) (RiscvMachine.getXAddrs mb) l0 t0)
-                  mc (hfirst h) 0x2000 entry ie it
+                  mc (hfirst h) 0x4000 entry ie it
                   Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
                   Hok1
                   (eq_trans Hent (eq_sym Htt))

@@ -5,9 +5,10 @@
     l'utilisateur que la PMP permet évite [K] : c'est l'hypothèse de protection de
     [KChain4.user_phase_cycle] ([Prot]).
 
-    [boot_pmp_writable] : la configuration écrite par [sw/boot/boot.s] ([pmpcfg0 = 0x0B080F08],
+    [boot_pmp_writable] : la configuration écrite par [sw/boot/boot.s] ([pmpcfg0 = 0x0B0B0D08],
     [pmpaddr0..3 = 0x800, 0x1000, 0x4004800, 0x4004C00]) ne permet d'écrire qu'à partir de l'adresse
-    0x2000 (région utilisateur [0x2000, 0x4000) et port de sortie [0x10012000, 0x10013000)). *)
+    0x4000 (données utilisateur [0x4000, 0x10012000) et port de sortie [0x10012000, 0x10013000)) ; la région
+    [0x2000, 0x4000) (code et rodata des programmes utilisateur) est en lecture et exécution seulement. *)
 
 From Coq Require Import ZArith List Lia.
 Require Import coqutil.Map.Interface.
@@ -91,18 +92,18 @@ Section KernelProt.
         | exact (store_prot cs lo K _ 4%nat Hw0 Hk ltac:(auto) Hg) ].
   Qed.
 
-  (** La configuration de [boot.s] : on ne peut écrire qu'à partir de 0x2000. *)
+  (** La configuration de [boot.s] : on ne peut écrire qu'à partir de 0x4000 (la région [0x2000, 0x4000) est en lecture et exécution seulement). *)
   Lemma boot_pmp_writable (cs: PrivRegs) :
-    cs.(r_pmpcfg0) = 0x0B080F08 -> cs.(r_pmpaddr0) = 0x800 -> cs.(r_pmpaddr1) = 0x1000 ->
+    cs.(r_pmpcfg0) = 0x0B0B0D08 -> cs.(r_pmpaddr0) = 0x800 -> cs.(r_pmpaddr1) = 0x1000 ->
     cs.(r_pmpaddr2) = 0x4004800 -> cs.(r_pmpaddr3) = 0x4004C00 ->
-    pmp_writable_from cs 0x2000.
+    pmp_writable_from cs 0x4000.
   Proof.
     intros Hc H0 H1 H2 H3 i l h Hi Hreg Hwr.
     rewrite Hc in Hwr. rewrite Hc, H0, H1, H2, H3 in Hreg.
     destruct i as [|[|[|[|i']]]].
     - vm_compute in Hwr. discriminate Hwr.
-    - vm_compute in Hreg. injection Hreg as <- <-. split; vm_compute; discriminate.
     - vm_compute in Hwr. discriminate Hwr.
+    - vm_compute in Hreg. injection Hreg as <- <-. split; vm_compute; discriminate.
     - vm_compute in Hreg. injection Hreg as <- <-. split; vm_compute; discriminate.
     - exfalso. lia.
   Qed.

@@ -1,7 +1,7 @@
 (** * J8 (partiel) : du démarrage ([boot.s]) à autant de phases qu'on veut.
 
     [boot_good] : tout état d'arrivée de [boot.s] (mode U, CSR [hfirst h]) est « bon » au sens de [KChain6.Good]
-    — les hypothèses sur les CSR (vecteur de trap, [mscratch], PMP inscriptible à partir de [0x2000]) viennent de
+    — les hypothèses sur les CSR (vecteur de trap, [mscratch], PMP inscriptible à partir de [0x4000]) viennent de
     [KernelBoot], prouvé ; restent les hypothèses sur l'image (mémoire découpée en noyau + reste, mots [ksp],
     registres initialisés).  [boot_live] : si toute exécution utilisateur d'un état bon est sûre, alors depuis le
     démarrage le système traverse autant de cycles complets (phase utilisateur, trap, noyau, retour) qu'on veut. *)
@@ -62,7 +62,7 @@ Section Boot.
 
   (** Tout état d'arrivée de [boot.s] est un bon état utilisateur. *)
   Theorem boot_good (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
-    pr_lo P = 0x2000 -> pr_entry P = ZToReg 0x100 -> ZToReg 0x840 = ctx_of (pr_cbase P) (W2N curp) ->
+    pr_lo P = 0x4000 -> pr_entry P = ZToReg 0x100 -> ZToReg 0x840 = ctx_of (pr_cbase P) (W2N curp) ->
     @hw_ok 32 h -> DynBoot P curp ctxs qs R mb ->
     forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
                  (RiscvMachine.getXAddrs mb) (hboot h) s0 -> Good P s0.
@@ -94,7 +94,7 @@ Section Boot.
 
   (** Du démarrage à autant de phases qu'on veut. *)
   Theorem boot_live (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
-    Stat P -> pr_lo P = 0x2000 -> pr_entry P = ZToReg 0x100 -> ZToReg 0x840 = ctx_of (pr_cbase P) (W2N curp) ->
+    Stat P -> pr_lo P = 0x4000 -> pr_entry P = ZToReg 0x100 -> ZToReg 0x840 = ctx_of (pr_cbase P) (W2N curp) ->
     @hw_ok 32 h -> DynBoot P curp ctxs qs R mb ->
     (forall s, Good P s -> UT s (fun t => t.(mpmode) = Machine /\ RT t PostU)) ->
     forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
