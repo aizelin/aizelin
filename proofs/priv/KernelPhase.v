@@ -105,6 +105,60 @@ Section KernelPhase.
       destruct (memop i); [discriminate H|]. injection H as <-. left. exists 2, i. refine (conj _ (conj _ eq_refl)); lia.
   Qed.
 
+  (** ** Les instructions CSR de niveau utilisateur qui ne trappent pas
+
+      En mode U, une instruction Zicsr dont l'adresse passe le test de privilège (bits 9:8 = 00) et qui ne
+      lit pas un compteur est de classe « tous des 1 » ou « zéro » : la lecture rend une constante, l'écriture
+      est ignorée.  Les CSR du cœur (classe [CFive] : [mtvec], [mscratch], PMP, ...) ont tous des adresses de
+      niveau M, donc trappent : un programme utilisateur ne peut pas les écrire.  Les autres instructions
+      « privilégiées » sans trap sont des NOP ([uret], [wfi], [sfence.vma], mot CSR invalide). *)
+  Definition is_five (c: Z) : bool := match ccls_of (lookupCSR c) with CFive => true | _ => false end.
+
+  Lemma cfive_machine_b :
+    forallb (fun c => implb (is_five c) (Z.eqb (bitSlice c 8 10) 3)) (map Z.of_nat (seq 0 4096)) = true.
+  Proof. vm_compute. reflexivity. Qed.
+
+  Lemma cfive_machine c : 0 <= c < 4096 -> ccls_of (lookupCSR c) = CFive -> bitSlice c 8 10 = 3.
+  Proof.
+    intros Hr Hc. pose proof cfive_machine_b as H. rewrite forallb_forall in H.
+    assert (Hin : In c (map Z.of_nat (seq 0 4096))).
+    { apply in_map_iff. exists (Z.to_nat c). split; [apply Z2Nat.id; lia|]. apply in_seq. lia. }
+    specialize (H c Hin). cbv [is_five] in H. rewrite Hc in H. cbn in H. apply Z.eqb_eq in H. exact H.
+  Qed.
+
+  Lemma jump_trap_tr ins regs h md pc out : jump_trap ins regs h md pc = Some out -> out.(o_tr) = true.
+  Proof.
+    cbv [jump_trap]. destruct (jmisb ins regs pc); [|discriminate]. intros H. injection H as <-. reflexivity.
+  Qed.
+
+  Lemma psem_ci_user_notrap ci regs h pc out :
+    0 <= csr_addr_of ci < 4096 ->
+    psem_ci ci regs h User pc = Some out -> out.(o_tr) = false ->
+    out.(o_h) = h /\ out.(o_md) = User /\ out.(o_npc) = None /\
+    (out.(o_regs) = regs \/ exists rd y, out.(o_regs) = setReg rd y regs).
+  Proof.
+    intros Hr H Ht.
+    destruct ci; cbv [psem_ci] in H;
+      first
+        [ (injection H as <-; cbn in Ht; discriminate Ht)
+        | (injection H as <-; cbn; repeat split; left; reflexivity)
+        | idtac ].
+    all: cbv [csr_out] in H; cbn [csr_addr_of] in Hr;
+      destruct (perm_trap User _ _) eqn:Ep;
+        [ injection H as <-; cbn in Ht; discriminate Ht | ].
+    all: destruct (ccls_of (lookupCSR _)) eqn:Ec;
+      [ (* CFive : impossible, l'adresse est de niveau M *)
+        exfalso; pose proof (cfive_machine _ Hr Ec) as B; cbv [perm_trap] in Ep; cbn [csr_addr_of] in Ep; rewrite B in Ep; cbv in Ep; discriminate Ep
+      | (* CTrap *) (injection H as <-; cbn in Ht; discriminate Ht)
+      | (* CZero *) idtac | (* COnes *) idtac | (* CFree *) discriminate H ].
+    all: injection H as <-; cbn [o_h o_md o_npc o_regs]; cbv [csr_nontrap]; cbn [cwrite cread fst snd];
+      repeat split;
+      first [ reflexivity
+            | (destruct (negb (Z.eqb _ 0)); reflexivity)
+            | (right; eexists _, _; reflexivity)
+            | (destruct (negb (Z.eqb _ 0)); [right; eexists _, _; reflexivity | left; reflexivity]) ].
+  Qed.
+
   (** ** Les conditions de fetch d'un pas sûr *)
   Definition ValidB (m: RiscvMachine) : Prop :=
     map.undef_on m.(RiscvMachine.getMem) isMMIOAddr /\
@@ -286,6 +340,53 @@ Section KernelPhase.
         [left; exact T | right; exact O].
   Qed.
 
+  Lemma csr_range_of_verify ci : verify (CSRInstruction ci) RV32IM -> 0 <= csr_addr_of ci < 4096.
+  Proof.
+    intros [Hb _]. destruct ci; cbn [csr_addr_of]; try (split; lia);
+      cbv [respects_bounds apply_InstructionMapper Verifier verify_I_system] in Hb; cbn in Hb; lia.
+  Qed.
+
+  (** Le successeur exact d'une instruction privilégiée de niveau utilisateur qui ne trappe pas :
+      l'instruction est celle que décode le mot lu à [pc], [psem_ins] donne un résultat sans trap. *)
+  Definition OtherNext (h: HW) (m: RiscvMachine) (mc: MetricLog) (s': MPrivMachine) : Prop :=
+    exists z ins out le,
+      Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z /\
+      decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = ins /\
+      psem_ins ins m.(RiscvMachine.getRegs) h User m.(RiscvMachine.getPc) = Some out /\ out.(o_tr) = false /\
+      s' = apply_out out
+             (RiscvMachine.withLeakageEvent le
+                (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m))
+             (addMetricLoads 1 mc).
+
+  (** Un tel pas conserve [PC K] : mêmes CSR, même mode, mémoire et adresses exécutables inchangées, registres
+      définis conservés. *)
+  Lemma PC_OtherNext K h m mc s' :
+    OtherNext h m mc s' -> PC K (mkMPrivMachine (mkM m mc) (of_hw h) User) s'.
+  Proof.
+    intros (z & ins & out & le & Hl & Hd & Hp & Ht & ->).
+    pose proof (verify_decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) eq_refl) as Hvd.
+    destruct Hvd as [Hv | Hinvalid].
+    2: { exfalso. rewrite Hinvalid in Hd. subst ins. cbn [psem_ins] in Hp.
+         destruct (memop _); [discriminate Hp|]. injection Hp as <-. cbn in Ht. discriminate Ht. }
+    rewrite Hd in Hv.
+    pose proof (ctor_RV32IM ins Hv) as Hctor. subst ins.
+    destruct (decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) as [i | i | i | i | i | i | i | i | ci | i]
+      eqn:Ed; cbn in Hctor; try contradiction Hctor.
+    - (* IInstruction : saut désaligné, donc trap *)
+      exfalso. cbn [psem_ins] in Hp. rewrite (jump_trap_tr _ _ _ _ _ _ Hp) in Ht. discriminate Ht.
+    - (* MInstruction : pas d'effet privilégié *) cbn [psem_ins] in Hp. discriminate Hp.
+    - (* CSRInstruction *)
+      cbn [psem_ins] in Hp.
+      destruct (psem_ci_user_notrap ci _ _ _ out (csr_range_of_verify ci Hv) Hp Ht) as (Hh & Hmd & Hnp & Hrg).
+      destruct out as [regs' h' md' np tr]. cbn [o_h o_md o_npc o_regs] in Hh, Hmd, Hnp, Hrg.
+      subst h' md' np.
+      destruct m as [regs pc npc mem xa lg trc].
+      unfold apply_out. cbn [o_regs o_npc o_h o_md].
+      refine (conj _ (conj eq_refl eq_refl)).
+      refine (conj (map.same_domain_refl _) (conj (fun x _ => eq_refl) (conj (fun x H => H) (conj (fun x _ H => H) _)))).
+      intros r Hr. destruct Hrg as [-> | (rd & y & ->)]; [exact Hr | exact (setReg_defined regs rd y r Hr)].
+  Qed.
+
   (** ** La phase utilisateur : de l'état initial jusqu'au trap *)
   Definition UStep (s: MPrivMachine) (mid: MPrivMachine -> Prop) : Prop :=
     s.(mpmode) = User /\
@@ -303,8 +404,9 @@ Section KernelPhase.
   Qed.
 
 
-  Definition OtherSt (h: HW) (s: MPrivMachine) : Prop :=
-    @hw_ok width h /\ s.(mpcsrs) = of_hw h /\ OtherPriv s.(mpbase).(getMachine) h.
+  (** Le successeur d'un état [s] (CSR [of_hw h]) par une instruction privilégiée sans trap. *)
+  Definition OtherNextS (h: HW) (s s': MPrivMachine) : Prop :=
+    OtherNext h s.(mpbase).(getMachine) s.(mpbase).(getMetrics) s'.
 
   (** [Phase K h0 s0 s Q] : toutes les exécutions depuis [s] (atteint à partir de [s0] sans toucher à [K],
       CSR [h0]) finissent par un état utilisateur [s'] dont le trap d'arrivée [t] vérifie [Q s' t], ou par
@@ -315,16 +417,18 @@ Section KernelPhase.
       PC K s0 s -> UStep s mid ->
       (forall s', mid s' -> PC K s0 s' -> Phase K h0 s0 s' Q) -> Phase K h0 s0 s Q
   | Ph_trap s t Q : PC K s0 s -> TrapState h0 s t -> Q s t -> Phase K h0 s0 s Q
-  | Ph_other s Q : PC K s0 s -> OtherSt h0 s -> Phase K h0 s0 s Q.
+  | Ph_oth s Q (mid: MPrivMachine -> Prop) :
+      PC K s0 s -> UStep s mid ->
+      (forall s', mid s' -> OtherNextS h0 s s' -> Phase K h0 s0 s' Q) -> Phase K h0 s0 s Q.
 
   Lemma Phase_mono K h0 s0 s (Q Q': MPrivMachine -> MPrivMachine -> Prop) :
     (forall sl t, PC K s0 sl -> TrapState h0 sl t -> Q sl t -> Q' sl t) ->
     Phase K h0 s0 s Q -> Phase K h0 s0 s Q'.
   Proof.
-    intros HQ H. induction H as [s Q1 mid Hpc Hstep Hmid IH | s t Q1 Hpc Ht Hq | s Q1 Hpc Ho].
+    intros HQ H. induction H as [s Q1 mid Hpc Hstep Hmid IH | s t Q1 Hpc Ht Hq | s Q1 mid Hpc Hstep Hmid IH].
     - exact (Ph_step K h0 s0 s Q' mid Hpc Hstep (fun s' Hs Hp => IH s' Hs Hp HQ)).
     - exact (Ph_trap K h0 s0 s t Q' Hpc Ht (HQ s t Hpc Ht Hq)).
-    - exact (Ph_other K h0 s0 s Q' Hpc Ho).
+    - exact (Ph_oth K h0 s0 s Q' mid Hpc Hstep (fun s' Hs Ho => IH s' Hs Ho HQ)).
   Qed.
 
   Lemma ValidB_BC K m m' : ValidB m -> BC K m m' -> ValidB m'.
@@ -363,6 +467,10 @@ Section KernelPhase.
         destruct Ht as (c & i & mach' & mc' & _ & _ & _ & _ & _ & Heq & _).
         assert (Hmode: t.(mpmode) = Machine) by (rewrite Heq; reflexivity).
         exact (Ph_trap K h0 s0 _ t _ HPC0 Ht0 (UT_machine t P0 Hmode (Hmid t Hmt))).
-      + exact (Ph_other K h0 s0 _ _ HPC0 (conj Hok0 (conj eq_refl Hoth))).
+      + refine (Ph_oth K h0 s0 _ _ midset HPC0 (conj eq_refl Hsat) _).
+        intros s' Hs' Hon.
+        pose proof (PC_trans K _ _ _ HPC0 (PC_OtherNext K h0 _ _ s' Hon)) as HPC'.
+        refine (IH s' Hs' HP HPC' _).
+        exact (ValidB_BC K _ _ Hvalid (proj1 (PC_OtherNext K h0 _ _ s' Hon))).
   Qed.
 End KernelPhase.

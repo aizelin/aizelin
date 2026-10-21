@@ -7,9 +7,10 @@
     suite (le noyau) est sûre jusqu'au retour en mode utilisateur, alors **toute exécution** de la
     phase utilisateur finit par un trap dont l'état d'arrivée satisfait les hypothèses de
     [KChain2.trap_cycle] — avec le **même** noyau, les **mêmes** contextes et files — et donc le
-    cycle complet (sauvegarde, tremplin, noyau compilé, restauration) s'applique ; ou bien atteint une
-    instruction privilégiée de niveau utilisateur qui se termine sans trap (cas non traité,
-    [Ph_other]).
+    cycle complet (sauvegarde, tremplin, noyau compilé, restauration) s'applique.  Les instructions CSR
+    de niveau utilisateur qui se terminent sans trap (compteurs en lecture seule exclus : ils trappent ;
+    [uret], [wfi], [sfence.vma], CSR utilisateur lus « tous des 1 » ou « zéro ») sont des pas ordinaires
+    qui conservent [PC K] ([KernelPhase.PC_OtherNext]) : la phase continue.
 
     C'est l'hypothèse de modèle [CUser] de [KIso] : l'exécution du programme utilisateur ne touche ni
     au noyau, ni aux contextes, ni aux files ; seuls ses propres registres et sa propre mémoire
