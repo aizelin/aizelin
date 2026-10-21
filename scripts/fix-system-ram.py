@@ -31,5 +31,12 @@ if os.environ.get("NO_CLINT") != "1":
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     s = mod.add_clint(s, open(mod.default_clint_path(), encoding="utf-8").read())
+# Démo sur carte (J7) : émetteur série sur le port de sortie ; UART=1 pour l'inclure (DIV = cycles par bit)
+if os.environ.get("UART", "0") == "1":
+    here = os.path.dirname(os.path.abspath(__file__))
+    spec = importlib.util.spec_from_file_location("add_uart", os.path.join(here, "add-uart.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    s = mod.add_uart(s, open(mod.default_uart_path(), encoding="utf-8").read(), int(os.environ.get("UART_DIV", "27")))
 open(sys.argv[2], "w", encoding="utf-8", newline="\n").write(s)
 print(f"{n} autorisations corrigées")
