@@ -154,7 +154,7 @@ Chaque ligne : ce qu'il faut, difficulté, dépendance. « Fait » = commité et
 4. **A4 — Lien avec l'isolation abstraite (fait : `LiveA`, `system_runs_abs`, `abs_isolation` ; reste l'hypothèse de modèle `CUser`)** : chaque cycle du système raffine un pas de `AbsKernel.step` (déjà dans `KPostM`) ; énoncer que la suite des états abstraits est une `CRun`, ce qui applique `isolation_concrete` aux exécutions réelles. Difficulté moyenne à élevée (renforcer `Live`). Dépend de A3.
 
 **B. Sûreté du noyau `KSafe` (le gros chantier)**
-5. **B1 — Règles d'introduction du mode M** pour les ≈ 90 instructions des stubs (`csrrw`, `csrrs`, `lw`, `sw`, `addi`, `jal`, `mret`…), sur le modèle de `KernelUT.v`. Difficulté moyenne (long, répétitif).
+5. **B1 — Règles d'introduction du mode M (première partie faite : `KernelMT.v`, 7 règles ; reste les suites de sw/lw et l'assemblage des stubs)** pour les ≈ 90 instructions des stubs (`csrrw`, `csrrs`, `lw`, `sw`, `addi`, `jal`, `mret`…), sur le modèle de `KernelUT.v`. Difficulté moyenne (long, répétitif).
 6. **B2 — Alignement des accès du noyau compilé** (obstacle de `docs/tcb.md`) : soit prouver que tout accès du code généré est aligné, soit retirer l'exigence en rendant le mode M insensible aux frontières PMP (touche T-priv). Difficulté élevée : décision d'architecture. **Bloquant pour `KSafe`.**
 7. **B3 — Terminaison** du cycle du noyau (déjà fournie par `compiler_correct_wp`), assemblage de `RT t PostU`. Dépend de B1, B2.
 
