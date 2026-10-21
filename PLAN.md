@@ -150,7 +150,7 @@ Chaque ligne : ce qu'il faut, difficulté, dépendance. « Fait » = commité et
 **A. Fermer les hypothèses du théorème de bouclage (logiciel, faisable ici)**
 1. **A1 — Disposition de l'image par calcul** : instancier `Params` avec les adresses réelles de `scripts/mk-image.py` (entrée 0x100, noyau 0x280, contextes 0x840, piles 0x1000–0x1800, code utilisateur 0x2000–0x3080) et démontrer les conditions arithmétiques de `Stat` ; `Hklt` (l'empreinte du noyau est sous `lo`) par calcul d'empreintes. Difficulté moyenne (≈ 300–500 lignes Coq). Dépend de rien.
 2. **A2 — État d'amorçage** : démontrer `DynBoot`, `UHi` et `CtxAll` initial pour l'image de `mk-image.py` (contenu des contextes, files vides, RAM présente). Difficulté moyenne. Dépend de A1.
-3. **A3 — Énoncé final J8** : un théorème unique `system_runs` (de l'état de reset, autant de cycles qu'on veut) avec sa liste d'axiomes et les seules hypothèses `KSafe`, `Hled`, reset. Difficulté faible. Dépend de A1, A2.
+3. **A3 — Énoncé final J8 (fait : `KFinal.system_runs`, conditionnel à A2 et `KSafe`)** : un théorème unique `system_runs` (de l'état de reset, autant de cycles qu'on veut) avec sa liste d'axiomes et les seules hypothèses `KSafe`, `Hled`, reset. Difficulté faible. Dépend de A1, A2.
 4. **A4 — Lien avec l'isolation abstraite** : chaque cycle du système raffine un pas de `AbsKernel.step` (déjà dans `KPostM`) ; énoncer que la suite des états abstraits est une `CRun`, ce qui applique `isolation_concrete` aux exécutions réelles. Difficulté moyenne à élevée (renforcer `Live`). Dépend de A3.
 
 **B. Sûreté du noyau `KSafe` (le gros chantier)**
