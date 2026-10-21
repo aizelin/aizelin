@@ -29,7 +29,7 @@ Require compiler.SeparationLogic compiler.regs_initialized.
 Require Import riscv.Platform.FE310ExtSpec.
 Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.MinimalMMIO riscv.Spec.Primitives.
 Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
-Require Import KImageLayout KImageStat KChain8.
+Require Import KImageLayout KImageStat KChain8 KImageBoot KImageEx.
 
 Open Scope Z_scope.
 
@@ -40,15 +40,16 @@ Existing Instance KCompile.RV32I_bitwidth.
 Local Notation word := (bits 32).
 Local Notation mem32 := (@Interface.map.rep word Init.Byte.byte KCompile.mem32).
 
-Theorem system_runs (Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c)) (Hw : exists m, Pcode (Wd 640) (Wd 256) 156 880 m) (HKS : KSafe imgP)
+Theorem system_runs (Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c)) (HKS : KSafe imgP)
   (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
-  curp = Wd 0 -> @hw_ok 32 h ->
-  DynBoot imgP curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) -> CtxAll 2 ctxs ->
+  curp = Wd 0 -> ctxs = ctxs_img -> @hw_ok 32 h ->
+  DynBoot imgP curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) ->
   forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
                (RiscvMachine.getXAddrs mb) (hboot h) s0 ->
   forall n, Live imgP n s0.
 Proof.
-  intros Hcur Hok DB Hhi Hctxall s0 Hs0 n.
-  refine (boot_live2 Hled imgP mb h curp ctxs qs R (stat2_img Hw) HKS eq_refl eq_refl _ Hok DB Hhi Hctxall s0 Hs0 n).
-  subst curp. vm_compute. reflexivity.
+  intros Hcur Hctxs Hok DB Hhi s0 Hs0 n.
+  refine (boot_live2 Hled imgP mb h curp ctxs qs R (stat2_img E_pcode_ex) HKS eq_refl eq_refl _ Hok DB Hhi _ s0 Hs0 n).
+  - subst curp. vm_compute. reflexivity.
+  - subst ctxs. exact ctxs_img_all.
 Qed.
