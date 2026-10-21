@@ -14,70 +14,67 @@ Chaque flèche est soit un théorème Rocq, soit un écart explicitement listé 
 
 > **En deux mots (pour qui ne connaît pas la technique).** On construit un petit ordinateur dont le processeur n'est pas seulement *testé* : on a *démontré par ordinateur* qu'il fait exactement ce que sa description officielle dit. Le travail consiste à lui ajouter, une par une, les capacités qu'il faut pour faire tourner un vrai système (multiplication, gestion des accidents, interruptions, horloge, puis protection de la mémoire), en refaisant la démonstration à chaque ajout.
 
-## État au 2026-10-17
+## État au 2026-10-21
 
 | Jalon | Sujet | État |
 |---|---|---|
 | J0 | Environnement (WSL2, opam, bedrock2 qui compile) | **fait** (2026-10-10) |
 | J1b | Fermer les écarts de preuve du socle (preuves désactivées, lemmes admis) | **fait** (2026-10-10) : plus aucun axiome non standard |
-| J1 | Reproduction de la démo ampoule + audit d'écarts | **fait** (2026-10-12) ; reste la confirmation du go/no-go (résolu en pratique par J3) |
+| J1 | Reproduction de la démo ampoule + audit d'écarts | **fait** (2026-10-12) |
 | J2 | RTL → portes, équivalence, FPGA | **en grande partie** : synthèse, placement-routage, simulation aux portes, tests d'architecture ; restent l'équivalence non bornée, RVFI/riscv-formal, un essai sur carte |
-| J3 | Extensions du CPU | **fait** (branche `a4-wip`, 2026-10-19) : M, Zicsr, traps précis, interruptions (logicielles et timer) et **protection mémoire PMP** (A4.0 registres, A4.1 spécification, A4.2 vérification par le matériel avec fautes précises de cause 5 et 7, T-priv démontré) ; reste A2.3b (encodages réservés de chargement/rangement/branche), optionnel |
-| J4 | Modèle d'exécution du noyau | à faire |
-| J5 | Micronoyau prouvé | à faire |
-| J6 | Programmes utilisateur CompCert | à faire |
-| J7 | Pont CompCert ↔ riscv-coq (étendu) | à faire |
-| J8 | Théorème de bout en bout | à faire |
+| J3 | Extensions du CPU | **fait** : M, Zicsr, traps précis, interruptions (logicielles et timer), protection mémoire PMP ; T-priv démontré |
+| J4 | Modèle d'exécution du noyau | **fait** : `trap_entry`, `trap_exit`, tremplin prouvés au niveau ISA |
+| J5 | Micronoyau prouvé | **fait** : noyau bedrock2 prouvé contre une spécification abstraite, compilé, théorème d'isolation |
+| J6 | Programmes utilisateur CompCert | **fait** : deux processus qui échangent un message à travers le noyau, démo sur le RTL (Verilator), validateur de traduction, `boot.s` prouvé, confinement du mode U |
+| J7 | Pont CompCert ↔ riscv-coq | **fait pour le périmètre « binaire des deux programmes »** : `UT` prouvé sur le code machine, relié au bouclage des phases ; reste la sûreté du noyau `KSafe` (hypothèse) |
+| J8 | Théorème de bout en bout | **partiel** : bouclage des phases (`live_all2`, `boot_live2`) sous les hypothèses ci-dessous ; l'énoncé final n'est pas assemblé |
 | J9 | ASIC (étendu) | à faire |
 
-Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journal technique du palier J3 : [docs/j3b-zicsr-traps.md](docs/j3b-zicsr-traps.md).
+Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journaux techniques : [docs/j3b-zicsr-traps.md](docs/j3b-zicsr-traps.md), [docs/j4-modele-noyau.md](docs/j4-modele-noyau.md), [docs/j5-micronoyau.md](docs/j5-micronoyau.md), [docs/j6-programmes-utilisateur.md](docs/j6-programmes-utilisateur.md).
 
 ### Ce qui est fait (résumé)
 
-- **Socle réellement vérifié.** Le théorème de la démo bedrock2 (`end2end_lightbulb`) publié par l'amont dépendait d'un axiome « tricheur » et de 4 lemmes admis. On a réactivé 19 preuves désactivées, réparé 2 fichiers, démontré les 4 lemmes. Résultat : **3 axiomes standard de logique classique** (extensionnalité propositionnelle, extensionnalité fonctionnelle, `eq_rect_eq`), rien d'autre.
-- **Chaîne matérielle.** Kami → Bluespec → Verilog régénérés (identiques en simulation au Verilog livré de 2020), synthèse Yosys, placement-routage nextpnr (ECP5-85k), simulation aux portes, équivalence RTL↔netlist bornée à 12 cycles.
-- **Extension M** (multiplication, division) : le processeur raffine `run1 RV32IM`.
-- **Zicsr, traps précis, interruptions, timer** (paliers A0 à A3.2) : registres de contrôle (`mscratch`, `mtvec`, `mepc`, `mcause`, `mtval`, `mstatus`, `mie`, `mip`), instructions `csr*`, `ecall`, `ebreak`, `mret`, instruction illégale, saut désaligné, mode U atteignable, interruption logicielle (`MSIP`) et interruption de timer (`MTIP`, cause 7) avec un petit circuit d'horloge (CLINT). Deux théorèmes coexistent :
-  - **T-user** : le théorème de la démo (`end2end_lightbulb`) est conservé tel quel ;
-  - **T-priv** : un pas du processeur correspond à un pas de la spécification *privilégiée* (celle dont le futur noyau aura besoin), sans axiome en plus (`functional_extensionality_dep`, `eq_rect_eq`).
-- **Tests différentiels.** Des programmes aléatoires sont exécutés sur le Verilog et sur un interpréteur écrit indépendamment, puis comparés : base 40/40, CSR 60/60, traps 300/300 (800/800 au palier A3.1), interruptions 200/200, **timer 300/300** (les interruptions de timer prises par le matériel sont rejouées et vérifiées légales par la référence). riscv-arch-test 3.9.1 : 38 tests identiques à QEMU, 0 échec, 9 ignorés.
-- **Matériel mesuré** (Verilog avec timer) : 50 096 LUT4 (≈ 60 % d'un ECP5-85k), 5,83 MHz maximum.
+- **Socle réellement vérifié.** Le théorème de la démo bedrock2 (`end2end_lightbulb`) publié par l'amont dépendait d'un axiome « tricheur » et de 4 lemmes admis. On a réactivé 19 preuves désactivées, réparé 2 fichiers, démontré les 4 lemmes. Résultat : **3 axiomes standard de logique classique**, rien d'autre.
+- **Chaîne matérielle.** Kami → Bluespec → Verilog (identique en simulation au Verilog livré de 2020), synthèse Yosys, placement-routage nextpnr (ECP5-85k), simulation aux portes, équivalence RTL↔netlist bornée à 12 cycles. Environ 50 000 LUT4, 5,8 MHz.
+- **Processeur privilégié.** Extension M, Zicsr, traps précis, interruptions logicielles et de timer, PMP à quatre entrées. Deux théorèmes coexistent : **T-user** (la démo, inchangée) et **T-priv** (un pas du matériel correspond à un pas de la spécification privilégiée). Tests différentiels aléatoires contre une référence indépendante, riscv-arch-test 38/38.
+- **Noyau.** Un micronoyau (processus, files de messages, ordonnanceur en tourniquet) écrit en bedrock2, prouvé contre une spécification abstraite, compilé par `compiler_correct`, avec les stubs d'entrée/sortie de trap et `boot.s` prouvés au niveau ISA. La conformité du code compilé, du cycle d'une trap (`trap_cycle`) et du confinement du mode utilisateur par la PMP (`user_phase_cycle`) est démontrée, avec 2 axiomes standard.
+- **Programmes utilisateur.** Un producteur et un consommateur écrits en C, compilés par CompCert, tournent en mode U sous PMP et échangent « Hello from CompCert » caractère par caractère ; la démo s'exécute sur le RTL. Un **validateur de traduction** (décodeur de riscv-coq) vérifie que les binaires contiennent exactement les instructions des `.s`.
+- **Sûreté des programmes (J7).** Pour ces deux binaires, toute exécution en mode U se termine par un trap pris à l'un des quatre `ecall`, avec les registres et la mémoire attendus (`user_UT`). Cette preuve est branchée sur le bouclage : à partir de `boot.s`, le système exécute autant de phases complètes (programme utilisateur, cycle du noyau) qu'on veut (`boot_live2`).
 
 ### Ce qui reste
 
-1. **Fusion** de la branche `a4-wip` dans `main` (A4.0 à A4.2 faits ; vérification depuis un clone neuf consignée dans [docs/tcb.md](docs/tcb.md)) : sur accord de l'utilisateur. Le journal technique de la PMP est dans [docs/j3b-zicsr-traps.md](docs/j3b-zicsr-traps.md) (§9.6 à §9.9) : registres, spécification `pmp_ok`, vérification par le matériel (méthode `sbNop` pour lever un cycle d'ordonnancement de `bsc`), T-priv ; matériel mesuré : 50 196 LUT4, 5,80 MHz ; `GEN_PMP` 300/300.
-2. **J2 restant** : équivalence RTL↔netlist non bornée (`eqy` à installer), port RVFI + riscv-formal, UART « hello » (simulation ou carte).
-3. **J4 à J8** : modèle d'exécution du noyau, micronoyau prouvé (isolation), programmes CompCert, pont CompCert↔riscv-coq, théorème de bout en bout.
+1. **`KSafe`** : démontrer que le cycle du noyau (entrée, noyau compilé, sortie) est sûr et termine depuis tout état d'arrivée d'une trap de l'invariant. Aujourd'hui c'est une hypothèse (l'ancien `RT … PostU`).
+2. **J8** : assembler l'énoncé final (isolation + programmes + processeur) et vérifier sa liste d'axiomes ; vérifier la disposition de l'image par calcul plutôt que par hypothèse.
+3. **J2 restant** : équivalence non bornée, RVFI + riscv-formal, UART, essai sur carte.
 4. **J9** (étendu) : ASIC.
 
 ## Choix structurants (et pourquoi)
 
-- **Socle** : [mit-plv/bedrock2](https://github.com/mit-plv/bedrock2) (CPU Kami à 4 étages prouvé équivalent à riscv-coq, compilateur bedrock2 → RISC-V prouvé, théorème de bout en bout de la démo « ampoule »). On le reproduit puis on l'étend, plutôt que de repartir de zéro. → [ADR-0001](docs/decisions/ADR-0001-socle-bedrock2.md)
-- **Silicium** : FPGA ECP5 d'abord (Yosys + nextpnr, chaîne libre), ASIC ensuite. → [ADR-0002](docs/decisions/ADR-0002-cible-fpga-ecp5.md)
-- **Compilateurs** : bedrock2 pour le noyau, CompCert pour le reste. → [ADR-0003](docs/decisions/ADR-0003-compilateurs.md)
+- **Socle** : [mit-plv/bedrock2](https://github.com/mit-plv/bedrock2) (CPU Kami à 4 étages prouvé équivalent à riscv-coq, compilateur bedrock2 → RISC-V prouvé, théorème de la démo « ampoule »). On le reproduit puis on l'étend. → [ADR-0001](docs/decisions/ADR-0001-socle-bedrock2.md)
+- **Silicium** : FPGA ECP5 d'abord (chaîne libre), ASIC ensuite. → [ADR-0002](docs/decisions/ADR-0002-cible-fpga-ecp5.md)
+- **Compilateurs** : bedrock2 pour le noyau, CompCert pour les programmes utilisateur. → [ADR-0003](docs/decisions/ADR-0003-compilateurs.md)
 - **Environnement** : WSL2 + Ubuntu 24.04, versions épinglées (Rocq 9.2.0, OCaml 4.14.2, bedrock2 `f3d6551`, CompCert 3.18). → [ADR-0004](docs/decisions/ADR-0004-environnement-wsl2.md)
-- **Isolation par traps matériels** (option A de l'[ADR-0005](docs/decisions/ADR-0005-isolation-apres-j3a.md)) plutôt qu'un noyau coopératif : plus ambitieux, repli B/C prévu si les critères de coût sont dépassés.
-- **Division combinatoire à un cycle** pour l'extension M : le changement le plus simple à prouver ; le prix est la fréquence (≈ 6 MHz).
-- **Deux théorèmes plutôt qu'un** : on garde le théorème de la démo intact (T-user) et on bâtit à côté la spécification privilégiée (T-priv), pour ne jamais casser ce qui est déjà prouvé.
-- **Spécification permissive des interruptions** : le matériel *a le droit* de retarder une interruption (jusqu'à la prochaine instruction qui n'est ni un chargement ni un rangement) ; la spécification ne promet donc aucune latence. Cela évite un second point d'accroche dans les accès mémoire.
-- **Le fil d'interruption de timer est un oracle** : les théorèmes valent *quoi que fasse le timer*. Le timer lui-même (compteur et comparateur) est un circuit écrit à la main, hors des preuves.
-- **Mode `mtvec` direct seulement** (pas de table de vecteurs) ; **une seule source d'interruption de timer** ; pas de mode S.
-- **Un écart n'est jamais caché** : tout ce qui est supposé sans preuve est dans `docs/tcb.md`, et un commit qui ouvre ou ferme un écart modifie ce fichier.
+- **Isolation par traps matériels** (option A de l'[ADR-0005](docs/decisions/ADR-0005-isolation-apres-j3a.md)) plutôt qu'un noyau coopératif.
+- **Deux théorèmes plutôt qu'un** : T-user garde le théorème de la démo intact, T-priv porte la spécification privilégiée ; on ne casse jamais ce qui est déjà prouvé.
+- **Division combinatoire à un cycle** pour l'extension M : le plus simple à prouver ; prix : fréquence ≈ 6 MHz.
+- **Spécification permissive des interruptions** : le matériel *peut* retarder une interruption ; aucune garantie de latence. Le fil de timer est un **oracle** : les théorèmes valent quoi que fasse le timer.
+- **PMP à code non inscriptible (2026-10-21).** Le noyau compilé ne garde exécutables que les adresses de son `Rexec` ; pour que le code utilisateur le reste d'un cycle à l'autre, il y entre, donc dans l'empreinte du noyau, donc il doit être hors de portée des écritures du mode U. `boot.s` configure `[0x2000, 0x4000)` en lecture-exécution (code et rodata des deux programmes), `[0x4000, 0x10012000)` en lecture-écriture (RAM utilisateur : piles à 0x6000 et 0x8000), et le port de sortie en lecture-écriture. Prix : avec quatre entrées TOR, toute la plage `[0x4000, 0x10012000)` est inscriptible, y compris des adresses hors RAM.
+- **Périmètre de J7 : le binaire des deux programmes.** On prouve `UT` directement sur les instructions décodées du code machine (vérifié contre le binaire par `scripts/check-progs.sh` et le validateur), sans sémantique CompCert : le lien « CompCert Asm ↔ binaire » reste celui du validateur. Choisi plutôt qu'un théorème de simulation général, beaucoup plus coûteux, dont ces deux programmes n'ont pas besoin.
+- **Le noyau avance le `pc` sauvé de 4** (`ctxs_trap`) et `syscall` ne modifie que `a1` : c'est ce qui permet de connaître le point de reprise de chaque processus.
+- **Un écart n'est jamais caché** : tout ce qui est supposé sans preuve est dans `docs/tcb.md`, et un commit qui ouvre ou ferme un écart modifie ce fichier. On n'écrit jamais « vérifié de bout en bout » sans citer la liste d'axiomes.
 
 ## Limites connues (ce que la preuve ne couvre pas)
 
 Liste détaillée et à jour : [docs/tcb.md](docs/tcb.md). Les principales :
 
-- **Outils non prouvés** : le noyau de Rocq, l'extraction Kami → Bluespec, `bsc`, Yosys, nextpnr, le FPGA (T1, T3, T4, T5). Contrôles : test différentiel, simulation aux portes, équivalence bornée.
-- **La spécification de référence est écrite à la main** (riscv-coq) ; pour les interruptions et les traps privilégiés elle n'existait pas et a été écrite ici (T2). Contrôle : tests contre une référence indépendante et contre QEMU.
-- **Le timer et ses fils** : le CLINT (`hw/rtl/clint.v`) est du Verilog écrit à la main ; aucun théorème ne relie `mtime`, `mtimecmp` et le fil `mtip` (T6) ; le fil est la seule entrée du cœur hors mémoire (T3).
-- **Écarts à la spécification officielle RISC-V** (volontaires, listés) : `mip.MTIP` se lit toujours 0 ; `MSIP` s'écrit par `csrw mip` ; `MPRV` et `TW` figés à 0 ; `wfi` et `sfence.vma` sans effet ; `mtvec` en mode vectoriel = échec de plateforme ; encodages réservés d'opcode LOAD/STORE/BRANCH exclus.
-- **Aucune garantie de latence ni de vivacité** pour les interruptions.
-- **Programmes de mode U** : ils ne peuvent pas activer d'interruption (leurs accès aux CSR échouent sur la plateforme de base).
-- **Pas de PMP encore** : un programme en mode U peut aujourd'hui lire et écrire toute la mémoire.
-- **Fréquence faible** (≈ 6 MHz) et **60 % de la puce** utilisés ; aucun essai sur une vraie carte (pas de matériel disponible).
-- **CompCert** : sa sémantique n'est pas reliée à riscv-coq (T8), il suppose une ABI avec flottants que ce CPU n'a pas (T9, programmes entiers uniquement), et sa licence libre exclut l'usage commercial.
-- **Reproductibilité** : un build complet dure environ 90 minutes ; `scripts/j0-build.sh` n'est pas idempotent sur un arbre déjà patché (il faut repartir d'un clone neuf).
+- **Outils non prouvés** : le noyau de Rocq, l'extraction Kami → Bluespec, `bsc`, Yosys, nextpnr, le FPGA, l'assembleur GNU (mots de `boot.s`), CompCert (sa sémantique n'est pas reliée à riscv-coq ; ABI avec flottants que ce CPU n'a pas, programmes entiers uniquement ; licence non commerciale).
+- **Spécification écrite à la main** pour les traps privilégiés, les interruptions et la PMP (riscv-coq n'en a pas) : contrôlée par tests différentiels et QEMU, pas par une preuve de fidélité. riscv-coq est patché pour les CSR PMP.
+- **Sûreté du noyau (`KSafe`) supposée**, pas démontrée ; de même `Hled` (le port de sortie est un périphérique de la plateforme), la disposition de l'image (`Stat2`, état d'amorçage) et l'état de reset du processeur.
+- **Le fetch en mode U n'est pas vérifié par la PMP** (décision E1) ; les deux processus ne sont pas isolés l'un de l'autre en mémoire (même région inscriptible), seulement du noyau ; le mode U peut écrire toute la plage `[0x4000, 0x10012000)`.
+- **Interruptions asynchrones non modélisées** dans la sûreté du mode U (masquées en pratique) ; aucune garantie de latence ni de vivacité.
+- **Écarts à l'ISA** (volontaires, listés) : `mip.MTIP` lu à 0, `MPRV`/`TW` figés, `wfi`/`sfence.vma` sans effet, `mtvec` direct seulement, pas de mode S.
+- **Fréquence faible** (≈ 6 MHz), ≈ 60 % de la puce, aucun essai sur une vraie carte.
+- **Reproductibilité** : build complet ≈ 90 minutes ; `scripts/j0-build.sh` non idempotent sur un arbre déjà patché ; vérifié depuis un clone neuf à chaque étape (voir `docs/tcb.md`).
 
 ## Pistes d'amélioration
 

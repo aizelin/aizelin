@@ -130,46 +130,29 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 
 **Sortie** : GDS qui passe DRC/LVS.
 
-## Bilan au 2026-10-17
+## Bilan au 2026-10-21
 
-| Palier | Date | Résultat | Preuve / test |
-|---|---|---|---|
-| J0 | 10-10 | WSL2, Rocq 9.2.0, bedrock2 compile (615 `.vo`, 1796 s) | `Print Assumptions` archivé |
-| J1b | 10-10 | T11 (19 preuves Kami réactivées, 2 fichiers réparés) et T12 (4 lemmes admis démontrés) fermés | `end2end_lightbulb` : 3 axiomes standard |
-| J1 | 10-12 | Verilog régénéré = Verilog livré de 2020 (5 650 requêtes identiques) | `scripts/diff-verilog.sh` |
-| J2 | 10-13 | Synthèse, placement-routage, simulation aux portes, équivalence bornée à 12 cycles | écart T13 (RAM de `system.v`) trouvé et corrigé par test différentiel |
-| J3a | 10-14 | Extension M | 4 000 programmes aléatoires, arch-test 45/45 |
-| A1 | 10-14 | Point d'accroche privilégié, Zicsr (5 CSR) | 540/540 |
-| A2.1 à A2.3 | 10-15 à 10-16 | Traps (`ecall`/`ebreak`/`mret`/illégale/désalignement) | `GEN_TRAP` 300/300 puis 800/800, arch-test 38/38 |
-| A3.0 | 10-16 | `mstatus`/`mie`/`mip` | `GEN_CSR` 60/60 |
-| A3.1 | 10-16/17 | Interruption `MSIP`, mode U | `GEN_IRQ` 800/800 ; clone neuf : 3 axiomes |
-| A3.2 | 10-17 | Interruption de timer, CLINT, extraction `irqIn` | `GEN_TIMER` 300/300, `GEN_IRQ` 200/200 ; clone neuf : 3 axiomes pour T-user, 2 pour T-priv ; synthèse 50 096 LUT4, 5,83 MHz ; arch-test 38/0/9 |
+| Palier | Date | Résultat |
+|---|---|---|
+| J0–J2 | 10-10 à 10-13 | Environnement, socle réellement vérifié (3 axiomes standard), Verilog régénéré, synthèse ECP5, simulation aux portes |
+| J3 | 10-14 à 10-19 | Extension M, Zicsr, traps, interruptions, timer, PMP ; T-user inchangé, T-priv démontré |
+| J4 | 10-19 | `trap_entry`, `trap_exit` prouvés au niveau ISA |
+| J5 | 10-20 | Micronoyau bedrock2 prouvé et compilé, isolation |
+| J6 | 10-20 à 10-21 | Programmes CompCert, validateur, démo RTL, `trap_cycle`, confinement par la PMP, `boot.s` prouvé, bouclage des phases, `Ph_other` |
+| J7 | 10-21 | `UT` prouvé sur le code machine des deux programmes (`KernelUT/UProd/UCons/USys`), invariant `Good2`, `loop_step2`, `live_all2`, `boot_live2` |
 
-**Théorèmes disponibles** : T-user (`end2end_lightbulb`, énoncé inchangé, 3 axiomes standard) ; T-priv (`kamiStep_priv_sound` : un pas du matériel correspond à un pas de la plateforme privilégiée, sous `functional_extensionality_dep` et `eq_rect_eq` seulement).
-
-**Reproduction intégralement vierge faite le 2026-10-17** (clone neuf, 52 min, 3 axiomes standard pour T-user, 2 pour T-priv : `docs/tcb.md`) ; reste la fusion de `a3.2-wip` dans `main` (avance rapide, 0 conflit).
+**Décisions de la période (2026-10-21).** (1) Périmètre de J7 = binaire des deux programmes, pas de théorème de simulation général. (2) PMP à code non inscriptible (`pmpcfg0 = 0x0B0B0D08`, `lo = 0x4000`, piles dans la RAM) pour que le code utilisateur entre dans `Rexec` et reste exécutable après le noyau ; prix consigné dans `docs/tcb.md` (plage `[0x4000, 0x10012000)` inscriptible). (3) Le noyau garantit `pc` sauvé + 4 (`ctxs_trap`). (4) La sûreté du noyau reste une hypothèse explicite (`KSafe`).
 
 ## Ce qui reste, dans l'ordre proposé
 
-1. Fusionner `a3.2-wip` dans `main` (reproduction vierge faite).
-2. **A4 — PMP** (A4.0 à A4.3) ; décision à valider d'avance : pas de vérification de l'accès instruction.
-3. Restes de J2 : équivalence non bornée (`eqy`), RVFI + riscv-formal, UART « hello ».
-4. J4 : spécification « noyau en mode M, interruptions masquées », stubs `trap_entry`/`trap_exit` prouvés au niveau ISA.
-5. J5 : micronoyau (processus, endpoints, ordonnanceur, partitions), correction de chaque appel système, théorème d'isolation.
-6. J6 à J8 : programmes CompCert, pont CompCert ↔ riscv-coq, théorème de bout en bout.
-7. J9 (étendu) : ASIC.
+1. **`KSafe`** : sûreté et terminaison du cycle du noyau (entrée, noyau compilé, sortie) depuis tout état d'arrivée de trap de l'invariant.
+2. **J8** : énoncé final assemblé, disposition de l'image vérifiée par calcul, `Print Assumptions` complet.
+3. **J2 restant** : équivalence non bornée, RVFI + riscv-formal, UART, essai sur carte.
+4. **J9** (étendu) : ASIC.
 
 ## Limites connues
 
-Voir [docs/tcb.md](docs/tcb.md) pour la liste complète et à jour. En résumé :
-- **Non prouvés** : noyau de Rocq, extraction Kami → Bluespec (dont l'extension `irqIn`), `bsc`, Yosys, nextpnr, FPGA ; `MulDiv.bsv` et la RAM de `system.v` (hors preuve, couverts par tests).
-- **Spécification écrite ici** pour les traps privilégiés et les interruptions (riscv-coq n'en a pas) : contrôlée par test différentiel et QEMU, pas par une preuve de fidélité.
-- **CLINT et fil `mtip`** : Verilog écrit à la main, traité comme un oracle ; aucune garantie de vivacité ni de latence.
-- **Écarts à l'ISA officielle** : `mip.MTIP` lu à 0 ; `MSIP` écrit par `csrw mip` ; `MPRV`/`TW` figés ; `wfi`/`sfence.vma` NOP ; `mtvec` direct seulement ; encodages réservés LOAD/STORE/BRANCH exclus ; pas de mode S.
-- **Pas de protection mémoire** tant que A4 n'est pas fait.
-- **Performances** : ≈ 6 MHz, ≈ 60 % de la puce ; aucun essai sur carte.
-- **Reproductibilité** : build de ≈ 90 minutes ; `j0-build.sh` non idempotent sur un arbre déjà patché ; preuves du pont fragiles aux numéros d'hypothèses.
-- **CompCert** : sémantique non reliée à riscv-coq (T8), ABI ILP32D (T9), licence non commerciale.
+Voir [docs/tcb.md](docs/tcb.md). En résumé : outils non prouvés (Rocq, Bluespec, Yosys, nextpnr, assembleur, CompCert) ; spécifications privilégiées écrites ici ; `KSafe`, `Hled`, disposition de l'image et reset du processeur supposés ; fetch non vérifié par la PMP et pas d'isolation mémoire entre les deux processus ; interruptions asynchrones non modélisées pour le mode U ; ≈ 6 MHz, aucun essai sur carte.
 
 ## Pistes d'amélioration
 
