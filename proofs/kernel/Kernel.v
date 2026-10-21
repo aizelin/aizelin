@@ -100,6 +100,17 @@ Section WithParameters.
     (forall p, (p < np)%nat -> locals S1 p = locals S2 p) /\
     (forall e, (e < ne)%nat -> mbox S1 e = mbox S2 e).
 
+  (** Relation entre les contextes avant et après le noyau : même longueur, et seules les cases [a1]
+      (indice 11 du bloc de chaque processus) et le [pc] sauvé du processus [p] (indice 32) peuvent
+      changer.  C'est ce qui garantit que le mot [ksp] (indice 35) de chaque contexte survit au noyau. *)
+  Definition ctxs_rel (p : nat) (ctxs ctxs' : list word) : Prop :=
+    length ctxs' = length ctxs /\
+    forall i, (i < length ctxs)%nat -> (i mod 36 <> 11)%nat -> i <> (36 * p + 32)%nat ->
+      nth i ctxs' (bits.of_Z 32 0) = nth i ctxs (bits.of_Z 32 0).
+
+  Lemma ctxs_rel_refl p ctxs : ctxs_rel p ctxs ctxs.
+  Proof. exact (conj eq_refl (fun _ _ _ _ => eq_refl)). Qed.
+
   Global Instance spec_of_syscall : spec_of "syscall" :=
     fnspec! "syscall" cbase p qbase tdom tsrc tdst ne cap /
       (ctxs : list word) (qs : list (list word * list word))
@@ -115,7 +126,7 @@ Section WithParameters.
         T = t /\ (exists k', K = k' ++ k) /\
         exists ctxs' qs',
           M =* KArrs cbase qbase tdom tsrc tdst capn ctxs' qs' doms srcs dsts * R /\
-          length ctxs' = length ctxs /\ length qs' = nen /\
+          ctxs_rel pn ctxs ctxs' /\ length qs' = nen /\
           (forall uf, In uf qs' -> (length (fst uf) + length (snd uf) = capn)%nat) /\
           agree_abs npn nen (absOf ctxs' qs')
                     (step (fun p => W2N (nth p doms (bits.of_Z 32 0)))
@@ -164,6 +175,21 @@ Section WithParameters.
       replace (m - Nat.min n (length xs))%nat with (m - n)%nat by lia.
       destruct (m - n)%nat as [|j] eqn:Ej; [lia|]. cbn [nth].
       rewrite nth_skipn. f_equal. lia.
+  Qed.
+
+  Lemma ctxs_rel_setn11 p pn x ctxs : (36 * pn + 11 < length ctxs)%nat -> ctxs_rel p ctxs (setn (36 * pn + 11) x ctxs).
+  Proof.
+    intros H. split; [apply length_setn; exact H|].
+    intros i Hi Hm Hp. apply nth_setn_other; [exact H|]. intros E. apply Hm. subst i.
+    replace (36 * pn + 11)%nat with (11 + pn * 36)%nat by lia.
+    first [rewrite Nat.Div0.mod_add | rewrite Nat.mod_add by lia]. reflexivity.
+  Qed.
+
+  Lemma ctxs_rel_trans32 p v ctxs ctxs2 :
+    ctxs_rel p (setn (36 * p + 32) v ctxs) ctxs2 -> (36 * p + 32 < length ctxs)%nat -> ctxs_rel p ctxs ctxs2.
+  Proof.
+    intros (Hl & Hu) H. split; [rewrite Hl; apply length_setn; exact H|].
+    intros i Hi Hm Hp. rewrite Hu; [apply nth_setn_other; [exact H|exact Hp] | rewrite length_setn by exact H; exact Hi | exact Hm | exact Hp].
   Qed.
 
   Section Pure.
@@ -550,7 +576,7 @@ Section WithParameters.
             pose proof (Hbq _ (used, []) Hq1) as Hfin.
             rewrite <-Huf in Hfin. rewrite (setn_nth_self _ _ _ HqE) in Hfin.
             eexists. split; [reflexivity|]. cbn [list_map].
-            refine (conj eq_refl (conj Ht (conj _ (ex_intro _ ctxs (ex_intro _ qs (conj _ (conj eq_refl (conj H7 (conj H11 _))))))))).
+            refine (conj eq_refl (conj Ht (conj _ (ex_intro _ ctxs (ex_intro _ qs (conj _ (conj (ctxs_rel_refl _ _) (conj H7 (conj H11 _))))))))).
             { rewrite Hk. close_trace. }
             { unfold KArrs. ecancel_assumption. }
             { rewrite Hdec. rewrite step_send_refused; [apply agree_refl|].
@@ -561,7 +587,7 @@ Section WithParameters.
             pose proof (Hbq _ (used ++ [v1], rest) Hq1) as Hfin.
             eexists. split; [reflexivity|]. cbn [list_map].
             refine (conj eq_refl (conj Ht (conj _ (ex_intro _ ctxs (ex_intro _ (setn (W2N v0) (used ++ [v1], rest) qs)
-                      (conj _ (conj eq_refl (conj _ (conj _ _))))))))).
+                      (conj _ (conj (ctxs_rel_refl _ _) (conj _ (conj _ _))))))))).
             { rewrite Hk. close_trace. }
             { unfold KArrs. ecancel_assumption. }
             { rewrite length_setn by exact HqE. exact H7. }
@@ -579,7 +605,7 @@ Section WithParameters.
           repeat straightline.
           split; [close_trace|].
           exists ctxs, qs.
-          refine (conj _ (conj eq_refl (conj H7 (conj H11 _)))).
+          refine (conj _ (conj (ctxs_rel_refl _ _) (conj H7 (conj H11 _)))).
           { unfold KArrs. ecancel_assumption. }
           { rewrite (decode_send ctxs pn nen Hs1 Hel). rewrite step_send_refused; [apply agree_refl|].
             left. apply Nat.eqb_neq. intro E. apply Hne. apply W2N_inj. exact E. }
@@ -591,7 +617,7 @@ Section WithParameters.
         repeat straightline.
         split; [close_trace|].
         exists ctxs, qs.
-        refine (conj _ (conj eq_refl (conj H7 (conj H11 _)))).
+        refine (conj _ (conj (ctxs_rel_refl _ _) (conj H7 (conj H11 _)))).
         { unfold KArrs. ecancel_assumption. }
         { rewrite (decode_other ctxs pn nen) by (right; exact Hge). apply agree_compute_id. }
     - (* sysno <> 1 *)
@@ -655,7 +681,7 @@ Section WithParameters.
               - repeat straightline.
                 split; [unfold a; close_trace|].
                 exists ctxs, qs.
-                refine (conj _ (conj eq_refl (conj H7 (conj H11 _)))).
+                refine (conj _ (conj (ctxs_rel_refl _ _) (conj H7 (conj H11 _)))).
                 { unfold KArrs. ecancel_assumption. }
                 { rewrite Hdec. rewrite step_recv_refused; [apply agree_refl|].
                   right. cbn [mbox absOf]. rewrite Huf. reflexivity. } }
@@ -676,7 +702,7 @@ Section WithParameters.
                 exists (setn (36 * pn + 11) x ctxs), (setn (W2N v0) (rest, junk :: free) qs).
                 refine (conj _ (conj _ (conj _ (conj _ _)))).
                 { unfold KArrs. ecancel_assumption. }
-                { rewrite length_setn by lia. reflexivity. }
+                { apply ctxs_rel_setn11; lia. }
                 { rewrite length_setn by exact HqE. exact H7. }
                 { intros uf Huf'. apply In_setn in Huf' as [->|Hin].
                   - cbn [fst snd]. cbn [length] in Hcap |- *. lia.
@@ -696,7 +722,7 @@ Section WithParameters.
             repeat straightline.
             split; [close_trace|].
             exists ctxs, qs.
-            refine (conj _ (conj eq_refl (conj H7 (conj H11 _)))).
+            refine (conj _ (conj (ctxs_rel_refl _ _) (conj H7 (conj H11 _)))).
             { unfold KArrs. ecancel_assumption. }
             { rewrite (decode_recv ctxs pn nen Hs2 Hel). rewrite step_recv_refused; [apply agree_refl|].
               left. apply Nat.eqb_neq. intro E. apply Hne. apply W2N_inj. exact E. } }
@@ -708,7 +734,7 @@ Section WithParameters.
           repeat straightline.
           split; [close_trace|].
           exists ctxs, qs.
-          refine (conj _ (conj eq_refl (conj H7 (conj H11 _)))).
+          refine (conj _ (conj (ctxs_rel_refl _ _) (conj H7 (conj H11 _)))).
           { unfold KArrs. ecancel_assumption. }
           { rewrite (decode_other ctxs pn nen) by (right; exact Hge). apply agree_compute_id. }
       + (* sysno <> 2 : aucun effet *)
@@ -717,7 +743,7 @@ Section WithParameters.
         assert (Hn2: Zmod.unsigned v <> 2) by (intro E; exact ((proj2 (cond_eq v 2 ltac:(lia))) E Hv2)).
         split; [close_trace|].
         exists ctxs, qs.
-        refine (conj _ (conj eq_refl (conj H7 (conj H11 _)))).
+        refine (conj _ (conj (ctxs_rel_refl _ _) (conj H7 (conj H11 _)))).
         { ecancel_assumption. }
         { rewrite (decode_other ctxs pn nen) by (left; split; assumption).
           apply agree_compute_id. }
@@ -742,7 +768,7 @@ Section WithParameters.
           M =* scalar32 cur (N2W ((W2N curp + 1) mod npn)%nat) * scalar32 (cur + bits.of_Z 32 4) (N2W npn) *
                KArrs cbase qbase tdom tsrc tdst capn ctxs' qs' doms srcs dsts * R /\
           nextctx = Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)) /\
-          length ctxs' = length ctxs /\ length qs' = nen /\
+          ctxs_rel (W2N curp) ctxs ctxs' /\ length qs' = nen /\
           (forall uf, In uf qs' -> (length (fst uf) + length (snd uf) = capn)%nat) /\
           agree_abs npn nen (absOf ctxs' qs')
                     (step (fun p => W2N (nth p doms (bits.of_Z 32 0)))
@@ -790,7 +816,7 @@ Section WithParameters.
       refine (conj _ (conj _ (conj _ (conj Hqlen2 (conj Hinv2 _))))).
       { unfold KArrs in H2. ecancel_assumption. }
       { reflexivity. }
-      { lia. }
+      { exact (ctxs_rel_trans32 _ _ _ _ Hlen2 Hi). }
       { eapply agree_final; [exact H9 | exact H4 | exact Hi | exact Hagree]. }
     - repeat straightline.
       assert (Hne : (curp + Zmod.of_Z (2^32) 1)%Zmod <> N2W npn) by (intro E; exact (proj2 (cond_eqw _ _) E Hv)).
@@ -803,7 +829,7 @@ Section WithParameters.
       refine (conj _ (conj _ (conj _ (conj Hqlen2 (conj Hinv2 _))))).
       { unfold KArrs in H2. ecancel_assumption. }
       { reflexivity. }
-      { lia. }
+      { exact (ctxs_rel_trans32 _ _ _ _ Hlen2 Hi). }
       { eapply agree_final; [exact H9 | exact H4 | exact Hi | exact Hagree]. }
   Qed.
 End WithParameters.

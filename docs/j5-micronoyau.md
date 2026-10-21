@@ -67,7 +67,7 @@ Restent : `kernel_trap` (avance de `mepc`, ordonnancement en tourniquet), puis l
 
 `kernel_trap_ok` démontré (`Print Assumptions` : *Closed under the global context*, aucun axiome) :
 - trace : suffixe de la trace d'entrée, aucune E/S ;
-- mémoire : `cur` contient `(p+1) mod np`, les contextes et les files sont remplacés par `ctxs'`, `qs'` de mêmes longueurs, invariant de capacité conservé ;
+- mémoire : `cur` contient `(p+1) mod np`, les contextes et les files sont remplacés par `ctxs'`, `qs'` de mêmes longueurs, invariant de capacité conservé ; **`ctxs_rel p ctxs ctxs'`** (ajouté le 2026-10-21 pour le bouclage des phases) : seules la case `a1` (indice 11) de chaque contexte et le `pc` sauvé du processus courant (indice 32) peuvent changer, donc le mot `ksp` (indice 35) de chaque contexte survit au noyau (spécifications de `syscall` et de `kernel_trap` ; preuves refaites dans `Kernel.v`) ;
 - `agree_abs` : l'état abstrait (`absOf ctxs' qs'`) coïncide avec `AbsKernel.step` appliqué à l'état abstrait initial et à l'action décodée du processus `p` (l'avance de `mepc` n'est pas visible dans l'état abstrait : lemmes `decode_setn_pc`, `absOf_setn_pc`, `agree_final`).
 - arithmétique de l'incrément/retour à zéro : `inc_eq_iff`, `next_wrap`, `next_nowrap`.
 

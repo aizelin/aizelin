@@ -91,7 +91,7 @@ Section KernelRoundtrip.
     destruct b' as [m mc]. cbn [getMem getXAddrs getPc getNextPc getRegs getMachine getMetrics] in *.
     destruct (trap_exit_correct (Hw := Hw) ex ctx m.(RiscvMachine.getRegs) m.(RiscvMachine.getMem)
                 m.(RiscvMachine.getXAddrs) h1 z128 z8 Hca Hcr Hr2 Hcode Hxa Hz128 Hz8 Hrd)
-      as (regs' & h' & Texit & Hh' & Hsp & Hregs).
+      as (regs' & h' & Texit & Hh' & Hsp & Hregs & _).
     destruct (Texit (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h1) Machine) PostU (fun s H => H)
                 ltac:(split; [exact Hok|exists m, mc; repeat split; assumption]) HRs)
       as (sf & Hsf & Hrest).
@@ -110,7 +110,8 @@ Section KernelRoundtrip.
       h'' = hs_mscratch (hs_mepc (hs_mscratch h1 (Zmod.unsigned ctx)) (Z.land z128 (-4))) (Zmod.unsigned ctx) /\
       getReg regs'' 2 = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z8) /\
       (forall r z, In r save_regs -> Memory.load_Z b'.(getMem) (slot ctx (4 * r)) 4 = Some z ->
-         getReg regs'' r = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)).
+         getReg regs'' r = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) /\
+      (forall r, 0 < r < 32 -> exists v, map.get regs'' r = Some v).
 
   Theorem kernel_then_exit_a0 (ex ctx: word) (h1: HW) (b1: MetricRiscvMachine) (Pk: MetricRiscvMachine -> Prop) :
     @hw_ok width h1 ->
@@ -136,13 +137,13 @@ Section KernelRoundtrip.
     destruct b' as [m mc]. cbn [getMem getXAddrs getPc getNextPc getRegs getMachine getMetrics] in *.
     destruct (trap_exit_a0_correct (Hw := Hw) ex ctx m.(RiscvMachine.getRegs) m.(RiscvMachine.getMem)
                 m.(RiscvMachine.getXAddrs) h1 z128 z8 Hca Hcr Hr2 Hcode Hxa Hz128 Hz8 Hrd)
-      as (regs' & h' & Texit & Hh' & Hsp & Hregs).
+      as (regs' & h' & Texit & Hh' & Hsp & Hregs & Hinit).
     destruct (Texit (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h1) Machine) PostU (fun s H => H)
                 ltac:(split; [exact Hok|exists m, mc; repeat split; assumption]) HRs)
       as (sf & Hsf & Hrest).
     apply RT_done. exists (mkMetricRiscvMachine m mc). split; [reflexivity|]. split; [exact HPk|]. exists sf. split; [|exact Hrest].
     cbn [getMem getXAddrs].
     exact (ex_intro _ regs' (ex_intro _ h' (ex_intro _ z128 (ex_intro _ z8
-      (conj Hsf (conj Hz128 (conj Hz8 (conj Hh' (conj Hsp Hregs))))))))).
+      (conj Hsf (conj Hz128 (conj Hz8 (conj Hh' (conj Hsp (conj Hregs Hinit)))))))))).
   Qed.
 End KernelRoundtrip.

@@ -85,7 +85,7 @@ Section End2End.
          (Scalars.scalar32 (cur + bits.of_Z 32 4)%Zmod (N2W npn)))
          (KArrs cbase qbase tdom tsrc tdst capn ctxs' qs' doms srcs dsts)) R) mH' /\
       nextctx = Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)) /\
-      length ctxs' = length ctxs /\ length qs' = nen /\
+      ctxs_rel (W2N curp) ctxs ctxs' /\ length qs' = nen /\
       (forall uf, In uf qs' -> (length (fst uf) + length (snd uf) = capn)%nat) /\
       agree_abs npn nen (absOf ctxs' qs')
              (AbsKernel.step (fun p => W2N (nth p doms (bits.of_Z 32 0)))
@@ -165,7 +165,7 @@ Section End2End.
       rewrite E. Z.div_mod_to_equations. lia.
     - pose proof (ctx_unsigned cbase npn ((W2N curp + 1) mod npn) ltac:(apply Nat.mod_upper_bound; lia) Hcb) as E.
       rewrite E. pose proof (Nat.mod_upper_bound (W2N curp + 1) npn ltac:(lia)) as Hlt. lia.
-    - intros b' (mH' & kH' & nextctx & ctxs' & qs' & Hargs' & Hlog & Htr' & Hod & Hpc' & Hsep & Hnx & Hlc & Hlq & Hinv' & Hag & Hmok').
+    - intros b' (mH' & kH' & nextctx & ctxs' & qs' & Hargs' & Hlog & Htr' & Hod & Hpc' & Hsep & Hnx & (Hlc & Hunch) & Hlq & Hinv' & Hag & Hmok').
       destruct Hmok' as (Hmem & Hsub & Hal4 & Hnpc & _).
       subst nextctx.
       assert (Hpn: ((W2N curp + 1) mod npn < npn)%nat) by (apply Nat.mod_upper_bound; lia).
@@ -203,7 +203,7 @@ Section End2End.
       KIso.CStep npn nen capn doms srcs dsts (KIso.mkCS ctxs qs (W2N curp))
         (decode ctxs (W2N curp) nen) (KIso.mkCS ctxs' qs' ((W2N curp + 1) mod npn)).
   Proof.
-    intros Hq (mH' & kH' & nextctx & ctxs' & qs' & _ & _ & _ & _ & _ & _ & _ & Hl1 & Hl2 & _ & Hag & _).
+    intros Hq (mH' & kH' & nextctx & ctxs' & qs' & _ & _ & _ & _ & _ & _ & _ & (Hl1 & Hunch) & Hl2 & _ & Hag & _).
     exists ctxs', qs'. refine (KIso.CTrap npn nen capn doms srcs dsts (mkCS ctxs qs (W2N curp)) ctxs' qs' _ _ Hag); cbn [cctxs cqs ccur]; lia.
   Qed.
 End End2End.

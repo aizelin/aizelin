@@ -107,7 +107,7 @@ Section BootPhase.
       Zmod.unsigned (ret_of entry) mod 4 = 0 ->
       Zmod.unsigned stack_hi mod 4 = 0 -> Zmod.unsigned stack_hi + 144 <= 2 ^ 32 ->
       (forall b, footpr.footpr (Separation.sep (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel)
-                                  (RexecK (tramp_of entry ie) it (ret_of entry))) b ->
+                                  (RexE entry ie it)) b ->
          forall o, zone_p o -> forall i, (i < 4)%nat ->
            b <> Zmod.add (slot (ctx_of cbase (W2N curp)) o) (bits.of_Z 32 (Z.of_nat i))) ->
       Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
@@ -116,9 +116,7 @@ Section BootPhase.
                          cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn capn) R)
         (RiscvMachine.getMem mb) ->
       PropSet.subset (footpr.footpr (Separation.sep (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel)
-                                       (RexecK (tramp_of entry ie) it (ret_of entry))))
-                     (PropSet.of_list (RiscvMachine.getXAddrs mb)) ->
-      PropSet.subset (footpr.footpr (compiler.SeparationLogic.program RV32IM entry (entry_prog ie)))
+                                       (RexE entry ie it)))
                      (PropSet.of_list (RiscvMachine.getXAddrs mb)) ->
       regs_initialized.regs_initialized (RiscvMachine.getRegs mb) ->
       ValidB mb ->
@@ -140,7 +138,7 @@ Section BootPhase.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
       R stack_lo Rdata00 mb h entry ie it Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
       Hok Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
-      HF0 Hsub0 Hxe0 Hregs0 Hvalid0 Hklt HUT s0 Hs0.
+      HF0 Hsub0 Hregs0 Hvalid0 Hklt HUT s0 Hs0.
     pose proof (HUT s0 Hs0) as HUT0.
     destruct Hs0 as (Hok1 & m & mc & Hs & Hpc & Hnp' & Hr & Hm & Hxa).
     destruct m as [r0 p0 n0 m0 x0 l0 t0].
@@ -160,7 +158,7 @@ Section BootPhase.
                   (eq_trans Hent (eq_sym Htt))
                   (eq_trans (f_equal ZToReg Hscr) Hmscr)
                   Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
-                  HF0 Hsub0 Hxe0
+                  HF0 Hsub0
                   (ri_exec_list boot_head _ _ Hregs0)
                   Hvalid0 (boot_first_pmp (width := 32) h) Hklt HUT0) as Hph.
     exact Hph.

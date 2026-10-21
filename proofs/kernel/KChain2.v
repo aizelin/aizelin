@@ -73,6 +73,11 @@ Section Cycle.
   Definition tramp_of (entry : word) (ie : Z) : word := Utility.add (adv entry 41) (ZToReg ie).
   Definition ret_of (entry : word) : word := Utility.add (adv entry 41) (ZToReg 4).
 
+  (** Tout le code exécutable de la trap : tremplin, sortie et code d'entrée (que le noyau compilé laisse
+      exécutable, pour que la trap suivante puisse y entrer). *)
+  Definition RexE (entry : word) (ie it : Z) : mem32 -> Prop :=
+    RexecKx (tramp_of entry ie) it (ret_of entry) (compiler.SeparationLogic.program RV32IM entry (entry_prog ie)).
+
   Lemma ctx_load_val (cbase : word) (ctxs : list word) p k R (m : mem32) :
     (36 * p + k < length ctxs)%nat ->
     (array scalar32 (bits.of_Z 32 4) cbase ctxs * R)%sep m ->
@@ -113,7 +118,6 @@ Section Cycle.
       Zmod.unsigned entry mod 4 = 0 -> Zmod.unsigned entry + 4 * 42 < 2 ^ 32 ->
       (Zmod.unsigned (ctx_of cbase (W2N curp)) + 144 <= Zmod.unsigned entry \/
        Zmod.unsigned entry + 168 <= Zmod.unsigned (ctx_of cbase (W2N curp))) ->
-      XAt (getXAddrs b_in) entry 42 ->
       Utility.remu (tramp_of entry ie) (ZToReg 4) = ZToReg 0 ->
       Zmod.unsigned (tramp_of entry ie) mod 4 = 0 ->
       (* le tremplin et le noyau *)
@@ -123,12 +127,11 @@ Section Cycle.
       Zmod.unsigned (ret_of entry) mod 4 = 0 ->
       Zmod.unsigned stack_hi mod 4 = 0 -> Zmod.unsigned stack_hi + 144 <= 2 ^ 32 ->
       machine_ok_in p_funcs stack_lo stack_hi instrs_kernel mH
-        (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap]
-           (Separation.sep (compiler.SeparationLogic.program RV32IM entry (entry_prog ie)) Rdata00))
-        (RexecK (tramp_of entry ie) it (ret_of entry)) b_in ->
+        (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] Rdata00)
+        (RexE entry ie it) b_in ->
       (* le bloc de contexte est disjoint de tout le code exécutable *)
       (forall b, footpr.footpr (Separation.sep (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel)
-                                  (RexecK (tramp_of entry ie) it (ret_of entry))) b ->
+                                  (RexE entry ie it)) b ->
          forall o, zone_p o -> forall i, (i < 4)%nat ->
            b <> Zmod.add (slot (ctx_of cbase (W2N curp)) o) (bits.of_Z 32 (Z.of_nat i))) ->
       @hw_ok 32 h0 ->
@@ -139,9 +142,8 @@ Section Cycle.
         RT (mkMPrivMachine b1 (of_hw (hs_mscratch h0 0)) Machine)
            (fun s => exists b', s = mkMPrivMachine b' (of_hw (hs_mscratch h0 0)) Machine /\
               KPostM p_funcs (ret_of entry) stack_lo stack_hi
-                (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap]
-                   (Separation.sep (compiler.SeparationLogic.program RV32IM entry (entry_prog ie)) Rdata00))
-                (RexecK (tramp_of entry ie) it (ret_of entry)) cur cbase qbase tdom tsrc tdst curp
+                (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] Rdata00)
+                (RexE entry ie it) cur cbase qbase tdom tsrc tdst curp
                 (entry_ctxs (W2N curp) (getRegs b_in) h0 ctxs) qs doms srcs dsts npn nen capn R b' /\
               exists sf, ExitFinalA (ret_of entry)
                 (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)))
@@ -150,7 +152,7 @@ Section Cycle.
   Proof.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
       R mH stack_lo Rdata00 b_in h0 entry ie it HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-      Hpc_in Hmscr Hksp Hea Her Hdisj Hxa_e Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hmok Hcodefar Hhw Hca Hcb Hrt.
+      Hpc_in Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hmok Hcodefar Hhw Hca Hcb Hrt.
     destruct b_in as [ m0 mc0 ].
     unfold machine_ok_in in Hmok.
     destruct Hmok as (Hmem & Hsub & Hal4 & Hnpc & Hinit & Hvalid).
@@ -170,7 +172,11 @@ Section Cycle.
       rewrite Hk. eexists. eapply (ctx_load_val cbase ctxs p (Z.to_nat (o / 4)) _); [|exact Harr].
       rewrite Hl1. assert (o / 4 < 36) by (Z.div_mod_to_equations; lia). lia. }
     assert (Hcode_e: CodeAt (getMem (mkMetricRiscvMachine m0 mc0)) entry (entry_prog ie)).
-    { eapply program_CodeAt; [apply no_inv_entry|]. unfold RdataK in Hmem. ecancel_assumption. }
+    { eapply program_CodeAt; [apply no_inv_entry|]. unfold RexE, RexecKx, RexecK in Hmem. ecancel_assumption. }
+    assert (Hxa_e : XAt (getXAddrs (mkMetricRiscvMachine m0 mc0)) entry 42).
+    { assert (Hlen : length (entry_prog ie) = 42%nat) by reflexivity.
+      rewrite <- Hlen. apply program_XAt.
+      eapply footpr.footpr_sep_subset_r. eapply footpr.footpr_sep_subset_r. exact Hsub. }
     assert (Hksp_val: Memory.load_Z (getMem (mkMetricRiscvMachine m0 mc0)) (slot ctx 140) 4 = Some (Zmod.unsigned stack_hi)).
     { rewrite <- Hksp. exact (ctx_load_val cbase ctxs p 35 _ _ ltac:(rewrite Hl1; lia) Harr). }
     pose proof (trap_entry_correct (Hw := eq_refl) entry ctx ie (getRegs (mkMetricRiscvMachine m0 mc0))
@@ -198,8 +204,8 @@ Section Cycle.
         (Separation.sep (Separation.sep (Separation.sep
            (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel)
            (LowerPipeline.mem_available stack_lo stack_hi))
-           (RdataK stack_hi args (Separation.sep (compiler.SeparationLogic.program RV32IM entry (entry_prog ie)) Rdata00)))
-           (RexecK (tramp_of entry ie) it (ret_of entry)))
+           (RdataK stack_hi args Rdata00))
+           (RexE entry ie it))
         (Separation.sep (Separation.sep (Separation.sep (Scalars.scalar32 cur curp)
            (Scalars.scalar32 (cur + bits.of_Z 32 4)%Zmod (N2W npn)))
            (KArrs cbase qbase tdom tsrc tdst capn (entry_ctxs p regs0 h0 ctxs) qs doms srcs dsts)) R)) mem').
@@ -220,7 +226,7 @@ Section Cycle.
     assert (Hz132: zone_p 132) by (split; [split; lia|reflexivity]).
     assert (Hz136: zone_p 136) by (split; [split; lia|reflexivity]).
     assert (Hsub': PropSet.subset (footpr.footpr (Separation.sep (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel)
-                       (RexecK (tramp_of entry ie) it (ret_of entry)))) (PropSet.of_list xa')).
+                       (RexE entry ie it))) (PropSet.of_list xa')).
     { intros b Hb. pose proof (Hsub b Hb) as Hb0. rewrite Hxeq.
       apply inv_keep; [|intros i Hi; exact (Hcodefar b Hb 136 Hz136 i Hi)].
       apply inv_keep; [|intros i Hi; exact (Hcodefar b Hb 132 Hz132 i Hi)].
@@ -257,8 +263,8 @@ Section Cycle.
       - replace (getXAddrs (mkMetricRiscvMachine m1 mc1)) with xa' by (symmetry; exact Hx1).
         intros b. destruct (V2 b) as [N|N]; [left; intro Hin; apply N; exact (Hxsub b Hin)|right; exact N]. }
     assert (Hmok_t: LowerPipeline.machine_ok p_funcs stack_lo stack_hi instrs_kernel mH'
-                      (RdataK stack_hi args (Separation.sep (compiler.SeparationLogic.program RV32IM entry (entry_prog ie)) Rdata00))
-                      (RexecK (tramp_of entry ie) it (ret_of entry)) (mkMetricRiscvMachine m1 mc1)).
+                      (RdataK stack_hi args Rdata00)
+                      (RexE entry ie it) (mkMetricRiscvMachine m1 mc1)).
     { unfold LowerPipeline.machine_ok.
       replace (getMem (mkMetricRiscvMachine m1 mc1)) with mem' by (symmetry; exact Hm1).
       replace (getXAddrs (mkMetricRiscvMachine m1 mc1)) with xa' by (symmetry; exact Hx1).
@@ -273,7 +279,7 @@ Section Cycle.
     { replace (getRegs (mkMetricRiscvMachine m1 mc1)) with regs' by (symmetry; exact Hr1). exact Hmap1. }
     destruct (tramp_kernel_exit p_funcs stack_hi (ret_of entry) cur cbase qbase tdom tsrc tdst ne cap curp
                 (entry_ctxs p regs0 h0 ctxs) qs doms srcs dsts npn nen capn R mH' stack_lo
-                (Separation.sep (compiler.SeparationLogic.program RV32IM entry (entry_prog ie)) Rdata00)
+                Rdata00 (compiler.SeparationLogic.program RV32IM entry (entry_prog ie))
                 (mkMetricRiscvMachine m1 mc1) (hs_mscratch h0 0) (tramp_of entry ie) it
                 HP' Hne Hcap Hnp Hl1' Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpcb1 Hjal Halr Halu Hra' Hra4 Hca4 Hcr4
                 Hmok_t Hhw' Hca Hcb HR1) as (b1 & Hb1pc & Hb1RT).

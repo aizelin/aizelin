@@ -60,8 +60,8 @@ Section SystemCycle.
     : mem32 -> Prop :=
     (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel *
      LowerPipeline.mem_available stack_lo stack_hi *
-     RdataK stack_hi args (Separation.sep (compiler.SeparationLogic.program RV32IM entry (entry_prog ie)) Rdata00) *
-     RexecK (tramp_of entry ie) it (ret_of entry))%sep.
+     RdataK stack_hi args Rdata00 *
+     RexE entry ie it)%sep.
 
   (** Les structures de données de l'ordonnanceur : la partie de la précondition de [kernel_trap_ok]. *)
   Definition Bker (cur cbase qbase tdom tsrc tdst curp : word) (ctxs : list word)
@@ -77,9 +77,7 @@ Section SystemCycle.
                    (Bker cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn capn).
 
   Definition Pcode p_funcs (entry : word) (ie it : Z) : mem32 -> Prop :=
-    Separation.sep (Separation.sep (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel)
-                                   (RexecK (tramp_of entry ie) it (ret_of entry)))
-                   (compiler.SeparationLogic.program RV32IM entry (entry_prog ie)).
+    Separation.sep (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel) (RexE entry ie it).
 
   (** Les octets que l'utilisateur ne doit pas pouvoir écrire. *)
   Definition Kset p_funcs stack_lo stack_hi (args : list word) (entry : word) (ie it : Z) (Rdata00 : mem32 -> Prop)
@@ -102,9 +100,8 @@ Section SystemCycle.
         RT (mkMPrivMachine b1 (of_hw (hs_mscratch h' 0)) Machine)
            (fun s => exists b', s = mkMPrivMachine b' (of_hw (hs_mscratch h' 0)) Machine /\
               KPostM p_funcs (ret_of entry) stack_lo stack_hi
-                (RdataK stack_hi (args8 cur cbase qbase tdom tsrc tdst ne cap)
-                   (Separation.sep (compiler.SeparationLogic.program RV32IM entry (entry_prog ie)) Rdata00))
-                (RexecK (tramp_of entry ie) it (ret_of entry)) cur cbase qbase tdom tsrc tdst curp
+                (RdataK stack_hi (args8 cur cbase qbase tdom tsrc tdst ne cap) Rdata00)
+                (RexE entry ie it) cur cbase qbase tdom tsrc tdst curp
                 (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) qs doms srcs dsts npn nen capn R' b' /\
               exists sf, ExitFinalA (ret_of entry)
                 (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)))
@@ -144,7 +141,7 @@ Section SystemCycle.
       Zmod.unsigned (ret_of entry) mod 4 = 0 ->
       Zmod.unsigned stack_hi mod 4 = 0 -> Zmod.unsigned stack_hi + 144 <= 2 ^ 32 ->
       (forall b, footpr.footpr (Separation.sep (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel)
-                                  (RexecK (tramp_of entry ie) it (ret_of entry))) b ->
+                                  (RexE entry ie it)) b ->
          forall o, zone_p o -> forall i, (i < 4)%nat ->
            b <> Zmod.add (slot (ctx_of cbase (W2N curp)) o) (bits.of_Z 32 (Z.of_nat i))) ->
       Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
@@ -153,9 +150,7 @@ Section SystemCycle.
                          cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn capn) R)
         (RiscvMachine.getMem m0) ->
       PropSet.subset (footpr.footpr (Separation.sep (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel)
-                                       (RexecK (tramp_of entry ie) it (ret_of entry))))
-                     (PropSet.of_list (RiscvMachine.getXAddrs m0)) ->
-      PropSet.subset (footpr.footpr (compiler.SeparationLogic.program RV32IM entry (entry_prog ie)))
+                                       (RexE entry ie it)))
                      (PropSet.of_list (RiscvMachine.getXAddrs m0)) ->
       regs_initialized.regs_initialized (RiscvMachine.getRegs m0) ->
       ValidB m0 ->
@@ -171,7 +166,7 @@ Section SystemCycle.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
       R stack_lo Rdata00 m0 mc0 h0 entry ie it sl t Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
       Hok0 Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
-      HF0 Hsub0 Hxe0 Hregs0 Hvalid0 HPC HTS Hrt.
+      HF0 Hsub0 Hregs0 Hvalid0 HPC HTS Hrt.
     destruct sl as [ [ml mcl] csl mdl ].
     pose proof HPC as HPC0.
     destruct HPC as (Hbc & Hcs & Hmd).
@@ -195,30 +190,25 @@ Section SystemCycle.
     assert (Hvl: ValidB mach').
     { pose proof (ValidB_BC _ _ _ Hvalid0 Hbc0) as V. unfold ValidB in *. rewrite Hmem', Hxa'. exact V. }
     assert (Hmok': machine_ok_in p_funcs stack_lo stack_hi instrs_kernel mH'
-                     (RdataK stack_hi (args8 cur cbase qbase tdom tsrc tdst ne cap)
-                        (Separation.sep (compiler.SeparationLogic.program RV32IM entry (entry_prog ie)) Rdata00))
-                     (RexecK (tramp_of entry ie) it (ret_of entry)) (mkMetricRiscvMachine mach' mc')).
+                     (RdataK stack_hi (args8 cur cbase qbase tdom tsrc tdst ne cap) Rdata00)
+                     (RexE entry ie it) (mkMetricRiscvMachine mach' mc')).
     { unfold machine_ok_in.
       refine (conj _ (conj _ (conj _ (conj _ (conj _ _))))).
       - change ((Aker p_funcs stack_lo stack_hi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it Rdata00 * eq mH')%sep
                   (RiscvMachine.getMem mach')).
         rewrite Hmem'. exact HAeq.
       - intros x Hx. change (In x (RiscvMachine.getXAddrs mach')). rewrite Hxa'.
-        apply (Bkx x); [right; exact (in_footpr_sep_l _ _ _ Hx) | exact (Hsub0 x Hx)].
+        apply (Bkx x); [right; exact Hx | exact (Hsub0 x Hx)].
       - change (Zmod.unsigned (RiscvMachine.getPc mach') mod 4 = 0). rewrite Hpc', <- Hent. exact Hea.
       - change (RiscvMachine.getNextPc mach' = Zmod.add (RiscvMachine.getPc mach') (bits.of_Z 32 4)).
         rewrite Hnpc', Hpc'. reflexivity.
       - change (regs_initialized.regs_initialized (RiscvMachine.getRegs mach')). rewrite Hregs'.
         intros r Hr. destruct (Hregs0 r Hr) as (v & Hv). exact (Br r (ex_intro _ v Hv)).
       - exact Hvl. }
-    assert (Hxa_e : XAt (RiscvMachine.getXAddrs mach') entry 42).
-    { assert (Hlen: length (entry_prog ie) = 42%nat) by reflexivity.
-      rewrite <- Hlen. rewrite Hxa'. apply program_XAt. intros x Hx.
-      apply (Bkx x); [right; exact (in_footpr_sep_r _ _ _ Hx) | exact (Hxe0 x Hx)]. }
     destruct (trap_cycle p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts
                 npn nen capn R' mH' stack_lo Rdata00 (mkMetricRiscvMachine mach' mc') h' entry ie it
                 HBR' Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-                (eq_trans Hpc' (eq_sym Hent)) Hmscr Hksp Hea Her Hdisj Hxa_e Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
+                (eq_trans Hpc' (eq_sym Hent)) Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
                 Hmok' Hcodefar Hhw' Hca Hcb Hrt) as (b1 & Hb1 & Hrt1).
     exists (mkMetricRiscvMachine mach' mc'), h', R'. split; [reflexivity|].
     exists b1. exact (conj Hb1 Hrt1).
@@ -256,7 +246,7 @@ Section SystemCycle.
       Zmod.unsigned (ret_of entry) mod 4 = 0 ->
       Zmod.unsigned stack_hi mod 4 = 0 -> Zmod.unsigned stack_hi + 144 <= 2 ^ 32 ->
       (forall b, footpr.footpr (Separation.sep (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel)
-                                  (RexecK (tramp_of entry ie) it (ret_of entry))) b ->
+                                  (RexE entry ie it)) b ->
          forall o, zone_p o -> forall i, (i < 4)%nat ->
            b <> Zmod.add (slot (ctx_of cbase (W2N curp)) o) (bits.of_Z 32 (Z.of_nat i))) ->
       Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
@@ -265,9 +255,7 @@ Section SystemCycle.
                          cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn capn) R)
         (RiscvMachine.getMem m0) ->
       PropSet.subset (footpr.footpr (Separation.sep (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel)
-                                       (RexecK (tramp_of entry ie) it (ret_of entry))))
-                     (PropSet.of_list (RiscvMachine.getXAddrs m0)) ->
-      PropSet.subset (footpr.footpr (compiler.SeparationLogic.program RV32IM entry (entry_prog ie)))
+                                       (RexE entry ie it)))
                      (PropSet.of_list (RiscvMachine.getXAddrs m0)) ->
       regs_initialized.regs_initialized (RiscvMachine.getRegs m0) ->
       ValidB m0 ->
@@ -289,7 +277,7 @@ Section SystemCycle.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
       R stack_lo Rdata00 m0 mc0 h0 lo entry ie it Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
       Hok0 Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
-      HF0 Hsub0 Hxe0 Hregs0 Hvalid0 Hwr Hklt HUT.
+      HF0 Hsub0 Hregs0 Hvalid0 Hwr Hklt HUT.
     set (s0 := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
     pose proof (prot_of_range (Hw := eq_refl) (of_hw h0) lo _ Hwr Hklt) as Hprot.
     pose proof (phase_of_UT (Hw := eq_refl) _ s0 h0 (fun t => t.(mpmode) = Machine /\ RT t PostU) Hok0 eq_refl eq_refl Hprot
@@ -299,6 +287,6 @@ Section SystemCycle.
     exact (leaf_cycle p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
              R stack_lo Rdata00 m0 mc0 h0 entry ie it sl t Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
              Hok0 Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
-             HF0 Hsub0 Hxe0 Hregs0 Hvalid0 HPC HTS (proj2 HP)).
+             HF0 Hsub0 Hregs0 Hvalid0 HPC HTS (proj2 HP)).
   Qed.
 End SystemCycle.

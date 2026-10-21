@@ -101,6 +101,9 @@ Section KernelExit.
     pose proof (save_regs_range (width := width) r Hr). assert (r <> 2) by (intros ->; exact (not_in_save_regs_2 Hr)). lia.
   Qed.
 
+  Lemma in_save_regs_complete r : 1 <= r <= 31 -> r <> 2 -> In r save_regs.
+  Proof. intros H1 H2. cbv [save_regs]. cbn [In]. lia. Qed.
+
   Theorem trap_exit_correct (ex ctx: word) (regs0: Registers) (mem0: Mem) (xa0: XAddrs) (h0: HW) z128 z8 :
     Zmod.unsigned ctx mod 4 = 0 -> Zmod.unsigned ctx + 144 <= 2 ^ 32 ->
     getReg regs0 2 = ctx ->
@@ -113,7 +116,8 @@ Section KernelExit.
       h' = hs_mscratch (hs_mepc h0 (Z.land z128 (-4))) (Zmod.unsigned ctx) /\
       getReg regs' 2 = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z8) /\
       (forall r z, In r save_regs -> Memory.load_Z mem0 (slot ctx (4 * r)) 4 = Some z ->
-         getReg regs' r = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)).
+         getReg regs' r = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) /\
+      (forall r, 0 < r < 32 -> exists v, map.get regs' r = Some v).
   Proof.
     intros Hca Hcr Hr0 Hcode Hxa Hz128 Hz8 Hrd.
     destruct (zone_slot (Hw := Hw) ctx Hca Hcr) as [Hal _].
@@ -162,7 +166,7 @@ Section KernelExit.
     { intros p Hp. cbv [save_list] in Hp. apply in_map_iff in Hp as [r [<- Hr]]. cbn [snd]. exact (Hrd r Hr). }
     destruct (Trip_loads (Hw := Hw) 2 ctx zone_p save_list (adv ex 3) regs1 mem0 xa0 h2 Hr1
                 nodup_fst_save_list save_list_regs (zone_save_list (width := width) (Hw := Hw)) Hal Hrd' Hlds Hxl)
-      as (regs2 & T4 & Hb2 & _ & Hval & _ & _).
+      as (regs2 & T4 & Hb2 & _ & Hval & _ & Hmval).
     (* 5 : lw sp, 8(sp) *)
     assert (Haddr8: Utility.add (getReg regs2 2) (ZToReg 8) = slot ctx 8) by (rewrite Hb2; reflexivity).
     assert (T5: Trip 1 (St (adv ex 33) regs2 mem0 xa0 h2)
@@ -173,13 +177,20 @@ Section KernelExit.
     (* 6 : mret *)
     pose proof (Trip_mret (Hw := Hw) (Zmod.add (adv ex 33) 4) regs3 mem0 xa0 h2 (hw_ok_mret h2)
                   (conj Hx6 (conj Hl6 Hv6))) as T6.
-    exists regs3, h2. split; [|split; [reflexivity|split]].
+    exists regs3, h2. split; [|split; [reflexivity|split; [|split]]].
     - refine (Trip_seq _ _ _ _ _ T1 (Trip_seq _ _ _ _ _ T2 (Trip_seq _ _ _ _ _ T3 (Trip_seq _ _ _ _ _ T4 (Trip_seq _ _ _ _ _ T5 T6))))).
     - unfold regs3. apply getReg_setReg_same. lia.
     - intros r z Hr Hz. unfold regs3.
       assert (Hne2: r <> 2) by (intros ->; exact (not_in_save_regs_2 Hr)).
       rewrite getReg_setReg_diff by lia.
       apply (Hval r (4 * r) z); [apply in_map_iff; exists r; split; [reflexivity|exact Hr]|exact Hz].
+    - intros r Hr. unfold regs3.
+      destruct (Z.eq_dec r 2) as [->|Hne2].
+      + eexists. apply mget_setReg_same. lia.
+      + rewrite mget_setReg_diff by lia.
+        assert (Hin: In r save_regs) by (apply in_save_regs_complete; lia).
+        destruct (Hrd r Hin) as (z & Hz).
+        eexists. eapply Hmval; [|exact Hz]. apply in_map_iff. exists r. split; [reflexivity|exact Hin].
   Qed.
 
   (** Variante où le noyau compilé rend le contexte dans [a0] (registre 10) : deux instructions de
@@ -203,7 +214,8 @@ Section KernelExit.
       h' = hs_mscratch (hs_mepc (hs_mscratch h0 (Zmod.unsigned ctx)) (Z.land z128 (-4))) (Zmod.unsigned ctx) /\
       getReg regs' 2 = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z8) /\
       (forall r z, In r save_regs -> Memory.load_Z mem0 (slot ctx (4 * r)) 4 = Some z ->
-         getReg regs' r = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)).
+         getReg regs' r = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) /\
+      (forall r, 0 < r < 32 -> exists v, map.get regs' r = Some v).
   Proof.
     intros Hca Hcr Hr0 Hcode Hxa Hz128 Hz8 Hrd.
     unfold exit_prog_a0 in Hcode. cbn [app] in Hcode. cbn [CodeAt] in Hcode.
@@ -221,8 +233,8 @@ Section KernelExit.
     { exact (Trip_csrr (Hw := Hw) (Zmod.add ex 4) regs0 mem0 xa0 h1 2 832 eq_refl eq_refl (conj Hx2 (conj Hl2 Hv2))). }
     destruct (trap_exit_correct (Zmod.add (Zmod.add ex 4) 4) ctx regs1 mem0 xa0 h1 z128 z8
                 Hca Hcr Hr1 Hcode Hxa
-                Hz128 Hz8 Hrd) as (regs' & h' & T3 & Hh' & Hsp & Hregs).
-    exists regs', h'. split; [|split; [exact Hh'|split; [exact Hsp|exact Hregs]]].
+                Hz128 Hz8 Hrd) as (regs' & h' & T3 & Hh' & Hsp & Hregs & Hinit).
+    exists regs', h'. split; [|split; [exact Hh'|split; [exact Hsp|split; [exact Hregs|exact Hinit]]]].
     exact (Trip_seq _ _ _ _ _ T1 (Trip_seq _ _ _ _ _ T2 T3)).
   Qed.
 End KernelExit.
