@@ -216,7 +216,7 @@ Section KernelMT.
   Lemma MT_csrrw pc regs mem xa h rd rs c12 P :
     fetchable pc mem xa (CSRInstruction (Csrrw rd rs c12)) ->
     perm_trap Machine true c12 = false -> ccls_of (lookupCSR c12) = CFive ->
-    @hw_ok width (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs))) ->
+    (@hw_ok width h -> @hw_ok width (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs)))) ->
     RTs (St (Zmod.add pc 4)
            (if negb (Z.eqb rd 0) then setReg rd (ZToReg (csr_get h (lookupCSR c12))) regs else regs) mem xa
            (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs)))) P ->
@@ -224,7 +224,7 @@ Section KernelMT.
   Proof.
     intros Hf Hp Hc Hok' Hnext.
     refine (MT_tail pc regs mem xa h _ P _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. mdestr m Hpc Hnp Hr Hm Hx.
+    intros m mc Hok Hpc Hnp Hr Hm Hx. mdestr m Hpc Hnp Hr Hm Hx. pose proof (Hok' Hok) as Hok2.
     unfold tail_of.
     match goal with |- context [LeakageOfInstr.leakage_of_instr ?g ?i0] =>
       assert (Hleak: LeakageOfInstr.leakage_of_instr g i0 = (Return None : M (option LeakageOfInstr.LeakageEvent)))
@@ -265,13 +265,13 @@ Section KernelMT.
   (** [mret] : passe en mode utilisateur au [mepc] (état [StRet]). *)
   Lemma MT_mret pc regs mem xa h P :
     fetchable pc mem xa (CSRInstruction Mret) ->
-    @hw_ok width (mret_hw h) ->
+    (@hw_ok width h -> @hw_ok width (mret_hw h)) ->
     RTs (StRet regs mem xa h) P ->
     RTs (St pc regs mem xa h) P.
   Proof.
     intros Hf Hok' Hnext.
     refine (MT_tail pc regs mem xa h _ P _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. mdestr m Hpc Hnp Hr Hm Hx.
+    intros m mc Hok Hpc Hnp Hr Hm Hx. mdestr m Hpc Hnp Hr Hm Hx. pose proof (Hok' Hok) as Hok2.
     unfold tail_of.
     match goal with |- context [LeakageOfInstr.leakage_of_instr ?g ?i0] =>
       assert (Hleak: LeakageOfInstr.leakage_of_instr g i0 = (Return None : M (option LeakageOfInstr.LeakageEvent)))
@@ -284,7 +284,7 @@ Section KernelMT.
     repeat first [ rewrite sat_bind | rewrite sat_ret | rewrite sat_get_mpp | rewrite sat_set_mpp | rewrite sat_set_mode
                  | rewrite sat_get_mpie | rewrite sat_set_mpie | rewrite sat_set_mie | rewrite sat_get_mepc
                  | rewrite sat_setPC | rewrite sat_endCycleNormal | (progress cbn beta) ].
-    split; [exact Hok'|]. eexists _, _. split; [reflexivity|].
+    split; [exact Hok2|]. eexists _, _. split; [reflexivity|].
     cbn. repeat split; reflexivity.
   Qed.
 End KernelMT.
