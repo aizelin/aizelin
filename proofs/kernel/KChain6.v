@@ -210,6 +210,11 @@ Section Loop.
       sf = mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h2) User /\
       Dyn P curp' ctxs' qs' R' m mc h2 /\
       W2N curp' = ((W2N curp + 1) mod pr_npn P)%nat /\
+      (length qs' = pr_nen P /\
+       agree_abs (pr_npn P) (pr_nen P) (absOf ctxs' qs')
+         (AbsKernel.step (fun p => W2N (nth p (pr_doms P) (bits.of_Z 32 0))) (fun e => W2N (nth e (pr_srcs P) (bits.of_Z 32 0)))
+            (fun e => W2N (nth e (pr_dsts P) (bits.of_Z 32 0))) (pr_capn P)
+            (absOf (entry_ctxs (W2N curp) regs_in h' ctxs) qs) (decode (entry_ctxs (W2N curp) regs_in h' ctxs) (W2N curp) (pr_nen P)))) /\
       ctxs_trap (W2N curp) (entry_ctxs (W2N curp) regs_in h' ctxs) ctxs' /\
       RiscvMachine.getPc m = ZToReg (Z.land (Zmod.unsigned (nth (36 * W2N curp' + 32) ctxs' (bits.of_Z 32 0))) (-4)) /\
       (forall r, In r save_regs -> getReg (RiscvMachine.getRegs m) r = nth (36 * W2N curp' + Z.to_nat r) ctxs' (bits.of_Z 32 0)) /\
@@ -293,7 +298,7 @@ Section Loop.
         assert (Hzz : z128 = Zmod.unsigned (nth (36 * q + 32) ctxs' (bits.of_Z 32 0))).
         { pose proof (eq_trans (eq_sym Hl128) Hz128) as E. injection E as E. exact E. }
         rewrite Hw2n.
-        refine (conj eq_refl (conj Hrel0 (conj _ (conj _ (conj _ _))))).
+        refine (conj eq_refl (conj (conj Hlq Hag) (conj Hrel0 (conj _ (conj _ (conj _ _)))))).
         - rewrite Hpc1. cbv [hs_mscratch hs_mepc]. cbn [h_mepc]. rewrite Hzz. reflexivity.
         - intros r Hr.
           assert (Hrg := save_regs_range (width := 32) r Hr).

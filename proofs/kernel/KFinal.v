@@ -53,3 +53,38 @@ Proof.
   - subst curp. vm_compute. reflexivity.
   - subst ctxs. exact ctxs_img_all.
 Qed.
+
+(** A4 : de l'état de reset, autant de phases qu'on veut, chacune liée à un pas abstrait [CUser] puis [CTrap]. *)
+Theorem system_runs_abs (Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c)) (HKS : KSafe imgP)
+  (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
+  curp = Wd 0 -> ctxs = ctxs_img -> @hw_ok 32 h ->
+  DynBoot imgP curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) ->
+  forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+               (RiscvMachine.getXAddrs mb) (hboot h) s0 ->
+  exists cs, forall n, LiveA imgP n cs s0.
+Proof.
+  intros Hcur Hctxs Hok DB Hhi s0 Hs0.
+  refine (boot_liveA Hled imgP mb h curp ctxs qs R (stat2_img E_pcode_ex) HKS eq_refl eq_refl _ Hok DB Hhi _ s0 Hs0).
+  - subst curp. vm_compute. reflexivity.
+  - subst ctxs. exact ctxs_img_all.
+Qed.
+
+(** Les exécutions abstraites ainsi obtenues sont celles de [KIso] : l'isolation concrète s'y applique. *)
+Corollary abs_isolation (P : Params) d (csA csB tA tB : CS) asA asB :
+  KIso.wf (pr_npn P) (pr_nen P) csA -> KIso.wf (pr_npn P) (pr_nen P) csB ->
+  CRun (pr_npn P) (pr_nen P) (pr_capn P) (pr_doms P) (pr_srcs P) (pr_dsts P) csA asA tA ->
+  CRun (pr_npn P) (pr_nen P) (pr_capn P) (pr_doms P) (pr_srcs P) (pr_dsts P) csB asB tB ->
+  AbsKernel.Related (fun p => W2N (nth p (pr_doms P) (bits.of_Z 32 0))) (fun e => W2N (nth e (pr_srcs P) (bits.of_Z 32 0)))
+          (fun e => W2N (nth e (pr_dsts P) (bits.of_Z 32 0))) d asA asB ->
+  AbsKernel.eqv_reach (fun p => W2N (nth p (pr_doms P) (bits.of_Z 32 0))) (fun e => W2N (nth e (pr_srcs P) (bits.of_Z 32 0)))
+            (fun e => W2N (nth e (pr_dsts P) (bits.of_Z 32 0))) d
+            (absOf (cctxs csA) (cqs csA)) (absOf (cctxs csB) (cqs csB)) ->
+  (forall p, (p < pr_npn P)%nat -> W2N (nth p (pr_doms P) (bits.of_Z 32 0)) = d ->
+     nth (36 * p + 11) (cctxs tA) (bits.of_Z 32 0) = nth (36 * p + 11) (cctxs tB) (bits.of_Z 32 0)) /\
+  (forall e, (e < pr_nen P)%nat -> W2N (nth e (pr_dsts P) (bits.of_Z 32 0)) = d ->
+     fst (nth e (cqs tA) ([], [])) = fst (nth e (cqs tB) ([], []))).
+Proof.
+  intros WA WB RA RB Hrel Heqv.
+  exact (KIso.isolation_concrete (pr_npn P) (pr_nen P) (pr_capn P) (pr_doms P) (pr_srcs P) (pr_dsts P) d csA csB asA asB tA tB
+           WA WB RA RB Hrel Heqv).
+Qed.
