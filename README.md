@@ -26,7 +26,7 @@ Chaque flèche est soit un théorème Rocq, soit un écart explicitement listé 
 | J4 | Modèle d'exécution du noyau | **fait** : `trap_entry`, `trap_exit`, tremplin prouvés au niveau ISA |
 | J5 | Micronoyau prouvé | **fait** : noyau bedrock2 prouvé contre une spécification abstraite, compilé, théorème d'isolation |
 | J6 | Programmes utilisateur CompCert | **fait** : deux processus qui échangent un message à travers le noyau, démo sur le RTL (Verilator), validateur de traduction, `boot.s` prouvé, confinement du mode U |
-| J7 | Pont CompCert ↔ riscv-coq | **fait pour le périmètre « binaire des deux programmes »** : `UT` prouvé sur le code machine, relié au bouclage des phases ; reste la sûreté du noyau `KSafe` (hypothèse) |
+| J7 | Pont CompCert ↔ riscv-coq | **fait pour le périmètre « binaire des deux programmes »** : `UT` prouvé sur le code machine, relié au bouclage des phases ; sûreté du noyau `KSafe imgP` démontrée (J8 B3) |
 | J8 | Théorème de bout en bout | **partiel** : bouclage des phases (`live_all2`, `boot_live2`) sous les hypothèses ci-dessous ; l'énoncé final n'est pas assemblé |
 | J9 | ASIC (étendu) | à faire |
 
@@ -43,7 +43,7 @@ Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journaux techniques 
 
 ### Ce qui reste
 
-1. **`KSafe`** : démontrer que le cycle du noyau (entrée, noyau compilé, sortie) est sûr et termine depuis tout état d'arrivée d'une trap de l'invariant. Aujourd'hui c'est une hypothèse (l'ancien `RT … PostU`).
+1. ~~`KSafe`~~ **fait (2026-10-22, `KSafeImg.ksafe_img`)**. Reste : lier les octets du `.hex` à la mémoire d amorçage (`dynboot_img`), matériel (C1–C5).
 2. **J8** : assembler l'énoncé final (isolation + programmes + processeur) et vérifier sa liste d'axiomes ; vérifier la disposition de l'image par calcul plutôt que par hypothèse.
 3. **J2 restant** : équivalence non bornée, RVFI + riscv-formal, UART, essai sur carte.
 4. **J9** (étendu) : ASIC.
@@ -69,7 +69,7 @@ Liste détaillée et à jour : [docs/tcb.md](docs/tcb.md). Les principales :
 
 - **Outils non prouvés** : le noyau de Rocq, l'extraction Kami → Bluespec, `bsc`, Yosys, nextpnr, le FPGA, l'assembleur GNU (mots de `boot.s`), CompCert (sa sémantique n'est pas reliée à riscv-coq ; ABI avec flottants que ce CPU n'a pas, programmes entiers uniquement ; licence non commerciale).
 - **Spécification écrite à la main** pour les traps privilégiés, les interruptions et la PMP (riscv-coq n'en a pas) : contrôlée par tests différentiels et QEMU, pas par une preuve de fidélité. riscv-coq est patché pour les CSR PMP.
-- **Sûreté du noyau (`KSafe`) supposée**, pas démontrée ; de même `Hled` (le port de sortie est un périphérique de la plateforme), la disposition de l'image (`Stat2`, état d'amorçage) et l'état de reset du processeur.
+- `Sûreté du noyau `KSafe imgP` démontrée (J8 B3). Supposés : `Hled` (le port de sortie est un périphérique de la plateforme), la disposition de l'image (`Stat2`, état d'amorçage) et l'état de reset du processeur.
 - **Le fetch en mode U n'est pas vérifié par la PMP** (décision E1) ; les deux processus ne sont pas isolés l'un de l'autre en mémoire (même région inscriptible), seulement du noyau ; le mode U peut écrire toute la plage `[0x4000, 0x10012000)`.
 - **Interruptions asynchrones non modélisées** dans la sûreté du mode U (masquées en pratique) ; aucune garantie de latence ni de vivacité.
 - **Écarts à l'ISA** (volontaires, listés) : `mip.MTIP` lu à 0, `MPRV`/`TW` figés, `wfi`/`sfence.vma` sans effet, `mtvec` direct seulement, pas de mode S.

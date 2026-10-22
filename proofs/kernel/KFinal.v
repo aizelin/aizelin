@@ -1,7 +1,7 @@
 (** * J8 / A3 : énoncé final de bouclage pour l'image réelle.
 
     Instancie [boot_live2] avec les paramètres de [scripts/mk-image.py] ([imgP], voir [KImageStat]). Les hypothèses
-    restantes sont exactement : [KSafe imgP] (sûreté du noyau compilé, voir l'obstacle B2 de [docs/tcb.md]), l'existence
+    restantes sont : l'existence
     d'une mémoire satisfaisant [Pcode] (témoin de non-vacuité de la disposition), l'état d'amorçage concret
     ([DynBoot], [UHi], [CtxAll], à établir pour le contenu de l'image : plan A2) et le matériel en bon état de marche. *)
 
@@ -29,7 +29,7 @@ Require compiler.SeparationLogic compiler.regs_initialized.
 Require Import riscv.Platform.FE310ExtSpec.
 Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.MinimalMMIO riscv.Spec.Primitives.
 Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
-Require Import KImageLayout KImageStat KChain8 KImageBoot KImageEx.
+Require Import KImageLayout KImageStat KChain8 KImageBoot KImageEx KSafeImg.
 
 Open Scope Z_scope.
 
@@ -40,7 +40,7 @@ Existing Instance KCompile.RV32I_bitwidth.
 Local Notation word := (bits 32).
 Local Notation mem32 := (@Interface.map.rep word Init.Byte.byte KCompile.mem32).
 
-Theorem system_runs (Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c)) (HKS : KSafe imgP)
+Theorem system_runs (Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c))
   (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
   curp = Wd 0 -> ctxs = ctxs_img -> @hw_ok 32 h ->
   DynBoot imgP curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) ->
@@ -49,13 +49,13 @@ Theorem system_runs (Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 
   forall n, Live imgP n s0.
 Proof.
   intros Hcur Hctxs Hok DB Hhi s0 Hs0 n.
-  refine (boot_live2 Hled imgP mb h curp ctxs qs R (stat2_img E_pcode_ex) HKS eq_refl eq_refl _ Hok DB Hhi _ s0 Hs0 n).
+  refine (boot_live2 Hled imgP mb h curp ctxs qs R (stat2_img E_pcode_ex) ksafe_img eq_refl eq_refl _ Hok DB Hhi _ s0 Hs0 n).
   - subst curp. vm_compute. reflexivity.
   - subst ctxs. exact ctxs_img_all.
 Qed.
 
 (** A4 : de l'état de reset, autant de phases qu'on veut, chacune liée à un pas abstrait [CUser] puis [CTrap]. *)
-Theorem system_runs_abs (Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c)) (HKS : KSafe imgP)
+Theorem system_runs_abs (Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c))
   (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
   curp = Wd 0 -> ctxs = ctxs_img -> @hw_ok 32 h ->
   DynBoot imgP curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) ->
@@ -64,7 +64,7 @@ Theorem system_runs_abs (Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (
   exists cs, forall n, LiveA imgP n cs s0.
 Proof.
   intros Hcur Hctxs Hok DB Hhi s0 Hs0.
-  refine (boot_liveA Hled imgP mb h curp ctxs qs R (stat2_img E_pcode_ex) HKS eq_refl eq_refl _ Hok DB Hhi _ s0 Hs0).
+  refine (boot_liveA Hled imgP mb h curp ctxs qs R (stat2_img E_pcode_ex) ksafe_img eq_refl eq_refl _ Hok DB Hhi _ s0 Hs0).
   - subst curp. vm_compute. reflexivity.
   - subst ctxs. exact ctxs_img_all.
 Qed.

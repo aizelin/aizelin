@@ -411,7 +411,7 @@ Section Loop2.
   (** Sûreté du noyau : le cycle du noyau est sûr depuis tout état d'arrivée de trap d'un état bon. *)
   Definition KSafe (P : Params) : Prop :=
     forall curp ctxs qs R m0 mc0 h0 sl t,
-      Dyn P curp ctxs qs R m0 mc0 h0 ->
+      Dyn P curp ctxs qs R m0 mc0 h0 -> PmpBoot h0 ->
       PC (Kset_of P curp ctxs qs) (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User) sl ->
       TrapState h0 sl t -> TrapAny h0 t -> RT t PostU.
 
@@ -448,7 +448,7 @@ Section Loop2.
                   Hprot (fun t Ht => proj1 Ht) s0 HUT (PC_refl _ _) Hvalid0) as Hph.
     eapply Phase_mono; [| exact Hph].
     intros sl t HPC HTS HP.
-    pose proof (HKS curp ctxs qs R m0 mc0 h0 sl t HD0 HPC HTS (proj2 HP)) as HRT.
+    pose proof (HKS curp ctxs qs R m0 mc0 h0 sl t HD0 Hpmp HPC HTS (proj2 HP)) as HRT.
     pose proof (leaf_cycle pf shi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
                   R slo R00 m0 mc0 h0 entry ie it sl t Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
                   Hok0 Hent Hmscr (Hksp _ Hcur) Hea Her (Hdisj _ Hcur) Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4

@@ -7,7 +7,7 @@
     toute partie de [S_img], avec la configuration PMP de l'image ([PmpBoot]). *)
 
 From Coq Require Import ZArith List Lia.
-Require Import coqutil.Map.Interface.
+Require Import coqutil.Map.Interface coqutil.Map.Properties.
 Require Import riscv.Utility.Utility.
 Require Import riscv.Spec.Machine riscv.Spec.Decode.
 Require Import riscv.Platform.FE310ExtSpec.
@@ -112,6 +112,26 @@ Section GateImg.
     - cbv [isMMIOAligned FE310_mmio] in Hal. cbn in Hal. destruct Hal as (-> & Hal).
       apply pmp_ok_machine; [pose proof (Zmod.unsigned_range x); lia | right; right; reflexivity | exact Hal].
   Qed.
+  Lemma mmio_iff (x: word) : isMMIOAddr x <-> (isOTP x \/ isPRCI x \/ isGPIO0 x \/ isUART0 x \/ isSPI1 x).
+  Proof. split; intro H; exact H. Qed.
+
+  (** Une fenêtre alignée de périphérique est faite d'adresses de périphérique. *)
+  Lemma mmio_window (a: word) n i :
+    isMMIOAddr a -> isMMIOAligned n a -> (i < n)%nat -> isMMIOAddr (Zmod.add a (bits.of_Z 32 (Z.of_nat i))).
+  Proof.
+    intros Ha (-> & Hal) Hi.
+    assert (HM : 2 ^ 32 = 4294967296) by reflexivity.
+    pose proof (Zmod.unsigned_range a) as Hr.
+    rewrite mmio_iff. apply mmio_iff in Ha.
+    assert (Hua : Zmod.unsigned a < 4294967296) by lia.
+    assert (Hu : Zmod.unsigned (Zmod.add a (bits.of_Z 32 (Z.of_nat i))) = Zmod.unsigned a + Z.of_nat i).
+    { apply unsigned_add_of_Z_small; [lia|].
+      destruct Ha as [H|[H|[H|[H|H]]]]; cbv [isOTP isPRCI isGPIO0 isUART0 isSPI1] in H; lia. }
+    cbv [isOTP isPRCI isGPIO0 isUART0 isSPI1]. rewrite Hu.
+    destruct Ha as [H|[H|[H|[H|H]]]]; cbv [isOTP isPRCI isGPIO0 isUART0 isSPI1] in H;
+      [left|right; left|right; right; left|right; right; right; left|right; right; right; right]; Z.div_mod_to_equations; lia.
+  Qed.
+
 End GateImg.
 
 Require Import riscv.Platform.MetricRiscvMachine.
@@ -127,6 +147,19 @@ Section RTRestricted.
   Context {BW: Bitwidth 32} {Mem: map.map word byte} {Mem_ok: map.ok Mem} {Registers: map.map Register word}.
   Local Existing Instance FE310_mmio.
   Local Notation M := (free action result).
+
+  Lemma Fr_of_split (mem mK mR: Mem) :
+    map.split mem mK mR -> map.undef_on mem isMMIOAddr ->
+    Fr (width := 32) (fun k => map.get mK k <> None) mR.
+  Proof.
+    intros Hs Hu. split.
+    - intros k Hk. destruct Hs as [_ Hd]. destruct (map.get mR k) as [v|] eqn:E; [|reflexivity].
+      exfalso. destruct (map.get mK k) as [w|] eqn:E2; [|apply Hk; reflexivity]. exact (Hd k w v E2 E).
+    - intros a n Ha Hal i Hi. pose proof (mmio_window a n i Ha Hal Hi) as Hw.
+      pose proof (Hu _ Hw) as Hn. destruct Hs as [Hm _]. destruct (map.get mR (Zmod.add a (bits.of_Z 32 (Z.of_nat i)))) as [v|] eqn:E; [|reflexivity].
+      exfalso. rewrite Hm, map.get_putmany_dec, E in Hn. rewrite map.get_empty in Hn. discriminate.
+  Qed.
+
 
   (** Un [runsTo] de bedrock2 pour la machine **restreinte** [b0] (mémoire réduite à l'empreinte du noyau),
       avec cadre [m2] (le reste de la mémoire), donne le [RT] de la machine complète en mode M, sous la PMP de

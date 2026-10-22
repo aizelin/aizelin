@@ -668,4 +668,46 @@ Section KernelMT3.
       eapply (MT_jal (adv entry 41) regs6 mem5 xa5 h2 1 jal_imm P fetchF Hjal).
       exact Hnext.
   Qed.
+
+  (** Le stub de sortie avec liaison [csrw mscratch, a0 ; csrr sp, mscratch], forme « introduction ». *)
+  Theorem trap_exit_a0_RT (ex ctx: word) (regs0: Registers) (mem0: Mem) (xa0: XAddrs) (h0: HW) z128 z8 :
+    Zmod.unsigned ctx mod 4 = 0 -> Zmod.unsigned ctx + 144 <= 2 ^ 32 ->
+    getReg regs0 10 = ctx ->
+    CodeAt mem0 ex exit_prog_a0 -> XAt xa0 ex 37 ->
+    Memory.load_Z mem0 (slot ctx 128) 4 = Some z128 ->
+    Memory.load_Z mem0 (slot ctx 8) 4 = Some z8 ->
+    (forall r, In r save_regs -> exists z, Memory.load_Z mem0 (slot ctx (4 * r)) 4 = Some z) ->
+    exists regs' h',
+      h' = hs_mscratch (hs_mepc (hs_mscratch h0 (Zmod.unsigned ctx)) (Z.land z128 (-4))) (Zmod.unsigned ctx) /\
+      getReg regs' 2 = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z8) /\
+      (forall r z, In r save_regs -> Memory.load_Z mem0 (slot ctx (4 * r)) 4 = Some z ->
+         getReg regs' r = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) /\
+      (forall r, 0 < r < 32 -> exists v, map.get regs' r = Some v) /\
+      (forall P, RTs (StRet regs' mem0 xa0 h') P -> RTs (St ex regs0 mem0 xa0 h0) P).
+  Proof.
+    intros Hca Hcr Hr0 Hcode Hxa Hz128 Hz8 Hrd.
+    unfold exit_prog_a0 in Hcode. cbn [app] in Hcode. cbn [CodeAt] in Hcode.
+    destruct Hcode as (Hl1 & Hv1 & Hl2 & Hv2 & Hcode).
+    change (XAt xa0 ex 37) with (XAt xa0 ex (2 + 35)) in Hxa.
+    apply XAt_add in Hxa as [Hxh Hxa]. cbn [XAt] in Hxh. destruct Hxh as (Hx1 & Hx2 & _).
+    set (h1 := hs_mscratch h0 (Zmod.unsigned ctx)).
+    set (regs1 := setReg 2 (ZToReg (csr_get h1 (lookupCSR 832))) regs0).
+    assert (Hr1: getReg regs1 2 = ctx).
+    { unfold regs1. rewrite getReg_setReg_same by lia. exact (ZToReg_unsigned (Hw := Hw) ctx). }
+    destruct (trap_exit_RT (Zmod.add (Zmod.add ex 4) 4) ctx regs1 mem0 xa0 h1 z128 z8
+                Hca Hcr Hr1 Hcode Hxa Hz128 Hz8 Hrd) as ((Hsp & Hregs & Hinit) & HRT).
+    exists (setReg 2 (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z8))
+              (loads_regs ctx save_list (setReg 5 (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z128)) regs1) mem0)),
+           (hs_mscratch (hs_mepc h1 (Z.land z128 (-4))) (Zmod.unsigned ctx)).
+    refine (conj eq_refl (conj Hsp (conj Hregs (conj Hinit _)))).
+    intros P Hnext.
+    assert (Hrng: 0 <= Zmod.unsigned ctx < 2 ^ width)
+      by (pose proof (bits.unsigned_range ctx) as R; apply R; lia).
+    eapply (MT_csrrw (Hw := Hw) ex regs0 mem0 xa0 h0 0 10 832 P (conj Hx1 (conj Hl1 Hv1)) eq_refl eq_refl).
+    { intros Hok. rewrite Hr0. exact (hw_ok_hs_mscratch h0 (Zmod.unsigned ctx) Hok Hrng). }
+    rewrite Hr0. cbn [Z.eqb negb Pos.eqb]. cbv iota.
+    change (csr_set h0 (lookupCSR 832) (regToZ_unsigned ctx)) with h1.
+    eapply (MT_csrr (Hw := Hw) (Zmod.add ex 4) regs0 mem0 xa0 h1 2 832 P (conj Hx2 (conj Hl2 Hv2)) eq_refl eq_refl).
+    exact (HRT P Hnext).
+  Qed.
 End KernelMT3.
