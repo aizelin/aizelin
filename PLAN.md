@@ -155,7 +155,7 @@ Chaque ligne : ce qu'il faut, difficulté, dépendance. « Fait » = commité et
 
 **B. Sûreté du noyau `KSafe` (le gros chantier)**
 5. **B1 — Règles d'introduction du mode M (fait : `KernelMT.v`, `KernelMT2.v` ; stubs `tramp_RT`, `trap_exit_RT`, `trap_entry_RT`)** pour les ≈ 90 instructions des stubs (`csrrw`, `csrrs`, `lw`, `sw`, `addi`, `jal`, `mret`…), sur le modèle de `KernelUT.v`. Difficulté moyenne (long, répétitif).
-6. **B2 — Accès du noyau compilé (essai concluant : `RT_embed_S` dans `KernelEmbedS.v` ; reste le lemme de cadre, `GateS` pour l'image et l'assemblage)** (obstacle de `docs/tcb.md`) : soit prouver que tout accès du code généré est aligné, soit retirer l'exigence en rendant le mode M insensible aux frontières PMP (touche T-priv). Difficulté élevée : décision d'architecture. **Bloquant pour `KSafe`.**
+6. **B2 — Accès du noyau compilé (fait : `RT_embed_S`, `RT_frame`, `gate_img`, `RT_embed_restricted` ; reste l'application à `compiler_correct_wp` et l'assemblage B3)** (obstacle de `docs/tcb.md`) : soit prouver que tout accès du code généré est aligné, soit retirer l'exigence en rendant le mode M insensible aux frontières PMP (touche T-priv). Difficulté élevée : décision d'architecture. **Bloquant pour `KSafe`.**
 7. **B3 — Terminaison** du cycle du noyau (déjà fournie par `compiler_correct_wp`), assemblage de `RT t PostU`. Dépend de B1, B2.
 
 **C. Matériel et chaîne de synthèse (demande une carte ou des outils)**
