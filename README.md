@@ -69,7 +69,7 @@ Liste détaillée et à jour : [docs/tcb.md](docs/tcb.md). Les principales :
 
 - **Outils non prouvés** : le noyau de Rocq, l'extraction Kami → Bluespec, `bsc`, Yosys, nextpnr, le FPGA, l'assembleur GNU (mots de `boot.s`), CompCert (sa sémantique n'est pas reliée à riscv-coq ; ABI avec flottants que ce CPU n'a pas, programmes entiers uniquement ; licence non commerciale).
 - **Spécification écrite à la main** pour les traps privilégiés, les interruptions et la PMP (riscv-coq n'en a pas) : contrôlée par tests différentiels et QEMU, pas par une preuve de fidélité. riscv-coq est patché pour les CSR PMP.
-- `Sûreté du noyau `KSafe imgP` démontrée (J8 B3). Supposés : `Hled` (le port de sortie est un périphérique de la plateforme), la disposition de l'image (`Stat2`, état d'amorçage) et l'état de reset du processeur.
+- Sûreté du noyau `KSafe imgP` démontrée (J8 B3). Supposés : `Hled` (le port de sortie est un périphérique de la plateforme), la disposition de l'image (`Stat2`, état d'amorçage) et l'état de reset du processeur.
 - **Le fetch en mode U n'est pas vérifié par la PMP** (décision E1) ; les deux processus ne sont pas isolés l'un de l'autre en mémoire (même région inscriptible), seulement du noyau ; le mode U peut écrire toute la plage `[0x4000, 0x10012000)`.
 - **Interruptions asynchrones non modélisées** dans la sûreté du mode U (masquées en pratique) ; aucune garantie de latence ni de vivacité.
 - **Écarts à l'ISA** (volontaires, listés) : `mip.MTIP` lu à 0, `MPRV`/`TW` figés, `wfi`/`sfence.vma` sans effet, `mtvec` direct seulement, pas de mode S.
