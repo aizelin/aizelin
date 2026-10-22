@@ -41,3 +41,14 @@ Redirect "tramp.txt" Compute tramp_words.
 Redirect "kernel.txt" Compute kernel_words.
 Redirect "consts.txt" Compute (ENTRY, TRAMP, KBASE, f_rel_pos_kernel,
   List.length entry_words, List.length exit_words, List.length tramp_words, List.length kernel_words).
+
+(** Données initiales du noyau (modèle de [dynboot_img] / [Fk_img]) : [scripts/check-image.sh] les compare
+    aux octets de [program0..3.hex]. *)
+Require Import riscv.Utility.Words32Naive riscv.Utility.Utility.
+Require Import KImageStat KImageBoot KImageEx.
+Local Notation word := (bits 32).
+Definition data_w (l : list word) : list Z := List.map Zmod.unsigned l.
+Redirect "ctxs.txt" Compute data_w ctxs_img.
+Redirect "args.txt" Compute data_w args_img.
+Redirect "tabs.txt" Compute (data_w [Wd 0; Wd 1], data_w [Wd 0; Wd 1], data_w [Wd 1; Wd 0]).
+Redirect "cur.txt" Compute (data_w [Wd 0; Wd 2]).
