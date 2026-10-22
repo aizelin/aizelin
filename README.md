@@ -43,8 +43,8 @@ Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journaux techniques 
 
 ### Ce qui reste
 
-1. ~~`KSafe`~~ **fait (2026-10-22, `KSafeImg.ksafe_img`)**. Reste : lier les octets du `.hex` à la mémoire d amorçage (`dynboot_img`), matériel (C1–C5).
-2. **J8** : assembler l'énoncé final (isolation + programmes + processeur) et vérifier sa liste d'axiomes ; vérifier la disposition de l'image par calcul plutôt que par hypothèse.
+1. ~~`KSafe`~~ **fait (2026-10-22, `KSafeImg.ksafe_img`)**. L image `.hex` est contrôlée par `scripts/check-image.py` (pas prouvée en Coq).
+2. **J8** : `KFinal.system_runs` est énoncé et ses axiomes sont listés ; restent `Hled`, `hw_ok h` et l état de reset réel comme hypothèses.
 3. **J2 restant** : équivalence non bornée, RVFI + riscv-formal, UART, essai sur carte.
 4. **J9** (étendu) : ASIC.
 
