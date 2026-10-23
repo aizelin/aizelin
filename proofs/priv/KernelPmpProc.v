@@ -106,3 +106,33 @@ Lemma pmp_p1_denied addr sz at_ :
 Proof.
   intros Hlo Hhi Hsz. wbounds addr sz. pmp_prove.
 Qed.
+
+(** ** Confinement : ce que la PMP autorise en mode U, réciproquement.
+    Un rangement accepté par [cfgP0] tombe dans la pile du producteur ; un rangement accepté par [cfgP1] tombe dans
+    [0x6000, 0x10013000) (pile du consommateur et port de sortie). *)
+Ltac conf_prove addr sz H :=
+  wbounds addr sz;
+  cbv [pmp_ok entry_match entry_ok region pmp_cfg pmp_addr overlaps contains perm cfg_r cfg_w cfg_x
+       cfgP0 cfgP1 PA0 PA1 PA2 PA3] in H;
+  cbn in H;
+  repeat match type of H with
+  | context [ if ?c then _ else _ ] => destruct c eqn:?; cbn in H
+  end;
+  try discriminate H;
+  repeat match goal with
+  | E : (_ && _)%bool = true |- _ => apply Bool.andb_true_iff in E; destruct E
+  | E : (_ && _)%bool = false |- _ => apply Bool.andb_false_iff in E
+  | E : (_ <? _) = true |- _ => apply Z.ltb_lt in E
+  | E : (_ <? _) = false |- _ => apply Z.ltb_ge in E
+  | E : (_ <=? _) = true |- _ => apply Z.leb_le in E
+  | E : (_ <=? _) = false |- _ => apply Z.leb_gt in E
+  end;
+  first [ lia | (repeat match goal with E : _ \/ _ |- _ => destruct E end; lia) ].
+
+Lemma pmp_p0_store_confined addr sz :
+  1 <= sz -> pmp_ok cfgP0 PA0 PA1 PA2 PA3 User Store addr sz = true -> 0x4000 <= addr /\ addr + sz <= 0x6000.
+Proof. intros Hsz H. conf_prove addr sz H. Qed.
+
+Lemma pmp_p1_store_confined addr sz :
+  1 <= sz -> pmp_ok cfgP1 PA0 PA1 PA2 PA3 User Store addr sz = true -> 0x6000 <= addr /\ addr + sz <= 0x10013000.
+Proof. intros Hsz H. conf_prove addr sz H. Qed.

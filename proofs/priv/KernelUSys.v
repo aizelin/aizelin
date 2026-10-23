@@ -125,3 +125,19 @@ Section Sys.
       | split; [ intros Hlt; exfalso; lia | intros _; exact Hc1 ] ].
   Qed.
 End Sys.
+
+(** C4a : isolation mémoire concrète.  Sous l'une des deux configurations par processus, tout rangement que la PMP
+    laisse passer en mode U tombe dans la région du processus : la pile [0x4000, 0x6000) pour [cfgP0] (producteur), la pile
+    [0x6000, 0x8000) et le port de sortie pour [cfgP1] (consommateur) ; jamais dans la pile de l'autre processus, ni
+    dans le code, ni dans les données du noyau. *)
+Theorem user_store_confined (h: HW) (addr sz: Z) :
+  PmpAny h -> 1 <= sz -> pmp_okR (of_hw h) User Store addr sz = true ->
+  (h_pmpcfg0 h = cfgP0 /\ 0x4000 <= addr /\ addr + sz <= 0x6000) \/
+  (h_pmpcfg0 h = cfgP1 /\ 0x6000 <= addr /\ addr + sz <= 0x10013000).
+Proof.
+  intros [(C & A0 & A1 & A2 & A3) | (C & A0 & A1 & A2 & A3)] Hsz H.
+  - left. refine (conj C _). cbv [pmp_okR of_hw] in H. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in H.
+    rewrite C, A0, A1, A2, A3 in H. exact (pmp_p0_store_confined addr sz Hsz H).
+  - right. refine (conj C _). cbv [pmp_okR of_hw] in H. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in H.
+    rewrite C, A0, A1, A2, A3 in H. exact (pmp_p1_store_confined addr sz Hsz H).
+Qed.
