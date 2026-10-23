@@ -22,6 +22,7 @@ Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.Instru
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
 Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4.
+Require Import processor.KernelPmpProc.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
   processor.KernelUser processor.KernelConf processor.KernelConf2 processor.KernelPhase processor.Transfer processor.KernelProt
@@ -89,6 +90,7 @@ Section BootPhase.
       Z.of_nat (npn + nen + capn)%nat < 2 ^ 20 ->
       req_stack_size_kernel <= Zmod.unsigned (Zmod.sub stack_hi stack_lo) / SeparationLogic.bytes_per_word ->
       Zmod.unsigned (Zmod.sub stack_hi stack_lo) mod SeparationLogic.bytes_per_word = 0 ->
+      CtxCfg npn ctxs ->
       (* l'état de reset du processeur *)
       @hw_ok 32 h ->
       (* disposition de l'image : le code d'entrée est au vecteur de trap de boot.s (0x100), le contexte du
@@ -137,7 +139,7 @@ Section BootPhase.
   Proof.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
       R stack_lo Rdata00 mb h entry ie it Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-      Hok Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
+      HCfg Hok Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
       HF0 Hsub0 Hregs0 Hvalid0 Hklt HUT s0 Hs0.
     pose proof (HUT s0 Hs0) as HUT0.
     destruct Hs0 as (Hok1 & m & mc & Hs & Hpc & Hnp' & Hr & Hm & Hxa).
@@ -154,7 +156,7 @@ Section BootPhase.
                      (RiscvMachine.getMem mb) (RiscvMachine.getXAddrs mb) l0 t0)
                   mc (hfirst h) 0x4000 entry ie it
                   Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-                  Hok1
+                  HCfg Hok1
                   (eq_trans Hent (eq_sym Htt))
                   (eq_trans (f_equal ZToReg Hscr) Hmscr)
                   Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb

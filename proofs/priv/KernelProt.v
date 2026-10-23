@@ -5,8 +5,8 @@
     l'utilisateur que la PMP permet évite [K] : c'est l'hypothèse de protection de
     [KChain4.user_phase_cycle] ([Prot]).
 
-    [boot_pmp_writable] : la configuration écrite par [sw/boot/boot.s] ([pmpcfg0 = 0x0B0B0D08],
-    [pmpaddr0..3 = 0x800, 0x1000, 0x4004800, 0x4004C00]) ne permet d'écrire qu'à partir de l'adresse
+    [pmp_writable_P] : la configuration écrite par [sw/boot/boot.s] ([pmpcfg0 = cfgP0 ou cfgP1], voir KernelPmpProc;
+    [pmpaddr0..3 = 0x800, 0x1000, 0x1800, 0x4004C00]) ne permet d'écrire qu'à partir de l'adresse
     0x4000 (données utilisateur [0x4000, 0x10012000) et port de sortie [0x10012000, 0x10013000)) ; la région
     [0x2000, 0x4000) (code et rodata des programmes utilisateur) est en lecture et exécution seulement. *)
 
@@ -21,7 +21,7 @@ Require Import processor.PmpSpec.
 Require Import processor.PrivPlatform.
 Require Import processor.CsrSpec.
 Require Import processor.Transfer.
-Require Import processor.KernelConf.
+Require Import processor.KernelConf processor.KernelPmpProc.
 Import ListNotations.
 
 Local Open Scope Z_scope.
@@ -92,19 +92,18 @@ Section KernelProt.
         | exact (store_prot cs lo K _ 4%nat Hw0 Hk ltac:(auto) Hg) ].
   Qed.
 
-  (** La configuration de [boot.s] : on ne peut écrire qu'à partir de 0x4000 (la région [0x2000, 0x4000) est en lecture et exécution seulement). *)
-  Lemma boot_pmp_writable (cs: PrivRegs) :
-    cs.(r_pmpcfg0) = 0x0B0B0D08 -> cs.(r_pmpaddr0) = 0x800 -> cs.(r_pmpaddr1) = 0x1000 ->
-    cs.(r_pmpaddr2) = 0x4004800 -> cs.(r_pmpaddr3) = 0x4004C00 ->
+  (** Les deux configurations par processus (C4a) : on ne peut écrire qu'à partir de 0x4000 (la région [0x2000, 0x4000) est
+      en lecture et exécution seulement). *)
+  Lemma pmp_writable_P (cs: PrivRegs) :
+    (cs.(r_pmpcfg0) = cfgP0 \/ cs.(r_pmpcfg0) = cfgP1) -> cs.(r_pmpaddr0) = 0x800 -> cs.(r_pmpaddr1) = 0x1000 ->
+    cs.(r_pmpaddr2) = 0x1800 -> cs.(r_pmpaddr3) = 0x4004C00 ->
     pmp_writable_from cs 0x4000.
   Proof.
     intros Hc H0 H1 H2 H3 i l h Hi Hreg Hwr.
-    rewrite Hc in Hwr. rewrite Hc, H0, H1, H2, H3 in Hreg.
-    destruct i as [|[|[|[|i']]]].
-    - vm_compute in Hwr. discriminate Hwr.
-    - vm_compute in Hwr. discriminate Hwr.
-    - vm_compute in Hreg. injection Hreg as <- <-. split; vm_compute; discriminate.
-    - vm_compute in Hreg. injection Hreg as <- <-. split; vm_compute; discriminate.
-    - exfalso. lia.
+    rewrite H0, H1, H2, H3 in Hreg.
+    destruct Hc as [Hc | Hc]; rewrite Hc in Hwr, Hreg; unfold cfgP0, cfgP1 in Hwr, Hreg;
+      destruct i as [|[|[|[|i']]]]; try (exfalso; lia);
+      first [ (vm_compute in Hwr; discriminate Hwr)
+            | (vm_compute in Hreg; injection Hreg as <- <-; split; vm_compute; discriminate) ].
   Qed.
 End KernelProt.

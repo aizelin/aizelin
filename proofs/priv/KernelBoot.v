@@ -44,7 +44,7 @@ Require Import processor.KernelTrip.
 Require Import processor.KernelSaves.
 Require Import processor.KernelEntry.
 Require Import processor.KernelExit.
-Require Import processor.KernelProt.
+Require Import processor.KernelProt processor.KernelPmpProc.
 Import ListNotations.
 
 Local Open Scope Z_scope.
@@ -79,11 +79,11 @@ Definition boot_head : list Instruction :=
     CSRInstruction (Csrrw 0 5 0x3b0);
     IInstruction (Lui 5 0x1000);
     CSRInstruction (Csrrw 0 5 0x3b1);
-    IInstruction (Lui 5 0x4005000); IInstruction (Addi 5 5 (-2048));
+    IInstruction (Lui 5 0x2000); IInstruction (Addi 5 5 (-2048));
     CSRInstruction (Csrrw 0 5 0x3b2);
     IInstruction (Lui 5 0x4005000); IInstruction (Addi 5 5 (-1024));
     CSRInstruction (Csrrw 0 5 0x3b3);
-    IInstruction (Lui 5 0xb0b1000); IInstruction (Addi 5 5 (-760));
+    IInstruction (Lui 5 0x80b1000); IInstruction (Addi 5 5 (-760));
     CSRInstruction (Csrrw 0 5 0x3a0);
     CSRInstruction (Csrrw 0 0 0x300) ].
 
@@ -102,13 +102,13 @@ Definition boot_words : list Z :=
    0x3b029073;
    0x000012b7;
    0x3b129073;
-   0x040052b7;
+   0x000022b7;
    0x80028293;
    0x3b229073;
    0x040052b7;
    0xc0028293;
    0x3b329073;
-   0x0b0b12b7;
+   0x080b12b7;
    0xd0828293;
    0x3a029073;
    0x30001073;
@@ -339,7 +339,7 @@ Section KernelBoot2.
       de [mie]/[mip] gardent leur valeur de reset. *)
   Definition hboot (h: HW) : HW :=
     mkHW 0x840 0x100 0x2000 h.(h_mcause) h.(h_mtval) 0 0 0 h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
-         0x0B0B0D08 0x800 0x1000 0x4004800 0x4004C00.
+         0x080B0D08 0x800 0x1000 0x1800 0x4004C00.
 
   Lemma boot_head_len : length boot_head = 22%nat.
   Proof. reflexivity. Qed.
@@ -418,5 +418,5 @@ Section KernelBoot2.
   Proof. repeat split; reflexivity. Qed.
 
   Lemma boot_first_pmp (h: HW) : pmp_writable_from (of_hw (hfirst h)) 0x4000.
-  Proof. exact (boot_pmp_writable (width := width) (of_hw (hfirst h)) eq_refl eq_refl eq_refl eq_refl eq_refl). Qed.
+  Proof. exact (pmp_writable_P (width := width) (of_hw (hfirst h)) (or_introl eq_refl) eq_refl eq_refl eq_refl eq_refl). Qed.
 End KernelBoot2.

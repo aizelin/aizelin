@@ -29,6 +29,7 @@ Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.Instru
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
 Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf.
+Require Import processor.KernelPmpProc.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
   processor.KernelUser processor.KernelConf processor.KernelConf2 processor.KernelPhase processor.Transfer processor.KernelProt.
@@ -132,6 +133,7 @@ Section SystemCycle.
       Z.of_nat (npn + nen + capn)%nat < 2 ^ 20 ->
       req_stack_size_kernel <= Zmod.unsigned (Zmod.sub stack_hi stack_lo) / SeparationLogic.bytes_per_word ->
       Zmod.unsigned (Zmod.sub stack_hi stack_lo) mod SeparationLogic.bytes_per_word = 0 ->
+      CtxCfg npn ctxs ->
       @hw_ok 32 h0 ->
       entry = trap_target h0 ->
       ZToReg (h_mscratch h0) = ctx_of cbase (W2N curp) ->
@@ -171,7 +173,7 @@ Section SystemCycle.
   Proof.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
       R stack_lo Rdata00 m0 mc0 h0 entry ie it sl t Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-      Hok0 Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
+      HCfg Hok0 Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
       HF0 Hsub0 Hregs0 Hvalid0 HPC HTS Hrt.
     destruct sl as [ [ml mcl] csl mdl ].
     pose proof HPC as HPC0.
@@ -215,7 +217,7 @@ Section SystemCycle.
                 npn nen capn (eq mQ) mH' stack_lo Rdata00 (mkMetricRiscvMachine mach' mc') h' entry ie it
                 HBR' Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
                 (eq_trans Hpc' (eq_sym Hent)) Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
-                Hmok' Hcodefar Hhw' Hca Hcb Hrt) as (b1 & Hb1 & Hrt1).
+                Hmok' Hcodefar HCfg Hhw' Hca Hcb Hrt) as (b1 & Hb1 & Hrt1).
     exists (mkMetricRiscvMachine mach' mc'), h', mQ. split; [reflexivity|].
     split; [intros x Hx; change (map.get mQ x = map.get (RiscvMachine.getMem mach') x); rewrite Hmem'; exact (HQ1 x Hx)|].
     split; [intros x Hx Hn; change (map.get (RiscvMachine.getMem mach') x <> None) in Hn; rewrite Hmem' in Hn; exact (HQ2 x Hx Hn)|].
@@ -239,6 +241,7 @@ Section SystemCycle.
       Z.of_nat (npn + nen + capn)%nat < 2 ^ 20 ->
       req_stack_size_kernel <= Zmod.unsigned (Zmod.sub stack_hi stack_lo) / SeparationLogic.bytes_per_word ->
       Zmod.unsigned (Zmod.sub stack_hi stack_lo) mod SeparationLogic.bytes_per_word = 0 ->
+      CtxCfg npn ctxs ->
       @hw_ok 32 h0 ->
       entry = trap_target h0 ->
       ZToReg (h_mscratch h0) = ctx_of cbase (W2N curp) ->
@@ -284,7 +287,7 @@ Section SystemCycle.
   Proof.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
       R stack_lo Rdata00 m0 mc0 h0 lo entry ie it Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-      Hok0 Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
+      HCfg Hok0 Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
       HF0 Hsub0 Hregs0 Hvalid0 Hwr Hklt HUT.
     set (s0 := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
     pose proof (prot_of_range (Hw := eq_refl) (of_hw h0) lo _ Hwr Hklt) as Hprot.
@@ -294,7 +297,7 @@ Section SystemCycle.
     intros sl t HPC HTS HP.
     exact (leaf_cycle p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
              R stack_lo Rdata00 m0 mc0 h0 entry ie it sl t Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-             Hok0 Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
+             HCfg Hok0 Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
              HF0 Hsub0 Hregs0 Hvalid0 HPC HTS (proj2 HP)).
   Qed.
 End SystemCycle.

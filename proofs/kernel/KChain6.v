@@ -24,6 +24,7 @@ Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.Instru
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
 Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4.
+Require Import processor.KernelPmpProc processor.KernelUProd processor.KernelProt.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
   processor.KernelUser processor.KernelConf processor.KernelConf2 processor.KernelPhase processor.Transfer processor.KernelProt.
@@ -92,6 +93,10 @@ Section Loop.
                    cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn capn x ->
                  Zmod.unsigned x < lo).
 
+  (** C4a : la PMP du processus courant. [pmpcfg0] est le mot 0 de son contexte, les registres d'adresse sont fixes. *)
+  Definition PmpDyn (lo : Z) (npn : nat) (curp : word) (ctxs : list word) (h0 : HW) : Prop :=
+    CtxCfg npn ctxs /\ PmpA h0 /\ h_pmpcfg0 h0 = Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) /\ lo <= 0x4000.
+
   (** Ce qui change : les données du noyau et l'état de la machine utilisateur. *)
   Definition Dyn (P : Params) (curp : word) (ctxs : list word) (qs : list (list word * list word))
     (R : mem32 -> Prop) (m0 : RiscvMachine.RiscvMachine) (mc0 : Platform.MetricLogging.MetricLog) (h0 : HW) : Prop :=
@@ -109,7 +114,7 @@ Section Loop.
                    (PropSet.of_list (RiscvMachine.getXAddrs m0)) /\
     regs_initialized.regs_initialized (RiscvMachine.getRegs m0) /\
     ValidB m0 /\
-    pmp_writable_from (of_hw h0) lo.
+    pmp_writable_from (of_hw h0) lo /\ PmpDyn lo npn curp ctxs h0.
 
   Definition Good (P : Params) (s : MPrivMachine) : Prop :=
     exists curp ctxs qs R m0 mc0 h0,
@@ -146,6 +151,11 @@ Section Loop.
   Proof.
     intros E0 E1 E2 E3 E4 H. unfold pmp_writable_from in *.
     rewrite <- E0, <- E1, <- E2, <- E3, <- E4. exact H.
+  Qed.
+
+  Lemma pmp_wf_mono (cs : PrivRegs) lo lo' : lo <= lo' -> pmp_writable_from cs lo' -> pmp_writable_from cs lo.
+  Proof.
+    intros Hle H i l h Hi Hr Hw. destruct (H i l h Hi Hr Hw) as [A B]. split; [lia | exact B].
   Qed.
 
   (** Les mots [ksp] (indice 35) des contextes ne sont pas touchés par [trap_entry]. *)
@@ -219,7 +229,7 @@ Section Loop.
       RiscvMachine.getPc m = ZToReg (Z.land (Zmod.unsigned (nth (36 * W2N curp' + 32) ctxs' (bits.of_Z 32 0))) (-4)) /\
       (forall r, In r save_regs -> getReg (RiscvMachine.getRegs m) r = nth (36 * W2N curp' + Z.to_nat r) ctxs' (bits.of_Z 32 0)) /\
       RiscvMachine.getNextPc m = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4) /\
-      h_pmpcfg0 h2 = h_pmpcfg0 h0 /\ h_pmpaddr0 h2 = h_pmpaddr0 h0 /\ h_pmpaddr1 h2 = h_pmpaddr1 h0 /\
+      h_pmpcfg0 h2 = Zmod.unsigned (nth (36 * W2N curp') ctxs' (bits.of_Z 32 0)) /\ h_pmpaddr0 h2 = h_pmpaddr0 h0 /\ h_pmpaddr1 h2 = h_pmpaddr1 h0 /\
       h_pmpaddr2 h2 = h_pmpaddr2 h0 /\ h_pmpaddr3 h2 = h_pmpaddr3 h0.
   Proof.
     intros HS HD Hmpp Hbase Hp0 Hp1 Hp2 Hp3 Hp4 HK HE.
@@ -227,9 +237,9 @@ Section Loop.
     cbv [Stat] in HS. cbv [Dyn] in HD. cbv [KPostP] in HK. cbv [ExitP] in HE.
     destruct HS as (Hne & Hcap & Hnp & Hl3 & Hl4 & Hl5 & Hbig & Hstk1 & Hstk2 & Hea & Her & Hdisj & Hrem_t & Hal_t & Hjal
                     & Halr & Halu & Hra4 & Hca4 & Hcr4 & Hcodefar & Hca & Hcb & Hklt).
-    destruct HD as (Hl1 & Hl2 & Hcur & Hinv & Hok0 & Hent & Hmscr & Hksp & HF0 & Hsub0 & Hregs0 & Hvalid0 & Hwr).
+    destruct HD as (Hl1 & Hl2 & Hcur & Hinv & Hok0 & Hent & Hmscr & Hksp & HF0 & Hsub0 & Hregs0 & Hvalid0 & Hwr & HCfg & HPA & HCL & HLo).
     destruct HK as (mH' & nextctx & ctxs' & qs' & Hargs & Hpc & Hsep & Hnx & Hrel & Hlq & Hinv' & Hag & Hmok).
-    destruct HE as (regs'' & h'' & z128 & z8 & Hst & Hl128 & Hl8 & Hh'' & Hsp & Hregs & Hinit).
+    destruct HE as (regs'' & h'' & z128 & z8 & z0 & Hst & Hl128 & Hl8 & Hl0 & Hcfg0 & Hh'' & Hsp & Hregs & Hinit).
     destruct Hst as (Hok1 & m & mc & Hsf & Hpc1 & Hnp1 & Hr1 & Hm1 & Hx1).
     unfold LowerPipeline.machine_ok in Hmok.
     destruct Hmok as (Hmem & Hsub & Hal4' & Hnpc' & Hinit' & Hsp' & Hvalid).
@@ -239,30 +249,48 @@ Section Loop.
     assert (Hpn : ((W2N curp + 1) mod npn < npn)%nat) by (apply Nat.mod_upper_bound; lia).
     assert (Hw2n : W2N (N2W ((W2N curp + 1) mod npn)) = ((W2N curp + 1) mod npn)%nat).
     { apply W2N_N2W. lia. }
-    assert (Hmode : decodePrivMode (h_mpp (hs_mscratch (hs_mepc (hs_mscratch (hs_mscratch h' 0)
+    assert (Hmode : decodePrivMode (h_mpp (hs_pmpcfg0 (hs_mscratch (hs_mepc (hs_mscratch (hs_mscratch h' 0)
                       (Zmod.unsigned (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)))))
                       (Z.land z128 (-4)))
-                      (Zmod.unsigned (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)))))) = User).
-    { cbv [hs_mscratch hs_mepc]. cbn [h_mpp]. rewrite Hmpp. reflexivity. }
+                      (Zmod.unsigned (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))))) z0)) = User).
+    { cbv [hs_pmpcfg0 hs_mscratch hs_mepc]. cbn [h_mpp]. rewrite Hmpp. reflexivity. }
     pose proof Hrel as Hrel0.
     destruct Hrel as (Hrl & Hru & Hpcc).
     assert (Hlen_e : length (entry_ctxs (W2N curp) regs_in h' ctxs) = (36 * npn)%nat).
     { rewrite length_entry_ctxs by (rewrite Hl1; lia). exact Hl1. }
+    pose proof (sep_eq_mem _ _ _ _ Hmem Hsep) as HM2'.
+    eassert (Harr3 : (array scalar32 (bits.of_Z 32 4) cbase ctxs' * ?[R3])%sep (getMem b')).
+    { unfold KArrs in HM2'. ecancel_assumption. }
+    assert (Hz0v : z0 = Zmod.unsigned (nth (36 * ((W2N curp + 1) mod npn)) ctxs' (bits.of_Z 32 0))).
+    { assert (Hq0 : Memory.load_Z (getMem b') (slot (ctx_of cbase ((W2N curp + 1) mod npn)) (4 * Z.of_nat 0)) 4
+                    = Some (Zmod.unsigned (nth (36 * ((W2N curp + 1) mod npn) + 0) ctxs' (bits.of_Z 32 0)))).
+      { exact (ctx_load_val cbase ctxs' ((W2N curp + 1) mod npn) 0 _ _ ltac:(rewrite Hrl, Hlen_e; lia) Harr3). }
+      pose proof (eq_trans (eq_sym Hl0) Hq0) as E. injection E as E. rewrite Nat.add_0_r in E. exact E. }
+    assert (HCfg' : CtxCfg npn ctxs').
+    { intros j Hj.
+      assert (Hnth : nth (36 * j) ctxs' (bits.of_Z 32 0) = nth (36 * j) ctxs (bits.of_Z 32 0)).
+      { rewrite Hru.
+        - exact (nth_entry_ctxs_zero (W2N curp) regs_in h' ctxs npn j Hcur Hj Hl1).
+        - rewrite Hlen_e. lia.
+        - rewrite Nat.mul_comm, Nat.mod_mul by lia. lia.
+        - lia. }
+      rewrite Hnth. exact (HCfg j Hj). }
+    destruct HPA as (HA0 & HA1 & HA2 & HA3).
     exists (N2W ((W2N curp + 1) mod npn)), ctxs', qs', m, mc.
     eexists. split.
     - rewrite Hsf. rewrite Hmode. reflexivity.
     - refine (conj _ _).
       { cbv [Dyn].
-      refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _)))))))))))).
+      refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _))))))))))))).
       + rewrite Hrl. exact Hlen_e.
       + exact Hlq.
       + rewrite Hw2n. exact Hpn.
       + exact Hinv'.
       + exact Hok1.
       + unfold trap_target.
-        change (h_mtvec (mret_hw (hs_mscratch (hs_mepc (hs_mscratch (hs_mscratch h' 0) _) _) _))) with (h_mtvec h').
+        change (h_mtvec (mret_hw (hs_pmpcfg0 (hs_mscratch (hs_mepc (hs_mscratch (hs_mscratch h' 0) _) _) _) _))) with (h_mtvec h').
         rewrite Hbase, Hent. reflexivity.
-      + change (h_mscratch (mret_hw (hs_mscratch (hs_mepc (hs_mscratch (hs_mscratch h' 0) _) _) _)))
+      + change (h_mscratch (mret_hw (hs_pmpcfg0 (hs_mscratch (hs_mepc (hs_mscratch (hs_mscratch h' 0) _) _) _) _)))
           with (Zmod.unsigned (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)))).
         rewrite (ZToReg_unsigned (Hw := eq_refl)). unfold ctx_of. rewrite Hw2n. reflexivity.
       + intros j Hj.
@@ -280,12 +308,15 @@ Section Loop.
       + rewrite Hx1. exact Hsub.
       + rewrite Hr1. exact Hinit.
       + unfold ValidB. rewrite Hm1, Hx1. exact Hvalid.
-      + refine (pmp_wf_eq (of_hw h0) _ lo _ _ _ _ _ Hwr).
-        * exact (eq_sym Hp0).
-        * exact (eq_sym Hp1).
-        * exact (eq_sym Hp2).
-        * exact (eq_sym Hp3).
-        * exact (eq_sym Hp4).
+      + apply (pmp_wf_mono _ lo 0x4000 HLo). apply (pmp_writable_P (width := 32)).
+        * exact Hcfg0.
+        * exact (eq_trans Hp1 HA0).
+        * exact (eq_trans Hp2 HA1).
+        * exact (eq_trans Hp3 HA2).
+        * exact (eq_trans Hp4 HA3).
+      + refine (conj HCfg' (conj _ (conj _ HLo))).
+        * exact (conj (eq_trans Hp1 HA0) (conj (eq_trans Hp2 HA1) (conj (eq_trans Hp3 HA2) (eq_trans Hp4 HA3)))).
+        * rewrite Hw2n. exact Hz0v.
       }
       { pose proof (sep_eq_mem _ _ _ _ Hmem Hsep) as HM2.
         set (q := ((W2N curp + 1) mod npn)%nat) in *.
@@ -311,8 +342,7 @@ Section Loop.
           + reflexivity.
           + apply bits.unsigned_range; lia.
         - rewrite Hnp1, Hpc1. reflexivity.
-        - cbv [mret_hw hs_mscratch hs_mepc]. cbn [h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
-          repeat split; assumption. }
+        - exact (conj Hz0v (conj Hp1 (conj Hp2 (conj Hp3 Hp4)))). }
   Qed.
 
   Lemma good_after_cycle (P : Params) curp ctxs qs R m0 mc0 h0 (h' : HW) (regs_in : regsT) R' (b' : MetricRiscvMachine) sf :
@@ -344,7 +374,7 @@ Section Loop.
     cbv [Stat] in HS. cbv [Dyn] in HD. cbv [Kset_of].
     destruct HS as (Hne & Hcap & Hnp & Hl3 & Hl4 & Hl5 & Hbig & Hstk1 & Hstk2 & Hea & Her & Hdisj & Hrem_t & Hal_t & Hjal
                     & Halr & Halu & Hra4 & Hca4 & Hcr4 & Hcodefar & Hca & Hcb & Hklt).
-    destruct HD as (Hl1 & Hl2 & Hcur & Hinv & Hok0 & Hent & Hmscr & Hksp & HF0 & Hsub0 & Hregs0 & Hvalid0 & Hwr).
+    destruct HD as (Hl1 & Hl2 & Hcur & Hinv & Hok0 & Hent & Hmscr & Hksp & HF0 & Hsub0 & Hregs0 & Hvalid0 & Hwr & HCfg & HPA & HCL & HLo).
     set (s0 := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
     pose proof (prot_of_range (Hw := eq_refl) (of_hw h0) lo _ Hwr (Hklt curp ctxs qs Hl1 Hl2 Hinv)) as Hprot.
     pose proof (phase_of_UT (Hw := eq_refl) _ s0 h0 (fun t => t.(mpmode) = Machine /\ RT t PostU) Hok0 eq_refl eq_refl
@@ -352,7 +382,7 @@ Section Loop.
     eapply Phase_mono; [| exact Hph].
     intros sl t HPC HTS HP.
     pose proof (leaf_cycle pf shi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
-                  R slo R00 m0 mc0 h0 entry ie it sl t Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
+                  R slo R00 m0 mc0 h0 entry ie it sl t Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 HCfg
                   Hok0 Hent Hmscr (Hksp _ Hcur) Hea Her (Hdisj _ Hcur) Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
                   (Hcodefar _ Hcur) Hca Hcb HF0 Hsub0 Hregs0 Hvalid0 HPC HTS (proj2 HP)) as HQ.
     unfold Qcycle in HQ. destruct HQ as (b_in & h' & mQ & Ht & HQ1 & HQ2 & b1 & Hb1pc & Hrt1).

@@ -30,6 +30,7 @@ Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.Mater
 
 Require Import KChain8 KLayout KExist KImageMem.
 Require Import processor.KernelMT processor.KernelMT2 processor.KernelEmbedS processor.KernelFrame processor.KernelGateImg.
+Require Import processor.KernelPmpProc.
 
 Open Scope Z_scope.
 
@@ -42,6 +43,13 @@ Local Notation mem32 := (@Interface.map.rep word Init.Byte.byte KCompile.mem32).
 
 Section RTEmbed.
   Local Opaque instrs_kernel finfo_kernel req_stack_size_kernel.
+
+  Lemma PmpAny_eq (h h0 : HW) : h_pmpcfg0 h = h_pmpcfg0 h0 -> h_pmpaddr0 h = h_pmpaddr0 h0 -> h_pmpaddr1 h = h_pmpaddr1 h0 ->
+    h_pmpaddr2 h = h_pmpaddr2 h0 -> h_pmpaddr3 h = h_pmpaddr3 h0 -> PmpAny h0 -> PmpAny h.
+  Proof.
+    intros E0 E1 E2 E3 E4 [(C & A0 & A1 & A2 & A3) | (C & A0 & A1 & A2 & A3)]; [left | right]; unfold PmpC, PmpA;
+      rewrite E0, E1, E2, E3, E4; repeat split; assumption.
+  Qed.
 
   Lemma load_Z_ext (mR m : mem32) a n z : Memory.load_Z m a n = Some z -> Memory.load_Z (map.putmany mR m) a n = Some z.
   Proof.
@@ -62,27 +70,28 @@ Section RTEmbed.
     (doms srcs dsts : list word) (npn nen capn : nat) (R : mem32 -> Prop) (b' : MetricRiscvMachine) (mR : mem32) (h1 : HW) :
     (0 < npn)%nat -> length ctxs = (36 * npn)%nat -> (W2N curp < npn)%nat ->
     Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
-    @hw_ok 32 h1 -> h_mpp h1 = 0 ->
+    CtxCfg npn ctxs -> @hw_ok 32 h1 -> h_mpp h1 = 0 ->
     KPostM p_funcs ret_addr stack_lo stack_hi (RdataK stack_hi args Rdata0) (RexecKx tramp_pc jal_imm ret_addr Rx)
       cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn R b' ->
     RT (extMP mR (mkMPrivMachine b' (of_hw h1) Machine)) PostU.
   Proof.
-    intros Hnp Hl1 Hcur Hcbm Hcb Hhw Hmpp HK.
+    intros Hnp Hl1 Hcur Hcbm Hcb HCfg Hhw Hmpp HK.
     destruct (exit_ready_K p_funcs ret_addr stack_lo stack_hi Rdata0 args tramp_pc jal_imm Rx
-                cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn R b' Hnp Hl1 HK)
-      as (Hpc & Hnpc & Ha0 & Hcode & Hxa & (z128 & Hz128) & (z8 & Hz8) & Hrd).
+                cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn R b' Hnp Hl1 HCfg HK)
+      as (Hpc & Hnpc & Ha0 & Hcode & Hxa & (z128 & Hz128) & (z8 & Hz8) & (z0 & Hz0 & Hcfg0) & Hrd).
     set (q := ((W2N curp + 1) mod npn)%nat) in *.
     assert (Hqlt : (q < npn)%nat) by (apply Nat.mod_upper_bound; lia).
     pose proof (ctx_unsigned cbase npn q Hqlt Hcb) as E.
     assert (Hca : Zmod.unsigned (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat q))) mod 4 = 0) by (rewrite E; Z.div_mod_to_equations; lia).
     assert (Hcr : Zmod.unsigned (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat q))) + 144 <= 2 ^ 32) by (rewrite E; lia).
-    destruct (trap_exit_a0_RT (Hw := eq_refl) ret_addr (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat q))) (getRegs b') (map.putmany mR (getMem b')) (getXAddrs b') h1 z128 z8
+    destruct (trap_exit_a0_RT (Hw := eq_refl) ret_addr (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat q))) (getRegs b') (map.putmany mR (getMem b')) (getXAddrs b') h1 z128 z8 z0
                 Hca Hcr Ha0 (CodeAt_ext mR _ _ _ Hcode) Hxa (load_Z_ext mR _ _ _ _ Hz128) (load_Z_ext mR _ _ _ _ Hz8)
+                (load_Z_ext mR _ _ _ _ Hz0) Hcfg0
                 (fun r Hr => match Hrd r Hr with ex_intro _ z Hz => ex_intro _ z (load_Z_ext mR _ _ _ _ Hz) end))
       as (regs' & h' & Hh' & Hsp & Hregs & Hinit & HRT).
     assert (Hnext : RTs (StRet regs' (map.putmany mR (getMem b')) (getXAddrs b') h') PostU).
     { intros s' (_ & m & mc & -> & _). apply RT_done. unfold PostU. cbn [mpmode].
-      subst h'. cbv [hs_mscratch hs_mepc]. cbn [h_mpp]. rewrite Hmpp. discriminate. }
+      subst h'. cbv [hs_pmpcfg0 hs_mscratch hs_mepc]. cbn [h_mpp]. rewrite Hmpp. discriminate. }
     destruct b' as [mb mcb]. cbn [getMem getXAddrs getRegs getPc getNextPc getMachine getMetrics] in *.
     refine (HRT PostU Hnext _ _).
     cbv [extMP]. cbn [mpbase mpcsrs mpmode getMachine getMetrics].
@@ -119,7 +128,7 @@ Section RTEmbed.
     LowerPipeline.machine_ok p_funcs stack_lo stack_hi instrs_kernel mH
       (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] Rdata0)
       (RexecKx tramp_pc jal_imm ret_addr Rx) b ->
-    @hw_ok 32 h1 -> PmpBoot h1 -> h_mpp h1 = 0 ->
+    CtxCfg npn ctxs -> @hw_ok 32 h1 -> PmpAny h1 -> h_mpp h1 = 0 ->
     Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
     (forall m, (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel *
                 LowerPipeline.mem_available stack_lo stack_hi *
@@ -131,7 +140,7 @@ Section RTEmbed.
        forall k, map.get m k <> None -> S_img k) ->
     RT (mkMPrivMachine b (of_hw h1) Machine) PostU.
   Proof.
-    intros HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpc Hra Hra4 Hargs Hmok Hhw Hpmp Hmpp Hcbm Hcb Hdom.
+    intros HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpc Hra Hra4 Hargs Hmok HCfg Hhw Hpmp Hmpp Hcbm Hcb Hdom.
     set (args := [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap]) in *.
     destruct b as [bm bmc]. destruct bm as [r0 p0 n0 m0 x0 l0 t0].
     unfold LowerPipeline.machine_ok in Hmok.
@@ -171,7 +180,7 @@ Section RTEmbed.
     assert (H2 : RT (extMP mR (mkMPrivMachine b0 (of_hw h1) Machine)) PostU).
     { apply H. intros b' Hpb Hdb.
       exact (exit_cont p_funcs ret_addr stack_lo stack_hi Rdata0 Rx args tramp_pc jal_imm cur cbase qbase tdom tsrc tdst curp
-               ctxs qs doms srcs dsts npn nen capn (eq map.empty) b' mR h1 Hnp Hl1 Hcur Hcbm Hcb Hhw Hmpp Hpb). }
+               ctxs qs doms srcs dsts npn nen capn (eq map.empty) b' mR h1 Hnp Hl1 Hcur Hcbm Hcb HCfg Hhw Hmpp Hpb). }
     rewrite Hm'. exact H2.
   Qed.
 
@@ -202,7 +211,7 @@ Section RTEmbed.
     LowerPipeline.machine_ok p_funcs stack_lo stack_hi instrs_kernel mH
       (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] Rdata0)
       (RexecKx tramp_pc jal_imm ret_addr Rx) b0 ->
-    @hw_ok 32 h1 -> PmpBoot h1 -> h_mpp h1 = 0 ->
+    CtxCfg npn ctxs -> @hw_ok 32 h1 -> PmpAny h1 -> h_mpp h1 = 0 ->
     Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
     (forall m, (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel *
                 LowerPipeline.mem_available stack_lo stack_hi *
@@ -215,7 +224,7 @@ Section RTEmbed.
     RT (mkMPrivMachine b0 (of_hw h1) Machine) PostU.
   Proof.
     intros HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-      Hpc0 Hjal Halr Halu Hra Hra4 Hca4 Hcr4 Hmok Hhw Hpmp Hmpp Hcbm Hcb Hdom.
+      Hpc0 Hjal Halr Halu Hra Hra4 Hca4 Hcr4 Hmok HCfg Hhw Hpmp Hmpp Hcbm Hcb Hdom.
     set (args := [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap]) in *.
     pose proof Hmok as Hmok_full.
     unfold LowerPipeline.machine_ok in Hmok.
@@ -298,7 +307,7 @@ Section RTEmbed.
         + replace (getXAddrs (mkMetricRiscvMachine m1 mc1)) with m0.(RiscvMachine.getXAddrs) by (symmetry; exact Hx1). exact V2. }
     refine (kernel_exit_RT p_funcs stack_hi ret_addr cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs
               doms srcs dsts npn nen capn R mH stack_lo Rdata0 Rx (mkMetricRiscvMachine m1 mc1) h1 tramp_pc jal_imm
-              HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpcb1 _ Hra4 _ Hmok1 Hhw Hpmp Hmpp Hcbm Hcb Hdom).
+              HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpcb1 _ Hra4 _ Hmok1 HCfg Hhw Hpmp Hmpp Hcbm Hcb Hdom).
     - replace (getRegs (mkMetricRiscvMachine m1 mc1)) with regs1 by (symmetry; exact Hr1). exact Hra1.
     - replace (getRegs (mkMetricRiscvMachine m1 mc1)) with regs1 by (symmetry; exact Hr1). exact Hargs1.
   Unshelve. all: try reflexivity.
@@ -342,7 +351,7 @@ Section RTEmbed.
                                   (RexE entry ie it)) b ->
          forall o, zone_p o -> forall i, (i < 4)%nat ->
            b <> Zmod.add (slot (ctx_of cbase (W2N curp)) o) (bits.of_Z 32 (Z.of_nat i))) ->
-      @hw_ok 32 h0 -> PmpBoot h0 -> h_mpp h0 = 0 ->
+      CtxCfg npn ctxs -> @hw_ok 32 h0 -> PmpAny h0 -> h_mpp h0 = 0 ->
       Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
       (forall ctxs', length ctxs' = length ctxs -> forall m,
          (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel *
@@ -357,7 +366,7 @@ Section RTEmbed.
   Proof.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
       R mH stack_lo Rdata00 b_in h0 entry ie it HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-      Hpc_in Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hmok Hcodefar Hhw Hpmp0 Hmpp0 Hcbm Hcb HdomS.
+      Hpc_in Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hmok Hcodefar HCfg Hhw Hpmp0 Hmpp0 Hcbm Hcb HdomS.
     destruct b_in as [ m0 mc0 ].
     unfold machine_ok_in in Hmok.
     destruct Hmok as (Hmem & Hsub & Hal4 & Hnpc & Hinit & Hvalid).
@@ -484,16 +493,16 @@ Section RTEmbed.
     { exact (hw_ok_hs_mscratch h0 0 Hhw ltac:(split; [lia|reflexivity])). }
     assert (Hra': map.get (getRegs (mkMetricRiscvMachine m1 mc1)) RegisterNames.ra = Some (ret_of entry)).
     { replace (getRegs (mkMetricRiscvMachine m1 mc1)) with regs' by (symmetry; exact Hr1). exact Hmap1. }
-    assert (Hpmp' : PmpBoot (hs_mscratch h0 0)).
-    { destruct Hpmp0 as (A1 & A2 & A3 & A4 & A5). cbv [PmpBoot hs_mscratch]. cbn [h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
-      repeat split; assumption. }
+    assert (Hpmp' : PmpAny (hs_mscratch h0 0)) by exact (PmpAny_eq _ _ eq_refl eq_refl eq_refl eq_refl eq_refl Hpmp0).
+    assert (HCfg' : CtxCfg npn (entry_ctxs p regs0 h0 ctxs)).
+    { intros q Hq. rewrite (nth_entry_ctxs_zero p regs0 h0 ctxs npn q Hcur Hq Hl1). exact (HCfg q Hq). }
     assert (Hmpp' : h_mpp (hs_mscratch h0 0) = 0) by (cbv [hs_mscratch]; cbn [h_mpp]; exact Hmpp0).
     exact (tramp_kernel_exit_RT p_funcs stack_hi (ret_of entry) cur cbase qbase tdom tsrc tdst ne cap curp
              (entry_ctxs p regs0 h0 ctxs) qs doms srcs dsts npn nen capn R mH' stack_lo
              Rdata00 (compiler.SeparationLogic.program RV32IM entry (entry_prog ie) * RuserCode)%sep
              (mkMetricRiscvMachine m1 mc1) (hs_mscratch h0 0) (tramp_of entry ie) it
              HP' Hne Hcap Hnp Hl1' Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpcb1 Hjal Halr Halu Hra' Hra4 Hca4 Hcr4
-             Hmok_t Hhw' Hpmp' Hmpp' Hcbm Hcb (HdomS (entry_ctxs p regs0 h0 ctxs) (eq_trans Hl1' (eq_sym Hl1)))).
+             Hmok_t HCfg' Hhw' Hpmp' Hmpp' Hcbm Hcb (HdomS (entry_ctxs p regs0 h0 ctxs) (eq_trans Hl1' (eq_sym Hl1)))).
   Unshelve. all: try reflexivity.
   Qed.
 
@@ -512,6 +521,7 @@ Section RTEmbed.
       Z.of_nat (npn + nen + capn)%nat < 2 ^ 20 ->
       req_stack_size_kernel <= Zmod.unsigned (Zmod.sub stack_hi stack_lo) / SeparationLogic.bytes_per_word ->
       Zmod.unsigned (Zmod.sub stack_hi stack_lo) mod SeparationLogic.bytes_per_word = 0 ->
+      CtxCfg npn ctxs ->
       @hw_ok 32 h0 ->
       entry = trap_target h0 ->
       ZToReg (h_mscratch h0) = ctx_of cbase (W2N curp) ->
@@ -544,7 +554,7 @@ Section RTEmbed.
       PC (Kset p_funcs stack_lo stack_hi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it Rdata00
             cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn capn)
          (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User) sl ->
-      TrapState h0 sl t -> PmpBoot h0 ->
+      TrapState h0 sl t -> PmpAny h0 ->
       (forall ctxs', length ctxs' = length ctxs -> forall m,
          (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel *
           LowerPipeline.mem_available stack_lo stack_hi *
@@ -557,7 +567,7 @@ Section RTEmbed.
       RT t PostU.
   Proof.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
-      R stack_lo Rdata00 m0 mc0 h0 entry ie it sl t Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
+      R stack_lo Rdata00 m0 mc0 h0 entry ie it sl t Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 HCfg
       Hok0 Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
       HF0 Hsub0 Hregs0 Hvalid0 HPC HTS Hpmp0 HdomS.
     destruct sl as [ [ml mcl] csl mdl ].
@@ -598,14 +608,12 @@ Section RTEmbed.
       - change (regs_initialized.regs_initialized (RiscvMachine.getRegs mach')). rewrite Hregs'.
         intros r Hr. destruct (Hregs0 r Hr) as (v & Hv). exact (Br r (ex_intro _ v Hv)).
       - exact Hvl. }
-    assert (Hpmp' : PmpBoot h').
-    { destruct Hpmp0 as (A1 & A2 & A3 & A4 & A5). cbv [PmpBoot h' trap_hw_i].
-      cbn [h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3]. repeat split; assumption. }
+    assert (Hpmp' : PmpAny h') by exact (PmpAny_eq _ _ eq_refl eq_refl eq_refl eq_refl eq_refl Hpmp0).
     assert (Hmpp' : h_mpp h' = 0) by reflexivity.
     exact (trap_cycle_RT p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts
              npn nen capn (eq mQ) mH' stack_lo Rdata00 (mkMetricRiscvMachine mach' mc') h' entry ie it
              HBR' Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
              (eq_trans Hpc' (eq_sym Hent)) Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
-             Hmok' Hcodefar Hhw' Hpmp' Hmpp' Hca Hcb HdomS).
+             Hmok' Hcodefar HCfg Hhw' Hpmp' Hmpp' Hca Hcb HdomS).
   Qed.
 End RTEmbed.

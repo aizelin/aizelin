@@ -23,6 +23,7 @@ Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.Instru
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
 Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2.
+Require Import processor.KernelPmpProc.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
   processor.KernelUser.
@@ -93,6 +94,7 @@ Section UserCycle.
       Z.of_nat (npn + nen + capn)%nat < 2 ^ 20 ->
       req_stack_size_kernel <= Zmod.unsigned (Zmod.sub stack_hi stack_lo) / SeparationLogic.bytes_per_word ->
       Zmod.unsigned (Zmod.sub stack_hi stack_lo) mod SeparationLogic.bytes_per_word = 0 ->
+      CtxCfg npn ctxs ->
       (* l'[ecall] exécuté en mode utilisateur, sûr jusqu'au retour en mode utilisateur *)
       @hw_ok 32 h ->
       isXAddr4 (RiscvMachine.getPc m) (RiscvMachine.getXAddrs m) ->
@@ -141,7 +143,7 @@ Section UserCycle.
   Proof.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
       R mH stack_lo Rdata00 m mc h h0 z entry ie it HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-      Hok Hx Hl Hd Hsafe Hent Hh0 Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
+      HCfg Hok Hx Hl Hd Hsafe Hent Hh0 Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
       Hmok Hcodefar Hca Hcb.
     destruct (step_ecall_user (Hw := eq_refl) m mc h z (fun s => RT s PostU) Hok Hx Hl Hd Hsafe) as (le & Hrt).
     pose proof (bits.unsigned_range (RiscvMachine.getPc m) ltac:(lia)) as Hpc.
@@ -154,7 +156,7 @@ Section UserCycle.
     destruct m as [regs pc npc mem xa lg tr].
     refine (trap_cycle p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
               R mH stack_lo Rdata00 _ _ entry ie it HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 _ _ Hksp Hea Her Hdisj
-              Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hmok' Hcodefar Hhw Hca Hcb _).
+              Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hmok' Hcodefar HCfg Hhw Hca Hcb _).
     - exact (eq_trans (trap_mach_pc h _ le) (eq_sym Hent)).
     - exact Hmscr.
     - exact Hrt.

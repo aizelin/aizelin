@@ -28,6 +28,7 @@ Require Import riscv.Platform.FE310ExtSpec.
 Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.MinimalMMIO riscv.Spec.Primitives.
 Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
 Require Import riscv.Utility.runsToNonDet.
+Require Import processor.KernelPmpProc.
 
 Open Scope Z_scope. Open Scope string_scope. Open Scope ilist_scope.
 
@@ -64,10 +65,11 @@ Section Boot.
   Theorem boot_good (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
     pr_lo P = 0x4000 -> pr_entry P = ZToReg 0x100 -> ZToReg 0x840 = ctx_of (pr_cbase P) (W2N curp) ->
     @hw_ok 32 h -> DynBoot P curp ctxs qs R mb ->
+    CtxCfg (pr_npn P) ctxs -> Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = cfgP0 ->
     forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
                  (RiscvMachine.getXAddrs mb) (hboot h) s0 -> Good P s0.
   Proof.
-    intros Hlo Hentry Hctx Hok DB s0 Hs0.
+    intros Hlo Hentry Hctx Hok DB HCfg Hc0 s0 Hs0.
     destruct Hs0 as (Hok1 & m & mc & Hs & Hpc & Hnp' & Hr & Hm & Hx).
     destruct m as [r0 p0 n0 m0 x0 l0 t0].
     cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs RiscvMachine.getMem
@@ -85,23 +87,27 @@ Section Boot.
     split; [exact Hs|].
     cbv [Dyn].
     refine (conj Hl1 (conj Hl2 (conj Hcur (conj Hinv (conj Hok1 (conj _ (conj _ (conj Hksp (conj HF0 (conj Hsub0
-              (conj _ (conj Hvalid0 _)))))))))))).
+              (conj _ (conj Hvalid0 (conj _ _))))))))))))).
     - rewrite Hentry. exact (eq_sym Htt).
     - rewrite Hscr. exact Hctx.
     - exact (ri_exec_list boot_head _ _ Hregs0).
     - rewrite Hlo. exact (boot_first_pmp (width := 32) h).
+    - refine (conj HCfg (conj (conj eq_refl (conj eq_refl (conj eq_refl eq_refl))) (conj _ _))).
+      + rewrite Hc0. reflexivity.
+      + rewrite Hlo. lia.
   Qed.
 
   (** Du démarrage à autant de phases qu'on veut. *)
   Theorem boot_live (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
     Stat P -> pr_lo P = 0x4000 -> pr_entry P = ZToReg 0x100 -> ZToReg 0x840 = ctx_of (pr_cbase P) (W2N curp) ->
     @hw_ok 32 h -> DynBoot P curp ctxs qs R mb ->
+    CtxCfg (pr_npn P) ctxs -> Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = cfgP0 ->
     (forall s, Good P s -> UT s (fun t => t.(mpmode) = Machine /\ RT t PostU)) ->
     forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
                  (RiscvMachine.getXAddrs mb) (hboot h) s0 ->
     forall n, Live P n s0.
   Proof.
-    intros HS Hlo Hentry Hctx Hok DB Hsafe s0 Hs0 n.
-    exact (live_all P HS Hsafe n s0 (boot_good P mb h curp ctxs qs R Hlo Hentry Hctx Hok DB s0 Hs0)).
+    intros HS Hlo Hentry Hctx Hok DB HCfg Hc0 Hsafe s0 Hs0 n.
+    exact (live_all P HS Hsafe n s0 (boot_good P mb h curp ctxs qs R Hlo Hentry Hctx Hok DB HCfg Hc0 s0 Hs0)).
   Qed.
 End Boot.

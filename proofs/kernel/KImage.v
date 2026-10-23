@@ -17,7 +17,7 @@ Require Import KCompile.
 Open Scope Z_scope.
 
 Definition ENTRY : Z := 256.      (* 0x100 : mtvec *)
-Definition TRAMP : Z := 576.      (* 0x240 *)
+Definition TRAMP : Z := 592.      (* 0x250 *)
 Definition KBASE : Z := 640.      (* 0x280 : p_funcs du noyau compilé *)
 
 Definition entry_words : list Z :=

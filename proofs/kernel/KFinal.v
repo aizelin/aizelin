@@ -49,9 +49,10 @@ Theorem system_runs (Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 
   forall n, Live imgP n s0.
 Proof.
   intros Hcur Hctxs Hok DB Hhi s0 Hs0 n.
-  refine (boot_live2 Hled imgP mb h curp ctxs qs R (stat2_img E_pcode_ex) ksafe_img eq_refl eq_refl _ Hok DB Hhi _ s0 Hs0 n).
+  refine (boot_live2 Hled imgP mb h curp ctxs qs R (stat2_img E_pcode_ex) ksafe_img eq_refl eq_refl _ Hok DB Hhi _ _ s0 Hs0 n).
   - subst curp. vm_compute. reflexivity.
   - subst ctxs. exact ctxs_img_all.
+  - subst curp ctxs. exact ctxs_img_cfg0.
 Qed.
 
 (** A4 : de l'état de reset, autant de phases qu'on veut, chacune liée à un pas abstrait [CUser] puis [CTrap]. *)
@@ -64,9 +65,10 @@ Theorem system_runs_abs (Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (
   exists cs, forall n, LiveA imgP n cs s0.
 Proof.
   intros Hcur Hctxs Hok DB Hhi s0 Hs0.
-  refine (boot_liveA Hled imgP mb h curp ctxs qs R (stat2_img E_pcode_ex) ksafe_img eq_refl eq_refl _ Hok DB Hhi _ s0 Hs0).
+  refine (boot_liveA Hled imgP mb h curp ctxs qs R (stat2_img E_pcode_ex) ksafe_img eq_refl eq_refl _ Hok DB Hhi _ _ s0 Hs0).
   - subst curp. vm_compute. reflexivity.
   - subst ctxs. exact ctxs_img_all.
+  - subst curp ctxs. exact ctxs_img_cfg0.
 Qed.
 
 (** Les exécutions abstraites ainsi obtenues sont celles de [KIso] : l'isolation concrète s'y applique. *)

@@ -6,7 +6,7 @@
       [0x4000, 0x6000) R+W (pile du producteur), [0x6000, 0x10013000) interdit ;
     - [cfgP1] = 0x0B080D08 : idem, mais [0x4000, 0x6000) interdit et [0x6000, 0x10013000) R+W (pile du
       consommateur et port de sortie).
-    Les deux entrées basses sont celles de [PmpBoot] : l'accès du noyau en mode M dans [0, 0x4000) est donc inchangé.
+    Les deux entrées basses sont celles de l ancien réglage unique : l'accès du noyau en mode M dans [0, 0x4000) est donc inchangé.
     Reste commun : le code de l'autre processus est lisible et exécutable (écart consigné dans [docs/tcb.md]). *)
 
 From Coq Require Import ZArith List Lia.

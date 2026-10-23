@@ -4,7 +4,7 @@
     pile, arguments) et [0x2000, 0x3100) (code et rodata des programmes utilisateur).  Le trou [0x1820, 0x2000)
     empêche tout accès de 1, 2 ou 4 octets dans [S_img] d'enjamber la frontière 0x2000 ; rien n'est au-dessus de
     0x3100, donc aucune frontière 0x4000 ou de périphérique n'est touchée.  [gate_img] : [GateS] pour
-    toute partie de [S_img], avec la configuration PMP de l'image ([PmpBoot]). *)
+    toute partie de [S_img], avec l'une des deux configurations PMP par processus ([PmpAny]). *)
 
 From Coq Require Import ZArith List Lia.
 Require Import coqutil.Map.Interface coqutil.Map.Properties.
@@ -17,46 +17,9 @@ Require Import processor.PrivPlatform.
 Require Import processor.PmpSpec.
 Require Import processor.CsrSpec.
 Require Import processor.KernelEmbedS.
-Require Import processor.KernelUProd.
+Require Import processor.KernelUProd processor.KernelPmpProc.
 
 Local Open Scope Z_scope.
-
-Lemma pmp_boot_machine_low addr sz at_ :
-  0 <= addr -> addr + sz <= 0x2000 -> 1 <= sz ->
-  pmp_ok 0x0B0B0D08 0x800 0x1000 0x4004800 0x4004C00 Machine at_ addr sz = true.
-Proof.
-  intros Hlo Hhi Hsz.
-  assert (Hw0: 0 <= addr / 4) by (Z.div_mod_to_equations; lia).
-  assert (Hw1: (addr + sz - 1) / 4 < 2048) by (Z.div_mod_to_equations; lia).
-  assert (Hw2: 0 <= (addr + sz - 1) / 4) by (Z.div_mod_to_equations; lia).
-  assert (Hw3: addr / 4 < 2048) by (Z.div_mod_to_equations; lia).
-  cbv [pmp_ok entry_match entry_ok region pmp_cfg pmp_addr overlaps contains].
-  cbn.
-  assert (E1: (0 <=? (addr + sz - 1) / 4) = true) by (apply Z.leb_le; lia).
-  assert (E2: (addr / 4 <? 2048) = true) by (apply Z.ltb_lt; lia).
-  assert (E3: (0 <=? addr / 4) = true) by (apply Z.leb_le; lia).
-  assert (E4: ((addr + sz - 1) / 4 <? 2048) = true) by (apply Z.ltb_lt; lia).
-  rewrite E1, E2, E3, E4. cbn. reflexivity.
-Qed.
-
-Lemma pmp_boot_machine_mid addr sz at_ :
-  0x2000 <= addr -> addr + sz <= 0x4000 -> 1 <= sz ->
-  pmp_ok 0x0B0B0D08 0x800 0x1000 0x4004800 0x4004C00 Machine at_ addr sz = true.
-Proof.
-  intros Hlo Hhi Hsz.
-  assert (Hw0: 2048 <= addr / 4) by (Z.div_mod_to_equations; lia).
-  assert (Hw1: (addr + sz - 1) / 4 < 4096) by (Z.div_mod_to_equations; lia).
-  assert (Hw2: 2048 <= (addr + sz - 1) / 4) by (Z.div_mod_to_equations; lia).
-  assert (Hw3: addr / 4 < 4096) by (Z.div_mod_to_equations; lia).
-  cbv [pmp_ok entry_match entry_ok region pmp_cfg pmp_addr overlaps contains].
-  cbn.
-  assert (E1: (addr / 4 <? 2048) = false) by (apply Z.ltb_ge; lia).
-  assert (E2: (2048 <=? (addr + sz - 1) / 4) = true) by (apply Z.leb_le; lia).
-  assert (E3: (addr / 4 <? 4096) = true) by (apply Z.ltb_lt; lia).
-  assert (E4: (2048 <=? addr / 4) = true) by (apply Z.leb_le; lia).
-  assert (E5: ((addr + sz - 1) / 4 <? 4096) = true) by (apply Z.ltb_lt; lia).
-  rewrite E1, Bool.andb_false_r, E2, E3, E4, E5. cbn. reflexivity.
-Qed.
 
 Section GateImg.
   Local Notation word := (bits 32).
@@ -98,17 +61,20 @@ Section GateImg.
   (** La PMP de l'image laisse passer, en mode M, tout accès du noyau dans [S ⊆ S_img] et tout accès de
       périphérique aligné. *)
   Lemma gate_img (S: word -> Prop) (h: HW) :
-    PmpBoot h -> (forall k, S k -> S_img k) -> GateS S (of_hw h) Machine.
+    PmpAny h -> (forall k, S k -> S_img k) -> GateS S (of_hw h) Machine.
   Proof.
-    intros (Hc & Ha0 & Ha1 & Ha2 & Ha3) Hsub at_ x n Hn Ha.
+    intros Hp Hsub at_ x n Hn Ha.
+    assert (HA : PmpA h /\ (h_pmpcfg0 h = cfgP0 \/ h_pmpcfg0 h = cfgP1)).
+    { destruct Hp as [(Hc & HA) | (Hc & HA)]; [split; [exact HA | left; exact Hc] | split; [exact HA | right; exact Hc]]. }
+    destruct HA as ((Ha0 & Ha1 & Ha2 & Ha3) & Hcc).
     cbv [pmp_gate pmp_okR of_hw]. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3].
-    rewrite Hc, Ha0, Ha1, Ha2, Ha3.
+    rewrite Ha0, Ha1, Ha2, Ha3.
     change (regToZ_unsigned x) with (Zmod.unsigned x).
     destruct Ha as [Hw | (Hm & Hal)].
     - assert (Hw' : window_in (width := 32) S_img x n) by (intros i Hi; apply Hsub; apply Hw; exact Hi).
       pose proof (window_img x n Hn Hw') as [H | (H1 & H2)].
-      + apply pmp_boot_machine_low; [pose proof (Zmod.unsigned_range x); lia | lia | lia].
-      + apply pmp_boot_machine_mid; lia.
+      + apply (pmp_p_machine_low (h_pmpcfg0 h) Hcc); [pose proof (Zmod.unsigned_range x); lia | lia | lia].
+      + apply (pmp_p_machine_mid (h_pmpcfg0 h) Hcc); lia.
     - cbv [isMMIOAligned FE310_mmio] in Hal. cbn in Hal. destruct Hal as (-> & Hal).
       apply pmp_ok_machine; [pose proof (Zmod.unsigned_range x); lia | right; right; reflexivity | exact Hal].
   Qed.
@@ -167,7 +133,7 @@ Section RTRestricted.
       sur ce domaine et sur les fenêtres de périphériques. *)
   Lemma RT_embed_restricted (h: HW) (b0: MetricRiscvMachine) (m2: Mem) (Q: MPrivMachine -> Prop)
         (P: MetricRiscvMachine -> Prop) :
-    PmpBoot h ->
+    PmpAny h ->
     (forall k, map.get (getMem (getMachine b0)) k <> None -> S_img k) ->
     Fr (fun k => map.get (getMem (getMachine b0)) k <> None) m2 ->
     runsToNonDet.runsTo (fun (b: MetricRiscvMachine) (mid: MetricRiscvMachine -> Prop) =>

@@ -10,10 +10,11 @@ import struct
 import sys
 
 RAM_BYTES = 1 << 15
-ENTRY, EXIT_, TRAMP, KBASE = 0x100, 0x1A8, 0x240, 0x280
+ENTRY, EXIT_, TRAMP, KBASE = 0x100, 0x1A8, 0x250, 0x280
 CUR, CBASE, QBASE, TDOM, TSRC, TDST = 0x800, 0x840, 0xA00, 0xA40, 0xA50, 0xA60
 KSP, NP, NE, CAP = 0x1800, 2, 2, 4
 PARTS = [0x2000, 0x3000]          # points d'entrée des processus 0 et 1
+CFG = [0x080B0D08, 0x0B080D08]    # pmpcfg0 de chaque processus (cfgP0, cfgP1 de KernelPmpProc.v), mot 0 du contexte
 PART_TOP = [0x6000, 0x8000]
 
 
@@ -52,6 +53,7 @@ def main():
     ctx = [[0] * 36 for _ in range(NP)]
     for p in range(NP):
         ctx[p][32] = PARTS[p]       # mepc : point d'entrée
+        ctx[p][0] = CFG[p]          # pmpcfg0 du processus (écrit par trap_exit)
         ctx[p][2] = PART_TOP[p]     # sp utilisateur initial (crt0 le recalcule)
         ctx[p][35] = KSP            # pile du noyau
     putw(CBASE, [w for c in ctx for w in c])

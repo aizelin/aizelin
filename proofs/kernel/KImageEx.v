@@ -128,22 +128,22 @@ Proof.
   assert (H : length msg_bytes = 21%nat) by reflexivity. rewrite H in E. exact E.
 Qed.
 
-Lemma Ht : tramp_of (Wd 256) 156 = Wd 576. Proof. vm_compute. reflexivity. Qed.
+Lemma Ht : tramp_of (Wd 256) 172 = Wd 592. Proof. vm_compute. reflexivity. Qed.
 Lemma Hr : ret_of (Wd 256) = Wd 424. Proof. vm_compute. reflexivity. Qed.
 Lemma Hu1 : (ZToReg 0x2000 : word) = Wd 8192. Proof. vm_compute. reflexivity. Qed.
 Lemma Hu2 : (ZToReg 0x3000 : word) = Wd 12288. Proof. vm_compute. reflexivity. Qed.
 
-Lemma E_entry : Ex (Ur 256 424) (compiler.SeparationLogic.program RV32IM (Wd 256) (entry_prog 156)).
+Lemma E_entry : Ex (Ur 256 424) (compiler.SeparationLogic.program RV32IM (Wd 256) (entry_prog 172)).
 Proof.
-  pose proof (ex_prog_at 256 (entry_prog 156) entry_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_entry; lia)) as E.
+  pose proof (ex_prog_at 256 (entry_prog 172) entry_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_entry; lia)) as E.
   rewrite len_entry in E. exact E.
 Qed.
-Lemma E_tramp : Ex (Ur 576 612) (compiler.SeparationLogic.program RV32IM (Wd 576) (tramp_prog 880)).
+Lemma E_tramp : Ex (Ur 592 628) (compiler.SeparationLogic.program RV32IM (Wd 592) (tramp_prog 864)).
 Proof.
-  pose proof (ex_prog_at 576 (tramp_prog 880) tramp_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_tramp; lia)) as E.
+  pose proof (ex_prog_at 592 (tramp_prog 864) tramp_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_tramp; lia)) as E.
   rewrite len_tramp in E. exact E.
 Qed.
-Lemma E_exit : Ex (Ur 424 572) (compiler.SeparationLogic.program RV32IM (Wd 424) exit_prog_a0).
+Lemma E_exit : Ex (Ur 424 580) (compiler.SeparationLogic.program RV32IM (Wd 424) exit_prog_a0).
 Proof.
   pose proof (ex_prog_at 424 exit_prog_a0 exit_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_exit; lia)) as E.
   rewrite len_exit in E. exact E.
@@ -159,9 +159,9 @@ Proof.
   rewrite len_cons in E. exact E.
 Qed.
 
-Definition Scode (x : word) : Prop := Ur 256 424 x \/ Ur 424 572 x \/ Ur 576 612 x \/ Ur 8192 8348 x \/ Ur 12288 12412 x.
+Definition Scode (x : word) : Prop := Ur 256 424 x \/ Ur 424 580 x \/ Ur 592 628 x \/ Ur 8192 8348 x \/ Ur 12288 12412 x.
 
-Lemma E_rexe : Ex Scode (RexE (Wd 256) 156 880).
+Lemma E_rexe : Ex Scode (RexE (Wd 256) 172 864).
 Proof.
   unfold RexE, RexecKx, RexecK, RuserCode. rewrite Ht, Hr, Hu1, Hu2.
   pose proof (Ex_sep _ _ _ _ E_tramp E_exit ltac:(dj)) as Ea.
@@ -174,7 +174,7 @@ Qed.
 
 Definition Scode2 (x : word) : Prop := Ur 640 1820 x \/ Scode x.
 
-Lemma E_pcode : Ex Scode2 (Pcode (Wd 640) (Wd 256) 156 880).
+Lemma E_pcode : Ex Scode2 (Pcode (Wd 640) (Wd 256) 172 864).
 Proof.
   unfold Pcode.
   pose proof (Ex_sep _ _ _ _ E_kprog E_rexe ltac:(unfold Scode; dj)) as E.
@@ -234,7 +234,7 @@ Proof.
 Qed.
 
 Definition Fk_img : mem32 -> Prop :=
-  Fk (Wd 0x280) (Wd 0x1000) (Wd 0x1800) args_img (Wd 0x100) 156 880 imgR00
+  Fk (Wd 0x280) (Wd 0x1000) (Wd 0x1800) args_img (Wd 0x100) 172 864 imgR00
      (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) (Wd 0) ctxs_img qs_img
      [Wd 0; Wd 1] [Wd 0; Wd 1] [Wd 1; Wd 0] 2%nat 4%nat.
 
@@ -260,7 +260,7 @@ Qed.
 (** Adresses exécutables de l'image : les plages de code. *)
 Definition rangeW (lo hi : Z) : list word := List.map (fun n => Wd (lo + Z.of_nat n)) (List.seq 0 (Z.to_nat (hi - lo))).
 
-Definition xs_img : list word := rangeW 256 612 ++ rangeW 640 1820 ++ rangeW 8192 8348 ++ rangeW 12288 12412.
+Definition xs_img : list word := rangeW 256 628 ++ rangeW 640 1820 ++ rangeW 8192 8348 ++ rangeW 12288 12412.
 
 Lemma In_rangeW lo hi x : Ur lo hi x -> In x (rangeW lo hi).
 Proof.
@@ -334,7 +334,7 @@ Qed.
 Lemma xs_img_lt x : In x xs_img -> Zmod.unsigned x < 32768.
 Proof.
   unfold xs_img. repeat rewrite in_app_iff. intros [ H | [ H | [ H | H ] ] ].
-  - pose proof (In_rangeW_rev 256 612 x ltac:(lia) ltac:(lia) ltac:(lia) H); lia.
+  - pose proof (In_rangeW_rev 256 628 x ltac:(lia) ltac:(lia) ltac:(lia) H); lia.
   - pose proof (In_rangeW_rev 640 1820 x ltac:(lia) ltac:(lia) ltac:(lia) H); lia.
   - pose proof (In_rangeW_rev 8192 8348 x ltac:(lia) ltac:(lia) ltac:(lia) H); lia.
   - pose proof (In_rangeW_rev 12288 12412 x ltac:(lia) ltac:(lia) ltac:(lia) H); lia.
@@ -373,5 +373,5 @@ Proof.
       unfold pcZ in C. rewrite unsigned_ZToReg32 in C by lia. lia.
 Qed.
 
-Lemma E_pcode_ex : exists m, Pcode (Wd 640) (Wd 256) 156 880 m.
+Lemma E_pcode_ex : exists m, Pcode (Wd 640) (Wd 256) 172 864 m.
 Proof. destruct E_pcode as (_ & m & Hm). exists m. exact Hm. Qed.

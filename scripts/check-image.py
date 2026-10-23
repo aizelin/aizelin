@@ -32,7 +32,7 @@ def check(label, addr, expected):
 
 check("entry", 0x100, words("entry"))
 check("exit", 0x1A8, words("exit"))
-check("tramp", 0x240, words("tramp"))
+check("tramp", 0x250, words("tramp"))
 check("kernel", 0x280, words("kernel"))
 check("cur", 0x800, words("cur"))
 check("ctxs", 0x840, words("ctxs"))

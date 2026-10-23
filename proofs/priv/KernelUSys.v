@@ -34,7 +34,7 @@ Require Import processor.KernelConf2.
 Require Import processor.KernelPhase.
 Require Import processor.KernelUT.
 Require Import processor.KernelUProd.
-Require Import processor.KernelUCons.
+Require Import processor.KernelUCons processor.KernelPmpProc.
 Import ListNotations.
 
 Local Open Scope Z_scope.
@@ -64,42 +64,64 @@ Section Sys.
   Definition TrapAny (h: HW) : MPrivMachine -> Prop :=
     fun t => exists m mc, TrapState h (sP m mc (of_hw h) User) t /\
       exists pcE, m.(RiscvMachine.getPc) = pcZ pcE /\ TrapSite pcE m.(RiscvMachine.getRegs) /\
-        UEnv m.(RiscvMachine.getMem) m.(RiscvMachine.getXAddrs) h.
+        ((pcE < 0x3000 -> h_pmpcfg0 h = cfgP0) /\ (0x3000 <= pcE -> h_pmpcfg0 h = cfgP1)) /\
+        UEnv (h_pmpcfg0 h) m.(RiscvMachine.getMem) m.(RiscvMachine.getXAddrs) h.
 
   Lemma TrapAt_any pcE Rp E h t :
-    TrapAt pcE Rp E h t -> (forall m x, E m x -> UEnv m x h) -> (forall r, Rp r -> TrapSite pcE r) -> TrapAny h t.
+    TrapAt pcE Rp E h t -> (forall m x, E m x -> UEnv (h_pmpcfg0 h) m x h) -> (forall r, Rp r -> TrapSite pcE r) ->
+    ((pcE < 0x3000 -> h_pmpcfg0 h = cfgP0) /\ (0x3000 <= pcE -> h_pmpcfg0 h = cfgP1)) -> TrapAny h t.
   Proof.
-    intros (m & mc & H1 & H2 & H3 & H4) HE HR. exists m, mc. refine (conj H1 _).
-    exists pcE. refine (conj H2 (conj (HR _ H3) (HE _ _ H4))).
+    intros (m & mc & H1 & H2 & H3 & H4) HE HR Hsc. exists m, mc. refine (conj H1 _).
+    exists pcE. refine (conj H2 (conj (HR _ H3) (conj Hsc (HE _ _ H4)))).
   Qed.
 
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
 
+  (** La configuration PMP est celle du programme qui s'exécute : [pmpcfg0] vaut [cfgP0] dans le producteur
+      (pc < 0x3000) et [cfgP1] dans le consommateur. *)
+  Definition PmpPc (pc: word) (h: HW) : Prop :=
+    (Zmod.unsigned pc < 0x3000 -> h_pmpcfg0 h = cfgP0) /\ (0x3000 <= Zmod.unsigned pc -> h_pmpcfg0 h = cfgP1).
+
   Lemma user_UT regs pc mem xa h :
-    UEnv mem xa h -> USt3 pc (getReg regs 1) (getReg regs 8) ->
+    UEnv (h_pmpcfg0 h) mem xa h -> PmpPc pc h -> USt3 pc (getReg regs 1) (getReg regs 8) ->
     UTs (USt pc regs mem xa h) (TrapAny h).
   Proof.
-    intros HE H.
-    assert (Eq: forall mem0 xa0, UEnv mem0 xa0 h -> forall m x, EqEnv mem0 xa0 m x -> UEnv m x h)
-      by (intros; eapply EqEnv_UEnv; eassumption).
+    intros HE (Hp0 & Hp1) H.
+    assert (key: forall c, h_pmpcfg0 h = c -> UEnv c mem xa h) by (intros c Hc; rewrite <- Hc; exact HE).
+    assert (lift: forall c m x, h_pmpcfg0 h = c -> UEnv c m x h -> UEnv (h_pmpcfg0 h) m x h)
+      by (intros c m x Hc HH; rewrite Hc; exact HH).
+    assert (Hu: forall v, 0 <= v < 2 ^ 32 -> Zmod.unsigned (pcZ v) = v)
+      by (intros v Hv; unfold pcZ; apply unsigned_ZToReg32; exact Hv).
     destruct H as [-> | [(-> & Hra & s & Hs & Hr) | [(-> & Hra & s & Hs & Hr) | [-> | [(-> & Hra) | (-> & Hra)]]]]].
-    - eapply UTs_weak; [exact (phase_start regs mem xa h HE)|].
-      intros t Ht. refine (TrapAt_any _ _ _ _ _ Ht (fun m x H => H) _).
-      intros r Hr. left. exact (conj eq_refl Hr).
-    - eapply UTs_weak; [exact (phase_send_resume regs mem xa h s HE Hra Hs Hr)|].
-      intros t Ht. refine (TrapAt_any _ _ _ _ _ Ht (Eq _ _ HE) _).
-      intros r Hr'. right; left. exact (conj eq_refl Hr').
-    - eapply UTs_weak; [exact (phase_yield_resume regs mem xa h s HE Hra Hs Hr)|].
-      intros t Ht. refine (TrapAt_any _ _ _ _ _ Ht (Eq _ _ HE) _).
-      intros r Hr'. left. exact (conj eq_refl Hr').
-    - eapply UTs_weak; [exact (cphase_start regs mem xa h HE)|].
-      intros t Ht. refine (TrapAt_any _ _ _ _ _ Ht (fun m x H => H) _).
-      intros r Hr'. right; right; left. exact (conj eq_refl Hr').
-    - eapply UTs_weak; [exact (cphase_after_recv Hled regs mem xa h HE Hra)|].
-      intros t Ht. refine (TrapAt_any _ _ _ _ _ Ht (fun m x H => H) _).
-      intros r Hr'. right; right; right. exact (conj eq_refl Hr').
-    - eapply UTs_weak; [exact (cphase_yield_resume regs mem xa h HE Hra)|].
-      intros t Ht. refine (TrapAt_any _ _ _ _ _ Ht (Eq _ _ HE) _).
-      intros r Hr'. right; right; left. exact (conj eq_refl Hr').
+    - assert (Hc0: h_pmpcfg0 h = cfgP0) by (apply Hp0; rewrite Hu by lia; lia).
+      eapply UTs_weak; [exact (phase_start regs mem xa h (key _ Hc0))|].
+      intros t Ht. refine (TrapAt_any _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 H) _ _);
+      [ (intros r Hr; left; exact (conj eq_refl Hr))
+      | split; [ intros _; exact Hc0 | intros Hge; exfalso; lia ] ].
+    - assert (Hc0: h_pmpcfg0 h = cfgP0) by (apply Hp0; rewrite Hu by lia; lia).
+      eapply UTs_weak; [exact (phase_send_resume regs mem xa h s (key _ Hc0) Hra Hs Hr)|].
+      intros t Ht. refine (TrapAt_any _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 (EqEnv_UEnv _ _ _ _ (key _ Hc0) m x H)) _ _);
+      [ (intros r Hr'; right; left; exact (conj eq_refl Hr'))
+      | split; [ intros _; exact Hc0 | intros Hge; exfalso; lia ] ].
+    - assert (Hc0: h_pmpcfg0 h = cfgP0) by (apply Hp0; rewrite Hu by lia; lia).
+      eapply UTs_weak; [exact (phase_yield_resume regs mem xa h s (key _ Hc0) Hra Hs Hr)|].
+      intros t Ht. refine (TrapAt_any _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 (EqEnv_UEnv _ _ _ _ (key _ Hc0) m x H)) _ _);
+      [ (intros r Hr'; left; exact (conj eq_refl Hr'))
+      | split; [ intros _; exact Hc0 | intros Hge; exfalso; lia ] ].
+    - assert (Hc1: h_pmpcfg0 h = cfgP1) by (apply Hp1; rewrite Hu by lia; lia).
+      eapply UTs_weak; [exact (cphase_start regs mem xa h (key _ Hc1))|].
+      intros t Ht. refine (TrapAt_any _ _ _ _ _ Ht (fun m x H => lift _ m x Hc1 H) _ _);
+      [ (intros r Hr'; right; right; left; exact (conj eq_refl Hr'))
+      | split; [ intros Hlt; exfalso; lia | intros _; exact Hc1 ] ].
+    - assert (Hc1: h_pmpcfg0 h = cfgP1) by (apply Hp1; rewrite Hu by lia; lia).
+      eapply UTs_weak; [exact (cphase_after_recv Hled regs mem xa h (key _ Hc1) Hra)|].
+      intros t Ht. refine (TrapAt_any _ _ _ _ _ Ht (fun m x H => lift _ m x Hc1 H) _ _);
+      [ (intros r Hr'; right; right; right; exact (conj eq_refl Hr'))
+      | split; [ intros Hlt; exfalso; lia | intros _; exact Hc1 ] ].
+    - assert (Hc1: h_pmpcfg0 h = cfgP1) by (apply Hp1; rewrite Hu by lia; lia).
+      eapply UTs_weak; [exact (cphase_yield_resume regs mem xa h (key _ Hc1) Hra)|].
+      intros t Ht. refine (TrapAt_any _ _ _ _ _ Ht (fun m x H => lift _ m x Hc1 (EqEnv_UEnv _ _ _ _ (key _ Hc1) m x H)) _ _);
+      [ (intros r Hr'; right; right; left; exact (conj eq_refl Hr'))
+      | split; [ intros Hlt; exfalso; lia | intros _; exact Hc1 ] ].
   Qed.
 End Sys.

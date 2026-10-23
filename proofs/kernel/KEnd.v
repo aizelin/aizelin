@@ -14,7 +14,7 @@ Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
 Open Scope Z_scope. Open Scope string_scope. Open Scope ilist_scope.
 Require Import KSend KRecv KArr Kernel KCompile KLink KIso.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
-  processor.KernelEntry processor.KernelExit processor.KernelRoundtrip.
+  processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelPmpProc.
 Require Import bedrock2.Map.Separation bedrock2.Map.SeparationLogic bedrock2.Array bedrock2.Scalars.
 Require compiler.SeparationLogic.
 Require Import riscv.Platform.FE310ExtSpec.
@@ -51,6 +51,34 @@ Section End2End.
     eexists. exact (Scalars.load_Z_of_sep Syntax.access_size.four _ _ _ _ Hc).
   Unshelve. all: try reflexivity.
   Qed.
+
+  (** Version avec valeur : le mot lu est celui de la liste. *)
+  Lemma ctx_load_v (cbase : word) (ctxs : list word) pn k R (m : mem32) :
+    (36 * pn + k < length ctxs)%nat ->
+    (array scalar32 (bits.of_Z 32 4) cbase ctxs * R)%sep m ->
+    Memory.load_Z m (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat pn))) (4 * Z.of_nat k)) 4
+    = Some (Zmod.unsigned (nth (36 * pn + k) ctxs (bits.of_Z 32 0))).
+  Proof.
+    intros Hi Hm.
+    destruct (array_lens scalar32 (bits.of_Z 32 4) (bits.of_Z 32 0) cbase (36 * pn + k) ctxs R m Hi Hm)
+      as (Rest & Hc & _).
+    rewrite (ctx_addr cbase pn k (4 * Z.of_nat k) eq_refl) in Hc.
+    assert (E: slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat pn))) (4 * Z.of_nat k)
+               = (cbase + 144 * N2W pn + bits.of_Z 32 (4 * Z.of_nat k))%Zmod).
+    { unfold slot, Utility.add, ZToReg. rewrite <- nextctx_eq. reflexivity. }
+    rewrite E.
+    refine (eq_trans (Scalars.load_Z_of_sep Syntax.access_size.four _ _ _ _ Hc) _).
+    f_equal. cbv [Scalars.truncate_Z]. cbn.
+    change 4294967295 with (Z.ones 32). rewrite Z.land_ones by lia.
+    pose proof (bits.unsigned_range (nth (36 * pn + k) ctxs (bits.of_Z 32 0)) ltac:(lia)) as Hr.
+    apply Z.mod_small. exact Hr.
+  Unshelve. all: try reflexivity.
+  Qed.
+
+  (** Mot 0 de chaque contexte : la configuration PMP du processus (C4a). *)
+  Definition CtxCfg (npn : nat) (ctxs : list word) : Prop :=
+    forall p, (p < npn)%nat ->
+      Zmod.unsigned (nth (36 * p) ctxs (bits.of_Z 32 0)) = cfgP0 \/ Zmod.unsigned (nth (36 * p) ctxs (bits.of_Z 32 0)) = cfgP1.
 
   (** Si [P] tient sur [mH] et que la mémoire de la machine est [A * eq mH], alors [P * A] tient. *)
   Lemma sep_eq_mem (P A : mem32 -> Prop) (m mH : mem32) :
@@ -140,6 +168,7 @@ Section End2End.
       LowerPipeline.arg_regs_contain (getRegs initial) [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] ->
       LowerPipeline.machine_ok p_funcs stack_lo stack_hi instrs_kernel mH Rdata
         (compiler.SeparationLogic.program RV32IM ret_addr exit_prog_a0) initial ->
+      CtxCfg npn ctxs ->
       @hw_ok 32 h1 ->
       Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
       RT (mkMPrivMachine initial (of_hw h1) Machine) PostU ->
@@ -154,7 +183,7 @@ Section End2End.
     intros p_funcs stack_hi ret_addr kL.
     destruct (kernel_trap_compiled p_funcs stack_hi ret_addr kL) as [f Hf].
     exists f. intros cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn R mH stack_lo Rdata initial h1.
-    intros HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpc Htr Hra Hra4 Hargs Hmok Hhw Hca4 Hcb HR.
+    intros HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpc Htr Hra Hra4 Hargs Hmok HCfg Hhw Hca4 Hcb HR.
     pose proof (Hf cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn R mH stack_lo Rdata
       (compiler.SeparationLogic.program RV32IM ret_addr exit_prog_a0) initial
       HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpc Htr Hra Hra4 Hargs Hmok) as Hrun.
@@ -177,8 +206,16 @@ Section End2End.
         exists z, Memory.load_Z (getMem b')
           (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) (4 * Z.of_nat k)) 4 = Some z).
       { intros k Hk. apply (ctx_load cbase ctxs' ((W2N curp + 1) mod npn) k R' (getMem b')); [|exact HM3]. lia. }
+      assert (Hz0: exists z, Memory.load_Z (getMem b')
+          (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) 0) 4 = Some z /\ (z = cfgP0 \/ z = cfgP1)).
+      { eexists. split.
+        - exact (ctx_load_v cbase ctxs' ((W2N curp + 1) mod npn) 0 R' (getMem b') ltac:(lia) HM3).
+        - assert (Hq: nth (36 * ((W2N curp + 1) mod npn) + 0) ctxs' (bits.of_Z 32 0) = nth (36 * ((W2N curp + 1) mod npn)) ctxs (bits.of_Z 32 0)).
+          { rewrite Nat.add_0_r. apply Hunch; [lia | | lia].
+            rewrite Nat.mul_comm, Nat.mod_mul by lia. lia. }
+          rewrite Hq. exact (HCfg _ Hpn). }
       rewrite Hpc' in Hnpc.
-      refine (conj Hpc' (conj Hnpc (conj _ (conj _ (conj _ (conj (Hload 32%nat ltac:(lia)) (conj (Hload 2%nat ltac:(lia)) _))))))).
+      refine (conj Hpc' (conj Hnpc (conj _ (conj _ (conj _ (conj (Hload 32%nat ltac:(lia)) (conj (Hload 2%nat ltac:(lia)) (conj Hz0 _)))))))).
       + unfold LowerPipeline.arg_regs_contain in Hargs'.
         assert (Hall: reg_class.all reg_class.arg = [10; 11; 12; 13; 14; 15; 16; 17]) by (vm_compute; reflexivity).
         rewrite Hall in Hargs'. cbn [Datatypes.length firstn] in Hargs'.

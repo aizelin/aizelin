@@ -20,11 +20,11 @@ _boot:
 	csrw	pmpaddr0, t0
 	li	t0, 0x1000
 	csrw	pmpaddr1, t0
-	li	t0, 0x4004800
+	li	t0, 0x1800
 	csrw	pmpaddr2, t0
 	li	t0, 0x4004C00
 	csrw	pmpaddr3, t0
-	li	t0, 0x0B0B0D08
+	li	t0, 0x080B0D08
 	csrw	pmpcfg0, t0
 	csrw	mstatus, zero
 	mret

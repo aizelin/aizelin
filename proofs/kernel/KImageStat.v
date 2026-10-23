@@ -34,7 +34,7 @@ Definition imgR00 : mem32 -> Prop := compiler.LowerPipeline.ptsto_bytes (Wd 0x20
 
 Definition imgP : Params :=
   mkParams (Wd 0x280) (Wd 0x1800) (Wd 0x1000) (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60)
-    (N2W 2) (N2W 4) [Wd 0; Wd 1] [Wd 0; Wd 1] [Wd 1; Wd 0] 2%nat 2%nat 4%nat imgR00 (Wd 0x100) 156 880 0x4000.
+    (N2W 2) (N2W 4) [Wd 0; Wd 1] [Wd 0; Wd 1] [Wd 1; Wd 0] 2%nat 2%nat 4%nat imgR00 (Wd 0x100) 172 864 0x4000.
 
 Lemma unsigned_Wd n : 0 <= n < 2 ^ 32 -> Zmod.unsigned (Wd n) = n.
 Proof. intros H. exact (Zmod.unsigned_of_Z_small n H). Qed.
@@ -54,7 +54,7 @@ Proof.
   - right. numle.
 Qed.
 
-Lemma pcode_avoid_img : Avoid 2112 2400 (Pcode (Wd 640) (Wd 256) 156 880).
+Lemma pcode_avoid_img : Avoid 2112 2400 (Pcode (Wd 640) (Wd 256) 172 864).
 Proof.
   apply Pcode_avoid; try numle.
   - left. numle.
@@ -65,7 +65,7 @@ Proof.
   - right. numle.
 Qed.
 
-Lemma pcode_below_img : Below 16384 (Pcode (Wd 640) (Wd 256) 156 880).
+Lemma pcode_below_img : Below 16384 (Pcode (Wd 640) (Wd 256) 172 864).
 Proof. apply Pcode_below; try numle. Qed.
 
 Lemma below_R00_img : Below 16384 imgR00.
@@ -76,7 +76,7 @@ Proof.
   - numle.
 Qed.
 
-Lemma stat_img (Hw : exists m, Pcode (Wd 640) (Wd 256) 156 880 m) : Stat imgP.
+Lemma stat_img (Hw : exists m, Pcode (Wd 640) (Wd 256) 172 864 m) : Stat imgP.
 Proof.
   cbv [Stat imgP].
   repeat split.
@@ -152,7 +152,7 @@ Proof.
   - refine (eq_trans (Ha 20 ltac:(lia)) _). reflexivity.
 Qed.
 
-Lemma stat2_img (Hw : exists m, Pcode (Wd 640) (Wd 256) 156 880 m) : Stat2 imgP.
+Lemma stat2_img (Hw : exists m, Pcode (Wd 640) (Wd 256) 172 864 m) : Stat2 imgP.
 Proof.
   refine (conj (stat_img Hw) (conj _ msgR00_img)). cbn. lia.
 Qed.

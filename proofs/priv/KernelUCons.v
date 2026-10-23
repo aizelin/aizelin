@@ -36,7 +36,7 @@ Require Import processor.KernelModel.
 Require Import processor.KernelConf2.
 Require Import processor.KernelPhase.
 Require Import processor.KernelUT.
-Require Import processor.KernelUProd.
+Require Import processor.KernelUProd processor.KernelPmpProc.
 Import ListNotations.
 
 Local Open Scope Z_scope.
@@ -73,8 +73,8 @@ Section Cons.
 
   (** De [0x3048] (appel de [sys_yield]) jusqu'à l'[ecall] de [0x3074]. *)
   Lemma cphase_tail regs mem xa h :
-    UEnv mem xa h ->
-    UTs (USt (pcZ 0x3048) regs mem xa h) (TrapAt 0x3074 CYieldRp (fun m x => UEnv m x h) h).
+    UEnv cfgP1 mem xa h ->
+    UTs (USt (pcZ 0x3048) regs mem xa h) (TrapAt 0x3074 CYieldRp (fun m x => UEnv cfgP1 m x h) h).
   Proof.
     intros HE. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
     eapply UTjal; [cfetch HC HX 18%nat | vm_compute; reflexivity | ]. pcn 0x3070.
@@ -87,8 +87,8 @@ Section Cons.
 
   (** Reprise après [sys_recv] à [0x3068] : le caractère reçu est dans a1, il est écrit sur le port s'il n'est pas −1. *)
   Lemma cphase_after_recv regs mem xa h :
-    UEnv mem xa h -> getReg regs 1 = pcZ 0x3030 ->
-    UTs (USt (pcZ 0x3068) regs mem xa h) (TrapAt 0x3074 CYieldRp (fun m x => UEnv m x h) h).
+    UEnv cfgP1 mem xa h -> getReg regs 1 = pcZ 0x3030 ->
+    UTs (USt (pcZ 0x3068) regs mem xa h) (TrapAt 0x3074 CYieldRp (fun m x => UEnv cfgP1 m x h) h).
   Proof.
     intros HE Hra. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
     eapply UTaddi; [cfetch HC HX 26%nat | ]. pcn 0x306c.
@@ -116,12 +116,12 @@ Section Cons.
         | rewrite Hr11, add_ZToReg32; exact (proj2 Hled)
         | ].
       rewrite Hr11, add_ZToReg32. pcn 0x3048.
-      apply cphase_tail. exact (UEnv_mmio _ _ _ HE).
+      apply cphase_tail. exact (UEnv_mmio cfgP1 _ _ _ HE).
   Qed.
 
   (** Du haut de la boucle [0x3028] jusqu'à l'[ecall] de [sys_recv] à [0x3064]. *)
   Lemma cphase_loop_top regs mem xa h :
-    UEnv mem xa h ->
+    UEnv cfgP1 mem xa h ->
     UTs (USt (pcZ 0x3028) regs mem xa h) (TrapAt 0x3064 RecvRp (EqEnv mem xa) h).
   Proof.
     intros HE. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
@@ -136,7 +136,7 @@ Section Cons.
 
   (** Reprise après [sys_yield] à [0x3078]. *)
   Lemma cphase_yield_resume regs mem xa h :
-    UEnv mem xa h -> getReg regs 1 = pcZ 0x304c ->
+    UEnv cfgP1 mem xa h -> getReg regs 1 = pcZ 0x304c ->
     UTs (USt (pcZ 0x3078) regs mem xa h) (TrapAt 0x3064 RecvRp (EqEnv mem xa) h).
   Proof.
     intros HE Hra. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
@@ -148,8 +148,8 @@ Section Cons.
 
   (** Départ du consommateur à [0x3000] : prologue (sp = 0x7ff0, deux rangements), puis jusqu'au premier [ecall]. *)
   Lemma cphase_start regs mem xa h :
-    UEnv mem xa h ->
-    UTs (USt (pcZ 0x3000) regs mem xa h) (TrapAt 0x3064 RecvRp (fun m x => UEnv m x h) h).
+    UEnv cfgP1 mem xa h ->
+    UTs (USt (pcZ 0x3000) regs mem xa h) (TrapAt 0x3064 RecvRp (fun m x => UEnv cfgP1 m x h) h).
   Proof.
     intros HE. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
     eapply UTauipc; [cfetch HC HX 0%nat | ]. pcn 0x3004.
@@ -160,12 +160,12 @@ Section Cons.
     lazymatch goal with |- UTs (USt ?p ?r ?m ?x ?hh) ?P =>
       assert (Hsp: getReg r 2 = ZToReg 32752) by (rsimp; repeat rewrite add_ZToReg32; reflexivity);
       revert Hsp; generalize r; intros R Hsp end.
-    eapply (sw_stack_u _ _ _ _ _ 30 0 32752); [exact HE | cfetch HC HX 8%nat | exact Hsp | lia | lia | reflexivity | ].
+    eapply (sw_stack_u cfgP1 _ _ _ _ _ 30 0 32752); [exact HE | cfetch HC HX 8%nat | exact Hsp | (right; split; [reflexivity | split; lia]) | reflexivity | ].
     intros mem1 xa1 HE1. pcn 0x3024. pose proof HE1 as (HCp1 & HXp1 & Hpmp1 & Hmsg1 & Hz1 & Hram1 & HC1 & HX1 & Hl1).
-    eapply (sw_stack_u _ _ _ _ _ 1 4 32752); [exact HE1 | cfetch HC1 HX1 9%nat | exact Hsp | lia | lia | reflexivity | ].
+    eapply (sw_stack_u cfgP1 _ _ _ _ _ 1 4 32752); [exact HE1 | cfetch HC1 HX1 9%nat | exact Hsp | (right; split; [reflexivity | split; lia]) | reflexivity | ].
     intros mem2 xa2 HE2. pcn 0x3028.
     refine (UTs_weak _ _ _ (cphase_loop_top _ _ _ _ HE2) _).
     intros t Ht. refine (TrapAt_weak _ _ _ _ _ _ Ht _).
-    exact (EqEnv_UEnv _ _ _ HE2).
+    exact (EqEnv_UEnv cfgP1 _ _ _ HE2).
   Qed.
 End Cons.

@@ -20,6 +20,7 @@ Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.Instru
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
 Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd.
+Require Import processor.KernelPmpProc.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp.
 Require Import bedrock2.Map.Separation bedrock2.Map.SeparationLogic bedrock2.Array bedrock2.Scalars.
@@ -199,20 +200,22 @@ Section Chain.
   Lemma exit_ready_K p_funcs ret_addr stack_lo stack_hi Rdata0 args tramp_pc jal_imm Rx
     (cur cbase qbase tdom tsrc tdst curp : word) (ctxs : list word) (qs : list (list word * list word))
     (doms srcs dsts : list word) (npn nen capn : nat) (R : mem32 -> Prop) (b' : RiscvMachine) :
-    (0 < npn)%nat -> length ctxs = (36 * npn)%nat ->
+    (0 < npn)%nat -> length ctxs = (36 * npn)%nat -> CtxCfg npn ctxs ->
     KPostM p_funcs ret_addr stack_lo stack_hi (RdataK stack_hi args Rdata0) (RexecKx tramp_pc jal_imm ret_addr Rx)
       cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn R b' ->
     getPc b' = ret_addr /\ getNextPc b' = Zmod.add ret_addr 4 /\
     getReg (getRegs b') 10 = Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)) /\
-    CodeAt (getMem b') ret_addr exit_prog_a0 /\ XAt (getXAddrs b') ret_addr 37 /\
+    CodeAt (getMem b') ret_addr exit_prog_a0 /\ XAt (getXAddrs b') ret_addr 39 /\
     (exists z, Memory.load_Z (getMem b')
        (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) 128) 4 = Some z) /\
     (exists z, Memory.load_Z (getMem b')
        (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) 8) 4 = Some z) /\
+    (exists z, Memory.load_Z (getMem b')
+       (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) 0) 4 = Some z /\ (z = cfgP0 \/ z = cfgP1)) /\
     (forall r, In r save_regs -> exists z, Memory.load_Z (getMem b')
        (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) (4 * r)) 4 = Some z).
   Proof.
-    intros Hnp Hl1 (mH' & nextctx & ctxs' & qs' & Hargs' & Hpc' & Hsep & Hnx & (Hlc & Hunch) & Hlq & Hinv' & Hag & Hmok').
+    intros Hnp Hl1 HCfg (mH' & nextctx & ctxs' & qs' & Hargs' & Hpc' & Hsep & Hnx & (Hlc & Hunch) & Hlq & Hinv' & Hag & Hmok').
     destruct Hmok' as (Hmem & Hsub & Hal4 & Hnpc & _).
     subst nextctx.
     assert (Hpn: ((W2N curp + 1) mod npn < npn)%nat) by (apply Nat.mod_upper_bound; lia).
@@ -224,8 +227,16 @@ Section Chain.
       exists z, Memory.load_Z (getMem b')
         (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) (4 * Z.of_nat k)) 4 = Some z).
     { intros k Hk. apply (ctx_load cbase ctxs' ((W2N curp + 1) mod npn) k R' (getMem b')); [|exact HM3]. lia. }
+    assert (Hz0: exists z, Memory.load_Z (getMem b')
+        (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) 0) 4 = Some z /\ (z = cfgP0 \/ z = cfgP1)).
+    { eexists. split.
+      - exact (ctx_load_v cbase ctxs' ((W2N curp + 1) mod npn) 0 R' (getMem b') ltac:(lia) HM3).
+      - assert (Hq: nth (36 * ((W2N curp + 1) mod npn) + 0) ctxs' (bits.of_Z 32 0) = nth (36 * ((W2N curp + 1) mod npn)) ctxs (bits.of_Z 32 0)).
+        { rewrite Nat.add_0_r. apply Hunch; [lia | | lia].
+          rewrite Nat.mul_comm, Nat.mod_mul by lia. lia. }
+        rewrite Hq. exact (HCfg _ Hpn). }
     rewrite Hpc' in Hnpc.
-    refine (conj Hpc' (conj Hnpc (conj _ (conj _ (conj _ (conj (Hload 32%nat ltac:(lia)) (conj (Hload 2%nat ltac:(lia)) _))))))).
+    refine (conj Hpc' (conj Hnpc (conj _ (conj _ (conj _ (conj (Hload 32%nat ltac:(lia)) (conj (Hload 2%nat ltac:(lia)) (conj Hz0 _)))))))).
     - unfold LowerPipeline.arg_regs_contain in Hargs'.
       assert (Hall: reg_class.all reg_class.arg = [10; 11; 12; 13; 14; 15; 16; 17]) by (vm_compute; reflexivity).
       rewrite Hall in Hargs'. cbn [Datatypes.length firstn] in Hargs'.
@@ -268,6 +279,7 @@ Section Chain.
       LowerPipeline.machine_ok p_funcs stack_lo stack_hi instrs_kernel mH
         (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] Rdata0)
         (RexecKx tramp_pc jal_imm ret_addr Rx) b0 ->
+      CtxCfg npn ctxs ->
       @hw_ok 32 h1 ->
       Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
       RT (mkMPrivMachine b0 (of_hw h1) Machine) PostU ->
@@ -284,7 +296,7 @@ Section Chain.
   Proof.
     intros p_funcs stack_hi ret_addr cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
       R mH stack_lo Rdata0 Rx b0 h1 tramp_pc jal_imm HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-      Hpc0 Hjal Halr Halu Hra Hra4 Hca4 Hcr4 Hmok Hhw Hca Hcb Hrt.
+      Hpc0 Hjal Halr Halu Hra Hra4 Hca4 Hcr4 Hmok HCfg Hhw Hca Hcb Hrt.
     set (args := [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap]) in *.
     pose proof Hmok as Hmok_full.
     unfold LowerPipeline.machine_ok in Hmok.
@@ -382,7 +394,7 @@ Section Chain.
     - pose proof (ctx_unsigned cbase npn ((W2N curp + 1) mod npn) ltac:(apply Nat.mod_upper_bound; lia) Hcb) as E.
       rewrite E. pose proof (Nat.mod_upper_bound (W2N curp + 1) npn ltac:(lia)) as Hlt. lia.
     - intros b' Hb'. exact (exit_ready_K p_funcs ret_addr stack_lo stack_hi Rdata0 args tramp_pc jal_imm Rx
-                               cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn R b' Hnp Hl1 Hb').
+                               cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn R b' Hnp Hl1 HCfg Hb').
   Unshelve. all: try reflexivity.
   Qed.
 End Chain.

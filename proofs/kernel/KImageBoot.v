@@ -29,6 +29,7 @@ Require Import riscv.Platform.FE310ExtSpec.
 Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.MinimalMMIO riscv.Spec.Primitives.
 Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
 Require Import KImageLayout KImageStat KChain8.
+Require Import processor.KernelPmpProc.
 
 Open Scope Z_scope.
 
@@ -38,10 +39,11 @@ Existing Instance KCompile.RV32I_bitwidth.
 
 Local Notation word := (bits 32).
 
-Definition ctx_img (pc sp : Z) : list word :=
-  List.repeat (Wd 0) 2 ++ [Wd sp] ++ List.repeat (Wd 0) 29 ++ [Wd pc; Wd 0; Wd 0; Wd 0x1800].
+(** Mot 0 : la configuration PMP du processus ([cfgP0] pour le producteur, [cfgP1] pour le consommateur). *)
+Definition ctx_img (cfg pc sp : Z) : list word :=
+  [Wd cfg; Wd 0] ++ [Wd sp] ++ List.repeat (Wd 0) 29 ++ [Wd pc; Wd 0; Wd 0; Wd 0x1800].
 
-Definition ctxs_img : list word := ctx_img 0x2000 0x6000 ++ ctx_img 0x3000 0x8000.
+Definition ctxs_img : list word := ctx_img 0x080B0D08 0x2000 0x6000 ++ ctx_img 0x0B080D08 0x3000 0x8000.
 
 Lemma ctxs_img_length : length ctxs_img = (36 * 2)%nat.
 Proof. vm_compute. reflexivity. Qed.
@@ -53,8 +55,16 @@ Qed.
 
 Lemma ctxs_img_all : CtxAll 2 ctxs_img.
 Proof.
-  intros q Hq. unfold USt3.
-  destruct q as [ | [ | q ] ]; try lia.
-  - left. vm_compute. reflexivity.
-  - right; right; right; left. vm_compute. reflexivity.
+  split.
+  - intros q Hq. unfold USt3.
+    destruct q as [ | [ | q ] ]; try lia.
+    + left. vm_compute. reflexivity.
+    + right; right; right; left. vm_compute. reflexivity.
+  - intros q Hq. unfold PcCfg.
+    destruct q as [ | [ | q ] ]; try lia.
+    + split; intros H; [ vm_compute; reflexivity | exfalso; apply H; vm_compute; reflexivity ].
+    + split; intros H; [ exfalso; vm_compute in H; discriminate | vm_compute; reflexivity ].
 Qed.
+
+Lemma ctxs_img_cfg0 : Zmod.unsigned (nth (36 * W2N (Wd 0)) ctxs_img (bits.of_Z 32 0)) = cfgP0.
+Proof. vm_compute. reflexivity. Qed.

@@ -20,6 +20,7 @@ Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
 Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom.
 Require Import processor.KernelProgs.
+Require Import processor.KernelPmpProc.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp.
 Require Import bedrock2.Map.Separation bedrock2.Map.SeparationLogic bedrock2.Array bedrock2.Scalars.
@@ -102,6 +103,47 @@ Section Cycle.
     apply Z.mod_small. exact Hr.
   Qed.
 
+  Local Notation regsT := (@Interface.map.rep Z word KCompile.localsL32).
+
+  Lemma nth_saves_ctxs_far0 p (regs : regsT) L : forall ctxs i,
+    (forall ro, In ro L -> (36 * p + Z.to_nat (snd ro / 4) <> i /\ 36 * p + Z.to_nat (snd ro / 4) < length ctxs)%nat) ->
+    nth i (saves_ctxs p regs L ctxs) (bits.of_Z 32 0) = nth i ctxs (bits.of_Z 32 0).
+  Proof.
+    induction L as [|ro L IH]; intros ctxs i H; [reflexivity|].
+    cbn [saves_ctxs fold_left].
+    change (nth i (saves_ctxs p regs L (setn (36 * p + Z.to_nat (snd ro / 4)) (getReg regs (fst ro)) ctxs)) (bits.of_Z 32 0)
+            = nth i ctxs (bits.of_Z 32 0)).
+    destruct (H ro (or_introl eq_refl)) as [Hne Hlt].
+    rewrite IH.
+    - apply nth_setn_other; [exact Hlt|lia].
+    - intros ro' Hro'. destruct (H ro' (or_intror Hro')) as [A B]. split; [exact A|].
+      rewrite length_setn by exact Hlt. exact B.
+  Qed.
+
+  Ltac solve_len0 := first [ lia | (rewrite length_setn; solve_len0) ].
+
+  (** Le mot 0 de chaque contexte n'est jamais touché par la sauvegarde d'entrée. *)
+  Lemma nth_entry_ctxs_zero p (regs : regsT) (h : HW) ctxs npn j :
+    (p < npn)%nat -> (j < npn)%nat -> length ctxs = (36 * npn)%nat ->
+    nth (36 * j) (entry_ctxs p regs h ctxs) (bits.of_Z 32 0) = nth (36 * j) ctxs (bits.of_Z 32 0).
+  Proof.
+    intros Hp Hj Hl.
+    assert (Hsl: forall ro, In ro save_list -> (36 * p + Z.to_nat (snd ro / 4) <> 36 * j /\
+                                              36 * p + Z.to_nat (snd ro / 4) < length ctxs)%nat).
+    { intros ro Hro. cbv [save_list] in Hro. apply in_map_iff in Hro as [ r [ <- Hr ] ]. cbn [snd].
+      pose proof (save_regs_range (width := 32) r Hr) as Rg.
+      assert (Hd: Z.to_nat (4 * r / 4) = Z.to_nat r) by (rewrite Z.mul_comm, Z.div_mul by lia; reflexivity).
+      rewrite Hd. split; lia. }
+    assert (Hl0: length (saves_ctxs p regs save_list ctxs) = length ctxs).
+    { apply length_saves_ctxs. intros ro Hro. destruct (Hsl ro Hro) as [_ H2]. exact H2. }
+    unfold entry_ctxs.
+    rewrite nth_setn_other by solve_len0.
+    rewrite nth_setn_other by solve_len0.
+    rewrite nth_setn_other by solve_len0.
+    rewrite nth_setn_other by solve_len0.
+    exact (nth_saves_ctxs_far0 p regs save_list ctxs _ Hsl).
+  Qed.
+
   Theorem trap_cycle :
     forall p_funcs stack_hi,
     forall (cur cbase qbase tdom tsrc tdst ne cap curp : word) (ctxs : list word)
@@ -142,6 +184,7 @@ Section Cycle.
                                   (RexE entry ie it)) b ->
          forall o, zone_p o -> forall i, (i < 4)%nat ->
            b <> Zmod.add (slot (ctx_of cbase (W2N curp)) o) (bits.of_Z 32 (Z.of_nat i))) ->
+      CtxCfg npn ctxs ->
       @hw_ok 32 h0 ->
       Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
       RT (mkMPrivMachine b_in (of_hw h0) Machine) PostU ->
@@ -160,7 +203,7 @@ Section Cycle.
   Proof.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
       R mH stack_lo Rdata00 b_in h0 entry ie it HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-      Hpc_in Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hmok Hcodefar Hhw Hca Hcb Hrt.
+      Hpc_in Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hmok Hcodefar HCfg Hhw Hca Hcb Hrt.
     destruct b_in as [ m0 mc0 ].
     unfold machine_ok_in in Hmok.
     destruct Hmok as (Hmem & Hsub & Hal4 & Hnpc & Hinit & Hvalid).
@@ -287,12 +330,14 @@ Section Cycle.
     { exact (hw_ok_hs_mscratch h0 0 Hhw ltac:(split; [lia|reflexivity])). }
     assert (Hra': map.get (getRegs (mkMetricRiscvMachine m1 mc1)) RegisterNames.ra = Some (ret_of entry)).
     { replace (getRegs (mkMetricRiscvMachine m1 mc1)) with regs' by (symmetry; exact Hr1). exact Hmap1. }
+    assert (HCfg': CtxCfg npn (entry_ctxs p regs0 h0 ctxs)).
+    { intros q Hq. rewrite (nth_entry_ctxs_zero p regs0 h0 ctxs npn q Hcur Hq Hl1). exact (HCfg q Hq). }
     destruct (tramp_kernel_exit p_funcs stack_hi (ret_of entry) cur cbase qbase tdom tsrc tdst ne cap curp
                 (entry_ctxs p regs0 h0 ctxs) qs doms srcs dsts npn nen capn R mH' stack_lo
                 Rdata00 (compiler.SeparationLogic.program RV32IM entry (entry_prog ie) * RuserCode)%sep
                 (mkMetricRiscvMachine m1 mc1) (hs_mscratch h0 0) (tramp_of entry ie) it
                 HP' Hne Hcap Hnp Hl1' Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpcb1 Hjal Halr Halu Hra' Hra4 Hca4 Hcr4
-                Hmok_t Hhw' Hca Hcb HR1) as (b1 & Hb1pc & Hb1RT).
+                Hmok_t HCfg' Hhw' Hca Hcb HR1) as (b1 & Hb1pc & Hb1RT).
     exists b1. exact (conj Hb1pc Hb1RT).
   Unshelve. all: try reflexivity.
   Qed.
