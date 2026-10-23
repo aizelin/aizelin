@@ -1,42 +1,99 @@
 diff --git a/processor/src/processor/KamiRiscvStep.v b/processor/src/processor/KamiRiscvStep.v
-index 0d538b6..86bf14f 100644
+index 0d538b6..08e5640 100644
 --- a/processor/src/processor/KamiRiscvStep.v
 +++ b/processor/src/processor/KamiRiscvStep.v
-@@ -3199,7 +3199,7 @@ Section Equiv.
+@@ -620,6 +620,42 @@ Section Equiv.
+                                      RiscvMachine.getTrace := k; |};
+                     getMetrics := metrics; |}.
+ 
++  (** C4b : le fetch à l'adresse que porte le registre [pc] n'est pas refusé par la PMP (donc les
++      enveloppes [rv32Priv*F] valent les enveloppes [rv32Priv*I]). *)
++  Definition fetch_ok_w (km: Kami.Semantics.RegsT) (x: fullType type (SyntaxKind rv32PrivK)) : Prop :=
++    forall st, RegsToT (instrMemSizeLg:=instrMemSizeLg) (memSizeLg:=memSizeLg) km = Some st -> evalExpr (rv32FetchBad nwidth type x (KamiProc.pc st)) = false.
++  Arguments fetch_ok_w : simpl never.
++
++  Definition priv_quiet_w (km: Kami.Semantics.RegsT) : Prop :=
++    exists x, FMap.M.find "priv"%string km = Some (existT _ (SyntaxKind rv32PrivK) x) /\ quiet_prop km x /\ fetch_ok_w km x.
++
++  Lemma priv_quiet_w_of_quiet km : priv_quiet km -> priv_quiet_w km.
++  Proof.
++    intros (x & Hf & HI & Hoff). exists x. split; [exact Hf | split; [unfold quiet_prop; intros b _; exact (HI b) |]].
++    unfold fetch_ok_w. intros st _. exact (fetchBad_off x _ Hoff).
++  Qed.
++
++  Lemma quiet_w_of_at km x b :
++    FMap.M.find "priv"%string km = Some (existT _ (SyntaxKind rv32PrivK) x) ->
++    FMap.M.find "mtip"%string km = Some (existT _ (SyntaxKind Bool) b) ->
++    m_irq x b = false -> fetch_ok_w km x -> priv_quiet_w km.
++  Proof.
++    intros Hp Hm HI Hoff. exists x. split; [exact Hp |]. split; [| exact Hoff].
++    unfold quiet_prop. intros b' Hb'. rewrite Hm in Hb'. injection Hb' as Hb'. apply Eqdep.EqdepTheory.inj_pair2 in Hb'. subst b'. exact HI.
++  Qed.
++
++  Lemma fetch_ok_of_sr km1 t0 rm1 x :
++    states_related (km1, t0) rm1 -> fetch_ok_w km1 x ->
++    evalExpr (rv32FetchBad nwidth type x rm1.(getMachine).(RiscvMachine.getPc)) = false.
++  Proof.
++    intros Hsr Hf. inversion Hsr; subst.
++    match goal with
++    | [Hr: RegsToT km1 = Some (kamiStMk ?kp _ _ _ _), Hpc: pc_related_and_valid ?kp ?rp |- _] =>
++        destruct Hpc as [_ Hpc]; red in Hpc; subst kp;
++        exact (Hf _ Hr)
++    end.
++  Qed.
++
+   Inductive KamiLabelR: Kami.Semantics.LabelT -> list Event -> Prop :=
+   | KamiSilent:
+       forall klbl,
+@@ -3199,7 +3235,10 @@ Section Equiv.
          states_related (FMap.M.union kupd km1, t ++ t0) rm2 /\ post rm2.
    Proof.
      intros.
 -    destruct Hq as (xq & Hprivq & HI).
 +    destruct Hq as (xq & Hprivq & HI & Hoff).
++    match goal with
++    | [Hs: states_related (km1, t0) rm1 |- _] => pose proof (fetch_ok_of_sr km1 t0 rm1 xq Hs Hoff) as Hfb0
++    end.
      match goal with
      | [H: states_related _ _ |- _] => inversion H; subst; clear H
      end.
-@@ -3236,6 +3236,7 @@ Section Equiv.
+@@ -3236,6 +3275,11 @@ Section Equiv.
        | [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H
        end.
      clearbody kinst.
-+    rewrite ?(ev_privIsF_ok _ _ _ _ _ _ _ (Hoff _ ltac:(eassumption))) in *.
++    match goal with
++    | [Hp: pc_related kpc rpc |- _] =>
++        pose proof (fb_pc_conv _ _ _ Hp Hfb0) as Hfb;
++        rewrite ?(ev_privIsF_ok _ _ _ _ _ _ Hfb) in *
++    end.
      rewrite ?(ev_privIsI_F _ _ _ _ _ _ (HI _ ltac:(eassumption))) in *.
  
      (* J3b/A2.2 : un mot que le matériel juge privilégié, ou un saut/branche pris à cible désalignée
-@@ -3632,7 +3633,7 @@ Section Equiv.
+@@ -3632,7 +3676,10 @@ Section Equiv.
          states_related (FMap.M.union kupd km1, t ++ t0) rm2 /\ post rm2.
    Proof.
      intros.
 -    destruct Hq as (xq & Hprivq & HI).
 +    destruct Hq as (xq & Hprivq & HI & Hoff).
++    match goal with
++    | [Hs: states_related (km1, t0) rm1 |- _] => pose proof (fetch_ok_of_sr km1 t0 rm1 xq Hs Hoff) as Hfb0
++    end.
      match goal with
      | [H: states_related _ _ |- _] => inversion H; subst; clear H
      end.
-@@ -3669,6 +3670,7 @@ Section Equiv.
+@@ -3669,6 +3716,11 @@ Section Equiv.
        | [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H
        end.
      clearbody kinst.
-+    rewrite ?(ev_privIsF_ok _ _ _ _ _ _ _ (Hoff _ ltac:(eassumption))) in *.
++    match goal with
++    | [Hp: pc_related kpc rpc |- _] =>
++        pose proof (fb_pc_conv _ _ _ Hp Hfb0) as Hfb;
++        rewrite ?(ev_privIsF_ok _ _ _ _ _ _ Hfb) in *
++    end.
      rewrite ?(ev_privIsI_F _ _ _ _ _ _ (HI _ ltac:(eassumption))) in *.
  
      (* J3b/A2.2 : un mot que le matériel juge privilégié, ou un saut/branche pris à cible désalignée
-@@ -4085,7 +4087,7 @@ Section Equiv.
+@@ -4085,7 +4137,7 @@ Section Equiv.
                   (rewrite Hx in Hr; injection Hr as Hr; apply Eqdep.EqdepTheory.inj_pair2 in Hr; subst y)
             end.
      match goal with
@@ -45,7 +102,7 @@ index 0d538b6..86bf14f 100644
      end.
    Qed.
  
-@@ -4106,7 +4108,7 @@ Section Equiv.
+@@ -4106,7 +4158,7 @@ Section Equiv.
                   (rewrite Hx in Hr; injection Hr as Hr; apply Eqdep.EqdepTheory.inj_pair2 in Hr; subst y)
             end.
      match goal with
