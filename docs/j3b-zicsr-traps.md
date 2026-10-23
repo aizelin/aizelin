@@ -343,3 +343,16 @@ Options :
 **Synthèse ECP5** (Yosys + nextpnr-ecp5, système complet) : 50 196 LUT4 et 2 837 bascules (49 701 LUT4 à A4.0 : +495 pour la vérification PMP), fréquence maximale **5,80 MHz** (la cible de 6 MHz échoue de peu, comme depuis A3.2).
 
 **Hors du théorème** : la vérification des **fetchs** (décision E1) ; les modes NA4 et NAPOT et le verrou L (masque WARL) ; tout ce qui concerne le MMIO au-delà de ce que `pmp_gate` décide pour la source `Execute`. L'isolation du mode U repose sur `pmp_ok_user_sound` (`PmpSpec.v`) et sur le lien matériel ↔ spécification ci-dessus.
+
+### 9.10 C4b (2026-10-23, branche `c4b-wip`) : PMP sur le fetch
+
+**Conception retenue** (plus simple que le cadrage de `docs/c4-isolation-memoire.md` §8 : pas de règle `fetchF`). `AbsExec.memFault` reçoit le pc ; `rv32MemFault = rv32FetchBad ∨ rv32MemFaultD` (accès `Instr` de 4 octets, bit X de l'entrée qui décide, même règle TOR que les données) ; les règles de faute existantes (`execLdF`, `execStF`, `reqLdF`, `reqStF`) prennent aussi les fautes de fetch (`faultNext` : `mcause` = 1, `mtval` = pc). Pour les instructions « Nm » la faute est une entrée privilégiée de plus : enveloppes `rv32PrivIsF/ValF/NpcF/NextF` au-dessus des enveloppes d'interruption (la faute l'emporte sur une interruption ; `rd` inchangé). Patch `kami/0012` (6 fichiers) ; le raffinement de Kami passe sans nouvelle règle (seul `mem_nofault_inv` porte le pc).
+
+**Plateforme** : `pmp_gate Fetch` vérifie `pmp_ok … Instr … 4` en mode U ; en mode M un fetch aligné ne peut pas échouer (`pmp_fetchR`, pas de verrou L). Le matériel s'accorde avec cette garde pour tout pc aligné (invariant `AddrAligned` de `states_related`, lemme `hw_fetchBad_eq`).
+
+**Pont** : T-user (`patches/bedrock2/0007`) : `fetch_ok_w` dans `priv_quiet_w` ; T-priv : cas `kamiStep_priv_case_{execNm,execNmZ,execLdF,execStF}_FF`, `kamiStep_priv_no_mem_FF` (`execLd`, `execLdZ`, `execSt` impossibles quand le fetch est refusé), `run1_fetch_fault`.
+
+**Noyau** : `ufetchable`, `gate_code_fetch` ([0x2000, 0x4000) est R+X sous `cfgP0` et `cfgP1`), cas « fetch refusé » dans `user_step_cases` ; pas de hypothèse pour le noyau en mode M.
+
+**Tests** (Verilog régénéré, `scripts/rv32i-random.sh`) : base 40/40, `GEN_CSR` 60/60, `GEN_TRAP` 300/300, `GEN_IRQ` 200/200, `GEN_TIMER` 300/300, **`GEN_PMP` 300/300** (blocs en mode U avec une frontière X au milieu du bloc : fautes de cause 1 ; le gestionnaire remet `MPP` := M pour une cause 1). **Synthèse ECP5** : 49 743 LUT4, 2 837 bascules, 5,81 MHz (cible de 6 MHz non atteinte, comme depuis A3.2).
+
