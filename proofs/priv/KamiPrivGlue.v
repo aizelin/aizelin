@@ -18,6 +18,79 @@
     cbn. rewrite Z.div_1_r. rewrite <- Z_of_N_wordToN in H. exact H.
   Qed.
 
+  Lemma AddrAligned_mod4 (a: word) : AddrAligned a -> Zmod.unsigned a mod 4 = 0.
+  Proof.
+    intros H. cbv [AddrAligned] in H.
+    apply (f_equal (fun w => Z.of_N (wordToN w))) in H. cbv beta in H.
+    rewrite unsigned_split1_as_bitSlice in H.
+    match type of H with context [@wordToN ?sz _] => change sz with 32%nat in H end.
+    rewrite bitSlice_alt in H by Lia.lia. cbn in H. rewrite Z.div_1_r in H.
+    rewrite <- Z_of_N_wordToN. exact H.
+  Qed.
+
+  (** C4b : la vérification PMP du fetch du matériel ([rv32FetchBad]) est la négation de la garde de la
+      spécification ([pmp_fetchR]) ; pour un pc aligné (invariant de [states_related]). *)
+  Lemma hw_fetchBad_eq x3 h md (pc: Word.word 32) :
+    hw_rel x3 h md -> AddrAligned pc ->
+    evalExpr (rv32FetchBad nwidth type x3 pc) = negb (pmp_fetchR (of_hw h) md (Zmod.unsigned pc)).
+  Proof.
+    intros Hrel Hal. rewrite ev_fetchBad.
+    destruct Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
+    cbv [pmp_fetchR pmp_gate pmp_okR of_hw]. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3].
+    rewrite R14, R15, R16, R17, R18, R9.
+    destruct (hf9 x3).
+    - reflexivity.
+    - rewrite (pmp_ok_machine _ _ _ _ _ Instr (Zmod.unsigned pc) 4); [reflexivity | | | ].
+      + apply (bits.unsigned_range pc). Lia.lia.
+      + right. right. reflexivity.
+      + exact (AddrAligned_mod4 pc Hal).
+  Qed.
+
+  Lemma hw_fetchBad_false x3 h md (pc: Word.word 32) :
+    hw_rel x3 h md -> AddrAligned pc -> pmp_fetchR (of_hw h) md (Zmod.unsigned pc) = true ->
+    evalExpr (rv32FetchBad nwidth type x3 pc) = false.
+  Proof. intros H1 H0 H2. rewrite (hw_fetchBad_eq x3 h md pc H1 H0), H2. reflexivity. Qed.
+
+  Lemma hw_fetchBad_true x3 h md (pc: Word.word 32) :
+    hw_rel x3 h md -> AddrAligned pc -> pmp_fetchR (of_hw h) md (Zmod.unsigned pc) = false ->
+    evalExpr (rv32FetchBad nwidth type x3 pc) = true.
+  Proof. intros H1 H0 H2. rewrite (hw_fetchBad_eq x3 h md pc H1 H0), H2. reflexivity. Qed.
+
+  Lemma states_related_aligned km1 t0 rm1 :
+    states_related (km1, t0) rm1 -> AddrAligned rm1.(getMachine).(RiscvMachine.getPc).
+  Proof.
+    intros H. inversion H; subst.
+    match goal with [Hv: pc_related_and_valid _ _ |- _] => exact (proj1 Hv) end.
+  Qed.
+
+  (** Le registre [pc] de Kami porte la valeur reliée au pc de la spécification. *)
+  Lemma fetch_ok_w_of_gate km1 t0 rm1 h md x3 :
+    states_related (km1, t0) rm1 -> hw_rel x3 h md ->
+    pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = true ->
+    fetch_ok_w km1 x3.
+  Proof.
+    intros Hsr Hrel Hfg st Hst.
+    inversion Hsr; subst.
+    match goal with
+    | [Hr: RegsToT km1 = Some (kamiStMk ?kp _ _ _ _), Hpc: pc_related_and_valid ?kp ?rp |- _] =>
+        rewrite Hr in Hst; injection Hst as <-;
+        destruct Hpc as [Hal Hpc]; red in Hpc; subst kp;
+        exact (hw_fetchBad_false x3 h md _ Hrel Hal Hfg)
+    end.
+  Qed.
+
+  (** Sans faute de fetch, les enveloppes [rv32Priv*F] valent les enveloppes [rv32Priv*I] ; [Hfg] est la
+      garde de la spécification sur le pc de l'instruction. *)
+  Ltac fb_to_I Hrel Hfg :=
+    match goal with
+    | [Hpc: pc_related ?kp ?rp, Hr: hw_rel ?xx _ _, Hal: AddrAligned ?rp |- _] =>
+        let Hfb := fresh "Hfb" in
+        assert (Hfb: evalExpr (rv32FetchBad nwidth type xx kp) = false)
+          by (red in Hpc; subst kp; exact (hw_fetchBad_false xx _ _ _ Hr Hal Hfg));
+        rewrite ?(ev_privIsF_ok _ _ _ _ _ _ Hfb), ?(ev_privValF_ok _ _ _ _ _ _ _ Hfb),
+                ?(ev_privNpcF_ok _ _ _ _ _ _ Hfb), ?(ev_privNextF_ok _ _ _ _ _ _ Hfb) in *
+    end.
+
   Lemma kamiStep_priv_case_execNm_P:
     forall km1 t0 rm1 h md post kupd cs x3 b z
            (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1) (HI: m_irq x3 b = false),
@@ -27,6 +100,7 @@
       hw_rel x3 h md -> @hw_ok 32 h ->
       Memory.load_Z rm1.(getMachine).(RiscvMachine.getMem) rm1.(getMachine).(RiscvMachine.getPc) 4 = Some z ->
       m_isP (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = true ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = true ->
       mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
       Step kamiProc km1 kupd
            {| annot := Some (Some "execNm"%string);
@@ -43,7 +117,7 @@
                      hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
         post (sPriv rm2 (of_hw h2) md2).
   Proof.
-    intros km1 t0 rm1 h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp0 Hrun Hstep.
+    intros km1 t0 rm1 h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp0 Hfg Hrun Hstep.
     match goal with
     | [H: states_related _ _ |- _] => inversion H; subst; clear H
     end.
@@ -54,7 +128,7 @@
     red_trivial_conds.
     cleanup_trivial.
     unblock_subst kupd.
-    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hrun) as Hxa.
+    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hfg Hrun) as Hxa.
     change (isXAddr4 rpc riscvXAddrs) in Hxa.
     rt. eval_kami_fetch. rt.
     kami_cbn_nopriv.
@@ -63,6 +137,7 @@
     end.
     repeat match goal with [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H end.
     clearbody kinst.
+    fb_to_I Hrel Hfg.
     assert (Hp: m_isP (Zmod.unsigned kinst) = true).
     { rewrite H5 in Hz. injection Hz as <-. rewrite H11, Zmod.of_Z_unsigned in Hp0. exact Hp0. }
     destruct (m_isP_op _ Hp) as (Hn3 & Hn35 & Hn99).
@@ -170,6 +245,7 @@
       hw_rel x3 h md -> @hw_ok 32 h ->
       Memory.load_Z rm1.(getMachine).(RiscvMachine.getMem) rm1.(getMachine).(RiscvMachine.getPc) 4 = Some z ->
       m_isP (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = true ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = true ->
       mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
       Step kamiProc km1 kupd
            {| annot := Some (Some "execNmZ"%string);
@@ -186,7 +262,7 @@
                      hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
         post (sPriv rm2 (of_hw h2) md2).
   Proof.
-    intros km1 t0 rm1 h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp0 Hrun Hstep.
+    intros km1 t0 rm1 h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp0 Hfg Hrun Hstep.
     match goal with
     | [H: states_related _ _ |- _] => inversion H; subst; clear H
     end.
@@ -197,7 +273,7 @@
     red_trivial_conds.
     cleanup_trivial.
     unblock_subst kupd.
-    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hrun) as Hxa.
+    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hfg Hrun) as Hxa.
     change (isXAddr4 rpc riscvXAddrs) in Hxa.
     rt. eval_kami_fetch. rt.
     kami_cbn_nopriv.
@@ -206,6 +282,7 @@
     end.
     repeat match goal with [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H end.
     clearbody kinst.
+    fb_to_I Hrel Hfg.
     assert (Hp: m_isP (Zmod.unsigned kinst) = true).
     { rewrite H5 in Hz. injection Hz as <-. rewrite H11, Zmod.of_Z_unsigned in Hp0. exact Hp0. }
     destruct (m_isP_op _ Hp) as (Hn3 & Hn35 & Hn99).
@@ -303,6 +380,7 @@
       Memory.load_Z rm1.(getMachine).(RiscvMachine.getMem) rm1.(getMachine).(RiscvMachine.getPc) 4 = Some z ->
       m_isP (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = false ->
       jmisb (decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) rm1.(getMachine).(RiscvMachine.getRegs) rm1.(getMachine).(RiscvMachine.getPc) = true ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = true ->
       mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
       Step kamiProc km1 kupd
            {| annot := Some (Some "execNm"%string);
@@ -319,7 +397,7 @@
                      hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
         post (sPriv rm2 (of_hw h2) md2).
   Proof.
-    intros km1 t0 rm1 h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp0 Hj0 Hrun Hstep.
+    intros km1 t0 rm1 h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp0 Hj0 Hfg Hrun Hstep.
     match goal with
     | [H: states_related _ _ |- _] => inversion H; subst; clear H
     end.
@@ -330,7 +408,7 @@
     red_trivial_conds.
     cleanup_trivial.
     unblock_subst kupd.
-    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hrun) as Hxa.
+    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hfg Hrun) as Hxa.
     change (isXAddr4 rpc riscvXAddrs) in Hxa.
     rt. eval_kami_fetch. rt.
     kami_cbn_nopriv.
@@ -339,6 +417,7 @@
     end.
     repeat match goal with [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H end.
     clearbody kinst.
+    fb_to_I Hrel Hfg.
     assert (Hp: m_isP (Zmod.unsigned kinst) = false).
     { rewrite H5 in Hz. injection Hz as <-. rewrite H11, Zmod.of_Z_unsigned in Hp0. exact Hp0. }
     assert (Hj: jmisb (decode RV32IM (Zmod.unsigned kinst)) rrf rpc = true).
@@ -450,6 +529,7 @@
       Memory.load_Z rm1.(getMachine).(RiscvMachine.getMem) rm1.(getMachine).(RiscvMachine.getPc) 4 = Some z ->
       m_isP (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = false ->
       jmisb (decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) rm1.(getMachine).(RiscvMachine.getRegs) rm1.(getMachine).(RiscvMachine.getPc) = true ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = true ->
       mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
       Step kamiProc km1 kupd
            {| annot := Some (Some "execNmZ"%string);
@@ -466,7 +546,7 @@
                      hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
         post (sPriv rm2 (of_hw h2) md2).
   Proof.
-    intros km1 t0 rm1 h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp0 Hj0 Hrun Hstep.
+    intros km1 t0 rm1 h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp0 Hj0 Hfg Hrun Hstep.
     match goal with
     | [H: states_related _ _ |- _] => inversion H; subst; clear H
     end.
@@ -477,7 +557,7 @@
     red_trivial_conds.
     cleanup_trivial.
     unblock_subst kupd.
-    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hrun) as Hxa.
+    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hfg Hrun) as Hxa.
     change (isXAddr4 rpc riscvXAddrs) in Hxa.
     rt. eval_kami_fetch. rt.
     kami_cbn_nopriv.
@@ -486,6 +566,7 @@
     end.
     repeat match goal with [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H end.
     clearbody kinst.
+    fb_to_I Hrel Hfg.
     assert (Hp: m_isP (Zmod.unsigned kinst) = false).
     { rewrite H5 in Hz. injection Hz as <-. rewrite H11, Zmod.of_Z_unsigned in Hp0. exact Hp0. }
     assert (Hj: jmisb (decode RV32IM (Zmod.unsigned kinst)) rrf rpc = true).
@@ -565,6 +646,7 @@
       hw_rel x3 h md -> @hw_ok 32 h ->
       m_irq x3 b = true ->
       post (irq_entry (sPriv rm1 (of_hw h) md)) ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = true ->
       mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
       Step kamiProc km1 kupd
            {| annot := Some (Some "execNm"%string);
@@ -581,7 +663,7 @@
                      hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
         post (sPriv rm2 (of_hw h2) md2).
   Proof.
-    intros km1 t0 rm1 h md post kupd cs x3 b Hkinv Hsr Hpriv Hmt Hrel Hok HI Hirq Hrun Hstep.
+    intros km1 t0 rm1 h md post kupd cs x3 b Hkinv Hsr Hpriv Hmt Hrel Hok HI Hirq Hfg Hrun Hstep.
     match goal with
     | [H: states_related _ _ |- _] => inversion H; subst; clear H
     end.
@@ -592,7 +674,7 @@
     red_trivial_conds.
     cleanup_trivial.
     unblock_subst kupd.
-    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hrun) as Hxa.
+    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hfg Hrun) as Hxa.
     change (isXAddr4 rpc riscvXAddrs) in Hxa.
     rt. eval_kami_fetch. rt.
     kami_cbn_nopriv.
@@ -601,6 +683,7 @@
     end.
     repeat match goal with [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H end.
     clearbody kinst.
+    fb_to_I Hrel Hfg.
     red in H3. subst kpc.
     rewrite (ev_privIsI_T _ _ _ _ _ _ HI) in H. cbv iota in H.
     match type of H with context [evalExpr (rv32PrivValI nwidth type x4 _ _ _ ?rdOld0 _ _)] => set (rdOld := rdOld0) in * end.
@@ -655,6 +738,7 @@
       hw_rel x3 h md -> @hw_ok 32 h ->
       m_irq x3 b = true ->
       post (irq_entry (sPriv rm1 (of_hw h) md)) ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = true ->
       mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
       Step kamiProc km1 kupd
            {| annot := Some (Some "execNmZ"%string);
@@ -671,7 +755,7 @@
                      hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
         post (sPriv rm2 (of_hw h2) md2).
   Proof.
-    intros km1 t0 rm1 h md post kupd cs x3 b Hkinv Hsr Hpriv Hmt Hrel Hok HI Hirq Hrun Hstep.
+    intros km1 t0 rm1 h md post kupd cs x3 b Hkinv Hsr Hpriv Hmt Hrel Hok HI Hirq Hfg Hrun Hstep.
     match goal with
     | [H: states_related _ _ |- _] => inversion H; subst; clear H
     end.
@@ -682,7 +766,7 @@
     red_trivial_conds.
     cleanup_trivial.
     unblock_subst kupd.
-    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hrun) as Hxa.
+    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hfg Hrun) as Hxa.
     change (isXAddr4 rpc riscvXAddrs) in Hxa.
     rt. eval_kami_fetch. rt.
     kami_cbn_nopriv.
@@ -691,6 +775,7 @@
     end.
     repeat match goal with [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H end.
     clearbody kinst.
+    fb_to_I Hrel Hfg.
     red in H3. subst kpc.
     rewrite (ev_privIsI_T _ _ _ _ _ _ HI) in H. cbv iota in H.
     pose (rdOld := krf (evalUniBit (ConstExtract 7 5 20) kinst)).
@@ -743,6 +828,7 @@
       m_isP (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = false ->
       jump_ok (decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) rm1.(getMachine).(RiscvMachine.getRegs) rm1.(getMachine).(RiscvMachine.getPc) ->
       (forall i, decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = IInstruction i -> nonmem i) ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = true ->
       mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
       Step kamiProc km1 kupd
            {| annot := Some (Some "execNm"%string);
@@ -759,11 +845,11 @@
                      hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
         post (sPriv rm2 (of_hw h2) md2).
   Proof.
-    intros km1 t0 rm1 h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hnp Hjok Hnm Hrun Hstep.
+    intros km1 t0 rm1 h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hnp Hjok Hnm Hfg Hrun Hstep.
     destruct rm1 as [m mc].
     pose proof (priv_to_base m mc h md z post Hok Hz Hnp Hjok Hnm Hrun) as Hbase.
     destruct (kamiStep_sound_case_execNm km1 t0 _ (fun b' => post (mkMPrivMachine b' (of_hw h) md)) kupd cs
-                Hkinv (quiet_w_of_at _ x3 b Hpriv Hmt HI) Hsr Hbase Hstep) as (rm2 & t & HL & Hsr' & Hpost').
+                Hkinv (quiet_w_of_at _ x3 b Hpriv Hmt HI (fetch_ok_w_of_gate _ _ _ h md x3 Hsr Hrel Hfg)) Hsr Hbase Hstep) as (rm2 & t & HL & Hsr' & Hpost').
     assert (Hunch: FMap.M.find "priv"%string (FMap.M.union kupd km1)
                    = Some (existT _ (SyntaxKind rv32PrivK) x3)).
     { clear Hbase Hpost' Hsr' HL.
@@ -777,7 +863,7 @@
       red_trivial_conds.
       cleanup_trivial.
       unblock_subst kupd.
-      pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hrun) as Hxa.
+      pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hfg Hrun) as Hxa.
       change (isXAddr4 rpc riscvXAddrs) in Hxa.
       rt. eval_kami_fetch. rt.
       kami_cbn_nopriv.
@@ -786,6 +872,7 @@
       end.
       repeat match goal with [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H end.
       clearbody kinst.
+      fb_to_I Hrel Hfg.
       assert (Hp: m_isP (Zmod.unsigned kinst) = false).
       { match goal with
         | [Hl: Memory.load_Z _ _ 4 = Some rinst, He: rinst = Zmod.unsigned kinst |- _] =>
@@ -823,6 +910,7 @@
       m_isP (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = false ->
       jump_ok (decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) rm1.(getMachine).(RiscvMachine.getRegs) rm1.(getMachine).(RiscvMachine.getPc) ->
       (forall i, decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = IInstruction i -> nonmem i) ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = true ->
       mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
       Step kamiProc km1 kupd
            {| annot := Some (Some "execNmZ"%string);
@@ -839,11 +927,11 @@
                      hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
         post (sPriv rm2 (of_hw h2) md2).
   Proof.
-    intros km1 t0 rm1 h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hnp Hjok Hnm Hrun Hstep.
+    intros km1 t0 rm1 h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hnp Hjok Hnm Hfg Hrun Hstep.
     destruct rm1 as [m mc].
     pose proof (priv_to_base m mc h md z post Hok Hz Hnp Hjok Hnm Hrun) as Hbase.
     destruct (kamiStep_sound_case_execNmZ km1 t0 _ (fun b' => post (mkMPrivMachine b' (of_hw h) md)) kupd cs
-                Hkinv (quiet_w_of_at _ x3 b Hpriv Hmt HI) Hsr Hbase Hstep) as (rm2 & t & HL & Hsr' & Hpost').
+                Hkinv (quiet_w_of_at _ x3 b Hpriv Hmt HI (fetch_ok_w_of_gate _ _ _ h md x3 Hsr Hrel Hfg)) Hsr Hbase Hstep) as (rm2 & t & HL & Hsr' & Hpost').
     assert (Hunch: FMap.M.find "priv"%string (FMap.M.union kupd km1)
                    = Some (existT _ (SyntaxKind rv32PrivK) x3)).
     { clear Hbase Hpost' Hsr' HL.
@@ -857,7 +945,7 @@
       red_trivial_conds.
       cleanup_trivial.
       unblock_subst kupd.
-      pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hrun) as Hxa.
+      pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hfg Hrun) as Hxa.
       change (isXAddr4 rpc riscvXAddrs) in Hxa.
       rt. eval_kami_fetch. rt.
       kami_cbn_nopriv.
@@ -866,6 +954,7 @@
       end.
       repeat match goal with [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H end.
       clearbody kinst.
+      fb_to_I Hrel Hfg.
       assert (Hp: m_isP (Zmod.unsigned kinst) = false).
       { match goal with
         | [Hl: Memory.load_Z _ _ 4 = Some rinst, He: rinst = Zmod.unsigned kinst |- _] =>
@@ -1148,6 +1237,7 @@
 
   Lemma priv_mem_decode m mc h md z post :
     @hw_ok 32 h ->
+    pmp_fetchR (of_hw h) md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     m_isP (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = false ->
     (bitSlice (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) 0 7 = 3 \/
@@ -1155,15 +1245,15 @@
     mcomp_sat_priv (run1 RV32IM : M unit) (sPriv (mkMetricRiscvMachine m mc) (of_hw h) md) (fun _ => post) post ->
     exists i, decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = IInstruction i.
   Proof.
-    intros Hok Hl Hnp Hop Hrun.
-    pose proof (run1_isXAddr4 RV32IM _ _ _ _ _ _ Hrun) as Hx.
+    intros Hok Hf Hl Hnp Hop Hrun.
+    pose proof (run1_isXAddr4 RV32IM _ _ _ _ _ _ Hf Hrun) as Hx.
     destruct (decode_op_mem_cases _ Hop) as [Hi | [u Hu]]; [exact Hi |].
     exfalso.
     destruct (nonpriv_cases _ Hnp) as [[i Hd] | [[mm Hd] | [Hd | [Hd Hw0]]]]; try (rewrite Hu in Hd; discriminate Hd).
     assert (Hr: 0 <= Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) < 2 ^ width).
     { pose proof (Zmod.unsigned_range (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) as [R | [R | R]]; [| lia | lia].
       change (2 ^ width) with 4294967296. change (2 ^ (8 * Z.of_nat 4)) with 4294967296 in R. exact R. }
-    destruct (run1_priv (Hw := eq_refl) RV32IM m mc h md z (InvalidInstruction (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) post Hok Hr Hx Hl Hd Hrun) as (out & le & Hp & _).
+    destruct (run1_priv (Hw := eq_refl) RV32IM m mc h md z (InvalidInstruction (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) post Hok Hr Hf Hx Hl Hd Hrun) as (out & le & Hp & _).
     cbn [psem_ins] in Hp.
     rewrite Hw0 in Hp. discriminate Hp.
   Qed.
@@ -1266,10 +1356,10 @@
   Lemma hw_mem_gate x3 h md (a w: Word.word 32) i regs :
     hw_rel x3 h md -> ~ nonmem i -> mem_decode (Zmod.unsigned w) i ->
     Zmod.unsigned a = regToZ_unsigned (mem_addr regs i) ->
-    evalExpr (rv32MemFault nwidth type x3 a w) = negb (mem_gate (of_hw h) md regs i).
+    evalExpr (rv32MemFaultD nwidth type x3 a w) = negb (mem_gate (of_hw h) md regs i).
   Proof.
     intros Hrel Hm (Hat & Hsz & _) Ha.
-    rewrite ev_memFault, (mem_gate_eq _ _ _ _ Hm).
+    rewrite ev_memFaultD, (mem_gate_eq _ _ _ _ Hm).
     destruct Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
     cbv [pmp_okR of_hw]. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3].
     rewrite R14, R15, R16, R17, R18, <- R9.
@@ -1285,7 +1375,7 @@
   Lemma hw_gate_ok x3 h md (a w: Word.word 32) i regs :
     hw_rel x3 h md -> ~ nonmem i -> mem_decode (Zmod.unsigned w) i ->
     Zmod.unsigned a = regToZ_unsigned (mem_addr regs i) ->
-    evalExpr (rv32MemFault nwidth type x3 a w) = false -> mem_gate (of_hw h) md regs i = true.
+    evalExpr (rv32MemFaultD nwidth type x3 a w) = false -> mem_gate (of_hw h) md regs i = true.
   Proof.
     intros Hrel Hm Hdm Ha Hmf. rewrite (hw_mem_gate x3 h md a w i regs Hrel Hm Hdm Ha) in Hmf.
     destruct (mem_gate (of_hw h) md regs i); [reflexivity | discriminate Hmf].
@@ -1294,7 +1384,7 @@
   Lemma hw_gate_fault x3 h md (a w: Word.word 32) i regs :
     hw_rel x3 h md -> ~ nonmem i -> mem_decode (Zmod.unsigned w) i ->
     Zmod.unsigned a = regToZ_unsigned (mem_addr regs i) ->
-    evalExpr (rv32MemFault nwidth type x3 a w) = true -> mem_gate (of_hw h) md regs i = false.
+    evalExpr (rv32MemFaultD nwidth type x3 a w) = true -> mem_gate (of_hw h) md regs i = false.
   Proof.
     intros Hrel Hm Hdm Ha Hmf. rewrite (hw_mem_gate x3 h md a w i regs Hrel Hm Hdm Ha) in Hmf.
     destruct (mem_gate (of_hw h) md regs i); [discriminate Hmf | reflexivity].
@@ -1305,15 +1395,31 @@
     destruct (m_isP_op _ Hp) as (H3 & H35 & _). destruct Hop as [Hop | Hop]; [exact (H3 Hop) | exact (H35 Hop)].
   Qed.
 
+  Lemma memFault_nofault_D x3 (pc a w: Word.word 32) :
+    negb (evalExpr (rv32MemFault nwidth type x3 pc a w)) = true ->
+    negb (evalExpr (rv32MemFaultD nwidth type x3 a w)) = true.
+  Proof.
+    rewrite ev_memFault. destruct (evalExpr (rv32FetchBad nwidth type x3 pc)), (evalExpr (rv32MemFaultD nwidth type x3 a w)); cbn; auto.
+  Qed.
+
+  Lemma memFault_D_true x3 (pc a w: Word.word 32) :
+    evalExpr (rv32MemFault nwidth type x3 pc a w) = true ->
+    evalExpr (rv32FetchBad nwidth type x3 pc) = false ->
+    evalExpr (rv32MemFaultD nwidth type x3 a w) = true.
+  Proof.
+    rewrite ev_memFault. intros H Hb. rewrite Hb in H. exact H.
+  Qed.
+
   Ltac kfin_ld5 e :=
     let Hop := fresh "Hop" in
     assert (Hop: bitSlice (Zmod.unsigned e) 0 7 = 3)
       by (multimatch goal with HG: _ = true |- _ => refine (optype_op_ld e _ _ _ _ _ _ HG); vm_compute; reflexivity end);
     refine (conj (misp_of_op _ (or_introl Hop)) (conj Hop _));
     match goal with
-    | [Hmf: negb (evalExpr (rv32MemFault _ _ _ _ _)) = true, Hrr: regs_related ?krf ?rrf |- _] =>
+    | [Hmf: negb (evalExpr (rv32MemFault _ _ _ _ _ _)) = true, Hrr: regs_related ?krf ?rrf |- _] =>
         let Hk0 := fresh "Hk0" in
         assert (Hk0: krf $0 = $0) by assumption;
+        apply memFault_nofault_D in Hmf;
         rewrite (kaddr_ld' krf rrf e Hk0 Hrr) in Hmf;
         apply Bool.negb_true_iff in Hmf; exact Hmf
     end.
@@ -1332,7 +1438,7 @@
         Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z /\
         Zmod.unsigned w = Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) /\
         m_isP (Zmod.unsigned w) = false /\ bitSlice (Zmod.unsigned w) 0 7 = 3 /\
-        evalExpr (rv32MemFault nwidth type x3 (ld_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) w) = false.
+        evalExpr (rv32MemFaultD nwidth type x3 (ld_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) w) = false.
   Proof.
     intros km1 t0 m mc kupd cs x3 Hkinv Hsr Hpriv Hxa Hstep.
     match goal with
@@ -1370,7 +1476,7 @@
         Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z /\
         Zmod.unsigned w = Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) /\
         m_isP (Zmod.unsigned w) = false /\ bitSlice (Zmod.unsigned w) 0 7 = 3 /\
-        evalExpr (rv32MemFault nwidth type x3 (ld_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) w) = false.
+        evalExpr (rv32MemFaultD nwidth type x3 (ld_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) w) = false.
   Proof.
     intros km1 t0 m mc kupd cs x3 Hkinv Hsr Hpriv Hxa Hstep.
     match goal with
@@ -1400,9 +1506,10 @@
       by (multimatch goal with HG: _ = true |- _ => refine (optype_op_st e _ _ _ _ _ _ HG); vm_compute; reflexivity end);
     refine (conj (misp_of_op _ (or_intror Hop)) (conj Hop _));
     match goal with
-    | [Hmf: negb (evalExpr (rv32MemFault _ _ _ _ _)) = true, Hrr: regs_related ?krf ?rrf |- _] =>
+    | [Hmf: negb (evalExpr (rv32MemFault _ _ _ _ _ _)) = true, Hrr: regs_related ?krf ?rrf |- _] =>
         let Hk0 := fresh "Hk0" in
         assert (Hk0: krf $0 = $0) by assumption;
+        apply memFault_nofault_D in Hmf;
         rewrite (kaddr_st' krf rrf e Hk0 Hrr) in Hmf;
         apply Bool.negb_true_iff in Hmf; exact Hmf
     end.
@@ -1421,7 +1528,7 @@
         Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z /\
         Zmod.unsigned w = Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) /\
         m_isP (Zmod.unsigned w) = false /\ bitSlice (Zmod.unsigned w) 0 7 = 35 /\
-        evalExpr (rv32MemFault nwidth type x3 (st_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) w) = false.
+        evalExpr (rv32MemFaultD nwidth type x3 (st_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) w) = false.
   Proof.
     intros km1 t0 m mc kupd cs x3 Hkinv Hsr Hpriv Hxa Hstep.
     match goal with
@@ -1451,10 +1558,13 @@
       by (multimatch goal with HG: _ = true |- _ => refine (optype_op_ld e _ _ _ _ _ _ HG); vm_compute; reflexivity end);
     refine (conj (misp_of_op _ (or_introl Hop)) (conj Hop _));
     match goal with
-    | [Hmf: evalExpr (rv32MemFault _ _ _ _ _) = true, Hrr: regs_related ?krf ?rrf |- _] =>
+    | [Hmf: evalExpr (rv32MemFault _ _ ?x ?kp _ _) = true, Hrr: regs_related ?krf ?rrf, Hpc: pc_related ?kp ?rp |- _] =>
         let Hk0 := fresh "Hk0" in
+        let Hfb := fresh "Hfb" in
         assert (Hk0: krf $0 = $0) by assumption;
-        rewrite (kaddr_ld' krf rrf e Hk0 Hrr) in Hmf; exact Hmf
+        intro Hfb; red in Hpc; subst kp;
+        apply (memFault_D_true _ _ _ _ Hmf) in Hfb;
+        rewrite (kaddr_ld' krf rrf e Hk0 Hrr) in Hfb; exact Hfb
     end.
 
   Ltac kfin_stF e :=
@@ -1463,10 +1573,13 @@
       by (multimatch goal with HG: _ = true |- _ => refine (optype_op_st e _ _ _ _ _ _ HG); vm_compute; reflexivity end);
     refine (conj (misp_of_op _ (or_intror Hop)) (conj Hop _));
     match goal with
-    | [Hmf: evalExpr (rv32MemFault _ _ _ _ _) = true, Hrr: regs_related ?krf ?rrf |- _] =>
+    | [Hmf: evalExpr (rv32MemFault _ _ ?x ?kp _ _) = true, Hrr: regs_related ?krf ?rrf, Hpc: pc_related ?kp ?rp |- _] =>
         let Hk0 := fresh "Hk0" in
+        let Hfb := fresh "Hfb" in
         assert (Hk0: krf $0 = $0) by assumption;
-        rewrite (kaddr_st' krf rrf e Hk0 Hrr) in Hmf; exact Hmf
+        intro Hfb; red in Hpc; subst kp;
+        apply (memFault_D_true _ _ _ _ Hmf) in Hfb;
+        rewrite (kaddr_st' krf rrf e Hk0 Hrr) in Hfb; exact Hfb
     end.
 
   Lemma fetch_execLdF:
@@ -1483,7 +1596,8 @@
         Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z /\
         Zmod.unsigned w = Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) /\
         m_isP (Zmod.unsigned w) = false /\ bitSlice (Zmod.unsigned w) 0 7 = 3 /\
-        evalExpr (rv32MemFault nwidth type x3 (ld_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) w) = true.
+        evalExpr (rv32FetchBad nwidth type x3 m.(RiscvMachine.getPc)) = false ->
+        evalExpr (rv32MemFaultD nwidth type x3 (ld_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) w) = true.
   Proof.
     intros km1 t0 m mc kupd cs x3 Hkinv Hsr Hpriv Hxa Hstep.
     match goal with
@@ -1521,7 +1635,8 @@
         Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z /\
         Zmod.unsigned w = Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) /\
         m_isP (Zmod.unsigned w) = false /\ bitSlice (Zmod.unsigned w) 0 7 = 35 /\
-        evalExpr (rv32MemFault nwidth type x3 (st_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) w) = true.
+        evalExpr (rv32FetchBad nwidth type x3 m.(RiscvMachine.getPc)) = false ->
+        evalExpr (rv32MemFaultD nwidth type x3 (st_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) w) = true.
   Proof.
     intros km1 t0 m mc kupd cs x3 Hkinv Hsr Hpriv Hxa Hstep.
     match goal with
@@ -1547,22 +1662,23 @@
 
   Lemma mem_base_gen m mc h md z (w: Word.word 32) post x3 (a: word) opc :
     hw_rel x3 h md -> @hw_ok 32 h ->
+    pmp_fetchR (of_hw h) md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     Zmod.unsigned w = Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) ->
     m_isP (Zmod.unsigned w) = false ->
     (opc = 3 \/ opc = 35) -> bitSlice (Zmod.unsigned w) 0 7 = opc ->
     (forall i, mem_decode (Zmod.unsigned w) i -> mem_addr m.(RiscvMachine.getRegs) i = a) ->
-    evalExpr (rv32MemFault nwidth type x3 a w) = false ->
+    evalExpr (rv32MemFaultD nwidth type x3 a w) = false ->
     mcomp_sat_priv (run1 iset : M unit) (sPriv (mkMetricRiscvMachine m mc) (of_hw h) md) (fun _ => post) post ->
     free.interp interp_action (run1 iset : M unit) (mkMetricRiscvMachine m mc)
                 (fun r b' => post (mkMPrivMachine b' (of_hw h) md)).
   Proof.
-    intros Hrel Hok Hz Hw Hnp Hopc Hop Haddr Hmf Hrun.
+    intros Hrel Hok Hfg Hz Hw Hnp Hopc Hop Haddr Hmf Hrun.
     assert (Hop2: bitSlice (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) 0 7 = 3 \/
                   bitSlice (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) 0 7 = 35)
       by (rewrite <- Hw; rewrite Hop; exact Hopc).
     assert (Hnp2: m_isP (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = false) by (rewrite <- Hw; exact Hnp).
-    destruct (priv_mem_decode m mc h md z post Hok Hz Hnp2 Hop2 Hrun) as (i & Hd).
+    destruct (priv_mem_decode m mc h md z post Hok Hfg Hz Hnp2 Hop2 Hrun) as (i & Hd).
     assert (Hd2: decode RV32IM (Zmod.unsigned w) = IInstruction i) by (rewrite Hw; exact Hd).
     assert (Hopw: bitSlice (Zmod.unsigned w) 0 7 = 3 \/ bitSlice (Zmod.unsigned w) 0 7 = 35) by (rewrite Hop; exact Hopc).
     pose proof (mem_of_decode _ _ Hopw Hd2) as Hm.
@@ -1570,7 +1686,7 @@
     assert (Hg: mem_gate (of_hw h) md m.(RiscvMachine.getRegs) i = true).
     { refine (hw_gate_ok x3 h md a w i m.(RiscvMachine.getRegs) Hrel Hm Hdm _ Hmf).
       rewrite (Haddr i Hdm). reflexivity. }
-    exact (run1_mem_transfer iset m mc (of_hw h) md z i _ _ Hm Hg Hz Hd Hrun).
+    exact (run1_mem_transfer iset m mc (of_hw h) md z i _ _ Hm Hg Hz Hd Hfg Hrun).
   Qed.
 
   Lemma hw_ok_trap_g h md (pc: Word.word 32) cause info :
@@ -1608,37 +1724,67 @@
   Qed.
 
   Lemma fn_mtval x3 pc addr (inst: Word.word 32) :
+    evalExpr (rv32FetchBad nwidth type x3 pc) = false ->
     Zmod.unsigned (hf5 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) = Zmod.unsigned addr.
   Proof.
-    change (hf5 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (evalUniBit (ZeroExtendTrunc nwidth 32) addr).
-    cbv [evalUniBit]. change nwidth with 32%nat. rewrite kami_evalZeroExtendTrunc_32. reflexivity.
+    intros Hb.
+    change (hf5 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst)))
+      with (if evalExpr (rv32FetchBad nwidth type x3 pc) then evalUniBit (ZeroExtendTrunc nwidth 32) pc
+            else evalUniBit (ZeroExtendTrunc nwidth 32) addr).
+    rewrite Hb. cbv [evalUniBit]. change nwidth with 32%nat. rewrite kami_evalZeroExtendTrunc_32. reflexivity.
+  Qed.
+
+  Lemma fn_mtval_bad x3 pc addr (inst: Word.word 32) :
+    evalExpr (rv32FetchBad nwidth type x3 pc) = true ->
+    Zmod.unsigned (hf5 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) = Zmod.unsigned pc.
+  Proof.
+    intros Hb.
+    change (hf5 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst)))
+      with (if evalExpr (rv32FetchBad nwidth type x3 pc) then evalUniBit (ZeroExtendTrunc nwidth 32) pc
+            else evalUniBit (ZeroExtendTrunc nwidth 32) addr).
+    rewrite Hb. cbv [evalUniBit]. change nwidth with 32%nat. rewrite kami_evalZeroExtendTrunc_32. reflexivity.
   Qed.
 
   Lemma fn_mcause x3 pc addr (inst: Word.word 32) :
+    evalExpr (rv32FetchBad nwidth type x3 pc) = false ->
     Zmod.unsigned (hf4 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) = pmp_hw_cause (Zmod.unsigned inst).
   Proof.
+    intros Hb.
     change (hf4 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst)))
-      with (if evalExpr (rv32PmpIsSt type (Var type (SyntaxKind (Data rv32InstBytes)) inst)) then evalConstT (k := Bit 32) $7 else evalConstT (k := Bit 32) $5).
+      with (if evalExpr (rv32FetchBad nwidth type x3 pc) then evalConstT (k := Bit 32) $1
+            else if evalExpr (rv32PmpIsSt type (Var type (SyntaxKind (Data rv32InstBytes)) inst)) then evalConstT (k := Bit 32) $7 else evalConstT (k := Bit 32) $5).
+    rewrite Hb.
     cbv [pmp_hw_cause rv32PmpIsSt]. cbn [evalExpr]. cbv [evalUniBit evalBinBit evalUniBool].
     rewrite isEq_Bit_eqb, opcode_unsigned, k_opst.
     destruct (bitSlice (Zmod.unsigned inst) 0 7 =? 35); vm_compute; reflexivity.
   Qed.
 
-  Lemma hw_pmp_fault x3 h md (pc addr inst: Word.word 32) :
+  Lemma fn_mcause_bad x3 pc addr (inst: Word.word 32) :
+    evalExpr (rv32FetchBad nwidth type x3 pc) = true ->
+    Zmod.unsigned (hf4 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) = 1.
+  Proof.
+    intros Hb.
+    change (hf4 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst)))
+      with (if evalExpr (rv32FetchBad nwidth type x3 pc) then evalConstT (k := Bit 32) $1
+            else if evalExpr (rv32PmpIsSt type (Var type (SyntaxKind (Data rv32InstBytes)) inst)) then evalConstT (k := Bit 32) $7 else evalConstT (k := Bit 32) $5).
+    rewrite Hb. vm_compute. reflexivity.
+  Qed.
+
+  (** Trap générique côté matériel pour [rv32FaultNext] : cause et info quelconques pourvu que les champs
+      [mcause] et [mtval] du matériel les portent. *)
+  Lemma hw_fault_gen x3 h md (pc addr inst: Word.word 32) cause info :
     hw_rel x3 h md -> @hw_ok 32 h ->
+    0 <= cause < 4294967296 -> 0 <= info < 4294967296 ->
+    Zmod.unsigned (hf4 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) = cause ->
+    Zmod.unsigned (hf5 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) = info ->
     evalExpr (rv32FaultNpc nwidth type x3) = trap_target h /\
     hw_rel (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))
-           (trap_hw_i h md (Zmod.unsigned pc) (pmp_hw_cause (Zmod.unsigned inst)) (Zmod.unsigned addr)) Machine /\
-    @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) (pmp_hw_cause (Zmod.unsigned inst)) (Zmod.unsigned addr)).
+           (trap_hw_i h md (Zmod.unsigned pc) cause info) Machine /\
+    @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) cause info).
   Proof.
-    intros Hrel Hok.
+    intros Hrel Hok Hc Hib Hcause Hinfo.
     pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
     assert (Hmd: md = User \/ md = Machine) by (rewrite R9; destruct (hf9 x3); auto).
-    assert (Hc: 0 <= pmp_hw_cause (Zmod.unsigned inst) < 4294967296)
-      by (cbv [pmp_hw_cause]; destruct (_ =? 35); lia).
-    assert (Hib: 0 <= Zmod.unsigned addr < 4294967296).
-    { pose proof (Zmod.unsigned_range addr) as [Hr | [Hr | Hr]]; [|lia|lia].
-      change (2 ^ Z.of_nat 32) with 4294967296 in Hr. exact Hr. }
     refine (conj _ (conj _ (hw_ok_trap_g h md pc _ _ Hok Hmd Hc Hib))).
     - change (evalExpr (rv32FaultNpc nwidth type x3))
         with (evalUniBit (ZeroExtendTrunc 32 nwidth) (evalBinBit (Band 32) (hf2 x3) (evalUniBit (Inv 32) (evalConstT (k := Bit 32) $3)))).
@@ -1663,12 +1809,45 @@
       change (hf16 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf16 x3).
       change (hf17 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf17 x3).
       change (hf18 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf18 x3).
-      refine (conj R1 (conj R2 (conj (fn_mepc x3 pc addr inst) (conj (fn_mcause x3 pc addr inst) (conj (fn_mtval x3 pc addr inst)
+      refine (conj R1 (conj R2 (conj (fn_mepc x3 pc addr inst) (conj Hcause (conj Hinfo
               (conj _ (conj _ (conj _ (conj _ (conj R10 (conj R11 (conj R12 (conj R13 (conj R14 (conj R15 (conj R16 (conj R17 R18))))))))))))))))).
       + reflexivity.
       + exact R6.
       + rewrite R9. destruct (hf9 x3); reflexivity.
       + reflexivity.
+  Qed.
+
+  Lemma hw_pmp_fault x3 h md (pc addr inst: Word.word 32) :
+    hw_rel x3 h md -> @hw_ok 32 h ->
+    evalExpr (rv32FetchBad nwidth type x3 pc) = false ->
+    evalExpr (rv32FaultNpc nwidth type x3) = trap_target h /\
+    hw_rel (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))
+           (trap_hw_i h md (Zmod.unsigned pc) (pmp_hw_cause (Zmod.unsigned inst)) (Zmod.unsigned addr)) Machine /\
+    @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) (pmp_hw_cause (Zmod.unsigned inst)) (Zmod.unsigned addr)).
+  Proof.
+    intros Hrel Hok Hb.
+    assert (Hc: 0 <= pmp_hw_cause (Zmod.unsigned inst) < 4294967296)
+      by (cbv [pmp_hw_cause]; destruct (_ =? 35); lia).
+    assert (Hib: 0 <= Zmod.unsigned addr < 4294967296).
+    { pose proof (Zmod.unsigned_range addr) as [Hr | [Hr | Hr]]; [|lia|lia].
+      change (2 ^ Z.of_nat 32) with 4294967296 in Hr. exact Hr. }
+    exact (hw_fault_gen x3 h md pc addr inst _ _ Hrel Hok Hc Hib (fn_mcause x3 pc addr inst Hb) (fn_mtval x3 pc addr inst Hb)).
+  Qed.
+
+  (** C4b : faute de fetch côté matériel : trap de cause 1, [mtval] = pc. *)
+  Lemma hw_fetch_fault x3 h md (pc addr inst: Word.word 32) :
+    hw_rel x3 h md -> @hw_ok 32 h ->
+    evalExpr (rv32FetchBad nwidth type x3 pc) = true ->
+    evalExpr (rv32FaultNpc nwidth type x3) = trap_target h /\
+    hw_rel (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))
+           (trap_hw_i h md (Zmod.unsigned pc) 1 (Zmod.unsigned pc)) Machine /\
+    @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) 1 (Zmod.unsigned pc)).
+  Proof.
+    intros Hrel Hok Hb.
+    assert (Hib: 0 <= Zmod.unsigned pc < 4294967296).
+    { pose proof (Zmod.unsigned_range pc) as [Hr | [Hr | Hr]]; [|lia|lia].
+      change (2 ^ Z.of_nat 32) with 4294967296 in Hr. exact Hr. }
+    exact (hw_fault_gen x3 h md pc addr inst 1 _ Hrel Hok ltac:(lia) Hib (fn_mcause_bad x3 pc addr inst Hb) (fn_mtval_bad x3 pc addr inst Hb)).
   Qed.
 
   Lemma trap_target_aligned h : @hw_ok 32 h -> regToZ_unsigned (trap_target h) mod 4 = 0.
@@ -1693,12 +1872,13 @@
 
   Lemma mem_fault_gen m mc h md z (w: Word.word 32) post x3 (a: word) opc :
     hw_rel x3 h md -> @hw_ok 32 h ->
+    pmp_fetchR (of_hw h) md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     Zmod.unsigned w = Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) ->
     m_isP (Zmod.unsigned w) = false ->
     (opc = 3 \/ opc = 35) -> bitSlice (Zmod.unsigned w) 0 7 = opc ->
     (forall i, mem_decode (Zmod.unsigned w) i -> mem_addr m.(RiscvMachine.getRegs) i = a) ->
-    evalExpr (rv32MemFault nwidth type x3 a w) = true ->
+    evalExpr (rv32MemFaultD nwidth type x3 a w) = true ->
     mcomp_sat_priv (run1 iset : M unit) (sPriv (mkMetricRiscvMachine m mc) (of_hw h) md) (fun _ => post) post ->
     exists mach' mc', same_but_trace mach' m /\
       post (mkMPrivMachine
@@ -1707,12 +1887,12 @@
               (of_hw (trap_hw_i h md (regToZ_unsigned m.(RiscvMachine.getPc)) (pmp_hw_cause (Zmod.unsigned w)) (Zmod.unsigned a)))
               Machine).
   Proof.
-    intros Hrel Hok Hz Hw Hnp Hopc Hop Haddr Hmf Hrun.
+    intros Hrel Hok Hfg Hz Hw Hnp Hopc Hop Haddr Hmf Hrun.
     assert (Hop2: bitSlice (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) 0 7 = 3 \/
                   bitSlice (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) 0 7 = 35)
       by (rewrite <- Hw; rewrite Hop; exact Hopc).
     assert (Hnp2: m_isP (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = false) by (rewrite <- Hw; exact Hnp).
-    destruct (priv_mem_decode m mc h md z post Hok Hz Hnp2 Hop2 Hrun) as (i & Hd).
+    destruct (priv_mem_decode m mc h md z post Hok Hfg Hz Hnp2 Hop2 Hrun) as (i & Hd).
     assert (Hd2: decode RV32IM (Zmod.unsigned w) = IInstruction i) by (rewrite Hw; exact Hd).
     assert (Hopw: bitSlice (Zmod.unsigned w) 0 7 = 3 \/ bitSlice (Zmod.unsigned w) 0 7 = 35) by (rewrite Hop; exact Hopc).
     pose proof (mem_of_decode _ _ Hopw Hd2) as Hm.
@@ -1720,7 +1900,7 @@
     assert (Haddr2: Zmod.unsigned a = regToZ_unsigned (mem_addr m.(RiscvMachine.getRegs) i)) by (rewrite (Haddr i Hdm); reflexivity).
     assert (Hg: mem_gate (of_hw h) md m.(RiscvMachine.getRegs) i = false)
       by exact (hw_gate_fault x3 h md a w i m.(RiscvMachine.getRegs) Hrel Hm Hdm Haddr2 Hmf).
-    destruct (run1_mem_fault iset m mc (of_hw h) md z i _ _ Hm Hg Hz Hd Hrun) as (mach' & mc' & Hs & Hp).
+    destruct (run1_mem_fault iset m mc (of_hw h) md z i _ _ Hm Hg Hz Hd Hfg Hrun) as (mach' & mc' & Hs & Hp).
     exists mach', mc'. split; [exact Hs |].
     rewrite <- (pmp_cause_hw _ _ Hdm).
     assert (Hc: 0 <= pmp_cause (mem_at i) < 2 ^ 31) by (destruct (mem_at i); cbv [pmp_cause]; lia).
@@ -1822,6 +2002,7 @@
       states_related (km1, t0) rm1 ->
       FMap.M.find "priv"%string km1 = Some (existT _ (SyntaxKind rv32PrivK) x3) ->
       hw_rel x3 h md -> @hw_ok 32 h ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = true ->
       mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
       Step kamiProc km1 kupd
            {| annot := Some (Some "execLd"%string);
@@ -1838,11 +2019,11 @@
                      hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
         post (sPriv rm2 (of_hw h2) md2).
   Proof.
-    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hrun Hstep.
+    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hfg Hrun Hstep.
     destruct rm1 as [m mc].
-    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hrun) as Hxa.
+    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hfg Hrun) as Hxa.
     destruct (fetch_execLd km1 t0 m mc kupd cs x3 Hkinv Hsr Hpriv Hxa Hstep) as (z & w & Hz & Hw & Hnp & Hop & Hmf).
-    pose proof (mem_base_gen m mc h md z w post x3 (ld_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) 3 Hrel Hok Hz Hw Hnp (or_introl eq_refl) Hop
+    pose proof (mem_base_gen m mc h md z w post x3 (ld_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) 3 Hrel Hok Hfg Hz Hw Hnp (or_introl eq_refl) Hop
                   (fun i Hdm => mem_addr_ld (Zmod.unsigned w) i _ Hdm Hop) Hmf Hrun) as Hbase.
     destruct (kamiStep_sound_case_execLd km1 t0 _ (fun b' => post (mkMPrivMachine b' (of_hw h) md)) kupd cs
                 Hkinv Hsr Hbase Hstep) as (rm2 & t & HL & Hsr' & Hpost').
@@ -1858,6 +2039,7 @@
       states_related (km1, t0) rm1 ->
       FMap.M.find "priv"%string km1 = Some (existT _ (SyntaxKind rv32PrivK) x3) ->
       hw_rel x3 h md -> @hw_ok 32 h ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = true ->
       mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
       Step kamiProc km1 kupd
            {| annot := Some (Some "execLdZ"%string);
@@ -1874,11 +2056,11 @@
                      hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
         post (sPriv rm2 (of_hw h2) md2).
   Proof.
-    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hrun Hstep.
+    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hfg Hrun Hstep.
     destruct rm1 as [m mc].
-    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hrun) as Hxa.
+    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hfg Hrun) as Hxa.
     destruct (fetch_execLdZ km1 t0 m mc kupd cs x3 Hkinv Hsr Hpriv Hxa Hstep) as (z & w & Hz & Hw & Hnp & Hop & Hmf).
-    pose proof (mem_base_gen m mc h md z w post x3 (ld_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) 3 Hrel Hok Hz Hw Hnp (or_introl eq_refl) Hop
+    pose proof (mem_base_gen m mc h md z w post x3 (ld_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) 3 Hrel Hok Hfg Hz Hw Hnp (or_introl eq_refl) Hop
                   (fun i Hdm => mem_addr_ld (Zmod.unsigned w) i _ Hdm Hop) Hmf Hrun) as Hbase.
     destruct (kamiStep_sound_case_execLdZ km1 t0 _ (fun b' => post (mkMPrivMachine b' (of_hw h) md)) kupd cs
                 Hkinv Hsr Hbase Hstep) as (rm2 & t & HL & Hsr' & Hpost').
@@ -1894,6 +2076,7 @@
       states_related (km1, t0) rm1 ->
       FMap.M.find "priv"%string km1 = Some (existT _ (SyntaxKind rv32PrivK) x3) ->
       hw_rel x3 h md -> @hw_ok 32 h ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = true ->
       mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
       Step kamiProc km1 kupd
            {| annot := Some (Some "execSt"%string);
@@ -1910,11 +2093,11 @@
                      hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
         post (sPriv rm2 (of_hw h2) md2).
   Proof.
-    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hrun Hstep.
+    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hfg Hrun Hstep.
     destruct rm1 as [m mc].
-    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hrun) as Hxa.
+    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hfg Hrun) as Hxa.
     destruct (fetch_execSt km1 t0 m mc kupd cs x3 Hkinv Hsr Hpriv Hxa Hstep) as (z & w & Hz & Hw & Hnp & Hop & Hmf).
-    pose proof (mem_base_gen m mc h md z w post x3 (st_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) 35 Hrel Hok Hz Hw Hnp (or_intror eq_refl) Hop
+    pose proof (mem_base_gen m mc h md z w post x3 (st_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) 35 Hrel Hok Hfg Hz Hw Hnp (or_intror eq_refl) Hop
                   (fun i Hdm => mem_addr_st (Zmod.unsigned w) i _ Hdm Hop) Hmf Hrun) as Hbase.
     destruct (kamiStep_sound_case_execSt km1 t0 _ (fun b' => post (mkMPrivMachine b' (of_hw h) md)) kupd cs
                 Hkinv Hsr Hbase Hstep) as (rm2 & t & HL & Hsr' & Hpost').
@@ -1930,6 +2113,7 @@
       states_related (km1, t0) rm1 ->
       FMap.M.find "priv"%string km1 = Some (existT _ (SyntaxKind rv32PrivK) x3) ->
       hw_rel x3 h md -> @hw_ok 32 h ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = true ->
       mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
       Step kamiProc km1 kupd
            {| annot := Some (Some "execLdF"%string);
@@ -1946,12 +2130,13 @@
                      hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
         post (sPriv rm2 (of_hw h2) md2).
   Proof.
-    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hrun Hstep.
+    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hfg Hrun Hstep.
     destruct rm1 as [m mc].
-    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hrun) as Hxa.
+    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hfg Hrun) as Hxa.
     destruct (fetch_execLdF km1 t0 m mc kupd cs x3 Hkinv Hsr Hpriv Hxa Hstep) as (z & w & Hz & Hw & Hnp & Hop & Hmf).
-    destruct (mem_fault_gen m mc h md z w post x3 (ld_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) 3 Hrel Hok Hz Hw Hnp (or_introl eq_refl) Hop
-                (fun i Hdm => mem_addr_ld (Zmod.unsigned w) i _ Hdm Hop) Hmf Hrun) as (mach' & mc' & Hs & Hpost).
+    pose proof (hw_fetchBad_false x3 h md m.(RiscvMachine.getPc) Hrel (states_related_aligned _ _ _ Hsr) Hfg) as Hfb0.
+    destruct (mem_fault_gen m mc h md z w post x3 (ld_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) 3 Hrel Hok Hfg Hz Hw Hnp (or_introl eq_refl) Hop
+                (fun i Hdm => mem_addr_ld (Zmod.unsigned w) i _ Hdm Hop) (Hmf Hfb0) Hrun) as (mach' & mc' & Hs & Hpost).
     clear Hrun.
     destruct mach' as [regs' pc' npc' mem' xa' log' tr'].
     destruct Hs as (S1 & S2 & S3 & S4 & S5 & S6). cbn in S1, S2, S3, S4, S5, S6, Hpost. subst regs' pc' npc' mem' xa' log'.
@@ -1990,7 +2175,7 @@
     end.
     match goal with
     | [Hrl: hw_rel ?x4 h md |- _] =>
-        pose proof (hw_pmp_fault x4 h md rpc (ld_addr rrf (Zmod.unsigned kinst)) kinst Hrl Hok) as (Hnpc & Hnrel & Hnok)
+        pose proof (hw_pmp_fault x4 h md rpc (ld_addr rrf (Zmod.unsigned kinst)) kinst Hrl Hok (hw_fetchBad_false x4 h md rpc Hrl ltac:(assumption) Hfg)) as (Hnpc & Hnrel & Hnok)
     end.
     refine (ex_intro _ (mkMetricRiscvMachine
                           (MinimalMMIO.updatePc (RiscvMachine.withNextPc (ZToReg ((of_hw h).(r_mtvb) * 4))
@@ -2019,6 +2204,7 @@
       states_related (km1, t0) rm1 ->
       FMap.M.find "priv"%string km1 = Some (existT _ (SyntaxKind rv32PrivK) x3) ->
       hw_rel x3 h md -> @hw_ok 32 h ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = true ->
       mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
       Step kamiProc km1 kupd
            {| annot := Some (Some "execStF"%string);
@@ -2035,12 +2221,13 @@
                      hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
         post (sPriv rm2 (of_hw h2) md2).
   Proof.
-    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hrun Hstep.
+    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hfg Hrun Hstep.
     destruct rm1 as [m mc].
-    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hrun) as Hxa.
+    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hfg Hrun) as Hxa.
     destruct (fetch_execStF km1 t0 m mc kupd cs x3 Hkinv Hsr Hpriv Hxa Hstep) as (z & w & Hz & Hw & Hnp & Hop & Hmf).
-    destruct (mem_fault_gen m mc h md z w post x3 (st_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) 35 Hrel Hok Hz Hw Hnp (or_intror eq_refl) Hop
-                (fun i Hdm => mem_addr_st (Zmod.unsigned w) i _ Hdm Hop) Hmf Hrun) as (mach' & mc' & Hs & Hpost).
+    pose proof (hw_fetchBad_false x3 h md m.(RiscvMachine.getPc) Hrel (states_related_aligned _ _ _ Hsr) Hfg) as Hfb0.
+    destruct (mem_fault_gen m mc h md z w post x3 (st_addr m.(RiscvMachine.getRegs) (Zmod.unsigned w)) 35 Hrel Hok Hfg Hz Hw Hnp (or_intror eq_refl) Hop
+                (fun i Hdm => mem_addr_st (Zmod.unsigned w) i _ Hdm Hop) (Hmf Hfb0) Hrun) as (mach' & mc' & Hs & Hpost).
     clear Hrun.
     destruct mach' as [regs' pc' npc' mem' xa' log' tr'].
     destruct Hs as (S1 & S2 & S3 & S4 & S5 & S6). cbn in S1, S2, S3, S4, S5, S6, Hpost. subst regs' pc' npc' mem' xa' log'.
@@ -2079,7 +2266,7 @@
     end.
     match goal with
     | [Hrl: hw_rel ?x4 h md |- _] =>
-        pose proof (hw_pmp_fault x4 h md rpc (st_addr rrf (Zmod.unsigned kinst)) kinst Hrl Hok) as (Hnpc & Hnrel & Hnok)
+        pose proof (hw_pmp_fault x4 h md rpc (st_addr rrf (Zmod.unsigned kinst)) kinst Hrl Hok (hw_fetchBad_false x4 h md rpc Hrl ltac:(assumption) Hfg)) as (Hnpc & Hnrel & Hnok)
     end.
     refine (ex_intro _ (mkMetricRiscvMachine
                           (MinimalMMIO.updatePc (RiscvMachine.withNextPc (ZToReg ((of_hw h).(r_mtvb) * 4))
@@ -2135,6 +2322,489 @@
     end.
   Qed.
 
+  (** * C4b : faute de fetch (cause 1, [mtval] = pc)
+
+      Le fetch à l'adresse du pc est refusé par la PMP de la spécification ([pmp_okR] faux) : le matériel
+      ([rv32FetchBad] vrai) prend la faute à la place de l'instruction, quelle qu'elle soit.  Les règles
+      [execLd], [execLdZ], [execSt] ne peuvent pas s'exécuter (leur garde [memFault] est fausse) ;
+      [execLdF], [execStF], [execNm], [execNmZ] écrivent le même trap. *)
+  (** Aucune de ces règles ne s'exécute quand le fetch est refusé : leur garde est [!memFault]. *)
+  Lemma kamiStep_priv_no_mem_FF:
+    forall rule km1 t0 rm1 h md x3 kupd cs,
+      (rule = "execLd"%string \/ rule = "execLdZ"%string \/ rule = "execSt"%string) ->
+      states_related (km1, t0) rm1 ->
+      FMap.M.find "priv"%string km1 = Some (existT _ (SyntaxKind rv32PrivK) x3) ->
+      hw_rel x3 h md ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = false ->
+      Step kamiProc km1 kupd
+           {| annot := Some (Some rule);
+              defs := FMap.M.empty _;
+              calls := cs |} -> False.
+  Proof.
+    intros rule km1 t0 rm1 h md x3 kupd cs Hr Hsr Hpriv Hrel Hfg Hstep.
+    destruct Hr as [-> | [-> | ->]];
+    (match goal with
+     | [H: states_related _ _ |- _] => inversion H; subst; clear H
+     end;
+     kinvert_more;
+     kinv_action_dest_nosimpl;
+     match goal with
+     | [Hg: negb (evalExpr (rv32MemFault _ _ ?x ?kp _ _)) = true, Hpc: pc_related ?kp ?rp, Hr: hw_rel ?x _ _,
+        Hal: AddrAligned ?rp |- _] =>
+         pose proof (hw_fetchBad_true x _ _ kp Hr Hal ltac:(red in Hpc; subst kp; exact Hfg)) as Hb;
+         rewrite ev_memFault, Hb in Hg; cbn in Hg; discriminate Hg
+     end).
+  Qed.
+
+  Lemma kamiStep_priv_case_execNm_FF:
+    forall km1 t0 rm1 h md post kupd cs x3
+           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1),
+      states_related (km1, t0) rm1 ->
+      FMap.M.find "priv"%string km1 = Some (existT _ (SyntaxKind rv32PrivK) x3) ->
+      hw_rel x3 h md -> @hw_ok 32 h ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = false ->
+      mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
+      Step kamiProc km1 kupd
+           {| annot := Some (Some "execNm"%string);
+              defs := FMap.M.empty _;
+              calls := cs |} ->
+      exists rm2 h2 md2 t,
+        KamiLabelR
+          {| annot := Some (Some "execNm"%string);
+             defs := FMap.M.empty _;
+             calls := cs |} t /\
+        states_related (FMap.M.union kupd km1, t ++ t0) rm2 /\
+        (exists x3', FMap.M.find "priv"%string (FMap.M.union kupd km1)
+                     = Some (existT _ (SyntaxKind rv32PrivK) x3') /\
+                     hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
+        post (sPriv rm2 (of_hw h2) md2).
+  Proof.
+    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hfg Hrun Hstep.
+    destruct rm1 as [m mc].
+    pose proof (run1_fetch_fault iset m mc (of_hw h) md _ _ Hfg Hrun) as Hpost0.
+    match goal with
+    | [H: states_related _ _ |- _] => inversion H; subst; clear H
+    end.
+    kinvert_more.
+    kinv_action_dest_nosimpl.
+    block_subst kupd.
+    red_regmap.
+    red_trivial_conds.
+    cleanup_trivial.
+    unblock_subst kupd.
+    kami_cbn_nopriv.
+    match goal with
+    | [H: context [instrMem ?ipc] |- _] => set (kinst:= instrMem ipc)
+    end.
+    repeat match goal with [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H end.
+    clearbody kinst.
+    match goal with
+    | [Hpc: pc_related ?kp ?rp, Hr: hw_rel ?xx _ _, Hal: AddrAligned ?rp |- _] =>
+        let Hfb := fresh "Hfb" in
+        assert (Hfb: evalExpr (rv32FetchBad nwidth type xx kp) = true)
+          by (red in Hpc; subst kp; exact (hw_fetchBad_true xx _ _ _ Hr Hal Hfg));
+        red in Hpc; subst kp
+    end.
+    rewrite (ev_privIsF_T _ _ _ _ _ _ Hfb) in H. cbv iota in H.
+    pose proof (hw_fetch_fault x4 h md rpc rpc kinst Hrel Hok Hfb) as (Hnpc & Hnrel & Hnok).
+    rewrite (pmp_fault_final_hw h md (regToZ_unsigned rpc) (regToZ_unsigned rpc) 1 ltac:(lia)) in Hpost0.
+    match type of Hpost0 with
+    | post (mkMPrivMachine (mkMetricRiscvMachine ?M1 ?MC1) _ _) =>
+        refine (ex_intro _ (mkMetricRiscvMachine M1 MC1) _)
+    end.
+    eexists (trap_hw_i h md _ 1 _), Machine, nil.
+    refine (conj _ (conj _ (conj _ _))); [ | | | exact Hpost0 ].
+    - eapply KamiSilent; reflexivity.
+    - subst kupd. econstructor.
+      + assumption.
+      + clear; cbv [RegsToT pRegsToT]; kregmap_red; exact eq_refl.
+      + clear; intro; discriminate.
+      + intros _. assumption.
+      + cbn. split.
+        * apply AddrAligned_of_mod4. exact (trap_target_aligned h Hok).
+        * red. rewrite (ev_privNpcF_T _ _ _ _ _ _ Hfb). exact Hnpc.
+      + cbn. reflexivity.
+      + intros w Hw.
+        match goal with |- context [if weq w ?d then _ else _] => destruct (weq w d) as [E | NE] end.
+        * subst w. cbv iota. rewrite (ev_privValF_T _ _ _ _ _ _ _ Hfb). exact (H7 _ Hw).
+        * cbv iota. exact (H7 w Hw).
+      + assumption.
+    - subst kupd. kregmap_red.
+      eexists. refine (conj eq_refl (conj _ Hnok)).
+      rewrite (ev_privNextF_T _ _ _ _ _ _ Hfb). exact Hnrel.
+  Qed.
+
+  Lemma kamiStep_priv_case_execNmZ_FF:
+    forall km1 t0 rm1 h md post kupd cs x3
+           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1),
+      states_related (km1, t0) rm1 ->
+      FMap.M.find "priv"%string km1 = Some (existT _ (SyntaxKind rv32PrivK) x3) ->
+      hw_rel x3 h md -> @hw_ok 32 h ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = false ->
+      mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
+      Step kamiProc km1 kupd
+           {| annot := Some (Some "execNmZ"%string);
+              defs := FMap.M.empty _;
+              calls := cs |} ->
+      exists rm2 h2 md2 t,
+        KamiLabelR
+          {| annot := Some (Some "execNmZ"%string);
+             defs := FMap.M.empty _;
+             calls := cs |} t /\
+        states_related (FMap.M.union kupd km1, t ++ t0) rm2 /\
+        (exists x3', FMap.M.find "priv"%string (FMap.M.union kupd km1)
+                     = Some (existT _ (SyntaxKind rv32PrivK) x3') /\
+                     hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
+        post (sPriv rm2 (of_hw h2) md2).
+  Proof.
+    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hfg Hrun Hstep.
+    destruct rm1 as [m mc].
+    pose proof (run1_fetch_fault iset m mc (of_hw h) md _ _ Hfg Hrun) as Hpost0.
+    match goal with
+    | [H: states_related _ _ |- _] => inversion H; subst; clear H
+    end.
+    kinvert_more.
+    kinv_action_dest_nosimpl.
+    block_subst kupd.
+    red_regmap.
+    red_trivial_conds.
+    cleanup_trivial.
+    unblock_subst kupd.
+    kami_cbn_nopriv.
+    match goal with
+    | [H: context [instrMem ?ipc] |- _] => set (kinst:= instrMem ipc)
+    end.
+    repeat match goal with [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H end.
+    clearbody kinst.
+    match goal with
+    | [Hpc: pc_related ?kp ?rp, Hr: hw_rel ?xx _ _, Hal: AddrAligned ?rp |- _] =>
+        let Hfb := fresh "Hfb" in
+        assert (Hfb: evalExpr (rv32FetchBad nwidth type xx kp) = true)
+          by (red in Hpc; subst kp; exact (hw_fetchBad_true xx _ _ _ Hr Hal Hfg));
+        red in Hpc; subst kp
+    end.
+    rewrite (ev_privIsF_T _ _ _ _ _ _ Hfb) in H. cbv iota in H.
+    pose proof (hw_fetch_fault x4 h md rpc rpc kinst Hrel Hok Hfb) as (Hnpc & Hnrel & Hnok).
+    rewrite (pmp_fault_final_hw h md (regToZ_unsigned rpc) (regToZ_unsigned rpc) 1 ltac:(lia)) in Hpost0.
+    match type of Hpost0 with
+    | post (mkMPrivMachine (mkMetricRiscvMachine ?M1 ?MC1) _ _) =>
+        refine (ex_intro _ (mkMetricRiscvMachine M1 MC1) _)
+    end.
+    eexists (trap_hw_i h md _ 1 _), Machine, nil.
+    refine (conj _ (conj _ (conj _ _))); [ | | | exact Hpost0 ].
+    - eapply KamiSilent; reflexivity.
+    - subst kupd. econstructor.
+      + assumption.
+      + clear; cbv [RegsToT pRegsToT]; kregmap_red; exact eq_refl.
+      + clear; intro; discriminate.
+      + intros _. assumption.
+      + cbn. split.
+        * apply AddrAligned_of_mod4. exact (trap_target_aligned h Hok).
+        * red. rewrite (ev_privNpcF_T _ _ _ _ _ _ Hfb). exact Hnpc.
+      + cbn. reflexivity.
+      + assumption.
+      + assumption.
+    - subst kupd. kregmap_red.
+      eexists. refine (conj eq_refl (conj _ Hnok)).
+      rewrite (ev_privNextF_T _ _ _ _ _ _ Hfb). exact Hnrel.
+  Qed.
+
+  (** [execLdF] et [execStF] avec fetch refusé : la garde [memFault] est vraie à cause du fetch ; la faute
+      écrite est celle de cause 1. *)
+  Lemma kamiStep_priv_case_execLdF_FF:
+    forall km1 t0 rm1 h md post kupd cs x3
+           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1),
+      states_related (km1, t0) rm1 ->
+      FMap.M.find "priv"%string km1 = Some (existT _ (SyntaxKind rv32PrivK) x3) ->
+      hw_rel x3 h md -> @hw_ok 32 h ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = false ->
+      mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
+      Step kamiProc km1 kupd
+           {| annot := Some (Some "execLdF"%string);
+              defs := FMap.M.empty _;
+              calls := cs |} ->
+      exists rm2 h2 md2 t,
+        KamiLabelR
+          {| annot := Some (Some "execLdF"%string);
+             defs := FMap.M.empty _;
+             calls := cs |} t /\
+        states_related (FMap.M.union kupd km1, t ++ t0) rm2 /\
+        (exists x3', FMap.M.find "priv"%string (FMap.M.union kupd km1)
+                     = Some (existT _ (SyntaxKind rv32PrivK) x3') /\
+                     hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
+        post (sPriv rm2 (of_hw h2) md2).
+  Proof.
+    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hfg Hrun Hstep.
+    destruct rm1 as [m mc].
+    pose proof (run1_fetch_fault iset m mc (of_hw h) md _ _ Hfg Hrun) as Hpost0.
+    match goal with
+    | [H: states_related _ _ |- _] => inversion H; subst; clear H
+    end.
+    kinvert_more.
+    kinv_action_dest_nosimpl.
+    block_subst kupd.
+    red_regmap.
+    red_trivial_conds.
+    cleanup_trivial.
+    unblock_subst kupd.
+    kami_cbn_nopriv.
+    match goal with
+    | [H: context [instrMem ?ipc] |- _] => set (kinst:= instrMem ipc)
+    end.
+    repeat match goal with [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H end.
+    clearbody kinst.
+    match goal with
+    | [Hpc: pc_related ?kp ?rp, Hr: hw_rel ?xx _ _, Hal: AddrAligned ?rp |- _] =>
+        let Hfb := fresh "Hfb" in
+        assert (Hfb: evalExpr (rv32FetchBad nwidth type xx kp) = true)
+          by (red in Hpc; subst kp; exact (hw_fetchBad_true xx _ _ _ Hr Hal Hfg));
+        red in Hpc; subst kp
+    end.
+    match goal with
+    | [Hrr: regs_related ?krf ?rrf |- _] => idtac
+    end.
+    pose proof (hw_fetch_fault x4 h md rpc _ kinst Hrel Hok Hfb) as (Hnpc & Hnrel & Hnok).
+    rewrite (pmp_fault_final_hw h md (regToZ_unsigned rpc) (regToZ_unsigned rpc) 1 ltac:(lia)) in Hpost0.
+    match type of Hpost0 with
+    | post (mkMPrivMachine (mkMetricRiscvMachine ?M1 ?MC1) _ _) =>
+        refine (ex_intro _ (mkMetricRiscvMachine M1 MC1) _)
+    end.
+    eexists (trap_hw_i h md _ 1 _), Machine, nil.
+    refine (conj _ (conj _ (conj _ _))); [ | | | exact Hpost0 ].
+    - eapply KamiSilent; reflexivity.
+    - subst kupd. econstructor.
+      + assumption.
+      + clear; cbv [RegsToT pRegsToT]; kregmap_red; exact eq_refl.
+      + clear; intro; discriminate.
+      + intros _. assumption.
+      + cbn. split.
+        * apply AddrAligned_of_mod4. exact (trap_target_aligned h Hok).
+        * red. exact Hnpc.
+      + cbn. reflexivity.
+      + assumption.
+      + assumption.
+    - subst kupd. kregmap_red.
+      eexists. refine (conj eq_refl (conj Hnrel Hnok)).
+  Qed.
+
+  Lemma kamiStep_priv_case_execStF_FF:
+    forall km1 t0 rm1 h md post kupd cs x3
+           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1),
+      states_related (km1, t0) rm1 ->
+      FMap.M.find "priv"%string km1 = Some (existT _ (SyntaxKind rv32PrivK) x3) ->
+      hw_rel x3 h md -> @hw_ok 32 h ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned rm1.(getMachine).(RiscvMachine.getPc)) = false ->
+      mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
+      Step kamiProc km1 kupd
+           {| annot := Some (Some "execStF"%string);
+              defs := FMap.M.empty _;
+              calls := cs |} ->
+      exists rm2 h2 md2 t,
+        KamiLabelR
+          {| annot := Some (Some "execStF"%string);
+             defs := FMap.M.empty _;
+             calls := cs |} t /\
+        states_related (FMap.M.union kupd km1, t ++ t0) rm2 /\
+        (exists x3', FMap.M.find "priv"%string (FMap.M.union kupd km1)
+                     = Some (existT _ (SyntaxKind rv32PrivK) x3') /\
+                     hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
+        post (sPriv rm2 (of_hw h2) md2).
+  Proof.
+    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hfg Hrun Hstep.
+    destruct rm1 as [m mc].
+    pose proof (run1_fetch_fault iset m mc (of_hw h) md _ _ Hfg Hrun) as Hpost0.
+    match goal with
+    | [H: states_related _ _ |- _] => inversion H; subst; clear H
+    end.
+    kinvert_more.
+    kinv_action_dest_nosimpl.
+    block_subst kupd.
+    red_regmap.
+    red_trivial_conds.
+    cleanup_trivial.
+    unblock_subst kupd.
+    kami_cbn_nopriv.
+    match goal with
+    | [H: context [instrMem ?ipc] |- _] => set (kinst:= instrMem ipc)
+    end.
+    repeat match goal with [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H end.
+    clearbody kinst.
+    match goal with
+    | [Hpc: pc_related ?kp ?rp, Hr: hw_rel ?xx _ _, Hal: AddrAligned ?rp |- _] =>
+        let Hfb := fresh "Hfb" in
+        assert (Hfb: evalExpr (rv32FetchBad nwidth type xx kp) = true)
+          by (red in Hpc; subst kp; exact (hw_fetchBad_true xx _ _ _ Hr Hal Hfg));
+        red in Hpc; subst kp
+    end.
+    pose proof (hw_fetch_fault x4 h md rpc _ kinst Hrel Hok Hfb) as (Hnpc & Hnrel & Hnok).
+    rewrite (pmp_fault_final_hw h md (regToZ_unsigned rpc) (regToZ_unsigned rpc) 1 ltac:(lia)) in Hpost0.
+    match type of Hpost0 with
+    | post (mkMPrivMachine (mkMetricRiscvMachine ?M1 ?MC1) _ _) =>
+        refine (ex_intro _ (mkMetricRiscvMachine M1 MC1) _)
+    end.
+    eexists (trap_hw_i h md _ 1 _), Machine, nil.
+    refine (conj _ (conj _ (conj _ _))); [ | | | exact Hpost0 ].
+    - eapply KamiSilent; reflexivity.
+    - subst kupd. econstructor.
+      + assumption.
+      + clear; cbv [RegsToT pRegsToT]; kregmap_red; exact eq_refl.
+      + clear; intro; discriminate.
+      + intros _. assumption.
+      + cbn. split.
+        * apply AddrAligned_of_mod4. exact (trap_target_aligned h Hok).
+        * red. exact Hnpc.
+      + cbn. reflexivity.
+      + assumption.
+      + assumption.
+    - subst kupd. kregmap_red.
+      eexists. refine (conj eq_refl (conj Hnrel Hnok)).
+  Qed.
+
+  Lemma kamiStep_priv_case_execLd_D:
+    forall km1 t0 rm1 h md post kupd cs x3
+           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1),
+      states_related (km1, t0) rm1 ->
+      FMap.M.find "priv"%string km1 = Some (existT _ (SyntaxKind rv32PrivK) x3) ->
+      hw_rel x3 h md -> @hw_ok 32 h ->
+      mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
+      Step kamiProc km1 kupd
+           {| annot := Some (Some "execLd"%string);
+              defs := FMap.M.empty _;
+              calls := cs |} ->
+      exists rm2 h2 md2 t,
+        KamiLabelR
+          {| annot := Some (Some "execLd"%string);
+             defs := FMap.M.empty _;
+             calls := cs |} t /\
+        states_related (FMap.M.union kupd km1, t ++ t0) rm2 /\
+        (exists x3', FMap.M.find "priv"%string (FMap.M.union kupd km1)
+                     = Some (existT _ (SyntaxKind rv32PrivK) x3') /\
+                     hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
+        post (sPriv rm2 (of_hw h2) md2).
+  Proof.
+    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hrun Hstep.
+    destruct rm1 as [m mc].
+    destruct (pmp_fetchR (of_hw h) md (regToZ_unsigned m.(RiscvMachine.getPc))) eqn:Hfg.
+    - exact (kamiStep_priv_case_execLd km1 t0 (mkMetricRiscvMachine m mc) h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hfg Hrun Hstep).
+    - exfalso. exact (kamiStep_priv_no_mem_FF "execLd"%string km1 t0 (mkMetricRiscvMachine m mc) h md x3 kupd cs (or_introl eq_refl) Hsr Hpriv Hrel Hfg Hstep).
+  Qed.
+
+  Lemma kamiStep_priv_case_execLdZ_D:
+    forall km1 t0 rm1 h md post kupd cs x3
+           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1),
+      states_related (km1, t0) rm1 ->
+      FMap.M.find "priv"%string km1 = Some (existT _ (SyntaxKind rv32PrivK) x3) ->
+      hw_rel x3 h md -> @hw_ok 32 h ->
+      mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
+      Step kamiProc km1 kupd
+           {| annot := Some (Some "execLdZ"%string);
+              defs := FMap.M.empty _;
+              calls := cs |} ->
+      exists rm2 h2 md2 t,
+        KamiLabelR
+          {| annot := Some (Some "execLdZ"%string);
+             defs := FMap.M.empty _;
+             calls := cs |} t /\
+        states_related (FMap.M.union kupd km1, t ++ t0) rm2 /\
+        (exists x3', FMap.M.find "priv"%string (FMap.M.union kupd km1)
+                     = Some (existT _ (SyntaxKind rv32PrivK) x3') /\
+                     hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
+        post (sPriv rm2 (of_hw h2) md2).
+  Proof.
+    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hrun Hstep.
+    destruct rm1 as [m mc].
+    destruct (pmp_fetchR (of_hw h) md (regToZ_unsigned m.(RiscvMachine.getPc))) eqn:Hfg.
+    - exact (kamiStep_priv_case_execLdZ km1 t0 (mkMetricRiscvMachine m mc) h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hfg Hrun Hstep).
+    - exfalso. exact (kamiStep_priv_no_mem_FF "execLdZ"%string km1 t0 (mkMetricRiscvMachine m mc) h md x3 kupd cs (or_intror (or_introl eq_refl)) Hsr Hpriv Hrel Hfg Hstep).
+  Qed.
+
+  Lemma kamiStep_priv_case_execSt_D:
+    forall km1 t0 rm1 h md post kupd cs x3
+           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1),
+      states_related (km1, t0) rm1 ->
+      FMap.M.find "priv"%string km1 = Some (existT _ (SyntaxKind rv32PrivK) x3) ->
+      hw_rel x3 h md -> @hw_ok 32 h ->
+      mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
+      Step kamiProc km1 kupd
+           {| annot := Some (Some "execSt"%string);
+              defs := FMap.M.empty _;
+              calls := cs |} ->
+      exists rm2 h2 md2 t,
+        KamiLabelR
+          {| annot := Some (Some "execSt"%string);
+             defs := FMap.M.empty _;
+             calls := cs |} t /\
+        states_related (FMap.M.union kupd km1, t ++ t0) rm2 /\
+        (exists x3', FMap.M.find "priv"%string (FMap.M.union kupd km1)
+                     = Some (existT _ (SyntaxKind rv32PrivK) x3') /\
+                     hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
+        post (sPriv rm2 (of_hw h2) md2).
+  Proof.
+    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hrun Hstep.
+    destruct rm1 as [m mc].
+    destruct (pmp_fetchR (of_hw h) md (regToZ_unsigned m.(RiscvMachine.getPc))) eqn:Hfg.
+    - exact (kamiStep_priv_case_execSt km1 t0 (mkMetricRiscvMachine m mc) h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hfg Hrun Hstep).
+    - exfalso. exact (kamiStep_priv_no_mem_FF "execSt"%string km1 t0 (mkMetricRiscvMachine m mc) h md x3 kupd cs (or_intror (or_intror eq_refl)) Hsr Hpriv Hrel Hfg Hstep).
+  Qed.
+
+  Lemma kamiStep_priv_case_execLdF_D:
+    forall km1 t0 rm1 h md post kupd cs x3
+           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1),
+      states_related (km1, t0) rm1 ->
+      FMap.M.find "priv"%string km1 = Some (existT _ (SyntaxKind rv32PrivK) x3) ->
+      hw_rel x3 h md -> @hw_ok 32 h ->
+      mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
+      Step kamiProc km1 kupd
+           {| annot := Some (Some "execLdF"%string);
+              defs := FMap.M.empty _;
+              calls := cs |} ->
+      exists rm2 h2 md2 t,
+        KamiLabelR
+          {| annot := Some (Some "execLdF"%string);
+             defs := FMap.M.empty _;
+             calls := cs |} t /\
+        states_related (FMap.M.union kupd km1, t ++ t0) rm2 /\
+        (exists x3', FMap.M.find "priv"%string (FMap.M.union kupd km1)
+                     = Some (existT _ (SyntaxKind rv32PrivK) x3') /\
+                     hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
+        post (sPriv rm2 (of_hw h2) md2).
+  Proof.
+    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hrun Hstep.
+    destruct rm1 as [m mc].
+    destruct (pmp_fetchR (of_hw h) md (regToZ_unsigned m.(RiscvMachine.getPc))) eqn:Hfg.
+    - exact (kamiStep_priv_case_execLdF km1 t0 (mkMetricRiscvMachine m mc) h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hfg Hrun Hstep).
+    - exact (kamiStep_priv_case_execLdF_FF km1 t0 (mkMetricRiscvMachine m mc) h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hfg Hrun Hstep).
+  Qed.
+
+  Lemma kamiStep_priv_case_execStF_D:
+    forall km1 t0 rm1 h md post kupd cs x3
+           (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1),
+      states_related (km1, t0) rm1 ->
+      FMap.M.find "priv"%string km1 = Some (existT _ (SyntaxKind rv32PrivK) x3) ->
+      hw_rel x3 h md -> @hw_ok 32 h ->
+      mcomp_sat_priv (run1 iset : M unit) (sPriv rm1 (of_hw h) md) (fun _ => post) post ->
+      Step kamiProc km1 kupd
+           {| annot := Some (Some "execStF"%string);
+              defs := FMap.M.empty _;
+              calls := cs |} ->
+      exists rm2 h2 md2 t,
+        KamiLabelR
+          {| annot := Some (Some "execStF"%string);
+             defs := FMap.M.empty _;
+             calls := cs |} t /\
+        states_related (FMap.M.union kupd km1, t ++ t0) rm2 /\
+        (exists x3', FMap.M.find "priv"%string (FMap.M.union kupd km1)
+                     = Some (existT _ (SyntaxKind rv32PrivK) x3') /\
+                     hw_rel x3' h2 md2 /\ @hw_ok 32 h2) /\
+        post (sPriv rm2 (of_hw h2) md2).
+  Proof.
+    intros km1 t0 rm1 h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hrun Hstep.
+    destruct rm1 as [m mc].
+    destruct (pmp_fetchR (of_hw h) md (regToZ_unsigned m.(RiscvMachine.getPc))) eqn:Hfg.
+    - exact (kamiStep_priv_case_execStF km1 t0 (mkMetricRiscvMachine m mc) h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hfg Hrun Hstep).
+    - exact (kamiStep_priv_case_execStF_FF km1 t0 (mkMetricRiscvMachine m mc) h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hfg Hrun Hstep).
+  Qed.
+
   Lemma kamiStep_priv_case_execNm:
     forall km1 t0 rm1 h md post kupd cs x3
            (Hkinv: scmm_inv (Z.to_nat memSizeLg) rv32RfIdx rv32Fetch km1),
@@ -2161,17 +2831,19 @@
     destruct (step_mtip_execNm km1 kupd cs Hstep) as [b Hmt].
     destruct (Hsat b) as [Hirq Hrun].
     destruct rm1 as [m mc].
-    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hrun) as Hxa.
+    destruct (pmp_fetchR (of_hw h) md (regToZ_unsigned m.(RiscvMachine.getPc))) eqn:Hfg;
+      [| exact (kamiStep_priv_case_execNm_FF km1 t0 (mkMetricRiscvMachine m mc) h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hfg Hrun Hstep)].
+    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hfg Hrun) as Hxa.
     destruct (m_irq x3 b) eqn:HI.
     - assert (Ht: irq_taken b (sPriv (mkMetricRiscvMachine m mc) (of_hw h) md))
         by exact (proj1 (m_irq_iff x3 b h md Hrel) HI).
-      exact (kamiStep_priv_case_execNm_I km1 t0 _ h md post kupd cs x3 b Hkinv Hsr Hpriv Hmt Hrel Hok HI (proj2 (Hirq Ht)) Hrun Hstep).
+      exact (kamiStep_priv_case_execNm_I km1 t0 _ h md post kupd cs x3 b Hkinv Hsr Hpriv Hmt Hrel Hok HI (proj2 (Hirq Ht)) Hfg Hrun Hstep).
     - destruct (fetch_execNm km1 t0 m mc kupd cs Hkinv Hsr Hxa Hstep) as (z & Hz & Hnm).
       destruct (m_isP (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) eqn:Hp.
-      + exact (kamiStep_priv_case_execNm_P km1 t0 _ h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp Hrun Hstep).
+      + exact (kamiStep_priv_case_execNm_P km1 t0 _ h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp Hfg Hrun Hstep).
       + destruct (jmisb (decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) m.(RiscvMachine.getRegs) m.(RiscvMachine.getPc)) eqn:Hj.
-        * exact (kamiStep_priv_case_execNm_J km1 t0 _ h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp Hj Hrun Hstep).
-        * exact (kamiStep_priv_case_execNm_NP km1 t0 _ h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp (jmisb_false_ok _ _ _ Hj) Hnm Hrun Hstep).
+        * exact (kamiStep_priv_case_execNm_J km1 t0 _ h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp Hj Hfg Hrun Hstep).
+        * exact (kamiStep_priv_case_execNm_NP km1 t0 _ h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp (jmisb_false_ok _ _ _ Hj) Hnm Hfg Hrun Hstep).
   Qed.
 
   Lemma kamiStep_priv_case_execNmZ:
@@ -2200,17 +2872,19 @@
     destruct (step_mtip_execNmZ km1 kupd cs Hstep) as [b Hmt].
     destruct (Hsat b) as [Hirq Hrun].
     destruct rm1 as [m mc].
-    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hrun) as Hxa.
+    destruct (pmp_fetchR (of_hw h) md (regToZ_unsigned m.(RiscvMachine.getPc))) eqn:Hfg;
+      [| exact (kamiStep_priv_case_execNmZ_FF km1 t0 (mkMetricRiscvMachine m mc) h md post kupd cs x3 Hkinv Hsr Hpriv Hrel Hok Hfg Hrun Hstep)].
+    pose proof (run1_isXAddr4 iset _ _ _ _ _ _ Hfg Hrun) as Hxa.
     destruct (m_irq x3 b) eqn:HI.
     - assert (Ht: irq_taken b (sPriv (mkMetricRiscvMachine m mc) (of_hw h) md))
         by exact (proj1 (m_irq_iff x3 b h md Hrel) HI).
-      exact (kamiStep_priv_case_execNmZ_I km1 t0 _ h md post kupd cs x3 b Hkinv Hsr Hpriv Hmt Hrel Hok HI (proj2 (Hirq Ht)) Hrun Hstep).
+      exact (kamiStep_priv_case_execNmZ_I km1 t0 _ h md post kupd cs x3 b Hkinv Hsr Hpriv Hmt Hrel Hok HI (proj2 (Hirq Ht)) Hfg Hrun Hstep).
     - destruct (fetch_execNmZ km1 t0 m mc kupd cs Hkinv Hsr Hxa Hstep) as (z & Hz & Hnm).
       destruct (m_isP (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) eqn:Hp.
-      + exact (kamiStep_priv_case_execNmZ_P km1 t0 _ h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp Hrun Hstep).
+      + exact (kamiStep_priv_case_execNmZ_P km1 t0 _ h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp Hfg Hrun Hstep).
       + destruct (jmisb (decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) m.(RiscvMachine.getRegs) m.(RiscvMachine.getPc)) eqn:Hj.
-        * exact (kamiStep_priv_case_execNmZ_J km1 t0 _ h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp Hj Hrun Hstep).
-        * exact (kamiStep_priv_case_execNmZ_NP km1 t0 _ h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp (jmisb_false_ok _ _ _ Hj) Hnm Hrun Hstep).
+        * exact (kamiStep_priv_case_execNmZ_J km1 t0 _ h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp Hj Hfg Hrun Hstep).
+        * exact (kamiStep_priv_case_execNmZ_NP km1 t0 _ h md post kupd cs x3 b z Hkinv HI Hsr Hpriv Hmt Hrel Hok Hz Hp (jmisb_false_ok _ _ _ Hj) Hnm Hfg Hrun Hstep).
   Qed.
 
   (** * T-priv : un pas de Kami correspond à un pas de la spécification privilégiée
@@ -2262,11 +2936,11 @@
     - left; FMap.mred; fail.
     - kinvert_pre; left; eapply kamiStep_priv_case_pgmInit; eauto.
     - kinvert_pre; left; eapply kamiStep_priv_case_pgmInitEnd; eauto.
-    - kinvert_pre; right; eapply kamiStep_priv_case_execLd; eauto.
-    - kinvert_pre; right; eapply kamiStep_priv_case_execLdZ; eauto.
-    - kinvert_pre; right; eapply kamiStep_priv_case_execSt; eauto.
-    - kinvert_pre; right; eapply kamiStep_priv_case_execLdF; eauto.
-    - kinvert_pre; right; eapply kamiStep_priv_case_execStF; eauto.
+    - kinvert_pre; right; eapply kamiStep_priv_case_execLd_D; eauto.
+    - kinvert_pre; right; eapply kamiStep_priv_case_execLdZ_D; eauto.
+    - kinvert_pre; right; eapply kamiStep_priv_case_execSt_D; eauto.
+    - kinvert_pre; right; eapply kamiStep_priv_case_execLdF_D; eauto.
+    - kinvert_pre; right; eapply kamiStep_priv_case_execStF_D; eauto.
     - kinvert_pre; right; eapply kamiStep_priv_case_execNm; eauto.
     - kinvert_pre; right; eapply kamiStep_priv_case_execNmZ; eauto.
     - kinvert_pre; left; eapply kamiStep_priv_case_irqSample; eauto.

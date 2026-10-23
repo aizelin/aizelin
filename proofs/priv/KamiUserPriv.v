@@ -121,7 +121,10 @@
       FMap.M.find "priv"%string (FMap.M.union kupd km1) = FMap.M.find "priv"%string km1.
   Proof.
     intros.
-    destruct Hq as (xq & Hprivq & HI).
+    destruct Hq as (xq & Hprivq & HI & Hoff).
+    match goal with
+    | [Hs: states_related (km1, t0) rm1 |- _] => pose proof (fetch_ok_of_sr km1 t0 rm1 xq Hs Hoff) as Hfb0
+    end.
     match goal with
     | [H: states_related _ _ |- _] => inversion H; subst; clear H
     end.
@@ -158,6 +161,11 @@
       | [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H
       end.
     clearbody kinst.
+    match goal with
+    | [Hp: pc_related kpc rpc |- _] =>
+        pose proof (fb_pc_conv _ _ _ Hp Hfb0) as Hfb;
+        rewrite ?(ev_privIsF_ok _ _ _ _ _ _ Hfb) in *
+    end.
     rewrite ?(ev_privIsI_F _ _ _ _ _ _ (HI _ ltac:(eassumption))) in *.
 
     (* J3b/A2.2 : un mot que le matériel juge privilégié, ou un saut/branche pris à cible désalignée
@@ -204,7 +212,10 @@
       FMap.M.find "priv"%string (FMap.M.union kupd km1) = FMap.M.find "priv"%string km1.
   Proof.
     intros.
-    destruct Hq as (xq & Hprivq & HI).
+    destruct Hq as (xq & Hprivq & HI & Hoff).
+    match goal with
+    | [Hs: states_related (km1, t0) rm1 |- _] => pose proof (fetch_ok_of_sr km1 t0 rm1 xq Hs Hoff) as Hfb0
+    end.
     match goal with
     | [H: states_related _ _ |- _] => inversion H; subst; clear H
     end.
@@ -241,6 +252,11 @@
       | [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H
       end.
     clearbody kinst.
+    match goal with
+    | [Hp: pc_related kpc rpc |- _] =>
+        pose proof (fb_pc_conv _ _ _ Hp Hfb0) as Hfb;
+        rewrite ?(ev_privIsF_ok _ _ _ _ _ _ Hfb) in *
+    end.
     rewrite ?(ev_privIsI_F _ _ _ _ _ _ (HI _ ltac:(eassumption))) in *.
 
     (* J3b/A2.2 : un mot que le matériel juge privilégié, ou un saut/branche pris à cible désalignée

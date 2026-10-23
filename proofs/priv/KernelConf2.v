@@ -298,7 +298,7 @@ Section KernelConf2.
            MetricMaterialize];
       repeat (nrs1; cbv beta);
       (apply NRS_data'; [ exact I
-                        | cbv [mem_gate] in Hg; cbv [data_gate pmp_gate]; rewrite Hg; reflexivity
+                        | cbv [mem_gate] in Hg; cbv [data_gate pmp_gate ld_access]; rewrite Hg; reflexivity
                         | let r := fresh "r" in intros r; naps ]).
   Qed.
 
@@ -326,19 +326,21 @@ Section KernelConf2.
   Qed.
 
   Lemma intro_loadWord_fetch a z m mc cs md (postF: bits (8 * Z.of_nat 4) -> MPrivMachine -> Prop) postA :
+    pmp_fetchR cs md (regToZ_unsigned a) = true ->
     isXAddr4 a m.(RiscvMachine.getXAddrs) ->
     Memory.load_Z m.(RiscvMachine.getMem) a 4 = Some z ->
     postF (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) (mkMPrivMachine (mkM m (addMetricLoads 1 mc)) cs md) ->
     mcomp_sat_priv (Machine.loadWord Fetch a : M _) (mkMPrivMachine (mkM m mc) cs md) postF postA.
   Proof.
-    intros Hx Hl H.
+    intros Hf Hx Hl H.
     change (Machine.loadWord Fetch a : M _)
       with (free.act (addMetricLoads 1, LoadWord Fetch a) (fun x => free.ret x) : M _).
-    rewrite priv_step_nonpriv by exact I.
+    rewrite priv_step_gate_ok by exact (fetch_gate_true _ _ _ Hf).
     exact (base_loadWord_fetch a z m mc _ Hx Hl H).
   Qed.
 
   Lemma run1_pre iset m mc cs md z ins PF PA :
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs) ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = ins ->
@@ -347,18 +349,18 @@ Section KernelConf2.
       (mkMPrivMachine (mkM (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m)
                            (addMetricLoads 1 mc)) cs md) PF PA.
   Proof.
-    intros Hx Hl Hd. destruct m as [regs pc npc mem xa lg tr]. cbv [run1].
+    intros Hf Hx Hl Hd. destruct m as [regs pc npc mem xa lg tr]. cbv [run1].
     rewrite sat_bind. split.
     - intros H. apply elim_getPC in H. cbn beta in H.
       rewrite sat_bind in H. apply elim_leakEvent in H. cbn beta in H.
       rewrite sat_bind in H.
-      eapply (elim_loadWord_fetch _ z) in H; [| exact Hx | exact Hl]. cbn beta in H.
+      eapply (elim_loadWord_fetch _ z) in H; [| exact Hf | exact Hx | exact Hl]. cbn beta in H.
       match type of H with context [decode iset ?x] =>
         assert (Hd': decode iset x = ins) by exact Hd; rewrite Hd' in H end.
       exact H.
     - intros H. apply intro_getPC. cbn beta.
       rewrite sat_bind. apply intro_leakEvent. cbn beta.
-      rewrite sat_bind. apply (intro_loadWord_fetch _ z); [exact Hx | exact Hl |]. cbn beta.
+      rewrite sat_bind. apply (intro_loadWord_fetch _ z); [exact Hf | exact Hx | exact Hl |]. cbn beta.
       match goal with |- context [decode iset ?x] =>
         assert (Hd': decode iset x = ins) by exact Hd; rewrite Hd' end.
       exact H.
@@ -373,6 +375,7 @@ Section KernelConf2.
 
   Lemma step_conf_naps iset m mc cs md z ins K PF PA PA2 :
     NAPS (tail_of ins) ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs) ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = ins ->
@@ -380,9 +383,9 @@ Section KernelConf2.
     mcomp_sat_priv (run1 iset : M unit) (mkMPrivMachine (mkM m mc) cs md)
       (fun r s' => PF r s' /\ PC K (mkMPrivMachine (mkM m mc) cs md) s') PA2.
   Proof.
-    intros Hn Hx Hl Hd H.
-    apply (proj1 (run1_pre iset m mc cs md z ins _ _ Hx Hl Hd)) in H.
-    apply (proj2 (run1_pre iset m mc cs md z ins _ _ Hx Hl Hd)).
+    intros Hn Hfet Hx Hl Hd H.
+    apply (proj1 (run1_pre iset m mc cs md z ins _ _ Hfet Hx Hl Hd)) in H.
+    apply (proj2 (run1_pre iset m mc cs md z ins _ _ Hfet Hx Hl Hd)).
     pose proof (conf_naps _ Hn K _ cs md _ _ PA2 H) as H1.
     eapply sat_weaken; [| intros s' Hf; exact Hf | exact H1].
     intros r s' (Hp & Hpc). refine (conj Hp _).
@@ -392,6 +395,7 @@ Section KernelConf2.
   Lemma step_conf_naprs iset m mc cs md z i K PF PA PA2 :
     ~ nonmem i -> mem_gate cs md m.(RiscvMachine.getRegs) i = true ->
     (forall p, datap p -> data_gate cs md p = Some true -> okp K p) ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs) ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = IInstruction i ->
@@ -399,9 +403,9 @@ Section KernelConf2.
     mcomp_sat_priv (run1 iset : M unit) (mkMPrivMachine (mkM m mc) cs md)
       (fun r s' => PF r s' /\ PC K (mkMPrivMachine (mkM m mc) cs md) s') PA2.
   Proof.
-    intros Hm Hg Hprot Hx Hl Hd H.
-    apply (proj1 (run1_pre iset m mc cs md z _ _ _ Hx Hl Hd)) in H.
-    apply (proj2 (run1_pre iset m mc cs md z _ _ _ Hx Hl Hd)).
+    intros Hm Hg Hprot Hfet Hx Hl Hd H.
+    apply (proj1 (run1_pre iset m mc cs md z _ _ _ Hfet Hx Hl Hd)) in H.
+    apply (proj2 (run1_pre iset m mc cs md z _ _ _ Hfet Hx Hl Hd)).
     pose proof (conf_naprs cs md m.(RiscvMachine.getRegs) _ (naprs_tail cs md _ i Hm Hg) K Hprot
                   (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m)
                   (addMetricLoads 1 mc) _ _ PA2 ltac:(destruct m; reflexivity) H) as H1.
@@ -412,6 +416,7 @@ Section KernelConf2.
 
   Lemma step_conf_nds iset m mc cs md z ins K PF PA PA2 :
     isjump ins -> jump_ok ins m.(RiscvMachine.getRegs) m.(RiscvMachine.getPc) ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs) ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = ins ->
@@ -419,9 +424,9 @@ Section KernelConf2.
     mcomp_sat_priv (run1 iset : M unit) (mkMPrivMachine (mkM m mc) cs md)
       (fun r s' => PF r s' /\ PC K (mkMPrivMachine (mkM m mc) cs md) s') PA2.
   Proof.
-    intros Hj Hok Hx Hl Hd H.
-    apply (proj1 (run1_pre iset m mc cs md z ins _ _ Hx Hl Hd)) in H.
-    apply (proj2 (run1_pre iset m mc cs md z ins _ _ Hx Hl Hd)).
+    intros Hj Hok Hfet Hx Hl Hd H.
+    apply (proj1 (run1_pre iset m mc cs md z ins _ _ Hfet Hx Hl Hd)) in H.
+    apply (proj2 (run1_pre iset m mc cs md z ins _ _ Hfet Hx Hl Hd)).
     pose proof (conf_nds _ (NDS_tail_jump ins Hj) K _ cs md _ _ PA2
                   (Safe_tail_jump ins (RiscvMachine.withLeakageEvent
                      (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m) (addMetricLoads 1 mc) Hj

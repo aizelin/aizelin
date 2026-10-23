@@ -66,6 +66,13 @@ Section Cfg.
     intros Hlo Hhi Hsz. destruct Hcfg as [-> | ->]; wbounds addr sz; pmp_prove.
   Qed.
 
+  (** C4b : le fetch en mode U est permis dans [0x2000, 0x4000) (R+X) et refusé en dessous (code du noyau, données). *)
+  Lemma pmp_p_code_fetch addr sz :
+    0x2000 <= addr -> addr + sz <= 0x4000 -> 1 <= sz -> pmp_ok cfg PA0 PA1 PA2 PA3 User Instr addr sz = true.
+  Proof.
+    intros Hlo Hhi Hsz. destruct Hcfg as [-> | ->]; wbounds addr sz; pmp_prove.
+  Qed.
+
   Lemma pmp_p_code_store addr sz :
     0x2000 <= addr -> addr + sz <= 0x4000 -> 1 <= sz -> pmp_ok cfg PA0 PA1 PA2 PA3 User Store addr sz = false.
   Proof.

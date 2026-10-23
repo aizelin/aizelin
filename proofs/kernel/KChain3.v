@@ -97,6 +97,7 @@ Section UserCycle.
       CtxCfg npn ctxs ->
       (* l'[ecall] exécuté en mode utilisateur, sûr jusqu'au retour en mode utilisateur *)
       @hw_ok 32 h ->
+      pmp_fetchR (of_hw h) User (regToZ_unsigned (RiscvMachine.getPc m)) = true ->
       isXAddr4 (RiscvMachine.getPc m) (RiscvMachine.getXAddrs m) ->
       Memory.load_Z (RiscvMachine.getMem m) (RiscvMachine.getPc m) 4 = Some z ->
       riscv.Spec.Decode.decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = CSRInstruction Ecall ->
@@ -143,9 +144,9 @@ Section UserCycle.
   Proof.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
       R mH stack_lo Rdata00 m mc h h0 z entry ie it HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-      HCfg Hok Hx Hl Hd Hsafe Hent Hh0 Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
+      HCfg Hok Hfg Hx Hl Hd Hsafe Hent Hh0 Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
       Hmok Hcodefar Hca Hcb.
-    destruct (step_ecall_user (Hw := eq_refl) m mc h z (fun s => RT s PostU) Hok Hx Hl Hd Hsafe) as (le & Hrt).
+    destruct (step_ecall_user (Hw := eq_refl) m mc h z (fun s => RT s PostU) Hok Hfg Hx Hl Hd Hsafe) as (le & Hrt).
     pose proof (bits.unsigned_range (RiscvMachine.getPc m) ltac:(lia)) as Hpc.
     assert (Hhw : @hw_ok 32 h0).
     { rewrite Hh0. exact (hw_ok_trap_user (Hw := eq_refl) h _ Hok Hpc). }

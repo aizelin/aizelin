@@ -42,19 +42,20 @@ Section KernelStep.
     isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs) ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = ins ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     mcomp_sat_priv (run1 iset : M unit) (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md) postF postA ->
     mcomp_sat_priv (tail_of ins)
       (mkMPrivMachine (mkMetricRiscvMachine
          (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m)
          (addMetricLoads 1 mc)) cs md) postF postA.
   Proof.
-    intros Hx Hl Hd H.
+    intros Hx Hl Hd Hf H.
     destruct m as [regs pc npc mem xaddrs log trace].
     cbv [run1] in H.
     rewrite sat_bind in H. apply elim_getPC in H. cbn beta in H.
     rewrite sat_bind in H. apply elim_leakEvent in H.
     rewrite sat_bind in H.
-    eapply (elim_loadWord_fetch _ z) in H; [| exact Hx | exact Hl]. cbn beta in H.
+    eapply (elim_loadWord_fetch _ z) in H; [| exact Hf | exact Hx | exact Hl]. cbn beta in H.
     match type of H with context [decode iset ?x] =>
       assert (Hd': decode iset x = ins) by exact Hd; rewrite Hd' in H end.
     exact H.
@@ -64,6 +65,7 @@ Section KernelStep.
     isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs) ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = IInstruction (Addi rd rs imm) ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     mcomp_sat_priv (run1 RV32IM : M unit) (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md) (fun _ => post) post ->
     exists le, post (mkMPrivMachine (mkMetricRiscvMachine
             (MinimalMMIO.updatePc (RiscvMachine.withRegs
@@ -72,9 +74,9 @@ Section KernelStep.
                  (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m))))
             (addMetricInstructions 1 (addMetricLoads 1 mc))) cs md).
   Proof.
-    intros Hx Hl Hd H.
+    intros Hx Hl Hd Hf H.
     destruct m as [regs pc npc mem xaddrs log trace].
-    pose proof (run1_prefix RV32IM (RiscvMachine.mkRiscvMachine regs pc npc mem xaddrs log trace) mc cs md z _ _ _ Hx Hl Hd H) as H1.
+    pose proof (run1_prefix RV32IM (RiscvMachine.mkRiscvMachine regs pc npc mem xaddrs log trace) mc cs md z _ _ _ Hx Hl Hd Hf H) as H1.
     unfold tail_of in H1.
     cbv [LeakageOfInstr.leakage_of_instr LeakageOfInstr.instr_leakage LeakageOfInstr.leakage_of_instr_I] in H1.
     repeat first [rewrite sat_bind in H1 | rewrite sat_ret in H1].
@@ -99,7 +101,7 @@ Section KernelStep.
     intros Hg Hl H.
     change (Machine.loadWord Execute a : M _)
       with (free.act (addMetricLoads 1, LoadWord Execute a) (fun x => free.ret x) : M _) in H.
-    rewrite priv_step_gate_ok in H by (cbv [data_gate]; rewrite Hg; reflexivity).
+    rewrite priv_step_gate_ok in H by (cbv [data_gate ld_access]; rewrite Hg; reflexivity).
     cbv [interp_action MinimalMMIO.interpret_action] in H. cbn in H.
     destruct H as [_ H]. cbn in H. rewrite Hl in H. exact H.
   Qed.
@@ -114,7 +116,7 @@ Section KernelStep.
     intros Hg Hs H.
     change (Machine.storeWord Execute a v : M _)
       with (free.act (addMetricStores 1, StoreWord Execute a v) (fun x => free.ret x) : M _) in H.
-    rewrite priv_step_gate_ok in H by (cbv [data_gate]; rewrite Hg; reflexivity).
+    rewrite priv_step_gate_ok in H by (cbv [data_gate ld_access]; rewrite Hg; reflexivity).
     cbv [interp_action MinimalMMIO.interpret_action] in H. cbn in H.
     cbv [MinimalMMIO.store] in H. rewrite Hs in H. exact H.
   Qed.
@@ -126,6 +128,7 @@ Section KernelStep.
     pmp_gate Execute cs md Load
       (regToZ_unsigned (Utility.add (getReg m.(RiscvMachine.getRegs) rs) (ZToReg imm))) 4 = true ->
     Memory.load_Z m.(RiscvMachine.getMem) (Utility.add (getReg m.(RiscvMachine.getRegs) rs) (ZToReg imm)) 4 = Some zv ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     mcomp_sat_priv (run1 RV32IM : M unit) (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md) (fun _ => post) post ->
     exists le, post (mkMPrivMachine (mkMetricRiscvMachine
             (MinimalMMIO.updatePc (RiscvMachine.withRegs
@@ -134,9 +137,9 @@ Section KernelStep.
                  (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m))))
             (addMetricInstructions 1 (addMetricLoads 1 (addMetricLoads 1 mc)))) cs md).
   Proof.
-    intros Hx Hl Hd Hg Hlz H.
+    intros Hx Hl Hd Hg Hlz Hf H.
     destruct m as [regs pc npc mem xaddrs log trace].
-    pose proof (run1_prefix RV32IM (RiscvMachine.mkRiscvMachine regs pc npc mem xaddrs log trace) mc cs md z _ _ _ Hx Hl Hd H) as H1.
+    pose proof (run1_prefix RV32IM (RiscvMachine.mkRiscvMachine regs pc npc mem xaddrs log trace) mc cs md z _ _ _ Hx Hl Hd Hf H) as H1.
     unfold tail_of in H1.
     cbv [LeakageOfInstr.leakage_of_instr LeakageOfInstr.instr_leakage LeakageOfInstr.leakage_of_instr_I] in H1.
     rewrite sat_bind in H1. rewrite sat_bind in H1. rewrite sat_bind in H1. rewrite sat_bind in H1.
@@ -164,6 +167,7 @@ Section KernelStep.
       (regToZ_unsigned (Utility.add (getReg m.(RiscvMachine.getRegs) rs1) (ZToReg imm))) 4 = true ->
     Memory.store_bytes 4 m.(RiscvMachine.getMem) (Utility.add (getReg m.(RiscvMachine.getRegs) rs1) (ZToReg imm))
                        (regToInt32 (getReg m.(RiscvMachine.getRegs) rs2)) = Some m' ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     mcomp_sat_priv (run1 RV32IM : M unit) (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md) (fun _ => post) post ->
     exists le, post (mkMPrivMachine (mkMetricRiscvMachine
             (MinimalMMIO.updatePc
@@ -175,9 +179,9 @@ Section KernelStep.
                       (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m)))))
             (addMetricInstructions 1 (addMetricStores 1 (addMetricLoads 1 mc)))) cs md).
   Proof.
-    intros Hx Hl Hd Hg Hs H.
+    intros Hx Hl Hd Hg Hs Hf H.
     destruct m as [regs pc npc mem xaddrs log trace].
-    pose proof (run1_prefix RV32IM (RiscvMachine.mkRiscvMachine regs pc npc mem xaddrs log trace) mc cs md z _ _ _ Hx Hl Hd H) as H1.
+    pose proof (run1_prefix RV32IM (RiscvMachine.mkRiscvMachine regs pc npc mem xaddrs log trace) mc cs md z _ _ _ Hx Hl Hd Hf H) as H1.
     unfold tail_of in H1.
     cbv [LeakageOfInstr.leakage_of_instr LeakageOfInstr.instr_leakage LeakageOfInstr.leakage_of_instr_I] in H1.
     rewrite sat_bind in H1. rewrite sat_bind in H1. rewrite sat_bind in H1. rewrite sat_bind in H1.
@@ -214,6 +218,7 @@ Section KernelStep.
     isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs) ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = IInstruction (Addi rd rs imm) ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     runs RV32IM (S k) (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md) post ->
     exists le, runs RV32IM k (mkMPrivMachine (mkMetricRiscvMachine
             (MinimalMMIO.updatePc (RiscvMachine.withRegs
@@ -222,8 +227,8 @@ Section KernelStep.
                  (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m))))
             (addMetricInstructions 1 (addMetricLoads 1 mc))) cs md) post.
   Proof.
-    intros Hx Hl Hd H. cbn [runs] in H.
-    exact (step_addi m mc cs md z rd rs imm _ Hx Hl Hd (runs_to_sat _ _ _ H)).
+    intros Hx Hl Hd Hf H. cbn [runs] in H.
+    exact (step_addi m mc cs md z rd rs imm _ Hx Hl Hd Hf (runs_to_sat _ _ _ H)).
   Qed.
 
 
@@ -232,6 +237,7 @@ Section KernelStep.
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = IInstruction (Jal rd imm) ->
     Utility.remu (Utility.add m.(RiscvMachine.getPc) (ZToReg imm)) (ZToReg 4) = ZToReg 0 ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     mcomp_sat_priv (run1 RV32IM : M unit) (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md) (fun _ => post) post ->
     exists le, post (mkMPrivMachine (mkMetricRiscvMachine
             (MinimalMMIO.updatePc (RiscvMachine.withNextPc (Utility.add m.(RiscvMachine.getPc) (ZToReg imm))
@@ -241,9 +247,9 @@ Section KernelStep.
                     (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m)))))
             (addMetricInstructions 1 (addMetricJumps 1 (addMetricLoads 1 mc)))) cs md).
   Proof.
-    intros Hx Hl Hd Hal H.
+    intros Hx Hl Hd Hal Hf H.
     destruct m as [regs pc npc mem xaddrs log trace].
-    pose proof (run1_prefix RV32IM (RiscvMachine.mkRiscvMachine regs pc npc mem xaddrs log trace) mc cs md z _ _ _ Hx Hl Hd H) as H1.
+    pose proof (run1_prefix RV32IM (RiscvMachine.mkRiscvMachine regs pc npc mem xaddrs log trace) mc cs md z _ _ _ Hx Hl Hd Hf H) as H1.
     unfold tail_of in H1.
     cbv [LeakageOfInstr.leakage_of_instr LeakageOfInstr.instr_leakage LeakageOfInstr.leakage_of_instr_I] in H1.
     repeat first [rewrite sat_bind in H1 | rewrite sat_ret in H1].

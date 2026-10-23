@@ -63,6 +63,8 @@ echo "==> Kami : CSR de protection mémoire pmpcfg0 et pmpaddr0-3 dans l'état p
 apply_patch "$kami" "$root/patches/kami/0010-csr-pmp-pmpcfg0-pmpaddr0-3.patch"
 echo "==> Kami : vérification PMP des chargements et rangements, règles de faute à tous les niveaux (A4.2)"
 apply_patch "$kami" "$root/patches/kami/0011-pmp-faute-d-acces-chargement-rangement.patch"
+echo "==> Kami : PMP du fetch (faute d'accès instruction, cause 1) fusionnée dans memFault et les enveloppes privilégiées (C4b)"
+apply_patch "$kami" "$root/patches/kami/0012-pmp-fetch-fautes-instruction.patch"
 
 echo "==> riscv-coq : CSR de la protection mémoire (pmpcfg0, pmpaddr0 à 3), spécification de base étendue (J3b/A4.0)"
 apply_patch "$root/deps/bedrock2/deps/riscv-coq" "$root/patches/riscv-coq/0001-csr-pmp-pmpcfg0-pmpaddr0-3.patch"
@@ -80,6 +82,8 @@ echo "==> bedrock2 : le pont connaît la règle irqSample (J3b/A3.2)"
 apply_patch "$bdir" "$root/patches/bedrock2/0005-fil-d-interruption-irqsample-dans-le-pont.patch"
 echo "==> bedrock2 : règles de faute PMP dans le pont, PMP éteinte à l'état initial (A4.2)"
 apply_patch "$bdir" "$root/patches/bedrock2/0006-pmp-regles-de-faute-dans-le-pont.patch"
+echo "==> bedrock2 : PMP du fetch dans le pont T-user (invariant fetch_ok_w, C4b)"
+apply_patch "$bdir" "$root/patches/bedrock2/0007-pmp-fetch-pont-t-user.patch"
 echo "==> bedrock2 : plateforme privilégiée, spécification des traps et recollement T-priv (J3b/A2, proofs/priv)"
 bash "$root/scripts/mk-priv-bridge.sh" "$root"
 

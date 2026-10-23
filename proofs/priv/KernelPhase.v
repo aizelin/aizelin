@@ -166,21 +166,22 @@ Section KernelPhase.
 
   Lemma fetch_facts iset m mc cs md PF PA :
     ValidB m ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     mcomp_sat_priv (run1 iset : M unit) (mkMPrivMachine (mkM m mc) cs md) PF PA ->
     isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs) /\
     exists z, Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z.
   Proof.
-    intros [Hund Hdisj] H.
+    intros [Hund Hdisj] Hf H.
     destruct m as [regs pc npc mem xa lg tr].
     cbv [run1] in H.
     rewrite sat_bind in H. apply elim_getPC in H. cbn beta in H.
     rewrite sat_bind in H. apply elim_leakEvent in H. cbn beta in H.
     rewrite sat_bind in H.
-    pose proof (elim_loadWord_fetch_pre _ _ _ _ _ _ _ H) as Hx.
+    pose proof (elim_loadWord_fetch_pre _ _ _ _ _ _ _ Hf H) as Hx.
     split; [exact Hx|]. cbn [RiscvMachine.getPc] in H.
     change (Machine.loadWord Fetch pc : M _)
       with (free.act (addMetricLoads 1, LoadWord Fetch pc) (fun x => free.ret x) : M _) in H.
-    rewrite priv_step_nonpriv in H by exact I.
+    rewrite priv_step_gate_ok in H by exact (fetch_gate_true _ _ _ Hf).
     cbv [interp_action MinimalMMIO.interpret_action] in H. cbn in H.
     destruct H as [_ H]. cbn in H.
     destruct (Memory.load_Z mem pc 4) as [z|] eqn:E; [exists z; exact E|].
@@ -284,8 +285,16 @@ Section KernelPhase.
     \/ OtherPriv m h.
   Proof.
     intros Hok Hvalid Hprot H.
-    destruct (fetch_facts RV32IM m mc (of_hw h) User _ _ Hvalid H) as (Hx & z & Hl).
     assert (Hpos: 0 <= width) by (rewrite Hw; lia).
+    destruct (pmp_fetchR (of_hw h) User (regToZ_unsigned m.(RiscvMachine.getPc))) eqn:Hfg.
+    2: { (* C4b : fetch refusé par la PMP : faute d'accès instruction (cause 1, mtval = pc) *)
+      right; left.
+      pose proof (run1_fetch_fault RV32IM m mc (of_hw h) User _ _ Hfg H) as Hpost.
+      refine (ex_intro _ _ (conj (TrapState_of_fault m mc h (pmp_cause Instr) (regToZ_unsigned m.(RiscvMachine.getPc))
+                (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m)
+                (addMetricLoads 1 mc) Hok (pmp_cause_range _) (bits.unsigned_range _ Hpos) _) Hpost)).
+      cbv [same_but_trace]. destruct m; cbn; repeat split; reflexivity. }
+    destruct (fetch_facts RV32IM m mc (of_hw h) User _ _ Hvalid Hfg H) as (Hx & z & Hl).
     assert (Hw1: 0 <= Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) < 2 ^ width).
     { pose proof (bits.unsigned_range (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) ltac:(lia)) as R.
       rewrite Hw. exact R. }
@@ -296,7 +305,7 @@ Section KernelPhase.
     2: { (* instruction illégale *)
       right.
       subst ins.
-      destruct (run1_priv (Hw := Hw) RV32IM m mc h User z (InvalidInstruction (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) mid Hok Hw1 Hx Hl Hinvalid H) as (out & le & Hp & Hpost).
+      destruct (run1_priv (Hw := Hw) RV32IM m mc h User z (InvalidInstruction (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) mid Hok Hw1 Hfg Hx Hl Hinvalid H) as (out & le & Hp & Hpost).
       destruct (from_priv m mc h (InvalidInstruction (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) mid Hw1 Hok (ex_intro _ out (ex_intro _ le (conj Hp Hpost)))) as [T | O];
         [left; exact T | right; exact O]. }
     pose proof (ctor_RV32IM ins Hv) as Hctor.
@@ -308,7 +317,7 @@ Section KernelPhase.
           right.
           assert (Hbad: ~ jump_ok (IInstruction i) m.(RiscvMachine.getRegs) m.(RiscvMachine.getPc)).
           { intros Hjo. apply (proj1 (jump_ok_jmisb _ _ _ Hj)) in Hjo. rewrite Hjo in Ejm. discriminate Ejm. }
-          destruct (run1_priv (Hw := Hw) RV32IM m mc h User z (IInstruction i) mid Hok (conj Hj Hbad) Hx Hl Hd0 H)
+          destruct (run1_priv (Hw := Hw) RV32IM m mc h User z (IInstruction i) mid Hok (conj Hj Hbad) Hfg Hx Hl Hd0 H)
             as (out & le & Hp & Hpost).
           destruct (from_priv m mc h (IInstruction i) mid I Hok (ex_intro _ out (ex_intro _ le (conj Hp Hpost)))) as [T | O];
             [left; exact T | right; exact O].
@@ -316,26 +325,26 @@ Section KernelPhase.
           assert (Hjo: jump_ok (IInstruction i) m.(RiscvMachine.getRegs) m.(RiscvMachine.getPc))
             by (apply (proj2 (jump_ok_jmisb _ _ _ Hj)); exact Ejm).
           exact (step_conf_nds (Hw := Hw) RV32IM m mc (of_hw h) User z (IInstruction i) K (fun _ => mid) mid _
-                   Hj Hjo Hx Hl Hd0 H).
+                   Hj Hjo Hfg Hx Hl Hd0 H).
       + destruct (nonmem_dec i) as [Hnm | Hm].
         * left. exact (step_conf_naps (Hw := Hw) RV32IM m mc (of_hw h) User z (IInstruction i) K (fun _ => mid) mid _
-                         (NAPS_tail_I i Hnj Hnm) Hx Hl Hd0 H).
+                         (NAPS_tail_I i Hnj Hnm) Hfg Hx Hl Hd0 H).
         * destruct (mem_gate (of_hw h) User m.(RiscvMachine.getRegs) i) eqn:Eg.
           -- left. exact (step_conf_naprs (Hw := Hw) RV32IM m mc (of_hw h) User z i K (fun _ => mid) mid _
-                            Hm Eg Hprot Hx Hl Hd0 H).
+                            Hm Eg Hprot Hfg Hx Hl Hd0 H).
           -- (* accès refusé par la PMP *)
              right; left.
-             destruct (run1_mem_fault RV32IM m mc (of_hw h) User z i (fun _ => mid) mid Hm Eg Hl Hd0 H)
+             destruct (run1_mem_fault RV32IM m mc (of_hw h) User z i (fun _ => mid) mid Hm Eg Hl Hd0 Hfg H)
                as (mach' & mc' & Hs & Hpost).
              exact (ex_intro _ _ (conj (TrapState_of_fault m mc h (pmp_cause (mem_at i))
                       (regToZ_unsigned (mem_addr m.(RiscvMachine.getRegs) i)) mach' mc' Hok
                       (pmp_cause_range _) (bits.unsigned_range _ Hpos) Hs) Hpost)).
     - (* MInstruction *)
       left. exact (step_conf_naps (Hw := Hw) RV32IM m mc (of_hw h) User z (MInstruction i) K (fun _ => mid) mid _
-                     (NAPS_tail_M i) Hx Hl Hd0 H).
+                     (NAPS_tail_M i) Hfg Hx Hl Hd0 H).
     - (* CSRInstruction *)
       right.
-      destruct (run1_priv (Hw := Hw) RV32IM m mc h User z (CSRInstruction ci) mid Hok I Hx Hl Hd0 H) as (out & le & Hp & Hpost).
+      destruct (run1_priv (Hw := Hw) RV32IM m mc h User z (CSRInstruction ci) mid Hok I Hfg Hx Hl Hd0 H) as (out & le & Hp & Hpost).
       destruct (from_priv m mc h (CSRInstruction ci) mid I Hok (ex_intro _ out (ex_intro _ le (conj Hp Hpost)))) as [T | O];
         [left; exact T | right; exact O].
   Qed.

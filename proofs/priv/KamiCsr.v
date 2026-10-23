@@ -2877,14 +2877,35 @@ Section IR.
   Local Notation RFp nm x := (Kami.Lib.VectorFacts.Vector_nth_map (Struct.attrType (A:=Kind)) type rv32PrivStr x
                                (Kami.Lib.VectorFacts.Vector_find (Kami.Notations.fieldAccessor nm) rv32PrivStr)).
 
-  Lemma memFault_off x (a i: Word.word 32) : pmp_off x -> evalExpr (rv32MemFault nwidth type x a i) = false.
+  Lemma memFaultD_off x (a i: Word.word 32) : pmp_off x -> evalExpr (rv32MemFaultD nwidth type x a i) = false.
   Proof.
     intros [H9 H14].
     assert (E14: hf14 x = Zmod.zero) by (apply Zmod.unsigned_inj; rewrite H14; reflexivity).
-    cbv [rv32MemFault rv32PmpOk rv32PmpEntry fst snd].
+    cbv [rv32MemFaultD rv32PmpOk rv32PmpEntry fst snd].
     cbn [evalExpr evalUniBool evalBinBool evalUniBit evalBinBit].
     change (RFp "pmpcfg0" x) with (hf14 x). change (RFp "umode" x) with (hf9 x).
     rewrite E14, H9. vm_compute. reflexivity.
+  Qed.
+
+  (** C4b : PMP éteinte en mode M, le fetch n'est jamais refusé. *)
+  Lemma fetchBad_off x (pc: Word.word 32) : pmp_off x -> evalExpr (rv32FetchBad nwidth type x pc) = false.
+  Proof.
+    intros [H9 H14].
+    assert (E14: hf14 x = Zmod.zero) by (apply Zmod.unsigned_inj; rewrite H14; reflexivity).
+    cbv [rv32FetchBad rv32FPmpOk rv32FPmpEntry fst snd].
+    cbn [evalExpr evalUniBool evalBinBool evalUniBit evalBinBit].
+    change (RFp "pmpcfg0" x) with (hf14 x). change (RFp "umode" x) with (hf9 x).
+    rewrite E14, H9. vm_compute. reflexivity.
+  Qed.
+
+  Lemma fb_pc_conv x (kpc rpc: Word.word 32) :
+    kpc = rpc -> evalExpr (rv32FetchBad nwidth type x rpc) = false -> evalExpr (rv32FetchBad nwidth type x kpc) = false.
+  Proof. intros -> H. exact H. Qed.
+
+  Lemma memFault_off x (pc a i: Word.word 32) : pmp_off x -> evalExpr (rv32MemFault nwidth type x pc a i) = false.
+  Proof.
+    intros H. cbv [rv32MemFault]. cbn [evalExpr evalBinBool].
+    rewrite (fetchBad_off x pc H), (memFaultD_off x a i H). reflexivity.
   Qed.
 
   (** ** A4.2 : la vérification PMP du matériel ([rv32MemFault]) est la règle [pmp_ok] de la spécification. *)
@@ -2951,14 +2972,14 @@ Section IR.
   Qed.
 
 
-  Lemma ev_memFault x (a i: Word.word 32) :
-    evalExpr (rv32MemFault nwidth type x a i) =
+  Lemma ev_memFaultD x (a i: Word.word 32) :
+    evalExpr (rv32MemFaultD nwidth type x a i) =
     negb (pmp_ok (Zmod.unsigned (hf14 x)) (Zmod.unsigned (hf15 x)) (Zmod.unsigned (hf16 x))
                  (Zmod.unsigned (hf17 x)) (Zmod.unsigned (hf18 x))
                  (if hf9 x then User else Machine) (m_pmp_at (Zmod.unsigned i))
                  (Zmod.unsigned a) (m_pmp_szm1 (Zmod.unsigned i) + 1)).
   Proof.
-    cbv [rv32MemFault rv32PmpOk rv32PmpEntry fst snd rv32PmpW0 rv32PmpW1 rv32PmpA34 rv32PmpSzM1 rv32PmpIsSt].
+    cbv [rv32MemFaultD rv32PmpOk rv32PmpEntry fst snd rv32PmpW0 rv32PmpW1 rv32PmpA34 rv32PmpSzM1 rv32PmpIsSt].
     cbn [evalExpr evalUniBool evalBinBool evalUniBit evalBinBit].
     change (RFp "pmpcfg0" x) with (hf14 x). change (RFp "umode" x) with (hf9 x).
     change (RFp "pmpaddr0" x) with (hf15 x). change (RFp "pmpaddr1" x) with (hf16 x).
@@ -3013,6 +3034,104 @@ Section IR.
       cbv beta iota; cbn [andb orb negb]; rewrite ?Z.leb_antisym; try reflexivity.
   Qed.
 
+
+  (** C4b : la vérification PMP du fetch du matériel ([rv32FetchBad]) est la règle [pmp_ok] de la
+      spécification pour un accès instruction de 4 octets. *)
+  Lemma ev_fetchBad x (pc: Word.word 32) :
+    evalExpr (rv32FetchBad nwidth type x pc) =
+    negb (pmp_ok (Zmod.unsigned (hf14 x)) (Zmod.unsigned (hf15 x)) (Zmod.unsigned (hf16 x))
+                 (Zmod.unsigned (hf17 x)) (Zmod.unsigned (hf18 x))
+                 (if hf9 x then User else Machine) Instr (Zmod.unsigned pc) 4).
+  Proof.
+    cbv [rv32FetchBad rv32FPmpOk rv32FPmpEntry fst snd rv32FPmpW0 rv32FPmpW1 rv32FPmpA34].
+    cbn [evalExpr evalUniBool evalBinBool evalUniBit evalBinBit].
+    change (RFp "pmpcfg0" x) with (hf14 x). change (RFp "umode" x) with (hf9 x).
+    change (RFp "pmpaddr0" x) with (hf15 x). change (RFp "pmpaddr1" x) with (hf16 x).
+    change (RFp "pmpaddr2" x) with (hf17 x). change (RFp "pmpaddr3" x) with (hf18 x).
+    simpl evalExpr.
+    rewrite (pmp_cfgbit 3 (31 - 3) (hf14 x)), (pmp_cfgbit 2 (31 - 2) (hf14 x)), (pmp_cfgbit 11 (31 - 11) (hf14 x)), (pmp_cfgbit 10 (31 - 10) (hf14 x)), (pmp_cfgbit 19 (31 - 19) (hf14 x)), (pmp_cfgbit 18 (31 - 18) (hf14 x)), (pmp_cfgbit 27 (31 - 27) (hf14 x)), (pmp_cfgbit 26 (31 - 26) (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (3 + 1 + (31 - 3))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (2 + 1 + (31 - 2))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (11 + 1 + (31 - 11))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (10 + 1 + (31 - 10))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (19 + 1 + (31 - 19))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (18 + 1 + (31 - 18))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (27 + 1 + (31 - 27))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    change (@Zmod.unsigned (2 ^ Z.of_nat (26 + 1 + (31 - 26))) (hf14 x)) with (Zmod.unsigned (hf14 x)).
+    cbn [evalBinBitBool].
+    rewrite (pmp_w0 pc).
+    match goal with |- context [(evalZeroExtendTrunc 34 pc + ?c)%Zmod] => set (S := c) end.
+    assert (HS: Zmod.unsigned S = 3) by (subst S; vm_compute; reflexivity).
+    rewrite (pmp_w1 pc S) by (rewrite HS; lia).
+    rewrite HS.
+    assert (Z0: Zmod.unsigned (evalConstT (k := Bit 32) $0) = 0) by (vm_compute; reflexivity).
+    rewrite ?Z0.
+    cbv [pmp_ok entry_match entry_ok region overlaps contains perm cfg_r cfg_w cfg_x no_match_ok pmp_cfg pmp_addr].
+    cbv [PmpSpec.pmp_addr].
+    rewrite !pmp_cfg_testbit by lia.
+    replace (Zmod.unsigned pc + 4 - 1) with (Zmod.unsigned pc + 3) by lia.
+    try change (8 * Z.of_nat 0 + 2) with 2. try change (8 * Z.of_nat 0 + 3) with 3. try change (8 * Z.of_nat 1 + 2) with 10. try change (8 * Z.of_nat 1 + 3) with 11. try change (8 * Z.of_nat 2 + 2) with 18. try change (8 * Z.of_nat 2 + 3) with 19. try change (8 * Z.of_nat 3 + 2) with 26. try change (8 * Z.of_nat 3 + 3) with 27.
+    try change (Z.of_nat 3) with 3. try change (Z.of_nat 11) with 11. try change (Z.of_nat 19) with 19. try change (Z.of_nat 27) with 27.
+    try change (Z.of_nat 2) with 2. try change (Z.of_nat 10) with 10. try change (Z.of_nat 18) with 18. try change (Z.of_nat 26) with 26.
+    set (u := Zmod.unsigned (hf14 x)).
+    destruct (Z.testbit u 3), (Z.testbit u 11), (Z.testbit u 19), (Z.testbit u 27),
+             (Z.testbit u 2), (Z.testbit u 10), (Z.testbit u 18), (Z.testbit u 26), (hf9 x);
+      cbv beta iota; cbn [andb orb negb]; rewrite ?Z.leb_antisym; try reflexivity.
+  Qed.
+
+  Lemma ev_memFault x (pc a i: Word.word 32) :
+    evalExpr (rv32MemFault nwidth type x pc a i)
+    = orb (evalExpr (rv32FetchBad nwidth type x pc)) (evalExpr (rv32MemFaultD nwidth type x a i)).
+  Proof. reflexivity. Qed.
+
+  (** Les enveloppes [rv32Priv*F] de la faute de fetch (C4b) : sans faute elles valent les enveloppes
+      d'interruption [rv32Priv*I] ; avec faute, la faute prend la place de l'instruction. *)
+  Lemma ev_privIsF x3 b v1 v2 pc inst :
+    evalExpr (rv32PrivIsF nwidth type x3 b v1 v2 pc inst)
+    = orb (evalExpr (rv32FetchBad nwidth type x3 pc)) (evalExpr (rv32PrivIsI nwidth type x3 b v1 v2 pc inst)).
+  Proof. reflexivity. Qed.
+
+  Lemma ev_privIsF_ok x3 b v1 v2 pc inst :
+    evalExpr (rv32FetchBad nwidth type x3 pc) = false ->
+    evalExpr (rv32PrivIsF nwidth type x3 b v1 v2 pc inst) = evalExpr (rv32PrivIsI nwidth type x3 b v1 v2 pc inst).
+  Proof. intros H. rewrite ev_privIsF, H. reflexivity. Qed.
+
+  Lemma ev_privIsF_T x3 b v1 v2 pc inst :
+    evalExpr (rv32FetchBad nwidth type x3 pc) = true ->
+    evalExpr (rv32PrivIsF nwidth type x3 b v1 v2 pc inst) = true.
+  Proof. intros H. rewrite ev_privIsF, H. reflexivity. Qed.
+
+  Lemma ev_privValF_ok x3 b v1 v2 rdOld pc inst :
+    evalExpr (rv32FetchBad nwidth type x3 pc) = false ->
+    evalExpr (rv32PrivValF nwidth type x3 b v1 v2 rdOld pc inst)
+    = evalExpr (rv32PrivValI nwidth type x3 b v1 v2 rdOld pc inst).
+  Proof. intros H. cbv [rv32PrivValF]. cbn [evalExpr]. rewrite H. reflexivity. Qed.
+
+  Lemma ev_privValF_T x3 b v1 v2 rdOld pc inst :
+    evalExpr (rv32FetchBad nwidth type x3 pc) = true ->
+    evalExpr (rv32PrivValF nwidth type x3 b v1 v2 rdOld pc inst) = rdOld.
+  Proof. intros H. cbv [rv32PrivValF]. cbn [evalExpr]. rewrite H. reflexivity. Qed.
+
+  Lemma ev_privNpcF_ok x3 b v1 v2 pc inst :
+    evalExpr (rv32FetchBad nwidth type x3 pc) = false ->
+    evalExpr (rv32PrivNpcF nwidth type x3 b v1 v2 pc inst) = evalExpr (rv32PrivNpcI nwidth type x3 b v1 v2 pc inst).
+  Proof. intros H. cbv [rv32PrivNpcF]. cbn [evalExpr]. rewrite H. reflexivity. Qed.
+
+  Lemma ev_privNpcF_T x3 b v1 v2 pc inst :
+    evalExpr (rv32FetchBad nwidth type x3 pc) = true ->
+    evalExpr (rv32PrivNpcF nwidth type x3 b v1 v2 pc inst) = evalExpr (rv32FaultNpc nwidth type x3).
+  Proof. intros H. cbv [rv32PrivNpcF]. cbn [evalExpr]. rewrite H. reflexivity. Qed.
+
+  Lemma ev_privNextF_ok x3 b v1 v2 pc inst :
+    evalExpr (rv32FetchBad nwidth type x3 pc) = false ->
+    evalExpr (rv32PrivNextF nwidth type x3 b v1 v2 pc inst) = evalExpr (rv32PrivNextI nwidth type x3 b v1 v2 pc inst).
+  Proof. intros H. cbv [rv32PrivNextF]. cbn [evalExpr]. rewrite H. reflexivity. Qed.
+
+  Lemma ev_privNextF_T x3 b v1 v2 pc inst :
+    evalExpr (rv32FetchBad nwidth type x3 pc) = true ->
+    evalExpr (rv32PrivNextF nwidth type x3 b v1 v2 pc inst) = evalExpr (rv32FaultNext nwidth type x3 pc pc inst).
+  Proof. intros H. cbv [rv32PrivNextF]. cbn [evalExpr]. rewrite H. reflexivity. Qed.
+
   Definition priv_quiet (km: RegsT) : Prop :=
     exists x, FMap.M.find "priv"%string km = Some (existT _ (SyntaxKind rv32PrivK) x) /\
               (forall b, m_irq x b = false) /\ pmp_off x.
@@ -3023,21 +3142,6 @@ Section IR.
   Definition quiet_prop (km: RegsT) (x: fullType type (SyntaxKind rv32PrivK)) : Prop :=
     forall b, FMap.M.find "mtip"%string km = Some (existT _ (SyntaxKind Bool) b) -> m_irq x b = false.
   Arguments quiet_prop : simpl never.
-
-  Definition priv_quiet_w (km: RegsT) : Prop :=
-    exists x, FMap.M.find "priv"%string km = Some (existT _ (SyntaxKind rv32PrivK) x) /\ quiet_prop km x.
-
-  Lemma priv_quiet_w_of_quiet km : priv_quiet km -> priv_quiet_w km.
-  Proof. intros (x & Hf & HI & _). exists x. split; [exact Hf | unfold quiet_prop; intros b _; exact (HI b)]. Qed.
-
-  Lemma quiet_w_of_at km x b :
-    FMap.M.find "priv"%string km = Some (existT _ (SyntaxKind rv32PrivK) x) ->
-    FMap.M.find "mtip"%string km = Some (existT _ (SyntaxKind Bool) b) ->
-    m_irq x b = false -> priv_quiet_w km.
-  Proof.
-    intros Hp Hm HI. exists x. split; [exact Hp |].
-    unfold quiet_prop. intros b' Hb'. rewrite Hm in Hb'. injection Hb' as Hb'. apply Eqdep.EqdepTheory.inj_pair2 in Hb'. subst b'. exact HI.
-  Qed.
 End IR.
 
 Section JE.
@@ -3206,6 +3310,7 @@ Section PrivToBase.
 
   Lemma priv_to_base m mc h md z post :
     @hw_ok 32 h ->
+    pmp_fetchR (of_hw h) md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     m_isP (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = false ->
     jump_ok (decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)))
@@ -3216,25 +3321,25 @@ Section PrivToBase.
     free.interp interp_action (run1 RV32IM : M unit) (riscv.Platform.MetricRiscvMachine.mkMetricRiscvMachine m mc)
                 (fun r b' => post (mkMPrivMachine b' (of_hw h) md)).
   Proof.
-    intros Hok Hl Hnp Hjok Hnm H.
-    pose proof (run1_isXAddr4 RV32IM _ _ _ _ _ _ H) as Hx.
+    intros Hok Hf Hl Hnp Hjok Hnm H.
+    pose proof (run1_isXAddr4 RV32IM _ _ _ _ _ _ Hf H) as Hx.
     destruct (nonpriv_cases _ Hnp) as [[i Hd] | [[mm Hd] | [Hd | [Hd Hw0]]]].
     - destruct (nj_or_j i) as [Hnj | Hj].
-      + exact (run1_transfer RV32IM m mc _ md z _ _ _ (NAP_tail_I i Hnj (Hnm i Hd)) Hl Hd H).
+      + exact (run1_transfer RV32IM m mc _ md z _ _ _ (NAP_tail_I i Hnj (Hnm i Hd)) Hl Hd Hf H).
       + rewrite Hd in Hjok.
-        refine (run1_transfer_safe RV32IM m mc _ md z _ _ _ (ND_tail_jump _ Hj) _ Hl Hd H).
+        refine (run1_transfer_safe RV32IM m mc _ md z _ _ _ (ND_tail_jump _ Hj) _ Hl Hd Hf H).
         assert (Hj2: jump_ok (IInstruction i)
                   (RiscvMachine.getRegs (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr (RiscvMachine.getPc m))) m))
                   (RiscvMachine.getPc (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr (RiscvMachine.getPc m))) m))).
         { clear -Hjok. destruct m as [regs pc npc mem xa log tr]. cbn in Hjok |- *. exact Hjok. }
         exact (Safe_tail_jump _ (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr (RiscvMachine.getPc m))) m) (MetricLogging.addMetricLoads 1 mc) Hj Hj2).
-    - exact (run1_transfer RV32IM m mc _ md z _ _ _ (NAP_tail_M mm) Hl Hd H).
-    - exact (run1_transfer RV32IM m mc _ md z _ _ _ NAP_tail_uret Hl Hd H).
+    - exact (run1_transfer RV32IM m mc _ md z _ _ _ (NAP_tail_M mm) Hl Hd Hf H).
+    - exact (run1_transfer RV32IM m mc _ md z _ _ _ NAP_tail_uret Hl Hd Hf H).
     - exfalso.
       assert (Hr: 0 <= Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) < 2 ^ width).
       { pose proof (Zmod.unsigned_range (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) as [R | [R | R]]; [| lia | lia].
         change (2 ^ width) with 4294967296. change (2 ^ (8 * Z.of_nat 4)) with 4294967296 in R. exact R. }
-      destruct (run1_priv (Hw := eq_refl) RV32IM m mc h md z (InvalidInstruction (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) post Hok Hr Hx Hl Hd H) as (out & le & Hp & _).
+      destruct (run1_priv (Hw := eq_refl) RV32IM m mc h md z (InvalidInstruction (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) post Hok Hr Hf Hx Hl Hd H) as (out & le & Hp & _).
       cbn [psem_ins] in Hp.
       rewrite Hw0 in Hp. discriminate Hp.
   Qed.

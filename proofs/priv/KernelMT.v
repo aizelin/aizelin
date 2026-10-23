@@ -75,7 +75,7 @@ Section KernelMT.
     apply RT_step.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]. cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
       RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa. subst.
-    apply (proj2 (run1_pre RV32IM (RiscvMachine.mkRiscvMachine regs pc (Zmod.add pc 4) mem xa l0 t0) mc _ Machine (encode i) i _ _ Hx Hl (decode_fetched _ _ Hv eq_refl))).
+    apply (proj2 (run1_pre RV32IM (RiscvMachine.mkRiscvMachine regs pc (Zmod.add pc 4) mem xa l0 t0) mc _ Machine (encode i) i _ _ eq_refl Hx Hl (decode_fetched _ _ Hv eq_refl))).
     eapply sat_weaken; [| |exact (Htail (RiscvMachine.mkRiscvMachine regs pc (Zmod.add pc 4) mem xa l0 t0) mc Hok eq_refl eq_refl eq_refl eq_refl eq_refl)].
     - intros r s' Hs'. exact (HQ s' Hs').
     - intros s' H. exact H.
@@ -118,7 +118,7 @@ Section KernelMT.
     intros Hg Hl.
     change (Machine.loadWord Execute a : M _)
       with (free.act (addMetricLoads 1, LoadWord Execute a) (fun x => free.ret x) : M _).
-    rewrite priv_step_gate_ok by (cbv [data_gate]; rewrite Hg; reflexivity).
+    rewrite priv_step_gate_ok by (cbv [data_gate ld_access]; rewrite Hg; reflexivity).
     cbv [interp_action MinimalMMIO.interpret_action]. cbn. rewrite Hl.
     split.
     - intros [_ H]. exact H.

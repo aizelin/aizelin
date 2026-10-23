@@ -141,9 +141,11 @@ Section EmbedS.
     GateS S cs md -> (sz = 1 \/ sz = 2 \/ sz = 4) -> sz = Z.of_nat n ->
     pmp_gate src cs md at_ (regToZ_unsigned x) sz = true.
   Proof.
-    intros Ha Hg Hz Hs. destruct src; try reflexivity.
+    intros Ha Hg Hz Hs.
     assert (Hn : (n = 1 \/ n = 2 \/ n = 4)%nat) by lia.
-    rewrite Hs. exact (Hg at_ x n Hn Ha).
+    destruct src; try reflexivity;
+      first [ (rewrite Hs; exact (Hg at_ x n Hn Ha))
+            | (cbn [pmp_gate]; destruct md; try reflexivity; rewrite Hs; exact (Hg at_ x n Hn Ha)) ].
   Qed.
 
   Lemma interpret_embed_S S a (b: RiscvMachine) cs md

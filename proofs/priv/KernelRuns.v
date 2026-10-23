@@ -45,6 +45,7 @@ Section KernelRuns.
     pmp_gate Execute cs md Load
       (regToZ_unsigned (Utility.add (getReg m.(RiscvMachine.getRegs) rs) (ZToReg imm))) 4 = true ->
     Memory.load_Z m.(RiscvMachine.getMem) (Utility.add (getReg m.(RiscvMachine.getRegs) rs) (ZToReg imm)) 4 = Some zv ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     runs RV32IM (S k) (sP m mc cs md) post ->
     exists le, runs RV32IM k (sP
             (MinimalMMIO.updatePc (RiscvMachine.withRegs
@@ -53,8 +54,8 @@ Section KernelRuns.
                  (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m))))
             (addMetricInstructions 1 (addMetricLoads 1 (addMetricLoads 1 mc))) cs md) post.
   Proof.
-    intros Hx Hl Hd Hg Hlz H. cbn [runs] in H.
-    exact (step_lw m mc cs md z rd rs imm zv _ Hx Hl Hd Hg Hlz (runs_to_sat _ _ _ H)).
+    intros Hx Hl Hd Hg Hlz Hf H. cbn [runs] in H.
+    exact (step_lw m mc cs md z rd rs imm zv _ Hx Hl Hd Hg Hlz Hf (runs_to_sat _ _ _ H)).
   Qed.
 
   Lemma runs_sw k m mc cs md z rs1 rs2 imm m' post :
@@ -65,6 +66,7 @@ Section KernelRuns.
       (regToZ_unsigned (Utility.add (getReg m.(RiscvMachine.getRegs) rs1) (ZToReg imm))) 4 = true ->
     Memory.store_bytes 4 m.(RiscvMachine.getMem) (Utility.add (getReg m.(RiscvMachine.getRegs) rs1) (ZToReg imm))
                        (regToInt32 (getReg m.(RiscvMachine.getRegs) rs2)) = Some m' ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     runs RV32IM (S k) (sP m mc cs md) post ->
     exists le, runs RV32IM k (sP
             (MinimalMMIO.updatePc
@@ -76,8 +78,8 @@ Section KernelRuns.
                       (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m)))))
             (addMetricInstructions 1 (addMetricStores 1 (addMetricLoads 1 mc))) cs md) post.
   Proof.
-    intros Hx Hl Hd Hg Hs H. cbn [runs] in H.
-    exact (step_sw m mc cs md z rs1 rs2 imm m' _ Hx Hl Hd Hg Hs (runs_to_sat _ _ _ H)).
+    intros Hx Hl Hd Hg Hs Hf H. cbn [runs] in H.
+    exact (step_sw m mc cs md z rs1 rs2 imm m' _ Hx Hl Hd Hg Hs Hf (runs_to_sat _ _ _ H)).
   Qed.
 
   Lemma runs_jal k m mc cs md z rd imm post :
@@ -85,6 +87,7 @@ Section KernelRuns.
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = IInstruction (Jal rd imm) ->
     Utility.remu (Utility.add m.(RiscvMachine.getPc) (ZToReg imm)) (ZToReg 4) = ZToReg 0 ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     runs RV32IM (S k) (sP m mc cs md) post ->
     exists le, runs RV32IM k (sP
             (MinimalMMIO.updatePc (RiscvMachine.withNextPc (Utility.add m.(RiscvMachine.getPc) (ZToReg imm))
@@ -94,8 +97,8 @@ Section KernelRuns.
                     (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m)))))
             (addMetricInstructions 1 (addMetricJumps 1 (addMetricLoads 1 mc))) cs md) post.
   Proof.
-    intros Hx Hl Hd Hal H. cbn [runs] in H.
-    exact (step_jal m mc cs md z rd imm _ Hx Hl Hd Hal (runs_to_sat _ _ _ H)).
+    intros Hx Hl Hd Hal Hf H. cbn [runs] in H.
+    exact (step_jal m mc cs md z rd imm _ Hx Hl Hd Hal Hf (runs_to_sat _ _ _ H)).
   Qed.
 
   Lemma runs_csrr k m mc h z rd c12 post :

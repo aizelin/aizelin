@@ -100,7 +100,7 @@ Section KernelTrip.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
       RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa; subst.
     destruct (runs_lw k ltac:(exact_m H) mc (of_hw h) Machine _ rd rs imm zv post Hx Hl
-               (decode_fetched _ _ Hv eq_refl) (gate_machine h Load _ Hal) Hlz H) as (le & H').
+               (decode_fetched _ _ Hv eq_refl) (gate_machine h Load _ Hal) Hlz eq_refl H) as (le & H').
     eexists. split; [|exact H'].
     split; [exact Hok|]. eexists _, _. split; [reflexivity|].
     cbn. repeat split; reflexivity.
@@ -120,7 +120,7 @@ Section KernelTrip.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
       RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa; subst.
     destruct (runs_sw k ltac:(exact_m H) mc (of_hw h) Machine _ rs1 rs2 imm mem' post Hx Hl
-               (decode_fetched _ _ Hv eq_refl) (gate_machine h Store _ Hal) Hs H) as (le & H').
+               (decode_fetched _ _ Hv eq_refl) (gate_machine h Store _ Hal) Hs eq_refl H) as (le & H').
     eexists. split; [|exact H'].
     split; [exact Hok|]. eexists _, _. split; [reflexivity|].
     cbn. repeat split; reflexivity.
@@ -137,7 +137,7 @@ Section KernelTrip.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
       RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa; subst.
     destruct (runs_jal k ltac:(exact_m H) mc (of_hw h) Machine _ rd imm post Hx Hl
-               (decode_fetched _ _ Hv eq_refl) Hal H) as (le & H').
+               (decode_fetched _ _ Hv eq_refl) Hal eq_refl H) as (le & H').
     eexists. split; [|exact H'].
     split; [exact Hok|]. eexists _, _. split; [reflexivity|].
     cbn. repeat split; reflexivity.

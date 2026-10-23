@@ -38,7 +38,7 @@ import random
 import sys
 
 TIMER_ON = os.environ.get("GEN_TIMER", "0") == "1"        # J3b/A3.2 : interruptions de timer (MTIP), rejeu d'oracle
-PMP_ON = os.environ.get("GEN_PMP", "0") == "1"            # J3b/A4.2 : régions PMP aléatoires avant les blocs en mode U
+PMP_ON = os.environ.get("GEN_PMP", "0") == "1"            # J3b/A4.2 : régions PMP aléatoires avant les blocs en mode U ; C4b : et fetch vérifié (frontière X dans le bloc)
 IRQ_ON = os.environ.get("GEN_IRQ", "0") == "1" or TIMER_ON or PMP_ON    # J3b/A3.1 : interruptions (MSIP) et mode U
 TRAP_ON = os.environ.get("GEN_TRAP", "0") == "1" or IRQ_ON
 CSR_ON = os.environ.get("GEN_CSR", "0") == "1" or TRAP_ON
@@ -192,8 +192,8 @@ def user_inst(rnd, reg, src):
 
 def irq_handler():
     """Gestionnaire unique (A3.1), à HANDLER : journalise (mepc, mcause) dans le journal pointé par mscratch,
-    puis (interruption, mcause < 0) efface MSIP, ou (trap) avance mepc de 4 et, pour un ecall venu du mode U,
-    remet MPP := M ; revient par mret.  Préserve x1..x31 (x29 et x30 sont sauvés dans le journal, x31 dans mscratch)."""
+    puis (interruption, mcause < 0) efface MSIP, ou (trap) avance mepc de 4 et, pour un ecall venu du mode U ou
+    une faute d'accès instruction (cause 1, C4b), remet MPP := M ; revient par mret.  Préserve x1..x31 (x29 et x30 sont sauvés dans le journal, x31 dans mscratch)."""
     h = [i_type(0x340, 31, 1, 31, OP_SYSTEM),       # 0  csrrw x31, mscratch, x31 : x31 := journal, mscratch := x31 du corps
          s_type(0, 30, 31, 2, OP_ST),               # 1  sw x30, 0(x31)
          s_type(4, 29, 31, 2, OP_ST),               # 2  sw x29, 4(x31)
@@ -206,25 +206,27 @@ def irq_handler():
          s_type(12, 30, 29, 2, OP_ST),              # 9  sw x30, 12(x29)
          i_type(0x342, 0, 2, 30, OP_SYSTEM),        # 10 csrrs x30, mcause, x0
          s_type(16, 30, 29, 2, OP_ST),              # 11 sw x30, 16(x29)
-         b_type(4 * (22 - 12), 0, 30, 4, OP_BR),    # 12 blt x30, x0, 22 : interruption
+         b_type(4 * (24 - 12), 0, 30, 4, OP_BR),    # 12 blt x30, x0, 24 : interruption
          i_type(-8, 30, 0, 29, OP_IMM),             # 13 addi x29, x30, -8
-         b_type(4 * (18 - 14), 0, 29, 1, OP_BR),    # 14 bne x29, x0, 18 : pas un ecall venu de U
-         u_type(2, 29, OP_LUI),                     # 15 lui x29, 2
-         i_type(-2048, 29, 0, 29, OP_IMM),          # 16 addi x29, x29, -2048 : 0x1800 (masque de MPP)
-         i_type(0x300, 29, 2, 0, OP_SYSTEM),        # 17 csrrs x0, mstatus, x29 : MPP := M
-         i_type(0x341, 0, 2, 30, OP_SYSTEM),        # 18 csrrs x30, mepc, x0
-         i_type(4, 30, 0, 30, OP_IMM),              # 19 addi x30, x30, 4
-         i_type(0x341, 30, 1, 0, OP_SYSTEM),        # 20 csrrw x0, mepc, x30
-         j_type(4 * ((27 if TIMER_ON else 24) - 21), 0, OP_JAL),   # 21 jal x0, 24 (27 en mode timer)
-         i_type(8, 0, 0, 30, OP_IMM),               # 22 addi x30, x0, 8
-         i_type(0x344, 30, 3, 0, OP_SYSTEM),        # 23 csrrc x0, mip, x30 : MSIP := 0
-         ] + ([u_type(0x02004, 30, OP_LUI),                # 24 lui x30, 0x02004 : base du comparateur du CLINT
-               i_type(-1, 0, 0, 29, OP_IMM),               # 25 addi x29, x0, -1
-               s_type(4, 29, 30, 2, OP_ST)] if TIMER_ON else []) + [   # 26 sw x29, 4(x30) : mtimecmp haut := -1 (plus de MTIP)
-         i_type(0, 31, 2, 30, OP_LD),               # 24 lw x30, 0(x31)
-         i_type(4, 31, 2, 29, OP_LD),               # 25 lw x29, 4(x31)
-         i_type(0x340, 31, 1, 31, OP_SYSTEM),       # 26 csrrw x31, mscratch, x31 : x31 restauré, mscratch := journal
-         0x30200073]                                # 27 mret
+         b_type(4 * (17 - 14), 0, 29, 0, OP_BR),    # 14 beq x29, x0, 17 : ecall venu de U
+         i_type(-1, 30, 0, 29, OP_IMM),             # 15 addi x29, x30, -1
+         b_type(4 * (20 - 16), 0, 29, 1, OP_BR),    # 16 bne x29, x0, 20 : ni ecall venu de U, ni faute de fetch (cause 1)
+         u_type(2, 29, OP_LUI),                     # 17 lui x29, 2
+         i_type(-2048, 29, 0, 29, OP_IMM),          # 18 addi x29, x29, -2048 : 0x1800 (masque de MPP)
+         i_type(0x300, 29, 2, 0, OP_SYSTEM),        # 19 csrrs x0, mstatus, x29 : MPP := M
+         i_type(0x341, 0, 2, 30, OP_SYSTEM),        # 20 csrrs x30, mepc, x0
+         i_type(4, 30, 0, 30, OP_IMM),              # 21 addi x30, x30, 4
+         i_type(0x341, 30, 1, 0, OP_SYSTEM),        # 22 csrrw x0, mepc, x30
+         j_type(4 * ((29 if TIMER_ON else 26) - 23), 0, OP_JAL),   # 23 jal x0, 26 (29 en mode timer)
+         i_type(8, 0, 0, 30, OP_IMM),               # 24 addi x30, x0, 8
+         i_type(0x344, 30, 3, 0, OP_SYSTEM),        # 25 csrrc x0, mip, x30 : MSIP := 0
+         ] + ([u_type(0x02004, 30, OP_LUI),                # 26 lui x30, 0x02004 : base du comparateur du CLINT
+               i_type(-1, 0, 0, 29, OP_IMM),               # 27 addi x29, x0, -1
+               s_type(4, 29, 30, 2, OP_ST)] if TIMER_ON else []) + [   # 28 sw x29, 4(x30) : mtimecmp haut := -1 (plus de MTIP)
+         i_type(0, 31, 2, 30, OP_LD),               # 26 lw x30, 0(x31)
+         i_type(4, 31, 2, 29, OP_LD),               # 27 lw x29, 4(x31)
+         i_type(0x340, 31, 1, 31, OP_SYSTEM),       # 28 csrrw x31, mscratch, x31 : x31 restauré, mscratch := journal
+         0x30200073]                                # 29 mret
     return h
 
 
@@ -284,13 +286,24 @@ def gen(seed, n, cut=None, m_ext=True):
         elif IRQ_ON and rnd.random() < 0.03 and room > 24:    # A3.1 : bloc exécuté en mode U
             r = reg()
             blk = []
-            if PMP_ON and rnd.random() < 0.8:                  # A4.2 : deux régions TOR autour de la zone de données
+            ublk = [user_inst(rnd, reg, src) for _ in range(rnd.randrange(1, 7))]
+            ublk.append(0x00000073)                                 # ecall depuis U (cause 8) : le gestionnaire revient en M
+            if PMP_ON and rnd.random() < 0.8:
                 v0 = (DATA_BASE + rnd.randrange(-2048, 2048)) >> 2
                 v1 = v0 + rnd.randrange(0, 600)
-                cfg = (0x08 | rnd.randrange(8)) | ((0x08 | rnd.randrange(8)) << 8) if rnd.random() < 0.7 else (0x08 | rnd.randrange(8))
-                if rnd.random() < 0.15:
-                    v0 = MASK                                  # région 0 couvrant tout l'espace
-                for csr_a, v in ((0x3B0, v0), (0x3B1, v1), (0x3A0, cfg)):
+                writes = None
+                if rnd.random() < 0.35:                         # C4b : frontière X dans le bloc : le fetch au-delà est refusé (cause 1)
+                    ustart = i + 3 * 4 + 6                      # indice (= mot) du premier mot du bloc U
+                    bnd = ustart + rnd.randrange(0, len(ublk) + 1)
+                    if bnd < v0 and v0 != MASK:
+                        cfg = (0x0D | (rnd.randrange(2) << 1)) | ((0x08 | rnd.randrange(4)) << 8) | ((0x08 | rnd.randrange(8)) << 16)
+                        writes = ((0x3B0, bnd), (0x3B1, v0), (0x3B2, v1), (0x3A0, cfg))
+                if writes is None:                              # A4.2 : deux régions TOR autour de la zone de données
+                    cfg = (0x08 | rnd.randrange(8)) | ((0x08 | rnd.randrange(8)) << 8) if rnd.random() < 0.7 else (0x08 | rnd.randrange(8))
+                    if rnd.random() < 0.15:
+                        v0 = MASK                                  # région 0 couvrant tout l'espace
+                    writes = ((0x3B0, v0), (0x3B1, v1), (0x3A0, cfg))
+                for csr_a, v in writes:
                     blk += [u_type(((v + 0x800) >> 12) & 0xFFFFF, r, OP_LUI),
                             i_type(sx(v & 0xFFF, 12), r, 0, r, OP_IMM),
                             i_type(csr_a, r, 1, 0, OP_SYSTEM)]  # csrrw x0, csr, r
@@ -300,9 +313,7 @@ def gen(seed, n, cut=None, m_ext=True):
                    i_type(16, r, 0, r, OP_IMM),                     # addi r, r, 16 : adresse du premier mot du bloc U
                    i_type(0x341, r, 1, 0, OP_SYSTEM),               # csrrw x0, mepc, r
                    0x30200073]                                      # mret : passe en mode U
-            for _ in range(rnd.randrange(1, 7)):
-                blk.append(user_inst(rnd, reg, src))
-            blk.append(0x00000073)                                  # ecall depuis U (cause 8) : le gestionnaire revient en M
+            blk += ublk
             forbidden.update(range(i + 1, i + len(blk)))
             prog.extend(blk)
         elif TRAP_ON and rnd.random() < 0.04:
@@ -491,6 +502,23 @@ class Ref:
                 return cont and bool((c >> (1 if store else 0)) & 1)
         return self.mode == 3
 
+    def fetch_ok(self):
+        """C4b : accès instruction de 4 octets au pc.  En mode M (sans verrou) un fetch aligné n'échoue jamais ; en mode U
+        l'entrée de plus petit numéro qui contient le mot décide (bit X), sans entrée le fetch échoue."""
+        if self.mode == 3:
+            return True
+        cfg = self.pmp[0x3A0]
+        a = [self.pmp[0x3B0 + j] for j in range(4)]
+        w = self.pc >> 2
+        for j in range(4):
+            c = (cfg >> (8 * j)) & 0xFF
+            if not (c >> 3) & 1:
+                continue
+            lo, hi = (0 if j == 0 else a[j - 1]), a[j]
+            if lo < hi and lo <= w < hi:
+                return bool((c >> 2) & 1)
+        return False
+
     def trap(self, cause, tval=0):
         """Entrée de trap : MPIE := MIE, MIE := 0, MPP := mode, mode := M, mepc := pc, mcause := cause, mtval := tval, pc := mtvec (base, mode ignoré)."""
         self.mpie, self.mie, self.mpp, self.mode = self.mie, 0, self.mode, 3
@@ -550,6 +578,9 @@ class Ref:
 
     def step(self):
         inst = self.load(self.pc, 4)
+        if not self.fetch_ok():                        # C4b : faute d'accès instruction (cause 1, mtval = pc), avant toute interruption
+            self.trap(1, self.pc)
+            return
         # A3.1 : le matériel prend une interruption en attente et activée (MSIE et MSIP, et mode U ou MIE) à la place de
         # l'instruction qui arrive au commit, sauf si c'est un chargement ou un rangement (elle est alors prise à la première
         # instruction suivante qui n'en est pas un : décision D2 de docs/j3b-zicsr-traps.md).

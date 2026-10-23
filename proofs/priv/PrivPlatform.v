@@ -204,16 +204,27 @@ Definition trap_final (md: PrivMode) (r: PrivRegs) : PrivRegs :=
     Les accès aux données (primitives de chargement et de rangement de source [Execute]) sont
     vérifiés par [pmp_ok] ([PmpSpec.v]) ; un accès refusé ne touche pas la mémoire et termine le
     pas comme un trap : cause 5 (chargement) ou 7 (rangement), [mtval] = l'adresse, [mepc] = le pc,
-    [MPIE] ← [MIE], [MIE] ← 0, [MPP] ← mode, mode ← Machine, pc ← base de [mtvec].  Le fetch
-    (source [Fetch]) n'est pas vérifié (décision E1). *)
+    [MPIE] ← [MIE], [MIE] ← 0, [MPP] ← mode, mode ← Machine, pc ← base de [mtvec].  C4b
+    (docs/c4-isolation-memoire.md §8) : le fetch (source [Fetch], accès [Instr], 4 octets) est
+    vérifié de la même façon, cause 1, [mtval] = [mepc] = le pc. *)
 Definition pmp_okR (r: PrivRegs) (md: PrivMode) (at_: AccessType) (addr sz: Z) : bool :=
   pmp_ok r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3) md at_ addr sz.
 
 Definition pmp_gate (src: SourceType) (r: PrivRegs) (md: PrivMode) (at_: AccessType) (addr sz: Z) : bool :=
   match src with
   | Execute => pmp_okR r md at_ addr sz
-  | _ => true
+  | Fetch => match md with Machine => true | _ => pmp_okR r md at_ addr sz end
+  | VirtualMemory => true
   end.
+
+(** C4b : un fetch aligné de 4 octets ne tient que dans un seul mot, donc en mode M (sans verrou) il ne peut
+    échouer : seul le mode U est contraint (bit X de l'entrée qui décide).  Le matériel s'accorde avec cette
+    garde pour tout pc aligné (invariant de [states_related]). *)
+Definition pmp_fetchR (r: PrivRegs) (md: PrivMode) (addr: Z) : bool := pmp_gate Fetch r md Instr addr 4.
+
+(** Type d'accès d'un chargement selon sa source : le fetch est un accès instruction (C4b). *)
+Definition ld_access (src: SourceType) : AccessType :=
+  match src with Fetch => Instr | _ => Load end.
 
 Definition pmp_cause (at_: AccessType) : Z :=
   match at_ with Instr => 1 | Load => 5 | Store => 7 end.
@@ -225,7 +236,7 @@ Definition pmp_fault_final (md: PrivMode) (pc addr cause: Z) (r: PrivRegs) : Pri
 (** PMP éteinte ([pmpcfg0] = 0) en mode M : tout accès est permis. *)
 Lemma pmp_gate_off src r at_ a n :
   r.(r_pmpcfg0) = 0 -> pmp_gate src r Machine at_ a n = true.
-Proof. intros H. destruct src; [reflexivity | reflexivity |]. cbv [pmp_gate pmp_okR]. rewrite H. reflexivity. Qed.
+Proof. intros H. destruct src; cbv [pmp_gate pmp_okR]; rewrite ?H; reflexivity. Qed.
 
 (** * Interruptions (A3.1, docs/j3b-zicsr-traps.md §8.3)
 
@@ -302,23 +313,23 @@ Section Priv.
     | EndCycleEarly _ => fun postF postA =>
         trap_ok s.(pcsrs) /\ postA (finalize_trap s)
     | LoadByte src addr => fun postF postA =>
-        if pmp_gate src s.(pcsrs) s.(pmode) Load (regToZ_unsigned addr) 1
+        if pmp_gate src s.(pcsrs) s.(pmode) (ld_access src) (regToZ_unsigned addr) 1
         then interpret_action (LoadByte src addr) s.(pbase)
                (fun r b => postF r (withBase b s))
                (fun b => postA (withBase b s))
-        else postA (pmp_fault s Load addr)
+        else postA (pmp_fault s (ld_access src) addr)
     | LoadHalf src addr => fun postF postA =>
-        if pmp_gate src s.(pcsrs) s.(pmode) Load (regToZ_unsigned addr) 2
+        if pmp_gate src s.(pcsrs) s.(pmode) (ld_access src) (regToZ_unsigned addr) 2
         then interpret_action (LoadHalf src addr) s.(pbase)
                (fun r b => postF r (withBase b s))
                (fun b => postA (withBase b s))
-        else postA (pmp_fault s Load addr)
+        else postA (pmp_fault s (ld_access src) addr)
     | LoadWord src addr => fun postF postA =>
-        if pmp_gate src s.(pcsrs) s.(pmode) Load (regToZ_unsigned addr) 4
+        if pmp_gate src s.(pcsrs) s.(pmode) (ld_access src) (regToZ_unsigned addr) 4
         then interpret_action (LoadWord src addr) s.(pbase)
                (fun r b => postF r (withBase b s))
                (fun b => postA (withBase b s))
-        else postA (pmp_fault s Load addr)
+        else postA (pmp_fault s (ld_access src) addr)
     | StoreByte src addr v => fun postF postA =>
         if pmp_gate src s.(pcsrs) s.(pmode) Store (regToZ_unsigned addr) 1
         then interpret_action (StoreByte src addr v) s.(pbase)

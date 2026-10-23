@@ -65,7 +65,7 @@ Section KernelCsr.
              (MetricLogging.addMetricLoads 1 mc)).
   Proof.
     intros Hok Hx Hl Hd Hrun.
-    destruct (run1_priv (Hw := Hw) RV32IM m mc h Machine z (CSRInstruction (Csrrw rd rs 832)) post Hok I Hx Hl Hd Hrun)
+    destruct (run1_priv (Hw := Hw) RV32IM m mc h Machine z (CSRInstruction (Csrrw rd rs 832)) post Hok I eq_refl Hx Hl Hd Hrun)
       as (out & le & Hp & Hpost).
     rewrite psem_csrrw_mscratch in Hp. injection Hp as <-.
     exists le. exact Hpost.
@@ -100,7 +100,7 @@ Section KernelCsr.
              (MetricLogging.addMetricLoads 1 mc)).
   Proof.
     intros Hok Hp Hc Hx Hl Hd Hrun.
-    destruct (run1_priv (Hw := Hw) RV32IM m mc h Machine z (CSRInstruction (Csrrs rd 0 c12)) post Hok I Hx Hl Hd Hrun)
+    destruct (run1_priv (Hw := Hw) RV32IM m mc h Machine z (CSRInstruction (Csrrs rd 0 c12)) post Hok I eq_refl Hx Hl Hd Hrun)
       as (out & le & Hq & Hpost).
     rewrite psem_csrr in Hq by assumption. injection Hq as <-.
     exists le. exact Hpost.
@@ -138,7 +138,7 @@ Section KernelCsr.
              (MetricLogging.addMetricLoads 1 mc)).
   Proof.
     intros Hok Hp Hc Hx Hl Hd Hrun.
-    destruct (run1_priv (Hw := Hw) RV32IM m mc h Machine z (CSRInstruction (Csrrw rd rs c12)) post Hok I Hx Hl Hd Hrun)
+    destruct (run1_priv (Hw := Hw) RV32IM m mc h Machine z (CSRInstruction (Csrrw rd rs c12)) post Hok I eq_refl Hx Hl Hd Hrun)
       as (out & le & Hq & Hpost).
     rewrite psem_csrrw in Hq by assumption. injection Hq as <-.
     exists le. exact Hpost.
@@ -165,7 +165,7 @@ Section KernelCsr.
              (MetricLogging.addMetricLoads 1 mc)).
   Proof.
     intros Hok Hx Hl Hd Hrun.
-    destruct (run1_priv (Hw := Hw) RV32IM m mc h Machine z (CSRInstruction Mret) post Hok I Hx Hl Hd Hrun)
+    destruct (run1_priv (Hw := Hw) RV32IM m mc h Machine z (CSRInstruction Mret) post Hok I eq_refl Hx Hl Hd Hrun)
       as (out & le & Hq & Hpost).
     rewrite psem_mret in Hq. injection Hq as <-.
     exists le. exact Hpost.

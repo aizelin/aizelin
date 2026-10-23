@@ -65,7 +65,12 @@ Section Cons.
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
 
   Ltac cfetch HC HX k :=
-    eapply (fetchable_nth _ _ cons_prog (pcZ 0x3000) k _ _ HC HX); [reflexivity | vm_compute; reflexivity].
+    split;
+    [ eapply (fetchable_nth _ _ cons_prog (pcZ 0x3000) k _ _ HC HX); [reflexivity | vm_compute; reflexivity]
+    | match goal with
+      | [Hp: PmpC ?c ?h0 |- pmp_fetchR (of_hw ?h0) User (regToZ_unsigned (pcZ ?n)) = true] =>
+          apply (gate_code_fetch c h0 n); [first [left; reflexivity | right; reflexivity] | exact Hp | lia | lia]
+      end ].
 
   (** Registres aux points d'arrêt : [sys_recv] (a7 = 2, ra vers la suite de l'appel) et [sys_yield]. *)
   Definition RecvRp (r: Registers) : Prop := getReg r 17 = ZToReg 2 /\ getReg r 1 = pcZ 0x3030.

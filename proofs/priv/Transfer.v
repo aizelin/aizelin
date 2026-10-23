@@ -174,18 +174,19 @@ Section Transfer.
     NAP (tail_of ins) ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = ins ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     mcomp_sat_priv (run1 iset : M unit) (sP m mc cs md) postF postA ->
     free.interp interp_action (run1 iset : M unit) (mkM m mc)
                 (fun r b' => postF r (mkMPrivMachine b' cs md)).
   Proof.
-    intros Hnap Hl Hd H.
+    intros Hnap Hl Hd Hf H.
     destruct m as [regs pc npc mem xaddrs log trace].
     cbv [run1] in H |- *.
     rewrite sat_bind in H. apply elim_getPC in H. cbn beta in H.
     rewrite sat_bind in H. apply elim_leakEvent in H.
     rewrite sat_bind in H.
-    pose proof (elim_loadWord_fetch_pre _ _ _ _ _ _ _ H) as Hx.
-    eapply (elim_loadWord_fetch _ z) in H; [| exact Hx | exact Hl]. cbn beta in H.
+    pose proof (elim_loadWord_fetch_pre _ _ _ _ _ _ _ Hf H) as Hx.
+    eapply (elim_loadWord_fetch _ z) in H; [| exact Hf | exact Hx | exact Hl]. cbn beta in H.
     match type of H with context [decode iset ?x] =>
       assert (Hd': decode iset x = ins) by exact Hd; rewrite Hd' in H end.
     pose proof (transfer _ Hnap _ _ _ _ _ H) as Htail.
@@ -243,11 +244,13 @@ Section Transfer.
             | contradiction ].
   Qed.
 
-  (** A4.2 : accès aux données (vérifiés par la PMP de la plateforme privilégiée). *)
+  (** A4.2 : accès aux données (vérifiés par la PMP de la plateforme privilégiée) ; C4b : le fetch aussi. *)
   Definition datap (p: riscv_primitive) : Prop :=
     match p with
     | LoadByte Execute _ | LoadHalf Execute _ | LoadWord Execute _
-    | StoreByte Execute _ _ | StoreHalf Execute _ _ | StoreWord Execute _ _ => True
+    | LoadByte Fetch _ | LoadHalf Fetch _ | LoadWord Fetch _
+    | StoreByte Execute _ _ | StoreHalf Execute _ _ | StoreWord Execute _ _
+    | StoreByte Fetch _ _ | StoreHalf Fetch _ _ | StoreWord Fetch _ _ => True
     | _ => False
     end.
 
@@ -293,18 +296,19 @@ Section Transfer.
                             (addMetricLoads 1 mc)) ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = ins ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     mcomp_sat_priv (run1 iset : M unit) (sP m mc cs md) postF postA ->
     free.interp interp_action (run1 iset : M unit) (mkM m mc)
                 (fun r b' => postF r (mkMPrivMachine b' cs md)).
   Proof.
-    intros Hnd Hsafe Hl Hd H.
+    intros Hnd Hsafe Hl Hd Hf H.
     destruct m as [regs pc npc mem xaddrs log trace].
     cbv [run1] in H |- *.
     rewrite sat_bind in H. apply elim_getPC in H. cbn beta in H.
     rewrite sat_bind in H. apply elim_leakEvent in H.
     rewrite sat_bind in H.
-    pose proof (elim_loadWord_fetch_pre _ _ _ _ _ _ _ H) as Hx.
-    eapply (elim_loadWord_fetch _ z) in H; [| exact Hx | exact Hl]. cbn beta in H.
+    pose proof (elim_loadWord_fetch_pre _ _ _ _ _ _ _ Hf H) as Hx.
+    eapply (elim_loadWord_fetch _ z) in H; [| exact Hf | exact Hx | exact Hl]. cbn beta in H.
     match type of H with context [decode iset ?x] =>
       assert (Hd': decode iset x = ins) by exact Hd; rewrite Hd' in H end.
     pose proof (safe_transfer _ Hnd _ _ _ _ _ Hsafe H) as Htail.
@@ -500,7 +504,7 @@ Section Transfer.
            Machine.loadByte Machine.loadHalf Machine.loadWord Machine.storeByte Machine.storeHalf Machine.storeWord
            MetricMaterialize];
       repeat (nr1; cbv beta);
-      (apply NR_data'; [ cbv [mem_gate] in Hg; cbv [data_gate pmp_gate]; rewrite Hg; reflexivity
+      (apply NR_data'; [ cbv [mem_gate] in Hg; cbv [data_gate pmp_gate ld_access]; rewrite Hg; reflexivity
                        | let r := fresh "r" in intros r; nap2 ]).
   Qed.
 
@@ -595,24 +599,25 @@ Section Transfer.
            Machine.loadByte Machine.loadHalf Machine.loadWord Machine.storeByte Machine.storeHalf Machine.storeWord
            MetricMaterialize];
       repeat (nf1; cbv beta);
-      (apply NF_data'; [ cbv [mem_gate] in Hg; cbv [data_gate pmp_gate]; rewrite Hg; reflexivity | reflexivity ]).
+      (apply NF_data'; [ cbv [mem_gate] in Hg; cbv [data_gate pmp_gate ld_access]; rewrite Hg; reflexivity | reflexivity ]).
   Qed.
   Lemma run1_mem_transfer iset m mc cs md z i postF postA :
     ~ nonmem i -> mem_gate cs md m.(RiscvMachine.getRegs) i = true ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = IInstruction i ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     mcomp_sat_priv (run1 iset : M unit) (sP m mc cs md) postF postA ->
     free.interp interp_action (run1 iset : M unit) (mkM m mc)
                 (fun r b' => postF r (mkMPrivMachine b' cs md)).
   Proof.
-    intros Hm Hg Hl Hd H.
+    intros Hm Hg Hl Hd Hf H.
     destruct m as [regs pc npc mem xaddrs log trace].
     cbv [run1] in H |- *.
     rewrite sat_bind in H. apply elim_getPC in H. cbn beta in H.
     rewrite sat_bind in H. apply elim_leakEvent in H.
     rewrite sat_bind in H.
-    pose proof (elim_loadWord_fetch_pre _ _ _ _ _ _ _ H) as Hx.
-    eapply (elim_loadWord_fetch _ z) in H; [| exact Hx | exact Hl]. cbn beta in H.
+    pose proof (elim_loadWord_fetch_pre _ _ _ _ _ _ _ Hf H) as Hx.
+    eapply (elim_loadWord_fetch _ z) in H; [| exact Hf | exact Hx | exact Hl]. cbn beta in H.
     match type of H with context [decode iset ?x] =>
       assert (Hd': decode iset x = IInstruction i) by exact Hd; rewrite Hd' in H end.
     pose proof (fun Hg' => tail_mem_transfer i _ _ _ _ _ _ Hm Hg' H) as Htail. specialize (Htail Hg).
@@ -626,6 +631,7 @@ Section Transfer.
     ~ nonmem i -> mem_gate cs md m.(RiscvMachine.getRegs) i = false ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = IInstruction i ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     mcomp_sat_priv (run1 iset : M unit) (sP m mc cs md) postF postA ->
     exists mach' mc', same_but_trace mach' m /\
       postA (mkMPrivMachine
@@ -634,18 +640,38 @@ Section Transfer.
                                 (regToZ_unsigned (mem_addr m.(RiscvMachine.getRegs) i))
                                 (pmp_cause (mem_at i)) cs) Machine).
   Proof.
-    intros Hm Hg Hl Hd H.
+    intros Hm Hg Hl Hd Hf H.
     destruct m as [regs pc npc mem xaddrs log trace].
     cbv [run1] in H.
     rewrite sat_bind in H. apply elim_getPC in H. cbn beta in H.
     rewrite sat_bind in H. apply elim_leakEvent in H.
     rewrite sat_bind in H.
-    pose proof (elim_loadWord_fetch_pre _ _ _ _ _ _ _ H) as Hx.
-    eapply (elim_loadWord_fetch _ z) in H; [| exact Hx | exact Hl]. cbn beta in H.
+    pose proof (elim_loadWord_fetch_pre _ _ _ _ _ _ _ Hf H) as Hx.
+    eapply (elim_loadWord_fetch _ z) in H; [| exact Hf | exact Hx | exact Hl]. cbn beta in H.
     match type of H with context [decode iset ?x] =>
       assert (Hd': decode iset x = IInstruction i) by exact Hd; rewrite Hd' in H end.
     destruct (fault_naprf _ _ _ _ _ _ (naprf_tail cs md regs i Hm Hg) _ _ _ _ H eq_refl) as (mach' & mc' & Hs & Hp).
     exists mach', mc'. destruct Hs as (H1 & H2 & H3 & H4 & H5 & H6). cbn in *.
     split; [repeat split; assumption |]. rewrite H2 in Hp. exact Hp.
+  Qed.
+
+  (** C4b : fetch refusé par la PMP : faute d'accès instruction, cause 1, [mtval] = [mepc] = le pc. *)
+  Lemma run1_fetch_fault iset m mc cs md postF postA :
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = false ->
+    mcomp_sat_priv (run1 iset : M unit) (sP m mc cs md) postF postA ->
+    postA (mkMPrivMachine
+             (mkM (MinimalMMIO.updatePc (RiscvMachine.withNextPc (ZToReg (cs.(r_mtvb) * 4))
+                    (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m)))
+                  (addMetricLoads 1 mc))
+             (pmp_fault_final md (regToZ_unsigned m.(RiscvMachine.getPc))
+                              (regToZ_unsigned m.(RiscvMachine.getPc)) 1 cs) Machine).
+  Proof.
+    intros Hf H.
+    destruct m as [regs pc npc mem xaddrs log trace].
+    cbv [run1] in H.
+    rewrite sat_bind in H. apply elim_getPC in H. cbn beta in H.
+    rewrite sat_bind in H. apply elim_leakEvent in H.
+    rewrite sat_bind in H.
+    exact (elim_loadWord_fetch_fault _ _ _ _ _ _ _ Hf H).
   Qed.
 End Transfer.

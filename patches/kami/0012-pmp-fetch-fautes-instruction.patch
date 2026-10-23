@@ -1,0 +1,312 @@
+diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
+index ad34aad..0c46ca4 100644
+--- a/Kami/Ex/IsaRv32.v
++++ b/Kami/Ex/IsaRv32.v
+@@ -1136,8 +1136,57 @@ Section RV32IM.
+        else !(st!rv32PrivStr@."umode"))%kami_expr.
+   End Pmp.
+ 
++  (** * C4b : vérification PMP du fetch (docs/c4-isolation-memoire.md §8)
++
++      Accès instruction de 4 octets à [pc] (droit X de l'entrée qui décide), même règle que les
++      accès aux données.  La faute est détectée au commit, sur l'état [priv] courant :
++      - pour un chargement ou un rangement, elle est confondue avec la faute de donnée
++        ([rv32MemFault] reçoit [pc]) et prend le pas ([mcause] = 1, [mtval] = pc) ;
++      - pour une instruction « Nm », elle est une entrée privilégiée de plus ([rv32Priv*F]). *)
++  Section PmpF.
++    Variable ty: Kind -> Type.
++    Variable st: Expr ty (SyntaxKind rv32PrivK).
++    Variable pc: Expr ty (SyntaxKind (Pc rv32AddrSize)).
++
++    Definition rv32FPmpA34: Expr ty (SyntaxKind (Bit 34)) :=
++      (UniBit (ZeroExtendTrunc rv32AddrSize 34) pc)%kami_expr.
++    Definition rv32FPmpW0: Expr ty (SyntaxKind (Bit 32)) :=
++      (UniBit (ConstExtract 2 32 0) rv32FPmpA34)%kami_expr.
++    Definition rv32FPmpW1: Expr ty (SyntaxKind (Bit 32)) :=
++      (UniBit (ConstExtract 2 32 0) (rv32FPmpA34 + ($3 : Expr ty (SyntaxKind (Bit 34)))))%kami_expr.
++
++    Local Notation fcfgb k :=
++      (UniBit (ConstExtract k 1 (31 - k)) (st!rv32PrivStr@."pmpcfg0") == $1)%kami_expr.
++
++    Definition rv32FPmpEntry (aB xB: Expr ty (SyntaxKind Bool)) (lo hi: Expr ty (SyntaxKind (Bit 32))) :
++      Expr ty (SyntaxKind Bool) * Expr ty (SyntaxKind Bool) :=
++      let m := (aB && (lo < hi) && !(rv32FPmpW1 < lo) && (rv32FPmpW0 < hi))%kami_expr in
++      let c := (!(rv32FPmpW0 < lo) && (rv32FPmpW1 < hi))%kami_expr in
++      (m, (c && (!(st!rv32PrivStr@."umode") || xB))%kami_expr).
++
++    Definition rv32FPmpOk: Expr ty (SyntaxKind Bool) :=
++      let e0 := rv32FPmpEntry (fcfgb 3) (fcfgb 2) ($0)%kami_expr (st!rv32PrivStr@."pmpaddr0")%kami_expr in
++      let e1 := rv32FPmpEntry (fcfgb 11) (fcfgb 10) (st!rv32PrivStr@."pmpaddr0")%kami_expr (st!rv32PrivStr@."pmpaddr1")%kami_expr in
++      let e2 := rv32FPmpEntry (fcfgb 19) (fcfgb 18) (st!rv32PrivStr@."pmpaddr1")%kami_expr (st!rv32PrivStr@."pmpaddr2")%kami_expr in
++      let e3 := rv32FPmpEntry (fcfgb 27) (fcfgb 26) (st!rv32PrivStr@."pmpaddr2")%kami_expr (st!rv32PrivStr@."pmpaddr3")%kami_expr in
++      (IF fst e0 then snd e0
++       else IF fst e1 then snd e1
++       else IF fst e2 then snd e2
++       else IF fst e3 then snd e3
++       else !(st!rv32PrivStr@."umode"))%kami_expr.
++  End PmpF.
++
++  Definition rv32FetchBad ty (st: fullType ty (SyntaxKind rv32PrivK)) (pc: fullType ty (SyntaxKind (Pc rv32AddrSize))):
++    Expr ty (SyntaxKind Bool) :=
++    (!(rv32FPmpOk ty (#st)%kami_expr (#pc)%kami_expr))%kami_expr.
++
++  Definition rv32MemFaultD ty (st: fullType ty (SyntaxKind rv32PrivK))
++             (addr: fullType ty (SyntaxKind (Pc rv32AddrSize)))
++             (inst: fullType ty (SyntaxKind (Data rv32InstBytes))): Expr ty (SyntaxKind Bool) :=
++    (!(rv32PmpOk ty (#st)%kami_expr (#addr)%kami_expr (#inst)%kami_expr))%kami_expr.
++
+   Definition rv32MemFault: PrivMemFunT rv32AddrSize rv32InstBytes rv32PrivK :=
+-    fun ty st addr inst => (!(rv32PmpOk ty (#st)%kami_expr (#addr)%kami_expr (#inst)%kami_expr))%kami_expr.
++    fun ty st pc addr inst => (rv32FetchBad ty st pc || rv32MemFaultD ty st addr inst)%kami_expr.
+ 
+   Definition rv32FaultNpc: PrivFaultNpcT rv32AddrSize rv32PrivK :=
+     fun ty st =>
+@@ -1149,9 +1198,11 @@ Section RV32IM.
+          "mscratch" ::= (#st!rv32PrivStr@."mscratch");
+          "mtvec" ::= (#st!rv32PrivStr@."mtvec");
+          "mepc" ::= ((_zeroExtend_ (#pc)) ~& (UniBit (Inv _) ($3 : Expr ty (SyntaxKind (Bit 32)))));
+-         "mcause" ::= (IF rv32PmpIsSt ty (#inst)%kami_expr then ($7 : Expr ty (SyntaxKind (Bit 32)))
++         "mcause" ::= (IF rv32FetchBad ty st pc then ($1 : Expr ty (SyntaxKind (Bit 32)))
++                       else IF rv32PmpIsSt ty (#inst)%kami_expr then ($7 : Expr ty (SyntaxKind (Bit 32)))
+                        else ($5 : Expr ty (SyntaxKind (Bit 32))));
+-         "mtval" ::= (_zeroExtend_ (#addr) : Expr ty (SyntaxKind (Bit 32)));
++         "mtval" ::= (IF rv32FetchBad ty st pc then (_zeroExtend_ (#pc) : Expr ty (SyntaxKind (Bit 32)))
++                      else (_zeroExtend_ (#addr) : Expr ty (SyntaxKind (Bit 32))));
+          "mie" ::= ($$false : Expr ty (SyntaxKind Bool));
+          "mpie" ::= (#st!rv32PrivStr@."mie");
+          "mppm" ::= (!(#st!rv32PrivStr@."umode"));
+@@ -1166,6 +1217,33 @@ Section RV32IM.
+          "pmpaddr2" ::= (#st!rv32PrivStr@."pmpaddr2");
+          "pmpaddr3" ::= (#st!rv32PrivStr@."pmpaddr3") })%kami_expr.
+ 
++  (** Enveloppes de la faute de fetch pour les instructions « Nm » (C4b) : la faute prend la place de
++      l'instruction, avant même une interruption ; le registre destination reste inchangé. *)
++  Definition rv32PrivIsF: PrivFunT rv32AddrSize rv32InstBytes rv32DataBytes
++                                   rv32PrivK (SyntaxKind Bool) :=
++    fun ty st b val1 val2 pc inst =>
++      (rv32FetchBad ty st pc || rv32PrivIsI ty st b val1 val2 pc inst)%kami_expr.
++
++  Definition rv32PrivValF: PrivValFunT rv32AddrSize rv32InstBytes rv32DataBytes rv32PrivK :=
++    fun ty st b val1 val2 rdOld pc inst =>
++      (IF rv32FetchBad ty st pc
++       then #rdOld
++       else rv32PrivValI ty st b val1 val2 rdOld pc inst)%kami_expr.
++
++  Definition rv32PrivNpcF: PrivFunT rv32AddrSize rv32InstBytes rv32DataBytes
++                                    rv32PrivK (SyntaxKind (Pc rv32AddrSize)) :=
++    fun ty st b val1 val2 pc inst =>
++      (IF rv32FetchBad ty st pc
++       then rv32FaultNpc ty st
++       else rv32PrivNpcI ty st b val1 val2 pc inst)%kami_expr.
++
++  Definition rv32PrivNextF: PrivFunT rv32AddrSize rv32InstBytes rv32DataBytes
++                                      rv32PrivK (SyntaxKind rv32PrivK) :=
++    fun ty st b val1 val2 pc inst =>
++      (IF rv32FetchBad ty st pc
++       then rv32FaultNext ty st pc pc inst
++       else rv32PrivNextI ty st b val1 val2 pc inst)%kami_expr.
++
+   Instance rv32Exec:
+     AbsExec rv32AddrSize rv32InstBytes rv32DataBytes rv32RfIdx :=
+     {| calcLdVal := rv32CalcLdVal;
+@@ -1173,10 +1251,10 @@ Section RV32IM.
+        getNextPc := rv32NextPc;
+        privK := rv32PrivK;
+        privInit := getDefaultConst rv32PrivK;
+-       privIs := rv32PrivIsI;
+-       privVal := rv32PrivValI;
+-       privNpc := rv32PrivNpcI;
+-       privNext := rv32PrivNextI;
++       privIs := rv32PrivIsF;
++       privVal := rv32PrivValF;
++       privNpc := rv32PrivNpcF;
++       privNext := rv32PrivNextF;
+        memFault := rv32MemFault;
+        faultNext := rv32FaultNext;
+        faultNpc := rv32FaultNpc |}.
+diff --git a/Kami/Ex/ProcDec.v b/Kami/Ex/ProcDec.v
+index 37b2002..7196f30 100644
+--- a/Kami/Ex/ProcDec.v
++++ b/Kami/Ex/ProcDec.v
+@@ -123,7 +123,7 @@ Section ProcDec.
+       LET srcVal <- #rf@[#srcIdx];
+       LET laddr <- calcLdAddr _ addr srcVal;
+       Read priv : privKind <- "priv";
+-      Assert !(memFault _ priv laddr rawInst);
++      Assert !(memFault _ priv ppc laddr rawInst);
+       Call memReq(STRUCT { "addr" ::= #laddr;
+                            "op" ::= $$false;
+                            "byteEn" ::= $$Default;
+@@ -149,7 +149,7 @@ Section ProcDec.
+       LET saddr <- calcStAddr _ addr srcVal;
+       LET byteEn <- calcStByteEn _ rawInst;
+       Read priv : privKind <- "priv";
+-      Assert !(memFault _ priv saddr rawInst);
++      Assert !(memFault _ priv ppc saddr rawInst);
+       Call memReq(STRUCT { "addr" ::= #saddr;
+                            "op" ::= $$true;
+                            "byteEn" ::= #byteEn;
+@@ -173,7 +173,7 @@ Section ProcDec.
+       LET srcVal <- #rf@[#srcIdx];
+       LET laddr <- calcLdAddr _ addr srcVal;
+       Read priv : privKind <- "priv";
+-      Assert (memFault _ priv laddr rawInst);
++      Assert (memFault _ priv ppc laddr rawInst);
+       Write "priv" <- faultNext _ priv ppc laddr rawInst;
+       Write "pc" <- faultNpc _ priv;
+       Retv
+@@ -193,7 +193,7 @@ Section ProcDec.
+       LET srcVal <- #rf@[#srcIdx];
+       LET saddr <- calcStAddr _ addr srcVal;
+       Read priv : privKind <- "priv";
+-      Assert (memFault _ priv saddr rawInst);
++      Assert (memFault _ priv ppc saddr rawInst);
+       Write "priv" <- faultNext _ priv ppc saddr rawInst;
+       Write "pc" <- faultNpc _ priv;
+       Retv
+diff --git a/Kami/Ex/ProcDecInv.v b/Kami/Ex/ProcDecInv.v
+index 1df74d6..5f39a1e 100644
+--- a/Kami/Ex/ProcDecInv.v
++++ b/Kami/Ex/ProcDecInv.v
+@@ -140,14 +140,15 @@ Section Invariants.
+   Definition mem_nofault_inv
+              (rawInst: fullType type (SyntaxKind (Data instBytes)))
+              (rf: fullType type (SyntaxKind (Vector (Data dataBytes) rfIdx)))
+-             (priv: fullType type (SyntaxKind (@privK addrSize instBytes dataBytes rfIdx exec))) : Prop :=
++             (priv: fullType type (SyntaxKind (@privK addrSize instBytes dataBytes rfIdx exec)))
++             (pc: fullType type (SyntaxKind (Pc addrSize))) : Prop :=
+     (evalExpr (getOptype _ rawInst) = opLd ->
+-     evalExpr (memFault _ priv
++     evalExpr (memFault _ priv pc
+                  (evalExpr (calcLdAddr _ (evalExpr (getLdAddr _ rawInst))
+                                        (evalExpr (#rf@[getLdSrc _ rawInst])%kami_expr)))
+                  rawInst) = false) /\
+     (evalExpr (getOptype _ rawInst) = opSt ->
+-     evalExpr (memFault _ priv
++     evalExpr (memFault _ priv pc
+                  (evalExpr (calcStAddr _ (evalExpr (getStAddr _ rawInst))
+                                        (evalExpr (#rf@[getStSrc _ rawInst])%kami_expr)))
+                  rawInst) = false).
+@@ -191,7 +192,7 @@ Section Invariants.
+          or3 (stallv = false /\ fifo_empty_inv ieltv /\ fifo_empty_inv oeltv)
+              ((stallv = true /\ fifo_not_empty_inv ieltv /\ fifo_empty_inv oeltv) /\
+               (mem_request_inv (pgmv (evalExpr (toIAddr _ pcv))) rfv ieltv) /\
+-              (mem_nofault_inv (pgmv (evalExpr (toIAddr _ pcv))) rfv privv))
++              (mem_nofault_inv (pgmv (evalExpr (toIAddr _ pcv))) rfv privv pcv))
+              (stallv = true /\ fifo_empty_inv ieltv /\ fifo_not_empty_inv oeltv))
+         }.
+ 
+diff --git a/Kami/Ex/ProcDecSC.v b/Kami/Ex/ProcDecSC.v
+index cb0a0f1..6f66b48 100644
+--- a/Kami/Ex/ProcDecSC.v
++++ b/Kami/Ex/ProcDecSC.v
+@@ -147,7 +147,7 @@ Section ProcDecSC.
+   Ltac nofault_tac :=
+     apply Bool.negb_true_iff;
+     match goal with
+-    | [Hn: mem_nofault_inv _ _ _ _ _ |- _] =>
++    | [Hn: mem_nofault_inv _ _ _ _ _ _ |- _] =>
+         first [ apply (proj1 Hn) | apply (proj2 Hn) ]; first [assumption | kinv_finish | idtac]
+     end.
+ 
+diff --git a/Kami/Ex/ProcThreeStage.v b/Kami/Ex/ProcThreeStage.v
+index 305b894..a0c625d 100644
+--- a/Kami/Ex/ProcThreeStage.v
++++ b/Kami/Ex/ProcThreeStage.v
+@@ -563,8 +563,9 @@ Definition sbNop := MethodSig "sbNop"() : Void.
+         Assert d2eOpType _ d2e == $$opLd;
+         LET laddr <- d2eAddr _ d2e;
+         LET rawInst <- d2eRawInst _ d2e;
++        LET ppc <- d2eCurPc _ d2e;
+         Read priv : privKind <- "priv";
+-        Assert !(memFault _ priv laddr rawInst);
++        Assert !(memFault _ priv ppc laddr rawInst);
+         Call memReq(STRUCT { "addr" ::= #laddr;
+                              "op" ::= $$false;
+                              "byteEn" ::= $$Default;
+@@ -587,8 +588,9 @@ Definition sbNop := MethodSig "sbNop"() : Void.
+         LET saddr <- d2eAddr _ d2e;
+         LET byteEn <- d2eByteEn _ d2e;
+         LET rawInst <- d2eRawInst _ d2e;
++        LET ppc <- d2eCurPc _ d2e;
+         Read priv : privKind <- "priv";
+-        Assert !(memFault _ priv saddr rawInst);
++        Assert !(memFault _ priv ppc saddr rawInst);
+         Call memReq(STRUCT { "addr" ::= #saddr;
+                              "op" ::= $$true;
+                              "byteEn" ::= #byteEn;
+@@ -616,7 +618,7 @@ Definition sbNop := MethodSig "sbNop"() : Void.
+         LET ppc <- d2eCurPc _ d2e;
+         LET npcp <- d2eNextPc _ d2e;
+         Read priv : privKind <- "priv";
+-        Assert (memFault _ priv laddr rawInst);
++        Assert (memFault _ priv ppc laddr rawInst);
+         LET dst <- d2eDst _ d2e;
+         Call sbRemove(#dst);
+         Write "priv" <- faultNext _ priv ppc laddr rawInst;
+@@ -641,7 +643,7 @@ Definition sbNop := MethodSig "sbNop"() : Void.
+         LET ppc <- d2eCurPc _ d2e;
+         LET npcp <- d2eNextPc _ d2e;
+         Read priv : privKind <- "priv";
+-        Assert (memFault _ priv saddr rawInst);
++        Assert (memFault _ priv ppc saddr rawInst);
+         Call sbNop();
+         Write "priv" <- faultNext _ priv ppc saddr rawInst;
+         LET isF <- $$true;
+diff --git a/Kami/Ex/SC.v b/Kami/Ex/SC.v
+index 0d60e81..4aa0a7b 100644
+--- a/Kami/Ex/SC.v
++++ b/Kami/Ex/SC.v
+@@ -197,6 +197,7 @@ Section DecExec.
+      privilégié après la faute ; [faultNpc st] : pc du gestionnaire. *)
+   Definition PrivMemFunT (pk: Kind) :=
+     forall ty, fullType ty (SyntaxKind pk) -> (* privileged state *)
++               fullType ty (SyntaxKind Pc) -> (* pc de l'instruction (C4b : faute de fetch) *)
+                fullType ty (SyntaxKind Pc) -> (* access address *)
+                fullType ty (SyntaxKind (Data instBytes)) -> (* rawInst *)
+                Expr ty (SyntaxKind Bool).
+@@ -490,7 +491,7 @@ Section ProcInst.
+       LET ldVal <- calcLdVal _ laddr ldValWord ldType;
+       Write "rf" <- #rf@[#dstIdx <- #ldVal];
+       Read priv : privKind <- "priv";
+-      Assert !(memFault _ priv laddr rawInst);
++      Assert !(memFault _ priv ppc laddr rawInst);
+       nextPc ppc rf rawInst
+              
+     with Rule "execLdZ" :=
+@@ -514,7 +515,7 @@ Section ProcInst.
+                           "byteEn" ::= $$Default;
+                           "data" ::= $$Default });
+       Read priv : privKind <- "priv";
+-      Assert !(memFault _ priv laddr rawInst);
++      Assert !(memFault _ priv ppc laddr rawInst);
+       nextPc ppc rf rawInst
+ 
+     with Rule "execSt" :=
+@@ -537,7 +538,7 @@ Section ProcInst.
+                           "byteEn" ::= #byteEn;
+                           "data" ::= #stVal });
+       Read priv : privKind <- "priv";
+-      Assert !(memFault _ priv saddr rawInst);
++      Assert !(memFault _ priv ppc saddr rawInst);
+       nextPc ppc rf rawInst
+ 
+     (** J3b/A4.2 : chargement ou rangement refusé par la PMP : aucun accès mémoire, trap. *)
+@@ -554,7 +555,7 @@ Section ProcInst.
+       LET srcVal <- #rf@[#srcIdx];
+       LET laddr <- calcLdAddr _ addr srcVal;
+       Read priv : privKind <- "priv";
+-      Assert (memFault _ priv laddr rawInst);
++      Assert (memFault _ priv ppc laddr rawInst);
+       Write "priv" <- faultNext _ priv ppc laddr rawInst;
+       Write "pc" <- faultNpc _ priv;
+       Retv
+@@ -572,7 +573,7 @@ Section ProcInst.
+       LET srcVal <- #rf@[#srcIdx];
+       LET saddr <- calcStAddr _ addr srcVal;
+       Read priv : privKind <- "priv";
+-      Assert (memFault _ priv saddr rawInst);
++      Assert (memFault _ priv ppc saddr rawInst);
+       Write "priv" <- faultNext _ priv ppc saddr rawInst;
+       Write "pc" <- faultNpc _ priv;
+       Retv

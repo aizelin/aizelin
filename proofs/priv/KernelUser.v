@@ -73,6 +73,7 @@ Section KernelUser.
   (** Un pas [ecall] en mode U : si le calcul est sûr, l'état d'arrivée du trap est connu. *)
   Lemma step_ecall_user m mc h z post :
     @hw_ok width h ->
+    pmp_fetchR (of_hw h) User (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs) ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = CSRInstruction Ecall ->
@@ -80,8 +81,8 @@ Section KernelUser.
       (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h) User) (fun _ => post) post ->
     exists le, post (trapped h m mc le).
   Proof.
-    intros Hok Hx Hl Hd Hrun.
-    destruct (run1_priv (Hw := Hw) RV32IM m mc h User z (CSRInstruction Ecall) post Hok I Hx Hl Hd Hrun)
+    intros Hok Hf Hx Hl Hd Hrun.
+    destruct (run1_priv (Hw := Hw) RV32IM m mc h User z (CSRInstruction Ecall) post Hok I Hf Hx Hl Hd Hrun)
       as (out & le & Hq & Hpost).
     rewrite psem_ecall_user in Hq. injection Hq as <-.
     exists le. exact Hpost.

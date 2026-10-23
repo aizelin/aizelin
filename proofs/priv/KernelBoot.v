@@ -132,6 +132,7 @@ Section KernelBoot.
     isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs) ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = IInstruction (Lui rd imm) ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     mcomp_sat_priv (run1 RV32IM : M unit) (sP m mc cs md) (fun _ => post) post ->
     exists le, post (sP (MinimalMMIO.updatePc (RiscvMachine.withRegs
                (setReg rd (ZToReg imm) m.(RiscvMachine.getRegs))
@@ -139,9 +140,9 @@ Section KernelBoot.
                  (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m))))
             (addMetricInstructions 1 (addMetricLoads 1 mc)) cs md).
   Proof.
-    intros Hx Hl Hd H.
+    intros Hx Hl Hd Hf H.
     destruct m as [regs pc npc mem xaddrs log trace].
-    pose proof (run1_prefix RV32IM (RiscvMachine.mkRiscvMachine regs pc npc mem xaddrs log trace) mc cs md z _ _ _ Hx Hl Hd H) as H1.
+    pose proof (run1_prefix RV32IM (RiscvMachine.mkRiscvMachine regs pc npc mem xaddrs log trace) mc cs md z _ _ _ Hx Hl Hd Hf H) as H1.
     unfold tail_of in H1.
     cbv [LeakageOfInstr.leakage_of_instr LeakageOfInstr.instr_leakage LeakageOfInstr.leakage_of_instr_I] in H1.
     repeat first [rewrite sat_bind in H1 | rewrite sat_ret in H1].
@@ -157,6 +158,7 @@ Section KernelBoot.
     isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs) ->
     Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
     decode RV32IM (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = IInstruction (Lui rd imm) ->
+    pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
     runs RV32IM (S k) (sP m mc cs md) post ->
     exists le, runs RV32IM k (sP (MinimalMMIO.updatePc (RiscvMachine.withRegs
                (setReg rd (ZToReg imm) m.(RiscvMachine.getRegs))
@@ -164,8 +166,8 @@ Section KernelBoot.
                  (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m))))
             (addMetricInstructions 1 (addMetricLoads 1 mc)) cs md) post.
   Proof.
-    intros Hx Hl Hd H. cbn [runs] in H.
-    exact (step_lui m mc cs md z rd imm _ Hx Hl Hd (runs_to_sat _ _ _ H)).
+    intros Hx Hl Hd Hf H. cbn [runs] in H.
+    exact (step_lui m mc cs md z rd imm _ Hx Hl Hd Hf (runs_to_sat _ _ _ H)).
   Qed.
 
 End KernelBoot.
@@ -190,7 +192,7 @@ Section KernelBoot2.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
       RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa; subst.
     destruct (runs_addi k ltac:(exact_m H) mc (of_hw h) Machine _ rd rs imm post Hx Hl
-               (decode_fetched _ _ Hv eq_refl) H) as (le & H').
+               (decode_fetched _ _ Hv eq_refl) eq_refl H) as (le & H').
     eexists. split; [|exact H'].
     split; [exact Hok|]. eexists _, _. split; [reflexivity|].
     cbn. repeat split; reflexivity.
@@ -206,7 +208,7 @@ Section KernelBoot2.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
       RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa; subst.
     destruct (runs_lui k ltac:(exact_m H) mc (of_hw h) Machine _ rd imm post Hx Hl
-               (decode_fetched _ _ Hv eq_refl) H) as (le & H').
+               (decode_fetched _ _ Hv eq_refl) eq_refl H) as (le & H').
     eexists. split; [|exact H'].
     split; [exact Hok|]. eexists _, _. split; [reflexivity|].
     cbn. repeat split; reflexivity.

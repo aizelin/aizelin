@@ -148,6 +148,17 @@ Section Common.
     rewrite E0, E1, E2, E3, E4. exact (pmp_p_code_load c Hc v sz Hlo Hhi Hsz).
   Qed.
 
+  (** C4b : le fetch de chaque processus est permis dans [0x2000, 0x4000). *)
+  Lemma gate_code_fetch c h v :
+    (c = cfgP0 \/ c = cfgP1) -> PmpC c h -> 0x2000 <= v -> v + 4 <= 0x4000 ->
+    pmp_fetchR (of_hw h) User (regToZ_unsigned (ZToReg v : word)) = true.
+  Proof.
+    intros Hc (E0 & E1 & E2 & E3 & E4) Hlo Hhi.
+    rewrite regToZ_ZToReg32 by lia.
+    cbv [pmp_fetchR pmp_gate pmp_okR of_hw]. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3].
+    rewrite E0, E1, E2, E3, E4. exact (pmp_p_code_fetch c Hc v 4 Hlo Hhi ltac:(lia)).
+  Qed.
+
   (** Lecture et écriture dans la pile du processus : [0x4000, 0x6000) pour le producteur ([cfgP0]), [0x6000, 0x10013000)
       (pile du consommateur et port de sortie) pour le consommateur ([cfgP1]). *)
   Lemma gate_data c h at_ v sz :
@@ -298,7 +309,7 @@ Section Common.
 
   (** Un [sw sp, rs2, off] vers la pile : la suite reçoit n'importe quel nouvel état de mémoire qui conserve l'environnement. *)
   Lemma sw_stack_u c regs mem xa h pc rs2 off sp0 P :
-    UEnv c mem xa h -> fetchable pc mem xa (IInstruction (Sw 2 rs2 off)) ->
+    UEnv c mem xa h -> ufetchable h pc mem xa (IInstruction (Sw 2 rs2 off)) ->
     getReg regs 2 = ZToReg sp0 ->
     ((c = cfgP0 /\ 0x4000 <= sp0 + off /\ sp0 + off + 4 <= 0x6000) \/ (c = cfgP1 /\ 0x6000 <= sp0 + off /\ sp0 + off + 4 <= 0x8000)) ->
     (sp0 + off) mod 4 = 0 ->
@@ -361,7 +372,12 @@ Section Prod.
   Local Notation UTecall := (UT_ecall (Hw := eq_refl)).
 
   Ltac pfetch HC HX k :=
-    eapply (fetchable_nth _ _ prod_prog (pcZ 0x2000) k _ _ HC HX); [reflexivity | vm_compute; reflexivity].
+    split;
+    [ eapply (fetchable_nth _ _ prod_prog (pcZ 0x2000) k _ _ HC HX); [reflexivity | vm_compute; reflexivity]
+    | match goal with
+      | [Hp: PmpC ?c ?h0 |- pmp_fetchR (of_hw ?h0) User (regToZ_unsigned (pcZ ?n)) = true] =>
+          apply (gate_code_fetch c h0 n); [first [left; reflexivity | right; reflexivity] | exact Hp | lia | lia]
+      end ].
 
   (** Registres au point d'arrêt de l'[ecall] de [sys_yield] : [a7 = 0], [ra] vers la boucle, [s0] dans [0, 19]. *)
   Definition YieldRp (r: Registers) : Prop :=

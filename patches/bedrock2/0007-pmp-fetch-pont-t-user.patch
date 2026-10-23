@@ -1,0 +1,56 @@
+diff --git a/processor/src/processor/KamiRiscvStep.v b/processor/src/processor/KamiRiscvStep.v
+index 0d538b6..86bf14f 100644
+--- a/processor/src/processor/KamiRiscvStep.v
++++ b/processor/src/processor/KamiRiscvStep.v
+@@ -3199,7 +3199,7 @@ Section Equiv.
+         states_related (FMap.M.union kupd km1, t ++ t0) rm2 /\ post rm2.
+   Proof.
+     intros.
+-    destruct Hq as (xq & Hprivq & HI).
++    destruct Hq as (xq & Hprivq & HI & Hoff).
+     match goal with
+     | [H: states_related _ _ |- _] => inversion H; subst; clear H
+     end.
+@@ -3236,6 +3236,7 @@ Section Equiv.
+       | [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H
+       end.
+     clearbody kinst.
++    rewrite ?(ev_privIsF_ok _ _ _ _ _ _ _ (Hoff _ ltac:(eassumption))) in *.
+     rewrite ?(ev_privIsI_F _ _ _ _ _ _ (HI _ ltac:(eassumption))) in *.
+ 
+     (* J3b/A2.2 : un mot que le matériel juge privilégié, ou un saut/branche pris à cible désalignée
+@@ -3632,7 +3633,7 @@ Section Equiv.
+         states_related (FMap.M.union kupd km1, t ++ t0) rm2 /\ post rm2.
+   Proof.
+     intros.
+-    destruct Hq as (xq & Hprivq & HI).
++    destruct Hq as (xq & Hprivq & HI & Hoff).
+     match goal with
+     | [H: states_related _ _ |- _] => inversion H; subst; clear H
+     end.
+@@ -3669,6 +3670,7 @@ Section Equiv.
+       | [H: context [instrMem ?ipc] |- _] => change (instrMem ipc) with kinst in H
+       end.
+     clearbody kinst.
++    rewrite ?(ev_privIsF_ok _ _ _ _ _ _ _ (Hoff _ ltac:(eassumption))) in *.
+     rewrite ?(ev_privIsI_F _ _ _ _ _ _ (HI _ ltac:(eassumption))) in *.
+ 
+     (* J3b/A2.2 : un mot que le matériel juge privilégié, ou un saut/branche pris à cible désalignée
+@@ -4085,7 +4087,7 @@ Section Equiv.
+                  (rewrite Hx in Hr; injection Hr as Hr; apply Eqdep.EqdepTheory.inj_pair2 in Hr; subst y)
+            end.
+     match goal with
+-    | [Ha: evalExpr (rv32MemFault _ _ _ _ _) = true |- _] => rewrite (memFault_off _ _ _ Hoff) in Ha; discriminate Ha
++    | [Ha: evalExpr (rv32MemFault _ _ _ _ _ _) = true |- _] => rewrite (memFault_off _ _ _ _ Hoff) in Ha; discriminate Ha
+     end.
+   Qed.
+ 
+@@ -4106,7 +4108,7 @@ Section Equiv.
+                  (rewrite Hx in Hr; injection Hr as Hr; apply Eqdep.EqdepTheory.inj_pair2 in Hr; subst y)
+            end.
+     match goal with
+-    | [Ha: evalExpr (rv32MemFault _ _ _ _ _) = true |- _] => rewrite (memFault_off _ _ _ Hoff) in Ha; discriminate Ha
++    | [Ha: evalExpr (rv32MemFault _ _ _ _ _ _) = true |- _] => rewrite (memFault_off _ _ _ _ Hoff) in Ha; discriminate Ha
+     end.
+   Qed.
+ 

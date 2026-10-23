@@ -113,9 +113,11 @@ Section CsrSpec.
   Definition nonpriv (p: riscv_primitive) : Prop :=
     match p with
     | GetCSRField _ | SetCSRField _ _ | GetPrivMode | SetPrivMode _ | EndCycleEarly _ => False
-    (* A4.2 : les accès aux données passent par la PMP ; le fetch n'est pas vérifié. *)
+    (* A4.2 : les accès aux données passent par la PMP ; C4b : le fetch aussi. *)
     | LoadByte Execute _ | LoadHalf Execute _ | LoadWord Execute _
-    | StoreByte Execute _ _ | StoreHalf Execute _ _ | StoreWord Execute _ _ => False
+    | LoadByte Fetch _ | LoadHalf Fetch _ | LoadWord Fetch _
+    | StoreByte Execute _ _ | StoreHalf Execute _ _ | StoreWord Execute _ _
+    | StoreByte Fetch _ _ | StoreHalf Fetch _ _ | StoreWord Fetch _ _ => False
     | _ => True
     end.
 
@@ -135,9 +137,9 @@ Section CsrSpec.
       refusé termine le pas par la faute [pmp_fault]. *)
   Definition data_gate (cs: PrivRegs) (md: PrivMode) (p: riscv_primitive) : option bool :=
     match p with
-    | LoadByte src a => Some (pmp_gate src cs md Load (regToZ_unsigned a) 1)
-    | LoadHalf src a => Some (pmp_gate src cs md Load (regToZ_unsigned a) 2)
-    | LoadWord src a => Some (pmp_gate src cs md Load (regToZ_unsigned a) 4)
+    | LoadByte src a => Some (pmp_gate src cs md (ld_access src) (regToZ_unsigned a) 1)
+    | LoadHalf src a => Some (pmp_gate src cs md (ld_access src) (regToZ_unsigned a) 2)
+    | LoadWord src a => Some (pmp_gate src cs md (ld_access src) (regToZ_unsigned a) 4)
     | StoreByte src a _ => Some (pmp_gate src cs md Store (regToZ_unsigned a) 1)
     | StoreHalf src a _ => Some (pmp_gate src cs md Store (regToZ_unsigned a) 2)
     | StoreWord src a _ => Some (pmp_gate src cs md Store (regToZ_unsigned a) 4)
@@ -157,7 +159,7 @@ Section CsrSpec.
 
   Definition data_access (p: riscv_primitive) : option (AccessType * word) :=
     match p with
-    | LoadByte _ a | LoadHalf _ a | LoadWord _ a => Some (Load, a)
+    | LoadByte src a | LoadHalf src a | LoadWord src a => Some (ld_access src, a)
     | StoreByte _ a _ | StoreHalf _ a _ | StoreWord _ a _ => Some (Store, a)
     | _ => None
     end.
@@ -236,30 +238,56 @@ Section CsrSpec.
     exact H.
   Qed.
 
+  (** C4b : le fetch est un accès instruction vérifié par la PMP. *)
+  Lemma fetch_gate_true cs md a :
+    pmp_fetchR cs md (regToZ_unsigned a) = true -> data_gate cs md (LoadWord Fetch a) = Some true.
+  Proof. intros H. cbv [pmp_fetchR] in H. cbn [data_gate ld_access]. rewrite H. reflexivity. Qed.
+
+  Lemma fetch_gate_false cs md a :
+    pmp_fetchR cs md (regToZ_unsigned a) = false -> data_gate cs md (LoadWord Fetch a) = Some false.
+  Proof. intros H. cbv [pmp_fetchR] in H. cbn [data_gate ld_access]. rewrite H. reflexivity. Qed.
+
   Lemma elim_loadWord_fetch a z m mc cs md postF postA :
+    pmp_fetchR cs md (regToZ_unsigned a) = true ->
     isXAddr4 a m.(RiscvMachine.getXAddrs) ->
     Memory.load_Z m.(RiscvMachine.getMem) a 4 = Some z ->
     mcomp_sat_priv (Machine.loadWord Fetch a : M _) (mkMPrivMachine (mkM m mc) cs md) postF postA ->
     postF (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) (mkMPrivMachine (mkM m (addMetricLoads 1 mc)) cs md).
   Proof.
-    intros Hx Hl H.
+    intros Hg Hx Hl H.
     change (Machine.loadWord Fetch a : M _)
       with (free.act (addMetricLoads 1, LoadWord Fetch a) (fun x => free.ret x) : M _) in H.
-    rewrite priv_step_nonpriv in H by exact I.
+    rewrite priv_step_gate_ok in H by exact (fetch_gate_true _ _ _ Hg).
     cbv [interp_action MinimalMMIO.interpret_action] in H. cbn in H.
     destruct H as [_ H]. cbn in H. rewrite Hl in H. exact H.
   Qed.
 
   Lemma elim_loadWord_fetch_pre a m mc cs md postF postA :
+    pmp_fetchR cs md (regToZ_unsigned a) = true ->
     mcomp_sat_priv (Machine.loadWord Fetch a : M _) (mkMPrivMachine (mkM m mc) cs md) postF postA ->
     isXAddr4 a m.(RiscvMachine.getXAddrs).
   Proof.
-    intros H.
+    intros Hg H.
     change (Machine.loadWord Fetch a : M _)
       with (free.act (addMetricLoads 1, LoadWord Fetch a) (fun x => free.ret x) : M _) in H.
-    rewrite priv_step_nonpriv in H by exact I.
+    rewrite priv_step_gate_ok in H by exact (fetch_gate_true _ _ _ Hg).
     cbv [interp_action MinimalMMIO.interpret_action] in H. cbn in H.
     destruct H as [Hx _]. exact (Hx eq_refl).
+  Qed.
+
+  (** Fetch refusé : faute d'accès instruction (cause 1), [mtval] = [mepc] = le pc. *)
+  Lemma elim_loadWord_fetch_fault a m mc cs md postF postA :
+    pmp_fetchR cs md (regToZ_unsigned a) = false ->
+    mcomp_sat_priv (Machine.loadWord Fetch a : M _) (mkMPrivMachine (mkM m mc) cs md) postF postA ->
+    postA (mkMPrivMachine
+             (mkM (MinimalMMIO.updatePc (RiscvMachine.withNextPc (ZToReg (cs.(r_mtvb) * 4)) m)) (addMetricLoads 1 mc))
+             (pmp_fault_final md (regToZ_unsigned m.(RiscvMachine.getPc)) (regToZ_unsigned a) 1 cs) Machine).
+  Proof.
+    intros Hg H.
+    change (Machine.loadWord Fetch a : M _)
+      with (free.act (addMetricLoads 1, LoadWord Fetch a) (fun x => free.ret x) : M _) in H.
+    destruct (priv_step_gate_fault _ _ _ _ _ _ _ _ (fetch_gate_false _ _ _ Hg) H) as (at_ & a' & Ha & Hp).
+    cbn [data_access ld_access] in Ha. injection Ha as <- <-. exact Hp.
   Qed.
 
   Lemma elim_endCycleNormal m mc cs md postF postA :
@@ -1742,10 +1770,11 @@ Section CsrSpec.
 
     (** La précondition de recherche d'instruction : extraite de la sûreté de [run1]. *)
     Lemma run1_isXAddr4 m mc cs md postF postA :
+      pmp_fetchR cs md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
       mcomp_sat_priv (run1 iset : M unit) (sP m mc cs md) postF postA ->
       isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs).
     Proof.
-      intros H.
+      intros Hf H.
       destruct m as [regs pc npc mem xaddrs log trace].
       cbv [run1] in H.
       rewrite sat_bind in H.
@@ -1753,7 +1782,7 @@ Section CsrSpec.
       rewrite sat_bind in H.
       apply elim_leakEvent in H.
       rewrite sat_bind in H.
-      apply elim_loadWord_fetch_pre in H.
+      apply (elim_loadWord_fetch_pre _ _ _ _ _ _ _ Hf) in H.
       exact H.
     Qed.
 
@@ -1767,6 +1796,7 @@ Section CsrSpec.
        | InvalidInstruction i => 0 <= i < 2 ^ width
        | IInstruction _ => isjump ins /\ ~ jump_ok ins m.(RiscvMachine.getRegs) m.(RiscvMachine.getPc)
        | _ => False end) ->
+      pmp_fetchR (of_hw h) md (regToZ_unsigned m.(RiscvMachine.getPc)) = true ->
       isXAddr4 m.(RiscvMachine.getPc) m.(RiscvMachine.getXAddrs) ->
       Memory.load_Z m.(RiscvMachine.getMem) m.(RiscvMachine.getPc) 4 = Some z ->
       decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) = ins ->
@@ -1777,7 +1807,7 @@ Section CsrSpec.
                                 (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr m.(RiscvMachine.getPc))) m))
                              (addMetricLoads 1 mc)).
     Proof.
-      intros Hok Hi Hx Hl Hd H.
+      intros Hok Hi Hf Hx Hl Hd H.
       destruct m as [regs pc npc mem xaddrs log trace].
       cbv [run1] in H.
       rewrite sat_bind in H.
@@ -1785,7 +1815,7 @@ Section CsrSpec.
       rewrite sat_bind in H.
       apply elim_leakEvent in H.
       rewrite sat_bind in H.
-      eapply (elim_loadWord_fetch _ z) in H; [| exact Hx | exact Hl]. cbn beta in H.
+      eapply (elim_loadWord_fetch _ z) in H; [| exact Hf | exact Hx | exact Hl]. cbn beta in H.
       match type of H with context [decode iset ?x] =>
         assert (Hd': decode iset x = ins) by exact Hd; rewrite Hd' in H end.
       destruct ins as [i|i|i|i|i|i|i|i|ci|i].
