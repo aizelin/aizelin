@@ -1,0 +1,540 @@
+EQY 15:22:10 [rtlnetlist] read_gold: starting process "yosys -ql rtlnetlist/gold.log rtlnetlist/gold.ys"
+EQY 15:22:10 [rtlnetlist] read_gate: starting process "yosys -ql rtlnetlist/gate.log rtlnetlist/gate.ys"
+EQY 15:22:14 [rtlnetlist] read_gold: finished (returncode=0)
+EQY 15:25:26 [rtlnetlist] read_gate: finished (returncode=0)
+EQY 15:25:34 [rtlnetlist] combine: starting process "yosys -ql rtlnetlist/combine.log rtlnetlist/combine.ys"
+EQY 15:27:33 [rtlnetlist] combine: finished (returncode=0)
+EQY 15:29:47 [rtlnetlist] partition: starting process "cd rtlnetlist; yosys -ql partition.log partition.ys"
+EQY 15:37:36 [rtlnetlist] partition: finished (returncode=0)
+EQY 15:38:20 [rtlnetlist] run: starting process "make -C rtlnetlist -f strategies.mk"
+EQY 15:38:20 [rtlnetlist] run: make: Entering directory '/home/user/formal-tools/work/exp1/rtlnetlist'
+EQY 15:38:20 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_priv_200_BIT_2_201_AND_proc_m13_pr_ETC___d1393'..
+EQY 15:38:23 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_priv_200_BIT_2_201_AND_proc_m13_pr_ETC___d1393' using strategy 'sby': partitions not equivalent
+EQY 15:38:23 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_priv_200_BIT_2_201_AND_proc_m13_pr_ETC___d1402'..
+EQY 15:38:26 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_priv_200_BIT_2_201_AND_proc_m13_pr_ETC___d1402' using strategy 'sby': partitions not equivalent
+EQY 15:38:26 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_priv_200_BIT_2_201_AND_proc_m13_pr_ETC___d1410'..
+EQY 15:38:28 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_priv_200_BIT_2_201_AND_proc_m13_pr_ETC___d1410' using strategy 'sby': partitions not equivalent
+EQY 15:38:28 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_priv_200_BIT_2_201_AND_proc_m13_pr_ETC___d1509'..
+EQY 15:38:30 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_priv_200_BIT_2_201_AND_proc_m13_pr_ETC___d1509' using strategy 'sby': partitions not equivalent
+EQY 15:38:30 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_priv_200_BIT_2_201_AND_proc_m13_pr_ETC___d1518'..
+EQY 15:38:31 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_priv_200_BIT_2_201_AND_proc_m13_pr_ETC___d1518' using strategy 'sby': partitions not equivalent
+EQY 15:38:31 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_priv_200_BIT_2_201_AND_proc_m13_pr_ETC___d1538'..
+EQY 15:38:33 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_priv_200_BIT_2_201_AND_proc_m13_pr_ETC___d1538' using strategy 'sby': partitions not equivalent
+EQY 15:38:33 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d867'..
+EQY 15:38:34 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d867' using strategy 'sby': partitions not equivalent
+EQY 15:38:34 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d872'..
+EQY 15:38:35 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d872' using strategy 'sby': partitions not equivalent
+EQY 15:38:35 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d877'..
+EQY 15:38:36 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d877' using strategy 'sby': partitions not equivalent
+EQY 15:38:36 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d882'..
+EQY 15:38:37 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d882' using strategy 'sby': partitions not equivalent
+EQY 15:38:37 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d887'..
+EQY 15:38:38 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d887' using strategy 'sby': partitions not equivalent
+EQY 15:38:38 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d892'..
+EQY 15:38:40 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d892' using strategy 'sby': partitions not equivalent
+EQY 15:38:40 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d897'..
+EQY 15:38:42 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d897' using strategy 'sby': partitions not equivalent
+EQY 15:38:42 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d902'..
+EQY 15:38:44 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d902' using strategy 'sby': partitions not equivalent
+EQY 15:38:44 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d907'..
+EQY 15:38:47 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d907' using strategy 'sby': partitions not equivalent
+EQY 15:38:47 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d912'..
+EQY 15:38:50 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d912' using strategy 'sby': partitions not equivalent
+EQY 15:38:50 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d917'..
+EQY 15:38:57 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d917' using strategy 'sby': partitions not equivalent
+EQY 15:38:57 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d922'..
+EQY 15:39:00 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d922' using strategy 'sby': partitions not equivalent
+EQY 15:39:00 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d927'..
+EQY 15:39:03 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d927' using strategy 'sby': partitions not equivalent
+EQY 15:39:03 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d932'..
+EQY 15:39:06 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_stalled_78_BITS_201_TO_197_79_EQ_3_ETC___d932' using strategy 'sby': partitions not equivalent
+EQY 15:39:06 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m6_pff_rv_port0__read__74_BIT_160_90_T_ETC___d601'..
+EQY 15:40:25 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m6_pff_rv_port0__read__74_BIT_160_90_T_ETC___d601' using strategy 'sby': partitions not equivalent
+EQY 15:40:25 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m6_pff_rv_port0__read__74_BIT_160_90_T_ETC___d608'..
+EQY 15:41:57 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m6_pff_rv_port0__read__74_BIT_160_90_T_ETC___d608' using strategy 'sby': partitions not equivalent
+EQY 15:41:57 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_111_TO__ETC___d1380'..
+EQY 15:41:58 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_111_TO__ETC___d1380' using strategy 'sby': partitions not equivalent
+EQY 15:41:58 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_111_TO__ETC___d1391'..
+EQY 15:41:59 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_111_TO__ETC___d1391' using strategy 'sby': partitions not equivalent
+EQY 15:41:59 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_111_TO__ETC___d1398'..
+EQY 15:41:59 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_111_TO__ETC___d1398' using strategy 'sby': partitions not equivalent
+EQY 15:41:59 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_111_TO__ETC___d1406'..
+EQY 15:41:59 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_111_TO__ETC___d1406' using strategy 'sby': partitions not equivalent
+EQY 15:41:59 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1324'..
+EQY 15:42:00 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1324' using strategy 'sby': partitions not equivalent
+EQY 15:42:00 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1327'..
+EQY 15:42:01 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1327' using strategy 'sby': partitions not equivalent
+EQY 15:42:01 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1330'..
+EQY 15:42:01 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1330' using strategy 'sby': partitions not equivalent
+EQY 15:42:01 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1333'..
+EQY 15:42:02 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1333' using strategy 'sby': partitions not equivalent
+EQY 15:42:02 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1336'..
+EQY 15:42:04 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1336' using strategy 'sby': partitions not equivalent
+EQY 15:42:04 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1339'..
+EQY 15:42:05 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1339' using strategy 'sby': partitions not equivalent
+EQY 15:42:05 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1342'..
+EQY 15:42:06 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1342' using strategy 'sby': partitions not equivalent
+EQY 15:42:06 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1345'..
+EQY 15:42:08 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1345' using strategy 'sby': partitions not equivalent
+EQY 15:42:08 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1348'..
+EQY 15:42:10 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1348' using strategy 'sby': partitions not equivalent
+EQY 15:42:10 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1351'..
+EQY 15:42:12 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1351' using strategy 'sby': partitions not equivalent
+EQY 15:42:12 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1354'..
+EQY 15:42:14 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1354' using strategy 'sby': partitions not equivalent
+EQY 15:42:14 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1357'..
+EQY 15:42:16 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1357' using strategy 'sby': partitions not equivalent
+EQY 15:42:16 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1360'..
+EQY 15:42:21 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1360' using strategy 'sby': partitions not equivalent
+EQY 15:42:21 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1363'..
+EQY 15:42:23 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m9_pff_rv_port0__read__38_BITS_233_TO__ETC___d1363' using strategy 'sby': partitions not equivalent
+EQY 15:42:23 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.MUX_proc_m10_pinitRqOfswrite_1__VAL_1'..
+EQY 15:42:24 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.MUX_proc_m10_pinitRqOfswrite_1__VAL_1' using strategy 'sby': partitions not equivalent
+EQY 15:42:24 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.MUX_proc_m10_pinitRsOfswrite_1__VAL_1'..
+EQY 15:42:24 [rtlnetlist] run: Proved equivalence of partition 'mkTop.MUX_proc_m10_pinitRsOfswrite_1__VAL_1' using strategy 'sby'
+EQY 15:42:24 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.MUX_proc_m13_stallwrite_1__SEL_2'..
+EQY 15:42:24 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.MUX_proc_m13_stallwrite_1__SEL_2' using strategy 'sby': partitions not equivalent
+EQY 15:42:24 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.MUX_proc_m4_rfwrite_1__VAL_2'..
+EQY 15:42:27 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.MUX_proc_m4_rfwrite_1__VAL_2' using strategy 'sby': partitions not equivalent
+EQY 15:42:27 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.MUX_proc_m6_pff_rvport1__write_1__VAL_1'..
+EQY 15:42:41 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.MUX_proc_m6_pff_rvport1__write_1__VAL_1' using strategy 'sby': partitions not equivalent
+EQY 15:42:41 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.MUX_proc_m6_pff_rvport1__write_1__VAL_2.0'..
+EQY 15:42:42 [rtlnetlist] run: Proved equivalence of partition 'mkTop.MUX_proc_m6_pff_rvport1__write_1__VAL_2.0' using strategy 'sby'
+EQY 15:42:42 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.MUX_proc_m6_pff_rvport1__write_1__VAL_3'..
+EQY 15:42:45 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.MUX_proc_m6_pff_rvport1__write_1__VAL_3' using strategy 'sby': partitions not equivalent
+EQY 15:42:45 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.MUX_proc_m7_pff_rvport0__write_1__VAL_1'..
+EQY 15:42:46 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.MUX_proc_m7_pff_rvport0__write_1__VAL_1' using strategy 'sby': partitions not equivalent
+EQY 15:42:46 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.MUX_proc_m7_pff_rvport0__write_1__VAL_2'..
+EQY 15:43:00 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.MUX_proc_m7_pff_rvport0__write_1__VAL_2' using strategy 'sby': partitions not equivalent
+EQY 15:43:00 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.MUX_proc_m9_pff_rvport1__write_1__VAL_1'..
+EQY 15:43:14 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.MUX_proc_m9_pff_rvport1__write_1__VAL_1' using strategy 'sby': partitions not equivalent
+EQY 15:43:14 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.MUX_proc_m9_pff_rvport1__write_1__VAL_2'..
+EQY 15:43:15 [rtlnetlist] run: Proved equivalence of partition 'mkTop.MUX_proc_m9_pff_rvport1__write_1__VAL_2' using strategy 'sby'
+EQY 15:43:15 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.MUX_rqsenq_1__SEL_1'..
+EQY 15:43:15 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.MUX_rqsenq_1__SEL_1' using strategy 'sby': partitions not equivalent
+EQY 15:43:15 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.MUX_rqsenq_1__VAL_1'..
+EQY 15:43:16 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.MUX_rqsenq_1__VAL_1' using strategy 'sby': partitions not equivalent
+EQY 15:43:16 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.MUX_rqsenq_1__VAL_2'..
+EQY 15:43:30 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.MUX_rqsenq_1__VAL_2' using strategy 'sby': partitions not equivalent
+EQY 15:43:30 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.MUX_rqsenq_1__VAL_3'..
+EQY 15:43:42 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.MUX_rqsenq_1__VAL_3' using strategy 'sby': partitions not equivalent
+EQY 15:43:42 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.NOT_proc_m13_priv_200_BIT_2_201_411_OR_NOT_pro_ETC___d1522'..
+EQY 15:43:42 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.NOT_proc_m13_priv_200_BIT_2_201_411_OR_NOT_pro_ETC___d1522' using strategy 'sby': partitions not equivalent
+EQY 15:43:42 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.RDY_obtain_rq_get'..
+EQY 15:43:43 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.RDY_obtain_rq_get' using strategy 'sby': partitions not equivalent
+EQY 15:43:43 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.RDY_send_rs_put'..
+EQY 15:43:43 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.RDY_send_rs_put' using strategy 'sby': partitions not equivalent
+EQY 15:43:43 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.SEL_ARR_proc_m4_rf_33_BITS_31_TO_0_34_proc_m4__ETC___d1239'..
+EQY 15:43:49 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.SEL_ARR_proc_m4_rf_33_BITS_31_TO_0_34_proc_m4__ETC___d1239' using strategy 'sby': partitions not equivalent
+EQY 15:43:49 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.SEL_ARR_proc_m4_rf_33_BITS_31_TO_0_34_proc_m4__ETC___d1244'..
+EQY 15:43:55 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.SEL_ARR_proc_m4_rf_33_BITS_31_TO_0_34_proc_m4__ETC___d1244' using strategy 'sby': partitions not equivalent
+EQY 15:43:55 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.SEL_ARR_proc_m4_rf_33_BITS_31_TO_0_34_proc_m4__ETC___d267'..
+EQY 15:43:55 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.SEL_ARR_proc_m4_rf_33_BITS_31_TO_0_34_proc_m4__ETC___d267' using strategy 'sby': partitions not equivalent
+EQY 15:43:55 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.SEL_ARR_proc_m4_rf_33_BITS_31_TO_0_34_proc_m4__ETC___d374'..
+EQY 15:43:56 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.SEL_ARR_proc_m4_rf_33_BITS_31_TO_0_34_proc_m4__ETC___d374' using strategy 'sby': partitions not equivalent
+EQY 15:43:56 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.SEL_ARR_proc_m4_rf_33_BITS_31_TO_0_34_proc_m4__ETC___d798'..
+EQY 15:43:59 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.SEL_ARR_proc_m4_rf_33_BITS_31_TO_0_34_proc_m4__ETC___d798' using strategy 'sby': partitions not equivalent
+EQY 15:43:59 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.SEL_ARR_proc_m4_rf_33_BITS_31_TO_0_34_proc_m4__ETC___d808'..
+EQY 15:44:05 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.SEL_ARR_proc_m4_rf_33_BITS_31_TO_0_34_proc_m4__ETC___d808' using strategy 'sby': partitions not equivalent
+EQY 15:44:05 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.SEL_ARR_proc_m4_rf_33_BITS_31_TO_0_34_proc_m4__ETC__q17'..
+EQY 15:44:05 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.SEL_ARR_proc_m4_rf_33_BITS_31_TO_0_34_proc_m4__ETC__q17' using strategy 'sby': partitions not equivalent
+EQY 15:44:05 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.SEL_ARR_proc_m4_rf_33_BITS_31_TO_0_34_proc_m4__ETC__q23'..
+EQY 15:44:06 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.SEL_ARR_proc_m4_rf_33_BITS_31_TO_0_34_proc_m4__ETC__q23' using strategy 'sby': partitions not equivalent
+EQY 15:44:06 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.SEXT_proc_m6_pff_rv_port0__read__74_BITS_96_TO_ETC___d501'..
+EQY 15:44:06 [rtlnetlist] run: Proved equivalence of partition 'mkTop.SEXT_proc_m6_pff_rv_port0__read__74_BITS_96_TO_ETC___d501' using strategy 'sby'
+EQY 15:44:06 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.SEXT_proc_m9_pff_rv_port0__read__38_BITS_128_T_ETC___d1181'..
+EQY 15:44:19 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.SEXT_proc_m9_pff_rv_port0__read__38_BITS_128_T_ETC___d1181' using strategy 'sby': partitions not equivalent
+EQY 15:44:19 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.WILL_FIRE_RL_proc_m10_instFetchRq'..
+EQY 15:44:19 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.WILL_FIRE_RL_proc_m10_instFetchRq' using strategy 'sby': partitions not equivalent
+EQY 15:44:19 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.WILL_FIRE_RL_proc_m10_modifyPc'..
+EQY 15:44:19 [rtlnetlist] run: Proved equivalence of partition 'mkTop.WILL_FIRE_RL_proc_m10_modifyPc' using strategy 'sby'
+EQY 15:44:19 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.WILL_FIRE_RL_proc_m10_pgmInitRqEnd'..
+EQY 15:44:20 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.WILL_FIRE_RL_proc_m10_pgmInitRqEnd' using strategy 'sby': partitions not equivalent
+EQY 15:44:20 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.WILL_FIRE_RL_proc_m10_pgmInitRsEnd'..
+EQY 15:44:20 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.WILL_FIRE_RL_proc_m10_pgmInitRsEnd' using strategy 'sby': partitions not equivalent
+EQY 15:44:20 [rtlnetlist] run: Running strategy 'sby' on 'mkTop._0_CONCAT_SEXT_proc_m6_pff_rv_port0__read__74_B_ETC___d578.32'..
+EQY 15:44:35 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop._0_CONCAT_SEXT_proc_m6_pff_rv_port0__read__74_B_ETC___d578.32' using strategy 'sby': partitions not equivalent
+EQY 15:44:35 [rtlnetlist] run: Running strategy 'sby' on 'mkTop._0_CONCAT_SEXT_proc_m6_pff_rv_port0__read__74_B_ETC___d581.32'..
+EQY 15:44:35 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop._0_CONCAT_SEXT_proc_m6_pff_rv_port0__read__74_B_ETC___d581.32' using strategy 'sby': partitions not equivalent
+EQY 15:44:35 [rtlnetlist] run: Running strategy 'sby' on 'mkTop._0_CONCAT_a9920__q9'..
+EQY 15:44:36 [rtlnetlist] run: Proved equivalence of partition 'mkTop._0_CONCAT_a9920__q9' using strategy 'sby'
+EQY 15:44:36 [rtlnetlist] run: Running strategy 'sby' on 'mkTop._0_CONCAT_b9875__q10'..
+EQY 15:44:36 [rtlnetlist] run: Proved equivalence of partition 'mkTop._0_CONCAT_b9875__q10' using strategy 'sby'
+EQY 15:44:36 [rtlnetlist] run: Running strategy 'sby' on 'mkTop._0_CONCAT_proc_m6_pff_rv_BITS_128_TO_97__q11'..
+EQY 15:44:36 [rtlnetlist] run: Proved equivalence of partition 'mkTop._0_CONCAT_proc_m6_pff_rv_BITS_128_TO_97__q11' using strategy 'sby'
+EQY 15:44:36 [rtlnetlist] run: Running strategy 'sby' on 'mkTop._0_CONCAT_proc_m6_pff_rv_BITS_128_TO_97__q14'..
+EQY 15:44:39 [rtlnetlist] run: Proved equivalence of partition 'mkTop._0_CONCAT_proc_m6_pff_rv_BITS_128_TO_97__q14' using strategy 'sby'
+EQY 15:44:39 [rtlnetlist] run: Running strategy 'sby' on 'mkTop._0_CONCAT_proc_m6_pff_rv_BITS_160_TO_129__q12'..
+EQY 15:44:39 [rtlnetlist] run: Proved equivalence of partition 'mkTop._0_CONCAT_proc_m6_pff_rv_BITS_160_TO_129__q12' using strategy 'sby'
+EQY 15:44:39 [rtlnetlist] run: Running strategy 'sby' on 'mkTop._0_CONCAT_proc_m6_pff_rv_BITS_160_TO_129__q13'..
+EQY 15:44:40 [rtlnetlist] run: Proved equivalence of partition 'mkTop._0_CONCAT_proc_m6_pff_rv_BITS_160_TO_129__q13' using strategy 'sby'
+EQY 15:44:40 [rtlnetlist] run: Running strategy 'sby' on 'mkTop._0_CONCAT_proc_m6_pff_rv_port0__read__74_BITS_1_ETC___d572.0'..
+EQY 15:44:40 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop._0_CONCAT_proc_m6_pff_rv_port0__read__74_BITS_1_ETC___d572.0' using strategy 'sby': partitions not equivalent
+EQY 15:44:40 [rtlnetlist] run: Running strategy 'sby' on 'mkTop._0_CONCAT_proc_m6_pff_rv_port0__read__74_BITS_1_ETC___d584.32'..
+EQY 15:44:41 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop._0_CONCAT_proc_m6_pff_rv_port0__read__74_BITS_1_ETC___d584.32' using strategy 'sby': partitions not equivalent
+EQY 15:44:41 [rtlnetlist] run: Running strategy 'sby' on 'mkTop._0x0_CONCAT_SEL_ARR_proc_m4_rf_33_BITS_31_TO_0__ETC___d377'..
+EQY 15:44:41 [rtlnetlist] run: Proved equivalence of partition 'mkTop._0x0_CONCAT_SEL_ARR_proc_m4_rf_33_BITS_31_TO_0__ETC___d377' using strategy 'sby'
+EQY 15:44:41 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.a__h39920'..
+EQY 15:44:41 [rtlnetlist] run: Proved equivalence of partition 'mkTop.a__h39920' using strategy 'sby'
+EQY 15:44:41 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.b__h39875'..
+EQY 15:44:42 [rtlnetlist] run: Proved equivalence of partition 'mkTop.b__h39875' using strategy 'sby'
+EQY 15:44:42 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.obtain_rq_get'..
+EQY 15:44:43 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.obtain_rq_get' using strategy 'sby': partitions not equivalent
+EQY 15:44:43 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_fEpoch'..
+EQY 15:44:44 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m10_fEpoch' using strategy 'sby'
+EQY 15:44:44 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_fEpochD_IN'..
+EQY 15:44:44 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m10_fEpochD_IN' using strategy 'sby'
+EQY 15:44:44 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_fEpochEN'..
+EQY 15:44:44 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m10_fEpochEN' using strategy 'sby'
+EQY 15:44:44 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_pc'..
+EQY 15:44:45 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m10_pc' using strategy 'sby': partitions not equivalent
+EQY 15:44:45 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_pcD_IN'..
+EQY 15:44:46 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m10_pcD_IN' using strategy 'sby': partitions not equivalent
+EQY 15:44:46 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_pcEN'..
+EQY 15:44:59 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m10_pcEN' using strategy 'sby': partitions not equivalent
+EQY 15:44:59 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_pcUpdated'..
+EQY 15:45:00 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m10_pcUpdated' using strategy 'sby'
+EQY 15:45:00 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_pcUpdatedD_IN'..
+EQY 15:45:00 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m10_pcUpdatedD_IN' using strategy 'sby'
+EQY 15:45:00 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_pcUpdatedEN'..
+EQY 15:45:00 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m10_pcUpdatedEN' using strategy 'sby': partitions not equivalent
+EQY 15:45:00 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_pinit'..
+EQY 15:45:01 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m10_pinit' using strategy 'sby'
+EQY 15:45:01 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_pinitD_IN'..
+EQY 15:45:01 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m10_pinitD_IN' using strategy 'sby'
+EQY 15:45:01 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_pinitEN'..
+EQY 15:45:01 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m10_pinitEN' using strategy 'sby'
+EQY 15:45:01 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_pinitRq'..
+EQY 15:45:01 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m10_pinitRq' using strategy 'sby'
+EQY 15:45:01 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_pinitRqD_IN'..
+EQY 15:45:02 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m10_pinitRqD_IN' using strategy 'sby'
+EQY 15:45:02 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_pinitRqEN'..
+EQY 15:45:02 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m10_pinitRqEN' using strategy 'sby'
+EQY 15:45:02 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_pinitRqOfs'..
+EQY 15:45:02 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m10_pinitRqOfs' using strategy 'sby': partitions not equivalent
+EQY 15:45:02 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_pinitRqOfsD_IN'..
+EQY 15:45:03 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m10_pinitRqOfsD_IN' using strategy 'sby': partitions not equivalent
+EQY 15:45:03 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_pinitRqOfsEN'..
+EQY 15:45:03 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m10_pinitRqOfsEN' using strategy 'sby'
+EQY 15:45:03 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_pinitRsOfs'..
+EQY 15:45:03 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m10_pinitRsOfs' using strategy 'sby'
+EQY 15:45:03 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_pinitRsOfsD_IN'..
+EQY 15:45:04 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m10_pinitRsOfsD_IN' using strategy 'sby': partitions not equivalent
+EQY 15:45:04 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m10_pinitRsOfsEN'..
+EQY 15:45:04 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m10_pinitRsOfsEN' using strategy 'sby': partitions not equivalent
+EQY 15:45:04 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m13_priv'..
+EQY 15:45:22 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m13_priv' using strategy 'sby': partitions not equivalent
+EQY 15:45:22 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m13_stall'..
+EQY 15:45:23 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m13_stall' using strategy 'sby'
+EQY 15:45:23 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m13_stallD_IN'..
+EQY 15:45:26 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m13_stallD_IN' using strategy 'sby': partitions not equivalent
+EQY 15:45:26 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m13_stallEN'..
+EQY 15:45:26 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m13_stallEN' using strategy 'sby': partitions not equivalent
+EQY 15:45:26 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m13_stalled'..
+EQY 15:45:28 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m13_stalled' using strategy 'sby': partitions not equivalent
+EQY 15:45:28 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m13_stalledD_IN'..
+EQY 15:45:40 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m13_stalledD_IN' using strategy 'sby': partitions not equivalent
+EQY 15:45:40 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m13_stalledEN'..
+EQY 15:45:41 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m13_stalledEN' using strategy 'sby'
+EQY 15:45:41 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m13_stalled_78_BITS_64_TO_33_86_PLUS_0x4___d818'..
+EQY 15:45:41 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m13_stalled_78_BITS_64_TO_33_86_PLUS_0x4___d818' using strategy 'sby': partitions not equivalent
+EQY 15:45:41 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m13_stalled_78_BITS_64_TO_33_86_PLUS_SEXT_ETC___d817'..
+EQY 15:45:42 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m13_stalled_78_BITS_64_TO_33_86_PLUS_SEXT_ETC___d817' using strategy 'sby': partitions not equivalent
+EQY 15:45:42 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m13_stalled_BITS_96_TO_85__q16'..
+EQY 15:45:42 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m13_stalled_BITS_96_TO_85__q16' using strategy 'sby'
+EQY 15:45:42 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m13_stalled_BIT_96_CONCAT_proc_m13_stalle_ETC__q15'..
+EQY 15:45:43 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m13_stalled_BIT_96_CONCAT_proc_m13_stalle_ETC__q15' using strategy 'sby'
+EQY 15:45:43 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m13_stalled_BIT_96_CONCAT_proc_m13_stalle_ETC__q18'..
+EQY 15:45:43 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m13_stalled_BIT_96_CONCAT_proc_m13_stalle_ETC__q18' using strategy 'sby'
+EQY 15:45:43 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.CLK'..
+EQY 15:45:43 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.CLK' using strategy 'sby'
+EQY 15:45:43 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.EN_readRq'..
+EQY 15:45:44 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m1_bram.EN_readRq' using strategy 'sby': partitions not equivalent
+EQY 15:45:44 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.EN_write'..
+EQY 15:45:44 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.EN_write' using strategy 'sby'
+EQY 15:45:44 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.RDY_readRq'..
+EQY 15:45:44 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.RDY_readRq' using strategy 'sby'
+EQY 15:45:44 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.RDY_readRs'..
+EQY 15:45:44 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.RDY_readRs' using strategy 'sby'
+EQY 15:45:44 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.RDY_write'..
+EQY 15:45:45 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.RDY_write' using strategy 'sby'
+EQY 15:45:45 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.RST_N'..
+EQY 15:45:45 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.RST_N' using strategy 'sby'
+EQY 15:45:45 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_data'..
+EQY 15:45:46 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m1_bram.bram_data' using strategy 'sby': partitions not equivalent
+EQY 15:45:46 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_dataD_IN'..
+EQY 15:45:49 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_dataD_IN' using strategy 'sby'
+EQY 15:45:49 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_dataEN'..
+EQY 15:45:49 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m1_bram.bram_dataEN' using strategy 'sby': partitions not equivalent
+EQY 15:45:49 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_rf.ADDR_1'..
+EQY 15:45:49 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_rf.ADDR_1' using strategy 'sby'
+EQY 15:45:50 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_rf.ADDR_2'..
+EQY 15:45:50 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_rf.ADDR_2' using strategy 'sby'
+EQY 15:45:50 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_rf.ADDR_3'..
+EQY 15:45:50 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_rf.ADDR_3' using strategy 'sby'
+EQY 15:45:50 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_rf.ADDR_4'..
+EQY 15:45:50 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_rf.ADDR_4' using strategy 'sby'
+EQY 15:45:50 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_rf.ADDR_5'..
+EQY 15:45:51 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_rf.ADDR_5' using strategy 'sby'
+EQY 15:45:51 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_rf.ADDR_IN'..
+EQY 15:45:51 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_rf.ADDR_IN' using strategy 'sby'
+EQY 15:45:51 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_rf.CLK'..
+EQY 15:45:51 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_rf.CLK' using strategy 'sby'
+EQY 15:45:51 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_rf.D_IN'..
+EQY 15:45:52 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_rf.D_IN' using strategy 'sby'
+EQY 15:45:52 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_rf.WE'..
+EQY 15:45:52 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_rf.WE' using strategy 'sby'
+EQY 15:45:52 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_rfADDR_1'..
+EQY 15:45:52 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_rfADDR_1' using strategy 'sby'
+EQY 15:45:52 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_rfADDR_2'..
+EQY 15:45:53 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_rfADDR_2' using strategy 'sby'
+EQY 15:45:53 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_rfADDR_3'..
+EQY 15:45:53 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_rfADDR_3' using strategy 'sby'
+EQY 15:45:53 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_rfADDR_4'..
+EQY 15:45:53 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_rfADDR_4' using strategy 'sby'
+EQY 15:45:53 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_rfADDR_5'..
+EQY 15:45:53 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_rfADDR_5' using strategy 'sby'
+EQY 15:45:53 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_rfADDR_IN'..
+EQY 15:45:54 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_rfADDR_IN' using strategy 'sby'
+EQY 15:45:54 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_rfD_IN'..
+EQY 15:45:54 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_rfD_IN' using strategy 'sby'
+EQY 15:45:54 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_rfD_OUT_1'..
+EQY 15:45:54 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_rfD_OUT_1' using strategy 'sby'
+EQY 15:45:54 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.bram_rfWE'..
+EQY 15:45:55 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.bram_rfWE' using strategy 'sby'
+EQY 15:45:55 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.readRq_idx'..
+EQY 15:45:55 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.readRq_idx' using strategy 'sby'
+EQY 15:45:55 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.readRs'..
+EQY 15:45:55 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m1_bram.readRs' using strategy 'sby': partitions not equivalent
+EQY 15:45:55 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.write_d'..
+EQY 15:45:56 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.write_d' using strategy 'sby'
+EQY 15:45:56 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bram.write_idx'..
+EQY 15:45:56 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bram.write_idx' using strategy 'sby'
+EQY 15:45:56 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bramEN_readRq'..
+EQY 15:45:56 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bramEN_readRq' using strategy 'sby'
+EQY 15:45:56 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bramEN_write'..
+EQY 15:45:56 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bramEN_write' using strategy 'sby'
+EQY 15:45:56 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bramreadRq_idx'..
+EQY 15:45:57 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bramreadRq_idx' using strategy 'sby'
+EQY 15:45:57 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bramreadRs'..
+EQY 15:45:57 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m1_bramreadRs' using strategy 'sby': partitions not equivalent
+EQY 15:45:57 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bramwrite_d'..
+EQY 15:45:58 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m1_bramwrite_d' using strategy 'sby': partitions not equivalent
+EQY 15:45:58 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_bramwrite_idx'..
+EQY 15:45:58 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_bramwrite_idx' using strategy 'sby'
+EQY 15:45:58 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_readRq'..
+EQY 15:45:58 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m1_readRq' using strategy 'sby'
+EQY 15:45:58 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_readRqD_IN'..
+EQY 15:46:11 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m1_readRqD_IN' using strategy 'sby': partitions not equivalent
+EQY 15:46:11 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m1_readRqEN'..
+EQY 15:46:12 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m1_readRqEN' using strategy 'sby': partitions not equivalent
+EQY 15:46:12 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m2_btbTags'..
+EQY 15:46:16 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m2_btbTags' using strategy 'sby'
+EQY 15:46:16 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m2_btbTargets'..
+EQY 15:46:24 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m2_btbTargets' using strategy 'sby'
+EQY 15:46:24 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m2_btbValid'..
+EQY 15:46:24 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m2_btbValid' using strategy 'sby'
+EQY 15:46:24 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m2_btbValidD_IN'..
+EQY 15:46:25 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m2_btbValidD_IN' using strategy 'sby'
+EQY 15:46:25 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m2_btbValidEN'..
+EQY 15:46:26 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m2_btbValidEN' using strategy 'sby'
+EQY 15:46:26 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m3_pff_rv'..
+EQY 15:46:27 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m3_pff_rv' using strategy 'sby': partitions not equivalent
+EQY 15:46:27 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m3_pff_rvEN'..
+EQY 15:46:27 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m3_pff_rvEN' using strategy 'sby'
+EQY 15:46:27 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m3_pff_rv_BITS_96_TO_85__q3'..
+EQY 15:46:28 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m3_pff_rv_BITS_96_TO_85__q3' using strategy 'sby': partitions not equivalent
+EQY 15:46:28 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m3_pff_rv_BITS_96_TO_90_CONCAT_proc_m3_pf_ETC__q7'..
+EQY 15:46:28 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m3_pff_rv_BITS_96_TO_90_CONCAT_proc_m3_pf_ETC__q7' using strategy 'sby': partitions not equivalent
+EQY 15:46:28 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m3_pff_rvport1__read'..
+EQY 15:46:29 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m3_pff_rvport1__read' using strategy 'sby': partitions not equivalent
+EQY 15:46:29 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m3_pff_rvport1__write_1'..
+EQY 15:46:30 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m3_pff_rvport1__write_1' using strategy 'sby': partitions not equivalent
+EQY 15:46:30 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m3_pff_rvport2__read'..
+EQY 15:46:44 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m3_pff_rvport2__read' using strategy 'sby': partitions not equivalent
+EQY 15:46:44 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m4_rf'..
+EQY 15:47:19 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m4_rf' using strategy 'sby': partitions not equivalent
+EQY 15:47:19 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m4_rfD_IN'..
+EQY 15:47:34 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m4_rfD_IN' using strategy 'sby': partitions not equivalent
+EQY 15:47:34 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m5_sbFlags'..
+EQY 15:47:35 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m5_sbFlags' using strategy 'sby'
+EQY 15:47:35 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m5_sbFlagsD_IN'..
+EQY 15:47:51 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m5_sbFlagsD_IN' using strategy 'sby': partitions not equivalent
+EQY 15:47:51 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m5_sbFlagsEN'..
+EQY 15:48:08 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m5_sbFlagsEN' using strategy 'sby': partitions not equivalent
+EQY 15:48:08 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m6_pff_rv'..
+EQY 15:48:09 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m6_pff_rv' using strategy 'sby': partitions not equivalent
+EQY 15:48:09 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m6_pff_rvD_IN'..
+EQY 15:48:30 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m6_pff_rvD_IN' using strategy 'sby': partitions not equivalent
+EQY 15:48:30 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m6_pff_rvEN'..
+EQY 15:48:30 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m6_pff_rvEN' using strategy 'sby'
+EQY 15:48:30 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m6_pff_rv_BITS_128_TO_97__q2'..
+EQY 15:48:30 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m6_pff_rv_BITS_128_TO_97__q2' using strategy 'sby': partitions not equivalent
+EQY 15:48:30 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m6_pff_rv_BITS_160_TO_129__q1'..
+EQY 15:48:31 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m6_pff_rv_BITS_160_TO_129__q1' using strategy 'sby': partitions not equivalent
+EQY 15:48:31 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m6_pff_rv_BITS_96_TO_85__q8'..
+EQY 15:48:31 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m6_pff_rv_BITS_96_TO_85__q8' using strategy 'sby': partitions not equivalent
+EQY 15:48:31 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m6_pff_rv_port0__read__74_BITS_160_TO_129_ETC___d606'..
+EQY 15:48:32 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m6_pff_rv_port0__read__74_BITS_160_TO_129_ETC___d606' using strategy 'sby': partitions not equivalent
+EQY 15:48:32 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m6_pff_rv_port0__read__74_BITS_160_TO_129_ETC___d613'..
+EQY 15:48:32 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m6_pff_rv_port0__read__74_BITS_160_TO_129_ETC___d613' using strategy 'sby': partitions not equivalent
+EQY 15:48:32 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m6_pff_rv_port0__read__74_BITS_64_TO_33_9_ETC___d495'..
+EQY 15:48:33 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m6_pff_rv_port0__read__74_BITS_64_TO_33_9_ETC___d495' using strategy 'sby': partitions not equivalent
+EQY 15:48:33 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m6_pff_rvport1__read'..
+EQY 15:48:34 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m6_pff_rvport1__read' using strategy 'sby': partitions not equivalent
+EQY 15:48:34 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m6_pff_rvport2__read'..
+EQY 15:48:34 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m6_pff_rvport2__read' using strategy 'sby'
+EQY 15:48:34 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m7_pff_rv'..
+EQY 15:48:35 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m7_pff_rv' using strategy 'sby'
+EQY 15:48:35 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m7_pff_rvEN'..
+EQY 15:48:35 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m7_pff_rvEN' using strategy 'sby'
+EQY 15:48:35 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m7_pff_rvEN_port0__write'..
+EQY 15:48:54 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m7_pff_rvEN_port0__write' using strategy 'sby': partitions not equivalent
+EQY 15:48:54 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m7_pff_rvport1__read'..
+EQY 15:49:10 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m7_pff_rvport1__read' using strategy 'sby': partitions not equivalent
+EQY 15:49:10 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m8_eEpoch'..
+EQY 15:49:11 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m8_eEpoch' using strategy 'sby'
+EQY 15:49:11 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m8_eEpochD_IN'..
+EQY 15:49:11 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m8_eEpochD_IN' using strategy 'sby'
+EQY 15:49:11 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m8_eEpochEN'..
+EQY 15:49:12 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m8_eEpochEN' using strategy 'sby'
+EQY 15:49:12 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m9_pff_rv'..
+EQY 15:49:29 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m9_pff_rv' using strategy 'sby': partitions not equivalent
+EQY 15:49:29 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m9_pff_rvD_IN'..
+EQY 15:52:53 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m9_pff_rvD_IN' using strategy 'sby': partitions not equivalent
+EQY 15:52:53 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m9_pff_rvEN'..
+EQY 15:52:53 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m9_pff_rvEN' using strategy 'sby'
+EQY 15:52:53 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m9_pff_rv_BITS_128_TO_117__q19'..
+EQY 15:52:54 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m9_pff_rv_BITS_128_TO_117__q19' using strategy 'sby': partitions not equivalent
+EQY 15:52:54 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m9_pff_rv_BITS_192_TO_161_PLUS_SEXT_proc__ETC__q22'..
+EQY 15:52:55 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m9_pff_rv_BITS_192_TO_161_PLUS_SEXT_proc__ETC__q22' using strategy 'sby': partitions not equivalent
+EQY 15:52:55 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m9_pff_rv_BIT_128_CONCAT_proc_m9_pff_rv_B_ETC__q20'..
+EQY 15:52:55 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m9_pff_rv_BIT_128_CONCAT_proc_m9_pff_rv_B_ETC__q20' using strategy 'sby': partitions not equivalent
+EQY 15:52:55 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m9_pff_rv_BIT_128_CONCAT_proc_m9_pff_rv_B_ETC__q21'..
+EQY 15:52:56 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m9_pff_rv_BIT_128_CONCAT_proc_m9_pff_rv_B_ETC__q21' using strategy 'sby': partitions not equivalent
+EQY 15:52:56 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m9_pff_rv_port0__read__38_BITS_96_TO_65_1_ETC___d1180'..
+EQY 15:52:57 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m9_pff_rv_port0__read__38_BITS_96_TO_65_1_ETC___d1180' using strategy 'sby': partitions not equivalent
+EQY 15:52:57 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m9_pff_rv_port0__read__38_BITS_96_TO_65_1_ETC___d1192'..
+EQY 15:52:57 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m9_pff_rv_port0__read__38_BITS_96_TO_65_1_ETC___d1192' using strategy 'sby': partitions not equivalent
+EQY 15:52:57 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m9_pff_rv_port0__read__38_BITS_96_TO_65_1_ETC___d1236'..
+EQY 15:52:58 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m9_pff_rv_port0__read__38_BITS_96_TO_65_1_ETC___d1236' using strategy 'sby': partitions not equivalent
+EQY 15:52:58 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m9_pff_rvport1__read'..
+EQY 15:52:59 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m9_pff_rvport1__read' using strategy 'sby': partitions not equivalent
+EQY 15:52:59 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m9_pff_rvport1__write_1'..
+EQY 15:53:00 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.proc_m9_pff_rvport1__write_1' using strategy 'sby': partitions not equivalent
+EQY 15:53:00 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.proc_m9_pff_rvport2__read'..
+EQY 15:53:01 [rtlnetlist] run: Proved equivalence of partition 'mkTop.proc_m9_pff_rvport2__read' using strategy 'sby'
+EQY 15:53:01 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqs.CLK'..
+EQY 15:53:02 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rqs.CLK' using strategy 'sby'
+EQY 15:53:02 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqs.CLR'..
+EQY 15:53:02 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rqs.CLR' using strategy 'sby'
+EQY 15:53:02 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqs.DEQ'..
+EQY 15:53:02 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rqs.DEQ' using strategy 'sby'
+EQY 15:53:02 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqs.D_IN'..
+EQY 15:53:03 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.rqs.D_IN' using strategy 'sby': partitions not equivalent
+EQY 15:53:03 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqs.D_OUT'..
+EQY 15:53:03 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rqs.D_OUT' using strategy 'sby'
+EQY 15:53:03 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqs.EMPTY_N'..
+EQY 15:53:04 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rqs.EMPTY_N' using strategy 'sby'
+EQY 15:53:04 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqs.ENQ'..
+EQY 15:53:04 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.rqs.ENQ' using strategy 'sby': partitions not equivalent
+EQY 15:53:04 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqs.FULL_N'..
+EQY 15:53:04 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rqs.FULL_N' using strategy 'sby'
+EQY 15:53:04 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqs.RST'..
+EQY 15:53:05 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rqs.RST' using strategy 'sby'
+EQY 15:53:05 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqs.d1di'..
+EQY 15:53:05 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.rqs.d1di' using strategy 'sby': partitions not equivalent
+EQY 15:53:05 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqs.data0_reg'..
+EQY 15:53:06 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.rqs.data0_reg' using strategy 'sby': partitions not equivalent
+EQY 15:53:06 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqs.data1_reg'..
+EQY 15:53:07 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.rqs.data1_reg' using strategy 'sby': partitions not equivalent
+EQY 15:53:07 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqs.empty_reg'..
+EQY 15:53:07 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.rqs.empty_reg' using strategy 'sby': partitions not equivalent
+EQY 15:53:07 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqs.full_reg'..
+EQY 15:53:07 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.rqs.full_reg' using strategy 'sby': partitions not equivalent
+EQY 15:53:07 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqsCLR'..
+EQY 15:53:08 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rqsCLR' using strategy 'sby'
+EQY 15:53:08 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqsDEQ'..
+EQY 15:53:08 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rqsDEQ' using strategy 'sby'
+EQY 15:53:08 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqsD_IN'..
+EQY 15:53:09 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.rqsD_IN' using strategy 'sby': partitions not equivalent
+EQY 15:53:09 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqsD_OUT'..
+EQY 15:53:09 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rqsD_OUT' using strategy 'sby'
+EQY 15:53:09 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqsEMPTY_N'..
+EQY 15:53:09 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rqsEMPTY_N' using strategy 'sby'
+EQY 15:53:09 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqsENQ'..
+EQY 15:53:10 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.rqsENQ' using strategy 'sby': partitions not equivalent
+EQY 15:53:10 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rqsFULL_N'..
+EQY 15:53:10 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.rqsFULL_N' using strategy 'sby': partitions not equivalent
+EQY 15:53:10 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rss.CLK'..
+EQY 15:53:11 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rss.CLK' using strategy 'sby'
+EQY 15:53:11 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rss.CLR'..
+EQY 15:53:11 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rss.CLR' using strategy 'sby'
+EQY 15:53:11 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rss.DEQ'..
+EQY 15:53:11 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.rss.DEQ' using strategy 'sby': partitions not equivalent
+EQY 15:53:11 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rss.D_IN'..
+EQY 15:53:12 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rss.D_IN' using strategy 'sby'
+EQY 15:53:12 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rss.D_OUT'..
+EQY 15:53:12 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rss.D_OUT' using strategy 'sby'
+EQY 15:53:12 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rss.EMPTY_N'..
+EQY 15:53:13 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rss.EMPTY_N' using strategy 'sby'
+EQY 15:53:13 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rss.ENQ'..
+EQY 15:53:13 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rss.ENQ' using strategy 'sby'
+EQY 15:53:13 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rss.FULL_N'..
+EQY 15:53:13 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rss.FULL_N' using strategy 'sby'
+EQY 15:53:13 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rss.RST'..
+EQY 15:53:13 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rss.RST' using strategy 'sby'
+EQY 15:53:13 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rss.d1di'..
+EQY 15:53:14 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.rss.d1di' using strategy 'sby': partitions not equivalent
+EQY 15:53:14 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rss.data0_reg'..
+EQY 15:53:14 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.rss.data0_reg' using strategy 'sby': partitions not equivalent
+EQY 15:53:14 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rss.data1_reg'..
+EQY 15:53:15 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rss.data1_reg' using strategy 'sby'
+EQY 15:53:15 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rss.empty_reg'..
+EQY 15:53:15 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.rss.empty_reg' using strategy 'sby': partitions not equivalent
+EQY 15:53:15 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rss.full_reg'..
+EQY 15:53:15 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.rss.full_reg' using strategy 'sby': partitions not equivalent
+EQY 15:53:15 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rssCLR'..
+EQY 15:53:16 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rssCLR' using strategy 'sby'
+EQY 15:53:16 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rssDEQ'..
+EQY 15:53:16 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.rssDEQ' using strategy 'sby': partitions not equivalent
+EQY 15:53:16 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rssD_IN'..
+EQY 15:53:16 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rssD_IN' using strategy 'sby'
+EQY 15:53:16 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rssD_OUT'..
+EQY 15:53:17 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rssD_OUT' using strategy 'sby'
+EQY 15:53:17 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rssD_OUT_BITS_15_TO_0__q5'..
+EQY 15:53:17 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.rssD_OUT_BITS_15_TO_0__q5' using strategy 'sby': partitions not equivalent
+EQY 15:53:17 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rssD_OUT_BITS_7_TO_0__q4'..
+EQY 15:53:20 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rssD_OUT_BITS_7_TO_0__q4' using strategy 'sby'
+EQY 15:53:20 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rssEMPTY_N'..
+EQY 15:53:20 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.rssEMPTY_N' using strategy 'sby': partitions not equivalent
+EQY 15:53:20 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rssENQ'..
+EQY 15:53:20 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rssENQ' using strategy 'sby'
+EQY 15:53:20 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.rssFULL_N'..
+EQY 15:53:21 [rtlnetlist] run: Proved equivalence of partition 'mkTop.rssFULL_N' using strategy 'sby'
+EQY 15:53:21 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.x_16__h123466'..
+EQY 15:53:33 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.x_16__h123466' using strategy 'sby': partitions not equivalent
+EQY 15:53:33 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.x_17__h56190'..
+EQY 15:53:34 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.x_17__h56190' using strategy 'sby': partitions not equivalent
+EQY 15:53:34 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.x_2__h27579'..
+EQY 15:53:34 [rtlnetlist] run: Proved equivalence of partition 'mkTop.x_2__h27579' using strategy 'sby'
+EQY 15:53:34 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.x_4__h24321'..
+EQY 15:53:34 [rtlnetlist] run: Proved equivalence of partition 'mkTop.x_4__h24321' using strategy 'sby'
+EQY 15:53:34 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.x_6__h27667'..
+EQY 15:53:35 [rtlnetlist] run: Proved equivalence of partition 'mkTop.x_6__h27667' using strategy 'sby'
+EQY 15:53:35 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.x_6__h38443'..
+EQY 15:53:35 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.x_6__h38443' using strategy 'sby': partitions not equivalent
+EQY 15:53:35 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.x_7__h54799'..
+EQY 15:53:36 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.x_7__h54799' using strategy 'sby': partitions not equivalent
+EQY 15:53:36 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.x_9__h29264'..
+EQY 15:53:36 [rtlnetlist] run: Proved equivalence of partition 'mkTop.x_9__h29264' using strategy 'sby'
+EQY 15:53:36 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.x_9__h45728'..
+EQY 15:53:37 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.x_9__h45728' using strategy 'sby': partitions not equivalent
+EQY 15:53:37 [rtlnetlist] run: make -f strategies.mk summary
+EQY 15:53:37 [rtlnetlist] run: make[1]: Entering directory '/home/user/formal-tools/work/exp1/rtlnetlist'
+EQY 15:53:37 [rtlnetlist] run: make[1]: Leaving directory '/home/user/formal-tools/work/exp1/rtlnetlist'
+EQY 15:53:37 [rtlnetlist] run: make: Leaving directory '/home/user/formal-tools/work/exp1/rtlnetlist'
+EQY 15:53:37 [rtlnetlist] run: finished (returncode=0)
+EQY 15:53:37 [rtlnetlist] summary: Elapsed clock time [H:MM:SS (secs)]: 0:31:26 (1886)
+EQY 15:53:37 [rtlnetlist] summary: Elapsed process time [H:MM:SS (secs)]: 0:28:06 (1686)
+EQY 15:53:37 [rtlnetlist] DONE (FAIL, rc=2)

@@ -41,11 +41,29 @@ L'équivalence **non bornée** par induction (`equiv_make` / `equiv_simple` / `e
 - `expose` sans sélection exporte tous les signaux publics comme ports ;
 - la synthèse supprime ou fusionne 268 bits de bascules (2 420 dans le RTL, 2 152 dans la netlist), ce qui laisse des états non appariés et casse l'induction ; je n'ai pas pu établir précisément lesquels.
 
-Piste non explorée : `eqy` / SymbiYosys (absents d'Ubuntu ; à installer depuis les sources, révisions à épingler), qui automatisent l'appariement des registres. À reprendre si T4 doit être fermé complètement.
+Piste `eqy` / SymbiYosys : essayée le 2026-10-23, voir §2 ter (non aboutie).
 
 ### Périmètre non couvert
 
 La mémoire programme (`RegFile`, 1024×32) et les FIFO (`FIFO2`) sont **hors** du contrôle borné de `mkTop` (boîtes noires identiques). Les FIFO se prouvent séparément (la FIFO de 32 bits est équivalente, preuve non bornée). La mémoire n'est validée que par la simulation au niveau des portes ci-dessous.
+
+### 2 ter. Tentative d'équivalence non bornée avec `eqy` (C3, 2026-10-23) : **non aboutie**
+
+**Outils** (installés hors dépôt dans `~/formal-tools` de WSL, versions épinglées) : `eqy` et `sby` au tag `yosys-0.33` (commits `6f88693` et `85dd50b`, appariés au Yosys 0.33 du paquet Ubuntu), Yices 2.6.5 (`8e6297e`, compilé depuis les sources), et le paquet `yosys-dev` 0.33-5build2 extrait sans installation (en-têtes pour compiler les plugins d'`eqy` ; un `yosys-config` sans `-lreadline` est dans `~/formal-tools/bin`). Environnement : `scripts/eqy-env.sh`. Reproduction : `GEN=<répertoire du Verilog> MODE=fine|mono bash scripts/eqy-rtl-netlist.sh` (`eqy/rtl-netlist.eqy`, `eqy/part-*.inc`) ; sorties dans `docs/c3-eqy/`.
+
+**Entrée.** Verilog régénéré le 2026-10-16 (processeur de J3b ; `mkTop.v` SHA-256 `17fd2795…`), synthèse hiérarchique `synth_ecp5 -noflatten`, puis aplatissement des deux côtés. Périmètre : `mkTop` et ses FIFO ; la mémoire programme `RegFile` est **coupée** (ses sorties deviennent des entrées communes ; ses entrées sont comparées). Les 10 multiplieurs `MULT18X18D` de la netlist sont simulés par `eqy/mult18x18d-model.v`, **un modèle écrit ici** : Yosys 0.33 n'en fournit qu'une boîte noire.
+
+**Résultats (aucun n'est une équivalence).**
+
+| Essai | Résultat |
+|---|---|
+| Une partition par bit (4 254) | Yosys atteint 9,3 Go et est tué par le noyau (code 137) pendant l'écriture des partitions (36 min, deux fois). |
+| `join *` : 261 partitions, induction de profondeur 5 (Yices), points de coupe internes appariés par nom | 31 min. **111 partitions sur 261 démontrées** (induction, `docs/c3-eqy/fine-prouvees.txt`). **150 donnent un contre-exemple dès l'étape 0** du cas de base (`fine-echecs.txt`), aucun délai dépassé. |
+| Une seule partition (aucune coupe interne), délai 2 400 s | 11 min : contre-exemple au cas de base, plusieurs points d'appariement internes divergents (`mono-sortie.txt`). |
+
+**Ce qui est établi** : seulement que les 111 partitions ci-dessus sont équivalentes *sous l'hypothèse que les points de coupe appariés par nom sont égaux* (hypothèse de partition d'`eqy`), et que l'état de chaque partition d'entrée est arbitraire. **Rien n'est établi sur `mkTop` entier.** Ne pas lire « 111 / 261 » comme une couverture.
+
+**Diagnostic de ce qui bloque.** Les contre-exemples sont combinatoires : à valeurs égales des registres appariés, le cône du RTL et celui de la netlist donnent des valeurs différentes (exemple : `IF_proc_m13_priv_…_d1393`, RTL 0, netlist 4, registre d'instruction `pff_rv` quasi nul). Comme `eqy` laisse l'état initial arbitraire (`formalff -ff2anyinit`) et que la synthèse a fusionné ou supprimé des bascules (écart de 268 bits déjà noté plus haut, non apparié), deux explications restent possibles et **je n'ai pas pu les départager** : (a) une différence qui n'apparaît que dans des états inatteignables, à écarter par un invariant (par exemple des bits de validité du pipeline) ; (b) une différence réelle atteignable. Le contrôle borné depuis le reset (§2, 12 cycles) n'a pas été refait pour le matériel avec M, ce qui aurait tranché ; il n'a pas été lancé ici (la version sans M demandait 18 min et 10 Go). Piste suivante : imposer l'état de reset des deux côtés (cas de base) et ajouter les invariants du pipeline, ou reprendre le miter borné de `scripts/bmc-equiv.sh` sur le matériel actuel.
 
 ## 3. Simulation au niveau des portes
 
