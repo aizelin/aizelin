@@ -1,0 +1,6 @@
+SUCCESS : RTL et netlist indiscernables sur 4 cycles après reset (toutes entrées)
+rc=0 duree=473 s
+18:05:08 10933 MB
+Solving problem with 8941054 variables and 23956809 clauses..
+SAT proof finished - no model found: SUCCESS!
+End of script. Logfile hash: ea37265ec4, CPU: user 166.07s system 43.88s, MEM: 9088.27 MB peak
