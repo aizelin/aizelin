@@ -36,7 +36,7 @@ Chaque flèche est soit un théorème Rocq, soit un écart explicitement listé 
 | **Silicium** | ≈ 50 000 LUT4 sur ECP5-85k, 5,8 MHz, simulation aux portes identique au RTL |
 | **Logiciel** | micronoyau (processus, messages, tourniquet) + 2 programmes C en mode U |
 | **Tests** | riscv-arch-test 38/38, tests différentiels aléatoires contre une référence indépendante |
-| **Théorème final** | `KReset.system_from_reset` : depuis le reset, avec l'image réelle en mémoire, autant de phases que l'on veut |
+| **Théorème final** | `KFinalC.system_from_reset_C` : depuis le reset, avec l'image réelle en mémoire, toute exécution enchaîne autant de phases que l'on veut |
 
 ## Pour qui ne connaît pas la technique
 
@@ -161,7 +161,7 @@ Cliquer sur le bloc ALU pendant l'exécution afficherait :
 - **État avant / après** : valeurs des opérandes et du registre destination.
 - **Spécification** : résultat attendu selon le modèle RISC-V (riscv-coq).
 - **Tests** : résultats des tests différentiels et d'architecture concernés.
-- **Preuve** : lien vers le théorème Rocq pertinent, quand la correspondance entre le composant et la preuve a été établie (par exemple `kamiStep_priv_sound`, `user_store_confined`, `system_from_reset`).
+- **Preuve** : lien vers le théorème Rocq pertinent, quand la correspondance entre le composant et la preuve a été établie (par exemple `kamiStep_priv_sound`, `user_store_confined`, `system_from_reset_C`).
 
 **Règle de rigueur :** une animation montre un *événement observé* ; un théorème prouve une *propriété dans le cadre de ses hypothèses*. L'interface ne doit jamais laisser croire que chaque événement affiché a été individuellement prouvé. Chaque lien vers une preuve affichera aussi ses hypothèses, tirées de [docs/tcb.md](docs/tcb.md).
 
