@@ -255,7 +255,7 @@ Dernier palier de l'option A : le noyau doit pouvoir **interdire** à un process
 
 | # | Décision | Raison |
 |---|---|---|
-| **E1** | **Chargements et rangements seulement** ; l'accès instruction n'est pas vérifié par le matériel (un saut hors de la partition reste permis). La plateforme le déclare **échec de plateforme** (comme les encodages réservés de l'A2.3), donc exclu des théorèmes. | Évite de toucher au fetch. Le noyau peut empêcher les sauts hors partition autrement (code des processus vérifié ou mis en mémoire non exécutable par construction). À réexaminer avec l'utilisateur. |
+| **E1** | **Chargements et rangements seulement** ; l'accès instruction n'est pas vérifié par le matériel (un saut hors de la partition reste permis). La plateforme le déclare **échec de plateforme** (comme les encodages réservés de l'A2.3), donc exclu des théorèmes. | Évite de toucher au fetch. Le noyau peut empêcher les sauts hors partition autrement (code des processus vérifié ou mis en mémoire non exécutable par construction). À réexaminer avec l'utilisateur. **Levée par C4b (2026-10-24, §9.10)** : le matériel vérifie maintenant le fetch (faute de cause 1) et T-priv le démontre. |
 | **E2** | **Un nombre fixe de régions** (ex. 4), mode `NAPOT` et `TOR` seulement, pas de verrouillage `L` (le noyau tourne en mode M, qui n'est pas contraint). | Réduit la preuve et la surface matérielle ; suffit pour 2 à 4 partitions statiques (plan, §J4). |
 | **E3** | **Spécification d'abord** : une fonction pure `pmp_ok regs mode accessType addr` dans `PrivPlatform.v`, branchée sur `translate` ; le matériel doit lui être égal sur les chargements et rangements. | Même méthode que pour les interruptions (spécification, puis `hw_matches`, puis glue). |
 | **E4** | **Fautes permissives** comme pour les interruptions : la spécification autorise le trap, et les tests exigent que le matériel le prenne quand la PMP l'impose. | Évite d'imposer un comportement temporel. |
@@ -342,7 +342,7 @@ Options :
 
 **Synthèse ECP5** (Yosys + nextpnr-ecp5, système complet) : 50 196 LUT4 et 2 837 bascules (49 701 LUT4 à A4.0 : +495 pour la vérification PMP), fréquence maximale **5,80 MHz** (la cible de 6 MHz échoue de peu, comme depuis A3.2).
 
-**Hors du théorème** : la vérification des **fetchs** (décision E1) ; les modes NA4 et NAPOT et le verrou L (masque WARL) ; tout ce qui concerne le MMIO au-delà de ce que `pmp_gate` décide pour la source `Execute`. L'isolation du mode U repose sur `pmp_ok_user_sound` (`PmpSpec.v`) et sur le lien matériel ↔ spécification ci-dessus.
+**Hors du théorème** : (la vérification des **fetchs**, décision E1, est faite depuis C4b : §9.10) ; les modes NA4 et NAPOT et le verrou L (masque WARL) ; tout ce qui concerne le MMIO au-delà de ce que `pmp_gate` décide pour la source `Execute`. L'isolation du mode U repose sur `pmp_ok_user_sound` (`PmpSpec.v`) et sur le lien matériel ↔ spécification ci-dessus.
 
 ### 9.10 C4b (2026-10-23, branche `c4b-wip`) : PMP sur le fetch
 
