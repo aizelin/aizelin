@@ -28,6 +28,8 @@ cp "$root"/proofs/kernel/KImage.v "$KB"/
 for f in entry exit tramp kernel consts ctxs args tabs cur; do cp "$KB/$f.txt.out" "$OUT/$f.txt"; done
 python3 "$root/scripts/mk-image.py" "$OUT" boot.bin "$UB/producer.bin" "$UB/consumer.bin" "$OUT"
 BOOT=boot.bin PROD="$UB/producer.bin" CONS="$UB/consumer.bin" python3 "$root/scripts/check-image.py" "$OUT"
+# l'image est aussi l'objet formel de proofs/kernel/KImageHex.v : elle doit coïncider avec sa transcription Coq
+python3 "$root/scripts/hex-to-coq.py" "$OUT" --check "$root/proofs/kernel/KImageWords.v"
 
 echo "==> simulation (Verilator, $CYCLES cycles)"
 cp "$root/verif/demo/tb.v" tb.v
