@@ -14,15 +14,15 @@ Chaque flèche est soit un théorème Rocq, soit un écart explicitement listé 
 
 > **En deux mots (pour qui ne connaît pas la technique).** On construit un petit ordinateur dont le processeur n'est pas seulement *testé* : on a *démontré par ordinateur* qu'il fait exactement ce que sa description officielle dit. Le travail consiste à lui ajouter, une par une, les capacités qu'il faut pour faire tourner un vrai système (multiplication, gestion des accidents, interruptions, horloge, puis protection de la mémoire), en refaisant la démonstration à chaque ajout.
 
-## État au 2026-10-21
+## État au 2026-10-24
 
 | Jalon | Sujet | État |
 |---|---|---|
 | J0 | Environnement (WSL2, opam, bedrock2 qui compile) | **fait** (2026-10-10) |
 | J1b | Fermer les écarts de preuve du socle (preuves désactivées, lemmes admis) | **fait** (2026-10-10) : plus aucun axiome non standard |
 | J1 | Reproduction de la démo ampoule + audit d'écarts | **fait** (2026-10-12) |
-| J2 | RTL → portes, équivalence, FPGA | **en grande partie** : synthèse, placement-routage, simulation aux portes, tests d'architecture ; restent l'équivalence non bornée, RVFI/riscv-formal, un essai sur carte |
-| J3 | Extensions du CPU | **fait** : M, Zicsr, traps précis, interruptions (logicielles et timer), protection mémoire PMP ; T-priv démontré |
+| J2 | RTL → portes, équivalence, FPGA | **en grande partie** : synthèse, placement-routage, simulation aux portes, tests d'architecture ; l'équivalence non bornée RTL↔netlist n'a pas abouti (C3 : eqy, ABC, rIC3 sans verdict ; contrôle borné à 140 cycles depuis le reset avec M) ; restent RVFI/riscv-formal et un essai sur carte |
+| J3 | Extensions du CPU | **fait** : M, Zicsr, traps précis, interruptions (logicielles et timer), protection mémoire PMP sur les données et sur le fetch (C4b), reconfigurée par processus (C4a) ; T-priv démontré |
 | J4 | Modèle d'exécution du noyau | **fait** : `trap_entry`, `trap_exit`, tremplin prouvés au niveau ISA |
 | J5 | Micronoyau prouvé | **fait** : noyau bedrock2 prouvé contre une spécification abstraite, compilé, théorème d'isolation |
 | J6 | Programmes utilisateur CompCert | **fait** : deux processus qui échangent un message à travers le noyau, démo sur le RTL (Verilator), validateur de traduction, `boot.s` prouvé, confinement du mode U |
@@ -43,7 +43,7 @@ Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journaux techniques 
 
 ### Ce qui reste
 
-1. ~~`KSafe`~~ **fait (2026-10-22, `KSafeImg.ksafe_img`)**. L image `.hex` est contrôlée par `scripts/check-image.py` (pas prouvée en Coq).
+1. ~~`KSafe`~~ **fait (2026-10-22, `KSafeImg.ksafe_img`)** ; ~~lien aux octets du `.hex`~~ **fait (2026-10-24, `KImageHex2.dynboot_hex` sur les octets transcrits ; `scripts/check-image.py` reste un contrôle indépendant)**.
 2. **J8** : `KReset.system_from_reset` part de l'état de reset avec la mémoire réelle (`KImageHex.img_mem`, octets de l'image transcrits par `scripts/hex-to-coq.py`) et traverse `boot.s` (`KernelBootRT.boot_RT`) ; `Hled` est démontrée. Restent `hw_ok h` au reset et des registres définis (vrais du matériel, non reliés formellement à l'état initial Kami), et la transcription `.hex` → Coq, contrôlée par `hex-to-coq.py --check`.
 3. **J2 restant** : équivalence non bornée, RVFI + riscv-formal, UART, essai sur carte.
 4. **J9** (étendu) : ASIC.
@@ -70,7 +70,7 @@ Liste détaillée et à jour : [docs/tcb.md](docs/tcb.md). Les principales :
 - **Outils non prouvés** : le noyau de Rocq, l'extraction Kami → Bluespec, `bsc`, Yosys, nextpnr, le FPGA, l'assembleur GNU (mots de `boot.s`), CompCert (sa sémantique n'est pas reliée à riscv-coq ; ABI avec flottants que ce CPU n'a pas, programmes entiers uniquement ; licence non commerciale).
 - **Spécification écrite à la main** pour les traps privilégiés, les interruptions et la PMP (riscv-coq n'en a pas) : contrôlée par tests différentiels et QEMU, pas par une preuve de fidélité. riscv-coq est patché pour les CSR PMP.
 - Sûreté du noyau `KSafe imgP` démontrée (J8 B3) ; disposition de l'image et état d'amorçage démontrés sur les octets réels de l'image (`KImageHex2.dynboot_hex`, 2026-10-24). Supposés : `hw_ok` à la mise sous tension et registres définis (`KReset.system_from_reset` part de là et traverse `boot.s`) ; la transcription `.hex` → Coq est contrôlée par `scripts/hex-to-coq.py --check`, pas prouvée.
-- **Le fetch en mode U n'est pas vérifié par la PMP** (décision E1) ; les deux processus ne sont pas isolés l'un de l'autre en mémoire (même région inscriptible), seulement du noyau ; le mode U peut écrire toute la plage `[0x4000, 0x10012000)`.
+- **Isolation entre les deux processus** (C4a, C4b) : la PMP est reconfigurée à chaque changement de processus et vérifie données et fetch, donc un processus n'écrit que sa pile (ou le port, pour le consommateur) ; mais, avec quatre entrées TOR, le code et les données en lecture seule de l'autre processus restent lisibles et exécutables, et le consommateur peut écrire toute la plage `[0x6000, 0x10013000)`.
 - **Interruptions asynchrones non modélisées** dans la sûreté du mode U (masquées en pratique) ; aucune garantie de latence ni de vivacité.
 - **Écarts à l'ISA** (volontaires, listés) : `mip.MTIP` lu à 0, `MPRV`/`TW` figés, `wfi`/`sfence.vma` sans effet, `mtvec` direct seulement, pas de mode S.
 - **Fréquence faible** (≈ 6 MHz), ≈ 60 % de la puce, aucun essai sur une vraie carte.

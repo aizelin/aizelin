@@ -161,11 +161,11 @@ Chaque ligne : ce qu'il faut, difficulté, dépendance. « Fait » = commité et
 **C. Matériel et chaîne de synthèse (demande une carte ou des outils)**
 8. **C1 — Essai sur carte** : brochage de la carte achetée (`UART_PIN`), vérifier fréquence, afficher le message. Dépend de l'achat.
 9. **C2 — Modèle `DP16KD`** confronté au composant réel (par le comportement sur carte). Dépend de C1.
-10. **C3 — Équivalence RTL↔netlist non bornée (`eqy`)**, RVFI + riscv-formal. Difficulté moyenne, outils à installer.
-11. **C4 — Isolation mémoire entre les deux processus et vérification du fetch** : reconfigurer la PMP à chaque changement de processus (le noyau devrait écrire les CSR PMP) et vérifier l'accès instruction dans le cœur ; chantier de conception (matériel + noyau + preuves).
+10. **C3 — Équivalence RTL↔netlist non bornée (`eqy`)**, RVFI + riscv-formal. **Tenté les 2026-10-23/24, non abouti** : eqy (111 partitions sur 261, contre-exemples d'origine indéterminée), PDR/interpolation d'ABC, rIC3 (IC3 et k-induction) sans verdict ; seul résultat positif, aucun écart sur 140 cycles depuis le reset avec M (BMC d'ABC). RVFI évalué, non réalisé. Suite possible : invariants de pipeline écrits à la main (long, incertain). Détail `docs/j2-synthese-ecp5.md` §2 ter.
+11. **C4 — Isolation mémoire entre les deux processus et vérification du fetch** : **fait** (C4a le 2026-10-23 : PMP par processus écrite par le stub de sortie, `user_store_confined` ; C4b le 2026-10-24 : faute de fetch de cause 1 dans le cœur, T-priv étendu, tests `GEN_PMP`). Écart résiduel : le code de l'autre processus reste lisible et exécutable (quatre entrées TOR). Détail `docs/c4-isolation-memoire.md`.
 12. **C5 — ASIC (J9)** : hors de portée sans accès à une fonderie ; seulement des études (Yosys/OpenROAD).
 
-**Ordre d'exécution** : A1 → A2 → A3 → A4, puis B1 (en attendant la décision sur B2), C3 ; C1/C2/C4 quand la carte est disponible.
+**Ordre d'exécution** : A1 → A2 → A3 → A4, puis B1 (en attendant la décision sur B2), C3 ; C1/C2/C4 quand la carte est disponible. **Bilan au 2026-10-24** : A1–A4, B1–B3, C4 faits et fusionnés dans `main` ; C3 tenté sans verdict ; restent C1/C2 (carte) et C5.
 
 ## Limites connues
 
