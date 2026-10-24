@@ -2379,6 +2379,17 @@
       ([rv32FetchBad] vrai) prend la faute à la place de l'instruction, quelle qu'elle soit.  Les règles
       [execLd], [execLdZ], [execSt] ne peuvent pas s'exécuter (leur garde [memFault] est fausse) ;
       [execLdF], [execStF], [execNm], [execNmZ] écrivent le même trap. *)
+  (** La garde [!memFault] d'une règle mémoire est fausse quand le fetch est refusé.  Lemme séparé : la
+      même preuve, faite dans le contexte de la règle, ne finit pas dans le noyau (cas [execLd]). *)
+  Lemma memFault_fetch_absurd x3 h md (kp rp a i: Word.word 32) :
+    hw_rel x3 h md -> AddrAligned rp -> kp = rp ->
+    pmp_fetchR (of_hw h) md (Zmod.unsigned rp) = false ->
+    negb (evalExpr (rv32MemFault nwidth type x3 kp a i)) = true -> False.
+  Proof.
+    intros Hr Hal -> Hfg Hg.
+    rewrite ev_memFault, (hw_fetchBad_true x3 h md rp Hr Hal Hfg) in Hg. cbn in Hg. discriminate Hg.
+  Qed.
+
   (** Aucune de ces règles ne s'exécute quand le fetch est refusé : leur garde est [!memFault]. *)
   Lemma kamiStep_priv_no_mem_FF:
     forall rule km1 t0 rm1 h md x3 kupd cs,
@@ -2407,15 +2418,13 @@
      red_trivial_conds;
      cleanup_trivial;
      unblock_subst kupd;
-     rt; eval_kami_fetch; rt;
+     try match goal with [H: pc_related_and_valid _ _ |- _] => destruct H end;
      pc_ident km1;
      kami_cbn_nopriv;
      match goal with
-     | [Hg: negb (evalExpr (rv32MemFault _ _ ?x ?kp _ _)) = true, Hpc: pc_related ?kp ?rp, Hr: hw_rel ?x _ _,
+     | [Hg: negb (evalExpr (rv32MemFault _ _ ?x ?kp ?a ?i)) = true, Hpc: pc_related ?kp ?rp, Hr: hw_rel ?x ?h ?md,
         Hal: AddrAligned ?rp |- _] =>
-         assert (Hb: evalExpr (rv32FetchBad nwidth type x kp) = true)
-           by (red in Hpc; subst kp; exact (hw_fetchBad_true x _ _ _ Hr Hal Hfg));
-         rewrite ev_memFault, Hb in Hg; cbn in Hg; discriminate Hg
+         exact (memFault_fetch_absurd x h md kp rp a i Hr Hal Hpc Hfg Hg)
      end).
   Qed.
 
