@@ -32,7 +32,23 @@ rm -rf "$w"; mkdir -p "$w"; cd "$w"
 cp "$gen/mkTop.v" "$gen/mkBramInst.v" "$lib/FIFO2.v" "$lib/SizedFIFO.v" "$lib/RegFile.v" .
 cp "$root/eqy/mult18x18d-model.v" .
 mode="${MODE:-fine}"
-case "$mode" in fine) to="${TIMEOUT:-900}" ;; mono) to="${TIMEOUT:-2400}" ;; *) echo "MODE inconnu : $mode" >&2; exit 1 ;; esac
+apply=""
+case "$mode" in
+  fine) to="${TIMEOUT:-900}" ;;
+  mono) to="${TIMEOUT:-2400}" ;;
+  # mulprobe : seules les partitions des produits du multiplieur, avec les définitions des opérandes
+  # (amend) pour que les relations d'extension de signe soient visibles de la preuve
+  mulprobe) to="${TIMEOUT:-3000}"
+            # (eqy compare le nom de partition en entier : un « apply » par partition)
+            apply='apply mkTop._0_CONCAT_SEXT_proc_m6_pff_rv_port0__read__74_B_ETC___d578.32
+apply mkTop._0_CONCAT_SEXT_proc_m6_pff_rv_port0__read__74_B_ETC___d581.32
+apply mkTop._0_CONCAT_proc_m6_pff_rv_port0__read__74_BITS_1_ETC___d572.0
+apply mkTop._0_CONCAT_proc_m6_pff_rv_port0__read__74_BITS_1_ETC___d584.32
+
+[strategy skip]
+use dummy' ;;
+  *) echo "MODE inconnu : $mode" >&2; exit 1 ;;
+esac
 {
   cat "$root/eqy/rtl-netlist.eqy"
   printf '
@@ -41,7 +57,8 @@ use sby
 engine smtbmc yices
 depth 5
 timeout %s
-' "$to"
+%s
+' "$to" "$apply"
   cat "$root/eqy/part-$mode.inc"
 } > rtl-netlist.eqy
 
