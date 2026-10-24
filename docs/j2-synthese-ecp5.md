@@ -71,6 +71,8 @@ La mémoire programme (`RegFile`, 1024×32) et les FIFO (`FIFO2`) sont **hors** 
 
 **PDR (preuve non bornée depuis le reset) : sans verdict.** `scorr` puis `pdr` d'ABC : arrêt par erreur de segmentation de `yosys-abc` après environ 35 min, sans verdict. `pdr` seul, délai 1 500 s : `UNDECIDED`. `&pdr` n'existe pas dans l'ABC de Yosys 0.33. rIC3 / AVY (moteurs de SBY) non essayés : non installés, téléchargement non demandé. La k-induction avec invariants de pipeline déduits des contre-exemples d'eqy n'a pas été faite.
 
+**Autres moteurs non bornés d'ABC (2026-10-24), tous sans verdict :** `int` (model checking par interpolation, délai 1 500 s) : `UNDECIDED` ; `dprove` (enchaînement `scorr`, interpolation, PDR ; 4 011 s au total) : `UNDECIDED`, avec un miter réduit non résolu laissé par l'outil. Sorties : `docs/c3-eqy/abc-pdr-sortie.txt`. Installer rIC3 (exige Rust) ou AVY (exige cmake/clang), absents de WSL, n'a pas été fait : cela demanderait des téléchargements non encore approuvés.
+
 **Lecture d'ensemble.** Les 150 contre-exemples d'eqy sont donc, pour l'instant, **compatibles avec des états inatteignables** : depuis le reset, rien ne distingue RTL et netlist sur 140 cycles, ce qui est un fait positif mais **borné**. Aucune équivalence non bornée n'est établie. Références consultées : `docs/c3-eqy/references.md`.
 
 ## 3. Simulation au niveau des portes

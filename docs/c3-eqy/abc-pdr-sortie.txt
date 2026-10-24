@@ -3,3 +3,13 @@ Frame Clauses                                                     Max Queue Flop
 TOTAL       =  1500.04 sec (100.00 %)
 Property UNDECIDED.  Time =  1502.14 sec
 scorr+pdr : segfault apres ~35 min (rc=139), sans verdict
+== int -T 1500
+TOTAL       =  1500.06 sec (100.00 %)
+Property UNDECIDED.  Time =  1500.12 sec
+rc=0 duree=1500 s
+== dprove -T 1500
+Property UNDECIDED after interpolation.  Time =   511.78 sec
+Block = 1241  Oblig =195160  Clause = 68502  Call =2625439 (sat=49.7%)  Cex =   0  Start =8514
+TOTAL       =  1500.01 sec (100.00 %)
+Networks are UNDECIDED.   Time =  4009.73 sec
+rc=0 duree=4011 s
