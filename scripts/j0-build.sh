@@ -97,3 +97,8 @@ printf 'Require Import end2end.End2EndLightbulb.\nPrint Assumptions end2end_ligh
 # shellcheck disable=SC2046
 rocq c $(tr '\n' ' ' < _CoqProject) "$root/tmp/Assumptions.v" | tee "$root/tmp/assumptions-lightbulb.txt"
 echo "Sortie dans tmp/assumptions-lightbulb.txt : à recopier dans docs/tcb.md (section « Axiomes Rocq »)."
+
+echo "==> Print Assumptions T-priv sur les exécutions depuis la mise sous tension (p4mm_priv_sound)"
+printf 'Require processor.KamiPrivEnd.\nPrint Assumptions processor.KamiPrivEnd.prelated_init.\nPrint Assumptions processor.KamiPrivEnd.p4mm_priv_sound.\n' > "$root/tmp/AssumptionsPriv.v"
+# shellcheck disable=SC2046
+rocq c $(tr '\n' ' ' < _CoqProject) "$root/tmp/AssumptionsPriv.v" | tee "$root/tmp/assumptions-priv.txt"

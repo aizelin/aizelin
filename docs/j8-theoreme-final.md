@@ -77,8 +77,8 @@ Hypothèses du théorème final, et ce qu'elles valent :
 
 | Hypothèse | Statut |
 |---|---|
-| `hw_ok h` à la mise sous tension | vraie de l'état de reset nul du matériel (tous les CSR à 0) ; le lien formel entre l'état initial du processeur Kami et cette machine riscv-coq n'est pas fait |
-| `regs_initialized regs` | le banc de registres matériel a toujours une valeur ; même remarque |
+| `hw_ok h` à la mise sous tension | **démontrée de l'état initial de Kami** : `KamiPrivEnd.prelated_init` relie l'état de reset du processeur à la machine `s_reset` (CSR `h_reset` tous nuls, mode M, pc 0), `s_reset_facts` donne `hw_ok h_reset` ; la composition avec `system_from_reset` n'est pas faite (§ 6) |
+| `regs_initialized regs` | **démontrée de même** (`riscvRegsInit`, registres 1 à 31 définis) ; même remarque |
 | RAM = `img_mem` | `img_mem` est la transcription des quatre fichiers `program0..3.hex` par `scripts/hex-to-coq.py` ; la fidélité de la transcription est contrôlée (`--check`, rejoué par `scripts/demo.sh`), pas prouvée |
 | `xs_img2` exécutable | hypothèse de modèle de la plateforme de base (riscv-coq matérialise les adresses exécutables) : le code et l'amorce |
 | `Hled` | **démontrée** (`Hled_img`) : 0x1001200c est dans la plage GPIO0 de la plateforme FE310 |
@@ -107,8 +107,15 @@ de 32 768 octets dans un but (`vm_compute` sur un booléen seulement) ; ne jamai
 
 ## 6. Ce qui reste
 
-- Le lien entre l'état initial du processeur Kami (registres et CSR à zéro, mémoire chargée) et la machine de reset
-  de `system_from_reset` : il appartient à T-priv et à la plateforme, pas aux preuves du noyau.
-- La vérification depuis un clone neuf de la branche `a2-hex` et sa fusion dans `main` (après C4b).
+- Le lien entre l'état initial du processeur Kami et la machine de reset de `system_from_reset`. **Première étape
+  faite** (`proofs/priv/KamiPrivEnd.v`) : `p4mm_priv_sound` — pour le processeur pipeliné extrait en Verilog, tout
+  invariant de la plateforme privilégiée vrai de `s_reset` et conservé par tout pas (les deux valeurs du fil de timer)
+  vaut le long de toute exécution, et la trace de Kami est le journal MMIO d'une machine qui le satisfait ;
+  `prelated_init` relie l'état initial de Kami à `s_reset`. Axiomes : `functional_extensionality_dep`, `eq_rect_eq`.
+  Restent, pour en déduire `system_from_reset` sur le matériel : (i) tirer de `RT … (forall n, Live n)` un invariant
+  de pas ; (ii) exclure les interruptions (aucune écriture de `mie`/`mip` dans le code exécuté) ; (iii) égaler
+  `riscvMemInit memInit` et `img_mem` ; (iv) passer de `kamiXAddrs` à `xs_img2` (simulation sur les adresses
+  exécutables) ; (v) instancier les cartes et la spécification MMIO. Détail dans l'entrée correspondante de
+  [tcb.md](tcb.md).
 - Les limites de l'isolation entre processus : le code de l'autre processus reste lisible et exécutable (même fenêtre
   R+X), voir [c4-isolation-memoire.md](c4-isolation-memoire.md).
