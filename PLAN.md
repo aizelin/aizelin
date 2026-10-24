@@ -1,4 +1,4 @@
-# Feuille de route
+# Feuille de route d'Aizelin
 
 Plan rédigé le 2026-10-09, mis à jour le 2026-10-17 (bilan, limites et pistes en fin de document). Chaque jalon livre quelque chose d'utilisable seul. J0–J2 donnent déjà une chaîne « CPU vérifié → portes logiques ». J3–J8 forment un projet de recherche de longue haleine (le travail PLDI'21 dont on part est celui d'une équipe) : les points d'arrêt sont volontaires.
 
