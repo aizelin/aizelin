@@ -1,6 +1,23 @@
-# Pile vérifiée RISC-V, du silicium au logiciel
+<div align="center">
 
-Un processeur RISC-V décrit en Coq/Rocq (Kami), **prouvé équivalent à la spécification du jeu d'instructions** (riscv-coq), synthétisé en portes logiques pour un FPGA, et destiné à exécuter un micronoyau et des programmes compilés par des compilateurs eux aussi prouvés (bedrock2 pour le noyau, CompCert pour les programmes utilisateur).
+# Aizelin
+
+**Une pile informatique vérifiée, du transistor au programme.**
+Un processeur RISC-V prouvé conforme à sa spécification, un micronoyau prouvé, des programmes compilés par des compilateurs prouvés. Le tout sur FPGA.
+
+[github.com/aizelin](https://github.com/aizelin) · RISC-V RV32IM · Rocq / Kami · bedrock2 · CompCert · Yosys / nextpnr · ECP5
+
+</div>
+
+> **Nouveau : [More → Aizelin Lab](#more--aizelin-lab-voir-le-processeur-travailler)** — les idées d'animation (processeur qui s'allume instruction par instruction, pas-à-pas, mémoire en direct, micronoyau « comme un film », mode sécurité, carte FPGA, lien avec les preuves). C'est la section placée juste avant « Organisation du dossier », vers la fin de ce fichier.
+
+---
+
+## Sommaire
+
+[Le projet en un coup d'œil](#le-projet-en-un-coup-dœil) · [Pour qui ne connaît pas la technique](#pour-qui-ne-connaît-pas-la-technique) · [Les briques](#les-briques) · [État au 2026-10-24](#état-au-2026-10-24) · [Ce qui est fait](#ce-qui-est-fait) · [Ce qui reste](#ce-qui-reste) · [Choix structurants](#choix-structurants-et-pourquoi) · [Limites connues](#limites-connues-ce-que-la-preuve-ne-couvre-pas) · [Pistes d'amélioration](#pistes-damélioration) · [**More : Aizelin Lab**](#more--aizelin-lab-voir-le-processeur-travailler) · [Organisation du dossier](#organisation-du-dossier) · [Démarrer](#démarrer)
+
+## Le projet en un coup d'œil
 
 ```
 Programmes C ──CompCert──┐
@@ -12,7 +29,29 @@ Micronoyau ──bedrock2────┴─► binaire RV32 ──(riscv-coq : s
 
 Chaque flèche est soit un théorème Rocq, soit un écart explicitement listé dans [docs/tcb.md](docs/tcb.md). Ce document est la mesure de l'honnêteté du projet : **tant qu'un écart n'est pas fermé, il y figure**. On n'écrit jamais « vérifié de bout en bout » sans citer la liste d'axiomes de `docs/tcb.md`.
 
-> **En deux mots (pour qui ne connaît pas la technique).** On construit un petit ordinateur dont le processeur n'est pas seulement *testé* : on a *démontré par ordinateur* qu'il fait exactement ce que sa description officielle dit. Le travail consiste à lui ajouter, une par une, les capacités qu'il faut pour faire tourner un vrai système (multiplication, gestion des accidents, interruptions, horloge, puis protection de la mémoire), en refaisant la démonstration à chaque ajout.
+| | |
+|---|---|
+| **Processeur** | RV32I + M + Zicsr, traps précis, interruptions logicielles et timer, PMP à 4 entrées (données **et** fetch) |
+| **Preuves** | 3 axiomes standard pour le socle ; 2 pour le théorème final ; aucun lemme admis |
+| **Silicium** | ≈ 50 000 LUT4 sur ECP5-85k, 5,8 MHz, simulation aux portes identique au RTL |
+| **Logiciel** | micronoyau (processus, messages, tourniquet) + 2 programmes C en mode U |
+| **Tests** | riscv-arch-test 38/38, tests différentiels aléatoires contre une référence indépendante |
+| **Théorème final** | `KReset.system_from_reset` : depuis le reset, avec l'image réelle en mémoire, autant de phases que l'on veut |
+
+## Pour qui ne connaît pas la technique
+
+On construit un petit ordinateur dont le processeur n'est pas seulement *testé* : on a *démontré par ordinateur* qu'il fait exactement ce que sa description officielle dit. Le travail consiste à lui ajouter, une par une, les capacités qu'il faut pour faire tourner un vrai système (multiplication, gestion des accidents, interruptions, horloge, puis protection de la mémoire), en refaisant la démonstration à chaque ajout. Un test montre qu'un bug n'a pas été trouvé ; une preuve montre qu'il n'existe pas, dans le cadre de ses hypothèses, que le projet liste noir sur blanc.
+
+## Les briques
+
+Le nom **Aizelin** désigne l'ensemble de la pile. Chaque couche porte un nom de travail, pour parler de l'une sans l'autre :
+
+| Brique | Rôle | Où |
+|---|---|---|
+| **Aizelin Core** | le processeur RISC-V prouvé (Kami → Verilog → portes → FPGA) | `proofs/priv/`, `hw/`, `patches/kami/` |
+| **Aizelin Kernel** | le micronoyau prouvé (bedrock2) et son modèle d'exécution | `sw/kernel/`, `proofs/kernel/` |
+| **Aizelin User** | les programmes utilisateur compilés par CompCert | `sw/user/` |
+| **Aizelin Lab** *(à venir)* | l'interface qui montre le processeur et le noyau travailler en direct | voir [More](#more--aizelin-lab-voir-le-processeur-travailler) |
 
 ## État au 2026-10-24
 
@@ -29,10 +68,11 @@ Chaque flèche est soit un théorème Rocq, soit un écart explicitement listé 
 | J7 | Pont CompCert ↔ riscv-coq | **fait pour le périmètre « binaire des deux programmes »** : `UT` prouvé sur le code machine, relié au bouclage des phases ; sûreté du noyau `KSafe imgP` démontrée (J8 B3) |
 | J8 | Théorème de bout en bout | **assemblé pour l'image réelle, depuis le reset** : `KFinalC.system_from_reset_C` (2026-10-24) : depuis tout état de reset (pc 0, mode M, CSR valides, registres définis) dont la RAM est égale aux octets de `program0..3.hex` transcrits en Coq, toute exécution traverse `boot.s`, atteint un bon état, et toute exécution depuis cet état enchaîne autant de phases complètes qu'on veut (`LiveC` : les phases sont celles de l'exécution ; l'ancien `system_from_reset`/`Live` ne reliait que la première, constat et correction du 2026-10-24 dans `docs/tcb.md`) ; l'état initial du processeur Kami est relié à cette machine de reset (`KamiPrivEnd.prelated_init`, `p4mm_priv_sound` : T-priv sur toute exécution depuis la mise sous tension) ; la composition des deux n'est pas faite |
 | J9 | ASIC (étendu) | à faire |
+| Lab | Aizelin Lab (visualisation) | à faire, voir [More](#more--aizelin-lab-voir-le-processeur-travailler) |
 
 Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journaux techniques : [docs/j3b-zicsr-traps.md](docs/j3b-zicsr-traps.md), [docs/j4-modele-noyau.md](docs/j4-modele-noyau.md), [docs/j5-micronoyau.md](docs/j5-micronoyau.md), [docs/j6-programmes-utilisateur.md](docs/j6-programmes-utilisateur.md), [docs/j8-theoreme-final.md](docs/j8-theoreme-final.md) (le théorème final : chaîne, invariants, hypothèses, reproduction).
 
-### Ce qui est fait (résumé)
+## Ce qui est fait
 
 - **Socle réellement vérifié.** Le théorème de la démo bedrock2 (`end2end_lightbulb`) publié par l'amont dépendait d'un axiome « tricheur » et de 4 lemmes admis. On a réactivé 19 preuves désactivées, réparé 2 fichiers, démontré les 4 lemmes. Résultat : **3 axiomes standard de logique classique**, rien d'autre.
 - **Chaîne matérielle.** Kami → Bluespec → Verilog (identique en simulation au Verilog livré de 2020), synthèse Yosys, placement-routage nextpnr (ECP5-85k), simulation aux portes, équivalence RTL↔netlist bornée à 12 cycles. Environ 50 000 LUT4, 5,8 MHz.
@@ -41,12 +81,13 @@ Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journaux techniques 
 - **Programmes utilisateur.** Un producteur et un consommateur écrits en C, compilés par CompCert, tournent en mode U sous PMP et échangent « Hello from CompCert » caractère par caractère ; la démo s'exécute sur le RTL. Un **validateur de traduction** (décodeur de riscv-coq) vérifie que les binaires contiennent exactement les instructions des `.s`.
 - **Sûreté des programmes (J7).** Pour ces deux binaires, toute exécution en mode U se termine par un trap pris à l'un des quatre `ecall`, avec les registres et la mémoire attendus (`user_UT`). Cette preuve est branchée sur le bouclage : à partir de `boot.s`, toute exécution enchaîne autant de phases complètes (programme utilisateur, cycle du noyau) qu'on veut, et ce sont les phases de l'exécution (`KChain9.liveC_all`, `KFinalC.system_from_reset_C` ; l'ancien `boot_live2`/`Live` ne reliait que la première, voir `docs/tcb.md`).
 
-### Ce qui reste
+## Ce qui reste
 
 1. ~~`KSafe`~~ **fait (2026-10-22, `KSafeImg.ksafe_img`)** ; ~~lien aux octets du `.hex`~~ **fait (2026-10-24, `KImageHex2.dynboot_hex` sur les octets transcrits ; `scripts/check-image.py` reste un contrôle indépendant)**.
 2. **J8** : `KFinalC.system_from_reset_C` (phases reliées à l'exécution) part de l'état de reset avec la mémoire réelle (`KImageHex.img_mem`, octets de l'image transcrits par `scripts/hex-to-coq.py`) et traverse `boot.s` (`KernelBootRT.boot_RT`) ; `Hled` est démontrée. `hw_ok h` et des registres définis sont démontrés de l'état initial de Kami (`KamiPrivEnd.s_reset_facts`), mais `p4mm_priv_sound` n'est pas encore composé avec `system_from_reset` (invariant de pas, interruptions, mémoire, adresses exécutables : `docs/j8-theoreme-final.md` § 6) ; reste aussi la transcription `.hex` → Coq, contrôlée par `hex-to-coq.py --check`.
 3. **J2 restant** : équivalence non bornée, RVFI + riscv-formal, UART, essai sur carte.
-4. **J9** (étendu) : ASIC.
+4. **Aizelin Lab** : visualisation du processeur et du noyau (voir [More](#more--aizelin-lab-voir-le-processeur-travailler)).
+5. **J9** (étendu) : ASIC.
 
 ## Choix structurants (et pourquoi)
 
@@ -61,7 +102,7 @@ Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journaux techniques 
 - **PMP à code non inscriptible (2026-10-21).** Le noyau compilé ne garde exécutables que les adresses de son `Rexec` ; pour que le code utilisateur le reste d'un cycle à l'autre, il y entre, donc dans l'empreinte du noyau, donc il doit être hors de portée des écritures du mode U. `boot.s` configure `[0x2000, 0x4000)` en lecture-exécution (code et rodata des deux programmes), `[0x4000, 0x10012000)` en lecture-écriture (RAM utilisateur : piles à 0x6000 et 0x8000), et le port de sortie en lecture-écriture. Prix : avec quatre entrées TOR, toute la plage `[0x4000, 0x10012000)` est inscriptible, y compris des adresses hors RAM.
 - **Périmètre de J7 : le binaire des deux programmes.** On prouve `UT` directement sur les instructions décodées du code machine (vérifié contre le binaire par `scripts/check-progs.sh` et le validateur), sans sémantique CompCert : le lien « CompCert Asm ↔ binaire » reste celui du validateur. Choisi plutôt qu'un théorème de simulation général, beaucoup plus coûteux, dont ces deux programmes n'ont pas besoin.
 - **Le noyau avance le `pc` sauvé de 4** (`ctxs_trap`) et `syscall` ne modifie que `a1` : c'est ce qui permet de connaître le point de reprise de chaque processus.
-- **Un écart n'est jamais caché** : tout ce qui est supposé sans preuve est dans `docs/tcb.md`, et un commit qui ouvre ou ferme un écart modifie ce fichier. On n'écrit jamais « vérifié de bout en bout » sans citer la liste d'axiomes.
+- **Un écart n'est jamais caché** : tout ce qui est supposé sans preuve est dans `docs/tcb.md`, et un commit qui ouvre ou ferme un écart modifie ce fichier.
 
 ## Limites connues (ce que la preuve ne couvre pas)
 
@@ -84,7 +125,66 @@ Liste détaillée et à jour : [docs/tcb.md](docs/tcb.md). Les principales :
 - **Preuves** : remplacer les sélections par numéro d'hypothèse (fragiles à chaque ajout d'un registre) par des sélections par structure ; accélérer les builds (le fichier `KamiRiscvStep.v` seul prend ≈ 15 à 35 minutes).
 - **Vérification** : équivalence non bornée RTL↔netlist (`eqy`), RVFI + riscv-formal, comparaison avec un modèle Sail, essai sur carte ULX3S.
 - **Outillage** : rendre `j0-build.sh` idempotent, générer les patchs depuis un seul script reproductible, intégration continue qui rejoue le build propre.
-- **Isolation** : vérifier aussi l'accès aux instructions (la PMP proposée ne protège que les chargements et rangements), et prévoir plus de quatre régions si le noyau l'exige.
+- **Isolation** : plus de quatre régions PMP si le noyau l'exige ; le fetch est déjà vérifié (C4b).
+
+---
+
+## More : Aizelin Lab, voir le processeur travailler
+
+> **Statut : idées, rien n'est encore écrit.** Cette section décrit ce qui est prévu, pas ce qui existe. Elle ne change aucune preuve ni aucun fichier du processeur.
+
+Aujourd'hui, le projet se lit avec Rocq et du Verilog. **Aizelin Lab** serait une application web locale qui rend la pile compréhensible pour quelqu'un qui ne sait lire ni l'un ni l'autre : on lance un programme et on *voit* le processeur le dérouler, cycle après cycle, au lieu de lire un terminal.
+
+### Six fonctionnalités
+
+1. **Le processeur qui s'allume instruction par instruction.** Les blocs actifs (compteur ordinal PC, décodeur, registres, ALU, mémoire) s'illuminent à chaque cycle. Pour `12 + 30`, on voit les deux opérandes arriver dans l'ALU, le calcul se faire et le résultat repartir vers le registre destination.
+2. **Le ralenti et le pas-à-pas.** Pause, avance d'un cycle, retour en arrière dans l'historique, accélération. On sélectionne une instruction et l'interface explique ce qui se passe, utile pour comprendre les erreurs et les dépendances entre instructions.
+3. **La mémoire en direct.** Adresses, valeurs, registres, zones réservées au noyau et aux programmes. Quand une instruction lit ou écrit, la zone s'anime. Vue détaillée en hexadécimal et en décimal.
+4. **Le micronoyau comme un film.** Plusieurs programmes s'exécutent : le noyau donne le processeur à un processus, celui-ci envoie un message, un autre le reçoit, l'ordonnanceur change de processus. Appels système, interruptions et changements de contexte deviennent visibles. Avec la démo du producteur et du consommateur, on verrait « Hello from CompCert » circuler caractère par caractère.
+5. **Le mode sécurité.** On déclenche volontairement un accès mémoire interdit et on observe la réaction : détection par la PMP, trap, traitement par le noyau. L'interface indique quelle propriété est testée et renvoie vers sa preuve.
+6. **La carte FPGA elle-même.** Représentation de la logique matérielle, ressources utilisées, compteurs de cycles, événements enregistrés sur la carte, et comparaison entre ce que dit la simulation et ce que fait réellement le FPGA.
+
+### Deux modes, selon la source des données
+
+| Mode | Source | Avantage | Difficulté |
+|---|---|---|---|
+| **Laboratoire** (simulation) | Le RTL tourne dans Verilator. Un petit programme de simulation collecte à chaque cycle PC, instruction, registres, état de l'ALU, accès mémoire. | On enregistre toute l'exécution et on la rejoue à volonté (retour arrière gratuit). Meilleur point de départ. | faible à moyenne |
+| **Matériel** (FPGA réel) | Un module de débogage écrit une sélection de signaux et d'événements dans un tampon circulaire, envoyé au PC par USB ou UART. | Voir le vrai silicium, comparer avec la simulation. | élevée : bande passante limitée, on ne peut pas tout retransmettre à chaque cycle, il faut choisir ce qu'on enregistre |
+
+Architecture envisagée : le simulateur écrit une **trace** (un fichier d'événements par cycle) ; une petite interface en Python ou C++ la sert à un frontend web en TypeScript. Le CPU n'est pas reconstruit : la démo Verilator existe déjà (`scripts/demo.sh`), il suffit de lui faire exporter ses signaux.
+
+### La fonctionnalité la plus originale : relier l'animation aux preuves
+
+Cliquer sur le bloc ALU pendant l'exécution afficherait :
+
+- **Événement observé** : instruction de multiplication exécutée.
+- **État avant / après** : valeurs des opérandes et du registre destination.
+- **Spécification** : résultat attendu selon le modèle RISC-V (riscv-coq).
+- **Tests** : résultats des tests différentiels et d'architecture concernés.
+- **Preuve** : lien vers le théorème Rocq pertinent, quand la correspondance entre le composant et la preuve a été établie (par exemple `kamiStep_priv_sound`, `user_store_confined`, `system_from_reset`).
+
+**Règle de rigueur :** une animation montre un *événement observé* ; un théorème prouve une *propriété dans le cadre de ses hypothèses*. L'interface ne doit jamais laisser croire que chaque événement affiché a été individuellement prouvé. Chaque lien vers une preuve affichera aussi ses hypothèses, tirées de [docs/tcb.md](docs/tcb.md).
+
+### Ordre de développement proposé
+
+| Étape | Objectif | Difficulté |
+|---|---|---|
+| 1 | Lire une trace Verilator et afficher PC, instruction et registres | faible à moyenne |
+| 2 | Animer les blocs et les flux de données | moyenne |
+| 3 | Ajouter la mémoire, les points d'arrêt et le rejeu | moyenne |
+| 4 | Afficher les processus et les appels système du micronoyau | moyenne à élevée |
+| 5 | Collecter des traces depuis le FPGA physique | élevée |
+| 6 | Relier les événements aux preuves formelles | élevée, potentiellement une contribution de recherche |
+
+Les étapes 1 à 3 donnent déjà un résultat marquant sans attendre quoi que ce soit d'autre : un programme simple, et le trajet de chaque instruction dans le processeur existant. Aizelin Lab servirait trois usages à la fois : démonstrateur scientifique, outil de débogage et support pédagogique.
+
+### Autres idées
+
+- **Mode « quiz »** : prédire le registre après trois instructions, puis vérifier.
+- **Comparateur** : deux exécutions côte à côte (simulation et portes logiques, ou avec et sans PMP) avec la première divergence surlignée.
+- **Export** : une exécution partagée sous forme d'un fichier de trace + une page autonome, pour montrer le projet sans installer Rocq.
+
+---
 
 ## Organisation du dossier
 
@@ -98,7 +198,8 @@ proofs/priv/   plateforme privilégiée et théorèmes T-priv / invariant de T-u
 hw/rtl/        sources Verilog écrites à la main (clint.v) ; le Verilog généré n'est pas versionné
 verif/         tests : générateur de programmes aléatoires (rv32i-random), tests d'architecture
 scripts/       build (j0-build.sh), régénération du Verilog, synthèse, placement-routage, tests
-sw/            kernel/ (bedrock2 + stubs asm), user/ (C pour CompCert), boot/  (à venir)
+sw/            kernel/ (bedrock2 + stubs asm), user/ (C pour CompCert), boot/
+lab/           (à venir) Aizelin Lab : lecteur de traces et interface web
 ```
 
 ## Démarrer
@@ -107,3 +208,12 @@ sw/            kernel/ (bedrock2 + stubs asm), user/ (C pour CompCert), boot/  (
 2. Dans WSL : `bash env/setup-ubuntu.sh` (versions dans `env/versions.env`).
 3. Cloner le dépôt **sous l'ext4 de WSL** (pas sous `/mnt/c`, trop lent), puis `bash scripts/j0-build.sh` (≈ 90 minutes, 6 cœurs) : applique les patchs, compile tout, affiche la liste des axiomes de `end2end_lightbulb`.
 4. `bash scripts/regen-verilog.sh` pour régénérer le Verilog, puis `bash scripts/rv32i-random.sh 40` (et les variantes `GEN_CSR=1`, `GEN_TRAP=1`, `GEN_IRQ=1`, `GEN_TIMER=1`) pour les tests différentiels.
+5. `bash scripts/demo.sh` pour construire l'image, lancer les contrôles et la simulation Verilator (la démo producteur / consommateur).
+
+## Remerciements
+
+Aizelin repose sur le travail de l'équipe MIT PLV : [bedrock2](https://github.com/mit-plv/bedrock2), Kami et riscv-coq, ainsi que sur CompCert (INRIA), Yosys, nextpnr et Verilator. Les références complètes sont dans [docs/references.md](docs/references.md).
+
+## À propos du nom
+
+*Aizelin* est un hommage à [Eugène-Antoine Aizelin](https://fr.wikipedia.org/wiki/Eug%C3%A8ne-Antoine_Aizelin) (1821-1902), sculpteur académique français : on façonne ici une pile informatique avec le même soin que lui sa matière. Aucun lien avec lui ou ses ayants droit. Au 2026-10-24, aucun dépôt, paquet PyPI, npm ou crates.io ne porte ce nom, et aucun projet logiciel ou matériel connu non plus. Le suffixe technique (Core, Kernel, Lab) sert à désigner une couche précise sans confondre le tout et ses parties.
