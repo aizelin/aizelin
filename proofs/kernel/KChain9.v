@@ -33,6 +33,7 @@ Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.Mater
 Require Import KChain8 KLayout KExist KImageMem.
 Require Import processor.KernelMT processor.KernelMT2 processor.KernelEmbedS processor.KernelFrame processor.KernelGateImg.
 Require Import KImageLayout KImageStat KImageBoot KImageEx KRTEmbed KRTEmbedQ KSafeImg.
+Require Import processor.KernelUSysR.
 
 Open Scope Z_scope.
 
@@ -118,3 +119,74 @@ Proof.
   intros curp ctxs qs Hl Hlq Hq.
   exact (Fk_dom_img curp ctxs qs Hl Hlq Hq).
 Qed.
+
+(** ** Une phase complète, reliée à l'exécution
+
+    [good2_step] : depuis un bon état, toute exécution de la phase utilisateur atteint une trap, et depuis cette
+    trap toute exécution du noyau atteint un bon état.  La phase utilisateur vient de [KernelUSysR.user_UTR] (l'état
+    d'avant la trap est relié à l'état de départ : seule la RAM utilisateur a changé, [RamOnly]) et de [UT_RM] (les
+    registres définis le restent) ; le noyau vient de [KSafeG]. *)
+Section Connected.
+  Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
+
+  Theorem good2_step (P : Params) : Stat2 P -> KSafeG P ->
+    forall s, Good2 P s -> UT s (fun t => t.(mpmode) = Machine /\ RT t (Good2 P)).
+  Proof.
+    intros HS2 HKS s Hg.
+    destruct Hg as (curp & ctxs & qs & R & m0 & mc0 & h0 & Hs & HD & Hpmp & Hhi & Hnpc & Hu & Hctx & Hpcc).
+    subst s.
+    pose proof (UEnv_of_Dyn P curp ctxs qs R m0 mc0 h0 HS2 HD Hhi) as HE0.
+    pose proof HD as HD0. pose proof HS2 as HS2c.
+    destruct HS2 as (HS & Hlo & HR00).
+    destruct P as [pf shi slo cur cbase qbase tdom tsrc tdst ne cap doms srcs dsts npn nen capn R00 entry ie it lo].
+    cbv [Stat] in HS. cbv [Dyn] in HD. cbn [pr_lo] in Hlo.
+    destruct HS as (Hne & Hcap & Hnp & Hl3 & Hl4 & Hl5 & Hbig & Hstk1 & Hstk2 & Hea & Her & Hdisj & Hrem_t & Hal_t & Hjal
+                    & Halr & Halu & Hra4 & Hca4 & Hcr4 & Hcodefar & Hca & Hcb & Hklt).
+    destruct HD as (Hl1 & Hl2 & Hcur & Hinv & Hok0 & _).
+    set (s0 := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
+    assert (HUT : UT s0 (fun t => TrapAny h0 t /\ TrapRam h0 (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) t)).
+    { refine (user_UTR Hled (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0) (RiscvMachine.getMem m0)
+                (RiscvMachine.getXAddrs m0) h0 HE0 Hpcc Hu s0 _).
+      refine (conj Hok0 (ex_intro _ m0 (ex_intro _ mc0 _))).
+      refine (conj eq_refl (conj eq_refl (conj Hnpc (conj eq_refl (conj eq_refl eq_refl))))). }
+    pose proof (UT_RM s0 _ HUT) as HUT'.
+    unfold UT in HUT' |- *. eapply runsToNonDet.runsTo_weaken; [exact HUT'|].
+    intros t ((HTA & (m & mc & HTS & HR)) & HRM).
+    split; [exact (TrapAny_mode _ _ HTA)|].
+    pose proof HTS as HTS0.
+    destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & _ & _ & Ht & _ & _ & Hregs' & _ & _).
+    assert (Hlow : forall x, Kset pf slo shi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it R00
+                     cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn capn x -> Low x).
+    { intros x Hk. pose proof (Hklt curp ctxs qs Hl1 Hl2 Hinv x Hk). unfold Low. lia. }
+    assert (HPC : PC (Kset_of (mkParams pf shi slo cur cbase qbase tdom tsrc tdst ne cap doms srcs dsts npn nen capn R00 entry ie it lo)
+                    curp ctxs qs) s0 (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h0) User)).
+    { refine (conj _ (conj eq_refl eq_refl)).
+      destruct HR as (R1 & R2 & R3 & R4).
+      cbv [Kset_of]. cbn [mpbase getMachine].
+      refine (conj R1 (conj _ (conj R3 (conj _ _)))).
+      - intros x Hk. exact (R2 x (Hlow x Hk)).
+      - intros x Hk Hin. exact (R4 x (Hlow x Hk) Hin).
+      - intros r Hr. pose proof (HRM r Hr) as Hd. rewrite Ht in Hd. cbn [mpbase getMachine] in Hd, Hregs'.
+        rewrite Hregs' in Hd. exact Hd. }
+    eapply runsToNonDet.runsTo_weaken; [exact (HKS curp ctxs qs R m0 mc0 h0 _ t HD0 Hpmp Hctx HPC HTS0 HTA)|].
+    intros s' Hs'. exact (Good2L_Good2 _ _ s' Hs').
+  Qed.
+
+  (** [LiveC P n s] : [s] est bon et, si [n > 0], toute exécution depuis [s] fait une phase utilisateur jusqu'à une
+      trap puis un cycle du noyau qui atteint un état où [LiveC P (n - 1)] — les [n] phases sont celles de
+      l'exécution. *)
+  Fixpoint LiveC (P : Params) (n : nat) (s : MPrivMachine) : Prop :=
+    match n with
+    | O => Good2 P s
+    | S n' => Good2 P s /\ UT s (fun t => t.(mpmode) = Machine /\ RT t (LiveC P n'))
+    end.
+
+  Theorem liveC_all (P : Params) : Stat2 P -> KSafeG P -> forall n s, Good2 P s -> LiveC P n s.
+  Proof.
+    intros HS2 HKS n. induction n as [|n IH]; intros s Hg; [exact Hg|].
+    split; [exact Hg|].
+    unfold UT. eapply runsToNonDet.runsTo_weaken; [exact (good2_step P HS2 HKS s Hg)|].
+    intros t (Hm & Hrt). split; [exact Hm|].
+    unfold RT in *. eapply runsToNonDet.runsTo_weaken; [exact Hrt|]. exact IH.
+  Qed.
+End Connected.
