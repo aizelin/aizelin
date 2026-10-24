@@ -9,6 +9,8 @@ Un processeur RISC-V prouvé conforme à sa spécification, un micronoyau prouv�
 
 </div>
 
+> **Nouveau : [More → Aizelin Lab](#more--aizelin-lab-voir-le-processeur-travailler)** — les idées d'animation (processeur qui s'allume instruction par instruction, pas-à-pas, mémoire en direct, micronoyau « comme un film », mode sécurité, carte FPGA, lien avec les preuves). C'est la section placée juste avant « Organisation du dossier », vers la fin de ce fichier.
+
 ---
 
 ## Sommaire
@@ -214,4 +216,4 @@ Aizelin repose sur le travail de l'équipe MIT PLV : [bedrock2](https://github.c
 
 ## À propos du nom
 
-*Aizelin* est un nom d'usage : au 2026-10-24, aucun dépôt, paquet PyPI, npm ou crates.io ne porte ce nom, et aucun projet logiciel ou matériel connu non plus. Le suffixe technique (Core, Kernel, Lab) sert à désigner une couche précise sans confondre le tout et ses parties.
+*Aizelin* est un hommage à [Eugène-Antoine Aizelin](https://fr.wikipedia.org/wiki/Eug%C3%A8ne-Antoine_Aizelin) (1821-1902), sculpteur académique français : on façonne ici une pile informatique avec le même soin que lui sa matière. Aucun lien avec lui ou ses ayants droit. Au 2026-10-24, aucun dépôt, paquet PyPI, npm ou crates.io ne porte ce nom, et aucun projet logiciel ou matériel connu non plus. Le suffixe technique (Core, Kernel, Lab) sert à désigner une couche précise sans confondre le tout et ses parties.
