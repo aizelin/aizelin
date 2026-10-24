@@ -24,6 +24,18 @@ exécute `n` phases complètes, pour tout `n` (`Live`). Une phase complète = un
 termine par une trap à l'un des quatre `ecall`, puis le cycle du noyau (entrée, tremplin, noyau compilé, sortie)
 qui rend la main à un processus en mode U, dans un état de nouveau « bon ».
 
+**Portée réelle de `Live` (constat du 2026-10-24, à corriger : PLAN A5.1).** La lecture ci-dessus est plus forte que
+l'énoncé. `Live (S n) s` dit : toute exécution depuis `s` atteint une trap de la phase utilisateur (`Phase`, relié à
+l'exécution), puis `Next P (Live n) t` pour l'état d'arrivée `t`. Or `Next` (`KChain6.v`) est
+`exists b_in h', t = … /\ exists b1, getPc b1 = … /\ RT (b1 …) (fun s => exists b' sf, s = … /\ G sf /\ RT sf PostU)` :
+l'état `b1` d'entrée dans le noyau compilé et l'état utilisateur suivant `sf` sont quantifiés existentiellement,
+sans que l'exécution depuis `t` passe par `b1` ni que l'état atteint en fin de noyau mène à `sf`. Les liens existent
+dans les preuves (`leaf_cycle` en forme élimination, `ksafe_img` en forme introduction) mais ne sont pas exportés.
+Ce que `system_from_reset` relie vraiment à l'exécution : du reset au premier état bon (`boot_RT`), puis toute la
+première phase utilisateur jusqu'à sa trap. Au-delà, `Live` affirme seulement l'existence d'un cycle du noyau sûr et
+d'un état bon suivant, pas que ce soient ceux de l'exécution. La sûreté du cycle du noyau depuis la trap réelle
+(`KSafe`, `RT t PostU`) est démontrée mais consommée dans la preuve, et ne dit pas que l'état rendu est bon.
+
 Les deux énoncés dont il découle restent utiles seuls :
 
 - `KFinal.system_runs_hex` : la même conclusion depuis l'état d'arrivée du `mret` de `boot.s` (`StRet`), sans
