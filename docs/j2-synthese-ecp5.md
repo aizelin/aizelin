@@ -75,6 +75,7 @@ La mémoire programme (`RegFile`, 1024×32) et les FIFO (`FIFO2`) sont **hors** 
 
 **rIC3 v1.5.2 (2026-10-24), sans verdict.** Compilé depuis les sources (commit `02c12ff`, Rust `nightly-2025-12-07`, compilation avec `gcc` à la place de `clang`, `cmake`/`meson`/`ninja` de PyPI et en-têtes `mpfr` extraits d'un paquet Ubuntu, le tout dans `~/formal-tools`). Sur l'AIG du miter (4 765 bascules ; prétraitement de rIC3 : 3 bascules éliminées seulement) : IC3 dépasse 7,5 Go de mémoire réelle en 2 minutes (204 trames, aucun verdict ; le garde-fou l'a arrêté) ; k-induction : profondeur 76 atteinte en 84 min, ni contre-exemple ni preuve ; le mode portefeuille ne démarre pas sous une limite de mémoire. Détails : `docs/c3-eqy/ric3-sortie.txt`. Conclusion inchangée : aucune preuve non bornée de l'équivalence de `mkTop`, la profondeur 140 de `bmc3` restant le seul résultat positif.
 
+**RVFI + riscv-formal : évalué, non réalisé** (le matériel n'expose que l'interface mémoire ; port RVFI à écrire, hors de cette session) : [docs/c3-eqy/rvfi-evaluation.md](c3-eqy/rvfi-evaluation.md).
 **Lecture d'ensemble.** Les 150 contre-exemples d'eqy sont donc, pour l'instant, **compatibles avec des états inatteignables** : depuis le reset, rien ne distingue RTL et netlist sur 140 cycles, ce qui est un fait positif mais **borné**. Aucune équivalence non bornée n'est établie. Références consultées : `docs/c3-eqy/references.md`.
 
 ## 3. Simulation au niveau des portes
