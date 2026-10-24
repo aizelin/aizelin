@@ -1,0 +1,13 @@
+ABC command line: "read_aiger design.aig; bmc3 -F 150 -T 1700 -v".
+
+Running "bmc3". PI/PO/Reg = 77/1/4765. And = 214059. Lev =  2030. ObjNums = 89364.
+Params: FramesMax = 150. Start = 0. ConfLimit = 0. TimeOut = 1700. SolveAll = 0.
+Runtime:  CNF = 22.7 sec (1.3 %)  UNSAT = 1668.4 sec (98.1 %)  SAT = 0.0 sec (0.0 %)  UNDEC = 5.1 sec (0.3 %)
+LStart(P) = 10000  LDelta(Q) = 2000  LRatio(R) = 80  ReduceDB = 28  Vars = 9380417  Used = 9380318 (100.00 %)
+Buffs = 244359. Dups = 0.   Hash hits = 122798.  Hash misses = 9375717.  UniProps = 0.
+No output asserted in 140 frames. Resource limit reached (timeout 1700 sec). Time =  1703.00 sec
+rc=0 duree=1705 s
+  20 + : Var =  125386. Cla =    16706. Conf =   3830. Learn =   3766.    7 MB  16 MB     0.72 sec 
+  60 + : Var = 3207297. Cla =  9933513. Conf =  51920. Learn =  23879.   21 MB 713 MB   139.86 sec 
+ 100 + : Var = 6293857. Cla = 21619274. Conf = 148997. Learn =  41653.   34 MB1132 MB   677.62 sec 
+ 139 + : Var = 9303253. Cla = 34015570. Conf = 255159. Learn =  55822.   48 MB1917 MB  1694.93 sec 

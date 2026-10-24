@@ -1,0 +1,31 @@
+# C3 : équivalence RTL <-> netlist ECP5 de mkTop avec eqy (voir scripts/eqy-rtl-netlist.sh, qui
+# ajoute à ce fichier la section [strategy] puis eqy/part-fine.inc ou eqy/part-mono.inc).
+# Fichiers attendus dans le répertoire de travail : mkTop.v mkBramInst.v FIFO2.v SizedFIFO.v RegFile.v
+# (RTL), gate.v (netlist hiérarchique de synth_ecp5 -noflatten) et mult18x18d-model.v ; les modèles
+# de cellules ECP5 viennent de Yosys (+/ecp5/cells_sim.v).
+# La mémoire programme (RegFile) est coupée : ses sorties deviennent des entrées communes.
+[options]
+splitnets off
+
+[gold]
+read_verilog -sv mkTop.v mkBramInst.v FIFO2.v SizedFIFO.v RegFile.v
+hierarchy -top mkTop
+blackbox *RegFile
+prep -top mkTop
+flatten
+expose -evert t:*RegFile
+delete =*RegFile
+opt_clean
+
+[gate]
+read_verilog -nowb -sv +/ecp5/cells_sim.v
+read_verilog -sv mult18x18d-model.v
+read_verilog -sv gate.v
+hierarchy -top mkTop
+blackbox *RegFile
+prep -top mkTop
+flatten
+expose -evert t:*RegFile
+# modèles de cellules et boîtes noires RegFile inutilisés après aplatissement : eqy exige les mêmes modules des deux côtés
+delete =$__ABC9_LUT5 =$__ABC9_LUT6 =$__ABC9_LUT7 =DP16KD =*RegFile
+opt_clean

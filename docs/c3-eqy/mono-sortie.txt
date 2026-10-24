@@ -1,0 +1,23 @@
+EQY 17:28:09 [rtlnetlist] read_gold: starting process "yosys -ql rtlnetlist/gold.log rtlnetlist/gold.ys"
+EQY 17:28:09 [rtlnetlist] read_gate: starting process "yosys -ql rtlnetlist/gate.log rtlnetlist/gate.ys"
+EQY 17:28:11 [rtlnetlist] read_gold: finished (returncode=0)
+EQY 17:29:37 [rtlnetlist] read_gate: finished (returncode=0)
+EQY 17:29:37 [rtlnetlist] combine: starting process "yosys -ql rtlnetlist/combine.log rtlnetlist/combine.ys"
+EQY 17:30:27 [rtlnetlist] combine: finished (returncode=0)
+EQY 17:31:49 [rtlnetlist] partition: starting process "cd rtlnetlist; yosys -ql partition.log partition.ys"
+EQY 17:33:14 [rtlnetlist] partition: finished (returncode=0)
+EQY 17:33:15 [rtlnetlist] run: starting process "make -C rtlnetlist -f strategies.mk"
+EQY 17:33:15 [rtlnetlist] run: make: Entering directory '/home/user/formal-tools/work/eqy-rtl-netlist/rtlnetlist'
+EQY 17:33:15 [rtlnetlist] run: Running strategy 'sby' on 'mkTop.IF_proc_m13_priv_200_BIT_2_201_AND_proc_m13_pr_ETC___d1393'..
+EQY 17:39:08 [rtlnetlist] run: Could not prove equivalence of partition 'mkTop.IF_proc_m13_priv_200_BIT_2_201_AND_proc_m13_pr_ETC___d1393' using strategy 'sby': partitions not equivalent
+EQY 17:39:08 [rtlnetlist] run: make -f strategies.mk summary
+EQY 17:39:08 [rtlnetlist] run: make[1]: Entering directory '/home/user/formal-tools/work/eqy-rtl-netlist/rtlnetlist'
+EQY 17:39:08 [rtlnetlist] run: make[1]: Leaving directory '/home/user/formal-tools/work/eqy-rtl-netlist/rtlnetlist'
+EQY 17:39:08 [rtlnetlist] run: make: Leaving directory '/home/user/formal-tools/work/eqy-rtl-netlist/rtlnetlist'
+EQY 17:39:08 [rtlnetlist] run: finished (returncode=0)
+EQY 17:39:08 [rtlnetlist] Failed to prove equivalence of partition mkTop.IF_proc_m13_priv_200_BIT_2_201_AND_proc_m13_pr_ETC___d1393
+EQY 17:39:08 [rtlnetlist] summary: Elapsed clock time [H:MM:SS (secs)]: 0:10:58 (658)
+EQY 17:39:08 [rtlnetlist] summary: Elapsed process time [H:MM:SS (secs)]: 0:09:45 (585)
+EQY 17:39:08 [rtlnetlist] DONE (FAIL, rc=2)
+code eqy : 2 (sortie complète dans /home/user/formal-tools/work/eqy-rtl-netlist)
+rc=2
