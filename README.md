@@ -30,7 +30,7 @@ Chaque flèche est soit un théorème Rocq, soit un écart explicitement listé 
 | J8 | Théorème de bout en bout | **assemblé pour l'image réelle, depuis le reset** : `KReset.system_from_reset` (2026-10-24) : depuis tout état de reset (pc 0, mode M, CSR valides, registres définis) dont la RAM est égale aux octets de `program0..3.hex` transcrits en Coq, toute exécution traverse `boot.s` puis exécute autant de phases complètes qu'on veut ; restent supposés `hw_ok` au reset et des registres définis (le lien avec l'état initial du processeur Kami n'est pas formalisé) |
 | J9 | ASIC (étendu) | à faire |
 
-Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journaux techniques : [docs/j3b-zicsr-traps.md](docs/j3b-zicsr-traps.md), [docs/j4-modele-noyau.md](docs/j4-modele-noyau.md), [docs/j5-micronoyau.md](docs/j5-micronoyau.md), [docs/j6-programmes-utilisateur.md](docs/j6-programmes-utilisateur.md).
+Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journaux techniques : [docs/j3b-zicsr-traps.md](docs/j3b-zicsr-traps.md), [docs/j4-modele-noyau.md](docs/j4-modele-noyau.md), [docs/j5-micronoyau.md](docs/j5-micronoyau.md), [docs/j6-programmes-utilisateur.md](docs/j6-programmes-utilisateur.md), [docs/j8-theoreme-final.md](docs/j8-theoreme-final.md) (le théorème final : chaîne, invariants, hypothèses, reproduction).
 
 ### Ce qui est fait (résumé)
 
