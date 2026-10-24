@@ -1,0 +1,5 @@
+rIC3 v1.5.2 (02c12ff), nightly-2025-12-07, AIG du miter (4 765 bascules)
+== -e ic3 : arret par garde-fou (RSS > 7,5 Go) apres 122 s, 204 trames, sans verdict ; un premier essai sous ulimit -v 6,5 Go : echec d allocation a 248 s (149 trames)
+== mode portfolio : panique (limite memoire par moteur refusee sous ulimit), non exploitable
+== -e kind : profondeur 76 atteinte en 84 min, aucun contre-exemple, aucune preuve (arret manuel)
+pretraitement : scorr elimine 3 bascules sur 4765, frts 1468 variables sur 52792
