@@ -1,0 +1,5 @@
+VarMax = 300. FrameMax = 10000. QueMax = 0. TimeMax = 1500. MonoCNF = no. SkipGen = no. SolveAll = no.
+Frame Clauses                                                     Max Queue Flops Cex      Time
+TOTAL       =  1500.04 sec (100.00 %)
+Property UNDECIDED.  Time =  1502.14 sec
+scorr+pdr : segfault apres ~35 min (rc=139), sans verdict
