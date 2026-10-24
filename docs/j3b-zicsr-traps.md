@@ -356,3 +356,7 @@ Options :
 
 **Tests** (Verilog régénéré, `scripts/rv32i-random.sh`) : base 40/40, `GEN_CSR` 60/60, `GEN_TRAP` 300/300, `GEN_IRQ` 200/200, `GEN_TIMER` 300/300, **`GEN_PMP` 300/300** (blocs en mode U avec une frontière X au milieu du bloc : fautes de cause 1 ; le gestionnaire remet `MPP` := M pour une cause 1). **Synthèse ECP5** : 49 743 LUT4, 2 837 bascules, 5,81 MHz (cible de 6 MHz non atteinte, comme depuis A3.2).
 
+
+**Vérification (2026-10-24).** Depuis un clone neuf de `c4b-wip` (commit `fa7338c`) : `scripts/j0-build.sh` rc=0 (113 min, `JOBS=3`), `end2end_lightbulb` aux mêmes 3 axiomes standard, `kamiStep_priv_sound` et `kamiStep_sound_q` à `functional_extensionality_dep` et `eq_rect_eq` ; `scripts/kernel-build.sh` rc=0 ; Verilog régénéré identique (hors commentaires) à celui de la synthèse ; les six modes de test, riscv-arch-test (38/0/9) et la démo RTL (« Hello from CompCert ») passent sur lui. Détail dans [tcb.md](tcb.md).
+
+**Piège (preuve).** Le `Qed` de `kamiStep_priv_no_mem_FF` ne se terminait pas pour la règle `execLd` (alors que `execLdZ` et `execSt`, de même forme, passaient en 3 s) : la fin de la preuve (`assert` + `rewrite … in` + `cbn` + `discriminate`) était faite dans le contexte de la règle, énorme pour `execLd` (mise à jour de `rf` par `calcLdVal`). Elle est maintenant dans un lemme à contexte minimal (`memFault_fetch_absurd`) appliqué par `exact`. Règle pratique : conclure une branche absurde par un lemme séparé plutôt que par `rewrite`/`cbn` dans le contexte d'une règle Kami.
