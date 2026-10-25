@@ -55,6 +55,34 @@ Definition KSafeG (P : Params) : Prop :=
     PC (Kset_of P curp ctxs qs) (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User) sl ->
     TrapState h0 sl t -> TrapAny lg h0 t -> RT t (fun s => Good2L P (cs_of curp ctxs qs) s /\ logOf s = lg).
 
+(** C6 : le bon état [s] atteint après le noyau depuis la trap [t], avec ses témoins (processus courant, contextes, files,
+    machine) et leur lien exact avec l'état [(curp, ctxs, qs)] d'avant la trap : processus suivant, pas abstrait du noyau
+    sur les contextes d'entrée, contextes de sortie, pc et registres repris du contexte du processus suivant. *)
+Definition NextW (P : Params) (curp : word) (ctxs : list word) (qs : list (list word * list word)) (t s : MPrivMachine) : Prop :=
+  exists b_in h' curp' ctxs' qs' R' m mc h2,
+    t = mkMPrivMachine b_in (of_hw h') Machine /\
+    (s = mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h2) User /\ Dyn P curp' ctxs' qs' R' m mc h2 /\
+     PmpAny h2 /\ UHi (RiscvMachine.getMem m) /\
+     RiscvMachine.getNextPc m = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4) /\
+     USt3 (RiscvMachine.getPc m) (getReg (RiscvMachine.getRegs m) 1) (getReg (RiscvMachine.getRegs m) 8) /\
+     CtxAll (pr_npn P) ctxs' /\ PmpPc (RiscvMachine.getPc m) h2 /\ AbsRun P (cs_of curp ctxs qs) (cs_of curp' ctxs' qs')) /\
+    W2N curp' = ((W2N curp + 1) mod pr_npn P)%nat /\
+    (length qs' = pr_nen P /\
+     agree_abs (pr_npn P) (pr_nen P) (absOf ctxs' qs')
+       (AbsKernel.step (fun p => W2N (nth p (pr_doms P) (bits.of_Z 32 0))) (fun e => W2N (nth e (pr_srcs P) (bits.of_Z 32 0)))
+          (fun e => W2N (nth e (pr_dsts P) (bits.of_Z 32 0))) (pr_capn P)
+          (absOf (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) qs)
+          (decode (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) (W2N curp) (pr_nen P)))) /\
+    ctxs_trap (W2N curp) (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) ctxs' /\
+    RiscvMachine.getPc m = ZToReg (Z.land (Zmod.unsigned (nth (36 * W2N curp' + 32) ctxs' (bits.of_Z 32 0))) (-4)) /\
+    (forall r, In r save_regs -> getReg (RiscvMachine.getRegs m) r = nth (36 * W2N curp' + Z.to_nat r) ctxs' (bits.of_Z 32 0)).
+
+Definition KSafeGW (P : Params) : Prop :=
+  forall curp ctxs qs R m0 mc0 h0 sl lg t,
+    Dyn P curp ctxs qs R m0 mc0 h0 -> PmpAny h0 -> CtxAll (pr_npn P) ctxs ->
+    PC (Kset_of P curp ctxs qs) (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User) sl ->
+    TrapState h0 sl t -> TrapAny lg h0 t -> RT t (fun s => logOf s = lg /\ NextW P curp ctxs qs t s).
+
 Section KSafeG.
   Local Opaque instrs_kernel finfo_kernel req_stack_size_kernel.
 
@@ -117,11 +145,83 @@ Section KSafeG.
       apply (HQ2 x); [|exact Hn].
       intro Hov. pose proof (Hklt curp ctxs qs Hl1 Hl2 Hinv x (or_introl Hov)). change (lo <= Zmod.unsigned x) in Hx. lia.
   Qed.
+
+  Lemma ksafeGW_of_dom (P : Params) : Stat2 P ->
+    (forall curp ctxs qs, length ctxs = (36 * pr_npn P)%nat -> length qs = pr_nen P ->
+       (forall uf, In uf qs -> (length (fst uf) + length (snd uf) = pr_capn P)%nat) ->
+       Dom S_img (Fk (pr_pf P) (pr_slo P) (pr_shi P)
+                    (args8 (pr_cur P) (pr_cbase P) (pr_qbase P) (pr_tdom P) (pr_tsrc P) (pr_tdst P) (pr_ne P) (pr_cap P))
+                    (pr_entry P) (pr_ie P) (pr_it P) (pr_R00 P) (pr_cur P) (pr_cbase P) (pr_qbase P) (pr_tdom P) (pr_tsrc P)
+                    (pr_tdst P) curp ctxs qs (pr_doms P) (pr_srcs P) (pr_dsts P) (pr_npn P) (pr_capn P))) ->
+    KSafeGW P.
+  Proof.
+    intros HS2 Hdomf curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA.
+    pose proof HS2 as HS2c. pose proof HD as HD0.
+    destruct HS2 as (HS & Hlo & HR00).
+    destruct P as [pf shi slo cur cbase qbase tdom tsrc tdst ne cap doms srcs dsts npn nen capn R00 entry ie it lo].
+    cbv [Stat] in HS. cbv [Dyn] in HD. cbn [pr_npn pr_nen pr_capn pr_pf pr_slo pr_shi pr_cur pr_cbase pr_qbase pr_tdom pr_tsrc
+      pr_tdst pr_ne pr_cap pr_doms pr_srcs pr_dsts pr_R00 pr_entry pr_ie pr_it] in Hdomf.
+    destruct HS as (Hne & Hcap & Hnp & Hl3 & Hl4 & Hl5 & Hbig & Hstk1 & Hstk2 & Hea & Her & Hdisj & Hrem_t & Hal_t & Hjal
+                    & Halr & Halu & Hra4 & Hca4 & Hcr4 & Hcodefar & Hca & Hcb & Hklt).
+    destruct HD as (Hl1 & Hl2 & Hcur & Hinv & Hok0 & Hent & Hmscr & Hksp & HF0 & Hsub0 & Hregs0 & Hvalid0 & Hwr & HPD).
+    pose proof HPC as HPC0.
+    cbv [Kset_of] in HPC.
+    refine (leaf_safe_Q pf shi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
+             R slo R00 m0 mc0 h0 entry ie it sl t _ Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 (proj1 HPD)
+             Hok0 Hent Hmscr (Hksp _ Hcur) Hea Her (Hdisj _ Hcur) Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
+             (Hcodefar _ Hcur) Hca Hcb HF0 Hsub0 Hregs0 Hvalid0 HPC HTS Hpmp
+             (fun ctxs' Hl' m Hm k Hk => Hdomf curp ctxs' qs (eq_trans Hl' Hl1) Hl2 Hinv m Hm k Hk) _).
+    intros b_in h' mQ Ht HQ1 HQ2 b' sf HK HLk HE.
+    (* les CSR de l'arrivée du trap : ceux de [h0] après l'entrée de trap *)
+    destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & _ & _ & Ht' & _).
+    pose proof (f_equal mpcsrs (eq_trans (eq_sym Ht) Ht')) as Hcs.
+    assert (Hp0 : h_pmpcfg0 h' = h_pmpcfg0 h0) by exact (f_equal r_pmpcfg0 Hcs).
+    assert (Hp1 : h_pmpaddr0 h' = h_pmpaddr0 h0) by exact (f_equal r_pmpaddr0 Hcs).
+    assert (Hp2 : h_pmpaddr1 h' = h_pmpaddr1 h0) by exact (f_equal r_pmpaddr1 Hcs).
+    assert (Hp3 : h_pmpaddr2 h' = h_pmpaddr2 h0) by exact (f_equal r_pmpaddr2 Hcs).
+    assert (Hp4 : h_pmpaddr3 h' = h_pmpaddr3 h0) by exact (f_equal r_pmpaddr3 Hcs).
+    assert (Hbase : Z.shiftl (h_mtvec h') (-2) = Z.shiftl (h_mtvec h0) (-2)) by exact (f_equal r_mtvb Hcs).
+    assert (Hmpp : h_mpp h' = 0) by exact (f_equal r_mpp Hcs).
+    (* les informations du point d'arrêt *)
+    destruct HTA as (m & mc & HTS2 & pcE & Hpcm & Hsite & Hsc & HUE & Hlg0).
+    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & _ & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2 & Hlg2).
+    cbn [mpbase getMachine] in Hr2, Hm2, Hx2, Ht2, Hlg2.
+    pose proof (eq_trans (eq_sym Ht) Ht2) as Hbt.
+    assert (Hbin : b_in = mkMetricRiscvMachine mach2 mc2) by exact (f_equal mpbase Hbt).
+    pose proof (f_equal mpcsrs Hbt) as Hcs2.
+    assert (Hmepc : h_mepc h' = pcE).
+    { pose proof (f_equal r_mepc Hcs2) as E. cbn in E. rewrite E. cbv [trap_hw_i]. cbn [h_mepc].
+      rewrite Hpcm. unfold pcZ.
+      destruct Hsite as [ ( -> & _) | [ ( -> & _) | [ ( -> & _) | ( -> & _) ] ] ]; rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); reflexivity. }
+    destruct HUE as (_ & _ & _ & _ & _ & Hram & _ & _ & Hled0).
+    split.
+    { destruct HE as (rr & hh & z1 & z2 & z3 & (_ & ms & mcs & -> & _ & _ & _ & _ & _ & HlS) & _).
+      unfold logOf. cbn [mpbase getMachine]. rewrite HlS, HLk, Hbin. cbn [getMachine]. rewrite Hlg2. exact Hlg0. }
+    assert (G1 : TrapSite pcE (getRegs b_in)).
+    { rewrite Hbin. change (TrapSite pcE (RiscvMachine.getRegs mach2)). rewrite Hr2. exact Hsite. }
+    assert (G2 : UHi (getMem b_in)).
+    { rewrite Hbin. change (UHi (RiscvMachine.getMem mach2)). rewrite Hm2. exact (conj Hram Hled0). }
+    assert (G3 : forall x : word, lo <= Zmod.unsigned x -> map.get (getMem b_in) x <> None -> map.get mQ x <> None).
+    { intros x Hx Hn.
+      apply (HQ2 x); [|exact Hn].
+      intro Hov. pose proof (Hklt curp ctxs qs Hl1 Hl2 Hinv x (or_introl Hov)). change (lo <= Zmod.unsigned x) in Hx. lia. }
+    destruct (good2_after_cycle_w _ curp ctxs qs R m0 mc0 h0 h' b_in b' mQ sf pcE HS2c HD0 Hpmp Hctx Hmpp Hbase
+                Hp0 Hp1 Hp2 Hp3 Hp4 HK HE Hsc Hmepc G1 G2 HQ1 G3)
+      as (curp' & ctxs' & qs' & R' & mn & mcn & h2 & HG & Hrest).
+    exists b_in, h', curp', ctxs', qs', R', mn, mcn, h2. exact (conj Ht (conj HG Hrest)).
+  Qed.
 End KSafeG.
 
 Theorem ksafeG_img : KSafeG imgP.
 Proof.
   refine (ksafeG_of_dom imgP (stat2_img E_pcode_ex) _).
+  intros curp ctxs qs Hl Hlq Hq.
+  exact (Fk_dom_img curp ctxs qs Hl Hlq Hq).
+Qed.
+
+Theorem ksafeGW_img : KSafeGW imgP.
+Proof.
+  refine (ksafeGW_of_dom imgP (stat2_img E_pcode_ex) _).
   intros curp ctxs qs Hl Hlq Hq.
   exact (Fk_dom_img curp ctxs qs Hl Hlq Hq).
 Qed.
