@@ -543,3 +543,131 @@ Section RegsR.
         intros t (Ht & Hr'). exact (conj Ht (RM_trans _ _ _ Hr Hr')).
   Qed.
 End RegsR.
+
+(** ** C6 : le journal des entrées-sorties ne fait que croître, et tout pas a au moins une issue *)
+Section LogR.
+  Context {width: Z} {BW: Bitwidth width}.
+  Local Notation word := (bits width).
+  Context {Mem: map.map word byte} {Mem_ok: map.ok Mem}.
+  Context {Registers: map.map Register word} {Registers_ok: map.ok Registers}.
+  Context {mmio_spec: MMIOSpec}.
+  Context {Hw: width = 32}.
+  Local Notation M := (free action result).
+
+  (** [LogExt l l'] : [l'] prolonge [l] (de nouveaux événements en tête). *)
+  Definition LogExt (l l': list LogItem) : Prop := exists ev, l' = ev ++ l.
+  Definition LEs (s s': MPrivMachine) : Prop :=
+    LogExt s.(mpbase).(getMachine).(RiscvMachine.getLog) s'.(mpbase).(getMachine).(RiscvMachine.getLog).
+
+  Lemma LogExt_refl l : LogExt l l.
+  Proof. exists nil. reflexivity. Qed.
+
+  Lemma LogExt_trans l1 l2 l3 : LogExt l1 l2 -> LogExt l2 l3 -> LogExt l1 l3.
+  Proof. intros (e1 & ->) (e2 & ->). exists (e2 ++ e1). rewrite app_assoc. reflexivity. Qed.
+
+  Lemma LogExt_cons l x : LogExt l (x :: l).
+  Proof. exists (x :: nil). reflexivity. Qed.
+
+  Lemma interpret_action_LE a (b: RiscvMachine) postF postA :
+    MinimalMMIO.interpret_action a b postF postA ->
+    MinimalMMIO.interpret_action a b (fun r b' => postF r b' /\ LogExt b.(RiscvMachine.getLog) b'.(RiscvMachine.getLog))
+                                     (fun b' => postA b' /\ LogExt b.(RiscvMachine.getLog) b'.(RiscvMachine.getLog)).
+  Proof.
+    destruct b, a; cbn; cbv [MinimalMMIO.store MinimalMMIO.nonmem_load MinimalMMIO.nonmem_store]; cbn;
+      repeat destruct_one_match;
+      intuition eauto using LogExt_refl, LogExt_cons.
+  Qed.
+
+  Lemma interpret_priv_LE a (s: PrivMachine) postF postA :
+    interpret_priv a s postF postA ->
+    interpret_priv a s (fun r s' => postF r s' /\ LogExt s.(pbase).(RiscvMachine.getLog) s'.(pbase).(RiscvMachine.getLog))
+                       (fun s' => postA s' /\ LogExt s.(pbase).(RiscvMachine.getLog) s'.(pbase).(RiscvMachine.getLog)).
+  Proof.
+    intros H. destruct s as [b cs md].
+    destruct a; cbn [interpret_priv pcsrs pmode pbase] in H |- *;
+      try first
+        [ (destruct (regs_get cs _); [exact (conj H (LogExt_refl _)) | contradiction])
+        | (destruct (regs_set cs _ _); [exact (conj H (LogExt_refl _)) | contradiction])
+        | (destruct H as [Hok H]; refine (conj Hok (conj H _)); destruct b; exact (LogExt_refl _))
+        | (destruct (pmp_gate _ cs md _ _ _);
+           [ (eapply interpret_action_weaken_post; [| | exact (interpret_action_LE _ _ _ _ H)];
+              [ intros r b' [A B]; exact (conj A B) | intros b' [A B]; exact (conj A B) ])
+           | (refine (conj H _); destruct b; exact (LogExt_refl _)) ])
+        | exact (conj H (LogExt_refl _))
+        | (eapply interpret_action_weaken_post; [| | exact (interpret_action_LE _ _ _ _ H)];
+           [ intros r b' [A B]; exact (conj A B) | intros b' [A B]; exact (conj A B) ]) ].
+  Qed.
+
+  Lemma sat_LE {A} (m: M A) :
+    forall (s: MPrivMachine) (PF: A -> MPrivMachine -> Prop) PA,
+    mcomp_sat_priv m s PF PA ->
+    mcomp_sat_priv m s (fun r s' => PF r s' /\ LEs s s') (fun s' => PA s' /\ LEs s s').
+  Proof.
+    induction m as [a k IH | x]; intros s PF PA H.
+    - cbv [mcomp_sat_priv free.interpret] in H |- *.
+      cbn [free.interpret_fix free.interpret_body] in H |- *.
+      cbv [interp_action_priv] in H |- *.
+      eapply (interpret_priv_weaken_post _ _ _ _ _); [| | exact (interpret_priv_LE _ _ _ _ H)].
+      + intros r p (Hk & Hr).
+        pose proof (IH r (rewrap a s p) PF PA Hk) as Hk'.
+        eapply (free.interpret_weaken_post interp_action_priv interp_action_priv_weaken_post); [| | exact Hk'].
+        * intros v s' (A1 & B1). refine (conj A1 (LogExt_trans _ _ _ _ B1)). exact Hr.
+        * intros s' (A1 & B1). refine (conj A1 (LogExt_trans _ _ _ _ B1)). exact Hr.
+      + intros p (Hp & Hr). exact (conj Hp Hr).
+    - exact (conj H (LogExt_refl _)).
+  Qed.
+
+  Lemma interpret_action_nv a (b: RiscvMachine) postF postA :
+    MinimalMMIO.interpret_action a b postF postA -> (exists r b', postF r b') \/ (exists b', postA b').
+  Proof.
+    destruct b, a; cbn; cbv [MinimalMMIO.store MinimalMMIO.nonmem_load MinimalMMIO.nonmem_store]; cbn;
+      repeat destruct_one_match; intros H;
+      repeat match goal with
+             | H: _ /\ _ |- _ => destruct H
+             | H: exists _, _ |- _ => destruct H
+             end;
+      first [ left; eexists _, _; eassumption
+            | right; eexists; eassumption
+            | contradiction
+            | left; eexists _, _; eauto ].
+  Qed.
+
+  Lemma interpret_priv_nv a (s: PrivMachine) postF postA :
+    interpret_priv a s postF postA -> (exists r s', postF r s') \/ (exists s', postA s').
+  Proof.
+    intros H. destruct s as [b cs md].
+    destruct a; cbn [interpret_priv pcsrs pmode pbase] in H;
+      try first
+        [ (destruct (regs_get cs _); [left; eexists _, _; exact H | contradiction])
+        | (destruct (regs_set cs _ _); [left; eexists _, _; exact H | contradiction])
+        | (destruct H as [_ H]; right; eexists; exact H)
+        | (destruct (pmp_gate _ cs md _ _ _);
+           [ (destruct (interpret_action_nv _ _ _ _ H) as [(r & b' & Hb) | (b' & Hb)];
+              [left; eexists _, _; exact Hb | right; eexists; exact Hb])
+           | right; eexists; exact H ])
+        | (left; eexists _, _; exact H)
+        | (destruct (interpret_action_nv _ _ _ _ H) as [(r & b' & Hb) | (b' & Hb)];
+           [left; eexists _, _; exact Hb | right; eexists; exact Hb]) ].
+  Qed.
+
+  Lemma sat_nv {A} (m: M A) :
+    forall (s: MPrivMachine) (PF: A -> MPrivMachine -> Prop) PA,
+    mcomp_sat_priv m s PF PA -> (exists r s', PF r s') \/ (exists s', PA s').
+  Proof.
+    induction m as [a k IH | x]; intros s PF PA H.
+    - cbv [mcomp_sat_priv free.interpret] in H.
+      cbn [free.interpret_fix free.interpret_body] in H.
+      cbv [interp_action_priv] in H.
+      destruct (interpret_priv_nv _ _ _ _ H) as [(r & p & Hk) | (p & Hp)].
+      + exact (IH r (rewrap a s p) PF PA Hk).
+      + right. eexists. exact Hp.
+    - left. exists x, s. exact H.
+  Qed.
+
+  (** Tout pas a une issue, et toute issue prolonge le journal. *)
+  Lemma sat_step_nv (m: M unit) s post : sat_step m s post -> exists s', post s'.
+  Proof. intros H. destruct (sat_nv m s _ _ H) as [(_ & s' & H') | (s' & H')]; exists s'; exact H'. Qed.
+
+  Lemma sat_step_LE (m: M unit) s post : sat_step m s post -> sat_step m s (fun s' => post s' /\ LEs s s').
+  Proof. intros H. exact (sat_LE m s _ _ H). Qed.
+End LogR.
