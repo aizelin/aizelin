@@ -63,6 +63,7 @@ Section RTEmbed.
     cbn [CodeAt] in H |- *. destruct H as (H1 & H2 & H3).
     exact (conj (load_Z_ext mR m _ _ _ H1) (conj H2 (IH _ H3))).
   Qed.
+Lemma Snips_ext (mR m : mem32) xa : Snips m xa -> Snips (map.putmany mR m) xa.  Proof. intros (A & B & C & D). exact (conj (CodeAt_ext mR _ _ _ A) (conj B (conj (CodeAt_ext mR _ _ _ C) D))). Qed.
 
   (** La sortie du noyau, vue de la machine complète (mémoire restreinte + cadre [mR]) : [RT] jusqu'à [PostU]. *)
   Lemma exit_cont p_funcs ret_addr stack_lo stack_hi (Rdata0 Rx : mem32 -> Prop) (args : list word) (tramp_pc : word) (jal_imm : Z)
@@ -70,15 +71,15 @@ Section RTEmbed.
     (doms srcs dsts : list word) (npn nen capn : nat) (R : mem32 -> Prop) (b' : MetricRiscvMachine) (mR : mem32) (h1 : HW) :
     (0 < npn)%nat -> length ctxs = (36 * npn)%nat -> (W2N curp < npn)%nat ->
     Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
-    CtxCfg npn ctxs -> @hw_ok 32 h1 -> h_mpp h1 = 0 ->
+    CtxCfg npn ctxs -> @hw_ok 32 h1 -> h_mpp h1 = 0 -> Zmod.unsigned ret_addr mod 4 = 0 ->
     KPostM p_funcs ret_addr stack_lo stack_hi (RdataK stack_hi args Rdata0) (RexecKx tramp_pc jal_imm ret_addr Rx)
       cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn R b' ->
     RT (extMP mR (mkMPrivMachine b' (of_hw h1) Machine)) PostU.
   Proof.
-    intros Hnp Hl1 Hcur Hcbm Hcb HCfg Hhw Hmpp HK.
+    intros Hnp Hl1 Hcur Hcbm Hcb HCfg Hhw Hmpp Hra4 HK.
     destruct (exit_ready_K p_funcs ret_addr stack_lo stack_hi Rdata0 args tramp_pc jal_imm Rx
                 cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn R b' Hnp Hl1 HCfg HK)
-      as (Hpc & Hnpc & Ha0 & Hcode & Hxa & (z128 & Hz128) & (z8 & Hz8) & (z0 & Hz0 & Hcfg0) & Hrd).
+      as (Hpc & Hnpc & Ha0 & Hcode & Hxa & (z128 & Hz128) & (z8 & Hz8) & (z0 & Hz0 & Hcfg0) & Hrd & Hsn).
     set (q := ((W2N curp + 1) mod npn)%nat) in *.
     assert (Hqlt : (q < npn)%nat) by (apply Nat.mod_upper_bound; lia).
     pose proof (ctx_unsigned cbase npn q Hqlt Hcb) as E.
@@ -86,7 +87,7 @@ Section RTEmbed.
     assert (Hcr : Zmod.unsigned (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat q))) + 144 <= 2 ^ 32) by (rewrite E; lia).
     destruct (trap_exit_a0_RT (Hw := eq_refl) ret_addr (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat q))) (getRegs b') (map.putmany mR (getMem b')) (getXAddrs b') h1 z128 z8 z0
                 Hca Hcr Ha0 (CodeAt_ext mR _ _ _ Hcode) Hxa (load_Z_ext mR _ _ _ _ Hz128) (load_Z_ext mR _ _ _ _ Hz8)
-                (load_Z_ext mR _ _ _ _ Hz0) Hcfg0
+                (load_Z_ext mR _ _ _ _ Hz0) Hcfg0 (Snips_ext mR _ _ Hsn) Hra4
                 (fun r Hr => match Hrd r Hr with ex_intro _ z Hz => ex_intro _ z (load_Z_ext mR _ _ _ _ Hz) end))
       as (regs' & h' & Hh' & Hsp & Hregs & Hinit & HRT).
     assert (Hnext : RTs (StRet regs' (map.putmany mR (getMem b')) (getXAddrs b') h') PostU).
@@ -180,7 +181,7 @@ Section RTEmbed.
     assert (H2 : RT (extMP mR (mkMPrivMachine b0 (of_hw h1) Machine)) PostU).
     { apply H. intros b' Hpb Hdb.
       exact (exit_cont p_funcs ret_addr stack_lo stack_hi Rdata0 Rx args tramp_pc jal_imm cur cbase qbase tdom tsrc tdst curp
-               ctxs qs doms srcs dsts npn nen capn (eq map.empty) b' mR h1 Hnp Hl1 Hcur Hcbm Hcb HCfg Hhw Hmpp Hpb). }
+               ctxs qs doms srcs dsts npn nen capn (eq map.empty) b' mR h1 Hnp Hl1 Hcur Hcbm Hcb HCfg Hhw Hmpp Hra4 Hpb). }
     rewrite Hm'. exact H2.
   Qed.
 

@@ -60,12 +60,12 @@ Proof.
   repeat (destruct Hi as [<-|Hi]; [exact I|]). contradiction Hi.
 Qed.
 
-(** Les 92 premiers octets de l'image sont [boot_prog] encodé (calcul). *)
-Lemma slice_boot : slice 0 0x100 = prog_bytes boot_prog ++ slice 0x5C 0x100.
+(** Les 92 premiers octets de l'image sont [boot_prog] encodé (calcul) ; les routines PMP suivent à 0x60 (C4c). *)
+Lemma slice_boot : slice 0 0x60 = prog_bytes boot_prog ++ slice 0x5C 0x60.
 Proof. apply bytes_eqb_eq. vm_compute. reflexivity. Qed.
 
-Lemma boot_piece : iff1 (at_ (slice 0 0x100) (Wd 0))
-  (sep (compiler.SeparationLogic.program RV32IM (Wd 0) boot_prog) (at_ (slice 0x5C 0x100) (Wd 0x5C))).
+Lemma boot_piece : iff1 (at_ (slice 0 0x60) (Wd 0))
+  (sep (compiler.SeparationLogic.program RV32IM (Wd 0) boot_prog) (at_ (slice 0x5C 0x60) (Wd 0x5C))).
 Proof.
   rewrite slice_boot.
   etransitivity; [apply (split_at (Wd 0) _ _ 92); [vm_compute; reflexivity | vm_compute; discriminate]|].
@@ -76,8 +76,8 @@ Qed.
 
 (** Sortir le programme d'amorçage de [R_img] (dont il est le premier morceau). *)
 Lemma sep_boot_out (A Rest : mem32 -> Prop) :
-  iff1 (sep A (sep (at_ (slice 0 0x100) (Wd 0)) Rest))
-       (sep (compiler.SeparationLogic.program RV32IM (Wd 0) boot_prog) (sep A (sep (at_ (slice 0x5C 0x100) (Wd 0x5C)) Rest))).
+  iff1 (sep A (sep (at_ (slice 0 0x60) (Wd 0)) Rest))
+       (sep (compiler.SeparationLogic.program RV32IM (Wd 0) boot_prog) (sep A (sep (at_ (slice 0x5C 0x60) (Wd 0x5C)) Rest))).
 Proof. rewrite boot_piece. cancel. Qed.
 
 Lemma img_CodeAt : CodeAt img_mem (Wd 0) boot_prog.

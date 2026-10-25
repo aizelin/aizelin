@@ -30,6 +30,7 @@ Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.Mater
 Require Import coqutil.Map.OfListWord coqutil.Word.LittleEndianList coqutil.Lift1Prop.
 Require Import KImageLayout KImageStat KChain8 KImageBoot KLayout KExist KImageMem KImageEx.
 Require Import KImageWords KImageHex.
+Require Import processor.KernelPmpProc processor.KernelPmpSnip.
 
 Open Scope Z_scope.
 Local Open Scope list_scope.
@@ -45,7 +46,7 @@ Local Notation at_ l a := (sepclause_of_map (map.of_list_word_at a l)).
 (** Sans cela, l'unification déplie [instrs_kernel] (le compilateur) et [slice] (toute l'image) pour comparer des
     segments distincts. *)
 Local Opaque instrs_kernel finfo_kernel req_stack_size_kernel.
-Local Opaque slice prog_bytes words_bytes img_bytes entry_prog exit_prog_a0 tramp_prog prod_prog cons_prog msg_bytes
+Local Opaque slice prog_bytes words_bytes img_bytes entry_prog exit_prog_a0 tramp_prog prod_prog cons_prog msg_bytes snip_prog
   ctxs_img args_img.
 
 (** ** Chaque morceau de [Fk_img'] est son segment *)
@@ -60,11 +61,19 @@ Ltac prog_side2 :=
   | |- forall i, In i exit_prog_a0 -> _ => exact exit_valid
   | |- forall i, In i prod_prog -> _ => exact prod_valid
   | |- forall i, In i cons_prog -> _ => exact cons_valid
+  | |- forall i, In i (snip_prog cfgP0) -> _ => exact snip_valid0
+  | |- forall i, In i (snip_prog cfgP1) -> _ => exact snip_valid1
   | |- _ = _ => vm_compute; reflexivity
   | |- _ < _ => vm_compute; reflexivity
   | |- _ <= _ => vm_compute; discriminate
   end.
 
+Lemma pc_snip0 : iff1 (at_ (prog_bytes (snip_prog cfgP0)) (Wd 0x60))
+  (compiler.SeparationLogic.program RV32IM (Wd 0x60) (snip_prog cfgP0)).
+Proof. apply program_of_bytes; prog_side2. Qed.
+Lemma pc_snip1 : iff1 (at_ (prog_bytes (snip_prog cfgP1)) (Wd 0x9C))
+  (compiler.SeparationLogic.program RV32IM (Wd 0x9C) (snip_prog cfgP1)).
+Proof. apply program_of_bytes; prog_side2. Qed.
 Lemma pc_entry : iff1 (at_ (prog_bytes (entry_prog 172)) (Wd 0x100))
   (compiler.SeparationLogic.program RV32IM (Wd 0x100) (entry_prog 172)).
 Proof. apply program_of_bytes; prog_side2. Qed.
@@ -99,6 +108,9 @@ Proof. apply bytes_iff. vm_compute. discriminate. Qed.
 Lemma pieces_ok : Forall2 (fun seg p => iff1 (bytes_at (snd seg) (Wd (fst seg))) p) img_segs pieces.
 Proof.
   unfold img_segs, pieces.
+  constructor; [reflexivity|].
+  constructor; [exact pc_snip0|].
+  constructor; [exact pc_snip1|].
   constructor; [reflexivity|].
   constructor; [exact pc_entry|].
   constructor; [exact pc_exit|].
@@ -135,8 +147,8 @@ Lemma segs_iff : iff1 (segs_sep img_segs) (sep Fk_img' R_img).
 Proof.
   etransitivity; [exact (segs_sep_as _ _ pieces_ok)|].
   cbv [plist pieces].
-  unfold Fk_img', Aker_img', R_img, Bker, KArrs, RdataK, RexE, RexecKx, RexecK, RuserCode, imgR00.
-  rewrite Ht, Hr, Hu1, Hu2.
+  unfold Fk_img', Aker_img', R_img, Bker, KArrs, RdataK, RexE, RexecKx, RexecK, RuserCode, RsnipK, imgR00.
+  rewrite Ht, Hr, Hu1, Hu2, Hs0, Hs1.
   cancel.
 Qed.
 

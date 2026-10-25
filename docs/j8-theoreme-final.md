@@ -177,5 +177,6 @@ de 32 768 octets dans un but (`vm_compute` sur un booléen seulement) ; ne jamai
   d'exécution (sûreté), pas sur la progression du processeur. Le lien abstrait de chaque phase, composé avec le
   processeur, est `KHwL.hw_system_abs` (fait le même jour) ; reste l'hypothèse de modèle de `KIso` (tcb.md, A4 : `CUser`, un pas
   utilisateur abstrait ne change que le contexte du processus courant).
-- Les limites de l'isolation entre processus : le code de l'autre processus reste lisible et exécutable (même fenêtre
-  R+X), voir [c4-isolation-memoire.md](c4-isolation-memoire.md).
+- Les limites de l'isolation entre processus : depuis C4c (2026-10-25) le code de chaque processus n'est plus
+  lisible ni exécutable par l'autre (PMP par processus, adresses comprises) ; le confinement des lectures et du fetch
+  reste un lemme local sur la PMP, voir [c4-isolation-memoire.md](c4-isolation-memoire.md) §12.

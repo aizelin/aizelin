@@ -37,6 +37,7 @@ Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.Mater
 Require Import coqutil.Map.OfListWord coqutil.Word.LittleEndianList coqutil.Lift1Prop.
 Require Import KImageLayout KImageStat KChain8 KImageBoot KLayout KExist KImageMem KImageEx.
 Require Import KImageWords.
+Require Import processor.KernelPmpProc processor.KernelPmpSnip.
 
 Open Scope Z_scope.
 (* [++] doit être la concaténation de listes, pas celle des chaînes (string_scope est ouvert par les imports) *)
@@ -72,7 +73,10 @@ Definition slice (a b : Z) : list byte := List.firstn (Z.to_nat (b - a)) (List.s
 
 (** Le découpage, dans l'ordre des adresses, de 0 à 0x8000 : les morceaux de [Fk_img] et les trous. *)
 Definition img_segs : list (Z * list byte) := [
-  (0x000, slice 0 0x100);
+  (0x000, slice 0 0x60);
+  (0x60, prog_bytes (snip_prog cfgP0));
+  (0x9C, prog_bytes (snip_prog cfgP1));
+  (0xD8, slice 0xD8 0x100);
   (0x100, prog_bytes (entry_prog 172));
   (0x1A8, prog_bytes exit_prog_a0);
   (0x244, slice 0x244 0x250);
@@ -308,7 +312,8 @@ Qed.
 
 (** Ce que [Fk_img] ne décrit pas : l'amorce et les trous sous 0x4000, la RAM utilisateur au-dessus. *)
 Definition R_img : mem32 -> Prop :=
-  sep (bytes_at (slice 0 0x100) (Wd 0))
+  sep (bytes_at (slice 0 0x60) (Wd 0))
+  (sep (bytes_at (slice 0xD8 0x100) (Wd 0xD8))
   (sep (bytes_at (slice 0x244 0x250) (Wd 0x244))
   (sep (bytes_at (slice 0x274 0x280) (Wd 0x274))
   (sep (bytes_at (slice 0x71C 0x800) (Wd 0x71C))
@@ -321,7 +326,7 @@ Definition R_img : mem32 -> Prop :=
   (sep (bytes_at (slice 0x1820 0x2000) (Wd 0x1820))
   (sep (bytes_at (slice 0x209C 0x20A0) (Wd 0x209C))
   (sep (bytes_at (slice 0x20B5 0x3000) (Wd 0x20B5))
-       (bytes_at (slice 0x307C 0x8000) (Wd 0x307C)))))))))))))).
+       (bytes_at (slice 0x307C 0x8000) (Wd 0x307C))))))))))))))).
 
 (** [Fk_img] où la pile du noyau est donnée par ses octets (au lieu de « n'importe quels octets »). *)
 Definition Aker_img' : mem32 -> Prop :=
@@ -344,13 +349,14 @@ Proof.
 Qed.
 
 Ltac prog_side := first [ exact instrs_kernel_valid | exact entry_valid | exact tramp_valid | exact exit_valid
+                        | exact snip_valid0 | exact snip_valid1
                         | exact prod_valid | exact cons_valid
                         | vm_compute; reflexivity | vm_compute; discriminate ].
 
 (** Sans cela, la recherche du motif à réécrire déplie [instrs_kernel] (le compilateur) et [slice] (toute l'image)
     pour comparer des segments distincts : la réécriture ne termine pas. *)
 Local Opaque instrs_kernel finfo_kernel req_stack_size_kernel.
-Local Opaque slice prog_bytes words_bytes img_bytes entry_prog exit_prog_a0 tramp_prog prod_prog cons_prog msg_bytes
+Local Opaque slice prog_bytes words_bytes img_bytes entry_prog exit_prog_a0 tramp_prog prod_prog cons_prog msg_bytes snip_prog
   ctxs_img args_img.
 
 (** Les segments, convertis en les prédicats de [Fk_img'] (même ordre que [img_segs]).  On évite la réécriture
@@ -359,7 +365,10 @@ Local Opaque slice prog_bytes words_bytes img_bytes entry_prog exit_prog_a0 tram
 (** (dans une liste, la coercion [sepclause_of_map] n'est pas insérée d'elle-même : on l'écrit) *)
 Local Notation at_ l a := (sepclause_of_map (map.of_list_word_at a l)).
 Definition pieces : list (mem32 -> Prop) := [
-  at_ (slice 0 0x100) (Wd 0);
+  at_ (slice 0 0x60) (Wd 0);
+  compiler.SeparationLogic.program RV32IM (Wd 0x60) (snip_prog cfgP0);
+  compiler.SeparationLogic.program RV32IM (Wd 0x9C) (snip_prog cfgP1);
+  at_ (slice 0xD8 0x100) (Wd 0xD8);
   compiler.SeparationLogic.program RV32IM (Wd 0x100) (entry_prog 172);
   compiler.SeparationLogic.program RV32IM (Wd 0x1A8) exit_prog_a0;
   at_ (slice 0x244 0x250) (Wd 0x244);

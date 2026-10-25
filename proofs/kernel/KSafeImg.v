@@ -40,7 +40,8 @@ Local Notation word := (bits 32).
 Local Notation mem32 := (@Interface.map.rep word Init.Byte.byte KCompile.mem32).
 
 Definition InImg (a : word) (n : Z) : Prop :=
-  Zmod.unsigned a + n <= 0x1820 \/ (0x2000 <= Zmod.unsigned a /\ Zmod.unsigned a + n <= 0x3100).
+  Zmod.unsigned a + n <= 0x1820 \/ (0x2000 <= Zmod.unsigned a /\ Zmod.unsigned a + n <= 0x2800) \/
+  (0x3000 <= Zmod.unsigned a /\ Zmod.unsigned a + n <= 0x3100).
 
 Lemma dom_img_of_Rg a n P : Dom (Rg a n) P -> 0 <= n -> InImg a n -> Dom S_img P.
 Proof.
@@ -74,8 +75,8 @@ Lemma Havail : Zmod.unsigned (Zmod.sub (Wd 0x1800) (Wd 0x1000)) = 2048. Proof. v
 Ltac inimg :=
   unfold InImg; repeat rewrite unsigned_Wd' by lia;
   repeat first [ rewrite len_k | rewrite len_entry | rewrite len_tramp | rewrite len_exit | rewrite len_prod | rewrite len_cons
-               | rewrite len_args_img | rewrite len_msg | rewrite len_qs ];
-  first [ (left; lia) | (right; split; lia) ].
+               | rewrite len_snip0 | rewrite len_snip1 | rewrite len_args_img | rewrite len_msg | rewrite len_qs ];
+  first [ (left; lia) | (right; left; split; lia) | (right; right; split; lia) ].
 
 Lemma Fk_dom_img (curp : word) (ctxs' : list word) (qs : list (list word * list word)) :
   length ctxs' = 72%nat -> length qs = 2%nat -> (forall uf, In uf qs -> (length (fst uf) + length (snd uf) = 4)%nat) ->
@@ -84,8 +85,8 @@ Lemma Fk_dom_img (curp : word) (ctxs' : list word) (qs : list (list word * list 
                [Wd 0; Wd 1] [Wd 0; Wd 1] [Wd 1; Wd 0] 2%nat 4%nat).
 Proof.
   intros Hl Hlq Hq.
-  unfold Fk, Aker, Bker, RdataK, RexE, RexecKx, RexecK, RuserCode.
-  rewrite Ht, Hr, Hu1, Hu2.
+  unfold Fk, Aker, Bker, RdataK, RexE, RexecKx, RexecK, RuserCode, RsnipK.
+  rewrite Ht, Hr, Hu1, Hu2, Hs0, Hs1.
   apply Dom_sep_same.
   - apply Dom_sep_same.
     + apply Dom_sep_same.
@@ -99,7 +100,7 @@ Proof.
     + apply Dom_sep_same.
       * apply Dom_sep_same.
         -- eapply dom_img_of_Rg; [apply Dom_program|lia|inimg].
-        -- eapply dom_img_of_Rg; [apply Dom_program|lia|inimg].
+        -- apply Dom_sep_same; [eapply dom_img_of_Rg; [apply Dom_program|lia|inimg] | apply Dom_sep_same; eapply dom_img_of_Rg; [apply Dom_program|lia|inimg|apply Dom_program|lia|inimg] ].
       * apply Dom_sep_same.
         -- eapply dom_img_of_Rg; [apply Dom_program|lia|inimg].
         -- apply Dom_sep_same.

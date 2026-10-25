@@ -92,7 +92,7 @@ Lemma xs_img2_kami : incl xs_img2 (kamiXAddrs 12).
 Proof.
   intros x Hx. destruct (xs_img2_in x Hx) as (r & Hr & Hb).
   assert (Hlt : Zmod.unsigned x < 12412).
-  { cbn in Hr. destruct Hr as [E|[E|[E|[E|[E|[]]]]]]; subst r; cbn [fst snd] in Hb; lia. }
+  { cbn in Hr. destruct Hr as [E|[E|[E|[E|[E|[E|[]]]]]]]; subst r; cbn [fst snd] in Hb; lia. }
   apply alignedXAddrsRange_zero_bound_in.
   assert (E : N.of_nat (instrMemSize 12) = 16384%N) by (vm_compute; reflexivity).
   rewrite E. assert (H16 : (Z.to_N (Zmod.unsigned x) < 16384)%N) by (pose proof (bits.unsigned_range x ltac:(lia)); lia). exact H16.
