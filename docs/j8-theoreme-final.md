@@ -66,6 +66,34 @@ autre événement d'entrée-sortie. Toute trace du processeur depuis la mise sou
 répété. Sûreté seulement : rien ne dit que `j` croît. Chaîne et automate des valeurs : [c6-sortie.md](c6-sortie.md).
 Axiomes : les trois de `hw_system`.
 
+### 0 ter. La sortie avance (C7, 2026-10-25)
+
+`KLive.system_output` (`proofs/kernel/KLive.v`) :
+
+```
+forall s, St (Wd 0) regs img_mem xs_img2 nil h s ->
+  SysInvO s /\ (forall n, runsTo XS s (fun s' => logOf s' = outlog n))
+```
+
+Depuis tout état de reset (journal vide), l'invariant de sortie tient (en tout état atteint, le journal est un
+`outlog j`) et, pour tout `n`, toute exécution de la machine de spécification atteint un état où `n` caractères ont
+été écrits. Mesure : `KOut.mu`, au plus quatre phases par caractère. Axiomes : `propositional_extensionality`,
+`functional_extensionality_dep`. Limite : aucune progression du processeur Kami n'est démontrée (sa sémantique
+n'impose aucune équité) ; détail [c7-vivacite.md](c7-vivacite.md).
+
+Vu du processeur, `KHwLive.hw_output_live` (`proofs/kernel/KHwLive.v`) :
+
+```
+forall t mFinal, Behavior (p4mm 12 15 _ _ img_vec) mFinal t ->
+  exists t' s j, KamiLabelSeqR t t' /\ HInvO s /\ traces_related t' (getLog s) /\ getLog s = outlog j /\
+    forall n, runsTo XS s (fun u => exists k, n <= k /\ getLog u = outlog k)
+```
+
+Pour toute trace du processeur depuis la mise sous tension : le journal est un préfixe du message (C6) et, quel que
+soit le point où le matériel en est, toute exécution de la spécification depuis ce point écrit au moins `n`
+caractères, pour tout `n`. Axiomes : les trois de `hw_system`. Ce qui reste hors de la preuve, et seulement cela :
+que le processeur exécute effectivement des instructions (écart T14 de [tcb.md](tcb.md)).
+
 ## 1. L'énoncé
 
 `KFinalC.system_from_reset_C` (`proofs/kernel/KFinalC.v`) :

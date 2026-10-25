@@ -215,12 +215,27 @@ Lemma phase_log_not (pc : word) regs lg :
   Utility.reg_eqb pc (pcZ 0x3068) = false -> phase_log pc regs lg = lg.
 Proof. intros H. unfold phase_log. rewrite H. reflexivity. Qed.
 
-(** ** Le pas de l'automate : de la trap prise depuis [GoodO k] au bon état suivant *)
+(** C7 : la mesure d'un bon état, d'après le pc du processus courant : le nombre de phases avant la prochaine écriture
+    (D : 1 ; C : 2 ; B, F : 3 ; A, E : 4). *)
+Definition mu (pc : word) : nat :=
+  if Utility.reg_eqb pc (pcZ 0x3068) then 1
+  else if Utility.reg_eqb pc (pcZ 0x2078) then 2
+  else if Utility.reg_eqb pc (pcZ 0x3078) then 3
+  else if Utility.reg_eqb pc (pcZ 0x3000) then 3
+  else 4.
+
+Definition muS (s : MPrivMachine) : nat := mu (RiscvMachine.getPc (getMachine (mpbase s))).
+
+Lemma mu_bounds pc : (1 <= mu pc <= 4)%nat.
+Proof. unfold mu. repeat destruct (Utility.reg_eqb _ _); lia. Qed.
+
+(** ** Le pas de l'automate : de la trap prise depuis [GoodO k] au bon état suivant ; sans écriture, la mesure
+    décroît strictement *)
 Lemma auto_next k curp ctxs qs R m0 mc0 h0 t s' :
   Dyn imgP curp ctxs qs R m0 mc0 h0 -> Auto k curp ctxs qs m0 ->
   TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t ->
   logOf s' = phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (outlog k) ->
-  NextW imgP curp ctxs qs t s' -> GoodO k s' \/ GoodO (S k) s'.
+  NextW imgP curp ctxs qs t s' -> (GoodO k s' /\ (muS s' < mu (RiscvMachine.getPc m0))%nat) \/ GoodO (S k) s'.
 Proof.
   intros HD HA HTV Hlog HNW.
   destruct (nextw_digest _ _ _ _ _ _ _ _ _ HD HTV HNW) as
@@ -253,7 +268,10 @@ Proof.
     assert (Hcur' : W2N curp' = 1%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_send E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
     destruct (agree_send ctxs' E qs' qs Hag Hq0) as (Hq0' & _).
-    left. good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
+    left. split; cycle 1.
+    { rewrite Hs'. unfold muS. cbn [mpbase getMachine]. rewrite Hpc0, Hpc, Hcur'. kp Hkeep 1%nat 32%nat.
+      rewrite (HEo 1%nat 32%nat ltac:(lia) ltac:(lia)), Hc1. apply Nat.ltb_lt. vm_compute. reflexivity. }
+    good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
     + rewrite Hlg, Hk, Hpc0. apply phase_log_not. vm_compute. reflexivity.
     + right; left. refine (conj Hcur' (conj _ (conj Hk (conj _ (conj _ _))))).
       * rewrite Hpc, Hcur'. kp Hkeep 1%nat 32%nat. rewrite (HEo 1%nat 32%nat ltac:(lia) ltac:(lia)), Hc1. reflexivity.
@@ -266,7 +284,10 @@ Proof.
     assert (Hcur' : W2N curp' = 0%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_recv E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
     destruct (agree_recv ctxs' E qs' qs (msgw 0) Hag Hq0) as (Hq0' & H47 & _).
-    left. good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
+    left. split; cycle 1.
+    { rewrite Hs'. unfold muS. cbn [mpbase getMachine]. rewrite Hpc0, Hpc, Hcur'. kp Hkeep 0%nat 32%nat.
+      rewrite (HEo 0%nat 32%nat ltac:(lia) ltac:(lia)), Hc0. apply Nat.ltb_lt. vm_compute. reflexivity. }
+    good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
     + rewrite Hlg, Hk, Hpc0. apply phase_log_not. vm_compute. reflexivity.
     + right; right; left. refine (conj Hcur' (conj _ (conj _ (conj Hq0' (conj _ _))))).
       * rewrite Hpc, Hcur'. kp Hkeep 0%nat 32%nat. rewrite (HEo 0%nat 32%nat ltac:(lia) ltac:(lia)), Hc0. reflexivity.
@@ -280,7 +301,10 @@ Proof.
     assert (Hcur' : W2N curp' = 1%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_yield E 0 (eq_trans E17 H17)) in Hag.
     destruct (agree_yield ctxs' E qs' qs 0 Hag) as (Hq0' & Hloc).
-    left. good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
+    left. split; cycle 1.
+    { rewrite Hs'. unfold muS. cbn [mpbase getMachine]. rewrite Hpc0, Hpc, Hcur'. kp Hkeep 1%nat 32%nat.
+      rewrite (HEo 1%nat 32%nat ltac:(lia) ltac:(lia)), Hc1. apply Nat.ltb_lt. vm_compute. reflexivity. }
+    good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
     + rewrite Hlg, Hpc0. apply phase_log_not. vm_compute. reflexivity.
     + right; right; right; left. refine (conj Hcur' (conj _ (conj _ (conj _ (conj _ _))))).
       * rewrite Hpc, Hcur'. kp Hkeep 1%nat 32%nat. rewrite (HEo 1%nat 32%nat ltac:(lia) ltac:(lia)), Hc1. reflexivity.
@@ -308,7 +332,10 @@ Proof.
     assert (Hcur' : W2N curp' = 1%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_send E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
     destruct (agree_send ctxs' E qs' qs Hag Hq0) as (Hq0' & _).
-    left. good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
+    left. split; cycle 1.
+    { rewrite Hs'. unfold muS. cbn [mpbase getMachine]. rewrite Hpc0, Hpc, Hcur'. kp Hkeep 1%nat 32%nat.
+      rewrite (HEo 1%nat 32%nat ltac:(lia) ltac:(lia)), Hc1. apply Nat.ltb_lt. vm_compute. reflexivity. }
+    good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
     + rewrite Hlg, Hpc0. apply phase_log_not. vm_compute. reflexivity.
     + right; right; right; right; right. refine (conj Hcur' (conj _ (conj _ (conj _ _)))).
       * rewrite Hpc, Hcur'. kp Hkeep 1%nat 32%nat. rewrite (HEo 1%nat 32%nat ltac:(lia) ltac:(lia)), Hc1. reflexivity.
@@ -321,7 +348,10 @@ Proof.
     assert (Hcur' : W2N curp' = 0%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_recv E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
     destruct (agree_recv ctxs' E qs' qs _ Hag Hq0) as (Hq0' & H47 & _).
-    left. good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
+    left. split; cycle 1.
+    { rewrite Hs'. unfold muS. cbn [mpbase getMachine]. rewrite Hpc0, Hpc, Hcur'. kp Hkeep 0%nat 32%nat.
+      rewrite (HEo 0%nat 32%nat ltac:(lia) ltac:(lia)), Hc0. apply Nat.ltb_lt. vm_compute. reflexivity. }
+    good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
     + rewrite Hlg, Hpc0. apply phase_log_not. vm_compute. reflexivity.
     + right; right; left. refine (conj Hcur' (conj _ (conj _ (conj Hq0' (conj _ _))))).
       * rewrite Hpc, Hcur'. kp Hkeep 0%nat 32%nat. rewrite (HEo 0%nat 32%nat ltac:(lia) ltac:(lia)), Hc0. reflexivity.
@@ -386,9 +416,10 @@ Section Step.
   Qed.
 
   (** Depuis [GoodO k], toute exécution fait une phase utilisateur jusqu'à une trap, puis un cycle du noyau qui atteint
-      [GoodO k] ou [GoodO (k + 1)]. *)
-  Theorem goodO_step k s : GoodO k s ->
-    UT s (fun t => t.(mpmode) = Machine /\ RT t (fun s' => GoodO k s' \/ GoodO (S k) s')).
+      [GoodO (k + 1)], ou [GoodO k] avec une mesure strictement plus petite (C7). *)
+  Theorem goodO_step_m k s : GoodO k s ->
+    UT s (fun t => t.(mpmode) = Machine /\
+                   RT t (fun s' => (GoodO k s' /\ (muS s' < muS s)%nat) \/ GoodO (S k) s')).
   Proof.
     intros (curp & ctxs & qs & R & m0 & mc0 & h0 & -> & HD & Hpmp & Hhi & Hnpc & Hu & Hctx & Hpcc & Hlog & HA).
     unfold UT. eapply runsToNonDet.runsTo_weaken;
@@ -397,6 +428,17 @@ Section Step.
     unfold RT in *. eapply runsToNonDet.runsTo_weaken; [exact HRT|].
     intros s' (Hl & HN). rewrite Hlog in Hl.
     exact (auto_next k curp ctxs qs R m0 mc0 h0 t s' HD HA HTV Hl HN).
+  Qed.
+
+  (** Depuis [GoodO k], toute exécution fait une phase utilisateur jusqu'à une trap, puis un cycle du noyau qui atteint
+      [GoodO k] ou [GoodO (k + 1)]. *)
+  Theorem goodO_step k s : GoodO k s ->
+    UT s (fun t => t.(mpmode) = Machine /\ RT t (fun s' => GoodO k s' \/ GoodO (S k) s')).
+  Proof.
+    intros Hg. unfold UT. eapply runsToNonDet.runsTo_weaken; [exact (goodO_step_m k s Hg)|].
+    intros t (Hm & HRT). split; [exact Hm|].
+    unfold RT in *. eapply runsToNonDet.runsTo_weaken; [exact HRT|].
+    intros s' [(H & _) | H]; [left | right]; exact H.
   Qed.
 End Step.
 
