@@ -28,9 +28,11 @@ Import ListNotations.
 
 Local Open Scope Z_scope.
 
-(** Les registres PMP d'adresse sont communs aux deux processus ; seul [pmpcfg0] change (voir [KernelPmpProc]). *)
+(** C4c : les registres PMP d'adresse sont ceux du processus dont [pmpcfg0] est la configuration (voir
+    [KernelPmpProc]). *)
 Definition PmpA (h: HW) : Prop :=
-  h_pmpaddr0 h = 0x800 /\ h_pmpaddr1 h = 0x1000 /\ h_pmpaddr2 h = 0x1800 /\ h_pmpaddr3 h = 0x4004C00.
+  h_pmpaddr0 h = adr0 (h_pmpcfg0 h) /\ h_pmpaddr1 h = adr1 (h_pmpcfg0 h) /\ h_pmpaddr2 h = adr2 (h_pmpcfg0 h) /\
+  h_pmpaddr3 h = adr3 (h_pmpcfg0 h).
 
 Definition PmpC (c: Z) (h: HW) : Prop := h_pmpcfg0 h = c /\ PmpA h.
 
@@ -137,26 +139,34 @@ Section Common.
     destruct (nth_error bs _); [discriminate|exact (H x Hx)].
   Qed.
 
-  (** La PMP de chaque processus permet toute lecture dans [0x2000, 0x4000). *)
+  (** C4c : chaque processus lit son code (producteur [0x2000, 0x3000), consommateur [0x3000, 0x4000)). *)
   Lemma gate_code_load c h v sz :
-    (c = cfgP0 \/ c = cfgP1) -> PmpC c h -> 0x2000 <= v -> v + sz <= 0x4000 -> 1 <= sz ->
+    ((c = cfgP0 /\ 0x2000 <= v /\ v + sz <= 0x3000) \/ (c = cfgP1 /\ 0x3000 <= v /\ v + sz <= 0x4000)) ->
+    PmpC c h -> 1 <= sz ->
     pmp_gate Execute (of_hw h) User Load (regToZ_unsigned (ZToReg v : word)) sz = true.
   Proof.
-    intros Hc (E0 & E1 & E2 & E3 & E4) Hlo Hhi Hsz.
-    rewrite regToZ_ZToReg32 by lia.
-    cbv [pmp_gate pmp_okR of_hw]. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3].
-    rewrite E0, E1, E2, E3, E4. exact (pmp_p_code_load c Hc v sz Hlo Hhi Hsz).
+    intros Hr (E0 & E1 & E2 & E3 & E4) Hsz.
+    destruct Hr as [(-> & Hlo & Hhi) | (-> & Hlo & Hhi)];
+      (rewrite regToZ_ZToReg32 by lia;
+       cbv [pmp_gate pmp_okR of_hw]; cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3];
+       rewrite E1, E2, E3, E4, E0).
+    - exact (pmp_p0_code v sz Load (or_introl eq_refl) Hlo Hhi Hsz).
+    - exact (pmp_p1_code v sz Load (or_introl eq_refl) Hlo Hhi Hsz).
   Qed.
 
-  (** C4b : le fetch de chaque processus est permis dans [0x2000, 0x4000). *)
+  (** C4b, C4c : le fetch de chaque processus est permis dans son code. *)
   Lemma gate_code_fetch c h v :
-    (c = cfgP0 \/ c = cfgP1) -> PmpC c h -> 0x2000 <= v -> v + 4 <= 0x4000 ->
+    ((c = cfgP0 /\ 0x2000 <= v /\ v + 4 <= 0x3000) \/ (c = cfgP1 /\ 0x3000 <= v /\ v + 4 <= 0x4000)) ->
+    PmpC c h ->
     pmp_fetchR (of_hw h) User (regToZ_unsigned (ZToReg v : word)) = true.
   Proof.
-    intros Hc (E0 & E1 & E2 & E3 & E4) Hlo Hhi.
-    rewrite regToZ_ZToReg32 by lia.
-    cbv [pmp_fetchR pmp_gate pmp_okR of_hw]. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3].
-    rewrite E0, E1, E2, E3, E4. exact (pmp_p_code_fetch c Hc v 4 Hlo Hhi ltac:(lia)).
+    intros Hr (E0 & E1 & E2 & E3 & E4).
+    destruct Hr as [(-> & Hlo & Hhi) | (-> & Hlo & Hhi)];
+      (rewrite regToZ_ZToReg32 by lia;
+       cbv [pmp_fetchR pmp_gate pmp_okR of_hw]; cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3];
+       rewrite E1, E2, E3, E4, E0).
+    - exact (pmp_p0_code v 4 Instr (or_intror eq_refl) Hlo Hhi ltac:(lia)).
+    - exact (pmp_p1_code v 4 Instr (or_intror eq_refl) Hlo Hhi ltac:(lia)).
   Qed.
 
   (** Lecture et écriture dans la pile du processus : [0x4000, 0x6000) pour le producteur ([cfgP0]), [0x6000, 0x10013000)
@@ -170,7 +180,7 @@ Section Common.
     destruct Hr as [(-> & Hlo & Hhi) | (-> & Hlo & Hhi)];
       (rewrite regToZ_ZToReg32 by lia;
        cbv [pmp_gate pmp_okR of_hw]; cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3];
-       rewrite E0, E1, E2, E3, E4).
+       rewrite E1, E2, E3, E4, E0).
     - exact (pmp_p0_stack v sz at_ Hat Hlo Hhi Hsz).
     - exact (pmp_p1_data v sz at_ Hat Hlo Hhi Hsz).
   Qed.
@@ -267,7 +277,7 @@ Section Common.
   Proof.
     intros (E0 & E1 & E2 & E3 & E4).
     cbv [pmp_gate pmp_okR of_hw]. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3].
-    rewrite E0, E1, E2, E3, E4. vm_compute. reflexivity.
+    rewrite E1, E2, E3, E4, E0. vm_compute. reflexivity.
   Qed.
 
   (** Un mot écrit à une adresse absente de la mémoire : [store_bytes] échoue. *)
@@ -376,7 +386,7 @@ Section Prod.
     [ eapply (fetchable_nth _ _ prod_prog (pcZ 0x2000) k _ _ HC HX); [reflexivity | vm_compute; reflexivity]
     | match goal with
       | [Hp: PmpC ?c ?h0 |- pmp_fetchR (of_hw ?h0) User (regToZ_unsigned (pcZ ?n)) = true] =>
-          apply (gate_code_fetch c h0 n); [first [left; reflexivity | right; reflexivity] | exact Hp | lia | lia]
+          apply (gate_code_fetch c h0 n); [first [left; split; [reflexivity | lia] | right; split; [reflexivity | lia]] | exact Hp]
       end ].
 
   (** Registres au point d'arrêt de l'[ecall] de [sys_yield] : [a7 = 0], [ra] vers la boucle, [s0] dans [0, 19]. *)
@@ -432,7 +442,7 @@ Section Prod.
     eapply (UTlbu _ _ _ _ _ _ _ _ z1);
       [ pfetch HC HX 21%nat
       | rsimp; rewrite Hs0; unfold pcZ; rewrite !add_ZToReg32;
-        apply (gate_code_load cfgP0); [left; reflexivity | exact Hpmp | lia | lia | lia]
+        apply (gate_code_load cfgP0); [left; split; [reflexivity | lia] | exact Hpmp | lia]
       | rsimp; rewrite Hs0; unfold pcZ in *; rewrite !add_ZToReg32;
         replace (0 + 8264 + 88 + s + 1) with (0x20a0 + (s + 1)) by lia; exact Hz1
       | ].
@@ -461,7 +471,7 @@ Section Prod.
     eapply (UTlbu _ _ _ _ _ _ _ _ z0);
       [ pfetch HC HX 16%nat
       | rsimp; rewrite H8; unfold pcZ; rewrite !add_ZToReg32;
-        apply (gate_code_load cfgP0); [left; reflexivity | exact Hpmp | lia | lia | lia]
+        apply (gate_code_load cfgP0); [left; split; [reflexivity | lia] | exact Hpmp | lia]
       | rsimp; rewrite H8; unfold pcZ in *; rewrite !add_ZToReg32;
         replace (0 + 8244 + 108 + s + 0) with (0x20a0 + s) by lia; exact Hz0
       | ].

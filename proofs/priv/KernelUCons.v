@@ -69,7 +69,7 @@ Section Cons.
     [ eapply (fetchable_nth _ _ cons_prog (pcZ 0x3000) k _ _ HC HX); [reflexivity | vm_compute; reflexivity]
     | match goal with
       | [Hp: PmpC ?c ?h0 |- pmp_fetchR (of_hw ?h0) User (regToZ_unsigned (pcZ ?n)) = true] =>
-          apply (gate_code_fetch c h0 n); [first [left; reflexivity | right; reflexivity] | exact Hp | lia | lia]
+          apply (gate_code_fetch c h0 n); [first [left; split; [reflexivity | lia] | right; split; [reflexivity | lia]] | exact Hp]
       end ].
 
   (** Registres aux points d'arrêt : [sys_recv] (a7 = 2, ra vers la suite de l'appel) et [sys_yield]. *)
