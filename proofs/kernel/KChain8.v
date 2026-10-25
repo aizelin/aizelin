@@ -62,22 +62,19 @@ Section Loop2.
     repeat (destruct Hi as [ <- | Hi ]; [exact I|]). destruct Hi.
   Qed.
 
-  (** Le rodata du producteur, dans la donnée du noyau [R00] : 21 octets présents, le dernier est nul. *)
+  (** Le rodata du producteur, dans la donnée du noyau [R00] : les 21 octets de [msg] ([msgz], le dernier est nul). *)
   Definition MsgR00 (m : mem32) : Prop :=
-    (forall k, 0 <= k <= 20 -> exists b, map.get m (pcZ (0x20a0 + k)) = Some b) /\
-    map.get m (pcZ (0x20a0 + 20)) = Some (byte.of_Z 0).
+    forall k, 0 <= k <= 20 -> map.get m (pcZ (0x20a0 + k)) = Some (byte.of_Z (msgz k)).
 
   Lemma MsgR00_sep (P Q : mem32 -> Prop) (m : mem32) :
     (P * Q)%sep m -> (forall m1, P m1 -> MsgR00 m1) -> MsgR00 m.
   Proof.
     intros (mp & mq & (Hm & Hd) & HP & HQ) Hmsg.
-    destruct (Hmsg _ HP) as (H1 & H2).
+    pose proof (Hmsg _ HP) as H1.
     assert (Hg: forall a b, map.get mp a = Some b -> map.get m a = Some b).
     { intros a b Ha. rewrite Hm, map.get_putmany_dec.
       destruct (map.get mq a) as [w|] eqn:E; [exfalso; exact (Hd a b w Ha E)|exact Ha]. }
-    split.
-    - intros k Hk. destruct (H1 k Hk) as (b & Hb). exists b. exact (Hg _ _ Hb).
-    - exact (Hg _ _ H2).
+    intros k Hk. exact (Hg _ _ (H1 k Hk)).
   Qed.
 
   Lemma load1_of_get (m : mem32) (a : word) (b : byte) :
@@ -120,8 +117,9 @@ Section Loop2.
     refine (conj Hprod (conj _ (conj Hpmp (conj _ (conj _ (conj Hram (conj Hcons (conj _ Hled)))))))).
     - assert (Hlen : length prod_prog = 39%nat) by reflexivity.
       rewrite <- Hlen. apply program_XAt. exact (footpr_sep_subset_l _ _ _ H3).
-    - intros k Hk. destruct (proj1 Hmsg k Hk) as (b & Hb). exists (byte.unsigned b). exact (load1_of_get _ _ _ Hb).
-    - rewrite (load1_of_get _ _ (byte.of_Z 0) (proj2 Hmsg)). reflexivity.
+    - intros k Hk. rewrite (load1_of_get _ _ _ (Hmsg k Hk)), byte.unsigned_of_Z. unfold byte.wrap.
+      rewrite Z.mod_small by (pose proof (msgz_range k); lia). reflexivity.
+    - rewrite (load1_of_get _ _ _ (Hmsg 20 ltac:(lia))). vm_compute. reflexivity.
     - assert (Hlen : length cons_prog = 31%nat) by reflexivity.
       rewrite <- Hlen. apply program_XAt. exact (footpr_sep_subset_r _ _ _ H3).
   Unshelve. all: try reflexivity.

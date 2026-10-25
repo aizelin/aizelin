@@ -134,7 +134,7 @@ Section Cons.
   (** Du haut de la boucle [0x3028] jusqu'à l'[ecall] de [sys_recv] à [0x3064]. *)
   Lemma cphase_loop_top regs mem xa lg h :
     UEnv cfgP1 mem xa h ->
-    UTs (USt (pcZ 0x3028) regs mem xa lg h) (TrapAt 0x3064 RecvRp (EqEnv mem xa) lg h).
+    UTs (USt (pcZ 0x3028) regs mem xa lg h) (TrapAt 0x3064 (fun r => RecvRp r /\ RecvV r) (EqEnv mem xa) lg h).
   Proof.
     intros HE. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
     eapply UTaddi; [cfetch HC HX 10%nat | ]. pcn 0x302c.
@@ -142,14 +142,14 @@ Section Cons.
     eapply UTaddi; [cfetch HC HX 23%nat | ]. pcn 0x3060.
     eapply UTaddi; [cfetch HC HX 24%nat | ]. pcn 0x3064.
     eapply UTecall; [cfetch HC HX 25%nat | ].
-    ftrap. unfold RecvRp. rsimp. repeat rewrite add_ZToReg32.
-    refine (conj eq_refl eq_refl).
+    ftrap. unfold RecvRp, RecvV. rsimp. repeat rewrite add_ZToReg32.
+    refine (conj (conj eq_refl eq_refl) (conj eq_refl eq_refl)).
   Qed.
 
   (** Reprise après [sys_yield] à [0x3078]. *)
   Lemma cphase_yield_resume regs mem xa lg h :
     UEnv cfgP1 mem xa h -> getReg regs 1 = pcZ 0x304c ->
-    UTs (USt (pcZ 0x3078) regs mem xa lg h) (TrapAt 0x3064 RecvRp (EqEnv mem xa) lg h).
+    UTs (USt (pcZ 0x3078) regs mem xa lg h) (TrapAt 0x3064 (fun r => RecvRp r /\ RecvV r) (EqEnv mem xa) lg h).
   Proof.
     intros HE Hra. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
     eapply UTjalr; [cfetch HC HX 30%nat | rewrite Hra; vm_compute; reflexivity | ].
@@ -161,7 +161,7 @@ Section Cons.
   (** Départ du consommateur à [0x3000] : prologue (sp = 0x7ff0, deux rangements), puis jusqu'au premier [ecall]. *)
   Lemma cphase_start regs mem xa lg h :
     UEnv cfgP1 mem xa h ->
-    UTs (USt (pcZ 0x3000) regs mem xa lg h) (TrapAt 0x3064 RecvRp (fun m x => UEnv cfgP1 m x h) lg h).
+    UTs (USt (pcZ 0x3000) regs mem xa lg h) (TrapAt 0x3064 (fun r => RecvRp r /\ RecvV r) (fun m x => UEnv cfgP1 m x h) lg h).
   Proof.
     intros HE. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
     eapply UTauipc; [cfetch HC HX 0%nat | ]. pcn 0x3004.
