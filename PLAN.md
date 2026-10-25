@@ -34,6 +34,7 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 | 2026-10-18 | **riscv-coq patché** (`patches/riscv-coq/0001`) pour connaître les CSR PMP : ses types `CSR`/`CSRField` sont fermés | Seule option conforme à l'ISA (§9.5, option (a) choisie par l'utilisateur) ; la spécification de base n'est plus celle d'amont (écart T2 élargi, `docs/tcb.md`) |
 | 2026-10-17 | PMP (A4) proposée **sans vérification d'accès instruction** (chargements et rangements seulement) | Évite de toucher au fetch ; à valider avec l'utilisateur (`docs/j3b-zicsr-traps.md` §9) |
 | 2026-10-25 | **C6 ajouté** (correction de la sortie : le port reçoit le message répété), fait avant C1/C2 | Aucun théorème ne disait ce que le système écrit ; travail purement logiciel, avançable sans carte, demandé en recommandation et accepté (« continu d'avancer ») |
+| 2026-10-25 | **C7 ajouté** (vivacité de la sortie), fait à la suite de C6 | C6 ne donnait que la sûreté ; l'utilisateur a demandé « Oui, lance C7 » ; la progression du processeur Kami reste hors de portée (sémantique sans équité) |
 
 ## Jalons
 
@@ -167,8 +168,9 @@ Chaque ligne : ce qu'il faut, difficulté, dépendance. « Fait » = commité et
 11. **C4 — Isolation mémoire entre les deux processus et vérification du fetch** : **fait** (théorème dans l'exécution le 2026-10-25 : `KIsoMem.good2L_iso_step`, `KHwIso.hw_system_iso` ; C4a le 2026-10-23 : PMP par processus écrite par le stub de sortie, `user_store_confined` ; C4b le 2026-10-24 : faute de fetch de cause 1 dans le cœur, T-priv étendu, tests `GEN_PMP` ; C4c le 2026-10-25 : PMP par processus adresses comprises, routines de réglage appelées par le stub de sortie, le code de chaque processus n'est plus lisible ni exécutable par l'autre, `user_load_confined`/`user_fetch_confined`). Détail `docs/c4-isolation-memoire.md`.
 12. **C5 — ASIC (J9)** : hors de portée sans accès à une fonderie ; seulement des études (Yosys/OpenROAD).
 13. **C6 — Correction de la sortie** (ajouté et fait le 2026-10-25, [docs/c6-sortie.md](docs/c6-sortie.md)) : `KHwOut.hw_output` — toute trace de `p4mm` depuis la mise sous tension est reliée au journal `outlog j` : les écritures sur le port 0x1001200c de `msg[0] << 16`, `msg[1] << 16`, …, dans l'ordre, et rien d'autre (sûreté ; 3 axiomes standard). Le journal des entrées-sorties est maintenant suivi par toutes les preuves (programmes, stubs, noyau compilé) ; automate des valeurs `KOut.Auto`.
+14. **C7 — Vivacité de la sortie** (ajouté et fait le 2026-10-25, [docs/c7-vivacite.md](docs/c7-vivacite.md)) : `KLive.system_output_live` — depuis le reset, pour tout `n`, toute exécution de la machine de spécification atteint un état de journal `outlog n` (mesure `KOut.mu` : au plus quatre phases par caractère) ; 2 axiomes standard. Pas de progression démontrée du processeur Kami (sémantique sans équité).
 
-**Ordre d'exécution** : A1 → A2 → A3 → A4, puis B1 (en attendant la décision sur B2), C3 ; C1/C2/C4 quand la carte est disponible. **Bilan au 2026-10-25** : A1–A5, B1–B3, C4, C6 faits (A5 : le système composé avec le processeur Kami, `KHw.hw_system`, et avec le lien abstrait de chaque phase, `KHwL.hw_system_abs`) ; C3 tenté sans verdict ; restent C1/C2 (carte) et C5.
+**Ordre d'exécution** : A1 → A2 → A3 → A4, puis B1 (en attendant la décision sur B2), C3 ; C1/C2/C4 quand la carte est disponible. **Bilan au 2026-10-25** : A1–A5, B1–B3, C4, C6, C7 faits (A5 : le système composé avec le processeur Kami, `KHw.hw_system`, et avec le lien abstrait de chaque phase, `KHwL.hw_system_abs`) ; C3 tenté sans verdict ; restent C1/C2 (carte) et C5.
 
 ## Limites connues
 

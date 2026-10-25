@@ -66,6 +66,21 @@ autre événement d'entrée-sortie. Toute trace du processeur depuis la mise sou
 répété. Sûreté seulement : rien ne dit que `j` croît. Chaîne et automate des valeurs : [c6-sortie.md](c6-sortie.md).
 Axiomes : les trois de `hw_system`.
 
+### 0 ter. La sortie avance (C7, 2026-10-25)
+
+`KLive.system_output` (`proofs/kernel/KLive.v`) :
+
+```
+forall s, St (Wd 0) regs img_mem xs_img2 nil h s ->
+  SysInvO s /\ (forall n, runsTo XS s (fun s' => logOf s' = outlog n))
+```
+
+Depuis tout état de reset (journal vide), l'invariant de sortie tient (en tout état atteint, le journal est un
+`outlog j`) et, pour tout `n`, toute exécution de la machine de spécification atteint un état où `n` caractères ont
+été écrits. Mesure : `KOut.mu`, au plus quatre phases par caractère. Axiomes : `propositional_extensionality`,
+`functional_extensionality_dep`. Limite : aucune progression du processeur Kami n'est démontrée (sa sémantique
+n'impose aucune équité) ; détail [c7-vivacite.md](c7-vivacite.md).
+
 ## 1. L'énoncé
 
 `KFinalC.system_from_reset_C` (`proofs/kernel/KFinalC.v`) :
