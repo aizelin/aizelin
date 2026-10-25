@@ -34,6 +34,15 @@ l'image (`KHwIrq.static_ok`, par calcul ; `KernelIrq.NoF_execute`, `KernelIrqRun
 d'interruption pour toute valeur du fil de timer. `hinv_reset` : `KHwMem.riscvMemInit_img` (la mémoire de Kami est
 `img_mem`), `prelated_init` et `sysinv_reset`.
 
+**Avec le lien abstrait** : `KHwL.hw_system_abs` (`proofs/kernel/KHwL.v`, 2026-10-25) a la même forme, avec `HInvL`
+au lieu de `HInv` : toute exécution depuis la machine ombre atteint un bon état **dont l'état abstrait est atteint
+depuis `cs_img` par une exécution `KIso.CRun`** (`Good2L imgP cs_img`), où `cs_img` est l'état abstrait du premier état
+utilisateur (contextes et files de l'image, processus 0). C'est la même exécution abstraite pour toutes les phases :
+`KChain10.good2L_step` (une phase utilisateur puis un cycle du noyau ramènent à `Good2L P cs`, les `CRun` se
+concatènent) et `KChain10.boot_good2L` (le premier état utilisateur, exécution abstraite vide).
+`KFinal.abs_isolation` (non-interférence de `KIso.isolation_concrete`) s'applique donc aux états abstraits des bons
+états atteints par le processeur. Mêmes trois axiomes.
+
 ## 1. L'énoncé
 
 `KFinalC.system_from_reset_C` (`proofs/kernel/KFinalC.v`) :
@@ -72,8 +81,8 @@ Les énoncés suivants restent utiles seuls :
 - `KFinal.system_runs_abs_hex` : de plus, il existe un état abstrait initial `cs` tel que chaque phase est un pas
   `CUser` puis un pas `CTrap` de `KIso` (`LiveA`) ; `KFinal.abs_isolation` applique alors `KIso.isolation_concrete`
   (non-interférence sur les contextes et les files par domaine). `LiveA` est bâti sur `Live` et a donc la même
-  faiblesse ; `KSafeG` établit déjà `Good2L` (avec le lien abstrait) dans l'exécution, la version reliée de `LiveA`
-  reste à énoncer.
+  faiblesse ; la version reliée est `KChain10.good2L_step` (chaque phase de l'exécution prolonge la même `CRun`),
+  composée avec le processeur dans `KHwL.hw_system_abs` (§ 0).
 
 Ce que cet énoncé logiciel **ne** dit **pas** à lui seul : rien sur le processeur Kami (c'est l'objet du § 0, par T-priv,
 [j3b-zicsr-traps.md](j3b-zicsr-traps.md)), rien sur la vivacité en temps borné (le timer est un oracle), rien sur ce
@@ -96,6 +105,8 @@ que les programmes calculent au-delà de leur sûreté (`UT`) et du message éch
 | Phase reliée | `KernelUSysR.v`, `KChain9.v` | `user_UTR` (état d'avant la trap relié à l'état de départ, `RamOnly`), `UT_RM`, `good2_step`, `LiveC`, `liveC_all` |
 | Image | `KLayout.v`, `KImageLayout.v`, `KImageStat.v`, `KExist.v`, `KImageMem.v`, `KImageBoot.v`, `KImageEx.v`, `KImageWords.v`, `KImageHex.v`, `KImageHex2.v` | disposition réelle (`imgP`, `Stat2`), octets réels (`img_mem`), `DynBoot`/`UHi` sur ces octets |
 | Énoncé final | `KFinal.v`, `KReset.v`, `KFinalC.v` | `system_runs`, `system_runs_hex`, `system_runs_abs_hex`, `system_from_reset` (avec `Live`) ; **`system_runs_hex_C`, `system_from_reset_C`** (avec `LiveC`, relié à l'exécution) |
+| Lien abstrait relié | `KChain10.v`, `KHwL.v` | `good2L_step` (chaque phase prolonge la même `CRun`), `boot_good2L`, `system_from_reset_L`, `SysInvL`, `HInvL`, **`hw_system_abs`** |
+| Processeur Kami | `KamiPrivEnd.v`, `KHwInv.v`, `KHwMem.v`, `KernelXLe.v`, `KernelIrq.v`, `KernelIrqRun.v`, `KernelUnch.v`, `KHwIrq.v`, `KHw.v` | `p4mm_priv_sound`, `SysInv`, `riscvMemInit_img`, `step_irq_xle`, `run1_irq`, `sat_unch`, `static_ok`, **`hw_system`** |
 
 ## 3. Les invariants
 
@@ -155,7 +166,8 @@ de 32 768 octets dans un but (`vm_compute` sur un booléen seulement) ; ne jamai
 - **Fait le 2026-10-25 (A5)** : le lien entre le processeur Kami et la machine de reset, `KHw.hw_system` (§ 0).
   Restent les hypothèses de confiance du matériel (spécification privilégiée, extraction, synthèse, mémoire
   externe et son initialisation, fil de timer : [tcb.md](tcb.md)) ; `hw_system` porte sur les préfixes
-  d'exécution (sûreté), pas sur la progression du processeur ; la version reliée de `LiveA` (lien abstrait de chaque
-  phase) n'est pas encore énoncée.
+  d'exécution (sûreté), pas sur la progression du processeur. Le lien abstrait de chaque phase, composé avec le
+  processeur, est `KHwL.hw_system_abs` (fait le même jour) ; reste l'hypothèse de modèle de `KIso` (tcb.md, A4 : `CUser`, un pas
+  utilisateur abstrait ne change que le contexte du processus courant).
 - Les limites de l'isolation entre processus : le code de l'autre processus reste lisible et exécutable (même fenêtre
   R+X), voir [c4-isolation-memoire.md](c4-isolation-memoire.md).
