@@ -2,7 +2,7 @@
 
     Les triplets [Trip] de [KernelTrip.v] sont de forme « élimination » : ils supposent déjà [RT].  Pour établir
     la sûreté du cycle du noyau ([KSafe]) il faut la direction inverse : si l'instruction est lisible et exécutable
-    et si [RT] tient depuis l'état suivant, alors [RT] tient depuis l'état courant.  [St pc regs mem xa h]
+    et si [RT] tient depuis l'état suivant, alors [RT] tient depuis l'état courant.  [St pc regs mem xa lg h]
     (de [KernelTrip.v]) décrit exactement un état en mode Machine ; chaque règle [MT_<instruction>] est le pendant
     de [UT_<instruction>] ([KernelUT.v]) pour le mode M. *)
 
@@ -62,21 +62,22 @@ Section KernelMT.
       | rewrite sat_setRegister | rewrite sat_setPC | rewrite sat_endCycleNormal | (progress cbn beta) ].
 
   (** Règle générale : une instruction lisible et exécutable dont la queue mène dans [Q] sans trap, où [RT] tient. *)
-  Lemma MT_tail pc regs mem xa h i P (Q: MPrivMachine -> Prop) :
+  Lemma MT_tail pc regs mem xa lg h i P (Q: MPrivMachine -> Prop) :
     fetchable pc mem xa i ->
     (forall m mc, @hw_ok width h -> m.(RiscvMachine.getPc) = pc -> m.(RiscvMachine.getNextPc) = Zmod.add pc 4 ->
         m.(RiscvMachine.getRegs) = regs -> m.(RiscvMachine.getMem) = mem -> m.(RiscvMachine.getXAddrs) = xa ->
+        m.(RiscvMachine.getLog) = lg ->
         mcomp_sat_priv (tail_of i)
           (sP (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr pc)) m) (addMetricLoads 1 mc) (of_hw h) Machine)
           (fun _ => Q) (fun _ => False)) ->
-    RTs Q P -> RTs (St pc regs mem xa h) P.
+    RTs Q P -> RTs (St pc regs mem xa lg h) P.
   Proof.
-    intros (Hx & Hl & Hv) Htail HQ s (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa).
+    intros (Hx & Hl & Hv) Htail HQ s (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa & Hlg).
     apply RT_step.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]. cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
-      RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa. subst.
-    apply (proj2 (run1_pre RV32IM (RiscvMachine.mkRiscvMachine regs pc (Zmod.add pc 4) mem xa l0 t0) mc _ Machine (encode i) i _ _ eq_refl Hx Hl (decode_fetched _ _ Hv eq_refl))).
-    eapply sat_weaken; [| |exact (Htail (RiscvMachine.mkRiscvMachine regs pc (Zmod.add pc 4) mem xa l0 t0) mc Hok eq_refl eq_refl eq_refl eq_refl eq_refl)].
+      RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg. subst.
+    apply (proj2 (run1_pre RV32IM (RiscvMachine.mkRiscvMachine regs pc (Zmod.add pc 4) mem xa lg t0) mc _ Machine (encode i) i _ _ eq_refl Hx Hl (decode_fetched _ _ Hv eq_refl))).
+    eapply sat_weaken; [| |exact (Htail (RiscvMachine.mkRiscvMachine regs pc (Zmod.add pc 4) mem xa lg t0) mc Hok eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl)].
     - intros r s' Hs'. exact (HQ s' Hs').
     - intros s' H. exact H.
   Qed.
@@ -97,14 +98,14 @@ Section KernelMT.
     cbn [RiscvMachine.getPc RiscvMachine.getRegs RiscvMachine.withLeakageEvent].
 
   (** [addi] *)
-  Lemma MT_addi pc regs mem xa h rd rs imm P :
+  Lemma MT_addi pc regs mem xa lg h rd rs imm P :
     fetchable pc mem xa (IInstruction (Addi rd rs imm)) ->
-    RTs (St (Zmod.add pc 4) (setReg rd (Utility.add (getReg regs rs) (ZToReg imm)) regs) mem xa h) P ->
-    RTs (St pc regs mem xa h) P.
+    RTs (St (Zmod.add pc 4) (setReg rd (Utility.add (getReg regs rs) (ZToReg imm)) regs) mem xa lg h) P ->
+    RTs (St pc regs mem xa lg h) P.
   Proof.
     intros Hf Hnext.
-    refine (MT_tail pc regs mem xa h _ P _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. mdestr m Hpc Hnp Hr Hm Hx.
+    refine (MT_tail pc regs mem xa lg h _ P _ Hf _ Hnext).
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. mdestr m Hpc Hnp Hr Hm Hx.
     mprep. mfin2.
   Qed.
 
@@ -126,16 +127,16 @@ Section KernelMT.
   Qed.
 
   (** [lw] *)
-  Lemma MT_lw pc regs mem xa h rd rs imm z P :
+  Lemma MT_lw pc regs mem xa lg h rd rs imm z P :
     fetchable pc mem xa (IInstruction (Lw rd rs imm)) ->
     pmp_gate Execute (of_hw h) Machine Load (regToZ_unsigned (Utility.add (getReg regs rs) (ZToReg imm))) 4 = true ->
     Memory.load_Z mem (Utility.add (getReg regs rs) (ZToReg imm)) 4 = Some z ->
-    RTs (St (Zmod.add pc 4) (setReg rd (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) regs) mem xa h) P ->
-    RTs (St pc regs mem xa h) P.
+    RTs (St (Zmod.add pc 4) (setReg rd (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) regs) mem xa lg h) P ->
+    RTs (St pc regs mem xa lg h) P.
   Proof.
     intros Hf Hg Hlz Hnext.
-    refine (MT_tail _ _ _ _ _ _ _ _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. mdestr m Hpc Hnp Hr Hm Hx.
+    refine (MT_tail _ _ _ _ _ _ _ _ _ Hf _ Hnext).
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. mdestr m Hpc Hnp Hr Hm Hx.
     mprep. cbv [Spec.VirtualMemory.translate DefaultRiscvState]. mloop.
     rewrite (sat_loadWord_exec _ z);
       [ cbn beta; mloop | exact Hg | cbn [RiscvMachine.getMem RiscvMachine.withLeakageEvent]; exact Hlz ].
@@ -143,16 +144,16 @@ Section KernelMT.
   Qed.
 
   (** [sw] *)
-  Lemma MT_sw pc regs mem xa h rs1 rs2 imm mem' P :
+  Lemma MT_sw pc regs mem xa lg h rs1 rs2 imm mem' P :
     fetchable pc mem xa (IInstruction (Sw rs1 rs2 imm)) ->
     pmp_gate Execute (of_hw h) Machine Store (regToZ_unsigned (Utility.add (getReg regs rs1) (ZToReg imm))) 4 = true ->
     Memory.store_bytes 4 mem (Utility.add (getReg regs rs1) (ZToReg imm)) (regToInt32 (getReg regs rs2)) = Some mem' ->
-    RTs (St (Zmod.add pc 4) regs mem' (invalidateWrittenXAddrs 4 (Utility.add (getReg regs rs1) (ZToReg imm)) xa) h) P ->
-    RTs (St pc regs mem xa h) P.
+    RTs (St (Zmod.add pc 4) regs mem' (invalidateWrittenXAddrs 4 (Utility.add (getReg regs rs1) (ZToReg imm)) xa) lg h) P ->
+    RTs (St pc regs mem xa lg h) P.
   Proof.
     intros Hf Hg Hs Hnext.
-    refine (MT_tail _ _ _ _ _ _ _ _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. mdestr m Hpc Hnp Hr Hm Hx.
+    refine (MT_tail _ _ _ _ _ _ _ _ _ Hf _ Hnext).
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. mdestr m Hpc Hnp Hr Hm Hx.
     mprep. cbv [Spec.VirtualMemory.translate DefaultRiscvState]. mloop.
     rewrite (sat_storeWord_exec _ _ mem');
       [ cbn beta; mloop | exact Hg | cbn [RiscvMachine.getMem RiscvMachine.withLeakageEvent]; exact Hs ].
@@ -160,15 +161,15 @@ Section KernelMT.
   Qed.
 
   (** [jal] *)
-  Lemma MT_jal pc regs mem xa h rd imm P :
+  Lemma MT_jal pc regs mem xa lg h rd imm P :
     fetchable pc mem xa (IInstruction (Jal rd imm)) ->
     Utility.remu (Utility.add pc (ZToReg imm)) (ZToReg 4) = ZToReg 0 ->
-    RTs (St (Utility.add pc (ZToReg imm)) (setReg rd (Utility.add pc (ZToReg 4)) regs) mem xa h) P ->
-    RTs (St pc regs mem xa h) P.
+    RTs (St (Utility.add pc (ZToReg imm)) (setReg rd (Utility.add pc (ZToReg 4)) regs) mem xa lg h) P ->
+    RTs (St pc regs mem xa lg h) P.
   Proof.
     intros Hf Hal Hnext.
-    refine (MT_tail _ _ _ _ _ _ _ _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. mdestr m Hpc Hnp Hr Hm Hx.
+    refine (MT_tail _ _ _ _ _ _ _ _ _ Hf _ Hnext).
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. mdestr m Hpc Hnp Hr Hm Hx.
     mprep.
     rewrite Hal.
     match goal with |- context [if ?c then _ else _] => replace c with false by (symmetry; exact (negb_reg_eqb_refl _)) end.
@@ -213,18 +214,18 @@ Section KernelMT.
       | rewrite sat_endCycleNormal | (progress cbn beta) ].
 
   (** [csrrw rd, c12, rs] avec classe « cinq » : sans trap. *)
-  Lemma MT_csrrw pc regs mem xa h rd rs c12 P :
+  Lemma MT_csrrw pc regs mem xa lg h rd rs c12 P :
     fetchable pc mem xa (CSRInstruction (Csrrw rd rs c12)) ->
     perm_trap Machine true c12 = false -> ccls_of (lookupCSR c12) = CFive ->
     (@hw_ok width h -> @hw_ok width (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs)))) ->
     RTs (St (Zmod.add pc 4)
-           (if negb (Z.eqb rd 0) then setReg rd (ZToReg (csr_get h (lookupCSR c12))) regs else regs) mem xa
+           (if negb (Z.eqb rd 0) then setReg rd (ZToReg (csr_get h (lookupCSR c12))) regs else regs) mem xa lg
            (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs)))) P ->
-    RTs (St pc regs mem xa h) P.
+    RTs (St pc regs mem xa lg h) P.
   Proof.
     intros Hf Hp Hc Hok' Hnext.
-    refine (MT_tail pc regs mem xa h _ P _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. mdestr m Hpc Hnp Hr Hm Hx. pose proof (Hok' Hok) as Hok2.
+    refine (MT_tail pc regs mem xa lg h _ P _ Hf _ Hnext).
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. mdestr m Hpc Hnp Hr Hm Hx. pose proof (Hok' Hok) as Hok2.
     unfold tail_of.
     match goal with |- context [LeakageOfInstr.leakage_of_instr ?g ?i0] =>
       assert (Hleak: LeakageOfInstr.leakage_of_instr g i0 = (Return None : M (option LeakageOfInstr.LeakageEvent)))
@@ -240,15 +241,15 @@ Section KernelMT.
   Qed.
 
   (** [csrrs rd, c12, x0] ([csrr rd, c12]) avec classe « cinq » : lecture seule, sans trap. *)
-  Lemma MT_csrr pc regs mem xa h rd c12 P :
+  Lemma MT_csrr pc regs mem xa lg h rd c12 P :
     fetchable pc mem xa (CSRInstruction (Csrrs rd 0 c12)) ->
     perm_trap Machine false c12 = false -> ccls_of (lookupCSR c12) = CFive ->
-    RTs (St (Zmod.add pc 4) (setReg rd (ZToReg (csr_get h (lookupCSR c12))) regs) mem xa h) P ->
-    RTs (St pc regs mem xa h) P.
+    RTs (St (Zmod.add pc 4) (setReg rd (ZToReg (csr_get h (lookupCSR c12))) regs) mem xa lg h) P ->
+    RTs (St pc regs mem xa lg h) P.
   Proof.
     intros Hf Hp Hc Hnext.
-    refine (MT_tail pc regs mem xa h _ P _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. mdestr m Hpc Hnp Hr Hm Hx.
+    refine (MT_tail pc regs mem xa lg h _ P _ Hf _ Hnext).
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. mdestr m Hpc Hnp Hr Hm Hx.
     unfold tail_of.
     match goal with |- context [LeakageOfInstr.leakage_of_instr ?g ?i0] =>
       assert (Hleak: LeakageOfInstr.leakage_of_instr g i0 = (Return None : M (option LeakageOfInstr.LeakageEvent)))
@@ -263,15 +264,15 @@ Section KernelMT.
   Qed.
 
   (** [mret] : passe en mode utilisateur au [mepc] (état [StRet]). *)
-  Lemma MT_mret pc regs mem xa h P :
+  Lemma MT_mret pc regs mem xa lg h P :
     fetchable pc mem xa (CSRInstruction Mret) ->
     (@hw_ok width h -> @hw_ok width (mret_hw h)) ->
-    RTs (StRet regs mem xa h) P ->
-    RTs (St pc regs mem xa h) P.
+    RTs (StRet regs mem xa lg h) P ->
+    RTs (St pc regs mem xa lg h) P.
   Proof.
     intros Hf Hok' Hnext.
-    refine (MT_tail pc regs mem xa h _ P _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. mdestr m Hpc Hnp Hr Hm Hx. pose proof (Hok' Hok) as Hok2.
+    refine (MT_tail pc regs mem xa lg h _ P _ Hf _ Hnext).
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. mdestr m Hpc Hnp Hr Hm Hx. pose proof (Hok' Hok) as Hok2.
     unfold tail_of.
     match goal with |- context [LeakageOfInstr.leakage_of_instr ?g ?i0] =>
       assert (Hleak: LeakageOfInstr.leakage_of_instr g i0 = (Return None : M (option LeakageOfInstr.LeakageEvent)))

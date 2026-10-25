@@ -120,7 +120,7 @@ Section KernelSaves.
     end.
 
   Lemma Trip_saves base ctx (Zs: Z -> Prop) :
-    forall (L: list (Z * Z)) pc regs mem xa h,
+    forall (L: list (Z * Z)) pc regs mem xa lg h,
     getReg regs base = ctx ->
     NoDup (map snd L) ->
     (forall p, In p L -> Zs (snd p)) ->
@@ -131,7 +131,7 @@ Section KernelSaves.
     XAt xa pc (length L) ->
     (forall o, In o (map snd L) -> FarCode (slot ctx o) pc (length L)) ->
     exists mem' xa',
-      Trip (length L) (St pc regs mem xa h) (St (adv pc (length L)) regs mem' xa' h) /\
+      Trip (length L) (St pc regs mem xa lg h) (St (adv pc (length L)) regs mem' xa' lg h) /\
       (forall r o, In (r, o) L ->
          Memory.load_Z mem' (slot ctx o) 4 = Some (Zmod.unsigned (regToInt32 (getReg regs r)))) /\
       (forall p, (forall o, In o (map snd L) -> far (slot ctx o) p) ->
@@ -140,7 +140,7 @@ Section KernelSaves.
          isXAddr4 p xa -> isXAddr4 p xa') /\
       mem' = saves_mem ctx regs L mem /\ xa' = saves_xa ctx L xa.
   Proof.
-    induction L as [|[r o] L IH]; intros pc regs mem xa h Hb Hnd Hsub Hal Hfar Hrd Hcode Hxa Hfc.
+    induction L as [|[r o] L IH]; intros pc regs mem xa lg h Hb Hnd Hsub Hal Hfar Hrd Hcode Hxa Hfc.
     - exists mem, xa. split; [|split; [|split; [|split]]].
       + intros s Post HP Hs H. exists s. split; [exact Hs|exact H].
       + intros r o [].
@@ -162,8 +162,8 @@ Section KernelSaves.
       assert (Hlen: length bs = 4%nat) by apply length_le_split.
       assert (Haddr: Utility.add (getReg regs base) (ZToReg o) = a0) by (rewrite Hb; reflexivity).
       set (xa1 := invalidateWrittenXAddrs 4 a0 xa).
-      assert (Tsw: Trip 1 (St pc regs mem xa h) (St (Zmod.add pc 4) regs mem1 xa1 h)).
-      { pose proof (Trip_sw (Hw := Hw) pc regs mem xa h base r o mem1
+      assert (Tsw: Trip 1 (St pc regs mem xa lg h) (St (Zmod.add pc 4) regs mem1 xa1 lg h)).
+      { pose proof (Trip_sw (Hw := Hw) pc regs mem xa lg h base r o mem1
                       (conj Hx (conj Hl Hv))) as T.
         rewrite Haddr in T. apply T; [apply Hal; exact Hoz|exact Hst]. }
       assert (Hfo: forall o', In o' (map snd L) -> far a0 (slot ctx o')).
@@ -175,7 +175,7 @@ Section KernelSaves.
         by (intros p Hp; exact (load_Z_unchecked_far (Hw := Hw) mem a0 p bs Hlen Hp)).
       assert (Hmap: length (map (fun p : Z * Z => IInstruction (Sw base (fst p) (snd p))) L) = length L)
         by apply map_length.
-      destruct (IH (Zmod.add pc 4) regs mem1 xa1 h Hb Hnd' Hsubl Hal Hfar) as
+      destruct (IH (Zmod.add pc 4) regs mem1 xa1 lg h Hb Hnd' Hsubl Hal Hfar) as
         (mem2 & xa2 & T2 & Hsl & Hun & Hxs & Hm2 & Hxa2).
       + intros o' Ho'. rewrite (Hun1 _ (Hfo o' Ho')).
         apply Hrd. right. exact Ho'.

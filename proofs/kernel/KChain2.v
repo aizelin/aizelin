@@ -233,16 +233,16 @@ Section Cycle.
     assert (Hksp_val: Memory.load_Z (getMem (mkMetricRiscvMachine m0 mc0)) (slot ctx 140) 4 = Some (Zmod.unsigned stack_hi)).
     { rewrite <- Hksp. exact (ctx_load_val cbase ctxs p 35 _ _ ltac:(rewrite Hl1; lia) Harr). }
     pose proof (trap_entry_correct (Hw := eq_refl) entry ctx ie (getRegs (mkMetricRiscvMachine m0 mc0))
-                  (getMem (mkMetricRiscvMachine m0 mc0)) (getXAddrs (mkMetricRiscvMachine m0 mc0)) h0
+                  (getMem (mkMetricRiscvMachine m0 mc0)) (getXAddrs (mkMetricRiscvMachine m0 mc0)) (getLog (mkMetricRiscvMachine m0 mc0)) h0
                   Hea Her Hmscr Hca' Hcr' Hdisj Hcode_e Hxa_e Hrd Hrem_t) as TE.
     destruct TE as (regs' & mem' & xa' & h' & ksp & T & Hh' & Hksp' & Hra1 & Hsp1 & Hr5 & Hoth & Hsaves & Hl8 & Hl128
                     & Hl132 & Hl136 & Hunch & Hmeq & Hxeq & Hmapoth & Hmap1 & Hmap2 & Hmap5).
     assert (Hkspw: ksp = Zmod.unsigned stack_hi) by congruence.
     destruct (T _ PostU (fun s' H => H)
        (conj Hhw (ex_intro _ m0 (ex_intro _ mc0 (conj eq_refl (conj Hpc_in
-          (conj (eq_trans Hnpc (f_equal (fun x => Zmod.add x (bits.of_Z 32 4)) Hpc_in)) (conj eq_refl (conj eq_refl eq_refl))))))))
+          (conj (eq_trans Hnpc (f_equal (fun x => Zmod.add x (bits.of_Z 32 4)) Hpc_in)) (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))))))))
        Hrt) as (s1 & HQ & HR1).
-    destruct HQ as (Hok1 & m1 & mc1 & -> & Hpc1 & Hnp1 & Hr1 & Hm1 & Hx1).
+    destruct HQ as (Hok1 & m1 & mc1 & -> & Hpc1 & Hnp1 & Hr1 & Hm1 & Hx1 & Hlg1).
     subst h'.
     set (regs0 := getRegs (mkMetricRiscvMachine m0 mc0)) in *.
     assert (Hmeq': mem' = stw ctx 136 (ZToReg (h_mtval h0)) (stw ctx 132 (ZToReg (h_mcause h0))

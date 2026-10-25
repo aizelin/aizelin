@@ -1,6 +1,6 @@
 (** * J4.2 : triplets d'exécution « état exact → état exact ».
 
-    [St pc regs mem xa h] décrit exactement un état de la plateforme privilégiée en mode M : compteur
+    [St pc regs mem xa lg h] décrit exactement un état de la plateforme privilégiée en mode M : compteur
     de programme, registres, mémoire, [xaddrs] et CSR matériels [h] (les journaux et les métriques
     ne sont pas contraints).  [TripE n P Q] : n pas depuis un état de [P] sont sûrs et arrivent dans
     un état de [Q] d'où la suite [runs k] tient.  [TripE_seq] enchaîne deux triplets ; les triplets
@@ -60,10 +60,11 @@ Section KernelTrip.
   Qed.
 
   (** État exact : pc, registres, mémoire, xaddrs, CSR matériels, mode M. *)
-  Definition St (pc: word) (regs: Registers) (mem: Mem) (xa: XAddrs) (h: HW) : MPrivMachine -> Prop :=
+  Definition St (pc: word) (regs: Registers) (mem: Mem) (xa: XAddrs) (lg: list LogItem) (h: HW) : MPrivMachine -> Prop :=
     fun s => @hw_ok width h /\ exists m mc, s = sP m mc (of_hw h) Machine /\
       m.(RiscvMachine.getPc) = pc /\ m.(RiscvMachine.getNextPc) = Zmod.add pc 4 /\
-      m.(RiscvMachine.getRegs) = regs /\ m.(RiscvMachine.getMem) = mem /\ m.(RiscvMachine.getXAddrs) = xa.
+      m.(RiscvMachine.getRegs) = regs /\ m.(RiscvMachine.getMem) = mem /\ m.(RiscvMachine.getXAddrs) = xa /\
+      m.(RiscvMachine.getLog) = lg.
 
   (** Garde PMP : en mode M tout accès de 4 octets aligné est permis. *)
   Lemma gate_machine h at_ (a: word) :
@@ -87,18 +88,18 @@ Section KernelTrip.
     intros (_ & R). intros Hv. split; [exact Hv|exact R].
   Qed.
 
-  Lemma TripE_lw pc regs mem xa h rd rs imm zv :
+  Lemma TripE_lw pc regs mem xa lg h rd rs imm zv :
     fetchable pc mem xa (IInstruction (Lw rd rs imm)) ->
     Zmod.unsigned (Utility.add (getReg regs rs) (ZToReg imm)) mod 4 = 0 ->
     Memory.load_Z mem (Utility.add (getReg regs rs) (ZToReg imm)) 4 = Some zv ->
-    TripE 1 (St pc regs mem xa h)
+    TripE 1 (St pc regs mem xa lg h)
            (St (Zmod.add pc 4)
-               (setReg rd (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) zv)) regs) mem xa h).
+               (setReg rd (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) zv)) regs) mem xa lg h).
   Proof.
-    intros (Hx & Hl & Hv) Hal Hlz k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa) H.
+    intros (Hx & Hl & Hv) Hal Hlz k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa & Hlg) H.
     cbn [Nat.add] in H.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
-      RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa; subst.
+      RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg; subst.
     destruct (runs_lw k ltac:(exact_m H) mc (of_hw h) Machine _ rd rs imm zv post Hx Hl
                (decode_fetched _ _ Hv eq_refl) (gate_machine h Load _ Hal) Hlz eq_refl H) as (le & H').
     eexists. split; [|exact H'].
@@ -106,19 +107,19 @@ Section KernelTrip.
     cbn. repeat split; reflexivity.
   Qed.
 
-  Lemma TripE_sw pc regs mem xa h rs1 rs2 imm mem' :
+  Lemma TripE_sw pc regs mem xa lg h rs1 rs2 imm mem' :
     fetchable pc mem xa (IInstruction (Sw rs1 rs2 imm)) ->
     Zmod.unsigned (Utility.add (getReg regs rs1) (ZToReg imm)) mod 4 = 0 ->
     Memory.store_bytes 4 mem (Utility.add (getReg regs rs1) (ZToReg imm))
                        (regToInt32 (getReg regs rs2)) = Some mem' ->
-    TripE 1 (St pc regs mem xa h)
+    TripE 1 (St pc regs mem xa lg h)
            (St (Zmod.add pc 4) regs mem'
-               (invalidateWrittenXAddrs 4 (Utility.add (getReg regs rs1) (ZToReg imm)) xa) h).
+               (invalidateWrittenXAddrs 4 (Utility.add (getReg regs rs1) (ZToReg imm)) xa) lg h).
   Proof.
-    intros (Hx & Hl & Hv) Hal Hs k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa) H.
+    intros (Hx & Hl & Hv) Hal Hs k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa & Hlg) H.
     cbn [Nat.add] in H.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
-      RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa; subst.
+      RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg; subst.
     destruct (runs_sw k ltac:(exact_m H) mc (of_hw h) Machine _ rs1 rs2 imm mem' post Hx Hl
                (decode_fetched _ _ Hv eq_refl) (gate_machine h Store _ Hal) Hs eq_refl H) as (le & H').
     eexists. split; [|exact H'].
@@ -126,16 +127,16 @@ Section KernelTrip.
     cbn. repeat split; reflexivity.
   Qed.
 
-  Lemma TripE_jal pc regs mem xa h rd imm :
+  Lemma TripE_jal pc regs mem xa lg h rd imm :
     fetchable pc mem xa (IInstruction (Jal rd imm)) ->
     Utility.remu (Utility.add pc (ZToReg imm)) (ZToReg 4) = ZToReg 0 ->
-    TripE 1 (St pc regs mem xa h)
-           (St (Utility.add pc (ZToReg imm)) (setReg rd (Utility.add pc (ZToReg 4)) regs) mem xa h).
+    TripE 1 (St pc regs mem xa lg h)
+           (St (Utility.add pc (ZToReg imm)) (setReg rd (Utility.add pc (ZToReg 4)) regs) mem xa lg h).
   Proof.
-    intros (Hx & Hl & Hv) Hal k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa) H.
+    intros (Hx & Hl & Hv) Hal k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa & Hlg) H.
     cbn [Nat.add] in H.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
-      RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa; subst.
+      RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg; subst.
     destruct (runs_jal k ltac:(exact_m H) mc (of_hw h) Machine _ rd imm post Hx Hl
                (decode_fetched _ _ Hv eq_refl) Hal eq_refl H) as (le & H').
     eexists. split; [|exact H'].
@@ -143,17 +144,17 @@ Section KernelTrip.
     cbn. repeat split; reflexivity.
   Qed.
 
-  Lemma TripE_csrr pc regs mem xa h rd c12 :
+  Lemma TripE_csrr pc regs mem xa lg h rd c12 :
     perm_trap Machine false c12 = false ->
     ccls_of (lookupCSR c12) = CFive ->
     fetchable pc mem xa (CSRInstruction (Csrrs rd 0 c12)) ->
-    TripE 1 (St pc regs mem xa h)
-           (St (Zmod.add pc 4) (setReg rd (ZToReg (csr_get h (lookupCSR c12))) regs) mem xa h).
+    TripE 1 (St pc regs mem xa lg h)
+           (St (Zmod.add pc 4) (setReg rd (ZToReg (csr_get h (lookupCSR c12))) regs) mem xa lg h).
   Proof.
-    intros Hp Hc (Hx & Hl & Hv) k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa) H.
+    intros Hp Hc (Hx & Hl & Hv) k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa & Hlg) H.
     cbn [Nat.add] in H.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
-      RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa; subst.
+      RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg; subst.
     destruct (runs_csrr (Hw := Hw) k ltac:(exact_m H) mc h _ rd c12 post Hok Hp Hc Hx Hl
                (decode_fetched _ _ Hv eq_refl) H) as (le & H').
     eexists. split; [|exact H'].
@@ -161,17 +162,17 @@ Section KernelTrip.
     cbn. repeat split; reflexivity.
   Qed.
 
-  Lemma TripE_csrrw_mscratch pc regs mem xa h rd rs :
+  Lemma TripE_csrrw_mscratch pc regs mem xa lg h rd rs :
     fetchable pc mem xa (CSRInstruction (Csrrw rd rs 832)) ->
-    TripE 1 (St pc regs mem xa h)
+    TripE 1 (St pc regs mem xa lg h)
            (St (Zmod.add pc 4)
-               (if negb (Z.eqb rd 0) then setReg rd (ZToReg h.(h_mscratch)) regs else regs) mem xa
+               (if negb (Z.eqb rd 0) then setReg rd (ZToReg h.(h_mscratch)) regs else regs) mem xa lg
                (hs_mscratch h (regToZ_unsigned (getReg regs rs)))).
   Proof.
-    intros (Hx & Hl & Hv) k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa) H.
+    intros (Hx & Hl & Hv) k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa & Hlg) H.
     cbn [Nat.add] in H.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
-      RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa; subst.
+      RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg; subst.
     destruct (runs_csrrw_mscratch (Hw := Hw) k ltac:(exact_m H) mc h _ rd rs post Hok Hx Hl
                (decode_fetched _ _ Hv eq_refl) H) as (le & H').
     eexists. split; [|exact H'].
@@ -182,20 +183,20 @@ Section KernelTrip.
     cbn. repeat split; reflexivity.
   Qed.
 
-  Lemma TripE_csrrw pc regs mem xa h rd rs c12 :
+  Lemma TripE_csrrw pc regs mem xa lg h rd rs c12 :
     perm_trap Machine true c12 = false ->
     ccls_of (lookupCSR c12) = CFive ->
     (@hw_ok width h -> @hw_ok width (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs)))) ->
     fetchable pc mem xa (CSRInstruction (Csrrw rd rs c12)) ->
-    TripE 1 (St pc regs mem xa h)
+    TripE 1 (St pc regs mem xa lg h)
            (St (Zmod.add pc 4)
-               (if negb (Z.eqb rd 0) then setReg rd (ZToReg (csr_get h (lookupCSR c12))) regs else regs) mem xa
+               (if negb (Z.eqb rd 0) then setReg rd (ZToReg (csr_get h (lookupCSR c12))) regs else regs) mem xa lg
                (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs)))).
   Proof.
-    intros Hp Hc Hok' (Hx & Hl & Hv) k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa) H.
+    intros Hp Hc Hok' (Hx & Hl & Hv) k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa & Hlg) H.
     cbn [Nat.add] in H.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
-      RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa; subst.
+      RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg; subst.
     destruct (runs_csrrw (Hw := Hw) k ltac:(exact_m H) mc h _ rd rs c12 post Hok Hp Hc Hx Hl
                (decode_fetched _ _ Hv eq_refl) H) as (le & H').
     eexists. split; [|exact H'].
@@ -204,22 +205,23 @@ Section KernelTrip.
   Qed.
 
   (** État après [mret] : pc = mepc, mode = MPP, CSR = [mret_hw]. *)
-  Definition StRet (regs: Registers) (mem: Mem) (xa: XAddrs) (h: HW) : MPrivMachine -> Prop :=
+  Definition StRet (regs: Registers) (mem: Mem) (xa: XAddrs) (lg: list LogItem) (h: HW) : MPrivMachine -> Prop :=
     fun s => @hw_ok width (mret_hw h) /\ exists m mc,
       s = sP m mc (of_hw (mret_hw h)) (decodePrivMode h.(h_mpp)) /\
       m.(RiscvMachine.getPc) = ZToReg h.(h_mepc) /\
       m.(RiscvMachine.getNextPc) = Zmod.add (ZToReg h.(h_mepc)) 4 /\
-      m.(RiscvMachine.getRegs) = regs /\ m.(RiscvMachine.getMem) = mem /\ m.(RiscvMachine.getXAddrs) = xa.
+      m.(RiscvMachine.getRegs) = regs /\ m.(RiscvMachine.getMem) = mem /\ m.(RiscvMachine.getXAddrs) = xa /\
+      m.(RiscvMachine.getLog) = lg.
 
-  Lemma TripE_mret pc regs mem xa h :
+  Lemma TripE_mret pc regs mem xa lg h :
     (@hw_ok width h -> @hw_ok width (mret_hw h)) ->
     fetchable pc mem xa (CSRInstruction Mret) ->
-    TripE 1 (St pc regs mem xa h) (StRet regs mem xa h).
+    TripE 1 (St pc regs mem xa lg h) (StRet regs mem xa lg h).
   Proof.
-    intros Hok' (Hx & Hl & Hv) k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa) H.
+    intros Hok' (Hx & Hl & Hv) k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa & Hlg) H.
     cbn [Nat.add] in H.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
-      RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa; subst.
+      RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg; subst.
     destruct (runs_mret (Hw := Hw) k ltac:(exact_m H) mc h _ post Hok Hx Hl
                (decode_fetched _ _ Hv eq_refl) H) as (le & H').
     eexists. split; [|exact H'].
@@ -254,79 +256,79 @@ Section KernelTrip.
     exists s'. split; [exact Hq | exact H0].
   Qed.
 
-  Lemma St_mode pc regs mem xa h s : St pc regs mem xa h s -> mpmode s = Machine.
+  Lemma St_mode pc regs mem xa lg h s : St pc regs mem xa lg h s -> mpmode s = Machine.
   Proof. intros (_ & m & mc & -> & _). reflexivity. Qed.
 
-  Lemma Trip_lw pc regs mem xa h rd rs imm zv :
+  Lemma Trip_lw pc regs mem xa lg h rd rs imm zv :
     fetchable pc mem xa (IInstruction (Lw rd rs imm)) ->
     Zmod.unsigned (Utility.add (getReg regs rs) (ZToReg imm)) mod 4 = 0 ->
     Memory.load_Z mem (Utility.add (getReg regs rs) (ZToReg imm)) 4 = Some zv ->
-    Trip 1 (St pc regs mem xa h)
+    Trip 1 (St pc regs mem xa lg h)
            (St (Zmod.add pc 4)
-               (setReg rd (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) zv)) regs) mem xa h).
+               (setReg rd (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) zv)) regs) mem xa lg h).
   Proof.
-    intros. apply Trip_of_E; [eapply TripE_lw; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ Hs)].
+    intros. apply Trip_of_E; [eapply TripE_lw; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ _ Hs)].
   Qed.
 
-  Lemma Trip_sw pc regs mem xa h rs1 rs2 imm mem' :
+  Lemma Trip_sw pc regs mem xa lg h rs1 rs2 imm mem' :
     fetchable pc mem xa (IInstruction (Sw rs1 rs2 imm)) ->
     Zmod.unsigned (Utility.add (getReg regs rs1) (ZToReg imm)) mod 4 = 0 ->
     Memory.store_bytes 4 mem (Utility.add (getReg regs rs1) (ZToReg imm))
                        (regToInt32 (getReg regs rs2)) = Some mem' ->
-    Trip 1 (St pc regs mem xa h)
+    Trip 1 (St pc regs mem xa lg h)
            (St (Zmod.add pc 4) regs mem'
-               (invalidateWrittenXAddrs 4 (Utility.add (getReg regs rs1) (ZToReg imm)) xa) h).
+               (invalidateWrittenXAddrs 4 (Utility.add (getReg regs rs1) (ZToReg imm)) xa) lg h).
   Proof.
-    intros. apply Trip_of_E; [eapply TripE_sw; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ Hs)].
+    intros. apply Trip_of_E; [eapply TripE_sw; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ _ Hs)].
   Qed.
 
-  Lemma Trip_jal pc regs mem xa h rd imm :
+  Lemma Trip_jal pc regs mem xa lg h rd imm :
     fetchable pc mem xa (IInstruction (Jal rd imm)) ->
     Utility.remu (Utility.add pc (ZToReg imm)) (ZToReg 4) = ZToReg 0 ->
-    Trip 1 (St pc regs mem xa h)
-           (St (Utility.add pc (ZToReg imm)) (setReg rd (Utility.add pc (ZToReg 4)) regs) mem xa h).
+    Trip 1 (St pc regs mem xa lg h)
+           (St (Utility.add pc (ZToReg imm)) (setReg rd (Utility.add pc (ZToReg 4)) regs) mem xa lg h).
   Proof.
-    intros. apply Trip_of_E; [eapply TripE_jal; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ Hs)].
+    intros. apply Trip_of_E; [eapply TripE_jal; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ _ Hs)].
   Qed.
 
-  Lemma Trip_csrr pc regs mem xa h rd c12 :
+  Lemma Trip_csrr pc regs mem xa lg h rd c12 :
     perm_trap Machine false c12 = false ->
     ccls_of (lookupCSR c12) = CFive ->
     fetchable pc mem xa (CSRInstruction (Csrrs rd 0 c12)) ->
-    Trip 1 (St pc regs mem xa h)
-           (St (Zmod.add pc 4) (setReg rd (ZToReg (csr_get h (lookupCSR c12))) regs) mem xa h).
+    Trip 1 (St pc regs mem xa lg h)
+           (St (Zmod.add pc 4) (setReg rd (ZToReg (csr_get h (lookupCSR c12))) regs) mem xa lg h).
   Proof.
-    intros. apply Trip_of_E; [eapply TripE_csrr; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ Hs)].
+    intros. apply Trip_of_E; [eapply TripE_csrr; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ _ Hs)].
   Qed.
 
-  Lemma Trip_csrrw_mscratch pc regs mem xa h rd rs :
+  Lemma Trip_csrrw_mscratch pc regs mem xa lg h rd rs :
     fetchable pc mem xa (CSRInstruction (Csrrw rd rs 832)) ->
-    Trip 1 (St pc regs mem xa h)
+    Trip 1 (St pc regs mem xa lg h)
            (St (Zmod.add pc 4)
-               (if negb (Z.eqb rd 0) then setReg rd (ZToReg h.(h_mscratch)) regs else regs) mem xa
+               (if negb (Z.eqb rd 0) then setReg rd (ZToReg h.(h_mscratch)) regs else regs) mem xa lg
                (hs_mscratch h (regToZ_unsigned (getReg regs rs)))).
   Proof.
-    intros. apply Trip_of_E; [eapply TripE_csrrw_mscratch; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ Hs)].
+    intros. apply Trip_of_E; [eapply TripE_csrrw_mscratch; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ _ Hs)].
   Qed.
 
-  Lemma Trip_csrrw pc regs mem xa h rd rs c12 :
+  Lemma Trip_csrrw pc regs mem xa lg h rd rs c12 :
     perm_trap Machine true c12 = false ->
     ccls_of (lookupCSR c12) = CFive ->
     (@hw_ok width h -> @hw_ok width (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs)))) ->
     fetchable pc mem xa (CSRInstruction (Csrrw rd rs c12)) ->
-    Trip 1 (St pc regs mem xa h)
+    Trip 1 (St pc regs mem xa lg h)
            (St (Zmod.add pc 4)
-               (if negb (Z.eqb rd 0) then setReg rd (ZToReg (csr_get h (lookupCSR c12))) regs else regs) mem xa
+               (if negb (Z.eqb rd 0) then setReg rd (ZToReg (csr_get h (lookupCSR c12))) regs else regs) mem xa lg
                (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs)))).
   Proof.
-    intros. apply Trip_of_E; [eapply TripE_csrrw; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ Hs)].
+    intros. apply Trip_of_E; [eapply TripE_csrrw; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ _ Hs)].
   Qed.
 
-  Lemma Trip_mret pc regs mem xa h :
+  Lemma Trip_mret pc regs mem xa lg h :
     (@hw_ok width h -> @hw_ok width (mret_hw h)) ->
     fetchable pc mem xa (CSRInstruction Mret) ->
-    Trip 1 (St pc regs mem xa h) (StRet regs mem xa h).
+    Trip 1 (St pc regs mem xa lg h) (StRet regs mem xa lg h).
   Proof.
-    intros. apply Trip_of_E; [eapply TripE_mret; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ Hs)].
+    intros. apply Trip_of_E; [eapply TripE_mret; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ _ Hs)].
   Qed.
 End KernelTrip.

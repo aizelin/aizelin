@@ -241,7 +241,7 @@ Section Loop.
     destruct HD as (Hl1 & Hl2 & Hcur & Hinv & Hok0 & Hent & Hmscr & Hksp & HF0 & Hsub0 & Hregs0 & Hvalid0 & Hwr & HCfg & HPA & HCL & HLo).
     destruct HK as (mH' & nextctx & ctxs' & qs' & Hargs & Hpc & Hsep & Hnx & Hrel & Hlq & Hinv' & Hag & Hmok).
     destruct HE as (regs'' & h'' & z128 & z8 & z0 & Hst & Hl128 & Hl8 & Hl0 & Hcfg0 & Hh'' & Hsp & Hregs & Hinit).
-    destruct Hst as (Hok1 & m & mc & Hsf & Hpc1 & Hnp1 & Hr1 & Hm1 & Hx1).
+    destruct Hst as (Hok1 & m & mc & Hsf & Hpc1 & Hnp1 & Hr1 & Hm1 & Hx1 & Hlg1).
     unfold LowerPipeline.machine_ok in Hmok.
     destruct Hmok as (Hmem & Hsub & Hal4' & Hnpc' & Hinit' & Hsp' & Hvalid).
     subst h''.

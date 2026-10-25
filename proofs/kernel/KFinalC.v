@@ -48,7 +48,7 @@ Theorem system_runs_C (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
   curp = Wd 0 -> ctxs = ctxs_img -> @hw_ok 32 h ->
   DynBoot imgP curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) ->
   forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
-               (RiscvMachine.getXAddrs mb) (hboot h) s0 ->
+               (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
   forall n, LiveC imgP n s0.
 Proof.
   intros Hcur Hctxs Hok DB Hhi s0 Hs0 n.
@@ -62,7 +62,7 @@ Qed.
 (** Pour la mémoire réelle de l'image. *)
 Theorem system_runs_hex_C (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
-  forall s0, StRet (fst (exec_list boot_head regs h)) img_mem xs_img2 (hboot h) s0 ->
+  forall s0, StRet (fst (exec_list boot_head regs h)) img_mem xs_img2 nil (hboot h) s0 ->
   forall n, LiveC imgP n s0.
 Proof.
   intros Hok Hregs s0 Hs0 n. destruct (dynboot_hex2 regs Hregs) as (DB & Hhi).
@@ -72,9 +72,9 @@ Qed.
 (** Depuis l'état de reset. *)
 Theorem system_from_reset_C (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
-  RTs (St (Wd 0) regs img_mem xs_img2 h) (fun s0 => forall n, LiveC imgP n s0).
+  RTs (St (Wd 0) regs img_mem xs_img2 nil h) (fun s0 => forall n, LiveC imgP n s0).
 Proof.
   intros Hok Hregs.
-  apply (boot_RT (Hw := eq_refl) (Wd 0) regs img_mem xs_img2 h _ img_CodeAt img_XAt).
+  apply (boot_RT (Hw := eq_refl) (Wd 0) regs img_mem xs_img2 nil h _ img_CodeAt img_XAt).
   intros s0 Hs0. apply RT_done. exact (system_runs_hex_C h regs Hok Hregs s0 Hs0).
 Qed.

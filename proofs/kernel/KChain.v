@@ -320,15 +320,15 @@ Section Chain.
       unfold RdataK in Hmem. ecancel_assumption. }
     assert (Hsp2: getReg (getRegs b0) 2 = stack_hi).
     { assert (Hsp': map.get (getRegs b0) 2 = Some stack_hi) by exact Hsp. unfold getReg. rewrite Hsp'. reflexivity. }
-    pose proof (tramp_correct (Hw := eq_refl) tramp_pc stack_hi (getRegs b0) (getMem b0) (getXAddrs b0) h1 jal_imm
+    pose proof (tramp_correct (Hw := eq_refl) tramp_pc stack_hi (getRegs b0) (getMem b0) (getXAddrs b0) (getLog b0) h1 jal_imm
                   Hca4 Hcr4 Hsp2 Hlds Hcode_t Hxa_t ltac:(rewrite Hjal; exact Halr)) as TT.
     destruct TT as (regs1 & T & Hsp1 & Hval1 & Hoth1 & Hset1 & Hmapoth1).
     destruct b0 as [ m0 mc0 ].
     destruct (T _ PostU (fun s' H => H)
                 (conj Hhw (ex_intro _ m0 (ex_intro _ mc0
-                  (conj eq_refl (conj Hpc0 (conj (eq_trans Hnpc (f_equal (fun x => Zmod.add x (bits.of_Z 32 4)) Hpc0)) (conj eq_refl (conj eq_refl eq_refl))))))))
+                  (conj eq_refl (conj Hpc0 (conj (eq_trans Hnpc (f_equal (fun x => Zmod.add x (bits.of_Z 32 4)) Hpc0)) (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))))))))
                 Hrt) as (s1 & HQ & HR1).
-    destruct HQ as (Hok1 & m1 & mc1 & -> & Hpc1 & Hnp1 & Hr1 & Hm1 & Hx1).
+    destruct HQ as (Hok1 & m1 & mc1 & -> & Hpc1 & Hnp1 & Hr1 & Hm1 & Hx1 & Hlg1).
     assert (Hpcb1: getPc (mkMetricRiscvMachine m1 mc1) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel))
       by (exact (eq_trans Hpc1 Hjal)).
     exists (mkMetricRiscvMachine m1 mc1). refine (conj Hpcb1 _).

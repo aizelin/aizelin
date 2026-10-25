@@ -145,7 +145,7 @@ Qed.
 
 Theorem system_runs_hex2 (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
-  forall s0, StRet (fst (exec_list boot_head regs h)) img_mem xs_img2 (hboot h) s0 ->
+  forall s0, StRet (fst (exec_list boot_head regs h)) img_mem xs_img2 nil (hboot h) s0 ->
   forall n, Live imgP n s0.
 Proof.
   intros Hok Hregs s0 Hs0 n. destruct (dynboot_hex2 regs Hregs) as (DB & Hhi).
@@ -154,14 +154,14 @@ Qed.
 
 (** ** Depuis l'état de reset
 
-    [St (Wd 0) regs img_mem xs_img2 h] : pc 0, mode M, CSR [h] valides, registres [regs], RAM = l'image.
+    [St (Wd 0) regs img_mem xs_img2 nil h] : pc 0, mode M, CSR [h] valides, registres [regs], RAM = l'image, journal vide.
     [RT s P] : toute exécution depuis [s] atteint un état qui satisfait [P] ; ici [P] = « le système exécute
     autant de phases complètes qu'on veut ». *)
 Theorem system_from_reset (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
-  RTs (St (Wd 0) regs img_mem xs_img2 h) (fun s0 => forall n, Live imgP n s0).
+  RTs (St (Wd 0) regs img_mem xs_img2 nil h) (fun s0 => forall n, Live imgP n s0).
 Proof.
   intros Hok Hregs.
-  apply (boot_RT (Hw := eq_refl) (Wd 0) regs img_mem xs_img2 h _ img_CodeAt img_XAt).
+  apply (boot_RT (Hw := eq_refl) (Wd 0) regs img_mem xs_img2 nil h _ img_CodeAt img_XAt).
   intros s0 Hs0. apply RT_done. exact (system_runs_hex2 h regs Hok Hregs s0 Hs0).
 Qed.

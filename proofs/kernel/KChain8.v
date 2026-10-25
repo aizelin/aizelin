@@ -603,10 +603,10 @@ Section Loop2.
     @hw_ok 32 h -> DynBoot P curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) -> CtxAll (pr_npn P) ctxs ->
     Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = 0x60 ->
     forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
-                 (RiscvMachine.getXAddrs mb) (hboot h) s0 -> Good2 P s0.
+                 (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 -> Good2 P s0.
   Proof.
     intros Hlo Hentry Hctx Hok DB Hhi Hctxall Hc0 s0 Hs0.
-    destruct Hs0 as (Hok1 & m & mc & Hs & Hpc & Hnp' & Hr & Hm & Hx).
+    destruct Hs0 as (Hok1 & m & mc & Hs & Hpc & Hnp' & Hr & Hm & Hx & Hlg).
     destruct m as [r0 p0 n0 m0 x0 l0 t0].
     cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs RiscvMachine.getMem
          RiscvMachine.getXAddrs] in Hpc, Hnp', Hr, Hm, Hx.
@@ -645,7 +645,7 @@ Section Loop2.
     @hw_ok 32 h -> DynBoot P curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) -> CtxAll (pr_npn P) ctxs ->
     Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = 0x60 ->
     forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
-                 (RiscvMachine.getXAddrs mb) (hboot h) s0 ->
+                 (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
     forall n, Live P n s0.
   Proof.
     intros HS2 HKS Hlo Hentry Hctx Hok DB Hhi Hctxall Hc0 s0 Hs0 n.
@@ -659,7 +659,7 @@ Section Loop2.
     @hw_ok 32 h -> DynBoot P curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) -> CtxAll (pr_npn P) ctxs ->
     Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = 0x60 ->
     forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
-                 (RiscvMachine.getXAddrs mb) (hboot h) s0 ->
+                 (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
     exists cs, forall n, LiveA P n cs s0.
   Proof.
     intros HS2 HKS Hlo Hentry Hctx Hok DB Hhi Hctxall Hc0 s0 Hs0.

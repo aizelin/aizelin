@@ -128,10 +128,10 @@ Section BootPhase.
                  Zmod.unsigned x < 0x4000) ->
       (* toute exécution du premier programme utilisateur est sûre jusqu'à un trap, dont la suite est sûre *)
       (forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h))
-                    (RiscvMachine.getMem mb) (RiscvMachine.getXAddrs mb) (hboot h) s0 ->
+                    (RiscvMachine.getMem mb) (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
          UT s0 (fun t => t.(mpmode) = Machine /\ RT t PostU)) ->
       forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h))
-                   (RiscvMachine.getMem mb) (RiscvMachine.getXAddrs mb) (hboot h) s0 ->
+                   (RiscvMachine.getMem mb) (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
       Phase (Kset p_funcs stack_lo stack_hi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it Rdata00
                cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn capn) (hfirst h) s0 s0
         (fun _ t => Qcycle p_funcs stack_hi stack_lo cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts
@@ -142,7 +142,7 @@ Section BootPhase.
       HCfg Hok Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
       HF0 Hsub0 Hregs0 Hvalid0 Hklt HUT s0 Hs0.
     pose proof (HUT s0 Hs0) as HUT0.
-    destruct Hs0 as (Hok1 & m & mc & Hs & Hpc & Hnp' & Hr & Hm & Hxa).
+    destruct Hs0 as (Hok1 & m & mc & Hs & Hpc & Hnp' & Hr & Hm & Hxa & Hlg).
     destruct m as [r0 p0 n0 m0 x0 l0 t0].
     cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs RiscvMachine.getMem
          RiscvMachine.getXAddrs] in Hpc, Hnp', Hr, Hm, Hxa.

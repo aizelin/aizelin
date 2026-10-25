@@ -58,7 +58,7 @@ Section KernelLoads.
   Qed.
 
   Lemma Trip_loads base ctx (Zs: Z -> Prop) :
-    forall (L: list (Z * Z)) pc regs mem xa h,
+    forall (L: list (Z * Z)) pc regs mem xa lg h,
     getReg regs base = ctx ->
     NoDup (map fst L) ->
     (forall p, In p L -> 0 < fst p < 32 /\ fst p <> base) ->
@@ -68,7 +68,7 @@ Section KernelLoads.
     CodeAt mem pc (map (fun p => IInstruction (Lw (fst p) base (snd p))) L) ->
     XAt xa pc (length L) ->
     exists regs',
-      Trip (length L) (St pc regs mem xa h) (St (adv pc (length L)) regs' mem xa h) /\
+      Trip (length L) (St pc regs mem xa lg h) (St (adv pc (length L)) regs' mem xa lg h) /\
       getReg regs' base = ctx /\
       (forall r, (forall p, In p L -> fst p <> r) -> getReg regs' r = getReg regs r) /\
       (forall r o z, In (r, o) L -> Memory.load_Z mem (slot ctx o) 4 = Some z ->
@@ -77,7 +77,7 @@ Section KernelLoads.
       (forall r o z, In (r, o) L -> Memory.load_Z mem (slot ctx o) 4 = Some z ->
          map.get regs' r = Some (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))).
   Proof.
-    induction L as [|[r o] L IH]; intros pc regs mem xa h Hb Hnd Hr Hsub Hal Hrd Hcode Hxa.
+    induction L as [|[r o] L IH]; intros pc regs mem xa lg h Hb Hnd Hr Hsub Hal Hrd Hcode Hxa.
     - exists regs.
       refine (conj _ (conj Hb (conj (fun _ _ => eq_refl) (conj (fun r o z H => False_ind _ H)
                 (conj (fun _ _ => eq_refl) (fun r o z H => False_ind _ H)))))).
@@ -89,14 +89,14 @@ Section KernelLoads.
       assert (Hrr: 0 < r < 32 /\ r <> base) by (apply (Hr (r, o)); left; reflexivity).
       assert (Hoz: Zs o) by (apply (Hsub (r, o)); left; reflexivity).
       assert (Haddr: Utility.add (getReg regs base) (ZToReg o) = slot ctx o) by (rewrite Hb; reflexivity).
-      assert (Tlw: Trip 1 (St pc regs mem xa h)
-                     (St (Zmod.add pc 4) (setReg r (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z0)) regs) mem xa h)).
-      { pose proof (Trip_lw (Hw := Hw) pc regs mem xa h r base o z0 (conj Hx (conj Hl Hv))) as T.
+      assert (Tlw: Trip 1 (St pc regs mem xa lg h)
+                     (St (Zmod.add pc 4) (setReg r (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z0)) regs) mem xa lg h)).
+      { pose proof (Trip_lw (Hw := Hw) pc regs mem xa lg h r base o z0 (conj Hx (conj Hl Hv))) as T.
         rewrite Haddr in T. apply T; [apply Hal; exact Hoz|exact Hz0]. }
       set (regs1 := setReg r (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z0)) regs).
       assert (Hb1: getReg regs1 base = ctx)
         by (subst regs1; rewrite getReg_setReg_diff' by (exact (proj2 Hrr)); exact Hb).
-      destruct (IH (Zmod.add pc 4) regs1 mem xa h Hb1 Hnd'
+      destruct (IH (Zmod.add pc 4) regs1 mem xa lg h Hb1 Hnd'
                   (fun p Hp => Hr p (or_intror Hp)) (fun p Hp => Hsub p (or_intror Hp)) Hal
                   (fun p Hp => Hrd p (or_intror Hp)) Hcode' Hxa')
         as (regs2 & T2 & Hb2 & Hother & Hval & Hmap & Hset).
