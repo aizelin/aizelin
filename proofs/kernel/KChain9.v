@@ -44,13 +44,16 @@ Existing Instance KCompile.RV32I_bitwidth.
 Local Notation word := (bits 32).
 Local Notation mem32 := (@Interface.map.rep word Init.Byte.byte KCompile.mem32).
 
+(** Le journal des entrées-sorties d'un état. *)
+Definition logOf (s : MPrivMachine) : list LogItem := RiscvMachine.getLog (getMachine (mpbase s)).
+
 (** Depuis l'état d'arrivée d'un trap réel pris depuis un bon état, toute exécution du noyau atteint un bon état
-    suivant. *)
+    suivant, sans changer le journal des entrées-sorties (C6). *)
 Definition KSafeG (P : Params) : Prop :=
   forall curp ctxs qs R m0 mc0 h0 sl lg t,
     Dyn P curp ctxs qs R m0 mc0 h0 -> PmpAny h0 -> CtxAll (pr_npn P) ctxs ->
     PC (Kset_of P curp ctxs qs) (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User) sl ->
-    TrapState h0 sl t -> TrapAny lg h0 t -> RT t (Good2L P (cs_of curp ctxs qs)).
+    TrapState h0 sl t -> TrapAny lg h0 t -> RT t (fun s => Good2L P (cs_of curp ctxs qs) s /\ logOf s = lg).
 
 Section KSafeG.
   Local Opaque instrs_kernel finfo_kernel req_stack_size_kernel.
@@ -93,8 +96,8 @@ Section KSafeG.
     assert (Hmpp : h_mpp h' = 0) by exact (f_equal r_mpp Hcs).
     (* les informations du point d'arrêt *)
     destruct HTA as (m & mc & HTS2 & pcE & Hpcm & Hsite & Hsc & HUE & Hlg0).
-    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & _ & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2 & _).
-    cbn [mpbase getMachine] in Hr2, Hm2, Hx2, Ht2.
+    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & _ & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2 & Hlg2).
+    cbn [mpbase getMachine] in Hr2, Hm2, Hx2, Ht2, Hlg2.
     pose proof (eq_trans (eq_sym Ht) Ht2) as Hbt.
     assert (Hbin : b_in = mkMetricRiscvMachine mach2 mc2) by exact (f_equal mpbase Hbt).
     pose proof (f_equal mpcsrs Hbt) as Hcs2.
@@ -103,6 +106,9 @@ Section KSafeG.
       rewrite Hpcm. unfold pcZ.
       destruct Hsite as [ ( -> & _) | [ ( -> & _) | [ ( -> & _) | ( -> & _) ] ] ]; rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); reflexivity. }
     destruct HUE as (_ & _ & _ & _ & _ & Hram & _ & _ & Hled0).
+    split; cycle 1.
+    { destruct HE as (rr & hh & z1 & z2 & z3 & (_ & ms & mcs & -> & _ & _ & _ & _ & _ & HlS) & _).
+      unfold logOf. cbn [mpbase getMachine]. rewrite HlS, HLk, Hbin. cbn [getMachine]. rewrite Hlg2. exact Hlg0. }
     refine (good2_after_cycle _ curp ctxs qs R m0 mc0 h0 h' b_in b' mQ sf pcE HS2c HD0 Hpmp Hctx Hmpp Hbase Hp0 Hp1 Hp2 Hp3 Hp4 HK HE
               Hsc Hmepc _ _ HQ1 _).
     - rewrite Hbin. change (TrapSite pcE (RiscvMachine.getRegs mach2)). rewrite Hr2. exact Hsite.
@@ -169,7 +175,7 @@ Section Connected.
       - intros r Hr. pose proof (HRM r Hr) as Hd. rewrite Ht in Hd. cbn [mpbase getMachine] in Hd, Hregs'.
         rewrite Hregs' in Hd. exact Hd. }
     eapply runsToNonDet.runsTo_weaken; [exact (HKS curp ctxs qs R m0 mc0 h0 _ _ t HD0 Hpmp Hctx HPC HTS0 HTA)|].
-    intros s' Hs'. exact (Good2L_Good2 _ _ s' Hs').
+    intros s' Hs'. exact (Good2L_Good2 _ _ s' (proj1 Hs')).
   Qed.
 
   (** [LiveC P n s] : [s] est bon et, si [n > 0], toute exécution depuis [s] fait une phase utilisateur jusqu'à une

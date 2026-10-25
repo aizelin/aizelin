@@ -93,7 +93,7 @@ Section AbsLink.
       - intros r Hr. pose proof (HRM r Hr) as Hd. rewrite Ht in Hd. cbn [mpbase getMachine] in Hd, Hregs'.
         rewrite Hregs' in Hd. exact Hd. }
     eapply runsToNonDet.runsTo_weaken; [exact (HKS curp ctxs qs R m0 mc0 h0 _ _ t HD0 Hpmp Hctx HPC HTS0 HTA)|].
-    intros s' (c1 & c2 & c3 & c4 & c5 & c6 & c7 & c8 & c9 & c10 & c11 & c12 & c13 & c14 & c15 & Hab').
+    intros s' ((c1 & c2 & c3 & c4 & c5 & c6 & c7 & c8 & c9 & c10 & c11 & c12 & c13 & c14 & c15 & Hab') & _).
     exists c1, c2, c3, c4, c5, c6, c7. refine (conj c8 (conj c9 (conj c10 (conj c11 (conj c12 (conj c13 (conj c14 (conj c15 _)))))))).
     exact (AbsRun_trans _ _ _ _ Habs Hab').
   Qed.
