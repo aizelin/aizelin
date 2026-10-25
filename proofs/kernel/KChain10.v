@@ -85,7 +85,7 @@ Section AbsLink.
     assert (HPC : PC (Kset_of (mkParams pf shi slo cur cbase qbase tdom tsrc tdst ne cap doms srcs dsts npn nen capn R00 entry ie it lo)
                     curp ctxs qs) s0 (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h0) User)).
     { refine (conj _ (conj eq_refl eq_refl)).
-      destruct HR as (R1 & R2 & R3 & R4).
+      destruct HR as (R1 & R2 & R3 & R4 & _).
       cbv [Kset_of]. cbn [mpbase getMachine].
       refine (conj R1 (conj _ (conj R3 (conj _ _)))).
       - intros x Hk. exact (R2 x (Hlow x Hk)).

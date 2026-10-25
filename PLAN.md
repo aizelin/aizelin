@@ -163,14 +163,14 @@ Chaque ligne : ce qu'il faut, difficulté, dépendance. « Fait » = commité et
 8. **C1 — Essai sur carte** : brochage de la carte achetée (`UART_PIN`), vérifier fréquence, afficher le message. Dépend de l'achat.
 9. **C2 — Modèle `DP16KD`** confronté au composant réel (par le comportement sur carte). Dépend de C1.
 10. **C3 — Équivalence RTL↔netlist non bornée (`eqy`)**, RVFI + riscv-formal. **Tenté les 2026-10-23/24, non abouti** : eqy (111 partitions sur 261, contre-exemples d'origine indéterminée), PDR/interpolation d'ABC, rIC3 (IC3 et k-induction) sans verdict ; seul résultat positif, aucun écart sur 140 cycles depuis le reset avec M (BMC d'ABC). RVFI évalué, non réalisé. Suite possible : invariants de pipeline écrits à la main (long, incertain). Détail `docs/j2-synthese-ecp5.md` §2 ter.
-11. **C4 — Isolation mémoire entre les deux processus et vérification du fetch** : **fait** (C4a le 2026-10-23 : PMP par processus écrite par le stub de sortie, `user_store_confined` ; C4b le 2026-10-24 : faute de fetch de cause 1 dans le cœur, T-priv étendu, tests `GEN_PMP`). Écart résiduel : le code de l'autre processus reste lisible et exécutable (quatre entrées TOR). Détail `docs/c4-isolation-memoire.md`.
+11. **C4 — Isolation mémoire entre les deux processus et vérification du fetch** : **fait** (théorème dans l'exécution le 2026-10-25 : `KIsoMem.good2L_iso_step`, `KHwIso.hw_system_iso` ; C4a le 2026-10-23 : PMP par processus écrite par le stub de sortie, `user_store_confined` ; C4b le 2026-10-24 : faute de fetch de cause 1 dans le cœur, T-priv étendu, tests `GEN_PMP`). Écart résiduel : le code de l'autre processus reste lisible et exécutable (quatre entrées TOR). Détail `docs/c4-isolation-memoire.md`.
 12. **C5 — ASIC (J9)** : hors de portée sans accès à une fonderie ; seulement des études (Yosys/OpenROAD).
 
 **Ordre d'exécution** : A1 → A2 → A3 → A4, puis B1 (en attendant la décision sur B2), C3 ; C1/C2/C4 quand la carte est disponible. **Bilan au 2026-10-25** : A1–A5, B1–B3, C4 faits (A5 : le système composé avec le processeur Kami, `KHw.hw_system`, et avec le lien abstrait de chaque phase, `KHwL.hw_system_abs`) ; C3 tenté sans verdict ; restent C1/C2 (carte) et C5.
 
 ## Limites connues
 
-Voir [docs/tcb.md](docs/tcb.md). En résumé : outils non prouvés (Rocq, Bluespec, Yosys, nextpnr, assembleur, CompCert) ; spécifications privilégiées écrites ici ; `KSafe`, `Hled`, disposition de l'image et reset du processeur supposés ; fetch non vérifié par la PMP et pas d'isolation mémoire entre les deux processus ; interruptions asynchrones non modélisées pour le mode U ; ≈ 6 MHz, aucun essai sur carte.
+Voir [docs/tcb.md](docs/tcb.md). En résumé : outils non prouvés (Rocq, Bluespec, Yosys, nextpnr, assembleur, CompCert) ; spécifications privilégiées écrites ici ; mémoire externe et son initialisation par les `.hex` modélisées (`img_vec`) ; fil de timer comme oracle ; le code des deux programmes reste lisible et exécutable par les deux processus, et l'isolation mémoire démontrée (`hw_system_iso`) porte sur les écritures et passe par les preuves des deux binaires ; interruptions modélisées mais désactivées par l'image (`IrqOff`, pas de préemption) ; ≈ 6 MHz, aucun essai sur carte.
 
 ## Pistes d'amélioration
 

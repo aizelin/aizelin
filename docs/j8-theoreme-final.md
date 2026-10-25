@@ -43,6 +43,13 @@ concatènent) et `KChain10.boot_good2L` (le premier état utilisateur, exécutio
 `KFinal.abs_isolation` (non-interférence de `KIso.isolation_concrete`) s'applique donc aux états abstraits des bons
 états atteints par le processeur. Mêmes trois axiomes.
 
+**Avec l'isolation mémoire** : `KHwIso.hw_system_iso` (`proofs/kernel/KHwIso.v`, 2026-10-25), même forme avec
+`HInvI` : depuis la machine ombre, toute exécution atteint un bon état `g` (lien abstrait compris) d'où **toute phase
+complète mène à un bon état qui ne diffère de `g` au-dessus de 0x4000 que dans la pile du processus courant**
+(`KIsoMem.PhaseIso`) : un processus n'écrit jamais dans la pile de l'autre ni ailleurs dans la RAM utilisateur
+(`KIsoMem.good2L_iso_step` ; détail et portée : [c4-isolation-memoire.md](c4-isolation-memoire.md) §10). Mêmes trois
+axiomes.
+
 ## 1. L'énoncé
 
 `KFinalC.system_from_reset_C` (`proofs/kernel/KFinalC.v`) :
@@ -106,6 +113,7 @@ que les programmes calculent au-delà de leur sûreté (`UT`) et du message éch
 | Image | `KLayout.v`, `KImageLayout.v`, `KImageStat.v`, `KExist.v`, `KImageMem.v`, `KImageBoot.v`, `KImageEx.v`, `KImageWords.v`, `KImageHex.v`, `KImageHex2.v` | disposition réelle (`imgP`, `Stat2`), octets réels (`img_mem`), `DynBoot`/`UHi` sur ces octets |
 | Énoncé final | `KFinal.v`, `KReset.v`, `KFinalC.v` | `system_runs`, `system_runs_hex`, `system_runs_abs_hex`, `system_from_reset` (avec `Live`) ; **`system_runs_hex_C`, `system_from_reset_C`** (avec `LiveC`, relié à l'exécution) |
 | Lien abstrait relié | `KChain10.v`, `KHwL.v` | `good2L_step` (chaque phase prolonge la même `CRun`), `boot_good2L`, `system_from_reset_L`, `SysInvL`, `HInvL`, **`hw_system_abs`** |
+| Isolation mémoire | `KernelUSysR.v`, `KIsoMem.v`, `KHwIso.v` | `RamOnly c` (pile propre), `ksafeH_img` (`HighSame`), `good2L_iso_step` (`PhaseIso`), **`hw_system_iso`** |
 | Processeur Kami | `KamiPrivEnd.v`, `KHwInv.v`, `KHwMem.v`, `KernelXLe.v`, `KernelIrq.v`, `KernelIrqRun.v`, `KernelUnch.v`, `KHwIrq.v`, `KHw.v` | `p4mm_priv_sound`, `SysInv`, `riscvMemInit_img`, `step_irq_xle`, `run1_irq`, `sat_unch`, `static_ok`, **`hw_system`** |
 
 ## 3. Les invariants
