@@ -1,10 +1,38 @@
 # J8 — le théorème final : de l'état de reset au système qui tourne
 
-État au 2026-10-24 (branche `kami-reset`). Ce document rassemble ce que les jalons J4 à J8 ont établi côté logiciel, où
+État au 2026-10-25 (branche `a5-hw`). Ce document rassemble ce que les jalons J4 à J8 ont établi côté logiciel, où
 cela vit dans `proofs/`, sous quelles hypothèses, et ce qui reste. Les écarts de confiance sont tenus à jour dans
 [tcb.md](tcb.md) ; les journaux de chaque palier sont [j4-modele-noyau.md](j4-modele-noyau.md),
 [j5-micronoyau.md](j5-micronoyau.md), [j6-programmes-utilisateur.md](j6-programmes-utilisateur.md) et
 [c4-isolation-memoire.md](c4-isolation-memoire.md).
+
+## 0. Le théorème matériel
+
+`KHw.hw_system` (`proofs/kernel/KHw.v`, 2026-10-25) :
+
+```
+forall (t : list LabelT) (mFinal : KamiImplMachine),
+  Behavior (p4mm 12 15 _ _ img_vec) mFinal t ->
+  exists t' s, KamiLabelSeqR t t' /\ HInv s /\ traces_related t' (getLog s)
+```
+
+Lecture : prenons le processeur pipeliné `p4mm` — celui dont le Verilog est extrait —, avec une mémoire
+d'instructions de 2^12 mots et une mémoire de 2^15 octets (la configuration de `scripts/demo.sh`), initialisée avec
+les octets de l'image (`img_vec`, les fichiers `program0..3.hex`). Pour toute exécution finie depuis la mise sous
+tension, la suite de ses étiquettes est une suite d'entrées-sorties MMIO, et c'est le journal d'une machine
+privilégiée `s` qui vérifie `HInv` : il existe une machine « ombre » `s0` (la même, avec seulement les adresses de
+code exécutables) telle que **toute exécution depuis `s0` atteint un bon état du système** (`KHwInv.SysInv`, d'où
+`LiveC` : autant de phases complètes qu'on veut), que les octets exécutables de `s0` soient ceux de l'image, et que
+les interruptions soient désactivées. Axiomes : `propositional_extensionality`, `functional_extensionality_dep`,
+`eq_rect_eq` — les mêmes que `end2end_lightbulb`.
+
+Composition : T-priv sur toute exécution (`KamiPrivEnd.p4mm_priv_sound`) avec l'invariant `HInv`, conservé par tout
+pas (`hinv_step`) et vrai au reset de Kami (`hinv_reset`). `hinv_step` assemble : l'invariant de pas tiré du théorème
+logiciel (`KHwInv.sysinv_step`), la simulation sur les adresses exécutables (`KernelXLe.step_irq_xle`), la
+conservation des octets exécutables (`KernelUnch.sat_unch`), l'absence d'écriture de `mie` par les instructions de
+l'image (`KHwIrq.static_ok`, par calcul ; `KernelIrq.NoF_execute`, `KernelIrqRun.run1_irq`), donc l'absence
+d'interruption pour toute valeur du fil de timer. `hinv_reset` : `KHwMem.riscvMemInit_img` (la mémoire de Kami est
+`img_mem`), `prelated_init` et `sysinv_reset`.
 
 ## 1. L'énoncé
 
@@ -47,7 +75,7 @@ Les énoncés suivants restent utiles seuls :
   faiblesse ; `KSafeG` établit déjà `Good2L` (avec le lien abstrait) dans l'exécution, la version reliée de `LiveA`
   reste à énoncer.
 
-Ce que l'énoncé **ne** dit **pas** : rien sur le processeur Kami ni sur le Verilog (c'est le périmètre de T-priv,
+Ce que cet énoncé logiciel **ne** dit **pas** à lui seul : rien sur le processeur Kami (c'est l'objet du § 0, par T-priv,
 [j3b-zicsr-traps.md](j3b-zicsr-traps.md)), rien sur la vivacité en temps borné (le timer est un oracle), rien sur ce
 que les programmes calculent au-delà de leur sûreté (`UT`) et du message échangé.
 
@@ -124,15 +152,10 @@ de 32 768 octets dans un but (`vm_compute` sur un booléen seulement) ; ne jamai
 
 ## 6. Ce qui reste
 
-- Le lien entre l'état initial du processeur Kami et la machine de reset de `system_from_reset`. **Première étape
-  faite** (`proofs/priv/KamiPrivEnd.v`) : `p4mm_priv_sound` — pour le processeur pipeliné extrait en Verilog, tout
-  invariant de la plateforme privilégiée vrai de `s_reset` et conservé par tout pas (les deux valeurs du fil de timer)
-  vaut le long de toute exécution, et la trace de Kami est le journal MMIO d'une machine qui le satisfait ;
-  `prelated_init` relie l'état initial de Kami à `s_reset`. Axiomes : `functional_extensionality_dep`, `eq_rect_eq`.
-  Restent, pour en déduire `system_from_reset_C` sur le matériel : (i) tirer de `RT … (forall n, LiveC n)` un invariant
-  de pas ; (ii) exclure les interruptions (aucune écriture de `mie`/`mip` dans le code exécuté) ; (iii) égaler
-  `riscvMemInit memInit` et `img_mem` ; (iv) passer de `kamiXAddrs` à `xs_img2` (simulation sur les adresses
-  exécutables) ; (v) instancier les cartes et la spécification MMIO. Détail dans l'entrée correspondante de
-  [tcb.md](tcb.md).
+- **Fait le 2026-10-25 (A5)** : le lien entre le processeur Kami et la machine de reset, `KHw.hw_system` (§ 0).
+  Restent les hypothèses de confiance du matériel (spécification privilégiée, extraction, synthèse, mémoire
+  externe et son initialisation, fil de timer : [tcb.md](tcb.md)) ; `hw_system` porte sur les préfixes
+  d'exécution (sûreté), pas sur la progression du processeur ; la version reliée de `LiveA` (lien abstrait de chaque
+  phase) n'est pas encore énoncée.
 - Les limites de l'isolation entre processus : le code de l'autre processus reste lisible et exécutable (même fenêtre
   R+X), voir [c4-isolation-memoire.md](c4-isolation-memoire.md).
