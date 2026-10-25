@@ -66,17 +66,46 @@ Lecture : le pipeline retire en moyenne une instruction tous les 3,6 cycles ; un
 | Palier | Contenu | Durée estimée | Risque |
 |---|---|---|---|
 | **T14.1** | Mesure en simulation (banc instrumenté, §3) ; tcb : écart « atténué par mesure » | ½ journée | faible — **fait** |
-| **T14.2** | Progrès de la spécification `proc` : de tout état atteignable de `proc` (après `pgmInit`), un `Step` tire une règle `exec*` ; relié à un pas `run1` par `kamiStep_priv_sound`. Construction de `SemAction` sur les règles inlinées de `proc` (décodeur/exécuteur RV32IM complets), guards par `scmm_inv` ; `mmioExec` externe (toute valeur de retour convient), `Nondet` du timer choisi | 1 à 2 semaines | moyen : taille des termes inlinés ; tactiques de construction peu éprouvées sur ces règles |
+| **T14.2** | Progrès de la spécification `proc` : de tout état atteignable de `proc`, une suite de pas (chargement compris) tire une règle `exec*`, reliée à un pas `run1` par les lemmes de cas de T-priv — **fait le 2026-10-25**, `KamiProgress.proc_progress`, §6 | 1 à 2 semaines (réel : 1 jour) | — |
 | **T14.3** | Relation d'états `p4mm` ↔ `proc` exportée : rejouer les simulations de `p4st → p3st → pdec → pinst` et `iom ++ mm → mm` avec leurs `theta` et invariants comme **définitions** (pas seulement des preuves), et montrer qu'un pas de `p4mm` est un pas (ou un bégaiement) de `proc` sur les états reliés | 2 à 4 semaines | élevé : code de Kami non prévu pour être exporté ; `fetchICacheDecode` (BTB, cache d'instructions) ; files `iom` |
 | **T14.4** | Progrès du pipeline : depuis tout état atteignable de `p4mm`, construction d'une suite de pas qui retire l'instruction la plus ancienne (vidange du mauvais chemin bornée, mémoire qui répond, tableau de bord libéré) et dont l'image par T14.3 est un pas `exec*` de `proc` | 2 à 4 semaines | élevé : construction explicite de `Step` composés (`ConcatMod`, `hide`), preuve de non-interblocage pour chaque cas d'état du pipeline |
 | **T14.5** | Composition avec C7 : `p4mm_output_progress` par récurrence sur `runsTo XS s (…)` de `hinvO_live` (à chaque pas de la spécification, T14.4 fournit le prolongement matériel) ; docs, clone neuf | 2 à 3 jours | faible |
 
 **Total : 6 à 10 semaines** de travail à temps plein, à risque élevé sur T14.3–T14.4 (c'est un sujet de recherche — vivacité d'un pipeline en Kami, cadre conçu pour la sûreté). Le résultat final resterait conditionné à T3 (extraction) et T6 (mémoire écrite à la main) pour valoir du silicium.
 
-**Ordre et points d'arrêt.** T14.1 maintenant (fait). T14.2 est le premier palier formel et a une valeur propre (la spécification Kami du processeur ne bloque jamais : ni le `Nondet` du timer, ni les MMIO, ni un trou du décodeur) ; c'est le palier à lancer en premier si T14 est poursuivi, et un point d'arrêt naturel : s'il s'avère trop coûteux, T14.3–T14.4 le seront bien plus. **Ne pas lancer T14.2 sans décision explicite** (plusieurs jours, changement de direction par rapport aux chantiers logiciels).
+**Ordre et points d'arrêt.** T14.1 et T14.2 faits (§3, §6). T14.3 est le prochain palier : exporter des preuves de Kami une relation d'états `p4mm` ↔ `proc` (c'est le cœur du problème, §2.3) ; décision explicite requise avant de le lancer (plusieurs semaines, risque élevé).
 
 **Alternatives écartées.** Vérification de vivacité par model checking sur le RTL ou la netlist : hors de portée (≈ 50 000 LUT ; C3 n'a pas obtenu d'équivalence, même bornée, sans hypothèses) ; RVFI + riscv-formal (évalué, non fait : il faudrait des signaux de retrait du pipeline Kami, voir `docs/j2-synthese-ecp5.md`) vérifierait la correction des retraits, pas leur existence.
 
 ## 5. Ce que change, et ne change pas, ce cadrage
 
-Rien n'est prouvé de plus. L'écart T14 reste ouvert ; il est maintenant **énoncé** (§1), **expliqué** (§2) et **chiffré** (§3, §4). Le tableau de [tcb.md](tcb.md) porte la mesure de §3 comme atténuation.
+Au cadrage, rien n'était prouvé de plus ; l'écart T14 est **énoncé** (§1), **expliqué** (§2) et **chiffré** (§3, §4). Le tableau de [tcb.md](tcb.md) porte la mesure de §3 comme atténuation. Le palier T14.2 (§6) est depuis démontré ; T14 reste ouvert au niveau du pipeline.
+
+## 6. T14.2 fait (2026-10-25) : la spécification `proc` progresse toujours
+
+`proofs/priv/KamiProgress.v` (installé dans `processor/` par `scripts/mk-priv-bridge.sh`, compilé par le `make` de bedrock2 ; `Print Assumptions` dans `scripts/kernel-build.sh`).
+
+**Énoncé** (`KamiProgress.proc_progress`) :
+
+```
+forall km kt s, prelated (km, kt) s -> forall P, pstep s P ->
+  exists km' kt' s', Multistep kamiProc km km' kt' /\ prelated (km', kt' ++ kt) s' /\ P s'
+```
+
+De tout état `km` de `proc` atteint depuis la mise sous tension et relié (`KamiPrivEnd.prelated`) à une machine `s` de la plateforme privilégiée, pour tout `P` tel que tout pas `run1` depuis `s` mène dans `P` (`pstep`, pour les deux valeurs du fil de timer), une suite finie de pas de `proc` mène à un état relié à une issue `s'` de ce pas, avec `P s'`. C'est exactement la forme « progrès » qui manquait à `pkstep1_sound` (qui ne disait rien de l'existence d'un pas).
+
+**Comment.** Les pas de Kami sont construits explicitement dans un état symbolique :
+- `step_of_rule` : un `Step` qui tire une seule règle, à partir de la sémantique de son corps (`SemAction`) — la liste des sous-pas est le singleton, l'étiquette `{| annot := Some (Some r); defs := ∅; calls := cs |}`, `wellHidden` par `getDefs proc = []`.
+- `execLd_fires`, `execLdZ_fires`, `execSt_fires`, `execLdF_fires`, `execStF_fires`, `execNm_fires`, `execNmZ_fires` : pour chaque règle d'exécution du module inliné, le `SemAction` est déroulé mécaniquement (tactiques `ksteps` : lectures par `eassumption` sur les `find` du contexte, `Let_`, écritures, retour ; `kassert` : gardes évaluées par `evalEq_true`/`evalNegEq_true` ; `kmemop` : l'appel `memOp` inliné, branche MMIO — appel externe `mmioExec`, réponse quelconque — ou branche RAM, la condition MMIO étant décidée **avant** le `eexists`, sinon les deux branches partagent les mêmes variables existentielles). Les gardes sont des hypothèses sur l'instruction au `pc` : type d'opération (`rv32GetOptype`, qui ne vaut que `opLd`, `opSt` ou `opNm` : `optype_cases`), destination nulle ou non, faute PMP (`rv32MemFault`) ou non.
+- `exec_fires` : programme chargé (`pinit = true`), `scmm_inv`, `priv` et `mtip` présents ⇒ l'une des sept règles tire (partition complète des gardes).
+- `mtip_reachable` : `mtip` existe, de type `Bool`, dans tout état atteignable — par un prédicat **syntaxique** `MtipSafe` sur les corps de règles (toute écriture de `"mtip"` est de type `Bool`), vérifié par calcul sur les dix règles, et transporté le long des pas (`mtipsafe_sem`, `step_zero`). Une inversion sémantique complète des règles (`kinv_action_dest`) a été essayée et abandonnée : elle sature la mémoire de WSL.
+- `pgmInit_fires`, `pgmInitEnd_fires` : les deux règles de chargement (adresse non MMIO par `pgm_init_not_mmio`) ; `init_phase` : le chargement termine, par récurrence sur la mesure `initLeft = #(~pinitOfs)` (`unsigned_wnot`, `wnot_not_zero_wplusone`), chaque pas étant un bégaiement de la machine reliée (lemmes de cas `kamiStep_priv_case_pgmInit`/`End`).
+- `proc_exec_progress` : le pas construit est un pas `run1` — par les lemmes de cas de T-priv (`kamiStep_priv_case_execLd_D`, …, `_execNm`, `_execNmZ`), dont la forme (prémisse `Step` avec l'étiquette de la règle, conclusion `states_related` + `post`) se prête directement à cet usage ; `proc_progress` assemble (un pas, ou le chargement puis un pas).
+
+**Axiomes** (`Print Assumptions`) : `exec_fires`, `init_phase`, `proc_exec_progress`, `proc_progress` : `functional_extensionality_dep`, `eq_rect_eq` — ceux de T-priv, aucun nouveau.
+
+**Vérifié depuis un clone neuf** (`~/risc-v-fresh12`, commit `fe751c2`) : `scripts/mk-priv-bridge.sh` installe `KamiProgress.v` dans `processor/`, `make` incrémental du dossier `processor` (rc=0), puis `scripts/kernel-build.sh` complet : 49 fichiers, 0 erreur, 72 min ; les quatre `Print Assumptions` ci-dessus confirmés. Fusionné dans `main`.
+
+**Ce que ça dit, et ne dit pas.** La spécification Kami du processeur ne bloque jamais : ni le `Nondet` du fil de timer, ni les accès MMIO (réponse quelconque), ni un trou du décodeur (toute instruction a un type d'opération) ; le chargement du programme termine. C'est le palier T14.2 du plan (§4), et la première preuve de vivacité en Kami de ce développement. Ce n'est **pas** le pipeline `p4mm` : `p4mm ⊑ proc` est une inclusion de traces, le progrès de `proc` ne se transporte pas à `p4mm` (§2.3). T14.3 (relation d'états `p4mm` ↔ `proc`) et T14.4 (progrès du pipeline) restent entiers.
+
+**Coût réel** : une journée (estimation : 1 à 2 semaines) — les lemmes de cas de T-priv existaient déjà dans la bonne forme, et la construction de pas s'est révélée mécanique. Pièges rencontrés : `[]` et `]]` sont des mots-clés (écrire `[ ]`, `] ]`) ; `simpl` déplie `M.union` (préférer `change`) ; les arguments de tactique Ltac se passent avec `ltac:( )` ; `Some (existT …) = Some (existT …)` se casse par `Some_inv` puis `inj_pair2` (axiome `eq_rect_eq`, déjà présent) ; `induction` sur un `Multistep` dont le premier état n'est pas une variable perd l'information (`remember`).
