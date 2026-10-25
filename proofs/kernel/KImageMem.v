@@ -25,6 +25,7 @@ Require Import riscv.Platform.FE310ExtSpec.
 Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.MinimalMMIO riscv.Spec.Primitives.
 Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
 Require Import KImageLayout KImageStat KChain8.
+Require Import processor.KernelPmpProc processor.KernelPmpSnip.
 
 Open Scope Z_scope.
 Existing Instance KCompile.mem32. Existing Instance KCompile.mem32_ok.
@@ -75,3 +76,9 @@ Lemma len_tramp : length (tramp_prog 864) = 9%nat. Proof. vm_compute. reflexivit
 Lemma len_exit : length exit_prog_a0 = 39%nat. Proof. vm_compute. reflexivity. Qed.
 Lemma len_prod : length prod_prog = 39%nat. Proof. vm_compute. reflexivity. Qed.
 Lemma len_cons : length cons_prog = 31%nat. Proof. vm_compute. reflexivity. Qed.
+Lemma snip_valid0 : forall i, In i (snip_prog cfgP0) -> verify i RV32IM.
+Proof. valid_list. Qed.
+Lemma snip_valid1 : forall i, In i (snip_prog cfgP1) -> verify i RV32IM.
+Proof. valid_list. Qed.
+Lemma len_snip0 : length (snip_prog cfgP0) = 15%nat. Proof. vm_compute. reflexivity. Qed.
+Lemma len_snip1 : length (snip_prog cfgP1) = 15%nat. Proof. vm_compute. reflexivity. Qed.

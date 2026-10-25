@@ -25,7 +25,7 @@ echo "==> mots machine des morceaux venus de Coq (KImage.v)"
 cp "$root"/proofs/kernel/KImage.v "$KB"/
 ( cd "$KB" && flags="-Q $B/deps/coqutil/src/coqutil coqutil -Q $B/deps/riscv-coq/src/riscv riscv -Q $B/bedrock2/src/bedrock2 bedrock2 -Q $B/bedrock2/src/bedrock2Examples bedrock2Examples -Q $B/compiler/src/compiler compiler -Q $B/LiveVerif/src/LiveVerif LiveVerif -Q $B/processor/src/processor processor -Q $B/deps/kami/Kami Kami -Q . '' -output-directory $KB" \
   && eval rocq c $flags KImage.v 2>&1 | grep -v -e '^Warning' -e deprecated -e '^\[' -e Abbrev || true )
-for f in entry exit tramp kernel consts ctxs args tabs cur; do cp "$KB/$f.txt.out" "$OUT/$f.txt"; done
+for f in entry exit tramp kernel snip consts ctxs args tabs cur; do cp "$KB/$f.txt.out" "$OUT/$f.txt"; done
 python3 "$root/scripts/mk-image.py" "$OUT" boot.bin "$UB/producer.bin" "$UB/consumer.bin" "$OUT"
 BOOT=boot.bin PROD="$UB/producer.bin" CONS="$UB/consumer.bin" python3 "$root/scripts/check-image.py" "$OUT"
 # l'image est aussi l'objet formel de proofs/kernel/KImageHex.v : elle doit coïncider avec sa transcription Coq

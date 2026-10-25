@@ -65,7 +65,7 @@ Section Boot.
   Theorem boot_good (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
     pr_lo P = 0x4000 -> pr_entry P = ZToReg 0x100 -> ZToReg 0x840 = ctx_of (pr_cbase P) (W2N curp) ->
     @hw_ok 32 h -> DynBoot P curp ctxs qs R mb ->
-    CtxCfg (pr_npn P) ctxs -> Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = cfgP0 ->
+    CtxCfg (pr_npn P) ctxs -> Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = 0x60 ->
     forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
                  (RiscvMachine.getXAddrs mb) (hboot h) s0 -> Good P s0.
   Proof.
@@ -101,7 +101,7 @@ Section Boot.
   Theorem boot_live (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
     Stat P -> pr_lo P = 0x4000 -> pr_entry P = ZToReg 0x100 -> ZToReg 0x840 = ctx_of (pr_cbase P) (W2N curp) ->
     @hw_ok 32 h -> DynBoot P curp ctxs qs R mb ->
-    CtxCfg (pr_npn P) ctxs -> Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = cfgP0 ->
+    CtxCfg (pr_npn P) ctxs -> Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = 0x60 ->
     (forall s, Good P s -> UT s (fun t => t.(mpmode) = Machine /\ RT t PostU)) ->
     forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
                  (RiscvMachine.getXAddrs mb) (hboot h) s0 ->

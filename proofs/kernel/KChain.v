@@ -20,7 +20,7 @@ Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.Instru
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
 Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd.
-Require Import processor.KernelPmpProc.
+Require Import processor.KernelPmpProc processor.KernelPmpSnip.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp.
 Require Import bedrock2.Map.Separation bedrock2.Map.SeparationLogic bedrock2.Array bedrock2.Scalars.
@@ -189,7 +189,7 @@ Section Chain.
 
   Definition RexecK (tramp_pc : word) (jal_imm : Z) (ret_addr : word) : mem32 -> Prop :=
     Separation.sep (compiler.SeparationLogic.program RV32IM tramp_pc (tramp_prog jal_imm))
-                   (compiler.SeparationLogic.program RV32IM ret_addr exit_prog_a0).
+                   (Separation.sep (compiler.SeparationLogic.program RV32IM ret_addr exit_prog_a0) RsnipK).
 
   (** Le code exécutable de la trap, plus un cadre exécutable [Rx] (le code d'entrée) : le noyau compilé le
       garde exécutable, ce qui permet d'entrer dans le noyau à la trap suivante. *)
@@ -211,9 +211,10 @@ Section Chain.
     (exists z, Memory.load_Z (getMem b')
        (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) 8) 4 = Some z) /\
     (exists z, Memory.load_Z (getMem b')
-       (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) 0) 4 = Some z /\ (z = cfgP0 \/ z = cfgP1)) /\
+       (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) 0) 4 = Some z /\ SnipZ z) /\
     (forall r, In r save_regs -> exists z, Memory.load_Z (getMem b')
-       (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) (4 * r)) 4 = Some z).
+       (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) (4 * r)) 4 = Some z) /\
+    Snips (getMem b') (getXAddrs b').
   Proof.
     intros Hnp Hl1 HCfg (mH' & nextctx & ctxs' & qs' & Hargs' & Hpc' & Hsep & Hnx & (Hlc & Hunch) & Hlq & Hinv' & Hag & Hmok').
     destruct Hmok' as (Hmem & Hsub & Hal4 & Hnpc & _).
@@ -228,7 +229,7 @@ Section Chain.
         (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) (4 * Z.of_nat k)) 4 = Some z).
     { intros k Hk. apply (ctx_load cbase ctxs' ((W2N curp + 1) mod npn) k R' (getMem b')); [|exact HM3]. lia. }
     assert (Hz0: exists z, Memory.load_Z (getMem b')
-        (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) 0) 4 = Some z /\ (z = cfgP0 \/ z = cfgP1)).
+        (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) 0) 4 = Some z /\ SnipZ z).
     { eexists. split.
       - exact (ctx_load_v cbase ctxs' ((W2N curp + 1) mod npn) 0 R' (getMem b') ltac:(lia) HM3).
       - assert (Hq: nth (36 * ((W2N curp + 1) mod npn) + 0) ctxs' (bits.of_Z 32 0) = nth (36 * ((W2N curp + 1) mod npn)) ctxs (bits.of_Z 32 0)).
@@ -236,19 +237,24 @@ Section Chain.
           rewrite Nat.mul_comm, Nat.mod_mul by lia. lia. }
         rewrite Hq. exact (HCfg _ Hpn). }
     rewrite Hpc' in Hnpc.
-    refine (conj Hpc' (conj Hnpc (conj _ (conj _ (conj _ (conj (Hload 32%nat ltac:(lia)) (conj (Hload 2%nat ltac:(lia)) (conj Hz0 _)))))))).
+    refine (conj Hpc' (conj Hnpc (conj _ (conj _ (conj _ (conj (Hload 32%nat ltac:(lia)) (conj (Hload 2%nat ltac:(lia)) (conj Hz0 (conj _ _))))))))).
     - unfold LowerPipeline.arg_regs_contain in Hargs'.
       assert (Hall: reg_class.all reg_class.arg = [10; 11; 12; 13; 14; 15; 16; 17]) by (vm_compute; reflexivity).
       rewrite Hall in Hargs'. cbn [Datatypes.length firstn] in Hargs'.
       unfold getReg. rewrite (getmany1 _ _ _ Hargs'). reflexivity.
     - eapply program_CodeAt; [exact no_inv_exit|]. unfold RexecKx, RexecK in Hmem. ecancel_assumption.
     - refine (program_XAt exit_prog_a0 ret_addr _ _).
-      eapply footpr.footpr_sep_subset_r. eapply footpr.footpr_sep_subset_l. eapply footpr.footpr_sep_subset_r. exact Hsub.
+      eapply footpr.footpr_sep_subset_l. eapply footpr.footpr_sep_subset_r. eapply footpr.footpr_sep_subset_l.
+      eapply footpr.footpr_sep_subset_r. exact Hsub.
     - intros r Hr.
       assert (Hr2: 0 <= r <= 31).
       { cbv [save_regs] in Hr. cbn in Hr. repeat (destruct Hr as [<-|Hr]; [lia|]). destruct Hr. }
       replace (4 * r) with (4 * Z.of_nat (Z.to_nat r)) by lia.
       exact (Hload (Z.to_nat r) ltac:(lia)).
+    - unfold RexecKx, RexecK in Hmem, Hsub.
+      refine (snips_of_sep _ _ _ ltac:(ecancel_assumption) _).
+      eapply footpr.footpr_sep_subset_r. eapply footpr.footpr_sep_subset_r. eapply footpr.footpr_sep_subset_l.
+      eapply footpr.footpr_sep_subset_r. exact Hsub.
   Unshelve. all: try reflexivity.
   Qed.
 
@@ -388,7 +394,7 @@ Section Chain.
       - replace (getRegs (mkMetricRiscvMachine m1 mc1)) with regs1 by (symmetry; exact Hr1). exact Hargs1. }
     refine (kernel_then_exit_a0 (Hw := eq_refl) ret_addr
               (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) h1
-              (mkMetricRiscvMachine m1 mc1) _ Hhw _ _ Hk _ HR1).
+              (mkMetricRiscvMachine m1 mc1) _ Hhw Hra4 _ _ Hk _ HR1).
     - pose proof (ctx_unsigned cbase npn ((W2N curp + 1) mod npn) ltac:(apply Nat.mod_upper_bound; lia) Hcb) as E.
       rewrite E. Z.div_mod_to_equations. lia.
     - pose proof (ctx_unsigned cbase npn ((W2N curp + 1) mod npn) ltac:(apply Nat.mod_upper_bound; lia) Hcb) as E.

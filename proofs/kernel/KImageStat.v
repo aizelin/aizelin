@@ -61,6 +61,7 @@ Proof.
   - left. numle.
   - left. numle.
   - left. numle.
+  - left. numle.
   - right. numle.
   - right. numle.
 Qed.

@@ -30,6 +30,7 @@ Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.Minimal
 Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
 Require Import KImageLayout KImageStat KChain8.
 Require Import KChain8 KImageStat KImageBoot KLayout KExist KImageMem.
+Require Import processor.KernelPmpProc processor.KernelPmpSnip.
 
 Open Scope Z_scope.
 Existing Instance KCompile.mem32. Existing Instance KCompile.mem32_ok.
@@ -159,12 +160,29 @@ Proof.
   rewrite len_cons in E. exact E.
 Qed.
 
-Definition Scode (x : word) : Prop := Ur 256 424 x \/ Ur 424 580 x \/ Ur 592 628 x \/ Ur 8192 8348 x \/ Ur 12288 12412 x.
+(** C4c : les deux routines de réglage PMP, [0x60, 0x9C) et [0x9C, 0xD8). *)
+Lemma Hs0 : (ZToReg 0x60 : word) = Wd 96. Proof. vm_compute. reflexivity. Qed.
+Lemma Hs1 : (ZToReg 0x9C : word) = Wd 156. Proof. vm_compute. reflexivity. Qed.
+Lemma E_snip0 : Ex (Ur 96 156) (compiler.SeparationLogic.program RV32IM (Wd 96) (snip_prog cfgP0)).
+Proof.
+  pose proof (ex_prog_at 96 (snip_prog cfgP0) snip_valid0 ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_snip0; lia)) as E.
+  rewrite len_snip0 in E. exact E.
+Qed.
+Lemma E_snip1 : Ex (Ur 156 216) (compiler.SeparationLogic.program RV32IM (Wd 156) (snip_prog cfgP1)).
+Proof.
+  pose proof (ex_prog_at 156 (snip_prog cfgP1) snip_valid1 ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_snip1; lia)) as E.
+  rewrite len_snip1 in E. exact E.
+Qed.
+
+Definition Scode (x : word) : Prop :=
+  Ur 96 216 x \/ Ur 256 424 x \/ Ur 424 580 x \/ Ur 592 628 x \/ Ur 8192 8348 x \/ Ur 12288 12412 x.
 
 Lemma E_rexe : Ex Scode (RexE (Wd 256) 172 864).
 Proof.
-  unfold RexE, RexecKx, RexecK, RuserCode. rewrite Ht, Hr, Hu1, Hu2.
-  pose proof (Ex_sep _ _ _ _ E_tramp E_exit ltac:(dj)) as Ea.
+  unfold RexE, RexecKx, RexecK, RuserCode, RsnipK. rewrite Ht, Hr, Hu1, Hu2, Hs0, Hs1.
+  pose proof (Ex_sep _ _ _ _ E_snip0 E_snip1 ltac:(dj)) as Es.
+  pose proof (Ex_sep _ _ _ _ E_exit Es ltac:(dj)) as Ee.
+  pose proof (Ex_sep _ _ _ _ E_tramp Ee ltac:(dj)) as Ea.
   pose proof (Ex_sep _ _ _ _ E_prod E_cons ltac:(dj)) as Eb.
   pose proof (Ex_sep _ _ _ _ E_entry Eb ltac:(dj)) as Ec.
   pose proof (Ex_sep _ _ _ _ Ea Ec ltac:(dj)) as Ed.
@@ -260,7 +278,8 @@ Qed.
 (** Adresses exécutables de l'image : les plages de code. *)
 Definition rangeW (lo hi : Z) : list word := List.map (fun n => Wd (lo + Z.of_nat n)) (List.seq 0 (Z.to_nat (hi - lo))).
 
-Definition xs_img : list word := rangeW 256 628 ++ rangeW 640 1820 ++ rangeW 8192 8348 ++ rangeW 12288 12412.
+Definition xs_img : list word :=
+  rangeW 96 216 ++ rangeW 256 628 ++ rangeW 640 1820 ++ rangeW 8192 8348 ++ rangeW 12288 12412.
 
 Lemma In_rangeW lo hi x : Ur lo hi x -> In x (rangeW lo hi).
 Proof.
@@ -275,13 +294,14 @@ Lemma Scode2_In x : Scode2 x -> In x xs_img.
 Proof.
   unfold Scode2, Scode, xs_img. intros H.
   repeat rewrite in_app_iff.
-  destruct H as [ H | [ H | [ H | [ H | [ H | H ] ] ] ] ].
-  - right; left. apply In_rangeW. exact H.
-  - left. apply In_rangeW. unfold Ur in *. lia.
-  - left. apply In_rangeW. unfold Ur in *. lia.
-  - left. apply In_rangeW. unfold Ur in *. lia.
+  destruct H as [ H | [ H | [ H | [ H | [ H | [ H | H ] ] ] ] ] ].
   - right; right; left. apply In_rangeW. exact H.
-  - right; right; right. apply In_rangeW. exact H.
+  - left. apply In_rangeW. exact H.
+  - right; left. apply In_rangeW. unfold Ur in *. lia.
+  - right; left. apply In_rangeW. unfold Ur in *. lia.
+  - right; left. apply In_rangeW. unfold Ur in *. lia.
+  - right; right; right; left. apply In_rangeW. exact H.
+  - right; right; right; right. apply In_rangeW. exact H.
 Qed.
 
 Definition regs0 : @Interface.map.rep Z word KCompile.localsL32 :=
@@ -333,7 +353,8 @@ Qed.
 
 Lemma xs_img_lt x : In x xs_img -> Zmod.unsigned x < 32768.
 Proof.
-  unfold xs_img. repeat rewrite in_app_iff. intros [ H | [ H | [ H | H ] ] ].
+  unfold xs_img. repeat rewrite in_app_iff. intros [ H | [ H | [ H | [ H | H ] ] ] ].
+  - pose proof (In_rangeW_rev 96 216 x ltac:(lia) ltac:(lia) ltac:(lia) H); lia.
   - pose proof (In_rangeW_rev 256 628 x ltac:(lia) ltac:(lia) ltac:(lia) H); lia.
   - pose proof (In_rangeW_rev 640 1820 x ltac:(lia) ltac:(lia) ltac:(lia) H); lia.
   - pose proof (In_rangeW_rev 8192 8348 x ltac:(lia) ltac:(lia) ltac:(lia) H); lia.

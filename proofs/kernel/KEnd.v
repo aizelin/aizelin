@@ -14,7 +14,7 @@ Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
 Open Scope Z_scope. Open Scope string_scope. Open Scope ilist_scope.
 Require Import KSend KRecv KArr Kernel KCompile KLink KIso.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
-  processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelPmpProc.
+  processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelPmpProc processor.KernelPmpSnip.
 Require Import bedrock2.Map.Separation bedrock2.Map.SeparationLogic bedrock2.Array bedrock2.Scalars.
 Require compiler.SeparationLogic.
 Require Import riscv.Platform.FE310ExtSpec.
@@ -78,7 +78,7 @@ Section End2End.
   (** Mot 0 de chaque contexte : la configuration PMP du processus (C4a). *)
   Definition CtxCfg (npn : nat) (ctxs : list word) : Prop :=
     forall p, (p < npn)%nat ->
-      Zmod.unsigned (nth (36 * p) ctxs (bits.of_Z 32 0)) = cfgP0 \/ Zmod.unsigned (nth (36 * p) ctxs (bits.of_Z 32 0)) = cfgP1.
+      SnipZ (Zmod.unsigned (nth (36 * p) ctxs (bits.of_Z 32 0))).
 
   (** Si [P] tient sur [mH] et que la mémoire de la machine est [A * eq mH], alors [P * A] tient. *)
   Lemma sep_eq_mem (P A : mem32 -> Prop) (m mH : mem32) :
@@ -94,6 +94,31 @@ Section End2End.
     intros i Hi. unfold exit_prog_a0, exit_prog, exit_head, exit_loads, exit_tail, save_list, save_regs in Hi.
     cbn [app map] in Hi.
     repeat (destruct Hi as [<-|Hi]; [exact I|]). destruct Hi.
+  Unshelve. all: try reflexivity.
+  Qed.
+
+  (** C4c : le code des deux routines de réglage PMP, appelées par le stub de sortie. *)
+  Definition RsnipK : mem32 -> Prop :=
+    Separation.sep (compiler.SeparationLogic.program RV32IM (ZToReg 0x60 : word) (snip_prog cfgP0))
+                   (compiler.SeparationLogic.program RV32IM (ZToReg 0x9C : word) (snip_prog cfgP1)).
+
+  Lemma no_inv_snip c : forall i, In i (snip_prog c) -> GoFlatToRiscv.not_InvalidInstruction i.
+  Proof.
+    intros i Hi. unfold snip_prog, snip_head in Hi.
+    destruct (Z.eqb c cfgP0); cbv [snip_head0 snip_head1] in Hi; cbn [app] in Hi;
+      repeat (destruct Hi as [<-|Hi]; [exact I|]); destruct Hi.
+  Unshelve. all: try reflexivity.
+  Qed.
+
+  Lemma snips_of_sep (R : mem32 -> Prop) (m : mem32) (xa : list word) :
+    (RsnipK * R)%sep m -> PropSet.subset (footpr.footpr RsnipK) (PropSet.of_list xa) -> Snips m xa.
+  Proof.
+    intros Hm Hs. unfold RsnipK in *.
+    refine (conj _ (conj _ (conj _ _))).
+    - eapply program_CodeAt; [exact (no_inv_snip cfgP0)|]. ecancel_assumption.
+    - exact (program_XAt (snip_prog cfgP0) _ _ (footpr.footpr_sep_subset_l _ _ _ Hs)).
+    - eapply program_CodeAt; [exact (no_inv_snip cfgP1)|]. ecancel_assumption.
+    - exact (program_XAt (snip_prog cfgP1) _ _ (footpr.footpr_sep_subset_r _ _ _ Hs)).
   Unshelve. all: try reflexivity.
   Qed.
 
@@ -167,14 +192,14 @@ Section End2End.
       Zmod.unsigned ret_addr mod 4 = 0 ->
       LowerPipeline.arg_regs_contain (getRegs initial) [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] ->
       LowerPipeline.machine_ok p_funcs stack_lo stack_hi instrs_kernel mH Rdata
-        (compiler.SeparationLogic.program RV32IM ret_addr exit_prog_a0) initial ->
+        (Separation.sep (compiler.SeparationLogic.program RV32IM ret_addr exit_prog_a0) RsnipK) initial ->
       CtxCfg npn ctxs ->
       @hw_ok 32 h1 ->
       Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
       RT (mkMPrivMachine initial (of_hw h1) Machine) PostU ->
       RT (mkMPrivMachine initial (of_hw h1) Machine)
          (fun s => exists b', s = mkMPrivMachine b' (of_hw h1) Machine /\
-            KPost f p_funcs ret_addr stack_lo stack_hi Rdata (compiler.SeparationLogic.program RV32IM ret_addr exit_prog_a0)
+            KPost f p_funcs ret_addr stack_lo stack_hi Rdata (Separation.sep (compiler.SeparationLogic.program RV32IM ret_addr exit_prog_a0) RsnipK)
               cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn R initial b' /\
             exists sf, ExitFinalA ret_addr
               (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) h1 b' sf /\
@@ -185,10 +210,10 @@ Section End2End.
     exists f. intros cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn R mH stack_lo Rdata initial h1.
     intros HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpc Htr Hra Hra4 Hargs Hmok HCfg Hhw Hca4 Hcb HR.
     pose proof (Hf cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn R mH stack_lo Rdata
-      (compiler.SeparationLogic.program RV32IM ret_addr exit_prog_a0) initial
+      (Separation.sep (compiler.SeparationLogic.program RV32IM ret_addr exit_prog_a0) RsnipK) initial
       HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpc Htr Hra Hra4 Hargs Hmok) as Hrun.
     refine (kernel_then_exit_a0 (Hw := eq_refl) ret_addr
-              (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) h1 initial _ Hhw _ _ Hrun _ HR).
+              (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) h1 initial _ Hhw Hra4 _ _ Hrun _ HR).
     - (* alignement du contexte *)
       pose proof (ctx_unsigned cbase npn ((W2N curp + 1) mod npn) ltac:(apply Nat.mod_upper_bound; lia) Hcb) as E.
       rewrite E. Z.div_mod_to_equations. lia.
@@ -207,7 +232,7 @@ Section End2End.
           (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) (4 * Z.of_nat k)) 4 = Some z).
       { intros k Hk. apply (ctx_load cbase ctxs' ((W2N curp + 1) mod npn) k R' (getMem b')); [|exact HM3]. lia. }
       assert (Hz0: exists z, Memory.load_Z (getMem b')
-          (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) 0) 4 = Some z /\ (z = cfgP0 \/ z = cfgP1)).
+          (slot (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) 0) 4 = Some z /\ SnipZ z).
       { eexists. split.
         - exact (ctx_load_v cbase ctxs' ((W2N curp + 1) mod npn) 0 R' (getMem b') ltac:(lia) HM3).
         - assert (Hq: nth (36 * ((W2N curp + 1) mod npn) + 0) ctxs' (bits.of_Z 32 0) = nth (36 * ((W2N curp + 1) mod npn)) ctxs (bits.of_Z 32 0)).
@@ -215,18 +240,19 @@ Section End2End.
             rewrite Nat.mul_comm, Nat.mod_mul by lia. lia. }
           rewrite Hq. exact (HCfg _ Hpn). }
       rewrite Hpc' in Hnpc.
-      refine (conj Hpc' (conj Hnpc (conj _ (conj _ (conj _ (conj (Hload 32%nat ltac:(lia)) (conj (Hload 2%nat ltac:(lia)) (conj Hz0 _)))))))).
+      refine (conj Hpc' (conj Hnpc (conj _ (conj _ (conj _ (conj (Hload 32%nat ltac:(lia)) (conj (Hload 2%nat ltac:(lia)) (conj Hz0 (conj _ _))))))))).
       + unfold LowerPipeline.arg_regs_contain in Hargs'.
         assert (Hall: reg_class.all reg_class.arg = [10; 11; 12; 13; 14; 15; 16; 17]) by (vm_compute; reflexivity).
         rewrite Hall in Hargs'. cbn [Datatypes.length firstn] in Hargs'.
         unfold getReg. rewrite (getmany1 _ _ _ Hargs'). reflexivity.
       + eapply program_CodeAt; [exact no_inv_exit|]. ecancel_assumption.
-      + exact (program_XAt exit_prog_a0 ret_addr _ (footpr.footpr_sep_subset_r _ _ _ Hsub)).
+      + exact (program_XAt exit_prog_a0 ret_addr _ (footpr.footpr_sep_subset_l _ _ _ (footpr.footpr_sep_subset_r _ _ _ Hsub))).
       + intros r Hr.
         assert (Hr2: 0 <= r <= 31).
         { cbv [save_regs] in Hr. cbn in Hr. repeat (destruct Hr as [<-|Hr]; [lia|]). destruct Hr. }
         replace (4 * r) with (4 * Z.of_nat (Z.to_nat r)) by lia.
         exact (Hload (Z.to_nat r) ltac:(lia)).
+      + exact (snips_of_sep _ _ _ ltac:(ecancel_assumption) (footpr.footpr_sep_subset_r _ _ _ (footpr.footpr_sep_subset_r _ _ _ Hsub))).
   Unshelve. all: try reflexivity.
   Qed.
 

@@ -5,13 +5,14 @@
     - [entry.txt]  : [entry_prog] (le stub [trap_entry], prouvé par [trap_entry_correct]) ;
     - [exit.txt]   : [exit_prog_a0] (le stub [trap_exit], prouvé par [trap_exit_a0_correct]) ;
     - [tramp.txt]  : le tremplin d'arguments (huit [lw] depuis la pile du noyau, puis un saut) ;
-    - [kernel.txt] : [instrs_kernel], le noyau compilé par le compilateur vérifié de bedrock2.
+    - [kernel.txt] : [instrs_kernel], le noyau compilé par le compilateur vérifié de bedrock2 ;
+    - [snip.txt]   : les routines de réglage PMP des deux processus ([KernelPmpSnip], C4c).
     Les constantes de disposition doivent coïncider avec [scripts/mk-image.py] (qui le vérifie). *)
 
 From Stdlib Require Import ZArith List.
 Import ListNotations.
 Require Import riscv.Spec.Decode riscv.Utility.Encode.
-Require Import processor.KernelEntry processor.KernelExit.
+Require Import processor.KernelEntry processor.KernelExit processor.KernelPmpProc processor.KernelPmpSnip.
 Require Import KCompile.
 
 Open Scope Z_scope.
@@ -39,6 +40,9 @@ Redirect "entry.txt" Compute entry_words.
 Redirect "exit.txt" Compute exit_words.
 Redirect "tramp.txt" Compute tramp_words.
 Redirect "kernel.txt" Compute kernel_words.
+(** C4c : les deux routines de réglage PMP (producteur à 0x60, consommateur à 0x9C). *)
+Definition snip_words : list Z := List.map encode (snip_prog cfgP0) ++ List.map encode (snip_prog cfgP1).
+Redirect "snip.txt" Compute snip_words.
 Redirect "consts.txt" Compute (ENTRY, TRAMP, KBASE, f_rel_pos_kernel,
   List.length entry_words, List.length exit_words, List.length tramp_words, List.length kernel_words).
 

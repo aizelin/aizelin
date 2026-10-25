@@ -3,7 +3,7 @@
 octet, quatre voies) comme attendu par system.v.
 
 Usage : mk-image.py DOSSIER_COQ BOOT.bin PRODUCER.bin CONSUMER.bin SORTIE
-  DOSSIER_COQ contient entry.txt exit.txt tramp.txt kernel.txt consts.txt (écrits par KImage.v).
+  DOSSIER_COQ contient entry.txt exit.txt tramp.txt kernel.txt snip.txt consts.txt (écrits par KImage.v).
 """
 import re
 import struct
@@ -14,7 +14,7 @@ ENTRY, EXIT_, TRAMP, KBASE = 0x100, 0x1A8, 0x250, 0x280
 CUR, CBASE, QBASE, TDOM, TSRC, TDST = 0x800, 0x840, 0xA00, 0xA40, 0xA50, 0xA60
 KSP, NP, NE, CAP = 0x1800, 2, 2, 4
 PARTS = [0x2000, 0x3000]          # points d'entrée des processus 0 et 1
-CFG = [0x080B0D08, 0x0B080D08]    # pmpcfg0 de chaque processus (cfgP0, cfgP1 de KernelPmpProc.v), mot 0 du contexte
+SNIP = [0x60, 0x9C]              # routine de réglage PMP de chaque processus (KernelPmpSnip.v), mot 0 du contexte
 PART_TOP = [0x6000, 0x8000]
 
 
@@ -40,20 +40,22 @@ def main():
     def putw(addr, ws):
         put(addr, b"".join(struct.pack("<I", w & 0xFFFFFFFF) for w in ws))
 
-    entry, exit_, tramp, kern = (words(d + "/%s.txt" % n) for n in ("entry", "exit", "tramp", "kernel"))
+    entry, exit_, tramp, kern, snip = (words(d + "/%s.txt" % n) for n in ("entry", "exit", "tramp", "kernel", "snip"))
     assert ENTRY + 4 * len(entry) == EXIT_, (len(entry), "exit_prog_a0 doit suivre entry_prog")
     assert EXIT_ + 4 * len(exit_) <= TRAMP
     assert TRAMP + 4 * len(tramp) <= KBASE
     assert KBASE + 4 * len(kern) <= CUR
     putw(ENTRY, entry); putw(EXIT_, exit_); putw(TRAMP, tramp); putw(KBASE, kern)
-    boot = open(bootp, "rb").read(); assert len(boot) <= ENTRY
+    boot = open(bootp, "rb").read(); assert len(boot) <= SNIP[0]
+    assert len(snip) == 30 and SNIP[0] + 4 * 15 == SNIP[1] and SNIP[1] + 4 * 15 <= ENTRY
+    putw(SNIP[0], snip)
     put(0, boot)
     # données du noyau
     putw(CUR, [0, NP])
     ctx = [[0] * 36 for _ in range(NP)]
     for p in range(NP):
         ctx[p][32] = PARTS[p]       # mepc : point d'entrée
-        ctx[p][0] = CFG[p]          # pmpcfg0 du processus (écrit par trap_exit)
+        ctx[p][0] = SNIP[p]         # adresse de la routine PMP du processus (appelée par trap_exit)
         ctx[p][2] = PART_TOP[p]     # sp utilisateur initial (crt0 le recalcule)
         ctx[p][35] = KSP            # pile du noyau
     putw(CBASE, [w for c in ctx for w in c])

@@ -39,11 +39,12 @@ Existing Instance KCompile.RV32I_bitwidth.
 
 Local Notation word := (bits 32).
 
-(** Mot 0 : la configuration PMP du processus ([cfgP0] pour le producteur, [cfgP1] pour le consommateur). *)
+(** Mot 0 : l'adresse de la routine de réglage PMP du processus (C4c : 0x60 pour le producteur, 0x9C pour le
+    consommateur, voir [KernelPmpSnip]). *)
 Definition ctx_img (cfg pc sp : Z) : list word :=
   [Wd cfg; Wd 0] ++ [Wd sp] ++ List.repeat (Wd 0) 29 ++ [Wd pc; Wd 0; Wd 0; Wd 0x1800].
 
-Definition ctxs_img : list word := ctx_img 0x080B0D08 0x2000 0x6000 ++ ctx_img 0x0B080D08 0x3000 0x8000.
+Definition ctxs_img : list word := ctx_img 0x60 0x2000 0x6000 ++ ctx_img 0x9C 0x3000 0x8000.
 
 Lemma ctxs_img_length : length ctxs_img = (36 * 2)%nat.
 Proof. vm_compute. reflexivity. Qed.
@@ -66,5 +67,5 @@ Proof.
     + split; intros H; [ exfalso; vm_compute in H; discriminate | vm_compute; reflexivity ].
 Qed.
 
-Lemma ctxs_img_cfg0 : Zmod.unsigned (nth (36 * W2N (Wd 0)) ctxs_img (bits.of_Z 32 0)) = cfgP0.
+Lemma ctxs_img_cfg0 : Zmod.unsigned (nth (36 * W2N (Wd 0)) ctxs_img (bits.of_Z 32 0)) = 0x60.
 Proof. vm_compute. reflexivity. Qed.

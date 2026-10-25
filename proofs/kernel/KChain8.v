@@ -220,9 +220,10 @@ Section Loop2.
     exact (nth_saves_ctxs_far p regs save_list ctxs _ Hsl).
   Qed.
   (** ** L'invariant bon-plus *)
-  (** C4a : la configuration PMP d'un processus est celle de son programme (producteur < 0x3000, consommateur sinon). *)
+  (** C4a, C4c : la routine PMP d'un processus (mot 0 de son contexte) est celle de son programme (producteur < 0x3000 : 0x60,
+      consommateur sinon : 0x9C). *)
   Definition PcCfg (cfg pc : word) : Prop :=
-    (Zmod.unsigned pc < 0x3000 -> Zmod.unsigned cfg = cfgP0) /\ (0x3000 <= Zmod.unsigned pc -> Zmod.unsigned cfg = cfgP1).
+    (Zmod.unsigned pc < 0x3000 -> Zmod.unsigned cfg = 0x60) /\ (0x3000 <= Zmod.unsigned pc -> Zmod.unsigned cfg = 0x9C).
 
   Definition CtxAll (npn : nat) (ctxs : list word) : Prop :=
     (forall q, (q < npn)%nat ->
@@ -241,7 +242,7 @@ Section Loop2.
   Lemma PmpDyn_Any lo npn curp ctxs h0 : (W2N curp < npn)%nat -> PmpDyn lo npn curp ctxs h0 -> PmpAny h0.
   Proof.
     intros Hc (HC & HPA & Hl & _). unfold PmpAny, PmpC.
-    destruct (HC _ Hc) as [E | E]; rewrite <- Hl in E; [left | right]; exact (conj E HPA).
+    destruct (HC _ Hc) as [E | E]; rewrite E in Hl; [left | right]; exact (conj Hl HPA).
   Qed.
 
   Definition Good2 (P : Params) (s : MPrivMachine) : Prop :=
@@ -305,7 +306,7 @@ Section Loop2.
   Qed.
 
   Lemma pccfg_site pcE (r : regsT) (cfg : word) :
-    (pcE < 0x3000 -> Zmod.unsigned cfg = cfgP0) -> (0x3000 <= pcE -> Zmod.unsigned cfg = cfgP1) -> TrapSite pcE r ->
+    (pcE < 0x3000 -> Zmod.unsigned cfg = 0x60) -> (0x3000 <= pcE -> Zmod.unsigned cfg = 0x9C) -> TrapSite pcE r ->
     PcCfg cfg (Zmod.add (ZToReg pcE : word) (bits.of_Z 32 4)).
   Proof.
     intros H0 H1 Hs. unfold PcCfg.
@@ -412,10 +413,10 @@ Section Loop2.
       - subst q.
         rewrite Htpc, nth_entry_32 by (rewrite Hl1; lia).
         rewrite Hmepc.
-        destruct HPD as (_ & _ & HPDl & _).
+        destruct HPD as (HPDc & _ & HPDl & _).
         refine (pccfg_site pcE (getRegs b_in) _ _ _ Hsite).
-        + intros Hlt. exact (eq_trans (eq_sym HPDl) ((proj1 Hsc) Hlt)).
-        + intros Hge. exact (eq_trans (eq_sym HPDl) ((proj2 Hsc) Hge)).
+        + intros Hlt. exact (snip_of_cfg0 _ (HPDc _ Hcur) (eq_trans (eq_sym HPDl) ((proj1 Hsc) Hlt))).
+        + intros Hge. exact (snip_of_cfg1 _ (HPDc _ Hcur) (eq_trans (eq_sym HPDl) ((proj2 Hsc) Hge))).
       - rewrite (Hslot q 32%nat ltac:(lia) ltac:(lia) ltac:(left; lia) Hq).
         rewrite (nth_entry_other p q 32%nat _ _ ctxs ltac:(rewrite Hl1; lia) Hpq ltac:(lia)).
         exact (HctxB q Hq). }
@@ -458,8 +459,8 @@ Section Loop2.
       rewrite Hpc, (USt3_align _ _ _ Hu).
       unfold PmpPc. rewrite Hf0. destruct Hb as (Hb0 & Hb1).
       split.
-      - intros Hlt. apply Hb0. exact Hlt.
-      - intros Hge. apply Hb1. exact Hge. }
+      - intros Hlt. rewrite (Hb0 Hlt). reflexivity.
+      - intros Hge. rewrite (Hb1 Hge). reflexivity. }
     refine (conj _ (conj _ (conj Hnp (conj Hu' (conj HC' (conj Hpcc Hlink)))))).
     - exact (PmpDyn_Any lo npn curp' ctxs' h2 Hcur' HPD').
     - split.
@@ -600,7 +601,7 @@ Section Loop2.
   Theorem boot_good2 (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
     pr_lo P = 0x4000 -> pr_entry P = ZToReg 0x100 -> ZToReg 0x840 = ctx_of (pr_cbase P) (W2N curp) ->
     @hw_ok 32 h -> DynBoot P curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) -> CtxAll (pr_npn P) ctxs ->
-    Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = cfgP0 ->
+    Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = 0x60 ->
     forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
                  (RiscvMachine.getXAddrs mb) (hboot h) s0 -> Good2 P s0.
   Proof.
@@ -642,7 +643,7 @@ Section Loop2.
   Theorem boot_live2 (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
     Stat2 P -> KSafe P -> pr_lo P = 0x4000 -> pr_entry P = ZToReg 0x100 -> ZToReg 0x840 = ctx_of (pr_cbase P) (W2N curp) ->
     @hw_ok 32 h -> DynBoot P curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) -> CtxAll (pr_npn P) ctxs ->
-    Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = cfgP0 ->
+    Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = 0x60 ->
     forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
                  (RiscvMachine.getXAddrs mb) (hboot h) s0 ->
     forall n, Live P n s0.
@@ -656,7 +657,7 @@ Section Loop2.
   Theorem boot_liveA (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
     Stat2 P -> KSafe P -> pr_lo P = 0x4000 -> pr_entry P = ZToReg 0x100 -> ZToReg 0x840 = ctx_of (pr_cbase P) (W2N curp) ->
     @hw_ok 32 h -> DynBoot P curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) -> CtxAll (pr_npn P) ctxs ->
-    Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = cfgP0 ->
+    Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = 0x60 ->
     forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
                  (RiscvMachine.getXAddrs mb) (hboot h) s0 ->
     exists cs, forall n, LiveA P n cs s0.

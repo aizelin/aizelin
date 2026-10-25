@@ -1,12 +1,14 @@
-# Initialisation en mode M (point d'entrée : adresse 0) -- code NON prouvé, relu à la main.
+# Initialisation en mode M (point d'entrée : adresse 0) -- code prouvé au niveau ISA (KernelBoot.boot_correct,
+# KernelBootRT.boot_RT ; scripts/check-boot.sh compare l'assemblage à boot_words).
 # Plan mémoire : voir docs/j6-programmes-utilisateur.md (§ Image du système).
-#   0x0100 trap_entry (mtvec)   0x01A8 trap_exit   0x0240 tremplin   0x0280 noyau compilé
+#   0x0060 / 0x009C routines de réglage PMP du producteur / du consommateur (C4c, KernelPmpSnip)
+#   0x0100 trap_entry (mtvec)   0x01A8 trap_exit   0x0250 tremplin   0x0280 noyau compilé
 #   0x0800 bloc {cur, np}   0x0840 contextes   0x0A00 files   0x0A40/50/60 tables
 #   0x1000-0x1800 pile du noyau (les arguments de kernel_trap sont à 0x1800)
 #   0x2000 producteur   0x3000 consommateur (code, lecture et exécution seulement) ; piles : sommets 0x6000 / 0x8000
-# PMP (modes OFF/TOR seulement) : entrée 0 [0,0x2000) interdit ; entrée 1 [0x2000,0x4000) R-X (code et
-# rodata des programmes utilisateur) ; entrée 2 [0x4000,0x10012000) RW (piles utilisateur dans la RAM) ;
-# entrée 3 [0x10012000,0x10013000) RW (port de sortie).
+# PMP du producteur (le premier processus) ; à chaque sortie du noyau, trap_exit appelle la routine du processus
+# qui reprend (mot 0 de son contexte).  Producteur : pmpaddr0..3 = 0x2000, 0x3000, 0x4000, 0x6000 (en mots),
+# pmpcfg0 = 0x0B000D00 : entrée 1 TOR R-X [0x2000,0x3000), entrée 3 TOR RW [0x4000,0x6000), entrées 0 et 2 éteintes.
 	.section .text.boot
 	.globl	_boot
 _boot:
@@ -18,13 +20,13 @@ _boot:
 	csrw	mepc, t0
 	li	t0, 0x800
 	csrw	pmpaddr0, t0
-	li	t0, 0x1000
+	li	t0, 0xC00
 	csrw	pmpaddr1, t0
-	li	t0, 0x1800
+	li	t0, 0x1000
 	csrw	pmpaddr2, t0
-	li	t0, 0x4004C00
+	li	t0, 0x1800
 	csrw	pmpaddr3, t0
-	li	t0, 0x080B0D08
+	li	t0, 0x0B000D00
 	csrw	pmpcfg0, t0
 	csrw	mstatus, zero
 	mret

@@ -674,3 +674,18 @@ Section KernelSnipRT.
     exact Hnext.
   Qed.
 End KernelSnipRT.
+
+Lemma cfg_of_snip_ok z : SnipZ z -> cfg_of_snip z = cfgP0 \/ cfg_of_snip z = cfgP1.
+Proof. intros [-> | ->]; [left | right]; reflexivity. Qed.
+
+(** Les champs que la routine ne touche pas. *)
+Lemma h_mpp_hs_pmp h c : h_mpp (hs_pmp h c) = h_mpp h. Proof. reflexivity. Qed.
+Lemma h_mtvec_hs_pmp h c : h_mtvec (hs_pmp h c) = h_mtvec h. Proof. reflexivity. Qed.
+Lemma h_mscratch_hs_pmp h c : h_mscratch (hs_pmp h c) = h_mscratch h. Proof. reflexivity. Qed.
+Lemma h_mepc_hs_pmp h c : h_mepc (hs_pmp h c) = h_mepc h. Proof. reflexivity. Qed.
+
+(** Une adresse de routine est déterminée par la configuration qu'elle désigne. *)
+Lemma snip_of_cfg0 w : SnipZ w -> cfg_of_snip w = cfgP0 -> w = 0x60.
+Proof. intros [-> | ->] H; [reflexivity | vm_compute in H; discriminate H]. Qed.
+Lemma snip_of_cfg1 w : SnipZ w -> cfg_of_snip w = cfgP1 -> w = 0x9C.
+Proof. intros [-> | ->] H; [vm_compute in H; discriminate H | reflexivity]. Qed.
