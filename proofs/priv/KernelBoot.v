@@ -148,19 +148,19 @@ Section KernelBoot2.
     cbv. reflexivity.
   Qed.
 
-  Theorem boot_correct (pc: word) (regs: Registers) (mem: Mem) (xa: XAddrs) (h: HW) :
+  Theorem boot_correct (pc: word) (regs: Registers) (mem: Mem) (xa: XAddrs) (lg: list LogItem) (h: HW) :
     @hw_ok width h -> CodeAt mem pc boot_prog -> XAt xa pc 23 ->
-    Trip 23 (St pc regs mem xa h) (StRet (fst (exec_list boot_head regs h)) mem xa (hboot h)).
+    Trip 23 (St pc regs mem xa lg h) (StRet (fst (exec_list boot_head regs h)) mem xa lg (hboot h)).
   Proof.
     intros Hok HC HX.
     unfold boot_prog in HC. apply CodeAt_app in HC. destruct HC as [HC1 HC2].
     replace 23%nat with (length boot_head + 1)%nat in HX by reflexivity.
     apply XAt_add in HX. destruct HX as [HX1 HX2].
-    pose proof (Trip_simple (Hw := Hw) boot_head pc regs mem xa h HC1 HX1 (boot_simple regs h)) as T1.
+    pose proof (Trip_simple (Hw := Hw) boot_head pc regs mem xa lg h HC1 HX1 (boot_simple regs h)) as T1.
     rewrite boot_hw_final in T1.
     cbn [length CodeAt XAt] in HC2, HX2.
     destruct HC2 as (Hl & Hv & _). destruct HX2 as (Hx & _).
-    pose proof (Trip_mret (Hw := Hw) (adv pc (length boot_head)) (fst (exec_list boot_head regs h)) mem xa (hboot h)
+    pose proof (Trip_mret (Hw := Hw) (adv pc (length boot_head)) (fst (exec_list boot_head regs h)) mem xa lg (hboot h)
                   (hw_ok_mret (hboot h)) (conj Hx (conj Hl Hv))) as T2.
     exact (Trip_seq _ _ _ _ _ T1 T2).
   Qed.

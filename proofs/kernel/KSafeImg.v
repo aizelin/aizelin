@@ -128,7 +128,7 @@ Section KSafe.
                     (pr_tdst P) curp ctxs qs (pr_doms P) (pr_srcs P) (pr_dsts P) (pr_npn P) (pr_capn P))) ->
     KSafe P.
   Proof.
-    intros HS Hdomf curp ctxs qs R m0 mc0 h0 sl t HD Hpmp HPC HTS HTA.
+    intros HS Hdomf curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp HPC HTS HTA.
     destruct P as [pf shi slo cur cbase qbase tdom tsrc tdst ne cap doms srcs dsts npn nen capn R00 entry ie it lo].
     cbv [Stat] in HS. cbv [Dyn] in HD. cbn [pr_npn pr_nen pr_capn pr_pf pr_slo pr_shi pr_cur pr_cbase pr_qbase pr_tdom pr_tsrc
       pr_tdst pr_ne pr_cap pr_doms pr_srcs pr_dsts pr_R00 pr_entry pr_ie pr_it] in Hdomf.

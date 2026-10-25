@@ -2,7 +2,7 @@
 
     [KernelBoot.boot_correct] est un triplet [Trip] (forme élimination : il suppose déjà [RT]).  Pour partir de
     l'état de reset il faut la direction inverse, comme [KernelMT.v] pour les stubs : si [RT] tient depuis l'état
-    d'arrivée du [mret] ([StRet]), alors [RT] tient depuis le reset ([St pc regs mem xa h] avec le code
+    d'arrivée du [mret] ([StRet]), alors [RT] tient depuis le reset ([St pc regs mem xa lg h] avec le code
     d'amorçage lisible et exécutable).  [MT_simple] (pendant de [Trip_simple]) et [MT_lui] sont dans [KernelPmpSnip]. *)
 
 From Coq Require Import ZArith List Lia.
@@ -55,10 +55,10 @@ Section KernelBootRT.
   Local Notation sP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md).
 
   (** [boot.s] : si [RT] tient depuis l'état d'arrivée du [mret], il tient depuis le reset. *)
-  Theorem boot_RT (pc: word) (regs: Registers) (mem: Mem) (xa: XAddrs) (h: HW) P :
+  Theorem boot_RT (pc: word) (regs: Registers) (mem: Mem) (xa: XAddrs) (lg: list LogItem) (h: HW) P :
     CodeAt mem pc boot_prog -> XAt xa pc 23 ->
-    RTs (StRet (fst (exec_list boot_head regs h)) mem xa (hboot h)) P ->
-    RTs (St pc regs mem xa h) P.
+    RTs (StRet (fst (exec_list boot_head regs h)) mem xa lg (hboot h)) P ->
+    RTs (St pc regs mem xa lg h) P.
   Proof.
     intros HC HX Hnext.
     unfold boot_prog in HC. apply CodeAt_app in HC. destruct HC as [HC1 HC2].
@@ -66,9 +66,9 @@ Section KernelBootRT.
     apply XAt_add in HX. destruct HX as [HX1 HX2].
     cbn [length CodeAt XAt] in HC2, HX2.
     destruct HC2 as (Hl & Hv & _). destruct HX2 as (Hx & _).
-    apply (MT_simple (Hw := Hw) boot_head pc regs mem xa h P HC1 HX1 (boot_simple (Hw := Hw) regs h)).
+    apply (MT_simple (Hw := Hw) boot_head pc regs mem xa lg h P HC1 HX1 (boot_simple (Hw := Hw) regs h)).
     rewrite (boot_hw_final (Hw := Hw)).
-    exact (MT_mret (adv pc (length boot_head)) (fst (exec_list boot_head regs h)) mem xa (hboot h) P
+    exact (MT_mret (adv pc (length boot_head)) (fst (exec_list boot_head regs h)) mem xa lg (hboot h) P
              (conj Hx (conj Hl Hv)) (hw_ok_mret (hboot h)) Hnext).
   Qed.
 End KernelBootRT.

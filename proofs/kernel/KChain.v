@@ -159,6 +159,60 @@ Section Chain.
       intros final (m0 & Hm0 & ->). apply KPostM_forget. exact (KPost_to_M Hm0).
   Qed.
 
+  Lemma settr_log m t : getLog (settr m t) = getLog m.
+  Proof. destruct m as [ [r p n me x l t0] mc ]. reflexivity. Qed.
+  Lemma forget_log m : getLog (forget m) = getLog m.
+  Proof. destruct m as [ [r p n me x l t0] mc ]. reflexivity. Qed.
+
+  (** C6 : de même, et le noyau compilé ne change pas le journal des entrées-sorties. *)
+  Theorem kernel_trap_compiled_log :
+    forall p_funcs stack_hi ret_addr,
+    forall (cur cbase qbase tdom tsrc tdst ne cap curp : word) (ctxs : list word)
+           (qs : list (list word * list word)) (doms srcs dsts : list word) (npn nen capn : nat)
+           (R : mem32 -> Prop) (mH : mem32) stack_lo Rdata Rexec (initial : RiscvMachine),
+      (Separation.sep (Separation.sep (Separation.sep (Scalars.scalar32 cur curp)
+          (Scalars.scalar32 (cur + bits.of_Z 32 4)%Zmod (N2W npn)))
+          (KArrs cbase qbase tdom tsrc tdst capn ctxs qs doms srcs dsts)) R) mH ->
+      ne = N2W nen -> cap = N2W capn ->
+      (0 < npn)%nat -> length ctxs = (36 * npn)%nat -> length qs = nen ->
+      length doms = npn -> length srcs = nen -> length dsts = nen ->
+      (W2N curp < npn)%nat ->
+      (forall uf, In uf qs -> (length (fst uf) + length (snd uf) = capn)%nat) ->
+      Z.of_nat (npn + nen + capn)%nat < 2 ^ 20 ->
+      req_stack_size_kernel <= Zmod.unsigned (Zmod.sub stack_hi stack_lo) / SeparationLogic.bytes_per_word ->
+      Zmod.unsigned (Zmod.sub stack_hi stack_lo) mod SeparationLogic.bytes_per_word = 0 ->
+      getPc initial = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) ->
+      map.get (getRegs initial) RegisterNames.ra = Some ret_addr ->
+      Zmod.unsigned ret_addr mod 4 = 0 ->
+      LowerPipeline.arg_regs_contain (getRegs initial) [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] ->
+      LowerPipeline.machine_ok p_funcs stack_lo stack_hi instrs_kernel mH Rdata Rexec initial ->
+      FlatToRiscvCommon.runsTo initial
+        (fun final => KPostM p_funcs ret_addr stack_lo stack_hi Rdata Rexec cur cbase qbase tdom tsrc tdst curp ctxs qs
+           doms srcs dsts npn nen capn R final /\ getLog final = getLog initial).
+  Proof.
+    intros p_funcs stack_hi ret_addr cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
+      R mH stack_lo Rdata Rexec initial HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpc Hra Hra4 Hargs Hmok.
+    destruct (getTrace initial) as [kL|] eqn:Et.
+    - destruct (kernel_trap_compiled p_funcs stack_hi ret_addr kL) as [f Hf].
+      pose proof (Hf cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn R mH stack_lo Rdata
+        Rexec initial HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpc Et Hra Hra4 Hargs Hmok) as Hrun.
+      eapply runsToNonDet.runsTo_weaken; [exact Hrun|].
+      intros final Hfin. split; [exact (KPost_to_M Hfin)|].
+      destruct Hfin as (mH' & kH' & nc & ctxs' & qs' & _ & Hlog & _). exact Hlog.
+    - destruct (kernel_trap_compiled p_funcs stack_hi ret_addr []) as [f Hf].
+      pose proof (Hf cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn R mH stack_lo Rdata
+        Rexec (settr initial (Some [])) HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
+        ltac:(rewrite settr_pc; exact Hpc) (settr_trace _ _)
+        ltac:(rewrite settr_regs; exact Hra) Hra4
+        ltac:(rewrite settr_regs; exact Hargs) (machine_ok_settr _ _ _ _ _ _ _ _ Hmok)) as Hrun.
+      pose proof (runsTo_forget _ _ Hrun) as Hfg.
+      rewrite (forget_settr_none _ Et) in Hfg.
+      eapply runsToNonDet.runsTo_weaken; [exact Hfg|].
+      intros final (m0 & Hm0 & ->). split; [apply KPostM_forget; exact (KPost_to_M Hm0)|].
+      rewrite forget_log. destruct Hm0 as (mH' & kH' & nc & ctxs' & qs' & _ & Hlog & _).
+      rewrite Hlog, settr_log. reflexivity.
+  Qed.
+
   (** Les huit mots d'arguments au sommet de la pile du noyau. *)
   Lemma args_load (ksp : word) (args : list word) i R (m : mem32) :
     (i < length args)%nat ->
@@ -320,15 +374,15 @@ Section Chain.
       unfold RdataK in Hmem. ecancel_assumption. }
     assert (Hsp2: getReg (getRegs b0) 2 = stack_hi).
     { assert (Hsp': map.get (getRegs b0) 2 = Some stack_hi) by exact Hsp. unfold getReg. rewrite Hsp'. reflexivity. }
-    pose proof (tramp_correct (Hw := eq_refl) tramp_pc stack_hi (getRegs b0) (getMem b0) (getXAddrs b0) h1 jal_imm
+    pose proof (tramp_correct (Hw := eq_refl) tramp_pc stack_hi (getRegs b0) (getMem b0) (getXAddrs b0) (getLog b0) h1 jal_imm
                   Hca4 Hcr4 Hsp2 Hlds Hcode_t Hxa_t ltac:(rewrite Hjal; exact Halr)) as TT.
     destruct TT as (regs1 & T & Hsp1 & Hval1 & Hoth1 & Hset1 & Hmapoth1).
     destruct b0 as [ m0 mc0 ].
     destruct (T _ PostU (fun s' H => H)
                 (conj Hhw (ex_intro _ m0 (ex_intro _ mc0
-                  (conj eq_refl (conj Hpc0 (conj (eq_trans Hnpc (f_equal (fun x => Zmod.add x (bits.of_Z 32 4)) Hpc0)) (conj eq_refl (conj eq_refl eq_refl))))))))
+                  (conj eq_refl (conj Hpc0 (conj (eq_trans Hnpc (f_equal (fun x => Zmod.add x (bits.of_Z 32 4)) Hpc0)) (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))))))))
                 Hrt) as (s1 & HQ & HR1).
-    destruct HQ as (Hok1 & m1 & mc1 & -> & Hpc1 & Hnp1 & Hr1 & Hm1 & Hx1).
+    destruct HQ as (Hok1 & m1 & mc1 & -> & Hpc1 & Hnp1 & Hr1 & Hm1 & Hx1 & Hlg1).
     assert (Hpcb1: getPc (mkMetricRiscvMachine m1 mc1) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel))
       by (exact (eq_trans Hpc1 Hjal)).
     exists (mkMetricRiscvMachine m1 mc1). refine (conj Hpcb1 _).

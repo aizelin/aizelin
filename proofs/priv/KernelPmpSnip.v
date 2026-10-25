@@ -149,15 +149,15 @@ Section KernelSimple2.
   Local Notation M := (free action result).
   Local Notation sP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md).
 
-  Lemma TripE_addi pc regs mem xa h rd rs imm :
+  Lemma TripE_addi pc regs mem xa lg h rd rs imm :
     fetchable pc mem xa (IInstruction (Addi rd rs imm)) ->
-    TripE 1 (St pc regs mem xa h)
-           (St (Zmod.add pc 4) (setReg rd (Utility.add (getReg regs rs) (ZToReg imm)) regs) mem xa h).
+    TripE 1 (St pc regs mem xa lg h)
+           (St (Zmod.add pc 4) (setReg rd (Utility.add (getReg regs rs) (ZToReg imm)) regs) mem xa lg h).
   Proof.
-    intros (Hx & Hl & Hv) k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa) H.
+    intros (Hx & Hl & Hv) k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa & Hlg) H.
     cbn [Nat.add] in H.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
-      RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa; subst.
+      RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg; subst.
     destruct (runs_addi k ltac:(exact_m H) mc (of_hw h) Machine _ rd rs imm post Hx Hl
                (decode_fetched _ _ Hv eq_refl) eq_refl H) as (le & H').
     eexists. split; [|exact H'].
@@ -165,15 +165,15 @@ Section KernelSimple2.
     cbn. repeat split; reflexivity.
   Qed.
 
-  Lemma TripE_lui pc regs mem xa h rd imm :
+  Lemma TripE_lui pc regs mem xa lg h rd imm :
     fetchable pc mem xa (IInstruction (Lui rd imm)) ->
-    TripE 1 (St pc regs mem xa h)
-           (St (Zmod.add pc 4) (setReg rd (ZToReg imm) regs) mem xa h).
+    TripE 1 (St pc regs mem xa lg h)
+           (St (Zmod.add pc 4) (setReg rd (ZToReg imm) regs) mem xa lg h).
   Proof.
-    intros (Hx & Hl & Hv) k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa) H.
+    intros (Hx & Hl & Hv) k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa & Hlg) H.
     cbn [Nat.add] in H.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
-      RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa; subst.
+      RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg; subst.
     destruct (runs_lui k ltac:(exact_m H) mc (of_hw h) Machine _ rd imm post Hx Hl
                (decode_fetched _ _ Hv eq_refl) eq_refl H) as (le & H').
     eexists. split; [|exact H'].
@@ -181,19 +181,19 @@ Section KernelSimple2.
     cbn. repeat split; reflexivity.
   Qed.
 
-  Lemma Trip_addi pc regs mem xa h rd rs imm :
+  Lemma Trip_addi pc regs mem xa lg h rd rs imm :
     fetchable pc mem xa (IInstruction (Addi rd rs imm)) ->
-    Trip 1 (St pc regs mem xa h)
-           (St (Zmod.add pc 4) (setReg rd (Utility.add (getReg regs rs) (ZToReg imm)) regs) mem xa h).
+    Trip 1 (St pc regs mem xa lg h)
+           (St (Zmod.add pc 4) (setReg rd (Utility.add (getReg regs rs) (ZToReg imm)) regs) mem xa lg h).
   Proof.
-    intros. apply Trip_of_E; [eapply TripE_addi; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ Hs)].
+    intros. apply Trip_of_E; [eapply TripE_addi; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ _ Hs)].
   Qed.
 
-  Lemma Trip_lui pc regs mem xa h rd imm :
+  Lemma Trip_lui pc regs mem xa lg h rd imm :
     fetchable pc mem xa (IInstruction (Lui rd imm)) ->
-    Trip 1 (St pc regs mem xa h) (St (Zmod.add pc 4) (setReg rd (ZToReg imm) regs) mem xa h).
+    Trip 1 (St pc regs mem xa lg h) (St (Zmod.add pc 4) (setReg rd (ZToReg imm) regs) mem xa lg h).
   Proof.
-    intros. apply Trip_of_E; [eapply TripE_lui; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ Hs)].
+    intros. apply Trip_of_E; [eapply TripE_lui; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ _ Hs)].
   Qed.
 
   (** ** Une suite d'instructions simples *)
@@ -228,27 +228,27 @@ Section KernelSimple2.
     | i :: L' => simple_ok i regs h /\ simple_all L' (fst (exec1 i regs h)) (snd (exec1 i regs h))
     end.
 
-  Lemma Trip_simple L : forall pc regs mem xa h,
+  Lemma Trip_simple L : forall pc regs mem xa lg h,
     CodeAt mem pc L -> XAt xa pc (length L) -> simple_all L regs h ->
-    Trip (length L) (St pc regs mem xa h)
-         (St (adv pc (length L)) (fst (exec_list L regs h)) mem xa (snd (exec_list L regs h))).
+    Trip (length L) (St pc regs mem xa lg h)
+         (St (adv pc (length L)) (fst (exec_list L regs h)) mem xa lg (snd (exec_list L regs h))).
   Proof.
-    induction L as [|i L IH]; intros pc regs mem xa h HC HX HS.
+    induction L as [|i L IH]; intros pc regs mem xa lg h HC HX HS.
     - intros s Post HPost HP HR. exists s. split; [exact HP | exact HR].
     - cbn [CodeAt] in HC. destruct HC as (Hl & Hv & HC').
       cbn [XAt length] in HX. destruct HX as (Hx & HX').
       cbn [simple_all] in HS. destruct HS as (Hok & HS').
       assert (Hf: fetchable pc mem xa i) by exact (conj Hx (conj Hl Hv)).
-      assert (T1: Trip 1 (St pc regs mem xa h)
-                    (St (Zmod.add pc 4) (fst (exec1 i regs h)) mem xa (snd (exec1 i regs h)))).
+      assert (T1: Trip 1 (St pc regs mem xa lg h)
+                    (St (Zmod.add pc 4) (fst (exec1 i regs h)) mem xa lg (snd (exec1 i regs h)))).
       { destruct i as [ii | ? | ? | ? | ? | ? | ? | ? | ci | ?]; cbn [simple_ok] in Hok; try contradiction Hok.
         - destruct ii; try contradiction Hok.
-          + exact (Trip_addi _ _ _ _ _ _ _ _ Hf).
-          + exact (Trip_lui _ _ _ _ _ _ _ Hf).
+          + exact (Trip_addi _ _ _ _ _ _ _ _ _ Hf).
+          + exact (Trip_lui _ _ _ _ _ _ _ _ Hf).
         - destruct ci; try contradiction Hok.
           destruct Hok as (Hp & Hc & Hh).
-          exact (Trip_csrrw (Hw := Hw) _ _ _ _ _ _ _ _ Hp Hc Hh Hf). }
-      exact (Trip_seq _ _ _ _ _ T1 (IH (Zmod.add pc 4) _ mem xa _ HC' HX' HS')).
+          exact (Trip_csrrw (Hw := Hw) _ _ _ _ _ _ _ _ _ Hp Hc Hh Hf). }
+      exact (Trip_seq _ _ _ _ _ T1 (IH (Zmod.add pc 4) _ mem xa lg _ HC' HX' HS')).
   Qed.
 
   (** ** Validité des CSR après une écriture *)
@@ -339,7 +339,8 @@ Section KernelSimple2.
       m'.(RiscvMachine.getNextPc) =
         Zmod.add (Utility.and (Utility.add (getReg m.(RiscvMachine.getRegs) rs) (ZToReg imm)) (Utility.lnot (ZToReg 1))) 4 /\
       m'.(RiscvMachine.getRegs) = setReg rd (Utility.add m.(RiscvMachine.getPc) (ZToReg 4)) m.(RiscvMachine.getRegs) /\
-      m'.(RiscvMachine.getMem) = m.(RiscvMachine.getMem) /\ m'.(RiscvMachine.getXAddrs) = m.(RiscvMachine.getXAddrs).
+      m'.(RiscvMachine.getMem) = m.(RiscvMachine.getMem) /\ m'.(RiscvMachine.getXAddrs) = m.(RiscvMachine.getXAddrs) /\
+      m'.(RiscvMachine.getLog) = m.(RiscvMachine.getLog).
   Proof.
     intros Hx Hl Hd Hal Hf H.
     destruct m as [regs pc npc mem xaddrs log trace].
@@ -378,34 +379,34 @@ Section KernelSimple3.
   Local Notation M := (free action result).
   Local Notation sP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md).
 
-  Lemma TripE_jalr pc regs mem xa h rd rs imm :
+  Lemma TripE_jalr pc regs mem xa lg h rd rs imm :
     fetchable pc mem xa (IInstruction (Jalr rd rs imm)) ->
     Utility.remu (Utility.and (Utility.add (getReg regs rs) (ZToReg imm)) (Utility.lnot (ZToReg 1))) (ZToReg 4) = ZToReg 0 ->
-    TripE 1 (St pc regs mem xa h)
+    TripE 1 (St pc regs mem xa lg h)
            (St (Utility.and (Utility.add (getReg regs rs) (ZToReg imm)) (Utility.lnot (ZToReg 1)))
-               (setReg rd (Utility.add pc (ZToReg 4)) regs) mem xa h).
+               (setReg rd (Utility.add pc (ZToReg 4)) regs) mem xa lg h).
   Proof.
-    intros (Hx & Hl & Hv) Hal k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa) H.
+    intros (Hx & Hl & Hv) Hal k s post (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa & Hlg) H.
     cbn [Nat.add runs] in H.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
-      RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa; subst.
-    destruct (step_jalr (RiscvMachine.mkRiscvMachine regs pc (Zmod.add pc 4) mem xa l0 t0) mc (of_hw h) Machine _ rd rs imm _
+      RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg; subst.
+    destruct (step_jalr (RiscvMachine.mkRiscvMachine regs pc (Zmod.add pc 4) mem xa lg t0) mc (of_hw h) Machine _ rd rs imm _
                 Hx Hl (decode_fetched _ _ Hv eq_refl) Hal eq_refl (runs_to_sat _ _ _ H))
-      as (m' & mc' & H' & E1 & E2 & E3 & E4 & E5).
+      as (m' & mc' & H' & E1 & E2 & E3 & E4 & E5 & E6).
     eexists. split; [|exact H'].
     split; [exact Hok|]. exists m', mc'. split; [reflexivity|].
-    cbn [RiscvMachine.getRegs RiscvMachine.getPc RiscvMachine.getMem RiscvMachine.getXAddrs] in E3, E4, E5.
-    exact (conj E1 (conj E2 (conj E3 (conj E4 E5)))).
+    cbn [RiscvMachine.getRegs RiscvMachine.getPc RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in E3, E4, E5, E6.
+    exact (conj E1 (conj E2 (conj E3 (conj E4 (conj E5 E6))))).
   Qed.
 
-  Lemma Trip_jalr pc regs mem xa h rd rs imm :
+  Lemma Trip_jalr pc regs mem xa lg h rd rs imm :
     fetchable pc mem xa (IInstruction (Jalr rd rs imm)) ->
     Utility.remu (Utility.and (Utility.add (getReg regs rs) (ZToReg imm)) (Utility.lnot (ZToReg 1))) (ZToReg 4) = ZToReg 0 ->
-    Trip 1 (St pc regs mem xa h)
+    Trip 1 (St pc regs mem xa lg h)
            (St (Utility.and (Utility.add (getReg regs rs) (ZToReg imm)) (Utility.lnot (ZToReg 1)))
-               (setReg rd (Utility.add pc (ZToReg 4)) regs) mem xa h).
+               (setReg rd (Utility.add pc (ZToReg 4)) regs) mem xa lg h).
   Proof.
-    intros. apply Trip_of_E; [eapply TripE_jalr; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ Hs)].
+    intros. apply Trip_of_E; [eapply TripE_jalr; eassumption | intros s Hs; exact (St_mode _ _ _ _ _ _ _ Hs)].
   Qed.
 End KernelSimple3.
 
@@ -541,26 +542,26 @@ Section KernelSnip.
   Qed.
 
   (** La routine du processus [c] : 15 pas, retour à [ra] avec les registres PMP de [c]. *)
-  Lemma Trip_snip c pc0 regs mem xa h :
+  Lemma Trip_snip c pc0 regs mem xa lg h :
     (c = cfgP0 \/ c = cfgP1) -> CodeAt mem pc0 (snip_prog c) -> XAt xa pc0 15 ->
     Zmod.unsigned (getReg regs 1) mod 4 = 0 ->
-    Trip 15 (St pc0 regs mem xa h) (St (getReg regs 1) (fst (exec_list (snip_head c) regs h)) mem xa (hs_pmp h c)).
+    Trip 15 (St pc0 regs mem xa lg h) (St (getReg regs 1) (fst (exec_list (snip_head c) regs h)) mem xa lg (hs_pmp h c)).
   Proof.
     intros Hc HC HX Hal.
     unfold snip_prog in HC. apply CodeAt_app in HC as [HC1 HC2].
     pose proof (snip_len c Hc) as Hlen.
     replace 15%nat with (length (snip_head c) + 1)%nat in HX |- * by (rewrite Hlen; reflexivity).
     apply XAt_add in HX as [HX1 HX2].
-    pose proof (Trip_simple (Hw := Hw) (snip_head c) pc0 regs mem xa h HC1 HX1 (snip_simple c regs h)) as T1.
+    pose proof (Trip_simple (Hw := Hw) (snip_head c) pc0 regs mem xa lg h HC1 HX1 (snip_simple c regs h)) as T1.
     rewrite (snip_hw c regs h Hc) in T1.
     cbn [CodeAt XAt] in HC2, HX2. destruct HC2 as (Hl & Hv & _). destruct HX2 as (Hx & _).
     set (regs1 := fst (exec_list (snip_head c) regs h)) in *.
     assert (Hr1: getReg regs1 1 = getReg regs 1) by (apply snip_regs; [exact Hc | lia]).
     destruct (jalr_target_aligned (getReg regs 1) Hal) as [Et Ea].
-    pose proof (Trip_jalr (Hw := Hw) (adv pc0 (length (snip_head c))) regs1 mem xa (hs_pmp h c) 0 1 0
+    pose proof (Trip_jalr (Hw := Hw) (adv pc0 (length (snip_head c))) regs1 mem xa lg (hs_pmp h c) 0 1 0
                   (conj Hx (conj Hl Hv))) as T2.
     rewrite Hr1, Et in T2. specialize (T2 Ea).
-    lazymatch type of T2 with Trip _ _ (St _ (setReg 0 ?v regs1) _ _ _) =>
+    lazymatch type of T2 with Trip _ _ (St _ (setReg 0 ?v regs1) _ _ lg _) =>
       replace (setReg 0 v regs1) with regs1 in T2 by reflexivity end.
     exact (Trip_seq _ _ _ _ _ T1 T2).
   Qed.
@@ -599,28 +600,28 @@ Section KernelSnipRT.
     cbn [RiscvMachine.getPc RiscvMachine.getRegs RiscvMachine.withLeakageEvent].
 
   (** [lui] *)
-  Lemma MT_lui pc regs mem xa h rd imm P :
+  Lemma MT_lui pc regs mem xa lg h rd imm P :
     fetchable pc mem xa (IInstruction (Lui rd imm)) ->
-    RTs (St (Zmod.add pc 4) (setReg rd (ZToReg imm) regs) mem xa h) P ->
-    RTs (St pc regs mem xa h) P.
+    RTs (St (Zmod.add pc 4) (setReg rd (ZToReg imm) regs) mem xa lg h) P ->
+    RTs (St pc regs mem xa lg h) P.
   Proof.
     intros Hf Hnext.
-    refine (MT_tail pc regs mem xa h _ P _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. mdestr m Hpc Hnp Hr Hm Hx.
+    refine (MT_tail pc regs mem xa lg h _ P _ Hf _ Hnext).
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. mdestr m Hpc Hnp Hr Hm Hx.
     mprep. mfin2.
   Qed.
 
   (** [jalr] *)
-  Lemma MT_jalr pc regs mem xa h rd rs imm P :
+  Lemma MT_jalr pc regs mem xa lg h rd rs imm P :
     fetchable pc mem xa (IInstruction (Jalr rd rs imm)) ->
     Utility.remu (Utility.and (Utility.add (getReg regs rs) (ZToReg imm)) (Utility.lnot (ZToReg 1))) (ZToReg 4) = ZToReg 0 ->
     RTs (St (Utility.and (Utility.add (getReg regs rs) (ZToReg imm)) (Utility.lnot (ZToReg 1)))
-            (setReg rd (Utility.add pc (ZToReg 4)) regs) mem xa h) P ->
-    RTs (St pc regs mem xa h) P.
+            (setReg rd (Utility.add pc (ZToReg 4)) regs) mem xa lg h) P ->
+    RTs (St pc regs mem xa lg h) P.
   Proof.
     intros Hf Hal Hnext.
-    refine (MT_tail _ _ _ _ _ _ _ _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. mdestr m Hpc Hnp Hr Hm Hx.
+    refine (MT_tail _ _ _ _ _ _ _ _ _ Hf _ Hnext).
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. mdestr m Hpc Hnp Hr Hm Hx.
     mprep.
     rewrite Hal.
     match goal with |- context [if ?c then _ else _] => replace c with false by (symmetry; exact (negb_reg_eqb_refl _)) end.
@@ -629,47 +630,47 @@ Section KernelSnipRT.
   Qed.
 
   (** Une suite d'instructions simples ([addi], [lui], [csrrw] de classe « cinq ») : pendant de [Trip_simple]. *)
-  Lemma MT_simple L : forall pc regs mem xa h P,
+  Lemma MT_simple L : forall pc regs mem xa lg h P,
     CodeAt mem pc L -> XAt xa pc (length L) -> simple_all L regs h ->
-    RTs (St (adv pc (length L)) (fst (exec_list L regs h)) mem xa (snd (exec_list L regs h))) P ->
-    RTs (St pc regs mem xa h) P.
+    RTs (St (adv pc (length L)) (fst (exec_list L regs h)) mem xa lg (snd (exec_list L regs h))) P ->
+    RTs (St pc regs mem xa lg h) P.
   Proof.
-    induction L as [|i L IH]; intros pc regs mem xa h P HC HX HS Hnext.
+    induction L as [|i L IH]; intros pc regs mem xa lg h P HC HX HS Hnext.
     - exact Hnext.
     - cbn [CodeAt] in HC. destruct HC as (Hl & Hv & HC').
       cbn [XAt length] in HX. destruct HX as (Hx & HX').
       cbn [simple_all] in HS. destruct HS as (Hok & HS').
       assert (Hf: fetchable pc mem xa i) by exact (conj Hx (conj Hl Hv)).
       cbn [length adv exec_list] in Hnext.
-      pose proof (IH (Zmod.add pc 4) (fst (exec1 i regs h)) mem xa (snd (exec1 i regs h)) P HC' HX' HS' Hnext) as Hrest.
+      pose proof (IH (Zmod.add pc 4) (fst (exec1 i regs h)) mem xa lg (snd (exec1 i regs h)) P HC' HX' HS' Hnext) as Hrest.
       destruct i as [ii | ? | ? | ? | ? | ? | ? | ? | ci | ?]; cbn [simple_ok] in Hok; try contradiction Hok.
       + destruct ii; try contradiction Hok.
-        * exact (MT_addi _ _ _ _ _ _ _ _ P Hf Hrest).
-        * exact (MT_lui _ _ _ _ _ _ _ P Hf Hrest).
+        * exact (MT_addi _ _ _ _ _ _ _ _ _ P Hf Hrest).
+        * exact (MT_lui _ _ _ _ _ _ _ _ P Hf Hrest).
       + destruct ci; try contradiction Hok.
         destruct Hok as (Hp & Hc & Hh).
-        exact (MT_csrrw (Hw := Hw) _ _ _ _ _ _ _ _ P Hf Hp Hc Hh Hrest).
+        exact (MT_csrrw (Hw := Hw) _ _ _ _ _ _ _ _ _ P Hf Hp Hc Hh Hrest).
   Qed.
 
   (** La routine du processus [c], forme introduction. *)
-  Lemma MT_snip c pc0 regs mem xa h P :
+  Lemma MT_snip c pc0 regs mem xa lg h P :
     (c = cfgP0 \/ c = cfgP1) -> CodeAt mem pc0 (snip_prog c) -> XAt xa pc0 15 ->
     Zmod.unsigned (getReg regs 1) mod 4 = 0 ->
-    RTs (St (getReg regs 1) (fst (exec_list (snip_head c) regs h)) mem xa (hs_pmp h c)) P ->
-    RTs (St pc0 regs mem xa h) P.
+    RTs (St (getReg regs 1) (fst (exec_list (snip_head c) regs h)) mem xa lg (hs_pmp h c)) P ->
+    RTs (St pc0 regs mem xa lg h) P.
   Proof.
     intros Hc HC HX Hal Hnext.
     unfold snip_prog in HC. apply CodeAt_app in HC as [HC1 HC2].
     pose proof (snip_len c Hc) as Hlen.
     replace 15%nat with (length (snip_head c) + 1)%nat in HX by (rewrite Hlen; reflexivity).
     apply XAt_add in HX as [HX1 HX2].
-    apply (MT_simple (snip_head c) pc0 regs mem xa h P HC1 HX1 (snip_simple (Hw := Hw) c regs h)).
+    apply (MT_simple (snip_head c) pc0 regs mem xa lg h P HC1 HX1 (snip_simple (Hw := Hw) c regs h)).
     rewrite (snip_hw (Hw := Hw) c regs h Hc).
     cbn [CodeAt XAt] in HC2, HX2. destruct HC2 as (Hl & Hv & _). destruct HX2 as (Hx & _).
     set (regs1 := fst (exec_list (snip_head c) regs h)) in *.
     assert (Hr1: getReg regs1 1 = getReg regs 1) by (apply (snip_regs (Hw := Hw)); [exact Hc | lia]).
     destruct (jalr_target_aligned (Hw := Hw) (getReg regs 1) Hal) as [Et Ea].
-    refine (MT_jalr (adv pc0 (length (snip_head c))) regs1 mem xa (hs_pmp h c) 0 1 0 P (conj Hx (conj Hl Hv)) _ _);
+    refine (MT_jalr (adv pc0 (length (snip_head c))) regs1 mem xa lg (hs_pmp h c) 0 1 0 P (conj Hx (conj Hl Hv)) _ _);
       rewrite Hr1, Et; [exact Ea |].
     exact Hnext.
   Qed.

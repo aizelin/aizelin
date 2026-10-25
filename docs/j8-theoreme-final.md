@@ -50,6 +50,22 @@ complète mène à un bon état qui ne diffère de `g` au-dessus de 0x4000 que d
 (`KIsoMem.good2L_iso_step` ; détail et portée : [c4-isolation-memoire.md](c4-isolation-memoire.md) §10). Mêmes trois
 axiomes.
 
+### 0 bis. Ce que le système écrit (C6, 2026-10-25)
+
+`KHwOut.hw_output` (`proofs/kernel/KHwOut.v`) :
+
+```
+forall (t : list LabelT) (mFinal : KamiImplMachine),
+  Behavior (p4mm 12 15 _ _ img_vec) mFinal t ->
+  exists t' s j, KamiLabelSeqR t t' /\ HInvO s /\ traces_related t' (getLog s) /\ getLog s = outlog j
+```
+
+`outlog j` est le journal attendu après `j` caractères : les écritures sur le port 0x1001200c de `msg[0] << 16`,
+`msg[1] << 16`, …, `msg[(j − 1) mod 20] << 16` (le plus récent en tête ; `msg` = « Hello from CompCert\n »), et aucun
+autre événement d'entrée-sortie. Toute trace du processeur depuis la mise sous tension est donc un préfixe du message
+répété. Sûreté seulement : rien ne dit que `j` croît. Chaîne et automate des valeurs : [c6-sortie.md](c6-sortie.md).
+Axiomes : les trois de `hw_system`.
+
 ## 1. L'énoncé
 
 `KFinalC.system_from_reset_C` (`proofs/kernel/KFinalC.v`) :

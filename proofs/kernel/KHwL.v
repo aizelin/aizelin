@@ -61,10 +61,10 @@ Definition cs_img : CS := cs_of (Wd 0) ctxs_img qs_img.
 (** Depuis le reset, toute exécution atteint un bon état d'état abstrait [cs_img]. *)
 Theorem system_from_reset_L (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
-  RTs (St (Wd 0) regs img_mem xs_img2 h) (Good2L imgP cs_img).
+  RTs (St (Wd 0) regs img_mem xs_img2 nil h) (Good2L imgP cs_img).
 Proof.
   intros Hok Hregs.
-  apply (boot_RT (Hw := eq_refl) (Wd 0) regs img_mem xs_img2 h _ img_CodeAt img_XAt).
+  apply (boot_RT (Hw := eq_refl) (Wd 0) regs img_mem xs_img2 nil h _ img_CodeAt img_XAt).
   intros s0 Hs0. apply RT_done. destruct (dynboot_hex2 regs Hregs) as (DB & Hhi).
   refine (boot_good2L imgP (mach_img2 regs) h (Wd 0) ctxs_img qs_img R_img eq_refl eq_refl _ Hok DB Hhi
             ctxs_img_all ctxs_img_cfg0 s0 Hs0).
@@ -89,7 +89,7 @@ Qed.
 
 Theorem sysinvL_reset (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
-  forall s, St (Wd 0) regs img_mem xs_img2 h s -> SysInvL s.
+  forall s, St (Wd 0) regs img_mem xs_img2 nil h s -> SysInvL s.
 Proof.
   intros Hok Hregs s Hs.
   refine (RT_XS s _ _ (system_from_reset_L h regs Hok Hregs s Hs) _).
@@ -136,8 +136,8 @@ Proof.
     split; [ exact hw_ok_reset | ].
     eexists _, _. split; [ reflexivity | ].
     cbn [getMachine withXAddrs m_reset RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs RiscvMachine.getMem
-         RiscvMachine.getXAddrs].
-    exact (conj eq_refl (conj eq_refl (conj eq_refl (conj riscvMemInit_img eq_refl)))).
+         RiscvMachine.getXAddrs RiscvMachine.getLog].
+    exact (conj eq_refl (conj eq_refl (conj eq_refl (conj riscvMemInit_img (conj eq_refl eq_refl))))).
   - split; intros x Hx; cbn [getMachine mpbase s_shadow withXAddrs m_reset getXAddrs getMem RiscvMachine.getXAddrs
                                  RiscvMachine.getMem] in *.
     + exact Hx.

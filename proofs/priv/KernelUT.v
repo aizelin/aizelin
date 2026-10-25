@@ -90,12 +90,14 @@ Section KernelUT.
   Qed.
 
   (** ** États utilisateur exacts *)
-  Definition USt (pc: word) (regs: Registers) (mem: Mem) (xa: XAddrs) (h: HW) : MPrivMachine -> Prop :=
+  (** C6 : [lg] est le journal des entrées-sorties de la machine. *)
+  Definition USt (pc: word) (regs: Registers) (mem: Mem) (xa: XAddrs) (lg: list LogItem) (h: HW) : MPrivMachine -> Prop :=
     fun s => @hw_ok width h /\ exists m mc, s = sP m mc (of_hw h) User /\
       m.(RiscvMachine.getPc) = pc /\ m.(RiscvMachine.getNextPc) = Zmod.add pc 4 /\
-      m.(RiscvMachine.getRegs) = regs /\ m.(RiscvMachine.getMem) = mem /\ m.(RiscvMachine.getXAddrs) = xa.
+      m.(RiscvMachine.getRegs) = regs /\ m.(RiscvMachine.getMem) = mem /\ m.(RiscvMachine.getXAddrs) = xa /\
+      m.(RiscvMachine.getLog) = lg.
 
-  Lemma USt_mode pc regs mem xa h s : USt pc regs mem xa h s -> mpmode s = User.
+  Lemma USt_mode pc regs mem xa lg h s : USt pc regs mem xa lg h s -> mpmode s = User.
   Proof. intros (_ & m & mc & -> & _). reflexivity. Qed.
 
   (** [UT] de tous les états d'une classe. *)
@@ -135,54 +137,55 @@ Section KernelUT.
       | rewrite sat_setRegister | rewrite sat_setPC | rewrite sat_endCycleNormal | (progress cbn beta) ].
 
   (** Règle générale : une instruction lisible et exécutable dont la queue est sûre et mène dans [Q]. *)
-  Lemma UT_tail pc regs mem xa h i P (Q: MPrivMachine -> Prop) :
+  Lemma UT_tail pc regs mem xa lg h i P (Q: MPrivMachine -> Prop) :
     ufetchable h pc mem xa i ->
     (forall m mc, @hw_ok width h -> m.(RiscvMachine.getPc) = pc -> m.(RiscvMachine.getNextPc) = Zmod.add pc 4 ->
         m.(RiscvMachine.getRegs) = regs -> m.(RiscvMachine.getMem) = mem -> m.(RiscvMachine.getXAddrs) = xa ->
+        m.(RiscvMachine.getLog) = lg ->
         mcomp_sat_priv (tail_of i)
           (sP (RiscvMachine.withLeakageEvent (Some (LeakageOfInstr.fetchInstr pc)) m) (addMetricLoads 1 mc) (of_hw h) User)
           (fun _ => Q) Q) ->
-    UTs Q P -> UTs (USt pc regs mem xa h) P.
+    UTs Q P -> UTs (USt pc regs mem xa lg h) P.
   Proof.
-    intros ((Hx & Hl & Hv) & Hg) Htail HQ s (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa).
+    intros ((Hx & Hl & Hv) & Hg) Htail HQ s (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa & Hlg).
     apply runsToStep with (midset := Q); [|exact HQ].
     refine (conj eq_refl _).
     destruct m as [r0 p0 n0 m0 x0 l0 t0]. cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
-      RiscvMachine.getMem RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hxa. subst.
-    apply (proj2 (run1_pre RV32IM (RiscvMachine.mkRiscvMachine regs pc (Zmod.add pc 4) mem xa l0 t0) mc _ User (encode i) i _ _ Hg Hx Hl (decode_fetched _ _ Hv eq_refl))).
-    exact (Htail (RiscvMachine.mkRiscvMachine regs pc (Zmod.add pc 4) mem xa l0 t0) mc Hok eq_refl eq_refl eq_refl eq_refl eq_refl).
+      RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg. subst.
+    apply (proj2 (run1_pre RV32IM (RiscvMachine.mkRiscvMachine regs pc (Zmod.add pc 4) mem xa lg t0) mc _ User (encode i) i _ _ Hg Hx Hl (decode_fetched _ _ Hv eq_refl))).
+    exact (Htail (RiscvMachine.mkRiscvMachine regs pc (Zmod.add pc 4) mem xa lg t0) mc Hok eq_refl eq_refl eq_refl eq_refl eq_refl eq_refl).
   Qed.
 
   (** L'état suivant d'une instruction qui n'écrit que dans les registres et passe à la suivante. *)
-  Lemma USt_next pc regs' mem xa h m mc :
+  Lemma USt_next pc regs' mem xa lg h m mc :
     @hw_ok width h ->
-    m.(RiscvMachine.getMem) = mem -> m.(RiscvMachine.getXAddrs) = xa ->
+    m.(RiscvMachine.getMem) = mem -> m.(RiscvMachine.getXAddrs) = xa -> m.(RiscvMachine.getLog) = lg ->
     m.(RiscvMachine.getPc) = pc -> m.(RiscvMachine.getNextPc) = Zmod.add pc 4 ->
-    USt (Zmod.add pc 4) regs' mem xa h
+    USt (Zmod.add pc 4) regs' mem xa lg h
       (sP (updatePc (RiscvMachine.withRegs regs' m)) mc (of_hw h) User).
   Proof.
-    intros Hok Hm Hx Hpc Hnp. split; [exact Hok|]. eexists _, _. split; [reflexivity|].
+    intros Hok Hm Hx Hlg Hpc Hnp. split; [exact Hok|]. eexists _, _. split; [reflexivity|].
     destruct m as [r0 p0 n0 m0 x0 l0 t0]. cbn in *. subst. repeat split; reflexivity.
   Qed.
 
   (** Fin d'une règle à registres seuls : l'état suivant est [USt (pc+4) regs' mem xa h]. *)
   Ltac ufin :=
     lazymatch goal with
-    | |- USt _ _ _ _ _ (sP (updatePc (RiscvMachine.withRegs _ (RiscvMachine.withLeakageEvent _ (RiscvMachine.withLeakageEvent _ ?m)))) _ _ _) =>
+    | |- USt _ _ _ _ _ _ (sP (updatePc (RiscvMachine.withRegs _ (RiscvMachine.withLeakageEvent _ (RiscvMachine.withLeakageEvent _ ?m)))) _ _ _) =>
         destruct m as [?r0 ?p0 ?n0 ?m0 ?x0 ?l0 ?t0]
     end;
     cbn in *; subst;
     (split; [assumption|]); eexists _, _; (split; [reflexivity|]); cbn; repeat split; reflexivity.
 
   (** [addi] *)
-  Lemma UT_addi pc regs mem xa h rd rs imm P :
+  Lemma UT_addi pc regs mem xa lg h rd rs imm P :
     ufetchable h pc mem xa (IInstruction (Addi rd rs imm)) ->
-    UTs (USt (Zmod.add pc 4) (setReg rd (Utility.add (getReg regs rs) (ZToReg imm)) regs) mem xa h) P ->
-    UTs (USt pc regs mem xa h) P.
+    UTs (USt (Zmod.add pc 4) (setReg rd (Utility.add (getReg regs rs) (ZToReg imm)) regs) mem xa lg h) P ->
+    UTs (USt pc regs mem xa lg h) P.
   Proof.
     intros Hf Hnext.
-    refine (UT_tail pc regs mem xa h _ P _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx.
+    refine (UT_tail pc regs mem xa lg h _ P _ Hf _ Hnext).
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg.
     unfold tail_of.
     cbv [LeakageOfInstr.leakage_of_instr LeakageOfInstr.instr_leakage LeakageOfInstr.leakage_of_instr_I].
     uloop.
@@ -191,38 +194,38 @@ Section KernelUT.
   Qed.
   Ltac ureg_rule :=
     intros Hf Hnext;
-    refine (UT_tail _ _ _ _ _ _ _ _ Hf _ Hnext);
-    intros m mc Hok Hpc Hnp Hr Hm Hx;
+    refine (UT_tail _ _ _ _ _ _ _ _ _ Hf _ Hnext);
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg;
     unfold tail_of;
     cbv [LeakageOfInstr.leakage_of_instr LeakageOfInstr.instr_leakage LeakageOfInstr.leakage_of_instr_I];
     uloop; cbv [Execute.execute ExecuteI.execute]; uloop; ufin.
 
   (** [add] *)
-  Lemma UT_add pc regs mem xa h rd rs1 rs2 P :
+  Lemma UT_add pc regs mem xa lg h rd rs1 rs2 P :
     ufetchable h pc mem xa (IInstruction (Add rd rs1 rs2)) ->
-    UTs (USt (Zmod.add pc 4) (setReg rd (Utility.add (getReg regs rs1) (getReg regs rs2)) regs) mem xa h) P ->
-    UTs (USt pc regs mem xa h) P.
+    UTs (USt (Zmod.add pc 4) (setReg rd (Utility.add (getReg regs rs1) (getReg regs rs2)) regs) mem xa lg h) P ->
+    UTs (USt pc regs mem xa lg h) P.
   Proof. ureg_rule. Qed.
 
   (** [lui] *)
-  Lemma UT_lui pc regs mem xa h rd imm P :
+  Lemma UT_lui pc regs mem xa lg h rd imm P :
     ufetchable h pc mem xa (IInstruction (Lui rd imm)) ->
-    UTs (USt (Zmod.add pc 4) (setReg rd (ZToReg imm) regs) mem xa h) P ->
-    UTs (USt pc regs mem xa h) P.
+    UTs (USt (Zmod.add pc 4) (setReg rd (ZToReg imm) regs) mem xa lg h) P ->
+    UTs (USt pc regs mem xa lg h) P.
   Proof. ureg_rule. Qed.
 
   (** [auipc] *)
-  Lemma UT_auipc pc regs mem xa h rd imm P :
+  Lemma UT_auipc pc regs mem xa lg h rd imm P :
     ufetchable h pc mem xa (IInstruction (Auipc rd imm)) ->
-    UTs (USt (Zmod.add pc 4) (setReg rd (Utility.add (ZToReg imm) pc) regs) mem xa h) P ->
-    UTs (USt pc regs mem xa h) P.
+    UTs (USt (Zmod.add pc 4) (setReg rd (Utility.add (ZToReg imm) pc) regs) mem xa lg h) P ->
+    UTs (USt pc regs mem xa lg h) P.
   Proof. ureg_rule. Qed.
 
   (** [slli] *)
-  Lemma UT_slli pc regs mem xa h rd rs sh P :
+  Lemma UT_slli pc regs mem xa lg h rd rs sh P :
     ufetchable h pc mem xa (IInstruction (Slli rd rs sh)) ->
-    UTs (USt (Zmod.add pc 4) (setReg rd (Utility.sll (getReg regs rs) sh) regs) mem xa h) P ->
-    UTs (USt pc regs mem xa h) P.
+    UTs (USt (Zmod.add pc 4) (setReg rd (Utility.sll (getReg regs rs) sh) regs) mem xa lg h) P ->
+    UTs (USt pc regs mem xa lg h) P.
   Proof. ureg_rule. Qed.
   (** ** Sauts et branches *)
   Lemma negb_reg_eqb_refl (x: word) : negb (Utility.reg_eqb x x) = false.
@@ -240,15 +243,15 @@ Section KernelUT.
          RiscvMachine.getXAddrs] in Hpc, Hnp, Hr, Hm, Hx; subst.
 
   (** [jal] *)
-  Lemma UT_jal pc regs mem xa h rd imm P :
+  Lemma UT_jal pc regs mem xa lg h rd imm P :
     ufetchable h pc mem xa (IInstruction (Jal rd imm)) ->
     Utility.remu (Utility.add pc (ZToReg imm)) (ZToReg 4) = ZToReg 0 ->
-    UTs (USt (Utility.add pc (ZToReg imm)) (setReg rd (Utility.add pc (ZToReg 4)) regs) mem xa h) P ->
-    UTs (USt pc regs mem xa h) P.
+    UTs (USt (Utility.add pc (ZToReg imm)) (setReg rd (Utility.add pc (ZToReg 4)) regs) mem xa lg h) P ->
+    UTs (USt pc regs mem xa lg h) P.
   Proof.
     intros Hf Hal Hnext.
-    refine (UT_tail _ _ _ _ _ _ _ _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. udestr m Hpc Hnp Hr Hm Hx.
+    refine (UT_tail _ _ _ _ _ _ _ _ _ Hf _ Hnext).
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. udestr m Hpc Hnp Hr Hm Hx.
     unfold tail_of.
     cbv [LeakageOfInstr.leakage_of_instr LeakageOfInstr.instr_leakage LeakageOfInstr.leakage_of_instr_I].
     uloop. cbv [Execute.execute ExecuteI.execute]. uloop.
@@ -270,43 +273,43 @@ Section KernelUT.
     cbn iota.
 
   (** [jalr] *)
-  Lemma UT_jalr pc regs mem xa h rd rs imm P :
+  Lemma UT_jalr pc regs mem xa lg h rd rs imm P :
     ufetchable h pc mem xa (IInstruction (Jalr rd rs imm)) ->
     Utility.remu (Utility.and (Utility.add (getReg regs rs) (ZToReg imm)) (Utility.lnot (ZToReg 1))) (ZToReg 4) = ZToReg 0 ->
     UTs (USt (Utility.and (Utility.add (getReg regs rs) (ZToReg imm)) (Utility.lnot (ZToReg 1)))
-           (setReg rd (Utility.add pc (ZToReg 4)) regs) mem xa h) P ->
-    UTs (USt pc regs mem xa h) P.
+           (setReg rd (Utility.add pc (ZToReg 4)) regs) mem xa lg h) P ->
+    UTs (USt pc regs mem xa lg h) P.
   Proof.
     intros Hf Hal Hnext.
-    refine (UT_tail _ _ _ _ _ _ _ _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. udestr m Hpc Hnp Hr Hm Hx.
+    refine (UT_tail _ _ _ _ _ _ _ _ _ Hf _ Hnext).
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. udestr m Hpc Hnp Hr Hm Hx.
     uprep. unotmis Hal. uloop. ufin2.
   Qed.
 
   (** [beq] pris *)
-  Lemma UT_beq_taken pc regs mem xa h rs1 rs2 imm P :
+  Lemma UT_beq_taken pc regs mem xa lg h rs1 rs2 imm P :
     ufetchable h pc mem xa (IInstruction (Beq rs1 rs2 imm)) ->
     Utility.reg_eqb (getReg regs rs1) (getReg regs rs2) = true ->
     Utility.remu (Utility.add pc (ZToReg imm)) (ZToReg 4) = ZToReg 0 ->
-    UTs (USt (Utility.add pc (ZToReg imm)) regs mem xa h) P ->
-    UTs (USt pc regs mem xa h) P.
+    UTs (USt (Utility.add pc (ZToReg imm)) regs mem xa lg h) P ->
+    UTs (USt pc regs mem xa lg h) P.
   Proof.
     intros Hf Heq Hal Hnext.
-    refine (UT_tail _ _ _ _ _ _ _ _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. udestr m Hpc Hnp Hr Hm Hx.
+    refine (UT_tail _ _ _ _ _ _ _ _ _ Hf _ Hnext).
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. udestr m Hpc Hnp Hr Hm Hx.
     uprep. rewrite Heq. cbv [when]. cbn iota. unotmis Hal. uloop. ufin2.
   Qed.
 
   (** [beq] non pris *)
-  Lemma UT_beq_not pc regs mem xa h rs1 rs2 imm P :
+  Lemma UT_beq_not pc regs mem xa lg h rs1 rs2 imm P :
     ufetchable h pc mem xa (IInstruction (Beq rs1 rs2 imm)) ->
     Utility.reg_eqb (getReg regs rs1) (getReg regs rs2) = false ->
-    UTs (USt (Zmod.add pc 4) regs mem xa h) P ->
-    UTs (USt pc regs mem xa h) P.
+    UTs (USt (Zmod.add pc 4) regs mem xa lg h) P ->
+    UTs (USt pc regs mem xa lg h) P.
   Proof.
     intros Hf Heq Hnext.
-    refine (UT_tail _ _ _ _ _ _ _ _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. udestr m Hpc Hnp Hr Hm Hx.
+    refine (UT_tail _ _ _ _ _ _ _ _ _ Hf _ Hnext).
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. udestr m Hpc Hnp Hr Hm Hx.
     uprep. rewrite Heq. cbv [when]. cbn iota. uloop. ufin2.
   Qed.
 
@@ -343,16 +346,16 @@ Section KernelUT.
   Qed.
 
   (** [lbu] : chargement d'un octet permis par la PMP, dans la mémoire. *)
-  Lemma UT_lbu pc regs mem xa h rd rs imm z P :
+  Lemma UT_lbu pc regs mem xa lg h rd rs imm z P :
     ufetchable h pc mem xa (IInstruction (Lbu rd rs imm)) ->
     pmp_gate Execute (of_hw h) User Load (regToZ_unsigned (Utility.add (getReg regs rs) (ZToReg imm))) 1 = true ->
     Memory.load_Z mem (Utility.add (getReg regs rs) (ZToReg imm)) 1 = Some z ->
-    UTs (USt (Zmod.add pc 4) (setReg rd (Utility.uInt8ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 1)) z)) regs) mem xa h) P ->
-    UTs (USt pc regs mem xa h) P.
+    UTs (USt (Zmod.add pc 4) (setReg rd (Utility.uInt8ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 1)) z)) regs) mem xa lg h) P ->
+    UTs (USt pc regs mem xa lg h) P.
   Proof.
     intros Hf Hg Hlz Hnext.
-    refine (UT_tail _ _ _ _ _ _ _ _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. udestr m Hpc Hnp Hr Hm Hx.
+    refine (UT_tail _ _ _ _ _ _ _ _ _ Hf _ Hnext).
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. udestr m Hpc Hnp Hr Hm Hx.
     uprep. cbv [Spec.VirtualMemory.translate DefaultRiscvState]. uloop.
     rewrite (sat_loadByte_exec _ z);
       [ cbn beta; uloop | exact Hg | cbn [RiscvMachine.getMem RiscvMachine.withLeakageEvent]; exact Hlz ].
@@ -360,16 +363,16 @@ Section KernelUT.
   Qed.
 
   (** [sw] : rangement d'un mot permis par la PMP, dans la mémoire. *)
-  Lemma UT_sw pc regs mem xa h rs1 rs2 imm mem' P :
+  Lemma UT_sw pc regs mem xa lg h rs1 rs2 imm mem' P :
     ufetchable h pc mem xa (IInstruction (Sw rs1 rs2 imm)) ->
     pmp_gate Execute (of_hw h) User Store (regToZ_unsigned (Utility.add (getReg regs rs1) (ZToReg imm))) 4 = true ->
     Memory.store_bytes 4 mem (Utility.add (getReg regs rs1) (ZToReg imm)) (regToInt32 (getReg regs rs2)) = Some mem' ->
-    UTs (USt (Zmod.add pc 4) regs mem' (invalidateWrittenXAddrs 4 (Utility.add (getReg regs rs1) (ZToReg imm)) xa) h) P ->
-    UTs (USt pc regs mem xa h) P.
+    UTs (USt (Zmod.add pc 4) regs mem' (invalidateWrittenXAddrs 4 (Utility.add (getReg regs rs1) (ZToReg imm)) xa) lg h) P ->
+    UTs (USt pc regs mem xa lg h) P.
   Proof.
     intros Hf Hg Hs Hnext.
-    refine (UT_tail _ _ _ _ _ _ _ _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. udestr m Hpc Hnp Hr Hm Hx.
+    refine (UT_tail _ _ _ _ _ _ _ _ _ Hf _ Hnext).
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. udestr m Hpc Hnp Hr Hm Hx.
     uprep. cbv [Spec.VirtualMemory.translate DefaultRiscvState]. uloop.
     rewrite (sat_storeWord_exec _ _ mem');
       [ cbn beta; uloop | exact Hg | cbn [RiscvMachine.getMem RiscvMachine.withLeakageEvent]; exact Hs ].
@@ -394,18 +397,19 @@ Section KernelUT.
     cbv [nonmem_store]. split; intros H; exact H.
   Qed.
 
-  Lemma UT_sw_mmio pc regs mem xa h rs1 rs2 imm P :
+  Lemma UT_sw_mmio pc regs mem xa lg h rs1 rs2 imm P :
     ufetchable h pc mem xa (IInstruction (Sw rs1 rs2 imm)) ->
     pmp_gate Execute (of_hw h) User Store (regToZ_unsigned (Utility.add (getReg regs rs1) (ZToReg imm))) 4 = true ->
     Memory.store_bytes 4 mem (Utility.add (getReg regs rs1) (ZToReg imm)) (regToInt32 (getReg regs rs2)) = None ->
     isMMIOAddr (Utility.add (getReg regs rs1) (ZToReg imm)) ->
     isMMIOAligned 4 (Utility.add (getReg regs rs1) (ZToReg imm)) ->
-    UTs (USt (Zmod.add pc 4) regs mem (invalidateWrittenXAddrs 4 (Utility.add (getReg regs rs1) (ZToReg imm)) xa) h) P ->
-    UTs (USt pc regs mem xa h) P.
+    UTs (USt (Zmod.add pc 4) regs mem (invalidateWrittenXAddrs 4 (Utility.add (getReg regs rs1) (ZToReg imm)) xa)
+             (mmioStoreEvent (n := 4) (Utility.add (getReg regs rs1) (ZToReg imm)) (regToInt32 (getReg regs rs2)) :: lg) h) P ->
+    UTs (USt pc regs mem xa lg h) P.
   Proof.
     intros Hf Hg Hs Hm1 Hm2 Hnext.
-    refine (UT_tail _ _ _ _ _ _ _ _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. udestr m Hpc Hnp Hr Hm Hx.
+    refine (UT_tail _ _ _ _ _ _ _ _ _ Hf _ Hnext).
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. udestr m Hpc Hnp Hr Hm Hx.
     uprep. cbv [Spec.VirtualMemory.translate DefaultRiscvState]. uloop.
     rewrite sat_storeWord_mmio;
       [ split; [exact Hm1 | split; [exact Hm2 | cbn beta; uloop]]
@@ -445,21 +449,22 @@ Section KernelUT.
 
   (** [ecall] : l'exécution s'arrête à l'état d'arrivée du trap (mode M, cause 8) ; [P] ne porte que
       sur ces états. *)
-  Lemma UT_ecall pc regs mem xa h P :
+  Lemma UT_ecall pc regs mem xa lg h P :
     ufetchable h pc mem xa (CSRInstruction Ecall) ->
     (forall m mc t, m.(RiscvMachine.getPc) = pc -> m.(RiscvMachine.getNextPc) = Zmod.add pc 4 ->
        m.(RiscvMachine.getRegs) = regs -> m.(RiscvMachine.getMem) = mem -> m.(RiscvMachine.getXAddrs) = xa ->
+       m.(RiscvMachine.getLog) = lg ->
        TrapState h (sP m mc (of_hw h) User) t -> P t) ->
-    UTs (USt pc regs mem xa h) P.
+    UTs (USt pc regs mem xa lg h) P.
   Proof.
     intros Hf HP.
-    refine (UT_tail pc regs mem xa h _ P P Hf _ (fun s Hs => runsToDone UStep s P Hs)).
-    intros m mc Hok Hpc Hnp Hr Hm Hx. subst pc regs mem xa.
+    refine (UT_tail pc regs mem xa lg h _ P P Hf _ (fun s Hs => runsToDone UStep s P Hs)).
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. subst pc regs mem xa lg.
     unfold tail_of.
     cbv [LeakageOfInstr.leakage_of_instr LeakageOfInstr.instr_leakage].
     uloop. cbn [Execute.execute].
     apply sat_ecall_user; [exact Hok|].
-    eapply HP; [reflexivity | exact Hnp | reflexivity | reflexivity | reflexivity |].
+    eapply HP; [reflexivity | exact Hnp | reflexivity | reflexivity | reflexivity | reflexivity |].
     cbv [trap_out]. rewrite !getPc_wle, !getRegs_wle.
     refine (TrapState_of_out m mc h 8 0 _ Hok _ _); [lia | rewrite Hw; lia].
   Qed.

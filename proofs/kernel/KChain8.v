@@ -62,22 +62,19 @@ Section Loop2.
     repeat (destruct Hi as [ <- | Hi ]; [exact I|]). destruct Hi.
   Qed.
 
-  (** Le rodata du producteur, dans la donnée du noyau [R00] : 21 octets présents, le dernier est nul. *)
+  (** Le rodata du producteur, dans la donnée du noyau [R00] : les 21 octets de [msg] ([msgz], le dernier est nul). *)
   Definition MsgR00 (m : mem32) : Prop :=
-    (forall k, 0 <= k <= 20 -> exists b, map.get m (pcZ (0x20a0 + k)) = Some b) /\
-    map.get m (pcZ (0x20a0 + 20)) = Some (byte.of_Z 0).
+    forall k, 0 <= k <= 20 -> map.get m (pcZ (0x20a0 + k)) = Some (byte.of_Z (msgz k)).
 
   Lemma MsgR00_sep (P Q : mem32 -> Prop) (m : mem32) :
     (P * Q)%sep m -> (forall m1, P m1 -> MsgR00 m1) -> MsgR00 m.
   Proof.
     intros (mp & mq & (Hm & Hd) & HP & HQ) Hmsg.
-    destruct (Hmsg _ HP) as (H1 & H2).
+    pose proof (Hmsg _ HP) as H1.
     assert (Hg: forall a b, map.get mp a = Some b -> map.get m a = Some b).
     { intros a b Ha. rewrite Hm, map.get_putmany_dec.
       destruct (map.get mq a) as [w|] eqn:E; [exfalso; exact (Hd a b w Ha E)|exact Ha]. }
-    split.
-    - intros k Hk. destruct (H1 k Hk) as (b & Hb). exists b. exact (Hg _ _ Hb).
-    - exact (Hg _ _ H2).
+    intros k Hk. exact (Hg _ _ (H1 k Hk)).
   Qed.
 
   Lemma load1_of_get (m : mem32) (a : word) (b : byte) :
@@ -120,8 +117,9 @@ Section Loop2.
     refine (conj Hprod (conj _ (conj Hpmp (conj _ (conj _ (conj Hram (conj Hcons (conj _ Hled)))))))).
     - assert (Hlen : length prod_prog = 39%nat) by reflexivity.
       rewrite <- Hlen. apply program_XAt. exact (footpr_sep_subset_l _ _ _ H3).
-    - intros k Hk. destruct (proj1 Hmsg k Hk) as (b & Hb). exists (byte.unsigned b). exact (load1_of_get _ _ _ Hb).
-    - rewrite (load1_of_get _ _ (byte.of_Z 0) (proj2 Hmsg)). reflexivity.
+    - intros k Hk. rewrite (load1_of_get _ _ _ (Hmsg k Hk)), byte.unsigned_of_Z. unfold byte.wrap.
+      rewrite Z.mod_small by (pose proof (msgz_range k); lia). reflexivity.
+    - rewrite (load1_of_get _ _ _ (Hmsg 20 ltac:(lia))). vm_compute. reflexivity.
     - assert (Hlen : length cons_prog = 31%nat) by reflexivity.
       rewrite <- Hlen. apply program_XAt. exact (footpr_sep_subset_r _ _ _ H3).
   Unshelve. all: try reflexivity.
@@ -350,7 +348,7 @@ Section Loop2.
   Lemma In_save_regs_8 : In 8 save_regs.
   Proof. vm_compute. repeat (try (left; reflexivity); right). Qed.
 
-  Lemma good2_after_cycle (P : Params) curp ctxs qs R m0 mc0 h0 (h' : HW) (b_in b' : MetricRiscvMachine) mQ sf pcE :
+  Lemma good2_after_cycle_w (P : Params) curp ctxs qs R m0 mc0 h0 (h' : HW) (b_in b' : MetricRiscvMachine) mQ sf pcE :
     Stat2 P -> Dyn P curp ctxs qs R m0 mc0 h0 -> PmpAny h0 -> CtxAll (pr_npn P) ctxs ->
     h_mpp h' = 0 -> Z.shiftl (h_mtvec h') (-2) = Z.shiftl (h_mtvec h0) (-2) ->
     h_pmpcfg0 h' = h_pmpcfg0 h0 -> h_pmpaddr0 h' = h_pmpaddr0 h0 -> h_pmpaddr1 h' = h_pmpaddr1 h0 ->
@@ -360,7 +358,22 @@ Section Loop2.
     h_mepc h' = pcE -> TrapSite pcE (getRegs b_in) -> UHi (getMem b_in) ->
     (forall x, map.get mQ x <> None -> map.get mQ x = map.get (getMem b_in) x) ->
     (forall x : word, pr_lo P <= Zmod.unsigned x -> map.get (getMem b_in) x <> None -> map.get mQ x <> None) ->
-    Good2L P (cs_of curp ctxs qs) sf.
+    exists curp' ctxs' qs' R' m mc h2,
+      (sf = mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h2) User /\ Dyn P curp' ctxs' qs' R' m mc h2 /\
+       PmpAny h2 /\ UHi (RiscvMachine.getMem m) /\
+       RiscvMachine.getNextPc m = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4) /\
+       USt3 (RiscvMachine.getPc m) (getReg (RiscvMachine.getRegs m) 1) (getReg (RiscvMachine.getRegs m) 8) /\
+       CtxAll (pr_npn P) ctxs' /\ PmpPc (RiscvMachine.getPc m) h2 /\ AbsRun P (cs_of curp ctxs qs) (cs_of curp' ctxs' qs')) /\
+      W2N curp' = ((W2N curp + 1) mod pr_npn P)%nat /\
+      (length qs' = pr_nen P /\
+       agree_abs (pr_npn P) (pr_nen P) (absOf ctxs' qs')
+         (AbsKernel.step (fun p => W2N (nth p (pr_doms P) (bits.of_Z 32 0))) (fun e => W2N (nth e (pr_srcs P) (bits.of_Z 32 0)))
+            (fun e => W2N (nth e (pr_dsts P) (bits.of_Z 32 0))) (pr_capn P)
+            (absOf (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) qs)
+            (decode (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) (W2N curp) (pr_nen P)))) /\
+      ctxs_trap (W2N curp) (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) ctxs' /\
+      RiscvMachine.getPc m = ZToReg (Z.land (Zmod.unsigned (nth (36 * W2N curp' + 32) ctxs' (bits.of_Z 32 0))) (-4)) /\
+      (forall r, In r save_regs -> getReg (RiscvMachine.getRegs m) r = nth (36 * W2N curp' + Z.to_nat r) ctxs' (bits.of_Z 32 0)).
   Proof.
     intros HS2 HD Hpmp Hctx Hmpp Hbase Hp0 Hp1 Hp2 Hp3 Hp4 HK HE Hsc Hmepc Hsite Hhi HQ1 HQ2.
     destruct HS2 as (HS & Hlo & HR00).
@@ -377,6 +390,7 @@ Section Loop2.
     set (p := W2N curp) in *.
     assert (Hlen_e : length (entry_ctxs p (getRegs b_in) h' ctxs) = (36 * npn)%nat).
     { rewrite length_entry_ctxs by (rewrite Hl1; lia). exact Hl1. }
+    pose proof Htrap as Htrap0.
     destruct Htrap as (Htl & Htu & Htpc).
     assert (Hslot : forall q k, (k < 36)%nat -> k <> 11%nat -> (q <> p \/ k <> 32%nat) -> (q < npn)%nat ->
               nth (36 * q + k) ctxs' (bits.of_Z 32 0) = nth (36 * q + k) (entry_ctxs p (getRegs b_in) h' ctxs) (bits.of_Z 32 0)).
@@ -443,6 +457,7 @@ Section Loop2.
                  cur cbase qbase tdom tsrc tdst curp' ctxs' qs' doms srcs dsts npn capn) x).
     { intros x Hx Hov. pose proof (Hklt curp' ctxs' qs' Hl1' Hl2' Hinv' x (or_introl Hov)). lia. }
     exists curp', ctxs', qs', (eq mQ), m, mc, h2.
+    split; [|exact (conj Hq' (conj Habs (conj Htrap0 (conj Hpc Hregs))))].
     refine (conj Hsf (conj HD'c _)).
     pose proof (hi_transport _ mQ (getMem b_in) (getMem m) lo HF0' Hkfk' HQ1 HQ2) as Hht.
     destruct Hhi as (Hram & Hledn).
@@ -469,17 +484,36 @@ Section Loop2.
         unfold pcZ. rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia).
         pose proof (Hlo). lia.
   Qed.
-  Lemma TrapAny_mode h t : TrapAny h t -> t.(mpmode) = Machine.
+
+  Lemma good2_after_cycle (P : Params) curp ctxs qs R m0 mc0 h0 (h' : HW) (b_in b' : MetricRiscvMachine) mQ sf pcE :
+    Stat2 P -> Dyn P curp ctxs qs R m0 mc0 h0 -> PmpAny h0 -> CtxAll (pr_npn P) ctxs ->
+    h_mpp h' = 0 -> Z.shiftl (h_mtvec h') (-2) = Z.shiftl (h_mtvec h0) (-2) ->
+    h_pmpcfg0 h' = h_pmpcfg0 h0 -> h_pmpaddr0 h' = h_pmpaddr0 h0 -> h_pmpaddr1 h' = h_pmpaddr1 h0 ->
+    h_pmpaddr2 h' = h_pmpaddr2 h0 -> h_pmpaddr3 h' = h_pmpaddr3 h0 ->
+    KPostP P curp ctxs qs (eq mQ) (getRegs b_in) h' b' -> ExitP P curp h' b' sf ->
+    ((pcE < 0x3000 -> h_pmpcfg0 h0 = cfgP0) /\ (0x3000 <= pcE -> h_pmpcfg0 h0 = cfgP1)) ->
+    h_mepc h' = pcE -> TrapSite pcE (getRegs b_in) -> UHi (getMem b_in) ->
+    (forall x, map.get mQ x <> None -> map.get mQ x = map.get (getMem b_in) x) ->
+    (forall x : word, pr_lo P <= Zmod.unsigned x -> map.get (getMem b_in) x <> None -> map.get mQ x <> None) ->
+    Good2L P (cs_of curp ctxs qs) sf.
+  Proof.
+    intros HS2 HD Hpmp Hctx Hmpp Hbase Hp0 Hp1 Hp2 Hp3 Hp4 HK HE Hsc Hmepc Hsite Hhi HQ1 HQ2.
+    destruct (good2_after_cycle_w P curp ctxs qs R m0 mc0 h0 h' b_in b' mQ sf pcE HS2 HD Hpmp Hctx Hmpp Hbase
+                Hp0 Hp1 Hp2 Hp3 Hp4 HK HE Hsc Hmepc Hsite Hhi HQ1 HQ2)
+      as (curp' & ctxs' & qs' & R' & m & mc & h2 & HG & _).
+    exists curp', ctxs', qs', R', m, mc, h2. exact HG.
+  Qed.
+  Lemma TrapAny_mode lg h t : TrapAny lg h t -> t.(mpmode) = Machine.
   Proof.
     intros (m & mc & (cause & info & mach' & mc' & _ & _ & _ & _ & _ & Ht & _) & _). rewrite Ht. reflexivity.
   Qed.
 
   (** Sûreté du noyau : le cycle du noyau est sûr depuis tout état d'arrivée de trap d'un état bon. *)
   Definition KSafe (P : Params) : Prop :=
-    forall curp ctxs qs R m0 mc0 h0 sl t,
+    forall curp ctxs qs R m0 mc0 h0 sl lg t,
       Dyn P curp ctxs qs R m0 mc0 h0 -> PmpAny h0 ->
       PC (Kset_of P curp ctxs qs) (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User) sl ->
-      TrapState h0 sl t -> TrapAny h0 t -> RT t PostU.
+      TrapState h0 sl t -> TrapAny lg h0 t -> RT t PostU.
 
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
 
@@ -503,18 +537,18 @@ Section Loop2.
                     & Halr & Halu & Hra4 & Hca4 & Hcr4 & Hcodefar & Hca & Hcb & Hklt).
     destruct HD as (Hl1 & Hl2 & Hcur & Hinv & Hok0 & Hent & Hmscr & Hksp & HF0 & Hsub0 & Hregs0 & Hvalid0 & Hwr & HPD).
     set (s0 := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
-    assert (HUT : UT s0 (fun t => t.(mpmode) = Machine /\ TrapAny h0 t)).
+    assert (HUT : UT s0 (fun t => t.(mpmode) = Machine /\ TrapAny (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) h0 t)).
     { refine (UTs_weak _ _ _ (user_UT Hled (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0) (RiscvMachine.getMem m0)
-                (RiscvMachine.getXAddrs m0) h0 HE0 Hpcc Hu) _ s0 _).
-      - intros t Ht. exact (conj (TrapAny_mode _ _ Ht) Ht).
+                (RiscvMachine.getXAddrs m0) (RiscvMachine.getLog m0) h0 HE0 Hpcc Hu) _ s0 _).
+      - intros t Ht. exact (conj (TrapAny_mode _ _ _ Ht) Ht).
       - refine (conj Hok0 (ex_intro _ m0 (ex_intro _ mc0 _))).
-        refine (conj eq_refl (conj eq_refl (conj Hnpc (conj eq_refl (conj eq_refl eq_refl))))). }
+        refine (conj eq_refl (conj eq_refl (conj Hnpc (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))))). }
     pose proof (prot_of_range (Hw := eq_refl) (of_hw h0) lo _ Hwr (Hklt curp ctxs qs Hl1 Hl2 Hinv)) as Hprot.
-    pose proof (phase_of_UT (Hw := eq_refl) _ s0 h0 (fun t => t.(mpmode) = Machine /\ TrapAny h0 t) Hok0 eq_refl eq_refl
+    pose proof (phase_of_UT (Hw := eq_refl) _ s0 h0 (fun t => t.(mpmode) = Machine /\ TrapAny (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) h0 t) Hok0 eq_refl eq_refl
                   Hprot (fun t Ht => proj1 Ht) s0 HUT (PC_refl _ _) Hvalid0) as Hph.
     eapply Phase_mono; [| exact Hph].
     intros sl t HPC HTS HP.
-    pose proof (HKS curp ctxs qs R m0 mc0 h0 sl t HD0 Hpmp HPC HTS (proj2 HP)) as HRT.
+    pose proof (HKS curp ctxs qs R m0 mc0 h0 sl _ t HD0 Hpmp HPC HTS (proj2 HP)) as HRT.
     pose proof (leaf_cycle pf shi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
                   R slo R00 m0 mc0 h0 entry ie it sl t Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 (proj1 HPD)
                   Hok0 Hent Hmscr (Hksp _ Hcur) Hea Her (Hdisj _ Hcur) Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
@@ -530,8 +564,8 @@ Section Loop2.
     assert (Hbase : Z.shiftl (h_mtvec h') (-2) = Z.shiftl (h_mtvec h0) (-2)) by exact (f_equal r_mtvb Hcs).
     assert (Hmpp : h_mpp h' = 0) by exact (f_equal r_mpp Hcs).
     (* les informations du point d'arrêt *)
-    destruct (proj2 HP) as (m & mc & HTS2 & pcE & Hpcm & Hsite & Hsc & HUE).
-    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & _ & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2).
+    destruct (proj2 HP) as (m & mc & HTS2 & pcE & Hpcm & Hsite & Hsc & HUE & Hlg0).
+    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & _ & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2 & _).
     cbn [mpbase getMachine] in Hr2, Hm2, Hx2, Ht2.
     pose proof (eq_trans (eq_sym Ht) Ht2) as Hbt.
     assert (Hbin : b_in = mkMetricRiscvMachine mach2 mc2) by exact (f_equal mpbase Hbt).
@@ -603,10 +637,10 @@ Section Loop2.
     @hw_ok 32 h -> DynBoot P curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) -> CtxAll (pr_npn P) ctxs ->
     Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = 0x60 ->
     forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
-                 (RiscvMachine.getXAddrs mb) (hboot h) s0 -> Good2 P s0.
+                 (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 -> Good2 P s0.
   Proof.
     intros Hlo Hentry Hctx Hok DB Hhi Hctxall Hc0 s0 Hs0.
-    destruct Hs0 as (Hok1 & m & mc & Hs & Hpc & Hnp' & Hr & Hm & Hx).
+    destruct Hs0 as (Hok1 & m & mc & Hs & Hpc & Hnp' & Hr & Hm & Hx & Hlg).
     destruct m as [r0 p0 n0 m0 x0 l0 t0].
     cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs RiscvMachine.getMem
          RiscvMachine.getXAddrs] in Hpc, Hnp', Hr, Hm, Hx.
@@ -645,7 +679,7 @@ Section Loop2.
     @hw_ok 32 h -> DynBoot P curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) -> CtxAll (pr_npn P) ctxs ->
     Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = 0x60 ->
     forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
-                 (RiscvMachine.getXAddrs mb) (hboot h) s0 ->
+                 (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
     forall n, Live P n s0.
   Proof.
     intros HS2 HKS Hlo Hentry Hctx Hok DB Hhi Hctxall Hc0 s0 Hs0 n.
@@ -659,7 +693,7 @@ Section Loop2.
     @hw_ok 32 h -> DynBoot P curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) -> CtxAll (pr_npn P) ctxs ->
     Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = 0x60 ->
     forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
-                 (RiscvMachine.getXAddrs mb) (hboot h) s0 ->
+                 (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
     exists cs, forall n, LiveA P n cs s0.
   Proof.
     intros HS2 HKS Hlo Hentry Hctx Hok DB Hhi Hctxall Hc0 s0 Hs0.

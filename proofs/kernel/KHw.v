@@ -113,8 +113,8 @@ Proof.
     split; [ exact hw_ok_reset | ].
     eexists _, _. split; [ reflexivity | ].
     cbn [getMachine withXAddrs m_reset RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs RiscvMachine.getMem
-         RiscvMachine.getXAddrs].
-    exact (conj eq_refl (conj eq_refl (conj eq_refl (conj riscvMemInit_img eq_refl)))).
+         RiscvMachine.getXAddrs RiscvMachine.getLog].
+    exact (conj eq_refl (conj eq_refl (conj eq_refl (conj riscvMemInit_img (conj eq_refl eq_refl))))).
   - split; intros x Hx; cbn [getMachine mpbase s_shadow withXAddrs m_reset getXAddrs getMem RiscvMachine.getXAddrs
                                  RiscvMachine.getMem] in *.
     + exact Hx.

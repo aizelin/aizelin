@@ -135,12 +135,12 @@ Section RTEmbedQ.
     pose proof (ctx_unsigned cbase npn q Hqlt Hcb) as E.
     assert (Hca : Zmod.unsigned (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat q))) mod 4 = 0) by (rewrite E; Z.div_mod_to_equations; lia).
     assert (Hcr : Zmod.unsigned (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat q))) + 144 <= 2 ^ 32) by (rewrite E; lia).
-    destruct (trap_exit_a0_RT (Hw := eq_refl) ret_addr (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat q))) (getRegs b') (map.putmany mR (getMem b')) (getXAddrs b') h1 z128 z8 z0
+    destruct (trap_exit_a0_RT (Hw := eq_refl) ret_addr (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat q))) (getRegs b') (map.putmany mR (getMem b')) (getXAddrs b') (getLog b') h1 z128 z8 z0
                 Hca Hcr Ha0 (CodeAt_ext mR _ _ _ Hcode) Hxa (load_Z_ext mR _ _ _ _ Hz128) (load_Z_ext mR _ _ _ _ Hz8)
                 (load_Z_ext mR _ _ _ _ Hz0) Hcfg0 (Snips_ext mR _ _ Hsn) Hra4
                 (fun r Hr => match Hrd r Hr with ex_intro _ z Hz => ex_intro _ z (load_Z_ext mR _ _ _ _ Hz) end))
       as (regs' & h' & Hh' & Hsp & Hregs & Hinit & HRT).
-    assert (Hnext : RTs (StRet regs' (map.putmany mR (getMem b')) (getXAddrs b') h') Q).
+    assert (Hnext : RTs (StRet regs' (map.putmany mR (getMem b')) (getXAddrs b') (getLog b') h') Q).
     { intros s' Hs'. apply RT_done. apply HQ.
       exists regs', h', z128, z8, z0.
       refine (conj Hs' (conj (load_Z_ext mR _ _ _ _ Hz128) (conj (load_Z_ext mR _ _ _ _ Hz8)
@@ -189,6 +189,7 @@ Section RTEmbedQ.
        forall k, map.get m k <> None -> S_img k) ->
     (forall b' sf, KPostM p_funcs ret_addr stack_lo stack_hi (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] Rdata0)
         (RexecKx tramp_pc jal_imm ret_addr Rx) cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn R b' ->
+      getLog b' = getLog b ->
       ExitFinalA ret_addr (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) h1 b' sf -> Q sf) ->
     RT (mkMPrivMachine b (of_hw h1) Machine) Q.
   Proof.
@@ -216,9 +217,9 @@ Section RTEmbedQ.
         rewrite map.get_putmany_dec in V1. destruct (map.get mR k); [discriminate|]. exact V1.
       - exact V2. }
     assert (Hrun : FlatToRiscvCommon.runsTo b0
-                    (KPostM p_funcs ret_addr stack_lo stack_hi (RdataK stack_hi args Rdata0) (RexecKx tramp_pc jal_imm ret_addr Rx)
-                       cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn (eq map.empty))).
-    { refine (kernel_trap_compiled_nt p_funcs stack_hi ret_addr cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs
+                    (fun final => KPostM p_funcs ret_addr stack_lo stack_hi (RdataK stack_hi args Rdata0) (RexecKx tramp_pc jal_imm ret_addr Rx)
+                       cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn (eq map.empty) final /\ getLog final = getLog b0)).
+    { refine (kernel_trap_compiled_log p_funcs stack_hi ret_addr cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs
                 doms srcs dsts npn nen capn (eq map.empty) mB stack_lo _ _ b0
                 HM0 Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpc Hra Hra4 Hargs Hmok0). }
     assert (Hm' : m0 = map.putmany mR mK) by (destruct Hsplit as [Hm0 Hd]; rewrite Hm0; apply map.putmany_comm; exact Hd).
@@ -229,16 +230,17 @@ Section RTEmbedQ.
     { intros k Hk. pose proof (Hu0 k Hk) as E. rewrite Hm', map.get_putmany_dec in E.
       destruct (map.get mK k) as [v|] eqn:EK; [rewrite map.get_empty in E; discriminate E | exact E]. }
     pose proof (RT_embed_restricted h1 b0 mR Q
-                  (KPostM p_funcs ret_addr stack_lo stack_hi (RdataK stack_hi args Rdata0) (RexecKx tramp_pc jal_imm ret_addr Rx)
-                     cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn (eq map.empty))
+                  (fun final => KPostM p_funcs ret_addr stack_lo stack_hi (RdataK stack_hi args Rdata0) (RexecKx tramp_pc jal_imm ret_addr Rx)
+                     cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn (eq map.empty) final /\ getLog final = getLog b0)
                   Hpmp HdomS Hf Hrun) as H.
     assert (H2 : RT (extMP mR (mkMPrivMachine b0 (of_hw h1) Machine)) Q).
-    { apply H. intros b' Hpb Hdb.
+    { apply H. intros b' (Hpb & Hlb) Hdb.
       refine (exit_cont_Q p_funcs ret_addr stack_lo stack_hi Rdata0 Rx args tramp_pc jal_imm cur cbase qbase tdom tsrc tdst curp
                ctxs qs doms srcs dsts npn nen capn (eq map.empty) b' mR h1 Q Hnp Hl1 Hcur Hcbm Hcb HCfg Hhw Hra4 Hpb _).
-      intros sf HE. refine (HQk (fullM mR b') sf _ HE).
-      refine (KPostM_ext _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ R b' mR Hpb HRR _ HuR).
-      intros k Hk. exact (proj1 Hf k (Hdb k Hk)). }
+      intros sf HE. refine (HQk (fullM mR b') sf _ _ HE).
+      - refine (KPostM_ext _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ R b' mR Hpb HRR _ HuR).
+        intros k Hk. exact (proj1 Hf k (Hdb k Hk)).
+      - clear -Hlb. destruct b' as [ [? ? ? ? ? ? ?] ?]. exact Hlb. }
     rewrite Hm'. exact H2.
   Qed.
 
@@ -281,6 +283,7 @@ Section RTEmbedQ.
        forall k, map.get m k <> None -> S_img k) ->
     (forall b' sf, KPostM p_funcs ret_addr stack_lo stack_hi (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] Rdata0)
         (RexecKx tramp_pc jal_imm ret_addr Rx) cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn R b' ->
+      getLog b' = getLog b0 ->
       ExitFinalA ret_addr (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) h1 b' sf -> Q sf) ->
     RT (mkMPrivMachine b0 (of_hw h1) Machine) Q.
   Proof.
@@ -302,7 +305,7 @@ Section RTEmbedQ.
       unfold RdataK in Hmem. ecancel_assumption. }
     assert (Hsp2: getReg (getRegs b0) 2 = stack_hi).
     { assert (Hsp': map.get (getRegs b0) 2 = Some stack_hi) by exact Hsp. unfold getReg. rewrite Hsp'. reflexivity. }
-    destruct (tramp_RT (Hw := eq_refl) tramp_pc stack_hi (getRegs b0) (getMem b0) (getXAddrs b0) h1 jal_imm
+    destruct (tramp_RT (Hw := eq_refl) tramp_pc stack_hi (getRegs b0) (getMem b0) (getXAddrs b0) (getLog b0) h1 jal_imm
                 Hca4 Hcr4 Hsp2 Hlds Hcode_t Hxa_t ltac:(rewrite Hjal; exact Halr))
       as ((Hsp1 & Hval1 & Hoth1 & Hset1 & Hmapoth1) & HT).
     set (regs1 := loads_regs stack_hi tramp_loads (getRegs b0) (getMem b0)) in *.
@@ -310,8 +313,8 @@ Section RTEmbedQ.
     refine (HT Q _ (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h1) Machine) _).
     2: { cbn [getMem getXAddrs getRegs getPc getNextPc getMachine getMetrics] in *.
          split; [exact Hhw|]. exists m0, mc0. split; [reflexivity|].
-         refine (conj Hpc0 (conj (eq_trans Hnpc (f_equal (fun x => Zmod.add x (bits.of_Z 32 4)) Hpc0)) (conj eq_refl (conj eq_refl eq_refl)))). }
-    intros s1 HQ. destruct HQ as (Hok1 & m1 & mc1 & -> & Hpc1 & Hnp1 & Hr1 & Hm1 & Hx1).
+         refine (conj Hpc0 (conj (eq_trans Hnpc (f_equal (fun x => Zmod.add x (bits.of_Z 32 4)) Hpc0)) (conj eq_refl (conj eq_refl (conj eq_refl eq_refl))))). }
+    intros s1 HQ. destruct HQ as (Hok1 & m1 & mc1 & -> & Hpc1 & Hnp1 & Hr1 & Hm1 & Hx1 & Hlg1).
     cbn [getMem getXAddrs getRegs getPc getNextPc getMachine getMetrics] in *.
     assert (Hpcb1: getPc (mkMetricRiscvMachine m1 mc1) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel))
       by (exact (eq_trans Hpc1 Hjal)).
@@ -368,7 +371,8 @@ Section RTEmbedQ.
         + replace (getXAddrs (mkMetricRiscvMachine m1 mc1)) with m0.(RiscvMachine.getXAddrs) by (symmetry; exact Hx1). exact V2. }
     refine (kernel_exit_RT_Q p_funcs stack_hi ret_addr cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs
               doms srcs dsts npn nen capn R mH stack_lo Rdata0 Rx (mkMetricRiscvMachine m1 mc1) h1 tramp_pc jal_imm Q
-              HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpcb1 _ Hra4 _ Hmok1 HCfg Hhw Hpmp Hmpp Hcbm Hcb Hdom HQk).
+              HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpcb1 _ Hra4 _ Hmok1 HCfg Hhw Hpmp Hmpp Hcbm Hcb Hdom
+              (fun b' sf HK HL HE => HQk b' sf HK (eq_trans HL Hlg1) HE)).
     - replace (getRegs (mkMetricRiscvMachine m1 mc1)) with regs1 by (symmetry; exact Hr1). exact Hra1.
     - replace (getRegs (mkMetricRiscvMachine m1 mc1)) with regs1 by (symmetry; exact Hr1). exact Hargs1.
   Unshelve. all: try reflexivity.
@@ -426,6 +430,7 @@ Section RTEmbedQ.
       (forall b' sf, KPostM p_funcs (ret_of entry) stack_lo stack_hi (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] Rdata00)
           (RexecKx (tramp_of entry ie) it (ret_of entry) (compiler.SeparationLogic.program RV32IM entry (entry_prog ie) * RuserCode)%sep)
           cur cbase qbase tdom tsrc tdst curp (entry_ctxs (W2N curp) (getRegs b_in) h0 ctxs) qs doms srcs dsts npn nen capn R b' ->
+        getLog b' = getLog b_in ->
         ExitFinalA (ret_of entry) (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) (hs_mscratch h0 0) b' sf -> Q sf) ->
       RT (mkMPrivMachine b_in (of_hw h0) Machine) Q.
   Proof.
@@ -461,7 +466,7 @@ Section RTEmbedQ.
     assert (Hksp_val: Memory.load_Z (getMem (mkMetricRiscvMachine m0 mc0)) (slot ctx 140) 4 = Some (Zmod.unsigned stack_hi)).
     { rewrite <- Hksp. exact (ctx_load_val cbase ctxs p 35 _ _ ltac:(rewrite Hl1; lia) Harr). }
     destruct (trap_entry_RT (Hw := eq_refl) entry ctx ie (getRegs (mkMetricRiscvMachine m0 mc0))
-                  (getMem (mkMetricRiscvMachine m0 mc0)) (getXAddrs (mkMetricRiscvMachine m0 mc0)) h0
+                  (getMem (mkMetricRiscvMachine m0 mc0)) (getXAddrs (mkMetricRiscvMachine m0 mc0)) (getLog (mkMetricRiscvMachine m0 mc0)) h0
                   Hea Her Hmscr Hca' Hcr' Hdisj Hcode_e Hxa_e Hrd Hrem_t)
       as (regs' & mem' & xa' & h' & ksp & (Hh' & Hksp' & Hra1 & Hsp1 & Hr5 & Hoth & Hsaves & Hl8 & Hl128
                     & Hl132 & Hl136 & Hunch & Hmeq & Hxeq & Hmapoth & Hmap1 & Hmap2 & Hmap5) & HT).
@@ -469,8 +474,8 @@ Section RTEmbedQ.
     refine (HT Q _ (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) Machine) _).
     2: { split; [exact Hhw|]. exists m0, mc0. split; [reflexivity|].
          exact (conj Hpc_in (conj (eq_trans Hnpc (f_equal (fun x => Zmod.add x (bits.of_Z 32 4)) Hpc_in))
-                  (conj eq_refl (conj eq_refl eq_refl)))). }
-    intros s1 HQ. destruct HQ as (Hok1 & m1 & mc1 & -> & Hpc1 & Hnp1 & Hr1 & Hm1 & Hx1).
+                  (conj eq_refl (conj eq_refl (conj eq_refl eq_refl))))). }
+    intros s1 HQ. destruct HQ as (Hok1 & m1 & mc1 & -> & Hpc1 & Hnp1 & Hr1 & Hm1 & Hx1 & Hlg1).
     subst h'.
     set (regs0 := getRegs (mkMetricRiscvMachine m0 mc0)) in *.
     assert (Hmeq': mem' = stw ctx 136 (ZToReg (h_mtval h0)) (stw ctx 132 (ZToReg (h_mcause h0))
@@ -567,7 +572,8 @@ Section RTEmbedQ.
              Rdata00 (compiler.SeparationLogic.program RV32IM entry (entry_prog ie) * RuserCode)%sep
              (mkMetricRiscvMachine m1 mc1) (hs_mscratch h0 0) (tramp_of entry ie) it Q
              HP' Hne Hcap Hnp Hl1' Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpcb1 Hjal Halr Halu Hra' Hra4 Hca4 Hcr4
-             Hmok_t HCfg' Hhw' Hpmp' Hmpp' Hcbm Hcb (HdomS (entry_ctxs p regs0 h0 ctxs) (eq_trans Hl1' (eq_sym Hl1))) HQt).
+             Hmok_t HCfg' Hhw' Hpmp' Hmpp' Hcbm Hcb (HdomS (entry_ctxs p regs0 h0 ctxs) (eq_trans Hl1' (eq_sym Hl1)))
+             (fun b' sf HK HL HE => HQt b' sf HK (eq_trans HL Hlg1) HE)).
   Unshelve. all: try reflexivity.
   Qed.
 
@@ -637,6 +643,7 @@ Section RTEmbedQ.
          forall b' sf, KPostM p_funcs (ret_of entry) stack_lo stack_hi (RdataK stack_hi (args8 cur cbase qbase tdom tsrc tdst ne cap) Rdata00)
              (RexE entry ie it) cur cbase qbase tdom tsrc tdst curp (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) qs doms srcs dsts
              npn nen capn (eq mQ) b' ->
+           getLog b' = getLog b_in ->
            ExitFinalA (ret_of entry) (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) (hs_mscratch h' 0) b' sf ->
            Q sf) ->
       RT t Q.
@@ -648,7 +655,7 @@ Section RTEmbedQ.
     destruct sl as [ [ml mcl] csl mdl ].
     pose proof HPC as HPC0.
     destruct HPC as (Hbc & Hcs & Hmd).
-    destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & Hc & Hi & Ht & Hpc' & Hnpc' & Hregs' & Hmem' & Hxa').
+    destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & Hc & Hi & Ht & Hpc' & Hnpc' & Hregs' & Hmem' & Hxa' & _).
     cbn [mpbase getMachine] in Hregs', Hmem', Hxa', Ht.
     subst t.
     cbn [mpbase getMachine] in Hbc.

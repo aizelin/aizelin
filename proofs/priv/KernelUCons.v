@@ -77,9 +77,9 @@ Section Cons.
   Definition CYieldRp (r: Registers) : Prop := getReg r 17 = ZToReg 0 /\ getReg r 1 = pcZ 0x304c.
 
   (** De [0x3048] (appel de [sys_yield]) jusqu'à l'[ecall] de [0x3074]. *)
-  Lemma cphase_tail regs mem xa h :
+  Lemma cphase_tail regs mem xa lg h :
     UEnv cfgP1 mem xa h ->
-    UTs (USt (pcZ 0x3048) regs mem xa h) (TrapAt 0x3074 CYieldRp (fun m x => UEnv cfgP1 m x h) h).
+    UTs (USt (pcZ 0x3048) regs mem xa lg h) (TrapAt 0x3074 CYieldRp (fun m x => UEnv cfgP1 m x h) lg h).
   Proof.
     intros HE. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
     eapply UTjal; [cfetch HC HX 18%nat | vm_compute; reflexivity | ]. pcn 0x3070.
@@ -91,28 +91,35 @@ Section Cons.
   Qed.
 
   (** Reprise après [sys_recv] à [0x3068] : le caractère reçu est dans a1, il est écrit sur le port s'il n'est pas −1. *)
-  Lemma cphase_after_recv regs mem xa h :
+  (** Le journal après la reprise de [sys_recv] : le caractère reçu [v] (registre a1), décalé de 16 bits, est écrit sur le
+      port de sortie, sauf s'il vaut −1 (file vide). *)
+  Definition cons_out (v: word) (lg: list LogItem) : list LogItem :=
+    if Utility.reg_eqb v (ZToReg (-1)) then lg
+    else mmioStoreEvent (n := 4) (pcZ 0x1001200c) (regToInt32 (Utility.sll v 16)) :: lg.
+
+  Lemma cphase_after_recv regs mem xa lg h :
     UEnv cfgP1 mem xa h -> getReg regs 1 = pcZ 0x3030 ->
-    UTs (USt (pcZ 0x3068) regs mem xa h) (TrapAt 0x3074 CYieldRp (fun m x => UEnv cfgP1 m x h) h).
+    UTs (USt (pcZ 0x3068) regs mem xa lg h)
+        (TrapAt 0x3074 CYieldRp (fun m x => UEnv cfgP1 m x h) (cons_out (getReg regs 11) lg) h).
   Proof.
     intros HE Hra. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
-    eapply UTaddi; [cfetch HC HX 26%nat | ]. pcn 0x306c.
-    eapply UTjalr; [cfetch HC HX 27%nat | rsimp; rewrite Hra; vm_compute; reflexivity | ].
-    rewrite setReg_0. rsimp. rewrite Hra. pcn 0x3030.
-    eapply UTaddi; [cfetch HC HX 12%nat | ]. pcn 0x3034.
-    lazymatch goal with |- UTs (USt ?p ?r ?m ?x ?hh) ?P =>
-      destruct (Utility.reg_eqb (getReg r 10) (getReg r 31)) eqn:Hb;
-      [ eapply UTbeqt; [cfetch HC HX 13%nat | exact Hb | vm_compute; reflexivity | ]
-      | eapply UTbeqn; [cfetch HC HX 13%nat | exact Hb | ] ]
-    end.
-    - pcn 0x3048. apply cphase_tail. exact HE.
-    - pcn 0x3038.
+    assert (Ha0: Utility.add (getReg regs 11) (ZToReg 0) = getReg regs 11) by exact (add_of_Z0 _).
+    unfold cons_out. destruct (Utility.reg_eqb (getReg regs 11) (ZToReg (-1))) eqn:Hb.
+    all: eapply UTaddi; [cfetch HC HX 26%nat | ]; pcn 0x306c;
+      eapply UTjalr; [cfetch HC HX 27%nat | rsimp; rewrite Hra; vm_compute; reflexivity | ];
+      rewrite setReg_0; rsimp; rewrite Hra; pcn 0x3030;
+      eapply UTaddi; [cfetch HC HX 12%nat | ]; pcn 0x3034.
+    - eapply UTbeqt; [cfetch HC HX 13%nat | rsimp; repeat rewrite add_ZToReg32; rewrite Ha0; exact Hb | vm_compute; reflexivity | ].
+      pcn 0x3048. apply cphase_tail. exact HE.
+    - eapply UTbeqn; [cfetch HC HX 13%nat | rsimp; repeat rewrite add_ZToReg32; rewrite Ha0; exact Hb | ].
+      pcn 0x3038.
       eapply UTlui; [cfetch HC HX 14%nat | ]. pcn 0x303c.
       eapply UTaddi; [cfetch HC HX 15%nat | ]. pcn 0x3040.
       eapply UTslli; [cfetch HC HX 16%nat | ]. pcn 0x3044.
-      lazymatch goal with |- UTs (USt ?p ?r ?m ?x ?hh) ?P =>
+      lazymatch goal with |- UTs (USt ?p ?r ?m ?x ?lg ?hh) ?P =>
         assert (Hr11: getReg r 11 = ZToReg 268509196) by (rsimp; repeat rewrite add_ZToReg32; reflexivity);
-        revert Hr11; generalize r; intros R Hr11 end.
+        assert (Hr12: getReg r 12 = Utility.sll (getReg regs 11) 16) by (rsimp; rewrite Ha0; reflexivity);
+        revert Hr11 Hr12; generalize r; intros R Hr11 Hr12 end.
       eapply UTswm;
         [ cfetch HC HX 17%nat
         | rewrite Hr11, add_ZToReg32; exact (gate_mmio h Hpmp)
@@ -120,14 +127,14 @@ Section Cons.
         | rewrite Hr11, add_ZToReg32; exact (proj1 Hled)
         | rewrite Hr11, add_ZToReg32; exact (proj2 Hled)
         | ].
-      rewrite Hr11, add_ZToReg32. pcn 0x3048.
+      rewrite Hr11, Hr12, add_ZToReg32. pcn 0x3048.
       apply cphase_tail. exact (UEnv_mmio cfgP1 _ _ _ HE).
   Qed.
 
   (** Du haut de la boucle [0x3028] jusqu'à l'[ecall] de [sys_recv] à [0x3064]. *)
-  Lemma cphase_loop_top regs mem xa h :
+  Lemma cphase_loop_top regs mem xa lg h :
     UEnv cfgP1 mem xa h ->
-    UTs (USt (pcZ 0x3028) regs mem xa h) (TrapAt 0x3064 RecvRp (EqEnv mem xa) h).
+    UTs (USt (pcZ 0x3028) regs mem xa lg h) (TrapAt 0x3064 (fun r => RecvRp r /\ RecvV r) (EqEnv mem xa) lg h).
   Proof.
     intros HE. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
     eapply UTaddi; [cfetch HC HX 10%nat | ]. pcn 0x302c.
@@ -135,14 +142,14 @@ Section Cons.
     eapply UTaddi; [cfetch HC HX 23%nat | ]. pcn 0x3060.
     eapply UTaddi; [cfetch HC HX 24%nat | ]. pcn 0x3064.
     eapply UTecall; [cfetch HC HX 25%nat | ].
-    ftrap. unfold RecvRp. rsimp. repeat rewrite add_ZToReg32.
-    refine (conj eq_refl eq_refl).
+    ftrap. unfold RecvRp, RecvV. rsimp. repeat rewrite add_ZToReg32.
+    refine (conj (conj eq_refl eq_refl) (conj eq_refl eq_refl)).
   Qed.
 
   (** Reprise après [sys_yield] à [0x3078]. *)
-  Lemma cphase_yield_resume regs mem xa h :
+  Lemma cphase_yield_resume regs mem xa lg h :
     UEnv cfgP1 mem xa h -> getReg regs 1 = pcZ 0x304c ->
-    UTs (USt (pcZ 0x3078) regs mem xa h) (TrapAt 0x3064 RecvRp (EqEnv mem xa) h).
+    UTs (USt (pcZ 0x3078) regs mem xa lg h) (TrapAt 0x3064 (fun r => RecvRp r /\ RecvV r) (EqEnv mem xa) lg h).
   Proof.
     intros HE Hra. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
     eapply UTjalr; [cfetch HC HX 30%nat | rewrite Hra; vm_compute; reflexivity | ].
@@ -152,9 +159,9 @@ Section Cons.
   Qed.
 
   (** Départ du consommateur à [0x3000] : prologue (sp = 0x7ff0, deux rangements), puis jusqu'au premier [ecall]. *)
-  Lemma cphase_start regs mem xa h :
+  Lemma cphase_start regs mem xa lg h :
     UEnv cfgP1 mem xa h ->
-    UTs (USt (pcZ 0x3000) regs mem xa h) (TrapAt 0x3064 RecvRp (fun m x => UEnv cfgP1 m x h) h).
+    UTs (USt (pcZ 0x3000) regs mem xa lg h) (TrapAt 0x3064 (fun r => RecvRp r /\ RecvV r) (fun m x => UEnv cfgP1 m x h) lg h).
   Proof.
     intros HE. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
     eapply UTauipc; [cfetch HC HX 0%nat | ]. pcn 0x3004.
@@ -162,15 +169,15 @@ Section Cons.
     eapply UTjal; [cfetch HC HX 2%nat | vm_compute; reflexivity | ]. pcn 0x3018.
     eapply UTaddi; [cfetch HC HX 6%nat | ]. pcn 0x301c.
     eapply UTaddi; [cfetch HC HX 7%nat | ]. pcn 0x3020.
-    lazymatch goal with |- UTs (USt ?p ?r ?m ?x ?hh) ?P =>
+    lazymatch goal with |- UTs (USt ?p ?r ?m ?x ?lg ?hh) ?P =>
       assert (Hsp: getReg r 2 = ZToReg 32752) by (rsimp; repeat rewrite add_ZToReg32; reflexivity);
       revert Hsp; generalize r; intros R Hsp end.
-    eapply (sw_stack_u cfgP1 _ _ _ _ _ 30 0 32752); [exact HE | cfetch HC HX 8%nat | exact Hsp | (right; split; [reflexivity | split; lia]) | reflexivity | ].
+    eapply (sw_stack_u cfgP1 _ _ _ _ _ _ 30 0 32752); [exact HE | cfetch HC HX 8%nat | exact Hsp | (right; split; [reflexivity | split; lia]) | reflexivity | ].
     intros mem1 xa1 HE1. pcn 0x3024. pose proof HE1 as (HCp1 & HXp1 & Hpmp1 & Hmsg1 & Hz1 & Hram1 & HC1 & HX1 & Hl1).
-    eapply (sw_stack_u cfgP1 _ _ _ _ _ 1 4 32752); [exact HE1 | cfetch HC1 HX1 9%nat | exact Hsp | (right; split; [reflexivity | split; lia]) | reflexivity | ].
+    eapply (sw_stack_u cfgP1 _ _ _ _ _ _ 1 4 32752); [exact HE1 | cfetch HC1 HX1 9%nat | exact Hsp | (right; split; [reflexivity | split; lia]) | reflexivity | ].
     intros mem2 xa2 HE2. pcn 0x3028.
-    refine (UTs_weak _ _ _ (cphase_loop_top _ _ _ _ HE2) _).
-    intros t Ht. refine (TrapAt_weak _ _ _ _ _ _ Ht _).
+    refine (UTs_weak _ _ _ (cphase_loop_top _ _ _ _ _ HE2) _).
+    intros t Ht. refine (TrapAt_weak _ _ _ _ _ _ _ Ht _).
     exact (EqEnv_UEnv cfgP1 _ _ _ HE2).
   Qed.
 End Cons.

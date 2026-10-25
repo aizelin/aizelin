@@ -44,7 +44,7 @@ Theorem system_runs (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
   curp = Wd 0 -> ctxs = ctxs_img -> @hw_ok 32 h ->
   DynBoot imgP curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) ->
   forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
-               (RiscvMachine.getXAddrs mb) (hboot h) s0 ->
+               (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
   forall n, Live imgP n s0.
 Proof.
   intros Hcur Hctxs Hok DB Hhi s0 Hs0 n.
@@ -59,7 +59,7 @@ Theorem system_runs_abs (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R
   curp = Wd 0 -> ctxs = ctxs_img -> @hw_ok 32 h ->
   DynBoot imgP curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) ->
   forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
-               (RiscvMachine.getXAddrs mb) (hboot h) s0 ->
+               (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
   exists cs, forall n, LiveA imgP n cs s0.
 Proof.
   intros Hcur Hctxs Hok DB Hhi s0 Hs0.
@@ -97,7 +97,7 @@ Qed.
     des registres définis, et le fait que l'exécution de [boot.s] mène à [StRet] ([KernelBoot.boot_correct]). *)
 Theorem system_runs_hex (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
-  forall s0, StRet (fst (exec_list boot_head regs h)) img_mem xs_img (hboot h) s0 ->
+  forall s0, StRet (fst (exec_list boot_head regs h)) img_mem xs_img nil (hboot h) s0 ->
   forall n, Live imgP n s0.
 Proof.
   intros Hok Hregs s0 Hs0 n. destruct (dynboot_hex regs Hregs) as (DB & Hhi).
@@ -106,7 +106,7 @@ Qed.
 
 Theorem system_runs_abs_hex (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
-  forall s0, StRet (fst (exec_list boot_head regs h)) img_mem xs_img (hboot h) s0 ->
+  forall s0, StRet (fst (exec_list boot_head regs h)) img_mem xs_img nil (hboot h) s0 ->
   exists cs, forall n, LiveA imgP n cs s0.
 Proof.
   intros Hok Hregs s0 Hs0. destruct (dynboot_hex regs Hregs) as (DB & Hhi).

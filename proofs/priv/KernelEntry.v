@@ -219,7 +219,7 @@ Section KernelEntry.
     rewrite (Hu o Ho), (Hu o' Ho'). lia.
   Qed.
 
-  Lemma Trip_csr_save pc regs mem xa h ctx c o :
+  Lemma Trip_csr_save pc regs mem xa lg h ctx c o :
     perm_trap Machine false c = false -> ccls_of (lookupCSR c) = CFive ->
     getReg regs 2 = ctx -> zone_p o ->
     (forall o, zone_p o -> Zmod.unsigned (slot ctx o) mod 4 = 0) ->
@@ -229,18 +229,18 @@ Section KernelEntry.
     XAt xa pc 2 ->
     FarCode (slot ctx o) pc 2 ->
     exists mem' xa',
-      Trip 2 (St pc regs mem xa h)
-           (St (adv pc 2) (setReg 5 (ZToReg (csr_get h (lookupCSR c))) regs) mem' xa' h) /\
+      Trip 2 (St pc regs mem xa lg h)
+           (St (adv pc 2) (setReg 5 (ZToReg (csr_get h (lookupCSR c))) regs) mem' xa' lg h) /\
       Memory.load_Z mem' (slot ctx o) 4 =
         Some (Zmod.unsigned (regToInt32 (ZToReg (csr_get h (lookupCSR c))))) /\
       Unch ctx [o] mem mem' xa xa' /\ mem' = stw ctx o (ZToReg (csr_get h (lookupCSR c))) mem /\ xa' = invalidateWrittenXAddrs 4 (slot ctx o) xa.
   Proof.
     intros Hp Hc Hr2 Ho Hal Hfar Hrd (Hl1 & Hv1 & Hl2 & Hv2 & _) (Hx1 & Hx2 & _) Hfc.
     set (v := ZToReg (csr_get h (lookupCSR c))).
-    pose proof (Trip_csrr (Hw := Hw) pc regs mem xa h 5 c Hp Hc (conj Hx1 (conj Hl1 Hv1))) as T1.
+    pose proof (Trip_csrr (Hw := Hw) pc regs mem xa lg h 5 c Hp Hc (conj Hx1 (conj Hl1 Hv1))) as T1.
     assert (Hr2': getReg (setReg 5 v regs) 2 = ctx).
     { rewrite getReg_setReg_diff by lia. exact Hr2. }
-    destruct (Trip_saves (Hw := Hw) 2 ctx zone_p [(5, o)] (Zmod.add pc 4) (setReg 5 v regs) mem xa h
+    destruct (Trip_saves (Hw := Hw) 2 ctx zone_p [(5, o)] (Zmod.add pc 4) (setReg 5 v regs) mem xa lg h
                 Hr2' (NoDup_cons o (fun H : In o (@nil Z) => H) (NoDup_nil _))) as (mem' & xa' & T2 & Hs & Hu & Hxs & Hmm & Hxx).
     - intros p [<-|[]]. exact Ho.
     - exact Hal.
@@ -390,7 +390,7 @@ Section KernelEntry.
 
   (** Une étape « lire un CSR dans t0, le ranger dans la zone de contexte », à partir d'un état
       où la mémoire [mem] ne diffère de [mem0] que par les mots de contexte [Sprev]. *)
-  Lemma phase_C (entry ctx: word) (k: nat) c o regs (mem0 mem: Mem) (xa0 xa: XAddrs) h (Sprev: list Z) :
+  Lemma phase_C (entry ctx: word) (k: nat) c o regs (mem0 mem: Mem) (xa0 xa: XAddrs) (lg: list LogItem) h (Sprev: list Z) :
     perm_trap Machine false c = false -> ccls_of (lookupCSR c) = CFive ->
     getReg regs 2 = ctx -> zone_p o ->
     (forall o, zone_p o -> Zmod.unsigned (slot ctx o) mod 4 = 0) ->
@@ -402,8 +402,8 @@ Section KernelEntry.
     Unch ctx Sprev mem0 mem xa0 xa ->
     CodeAt mem0 (adv entry k) (entry_c c o) -> XAt xa0 (adv entry k) 2 ->
     exists mem' xa',
-      Trip 2 (St (adv entry k) regs mem xa h)
-             (St (adv (adv entry k) 2) (setReg 5 (ZToReg (csr_get h (lookupCSR c))) regs) mem' xa' h) /\
+      Trip 2 (St (adv entry k) regs mem xa lg h)
+             (St (adv (adv entry k) 2) (setReg 5 (ZToReg (csr_get h (lookupCSR c))) regs) mem' xa' lg h) /\
       Memory.load_Z mem' (slot ctx o) 4 =
         Some (Zmod.unsigned (regToInt32 (ZToReg (csr_get h (lookupCSR c))))) /\
       Unch ctx [o] mem mem' xa xa' /\ mem' = stw ctx o (ZToReg (csr_get h (lookupCSR c))) mem /\ xa' = invalidateWrittenXAddrs 4 (slot ctx o) xa.
@@ -413,7 +413,7 @@ Section KernelEntry.
     { rewrite (load_after ctx Sprev mem0 mem xa0 xa o Hfar U Ho HS). exact Hrd. }
     assert (HF: forall o', In o' Sprev -> FarCode (slot ctx o') (adv entry k) 2)
       by (intros o' Ho'; exact (Hfc o' k 2%nat (proj1 (HS o' Ho')) Hk)).
-    apply (Trip_csr_save (adv entry k) regs mem xa h ctx c o Hp Hc Hr2 Ho Hal Hfar Hrd').
+    apply (Trip_csr_save (adv entry k) regs mem xa lg h ctx c o Hp Hc Hr2 Ho Hal Hfar Hrd').
     - exact (CodeAt_unch ctx Sprev mem0 mem xa0 xa (entry_c c o) U (adv entry k) HF Hcode).
     - exact (XAt_unch ctx Sprev mem0 mem xa0 xa U 2%nat (adv entry k) HF Hxa).
     - exact (Hfc o k 2%nat Ho Hk).
@@ -437,7 +437,7 @@ Section KernelEntry.
     split; [exact Hz|]. destruct Ht as [E|[E|[E|[E|E]]]]; rewrite E; assumption.
   Qed.
 
-  Theorem trap_entry_correct (entry ctx: word) (jal_imm: Z) (regs0: Registers) (mem0: Mem) (xa0: XAddrs) (h0: HW) :
+  Theorem trap_entry_correct (entry ctx: word) (jal_imm: Z) (regs0: Registers) (mem0: Mem) (xa0: XAddrs) (lg: list LogItem) (h0: HW) :
     Zmod.unsigned entry mod 4 = 0 -> Zmod.unsigned entry + 4 * 42 < 2 ^ 32 ->
     ZToReg (h_mscratch h0) = ctx ->
     Zmod.unsigned ctx mod 4 = 0 -> Zmod.unsigned ctx + 144 <= 2 ^ 32 ->
@@ -446,8 +446,8 @@ Section KernelEntry.
     (forall o, zone_p o -> exists z, Memory.load_Z mem0 (slot ctx o) 4 = Some z) ->
     Utility.remu (Utility.add (adv entry 41) (ZToReg jal_imm)) (ZToReg 4) = ZToReg 0 ->
     exists regs' mem' xa' h' ksp,
-      Trip 42 (St entry regs0 mem0 xa0 h0)
-              (St (Utility.add (adv entry 41) (ZToReg jal_imm)) regs' mem' xa' h') /\
+      Trip 42 (St entry regs0 mem0 xa0 lg h0)
+              (St (Utility.add (adv entry 41) (ZToReg jal_imm)) regs' mem' xa' lg h') /\
       h' = hs_mscratch h0 0 /\
       Memory.load_Z mem0 (slot ctx 140) 4 = Some ksp /\
       getReg regs' 1 = Utility.add (adv entry 41) (ZToReg 4) /\
@@ -484,10 +484,10 @@ Section KernelEntry.
     apply XAt_add in Hxa. destruct Hxa as [Hxs Hxt].
     destruct Hx0 as [Hx0 _].
     (* A : csrrw sp, mscratch, sp *)
-    pose proof (Trip_csrrw_mscratch (Hw := Hw) entry regs0 mem0 xa0 h0 2 2 (conj Hx0 (conj Hl0 Hv0))) as TA.
+    pose proof (Trip_csrrw_mscratch (Hw := Hw) entry regs0 mem0 xa0 lg h0 2 2 (conj Hx0 (conj Hl0 Hv0))) as TA.
     set (regs1 := setReg 2 ctx regs0).
     set (h1 := hs_mscratch h0 (regToZ_unsigned (getReg regs0 2))).
-    assert (TA': Trip 1 (St entry regs0 mem0 xa0 h0) (St (Zmod.add entry 4) regs1 mem0 xa0 h1)).
+    assert (TA': Trip 1 (St entry regs0 mem0 xa0 lg h0) (St (Zmod.add entry 4) regs1 mem0 xa0 lg h1)).
     { subst regs1 h1. rewrite <-Hctx. exact TA. }
     clear TA.
     (* B : les sauvegardes *)
@@ -497,7 +497,7 @@ Section KernelEntry.
       by (intros o Ho; apply Hrd; apply Hzs; exact Ho).
     assert (Hfc_save: forall o, In o (map snd save_list) -> FarCode (slot ctx o) (Zmod.add entry 4) (length save_list))
       by (intros o Ho; exact (Hfc o 1%nat 30%nat (Hzs o Ho) ltac:(lia))).
-    destruct (Trip_saves (Hw := Hw) 2 ctx zone_p save_list (Zmod.add entry 4) regs1 mem0 xa0 h1
+    destruct (Trip_saves (Hw := Hw) 2 ctx zone_p save_list (Zmod.add entry 4) regs1 mem0 xa0 lg h1
                 Hr1 nodup_save_list zone_save_list Hal Hfar Hrd_save Hsc Hxs Hfc_save)
       as (mem1 & xa1 & TB & SB & UB1 & UB2 & EB & EBx).
     assert (UB: Unch ctx (map snd save_list) mem0 mem1 xa0 xa1) by (split; assumption).
@@ -520,7 +520,7 @@ Section KernelEntry.
     assert (Hz136: zone_p 136) by (split; [split; lia|reflexivity]).
     assert (Hz140: zone_p 140) by (split; [split; lia|reflexivity]).
     (* C1 : mscratch -> 8 *)
-    destruct (phase_C entry ctx 31%nat 832 8 regs1 mem0 mem1 xa0 xa1 h1 (map snd save_list)
+    destruct (phase_C entry ctx 31%nat 832 8 regs1 mem0 mem1 xa0 xa1 lg h1 (map snd save_list)
                 eq_refl eq_refl Hr1 Hz8 Hal Hfar Hfc ltac:(lia) (Hrd 8 Hz8)
                 (fun o' Ho' => let f := save_snd_facts o' Ho' in conj (proj1 f) (proj1 (proj2 f)))
                 UB Hc1 Hxc1) as (mem2 & xa2 & TC1 & SC1 & UC1 & EC1 & EX1).
@@ -529,7 +529,7 @@ Section KernelEntry.
     assert (U2: Unch ctx (map snd save_list ++ [8]) mem0 mem2 xa0 xa2)
       by exact (Unch_trans ctx _ _ mem0 mem1 mem2 xa0 xa1 xa2 UB UC1).
     (* C2 : mepc -> 128 *)
-    destruct (phase_C entry ctx 33%nat 833 128 regs2 mem0 mem2 xa0 xa2 h1 (map snd save_list ++ [8])
+    destruct (phase_C entry ctx 33%nat 833 128 regs2 mem0 mem2 xa0 xa2 lg h1 (map snd save_list ++ [8])
                 eq_refl eq_refl Hr2 Hz128 Hal Hfar Hfc ltac:(lia) (Hrd 128 Hz128)
                 (HS_app _ _ _ (HS_save 128 ltac:(tauto)) (single_ne 8 128 Hz8 ltac:(lia)))
                 U2 Hc2 Hxc2) as (mem3 & xa3 & TC2 & SC2 & UC2 & EC2 & EX2).
@@ -538,7 +538,7 @@ Section KernelEntry.
     assert (U3: Unch ctx ((map snd save_list ++ [8]) ++ [128]) mem0 mem3 xa0 xa3)
       by exact (Unch_trans ctx _ _ mem0 mem2 mem3 xa0 xa2 xa3 U2 UC2).
     (* C3 : mcause -> 132 *)
-    destruct (phase_C entry ctx 35%nat 834 132 regs3 mem0 mem3 xa0 xa3 h1 ((map snd save_list ++ [8]) ++ [128])
+    destruct (phase_C entry ctx 35%nat 834 132 regs3 mem0 mem3 xa0 xa3 lg h1 ((map snd save_list ++ [8]) ++ [128])
                 eq_refl eq_refl Hr3 Hz132 Hal Hfar Hfc ltac:(lia) (Hrd 132 Hz132)
                 (HS_app _ _ _ (HS_app _ _ _ (HS_save 132 ltac:(tauto)) (single_ne 8 132 Hz8 ltac:(lia)))
                         (single_ne 128 132 Hz128 ltac:(lia)))
@@ -548,7 +548,7 @@ Section KernelEntry.
     assert (U4: Unch ctx (((map snd save_list ++ [8]) ++ [128]) ++ [132]) mem0 mem4 xa0 xa4)
       by exact (Unch_trans ctx _ _ mem0 mem3 mem4 xa0 xa3 xa4 U3 UC3).
     (* C4 : mtval -> 136 *)
-    destruct (phase_C entry ctx 37%nat 835 136 regs4 mem0 mem4 xa0 xa4 h1 (((map snd save_list ++ [8]) ++ [128]) ++ [132])
+    destruct (phase_C entry ctx 37%nat 835 136 regs4 mem0 mem4 xa0 xa4 lg h1 (((map snd save_list ++ [8]) ++ [128]) ++ [132])
                 eq_refl eq_refl Hr4 Hz136 Hal Hfar Hfc ltac:(lia) (Hrd 136 Hz136)
                 (HS_app _ _ _ (HS_app _ _ _ (HS_app _ _ _ (HS_save 136 ltac:(tauto)) (single_ne 8 136 Hz8 ltac:(lia)))
                         (single_ne 128 136 Hz128 ltac:(lia))) (single_ne 132 136 Hz132 ltac:(lia)))
@@ -576,21 +576,21 @@ Section KernelEntry.
     assert (fetchF: fetchable (adv entry 41) mem5 xa5 (IInstruction (Jal 1 jal_imm))).
     { split; [exact (Hx_unch 41%nat ltac:(lia) Hxj)|split; [|exact Hvj]].
       rewrite (Hld_unch 41%nat ltac:(lia)). exact Hlj. }
-    pose proof (Trip_csrrw_mscratch (Hw := Hw) (adv entry 39) regs5 mem5 xa5 h1 0 0 fetchD) as TD.
+    pose proof (Trip_csrrw_mscratch (Hw := Hw) (adv entry 39) regs5 mem5 xa5 lg h1 0 0 fetchD) as TD.
     set (h2 := hs_mscratch h1 (regToZ_unsigned (getReg regs5 0))) in *.
     destruct (Hrd 140 Hz140) as [ksp Hksp].
     assert (Hksp5: Memory.load_Z mem5 (slot ctx 140) 4 = Some ksp).
     { rewrite (load_after ctx Sf mem0 mem5 xa0 xa5 140 Hfar U5f Hz140
                  (fun o' Ho' => conj (zone_Sf o' Ho') (Sf_ne_140 o' Ho'))).
       exact Hksp. }
-    assert (TE: Trip 1 (St (adv entry 40) regs5 mem5 xa5 h2)
+    assert (TE: Trip 1 (St (adv entry 40) regs5 mem5 xa5 lg h2)
                   (St (Zmod.add (adv entry 40) 4)
-                      (setReg 2 (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) ksp)) regs5) mem5 xa5 h2)).
-    { apply (Trip_lw (Hw := Hw) (adv entry 40) regs5 mem5 xa5 h2 2 2 140 ksp fetchE).
+                      (setReg 2 (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) ksp)) regs5) mem5 xa5 lg h2)).
+    { apply (Trip_lw (Hw := Hw) (adv entry 40) regs5 mem5 xa5 lg h2 2 2 140 ksp fetchE).
       - rewrite Hr5. exact (Hal 140 Hz140).
       - rewrite Hr5. exact Hksp5. }
     set (regs6 := setReg 2 (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) ksp)) regs5).
-    pose proof (Trip_jal (adv entry 41) regs6 mem5 xa5 h2 1 jal_imm fetchF Hjal) as TF.
+    pose proof (Trip_jal (adv entry 41) regs6 mem5 xa5 lg h2 1 jal_imm fetchF Hjal) as TF.
     set (regs7 := setReg 1 (Utility.add (adv entry 41) (ZToReg 4)) regs6).
     exists regs7, mem5, xa5, h2, ksp.
     assert (Hz4: forall r, In r save_regs -> zone_p (4 * r)).

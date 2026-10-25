@@ -85,12 +85,12 @@ Lemma Snips_ext (mR m : mem32) xa : Snips m xa -> Snips (map.putmany mR m) xa.  
     pose proof (ctx_unsigned cbase npn q Hqlt Hcb) as E.
     assert (Hca : Zmod.unsigned (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat q))) mod 4 = 0) by (rewrite E; Z.div_mod_to_equations; lia).
     assert (Hcr : Zmod.unsigned (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat q))) + 144 <= 2 ^ 32) by (rewrite E; lia).
-    destruct (trap_exit_a0_RT (Hw := eq_refl) ret_addr (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat q))) (getRegs b') (map.putmany mR (getMem b')) (getXAddrs b') h1 z128 z8 z0
+    destruct (trap_exit_a0_RT (Hw := eq_refl) ret_addr (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat q))) (getRegs b') (map.putmany mR (getMem b')) (getXAddrs b') (getLog b') h1 z128 z8 z0
                 Hca Hcr Ha0 (CodeAt_ext mR _ _ _ Hcode) Hxa (load_Z_ext mR _ _ _ _ Hz128) (load_Z_ext mR _ _ _ _ Hz8)
                 (load_Z_ext mR _ _ _ _ Hz0) Hcfg0 (Snips_ext mR _ _ Hsn) Hra4
                 (fun r Hr => match Hrd r Hr with ex_intro _ z Hz => ex_intro _ z (load_Z_ext mR _ _ _ _ Hz) end))
       as (regs' & h' & Hh' & Hsp & Hregs & Hinit & HRT).
-    assert (Hnext : RTs (StRet regs' (map.putmany mR (getMem b')) (getXAddrs b') h') PostU).
+    assert (Hnext : RTs (StRet regs' (map.putmany mR (getMem b')) (getXAddrs b') (getLog b') h') PostU).
     { intros s' (_ & m & mc & -> & _). apply RT_done. unfold PostU. cbn [mpmode].
       subst h'. cbv [hs_pmpcfg0 hs_mscratch hs_mepc]. cbn [h_mpp]. rewrite Hmpp. discriminate. }
     destruct b' as [mb mcb]. cbn [getMem getXAddrs getRegs getPc getNextPc getMachine getMetrics] in *.
@@ -242,7 +242,7 @@ Lemma Snips_ext (mR m : mem32) xa : Snips m xa -> Snips (map.putmany mR m) xa.  
       unfold RdataK in Hmem. ecancel_assumption. }
     assert (Hsp2: getReg (getRegs b0) 2 = stack_hi).
     { assert (Hsp': map.get (getRegs b0) 2 = Some stack_hi) by exact Hsp. unfold getReg. rewrite Hsp'. reflexivity. }
-    destruct (tramp_RT (Hw := eq_refl) tramp_pc stack_hi (getRegs b0) (getMem b0) (getXAddrs b0) h1 jal_imm
+    destruct (tramp_RT (Hw := eq_refl) tramp_pc stack_hi (getRegs b0) (getMem b0) (getXAddrs b0) (getLog b0) h1 jal_imm
                 Hca4 Hcr4 Hsp2 Hlds Hcode_t Hxa_t ltac:(rewrite Hjal; exact Halr))
       as ((Hsp1 & Hval1 & Hoth1 & Hset1 & Hmapoth1) & HT).
     set (regs1 := loads_regs stack_hi tramp_loads (getRegs b0) (getMem b0)) in *.
@@ -250,8 +250,8 @@ Lemma Snips_ext (mR m : mem32) xa : Snips m xa -> Snips (map.putmany mR m) xa.  
     refine (HT PostU _ (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h1) Machine) _).
     2: { cbn [getMem getXAddrs getRegs getPc getNextPc getMachine getMetrics] in *.
          split; [exact Hhw|]. exists m0, mc0. split; [reflexivity|].
-         refine (conj Hpc0 (conj (eq_trans Hnpc (f_equal (fun x => Zmod.add x (bits.of_Z 32 4)) Hpc0)) (conj eq_refl (conj eq_refl eq_refl)))). }
-    intros s1 HQ. destruct HQ as (Hok1 & m1 & mc1 & -> & Hpc1 & Hnp1 & Hr1 & Hm1 & Hx1).
+         refine (conj Hpc0 (conj (eq_trans Hnpc (f_equal (fun x => Zmod.add x (bits.of_Z 32 4)) Hpc0)) (conj eq_refl (conj eq_refl (conj eq_refl eq_refl))))). }
+    intros s1 HQ. destruct HQ as (Hok1 & m1 & mc1 & -> & Hpc1 & Hnp1 & Hr1 & Hm1 & Hx1 & Hlg1).
     cbn [getMem getXAddrs getRegs getPc getNextPc getMachine getMetrics] in *.
     assert (Hpcb1: getPc (mkMetricRiscvMachine m1 mc1) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel))
       by (exact (eq_trans Hpc1 Hjal)).
@@ -397,7 +397,7 @@ Lemma Snips_ext (mR m : mem32) xa : Snips m xa -> Snips (map.putmany mR m) xa.  
     assert (Hksp_val: Memory.load_Z (getMem (mkMetricRiscvMachine m0 mc0)) (slot ctx 140) 4 = Some (Zmod.unsigned stack_hi)).
     { rewrite <- Hksp. exact (ctx_load_val cbase ctxs p 35 _ _ ltac:(rewrite Hl1; lia) Harr). }
     destruct (trap_entry_RT (Hw := eq_refl) entry ctx ie (getRegs (mkMetricRiscvMachine m0 mc0))
-                  (getMem (mkMetricRiscvMachine m0 mc0)) (getXAddrs (mkMetricRiscvMachine m0 mc0)) h0
+                  (getMem (mkMetricRiscvMachine m0 mc0)) (getXAddrs (mkMetricRiscvMachine m0 mc0)) (getLog (mkMetricRiscvMachine m0 mc0)) h0
                   Hea Her Hmscr Hca' Hcr' Hdisj Hcode_e Hxa_e Hrd Hrem_t)
       as (regs' & mem' & xa' & h' & ksp & (Hh' & Hksp' & Hra1 & Hsp1 & Hr5 & Hoth & Hsaves & Hl8 & Hl128
                     & Hl132 & Hl136 & Hunch & Hmeq & Hxeq & Hmapoth & Hmap1 & Hmap2 & Hmap5) & HT).
@@ -405,8 +405,8 @@ Lemma Snips_ext (mR m : mem32) xa : Snips m xa -> Snips (map.putmany mR m) xa.  
     refine (HT PostU _ (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) Machine) _).
     2: { split; [exact Hhw|]. exists m0, mc0. split; [reflexivity|].
          exact (conj Hpc_in (conj (eq_trans Hnpc (f_equal (fun x => Zmod.add x (bits.of_Z 32 4)) Hpc_in))
-                  (conj eq_refl (conj eq_refl eq_refl)))). }
-    intros s1 HQ. destruct HQ as (Hok1 & m1 & mc1 & -> & Hpc1 & Hnp1 & Hr1 & Hm1 & Hx1).
+                  (conj eq_refl (conj eq_refl (conj eq_refl eq_refl))))). }
+    intros s1 HQ. destruct HQ as (Hok1 & m1 & mc1 & -> & Hpc1 & Hnp1 & Hr1 & Hm1 & Hx1 & Hlg1).
     subst h'.
     set (regs0 := getRegs (mkMetricRiscvMachine m0 mc0)) in *.
     assert (Hmeq': mem' = stw ctx 136 (ZToReg (h_mtval h0)) (stw ctx 132 (ZToReg (h_mcause h0))
@@ -574,7 +574,7 @@ Lemma Snips_ext (mR m : mem32) xa : Snips m xa -> Snips (map.putmany mR m) xa.  
     destruct sl as [ [ml mcl] csl mdl ].
     pose proof HPC as HPC0.
     destruct HPC as (Hbc & Hcs & Hmd).
-    destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & Hc & Hi & Ht & Hpc' & Hnpc' & Hregs' & Hmem' & Hxa').
+    destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & Hc & Hi & Ht & Hpc' & Hnpc' & Hregs' & Hmem' & Hxa' & _).
     cbn [mpbase getMachine] in Hregs', Hmem', Hxa', Ht.
     subst t.
     cbn [mpbase getMachine] in Hbc.

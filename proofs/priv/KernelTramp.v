@@ -61,14 +61,14 @@ Section KernelTramp.
   Lemma setReg_zero (regs: Registers) v : setReg 0 v regs = regs.
   Proof. reflexivity. Qed.
 
-  Theorem tramp_correct (pc ksp: word) (regs: Registers) (mem: Mem) (xa: XAddrs) (h: HW) (jal_imm: Z) :
+  Theorem tramp_correct (pc ksp: word) (regs: Registers) (mem: Mem) (xa: XAddrs) (lg: list LogItem) (h: HW) (jal_imm: Z) :
     Zmod.unsigned ksp mod 4 = 0 -> Zmod.unsigned ksp + 144 <= 2 ^ 32 ->
     getReg regs 2 = ksp ->
     (forall p, In p tramp_loads -> exists z, Memory.load_Z mem (slot ksp (snd p)) 4 = Some z) ->
     CodeAt mem pc (tramp_prog jal_imm) -> XAt xa pc 9 ->
     Utility.remu (Utility.add (adv pc 8) (ZToReg jal_imm)) (ZToReg 4) = ZToReg 0 ->
     exists regs',
-      Trip 9 (St pc regs mem xa h) (St (Utility.add (adv pc 8) (ZToReg jal_imm)) regs' mem xa h) /\
+      Trip 9 (St pc regs mem xa lg h) (St (Utility.add (adv pc 8) (ZToReg jal_imm)) regs' mem xa lg h) /\
       getReg regs' 2 = ksp /\
       (forall r z i, (i < 8)%nat -> r = 10 + Z.of_nat i ->
          Memory.load_Z mem (slot ksp (4 * Z.of_nat i)) 4 = Some z ->
@@ -87,10 +87,10 @@ Section KernelTramp.
     change 9%nat with (length tramp_loads + 1)%nat in Hxa. apply XAt_add in Hxa as [Hxl Hxj].
     cbn [CodeAt] in Hjal. destruct Hjal as (Hlj & Hvj & _).
     cbn [XAt] in Hxj. destruct Hxj as (Hxj & _).
-    destruct (Trip_loads (Hw := Hw) 2 ksp zone_p tramp_loads pc regs mem xa h Hr2 nodup_tramp_loads
+    destruct (Trip_loads (Hw := Hw) 2 ksp zone_p tramp_loads pc regs mem xa lg h Hr2 nodup_tramp_loads
                 tramp_loads_range tramp_loads_zone Hzal Hrd Hlds Hxl)
       as (regs1 & T1 & Hb & Hother & Hval & Hmap & Hset).
-    pose proof (Trip_jal (adv pc (length tramp_loads)) regs1 mem xa h 0 jal_imm
+    pose proof (Trip_jal (adv pc (length tramp_loads)) regs1 mem xa lg h 0 jal_imm
                   (conj Hxj (conj Hlj Hvj)) Hal) as T2.
     rewrite setReg_zero in T2.
     exists regs1. refine (conj _ (conj Hb (conj _ (conj _ (conj _ _))))).

@@ -68,15 +68,15 @@ Section AbsLink.
                     & Halr & Halu & Hra4 & Hca4 & Hcr4 & Hcodefar & Hca & Hcb & Hklt).
     destruct HD as (Hl1 & Hl2 & Hcur & Hinv & Hok0 & _).
     set (s0 := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
-    assert (HUT : UT s0 (fun t => TrapAny h0 t /\ TrapRam h0 (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) t)).
+    assert (HUT : UT s0 (fun t => TrapAny (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) h0 t /\ TrapRam h0 (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) t)).
     { refine (user_UTR Hled (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0) (RiscvMachine.getMem m0)
-                (RiscvMachine.getXAddrs m0) h0 HE0 Hpcc Hu s0 _).
+                (RiscvMachine.getXAddrs m0) (RiscvMachine.getLog m0) h0 HE0 Hpcc Hu s0 _).
       refine (conj Hok0 (ex_intro _ m0 (ex_intro _ mc0 _))).
-      refine (conj eq_refl (conj eq_refl (conj Hnpc (conj eq_refl (conj eq_refl eq_refl))))). }
+      refine (conj eq_refl (conj eq_refl (conj Hnpc (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))))). }
     pose proof (UT_RM s0 _ HUT) as HUT'.
     unfold UT in HUT' |- *. eapply runsToNonDet.runsTo_weaken; [exact HUT'|].
     intros t ((HTA & (m & mc & HTS & HR)) & HRM).
-    split; [exact (TrapAny_mode _ _ HTA)|].
+    split; [exact (TrapAny_mode _ _ _ HTA)|].
     pose proof HTS as HTS0.
     destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & _ & _ & Ht & _ & _ & Hregs' & _ & _).
     assert (Hlow : forall x, Kset pf slo shi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it R00
@@ -92,8 +92,8 @@ Section AbsLink.
       - intros x Hk Hin. exact (R4 x (Hlow x Hk) Hin).
       - intros r Hr. pose proof (HRM r Hr) as Hd. rewrite Ht in Hd. cbn [mpbase getMachine] in Hd, Hregs'.
         rewrite Hregs' in Hd. exact Hd. }
-    eapply runsToNonDet.runsTo_weaken; [exact (HKS curp ctxs qs R m0 mc0 h0 _ t HD0 Hpmp Hctx HPC HTS0 HTA)|].
-    intros s' (c1 & c2 & c3 & c4 & c5 & c6 & c7 & c8 & c9 & c10 & c11 & c12 & c13 & c14 & c15 & Hab').
+    eapply runsToNonDet.runsTo_weaken; [exact (HKS curp ctxs qs R m0 mc0 h0 _ _ t HD0 Hpmp Hctx HPC HTS0 HTA)|].
+    intros s' ((c1 & c2 & c3 & c4 & c5 & c6 & c7 & c8 & c9 & c10 & c11 & c12 & c13 & c14 & c15 & Hab') & _).
     exists c1, c2, c3, c4, c5, c6, c7. refine (conj c8 (conj c9 (conj c10 (conj c11 (conj c12 (conj c13 (conj c14 (conj c15 _)))))))).
     exact (AbsRun_trans _ _ _ _ Habs Hab').
   Qed.
@@ -107,10 +107,10 @@ Theorem boot_good2L (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp 
   @hw_ok 32 h -> DynBoot P curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) -> CtxAll (pr_npn P) ctxs ->
   Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = 0x60 ->
   forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
-               (RiscvMachine.getXAddrs mb) (hboot h) s0 -> Good2L P (cs_of curp ctxs qs) s0.
+               (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 -> Good2L P (cs_of curp ctxs qs) s0.
   Proof.
     intros Hlo Hentry Hctx Hok DB Hhi Hctxall Hc0 s0 Hs0.
-    destruct Hs0 as (Hok1 & m & mc & Hs & Hpc & Hnp' & Hr & Hm & Hx).
+    destruct Hs0 as (Hok1 & m & mc & Hs & Hpc & Hnp' & Hr & Hm & Hx & Hlg).
     destruct m as [r0 p0 n0 m0 x0 l0 t0].
     cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs RiscvMachine.getMem
          RiscvMachine.getXAddrs] in Hpc, Hnp', Hr, Hm, Hx.

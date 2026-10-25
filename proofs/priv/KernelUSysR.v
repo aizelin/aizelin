@@ -166,18 +166,18 @@ Section SysR.
     exists m mc, TrapState h (sP m mc (of_hw h) User) t /\
       RamOnly (h_pmpcfg0 h) mem0 xa0 m.(RiscvMachine.getMem) m.(RiscvMachine.getXAddrs).
 
-  Lemma TrapAt_ram pcE Rp (E: Mem -> @XAddrs 32 -> Prop) h t mem0 xa0 :
-    TrapAt pcE Rp E h t -> (forall m x, E m x -> RamOnly (h_pmpcfg0 h) mem0 xa0 m x) -> TrapRam h mem0 xa0 t.
-  Proof. intros (m & mc & H1 & _ & _ & H4) HE. exists m, mc. exact (conj H1 (HE _ _ H4)). Qed.
+  Lemma TrapAt_ram pcE Rp (E: Mem -> @XAddrs 32 -> Prop) lg h t mem0 xa0 :
+    TrapAt pcE Rp E lg h t -> (forall m x, E m x -> RamOnly (h_pmpcfg0 h) mem0 xa0 m x) -> TrapRam h mem0 xa0 t.
+  Proof. intros (m & mc & H1 & _ & _ & H4 & _) HE. exists m, mc. exact (conj H1 (HE _ _ H4)). Qed.
 
   (** ** Les lemmes de phase qui changent la mémoire, avec [RamOnly] *)
-  Lemma sw_stack_uR c regs mem xa h pc rs2 off sp0 P :
+  Lemma sw_stack_uR c regs mem xa lg h pc rs2 off sp0 P :
     UEnv c mem xa h -> ufetchable h pc mem xa (IInstruction (Sw 2 rs2 off)) ->
     getReg regs 2 = ZToReg sp0 ->
     ((c = cfgP0 /\ 0x4000 <= sp0 + off /\ sp0 + off + 4 <= 0x6000) \/ (c = cfgP1 /\ 0x6000 <= sp0 + off /\ sp0 + off + 4 <= 0x8000)) ->
     (sp0 + off) mod 4 = 0 ->
-    (forall mem' xa', UEnv c mem' xa' h -> RamOnly c mem xa mem' xa' -> UTs (USt (Zmod.add pc 4) regs mem' xa' h) P) ->
-    UTs (USt pc regs mem xa h) P.
+    (forall mem' xa', UEnv c mem' xa' h -> RamOnly c mem xa mem' xa' -> UTs (USt (Zmod.add pc 4) regs mem' xa' lg h) P) ->
+    UTs (USt pc regs mem xa lg h) P.
   Proof.
     intros HE Hf Hsp Hrg Ho2 Hk. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
     assert (Ho0: 0x4000 <= sp0 + off) by (destruct Hrg as [(_ & A & _) | (_ & A & _)]; lia).
@@ -213,9 +213,9 @@ Section SysR.
           apply (gate_code_fetch c h0 n); [first [left; split; [reflexivity | lia] | right; split; [reflexivity | lia]] | exact Hp]
       end ].
 
-  Lemma phase_startR regs mem xa h :
+  Lemma phase_startR regs mem xa lg h :
     UEnv cfgP0 mem xa h ->
-    UTs (USt (pcZ 0x2000) regs mem xa h) (TrapAt 0x2074 SendRp (fun m x => UEnv cfgP0 m x h /\ RamOnly cfgP0 mem xa m x) h).
+    UTs (USt (pcZ 0x2000) regs mem xa lg h) (TrapAt 0x2074 (fun r => SendRp r /\ SendV 0 r) (fun m x => UEnv cfgP0 m x h /\ RamOnly cfgP0 mem xa m x) lg h).
   Proof.
     intros HE. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
     eapply UTauipc; [pfetch HC HX 0%nat | ]. pcn 0x2004.
@@ -223,30 +223,30 @@ Section SysR.
     eapply UTjal; [pfetch HC HX 2%nat | vm_compute; reflexivity | ]. pcn 0x2018.
     eapply UTaddi; [pfetch HC HX 6%nat | ]. pcn 0x201c.
     eapply UTaddi; [pfetch HC HX 7%nat | ]. pcn 0x2020.
-    lazymatch goal with |- UTs (USt ?p ?r ?m ?x ?hh) ?P =>
+    lazymatch goal with |- UTs (USt ?p ?r ?m ?x ?lg ?hh) ?P =>
       assert (Hsp: getReg r 2 = ZToReg 24560) by (rsimp; repeat rewrite add_ZToReg32; reflexivity);
       revert Hsp; generalize r; intros R Hsp end.
-    eapply (sw_stack_uR cfgP0 _ _ _ _ _ 30 0 24560); [exact HE | pfetch HC HX 8%nat | exact Hsp | (left; split; [reflexivity | split; lia]) | reflexivity | ].
+    eapply (sw_stack_uR cfgP0 _ _ _ _ _ _ 30 0 24560); [exact HE | pfetch HC HX 8%nat | exact Hsp | (left; split; [reflexivity | split; lia]) | reflexivity | ].
     intros mem1 xa1 HE1 HR1. pcn 0x2024. pose proof HE1 as (HC1 & HX1 & _).
-    eapply (sw_stack_uR cfgP0 _ _ _ _ _ 1 4 24560); [exact HE1 | pfetch HC1 HX1 9%nat | exact Hsp | (left; split; [reflexivity | split; lia]) | reflexivity | ].
+    eapply (sw_stack_uR cfgP0 _ _ _ _ _ _ 1 4 24560); [exact HE1 | pfetch HC1 HX1 9%nat | exact Hsp | (left; split; [reflexivity | split; lia]) | reflexivity | ].
     intros mem2 xa2 HE2 HR2. pcn 0x2028. pose proof HE2 as (HC2 & HX2 & _).
-    eapply (sw_stack_uR cfgP0 _ _ _ _ _ 8 8 24560); [exact HE2 | pfetch HC2 HX2 10%nat | exact Hsp | (left; split; [reflexivity | split; lia]) | reflexivity | ].
+    eapply (sw_stack_uR cfgP0 _ _ _ _ _ _ 8 8 24560); [exact HE2 | pfetch HC2 HX2 10%nat | exact Hsp | (left; split; [reflexivity | split; lia]) | reflexivity | ].
     intros mem3 xa3 HE3 HR3. pcn 0x202c.
     pose proof HE3 as (HC3 & HX3 & _).
     eapply UTaddi; [pfetch HC3 HX3 11%nat | ]. pcn 0x2030.
-    refine (UTs_weak _ _ _ (phase_loop_top _ _ _ _ 0 HE3 _ _) _).
+    refine (UTs_weak _ _ _ (phase_loop_top _ _ _ _ _ 0 HE3 _ _) _).
     - rsimp. repeat rewrite add_ZToReg32. reflexivity.
     - lia.
-    - intros t (m & mc & Ht & Hpc & Hr & Em & Ex). exists m, mc.
-      refine (conj Ht (conj Hpc (conj Hr _))). rewrite Em, Ex.
+    - intros t (m & mc & Ht & Hpc & Hr & (Em & Ex) & Hl). exists m, mc.
+      refine (conj Ht (conj Hpc (conj Hr (conj _ Hl)))). rewrite Em, Ex.
       exact (conj HE3 (RamOnly_trans _ _ _ _ _ _ _ HR1 (RamOnly_trans _ _ _ _ _ _ _ HR2 HR3))).
   Qed.
 
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
 
-  Lemma cphase_tailR regs mem xa h :
+  Lemma cphase_tailR regs mem xa lg h :
     UEnv cfgP1 mem xa h ->
-    UTs (USt (pcZ 0x3048) regs mem xa h) (TrapAt 0x3074 CYieldRp (fun m x => UEnv cfgP1 m x h /\ RamOnly cfgP1 mem xa m x) h).
+    UTs (USt (pcZ 0x3048) regs mem xa lg h) (TrapAt 0x3074 CYieldRp (fun m x => UEnv cfgP1 m x h /\ RamOnly cfgP1 mem xa m x) lg h).
   Proof.
     intros HE. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
     eapply UTjal; [cfetch HC HX 18%nat | vm_compute; reflexivity | ]. pcn 0x3070.
@@ -257,28 +257,29 @@ Section SysR.
     - rewrite Hm, Hx. exact (conj HE (RamOnly_refl _ _ _)).
   Qed.
 
-  Lemma cphase_after_recvR regs mem xa h :
+  Lemma cphase_after_recvR regs mem xa lg h :
     UEnv cfgP1 mem xa h -> getReg regs 1 = pcZ 0x3030 ->
-    UTs (USt (pcZ 0x3068) regs mem xa h) (TrapAt 0x3074 CYieldRp (fun m x => UEnv cfgP1 m x h /\ RamOnly cfgP1 mem xa m x) h).
+    UTs (USt (pcZ 0x3068) regs mem xa lg h)
+        (TrapAt 0x3074 CYieldRp (fun m x => UEnv cfgP1 m x h /\ RamOnly cfgP1 mem xa m x) (cons_out (getReg regs 11) lg) h).
   Proof.
     intros HE Hra. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
-    eapply UTaddi; [cfetch HC HX 26%nat | ]. pcn 0x306c.
-    eapply UTjalr; [cfetch HC HX 27%nat | rsimp; rewrite Hra; vm_compute; reflexivity | ].
-    rewrite setReg_0. rsimp. rewrite Hra. pcn 0x3030.
-    eapply UTaddi; [cfetch HC HX 12%nat | ]. pcn 0x3034.
-    lazymatch goal with |- UTs (USt ?p ?r ?m ?x ?hh) ?P =>
-      destruct (Utility.reg_eqb (getReg r 10) (getReg r 31)) eqn:Hb;
-      [ eapply UTbeqt; [cfetch HC HX 13%nat | exact Hb | vm_compute; reflexivity | ]
-      | eapply UTbeqn; [cfetch HC HX 13%nat | exact Hb | ] ]
-    end.
-    - pcn 0x3048. apply cphase_tailR. exact HE.
-    - pcn 0x3038.
+    assert (Ha0: Utility.add (getReg regs 11) (ZToReg 0) = getReg regs 11) by exact (add_of_Z0 _).
+    unfold cons_out. destruct (Utility.reg_eqb (getReg regs 11) (ZToReg (-1))) eqn:Hb.
+    all: eapply UTaddi; [cfetch HC HX 26%nat | ]; pcn 0x306c;
+      eapply UTjalr; [cfetch HC HX 27%nat | rsimp; rewrite Hra; vm_compute; reflexivity | ];
+      rewrite setReg_0; rsimp; rewrite Hra; pcn 0x3030;
+      eapply UTaddi; [cfetch HC HX 12%nat | ]; pcn 0x3034.
+    - eapply UTbeqt; [cfetch HC HX 13%nat | rsimp; repeat rewrite add_ZToReg32; rewrite Ha0; exact Hb | vm_compute; reflexivity | ].
+      pcn 0x3048. apply cphase_tailR. exact HE.
+    - eapply UTbeqn; [cfetch HC HX 13%nat | rsimp; repeat rewrite add_ZToReg32; rewrite Ha0; exact Hb | ].
+      pcn 0x3038.
       eapply UTlui; [cfetch HC HX 14%nat | ]. pcn 0x303c.
       eapply UTaddi; [cfetch HC HX 15%nat | ]. pcn 0x3040.
       eapply UTslli; [cfetch HC HX 16%nat | ]. pcn 0x3044.
-      lazymatch goal with |- UTs (USt ?p ?r ?m ?x ?hh) ?P =>
+      lazymatch goal with |- UTs (USt ?p ?r ?m ?x ?lg ?hh) ?P =>
         assert (Hr11: getReg r 11 = ZToReg 268509196) by (rsimp; repeat rewrite add_ZToReg32; reflexivity);
-        revert Hr11; generalize r; intros R Hr11 end.
+        assert (Hr12: getReg r 12 = Utility.sll (getReg regs 11) 16) by (rsimp; rewrite Ha0; reflexivity);
+        revert Hr11 Hr12; generalize r; intros R Hr11 Hr12 end.
       eapply UTswm;
         [ cfetch HC HX 17%nat
         | rewrite Hr11, add_ZToReg32; exact (gate_mmio h Hpmp)
@@ -286,15 +287,15 @@ Section SysR.
         | rewrite Hr11, add_ZToReg32; exact (proj1 Hled)
         | rewrite Hr11, add_ZToReg32; exact (proj2 Hled)
         | ].
-      rewrite Hr11, add_ZToReg32. pcn 0x3048.
-      refine (UTs_weak _ _ _ (cphase_tailR _ _ _ _ (UEnv_mmio cfgP1 _ _ _ HE)) _).
-      intros t Ht. refine (TrapAt_weak _ _ _ _ _ _ Ht _).
+      rewrite Hr11, Hr12, add_ZToReg32. pcn 0x3048.
+      refine (UTs_weak _ _ _ (cphase_tailR _ _ _ _ _ (UEnv_mmio cfgP1 _ _ _ HE)) _).
+      intros t Ht. refine (TrapAt_weak _ _ _ _ _ _ _ Ht _).
       intros m x (HE' & HR'). exact (conj HE' (RamOnly_trans _ _ _ _ _ _ _ (RamOnly_led _ mem xa) HR')).
   Qed.
 
-  Lemma cphase_startR regs mem xa h :
+  Lemma cphase_startR regs mem xa lg h :
     UEnv cfgP1 mem xa h ->
-    UTs (USt (pcZ 0x3000) regs mem xa h) (TrapAt 0x3064 RecvRp (fun m x => UEnv cfgP1 m x h /\ RamOnly cfgP1 mem xa m x) h).
+    UTs (USt (pcZ 0x3000) regs mem xa lg h) (TrapAt 0x3064 (fun r => RecvRp r /\ RecvV r) (fun m x => UEnv cfgP1 m x h /\ RamOnly cfgP1 mem xa m x) lg h).
   Proof.
     intros HE. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
     eapply UTauipc; [cfetch HC HX 0%nat | ]. pcn 0x3004.
@@ -302,23 +303,23 @@ Section SysR.
     eapply UTjal; [cfetch HC HX 2%nat | vm_compute; reflexivity | ]. pcn 0x3018.
     eapply UTaddi; [cfetch HC HX 6%nat | ]. pcn 0x301c.
     eapply UTaddi; [cfetch HC HX 7%nat | ]. pcn 0x3020.
-    lazymatch goal with |- UTs (USt ?p ?r ?m ?x ?hh) ?P =>
+    lazymatch goal with |- UTs (USt ?p ?r ?m ?x ?lg ?hh) ?P =>
       assert (Hsp: getReg r 2 = ZToReg 32752) by (rsimp; repeat rewrite add_ZToReg32; reflexivity);
       revert Hsp; generalize r; intros R Hsp end.
-    eapply (sw_stack_uR cfgP1 _ _ _ _ _ 30 0 32752); [exact HE | cfetch HC HX 8%nat | exact Hsp | (right; split; [reflexivity | split; lia]) | reflexivity | ].
+    eapply (sw_stack_uR cfgP1 _ _ _ _ _ _ 30 0 32752); [exact HE | cfetch HC HX 8%nat | exact Hsp | (right; split; [reflexivity | split; lia]) | reflexivity | ].
     intros mem1 xa1 HE1 HR1. pcn 0x3024. pose proof HE1 as (HCp1 & HXp1 & Hpmp1 & Hmsg1 & Hz1 & Hram1 & HC1 & HX1 & Hl1).
-    eapply (sw_stack_uR cfgP1 _ _ _ _ _ 1 4 32752); [exact HE1 | cfetch HC1 HX1 9%nat | exact Hsp | (right; split; [reflexivity | split; lia]) | reflexivity | ].
+    eapply (sw_stack_uR cfgP1 _ _ _ _ _ _ 1 4 32752); [exact HE1 | cfetch HC1 HX1 9%nat | exact Hsp | (right; split; [reflexivity | split; lia]) | reflexivity | ].
     intros mem2 xa2 HE2 HR2. pcn 0x3028.
-    refine (UTs_weak _ _ _ (cphase_loop_top _ _ _ _ HE2) _).
-    intros t Ht. refine (TrapAt_weak _ _ _ _ _ _ Ht _).
+    refine (UTs_weak _ _ _ (cphase_loop_top _ _ _ _ _ HE2) _).
+    intros t Ht. refine (TrapAt_weak _ _ _ _ _ _ _ Ht _).
     intros m x Hq. refine (conj (EqEnv_UEnv cfgP1 _ _ _ HE2 m x Hq) _).
     exact (RamOnly_trans _ _ _ _ _ _ _ HR1 (RamOnly_trans _ _ _ _ _ _ _ HR2 (EqEnv_RamOnly _ _ _ _ _ Hq))).
   Qed.
 
   (** ** [user_UT] avec l'état d'avant la trap relié à l'état de départ *)
-  Lemma user_UTR regs pc mem xa h :
+  Lemma user_UTR regs pc mem xa lg h :
     UEnv (h_pmpcfg0 h) mem xa h -> PmpPc pc h -> USt3 pc (getReg regs 1) (getReg regs 8) ->
-    UTs (USt pc regs mem xa h) (fun t => TrapAny h t /\ TrapRam h mem xa t).
+    UTs (USt pc regs mem xa lg h) (fun t => TrapAny (phase_log pc regs lg) h t /\ TrapRam h mem xa t).
   Proof.
     intros HE (Hp0 & Hp1) H.
     assert (key: forall c, h_pmpcfg0 h = c -> UEnv c mem xa h) by (intros c Hc; rewrite <- Hc; exact HE).
@@ -328,40 +329,129 @@ Section SysR.
       by (intros v Hv; unfold pcZ; apply unsigned_ZToReg32; exact Hv).
     destruct H as [-> | [(-> & Hra & s & Hs & Hr) | [(-> & Hra & s & Hs & Hr) | [-> | [(-> & Hra) | (-> & Hra)]]]]].
     - assert (Hc0: h_pmpcfg0 h = cfgP0) by (apply Hp0; rewrite Hu by lia; lia).
-      eapply UTs_weak; [exact (phase_startR regs mem xa h (key _ Hc0))|].
-      intros t Ht. split; [|exact (TrapAt_ram _ _ _ _ _ _ _ Ht (fun m x H => eq_rect_r (fun c => RamOnly c mem xa m x) (proj2 H) Hc0))].
-      refine (TrapAt_any _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 (proj1 H)) _ _);
-      [ (intros r Hr; left; exact (conj eq_refl Hr))
+      eapply UTs_weak; [exact (phase_startR regs mem xa lg h (key _ Hc0))|].
+      intros t Ht. split; [|exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (fun m x H => eq_rect_r (fun c => RamOnly c mem xa m x) (proj2 H) Hc0))].
+      refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 (proj1 H)) _ _);
+      [ (intros r Hr; left; exact (conj eq_refl (proj1 Hr)))
       | split; [ intros _; exact Hc0 | intros Hge; exfalso; lia ] ].
     - assert (Hc0: h_pmpcfg0 h = cfgP0) by (apply Hp0; rewrite Hu by lia; lia).
-      eapply UTs_weak; [exact (phase_send_resume regs mem xa h s (key _ Hc0) Hra Hs Hr)|].
-      intros t Ht. split; [|exact (TrapAt_ram _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))].
-      refine (TrapAt_any _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 (EqEnv_UEnv _ _ _ _ (key _ Hc0) m x H)) _ _);
-      [ (intros r Hr'; right; left; exact (conj eq_refl Hr'))
+      eapply UTs_weak; [exact (phase_send_resume regs mem xa lg h s (key _ Hc0) Hra Hs Hr)|].
+      intros t Ht. split; [|exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))].
+      refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 (EqEnv_UEnv _ _ _ _ (key _ Hc0) m x H)) _ _);
+      [ (intros r Hr'; right; left; exact (conj eq_refl (proj1 Hr')))
       | split; [ intros _; exact Hc0 | intros Hge; exfalso; lia ] ].
     - assert (Hc0: h_pmpcfg0 h = cfgP0) by (apply Hp0; rewrite Hu by lia; lia).
-      eapply UTs_weak; [exact (phase_yield_resume regs mem xa h s (key _ Hc0) Hra Hs Hr)|].
-      intros t Ht. split; [|exact (TrapAt_ram _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))].
-      refine (TrapAt_any _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 (EqEnv_UEnv _ _ _ _ (key _ Hc0) m x H)) _ _);
-      [ (intros r Hr'; left; exact (conj eq_refl Hr'))
+      eapply UTs_weak; [exact (phase_yield_resume regs mem xa lg h s (key _ Hc0) Hra Hs Hr)|].
+      intros t Ht. split; [|exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))].
+      refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 (EqEnv_UEnv _ _ _ _ (key _ Hc0) m x H)) _ _);
+      [ (intros r Hr'; left; exact (conj eq_refl (proj1 Hr')))
       | split; [ intros _; exact Hc0 | intros Hge; exfalso; lia ] ].
     - assert (Hc1: h_pmpcfg0 h = cfgP1) by (apply Hp1; rewrite Hu by lia; lia).
-      eapply UTs_weak; [exact (cphase_startR regs mem xa h (key _ Hc1))|].
-      intros t Ht. split; [|exact (TrapAt_ram _ _ _ _ _ _ _ Ht (fun m x H => eq_rect_r (fun c => RamOnly c mem xa m x) (proj2 H) Hc1))].
-      refine (TrapAt_any _ _ _ _ _ Ht (fun m x H => lift _ m x Hc1 (proj1 H)) _ _);
-      [ (intros r Hr'; right; right; left; exact (conj eq_refl Hr'))
+      eapply UTs_weak; [exact (cphase_startR regs mem xa lg h (key _ Hc1))|].
+      intros t Ht. split; [|exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (fun m x H => eq_rect_r (fun c => RamOnly c mem xa m x) (proj2 H) Hc1))].
+      refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc1 (proj1 H)) _ _);
+      [ (intros r Hr'; right; right; left; exact (conj eq_refl (proj1 Hr')))
       | split; [ intros Hlt; exfalso; lia | intros _; exact Hc1 ] ].
     - assert (Hc1: h_pmpcfg0 h = cfgP1) by (apply Hp1; rewrite Hu by lia; lia).
-      eapply UTs_weak; [exact (cphase_after_recvR regs mem xa h (key _ Hc1) Hra)|].
-      intros t Ht. split; [|exact (TrapAt_ram _ _ _ _ _ _ _ Ht (fun m x H => eq_rect_r (fun c => RamOnly c mem xa m x) (proj2 H) Hc1))].
-      refine (TrapAt_any _ _ _ _ _ Ht (fun m x H => lift _ m x Hc1 (proj1 H)) _ _);
+      eapply UTs_weak; [exact (cphase_after_recvR regs mem xa lg h (key _ Hc1) Hra)|].
+      intros t Ht. split; [|exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (fun m x H => eq_rect_r (fun c => RamOnly c mem xa m x) (proj2 H) Hc1))].
+      refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc1 (proj1 H)) _ _);
       [ (intros r Hr'; right; right; right; exact (conj eq_refl Hr'))
       | split; [ intros Hlt; exfalso; lia | intros _; exact Hc1 ] ].
     - assert (Hc1: h_pmpcfg0 h = cfgP1) by (apply Hp1; rewrite Hu by lia; lia).
-      eapply UTs_weak; [exact (cphase_yield_resume regs mem xa h (key _ Hc1) Hra)|].
-      intros t Ht. split; [|exact (TrapAt_ram _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))].
-      refine (TrapAt_any _ _ _ _ _ Ht (fun m x H => lift _ m x Hc1 (EqEnv_UEnv _ _ _ _ (key _ Hc1) m x H)) _ _);
-      [ (intros r Hr'; right; right; left; exact (conj eq_refl Hr'))
+      eapply UTs_weak; [exact (cphase_yield_resume regs mem xa lg h (key _ Hc1) Hra)|].
+      intros t Ht. split; [|exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))].
+      refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc1 (EqEnv_UEnv _ _ _ _ (key _ Hc1) m x H)) _ _);
+      [ (intros r Hr'; right; right; left; exact (conj eq_refl (proj1 Hr')))
+      | split; [ intros Hlt; exfalso; lia | intros _; exact Hc1 ] ].
+  Qed.
+
+  (** ** C6 : l'adresse de l'[ecall] et les valeurs des registres à la trap, selon le point de reprise *)
+  Definition ValsAt (pc: word) (regs: Registers) (pcE: Z) (r: Registers) : Prop :=
+    (pc = pcZ 0x2000 -> pcE = 0x2074 /\ SendRp r /\ SendV 0 r) /\
+    (pc = pcZ 0x2078 -> pcE = 0x2094 /\ YieldRp r /\ YieldV (Zmod.unsigned (getReg regs 8)) r) /\
+    (pc = pcZ 0x2098 -> pcE = 0x2074 /\ SendRp r /\ SendV (Zmod.unsigned (getReg regs 8)) r) /\
+    (pc = pcZ 0x3000 \/ pc = pcZ 0x3078 -> pcE = 0x3064 /\ RecvRp r /\ RecvV r) /\
+    (pc = pcZ 0x3068 -> pcE = 0x3074 /\ CYieldRp r).
+
+  Definition TrapVal (pc: word) (regs: Registers) (h: HW) (t: MPrivMachine) : Prop :=
+    exists m mc pcE, TrapState h (sP m mc (of_hw h) User) t /\ m.(RiscvMachine.getPc) = pcZ pcE /\
+      ValsAt pc regs pcE m.(RiscvMachine.getRegs).
+
+  Lemma pcZ_neq a b : 0 <= a < 2 ^ 32 -> 0 <= b < 2 ^ 32 -> a <> b -> pcZ a <> pcZ b.
+  Proof.
+    intros Ha Hb Hab E. apply Hab. apply (f_equal Zmod.unsigned) in E. unfold pcZ in E.
+    rewrite !unsigned_ZToReg32 in E by assumption. exact E.
+  Qed.
+
+  Lemma TrapAt_val pcE Rp E lg h t pc0 regs0 :
+    TrapAt pcE Rp E lg h t -> (forall r, Rp r -> ValsAt pc0 regs0 pcE r) -> TrapVal pc0 regs0 h t.
+  Proof. intros (m & mc & H1 & H2 & H3 & _) HW. exists m, mc, pcE. exact (conj H1 (conj H2 (HW _ H3))). Qed.
+
+  Ltac vals_neq := intros ?E; exfalso; revert E; apply pcZ_neq; lia.
+  Ltac vals_hit Hv Hs := split; [reflexivity | first [exact Hv | rewrite Hs, unsigned_ZToReg32 by lia; exact Hv]].
+  Ltac vals Hv Hs :=
+    refine (conj _ (conj _ (conj _ (conj _ _))));
+    [ first [ intros _; vals_hit Hv Hs | vals_neq ]
+    | first [ intros _; vals_hit Hv Hs | vals_neq ]
+    | first [ intros _; vals_hit Hv Hs | vals_neq ]
+    | intros [?E | ?E]; first [ vals_hit Hv Hs | exfalso; revert E; apply pcZ_neq; lia ]
+    | first [ intros _; vals_hit Hv Hs | vals_neq ] ].
+
+  (** [user_UTR] avec, en plus, les valeurs des registres à la trap ([TrapVal]). *)
+  Lemma user_UTRV regs pc mem xa lg h :
+    UEnv (h_pmpcfg0 h) mem xa h -> PmpPc pc h -> USt3 pc (getReg regs 1) (getReg regs 8) ->
+    UTs (USt pc regs mem xa lg h)
+        (fun t => TrapAny (phase_log pc regs lg) h t /\ TrapRam h mem xa t /\ TrapVal pc regs h t).
+  Proof.
+    intros HE (Hp0 & Hp1) H.
+    assert (key: forall c, h_pmpcfg0 h = c -> UEnv c mem xa h) by (intros c Hc; rewrite <- Hc; exact HE).
+    assert (lift: forall c m x, h_pmpcfg0 h = c -> UEnv c m x h -> UEnv (h_pmpcfg0 h) m x h)
+      by (intros c m x Hc HH; rewrite Hc; exact HH).
+    assert (Hu: forall v, 0 <= v < 2 ^ 32 -> Zmod.unsigned (pcZ v) = v)
+      by (intros v Hv; unfold pcZ; apply unsigned_ZToReg32; exact Hv).
+    destruct H as [-> | [(-> & Hra & s & Hs & Hr) | [(-> & Hra & s & Hs & Hr) | [-> | [(-> & Hra) | (-> & Hra)]]]]].
+    - assert (Hc0: h_pmpcfg0 h = cfgP0) by (apply Hp0; rewrite Hu by lia; lia).
+      eapply UTs_weak; [exact (phase_startR regs mem xa lg h (key _ Hc0))|].
+      intros t Ht. split; [|split; [exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (fun m x H => eq_rect_r (fun c => RamOnly c mem xa m x) (proj2 H) Hc0))
+                                   | refine (TrapAt_val _ _ _ _ _ _ _ _ Ht _); intros r Hv; vals Hv Hv ] ].
+      refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 (proj1 H)) _ _);
+      [ (intros r Hr; left; exact (conj eq_refl (proj1 Hr)))
+      | split; [ intros _; exact Hc0 | intros Hge; exfalso; lia ] ].
+    - assert (Hc0: h_pmpcfg0 h = cfgP0) by (apply Hp0; rewrite Hu by lia; lia).
+      eapply UTs_weak; [exact (phase_send_resume regs mem xa lg h s (key _ Hc0) Hra Hs Hr)|].
+      intros t Ht. split; [|split; [exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))
+                                   | refine (TrapAt_val _ _ _ _ _ _ _ _ Ht _); intros r Hv; vals Hv Hs ] ].
+      refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 (EqEnv_UEnv _ _ _ _ (key _ Hc0) m x H)) _ _);
+      [ (intros r Hr'; right; left; exact (conj eq_refl (proj1 Hr')))
+      | split; [ intros _; exact Hc0 | intros Hge; exfalso; lia ] ].
+    - assert (Hc0: h_pmpcfg0 h = cfgP0) by (apply Hp0; rewrite Hu by lia; lia).
+      eapply UTs_weak; [exact (phase_yield_resume regs mem xa lg h s (key _ Hc0) Hra Hs Hr)|].
+      intros t Ht. split; [|split; [exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))
+                                   | refine (TrapAt_val _ _ _ _ _ _ _ _ Ht _); intros r Hv; vals Hv Hs ] ].
+      refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 (EqEnv_UEnv _ _ _ _ (key _ Hc0) m x H)) _ _);
+      [ (intros r Hr'; left; exact (conj eq_refl (proj1 Hr')))
+      | split; [ intros _; exact Hc0 | intros Hge; exfalso; lia ] ].
+    - assert (Hc1: h_pmpcfg0 h = cfgP1) by (apply Hp1; rewrite Hu by lia; lia).
+      eapply UTs_weak; [exact (cphase_startR regs mem xa lg h (key _ Hc1))|].
+      intros t Ht. split; [|split; [exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (fun m x H => eq_rect_r (fun c => RamOnly c mem xa m x) (proj2 H) Hc1))
+                                   | refine (TrapAt_val _ _ _ _ _ _ _ _ Ht _); intros r Hv; vals Hv Hv ] ].
+      refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc1 (proj1 H)) _ _);
+      [ (intros r Hr'; right; right; left; exact (conj eq_refl (proj1 Hr')))
+      | split; [ intros Hlt; exfalso; lia | intros _; exact Hc1 ] ].
+    - assert (Hc1: h_pmpcfg0 h = cfgP1) by (apply Hp1; rewrite Hu by lia; lia).
+      eapply UTs_weak; [exact (cphase_after_recvR regs mem xa lg h (key _ Hc1) Hra)|].
+      intros t Ht. split; [|split; [exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (fun m x H => eq_rect_r (fun c => RamOnly c mem xa m x) (proj2 H) Hc1))
+                                   | refine (TrapAt_val _ _ _ _ _ _ _ _ Ht _); intros r Hv; vals Hv Hv ] ].
+      refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc1 (proj1 H)) _ _);
+      [ (intros r Hr'; right; right; right; exact (conj eq_refl Hr'))
+      | split; [ intros Hlt; exfalso; lia | intros _; exact Hc1 ] ].
+    - assert (Hc1: h_pmpcfg0 h = cfgP1) by (apply Hp1; rewrite Hu by lia; lia).
+      eapply UTs_weak; [exact (cphase_yield_resume regs mem xa lg h (key _ Hc1) Hra)|].
+      intros t Ht. split; [|split; [exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))
+                                   | refine (TrapAt_val _ _ _ _ _ _ _ _ Ht _); intros r Hv; vals Hv Hv ] ].
+      refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc1 (EqEnv_UEnv _ _ _ _ (key _ Hc1) m x H)) _ _);
+      [ (intros r Hr'; right; right; left; exact (conj eq_refl (proj1 Hr')))
       | split; [ intros Hlt; exfalso; lia | intros _; exact Hc1 ] ].
   Qed.
 End SysR.
@@ -453,3 +543,131 @@ Section RegsR.
         intros t (Ht & Hr'). exact (conj Ht (RM_trans _ _ _ Hr Hr')).
   Qed.
 End RegsR.
+
+(** ** C6 : le journal des entrées-sorties ne fait que croître, et tout pas a au moins une issue *)
+Section LogR.
+  Context {width: Z} {BW: Bitwidth width}.
+  Local Notation word := (bits width).
+  Context {Mem: map.map word byte} {Mem_ok: map.ok Mem}.
+  Context {Registers: map.map Register word} {Registers_ok: map.ok Registers}.
+  Context {mmio_spec: MMIOSpec}.
+  Context {Hw: width = 32}.
+  Local Notation M := (free action result).
+
+  (** [LogExt l l'] : [l'] prolonge [l] (de nouveaux événements en tête). *)
+  Definition LogExt (l l': list LogItem) : Prop := exists ev, l' = ev ++ l.
+  Definition LEs (s s': MPrivMachine) : Prop :=
+    LogExt s.(mpbase).(getMachine).(RiscvMachine.getLog) s'.(mpbase).(getMachine).(RiscvMachine.getLog).
+
+  Lemma LogExt_refl l : LogExt l l.
+  Proof. exists nil. reflexivity. Qed.
+
+  Lemma LogExt_trans l1 l2 l3 : LogExt l1 l2 -> LogExt l2 l3 -> LogExt l1 l3.
+  Proof. intros (e1 & ->) (e2 & ->). exists (e2 ++ e1). rewrite app_assoc. reflexivity. Qed.
+
+  Lemma LogExt_cons l x : LogExt l (x :: l).
+  Proof. exists (x :: nil). reflexivity. Qed.
+
+  Lemma interpret_action_LE a (b: RiscvMachine) postF postA :
+    MinimalMMIO.interpret_action a b postF postA ->
+    MinimalMMIO.interpret_action a b (fun r b' => postF r b' /\ LogExt b.(RiscvMachine.getLog) b'.(RiscvMachine.getLog))
+                                     (fun b' => postA b' /\ LogExt b.(RiscvMachine.getLog) b'.(RiscvMachine.getLog)).
+  Proof.
+    destruct b, a; cbn; cbv [MinimalMMIO.store MinimalMMIO.nonmem_load MinimalMMIO.nonmem_store]; cbn;
+      repeat destruct_one_match;
+      intuition eauto using LogExt_refl, LogExt_cons.
+  Qed.
+
+  Lemma interpret_priv_LE a (s: PrivMachine) postF postA :
+    interpret_priv a s postF postA ->
+    interpret_priv a s (fun r s' => postF r s' /\ LogExt s.(pbase).(RiscvMachine.getLog) s'.(pbase).(RiscvMachine.getLog))
+                       (fun s' => postA s' /\ LogExt s.(pbase).(RiscvMachine.getLog) s'.(pbase).(RiscvMachine.getLog)).
+  Proof.
+    intros H. destruct s as [b cs md].
+    destruct a; cbn [interpret_priv pcsrs pmode pbase] in H |- *;
+      try first
+        [ (destruct (regs_get cs _); [exact (conj H (LogExt_refl _)) | contradiction])
+        | (destruct (regs_set cs _ _); [exact (conj H (LogExt_refl _)) | contradiction])
+        | (destruct H as [Hok H]; refine (conj Hok (conj H _)); destruct b; exact (LogExt_refl _))
+        | (destruct (pmp_gate _ cs md _ _ _);
+           [ (eapply interpret_action_weaken_post; [| | exact (interpret_action_LE _ _ _ _ H)];
+              [ intros r b' [A B]; exact (conj A B) | intros b' [A B]; exact (conj A B) ])
+           | (refine (conj H _); destruct b; exact (LogExt_refl _)) ])
+        | exact (conj H (LogExt_refl _))
+        | (eapply interpret_action_weaken_post; [| | exact (interpret_action_LE _ _ _ _ H)];
+           [ intros r b' [A B]; exact (conj A B) | intros b' [A B]; exact (conj A B) ]) ].
+  Qed.
+
+  Lemma sat_LE {A} (m: M A) :
+    forall (s: MPrivMachine) (PF: A -> MPrivMachine -> Prop) PA,
+    mcomp_sat_priv m s PF PA ->
+    mcomp_sat_priv m s (fun r s' => PF r s' /\ LEs s s') (fun s' => PA s' /\ LEs s s').
+  Proof.
+    induction m as [a k IH | x]; intros s PF PA H.
+    - cbv [mcomp_sat_priv free.interpret] in H |- *.
+      cbn [free.interpret_fix free.interpret_body] in H |- *.
+      cbv [interp_action_priv] in H |- *.
+      eapply (interpret_priv_weaken_post _ _ _ _ _); [| | exact (interpret_priv_LE _ _ _ _ H)].
+      + intros r p (Hk & Hr).
+        pose proof (IH r (rewrap a s p) PF PA Hk) as Hk'.
+        eapply (free.interpret_weaken_post interp_action_priv interp_action_priv_weaken_post); [| | exact Hk'].
+        * intros v s' (A1 & B1). refine (conj A1 (LogExt_trans _ _ _ _ B1)). exact Hr.
+        * intros s' (A1 & B1). refine (conj A1 (LogExt_trans _ _ _ _ B1)). exact Hr.
+      + intros p (Hp & Hr). exact (conj Hp Hr).
+    - exact (conj H (LogExt_refl _)).
+  Qed.
+
+  Lemma interpret_action_nv a (b: RiscvMachine) postF postA :
+    MinimalMMIO.interpret_action a b postF postA -> (exists r b', postF r b') \/ (exists b', postA b').
+  Proof.
+    destruct b, a; cbn; cbv [MinimalMMIO.store MinimalMMIO.nonmem_load MinimalMMIO.nonmem_store]; cbn;
+      repeat destruct_one_match; intros H;
+      repeat match goal with
+             | H: _ /\ _ |- _ => destruct H
+             | H: exists _, _ |- _ => destruct H
+             end;
+      first [ left; eexists _, _; eassumption
+            | right; eexists; eassumption
+            | contradiction
+            | left; eexists _, _; eauto ].
+  Qed.
+
+  Lemma interpret_priv_nv a (s: PrivMachine) postF postA :
+    interpret_priv a s postF postA -> (exists r s', postF r s') \/ (exists s', postA s').
+  Proof.
+    intros H. destruct s as [b cs md].
+    destruct a; cbn [interpret_priv pcsrs pmode pbase] in H;
+      try first
+        [ (destruct (regs_get cs _); [left; eexists _, _; exact H | contradiction])
+        | (destruct (regs_set cs _ _); [left; eexists _, _; exact H | contradiction])
+        | (destruct H as [_ H]; right; eexists; exact H)
+        | (destruct (pmp_gate _ cs md _ _ _);
+           [ (destruct (interpret_action_nv _ _ _ _ H) as [(r & b' & Hb) | (b' & Hb)];
+              [left; eexists _, _; exact Hb | right; eexists; exact Hb])
+           | right; eexists; exact H ])
+        | (left; eexists _, _; exact H)
+        | (destruct (interpret_action_nv _ _ _ _ H) as [(r & b' & Hb) | (b' & Hb)];
+           [left; eexists _, _; exact Hb | right; eexists; exact Hb]) ].
+  Qed.
+
+  Lemma sat_nv {A} (m: M A) :
+    forall (s: MPrivMachine) (PF: A -> MPrivMachine -> Prop) PA,
+    mcomp_sat_priv m s PF PA -> (exists r s', PF r s') \/ (exists s', PA s').
+  Proof.
+    induction m as [a k IH | x]; intros s PF PA H.
+    - cbv [mcomp_sat_priv free.interpret] in H.
+      cbn [free.interpret_fix free.interpret_body] in H.
+      cbv [interp_action_priv] in H.
+      destruct (interpret_priv_nv _ _ _ _ H) as [(r & p & Hk) | (p & Hp)].
+      + exact (IH r (rewrap a s p) PF PA Hk).
+      + right. eexists. exact Hp.
+    - left. exists x, s. exact H.
+  Qed.
+
+  (** Tout pas a une issue, et toute issue prolonge le journal. *)
+  Lemma sat_step_nv (m: M unit) s post : sat_step m s post -> exists s', post s'.
+  Proof. intros H. destruct (sat_nv m s _ _ H) as [(_ & s' & H') | (s' & H')]; exists s'; exact H'. Qed.
+
+  Lemma sat_step_LE (m: M unit) s post : sat_step m s post -> sat_step m s (fun s' => post s' /\ LEs s s').
+  Proof. intros H. exact (sat_LE m s _ _ H). Qed.
+End LogR.

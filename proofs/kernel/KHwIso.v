@@ -79,7 +79,7 @@ Qed.
 
 Theorem sysinvI_reset (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
-  forall s, St (Wd 0) regs img_mem xs_img2 h s -> SysInvI s.
+  forall s, St (Wd 0) regs img_mem xs_img2 nil h s -> SysInvI s.
 Proof.
   intros Hok Hregs s Hs.
   refine (RT_XS s _ _ (system_from_reset_L h regs Hok Hregs s Hs) _).
@@ -125,8 +125,8 @@ Proof.
     split; [ exact hw_ok_reset | ].
     eexists _, _. split; [ reflexivity | ].
     cbn [getMachine withXAddrs m_reset RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs RiscvMachine.getMem
-         RiscvMachine.getXAddrs].
-    exact (conj eq_refl (conj eq_refl (conj eq_refl (conj riscvMemInit_img eq_refl)))).
+         RiscvMachine.getXAddrs RiscvMachine.getLog].
+    exact (conj eq_refl (conj eq_refl (conj eq_refl (conj riscvMemInit_img (conj eq_refl eq_refl))))).
   - split; intros x Hx; cbn [getMachine mpbase s_shadow withXAddrs m_reset getXAddrs getMem RiscvMachine.getXAddrs
                                  RiscvMachine.getMem] in *.
     + exact Hx.

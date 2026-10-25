@@ -178,7 +178,7 @@ Section SystemCycle.
     destruct sl as [ [ml mcl] csl mdl ].
     pose proof HPC as HPC0.
     destruct HPC as (Hbc & Hcs & Hmd).
-    destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & Hc & Hi & Ht & Hpc' & Hnpc' & Hregs' & Hmem' & Hxa').
+    destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & Hc & Hi & Ht & Hpc' & Hnpc' & Hregs' & Hmem' & Hxa' & _).
     cbn [mpbase getMachine] in Hregs', Hmem', Hxa', Ht.
     subst t.
     cbn [mpbase getMachine] in Hbc.

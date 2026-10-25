@@ -60,7 +60,7 @@ Section KernelRoundtrip.
   (** Les états de sortie. *)
   Definition ExitFinal (ex ctx: word) (h1: HW) (b': MetricRiscvMachine) (sf: MPrivMachine) : Prop :=
     exists regs'' h'' z128 z8 z0,
-      StRet regs'' b'.(getMem) b'.(getXAddrs) h'' sf /\
+      StRet regs'' b'.(getMem) b'.(getXAddrs) b'.(getLog) h'' sf /\
       Memory.load_Z b'.(getMem) (slot ctx 128) 4 = Some z128 /\
       Memory.load_Z b'.(getMem) (slot ctx 8) 4 = Some z8 /\
       Memory.load_Z b'.(getMem) (slot ctx 0) 4 = Some z0 /\ SnipZ z0 /\
@@ -94,13 +94,13 @@ Section KernelRoundtrip.
     destruct (Hpk b' HPk) as (Hpc & Hnp & Hr2 & Hcode & Hxa & (z128 & Hz128) & (z8 & Hz8) & (z0 & Hz0 & Hcfg0) & Hrd & Hsn).
     destruct b' as [m mc]. cbn [getMem getXAddrs getPc getNextPc getRegs getMachine getMetrics] in *.
     destruct (trap_exit_correct (Hw := Hw) ex ctx m.(RiscvMachine.getRegs) m.(RiscvMachine.getMem)
-                m.(RiscvMachine.getXAddrs) h1 z128 z8 z0 Hca Hcr Hr2 Hcode Hxa Hz128 Hz8 Hz0 Hcfg0 Hsn Hexa Hrd)
+                m.(RiscvMachine.getXAddrs) m.(RiscvMachine.getLog) h1 z128 z8 z0 Hca Hcr Hr2 Hcode Hxa Hz128 Hz8 Hz0 Hcfg0 Hsn Hexa Hrd)
       as (regs' & h' & Texit & Hh' & Hsp & Hregs & _).
     destruct (Texit (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h1) Machine) PostU (fun s H => H)
                 ltac:(split; [exact Hok|exists m, mc; repeat split; assumption]) HRs)
       as (sf & Hsf & Hrest).
     apply RT_done. exists (mkMetricRiscvMachine m mc). split; [reflexivity|]. split; [exact HPk|]. exists sf. split; [|exact Hrest].
-    cbn [getMem getXAddrs].
+    cbn [getMem getXAddrs getLog].
     exact (ex_intro _ regs' (ex_intro _ h' (ex_intro _ z128 (ex_intro _ z8 (ex_intro _ z0
       (conj Hsf (conj Hz128 (conj Hz8 (conj Hz0 (conj Hcfg0 (conj Hh' (conj Hsp Hregs)))))))))))).
   Qed.
@@ -108,7 +108,7 @@ Section KernelRoundtrip.
   (** Variante où le noyau compilé rend le contexte dans [a0] (registre 10) : voir [trap_exit_a0_correct]. *)
   Definition ExitFinalA (ex ctx: word) (h1: HW) (b': MetricRiscvMachine) (sf: MPrivMachine) : Prop :=
     exists regs'' h'' z128 z8 z0,
-      StRet regs'' b'.(getMem) b'.(getXAddrs) h'' sf /\
+      StRet regs'' b'.(getMem) b'.(getXAddrs) b'.(getLog) h'' sf /\
       Memory.load_Z b'.(getMem) (slot ctx 128) 4 = Some z128 /\
       Memory.load_Z b'.(getMem) (slot ctx 8) 4 = Some z8 /\
       Memory.load_Z b'.(getMem) (slot ctx 0) 4 = Some z0 /\ SnipZ z0 /\
@@ -144,13 +144,13 @@ Section KernelRoundtrip.
     destruct (Hpk b' HPk) as (Hpc & Hnp & Hr2 & Hcode & Hxa & (z128 & Hz128) & (z8 & Hz8) & (z0 & Hz0 & Hcfg0) & Hrd & Hsn).
     destruct b' as [m mc]. cbn [getMem getXAddrs getPc getNextPc getRegs getMachine getMetrics] in *.
     destruct (trap_exit_a0_correct (Hw := Hw) ex ctx m.(RiscvMachine.getRegs) m.(RiscvMachine.getMem)
-                m.(RiscvMachine.getXAddrs) h1 z128 z8 z0 Hca Hcr Hr2 Hcode Hxa Hz128 Hz8 Hz0 Hcfg0 Hsn Hexa Hrd)
+                m.(RiscvMachine.getXAddrs) m.(RiscvMachine.getLog) h1 z128 z8 z0 Hca Hcr Hr2 Hcode Hxa Hz128 Hz8 Hz0 Hcfg0 Hsn Hexa Hrd)
       as (regs' & h' & Texit & Hh' & Hsp & Hregs & Hinit).
     destruct (Texit (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h1) Machine) PostU (fun s H => H)
                 ltac:(split; [exact Hok|exists m, mc; repeat split; assumption]) HRs)
       as (sf & Hsf & Hrest).
     apply RT_done. exists (mkMetricRiscvMachine m mc). split; [reflexivity|]. split; [exact HPk|]. exists sf. split; [|exact Hrest].
-    cbn [getMem getXAddrs].
+    cbn [getMem getXAddrs getLog].
     exact (ex_intro _ regs' (ex_intro _ h' (ex_intro _ z128 (ex_intro _ z8 (ex_intro _ z0
       (conj Hsf (conj Hz128 (conj Hz8 (conj Hz0 (conj Hcfg0 (conj Hh' (conj Hsp (conj Hregs Hinit))))))))))))).
   Qed.

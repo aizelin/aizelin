@@ -79,7 +79,7 @@ Qed.
 (** Depuis le reset : tout état de reset vérifie l'invariant. *)
 Theorem sysinv_reset (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
-  forall s, St (Wd 0) regs img_mem xs_img2 h s -> SysInv s.
+  forall s, St (Wd 0) regs img_mem xs_img2 nil h s -> SysInv s.
 Proof.
   intros Hok Hregs s Hs.
   refine (RT_XS s _ _ (system_from_reset_C h regs Hok Hregs s Hs) _).

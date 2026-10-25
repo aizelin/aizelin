@@ -148,9 +148,10 @@ Proof.
     assert (E : (ZToReg (0x20a0 + k) : word) = Zmod.add (Wd 0x20a0) (Zmod.of_Z (2 ^ 32) k)).
     { exact (Zmod.of_Z_add 0x20a0 k). }
     rewrite E. apply (get_ptsto_bytes msg_bytes (Wd 0x20a0) m Hm k). cbv [msg_bytes]. cbn [length map]. lia. }
-  split.
-  - intros k Hk. exists (nth (Z.to_nat k) msg_bytes (byte.of_Z 0)). apply Ha. exact Hk.
-  - refine (eq_trans (Ha 20 ltac:(lia)) _). reflexivity.
+  intros k Hk. refine (eq_trans (Ha k Hk) _). f_equal.
+  assert (E : k = 0 \/ k = 1 \/ k = 2 \/ k = 3 \/ k = 4 \/ k = 5 \/ k = 6 \/ k = 7 \/ k = 8 \/ k = 9 \/ k = 10 \/
+             k = 11 \/ k = 12 \/ k = 13 \/ k = 14 \/ k = 15 \/ k = 16 \/ k = 17 \/ k = 18 \/ k = 19 \/ k = 20) by lia.
+  repeat (destruct E as [-> | E]; [vm_compute; reflexivity|]). subst k. vm_compute. reflexivity.
 Qed.
 
 Lemma stat2_img (Hw : exists m, Pcode (Wd 640) (Wd 256) 172 864 m) : Stat2 imgP.

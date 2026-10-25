@@ -7,7 +7,7 @@
     par la chaîne (Verilog de la démo).  Le producteur lit ensuite l'octet [msg] en 0x20a0
     (« Hello from CompCert\n », terminé par 0). *)
 
-From Coq Require Import ZArith List.
+From Coq Require Import ZArith List Lia.
 Require Import riscv.Spec.Decode.
 Require Import riscv.Utility.Encode.
 Import ListNotations.
@@ -66,3 +66,17 @@ Definition cons_words : list Z :=
 
 Lemma cons_encodes : map encode cons_prog = cons_words.
 Proof. vm_compute. reflexivity. Qed.
+
+(** C6 : les octets de [msg] en 0x20a0 (« Hello from CompCert\n », terminé par 0) ; [msgz k] est l'octet [k]. *)
+Definition msg_z : list Z :=
+  [72; 101; 108; 108; 111; 32; 102; 114; 111; 109; 32; 67; 111; 109; 112; 67; 101; 114; 116; 10; 0].
+
+Definition msgz (k: Z) : Z := nth (Z.to_nat k) msg_z 0.
+
+Lemma msgz_range k : 0 <= msgz k < 256.
+Proof.
+  unfold msgz.
+  assert (H: Forall (fun z => 0 <= z < 256) msg_z) by (repeat constructor; lia).
+  destruct (nth_in_or_default (Z.to_nat k) msg_z 0) as [Hi | ->]; [|lia].
+  rewrite Forall_forall in H. exact (H _ Hi).
+Qed.
