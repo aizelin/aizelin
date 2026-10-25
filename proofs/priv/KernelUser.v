@@ -28,7 +28,7 @@ Require Import riscv.Platform.MetricMaterializeRiscvProgram.
 Require Import riscv.Platform.MaterializeRiscvProgram.
 Require Import processor.PrivPlatform.
 Require Import processor.CsrSpec.
-Require Import processor.KernelExit.
+Require Import processor.KernelExit processor.KernelPmpSnip.
 
 Local Open Scope Z_scope.
 
@@ -94,7 +94,7 @@ Section KernelUser.
     @hw_ok width (trap_hw_i h User pc cause info).
   Proof.
     intros Hok Hpc Hc Hi.
-    pose proof (hw_ok_mepc (Hw := Hw) (Mem := Mem) (Registers := Registers) (mmio_spec := mmio_spec) h pc Hok Hpc) as H1.
+    pose proof (hw_ok_mepc (Hw := Hw) h pc Hok Hpc) as H1.
     destruct H1 as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17).
     destruct Hok as (B1 & B2 & B3 & B4 & B5 & B6 & B7 & B8 & B9 & B10 & B11 & B12 & B13 & B14 & B15 & B16 & B17).
     cbv [hw_ok trap_hw_i hs_mepc u32 encodePrivMode] in *.
