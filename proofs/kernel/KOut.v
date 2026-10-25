@@ -399,3 +399,86 @@ Section Step.
     exact (auto_next k curp ctxs qs R m0 mc0 h0 t s' HD HA HTV Hl HN).
   Qed.
 End Step.
+
+(** ** Le premier bon état, après [boot.s] *)
+Require Import KImageHex KImageHex2 KReset processor.KernelBootRT.
+
+(** [KChain10.boot_good2L] avec ses témoins : le processus 0, au pc 0x2000, avec le journal de la machine de reset. *)
+Theorem boot_good2_w (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
+  pr_lo P = 0x4000 -> pr_entry P = ZToReg 0x100 -> ZToReg 0x840 = ctx_of (pr_cbase P) (W2N curp) ->
+  @hw_ok 32 h -> DynBoot P curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) -> CtxAll (pr_npn P) ctxs ->
+  Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = 0x60 ->
+  forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+               (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
+  exists m mc h2,
+    s0 = mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h2) User /\ Dyn P curp ctxs qs R m mc h2 /\
+    PmpAny h2 /\ UHi (RiscvMachine.getMem m) /\
+    RiscvMachine.getNextPc m = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4) /\
+    USt3 (RiscvMachine.getPc m) (getReg (RiscvMachine.getRegs m) 1) (getReg (RiscvMachine.getRegs m) 8) /\
+    CtxAll (pr_npn P) ctxs /\ PmpPc (RiscvMachine.getPc m) h2 /\
+    RiscvMachine.getPc m = pcZ 0x2000 /\ RiscvMachine.getLog m = RiscvMachine.getLog mb.
+Proof.
+  intros Hlo Hentry Hctx Hok DB Hhi Hctxall Hc0 s0 Hs0.
+  destruct Hs0 as (Hok1 & m & mc & Hs & Hpc & Hnp' & Hr & Hm & Hx & Hlg).
+  destruct m as [r0 p0 n0 m0 x0 l0 t0].
+  cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs RiscvMachine.getMem
+       RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp', Hr, Hm, Hx, Hlg.
+  subst r0 m0 x0 l0.
+  destruct (boot_first h) as (Hscr & Htt & _ & Hmode & _ & _).
+  assert (Hmode' : decodePrivMode (h_mpp (hboot h)) = User) by exact Hmode.
+  rewrite Hmode' in Hs.
+  destruct P as [pf shi slo cur cbase qbase tdom tsrc tdst ne cap doms srcs dsts npn nen capn R00 entry ie it lo].
+  cbn [pr_lo pr_entry pr_cbase] in Hlo, Hentry, Hctx.
+  cbv [DynBoot] in DB.
+  destruct DB as (Hl1 & Hl2 & Hcur & Hinv & Hksp & HF0 & Hsub0 & Hregs0 & Hvalid0).
+  exists (RiscvMachine.mkRiscvMachine (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) p0 n0
+            (RiscvMachine.getMem mb) (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) t0), mc, (hfirst h).
+  split; [exact Hs|].
+  refine (conj _ (conj _ (conj Hhi (conj _ (conj _ (conj Hctxall (conj _ (conj _ eq_refl)))))))).
+  - cbv [Dyn].
+    refine (conj Hl1 (conj Hl2 (conj Hcur (conj Hinv (conj Hok1 (conj _ (conj _ (conj Hksp (conj HF0 (conj Hsub0
+              (conj _ (conj Hvalid0 (conj _ _))))))))))))).
+    + rewrite Hentry. exact (eq_sym Htt).
+    + rewrite Hscr. exact Hctx.
+    + exact (ri_exec_list boot_head _ _ Hregs0).
+    + rewrite Hlo. exact (boot_first_pmp (width := 32) h).
+    + refine (conj (CtxAll_CtxCfg _ _ Hctxall) (conj (conj eq_refl (conj eq_refl (conj eq_refl eq_refl))) (conj _ _))).
+      * rewrite Hc0. reflexivity.
+      * rewrite Hlo. lia.
+  - left. exact (conj eq_refl (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))).
+  - change (n0 = Zmod.add p0 (bits.of_Z 32 4)). rewrite Hpc, Hnp'. reflexivity.
+  - unfold USt3. left. change (p0 = pcZ 0x2000). rewrite Hpc. reflexivity.
+  - unfold PmpPc. cbn [RiscvMachine.getPc]. rewrite Hpc. split.
+    + intros _. reflexivity.
+    + intros Hge. exfalso. cbv in Hge. exact (Hge eq_refl).
+  - change (p0 = pcZ 0x2000). rewrite Hpc. reflexivity.
+Qed.
+
+(** L'état atteint à la fin de [boot.s] depuis une machine de journal vide est [GoodO 0] (état A de l'automate). *)
+Theorem boot_goodO (mb : RiscvMachine.RiscvMachine) (h : HW) :
+  @hw_ok 32 h -> DynBoot imgP (Wd 0) ctxs_img qs_img R_img mb -> UHi (RiscvMachine.getMem mb) ->
+  RiscvMachine.getLog mb = [] ->
+  forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+               (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 -> GoodO 0 s0.
+Proof.
+  intros Hok DB Hhi Hl s0 Hs0.
+  assert (Hc : ZToReg 0x840 = ctx_of (pr_cbase imgP) (W2N (Wd 0))) by (vm_compute; reflexivity).
+  destruct (boot_good2_w imgP mb h (Wd 0) ctxs_img qs_img R_img eq_refl eq_refl Hc Hok DB Hhi ctxs_img_all ctxs_img_cfg0 s0 Hs0)
+    as (m & mc & h2 & Hs & HD & H1 & H2 & H3 & H4 & H5 & H6 & Hpc & Hlg).
+  exists (Wd 0), ctxs_img, qs_img, R_img, m, mc, h2.
+  refine (conj Hs (conj HD (conj H1 (conj H2 (conj H3 (conj H4 (conj H5 (conj H6 (conj _ _))))))))).
+  - rewrite Hlg, Hl. reflexivity.
+  - left. refine (conj _ (conj Hpc (conj eq_refl (conj _ _)))); vm_compute; reflexivity.
+Qed.
+
+(** Depuis le reset (pc 0, mode M, CSR valides, registres définis, RAM = l'image, journal vide), toute exécution
+    atteint [GoodO 0]. *)
+Theorem system_from_reset_O (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
+  @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
+  RTs (St (Wd 0) regs img_mem xs_img2 nil h) (GoodO 0).
+Proof.
+  intros Hok Hregs.
+  apply (boot_RT (Hw := eq_refl) (Wd 0) regs img_mem xs_img2 nil h _ img_CodeAt img_XAt).
+  intros s0 Hs0. apply RT_done. destruct (dynboot_hex2 regs Hregs) as (DB & Hhi).
+  exact (boot_goodO (mach_img2 regs) h Hok DB Hhi eq_refl s0 Hs0).
+Qed.
