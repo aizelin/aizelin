@@ -52,10 +52,10 @@ Definition HighSame (P : Params) (t s : MPrivMachine) : Prop :=
 
 (** [KSafeG], et le cycle du noyau ne change rien au-dessus de [pr_lo P]. *)
 Definition KSafeH (P : Params) : Prop :=
-  forall curp ctxs qs R m0 mc0 h0 sl t,
+  forall curp ctxs qs R m0 mc0 h0 sl lg t,
     Dyn P curp ctxs qs R m0 mc0 h0 -> PmpAny h0 -> CtxAll (pr_npn P) ctxs ->
     PC (Kset_of P curp ctxs qs) (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User) sl ->
-    TrapState h0 sl t -> TrapAny h0 t -> RT t (fun s => Good2L P (cs_of curp ctxs qs) s /\ HighSame P t s).
+    TrapState h0 sl t -> TrapAny lg h0 t -> RT t (fun s => Good2L P (cs_of curp ctxs qs) s /\ HighSame P t s).
 
 (** Un état [Dyn] de reste [eq mQ] : au-dessus de [pr_lo P], sa mémoire est [mQ] (l'empreinte du noyau est
     au-dessous). *)
@@ -88,7 +88,7 @@ Section KSafeH.
                     (pr_tdst P) curp ctxs qs (pr_doms P) (pr_srcs P) (pr_dsts P) (pr_npn P) (pr_capn P))) ->
     KSafeH P.
   Proof.
-    intros HS2 Hdomf curp ctxs qs R m0 mc0 h0 sl t HD Hpmp Hctx HPC HTS HTA.
+    intros HS2 Hdomf curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA.
     pose proof HS2 as HS2c. pose proof HD as HD0.
     destruct HS2 as (HS & Hlo & HR00).
     destruct P as [pf shi slo cur cbase qbase tdom tsrc tdst ne cap doms srcs dsts npn nen capn R00 entry ie it lo].
@@ -116,8 +116,8 @@ Section KSafeH.
     assert (Hbase : Z.shiftl (h_mtvec h') (-2) = Z.shiftl (h_mtvec h0) (-2)) by exact (f_equal r_mtvb Hcs).
     assert (Hmpp : h_mpp h' = 0) by exact (f_equal r_mpp Hcs).
     (* les informations du point d'arrêt *)
-    destruct HTA as (m & mc & HTS2 & pcE & Hpcm & Hsite & Hsc & HUE).
-    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & _ & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2).
+    destruct HTA as (m & mc & HTS2 & pcE & Hpcm & Hsite & Hsc & HUE & Hlg0).
+    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & _ & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2 & _).
     cbn [mpbase getMachine] in Hr2, Hm2, Hx2, Ht2.
     pose proof (eq_trans (eq_sym Ht) Ht2) as Hbt.
     assert (Hbin : b_in = mkMetricRiscvMachine mach2 mc2) by exact (f_equal mpbase Hbt).
@@ -184,15 +184,15 @@ Section IsoStep.
                     & Halr & Halu & Hra4 & Hca4 & Hcr4 & Hcodefar & Hca & Hcb & Hklt).
     destruct HD as (Hl1 & Hl2 & Hcur & Hinv & Hok0 & _).
     set (s0 := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
-    assert (HUT : UT s0 (fun t => TrapAny h0 t /\ TrapRam h0 (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) t)).
+    assert (HUT : UT s0 (fun t => TrapAny (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) h0 t /\ TrapRam h0 (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) t)).
     { refine (user_UTR Hled (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0) (RiscvMachine.getMem m0)
-                (RiscvMachine.getXAddrs m0) h0 HE0 Hpcc Hu s0 _).
+                (RiscvMachine.getXAddrs m0) (RiscvMachine.getLog m0) h0 HE0 Hpcc Hu s0 _).
       refine (conj Hok0 (ex_intro _ m0 (ex_intro _ mc0 _))).
-      refine (conj eq_refl (conj eq_refl (conj Hnpc (conj eq_refl (conj eq_refl eq_refl))))). }
+      refine (conj eq_refl (conj eq_refl (conj Hnpc (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))))). }
     pose proof (UT_RM s0 _ HUT) as HUT'.
     unfold UT in HUT' |- *. eapply runsToNonDet.runsTo_weaken; [exact HUT'|].
     intros t ((HTA & (m & mc & HTS & HR)) & HRM).
-    split; [exact (TrapAny_mode _ _ HTA)|].
+    split; [exact (TrapAny_mode _ _ _ HTA)|].
     pose proof HTS as HTS0.
     destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & _ & _ & Ht & _ & _ & Hregs' & Hmem' & _).
     assert (Hlow : forall x, Kset pf slo shi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it R00
@@ -208,7 +208,7 @@ Section IsoStep.
       - intros x Hk Hin. exact (R4 x (Hlow x Hk) Hin).
       - intros r Hr. pose proof (HRM r Hr) as Hd. rewrite Ht in Hd. cbn [mpbase getMachine] in Hd, Hregs'.
         rewrite Hregs' in Hd. exact Hd. }
-    eapply runsToNonDet.runsTo_weaken; [exact (HKS curp ctxs qs R m0 mc0 h0 _ t HD0 Hpmp Hctx HPC HTS0 HTA)|].
+    eapply runsToNonDet.runsTo_weaken; [exact (HKS curp ctxs qs R m0 mc0 h0 _ _ t HD0 Hpmp Hctx HPC HTS0 HTA)|].
     intros s' ((c1 & c2 & c3 & c4 & c5 & c6 & c7 & c8 & c9 & c10 & c11 & c12 & c13 & c14 & c15 & Hab') & Hhi').
     split.
     2: {

@@ -469,17 +469,17 @@ Section Loop2.
         unfold pcZ. rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia).
         pose proof (Hlo). lia.
   Qed.
-  Lemma TrapAny_mode h t : TrapAny h t -> t.(mpmode) = Machine.
+  Lemma TrapAny_mode lg h t : TrapAny lg h t -> t.(mpmode) = Machine.
   Proof.
     intros (m & mc & (cause & info & mach' & mc' & _ & _ & _ & _ & _ & Ht & _) & _). rewrite Ht. reflexivity.
   Qed.
 
   (** Sûreté du noyau : le cycle du noyau est sûr depuis tout état d'arrivée de trap d'un état bon. *)
   Definition KSafe (P : Params) : Prop :=
-    forall curp ctxs qs R m0 mc0 h0 sl t,
+    forall curp ctxs qs R m0 mc0 h0 sl lg t,
       Dyn P curp ctxs qs R m0 mc0 h0 -> PmpAny h0 ->
       PC (Kset_of P curp ctxs qs) (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User) sl ->
-      TrapState h0 sl t -> TrapAny h0 t -> RT t PostU.
+      TrapState h0 sl t -> TrapAny lg h0 t -> RT t PostU.
 
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
 
@@ -503,18 +503,18 @@ Section Loop2.
                     & Halr & Halu & Hra4 & Hca4 & Hcr4 & Hcodefar & Hca & Hcb & Hklt).
     destruct HD as (Hl1 & Hl2 & Hcur & Hinv & Hok0 & Hent & Hmscr & Hksp & HF0 & Hsub0 & Hregs0 & Hvalid0 & Hwr & HPD).
     set (s0 := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
-    assert (HUT : UT s0 (fun t => t.(mpmode) = Machine /\ TrapAny h0 t)).
+    assert (HUT : UT s0 (fun t => t.(mpmode) = Machine /\ TrapAny (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) h0 t)).
     { refine (UTs_weak _ _ _ (user_UT Hled (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0) (RiscvMachine.getMem m0)
-                (RiscvMachine.getXAddrs m0) h0 HE0 Hpcc Hu) _ s0 _).
-      - intros t Ht. exact (conj (TrapAny_mode _ _ Ht) Ht).
+                (RiscvMachine.getXAddrs m0) (RiscvMachine.getLog m0) h0 HE0 Hpcc Hu) _ s0 _).
+      - intros t Ht. exact (conj (TrapAny_mode _ _ _ Ht) Ht).
       - refine (conj Hok0 (ex_intro _ m0 (ex_intro _ mc0 _))).
-        refine (conj eq_refl (conj eq_refl (conj Hnpc (conj eq_refl (conj eq_refl eq_refl))))). }
+        refine (conj eq_refl (conj eq_refl (conj Hnpc (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))))). }
     pose proof (prot_of_range (Hw := eq_refl) (of_hw h0) lo _ Hwr (Hklt curp ctxs qs Hl1 Hl2 Hinv)) as Hprot.
-    pose proof (phase_of_UT (Hw := eq_refl) _ s0 h0 (fun t => t.(mpmode) = Machine /\ TrapAny h0 t) Hok0 eq_refl eq_refl
+    pose proof (phase_of_UT (Hw := eq_refl) _ s0 h0 (fun t => t.(mpmode) = Machine /\ TrapAny (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) h0 t) Hok0 eq_refl eq_refl
                   Hprot (fun t Ht => proj1 Ht) s0 HUT (PC_refl _ _) Hvalid0) as Hph.
     eapply Phase_mono; [| exact Hph].
     intros sl t HPC HTS HP.
-    pose proof (HKS curp ctxs qs R m0 mc0 h0 sl t HD0 Hpmp HPC HTS (proj2 HP)) as HRT.
+    pose proof (HKS curp ctxs qs R m0 mc0 h0 sl _ t HD0 Hpmp HPC HTS (proj2 HP)) as HRT.
     pose proof (leaf_cycle pf shi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
                   R slo R00 m0 mc0 h0 entry ie it sl t Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 (proj1 HPD)
                   Hok0 Hent Hmscr (Hksp _ Hcur) Hea Her (Hdisj _ Hcur) Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
@@ -530,8 +530,8 @@ Section Loop2.
     assert (Hbase : Z.shiftl (h_mtvec h') (-2) = Z.shiftl (h_mtvec h0) (-2)) by exact (f_equal r_mtvb Hcs).
     assert (Hmpp : h_mpp h' = 0) by exact (f_equal r_mpp Hcs).
     (* les informations du point d'arrêt *)
-    destruct (proj2 HP) as (m & mc & HTS2 & pcE & Hpcm & Hsite & Hsc & HUE).
-    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & _ & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2).
+    destruct (proj2 HP) as (m & mc & HTS2 & pcE & Hpcm & Hsite & Hsc & HUE & Hlg0).
+    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & _ & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2 & _).
     cbn [mpbase getMachine] in Hr2, Hm2, Hx2, Ht2.
     pose proof (eq_trans (eq_sym Ht) Ht2) as Hbt.
     assert (Hbin : b_in = mkMetricRiscvMachine mach2 mc2) by exact (f_equal mpbase Hbt).

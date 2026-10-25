@@ -65,7 +65,8 @@ Section KernelPhase.
       mach'.(RiscvMachine.getNextPc) = Zmod.add (trap_target h) 4 /\
       mach'.(RiscvMachine.getRegs) = s.(mpbase).(getMachine).(RiscvMachine.getRegs) /\
       mach'.(RiscvMachine.getMem) = s.(mpbase).(getMachine).(RiscvMachine.getMem) /\
-      mach'.(RiscvMachine.getXAddrs) = s.(mpbase).(getMachine).(RiscvMachine.getXAddrs).
+      mach'.(RiscvMachine.getXAddrs) = s.(mpbase).(getMachine).(RiscvMachine.getXAddrs) /\
+      mach'.(RiscvMachine.getLog) = s.(mpbase).(getMachine).(RiscvMachine.getLog).
 
   (** La sortie d'une instruction privilégiée depuis le mode U : un trap, ou une fin normale. *)
   Lemma psem_cases ins regs h pc out :

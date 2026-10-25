@@ -13,3 +13,7 @@
 4. **Processeur** : monotonie du journal, existence d'une exécution (non-vacuité), composition avec `p4mm_priv_sound` comme `hw_system`.
 
 **Coût estimé.** Plusieurs longues sessions (étapes 1 et 2 : refonte des prédicats d'état ; étape 3 : preuves sur les valeurs). Lancé le 2026-10-25 (« continu d'avancer » après la recommandation).
+
+## Avancement
+
+- **Étape 1 (faite, 2026-10-25)** : `TrapState` dit que la trap ne change pas le journal ; `USt pc regs mem xa lg h` porte le journal, les règles `UT_*` le conservent et `UT_sw_mmio` y ajoute l'écriture (`mmioStoreEvent`, en tête comme `withLogItem`) ; `TrapAt … lg h` et `TrapAny lg h` portent le journal à la trap. Le consommateur repris après `recv` (0x3068) écrit `cons_out v lg` (`KernelUCons`) : rien si `v = −1`, sinon l'écriture de `v << 16` sur 0x1001200c ; `user_UT`/`user_UTR` rendent `phase_log pc regs lg` (`KernelUSys`). Côté noyau, `KSafe`/`KSafeG`/`KSafeH` quantifient le journal de la trap (aucun usage encore).
