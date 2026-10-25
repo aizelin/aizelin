@@ -81,6 +81,19 @@ Depuis tout état de reset (journal vide), l'invariant de sortie tient (en tout 
 `functional_extensionality_dep`. Limite : aucune progression du processeur Kami n'est démontrée (sa sémantique
 n'impose aucune équité) ; détail [c7-vivacite.md](c7-vivacite.md).
 
+Vu du processeur, `KHwLive.hw_output_live` (`proofs/kernel/KHwLive.v`) :
+
+```
+forall t mFinal, Behavior (p4mm 12 15 _ _ img_vec) mFinal t ->
+  exists t' s j, KamiLabelSeqR t t' /\ HInvO s /\ traces_related t' (getLog s) /\ getLog s = outlog j /\
+    forall n, runsTo XS s (fun u => exists k, n <= k /\ getLog u = outlog k)
+```
+
+Pour toute trace du processeur depuis la mise sous tension : le journal est un préfixe du message (C6) et, quel que
+soit le point où le matériel en est, toute exécution de la spécification depuis ce point écrit au moins `n`
+caractères, pour tout `n`. Axiomes : les trois de `hw_system`. Ce qui reste hors de la preuve, et seulement cela :
+que le processeur exécute effectivement des instructions (écart T14 de [tcb.md](tcb.md)).
+
 ## 1. L'énoncé
 
 `KFinalC.system_from_reset_C` (`proofs/kernel/KFinalC.v`) :
