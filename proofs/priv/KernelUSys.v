@@ -137,7 +137,35 @@ Theorem user_store_confined (h: HW) (addr sz: Z) :
 Proof.
   intros [(C & A0 & A1 & A2 & A3) | (C & A0 & A1 & A2 & A3)] Hsz H.
   - left. refine (conj C _). cbv [pmp_okR of_hw] in H. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in H.
-    rewrite C, A0, A1, A2, A3 in H. exact (pmp_p0_store_confined addr sz Hsz H).
+    rewrite A0, A1, A2, A3, C in H. exact (pmp_p0_store_confined addr sz Hsz H).
   - right. refine (conj C _). cbv [pmp_okR of_hw] in H. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in H.
-    rewrite C, A0, A1, A2, A3 in H. exact (pmp_p1_store_confined addr sz Hsz H).
+    rewrite A0, A1, A2, A3, C in H. exact (pmp_p1_store_confined addr sz Hsz H).
+Qed.
+
+(** C4c : de même, un chargement permis en mode U tombe dans le code ou la pile du processus, et un fetch permis
+    dans son code : le code et la pile de l'autre processus ne sont ni lisibles ni exécutables. *)
+Theorem user_load_confined (h: HW) (addr sz: Z) :
+  PmpAny h -> 1 <= sz -> pmp_okR (of_hw h) User Load addr sz = true ->
+  (h_pmpcfg0 h = cfgP0 /\ ((0x2000 <= addr /\ addr + sz <= 0x3000) \/ (0x4000 <= addr /\ addr + sz <= 0x6000))) \/
+  (h_pmpcfg0 h = cfgP1 /\ ((0x3000 <= addr /\ addr + sz <= 0x4000) \/ (0x6000 <= addr /\ addr + sz <= 0x10013000))).
+Proof.
+  intros [(C & A0 & A1 & A2 & A3) | (C & A0 & A1 & A2 & A3)] Hsz H.
+  - left. refine (conj C _). cbv [pmp_okR of_hw] in H. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in H.
+    rewrite A0, A1, A2, A3, C in H. exact (pmp_p0_load_confined addr sz Hsz H).
+  - right. refine (conj C _). cbv [pmp_okR of_hw] in H. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in H.
+    rewrite A0, A1, A2, A3, C in H. exact (pmp_p1_load_confined addr sz Hsz H).
+Qed.
+
+Theorem user_fetch_confined (h: HW) (addr: Z) :
+  PmpAny h -> pmp_fetchR (of_hw h) User addr = true ->
+  (h_pmpcfg0 h = cfgP0 /\ 0x2000 <= addr /\ addr + 4 <= 0x3000) \/
+  (h_pmpcfg0 h = cfgP1 /\ 0x3000 <= addr /\ addr + 4 <= 0x4000).
+Proof.
+  intros [(C & A0 & A1 & A2 & A3) | (C & A0 & A1 & A2 & A3)] H.
+  - left. refine (conj C _). cbv [pmp_fetchR pmp_gate pmp_okR of_hw] in H.
+    cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in H.
+    rewrite A0, A1, A2, A3, C in H. exact (pmp_p0_fetch_confined addr 4 ltac:(lia) H).
+  - right. refine (conj C _). cbv [pmp_fetchR pmp_gate pmp_okR of_hw] in H.
+    cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in H.
+    rewrite A0, A1, A2, A3, C in H. exact (pmp_p1_fetch_confined addr 4 ltac:(lia) H).
 Qed.

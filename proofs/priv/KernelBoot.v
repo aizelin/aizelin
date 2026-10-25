@@ -65,13 +65,13 @@ Definition boot_head : list Instruction :=
     CSRInstruction (Csrrw 0 5 0x341);
     IInstruction (Lui 5 0x1000); IInstruction (Addi 5 5 (-2048));
     CSRInstruction (Csrrw 0 5 0x3b0);
-    IInstruction (Lui 5 0x1000);
+    IInstruction (Lui 5 0x1000); IInstruction (Addi 5 5 (-1024));
     CSRInstruction (Csrrw 0 5 0x3b1);
-    IInstruction (Lui 5 0x2000); IInstruction (Addi 5 5 (-2048));
+    IInstruction (Lui 5 0x1000);
     CSRInstruction (Csrrw 0 5 0x3b2);
-    IInstruction (Lui 5 0x4005000); IInstruction (Addi 5 5 (-1024));
+    IInstruction (Lui 5 0x2000); IInstruction (Addi 5 5 (-2048));
     CSRInstruction (Csrrw 0 5 0x3b3);
-    IInstruction (Lui 5 0x80b1000); IInstruction (Addi 5 5 (-760));
+    IInstruction (Lui 5 0xB001000); IInstruction (Addi 5 5 (-768));
     CSRInstruction (Csrrw 0 5 0x3a0);
     CSRInstruction (Csrrw 0 0 0x300) ].
 
@@ -89,15 +89,15 @@ Definition boot_words : list Z :=
    0x80028293;
    0x3b029073;
    0x000012b7;
+   0xc0028293;
    0x3b129073;
+   0x000012b7;
+   0x3b229073;
    0x000022b7;
    0x80028293;
-   0x3b229073;
-   0x040052b7;
-   0xc0028293;
    0x3b329073;
-   0x080b12b7;
-   0xd0828293;
+   0x0b0012b7;
+   0xd0028293;
    0x3a029073;
    0x30001073;
    0x30200073].
@@ -122,7 +122,7 @@ Section KernelBoot2.
       de [mie]/[mip] gardent leur valeur de reset. *)
   Definition hboot (h: HW) : HW :=
     mkHW 0x840 0x100 0x2000 h.(h_mcause) h.(h_mtval) 0 0 0 h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
-         0x080B0D08 0x800 0x1000 0x1800 0x4004C00.
+         0x0B000D00 0x800 0xC00 0x1000 0x1800.
 
   Lemma boot_head_len : length boot_head = 22%nat.
   Proof. reflexivity. Qed.
@@ -130,7 +130,7 @@ Section KernelBoot2.
 
   Lemma boot_simple regs h : simple_all boot_head regs h.
   Proof.
-    apply simple_all_uni. intros i Hi. unfold boot_head in Hi. cbn in Hi.
+    apply (simple_all_uni (Hw := Hw)). intros i Hi. unfold boot_head in Hi. cbn in Hi.
     repeat (destruct Hi as [<-|Hi]; [vm_compute; first [exact I | (split; reflexivity)] | ]).
     try contradiction Hi.
   Qed.
@@ -156,7 +156,7 @@ Section KernelBoot2.
     unfold boot_prog in HC. apply CodeAt_app in HC. destruct HC as [HC1 HC2].
     replace 23%nat with (length boot_head + 1)%nat in HX by reflexivity.
     apply XAt_add in HX. destruct HX as [HX1 HX2].
-    pose proof (Trip_simple boot_head pc regs mem xa h HC1 HX1 (boot_simple regs h)) as T1.
+    pose proof (Trip_simple (Hw := Hw) boot_head pc regs mem xa h HC1 HX1 (boot_simple regs h)) as T1.
     rewrite boot_hw_final in T1.
     cbn [length CodeAt XAt] in HC2, HX2.
     destruct HC2 as (Hl & Hv & _). destruct HX2 as (Hx & _).

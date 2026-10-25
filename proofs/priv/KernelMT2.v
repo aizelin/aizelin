@@ -196,7 +196,7 @@ Section KernelMT2.
   Qed.
 End KernelMT2.
 
-Require Import processor.KernelEntry processor.KernelTramp processor.KernelExit processor.CsrSpec.
+Require Import processor.KernelEntry processor.KernelTramp processor.KernelExit processor.CsrSpec processor.KernelPmpSnip.
 
 Section KernelMT3.
   Context {width: Z} {BW: Bitwidth width}.
@@ -260,21 +260,24 @@ Section KernelMT3.
     CodeAt mem0 ex exit_prog -> XAt xa0 ex 37 ->
     Memory.load_Z mem0 (slot ctx 128) 4 = Some z128 ->
     Memory.load_Z mem0 (slot ctx 8) 4 = Some z8 ->
-    Memory.load_Z mem0 (slot ctx 0) 4 = Some z0 -> (z0 = cfgP0 \/ z0 = cfgP1) ->
+    Memory.load_Z mem0 (slot ctx 0) 4 = Some z0 -> SnipZ z0 -> Snips mem0 xa0 -> Zmod.unsigned ex mod 4 = 0 ->
     (forall r, In r save_regs -> exists z, Memory.load_Z mem0 (slot ctx (4 * r)) 4 = Some z) ->
     let regs1 := setReg 5 (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z128)) regs0 in
     let regs4 := setReg 5 (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z0)) regs1 in
     let h2 := hs_mscratch (hs_mepc h0 (Z.land z128 (-4))) (Zmod.unsigned ctx) in
-    let h3 := hs_pmpcfg0 h2 z0 in
-    let regs3 := setReg 2 (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z8)) (loads_regs ctx save_list regs4 mem0) in
+    let regs5 := setReg 1 (Utility.add (Zmod.add (Zmod.add (Zmod.add (Zmod.add ex 4) 4) 4) 4) (ZToReg 4)) regs4 in
+    let regs6 := fst (exec_list (snip_head (cfg_of_snip z0)) regs5 h2) in
+    let h3 := hs_pmp h2 (cfg_of_snip z0) in
+    let regs3 := setReg 2 (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z8)) (loads_regs ctx save_list regs6 mem0) in
     (getReg regs3 2 = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z8) /\
      (forall r z, In r save_regs -> Memory.load_Z mem0 (slot ctx (4 * r)) 4 = Some z ->
         getReg regs3 r = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) /\
      (forall r, 0 < r < 32 -> exists v, map.get regs3 r = Some v)) /\
     (forall P, RTs (StRet regs3 mem0 xa0 h3) P -> RTs (St ex regs0 mem0 xa0 h0) P).
   Proof.
-    intros Hca Hcr Hr0 Hcode Hxa Hz128 Hz8 Hz0 Hcfg Hrd regs1 regs4 h2 h3 regs3.
+    intros Hca Hcr Hr0 Hcode Hxa Hz128 Hz8 Hz0 Hz0s Hsn Hexa Hrd regs1 regs4 h2 regs5 regs6 h3 regs3.
     destruct (zone_slot (Hw := Hw) ctx Hca Hcr) as [Hal _].
+    destruct (snip_of_z mem0 xa0 z0 Hsn Hz0s) as (HCs & HXs & Hc).
     assert (Hzone128: zone_p 128) by (split; [split; lia|reflexivity]).
     assert (Hzone8: zone_p 8) by (split; [split; lia|reflexivity]).
     assert (Hzone0: zone_p 0) by (split; [split; lia|reflexivity]).
@@ -283,9 +286,12 @@ Section KernelMT3.
     assert (Hb0: 0 <= z0 < 2 ^ 32) by (pose proof (Map.Memory.load_Z_bound _ _ _ _ Hz0); cbn in H; lia).
     assert (Hr1: getReg regs1 2 = ctx) by (unfold regs1; rewrite getReg_setReg_diff by lia; exact Hr0).
     assert (Hr4: getReg regs4 2 = ctx) by (unfold regs4; rewrite getReg_setReg_diff by lia; exact Hr1).
+    assert (Hr6: getReg regs6 2 = ctx).
+    { unfold regs6. rewrite (snip_regs (Hw := Hw)) by (exact Hc || lia).
+      unfold regs5. rewrite getReg_setReg_diff by lia. exact Hr4. }
     assert (Hrd': forall p, In p save_list -> exists z, Memory.load_Z mem0 (slot ctx (snd p)) 4 = Some z).
     { intros p Hp. cbv [save_list] in Hp. apply in_map_iff in Hp as [r [<- Hr]]. cbn [snd]. exact (Hrd r Hr). }
-    pose proof (loads_regs_facts 2 ctx save_list regs4 mem0 Hr4 (nodup_fst_save_list (width := width)) (save_list_regs (width := width) (Hw := Hw)) Hrd')
+    pose proof (loads_regs_facts 2 ctx save_list regs6 mem0 Hr6 (nodup_fst_save_list (width := width)) (save_list_regs (width := width) (Hw := Hw)) Hrd')
       as (Hb2 & Hother & Hval & Hmap & Hset).
     split.
     - refine (conj _ (conj _ _)).
@@ -316,8 +322,6 @@ Section KernelMT3.
       assert (Haddr128: Utility.add (getReg regs0 2) (ZToReg 128) = slot ctx 128) by (rewrite Hr0; reflexivity).
       assert (Hv5: regToZ_unsigned (getReg regs1 5) = z128).
       { unfold regs1. rewrite getReg_setReg_same by lia. exact (unsigned_int32ToReg (Hw := Hw) z128 Hb128). }
-      assert (Hv0: regToZ_unsigned (getReg regs4 5) = z0).
-      { unfold regs4. rewrite getReg_setReg_same by lia. exact (unsigned_int32ToReg (Hw := Hw) z0 Hb0). }
       set (h1 := hs_mepc h0 (Z.land z128 (-4))).
       assert (Hrng: 0 <= Zmod.unsigned ctx < 2 ^ width)
         by (pose proof (bits.unsigned_range ctx) as R; apply R; lia).
@@ -338,18 +342,30 @@ Section KernelMT3.
       eapply (MT_lw (Zmod.add (Zmod.add (Zmod.add ex 4) 4) 4) regs1 mem0 xa0 h2 5 2 0 z0 P (conj Hx4 (conj Hl4 Hv4)));
         [ rewrite Haddr0; apply (gate_machine (Hw := Hw)); apply Hal; exact Hzone0
         | rewrite Haddr0; exact Hz0 | ].
-      (* 3c : csrw pmpcfg0, t0 *)
-      eapply (MT_csrrw (Hw := Hw) (Zmod.add (Zmod.add (Zmod.add (Zmod.add ex 4) 4) 4) 4) regs4 mem0 xa0 h2 0 5 928 P
-                (conj Hx4b (conj Hl4b Hv4b)) eq_refl eq_refl).
-      { intros Hok. rewrite Hv0. exact (hw_ok_pmpcfg (Hw := Hw) h2 z0 Hok Hcfg). }
-      rewrite Hv0, csr_set_pmpcfg0, (land_cfgP z0 Hcfg). change (hs_pmpcfg0 h2 z0) with h3.
+      (* 3c : jalr ra, 0(t0) : la routine PMP du processus (C4c) *)
+      assert (Hz0b: 0 <= z0 < 2 ^ 32) by (destruct Hz0s as [-> | ->]; lia).
+      assert (Hz0w: getReg regs4 5 = ZToReg z0).
+      { unfold regs4. rewrite getReg_setReg_same by lia. apply Zmod.unsigned_inj.
+        rewrite (unsigned_int32ToReg (Hw := Hw) z0 Hb0). symmetry. exact (unsigned_ZToReg_w (Hw := Hw) z0 Hz0b). }
+      assert (Hz0a: Zmod.unsigned (ZToReg z0 : word) mod 4 = 0)
+        by (rewrite (unsigned_ZToReg_w (Hw := Hw) z0 Hz0b); destruct Hz0s as [-> | ->]; reflexivity).
+      destruct (jalr_target_aligned (Hw := Hw) (ZToReg z0) Hz0a) as [Et Ea].
+      eapply (MT_jalr (Hw := Hw) (Zmod.add (Zmod.add (Zmod.add (Zmod.add ex 4) 4) 4) 4) regs4 mem0 xa0 h2 1 5 0 P
+                (conj Hx4b (conj Hl4b Hv4b))).
+      { rewrite Hz0w, Et. exact Ea. }
+      rewrite Hz0w, Et. change (setReg 1 _ regs4) with regs5.
+      assert (Hra: getReg regs5 1 = adv ex 5) by (unfold regs5; rewrite getReg_setReg_same by lia; reflexivity).
+      apply (MT_snip (Hw := Hw) (cfg_of_snip z0) (ZToReg z0) regs5 mem0 xa0 h2 P Hc HCs HXs).
+      { rewrite Hra. exact (adv_aligned (Hw := Hw) 5 ex Hexa). }
+      rewrite Hra. change (fst (exec_list (snip_head (cfg_of_snip z0)) regs5 h2)) with regs6.
+      change (hs_pmp h2 (cfg_of_snip z0)) with h3.
       (* 4 : les restaurations *)
-      eapply (MT_loads (Hw := Hw) 2 ctx zone_p save_list (adv ex 5) regs4 mem0 xa0 h3 P Hr4 (nodup_fst_save_list (width := width)) (save_list_regs (width := width) (Hw := Hw))
+      eapply (MT_loads (Hw := Hw) 2 ctx zone_p save_list (adv ex 5) regs6 mem0 xa0 h3 P Hr6 (nodup_fst_save_list (width := width)) (save_list_regs (width := width) (Hw := Hw))
                 (zone_save_list (width := width) (Hw := Hw)) Hal Hrd' Hlds Hxl).
       (* 5 : lw sp, 8(sp) *)
-      assert (Haddr8: Utility.add (getReg (loads_regs ctx save_list regs4 mem0) 2) (ZToReg 8) = slot ctx 8)
+      assert (Haddr8: Utility.add (getReg (loads_regs ctx save_list regs6 mem0) 2) (ZToReg 8) = slot ctx 8)
         by (rewrite Hb2; reflexivity).
-      eapply (MT_lw (adv (adv ex 5) (length save_list)) (loads_regs ctx save_list regs4 mem0) mem0 xa0 h3 2 2 8 z8 P).
+      eapply (MT_lw (adv (adv ex 5) (length save_list)) (loads_regs ctx save_list regs6 mem0) mem0 xa0 h3 2 2 8 z8 P).
       { rewrite length_save_list. rewrite adv_add. change (5 + 30)%nat with 35%nat. exact (conj Hx5 (conj Hl5 Hv5x)). }
       { rewrite Haddr8. apply (gate_machine (Hw := Hw)). apply Hal. exact Hzone8. }
       { rewrite Haddr8. exact Hz8. }
@@ -694,17 +710,18 @@ Section KernelMT3.
     CodeAt mem0 ex exit_prog_a0 -> XAt xa0 ex 39 ->
     Memory.load_Z mem0 (slot ctx 128) 4 = Some z128 ->
     Memory.load_Z mem0 (slot ctx 8) 4 = Some z8 ->
-    Memory.load_Z mem0 (slot ctx 0) 4 = Some z0 -> (z0 = cfgP0 \/ z0 = cfgP1) ->
+    Memory.load_Z mem0 (slot ctx 0) 4 = Some z0 -> SnipZ z0 -> Snips mem0 xa0 -> Zmod.unsigned ex mod 4 = 0 ->
     (forall r, In r save_regs -> exists z, Memory.load_Z mem0 (slot ctx (4 * r)) 4 = Some z) ->
     exists regs' h',
-      h' = hs_pmpcfg0 (hs_mscratch (hs_mepc (hs_mscratch h0 (Zmod.unsigned ctx)) (Z.land z128 (-4))) (Zmod.unsigned ctx)) z0 /\
+      h' = hs_pmp (hs_mscratch (hs_mepc (hs_mscratch h0 (Zmod.unsigned ctx)) (Z.land z128 (-4))) (Zmod.unsigned ctx))
+             (cfg_of_snip z0) /\
       getReg regs' 2 = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z8) /\
       (forall r z, In r save_regs -> Memory.load_Z mem0 (slot ctx (4 * r)) 4 = Some z ->
          getReg regs' r = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) /\
       (forall r, 0 < r < 32 -> exists v, map.get regs' r = Some v) /\
       (forall P, RTs (StRet regs' mem0 xa0 h') P -> RTs (St ex regs0 mem0 xa0 h0) P).
   Proof.
-    intros Hca Hcr Hr0 Hcode Hxa Hz128 Hz8 Hz0 Hcfg Hrd.
+    intros Hca Hcr Hr0 Hcode Hxa Hz128 Hz8 Hz0 Hz0s Hsn Hexa Hrd.
     unfold exit_prog_a0 in Hcode. cbn [app] in Hcode. cbn [CodeAt] in Hcode.
     destruct Hcode as (Hl1 & Hv1 & Hl2 & Hv2 & Hcode).
     change (XAt xa0 ex 39) with (XAt xa0 ex (2 + 37)) in Hxa.
@@ -714,10 +731,9 @@ Section KernelMT3.
     assert (Hr1: getReg regs1 2 = ctx).
     { unfold regs1. rewrite getReg_setReg_same by lia. exact (ZToReg_unsigned (Hw := Hw) ctx). }
     destruct (trap_exit_RT (Zmod.add (Zmod.add ex 4) 4) ctx regs1 mem0 xa0 h1 z128 z8 z0
-                Hca Hcr Hr1 Hcode Hxa Hz128 Hz8 Hz0 Hcfg Hrd) as ((Hsp & Hregs & Hinit) & HRT).
-    exists (setReg 2 (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z8))
-              (loads_regs ctx save_list (setReg 5 (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z0)) (setReg 5 (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z128)) regs1)) mem0)),
-           (hs_pmpcfg0 (hs_mscratch (hs_mepc h1 (Z.land z128 (-4))) (Zmod.unsigned ctx)) z0).
+                Hca Hcr Hr1 Hcode Hxa Hz128 Hz8 Hz0 Hz0s Hsn (adv_aligned (Hw := Hw) 2 ex Hexa) Hrd)
+      as ((Hsp & Hregs & Hinit) & HRT).
+    eexists _, (hs_pmp (hs_mscratch (hs_mepc h1 (Z.land z128 (-4))) (Zmod.unsigned ctx)) (cfg_of_snip z0)).
     refine (conj eq_refl (conj Hsp (conj Hregs (conj Hinit _)))).
     intros P Hnext.
     assert (Hrng: 0 <= Zmod.unsigned ctx < 2 ^ width)
