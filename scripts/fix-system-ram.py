@@ -8,7 +8,11 @@ Dans system.v, la voie i (i-ième octet du mot) reçoit l'octet (i - addr[1:0]) 
 `write_byte_enable[(i - addr[1:0]) mod 4]`. Les écritures de mot (byteEn = 1111) ne sont pas
 touchées ; `sb` à un décalage 1, 2, 3 et `sh` à un décalage 2 écrivent dans le mauvais octet.
 
-Usage : fix-system-ram.py <system.v d'origine> <system.v corrigé>
+Depuis T13 (2026-10-25), le patch patches/bedrock2/0008 (appliqué par scripts/j0-build.sh) corrige
+system.v à la source ; sur un arbre ainsi patché, ce script ne change plus la RAM et ajoute seulement
+le CLINT (et l'émetteur série si UART=1). Il corrige encore un system.v d'origine.
+
+Usage : fix-system-ram.py <system.v> <system.v du système>
 """
 import re
 import sys
@@ -18,6 +22,8 @@ n = 0
 for i in range(4):
     old = f"if (write_byte_enable[{i}]) begin"
     new = f"if (write_byte_enable[2'd{i} - rq_align]) begin"
+    if s.count(new) == 1 and s.count(old) == 0:
+        continue  # déjà corrigé (patch bedrock2 0008)
     assert s.count(old) == 1, f"motif introuvable pour la voie {i}"
     s = s.replace(old, new)
     n += 1
@@ -39,4 +45,4 @@ if os.environ.get("UART", "0") == "1":
     spec.loader.exec_module(mod)
     s = mod.add_uart(s, open(mod.default_uart_path(), encoding="utf-8").read(), int(os.environ.get("UART_DIV", "27")))
 open(sys.argv[2], "w", encoding="utf-8", newline="\n").write(s)
-print(f"{n} autorisations corrigées")
+print(f"{n} autorisations corrigées" + (" (RAM déjà corrigée à la source, patch bedrock2 0008)" if n == 0 else ""))

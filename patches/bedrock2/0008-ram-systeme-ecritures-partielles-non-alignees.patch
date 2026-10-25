@@ -1,0 +1,34 @@
+T13 (docs/tcb.md) : RAM du système (processor/integration/system.v) conforme à la mémoire de Kami pour
+les écritures partielles non alignées.
+
+Sémantique de Kami (Kami/Ex/SC.v, memStoreBytes) : pour j = 0..3, si byteEn[j], l'octet j de la donnée
+est écrit à l'adresse addr + j. La voie i de la RAM reçoit déjà l'octet (i - addr[1:0]) mod 4 de la
+donnée ; son autorisation d'écriture doit être byteEn[(i - addr[1:0]) mod 4], pas byteEn[i]. Les
+écritures de mot (byteEn = 1111) ne changent pas ; sb à un décalage 1, 2, 3 et sh à un décalage 2
+écrivaient le mauvais octet (trouvé le 2026-10-13 par scripts/rv32i-random.sh).
+
+diff --git a/processor/integration/system.v b/processor/integration/system.v
+index 11dfe98..92497a3 100644
+--- a/processor/integration/system.v
++++ b/processor/integration/system.v
+@@ -68,16 +68,16 @@ module ram #(
+       read_[2] <= byte2[addr_[2]];
+       read_[3] <= byte3[addr_[3]];
+     end else if (rq_en && write_enable) begin
+-      if (write_byte_enable[0]) begin
++      if (write_byte_enable[2'd0 - rq_align]) begin
+         byte0[addr_[0]] <= write_[0];
+       end;
+-      if (write_byte_enable[1]) begin
++      if (write_byte_enable[2'd1 - rq_align]) begin
+         byte1[addr_[1]] <= write_[1];
+       end;
+-      if (write_byte_enable[2]) begin
++      if (write_byte_enable[2'd2 - rq_align]) begin
+         byte2[addr_[2]] <= write_[2];
+       end;
+-      if (write_byte_enable[3]) begin
++      if (write_byte_enable[2'd3 - rq_align]) begin
+         byte3[addr_[3]] <= write_[3];
+       end
+     end

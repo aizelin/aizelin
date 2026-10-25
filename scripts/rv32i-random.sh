@@ -15,8 +15,8 @@ integ="$root/deps/bedrock2/processor/integration"
 w="$root/tmp/rv32i-random"; rm -rf "$w"; mkdir -p "$w/obj"; cd "$w"
 
 # RAM de system.v corrigée pour les écritures partielles non alignées (voir fix-system-ram.py)
-# STOCK=1 pour garder la RAM d'origine et constater l'écart.
-if [ "${STOCK:-0}" = 1 ]; then cp "$integ"/system.v .; else python3 "$root/scripts/fix-system-ram.py" "$integ"/system.v system.v > /dev/null; fi
+# STOCK=1 pour reprendre la RAM d'origine de bedrock2 (avant le patch 0008) et constater l'écart.
+if [ "${STOCK:-0}" = 1 ]; then git -C "$root/deps/bedrock2" show HEAD:processor/integration/system.v > system.v; else python3 "$root/scripts/fix-system-ram.py" "$integ"/system.v system.v > /dev/null; fi
 cp "$root"/verif/rv32i-random/tb.v .
 verilator --binary --timing -Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-UNOPTFLAT -Wno-MULTIDRIVEN \
   -Wno-CASEINCOMPLETE --x-assign 0 --x-initial 0 -DSYNTHESIS -j "${JOBS:-6}" --top-module tb -Mdir obj -o sim \
