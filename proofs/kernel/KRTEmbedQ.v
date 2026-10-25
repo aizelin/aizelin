@@ -189,6 +189,7 @@ Section RTEmbedQ.
        forall k, map.get m k <> None -> S_img k) ->
     (forall b' sf, KPostM p_funcs ret_addr stack_lo stack_hi (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] Rdata0)
         (RexecKx tramp_pc jal_imm ret_addr Rx) cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn R b' ->
+      getLog b' = getLog b ->
       ExitFinalA ret_addr (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) h1 b' sf -> Q sf) ->
     RT (mkMPrivMachine b (of_hw h1) Machine) Q.
   Proof.
@@ -216,9 +217,9 @@ Section RTEmbedQ.
         rewrite map.get_putmany_dec in V1. destruct (map.get mR k); [discriminate|]. exact V1.
       - exact V2. }
     assert (Hrun : FlatToRiscvCommon.runsTo b0
-                    (KPostM p_funcs ret_addr stack_lo stack_hi (RdataK stack_hi args Rdata0) (RexecKx tramp_pc jal_imm ret_addr Rx)
-                       cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn (eq map.empty))).
-    { refine (kernel_trap_compiled_nt p_funcs stack_hi ret_addr cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs
+                    (fun final => KPostM p_funcs ret_addr stack_lo stack_hi (RdataK stack_hi args Rdata0) (RexecKx tramp_pc jal_imm ret_addr Rx)
+                       cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn (eq map.empty) final /\ getLog final = getLog b0)).
+    { refine (kernel_trap_compiled_log p_funcs stack_hi ret_addr cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs
                 doms srcs dsts npn nen capn (eq map.empty) mB stack_lo _ _ b0
                 HM0 Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpc Hra Hra4 Hargs Hmok0). }
     assert (Hm' : m0 = map.putmany mR mK) by (destruct Hsplit as [Hm0 Hd]; rewrite Hm0; apply map.putmany_comm; exact Hd).
@@ -229,16 +230,17 @@ Section RTEmbedQ.
     { intros k Hk. pose proof (Hu0 k Hk) as E. rewrite Hm', map.get_putmany_dec in E.
       destruct (map.get mK k) as [v|] eqn:EK; [rewrite map.get_empty in E; discriminate E | exact E]. }
     pose proof (RT_embed_restricted h1 b0 mR Q
-                  (KPostM p_funcs ret_addr stack_lo stack_hi (RdataK stack_hi args Rdata0) (RexecKx tramp_pc jal_imm ret_addr Rx)
-                     cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn (eq map.empty))
+                  (fun final => KPostM p_funcs ret_addr stack_lo stack_hi (RdataK stack_hi args Rdata0) (RexecKx tramp_pc jal_imm ret_addr Rx)
+                     cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn (eq map.empty) final /\ getLog final = getLog b0)
                   Hpmp HdomS Hf Hrun) as H.
     assert (H2 : RT (extMP mR (mkMPrivMachine b0 (of_hw h1) Machine)) Q).
-    { apply H. intros b' Hpb Hdb.
+    { apply H. intros b' (Hpb & Hlb) Hdb.
       refine (exit_cont_Q p_funcs ret_addr stack_lo stack_hi Rdata0 Rx args tramp_pc jal_imm cur cbase qbase tdom tsrc tdst curp
                ctxs qs doms srcs dsts npn nen capn (eq map.empty) b' mR h1 Q Hnp Hl1 Hcur Hcbm Hcb HCfg Hhw Hra4 Hpb _).
-      intros sf HE. refine (HQk (fullM mR b') sf _ HE).
-      refine (KPostM_ext _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ R b' mR Hpb HRR _ HuR).
-      intros k Hk. exact (proj1 Hf k (Hdb k Hk)). }
+      intros sf HE. refine (HQk (fullM mR b') sf _ _ HE).
+      - refine (KPostM_ext _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ R b' mR Hpb HRR _ HuR).
+        intros k Hk. exact (proj1 Hf k (Hdb k Hk)).
+      - clear -Hlb. destruct b' as [ [? ? ? ? ? ? ?] ?]. exact Hlb. }
     rewrite Hm'. exact H2.
   Qed.
 
@@ -281,6 +283,7 @@ Section RTEmbedQ.
        forall k, map.get m k <> None -> S_img k) ->
     (forall b' sf, KPostM p_funcs ret_addr stack_lo stack_hi (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] Rdata0)
         (RexecKx tramp_pc jal_imm ret_addr Rx) cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn R b' ->
+      getLog b' = getLog b0 ->
       ExitFinalA ret_addr (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) h1 b' sf -> Q sf) ->
     RT (mkMPrivMachine b0 (of_hw h1) Machine) Q.
   Proof.
@@ -368,7 +371,8 @@ Section RTEmbedQ.
         + replace (getXAddrs (mkMetricRiscvMachine m1 mc1)) with m0.(RiscvMachine.getXAddrs) by (symmetry; exact Hx1). exact V2. }
     refine (kernel_exit_RT_Q p_funcs stack_hi ret_addr cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs
               doms srcs dsts npn nen capn R mH stack_lo Rdata0 Rx (mkMetricRiscvMachine m1 mc1) h1 tramp_pc jal_imm Q
-              HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpcb1 _ Hra4 _ Hmok1 HCfg Hhw Hpmp Hmpp Hcbm Hcb Hdom HQk).
+              HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpcb1 _ Hra4 _ Hmok1 HCfg Hhw Hpmp Hmpp Hcbm Hcb Hdom
+              (fun b' sf HK HL HE => HQk b' sf HK (eq_trans HL Hlg1) HE)).
     - replace (getRegs (mkMetricRiscvMachine m1 mc1)) with regs1 by (symmetry; exact Hr1). exact Hra1.
     - replace (getRegs (mkMetricRiscvMachine m1 mc1)) with regs1 by (symmetry; exact Hr1). exact Hargs1.
   Unshelve. all: try reflexivity.
@@ -426,6 +430,7 @@ Section RTEmbedQ.
       (forall b' sf, KPostM p_funcs (ret_of entry) stack_lo stack_hi (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] Rdata00)
           (RexecKx (tramp_of entry ie) it (ret_of entry) (compiler.SeparationLogic.program RV32IM entry (entry_prog ie) * RuserCode)%sep)
           cur cbase qbase tdom tsrc tdst curp (entry_ctxs (W2N curp) (getRegs b_in) h0 ctxs) qs doms srcs dsts npn nen capn R b' ->
+        getLog b' = getLog b_in ->
         ExitFinalA (ret_of entry) (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) (hs_mscratch h0 0) b' sf -> Q sf) ->
       RT (mkMPrivMachine b_in (of_hw h0) Machine) Q.
   Proof.
@@ -567,7 +572,8 @@ Section RTEmbedQ.
              Rdata00 (compiler.SeparationLogic.program RV32IM entry (entry_prog ie) * RuserCode)%sep
              (mkMetricRiscvMachine m1 mc1) (hs_mscratch h0 0) (tramp_of entry ie) it Q
              HP' Hne Hcap Hnp Hl1' Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpcb1 Hjal Halr Halu Hra' Hra4 Hca4 Hcr4
-             Hmok_t HCfg' Hhw' Hpmp' Hmpp' Hcbm Hcb (HdomS (entry_ctxs p regs0 h0 ctxs) (eq_trans Hl1' (eq_sym Hl1))) HQt).
+             Hmok_t HCfg' Hhw' Hpmp' Hmpp' Hcbm Hcb (HdomS (entry_ctxs p regs0 h0 ctxs) (eq_trans Hl1' (eq_sym Hl1)))
+             (fun b' sf HK HL HE => HQt b' sf HK (eq_trans HL Hlg1) HE)).
   Unshelve. all: try reflexivity.
   Qed.
 
@@ -637,6 +643,7 @@ Section RTEmbedQ.
          forall b' sf, KPostM p_funcs (ret_of entry) stack_lo stack_hi (RdataK stack_hi (args8 cur cbase qbase tdom tsrc tdst ne cap) Rdata00)
              (RexE entry ie it) cur cbase qbase tdom tsrc tdst curp (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) qs doms srcs dsts
              npn nen capn (eq mQ) b' ->
+           getLog b' = getLog b_in ->
            ExitFinalA (ret_of entry) (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) (hs_mscratch h' 0) b' sf ->
            Q sf) ->
       RT t Q.

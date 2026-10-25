@@ -80,7 +80,7 @@ Section KSafeG.
              Hok0 Hent Hmscr (Hksp _ Hcur) Hea Her (Hdisj _ Hcur) Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
              (Hcodefar _ Hcur) Hca Hcb HF0 Hsub0 Hregs0 Hvalid0 HPC HTS Hpmp
              (fun ctxs' Hl' m Hm k Hk => Hdomf curp ctxs' qs (eq_trans Hl' Hl1) Hl2 Hinv m Hm k Hk) _).
-    intros b_in h' mQ Ht HQ1 HQ2 b' sf HK HE.
+    intros b_in h' mQ Ht HQ1 HQ2 b' sf HK HLk HE.
     (* les CSR de l'arrivée du trap : ceux de [h0] après l'entrée de trap *)
     destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & _ & _ & Ht' & _).
     pose proof (f_equal mpcsrs (eq_trans (eq_sym Ht) Ht')) as Hcs.
