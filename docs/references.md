@@ -25,3 +25,4 @@
 
 ## Pour comparer
 - seL4 : micronoyau vérifié, preuve en Isabelle/HOL, y compris RISC-V ; sert de point de repère pour les propriétés à énoncer (intégrité, confidentialité, isolation).
+- Situation d'Aizelin par rapport aux travaux existants (Verisoft, lightbulb et suites du MIT, CakeML/Silver, xv6 vérifié avec des agents IA, seL4, CHERIoT-Ibex, Parfait, TickTock) : [etat-de-l-art.md](etat-de-l-art.md).

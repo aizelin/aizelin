@@ -212,7 +212,7 @@ lab/           (à venir) Aizelin Lab : lecteur de traces et interface web
 
 ## Remerciements
 
-Aizelin repose sur le travail de l'équipe MIT PLV : [bedrock2](https://github.com/mit-plv/bedrock2), Kami et riscv-coq, ainsi que sur CompCert (INRIA), Yosys, nextpnr et Verilator. Les références complètes sont dans [docs/references.md](docs/references.md).
+Aizelin repose sur le travail de l'équipe MIT PLV : [bedrock2](https://github.com/mit-plv/bedrock2), Kami et riscv-coq, ainsi que sur CompCert (INRIA), Yosys, nextpnr et Verilator. Les références complètes sont dans [docs/references.md](docs/references.md). Situation par rapport aux travaux existants : [docs/etat-de-l-art.md](docs/etat-de-l-art.md).
 
 ## À propos du nom
 
