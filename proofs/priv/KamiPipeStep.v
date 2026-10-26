@@ -595,4 +595,248 @@ Section Pipe.
     intros Hrf Hd2ef Hd2e He2wf Hop. unfold fires.
     kfires o "execBypass"%string. Unshelve. all: kside.
   Qed.
+
+  (** ** Le fetcher (cache d'instructions BRAM, BTB) *)
+  Local Notation ofsK := (SyntaxKind (Bit niaddr)).
+  Local Notation pgmK := (SyntaxKind (Vector (Data rv32InstBytes) niaddr)).
+  Local Notation rvK := (PrimBram.bramReadValK (Data rv32InstBytes) type).
+  Local Notation btbTK := (SyntaxKind (Vector (Bit nwidth) 3)).
+  Local Notation btbGK := (SyntaxKind (Vector (Bit (nwidth - 3)) 3)).
+  Local Notation btbVK := (SyntaxKind (Vector Bool 3)).
+  Local Notation f2dK := (SyntaxKind (Struct (@f2dEltI nwidth rv32InstBytes))).
+  Local Notation w2dK := (SyntaxKind (ProcThreeStage.w2dElt nwidth)).
+  Local Notation memK := (SyntaxKind (Vector (Bit BitsPerByte) (Z.to_nat memSizeLg))).
+  Local Notation f2dRawInst := (@f2dRawInstI nwidth rv32InstBytes type).
+  Local Notation f2dCurPc := (@f2dCurPcI nwidth rv32InstBytes type).
+  Local Notation f2dNextPc := (@f2dNextPcI nwidth rv32InstBytes type).
+  Local Notation f2dEpoch := (@f2dEpochI nwidth rv32InstBytes type).
+  Local Notation VO := (Var type ofsK).
+  Local Notation V3 := (Var type (SyntaxKind (Bit 3))).
+  Local Notation VT := (Var type (SyntaxKind (Bit (nwidth - 3)))).
+  Local Notation V2 := (Var type (SyntaxKind (Bit 2))).
+
+  (** Les deux champs d'une redirection [w2d], l'index et l'étiquette BTB d'un pc. *)
+  Definition w2dPrev (w: fullType type w2dK) : fullType type pcK :=
+    evalExpr (#w!(ProcThreeStage.W2DStr nwidth)@."prevPc")%kami_expr.
+  Definition w2dNext (w: fullType type w2dK) : fullType type pcK :=
+    evalExpr (#w!(ProcThreeStage.W2DStr nwidth)@."nextPc")%kami_expr.
+  Definition btbIdx (pcv: fullType type pcK) : fullType type (SyntaxKind (Bit 3)) :=
+    evalExpr (getBTBIndex type pcv).
+  Definition btbTag (pcv: fullType type pcK) : fullType type (SyntaxKind (Bit (nwidth - 3))) :=
+    evalExpr (getBTBTag type pcv).
+
+  (** [pgmInitRq] : requête de chargement du programme (pas la dernière). *)
+  Lemma pgmInitRq_fires (o: RegsT) (ofsv: fullType type ofsK) (rqs: fullType type rqK) :
+    M.find "pinit"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    M.find "pinitRq"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    M.find "pinitRqOfs"%string o = Some (existT _ ofsK ofsv) ->
+    M.find "elt.rqFromProc"%string o = Some (existT _ rqK rqs) ->
+    evalExpr ((UniBit (Inv _) (VO ofsv)) != $0)%kami_expr = true ->
+    fires o "pgmInitRq".
+  Proof.
+    intros Hpinit Hprq Hofs Hrq Hg. unfold fires.
+    kfires o "pgmInitRq"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [pgmInitRqEnd] : dernière requête de chargement. *)
+  Lemma pgmInitRqEnd_fires (o: RegsT) (ofsv: fullType type ofsK) (rqs: fullType type rqK) :
+    M.find "pinit"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    M.find "pinitRq"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    M.find "pinitRqOfs"%string o = Some (existT _ ofsK ofsv) ->
+    M.find "elt.rqFromProc"%string o = Some (existT _ rqK rqs) ->
+    evalExpr ((UniBit (Inv _) (VO ofsv)) == $0)%kami_expr = true ->
+    fires o "pgmInitRqEnd".
+  Proof.
+    intros Hpinit Hprq Hofs Hrq Hg. unfold fires.
+    kfires o "pgmInitRqEnd"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [pgmInitRs] : réponse de chargement, écrite dans le BRAM (pas la dernière). *)
+  Lemma pgmInitRs_fires (o: RegsT) (ofsv: fullType type ofsK) (r: rsT) (rs: fullType type rsK)
+        (pgmv: fullType type pgmK) :
+    M.find "pinit"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    M.find "pinitRsOfs"%string o = Some (existT _ ofsK ofsv) ->
+    M.find "elt.rsToProc"%string o = Some (existT _ rsK (r :: rs)) ->
+    M.find "bram.pgm"%string o = Some (existT _ pgmK pgmv) ->
+    evalExpr ((UniBit (Inv _) (VO ofsv)) != $0)%kami_expr = true ->
+    fires o "pgmInitRs".
+  Proof.
+    intros Hpinit Hofs Hrs Hpgm Hg. unfold fires.
+    kfires o "pgmInitRs"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [pgmInitRsEnd] : dernière réponse, fin du chargement. *)
+  Lemma pgmInitRsEnd_fires (o: RegsT) (ofsv: fullType type ofsK) (r: rsT) (rs: fullType type rsK)
+        (pgmv: fullType type pgmK) :
+    M.find "pinit"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    M.find "pinitRsOfs"%string o = Some (existT _ ofsK ofsv) ->
+    M.find "elt.rsToProc"%string o = Some (existT _ rsK (r :: rs)) ->
+    M.find "bram.pgm"%string o = Some (existT _ pgmK pgmv) ->
+    evalExpr ((UniBit (Inv _) (VO ofsv)) == $0)%kami_expr = true ->
+    fires o "pgmInitRsEnd".
+  Proof.
+    intros Hpinit Hofs Hrs Hpgm Hg. unfold fires.
+    kfires o "pgmInitRsEnd"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [modifyPc] : redirection du pc (consomme [w2d], vide [f2d], entraîne le BTB). *)
+  Lemma modifyPc_fires (o: RegsT) (w2dv: fullType type w2dK) (fev: bool)
+        (tgv: fullType type btbTK) (vlv: fullType type btbVK) (tgsv: fullType type btbGK) (b1 b2: bool) :
+    M.find "pinit"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "full.w2d"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "elt.w2d"%string o = Some (existT _ w2dK w2dv) ->
+    M.find "fEpoch"%string o = Some (existT _ (SyntaxKind Bool) fev) ->
+    M.find "btbTargets"%string o = Some (existT _ btbTK tgv) ->
+    M.find "btbValid"%string o = Some (existT _ btbVK vlv) ->
+    M.find "btbTags"%string o = Some (existT _ btbGK tgsv) ->
+    evalExpr (VP (w2dNext w2dv) != (VP (w2dPrev w2dv) + $1))%kami_expr = b1 ->
+    evalExpr (VT (btbTag (w2dPrev w2dv)) == #tgsv@[V3 (btbIdx (w2dPrev w2dv))])%kami_expr = b2 ->
+    fires o "modifyPc".
+  Proof.
+    intros Hpinit Hw2df Hw2d Hfe Htg Hvl Htgs Hb1 Hb2.
+    unfold w2dNext, w2dPrev, btbTag, btbIdx in *. unfold fires.
+    destruct b1; [|destruct b2]; kfires o "modifyPc"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [instFetchRq] : requête de lecture d'instruction au BRAM. *)
+  Lemma instFetchRq_fires (o: RegsT) (pcv: fullType type pcK) (fev: bool) (pgmv: fullType type pgmK) :
+    M.find "pinit"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "pc"%string o = Some (existT _ pcK pcv) ->
+    M.find "fEpoch"%string o = Some (existT _ (SyntaxKind Bool) fev) ->
+    M.find "bram.pgm"%string o = Some (existT _ pgmK pgmv) ->
+    M.find "readVal.pgm"%string o = Some (existT _ rvK None) ->
+    fires o "instFetchRq".
+  Proof.
+    intros Hpinit Hpc Hfe Hpgm Hrv. unfold fires.
+    kfires o "instFetchRq"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [instFetchRs] : réponse du BRAM, prédiction BTB, mise en file [f2d]. *)
+  Lemma instFetchRs_fires (o: RegsT) (pcv: fullType type pcK) (fev: bool) (v: fullType type instK)
+        (tgv: fullType type btbTK) (vlv: fullType type btbVK) (tgsv: fullType type btbGK) (b: bool) :
+    M.find "pinit"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "pcUpdated"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    M.find "readVal.pgm"%string o = Some (existT _ rvK (Some v)) ->
+    M.find "pc"%string o = Some (existT _ pcK pcv) ->
+    M.find "btbTargets"%string o = Some (existT _ btbTK tgv) ->
+    M.find "btbValid"%string o = Some (existT _ btbVK vlv) ->
+    M.find "btbTags"%string o = Some (existT _ btbGK tgsv) ->
+    M.find "fEpoch"%string o = Some (existT _ (SyntaxKind Bool) fev) ->
+    M.find "full.f2d"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    evalExpr (#vlv@[V3 (btbIdx pcv)] && (VT (btbTag pcv) == #tgsv@[V3 (btbIdx pcv)]))%kami_expr = b ->
+    fires o "instFetchRs".
+  Proof.
+    intros Hpinit Hpcu Hrv Hpc Htg Hvl Htgs Hfe Hf2df Hb.
+    unfold btbTag, btbIdx in *. unfold fires.
+    destruct b; kfires o "instFetchRs"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [instFetchRsIgnore] : réponse du BRAM écartée après une redirection. *)
+  Lemma instFetchRsIgnore_fires (o: RegsT) (v: fullType type instK) :
+    M.find "pinit"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "pcUpdated"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "readVal.pgm"%string o = Some (existT _ rvK (Some v)) ->
+    fires o "instFetchRsIgnore".
+  Proof.
+    intros Hpinit Hpcu Hrv. unfold fires.
+    kfires o "instFetchRsIgnore"%string. Unshelve. all: kside.
+  Qed.
+
+  (** ** Le décodeur *)
+
+  (** [decodeLd] : décodage d'un chargement. *)
+  Lemma decodeLd_fires (o: RegsT) (f2dv: fullType type f2dK) (rawInstv: fullType type instK)
+        (rfv: fullType type rfK) (sbv: fullType type sbK) :
+    M.find "full.w2d"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    M.find "full.f2d"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "elt.f2d"%string o = Some (existT _ f2dK f2dv) ->
+    M.find "rf"%string o = Some (existT _ rfK rfv) ->
+    M.find "sbFlags"%string o = Some (existT _ sbK sbv) ->
+    M.find "full.d2e"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    rawInstv = evalExpr (f2dRawInst f2dv) ->
+    evalExpr (V2 (evalExpr (@getOptype _ _ _ _ dec type rawInstv)) == $$opLd)%kami_expr = true ->
+    evalExpr (!(VB (sbAt sbv (evalExpr (@getLdSrc _ _ _ _ dec type rawInstv)))
+                || VB (sbAt sbv (evalExpr (@getLdDst _ _ _ _ dec type rawInstv)))))%kami_expr = true ->
+    fires o "decodeLd".
+  Proof.
+    intros Hw2df Hf2df Hf2d Hrf Hsb Hd2ef Hraw Hop Hsbg; subst rawInstv. unfold sbAt in Hsbg. unfold fires.
+    assert (Hw: evalExpr (!(VB false))%kami_expr = true) by reflexivity.
+    kfires o "decodeLd"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [decodeSt] : décodage d'un rangement. *)
+  Lemma decodeSt_fires (o: RegsT) (f2dv: fullType type f2dK) (rawInstv: fullType type instK)
+        (rfv: fullType type rfK) (sbv: fullType type sbK) :
+    M.find "full.w2d"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    M.find "full.f2d"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "elt.f2d"%string o = Some (existT _ f2dK f2dv) ->
+    M.find "rf"%string o = Some (existT _ rfK rfv) ->
+    M.find "sbFlags"%string o = Some (existT _ sbK sbv) ->
+    M.find "full.d2e"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    rawInstv = evalExpr (f2dRawInst f2dv) ->
+    evalExpr (V2 (evalExpr (@getOptype _ _ _ _ dec type rawInstv)) == $$opSt)%kami_expr = true ->
+    evalExpr (!(VB (sbAt sbv (evalExpr (@getStSrc _ _ _ _ dec type rawInstv)))
+                || VB (sbAt sbv (evalExpr (@getStVSrc _ _ _ _ dec type rawInstv)))))%kami_expr = true ->
+    fires o "decodeSt".
+  Proof.
+    intros Hw2df Hf2df Hf2d Hrf Hsb Hd2ef Hraw Hop Hsbg; subst rawInstv. unfold sbAt in Hsbg. unfold fires.
+    assert (Hw: evalExpr (!(VB false))%kami_expr = true) by reflexivity.
+    kfires o "decodeSt"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [decodeNm] : décodage d'une instruction sans accès mémoire. *)
+  Lemma decodeNm_fires (o: RegsT) (f2dv: fullType type f2dK) (rawInstv: fullType type instK)
+        (rfv: fullType type rfK) (sbv: fullType type sbK) :
+    M.find "full.w2d"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    M.find "full.f2d"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "elt.f2d"%string o = Some (existT _ f2dK f2dv) ->
+    M.find "rf"%string o = Some (existT _ rfK rfv) ->
+    M.find "sbFlags"%string o = Some (existT _ sbK sbv) ->
+    M.find "full.d2e"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    rawInstv = evalExpr (f2dRawInst f2dv) ->
+    evalExpr (V2 (evalExpr (@getOptype _ _ _ _ dec type rawInstv)) == $$opNm)%kami_expr = true ->
+    evalExpr (!(VB (sbAt sbv (evalExpr (@getSrc1 _ _ _ _ dec type rawInstv)))
+                || VB (sbAt sbv (evalExpr (@getSrc2 _ _ _ _ dec type rawInstv)))
+                || VB (sbAt sbv (evalExpr (@getDst _ _ _ _ dec type rawInstv)))))%kami_expr = true ->
+    fires o "decodeNm".
+  Proof.
+    intros Hw2df Hf2df Hf2d Hrf Hsb Hd2ef Hraw Hop Hsbg; subst rawInstv. unfold sbAt in Hsbg. unfold fires.
+    assert (Hw: evalExpr (!(VB false))%kami_expr = true) by reflexivity.
+    kfires o "decodeNm"%string. Unshelve. all: kside.
+  Qed.
+
+  (** ** La mémoire asynchrone ([mid]) *)
+  Local Notation RqS := (MemAsync.RqFromProc nwidth rv32DataBytes).
+  Definition rqAddr (r: rqT) : fullType type (SyntaxKind (Bit nwidth)) := evalExpr (#r!RqS@."addr")%kami_expr.
+
+  (** [processLd] : exécution d'un chargement par la mémoire (RAM ou MMIO, réponse quelconque). *)
+  Lemma processLd_fires (o: RegsT) (r: rqT) (rs: fullType type rqK) (rss: fullType type rsK)
+        (memv: fullType type memK) (mmioRep: rsT) (b: bool) :
+    M.find "elt.rqFromProc"%string o = Some (existT _ rqK (r :: rs)) ->
+    M.find "elt.rsToProc"%string o = Some (existT _ rsK rss) ->
+    M.find "mem"%string o = Some (existT _ memK memv) ->
+    evalExpr (!(#r!RqS@."op"))%kami_expr = true ->
+    evalExpr (@isMMIO _ rv32MMIO type (rqAddr r)) = b ->
+    fires o "processLd".
+  Proof.
+    intros Hrq Hrs Hmem Hop Hb. unfold rqAddr in Hb. unfold fires.
+    pose proof (I : extRet "mmioExec"%string mmioRep) as Hext.
+    destruct b; kfires o "processLd"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [processSt] : exécution d'un rangement par la mémoire (RAM ou MMIO, réponse quelconque). *)
+  Lemma processSt_fires (o: RegsT) (r: rqT) (rs: fullType type rqK) (rss: fullType type rsK)
+        (memv: fullType type memK) (mmioRep: rsT) (b: bool) :
+    M.find "elt.rqFromProc"%string o = Some (existT _ rqK (r :: rs)) ->
+    M.find "elt.rsToProc"%string o = Some (existT _ rsK rss) ->
+    M.find "mem"%string o = Some (existT _ memK memv) ->
+    evalExpr (#r!RqS@."op")%kami_expr = true ->
+    evalExpr (!(#r!RqS@."op"))%kami_expr = false ->
+    evalExpr (@isMMIO _ rv32MMIO type (rqAddr r)) = b ->
+    fires o "processSt".
+  Proof.
+    intros Hrq Hrs Hmem Hop Hopn Hb. unfold rqAddr in Hb. unfold fires.
+    pose proof (I : extRet "mmioExec"%string mmioRep) as Hext.
+    destruct b; kfires o "processSt"%string. Unshelve. all: kside.
+  Qed.
 End Pipe.
