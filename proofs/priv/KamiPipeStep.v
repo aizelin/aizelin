@@ -164,6 +164,7 @@ Section Pipe.
     | M.add ?k _ ?r => let l := mkeys r in constr:(k :: l)
     | M.union ?a ?b => let la := mkeys a in let lb := mkeys b in constr:(List.app la lb)
     | M.empty _ => constr:(@nil string)
+    | _ => fail 95 "mkeys:" m
     end.
   Ltac in_list := simpl; repeat (first [left; reflexivity | right]).
   Ltac mkeysubset :=
@@ -183,6 +184,7 @@ Section Pipe.
       let k1 := mkeys m1 in let k2 := mkeys m2 in
       refine (@M.DisjList_KeysSubset_Disj _ _ _ k1 k2 _ _ _);
       [apply disjList_check; reflexivity | mkeysubset | mkeysubset]
+    | |- ?G => fail 91 "mdisj:" G
     end.
   (* appartenance d'une règle (corps déjà fixé) ou d'une méthode (par son nom, chaîne littérale) *)
   Ltac in_rules := rewrite rules_eq; unfold rulesB; simpl; repeat (first [left; reflexivity | right]).
@@ -196,8 +198,18 @@ Section Pipe.
              let n := eval vm_compute in (attrName x) in
              tryif constr_eq n nm then reflexivity else fail 97 "in_defs: methode introuvable"
            end.
-  (* déroulement d'un corps d'action ; les gardes et branches concrètes se décident par calcul *)
+  (* Marqueur : la valeur de retour choisie pour un appel externe (le module n'a pas la méthode). *)
+  Definition extRet (m: string) {k} (v: type k) := True.
+  (* déroulement d'un corps d'action : lectures par les hypothèses [find], appels avec retour existentiel (fixé ensuite
+     par le corps de la méthode) ou par le marqueur [extRet], gardes et branches par calcul ou par une hypothèse
+     [evalExpr _ = true/false] (à conversion près) *)
   Ltac kread := eapply SemReadReg; [eassumption|].
+  Ltac kcall_ext :=
+    lazymatch goal with
+    | Hext: extRet ?nm ?v |- SemAction _ (MCall ?m _ _ _) _ _ _ =>
+      let m2 := eval vm_compute in m in
+      tryif constr_eq m2 nm then (eapply SemMCall with (mret := v); [shelve | reflexivity |]) else fail
+    end.
   Ltac kstep :=
     cbv beta;
     lazymatch goal with
@@ -206,27 +218,27 @@ Section Pipe.
     | |- SemAction _ (WriteReg _ _ _) _ _ _ => eapply SemWriteReg; [shelve | reflexivity |]
     | |- SemAction _ (Return _) _ _ _ => eapply SemReturn; reflexivity
     | |- SemAction _ (Displ _ _) _ _ _ => eapply SemDispl
-    | |- SemAction _ (Assert_ _ _) _ _ _ => eapply SemAssertTrue; [reflexivity|]
+    | |- SemAction _ (MCall _ _ _ _) _ _ _ => first [kcall_ext | eapply SemMCall; [shelve | reflexivity |]]
+    | |- SemAction _ (Assert_ ?p _) _ _ _ =>
+      eapply SemAssertTrue; [first [reflexivity | match goal with H: evalExpr _ = true |- _ => exact H end
+                                    | fail 96 "assert non dechargee:" p] |]
     | |- SemAction _ (IfElse _ _ _ _) _ _ _ =>
-      first [eapply SemIfElseTrue; [shelve | shelve | reflexivity | | | reflexivity | reflexivity]
-            | eapply SemIfElseFalse; [shelve | shelve | reflexivity | | | reflexivity | reflexivity]]
+      first [ match goal with H: evalExpr _ = true |- _ =>
+                              eapply SemIfElseTrue; [shelve | shelve | exact H | | | reflexivity | reflexivity] end
+            | match goal with H: evalExpr _ = false |- _ =>
+                              eapply SemIfElseFalse; [shelve | shelve | exact H | | | reflexivity | reflexivity] end
+            | eapply SemIfElseTrue; [shelve | shelve | reflexivity | | | reflexivity | reflexivity]
+            | eapply SemIfElseFalse; [shelve | shelve | reflexivity | | | reflexivity | reflexivity] ]
     | |- SemAction _ _ _ _ _ => progress unfold ProcThreeStage.commitPcP, ProcThreeStage.commitPc
     end.
   Ltac ksteps := repeat kstep.
-  Ltac kassert tac := cbv beta; eapply SemAssertTrue; [tac|].
-  Tactic Notation "kcall" constr(v) := cbv beta; eapply SemMCall with (mret := v); [shelve | reflexivity |].
-  Ltac kif Hb :=
-    cbv beta;
-    lazymatch type of Hb with
-    | _ = true => eapply SemIfElseTrue; [shelve | shelve | exact Hb | | | reflexivity | reflexivity]
-    | _ = false => eapply SemIfElseFalse; [shelve | shelve | exact Hb | | | reflexivity | reflexivity]
-    end.
   (* corps d'une méthode : [projT2 (attrType f) type argV] -> l'action *)
   Ltac kbody :=
     cbn [projT2 attrType]; cbv beta;
     unfold PrimFifo.fifoEnq, PrimFifo.fifoDeq, PrimFifo.fifoIsFull, PrimFifo.fifoClear,
       PrimBram.bramPutRq, PrimBram.bramGetRs, NativeFifo.nativeEnq, NativeFifo.nativeDeq;
-    cbv beta; ksteps.
+    cbv beta; ksteps;
+    lazymatch goal with |- SemAction _ ?a _ _ _ => fail 89 "kbody reste:" a | _ => idtac end.
   (* les buts mis de côté : [find = None] dans des cartes explicites (par calcul), disjonctions *)
   Ltac kside := first [reflexivity | mdisj].
   Ltac mflat_in H :=
@@ -239,6 +251,7 @@ Section Pipe.
       eapply chain_meth;
       [ kserve Hsem rest nm | in_defs mn2 | reflexivity | kbody | mdisj | mdisj | reflexivity ]
     | M.empty _ => eapply chain_rule with (r := nm); [in_rules | exact Hsem]
+    | _ => fail 94 "kserve:" cs
     end.
   Ltac kstep_of Hsem nm :=
     mflat_in Hsem;
@@ -247,8 +260,8 @@ Section Pipe.
       do 2 eexists; split;
       [ eapply step_of_chain;
         [ kserve Hsem cs nm
-        | mproj; lazymatch goal with |- M.KeysSubset ?m ?kc => let k := mkeys m in unify kc k; mkeysubset end
-        | mproj; lazymatch goal with |- M.KeysSupset ?m ?kd => let k := mkeys m in unify kd k; mkeysupset end
+        | mproj; lazymatch goal with |- M.KeysSubset ?m ?kc => let k := mkeys m in unify kc k; mkeysubset | |- ?G => fail 93 "kc:" G end
+        | mproj; lazymatch goal with |- M.KeysSupset ?m ?kd => let k := mkeys m in unify kd k; mkeysupset | |- ?G => fail 92 "kd:" G end
         | vm_compute; reflexivity ]
       | reflexivity ]
     end.
@@ -259,6 +272,7 @@ Section Pipe.
         lazymatch l with
         | {| attrName := nm; attrType := ?a |} :: _ => a
         | _ :: ?t => find t
+        | _ => fail 90 "rule_body:" nm
         end in
     find rs.
 
@@ -283,6 +297,7 @@ Section Pipe.
   Local Notation e2wVal := (@e2wValI nwidth nwidth rv32InstBytes rv32DataBytes rv32RfIdx type).
   Local Notation d2eOpType := (@d2eOpTypeI nwidth nwidth rv32InstBytes rv32DataBytes rv32RfIdx type).
   Local Notation d2eDst := (@d2eDstI nwidth nwidth rv32InstBytes rv32DataBytes rv32RfIdx type).
+  Local Notation d2eAddr := (@d2eAddrI nwidth nwidth rv32InstBytes rv32DataBytes rv32RfIdx type).
   Local Notation d2eEpoch := (@d2eEpochI nwidth nwidth rv32InstBytes rv32DataBytes rv32RfIdx type).
   Local Notation d2eCurPc := (@d2eCurPcI nwidth nwidth rv32InstBytes rv32DataBytes rv32RfIdx type).
   Local Notation d2eNextPc := (@d2eNextPcI nwidth nwidth rv32InstBytes rv32DataBytes rv32RfIdx type).
@@ -293,22 +308,50 @@ Section Pipe.
   Local Notation sbK := (SyntaxKind (Vector Bool rv32RfIdx)).
   Local Notation pcK := (SyntaxKind (Pc nwidth)).
 
-  (** Le prochain pc décidé par l'étage d'écriture pour une instruction [Nm] (le [npc] de [commitPcP]), et le test de
-      redirection [npc != npcp]. *)
+  Local Notation dec := (IsaRv32.rv32Dec nwidth).
+  Local Notation instK := (SyntaxKind (Data rv32InstBytes)).
+  Local Notation idxK := (SyntaxKind (Bit rv32RfIdx)).
+  Local Notation dataK := (SyntaxKind (Data rv32DataBytes)).
+  Local Notation rqK := (NativeFifo.listEltK (Struct (MemAsync.RqFromProc nwidth rv32DataBytes)) type).
+  Local Notation rsK := (NativeFifo.listEltK (Struct (MemAsync.RsToProc rv32DataBytes)) type).
+  Local Notation rqT := (fullType type (SyntaxKind (Struct (MemAsync.RqFromProc nwidth rv32DataBytes)))).
+  Local Notation rsT := (fullType type (SyntaxKind (Struct (MemAsync.RsToProc rv32DataBytes)))).
+  Local Notation VB := (Var type (SyntaxKind Bool)).
+  Local Notation VP := (Var type pcK).
+
+  (** Le prochain pc décidé par l'étage d'écriture : [npc] de [commitPcP] (pour [Nm] : selon [privIs]/[privNpc] ;
+      pour une faute : [faultNpc]) et de [commitPc] ([getNextPc]). *)
+  Definition npcOf (isPv: bool) (npcPv: fullType type pcK) (rfv: fullType type rfK) (ppcv: fullType type pcK)
+             (rawInstv: fullType type instK) : fullType type pcK :=
+    evalExpr (ITE (VB isPv) (VP npcPv) (@getNextPc _ _ _ _ exec type rfv ppcv rawInstv)).
   Definition nmNpc (rfv: fullType type rfK) (privv: fullType type (SyntaxKind rv32PrivK)) (mtipv: bool)
              (d2ev: fullType type (SyntaxKind d2eEltK)) : fullType type pcK :=
-    evalExpr (ITE (Var type (SyntaxKind Bool)
-                       (evalExpr (@privIs _ _ _ _ exec type privv mtipv (evalExpr (d2eVal1 d2ev)) (evalExpr (d2eVal2 d2ev))
-                                           (evalExpr (d2eCurPc d2ev)) (evalExpr (d2eRawInst d2ev)))))
-                  (Var type pcK
-                       (evalExpr (@privNpc _ _ _ _ exec type privv mtipv (evalExpr (d2eVal1 d2ev)) (evalExpr (d2eVal2 d2ev))
-                                            (evalExpr (d2eCurPc d2ev)) (evalExpr (d2eRawInst d2ev)))))
-                  (@getNextPc _ _ _ _ exec type rfv (evalExpr (d2eCurPc d2ev)) (evalExpr (d2eRawInst d2ev)))).
-  Definition redirect (npcv npcpv: fullType type pcK) : bool :=
-    evalExpr (UniBool NegB (Eq (Var type pcK npcv) (Var type pcK npcpv))).
+    npcOf (evalExpr (@privIs _ _ _ _ exec type privv mtipv (evalExpr (d2eVal1 d2ev)) (evalExpr (d2eVal2 d2ev))
+                              (evalExpr (d2eCurPc d2ev)) (evalExpr (d2eRawInst d2ev))))
+          (evalExpr (@privNpc _ _ _ _ exec type privv mtipv (evalExpr (d2eVal1 d2ev)) (evalExpr (d2eVal2 d2ev))
+                               (evalExpr (d2eCurPc d2ev)) (evalExpr (d2eRawInst d2ev))))
+          rfv (evalExpr (d2eCurPc d2ev)) (evalExpr (d2eRawInst d2ev)).
+  Definition faultNpcOf (privv: fullType type (SyntaxKind rv32PrivK)) (rfv: fullType type rfK)
+             (ppcv: fullType type pcK) (rawInstv: fullType type instK) : fullType type pcK :=
+    npcOf (evalExpr ($$true)%kami_expr) (evalExpr (@faultNpc _ _ _ _ exec type privv)) rfv ppcv rawInstv.
+  Definition plainNpc (rfv: fullType type rfK) (ppcv: fullType type pcK) (rawInstv: fullType type instK)
+    : fullType type pcK := evalExpr (@getNextPc _ _ _ _ exec type rfv ppcv rawInstv).
+  (** Le drapeau du tableau de bord à l'indice [i]. *)
+  Definition sbAt (sbv: fullType type sbK) (i: fullType type idxK) : bool := evalExpr (#sbv@[#i])%kami_expr.
 
-  (** ** [wbNmZ] : écriture d'une instruction [Nm] de destination [x0] *)
+  (** La forme commune des conclusions. *)
+  Definition fires (o: RegsT) (r: string) := exists u l, Step p4mm o u l /\ annot l = Some (Some r).
+
+  Ltac kfires o nm :=
+    let a := rule_body nm in
+    eassert (Hsem: SemAction o (a type) _ _ WO) by ksteps;
+    kstep_of Hsem nm.
+
+  (** ** L'étage d'écriture *)
+
+  (** [wbNmZ] : instruction [Nm] de destination [x0]. *)
   Lemma wbNmZ_fires (o: RegsT) (rfv: fullType type rfK) (e2weltv: fullType type (SyntaxKind e2wEltK))
+        (d2ev: fullType type (SyntaxKind d2eEltK))
         (eev: bool) (sbv: fullType type sbK) (privv: fullType type (SyntaxKind rv32PrivK)) (mtipv: bool) (b: bool) :
     M.find "stall"%string o = Some (existT _ (SyntaxKind Bool) false) ->
     M.find "rf"%string o = Some (existT _ rfK rfv) ->
@@ -319,41 +362,237 @@ Section Pipe.
     M.find "priv"%string o = Some (existT _ (SyntaxKind rv32PrivK) privv) ->
     M.find "mtip"%string o = Some (existT _ (SyntaxKind Bool) mtipv) ->
     M.find "full.w2d"%string o = Some (existT _ (SyntaxKind Bool) false) ->
-    evalExpr (d2eEpoch (evalExpr (e2wDecInst e2weltv))) = eev ->
-    evalExpr (d2eOpType (evalExpr (e2wDecInst e2weltv))) = opNm ->
-    evalExpr (d2eDst (evalExpr (e2wDecInst e2weltv))) = $0 ->
-    redirect (nmNpc rfv privv mtipv (evalExpr (e2wDecInst e2weltv)))
-             (evalExpr (d2eNextPc (evalExpr (e2wDecInst e2weltv)))) = b ->
-    exists u l, Step p4mm o u l /\ annot l = Some (Some "wbNmZ"%string).
+    d2ev = evalExpr (e2wDecInst e2weltv) ->
+    evalExpr (#(evalExpr (d2eEpoch d2ev)) == VB eev)%kami_expr = true ->
+    evalExpr (d2eOpType d2ev == $$opNm)%kami_expr = true ->
+    evalExpr (#(evalExpr (d2eDst d2ev)) == $0)%kami_expr = true ->
+    evalExpr (VP (nmNpc rfv privv mtipv d2ev) != VP (evalExpr (d2eNextPc d2ev)))%kami_expr = b ->
+    fires o "wbNmZ".
   Proof.
-    intros Hstall Hrf He2wf He2we Heev Hsb Hpriv Hmtip Hw2df Hep Hop Hdst Hb.
-    unfold redirect, nmNpc in Hb.
-    destruct b.
-    - (* redirection *)
-      let a := rule_body "wbNmZ"%string in
-      eassert (Hsem: SemAction o (a type) _ _ WO).
-      { kread. kassert reflexivity.
-        kcall rfv. kcall e2weltv. kstep. kstep. kcall eev.
-        kassert ltac:(apply evalEq_true; exact Hep).
-        kassert ltac:(apply evalEq_true; exact Hop).
-        kstep. kassert ltac:(apply evalEq_true; exact Hdst).
-        kcall (WO). ksteps. kif Hb.
-        - kcall (WO). kcall (WO). kstep.
-        - kstep. }
-      kstep_of Hsem "wbNmZ"%string.
-      Unshelve. all: kside.
-    - (* pas de redirection *)
-      let a := rule_body "wbNmZ"%string in
-      eassert (Hsem: SemAction o (a type) _ _ WO).
-      { kread. kassert reflexivity.
-        kcall rfv. kcall e2weltv. kstep. kstep. kcall eev.
-        kassert ltac:(apply evalEq_true; exact Hep).
-        kassert ltac:(apply evalEq_true; exact Hop).
-        kstep. kassert ltac:(apply evalEq_true; exact Hdst).
-        kcall (WO). ksteps. kif Hb.
-        - kstep.
-        - kstep. }
-      kstep_of Hsem "wbNmZ"%string.
-      Unshelve. all: kside.
+    intros Hstall Hrf He2wf He2we Heev Hsb Hpriv Hmtip Hw2df Hd2e Hep Hop Hdst Hb; subst d2ev.
+    unfold nmNpc, npcOf in Hb. unfold fires.
+    destruct b; kfires o "wbNmZ"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [wbNm] : instruction [Nm] de destination non nulle. *)
+  Lemma wbNm_fires (o: RegsT) (rfv: fullType type rfK) (e2weltv: fullType type (SyntaxKind e2wEltK))
+        (d2ev: fullType type (SyntaxKind d2eEltK))
+        (eev: bool) (sbv: fullType type sbK) (privv: fullType type (SyntaxKind rv32PrivK)) (mtipv: bool) (b: bool) :
+    M.find "stall"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    M.find "rf"%string o = Some (existT _ rfK rfv) ->
+    M.find "full.e2w"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "elt.e2w"%string o = Some (existT _ (SyntaxKind e2wEltK) e2weltv) ->
+    M.find "eEpoch"%string o = Some (existT _ (SyntaxKind Bool) eev) ->
+    M.find "sbFlags"%string o = Some (existT _ sbK sbv) ->
+    M.find "priv"%string o = Some (existT _ (SyntaxKind rv32PrivK) privv) ->
+    M.find "mtip"%string o = Some (existT _ (SyntaxKind Bool) mtipv) ->
+    M.find "full.w2d"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    d2ev = evalExpr (e2wDecInst e2weltv) ->
+    evalExpr (#(evalExpr (d2eEpoch d2ev)) == VB eev)%kami_expr = true ->
+    evalExpr (d2eOpType d2ev == $$opNm)%kami_expr = true ->
+    evalExpr (#(evalExpr (d2eDst d2ev)) != $0)%kami_expr = true ->
+    evalExpr (VP (nmNpc rfv privv mtipv d2ev) != VP (evalExpr (d2eNextPc d2ev)))%kami_expr = b ->
+    fires o "wbNm".
+  Proof.
+    intros Hstall Hrf He2wf He2we Heev Hsb Hpriv Hmtip Hw2df Hd2e Hep Hop Hdst Hb; subst d2ev.
+    unfold nmNpc, npcOf in Hb. unfold fires.
+    destruct b; kfires o "wbNm"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [wrongEpoch] : instruction d'époque périmée, écartée. *)
+  Lemma wrongEpoch_fires (o: RegsT) (e2weltv: fullType type (SyntaxKind e2wEltK))
+        (d2ev: fullType type (SyntaxKind d2eEltK)) (eev: bool) (sbv: fullType type sbK) (b: bool) :
+    M.find "stall"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    M.find "full.e2w"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "elt.e2w"%string o = Some (existT _ (SyntaxKind e2wEltK) e2weltv) ->
+    M.find "eEpoch"%string o = Some (existT _ (SyntaxKind Bool) eev) ->
+    M.find "sbFlags"%string o = Some (existT _ sbK sbv) ->
+    d2ev = evalExpr (e2wDecInst e2weltv) ->
+    evalExpr (#(evalExpr (d2eEpoch d2ev)) != VB eev)%kami_expr = true ->
+    evalExpr (d2eOpType d2ev == $$opLd || d2eOpType d2ev == $$opNm)%kami_expr = b ->
+    fires o "wrongEpoch".
+  Proof.
+    intros Hstall He2wf He2we Heev Hsb Hd2e Hep Hb; subst d2ev. unfold fires.
+    destruct b; kfires o "wrongEpoch"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [reqLd] : requête de chargement (pas de faute PMP). *)
+  Lemma reqLd_fires (o: RegsT) (e2weltv: fullType type (SyntaxKind e2wEltK))
+        (d2ev: fullType type (SyntaxKind d2eEltK)) (eev: bool)
+        (privv: fullType type (SyntaxKind rv32PrivK)) (rqs: fullType type rqK) :
+    M.find "stall"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    M.find "full.e2w"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "elt.e2w"%string o = Some (existT _ (SyntaxKind e2wEltK) e2weltv) ->
+    M.find "eEpoch"%string o = Some (existT _ (SyntaxKind Bool) eev) ->
+    M.find "priv"%string o = Some (existT _ (SyntaxKind rv32PrivK) privv) ->
+    M.find "elt.rqFromProc"%string o = Some (existT _ rqK rqs) ->
+    d2ev = evalExpr (e2wDecInst e2weltv) ->
+    evalExpr (#(evalExpr (d2eEpoch d2ev)) == VB eev)%kami_expr = true ->
+    evalExpr (d2eOpType d2ev == $$opLd)%kami_expr = true ->
+    evalExpr (!(@memFault _ _ _ _ exec type privv (evalExpr (d2eCurPc d2ev)) (evalExpr (d2eAddr d2ev))
+                          (evalExpr (d2eRawInst d2ev))))%kami_expr = true ->
+    fires o "reqLd".
+  Proof.
+    intros Hstall He2wf He2we Heev Hpriv Hrq Hd2e Hep Hop Hf; subst d2ev. unfold fires.
+    kfires o "reqLd"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [reqSt] : requête de rangement (pas de faute PMP). *)
+  Lemma reqSt_fires (o: RegsT) (e2weltv: fullType type (SyntaxKind e2wEltK))
+        (d2ev: fullType type (SyntaxKind d2eEltK)) (eev: bool)
+        (privv: fullType type (SyntaxKind rv32PrivK)) (rqs: fullType type rqK) :
+    M.find "stall"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    M.find "full.e2w"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "elt.e2w"%string o = Some (existT _ (SyntaxKind e2wEltK) e2weltv) ->
+    M.find "eEpoch"%string o = Some (existT _ (SyntaxKind Bool) eev) ->
+    M.find "priv"%string o = Some (existT _ (SyntaxKind rv32PrivK) privv) ->
+    M.find "elt.rqFromProc"%string o = Some (existT _ rqK rqs) ->
+    d2ev = evalExpr (e2wDecInst e2weltv) ->
+    evalExpr (#(evalExpr (d2eEpoch d2ev)) == VB eev)%kami_expr = true ->
+    evalExpr (d2eOpType d2ev == $$opSt)%kami_expr = true ->
+    evalExpr (!(@memFault _ _ _ _ exec type privv (evalExpr (d2eCurPc d2ev)) (evalExpr (d2eAddr d2ev))
+                          (evalExpr (d2eRawInst d2ev))))%kami_expr = true ->
+    fires o "reqSt".
+  Proof.
+    intros Hstall He2wf He2we Heev Hpriv Hrq Hd2e Hep Hop Hf; subst d2ev. unfold fires.
+    kfires o "reqSt"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [reqLdF] : chargement refusé par la PMP (trap). *)
+  Lemma reqLdF_fires (o: RegsT) (rfv: fullType type rfK) (e2weltv: fullType type (SyntaxKind e2wEltK))
+        (d2ev: fullType type (SyntaxKind d2eEltK)) (eev: bool) (sbv: fullType type sbK)
+        (privv: fullType type (SyntaxKind rv32PrivK)) (b: bool) :
+    M.find "stall"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    M.find "rf"%string o = Some (existT _ rfK rfv) ->
+    M.find "full.e2w"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "elt.e2w"%string o = Some (existT _ (SyntaxKind e2wEltK) e2weltv) ->
+    M.find "eEpoch"%string o = Some (existT _ (SyntaxKind Bool) eev) ->
+    M.find "sbFlags"%string o = Some (existT _ sbK sbv) ->
+    M.find "priv"%string o = Some (existT _ (SyntaxKind rv32PrivK) privv) ->
+    M.find "full.w2d"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    d2ev = evalExpr (e2wDecInst e2weltv) ->
+    evalExpr (#(evalExpr (d2eEpoch d2ev)) == VB eev)%kami_expr = true ->
+    evalExpr (d2eOpType d2ev == $$opLd)%kami_expr = true ->
+    evalExpr (@memFault _ _ _ _ exec type privv (evalExpr (d2eCurPc d2ev)) (evalExpr (d2eAddr d2ev))
+                        (evalExpr (d2eRawInst d2ev))) = true ->
+    evalExpr (VP (faultNpcOf privv rfv (evalExpr (d2eCurPc d2ev)) (evalExpr (d2eRawInst d2ev)))
+              != VP (evalExpr (d2eNextPc d2ev)))%kami_expr = b ->
+    fires o "reqLdF".
+  Proof.
+    intros Hstall Hrf He2wf He2we Heev Hsb Hpriv Hw2df Hd2e Hep Hop Hf Hb; subst d2ev.
+    unfold faultNpcOf, npcOf in Hb. unfold fires.
+    destruct b; kfires o "reqLdF"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [reqStF] : rangement refusé par la PMP (trap). *)
+  Lemma reqStF_fires (o: RegsT) (rfv: fullType type rfK) (e2weltv: fullType type (SyntaxKind e2wEltK))
+        (d2ev: fullType type (SyntaxKind d2eEltK)) (eev: bool) (sbv: fullType type sbK)
+        (privv: fullType type (SyntaxKind rv32PrivK)) (b: bool) :
+    M.find "stall"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    M.find "rf"%string o = Some (existT _ rfK rfv) ->
+    M.find "full.e2w"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "elt.e2w"%string o = Some (existT _ (SyntaxKind e2wEltK) e2weltv) ->
+    M.find "eEpoch"%string o = Some (existT _ (SyntaxKind Bool) eev) ->
+    M.find "sbFlags"%string o = Some (existT _ sbK sbv) ->
+    M.find "priv"%string o = Some (existT _ (SyntaxKind rv32PrivK) privv) ->
+    M.find "full.w2d"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    d2ev = evalExpr (e2wDecInst e2weltv) ->
+    evalExpr (#(evalExpr (d2eEpoch d2ev)) == VB eev)%kami_expr = true ->
+    evalExpr (d2eOpType d2ev == $$opSt)%kami_expr = true ->
+    evalExpr (@memFault _ _ _ _ exec type privv (evalExpr (d2eCurPc d2ev)) (evalExpr (d2eAddr d2ev))
+                        (evalExpr (d2eRawInst d2ev))) = true ->
+    evalExpr (VP (faultNpcOf privv rfv (evalExpr (d2eCurPc d2ev)) (evalExpr (d2eRawInst d2ev)))
+              != VP (evalExpr (d2eNextPc d2ev)))%kami_expr = b ->
+    fires o "reqStF".
+  Proof.
+    intros Hstall Hrf He2wf He2we Heev Hsb Hpriv Hw2df Hd2e Hep Hop Hf Hb; subst d2ev.
+    unfold faultNpcOf, npcOf in Hb. unfold fires.
+    destruct b; kfires o "reqStF"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [repLd] : réponse d'un chargement, destination non nulle. *)
+  Lemma repLd_fires (o: RegsT) (rfv: fullType type rfK) (stv: fullType type (SyntaxKind d2eEltK))
+        (sbv: fullType type sbK) (eev: bool) (r: rsT) (rs: fullType type rsK) (b: bool) :
+    M.find "stall"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "rf"%string o = Some (existT _ rfK rfv) ->
+    M.find "stalled"%string o = Some (existT _ (SyntaxKind d2eEltK) stv) ->
+    M.find "eEpoch"%string o = Some (existT _ (SyntaxKind Bool) eev) ->
+    M.find "sbFlags"%string o = Some (existT _ sbK sbv) ->
+    M.find "elt.rsToProc"%string o = Some (existT _ rsK (r :: rs)) ->
+    M.find "full.w2d"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    evalExpr (d2eOpType stv == $$opLd)%kami_expr = true ->
+    evalExpr (#(evalExpr (d2eDst stv)) != $0)%kami_expr = true ->
+    evalExpr (VP (plainNpc rfv (evalExpr (d2eCurPc stv)) (evalExpr (d2eRawInst stv)))
+              != VP (evalExpr (d2eNextPc stv)))%kami_expr = b ->
+    fires o "repLd".
+  Proof.
+    intros Hstall Hrf Hst Heev Hsb Hrs Hw2df Hop Hdst Hb. unfold plainNpc in Hb. unfold fires.
+    destruct b; kfires o "repLd"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [repLdZ] : réponse d'un chargement vers [x0]. *)
+  Lemma repLdZ_fires (o: RegsT) (rfv: fullType type rfK) (stv: fullType type (SyntaxKind d2eEltK))
+        (sbv: fullType type sbK) (eev: bool) (r: rsT) (rs: fullType type rsK) (b: bool) :
+    M.find "stall"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "rf"%string o = Some (existT _ rfK rfv) ->
+    M.find "stalled"%string o = Some (existT _ (SyntaxKind d2eEltK) stv) ->
+    M.find "eEpoch"%string o = Some (existT _ (SyntaxKind Bool) eev) ->
+    M.find "sbFlags"%string o = Some (existT _ sbK sbv) ->
+    M.find "elt.rsToProc"%string o = Some (existT _ rsK (r :: rs)) ->
+    M.find "full.w2d"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    evalExpr (d2eOpType stv == $$opLd)%kami_expr = true ->
+    evalExpr (#(evalExpr (d2eDst stv)) == $0)%kami_expr = true ->
+    evalExpr (VP (plainNpc rfv (evalExpr (d2eCurPc stv)) (evalExpr (d2eRawInst stv)))
+              != VP (evalExpr (d2eNextPc stv)))%kami_expr = b ->
+    fires o "repLdZ".
+  Proof.
+    intros Hstall Hrf Hst Heev Hsb Hrs Hw2df Hop Hdst Hb. unfold plainNpc in Hb. unfold fires.
+    destruct b; kfires o "repLdZ"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [repSt] : réponse d'un rangement. *)
+  Lemma repSt_fires (o: RegsT) (rfv: fullType type rfK) (stv: fullType type (SyntaxKind d2eEltK))
+        (eev: bool) (r: rsT) (rs: fullType type rsK) (b: bool) :
+    M.find "stall"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "rf"%string o = Some (existT _ rfK rfv) ->
+    M.find "stalled"%string o = Some (existT _ (SyntaxKind d2eEltK) stv) ->
+    M.find "eEpoch"%string o = Some (existT _ (SyntaxKind Bool) eev) ->
+    M.find "elt.rsToProc"%string o = Some (existT _ rsK (r :: rs)) ->
+    M.find "full.w2d"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    evalExpr (d2eOpType stv == $$opSt)%kami_expr = true ->
+    evalExpr (VP (plainNpc rfv (evalExpr (d2eCurPc stv)) (evalExpr (d2eRawInst stv)))
+              != VP (evalExpr (d2eNextPc stv)))%kami_expr = b ->
+    fires o "repSt".
+  Proof.
+    intros Hstall Hrf Hst Heev Hrs Hw2df Hop Hb. unfold plainNpc in Hb. unfold fires.
+    destruct b; kfires o "repSt"%string. Unshelve. all: kside.
+  Qed.
+
+  (** ** L'étage d'exécution *)
+
+  (** [execNm] : exécution d'une instruction [Nm]. *)
+  Lemma execNm_fires (o: RegsT) (rfv: fullType type rfK) (d2ev: fullType type (SyntaxKind d2eEltK)) :
+    M.find "rf"%string o = Some (existT _ rfK rfv) ->
+    M.find "full.d2e"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "elt.d2e"%string o = Some (existT _ (SyntaxKind d2eEltK) d2ev) ->
+    M.find "full.e2w"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    evalExpr (d2eOpType d2ev == $$opNm)%kami_expr = true ->
+    fires o "execNm".
+  Proof.
+    intros Hrf Hd2ef Hd2e He2wf Hop. unfold fires.
+    kfires o "execNm"%string. Unshelve. all: kside.
+  Qed.
+
+  (** [execBypass] : passage d'une instruction mémoire. *)
+  Lemma execBypass_fires (o: RegsT) (rfv: fullType type rfK) (d2ev: fullType type (SyntaxKind d2eEltK)) :
+    M.find "rf"%string o = Some (existT _ rfK rfv) ->
+    M.find "full.d2e"%string o = Some (existT _ (SyntaxKind Bool) true) ->
+    M.find "elt.d2e"%string o = Some (existT _ (SyntaxKind d2eEltK) d2ev) ->
+    M.find "full.e2w"%string o = Some (existT _ (SyntaxKind Bool) false) ->
+    evalExpr (d2eOpType d2ev != $$opNm)%kami_expr = true ->
+    fires o "execBypass".
+  Proof.
+    intros Hrf Hd2ef Hd2e He2wf Hop. unfold fires.
+    kfires o "execBypass"%string. Unshelve. all: kside.
   Qed.
 End Pipe.
