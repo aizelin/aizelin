@@ -17,7 +17,8 @@ out="$root/hw/fpga/out"
 [ -f "$gen/mkTop.v" ] || { echo "Verilog absent : lancer scripts/regen-verilog.sh" >&2; exit 1; }
 ( cd "$integ" && make program0.hex program1.hex program2.hex program3.hex > /dev/null )
 rm -rf "$out"; mkdir -p "$out"; cd "$out"
-# RAM de system.v corrigée pour les écritures partielles non alignées (écart T13 de docs/tcb.md)
+# RAM de system.v conforme à Kami pour les écritures partielles non alignées (T13 : patch bedrock2 0008 ;
+# fix-system-ram.py ajoute le CLINT et corrige encore un system.v d'origine)
 python3 "$root/scripts/fix-system-ram.py" "$integ"/system.v system.v > /dev/null
 cp "$integ"/ecp5evn.lpf "$integ"/program?.hex .
 
