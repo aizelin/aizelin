@@ -69,7 +69,7 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 - [~] **Équivalence formelle RTL ↔ netlist** — **partielle** : contrôle borné à 12 cycles sur `mkTop` (`scripts/bmc-equiv.sh`, toutes entrées) ; la preuve non bornée par induction n'a pas abouti avec le flux natif de Yosys ; `eqy` (absent d'Ubuntu) à installer pour la suite, voir [docs/j2-synthese-ecp5.md](docs/j2-synthese-ecp5.md)
 - [x] Simulation gate-level — fait le 2026-10-13 (`scripts/gate-sim.sh`, Verilator) : 5 650 requêtes identiques au RTL
 - [~] Harnais **riscv-formal** (port RVFI) et riscv-arch-test sur le Verilog généré — **riscv-arch-test 3.9.1 fait le 2026-10-14** (45 tests RV32I + RV32M identiques à QEMU), **refait le 2026-10-17 sur le Verilog avec traps et timer : 38 identiques, 0 échec, 9 ignorés** (`scripts/arch-test.sh`, [docs/j2-synthese-ecp5.md](docs/j2-synthese-ecp5.md) §3 quater) ; **RVFI / riscv-formal : à faire**
-  - *Fait en remplacement partiel (2026-10-13)* : test différentiel aléatoire RV32I contre un interpréteur indépendant (`scripts/rv32i-random.sh`, 2 000 / 2 000 graines) ; il a révélé l'écart T13 (RAM de `system.v`). Ne remplace ni RVFI ni riscv-arch-test.
+  - *Fait en remplacement partiel (2026-10-13)* : test différentiel aléatoire RV32I contre un interpréteur indépendant (`scripts/rv32i-random.sh`, 2 000 / 2 000 graines) ; il a révélé l'écart T13 (RAM de `system.v`), corrigé à la source le 2026-10-25 (`patches/bedrock2/0008`). Ne remplace ni RVFI ni riscv-arch-test.
 - [ ] UART « hello » sur ULX3S (ou simulation)
 
 **Sortie** : logs d'équivalence verts ; bitstream qui tourne ou simulation équivalente.
