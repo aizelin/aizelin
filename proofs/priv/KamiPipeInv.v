@@ -21,6 +21,7 @@ Require Import Kami.Ex.ProcDecInl Kami.Ex.ProcDecInv Kami.Ex.ProcDecSC.
 Require Import Kami.Ex.ProcFourStDec Kami.Ex.ProcMemCorrect Kami.Ex.SCMMInl.
 Require Import processor.KamiProc.
 Require Import processor.KamiPipeRel processor.KamiPipeRelA processor.KamiPipeRelB processor.KamiPipeRelC processor.KamiPipeRelD.
+Require Import processor.KamiPipeInvC.
 Import ListNotations.
 
 Local Open Scope Z_scope.
@@ -244,6 +245,10 @@ Section PipeInv.
   Local Notation f2dEpoch := (@f2dEpochI nwidth rv32InstBytes type).
   Local Notation ofsK := (SyntaxKind (Bit niaddr)).
 
+  (** [InFlight i fullv eltv] : l'étage est occupé par un Ld/Nm de destination [i] (forme de [KamiPipeInvC.inFlight]). *)
+  Definition InFlight (i: fullType type (SyntaxKind (Bit rv32RfIdx))) (fullv: bool) (eltv: fullType type (SyntaxKind d2eEltK)) :=
+    fullv = true /\ (evalExpr (d2eOpType eltv) = opLd \/ evalExpr (d2eOpType eltv) = opNm) /\ evalExpr (d2eDst eltv) = i.
+
   (** Les faits sur l'état réel dont le progrès a besoin. *)
   Record KInv (o: RegsT) : Prop :=
     { kpinit: bool; Hkpinit: M.find "pinit"%string o = Some (existT _ (SyntaxKind Bool) kpinit);
@@ -283,7 +288,11 @@ Section PipeInv.
       He2w_op: ke2wf = true ->
                evalExpr (d2eOpType (evalExpr (e2wDecInst ke2w))) = opLd \/
                evalExpr (d2eOpType (evalExpr (e2wDecInst ke2w))) = opSt \/
-               evalExpr (d2eOpType (evalExpr (e2wDecInst ke2w))) = opNm }.
+               evalExpr (d2eOpType (evalExpr (e2wDecInst ke2w))) = opNm;
+      (* tableau de bord et attente mémoire (KamiPipeInvC) *)
+      Hsb: forall i, ksb i = true ->
+                     InFlight i kd2ef kd2e \/ InFlight i ke2wf (evalExpr (e2wDecInst ke2w)) \/ InFlight i kstall kstalled;
+      Hstalled_op: kstall = true -> evalExpr (d2eOpType kstalled) = opLd \/ evalExpr (d2eOpType kstalled) = opSt }.
 
   (** Le décodeur rv32 ne produit que trois types d'opérations. *)
   Lemma rv32_optype_cases: forall (rawInst: fullType type (SyntaxKind (Data rv32InstBytes))),
@@ -347,7 +356,13 @@ Section PipeInv.
                    ltac:(intros; reflexivity) ltac:(intros; reflexivity) ltac:(intros; reflexivity) ltac:(intros; reflexivity)
                    ltac:(intros; reflexivity) ltac:(intros; reflexivity) ltac:(intros; reflexivity) ltac:(intros; reflexivity)).
     pose proof (procDec_inv_ok HreD) as HD.
+    pose proof (fun H1 H2 H3 H4 H5 H6 H7 H8 H9 H10 H11 H12 => p3st_prog_inv_ok H1 H2 H3 H4 H5 H6 H7 H8 H9 H10 H11 H12 HreC) as HQ.
+    specialize (HQ ltac:(intros; reflexivity) ltac:(intros; reflexivity) ltac:(intros; reflexivity) ltac:(intros; reflexivity)
+                   ltac:(intros; reflexivity) ltac:(intros; reflexivity) ltac:(intros; reflexivity) ltac:(intros; reflexivity)
+                   ltac:(intros; reflexivity) ltac:(intros; reflexivity) ltac:(intros; reflexivity) ltac:(intros; reflexivity)).
     clear HreA HreB HreC HreD Hre.
+    destruct HQ as [sbv7 Hsbv7 d2eeltv7 Hd2eeltv7 d2efullv7 Hd2efullv7 e2weltv7 He2weltv7 e2wfullv7 He2wfullv7
+                    stallv7 Hstallv7 stalledv7 Hstalledv7 [HQ1 HQ2]].
     destruct HA as [pcvA HpcvA pinitvA HpinitvA pinitRqvA HpinitRqvA pinitRqOfsvA HpinitRqOfsvA pinitRsOfsvA HpinitRsOfsvA
                     fepochvA HfepochvA pcuvA HpcuvA bramvA HbramvA breadvA HbreadvA _ _].
     destruct HB as [pcvB HpcvB pinitvB HpinitvB pinitRqvB HpinitRqvB pinitRqOfsvB HpinitRqOfsvB pinitRsOfsvB HpinitRsOfsvB
@@ -425,7 +440,7 @@ Section PipeInv.
     unfold p3st_decode_inv_body in HCdec.
     destruct HinvD as [HD0 HD1].
     refine (Build_KInv o _ Epinit _ EpinitRq _ Estall _ Einq _ Eoutq _ Ew2df _ Ed2ef _ Ed2e _ Ee2wf _ Ee2w
-                       _ Estalled _ Esb _ EfEpoch _ EeEpoch _ Ef2df _ Ef2d _ _ _ _ _ _ _ _ _ _).
+                       _ Estalled _ Esb _ EfEpoch _ EeEpoch _ Ef2df _ Ef2d _ _ _ _ _ _ _ _ _ _ _ _).
     - intros Hp. specialize (HD0 Hp). destruct HD0 as [_ [_ Hs]]. exact Hs.
     - intros Hp Hrq Hi Ho. specialize (HD0 Hp). destruct HD0 as [_ [Hc _]].
       unfold pgm_init_rq_rs_inv in Hc. subst ieltvD oeltvD pinitRqvA. simpl in Hc.
@@ -441,5 +456,7 @@ Section PipeInv.
     - intros He. specialize (HCdec He). destruct HCdec as [[_ [Hop _]] _].
       match type of Hop with _ = ?r => replace (evalExpr (d2eOpType (evalExpr (e2wDecInst e2weltvC)))) with r by (symmetry; exact Hop) end.
       apply rv32_optype_cases.
+    - intros i Hi. specialize (HQ1 i Hi). unfold KamiPipeInvC.inFlight in HQ1. unfold InFlight. exact HQ1.
+    - exact HQ2.
   Qed.
 End PipeInv.
