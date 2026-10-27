@@ -28,6 +28,18 @@ const REGIONS = [
   { lo: 0x10024000, hi: 0x10025000, name: "SPI", cls: "mmio", mode: "", detail: "périphérique de system.v" },
 ];
 const CLASS_ORDER = ["boot", "stub", "kernel", "p0", "p1"];
+// Fichiers de preuve des modules cités (liens vers le dépôt GitHub du projet, privé : accès requis).
+const REPO = "https://github.com/kovarci/RISC-V/blob/main/";
+const PROOF_FILES = {
+  KernelBoot: "proofs/priv/KernelBoot.v", KernelBootRT: "proofs/priv/KernelBootRT.v", KernelPmpSnip: "proofs/priv/KernelPmpSnip.v",
+  KernelMT2: "proofs/priv/KernelMT2.v", KernelUSysR: "proofs/priv/KernelUSysR.v", KernelUSys: "proofs/priv/KernelUSys.v",
+  KRTEmbed: "proofs/kernel/KRTEmbed.v", KSafeImg: "proofs/kernel/KSafeImg.v", KHwOut: "proofs/kernel/KHwOut.v",
+  KHwIso: "proofs/kernel/KHwIso.v", KHwProg: "proofs/kernel/KHwProg.v",
+};
+function linkProofs(s) {
+  return s.replace(/\b([A-Za-z0-9]+)\.([A-Za-z_][A-Za-z0-9_]*)\b/g, (m, mod) =>
+    PROOF_FILES[mod] ? `<a href="${REPO}${PROOF_FILES[mod]}" target="_blank" rel="noopener">${m}</a>` : m);
+}
 function regionOf(a) { for (const r of REGIONS) if (a >= r.lo && a < r.hi) return r; return null; }
 function codeClass(pc) { const r = regionOf(pc); return r ? CLASS_ORDER.indexOf(r.cls) : -1; }
 
@@ -291,7 +303,7 @@ function renderCurrent(T, k, regsBefore) {
   let pr = r && r.proof ? `Énoncé Rocq qui couvre ce code : <code>${r.proof}</code>.` : "";
   if (eff.includes("0x1001200c")) pr += ` Écriture sur le port de sortie : <code>KHwOut.hw_output</code> (C6) dit que toute trace n'y écrit qu'un préfixe du message répété.`;
   if (T.R.kind[j] >= 5) pr += ` Refus de la PMP : <code>KernelUSys.user_store_confined</code>, <code>user_load_confined</code>.`;
-  $("cur-proof").innerHTML = pr ? pr + ` <span class="muted">Ces énoncés valent pour toute exécution du modèle, sous les hypothèses de <code>docs/tcb.md</code> ; ils ne certifient pas cette trace en particulier.</span>` : "";
+  $("cur-proof").innerHTML = pr ? linkProofs(pr) + ` <span class="muted">Ces énoncés valent pour toute exécution du modèle, sous les hypothèses de <a href="${REPO}docs/tcb.md" target="_blank" rel="noopener"><code>docs/tcb.md</code></a> ; ils ne certifient pas cette trace en particulier.</span>` : "";
   highlightPath(d, T.R.kind[j]);
 }
 
