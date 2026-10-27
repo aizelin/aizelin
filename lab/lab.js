@@ -41,12 +41,13 @@ function parseTrace(text) {
     n: 0, cycles: 0, img: new Uint32Array(RAM_BYTES / 4),
     R: { cyc: new Uint32Array(nR), kind: new Uint8Array(nR), pc: new Uint32Array(nR), inst: new Uint32Array(nR), rd: new Int8Array(nR), val: new Uint32Array(nR), cls: new Int8Array(nR) },
     W: { cyc: [], addr: [], data: [] }, Rd: { cyc: [], addr: [] }, C: { cyc: [], code: [] }, D: { cyc: [], pc: [] },
-    P: { cyc: [], fpc: [], fe: [], ee: [], slots: [] },
+    P: { cyc: [], fpc: [], fe: [], ee: [], slots: [] }, notes: [],
   };
   const slot = (s) => { if (s === "-") return null; const [pc, inst, ep] = s.split(":"); return { pc: parseInt(pc, 16) >>> 0, inst: parseInt(inst, 16) >>> 0, ep: ep === undefined ? -1 : +ep }; };
   if (!lines[0] || !lines[0].startsWith("# aizelin-lab trace")) throw new Error("ce fichier n'est pas une trace d'Aizelin Lab");
   let i = 0;
   for (const l of lines) {
+    if (l.startsWith("# note ")) { T.notes.push(l.slice(7)); continue; }
     if (!l || l[0] === "#") continue;
     const f = l.split(" ");
     switch (f[0]) {
@@ -92,7 +93,11 @@ function parseTrace(text) {
         T.ev.push(e); if (e.type === "recv") pending[p] = e;
       }
     }
-    if (T.R.kind[k] >= 5) T.ev.push({ k: k + 1, type: "fault", proc: cls >= 3 ? cls - 3 : -1, pc: T.R.pc[k] });
+    if (T.R.kind[k] >= 5) {
+      const d = decode(T.R.inst[k], T.R.pc[k]);
+      T.ev.push({ k: k + 1, type: "fault", proc: cls >= 3 ? cls - 3 : -1, pc: T.R.pc[k], st: T.R.kind[k] === 6,
+        addr: (regs[d.rs1] + (d.imm | 0)) >>> 0 });
+    }
     if (T.R.rd[k] > 0) regs[T.R.rd[k]] = T.R.val[k];
   }
   T.evK = T.ev.map((e) => e.k);
@@ -137,6 +142,9 @@ function load(text, name) {
   $("app").classList.remove("empty");
   $("scrub").max = T.n; $("scrub").value = 0;
   $("tracename").textContent = name;
+  $("note").textContent = T.notes.length ? "Attention : " + T.notes.join(" ") : "";
+  $("note").hidden = !T.notes.length;
+  const sel = $("tracesel"); if ([...sel.options].some((o) => o.value === name)) sel.value = name;
   $("stats").textContent = `${T.n.toLocaleString("fr-FR")} instructions retirées · ${T.cycles.toLocaleString("fr-FR")} cycles · ` +
     `${T.C.cyc.length} caractères · ${T.D.cyc.length.toLocaleString("fr-FR")} instructions de mauvais chemin écartées · ` +
     `${(T.cycles && T.n ? (T.cycles / T.n) : 0).toFixed(2).replace(".", ",")} cycles par instruction en moyenne`;
@@ -326,7 +334,8 @@ function evText(e) {
       (e.ret === undefined ? "…" : e.ret === 0xffffffff ? "file vide" : charRepr(e.ret));
     case "yield": return `<b>${who}</b> : yield — cède le processeur`;
     case "switch": return `changement de processus : ${PROC[e.from]} → <b>${PROC[e.to]}</b>`;
-    case "fault": return `<b>${who}</b> : accès refusé par la PMP à 0x${hex(e.pc)}`;
+    case "fault": { const r = regionOf(e.addr);
+      return `<b>${who}</b> : ${e.st ? "rangement" : "chargement"} à 0x${hex(e.addr)}${r ? " (" + r.name + ")" : ""} refusé par la PMP, pc 0x${hex(e.pc, 4)}`; }
   }
   return "";
 }
@@ -453,9 +462,14 @@ function init() {
   });
   window.addEventListener("resize", () => { if (S.T) drawTimeline(); });
   requestAnimationFrame(tick);
+  $("tracesel").onchange = (e) => fetchTrace(e.target.value);
   if (window.LAB_TRACE) { load(window.LAB_TRACE, window.LAB_TRACE_NAME || "trace intégrée"); return; }
-  fetch("traces/demo.trace").then((r) => { if (!r.ok) throw new Error(); return r.text(); })
-    .then((t) => load(t, "traces/demo.trace"))
-    .catch(() => setStatus("Choisissez une trace (bouton « Ouvrir une trace » ou glisser-déposer), par exemple lab/traces/demo.trace."));
+  fetchTrace("traces/demo.trace");
+}
+function fetchTrace(path) {
+  stop(); setStatus("Chargement de " + path + "…");
+  fetch(path).then((r) => { if (!r.ok) throw new Error(); return r.text(); })
+    .then((t) => load(t, path))
+    .catch(() => setStatus("Impossible de lire " + path + " : servez le dossier lab (python3 -m http.server) ou choisissez le fichier avec « Ouvrir une trace »."));
 }
 document.addEventListener("DOMContentLoaded", init);

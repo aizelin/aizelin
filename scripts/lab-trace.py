@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Aizelin Lab : contrôle une trace brute du banc verif/lab/tb_lab.v et l'enrichit de l'image mémoire.
 
-Usage : lab-trace.py TRACE_BRUTE DOSSIER_IMAGE SORTIE
+Usage : lab-trace.py TRACE_BRUTE DOSSIER_IMAGE SORTIE [NOTE]
+
+NOTE (facultatif) est écrite en tête de la trace (« # note … ») et affichée par l'interface ; elle sert à
+signaler une image qui n'est pas l'image vérifiée (scripts/lab-securite.sh).
 
 DOSSIER_IMAGE contient program0..3.hex (une ligne par octet, quatre voies, comme pour scripts/hex-to-coq.py).
 SORTIE reçoit l'en-tête, les mots non nuls de l'image (lignes « I <adresse> <mot> ») puis la trace brute.
@@ -32,6 +35,7 @@ def sext(v, bits):
 
 def main():
     raw, imgdir, out = sys.argv[1:4]
+    note = sys.argv[4] if len(sys.argv) > 4 else None
     words = read_image(imgdir)
     lines = open(raw).read().splitlines()
     stats = {"R": 0, "M": 0, "C": 0, "D": 0, "P": 0}
@@ -77,6 +81,8 @@ def main():
                 errors.append("cycle %d : li %08x écrit %08x" % (cyc, inst, val))
     with open(out, "w", newline="\n") as o:
         o.write("# aizelin-lab trace 1\n")
+        if note:
+            o.write("# note " + note.replace("\n", " ") + "\n")
         o.write("# image : mots non nuls de program0..3.hex (adresse, mot)\n")
         for i, w in enumerate(words):
             if w:

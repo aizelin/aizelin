@@ -29,5 +29,5 @@ verilator --binary --timing -Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-UNOP
 echo "==> simulation ($CYCLES cycles)"
 ./obj/sim +cycles=$CYCLES +trace=raw.txt +pipefrom=$PIPEFROM +pipelen=$PIPELEN > sim.out
 mkdir -p "$(dirname "$TRACE")"
-python3 "$root/scripts/lab-trace.py" raw.txt . "$TRACE"
+python3 "$root/scripts/lab-trace.py" raw.txt . "$TRACE" ${NOTE:+"$NOTE"}
 ls -la "$TRACE"

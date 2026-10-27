@@ -13,6 +13,7 @@ Ce qui est fait correspond aux étapes 1 à 4 du plan du README (section *More :
 - **Noyau** (étape 4) : les appels système des deux processus (`send`, `recv` avec la valeur reçue, `yield`) et les changements de processus, déduits de la trace (un `ecall` retiré et les registres `a0`, `a1`, `a7`, convention de `sw/user/sys.s`) ; les accès refusés par la PMP s'y afficheraient aussi.
 - **Mémoire** : carte de l'image (code, données, piles, périphériques), dernier accès aux données, vue hexadécimale reconstruite.
 - **Énoncé qui couvre le code** (amorce de l'étape 6) : pour chaque région (amorçage, routines PMP, stubs, noyau, programmes), le théorème Rocq qui la couvre (`KernelBoot.boot_correct`, `KernelMT2.trap_entry_RT`, `KSafeImg.ksafe_img`, `KernelUSysR.user_UTR`…), et pour une écriture sur le port de sortie `KHwOut.hw_output`. Chaque mention rappelle que l'énoncé vaut pour toute exécution du modèle sous les hypothèses de `docs/tcb.md`, et ne certifie pas la trace affichée.
+- **Mode sécurité** : une seconde trace d'exemple, `traces/securite.trace`, produite par `scripts/lab-securite.sh` sur une image où un seul mot du consommateur change (à 0x3038, `lui a1, 0x10012` devient `lui a1, 0x4`). Son rangement vise alors 0x400c, dans la pile du producteur, au lieu du port de sortie. On y voit la PMP refuser ce rangement 31 fois (trap, le noyau reprend la main), aucune écriture n'atteindre la RAM du producteur, et aucun caractère sortir, puisque le consommateur rejoue son rangement fautif à chaque reprise. Ce n'est pas l'image vérifiée : la page l'affiche en tête.
 - **Rejeu** : lecture à vitesse réglable, pas-à-pas avant et arrière, frise de toute la trace colorée par région (cliquable), sauts au caractère, au trap ou au processus suivant, point d'arrêt sur une adresse.
 
 ## Ouvrir
@@ -37,7 +38,7 @@ Prérequis : une image assemblée par `scripts/demo.sh` (les fichiers `program0.
 
 Le banc `verif/lab/tb_lab.v` écrit un événement par ligne : retraits d'instruction (`R`), requêtes sur le bus mémoire (`M`), caractères (`C`), instructions de mauvais chemin écartées (`D`) et, dans une fenêtre de cycles (`PIPEFROM`, `PIPELEN` : 4 100 et 8 000 par défaut), le contenu des étages du pipeline (`P`). Les champs sont lus dans les registres internes du Verilog engendré par `bsc` (élément de la file `e2w`, instruction en attente mémoire, banc de registres). `scripts/lab-trace.py` contrôle ces positions sur toute la trace : chaque instruction retirée, et chaque instruction vue dans un étage, doit être le mot de l'image à son adresse, le registre écrit doit être le champ `rd` de l'instruction, et les valeurs de `lui` et `li` doivent être celles de l'instruction. Il ajoute ensuite les mots de l'image en tête du fichier.
 
-**Vérifié depuis un clone neuf** (2026-10-27, branche `lab` au commit `becc05f`) : l'image utilisée est identique à l'image formelle (`scripts/hex-to-coq.py --check proofs/kernel/KImageWords.v`), et `scripts/lab-trace.sh` régénère une trace identique octet par octet à `traces/demo.trace`.
+**Vérifié depuis un clone neuf** (2026-10-27, branche `lab` au commit `0f42437`) : l'image utilisée est identique à l'image formelle (`scripts/hex-to-coq.py --check proofs/kernel/KImageWords.v`), et `scripts/lab-trace.sh` et `scripts/lab-securite.sh` régénèrent des traces identiques octet par octet à `traces/demo.trace` et `traces/securite.trace`.
 
 La trace d'exemple (200 000 cycles, 3,8 Mo) contient 53 972 retraits, 37 112 requêtes sur le bus, 46 caractères (deux fois « Hello from CompCert » suivi d'un saut de ligne, puis « Hello » et une espace), 651 instructions de mauvais chemin écartées, et le pipeline des cycles 4 100 à 12 099 (23 364 instructions en vol, toutes contrôlées contre l'image).
 
@@ -49,7 +50,7 @@ Le schéma « chemin dans le processeur » de l'instruction retirée est déduit
 
 ## Suite
 
-- Étape 4, suite : l'état des files du noyau (lu dans la mémoire reconstruite, à l'adresse 0xA00) et le mode sécurité (un programme de démonstration qui provoque volontairement un accès refusé par la PMP).
+- Étape 4, suite : l'état des files du noyau, lu dans la mémoire reconstruite à l'adresse 0xA00.
 - Étape 5 : traces depuis la carte FPGA, quand elle sera disponible.
 - Étape 6, suite : relier chaque événement (pas seulement chaque région) à l'énoncé qui le couvre, avec la liste de ses hypothèses tirée de `docs/tcb.md`, et des liens vers les fichiers de preuve.
 - Pipeline : animer le passage d'un étage à l'autre (aujourd'hui, un instantané par cycle) et enregistrer toute l'exécution, en compressant la trace.
