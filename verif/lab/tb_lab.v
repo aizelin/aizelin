@@ -1,0 +1,78 @@
+// Aizelin Lab : banc de trace.  Même système que verif/demo/tb.v (processeur pipeliné p4mm extrait de Kami,
+// mémoire et périphériques de system.v) ; écrit dans un fichier texte un événement par ligne :
+//
+//   R <cycle> <genre> <pc> <instruction> <rd> <valeur>   retrait d'une instruction (troisième étage)
+//       genre : N = wbNm (écriture d'un registre), Z = wbNmZ (rd = x0), L = repLd (chargement, réponse
+//       mémoire), l = repLdZ (chargement vers x0), S = repSt (rangement acquitté), F = reqLdF / G = reqStF
+//       (accès refusé par la PMP : trap) ; rd et valeur valent "-" quand rien n'est écrit dans le banc.
+//   M <cycle> <W|R> <adresse> <donnée> <octets>          requête sur le bus mémoire (RAM, périphériques)
+//   C <cycle> <code>                                     caractère écrit sur le port de sortie 0x1001200c
+//   D <cycle> <pc>                                       instruction de mauvais chemin écartée (wrongEpoch)
+//   E <cycles>                                           fin de la simulation
+//
+// Les champs des éléments de file viennent du Verilog engendré par bsc (champs rangés poids forts d'abord) :
+// e2w (proc_m9_pff_rv, bit 236 = valide) : opType[235:234] dst[233:229] addr[228:197] byteEn[196:193]
+// val1[192:161] val2[160:129] rawInst[128:97] curPc[96:65] nextPc[64:33] epoch[32] val[31:0] ;
+// stalled (proc_m13_stalled, 204 bits) : même disposition que l'élément d2e (sans val), rawInst[96:65],
+// curPc[64:33], dst[201:197].  Le banc de registres (proc_m4_rf, 1024 bits) range x_i aux bits [32i+31:32i].
+// scripts/lab-trace.py contrôle ces positions sur la trace (champ rd de l'instruction, valeurs de lui/addi).
+//
+// Plusargs : +cycles=<N> (défaut 200000), +trace=<fichier> (défaut lab-trace.txt).
+module tb;
+  reg clk = 0;
+  always #1 clk = !clk;
+  wire spi_mosi, spi_clk, spi_csn, lightbulb;
+  wire [7:0] led;
+  system dut(.clk(clk), .spi_miso(spi_mosi), .led(led), .spi_clk(spi_clk),
+             .spi_mosi(spi_mosi), .spi_csn(spi_csn), .lightbulb(lightbulb));
+
+  integer cycles, c = 0, fd;
+  string fname;
+
+  wire [236:0] e2w = dut.mkTop.proc_m9_pff_rv;
+  wire [203:0] st = dut.mkTop.proc_m13_stalled;
+  wire [1023:0] rfn = dut.mkTop.proc_m4_rf$D_IN;
+  wire [31:0] e2w_pc = e2w[96:65], e2w_inst = e2w[128:97];
+  wire [4:0] e2w_rd = e2w[233:229];
+  wire [31:0] st_pc = st[64:33], st_inst = st[96:65];
+  wire [4:0] st_rd = st[201:197];
+  wire [31:0] e2w_val = rfn[{e2w_rd, 5'b0} +: 32];
+  wire [31:0] st_val = rfn[{st_rd, 5'b0} +: 32];
+
+  initial begin
+    if (!$value$plusargs("cycles=%d", cycles)) cycles = 200000;
+    if (!$value$plusargs("trace=%s", fname)) fname = "lab-trace.txt";
+    fd = $fopen(fname, "w");
+    $fwrite(fd, "# aizelin-lab trace 1\n");
+    repeat (cycles) @(posedge clk);
+    $fwrite(fd, "E %0d\n", cycles);
+    $fclose(fd);
+    $finish;
+  end
+
+  always @(posedge clk) begin
+    c = c + 1;
+    if (dut.mkTop.WILL_FIRE_RL_proc_m13_wbNm)
+      $fwrite(fd, "R %0d N %h %h %0d %h\n", c, e2w_pc, e2w_inst, e2w_rd, e2w_val);
+    if (dut.mkTop.WILL_FIRE_RL_proc_m13_wbNmZ)
+      $fwrite(fd, "R %0d Z %h %h - -\n", c, e2w_pc, e2w_inst);
+    if (dut.mkTop.WILL_FIRE_RL_proc_m13_repLd)
+      $fwrite(fd, "R %0d L %h %h %0d %h\n", c, st_pc, st_inst, st_rd, st_val);
+    if (dut.mkTop.WILL_FIRE_RL_proc_m13_repLdZ)
+      $fwrite(fd, "R %0d l %h %h - -\n", c, st_pc, st_inst);
+    if (dut.mkTop.WILL_FIRE_RL_proc_m13_repSt)
+      $fwrite(fd, "R %0d S %h %h - -\n", c, st_pc, st_inst);
+    if (dut.mkTop.WILL_FIRE_RL_proc_m13_reqLdF)
+      $fwrite(fd, "R %0d F %h %h - -\n", c, e2w_pc, e2w_inst);
+    if (dut.mkTop.WILL_FIRE_RL_proc_m13_reqStF)
+      $fwrite(fd, "R %0d G %h %h - -\n", c, e2w_pc, e2w_inst);
+    if (dut.mkTop.WILL_FIRE_RL_proc_m13_wrongEpoch)
+      $fwrite(fd, "D %0d %h\n", c, e2w_pc);
+    if (dut.en_obtain_rq_get) begin
+      $fwrite(fd, "M %0d %s %h %h %h\n", c, dut.mem_rq_iswrite ? "W" : "R", dut.mem_rq_addr, dut.mem_rq_data,
+              dut.obtain_rq_get[35:32]);
+      if (dut.mem_rq_iswrite && dut.mem_rq_addr == 32'h1001200c)
+        $fwrite(fd, "C %0d %0d\n", c, dut.mem_rq_data[23:16]);
+    end
+  end
+endmodule

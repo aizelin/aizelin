@@ -1,0 +1,31 @@
+#!/bin/bash
+# Aizelin Lab : simule l'image de la démo sur le RTL régénéré avec le banc de trace verif/lab/tb_lab.v, contrôle
+# la trace (scripts/lab-trace.py) et l'écrit pour l'interface lab/index.html.
+# Prérequis : une image assemblée (program0..3.hex, écrits par scripts/demo.sh dans son dossier OUT) et le Verilog
+# régénéré (GEN_OUT=hw/rtl/generated-iaddr12 IADDR=12 scripts/regen-verilog.sh).
+# Variables : CLONE (arbre bedrock2 construit, défaut ~/risc-v), IMG (dossier des program*.hex, défaut
+# ~/demo-build), GEN (Verilog, défaut $CLONE/hw/rtl/generated-iaddr12), CYCLES (défaut 200000), OUT (défaut
+# ~/lab-build), TRACE (défaut lab/traces/demo.trace du dépôt).
+set -e
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CLONE=${CLONE:-$HOME/risc-v}; B=$CLONE/deps/bedrock2
+GEN=${GEN:-$CLONE/hw/rtl/generated-iaddr12}
+IMG=${IMG:-$HOME/demo-build}; OUT=${OUT:-$HOME/lab-build}; CYCLES=${CYCLES:-200000}
+TRACE=${TRACE:-$root/lab/traces/demo.trace}
+BSC_HOME="${BSC_HOME:-$HOME/bsc-src/inst}"; lib="$BSC_HOME/lib/Verilog"
+mkdir -p "$OUT"; cd "$OUT"
+cp "$IMG"/program[0-3].hex .
+cp "$root/verif/lab/tb_lab.v" tb_lab.v
+python3 "$root/scripts/fix-system-ram.py" "$B/processor/integration/system.v" system.v > /dev/null
+
+echo "==> construction du simulateur (Verilator)"
+verilator --binary --timing -Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-UNOPTFLAT \
+    -Wno-MULTIDRIVEN -Wno-CASEINCOMPLETE --x-assign 0 --x-initial 0 -DSYNTHESIS -j "${JOBS:-6}" \
+    --top-module tb -Mdir obj -o sim tb_lab.v system.v "$GEN/mkTop.v" "$GEN/mkBramInst.v" \
+    "$lib/FIFO2.v" "$lib/SizedFIFO.v" "$lib/RegFile.v" > build.log 2>&1 || { tail -20 build.log; exit 1; }
+
+echo "==> simulation ($CYCLES cycles)"
+./obj/sim +cycles=$CYCLES +trace=raw.txt > sim.out
+mkdir -p "$(dirname "$TRACE")"
+python3 "$root/scripts/lab-trace.py" raw.txt . "$TRACE"
+ls -la "$TRACE"
