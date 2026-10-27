@@ -1,0 +1,50 @@
+# Aizelin Lab
+
+Une page web locale qui rejoue, instruction par instruction, une exécution du processeur vérifié : le Verilog extrait du processeur pipeliné Kami `p4mm`, simulé par Verilator avec l'image réelle du système (amorçage, stubs, micronoyau bedrock2, deux programmes CompCert).
+
+Ce qui est fait correspond aux étapes 1 à 3 du plan du README (section *More : Aizelin Lab*) :
+
+- **Instruction courante** : adresse, mot, désassemblage RV32IM/Zicsr, explication en français avec les valeurs des registres, effet (registre écrit, écriture en mémoire, caractère émis), région de l'image et mode (M ou U).
+- **Chemin dans le processeur** : les blocs traversés selon le type de l'instruction (lecture, décodage, exécution, PMP, mémoire, CSR et traps, écriture), avec les noms des étages de `p4mm` (m10 à m13).
+- **Registres** : les 32 registres reconstruits, le dernier écrit en surbrillance.
+- **Port de sortie** : les caractères écrits sur `0x1001200c`, avec un contrôle de l'exécution affichée (préfixe du message répété).
+- **Historique** : les dernières instructions, cliquables.
+- **Mémoire** : carte de l'image (code, données, piles, périphériques), dernier accès aux données, vue hexadécimale reconstruite.
+- **Rejeu** : lecture à vitesse réglable, pas-à-pas avant et arrière, frise de toute la trace colorée par région (cliquable), sauts au caractère, au trap ou au processus suivant, point d'arrêt sur une adresse.
+
+## Ouvrir
+
+Le plus simple : servir le dossier et ouvrir la page.
+
+```bash
+python3 -m http.server 8765 --directory lab
+```
+
+Puis ouvrir `http://localhost:8765` : la trace d'exemple `traces/demo.trace` se charge seule. En ouvrant `index.html` directement (`file://`), le navigateur refuse de lire la trace d'office : utiliser le bouton « Ouvrir une trace » ou glisser-déposer le fichier. Rien n'est envoyé hors du navigateur.
+
+Raccourcis : espace (lecture, pause), ← et → (une instruction), Maj+← et Maj+→ (caractère précédent ou suivant).
+
+## Produire une trace
+
+```bash
+scripts/lab-trace.sh
+```
+
+Prérequis : une image assemblée par `scripts/demo.sh` (les fichiers `program0..3.hex`) et le Verilog régénéré (`GEN_OUT=hw/rtl/generated-iaddr12 IADDR=12 scripts/regen-verilog.sh`). Variables : `CLONE`, `IMG` (dossier des `program*.hex`), `GEN`, `CYCLES` (200 000 par défaut), `OUT`, `TRACE`.
+
+Le banc `verif/lab/tb_lab.v` écrit un événement par ligne : retraits d'instruction (`R`), requêtes sur le bus mémoire (`M`), caractères (`C`), instructions de mauvais chemin écartées (`D`). Les champs sont lus dans les registres internes du Verilog engendré par `bsc` (élément de la file `e2w`, instruction en attente mémoire, banc de registres). `scripts/lab-trace.py` contrôle ces positions sur toute la trace : chaque instruction retirée doit être le mot de l'image à son adresse, le registre écrit doit être le champ `rd` de l'instruction, et les valeurs de `lui` et `li` doivent être celles de l'instruction. Il ajoute ensuite les mots de l'image en tête du fichier.
+
+La trace d'exemple (200 000 cycles, 3 Mo) contient 53 972 retraits, 37 112 requêtes sur le bus, 46 caractères (deux fois « Hello from CompCert » suivi d'un saut de ligne, puis « Hello » et une espace) et 651 instructions de mauvais chemin écartées.
+
+## Observé, ou prouvé ?
+
+La page montre une exécution observée, pas une preuve. Les théorèmes Rocq du projet portent sur toutes les exécutions du modèle Kami, dans le cadre des hypothèses de [docs/tcb.md](../docs/tcb.md). Le port de sortie ne reçoit qu'un préfixe du message répété (`KHwOut.hw_output`). Toute trace se prolonge en une trace qui en écrit autant qu'on veut (`KHwProg.p4mm_output_progress`). Aucun processus n'écrit dans la RAM de l'autre (`KHwIso.hw_system_iso`). L'extraction Kami → Bluespec → Verilog, Verilator, la synthèse et les durées en cycles restent hors des preuves.
+
+Le chemin dans le processeur est déduit du type de l'instruction. La trace enregistre les retraits, pas l'occupation du pipeline à chaque cycle.
+
+## Suite
+
+- Étape 4 : afficher les appels système et les changements de contexte comme des événements du noyau, en lisant les registres `a0` à `a7` à l'entrée de trap.
+- Étape 5 : traces depuis la carte FPGA, quand elle sera disponible.
+- Étape 6 : relier chaque événement à l'énoncé Rocq qui le couvre et à ses hypothèses.
+- Pipeline cycle par cycle : enregistrer aussi les tirs des règles de lecture, décodage et exécution pour animer l'occupation réelle des étages.

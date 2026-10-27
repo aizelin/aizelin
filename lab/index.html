@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aizelin Lab</title>
+<link rel="stylesheet" href="lab.css">
+<script src="rv32.js"></script>
+<script src="lab.js"></script>
+</head>
+<body>
+<div id="app" class="empty">
+  <header>
+    <div class="brand"><span class="mark" aria-hidden="true"></span><h1>Aizelin Lab</h1>
+      <span class="sub">le processeur vérifié, instruction par instruction</span></div>
+    <div class="trace"><span id="tracename" class="muted">aucune trace</span>
+      <label class="btn file">Ouvrir une trace<input id="file" type="file" accept=".trace,.txt" hidden></label></div>
+  </header>
+  <p id="stats" class="stats muted"></p>
+  <p id="status" class="status" hidden></p>
+
+  <section class="controls" aria-label="Lecture">
+    <div class="buttons">
+      <button id="start" title="Début" aria-label="Début">⏮</button>
+      <button id="prevc" title="Caractère précédent (Maj+←)">« car.</button>
+      <button id="back" title="Instruction précédente (←)" aria-label="Instruction précédente">◀</button>
+      <button id="play" class="primary" title="Lecture / pause (espace)" aria-label="Lecture">▶</button>
+      <button id="fwd" title="Instruction suivante (→)" aria-label="Instruction suivante">▶|</button>
+      <button id="nextc" title="Caractère suivant (Maj+→)">car. »</button>
+      <button id="nexttrap" title="Prochaine entrée dans le noyau (trap)">trap »</button>
+      <button id="nextproc" title="Prochain changement de processus">processus »</button>
+      <button id="end" title="Fin" aria-label="Fin">⏭</button>
+    </div>
+    <div class="knobs">
+      <label>Vitesse <input id="speed" type="range" min="0" max="4" step="0.1" value="1.6"> <span id="speedv" class="muted"></span></label>
+      <label>Arrêt sur pc <input id="bp" type="text" placeholder="ex. 0x100" size="9" spellcheck="false"></label>
+    </div>
+  </section>
+
+  <section class="scrubber">
+    <div id="timeline-wrap" title="Cliquer pour aller à cet instant">
+      <canvas id="timeline"></canvas><div id="tl-cursor"></div>
+    </div>
+    <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Position dans la trace">
+    <div class="legend">
+      <span><span class="dot c-boot"></span>amorçage</span><span><span class="dot c-stub"></span>stubs et routines PMP</span>
+      <span><span class="dot c-kernel"></span>noyau</span><span><span class="dot c-p0"></span>producteur</span>
+      <span><span class="dot c-p1"></span>consommateur</span><span class="tick">▮ caractère émis</span>
+      <span class="right">instruction <b id="pos">0 / 0</b> · cycle <b id="cycle">0</b></span>
+    </div>
+  </section>
+
+  <main class="grid">
+    <section class="card current">
+      <h2>Instruction retirée</h2>
+      <div class="asm"><code id="cur-asm">—</code></div>
+      <div class="meta"><span>pc <code id="cur-pc">—</code></span><span>mot <code id="cur-word"></code></span></div>
+      <div id="cur-where" class="where"></div>
+      <p id="cur-explain" class="explain"></p>
+      <p id="cur-effect" class="effect"></p>
+      <p id="cur-kind" class="muted small"></p>
+      <svg id="cpu" viewBox="0 0 560 150" role="img" aria-label="Chemin de l'instruction dans le processeur">
+        <g class="blk" id="b-pc"><rect x="6" y="20" width="62" height="40" rx="6"/><text x="37" y="44">pc</text></g>
+        <g class="blk" id="b-fetch"><rect x="84" y="20" width="76" height="40" rx="6"/><text x="122" y="38">lecture</text><text x="122" y="52" class="cap">m10</text></g>
+        <g class="blk" id="b-dec"><rect x="176" y="20" width="80" height="40" rx="6"/><text x="216" y="38">décodage</text><text x="216" y="52" class="cap">m11</text></g>
+        <g class="blk" id="b-rf"><rect x="176" y="88" width="80" height="40" rx="6"/><text x="216" y="112">registres</text></g>
+        <g class="blk" id="b-alu"><rect x="272" y="20" width="76" height="40" rx="6"/><text x="310" y="38">exécution</text><text x="310" y="52" class="cap">m12, ALU</text></g>
+        <g class="blk" id="b-pmp"><rect x="364" y="20" width="56" height="40" rx="6"/><text x="392" y="44">PMP</text></g>
+        <g class="blk" id="b-mem"><rect x="436" y="20" width="76" height="40" rx="6"/><text x="474" y="38">mémoire</text><text x="474" y="52" class="cap">bus, system.v</text></g>
+        <g class="blk" id="b-csr"><rect x="364" y="88" width="148" height="40" rx="6"/><text x="438" y="106">CSR et traps</text><text x="438" y="120" class="cap">mtvec, mepc, mode</text></g>
+        <g class="blk" id="b-wb"><rect x="272" y="88" width="76" height="40" rx="6"/><text x="310" y="106">écriture</text><text x="310" y="120" class="cap">m13</text></g>
+        <path class="wire" d="M68 40 H84 M160 40 H176 M256 40 H272 M348 40 H364 M420 40 H436 M216 60 V88 M310 88 V60 M272 108 H256"/>
+      </svg>
+      <p class="muted small">Chemin déduit du type de l'instruction. La trace enregistre les retraits, pas l'occupation du pipeline à chaque cycle.</p>
+    </section>
+
+    <section class="card regs-card">
+      <h2>Registres</h2>
+      <div id="regs" class="regs"></div>
+    </section>
+
+    <section class="card out">
+      <h2>Port de sortie <code class="muted">0x1001200c</code></h2>
+      <pre id="out-text" class="outtext"></pre>
+      <p id="out-check" class="small"></p>
+    </section>
+
+    <section class="card hist-card">
+      <h2>Historique</h2>
+      <ol id="hist" class="hist"></ol>
+    </section>
+
+    <section class="card mem">
+      <h2>Mémoire</h2>
+      <ul id="memmap" class="memmap"></ul>
+      <p id="mem-last" class="small"></p>
+      <div id="hexview" class="hexview"></div>
+    </section>
+
+    <section class="card about">
+      <h2>Observé, ou prouvé ?</h2>
+      <p><b>Ce que montre cette page</b> : une exécution observée. Le Verilog extrait du processeur Kami <code>p4mm</code> tourne dans Verilator avec l'image réelle du système (noyau, stubs, deux programmes CompCert). Chaque ligne est une instruction réellement retirée par le pipeline. Ce n'est pas une preuve.</p>
+      <p><b>Ce qui est démontré en Rocq</b>, pour toute exécution du modèle Kami et non pour celle-ci seulement, dans le cadre des hypothèses de <code>docs/tcb.md</code> (axiomes <code>propositional_extensionality</code>, <code>functional_extensionality_dep</code>, <code>eq_rect_eq</code>) :</p>
+      <ul>
+        <li>le port de sortie ne reçoit qu'un préfixe de « Hello from CompCert » répété, et rien d'autre (<code>KHwOut.hw_output</code>) ;</li>
+        <li>toute trace se prolonge en une trace qui en écrit autant de caractères qu'on veut (<code>KHwProg.p4mm_output_progress</code>) ;</li>
+        <li>aucun processus n'écrit dans la RAM de l'autre (<code>KHwIso.hw_system_iso</code>) ; le code de chacun n'est ni lisible ni exécutable par l'autre (PMP, C4c).</li>
+      </ul>
+      <p><b>Hors des preuves</b> : l'extraction Kami → Bluespec → Verilog, Verilator, la synthèse, et le temps : un nombre de cycles est une mesure, pas un théorème.</p>
+    </section>
+  </main>
+
+  <footer class="muted small">Aizelin Lab · étapes 1 à 3 du plan (README, section More) · aucune donnée ne quitte le navigateur · raccourcis : espace, ←, →, Maj+← / Maj+→</footer>
+</div>
+</body>
+</html>

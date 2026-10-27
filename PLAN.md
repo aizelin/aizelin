@@ -35,6 +35,7 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 | 2026-10-17 | PMP (A4) proposée **sans vérification d'accès instruction** (chargements et rangements seulement) | Évite de toucher au fetch ; à valider avec l'utilisateur (`docs/j3b-zicsr-traps.md` §9) |
 | 2026-10-25 | **C6 ajouté** (correction de la sortie : le port reçoit le message répété), fait avant C1/C2 | Aucun théorème ne disait ce que le système écrit ; travail purement logiciel, avançable sans carte, demandé en recommandation et accepté (« continu d'avancer ») |
 | 2026-10-25 | **C7 ajouté** (vivacité de la sortie), fait à la suite de C6 | C6 ne donnait que la sûreté ; l'utilisateur a demandé « Oui, lance C7 » ; la progression du processeur Kami reste hors de portée (sémantique sans équité) |
+| 2026-10-27 | **Aizelin Lab, étapes 1 à 3** faites (`lab/`, `verif/lab/tb_lab.v`, `scripts/lab-trace.sh`), avant C1/C2 | Objectif de l'utilisateur « continue à avancer au max » ; la carte manque pour C1/C2 ; le README annonçait le Lab comme brique suivante, faisable sans matériel (mode Laboratoire). Aucune preuve ni aucun fichier du processeur touchés |
 
 ## Jalons
 

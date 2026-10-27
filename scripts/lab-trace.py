@@ -1,0 +1,89 @@
+#!/usr/bin/env python3
+"""Aizelin Lab : contrôle une trace brute du banc verif/lab/tb_lab.v et l'enrichit de l'image mémoire.
+
+Usage : lab-trace.py TRACE_BRUTE DOSSIER_IMAGE SORTIE
+
+DOSSIER_IMAGE contient program0..3.hex (une ligne par octet, quatre voies, comme pour scripts/hex-to-coq.py).
+SORTIE reçoit l'en-tête, les mots non nuls de l'image (lignes « I <adresse> <mot> ») puis la trace brute.
+
+Contrôles (sortie 1 si l'un échoue) : chaque instruction retirée est le mot de l'image à son adresse (pas de
+code automodifiant dans la démo) ; le registre écrit est le champ rd de l'instruction ; les valeurs écrites par
+lui et par addi depuis x0 sont celles de l'instruction.  Ils valident les positions de champs supposées par le
+banc (élément e2w, instruction en attente, banc de registres).
+"""
+import sys
+
+RAM_BYTES = 1 << 15
+
+
+def read_image(d):
+    ram = bytearray(RAM_BYTES)
+    for k in range(4):
+        lines = open("%s/program%d.hex" % (d, k)).read().split()
+        assert len(lines) == RAM_BYTES // 4, (k, len(lines))
+        for i, l in enumerate(lines):
+            ram[4 * i + k] = int(l, 16)
+    return [int.from_bytes(ram[4 * i: 4 * i + 4], "little") for i in range(RAM_BYTES // 4)]
+
+
+def sext(v, bits):
+    return v - (1 << bits) if v & (1 << (bits - 1)) else v
+
+
+def main():
+    raw, imgdir, out = sys.argv[1:4]
+    words = read_image(imgdir)
+    lines = open(raw).read().splitlines()
+    stats = {"R": 0, "M": 0, "C": 0, "D": 0}
+    errors = []
+    checked = {"code": 0, "rd": 0, "lui": 0, "li": 0}
+    for ln in lines:
+        f = ln.split()
+        if not f or f[0] not in stats:
+            continue
+        stats[f[0]] += 1
+        if f[0] != "R":
+            continue
+        cyc, kind, pc, inst = int(f[1]), f[2], int(f[3], 16), int(f[4], 16)
+        if pc < RAM_BYTES:
+            checked["code"] += 1
+            if words[pc // 4] != inst:
+                errors.append("cycle %d : instruction %08x à %08x, l'image contient %08x" % (cyc, inst, pc, words[pc // 4]))
+        if f[5] == "-":
+            continue
+        rd, val = int(f[5]), int(f[6], 16)
+        checked["rd"] += 1
+        if (inst >> 7) & 31 != rd:
+            errors.append("cycle %d : rd %d, champ rd de %08x = %d" % (cyc, rd, inst, (inst >> 7) & 31))
+        op = inst & 0x7F
+        if op == 0x37:
+            checked["lui"] += 1
+            if val != inst & 0xFFFFF000:
+                errors.append("cycle %d : lui %08x écrit %08x" % (cyc, inst, val))
+        if op == 0x13 and (inst >> 12) & 7 == 0 and (inst >> 15) & 31 == 0:
+            checked["li"] += 1
+            if val != sext(inst >> 20, 12) & 0xFFFFFFFF:
+                errors.append("cycle %d : li %08x écrit %08x" % (cyc, inst, val))
+    with open(out, "w", newline="\n") as o:
+        o.write("# aizelin-lab trace 1\n")
+        o.write("# image : mots non nuls de program0..3.hex (adresse, mot)\n")
+        for i, w in enumerate(words):
+            if w:
+                o.write("I %x %08x\n" % (4 * i, w))
+        for ln in lines:
+            if not ln.startswith("#"):
+                o.write(ln + "\n")
+    print("événements : %d retraits, %d accès au bus, %d caractères, %d écartées" %
+          (stats["R"], stats["M"], stats["C"], stats["D"]))
+    print("contrôles : %d instructions comparées à l'image, %d registres écrits, %d lui, %d li" %
+          (checked["code"], checked["rd"], checked["lui"], checked["li"]))
+    if errors:
+        print("%d erreurs, premières :" % len(errors))
+        for e in errors[:10]:
+            print("  " + e)
+        sys.exit(1)
+    print("trace cohérente avec l'image ; écrite dans %s" % out)
+
+
+if __name__ == "__main__":
+    main()
