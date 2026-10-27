@@ -125,6 +125,17 @@
       <div id="hexview" class="hexview"></div>
     </section>
 
+    <section class="card meas">
+      <h2>Mesures de la trace</h2>
+      <div id="meas-stats" class="meas-stats"></div>
+      <div class="chart-wrap">
+        <svg id="meas-chart" viewBox="0 0 480 210" role="img" aria-label="Histogramme des écarts en cycles entre deux retraits successifs"></svg>
+        <div id="meas-tip" class="tip" hidden></div>
+      </div>
+      <p class="muted small">Écart, en cycles, entre deux instructions retirées successives (un écart de <i>d</i> cycles laisse <i>d</i> − 1 cycles sans retrait). Mesure d'une exécution, pas un théorème : les preuves parlent de pas de Kami, pas de cycles.</p>
+      <details class="hyp"><summary>Table des écarts</summary><table id="meas-table" class="mtable"></table></details>
+    </section>
+
     <section class="card cmp">
       <h2>Comparer avec une autre trace</h2>
       <div class="cmp-head">
