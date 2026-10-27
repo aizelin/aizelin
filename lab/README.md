@@ -36,6 +36,8 @@ Prérequis : une image assemblée par `scripts/demo.sh` (les fichiers `program0.
 
 Le banc `verif/lab/tb_lab.v` écrit un événement par ligne : retraits d'instruction (`R`), requêtes sur le bus mémoire (`M`), caractères (`C`), instructions de mauvais chemin écartées (`D`). Les champs sont lus dans les registres internes du Verilog engendré par `bsc` (élément de la file `e2w`, instruction en attente mémoire, banc de registres). `scripts/lab-trace.py` contrôle ces positions sur toute la trace : chaque instruction retirée doit être le mot de l'image à son adresse, le registre écrit doit être le champ `rd` de l'instruction, et les valeurs de `lui` et `li` doivent être celles de l'instruction. Il ajoute ensuite les mots de l'image en tête du fichier.
 
+**Vérifié depuis un clone neuf** (2026-10-27, branche `lab` au commit `35b8128`) : l'image utilisée est identique à l'image formelle (`scripts/hex-to-coq.py --check proofs/kernel/KImageWords.v`), et `scripts/lab-trace.sh` régénère une trace identique octet par octet à `traces/demo.trace`.
+
 La trace d'exemple (200 000 cycles, 3 Mo) contient 53 972 retraits, 37 112 requêtes sur le bus, 46 caractères (deux fois « Hello from CompCert » suivi d'un saut de ligne, puis « Hello » et une espace) et 651 instructions de mauvais chemin écartées.
 
 ## Observé, ou prouvé ?
