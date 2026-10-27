@@ -54,12 +54,12 @@ Ce que la simulation peut dire : sur la démo réelle (image de `main`, Verilog 
 
 Démo de `main` (image de C4c, Verilog `generated-iaddr12` de C4b, `system.v` corrigé par `fix-system-ram.py`, banc `verif/demo/tb_retire.v`, Verilator) :
 
-| Cycles | Caractères | Retraits | Premier retrait | Plus long intervalle sans retrait (après le premier) | Mauvais chemin écartés | Plus long intervalle entre deux caractères |
+| Cycles | Caractères | Retraits | Premier retrait | Plus long intervalle sans retrait (après le premier) | Mauvais chemin écartés | Plus long intervalle entre deux caractères, le premier compté depuis le cycle 0 |
 |---|---|---|---|---|---|---|
 | 3 000 000 | 703 | 825 313 | cycle 4 105 | **8 cycles** (au cycle 4 401) | 9 925 | 7 544 cycles |
 | 10 000 000 | 2 347 | 2 753 668 | cycle 4 105 | **8 cycles** (au cycle 4 401) | 33 106 | 7 544 cycles |
 
-Lecture : le pipeline retire en moyenne une instruction tous les 3,6 cycles ; une fois le programme chargé (`pgmInit`, 4 105 cycles), il ne reste jamais plus de 8 cycles sans retrait, sur dix millions de cycles, et la borne est atteinte dès le début puis plus jamais dépassée (le même intervalle maximal aux deux longueurs). Les 7 544 cycles entre deux caractères sont le temps du tour complet producteur → noyau → consommateur → noyau (≈ 2 000 instructions), pas une attente du matériel. Ce sont des mesures d'une exécution déterministe (une seule image, aucune entrée) : elles ne couvrent ni d'autres programmes ni une preuve.
+Lecture : le pipeline retire en moyenne une instruction tous les 3,6 cycles ; une fois le programme chargé (`pgmInit`, 4 105 cycles), il ne reste jamais plus de 8 cycles sans retrait, sur dix millions de cycles, et la borne est atteinte dès le début puis plus jamais dépassée (le même intervalle maximal aux deux longueurs). Les 7 544 cycles de la dernière colonne sont le délai du premier caractère depuis la mise sous tension : le banc compte le premier intervalle depuis le cycle 0, et aucun intervalle ultérieur ne dépasse cette valeur. L'intervalle réel entre deux caractères, mesuré sur la trace d'Aizelin Lab (200 000 premiers cycles, `lab/traces/demo.trace`), est de 4 255 à 4 258 cycles : le temps d'un tour complet producteur → noyau → consommateur → noyau (1 172 à 1 173 instructions retirées), pas une attente du matériel (correction du 2026-10-27 ; la lecture d'origine prenait les 7 544 cycles pour cet intervalle). Ce sont des mesures d'une exécution déterministe (une seule image, aucune entrée) : elles ne couvrent ni d'autres programmes ni une preuve.
 
 ## 4. Plan et durées
 
@@ -207,7 +207,7 @@ Il faut une mesure, car le pas retirant de T14.4 peut être lu dans `proc` comme
 
 Ne dit pas :
 
-1. **Le temps réel.** Ce sont des pas de Kami, pas des cycles. La mesure en simulation (§3 : jamais plus de 8 cycles sans retrait, au plus 7 544 cycles entre deux caractères) reste la seule donnée temporelle.
+1. **Le temps réel.** Ce sont des pas de Kami, pas des cycles. La mesure en simulation (§3 : jamais plus de 8 cycles sans retrait, premier caractère au cycle 7 544, puis un caractère tous les 4 255 à 4 258 cycles) reste la seule donnée temporelle.
 2. **Que toute trace assez longue a écrit `n` caractères.** C'est faux dans la sémantique de Kami, qui admet un pas vide à tout état (§2.1). Dans le silicium, l'ordonnanceur engendré par `bsc` tire à chaque cycle toute règle activable, mais ce n'est pas formalisé (écart T3, extraction Kami → Bluespec → Verilog).
 3. **Le matériel hors de Kami.** La mémoire et les périphériques écrits à la main (`system.v`, T6), le fil de timer (un oracle), l'horloge (T10) et la synthèse (T4) restent hors de la preuve, comme pour C6.
 
@@ -217,6 +217,6 @@ Ne dit pas :
 
 - Les tactiques d'inversion de `KamiRiscvStep` (`kinvert_more`, `kinv_action_dest_nosimpl`…) sont définies dans une section, donc invisibles hors du fichier : il faut les recopier.
 - Dans un motif `match goal`, citer une variable du contexte (`km1`) échoue si l'inversion l'a renommée dans un des buts : utiliser des variables de motif.
-- Une tactique sous `try` qui se termine par `repeat (first [left; reflexivity | right])` ne échoue jamais : elle laisse un but `False`. L'encadrer par `solve`.
+- Une tactique sous `try` qui se termine par `repeat (first [left; reflexivity | right])` n'échoue jamais : elle laisse un but `False`. L'encadrer par `solve`.
 - Dans ces fichiers, `++` désigne la concaténation de chaînes : ouvrir `list_scope` ou écrire `List.app`, et préférer `nil` à `[]` (ambigu avec la notation des cartes de Kami).
 - `Print Assumptions` sur ces énoncés est lent (ils dépendent de toute la chaîne T-priv, T14.3, T14.4) : ne pas le lancer sous `Set Default Timeout`.
