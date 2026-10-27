@@ -75,6 +75,8 @@ button.primary { background: var(--accent); color: var(--panel); border-color: v
 .chip:not([class*=" c-"]) { background: var(--c-none); }
 .chip.mode { background: transparent; color: var(--ink); border: 1px solid var(--line); }
 .explain { margin: 8px 0 4px; } .effect { margin: 0 0 6px; font-family: var(--mono); font-size: 13px; color: var(--accent); min-height: 1.2em; }
+.proof { margin: 4px 0 6px; padding-left: 8px; border-left: 2px solid var(--accent); }
+.proof:empty { display: none; }
 #cpu { width: 100%; height: auto; margin-top: 6px; }
 #cpu .blk rect { fill: var(--blk); stroke: var(--line); stroke-width: 1; transition: fill .12s, stroke .12s; }
 #cpu .blk text { fill: var(--muted); font: 12px var(--sans); text-anchor: middle; }

@@ -12,15 +12,15 @@ const KIND_LABEL = ["écriture d'un registre (wbNm)", "sans écriture de registr
 
 // Disposition de l'image (scripts/mk-image.py, docs/c4-isolation-memoire.md).
 const REGIONS = [
-  { lo: 0x0, hi: 0x60, name: "amorçage", cls: "boot", mode: "M", detail: "boot.s : PMP, mtvec, contextes, premier mret (KernelBoot.boot_correct)" },
-  { lo: 0x60, hi: 0xd8, name: "routines PMP", cls: "stub", mode: "M", detail: "KernelPmpSnip : PMP propre à chaque processus, adresses comprises (C4c)" },
-  { lo: 0x100, hi: 0x1a8, name: "entrée de trap", cls: "stub", mode: "M", detail: "trap_entry : sauvegarde du contexte (prouvé au niveau ISA)" },
-  { lo: 0x1a8, hi: 0x250, name: "sortie de trap", cls: "stub", mode: "M", detail: "trap_exit : restauration, PMP du processus, mret" },
-  { lo: 0x250, hi: 0x280, name: "tremplin", cls: "stub", mode: "M", detail: "appel du noyau compilé" },
-  { lo: 0x280, hi: 0x800, name: "noyau", cls: "kernel", mode: "M", detail: "micronoyau bedrock2 compilé (compiler_correct_wp, AbsKernel.step)" },
+  { lo: 0x0, hi: 0x60, name: "amorçage", proof: "KernelBoot.boot_correct, KernelBootRT.boot_RT", cls: "boot", mode: "M", detail: "boot.s : PMP, mtvec, contextes, premier mret (KernelBoot.boot_correct)" },
+  { lo: 0x60, hi: 0xd8, name: "routines PMP", proof: "KernelPmpSnip.Trip_snip, KernelPmpSnip.MT_snip", cls: "stub", mode: "M", detail: "KernelPmpSnip : PMP propre à chaque processus, adresses comprises (C4c)" },
+  { lo: 0x100, hi: 0x1a8, name: "entrée de trap", proof: "KernelMT2.trap_entry_RT", cls: "stub", mode: "M", detail: "trap_entry : sauvegarde du contexte (prouvé au niveau ISA)" },
+  { lo: 0x1a8, hi: 0x250, name: "sortie de trap", proof: "KernelMT2.trap_exit_a0_RT", cls: "stub", mode: "M", detail: "trap_exit : restauration, PMP du processus, mret" },
+  { lo: 0x250, hi: 0x280, name: "tremplin", proof: "KernelMT2.tramp_RT", cls: "stub", mode: "M", detail: "appel du noyau compilé" },
+  { lo: 0x280, hi: 0x800, name: "noyau", proof: "KRTEmbed.trap_cycle_RT, KSafeImg.ksafe_img (noyau compilé : compiler_correct_wp)", cls: "kernel", mode: "M", detail: "micronoyau bedrock2 compilé (compiler_correct_wp, AbsKernel.step)" },
   { lo: 0x800, hi: 0x1800, name: "données et pile du noyau", cls: "kdata", mode: "", detail: "processus courant 0x800, contextes 0x840, files 0xA00, pile sous 0x1800" },
-  { lo: 0x2000, hi: 0x3000, name: "producteur", cls: "p0", mode: "U", detail: "processus 0 : binaire CompCert, envoie le message caractère par caractère" },
-  { lo: 0x3000, hi: 0x4000, name: "consommateur", cls: "p1", mode: "U", detail: "processus 1 : binaire CompCert, reçoit et écrit sur le port de sortie" },
+  { lo: 0x2000, hi: 0x3000, name: "producteur", proof: "KernelUSysR.user_UTR ; confinement : KernelUSys.user_store_confined, user_load_confined, user_fetch_confined", cls: "p0", mode: "U", detail: "processus 0 : binaire CompCert, envoie le message caractère par caractère" },
+  { lo: 0x3000, hi: 0x4000, name: "consommateur", proof: "KernelUSysR.user_UTR ; confinement : KernelUSys.user_store_confined, user_load_confined, user_fetch_confined", cls: "p1", mode: "U", detail: "processus 1 : binaire CompCert, reçoit et écrit sur le port de sortie" },
   { lo: 0x4000, hi: 0x6000, name: "pile du producteur", cls: "p0data", mode: "", detail: "seule RAM écrivable par le processus 0" },
   { lo: 0x6000, hi: 0x8000, name: "pile du consommateur", cls: "p1data", mode: "", detail: "RAM écrivable par le processus 1" },
   { lo: 0x02000000, hi: 0x02010000, name: "CLINT (timer)", cls: "mmio", mode: "", detail: "périphérique de system.v" },
@@ -209,7 +209,7 @@ function renderCurrent(T, k, regsBefore) {
     $("cur-asm").textContent = "—"; $("cur-pc").textContent = "—"; $("cur-word").textContent = "";
     $("cur-where").innerHTML = ""; $("cur-kind").textContent = "";
     $("cur-explain").textContent = "Avant la première instruction : le processeur charge d'abord le programme dans sa mémoire d'instructions (pgmInit, environ 4 100 cycles), puis exécute boot.s depuis l'adresse 0.";
-    $("cur-effect").textContent = ""; highlightPath(null); return;
+    $("cur-effect").textContent = ""; $("cur-proof").innerHTML = ""; highlightPath(null); return;
   }
   const j = k - 1, pc = T.R.pc[j], w = T.R.inst[j], d = decode(w, pc), r = regionOf(pc);
   $("cur-asm").textContent = d.text;
@@ -228,6 +228,11 @@ function renderCurrent(T, k, regsBefore) {
   }
   if (T.R.kind[j] >= 5) eff = "accès refusé par la PMP : trap, le noyau reprend la main";
   $("cur-effect").textContent = eff;
+  // Étape 6 (amorce) : l'énoncé Rocq qui couvre ce code, avec ses limites.
+  let pr = r && r.proof ? `Énoncé Rocq qui couvre ce code : <code>${r.proof}</code>.` : "";
+  if (eff.includes("0x1001200c")) pr += ` Écriture sur le port de sortie : <code>KHwOut.hw_output</code> (C6) dit que toute trace n'y écrit qu'un préfixe du message répété.`;
+  if (T.R.kind[j] >= 5) pr += ` Refus de la PMP : <code>KernelUSys.user_store_confined</code>, <code>user_load_confined</code>.`;
+  $("cur-proof").innerHTML = pr ? pr + ` <span class="muted">Ces énoncés valent pour toute exécution du modèle, sous les hypothèses de <code>docs/tcb.md</code> ; ils ne certifient pas cette trace en particulier.</span>` : "";
   highlightPath(d, T.R.kind[j]);
 }
 

@@ -11,6 +11,7 @@ Ce qui est fait correspond aux étapes 1 à 4 du plan du README (section *More :
 - **Historique** : les dernières instructions, cliquables.
 - **Noyau** (étape 4) : les appels système des deux processus (`send`, `recv` avec la valeur reçue, `yield`) et les changements de processus, déduits de la trace (un `ecall` retiré et les registres `a0`, `a1`, `a7`, convention de `sw/user/sys.s`) ; les accès refusés par la PMP s'y afficheraient aussi.
 - **Mémoire** : carte de l'image (code, données, piles, périphériques), dernier accès aux données, vue hexadécimale reconstruite.
+- **Énoncé qui couvre le code** (amorce de l'étape 6) : pour chaque région (amorçage, routines PMP, stubs, noyau, programmes), le théorème Rocq qui la couvre (`KernelBoot.boot_correct`, `KernelMT2.trap_entry_RT`, `KSafeImg.ksafe_img`, `KernelUSysR.user_UTR`…), et pour une écriture sur le port de sortie `KHwOut.hw_output`. Chaque mention rappelle que l'énoncé vaut pour toute exécution du modèle sous les hypothèses de `docs/tcb.md`, et ne certifie pas la trace affichée.
 - **Rejeu** : lecture à vitesse réglable, pas-à-pas avant et arrière, frise de toute la trace colorée par région (cliquable), sauts au caractère, au trap ou au processus suivant, point d'arrêt sur une adresse.
 
 ## Ouvrir
@@ -47,5 +48,5 @@ Le chemin dans le processeur est déduit du type de l'instruction. La trace enre
 
 - Étape 4, suite : l'état des files du noyau (lu dans la mémoire reconstruite, à l'adresse 0xA00) et le mode sécurité (un programme de démonstration qui provoque volontairement un accès refusé par la PMP).
 - Étape 5 : traces depuis la carte FPGA, quand elle sera disponible.
-- Étape 6 : relier chaque événement à l'énoncé Rocq qui le couvre et à ses hypothèses.
+- Étape 6, suite : relier chaque événement (pas seulement chaque région) à l'énoncé qui le couvre, avec la liste de ses hypothèses tirée de `docs/tcb.md`, et des liens vers les fichiers de preuve.
 - Pipeline cycle par cycle : enregistrer aussi les tirs des règles de lecture, décodage et exécution pour animer l'occupation réelle des étages.
