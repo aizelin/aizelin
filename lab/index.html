@@ -125,6 +125,21 @@
       <div id="hexview" class="hexview"></div>
     </section>
 
+    <section class="card cmp">
+      <h2>Comparer avec une autre trace</h2>
+      <div class="cmp-head">
+        <label for="cmpsel" class="small muted">Seconde trace</label>
+        <select id="cmpsel">
+          <option value="">aucune</option>
+          <option value="traces/demo.trace">démonstration (image vérifiée)</option>
+          <option value="traces/securite.trace">mode sécurité (image modifiée)</option>
+        </select>
+        <button id="cmpgo" disabled>aller à la première divergence</button>
+      </div>
+      <p id="cmp-sum" class="small"></p>
+      <div id="cmp-rows" class="cmp-rows"></div>
+    </section>
+
     <section class="card about">
       <h2>Observé, ou prouvé ?</h2>
       <p><b>Ce que montre cette page</b> : une exécution observée. Le Verilog extrait du processeur Kami <code>p4mm</code> tourne dans Verilator avec l'image réelle du système (noyau, stubs, deux programmes CompCert). Chaque ligne est une instruction réellement retirée par le pipeline. Ce n'est pas une preuve.</p>

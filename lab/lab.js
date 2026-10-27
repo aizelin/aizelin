@@ -133,12 +133,13 @@ function memAt(T, t) {
 // ---------------------------------------------------------------------------------------------------------
 // Interface
 const $ = (id) => document.getElementById(id);
-const S = { T: null, k: 0, cyc: null, playing: false, rate: 40, acc: 0, last: 0, bp: null, name: "" };
+const S = { T: null, k: 0, cyc: null, playing: false, rate: 40, acc: 0, last: 0, bp: null, name: "", U: null, uname: "", div: -1 };
 
 function load(text, name) {
   let T;
   try { T = parseTrace(text); } catch (e) { setStatus("Lecture impossible : " + e.message); return; }
   S.T = T; S.name = name; S.k = 0; S.playing = false;
+  if (S.U) S.div = firstDivergence(T, S.U);
   $("app").classList.remove("empty");
   $("scrub").max = T.n; $("scrub").value = 0;
   $("tracename").textContent = name;
@@ -223,6 +224,43 @@ function render() {
   renderKernel(T, k, ram);
   renderMemory(T, k, t, ram);
   renderCursor(T, k);
+  renderCompare(T, k);
+}
+
+// Comparateur : la seconde trace est rejouée au même nombre d'instructions retirées ; la première divergence
+// est le premier retrait dont l'adresse, l'instruction ou l'écriture de registre diffère.
+function firstDivergence(A, B) {
+  const n = Math.min(A.n, B.n);
+  for (let j = 0; j < n; j++)
+    if (A.R.pc[j] !== B.R.pc[j] || A.R.inst[j] !== B.R.inst[j] || A.R.rd[j] !== B.R.rd[j] || A.R.val[j] !== B.R.val[j] || A.R.kind[j] !== B.R.kind[j]) return j;
+  return A.n === B.n ? -1 : n;
+}
+function cmpLine(T, j, other) {
+  if (j < 0 || j >= T.n) return `<span class="muted">—</span>`;
+  const d = decode(T.R.inst[j], T.R.pc[j]), r = regionOf(T.R.pc[j]);
+  const eff = T.R.rd[j] > 0 ? `${ABI[T.R.rd[j]]} ← ${hex(T.R.val[j])}` : T.R.kind[j] >= 5 ? "refusé par la PMP" : T.R.kind[j] === 4 ? "rangement" : "";
+  const diff = other && j < other.n && (other.R.pc[j] !== T.R.pc[j] || other.R.inst[j] !== T.R.inst[j] || other.R.rd[j] !== T.R.rd[j] || other.R.val[j] !== T.R.val[j] || other.R.kind[j] !== T.R.kind[j]);
+  return `<span class="${diff ? "cdiff" : ""}"><span class="dot c-${r ? r.cls : "none"}"></span><span class="hpc">${hex(T.R.pc[j], 4)}</span> <code>${escapeHtml(d.text)}</code> <span class="heff">${eff}</span></span>`;
+}
+function renderCompare(T, k) {
+  const U = S.U;
+  if (!U) { $("cmp-sum").textContent = "Choisissez une seconde trace : les deux exécutions sont rejouées au même nombre d'instructions retirées."; $("cmp-rows").innerHTML = ""; $("cmpgo").disabled = true; return; }
+  const d = S.div;
+  $("cmpgo").disabled = d < 0;
+  $("cmp-sum").innerHTML = d < 0 ? `Aucune divergence : les deux traces retirent les mêmes ${T.n.toLocaleString("fr-FR")} instructions.` :
+    `Première divergence à l'instruction n° ${(d + 1).toLocaleString("fr-FR")} (cycle ${T.R.cyc[Math.min(d, T.n - 1)].toLocaleString("fr-FR")} ici, ${U.R.cyc[Math.min(d, U.n - 1)].toLocaleString("fr-FR")} dans « ${escapeHtml(S.uname)} »). ` +
+    `Sorties : ${T.C.cyc.length} caractère${T.C.cyc.length > 1 ? "s" : ""} ici, ${U.C.cyc.length} dans la seconde ; refus de la PMP : ${T.ev.filter((e) => e.type === "fault").length} ici, ${U.ev.filter((e) => e.type === "fault").length} dans la seconde.`;
+  let h = `<div class="crow chead"><span>n°</span><span>cette trace</span><span>${escapeHtml(S.uname)}</span></div>`;
+  for (let j = Math.max(0, k - 4); j < k + 1 && j < Math.max(T.n, U.n); j++)
+    h += `<div class="crow${j === k - 1 ? " now" : ""}"><span class="ek">${(j + 1).toLocaleString("fr-FR")}</span>${cmpLine(T, j, U)}${cmpLine(U, j, T)}</div>`;
+  $("cmp-rows").innerHTML = h;
+}
+function loadCompare(path) {
+  if (!path) { S.U = null; S.div = -1; render(); return; }
+  setStatus("Chargement de " + path + "…");
+  fetch(path).then((r) => { if (!r.ok) throw new Error(); return r.text(); }).then((t) => {
+    S.U = parseTrace(t); S.uname = path; S.div = firstDivergence(S.T, S.U); setStatus(""); render();
+  }).catch(() => setStatus("Impossible de lire " + path + "."));
 }
 
 function renderCurrent(T, k, regsBefore) {
@@ -484,6 +522,8 @@ function init() {
   window.addEventListener("resize", () => { if (S.T) drawTimeline(); });
   requestAnimationFrame(tick);
   $("tracesel").onchange = (e) => fetchTrace(e.target.value);
+  $("cmpsel").onchange = (e) => loadCompare(e.target.value);
+  $("cmpgo").onclick = () => { if (S.div >= 0) { stop(); seek(S.div + 1); } };
   if (window.LAB_TRACE) { load(window.LAB_TRACE, window.LAB_TRACE_NAME || "trace intégrée"); return; }
   fetchTrace("traces/demo.trace");
 }
