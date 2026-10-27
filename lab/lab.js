@@ -161,8 +161,58 @@ function load(text, name) {
   $("stats").textContent = `${T.n.toLocaleString("fr-FR")} instructions retirées · ${T.cycles.toLocaleString("fr-FR")} cycles · ` +
     `${T.C.cyc.length} caractères · ${T.D.cyc.length.toLocaleString("fr-FR")} instructions de mauvais chemin écartées · ` +
     `${(T.cycles && T.n ? (T.cycles / T.n) : 0).toFixed(2).replace(".", ",")} cycles par instruction en moyenne`;
-  drawTimeline(); render();
+  drawTimeline(); renderMeasures(T); render();
   setStatus("");
+}
+
+// ---------------------------------------------------------------------------------------------------------
+// Mesures (indépendantes de la position) : écarts entre retraits, caractères.
+function renderMeasures(T) {
+  const fr = (x) => x.toLocaleString("fr-FR");
+  if (T.n < 2) { $("meas-stats").innerHTML = ""; $("meas-chart").innerHTML = ""; $("meas-table").innerHTML = ""; return; }
+  const hist = new Map(); let mx = 0, mxAt = 0;
+  for (let j = 1; j < T.n; j++) { const d = T.R.cyc[j] - T.R.cyc[j - 1]; hist.set(d, (hist.get(d) || 0) + 1); if (d > mx) { mx = d; mxAt = T.R.cyc[j]; } }
+  const ci = []; for (let i = 1; i < T.C.cyc.length; i++) ci.push(T.C.cyc[i] - T.C.cyc[i - 1]);
+  const cpi = (T.R.cyc[T.n - 1] - T.R.cyc[0]) / (T.n - 1);
+  const tile = (v, l) => `<div class="mtile"><span class="mv">${v}</span><span class="ml">${l}</span></div>`;
+  $("meas-stats").innerHTML =
+    tile("cycle " + fr(T.R.cyc[0]), "premier retrait (après le chargement du programme)") +
+    tile(fr(mx - 1) + " cycles", `au plus sans retrait ensuite (au cycle ${fr(mxAt)})`) +
+    tile(cpi.toFixed(2).replace(".", ","), "cycles par instruction après le premier retrait") +
+    (T.C.cyc.length ? tile("cycle " + fr(T.C.cyc[0]), "premier caractère émis") : "") +
+    (ci.length ? tile(fr(Math.min(...ci)) + (Math.max(...ci) !== Math.min(...ci) ? "–" + fr(Math.max(...ci)) : "") + " cycles", "entre deux caractères ensuite") : "");
+  // histogramme : une barre par écart d de 1 à mx, mêmes unités sur tout l'axe
+  const W = 480, H = 210, ml = 48, mr = 8, mt = 10, mb = 34, pw = W - ml - mr, ph = H - mt - mb;
+  let ymax = 0; hist.forEach((c) => { if (c > ymax) ymax = c; });
+  const step = Math.pow(10, Math.floor(Math.log10(ymax))), nice = Math.ceil(ymax / step) * step;
+  const colw = pw / mx, bw = Math.max(2, colw - 2), y = (c) => mt + ph - (c / nice) * ph;
+  let s = "";
+  for (let g = 0; g <= 4; g++) {
+    const v = nice * g / 4, yy = y(v);
+    s += `<line x1="${ml}" x2="${W - mr}" y1="${yy}" y2="${yy}" class="grid"/>` +
+      `<text x="${ml - 6}" y="${yy + 4}" class="tick" text-anchor="end">${fr(Math.round(v))}</text>`;
+  }
+  for (let d = 1; d <= mx; d++) {
+    const c = hist.get(d) || 0, x = ml + (d - 1) * colw + (colw - bw) / 2, top = y(c), h = mt + ph - top, r = Math.min(4, bw / 2, h);
+    if (c > 0) s += `<path class="bar" d="M${x},${mt + ph} V${top + r} Q${x},${top} ${x + r},${top} H${x + bw - r} Q${x + bw},${top} ${x + bw},${top + r} V${mt + ph} Z"/>`;
+    s += `<rect class="hit" x="${ml + (d - 1) * colw}" y="${mt}" width="${colw}" height="${ph}" data-d="${d}" data-c="${c}"/>`;
+    s += `<text x="${ml + (d - 0.5) * colw}" y="${H - mb + 16}" class="tick" text-anchor="middle">${d}</text>`;
+  }
+  s += `<line x1="${ml}" x2="${W - mr}" y1="${mt + ph}" y2="${mt + ph}" class="axis"/>` +
+    `<text x="${ml + pw / 2}" y="${H - 4}" class="tick" text-anchor="middle">écart entre deux retraits (cycles)</text>`;
+  const svg = $("meas-chart"); svg.innerHTML = s;
+  const tip = $("meas-tip"), total = T.n - 1;
+  svg.onmousemove = (e) => {
+    const t = e.target.closest(".hit"); if (!t) { tip.hidden = true; return; }
+    const d = +t.dataset.d, c = +t.dataset.c, box = svg.getBoundingClientRect(), wrap = svg.parentElement.getBoundingClientRect();
+    tip.innerHTML = `<b>${d} cycle${d > 1 ? "s" : ""}</b> : ${fr(c)} retraits (${(100 * c / total).toFixed(1).replace(".", ",")} %)`;
+    tip.hidden = false;
+    tip.style.left = Math.min(e.clientX - wrap.left + 12, wrap.width - 180) + "px"; tip.style.top = (e.clientY - wrap.top - 34) + "px";
+  };
+  svg.onmouseleave = () => { tip.hidden = true; };
+  let tb = "<tr><th>écart (cycles)</th><th>retraits</th><th>part</th></tr>";
+  for (let d = 1; d <= mx; d++) { const c = hist.get(d) || 0; tb += `<tr><td>${d}</td><td>${fr(c)}</td><td>${(100 * c / total).toFixed(1).replace(".", ",")} %</td></tr>`; }
+  $("meas-table").innerHTML = tb;
 }
 function setStatus(s) { $("status").textContent = s; $("status").hidden = !s; }
 
