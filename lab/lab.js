@@ -219,8 +219,9 @@ function render() {
   renderPipe(T, t);
   renderOutput(T, t);
   renderHistory(T, k);
-  renderKernel(T, k);
-  renderMemory(T, k, t);
+  const ram = memAt(T, t);
+  renderKernel(T, k, ram);
+  renderMemory(T, k, t, ram);
   renderCursor(T, k);
 }
 
@@ -339,7 +340,27 @@ function evText(e) {
   }
   return "";
 }
-function renderKernel(T, k) {
+// État du noyau lu dans la mémoire reconstruite (disposition de scripts/mk-image.py et de KSend.queue) :
+// processus courant (0x800), contextes sauvés (0x840, 36 mots par processus : mot 0 routine PMP, mot 2 sp,
+// mot 32 mepc), files des endpoints (0xA00, 4 × (CAP + 1) octets chacune : longueur puis messages).
+const K_CUR = 0x800, K_CBASE = 0x840, K_QBASE = 0xa00, K_CAP = 4;
+function renderKernelState(T, ram) {
+  const w = (a) => ram[a >>> 2];
+  let h = `<div class="kst"><span class="muted">processus courant (0x800)</span><span>${w(K_CUR) < 2 ? PROC[w(K_CUR)] : hex(w(K_CUR))}</span></div>`;
+  for (let p = 0; p < 2; p++) {
+    const c = K_CBASE + 4 * 36 * p;
+    h += `<div class="kst"><span class="muted">contexte du ${PROC[p]} (0x${hex(c, 3)})</span><span>pc sauvé ${hex(w(c + 4 * 32), 4)} · sp ${hex(w(c + 8), 4)}</span></div>`;
+  }
+  for (let e = 0; e < 2; e++) {
+    const q = K_QBASE + 4 * (K_CAP + 1) * e, n = w(q);
+    let msgs = [];
+    for (let i = 0; i < Math.min(n, K_CAP); i++) msgs.push(charRepr(w(q + 4 + 4 * i)));
+    h += `<div class="kst"><span class="muted">file de l'endpoint ${e} (0x${hex(q, 3)})</span><span>${n === 0 ? "vide" : n > K_CAP ? "longueur " + n + " ?" : n + " message" + (n > 1 ? "s" : "") + " : " + msgs.join(", ")}</span></div>`;
+  }
+  $("kstate").innerHTML = h;
+}
+function renderKernel(T, k, ram) {
+  renderKernelState(T, ram);
   const upto = upperBound(T.evK, k), from = Math.max(0, upto - 9);
   let h = "";
   for (let i = from; i < upto; i++) {
@@ -353,7 +374,7 @@ function renderKernel(T, k) {
   $("kstat").textContent = `${s} envoi${s > 1 ? "s" : ""}, ${r} réception${r > 1 ? "s" : ""} avec message, ${ry} yield (décompte des appels de la trace).`;
 }
 
-function renderMemory(T, k, t) {
+function renderMemory(T, k, t, ram) {
   // région de l'instruction courante et du dernier accès aux données
   const pc = k > 0 ? T.R.pc[k - 1] : -1;
   const wi = upperBound(T.W.cyc, t) - 1, ri = upperBound(T.Rd.cyc, t) - 1;
@@ -371,7 +392,7 @@ function renderMemory(T, k, t) {
     (acc.w ? ` ← 0x${hex(acc.data)}` : "") + `, cycle ${acc.cyc.toLocaleString("fr-FR")}.` : "Aucun accès aux données encore.";
   // vue hexadécimale autour du dernier accès en RAM (ou du pc)
   const focus = acc && acc.addr < RAM_BYTES ? acc.addr : pc >= 0 ? pc : 0;
-  const ram = memAt(T, t), base = Math.max(0, (focus & ~0xf) - 0x30);
+  const base = Math.max(0, (focus & ~0xf) - 0x30);
   let x = "";
   for (let a = base; a < base + 0x80 && a < RAM_BYTES; a += 16) {
     x += `<div class="hexrow"><span class="maddr">${hex(a, 4)}</span>`;

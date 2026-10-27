@@ -112,9 +112,10 @@
 
     <section class="card kern">
       <h2>Noyau : appels système</h2>
+      <div id="kstate" class="kstate"></div>
       <ol id="kev" class="kev"></ol>
       <p id="kstat" class="muted small"></p>
-      <p class="muted small">Déduits de la trace : un <code>ecall</code> retiré par un processus, avec ses registres (<code>a7</code> : 1 send, 2 recv, autre yield ; endpoint dans <code>a0</code>, valeur dans <code>a1</code>, voir <code>sw/user/sys.s</code>).</p>
+      <p class="muted small">L'état en tête (processus courant, contextes sauvés, files) est lu dans la mémoire du noyau, reconstruite à partir des écritures sur le bus. Les appels sont déduits de la trace : un <code>ecall</code> retiré par un processus, avec ses registres (<code>a7</code> : 1 send, 2 recv, autre yield ; endpoint dans <code>a0</code>, valeur dans <code>a1</code>, voir <code>sw/user/sys.s</code>).</p>
     </section>
 
     <section class="card mem">
