@@ -15,7 +15,7 @@ Un processeur RISC-V prouvé conforme à sa spécification, un micronoyau prouv�
 
 ## Sommaire
 
-[Le projet en un coup d'œil](#le-projet-en-un-coup-dœil) · [Pour qui ne connaît pas la technique](#pour-qui-ne-connaît-pas-la-technique) · [Les briques](#les-briques) · [État au 2026-10-24](#état-au-2026-10-24) · [Ce qui est fait](#ce-qui-est-fait) · [Ce qui reste](#ce-qui-reste) · [Choix structurants](#choix-structurants-et-pourquoi) · [Limites connues](#limites-connues-ce-que-la-preuve-ne-couvre-pas) · [Pistes d'amélioration](#pistes-damélioration) · [**More : Aizelin Lab**](#more--aizelin-lab-voir-le-processeur-travailler) · [Organisation du dossier](#organisation-du-dossier) · [Démarrer](#démarrer)
+[Le projet en un coup d'œil](#le-projet-en-un-coup-dœil) · [Pour qui ne connaît pas la technique](#pour-qui-ne-connaît-pas-la-technique) · [Les briques](#les-briques) · [État au 2026-10-27](#état-au-2026-10-27) · [Ce qui est fait](#ce-qui-est-fait) · [Ce qui reste](#ce-qui-reste) · [Choix structurants](#choix-structurants-et-pourquoi) · [Limites connues](#limites-connues-ce-que-la-preuve-ne-couvre-pas) · [Pistes d'amélioration](#pistes-damélioration) · [**More : Aizelin Lab**](#more--aizelin-lab-voir-le-processeur-travailler) · [Organisation du dossier](#organisation-du-dossier) · [Démarrer](#démarrer)
 
 ## Le projet en un coup d'œil
 
@@ -53,7 +53,7 @@ Le nom **Aizelin** désigne l'ensemble de la pile. Chaque couche porte un nom de
 | **Aizelin User** | les programmes utilisateur compilés par CompCert | `sw/user/` |
 | **Aizelin Lab** *(premières étapes)* | l'interface qui montre le processeur et le noyau travailler : rejeu instruction par instruction d'une exécution simulée ([lab/](lab/README.md)) | voir [More](#more--aizelin-lab-voir-le-processeur-travailler) |
 
-## État au 2026-10-24
+## État au 2026-10-27
 
 | Jalon | Sujet | État |
 |---|---|---|
@@ -84,9 +84,9 @@ Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journaux techniques 
 ## Ce qui reste
 
 1. ~~`KSafe`~~ **fait (2026-10-22, `KSafeImg.ksafe_img`)** ; ~~lien aux octets du `.hex`~~ **fait (2026-10-24, `KImageHex2.dynboot_hex` sur les octets transcrits ; `scripts/check-image.py` reste un contrôle indépendant)**.
-2. **J8** : `KFinalC.system_from_reset_C` (phases reliées à l'exécution) part de l'état de reset avec la mémoire réelle (`KImageHex.img_mem`, octets de l'image transcrits par `scripts/hex-to-coq.py`) et traverse `boot.s` (`KernelBootRT.boot_RT`) ; `Hled` est démontrée. `hw_ok h` et des registres définis sont démontrés de l'état initial de Kami (`KamiPrivEnd.s_reset_facts`), mais `p4mm_priv_sound` n'est pas encore composé avec `system_from_reset` (invariant de pas, interruptions, mémoire, adresses exécutables : `docs/j8-theoreme-final.md` § 6) ; reste aussi la transcription `.hex` → Coq, contrôlée par `hex-to-coq.py --check`.
+2. ~~**J8**~~ **fait** : le système est composé avec le processeur pipeliné Kami (`KHw.hw_system`, 2026-10-25), avec le lien abstrait de chaque phase, l'isolation mémoire des processus, la sortie (C6), sa vivacité (C7) et la progression du processeur lui-même (T14, `KHwProg.p4mm_output_progress`, 2026-10-27). Restent hors de la preuve les écarts de [docs/tcb.md](docs/tcb.md) : spécification privilégiée écrite à la main (T2), extraction Kami → Verilog (T3), synthèse (T4, T5), périphériques de `system.v` (T6) ; la transcription `.hex` → Coq est contrôlée par `hex-to-coq.py --check`, pas prouvée.
 3. **J2 restant** : équivalence non bornée, RVFI + riscv-formal, UART, essai sur carte.
-4. **Aizelin Lab** : visualisation du processeur et du noyau (voir [More](#more--aizelin-lab-voir-le-processeur-travailler)).
+4. **Aizelin Lab** : étapes 1 à 4 faites le 2026-10-27 ([lab/](lab/README.md)) ; restent les traces tirées de la carte FPGA (étape 5) et le lien de chaque événement à sa preuve (étape 6, amorcée), voir [More](#more--aizelin-lab-voir-le-processeur-travailler).
 5. **J9** (étendu) : ASIC.
 
 ## Choix structurants (et pourquoi)
