@@ -6,6 +6,7 @@ Ce qui est fait correspond aux étapes 1 à 4 du plan du README (section *More :
 
 - **Instruction courante** : adresse, mot, désassemblage RV32IM/Zicsr, explication en français avec les valeurs des registres, effet (registre écrit, écriture en mémoire, caractère émis), région de l'image et mode (M ou U).
 - **Chemin dans le processeur** : les blocs traversés selon le type de l'instruction (lecture, décodage, exécution, PMP, mémoire, CSR et traps, écriture), avec les noms des étages de `p4mm` (m10 à m13).
+- **Pipeline cycle par cycle** : le contenu réel des étages de `p4mm` (adresse de lecture, `f2d`, `d2e`, `e2w`, attente mémoire) à chaque cycle d'une fenêtre enregistrée, avec pas-à-pas d'un cycle ; les instructions lues après une prédiction de branchement fausse sont marquées « mauvais chemin » (leur époque diffère de celle de l'étage qui les consommera).
 - **Registres** : les 32 registres reconstruits, le dernier écrit en surbrillance.
 - **Port de sortie** : les caractères écrits sur `0x1001200c`, avec un contrôle de l'exécution affichée (préfixe du message répété).
 - **Historique** : les dernières instructions, cliquables.
@@ -34,21 +35,21 @@ scripts/lab-trace.sh
 
 Prérequis : une image assemblée par `scripts/demo.sh` (les fichiers `program0..3.hex`) et le Verilog régénéré (`GEN_OUT=hw/rtl/generated-iaddr12 IADDR=12 scripts/regen-verilog.sh`). Variables : `CLONE`, `IMG` (dossier des `program*.hex`), `GEN`, `CYCLES` (200 000 par défaut), `OUT`, `TRACE`.
 
-Le banc `verif/lab/tb_lab.v` écrit un événement par ligne : retraits d'instruction (`R`), requêtes sur le bus mémoire (`M`), caractères (`C`), instructions de mauvais chemin écartées (`D`). Les champs sont lus dans les registres internes du Verilog engendré par `bsc` (élément de la file `e2w`, instruction en attente mémoire, banc de registres). `scripts/lab-trace.py` contrôle ces positions sur toute la trace : chaque instruction retirée doit être le mot de l'image à son adresse, le registre écrit doit être le champ `rd` de l'instruction, et les valeurs de `lui` et `li` doivent être celles de l'instruction. Il ajoute ensuite les mots de l'image en tête du fichier.
+Le banc `verif/lab/tb_lab.v` écrit un événement par ligne : retraits d'instruction (`R`), requêtes sur le bus mémoire (`M`), caractères (`C`), instructions de mauvais chemin écartées (`D`) et, dans une fenêtre de cycles (`PIPEFROM`, `PIPELEN` : 4 100 et 8 000 par défaut), le contenu des étages du pipeline (`P`). Les champs sont lus dans les registres internes du Verilog engendré par `bsc` (élément de la file `e2w`, instruction en attente mémoire, banc de registres). `scripts/lab-trace.py` contrôle ces positions sur toute la trace : chaque instruction retirée, et chaque instruction vue dans un étage, doit être le mot de l'image à son adresse, le registre écrit doit être le champ `rd` de l'instruction, et les valeurs de `lui` et `li` doivent être celles de l'instruction. Il ajoute ensuite les mots de l'image en tête du fichier.
 
-**Vérifié depuis un clone neuf** (2026-10-27, branche `lab` au commit `35b8128`) : l'image utilisée est identique à l'image formelle (`scripts/hex-to-coq.py --check proofs/kernel/KImageWords.v`), et `scripts/lab-trace.sh` régénère une trace identique octet par octet à `traces/demo.trace`.
+**Vérifié depuis un clone neuf** (2026-10-27, branche `lab` au commit `becc05f`) : l'image utilisée est identique à l'image formelle (`scripts/hex-to-coq.py --check proofs/kernel/KImageWords.v`), et `scripts/lab-trace.sh` régénère une trace identique octet par octet à `traces/demo.trace`.
 
-La trace d'exemple (200 000 cycles, 3 Mo) contient 53 972 retraits, 37 112 requêtes sur le bus, 46 caractères (deux fois « Hello from CompCert » suivi d'un saut de ligne, puis « Hello » et une espace) et 651 instructions de mauvais chemin écartées.
+La trace d'exemple (200 000 cycles, 3,8 Mo) contient 53 972 retraits, 37 112 requêtes sur le bus, 46 caractères (deux fois « Hello from CompCert » suivi d'un saut de ligne, puis « Hello » et une espace), 651 instructions de mauvais chemin écartées, et le pipeline des cycles 4 100 à 12 099 (23 364 instructions en vol, toutes contrôlées contre l'image).
 
 ## Observé, ou prouvé ?
 
 La page montre une exécution observée, pas une preuve. Les théorèmes Rocq du projet portent sur toutes les exécutions du modèle Kami, dans le cadre des hypothèses de [docs/tcb.md](../docs/tcb.md). Le port de sortie ne reçoit qu'un préfixe du message répété (`KHwOut.hw_output`). Toute trace se prolonge en une trace qui en écrit autant qu'on veut (`KHwProg.p4mm_output_progress`). Aucun processus n'écrit dans la RAM de l'autre (`KHwIso.hw_system_iso`). L'extraction Kami → Bluespec → Verilog, Verilator, la synthèse et les durées en cycles restent hors des preuves.
 
-Le chemin dans le processeur est déduit du type de l'instruction. La trace enregistre les retraits, pas l'occupation du pipeline à chaque cycle.
+Le schéma « chemin dans le processeur » de l'instruction retirée est déduit de son type ; la carte « Pipeline » montre, elle, le contenu réel des étages, dans la fenêtre enregistrée.
 
 ## Suite
 
 - Étape 4, suite : l'état des files du noyau (lu dans la mémoire reconstruite, à l'adresse 0xA00) et le mode sécurité (un programme de démonstration qui provoque volontairement un accès refusé par la PMP).
 - Étape 5 : traces depuis la carte FPGA, quand elle sera disponible.
 - Étape 6, suite : relier chaque événement (pas seulement chaque région) à l'énoncé qui le couvre, avec la liste de ses hypothèses tirée de `docs/tcb.md`, et des liens vers les fichiers de preuve.
-- Pipeline cycle par cycle : enregistrer aussi les tirs des règles de lecture, décodage et exécution pour animer l'occupation réelle des étages.
+- Pipeline : animer le passage d'un étage à l'autre (aujourd'hui, un instantané par cycle) et enregistrer toute l'exécution, en compressant la trace.

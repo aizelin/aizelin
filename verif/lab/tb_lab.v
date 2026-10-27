@@ -9,6 +9,10 @@
 //   C <cycle> <code>                                     caractère écrit sur le port de sortie 0x1001200c
 //   D <cycle> <pc>                                       instruction de mauvais chemin écartée (wrongEpoch)
 //   E <cycles>                                           fin de la simulation
+//   P <cycle> <pc lu> <fEpoch> <eEpoch> <f2d> <d2e> <e2w> <attente>
+//       contenu des étages du pipeline à ce cycle (avant le front), seulement dans la fenêtre
+//       [+pipefrom, +pipefrom + +pipelen) ; chaque étage vaut "-" s'il est vide, sinon pc:instruction:époque
+//       (l'attente mémoire, pc:instruction).
 //
 // Les champs des éléments de file viennent du Verilog engendré par bsc (champs rangés poids forts d'abord) :
 // e2w (proc_m9_pff_rv, bit 236 = valide) : opType[235:234] dst[233:229] addr[228:197] byteEn[196:193]
@@ -17,7 +21,11 @@
 // curPc[64:33], dst[201:197].  Le banc de registres (proc_m4_rf, 1024 bits) range x_i aux bits [32i+31:32i].
 // scripts/lab-trace.py contrôle ces positions sur la trace (champ rd de l'instruction, valeurs de lui/addi).
 //
-// Plusargs : +cycles=<N> (défaut 200000), +trace=<fichier> (défaut lab-trace.txt).
+// f2d (proc_m3_pff_rv, bit 97 = valide) : rawInst[96:65] curPc[64:33] nextPc[32:1] epoch[0] ; d2e
+// (proc_m6_pff_rv, bit 204 = valide) : rawInst[96:65] curPc[64:33] epoch[0].
+//
+// Plusargs : +cycles=<N> (défaut 200000), +trace=<fichier> (défaut lab-trace.txt), +pipefrom=<cycle> et
+// +pipelen=<N> (fenêtre des lignes P, vide par défaut).
 module tb;
   reg clk = 0;
   always #1 clk = !clk;
@@ -26,8 +34,10 @@ module tb;
   system dut(.clk(clk), .spi_miso(spi_mosi), .led(led), .spi_clk(spi_clk),
              .spi_mosi(spi_mosi), .spi_csn(spi_csn), .lightbulb(lightbulb));
 
-  integer cycles, c = 0, fd;
+  integer cycles, c = 0, fd, pipefrom, pipelen;
   string fname;
+  wire [97:0] f2d = dut.mkTop.proc_m3_pff_rv;
+  wire [204:0] d2e = dut.mkTop.proc_m6_pff_rv;
 
   wire [236:0] e2w = dut.mkTop.proc_m9_pff_rv;
   wire [203:0] st = dut.mkTop.proc_m13_stalled;
@@ -42,6 +52,8 @@ module tb;
   initial begin
     if (!$value$plusargs("cycles=%d", cycles)) cycles = 200000;
     if (!$value$plusargs("trace=%s", fname)) fname = "lab-trace.txt";
+    if (!$value$plusargs("pipefrom=%d", pipefrom)) pipefrom = 0;
+    if (!$value$plusargs("pipelen=%d", pipelen)) pipelen = 0;
     fd = $fopen(fname, "w");
     $fwrite(fd, "# aizelin-lab trace 1\n");
     repeat (cycles) @(posedge clk);
@@ -52,6 +64,13 @@ module tb;
 
   always @(posedge clk) begin
     c = c + 1;
+    if (c >= pipefrom && c < pipefrom + pipelen) begin
+      $fwrite(fd, "P %0d %h %0d %0d", c, dut.mkTop.proc_m10_pc, dut.mkTop.proc_m10_fEpoch, dut.mkTop.proc_m8_eEpoch);
+      if (f2d[97]) $fwrite(fd, " %h:%h:%0d", f2d[64:33], f2d[96:65], f2d[0]); else $fwrite(fd, " -");
+      if (d2e[204]) $fwrite(fd, " %h:%h:%0d", d2e[64:33], d2e[96:65], d2e[0]); else $fwrite(fd, " -");
+      if (e2w[236]) $fwrite(fd, " %h:%h:%0d", e2w_pc, e2w_inst, e2w[32]); else $fwrite(fd, " -");
+      if (dut.mkTop.proc_m13_stall) $fwrite(fd, " %h:%h\n", st_pc, st_inst); else $fwrite(fd, " -\n");
+    end
     if (dut.mkTop.WILL_FIRE_RL_proc_m13_wbNm)
       $fwrite(fd, "R %0d N %h %h %0d %h\n", c, e2w_pc, e2w_inst, e2w_rd, e2w_val);
     if (dut.mkTop.WILL_FIRE_RL_proc_m13_wbNmZ)

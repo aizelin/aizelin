@@ -67,8 +67,16 @@ button.primary { background: var(--accent); color: var(--panel); border-color: v
 .c-p0data { background: var(--c-p0data); } .c-p1data { background: var(--c-p1data); } .c-mmio { background: var(--c-mmio); }
 .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 12px; margin-top: 14px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; min-width: 0; }
-.current { grid-column: span 7; } .regs-card { grid-column: span 5; } .out { grid-column: span 5; }
-.hist-card { grid-column: span 7; } .kern { grid-column: span 5; } .mem { grid-column: span 7; } .about { grid-column: span 12; }
+.current { grid-column: span 7; } .regs-card { grid-column: span 5; } .pipe { grid-column: span 7; } .out { grid-column: span 5; }
+.hist-card { grid-column: span 7; } .kern { grid-column: span 5; } .mem { grid-column: span 7; } .about { grid-column: span 5; }
+.pipe-body { display: grid; gap: 3px; font-size: 12.5px; }
+.stage { display: grid; grid-template-columns: 64px 64px 1fr auto; gap: 8px; align-items: center; padding: 4px 8px; border-radius: 6px; background: var(--bg); }
+.stage.empty { opacity: .6; } .stage.wrong { background: transparent; border: 1px dashed var(--bad); }
+.sname { color: var(--muted); font-size: 12px; } .spc { font-family: var(--mono); color: var(--muted); }
+.sasm { font-family: var(--mono); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stag { color: var(--bad); font-size: 11.5px; }
+.pipe-nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 4px; }
+button:disabled { opacity: .45; cursor: default; }
 .kev { list-style: none; margin: 0 0 6px; padding: 0; font-size: 12.5px; }
 .kev li { display: grid; grid-template-columns: 14px 52px 1fr; gap: 6px; padding: 2px 6px; border-radius: 4px; cursor: pointer; align-items: baseline; }
 .kev li:hover { background: var(--bg); } .kev li.now { background: var(--hot); color: var(--hot-ink); }
@@ -115,7 +123,7 @@ button.primary { background: var(--accent); color: var(--panel); border-color: v
 footer { margin: 16px 0 4px; text-align: center; }
 #app.empty .grid, #app.empty .scrubber { opacity: .35; pointer-events: none; }
 @media (max-width: 900px) {
-  .current, .regs-card, .out, .hist-card, .kern, .mem, .about { grid-column: span 12; }
+  .current, .regs-card, .pipe, .out, .hist-card, .kern, .mem, .about { grid-column: span 12; }
   .memmap li { grid-template-columns: 14px 120px 1fr auto; }
 }
 @media (max-width: 520px) {
