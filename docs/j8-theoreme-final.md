@@ -91,8 +91,22 @@ forall t mFinal, Behavior (p4mm 12 15 _ _ img_vec) mFinal t ->
 
 Pour toute trace du processeur depuis la mise sous tension : le journal est un préfixe du message (C6) et, quel que
 soit le point où le matériel en est, toute exécution de la spécification depuis ce point écrit au moins `n`
-caractères, pour tout `n`. Axiomes : les trois de `hw_system`. Ce qui reste hors de la preuve, et seulement cela :
+caractères, pour tout `n`. Axiomes : les trois de `hw_system`. Ce qui restait hors de la preuve, et seulement cela :
 que le processeur exécute effectivement des instructions (écart T14 de [tcb.md](tcb.md)).
+
+Sur le processeur pipeliné lui-même, `KHwProg.p4mm_output_progress` (`proofs/kernel/KHwProg.v`, T14.5, 2026-10-27) :
+
+```
+forall n o t, Behavior (p4mm 12 15 _ _ img_vec) o t ->
+  exists o' t' t2 j, Multistep (p4mm 12 15 _ _ img_vec) o o' t' /\
+    KamiLabelSeqR (t' ++ t) t2 /\ traces_related t2 (outlog j) /\ n <= j
+```
+
+Toute trace du processeur depuis la mise sous tension se prolonge, par une suite finie de pas de la sémantique de
+Kami, en une trace qui écrit au moins `n` caractères du message et aucun autre événement ; `hw_output_progress`
+réunit cette progression et la sûreté de `hw_output` sur la même trace. Axiomes : les trois de `hw_system`. Limites :
+des pas de Kami, pas des cycles (aucune borne de temps) ; la forme « toute trace assez longue » reste fausse, la
+sémantique de Kami admettant un pas vide à tout état ([t14-progres-pipeline.md](t14-progres-pipeline.md) §9).
 
 ## 1. L'énoncé
 

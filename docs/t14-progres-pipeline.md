@@ -68,12 +68,12 @@ Lecture : le pipeline retire en moyenne une instruction tous les 3,6 cycles ; un
 | **T14.1** | Mesure en simulation (banc instrumenté, §3) ; tcb : écart « atténué par mesure » | ½ journée | faible — **fait** |
 | **T14.2** | Progrès de la spécification `proc` : de tout état atteignable de `proc`, une suite de pas (chargement compris) tire une règle `exec*`, reliée à un pas `run1` par les lemmes de cas de T-priv — **fait le 2026-10-25**, `KamiProgress.proc_progress`, §6 | 1 à 2 semaines (réel : 1 jour) | — |
 | **T14.3** | Relation d'états `p4mm` ↔ `proc` exportée : rejouer les simulations de `p4st → p3st → pdec → pinst` et `iom ++ mm → mm` avec leurs `theta` et invariants comme **définitions** (pas seulement des preuves), et montrer qu'un pas de `p4mm` est un pas (ou un bégaiement) de `proc` sur les états reliés — **fait le 2026-10-26**, `KamiPipeRelD.p4mm_proc_stepSim`, `p4mm_step_rel`, `PipeRS_table`, §7 | 2 à 4 semaines (réel : 1 jour) | — |
-| **T14.4** | Progrès du pipeline : depuis tout état atteignable de `p4mm`, construction d'une suite de pas qui retire l'instruction la plus ancienne (vidange du mauvais chemin bornée, mémoire qui répond, tableau de bord libéré) et dont l'image par T14.3 est un pas `exec*` de `proc` | 2 à 4 semaines | élevé : construction explicite de `Step` composés (`ConcatMod`, `hide`), preuve de non-interblocage pour chaque cas d'état du pipeline |
-| **T14.5** | Composition avec C7 : `p4mm_output_progress` par récurrence sur `runsTo XS s (…)` de `hinvO_live` (à chaque pas de la spécification, T14.4 fournit le prolongement matériel) ; docs, clone neuf | 2 à 3 jours | faible |
+| **T14.4** | Progrès du pipeline : depuis tout état atteignable de `p4mm`, construction d'une suite de pas qui retire l'instruction la plus ancienne (vidange du mauvais chemin bornée, mémoire qui répond, tableau de bord libéré) et dont l'image par T14.3 est un pas `exec*` de `proc` — **fait le 2026-10-26**, `KamiPipeProg.p4mm_progress`, §8 | 2 à 4 semaines (réel : 1 jour) | — |
+| **T14.5** | Composition avec C7 : `p4mm_output_progress` par récurrence sur `runsTo XS s (…)` de `hinvO_live` (à chaque pas de la spécification, T14.4 fournit le prolongement matériel) ; docs, clone neuf — **fait le 2026-10-27**, `KHwProg.p4mm_output_progress`, `hw_output_progress`, §9 | 2 à 3 jours (réel : une demi-journée) | — |
 
 **Total : 6 à 10 semaines** de travail à temps plein, à risque élevé sur T14.3–T14.4 (c'est un sujet de recherche — vivacité d'un pipeline en Kami, cadre conçu pour la sûreté). Le résultat final resterait conditionné à T3 (extraction) et T6 (mémoire écrite à la main) pour valoir du silicium.
 
-**Ordre et points d'arrêt.** T14.1, T14.2 et T14.3 faits (§3, §6, §7). T14.4 est le prochain palier : construire, depuis tout état atteignable de `p4mm`, une suite de pas qui retire une instruction, et la lire dans `proc` par `p4mm_step_rel` (§7, « ce que cela permet ») ; décision explicite requise avant de le lancer (plusieurs semaines, risque élevé : construction de `Step` composés dans un état symbolique du pipeline).
+**Ordre et points d'arrêt.** Les cinq paliers sont faits (§3, §6, §7, §8, §9) : l'énoncé visé de §1 est démontré (`KHwProg.p4mm_output_progress`, 2026-10-27). Coût réel total : environ trois jours, contre 6 à 10 semaines estimées. Ce qui reste hors de portée de T14, et le restera : §9, « ce que cela ne dit pas ».
 
 **Alternatives écartées.** Vérification de vivacité par model checking sur le RTL ou la netlist : hors de portée (≈ 50 000 LUT ; C3 n'a pas obtenu d'équivalence, même bornée, sans hypothèses) ; RVFI + riscv-formal (évalué, non fait : il faudrait des signaux de retrait du pipeline Kami, voir `docs/j2-synthese-ecp5.md`) vérifierait la correction des retraits, pas leur existence.
 
@@ -174,3 +174,49 @@ La composition se fait avec une notion de **simulation par pas** (`KamiPipeRel.S
 **Vérifié depuis un clone neuf** (`~/risc-v-fresh12`, commit `f76d35e`) : `scripts/mk-priv-bridge.sh` installe les quatre fichiers dans `processor/`, `make` incrémental du dossier `processor` (rc=0, 17 min, les quatre `.vo` construits), puis `scripts/kernel-build.sh` complet : 49 fichiers, 0 erreur (la machine a été coupée pendant la phase des `Print Assumptions`, relancée : 8 h 52 d'horloge au total) ; les huit `Print Assumptions` ci-dessus confirmés (`functional_extensionality_dep`, `eq_rect_eq`), 77 énoncés contrôlés en tout.
 
 **Coût réel et pièges.** Une journée (estimation : 2 à 4 semaines, risque élevé) : la construction des pas (M1) et le transport des invariants (M2) sont allés vite une fois la forme trouvée ; le temps est allé dans les tactiques (clôture des invariants maison, comparaison de la mesure). Compilation (contre `~/risc-v-fresh11`) : `KamiPipeStep` 6 min 43 (pic 5,4 Go), `KamiPipeInvC` 7 min 44 (2,2 Go), `KamiPipeInv` 6 min (2,3 Go), `KamiPipeProg` 45 s ; `Print Assumptions` des huit énoncés : 32 min (4,2 Go). Pièges : `simpl` sur `initRegs` (31 registres) ne termine pas — lire par `makeMap_find` ; une égalité `M.find k m = Some (existT _ K a)` et une autre pour `b` se concluent par `inj_pair2` (`Eqdep`), en nommant explicitement la variable à substituer (`inversion … as [E]` nomme imprévisiblement ; `injection` refuse l'égalité dépendante) ; `unfold` d'une fonction d'états déplie aussi celles des sous-états (ne déplier que l'externe) ; les clés préfixées de Kami (`"f2d"--"full"`) ne coïncident pas syntaxiquement avec `"full.f2d"` (`cbv [withPrefix prefixSymbol append]`) ; un `Record` en `Prop` à champs informatifs n'a pas de projections (construire par `Build_…`) ; un `eassert (HF: firesE o "r" _)` avec **un** trou pour le prédicat (douze trous : unification evar-evar refusée) ; `kinv_dest_custom` livre les assertions `== $$opSt` avec la constante dépliée en littéral et les conditions mémorisées à l'envers (`false = orb …`) — déplier `opLd`/`opSt`/`opNm` partout et retourner les équations avant `congruence` ; après des puces `+`, `all:` ne voit plus les buts (`[t1 | t2 | t3 ..]`) ; `idtac` dans `t; (idtac … ; …)` s'affiche à l'évaluation, pas à l'exécution ; la mesure se compare après généralisation des atomes (`Bool.eqb` des époques, `isSomeR`) et sans `simpl` (qui déplie `evalExpr` : 170 s par comparaison).
+
+## 9. T14.5 fait (2026-10-27) : la sortie du processeur pipeliné progresse
+
+`proofs/priv/KamiHwProg.v` (partie matérielle, générique ; installé dans `processor/` par `scripts/mk-priv-bridge.sh`) et `proofs/kernel/KHwProg.v` (instanciation avec l'invariant du système) ; `Print Assumptions` dans `scripts/kernel-build.sh`. Aucun fichier de Kami ni de bedrock2 n'est modifié.
+
+**Énoncés.**
+
+```
+Theorem p4mm_output_progress :                      (* KHwProg *)
+  forall n o t, Behavior (p4mm 12 15 _ _ img_vec) o t ->
+    exists o' t' t2 j, Multistep (p4mm 12 15 _ _ img_vec) o o' t' /\
+      KamiLabelSeqR (t' ++ t) t2 /\ traces_related t2 (outlog j) /\ n <= j.
+```
+
+C'est l'énoncé visé de §1 : toute trace du processeur pipeliné depuis la mise sous tension, mémoire initialisée avec l'image, **se prolonge** par une suite finie de pas de la sémantique de Kami en une trace dont les événements MMIO sont exactement les `j` premiers caractères du message répété, `j ≥ n`. `hw_output_progress` réunit sûreté et progrès sur la même trace : elle écrit un préfixe du message et rien d'autre (C6, `hw_output`), et pour tout `n` elle se prolonge comme ci-dessus.
+
+La partie matérielle est générique (`KamiHwProg.p4mm_spec_progress`) : si un invariant `inv` de la plateforme privilégiée vaut à la mise sous tension et est conservé par tout pas (pour les deux valeurs du fil de timer), et si depuis tout état qui le vérifie toute exécution de la spécification finit par atteindre `Q` (`Ev Q` : interruptions comprises), alors toute trace de `p4mm` se prolonge en une trace qui est, aux étiquettes près, le journal MMIO d'une machine `s'` avec `Q s'`.
+
+**Méthode.** Deux couches.
+
+*(1) Un pas de la spécification se réalise sur le pipeline* (`KamiHwProg.spec_step`). On part d'un état `o` de `p4mm` atteignable, relié par `PipeRel` (T14.3) à un état `km` de `proc`, lui-même relié par `prelated` (T-priv) à une machine `s`, et d'un `P` tel que tout pas `run1` depuis `s` mène dans `P`. T14.4 (`p4mm_progress`) donne une suite de pas de `p4mm` qui finit par une règle retirante ; `p4mm_step_rel` (T14.3) la lit pas à pas dans `proc`. Chaque pas de `proc` est classé (`proc_step_class`) :
+
+- une règle d'exécution est un pas `run1` (lemmes de cas de T-priv, `kamiStep_priv_case_exec*`, comme en T14.2) : on atteint `P` ;
+- sinon le pas bégaie (`KamiPrivEnd.pkstep1_sound`, la machine reliée reste `s`) ou atteint déjà `P`.
+
+Il faut une mesure, car le pas retirant de T14.4 peut être lu dans `proc` comme `pgmInit` ou `pgmInitEnd` (la mémoire sert une requête du chargement du programme), qui bégaient. La mesure `MuIs km m` vaut 0 si le programme est chargé et `1 + #(~pinitOfs)` sinon. Elle ne croît sur aucun pas qui bégaie et décroît strictement sur `pgmInit` et `pgmInitEnd`. Pour le montrer, on inverse un pas de chacune de ces deux règles et de `irqSample` (tactiques de `KamiRiscvStep`, `pgmInit_effect`, `pgmInitEnd_effect`, `irqSample_effect`) ; un pas vide ne met rien à jour (`step_zero`). Une « ronde » (`round`, par récurrence sur `Retires`) mène donc à `P`, ou bégaie jusqu'au bout avec une mesure strictement plus petite ; `spec_step` itère par récurrence sur la mesure.
+
+*(2) Toute exécution de la spécification se réalise* (`KamiHwProg.p4mm_ev`, par récurrence sur `Ev`), puis depuis une trace quelconque (`p4mm_spec_progress` : `p4mm_behavior_rel` de T14.3 donne l'état de `proc` relié, `proc_priv_sound` la machine). Côté noyau, `KHwLive.hinvO_live` (C7) dit que depuis la machine reliée toute exécution écrit au moins `n` caractères, mais pour des pas sans interruption (`XS`). `KHwProg.liveI_ev` refait ce raisonnement sur la machine ombre, avec interruptions : l'invariant `IrqOff` de la machine ombre exclut toute interruption prise, comme dans `KHwOut.hinvO_step` (`sat_unch`, `run1_irq`, `step_irq_xle`). `hinvO_ev` en tire `Ev (journal = outlog k, k ≥ n)` depuis tout état qui vérifie `HInvO`, et `p4mm_output_progress` instancie la partie générique avec `inv := HInvO`.
+
+**Ce que cela dit, et ce que cela ne dit pas.** Dit : l'écart T14 est fermé au niveau de la sémantique de Kami. Toute trace du processeur pipeliné se prolonge en une trace qui écrit autant de caractères du message qu'on veut, et aucun autre événement. La suite est construite (un ordonnancement particulier) ; aucune équité n'est supposée.
+
+Ne dit pas :
+
+1. **Le temps réel.** Ce sont des pas de Kami, pas des cycles. La mesure en simulation (§3 : jamais plus de 8 cycles sans retrait, au plus 7 544 cycles entre deux caractères) reste la seule donnée temporelle.
+2. **Que toute trace assez longue a écrit `n` caractères.** C'est faux dans la sémantique de Kami, qui admet un pas vide à tout état (§2.1). Dans le silicium, l'ordonnanceur engendré par `bsc` tire à chaque cycle toute règle activable, mais ce n'est pas formalisé (écart T3, extraction Kami → Bluespec → Verilog).
+3. **Le matériel hors de Kami.** La mémoire et les périphériques écrits à la main (`system.v`, T6), le fil de timer (un oracle), l'horloge (T10) et la synthèse (T4) restent hors de la preuve, comme pour C6.
+
+**Axiomes** (`Print Assumptions`) : `proc_step_class`, `spec_step`, `p4mm_spec_progress` : `functional_extensionality_dep`, `eq_rect_eq` (ceux de T-priv, T14.3 et T14.4) ; `liveI_ev` : `functional_extensionality_dep` ; `hinvO_ev` : `propositional_extensionality`, `functional_extensionality_dep` ; `p4mm_output_progress`, `hw_output_progress` : `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq` — ceux de `hw_output`, aucun nouveau.
+
+**Coût réel et pièges.** Une demi-journée (estimation : 2 à 3 jours). Compilation contre `~/risc-v-fresh11` : `KamiHwProg` 29 s, `KHwProg` 2 s. Pièges rencontrés :
+
+- Les tactiques d'inversion de `KamiRiscvStep` (`kinvert_more`, `kinv_action_dest_nosimpl`…) sont définies dans une section, donc invisibles hors du fichier : il faut les recopier.
+- Dans un motif `match goal`, citer une variable du contexte (`km1`) échoue si l'inversion l'a renommée dans un des buts : utiliser des variables de motif.
+- Une tactique sous `try` qui se termine par `repeat (first [left; reflexivity | right])` ne échoue jamais : elle laisse un but `False`. L'encadrer par `solve`.
+- Dans ces fichiers, `++` désigne la concaténation de chaînes : ouvrir `list_scope` ou écrire `List.app`, et préférer `nil` à `[]` (ambigu avec la notation des cartes de Kami).
+- `Print Assumptions` sur ces énoncés est lent (ils dépendent de toute la chaîne T-priv, T14.3, T14.4) : ne pas le lancer sous `Set Default Timeout`.
