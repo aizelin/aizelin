@@ -124,6 +124,13 @@ button:disabled { opacity: .45; cursor: default; }
 .hexrow { display: flex; gap: 10px; } .hw { padding: 0 3px; border-radius: 3px; }
 .hw.hot { background: var(--hot); color: var(--hot-ink); } .hw.pcw { outline: 1px solid var(--accent); }
 .about p, .about ul { margin: 6px 0; } .about ul { padding-left: 18px; } .about code { font-size: 12px; }
+.cmp { grid-column: span 12; }
+.cmp-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.cmp-rows { display: grid; gap: 2px; font-size: 12.5px; overflow-x: auto; }
+.crow { display: grid; grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1fr); gap: 10px; padding: 2px 6px; border-radius: 4px; align-items: baseline; }
+.crow.chead { color: var(--muted); font-size: 12px; } .crow.now { background: var(--bg); }
+.crow > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cdiff { background: var(--hot); color: var(--hot-ink); border-radius: 3px; padding: 0 3px; }
 .hyp { margin-top: 8px; font-size: 13px; } .hyp summary { cursor: pointer; color: var(--accent); }
 .hyp li { margin: 3px 0; }
 footer { margin: 16px 0 4px; text-align: center; }
