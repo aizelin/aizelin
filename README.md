@@ -131,7 +131,7 @@ Liste détaillée et à jour : [docs/tcb.md](docs/tcb.md). Les principales :
 
 ## More : Aizelin Lab, voir le processeur travailler
 
-> **Statut (2026-10-27) : étapes 1 à 4 faites, en mode Laboratoire.** [lab/](lab/README.md) rejoue une exécution simulée du processeur : instruction retirée et son explication, pipeline cycle par cycle, registres, mémoire, port de sortie, appels système et changements de processus, frise de toute l'exécution, pas-à-pas avant et arrière, points d'arrêt. Le reste de cette section décrit ce qui est prévu. Rien ici ne change une preuve ni un fichier du processeur.
+> **Statut (2026-10-27) : étapes 1 à 4 faites, en mode Laboratoire.** [lab/](lab/README.md) rejoue une exécution simulée du processeur : instruction retirée et son explication, pipeline cycle par cycle, registres, mémoire, port de sortie, appels système et changements de processus, mode sécurité (accès refusé par la PMP), frise de toute l'exécution, pas-à-pas avant et arrière, points d'arrêt. Le reste de cette section décrit ce qui est prévu. Rien ici ne change une preuve ni un fichier du processeur.
 
 Aujourd'hui, le projet se lit avec Rocq et du Verilog. **Aizelin Lab** serait une application web locale qui rend la pile compréhensible pour quelqu'un qui ne sait lire ni l'un ni l'autre : on lance un programme et on *voit* le processeur le dérouler, cycle après cycle, au lieu de lire un terminal.
 

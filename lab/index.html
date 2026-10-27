@@ -13,9 +13,16 @@
   <header>
     <div class="brand"><span class="mark" aria-hidden="true"></span><h1>Aizelin Lab</h1>
       <span class="sub">le processeur vérifié, instruction par instruction</span></div>
-    <div class="trace"><span id="tracename" class="muted">aucune trace</span>
+    <div class="trace">
+      <label for="tracesel" class="muted small">Exemple</label>
+      <select id="tracesel">
+        <option value="traces/demo.trace">démonstration (image vérifiée)</option>
+        <option value="traces/securite.trace">mode sécurité (image modifiée)</option>
+      </select>
+      <span id="tracename" class="muted small">aucune trace</span>
       <label class="btn file">Ouvrir une trace<input id="file" type="file" accept=".trace,.txt" hidden></label></div>
   </header>
+  <p id="note" class="note" hidden></p>
   <p id="stats" class="stats muted"></p>
   <p id="status" class="status" hidden></p>
 
