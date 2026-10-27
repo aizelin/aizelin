@@ -135,6 +135,18 @@
         <li>aucun processus n'écrit dans la RAM de l'autre (<code>KHwIso.hw_system_iso</code>) ; le code de chacun n'est ni lisible ni exécutable par l'autre (PMP, C4c).</li>
       </ul>
       <p><b>Hors des preuves</b> : l'extraction Kami → Bluespec → Verilog, Verilator, la synthèse, et le temps : un nombre de cycles est une mesure, pas un théorème.</p>
+      <details class="hyp">
+        <summary>Hypothèses de ces énoncés (<code>docs/tcb.md</code>)</summary>
+        <ul>
+          <li><b>T1</b> noyau de Rocq et extraction : accepté.</li>
+          <li><b>T2</b> fidélité de riscv-coq, et de la spécification privilégiée écrite dans le projet, à la spécification RISC-V officielle : ouvert, recoupée par riscv-arch-test, QEMU et des tests différentiels.</li>
+          <li><b>T3</b> extraction Kami → Bluespec → Verilog : ouvert, atténué. C'est ce Verilog que la page simule.</li>
+          <li><b>T4, T5</b> synthèse, placement-routage, FPGA : ouverts ; sans objet pour une simulation du RTL.</li>
+          <li><b>T6</b> périphériques et mémoire écrits à la main (<code>system.v</code>) : ouvert. La mémoire et le port de sortie simulés ici sont ceux de <code>system.v</code>.</li>
+          <li><b>T7 à T9</b> chaîne CompCert : partiel ou ouverts. Les énoncés cités portent sur les octets de l'image, binaires des deux programmes compris, pas sur leur code C.</li>
+          <li><b>T10</b> horloge, alimentation, aléas physiques : accepté.</li>
+        </ul>
+      </details>
     </section>
   </main>
 

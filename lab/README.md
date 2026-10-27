@@ -52,5 +52,5 @@ Le schéma « chemin dans le processeur » de l'instruction retirée est déduit
 
 - Étape 4, suite : nommer les appels du noyau à partir de son code (AbsKernel) plutôt que des registres de l'appelant.
 - Étape 5 : traces depuis la carte FPGA, quand elle sera disponible.
-- Étape 6, suite : relier chaque événement (pas seulement chaque région) à l'énoncé qui le couvre, avec la liste de ses hypothèses tirée de `docs/tcb.md`, et des liens vers les fichiers de preuve.
+- Étape 6, suite : relier chaque événement (pas seulement chaque région) à l'énoncé qui le couvre, et ajouter des liens vers les fichiers de preuve ; la liste des hypothèses (T1 à T10 de `docs/tcb.md`) est déjà dans l'encart « Observé, ou prouvé ? ».
 - Pipeline : animer le passage d'un étage à l'autre (aujourd'hui, un instantané par cycle) et enregistrer toute l'exécution, en compressant la trace.
