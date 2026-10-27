@@ -34,14 +34,25 @@ def main():
     raw, imgdir, out = sys.argv[1:4]
     words = read_image(imgdir)
     lines = open(raw).read().splitlines()
-    stats = {"R": 0, "M": 0, "C": 0, "D": 0}
+    stats = {"R": 0, "M": 0, "C": 0, "D": 0, "P": 0}
     errors = []
-    checked = {"code": 0, "rd": 0, "lui": 0, "li": 0}
+    checked = {"code": 0, "rd": 0, "lui": 0, "li": 0, "stage": 0}
     for ln in lines:
         f = ln.split()
         if not f or f[0] not in stats:
             continue
         stats[f[0]] += 1
+        if f[0] == "P":
+            # étages du pipeline : chaque instruction en vol est le mot de l'image à son adresse
+            for slot in f[5:9]:
+                if slot == "-":
+                    continue
+                pc, inst = (int(x, 16) for x in slot.split(":")[:2])
+                if pc < RAM_BYTES:
+                    checked["stage"] += 1
+                    if words[pc // 4] != inst:
+                        errors.append("cycle %s : étage %08x à %08x, l'image contient %08x" % (f[1], inst, pc, words[pc // 4]))
+            continue
         if f[0] != "R":
             continue
         cyc, kind, pc, inst = int(f[1]), f[2], int(f[3], 16), int(f[4], 16)
@@ -73,10 +84,10 @@ def main():
         for ln in lines:
             if not ln.startswith("#"):
                 o.write(ln + "\n")
-    print("événements : %d retraits, %d accès au bus, %d caractères, %d écartées" %
-          (stats["R"], stats["M"], stats["C"], stats["D"]))
-    print("contrôles : %d instructions comparées à l'image, %d registres écrits, %d lui, %d li" %
-          (checked["code"], checked["rd"], checked["lui"], checked["li"]))
+    print("événements : %d retraits, %d accès au bus, %d caractères, %d écartées, %d cycles de pipeline" %
+          (stats["R"], stats["M"], stats["C"], stats["D"], stats["P"]))
+    print("contrôles : %d instructions comparées à l'image, %d registres écrits, %d lui, %d li, %d étages" %
+          (checked["code"], checked["rd"], checked["lui"], checked["li"], checked["stage"]))
     if errors:
         print("%d erreurs, premières :" % len(errors))
         for e in errors[:10]:

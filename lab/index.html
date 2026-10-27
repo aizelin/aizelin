@@ -80,6 +80,18 @@
       <div id="regs" class="regs"></div>
     </section>
 
+    <section class="card pipe">
+      <h2>Pipeline au cycle <span id="pipe-cyc">—</span></h2>
+      <div id="pipe-body" class="pipe-body"></div>
+      <div class="pipe-nav">
+        <button id="cprev" title="Cycle précédent">◀ cycle</button>
+        <button id="cnext" title="Cycle suivant">cycle ▶</button>
+        <button id="gopipe" title="Aller dans la fenêtre enregistrée">aller à la fenêtre</button>
+        <span id="pipe-win" class="muted small"></span>
+      </div>
+      <p class="muted small">Contenu des étages de <code>p4mm</code> au début du cycle, lu dans les registres du Verilog. Une instruction marquée « mauvais chemin » a été lue après une prédiction de branchement fausse : elle sera écartée sans effet.</p>
+    </section>
+
     <section class="card out">
       <h2>Port de sortie <code class="muted">0x1001200c</code></h2>
       <pre id="out-text" class="outtext"></pre>

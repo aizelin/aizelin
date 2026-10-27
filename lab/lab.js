@@ -41,7 +41,9 @@ function parseTrace(text) {
     n: 0, cycles: 0, img: new Uint32Array(RAM_BYTES / 4),
     R: { cyc: new Uint32Array(nR), kind: new Uint8Array(nR), pc: new Uint32Array(nR), inst: new Uint32Array(nR), rd: new Int8Array(nR), val: new Uint32Array(nR), cls: new Int8Array(nR) },
     W: { cyc: [], addr: [], data: [] }, Rd: { cyc: [], addr: [] }, C: { cyc: [], code: [] }, D: { cyc: [], pc: [] },
+    P: { cyc: [], fpc: [], fe: [], ee: [], slots: [] },
   };
+  const slot = (s) => { if (s === "-") return null; const [pc, inst, ep] = s.split(":"); return { pc: parseInt(pc, 16) >>> 0, inst: parseInt(inst, 16) >>> 0, ep: ep === undefined ? -1 : +ep }; };
   if (!lines[0] || !lines[0].startsWith("# aizelin-lab trace")) throw new Error("ce fichier n'est pas une trace d'Aizelin Lab");
   let i = 0;
   for (const l of lines) {
@@ -62,6 +64,10 @@ function parseTrace(text) {
       case "C": T.C.cyc.push(+f[1]); T.C.code.push(+f[2]); break;
       case "D": T.D.cyc.push(+f[1]); T.D.pc.push(parseInt(f[2], 16) >>> 0); break;
       case "E": T.cycles = +f[1]; break;
+      case "P":
+        T.P.cyc.push(+f[1]); T.P.fpc.push(parseInt(f[2], 16) >>> 0); T.P.fe.push(+f[3]); T.P.ee.push(+f[4]);
+        T.P.slots.push([slot(f[5]), slot(f[6]), slot(f[7]), slot(f[8])]);
+        break;
     }
   }
   T.n = i;
@@ -122,7 +128,7 @@ function memAt(T, t) {
 // ---------------------------------------------------------------------------------------------------------
 // Interface
 const $ = (id) => document.getElementById(id);
-const S = { T: null, k: 0, playing: false, rate: 40, acc: 0, last: 0, bp: null, name: "" };
+const S = { T: null, k: 0, cyc: null, playing: false, rate: 40, acc: 0, last: 0, bp: null, name: "" };
 
 function load(text, name) {
   let T;
@@ -141,7 +147,12 @@ function setStatus(s) { $("status").textContent = s; $("status").hidden = !s; }
 
 function seek(k) {
   const T = S.T; if (!T) return;
-  S.k = Math.max(0, Math.min(T.n, k)); render();
+  S.cyc = null; S.k = Math.max(0, Math.min(T.n, k)); render();
+}
+// Pas d'un cycle (vue du pipeline) : la position suit, c'est le nombre d'instructions retirées jusqu'à ce cycle.
+function seekCycle(c) {
+  const T = S.T; if (!T) return;
+  S.cyc = Math.max(0, Math.min(T.cycles, c)); S.k = posAtCycle(T, S.cyc); render();
 }
 function stop() { S.playing = false; $("play").textContent = "▶"; $("play").setAttribute("aria-label", "Lecture"); }
 
@@ -172,7 +183,7 @@ function step(n) {
     k++;
     if (S.bp !== null && T.R.pc[k - 1] === S.bp) { S.k = k; stop(); render(); setStatus(`Point d'arrêt atteint : pc = 0x${hex(S.bp)}.`); return; }
   }
-  S.k = k; if (k >= T.n) stop(); render();
+  S.cyc = null; S.k = k; if (k >= T.n) stop(); render();
 }
 
 function tick(ts) {
@@ -192,11 +203,12 @@ function render() {
   const k = S.k;
   $("scrub").value = k;
   $("pos").textContent = `${k.toLocaleString("fr-FR")} / ${T.n.toLocaleString("fr-FR")}`;
-  const t = timeOf(T, k);
+  const t = S.cyc !== null ? S.cyc : timeOf(T, k);
   $("cycle").textContent = t.toLocaleString("fr-FR");
   const regsNow = regsAt(T, k), regsBefore = k > 0 ? regsAt(T, k - 1) : regsNow;
   renderCurrent(T, k, regsBefore);
   renderRegs(T, k, regsNow);
+  renderPipe(T, t);
   renderOutput(T, t);
   renderHistory(T, k);
   renderKernel(T, k);
@@ -271,6 +283,38 @@ function renderHistory(T, k) {
   $("hist").innerHTML = h || `<li class="muted">Aucune instruction retirée.</li>`;
 }
 function escapeHtml(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+
+// Contenu des étages au cycle t (lignes P de la trace) ; une instruction dont l'époque diffère de celle de
+// l'étage qui la consommera est sur un mauvais chemin et sera écartée (wrongEpoch, ou au décodage).
+const STAGES = [
+  ["f2d", "lue, attend le décodage", "fe"], ["d2e", "décodée, attend l'exécution", "ee"],
+  ["e2w", "exécutée, attend l'écriture ou la mémoire", "ee"], ["attente", "en attente de la mémoire", null]];
+function renderPipe(T, t) {
+  const P = T.P;
+  if (!P.cyc.length) {
+    $("pipe-body").innerHTML = `<p class="muted small">Cette trace n'enregistre pas le pipeline (variables PIPEFROM et PIPELEN de <code>scripts/lab-trace.sh</code>).</p>`;
+    $("pipe-win").textContent = ""; return;
+  }
+  const a = P.cyc[0], b = P.cyc[P.cyc.length - 1];
+  $("pipe-win").textContent = `fenêtre enregistrée : cycles ${a.toLocaleString("fr-FR")} à ${b.toLocaleString("fr-FR")}`;
+  $("pipe-cyc").textContent = t.toLocaleString("fr-FR");
+  const i = t - a;
+  if (i < 0 || i >= P.cyc.length || P.cyc[i] !== t) {
+    $("pipe-body").innerHTML = `<p class="muted small">Pas d'enregistrement du pipeline au cycle ${t.toLocaleString("fr-FR")}.</p>`;
+    $("cprev").disabled = $("cnext").disabled = true; return;
+  }
+  $("cprev").disabled = $("cnext").disabled = false;
+  let h = `<div class="stage"><span class="sname">lecture</span><span class="spc">${hex(P.fpc[i], 4)}</span><span class="sasm muted">adresse de la prochaine lecture (époque ${P.fe[i]})</span><span></span></div>`;
+  for (let s = 0; s < 4; s++) {
+    const e = P.slots[i][s], [name, role, epk] = STAGES[s];
+    if (!e) { h += `<div class="stage empty"><span class="sname">${name}</span><span class="spc">—</span><span class="sasm muted">vide</span><span></span></div>`; continue; }
+    const d = decode(e.inst, e.pc), r = regionOf(e.pc);
+    const wrong = epk && e.ep !== (epk === "fe" ? P.fe[i] : P.ee[i]);
+    h += `<div class="stage${wrong ? " wrong" : ""}" title="${role}"><span class="sname">${name}</span><span class="spc"><span class="dot c-${r ? r.cls : "none"}"></span>${hex(e.pc, 4)}</span>` +
+      `<span class="sasm">${escapeHtml(d.text)}</span><span class="stag">${wrong ? "mauvais chemin" : ""}</span></div>`;
+  }
+  $("pipe-body").innerHTML = h;
+}
 
 const PROC = ["producteur", "consommateur"], PCLS = ["p0", "p1"];
 function charRepr(v) { return v >= 32 && v < 127 ? `« ${String.fromCharCode(v)} »` : v === 10 ? "« \\n »" : "0x" + hex(v); }
@@ -394,6 +438,9 @@ function init() {
   };
   $("hist").onclick = (e) => { const li = e.target.closest("li[data-k]"); if (li) { stop(); seek(+li.dataset.k); } };
   $("kev").onclick = (e) => { const li = e.target.closest("li[data-k]"); if (li) { stop(); seek(+li.dataset.k); } };
+  $("cprev").onclick = () => { stop(); seekCycle((S.cyc !== null ? S.cyc : timeOf(S.T, S.k)) - 1); };
+  $("cnext").onclick = () => { stop(); seekCycle((S.cyc !== null ? S.cyc : timeOf(S.T, S.k)) + 1); };
+  $("gopipe").onclick = () => { if (S.T && S.T.P.cyc.length) { stop(); seekCycle(S.T.P.cyc[0] + 440); } };
   $("timeline-wrap").onclick = (e) => { if (!S.T) return; const r = e.currentTarget.getBoundingClientRect(); stop(); seek(Math.round((e.clientX - r.left) / r.width * S.T.n)); };
   $("file").onchange = (e) => { const f = e.target.files[0]; if (f) f.text().then((t) => load(t, f.name)); };
   document.addEventListener("dragover", (e) => e.preventDefault());

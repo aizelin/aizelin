@@ -5,12 +5,14 @@
 # régénéré (GEN_OUT=hw/rtl/generated-iaddr12 IADDR=12 scripts/regen-verilog.sh).
 # Variables : CLONE (arbre bedrock2 construit, défaut ~/risc-v), IMG (dossier des program*.hex, défaut
 # ~/demo-build), GEN (Verilog, défaut $CLONE/hw/rtl/generated-iaddr12), CYCLES (défaut 200000), OUT (défaut
-# ~/lab-build), TRACE (défaut lab/traces/demo.trace du dépôt).
+# ~/lab-build), TRACE (défaut lab/traces/demo.trace du dépôt), PIPEFROM et PIPELEN (fenêtre où le contenu des
+# étages du pipeline est enregistré à chaque cycle ; défaut 4100 et 8000 : amorçage, premier trap, deux caractères).
 set -e
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CLONE=${CLONE:-$HOME/risc-v}; B=$CLONE/deps/bedrock2
 GEN=${GEN:-$CLONE/hw/rtl/generated-iaddr12}
 IMG=${IMG:-$HOME/demo-build}; OUT=${OUT:-$HOME/lab-build}; CYCLES=${CYCLES:-200000}
+PIPEFROM=${PIPEFROM:-4100}; PIPELEN=${PIPELEN:-8000}
 TRACE=${TRACE:-$root/lab/traces/demo.trace}
 BSC_HOME="${BSC_HOME:-$HOME/bsc-src/inst}"; lib="$BSC_HOME/lib/Verilog"
 mkdir -p "$OUT"; cd "$OUT"
@@ -25,7 +27,7 @@ verilator --binary --timing -Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-UNOP
     "$lib/FIFO2.v" "$lib/SizedFIFO.v" "$lib/RegFile.v" > build.log 2>&1 || { tail -20 build.log; exit 1; }
 
 echo "==> simulation ($CYCLES cycles)"
-./obj/sim +cycles=$CYCLES +trace=raw.txt > sim.out
+./obj/sim +cycles=$CYCLES +trace=raw.txt +pipefrom=$PIPEFROM +pipelen=$PIPELEN > sim.out
 mkdir -p "$(dirname "$TRACE")"
 python3 "$root/scripts/lab-trace.py" raw.txt . "$TRACE"
 ls -la "$TRACE"
