@@ -211,6 +211,7 @@ lab/           Aizelin Lab : page de rejeu des traces (index.html) et trace d'ex
 3. Cloner le dépôt **sous l'ext4 de WSL** (pas sous `/mnt/c`, trop lent), puis `bash scripts/j0-build.sh` (≈ 90 minutes, 6 cœurs) : applique les patchs, compile tout, affiche la liste des axiomes de `end2end_lightbulb`.
 4. `bash scripts/regen-verilog.sh` pour régénérer le Verilog, puis `bash scripts/rv32i-random.sh 40` (et les variantes `GEN_CSR=1`, `GEN_TRAP=1`, `GEN_IRQ=1`, `GEN_TIMER=1`) pour les tests différentiels.
 5. `bash scripts/demo.sh` pour construire l'image, lancer les contrôles et la simulation Verilator (la démo producteur / consommateur).
+6. Pour voir le processeur travailler sans rien construire : `python3 -m http.server 8765 --directory lab`, puis ouvrir `http://localhost:8765` (Aizelin Lab, trace d'exemple fournie ; `bash scripts/lab-trace.sh` en produit une nouvelle après l'étape 5).
 
 ## Remerciements
 
