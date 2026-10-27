@@ -65,13 +65,31 @@ function parseTrace(text) {
     }
   }
   T.n = i;
-  // instantanés des registres tous les SNAP retraits
-  T.SNAP = 512; T.regSnaps = [];
-  const regs = new Uint32Array(32);
+  // instantanés des registres tous les SNAP retraits, et événements du noyau (étape 4) : appels système des
+  // processus (sw/user/sys.s : a7 = 1 send, 2 recv, autre yield ; endpoint a0, valeur a1), changements de
+  // processus, accès refusés par la PMP.  La valeur rendue par recv est a1 quand le processus reprend.
+  T.SNAP = 512; T.regSnaps = []; T.ev = [];
+  const regs = new Uint32Array(32), pending = [null, null];
+  let lastUser = -1;
   for (let k = 0; k <= T.n; k++) {
     if (k % T.SNAP === 0) T.regSnaps.push(regs.slice());
-    if (k < T.n && T.R.rd[k] > 0) regs[T.R.rd[k]] = T.R.val[k];
+    if (k === T.n) break;
+    const cls = T.R.cls[k];
+    if (cls >= 3) {
+      const p = cls - 3;
+      if (pending[p]) { pending[p].ret = regs[11]; pending[p] = null; }
+      if (lastUser >= 0 && lastUser !== p) T.ev.push({ k: k + 1, type: "switch", from: lastUser, to: p });
+      lastUser = p;
+      if (T.R.inst[k] === 0x00000073) {
+        const a7 = regs[17], e = { k: k + 1, proc: p, a0: regs[10], a1: regs[11], a7,
+          type: a7 === 1 ? "send" : a7 === 2 ? "recv" : "yield" };
+        T.ev.push(e); if (e.type === "recv") pending[p] = e;
+      }
+    }
+    if (T.R.kind[k] >= 5) T.ev.push({ k: k + 1, type: "fault", proc: cls >= 3 ? cls - 3 : -1, pc: T.R.pc[k] });
+    if (T.R.rd[k] > 0) regs[T.R.rd[k]] = T.R.val[k];
   }
+  T.evK = T.ev.map((e) => e.k);
   // instantanés de la RAM tous les MSNAP rangements (RAM seulement ; les écritures sont des mots entiers)
   T.MSNAP = 2048; T.memSnaps = [];
   const ram = new Uint32Array(T.img);
@@ -181,6 +199,7 @@ function render() {
   renderRegs(T, k, regsNow);
   renderOutput(T, t);
   renderHistory(T, k);
+  renderKernel(T, k);
   renderMemory(T, k, t);
   renderCursor(T, k);
 }
@@ -247,6 +266,34 @@ function renderHistory(T, k) {
   $("hist").innerHTML = h || `<li class="muted">Aucune instruction retirée.</li>`;
 }
 function escapeHtml(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+
+const PROC = ["producteur", "consommateur"], PCLS = ["p0", "p1"];
+function charRepr(v) { return v >= 32 && v < 127 ? `« ${String.fromCharCode(v)} »` : v === 10 ? "« \\n »" : "0x" + hex(v); }
+function evText(e) {
+  const who = e.proc >= 0 ? PROC[e.proc] : "noyau";
+  switch (e.type) {
+    case "send": return `<b>${who}</b> : send(endpoint ${e.a0}, ${charRepr(e.a1)})`;
+    case "recv": return `<b>${who}</b> : recv(endpoint ${e.a0}) → ` +
+      (e.ret === undefined ? "…" : e.ret === 0xffffffff ? "file vide" : charRepr(e.ret));
+    case "yield": return `<b>${who}</b> : yield — cède le processeur`;
+    case "switch": return `changement de processus : ${PROC[e.from]} → <b>${PROC[e.to]}</b>`;
+    case "fault": return `<b>${who}</b> : accès refusé par la PMP à 0x${hex(e.pc)}`;
+  }
+  return "";
+}
+function renderKernel(T, k) {
+  const upto = upperBound(T.evK, k), from = Math.max(0, upto - 9);
+  let h = "";
+  for (let i = from; i < upto; i++) {
+    const e = T.ev[i], p = e.type === "switch" ? e.to : e.proc;
+    h += `<li data-k="${e.k}" class="${i === upto - 1 ? "now" : ""}"><span class="dot c-${p >= 0 ? PCLS[p] : "kernel"}"></span>` +
+      `<span class="ek">${e.k.toLocaleString("fr-FR")}</span><span>${evText(e)}</span></li>`;
+  }
+  $("kev").innerHTML = h || `<li class="muted">Aucun appel système encore : le processeur exécute l'amorçage.</li>`;
+  let s = 0, r = 0, ry = 0;
+  for (let i = 0; i < upto; i++) { const e = T.ev[i]; if (e.type === "send") s++; else if (e.type === "recv") { if (e.ret !== undefined && e.ret !== 0xffffffff) r++; } else if (e.type === "yield") ry++; }
+  $("kstat").textContent = `${s} envoi${s > 1 ? "s" : ""}, ${r} réception${r > 1 ? "s" : ""} avec message, ${ry} yield (décompte des appels de la trace).`;
+}
 
 function renderMemory(T, k, t) {
   // région de l'instruction courante et du dernier accès aux données
@@ -341,6 +388,7 @@ function init() {
     if (isNaN(S.bp)) S.bp = null;
   };
   $("hist").onclick = (e) => { const li = e.target.closest("li[data-k]"); if (li) { stop(); seek(+li.dataset.k); } };
+  $("kev").onclick = (e) => { const li = e.target.closest("li[data-k]"); if (li) { stop(); seek(+li.dataset.k); } };
   $("timeline-wrap").onclick = (e) => { if (!S.T) return; const r = e.currentTarget.getBoundingClientRect(); stop(); seek(Math.round((e.clientX - r.left) / r.width * S.T.n)); };
   $("file").onchange = (e) => { const f = e.target.files[0]; if (f) f.text().then((t) => load(t, f.name)); };
   document.addEventListener("dragover", (e) => e.preventDefault());

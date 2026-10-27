@@ -2,13 +2,14 @@
 
 Une page web locale qui rejoue, instruction par instruction, une exécution du processeur vérifié : le Verilog extrait du processeur pipeliné Kami `p4mm`, simulé par Verilator avec l'image réelle du système (amorçage, stubs, micronoyau bedrock2, deux programmes CompCert).
 
-Ce qui est fait correspond aux étapes 1 à 3 du plan du README (section *More : Aizelin Lab*) :
+Ce qui est fait correspond aux étapes 1 à 4 du plan du README (section *More : Aizelin Lab*) :
 
 - **Instruction courante** : adresse, mot, désassemblage RV32IM/Zicsr, explication en français avec les valeurs des registres, effet (registre écrit, écriture en mémoire, caractère émis), région de l'image et mode (M ou U).
 - **Chemin dans le processeur** : les blocs traversés selon le type de l'instruction (lecture, décodage, exécution, PMP, mémoire, CSR et traps, écriture), avec les noms des étages de `p4mm` (m10 à m13).
 - **Registres** : les 32 registres reconstruits, le dernier écrit en surbrillance.
 - **Port de sortie** : les caractères écrits sur `0x1001200c`, avec un contrôle de l'exécution affichée (préfixe du message répété).
 - **Historique** : les dernières instructions, cliquables.
+- **Noyau** (étape 4) : les appels système des deux processus (`send`, `recv` avec la valeur reçue, `yield`) et les changements de processus, déduits de la trace (un `ecall` retiré et les registres `a0`, `a1`, `a7`, convention de `sw/user/sys.s`) ; les accès refusés par la PMP s'y afficheraient aussi.
 - **Mémoire** : carte de l'image (code, données, piles, périphériques), dernier accès aux données, vue hexadécimale reconstruite.
 - **Rejeu** : lecture à vitesse réglable, pas-à-pas avant et arrière, frise de toute la trace colorée par région (cliquable), sauts au caractère, au trap ou au processus suivant, point d'arrêt sur une adresse.
 
@@ -44,7 +45,7 @@ Le chemin dans le processeur est déduit du type de l'instruction. La trace enre
 
 ## Suite
 
-- Étape 4 : afficher les appels système et les changements de contexte comme des événements du noyau, en lisant les registres `a0` à `a7` à l'entrée de trap.
+- Étape 4, suite : l'état des files du noyau (lu dans la mémoire reconstruite, à l'adresse 0xA00) et le mode sécurité (un programme de démonstration qui provoque volontairement un accès refusé par la PMP).
 - Étape 5 : traces depuis la carte FPGA, quand elle sera disponible.
 - Étape 6 : relier chaque événement à l'énoncé Rocq qui le couvre et à ses hypothèses.
 - Pipeline cycle par cycle : enregistrer aussi les tirs des règles de lecture, décodage et exécution pour animer l'occupation réelle des étages.
