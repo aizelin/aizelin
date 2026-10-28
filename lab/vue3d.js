@@ -186,6 +186,8 @@ const V3 = (() => {
     const pc = el("button", "v3-pc", { type: "button" }); pc.dataset.part = "pc"; pc.setAttribute("aria-label", PARTS.pc.t);
     pc.innerHTML = `<span class="base"></span><span class="screen"><span class="term" id="v3-term"></span></span><span class="lbl">PC (terminal)</span>`;
     pc.style.left = "-30px"; pc.style.top = "560px"; world.appendChild(pc);
+    // ligne série (émetteur de scripts/add-uart.py) : la trame en cours, bit par bit (renderBoard)
+    const ser = el("div", "v3-serial"); ser.style.left = "40px"; ser.style.top = "360px"; world.appendChild(ser);
     const lbl = el("div", "v3-boardlbl"); lbl.textContent = "ULX3S (schéma simplifié)"; lbl.style.left = "24px"; lbl.style.top = (BOARD.h - 34) + "px";
     world.appendChild(lbl);
   }
@@ -391,8 +393,23 @@ const V3 = (() => {
     for (; j >= 0; j--) if (T.W.addr[j] === 0x1001200c) return { j, data: T.W.data[j] };
     return null;
   }
+  // Trame série 8N1 de l'octet écrit au cycle wc : bit de départ (0), 8 bits de poids faible d'abord, bit d'arrêt
+  // (1), 27 cycles par bit (scripts/add-uart.py) ; un octet écrit pendant une trame serait perdu sur la carte.
+  function renderSerial(T, t, pw) {
+    const ser = document.querySelector("#v3-world .v3-serial"); if (!ser) return;
+    const dt = pw ? t - T.W.cyc[pw.j] : -1;
+    if (pw && dt >= 0 && dt < 270) {
+      const ch = (pw.data >>> 16) & 0xff, cur = Math.floor(dt / 27);
+      const bits = [0]; for (let k = 0; k < 8; k++) bits.push((ch >> k) & 1); bits.push(1);
+      ser.innerHTML = `<b>UART</b><span>0x${hex(ch, 2)}${ch >= 32 && ch < 127 ? ` « ${escapeHtml(String.fromCharCode(ch))} »` : ""}</span>` +
+        `<span class="bits">${bits.map((b, k) => `<i class="${k === cur ? "now" : ""}${k === 0 || k === 9 ? " fr" : ""}">${b}</i>`).join("")}</span>` +
+        `<span class="muted">bit ${cur + 1}/10</span>`;
+      ser.classList.add("on");
+    } else { ser.innerHTML = `<b>UART</b><span>ligne au repos (niveau 1)</span>`; ser.classList.remove("on"); }
+  }
   function renderBoard(T, t) {
     const pw = lastPortWrite(T, t);
+    renderSerial(T, t, pw);
     let cnt = 0;
     if (pw) { for (let j = 0; j <= pw.j; j++) if (T.W.addr[j] === 0x1001200c) cnt++; }
     const led = [];
@@ -488,10 +505,29 @@ const V3 = (() => {
     if (st.playing && S.T) {
       const dt = st.last ? (ts - st.last) / 1000 : 0; st.acc += dt * st.rate;
       const n = Math.floor(st.acc); st.acc -= n;
-      if (n > 0) { const t = (S.cyc !== null ? S.cyc : timeOf(S.T, S.k)) + n; if (t >= S.T.cycles) livePlay(false); else seekCycle(t); }
+      if (n > 0) {
+        const t0 = S.cyc !== null ? S.cyc : timeOf(S.T, S.k);
+        let t = t0 + n;
+        // arrêts demandés : premier caractère émis ou première entrée en trap dans ]t0, t]
+        const stopAt = nextStop(S.T, t0, t);
+        if (stopAt >= 0) { t = stopAt; livePlay(false); }
+        if (t >= S.T.cycles) livePlay(false); else seekCycle(t);
+      }
     }
     st.last = ts;
     if (st.playing) requestAnimationFrame(tick);
+  }
+  // Cycle du premier événement demandé dans ]a, b] (cases « s'arrêter sur… »), ou -1.  Trap : retrait à l'entrée
+  // du gestionnaire, trap_entry (0x100) dans l'image vérifiée, l'adresse écrite dans mtvec pour un programme nu.
+  function nextStop(T, a, b) {
+    let best = -1;
+    if ($("v3-stopc").checked) { const i = upperBound(T.C.cyc, a); if (i < T.C.cyc.length && T.C.cyc[i] <= b) best = T.C.cyc[i]; }
+    if ($("v3-stopt").checked) {
+      const at = T.prog ? T.mtvec : 0x100;
+      for (let j = upperBound(T.R.cyc, a); j < T.n && T.R.cyc[j] <= b; j++)
+        if (T.R.pc[j] === at) { if (best < 0 || T.R.cyc[j] < best) best = T.R.cyc[j]; break; }
+    }
+    return best;
   }
   function livePlay(on) {
     st.playing = on; st.last = 0; st.acc = 0;
