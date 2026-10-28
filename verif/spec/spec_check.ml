@@ -13,7 +13,9 @@
    - parmi les issues du pas que la spécification autorise (SpecExec.exec_normal : l'instruction s'exécute ou
      lève un trap ; exec_irq b : une interruption en attente est prise, b = valeur du fil du timer), le pilote
      garde toutes celles qui s'accordent avec le matériel (ensemble d'états, comme un automate non déterministe :
-     une interruption et un trap peuvent mener au même gestionnaire, la suite les départage) : même registre écrit
+     une interruption et un trap peuvent mener au même gestionnaire, la suite les départage ; l'interruption du
+     timer n'est essayée que si aucune autre issue ne s'accorde : une interruption du timer prise à la place d'un trap
+     serait donc signalée à tort, jamais une trace fausse acceptée) : même registre écrit
      avec la même valeur (retraits N et L), même
      faute d'accès (F : cause 5, G : cause 7, ou cause 1 : faute de fetch de l'instruction, que le matériel retire
      par la même règle), même pc que le retrait suivant ; aucune issue ne s'accorde, ou la
@@ -82,6 +84,7 @@ let () =
      jusque-là, chacun avec ses compteurs (interruptions prises, fautes d'accès).  En pratique un seul état, deux
      quand une interruption et un trap mènent au même gestionnaire ; au plus max_states sont gardés. *)
   let max_states = 8 in
+  let debug = Sys.getenv_opt "SPEC_DEBUG" = Some "1" and ndebug = ref 0 in
   let states = ref [ (init_state !m xs, 0, 0) ] in
   let n = ref 0 and nreg = ref 0 and nst = ref 0 and maxset = ref 1 in
   let t0 = Unix.gettimeofday () in
@@ -153,7 +156,10 @@ let () =
        in
        let errs = ref [] in
        let err e = errs := e :: !errs in
-       let next =
+       (* issues essayées : normale et interruption (fil du timer à 0) ; l'interruption du timer (fil à 1) seulement
+          si aucune d'elles ne s'accorde, pour aucun état.  Sinon, à chaque trap pris avec MTIE et MIE levés, une
+          branche « interruption du timer » mènerait au même gestionnaire et survivrait jusqu'à la lecture de mcause. *)
+       let expand with_timer =
          List.concat_map
            (fun (s, ni, nf) ->
              let pc = int_of_z (st_pc s) in
@@ -161,10 +167,11 @@ let () =
              else
                match st_word s (z_of_int pc) with
                | Some w when int_of_z w = r.inst ->
-                   let normal = step_normal s in
-                   if normal = None then err ("issue normale refusée (" ^ str (step_reason s) ^ ")");
-                   [ ("normale", normal); ("interruption", step_irq false s);
-                     ("interruption du timer", if irq_pending false s then None else step_irq true s) ]
+                   let normal = if with_timer then None else step_normal s in
+                   if (not with_timer) && normal = None then err ("issue normale refusée (" ^ str (step_reason s) ^ ")");
+                   (if with_timer then
+                      [ ("interruption du timer", if irq_pending false s then None else step_irq true s) ]
+                    else [ ("normale", normal); ("interruption", step_irq false s) ])
                    |> List.filter_map (fun (k, o) ->
                           match o with
                           | None -> None
@@ -178,7 +185,16 @@ let () =
                | None -> err (Printf.sprintf "pas de mot à %08x dans la mémoire de la spécification" pc); [])
            !states
        in
+       let next = match expand false with [] -> expand true | l -> l in
        if next = [] then fail "cycle %d : %08x à %08x, %s" r.cyc r.inst r.pc (String.concat " ; " (List.rev !errs));
+       if debug && List.length next > 1 && !ndebug < 40 then begin
+         incr ndebug;
+         Printf.eprintf "[%d] %08x %08x %s : %s\n" (!n + 1) r.pc r.inst r.kind
+           (String.concat " | "
+              (List.map (fun (s', ni, _) ->
+                   Printf.sprintf "pc %08x %s mcause %x irq %d" (int_of_z (st_pc s'))
+                     (if st_machine_mode s' then "M" else "U") (int_of_z (st_mcause s')) ni) next))
+       end;
        let next = List.filteri (fun i _ -> i < max_states) next in
        maxset := max !maxset (List.length next);
        states := next;
