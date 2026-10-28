@@ -41,16 +41,15 @@ TIMER_ON = os.environ.get("GEN_TIMER", "0") == "1"        # J3b/A3.2 : interrupt
 PMP_ON = os.environ.get("GEN_PMP", "0") == "1"            # J3b/A4.2 : régions PMP aléatoires avant les blocs en mode U ; C4b : et fetch vérifié (frontière X dans le bloc)
 IRQ_ON = os.environ.get("GEN_IRQ", "0") == "1" or TIMER_ON or PMP_ON    # J3b/A3.1 : interruptions (MSIP) et mode U
 TRAP_ON = os.environ.get("GEN_TRAP", "0") == "1" or IRQ_ON
-# scripts/spec-random.sh : rester dans le périmètre de la spécification des théorèmes (riscv-coq + proofs/priv) ;
-# les instructions valides qu'elle fait échouer (« hors théorème », voir out_of_spec) deviennent des nop.
-SPEC_ON = os.environ.get("GEN_SPEC", "0") == "1"
 CSR_ON = os.environ.get("GEN_CSR", "0") == "1" or TRAP_ON
 CSRS = [0x340, 0x305, 0x341, 0x342, 0x343]     # mscratch, mtvec, mepc, mcause, mtval
 # J3b/A2.1 : en mode GEN_TRAP, mscratch (sauvegarde de x31 par le gestionnaire) et mtvec (adresse du
 # gestionnaire) sont réservés ; le corps touche mepc, mcause, mtval et quelques CSR à comportement
 # particulier : mhartid (lecture 0, écriture = trap), cycle/time/instret (tout accès = trap) et des
-# adresses sans champ (lecture -1, écriture ignorée).
-CSRS_ODD = [0xF14, 0xC00, 0xC01, 0xC02, 0x000, 0xB03, 0x102]
+# adresses sans champ (lecture -1, écriture ignorée) ; misa-fence : misa (lecture 0x40101100, MXL = 1, I, M et
+# mode U, écriture ignorée).
+CSRS_ODD = [0xF14, 0xC00, 0xC01, 0xC02, 0x000, 0xB03, 0x102, 0x301]
+MISA = 0x40101100
 CSR_PMP = [0x3A0, 0x3B0, 0x3B1, 0x3B2, 0x3B3]    # J3b/A4.0 : pmpcfg0, pmpaddr0..3 (lecture/écriture ; pmpcfg0 filtré par PMP_MASK)
 PMP_MASK = 0x0F0F0F0F                          # R W X et bit bas de A (OFF/TOR) de chaque octet ; L et réservés à 0
 CSR_NEW = [0x300, 0x304, 0x344] + CSR_PMP       # J3b/A3.0 : mstatus, mie, mip ; A4.0 : + PMP
@@ -470,6 +469,8 @@ class Ref:
             return self.msip << 3
         if a in (0xF14, 0x100, 0x104, 0x144):
             return 0
+        if a == 0x301:
+            return MISA
         assert a in CSRS_ODD, hex(a)                  # sans champ : lecture -1
         return MASK
 
@@ -721,20 +722,11 @@ class Ref:
         raise RuntimeError("pas de fin")
 
 
-def out_of_spec(w):
-    """Instruction valide que la plateforme de la spécification fait échouer (exclue des théorèmes) : fence
-    (pred/succ) appelle la primitive fence de riscv-coq, sans sémantique dans MinimalMMIO (docs/gap-analysis.md) ;
-    le matériel et l'interpréteur de référence l'exécutent comme un nop."""
-    return (w & 0x707F) == 0x000F and classify(w) == "ok"
-
-
 def main():
     seed, outdir = int(sys.argv[1]), sys.argv[2]
     n = int(sys.argv[3]) if len(sys.argv) > 3 else 600
     cut = int(sys.argv[4]) if len(sys.argv) > 4 else None
     prog = gen(seed, n, cut)
-    if SPEC_ON:
-        prog = [i_type(0, 0, 0, 0, OP_IMM) if out_of_spec(w) else w for w in prog]
     for k in range(4):
         with open(f"{outdir}/program{k}.hex", "w") as f:
             for w in prog:

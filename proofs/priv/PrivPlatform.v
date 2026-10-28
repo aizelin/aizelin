@@ -77,9 +77,15 @@ Definition frozen_field (f: CSRField) : bool :=
   | _ => false
   end.
 
+(** [misa] se lit par ses champs [MXL] (1 : RV32) et [Extensions] (0x101100 : I, bit 8, M, bit 12, et U, bit 20,
+    le mode utilisateur), donc 0x40101100, comme le matériel ([patches/kami/0013]) ; son écriture est sans effet
+    ([setCSR MISA] de riscv-coq
+    n'écrit aucun champ).  Jusqu'au 2026-10-28, [Extensions] n'avait pas de valeur et la lecture de [misa] était
+    un échec de plateforme (docs/misa-fence-cadrage.md). *)
 Definition regs_get (r: PrivRegs) (f: CSRField) : option Z :=
   match f with
   | MXL => Some 1
+  | Extensions => Some 1052928
   | MScratch => Some r.(r_mscratch)
   | MEPC => Some r.(r_mepc)
   | MTVal => Some r.(r_mtval)

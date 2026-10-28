@@ -1,8 +1,8 @@
 # Cadrage : `misa` et `fence` dans la spécification et le matériel
 
-2026-10-28. Cadrage seulement : aucun fichier de preuve, du matériel ou de la spécification n'est modifié. La
-décision de lancer le chantier revient à l'utilisateur, parce qu'il touche le processeur prouvé et les preuves des
-CSR et demande plusieurs cycles de reconstruction complète (environ 12 h chacun).
+2026-10-28. Cadrage écrit avant le chantier (sections 1 à 4, inchangées) ; l'utilisateur l'a lancé le même jour,
+sur une seule branche, avec la variante « `MXL` = 1, extensions I et M ». Ce qui a été fait, et en quoi cela
+s'écarte du cadrage (dont le bit U de `misa`, oublié par la variante `0x40001100`) : section 5.
 
 ## 1. Le constat
 
@@ -70,3 +70,35 @@ l'option B, le matériel devient conforme à l'ISA sur `misa`.
 Commencer par `fence` (matériel inchangé, preuve locale), puis `misa` dans l'option B. Chaque étape sur sa
 branche, vérifiée depuis un clone neuf avant fusion. Si le temps manque, `fence` seul apporte déjà l'essentiel de
 la couverture ; `misa` relève surtout de la conformité.
+
+## 5. Réalisation (branche `misa-fence`)
+
+**`fence`, dans riscv-coq plutôt que dans la plateforme privilégiée.** Le cadrage prévoyait un nop dans
+`PrivPlatform.interpret_priv`, laissant `MinimalMMIO` et T-user inchangés. La spécification de base est patchée à
+la place (`patches/riscv-coq/0002`) : `ExecuteI` traduit `Fence pred succ` par `Return tt`, comme `Fence_i`. La
+primitive `fence` n'est donc plus jamais appelée, ni par T-user ni par T-priv, et `SpecExec` n'a rien à changer.
+C'est la sémantique de l'ISA pour ce cœur : un seul hart, sans cache ni réordonnancement des accès, où `fence`
+n'ordonne rien qui ne le soit déjà. Le prix est un écart de plus à riscv-coq d'amont (T2, déjà patché pour la
+PMP par `0001`).
+
+**`misa` = `0x40101100`** (`MXL` = 1, extensions I et M, et bit U ; 1 074 794 752). La variante du cadrage,
+`0x40001100`, oubliait le bit U (bit 20) : l'ISA le met à 1 quand le mode utilisateur existe, ce qui est le cas
+de ce cœur depuis J3b/A3.1 (`mret` vers U, traps depuis U, PMP en mode U). Le bit S reste à 0 (pas de mode S),
+comme les bits des extensions absentes (A, C, F, D, H…).
+- Matériel (`patches/kami/0013`) : `kcsr_MISA` (0x301) dans `rv32CsrRead`, valeur `rv32MisaVal` écrite par
+  concaténation (`0x401` sur 12 bits, `0x01100` sur 20 bits), pour rester sous les littéraux `nat` que
+  l'imprimeur Bluespec sait écrire. L'écriture reste ignorée, comme pour toute adresse que `rv32CsrWrite` ne liste
+  pas.
+- Spécification : `PrivPlatform.regs_get` lit `Extensions` = `0x101100` (1 052 928) ; `MXL` vaut déjà 1.
+  `setCSR MISA` est déjà `Return tt` dans riscv-coq.
+- Preuves des CSR : `misa` passe de la classe « libre » à la classe `COnes` de `CsrSpec.ccls_of`, dont la valeur
+  lue devient `ones_val c` (`0x40101100` pour `misa`, −1 pour les autres) ; `sat_getCSR_ones` remplace
+  `getCSR_ones` (la lecture de `misa` se fait par champs, pas par un `Return` syntaxique) ; dans `KamiCsr`, la
+  table `class_ok` vérifie aussi la valeur lue, et `read_model` traite `misa` à part.
+
+**QEMU sans H.** Avec `misa` = `0x40001100` (premier essai), les dix tests `privilege` qui prennent un trap
+divergeaient de QEMU : le gestionnaire d'`arch_test.h` lit le bit H (bit 7) de `misa` pour choisir la largeur de
+la signature des traps, et QEMU 8.2 active H par défaut. L'ancien `0xFFFFFFFF` concordait donc par accident (H à 1
+des deux côtés). `scripts/arch-test.sh` lance maintenant QEMU avec `-cpu rv32,c=false,h=false` : 14 tests
+`privilege` sur 15 concordent de nouveau, le quinzième (`misalign-jal-01`) ne différant toujours que par une
+adresse absolue.

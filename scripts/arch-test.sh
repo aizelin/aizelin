@@ -8,7 +8,8 @@
 #  - mémoire programme de 2^IADDR mots (1024 pour la démo ; ces tests, de 13 Ko environ, exigent le
 #    Verilog régénéré avec IADDR=12 : GEN_OUT=hw/rtl/generated-iaddr12 IADDR=12 scripts/regen-verilog.sh,
 #    puis GEN=hw/rtl/generated-iaddr12 CODE_LIMIT=16384 scripts/arch-test.sh) ;
-#  - pas de CSR ni de traps : fence, accès non alignés et sauts non alignés ne sont pas testés.
+#  - accès non alignés : seulement avec MISALIGN=1 (traps de cause 0 depuis J3b/A2.2).
+#  fence (fence-01) est testé depuis misa-fence : un nop dans le matériel et dans la spécification.
 #
 # Pour les tests de branchement (225 Ko de code) : IADDR=16 (256 Ko de code), LGSZW=17 (512 Ko de RAM) :
 #   GEN_OUT=hw/rtl/generated-iaddr16 IADDR=16 scripts/regen-verilog.sh
@@ -18,7 +19,9 @@
 # EXTS : suites de rv32i_m à parcourir (défaut « I M » ; « privilege » pour ecall, ebreak et désalignements, avec
 #   MISALIGN=1 pour garder les tests de désalignement).  Les définitions « def X=True » de RVTEST_CASE sont passées
 #   en -D, comme le fait le cadre officiel (rvtest_mtrap_routine : gestionnaire de trap d'arch_test.h).
-# QEMU_CPU : défaut « rv32,c=false », comme le cœur (sans C, une cible de saut alignée sur 2 octets lève la cause 0).
+# QEMU_CPU : défaut « rv32,c=false,h=false », comme le cœur : sans C, une cible de saut alignée sur 2 octets lève la
+#   cause 0 ; sans H (QEMU 8.2 l'active par défaut), car le gestionnaire d'arch_test.h lit le bit H de misa pour
+#   choisir la largeur de la signature des traps (le cœur lit misa = 0x40101100, H à 0, depuis misa-fence).
 # SPEC_RUN : chemin du pilote verif/spec/spec_run.ml (construit par scripts/spec-check.sh dans CLONE/tmp/spec) ;
 #   chaque test est alors exécuté une troisième fois, par la spécification des théorèmes extraite de Coq, sur la même
 #   image que le matériel, et sa signature est comparée à celles de QEMU et du matériel (docs/spec-executable.md) ;
@@ -62,7 +65,6 @@ run_one() {
   # hors périmètre du cœur
   # (MISALIGN=1 : garder les tests de désalignement de la suite privilege, traps de cause 0 depuis J3b/A2.2)
   case "$name" in
-    fence*) skipped+=("$ext/$name (hors périmètre : fence)"); skip=$((skip+1)); return;;
     misalign*) if [ "${MISALIGN:-0}" != 1 ]; then skipped+=("$ext/$name (hors périmètre : désalignement)"); skip=$((skip+1)); return; fi;;
   esac
   local d="$w/$ext-$name"; mkdir -p "$d"
@@ -90,7 +92,7 @@ PY
   ( cd "$d" && "$w/obj/sim" +lo=$lo +hi=$hi +cycles=${CYCLES:-150000} 2>&1 | grep '^S ' | cut -c3- > hw.sig )
   # QEMU
   $cc $cflags $defs -I"$w/qemu" -T "$h/link_qemu.ld" "$src" -o "$d/qemu.elf" 2>> "$d/cc.log" || { echo "$ext/$name : compilation QEMU échouée"; bad=$((bad+1)); badlist+=("$ext/$name (compilation qemu)"); return; }
-  timeout 60 qemu-system-riscv32 -machine virt -cpu "${QEMU_CPU:-rv32,c=false}" -nographic -bios none -kernel "$d/qemu.elf" -m 16M \
+  timeout 60 qemu-system-riscv32 -machine virt -cpu "${QEMU_CPU:-rv32,c=false,h=false}" -nographic -bios none -kernel "$d/qemu.elf" -m 16M \
       -serial stdio -monitor none -display none 2> "$d/qemu.err" | tr -d '\r' | grep -E '^[0-9a-f]{8}$' > "$d/qemu.sig"
   if [ ! -s "$d/qemu.sig" ]; then echo "$ext/$name : QEMU n'a pas produit de signature"; bad=$((bad+1)); badlist+=("$ext/$name (qemu muet)"); return; fi
   # spécification exécutable (SPEC_RUN, construit par scripts/spec-check.sh) : même image que le matériel
