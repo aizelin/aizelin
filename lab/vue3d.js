@@ -9,7 +9,7 @@
 
 const V3 = (() => {
   const st = { mode: "explorer", level: "board", sel: null, rotX: 56, rotZ: -24, zoom: 1, playing: false, rate: 12,
-    acc: 0, last: 0, follow: null, fstep: -1, fgen: 0, anim: null };
+    acc: 0, last: 0, follow: null, fstep: -1, fgen: 0, anim: null, tour: null, tourPending: false };
 
   // ------------------------------------------------------------------------------------------------------------
   // Contenu : ce qu'est chaque élément, comment il marche, ce qu'il fait dans Aizelin, ce qui est prouvé.
@@ -638,6 +638,10 @@ const V3 = (() => {
     $("v3-gowin").onclick = () => { if (S.T && S.T.P.cyc.length) { livePlay(false); seekCycle(S.T.P.cyc[0] + 440); } };
     $("v3-rate").oninput = (e) => { st.rate = Math.round(Math.pow(10, +e.target.value)); $("v3-ratev").textContent = st.rate + " cycles/s"; };
     $("v3-rate").oninput({ target: $("v3-rate") });
+    $("v3-tourbtn").onclick = startTour;
+    $("v3-tourx").onclick = endTour;
+    $("v3-tourprev").onclick = () => { if (st.tour && st.tour.i > 0) tourGo(st.tour.i - 1); };
+    $("v3-tournext").onclick = () => { if (!st.tour) return; if (st.tour.i < st.tour.steps.length - 1) tourGo(st.tour.i + 1); else endTour(); };
     // onglets
     const tabs = [["tab-3d", "v3"], ["tab-lab", "lab-grid"]];
     tabs.forEach(([tb, panel]) => { $(tb).onclick = () => {
@@ -646,6 +650,71 @@ const V3 = (() => {
     }; });
   }
   document.addEventListener("DOMContentLoaded", init);
+  // ------------------------------------------------------------------------------------------------------------
+  // Visite guidée : huit étapes sur la démonstration (image vérifiée), de la mise sous tension au premier
+  // caractère affiché ; les instants sont cherchés dans la trace (premier retrait, premier passage en mode U,
+  // premier ecall, première instruction du noyau, premier caractère), les cycles cités sont donc ceux de la trace.
+  const TOUR_TRACE = "traces/demo.trace";
+  function tourSteps(T) {
+    const R = T.R, n = T.n, fr = (c) => c.toLocaleString("fr-FR");
+    const find = (p, from) => { for (let j = from || 0; j < n; j++) if (p(j)) return j; return -1; };
+    const jUser = find((j) => isUser(R.cls[j]));
+    const jCall = find((j) => isUser(R.cls[j]) && R.inst[j] === 0x00000073, jUser);
+    const jKern = find((j) => R.cls[j] === 2, jCall);
+    let jSt = lowerBound(R.cyc, T.C.cyc[0]);
+    for (let k = jSt; k < jSt + 6 && k < n; k++) if (decode(R.inst[k], R.pc[k]).cls === "store") { jSt = k; break; }
+    const line = Math.min(T.C.cyc.length - 1, MSG.length - 1);
+    return [
+      { t: "La carte", mode: "explorer", level: "board", part: "fpga", k: 0,
+        p: `<p>Une carte ULX3S, schématisée. Le grand composant noir est le <b>FPGA</b>, une puce dont on dessine soi-même les circuits : on y a placé le processeur d'Aizelin, écrit et prouvé en Rocq, puis traduit en Verilog et en portes logiques.</p><p>Autour : l'oscillateur qui donne la cadence, le convertisseur USB-série relié au PC, huit LED et une ampoule. Tout ce qui s'allume pendant la visite vient d'une simulation du vrai Verilog : rien n'est inventé.</p>` },
+      { t: "Mise sous tension", mode: "live", part: "imem", cyc: 300,
+        p: `<p>On entre dans la puce. Au démarrage, le processeur recopie le programme, mot par mot, de la RAM vers sa mémoire d'instructions (règles <code>pgmInit</code>, environ 4 100 cycles) : la mémoire programme, le bus et la RAM s'allument. Rien n'est encore exécuté.</p>` },
+      { t: "Amorçage", mode: "live", part: "csr", cyc: R.cyc[0],
+        p: `<p>Cycle ${fr(R.cyc[0])} : première instruction, à l'adresse 0, en <b>mode machine</b> (tous les droits). C'est <code>boot.s</code> : il règle la protection mémoire (PMP), l'adresse du gestionnaire de traps (<code>mtvec</code>) et les contextes des deux programmes.</p><p class="small">Prouvé : KernelBoot.boot_correct.</p>` },
+      { t: "Le producteur démarre", mode: "live", part: "csr", cyc: R.cyc[jUser],
+        p: `<p>Cycle ${fr(R.cyc[jUser])} : l'instruction <code>mret</code> fait passer le processeur en <b>mode utilisateur</b>, et le premier programme, le producteur, commence. Désormais la PMP l'enferme : il n'écrit que dans sa propre pile, et ne peut ni lire ni exécuter le code de l'autre programme.</p><p class="small">Prouvé : KernelUSys.user_store_confined, KHwIso.hw_system_iso.</p>` },
+      { t: "Un appel système", mode: "live", part: "pc_", cyc: R.cyc[jCall],
+        p: `<p>Cycle ${fr(R.cyc[jCall])} : le producteur veut envoyer une lettre et exécute <code>ecall</code>. Le processeur écarte les instructions qu'il avait déjà commencées (« mauvais chemin »), garde l'adresse de l'appel dans <code>mepc</code> et saute au gestionnaire, qui sauve les 31 registres.</p><p class="small">Prouvé : KernelMT2.trap_entry_RT.</p>` },
+      { t: "Le noyau décide", mode: "live", part: "exe", cyc: R.cyc[jKern],
+        p: `<p>Cycle ${fr(R.cyc[jKern])} : le micronoyau, écrit en bedrock2 et compilé par un compilateur prouvé, lit la demande dans les registres sauvés, range la lettre dans une file, puis donne la main à l'autre programme, le consommateur.</p><p class="small">Prouvé : Kernel.kernel_trap_ok, AbsKernel.step. Chaque passage dans le noyau de cette trace est aussi confronté à cet énoncé : ${T.ks.filter((p) => p.ok).length} sur ${T.ks.filter((p) => p.ok !== undefined).length} conformes.</p>` },
+      { t: "« H » sort de la carte", mode: "follow", k: jSt + 1,
+        p: `<p>Cycle ${fr(T.C.cyc[0])} : le consommateur a reçu la lettre et l'écrit sur le port de sortie. Suivez-la : du compteur ordinal à la mémoire, puis hors de la puce, jusqu'au terminal du PC, aux LED et à l'ampoule. Le détail de chaque étape s'affiche en dessous ; cliquez sur une étape pour y revenir.</p>` },
+      { t: "Prouvé, ou observé ?", mode: "explorer", level: "board", part: "pc", cyc: T.C.cyc[line],
+        p: `<p>Ce que vous avez vu est <b>une</b> exécution, observée. Ce qui est démontré vaut pour <b>toutes</b> : le port ne reçoit qu'un préfixe de « Hello from CompCert » répété (KHwOut.hw_output), la sortie avance toujours (KHwProg.p4mm_output_progress), aucun programme n'écrit dans la mémoire de l'autre (KHwIso.hw_system_iso).</p><p>Hors des preuves : la traduction en Verilog, la synthèse, et le temps. Pour aller plus loin : les autres programmes, au-dessus de la scène, et le laboratoire détaillé, second onglet.</p>` },
+    ];
+  }
+  function startTour() {
+    if (S.name !== TOUR_TRACE || !S.T) {
+      st.tourPending = true;
+      $("tracesel").value = TOUR_TRACE; $("tracesel").dispatchEvent(new Event("change"));
+      return;
+    }
+    st.tour = { i: 0, steps: tourSteps(S.T) };
+    tourGo(0);
+  }
+  function endTour() { st.tour = null; $("v3-tour").hidden = true; livePlay(false); }
+  function tourGo(i) {
+    const tour = st.tour; if (!tour) return;
+    const s = tour.steps[i]; tour.i = i;
+    livePlay(false);
+    if (s.k !== undefined) seek(s.k); else seekCycle(s.cyc);
+    const before = st.level;
+    setMode(s.mode);
+    const lvl = s.level || (s.mode === "explorer" ? st.level : "die");
+    // sélection et lecture une fois la scène reconstruite (setLevel la refait après un fondu)
+    const after = () => { if (st.tour !== tour || tour.i !== i) return; if (s.part) select(s.part); if (s.mode === "live") livePlay(true); };
+    if (s.mode !== "follow") {
+      if (lvl !== st.level) setLevel(lvl);
+      if (st.level !== before) setTimeout(after, 340); else after();
+    }
+    $("v3-tour").hidden = false;
+    $("v3-tourn").textContent = `Visite guidée · ${i + 1} / ${tour.steps.length}`;
+    $("v3-tourt").textContent = s.t;
+    $("v3-tourp").innerHTML = linkProofs(s.p);
+    $("v3-tourprev").disabled = i === 0;
+    $("v3-tournext").textContent = i === tour.steps.length - 1 ? "terminer" : "suivant ▶";
+  }
+
   // Programme chargé au démarrage : un bouton par trace du sélecteur d'exemples (image vérifiée, programmes nus).
   function buildProgs() {
     const box = $("v3-proglist"); if (!box) return;
@@ -667,6 +736,9 @@ const V3 = (() => {
     $("v3-gowin").hidden = fullWin(T);
     if (st.mode === "live") $("v3-info").innerHTML = liveIntro(T);
     render();
+    // visite guidée : démarrée après le chargement de la démonstration, arrêtée si l'on change de trace
+    if (st.tourPending) { st.tourPending = false; if (S.name === TOUR_TRACE) startTour(); }
+    else if (st.tour) endTour();
   }
   document.addEventListener("DOMContentLoaded", buildProgs);
   return { render, onLoad, stopLive: () => livePlay(false) };

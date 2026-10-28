@@ -78,10 +78,13 @@
       <p id="v3-progdesc" class="muted small"></p>
     </div>
     <div class="v3-bar">
+      <div class="v3-left">
+      <button type="button" id="v3-tourbtn" class="primary">Visite guidée</button>
       <div class="seg" role="group" aria-label="Mode">
         <button type="button" data-mode="explorer" aria-pressed="true">Explorer</button>
         <button type="button" data-mode="live" aria-pressed="false">Temps réel</button>
         <button type="button" data-mode="follow" aria-pressed="false">Suivre une instruction</button>
+      </div>
       </div>
       <div class="v3-nav">
         <button type="button" id="v3-level">Entrer dans la puce</button>
@@ -103,6 +106,12 @@
         </div>
       </div>
       <aside class="v3-panel" aria-live="polite">
+        <div id="v3-tour" class="v3-tour" hidden>
+          <div class="v3-tourhead"><span id="v3-tourn" class="small"></span><button type="button" id="v3-tourx" aria-label="Quitter la visite">×</button></div>
+          <h3 id="v3-tourt"></h3>
+          <div id="v3-tourp"></div>
+          <div class="v3-tournav"><button type="button" id="v3-tourprev">◀ précédent</button><button type="button" id="v3-tournext" class="primary">suivant ▶</button></div>
+        </div>
         <div id="v3-livebox" class="v3-livebox" hidden>
           <div class="v3-livectl">
             <button type="button" id="v3-cprev" aria-label="Cycle précédent">◀ cycle</button>
