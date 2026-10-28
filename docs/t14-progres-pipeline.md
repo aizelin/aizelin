@@ -220,3 +220,5 @@ Ne dit pas :
 - Une tactique sous `try` qui se termine par `repeat (first [left; reflexivity | right])` n'échoue jamais : elle laisse un but `False`. L'encadrer par `solve`.
 - Dans ces fichiers, `++` désigne la concaténation de chaînes : ouvrir `list_scope` ou écrire `List.app`, et préférer `nil` à `[]` (ambigu avec la notation des cartes de Kami).
 - `Print Assumptions` sur ces énoncés est lent (ils dépendent de toute la chaîne T-priv, T14.3, T14.4) : ne pas le lancer sous `Set Default Timeout`.
+
+**Vérifié depuis un clone neuf** (`~/risc-v-fresh12`, commit `ea5f0b3` ; les commits suivants de la branche ne touchent que la documentation) : `scripts/mk-priv-bridge.sh` installe `KamiHwProg.v` dans `processor/`, `make` incrémental du dossier `processor` (rc=0, `KamiHwProg.vo` construit), puis `scripts/kernel-build.sh` complet : 50 fichiers, 0 erreur, 12 h 05 d'horloge, presque entièrement la phase des `Print Assumptions` (132 énoncés contrôlés, dont 29 sans axiome) ; les sept `Print Assumptions` ci-dessus confirmés ; le clone est resté sur `ea5f0b3` pendant tout le build (reflog relu, le clone est partagé entre sessions). Fusionné dans `main`.
