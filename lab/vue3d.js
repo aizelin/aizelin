@@ -1173,7 +1173,7 @@ const V3 = (() => {
     if (level === "fpga") {
       const n = D ? D.plc.length : 0;
       h = `<h3>Le FPGA vu de dessus</h3><p class="one">Une grille de ${D ? D.rows : "?"} × ${D ? D.cols : "?"} tuiles. Chaque petit carré clair est une tuile logique utilisée par Aizelin (processeur et system.v) : ${n.toLocaleString("fr-FR")} tuiles.</p>` +
-        `<h4>Ce que montre la vue</h4><p>${fid("r")} Placement réel : la configuration écrite par nextpnr, celle qui deviendrait le flux binaire chargé dans la puce${D && D.note ? ` (${escapeHtml(D.note)})` : ""}.</p>` +
+        `<h4>Ce que montre la vue</h4><p>${fid("r")} Placement réel : la configuration écrite par nextpnr, celle qui deviendrait le flux binaire chargé dans la puce${D && D.note ? ` (${escapeHtml(D.note)})` : ""}. Composant placé : ${D ? D.device : "?"}, même grille de tuiles que la LFE5U-85F de la carte ULX3S.</p>` +
         `<h4>Légende</h4><p>Carré clair : logique (plus il est opaque, plus ses 8 LUT sont utilisées) ; <span style="color:var(--bp-read)">bleu clair</span> : additionneurs à retenue ; <span style="color:#ffd34d">jaune</span> : RAM distribuée ; cadre vermillon : bloc RAM (DP16KD) ou multiplieur (MULT18X18D).</p>` +
         `<p>Cliquez sur une tuile pour voir ses tranches et ses LUT. <button type="button" data-lvl-go="die">Vue logique : le processeur</button></p>`;
     } else if (level === "tile") {

@@ -30,5 +30,7 @@ nextpnr-ecp5 --json system.json --textcfg system.config --um5g-85k --package CAB
   --freq 3 --seed 1 > pnr.log 2>&1 || true
 grep -E "Max frequency|LUT4|TRELLIS_FF|DP16KD|MULT18X18D|ERROR" pnr.log | tail -8
 test -s system.config
+# NOTE : provenance affichée par la page ; par défaut, la date du Verilog et la fréquence atteinte
+fmax=$(grep 'Max frequency for clock' pnr.log | grep 'div' | tail -1 | grep -o '[0-9.]* MHz' | head -1)
 python3 "$root/scripts/lab-fpga.py" system.config "$root/lab/fpga-data.js" \
-  "placement de $(git -C "$root" rev-parse --short HEAD), Verilog $(sed -n 1p "$GEN/PROVENANCE.txt" 2>/dev/null | sed 's/Verilog régénéré le //')"
+  "${NOTE:-Verilog régénéré le $(sed -n 1p "$GEN/PROVENANCE.txt" 2>/dev/null | sed 's/Verilog régénéré le //'), nextpnr-ecp5 graine 1, horloge du processeur ${fmax:-?} au plus}"
