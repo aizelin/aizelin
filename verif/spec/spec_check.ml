@@ -242,4 +242,25 @@ let () =
   Printf.printf "sortie de la spécification : %s\n" (texte spec_chars);
   (match ecart with Some e -> Printf.printf "ÉCART : %s\n" e; exit 1 | None -> ());
   if complet && Queue.length writes > 1 then (Printf.printf "ÉCART : écritures sur le bus sans rangement retiré\n"; exit 1);
-  Printf.printf "concordance : aucun écart\n"
+  Printf.printf "concordance : aucun écart\n";
+  (* SPEC_STAMP=1 (scripts/spec-check.sh, STAMP=1) : une phrase pour l'en-tête de la trace (« # spec … »),
+     affichée par Aizelin Lab *)
+  if Sys.getenv_opt "SPEC_STAMP" = Some "1" && complet then begin
+    let fr n =
+      let s = string_of_int n in
+      let l = String.length s in
+      String.concat "" (List.init l (fun i -> (if i > 0 && (l - i) mod 3 = 0 then " " else "") ^ String.make 1 s.[i]))
+    in
+    let items =
+      [ Printf.sprintf "%s instructions" (fr !n); Printf.sprintf "%s écritures de registre" (fr !nreg);
+        Printf.sprintf "%s rangements sur le bus" (fr !nst) ]
+      @ (if nf > 0 then [ Printf.sprintf "%s fautes d'accès" (fr nf) ] else [])
+      @ (if ni > 0 then [ Printf.sprintf "%s interruptions" (fr ni) ] else [])
+      @ (if spec_chars <> [] then [ Printf.sprintf "%s caractères" (fr (List.length spec_chars)) ] else [])
+    in
+    let rec liste = function [] -> "" | [ x ] -> x | [ x; y ] -> x ^ " et " ^ y | x :: r -> x ^ ", " ^ liste r in
+    Printf.printf
+      "STAMP Trace rejouée contre la spécification des théorèmes, extraite de Coq (scripts/spec-check.sh) : %s identiques à ceux du matériel%s, aucun écart.\n"
+      (liste items)
+      (if spec_chars = [] then " ; aucun caractère écrit, ni par la spécification ni par le matériel" else "")
+  end

@@ -11,6 +11,7 @@
 # OCaml spec_exec.ml/.mli), réécrit une valeur de l'extraction pour le typage d'OCaml (voir plus bas), compile le
 # pilote verif/spec/spec_check.ml (et verif/spec/spec_run.ml, pour scripts/arch-test.sh), rejoue chaque trace
 # (contrôles : en tête de spec_check.ml).
+# STAMP=1 : écrit dans chaque trace qui concorde une ligne d'en-tête « # spec … », affichée par Aizelin Lab.
 # Sortie 0 si toutes les traces concordent.
 set -e
 ROOT=${1:-$HOME/risc-v}
@@ -38,6 +39,18 @@ if [ $# -eq 0 ]; then set -- "$ROOT/lab/traces/demo.trace" "$ROOT/lab/traces/sec
 rc=0
 for t in "$@"; do
   echo "== $(basename "$t")"
-  ./spec-check "$t" 2>/dev/null || rc=1
+  if [ "${STAMP:-0}" = 1 ]; then
+    # STAMP=1 : si la trace concorde, sa ligne d'en-tête « # spec … » (affichée par Aizelin Lab) est écrite ou
+    # remplacée, juste après la première ligne
+    SPEC_STAMP=1 ./spec-check "$t" > stamp.out 2>/dev/null || rc=1
+    grep -v '^STAMP ' stamp.out
+    if grep -q '^STAMP ' stamp.out; then
+      s=$(grep '^STAMP ' stamp.out | cut -c7-)
+      awk -v s="$s" 'NR == 1 { print; print "# spec " s; next } /^# spec / { next } { print }' "$t" > "$t.spec" && mv "$t.spec" "$t"
+      echo "ligne « # spec » écrite dans $t"
+    fi
+  else
+    ./spec-check "$t" 2>/dev/null || rc=1
+  fi
 done
 exit $rc

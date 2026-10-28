@@ -145,6 +145,19 @@ Les retraits comptent la boucle d'arrêt (`jal x0, 0`) jusqu'à la fin des 20 00
 `GEN_PMP` exécutent du code en mode U : fautes PMP de données et de fetch, interruptions logicielles prises au
 milieu du programme.
 
+**Campagne étendue** (même jour, graines 21 à 220, 200 par variante, `~/risc-v-fresh12` sur `main` `98d4f88`) :
+
+| Variante | Graines concordantes | Retraits rejoués | Registres comparés | Rangements comparés au bus | Fautes d'accès | Interruptions |
+|---|---|---|---|---|---|---|
+| base | 200 / 200 | 1 053 090 | 81 315 | 16 347 | 0 | 0 |
+| `GEN_CSR` | 200 / 200 | 1 057 161 | 85 069 | 18 392 | 0 | 0 |
+| `GEN_TRAP` | 200 / 200 | 1 038 081 | 133 375 | 17 214 | 0 | 0 |
+| `GEN_IRQ` | 200 / 200 | 1 008 928 | 277 990 | 86 588 | 393 | 1 057 |
+| `GEN_PMP` | 200 / 200 | 1 016 514 | 245 618 | 73 870 | 553 | 894 |
+| **total** | **1 000 / 1 000** | **5 173 774** | **823 367** | **212 411** | **946** | **1 951** |
+
+Au plus 2 états suivis. La campagne a pris une heure.
+
 **Tests d'architecture** (`scripts/arch-test.sh` avec `SPEC_RUN`, riscv-arch-test 3.9.1, Verilog
 `generated-iaddr12`). Le pilote `verif/spec/spec_run.ml` charge l'image du test, la même que celle du matériel,
 dans l'état de reset. Il enchaîne les pas `exec_step false` jusqu'à l'instruction qui reboucle sur elle-même
@@ -261,7 +274,7 @@ EXTS="I M privilege" MISALIGN=1 GEN=hw/rtl/generated-iaddr12 CODE_LIMIT=16384 SP
 Avec la suite `privilege`, le script sort en échec à cause de `misalign-jal-01` (adresse absolue, §5) et des dix
 tests hors du domaine de la spécification (`misa`, §6) : lire le bilan, pas seulement le code de sortie.
 
-Le premier script rejoue `lab/traces/demo.trace` et `lab/traces/securite.trace`. On peut aussi lui passer
+Le premier script rejoue `lab/traces/demo.trace` et `lab/traces/securite.trace` ; avec `STAMP=1`, il écrit dans chaque trace qui concorde la ligne d'en-tête `# spec …` qu'Aizelin Lab affiche. On peut aussi lui passer
 d'autres traces en arguments. Il construit aussi `spec-run` dans `tmp/spec`. Le deuxième construit le pilote par
 le premier, sauf si `SC` donne un pilote déjà construit, et rejoue les graines demandées. Le troisième exécute
 riscv-arch-test sur le matériel, QEMU et la spécification (prérequis : `riscv64-unknown-elf-gcc`,
@@ -294,3 +307,5 @@ riscv-arch-test sur le matériel, QEMU et la spécification (prérequis : `riscv
 **Vérifié depuis un clone neuf, troisième palier** (`~/risc-v-fresh12`, commit `494e624`) : `scripts/mk-priv-bridge.sh`, `make` incrémental du dossier `processor` (rc=0), construction de `spec-check` et `spec-run` par `scripts/spec-check.sh`, puis `scripts/arch-test.sh` avec `SPEC_RUN` : 38 signatures identiques à QEMU sur le matériel et sur la spécification, 9 tests ignorés (4 min). Fusionné dans `main`.
 
 **Vérifié depuis un clone neuf, quatrième palier** (`~/risc-v-fresh12`, commit `a020687`) : construction de `spec-run`, puis `EXTS="I M privilege" MISALIGN=1 scripts/arch-test.sh` avec `SPEC_RUN` : matériel = QEMU sur 53 tests sur 54, spécification = QEMU = matériel sur 44, 10 tests hors du domaine de la spécification (4 min). Fusionné dans `main`.
+
+**Vérifié depuis un clone neuf, ligne « # spec » d'Aizelin Lab** (`~/risc-v-fresh12`, commit `dfc3a76`) : `STAMP=1 scripts/spec-check.sh` sur des copies des deux traces privées de leur ligne `# spec` : les traces produites sont identiques octet pour octet à celles du dépôt (7 min). Fusionné dans `main`.

@@ -23,6 +23,7 @@
       <label class="btn file">Ouvrir une trace<input id="file" type="file" accept=".trace,.txt" hidden></label></div>
   </header>
   <p id="note" class="note" hidden></p>
+  <p id="spec" class="spec" hidden></p>
   <p id="stats" class="stats muted"></p>
   <p id="status" class="status" hidden></p>
 
@@ -153,7 +154,7 @@
 
     <section class="card about">
       <h2>Observé, ou prouvé ?</h2>
-      <p><b>Ce que montre cette page</b> : une exécution observée. Le Verilog extrait du processeur Kami <code>p4mm</code> tourne dans Verilator avec l'image réelle du système (noyau, stubs, deux programmes CompCert). Chaque ligne est une instruction réellement retirée par le pipeline. Ce n'est pas une preuve.</p>
+      <p><b>Ce que montre cette page</b> : une exécution observée. Le Verilog extrait du processeur Kami <code>p4mm</code> tourne dans Verilator avec l'image réelle du système (noyau, stubs, deux programmes CompCert). Chaque ligne est une instruction réellement retirée par le pipeline. Ce n'est pas une preuve. La trace est aussi rejouée contre la spécification sur laquelle portent les preuves, extraite de Coq en programme : l'encadré vert en tête dit ce qui a été comparé (<code>scripts/spec-check.sh</code>, <code>docs/spec-executable.md</code>).</p>
       <p><b>Ce qui est démontré en Rocq</b>, pour toute exécution du modèle Kami et non pour celle-ci seulement, dans le cadre des hypothèses de <code>docs/tcb.md</code> (axiomes <code>propositional_extensionality</code>, <code>functional_extensionality_dep</code>, <code>eq_rect_eq</code>) :</p>
       <ul>
         <li>le port de sortie ne reçoit qu'un préfixe de « Hello from CompCert » répété, et rien d'autre (<code>KHwOut.hw_output</code>) ;</li>
@@ -165,8 +166,8 @@
         <summary>Hypothèses de ces énoncés (<code>docs/tcb.md</code>)</summary>
         <ul>
           <li><b>T1</b> noyau de Rocq et extraction : accepté.</li>
-          <li><b>T2</b> fidélité de riscv-coq, et de la spécification privilégiée écrite dans le projet, à la spécification RISC-V officielle : ouvert, recoupée par riscv-arch-test, QEMU et des tests différentiels.</li>
-          <li><b>T3</b> extraction Kami → Bluespec → Verilog : ouvert, atténué. C'est ce Verilog que la page simule.</li>
+          <li><b>T2</b> fidélité de riscv-coq, et de la spécification privilégiée écrite dans le projet, à la spécification RISC-V officielle : ouvert, recoupée par riscv-arch-test, QEMU et des tests différentiels ; la spécification extraite de Coq exécute elle-même 44 tests riscv-arch-test avec les mêmes résultats que QEMU.</li>
+          <li><b>T3</b> extraction Kami → Bluespec → Verilog : ouvert, atténué. C'est ce Verilog que la page simule, et ses exécutions sont rejouées contre la spécification extraite (cette trace, 100 programmes aléatoires).</li>
           <li><b>T4, T5</b> synthèse, placement-routage, FPGA : ouverts ; sans objet pour une simulation du RTL.</li>
           <li><b>T6</b> périphériques et mémoire écrits à la main (<code>system.v</code>) : ouvert. La mémoire et le port de sortie simulés ici sont ceux de <code>system.v</code>.</li>
           <li><b>T7 à T9</b> chaîne CompCert : partiel ou ouverts. Les énoncés cités portent sur les octets de l'image, binaires des deux programmes compris, pas sur leur code C.</li>
