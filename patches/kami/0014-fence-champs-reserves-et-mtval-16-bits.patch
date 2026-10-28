@@ -1,0 +1,50 @@
+diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
+--- a/Kami/Ex/IsaRv32.v
++++ b/Kami/Ex/IsaRv32.v
+@@ -358,7 +358,9 @@
+ 
+     Definition rv32GetDst: DstT rv32InstBytes rv32RfIdx.
+       unfold DstT; intros ty inst.
+-      refine (IF (getOpcodeE #inst == $opcode_BRANCH) then _ else _)%kami_expr.
++      (* Aizelin : fence et fence.i (opcode MISC-MEM = 15) n'écrivent pas non plus, leur rd est réservé
++         (patches/kami/0014). *)
++      refine (IF ((getOpcodeE #inst == $opcode_BRANCH) || (getOpcodeE #inst == $15)) then _ else _)%kami_expr.
+       - exact ($0)%kami_expr. (* Branch instructions should not write registers *)
+       - exact (getRdE #inst)%kami_expr.
+     Defined.
+@@ -736,11 +738,9 @@
+     Definition rv32OpOk (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
+       (((getFunct7E inst == $0) || (getFunct7E inst == $1))
+        || ((getFunct7E inst == $32) && ((getFunct3E inst == $0) || (getFunct3E inst == $5))))%kami_expr.
++    (* fence et fence.i : rd, rs1, fm et l'immédiat sont réservés, à ignorer (patches/kami/0014). *)
+     Definition rv32MiscOk (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
+-      ((getRdE inst == $0)
+-       && ((getRs1E inst == $0)
+-           && (((getFunct3E inst == $0) && (UniBit (ConstExtract 28 4 0) inst == $0))
+-               || ((getFunct3E inst == $1) && (getOffsetIE inst == $0)))))%kami_expr.
++      ((getFunct3E inst == $0) || (getFunct3E inst == $1))%kami_expr.
+     Definition rv32SysOk (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
+       (((getFunct3E inst != $0) && (getFunct3E inst != $4))
+        || ((getFunct3E inst == $0)
+@@ -759,6 +759,12 @@
+                 || ((getOpcodeE inst == $opcode_OP) && rv32OpOk inst))
+                || (((getOpcodeE inst == $kopcode_MISC_MEM) && rv32MiscOk inst)
+                    || ((getOpcodeE inst == $kopcode_SYSTEM) && rv32SysOk inst)))))%kami_expr.
++    (* mtval d'une instruction illégale : le mot si ses deux bits bas valent 11, sinon ses 16 bits bas (une
++       instruction de 16 bits par son codage) ; patches/kami/0014. *)
++    Definition rv32Mask16: Expr ty (SyntaxKind (Bit 32)) :=
++      {$$(natToWord 16 0), UniBit (Inv _) ($0 : Expr ty (SyntaxKind (Bit 16)))}%kami_expr.
++    Definition rv32IllTval (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind (Bit 32)) :=
++      (IF ((inst ~& $3) == $3) then inst else (inst ~& rv32Mask16))%kami_expr.
+     Definition rv32IsIllegal (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
+       (!(rv32Legal inst))%kami_expr.
+ 
+@@ -820,7 +826,7 @@
+        else rv32CsrField (getOffsetIE inst) kcsr_MCAUSE (st!rv32PrivStr@."mcause") rv32CsrNw
+                          (rv32CsrWen inst))%kami_expr.
+     Definition rv32NxMtval: Expr ty (SyntaxKind (Bit 32)) :=
+-      (IF rv32TrapNow st inst then (IF rv32IsIllegal inst then inst else $0)
++      (IF rv32TrapNow st inst then (IF rv32IsIllegal inst then rv32IllTval inst else $0)
+        else IF rv32IsMret inst then st!rv32PrivStr@."mtval"
+        else rv32CsrField (getOffsetIE inst) kcsr_MTVAL (st!rv32PrivStr@."mtval") rv32CsrNw
+                          (rv32CsrWen inst))%kami_expr.

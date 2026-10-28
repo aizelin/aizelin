@@ -33,6 +33,7 @@ Require Import riscv.Platform.Run.
 Require Import riscv.Platform.Memory.
 Require Import riscv.Platform.MetricMinimalMMIO.
 Require Import processor.PrivPlatform.
+Require Import processor.PmpSpec.
 Require Import processor.DecodeValid.
 Import ListNotations.
 
@@ -401,7 +402,7 @@ Section CsrSpec.
     mcomp_sat_priv (setCSRField MTVecBase v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_mtvb r v) md).
   Proof. solve_set. Qed.
   Lemma sat_set_mtvm v m mc r md postF postA :
-    mcomp_sat_priv (setCSRField MTVecMode v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_mtvm r v) md).
+    mcomp_sat_priv (setCSRField MTVecMode v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_mtvm r 0) md).
   Proof. solve_set. Qed.
   Lemma sat_set_mcc v m mc r md postF postA :
     mcomp_sat_priv (setCSRField MCauseCode v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_mcc r v) md).
@@ -428,7 +429,7 @@ Section CsrSpec.
     mcomp_sat_priv (setCSRField MEIE v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_meie r v) md).
   Proof. solve_set. Qed.
   Lemma sat_set_msip v m mc r md postF postA :
-    mcomp_sat_priv (setCSRField MSIP v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_msip r v) md).
+    mcomp_sat_priv (setCSRField MSIP v) (sP m mc r md) postF postA <-> postF tt (sP m mc r md).
   Proof. solve_set. Qed.
   Lemma sat_set_pmpcfg0 v m mc r md postF postA :
     mcomp_sat_priv (setCSRField PMPCfg0 v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_pmpcfg0 r v) md).
@@ -636,6 +637,9 @@ Section CsrSpec.
   Local Notation cSIP := (riscv.Spec.CSR.SIP).
   Local Notation cSEDeleg := (riscv.Spec.CSR.SEDeleg).
   Local Notation cSIDeleg := (riscv.Spec.CSR.SIDeleg).
+  Local Notation cMCounterEn := (riscv.Spec.CSR.MCounterEn).
+  Local Notation cMCycle := (riscv.Spec.CSR.MCycle).
+  Local Notation cMInstRet := (riscv.Spec.CSR.MInstRet).
   Local Notation cMHPM3 := (riscv.Spec.CSR.MHPMCounter3).
   Local Notation cMHPM4 := (riscv.Spec.CSR.MHPMCounter4).
   Local Notation cMHPM5 := (riscv.Spec.CSR.MHPMCounter5).
@@ -706,14 +710,14 @@ Section CsrSpec.
   Definition csr_set (h: HW) (c: CSR) (v: Z) : HW :=
     match c with
     | cMScratch => hs_mscratch h v
-    | cMTVec => hs_mtvec h v
+    | cMTVec => hs_mtvec h (Z.land v (-4))   (* isa-conf : mode direct seul, MODE relu 0 *)
     | cMEPC => hs_mepc h (Z.land v (-4))
     | cMCause => hs_mcause h v
     | cMTVal => hs_mtval h v
     | cMStatus => hs_mie (hs_mpie (hs_mpp h (mpp_filter h.(h_mpp) (bitSlice v 11 13))) (bitSlice v 7 8)) (bitSlice v 3 4)
     | cMIE => hs_msie (hs_mtie (hs_meie h (bitSlice v 11 12)) (bitSlice v 7 8)) (bitSlice v 3 4)
-    | cMIP => hs_msip h (bitSlice v 3 4)
-    | cPMPCfg0 => hs_pmpcfg0 h (Z.land v 252645135)
+    | cMIP => h                              (* isa-conf : MSIP en lecture seule *)
+    | cPMPCfg0 => hs_pmpcfg0 h (pmp_legal v)  (* isa-conf : W sans R légalisé *)
     | cPMPAddr0 => hs_pmpaddr0 h v
     | cPMPAddr1 => hs_pmpaddr1 h v
     | cPMPAddr2 => hs_pmpaddr2 h v
@@ -721,8 +725,12 @@ Section CsrSpec.
     | _ => h
     end.
 
-  (** Classes d'adresses CSR de la spécification.  [COnes] : lecture d'une constante, écriture sans effet ;
-      la constante est -1 pour les CSR sans champ et 0x40101100 pour [misa] ([ones_val]). *)
+  (** Classes des CSR de la spécification, par constructeur de [lookupCSR].  [COnes] : lecture d'une constante,
+      écriture sans effet ; c'est [misa] (0x40101100, [ones_val]).  [CZero] : lecture 0, écriture sans effet.
+      isa-conf : une adresse que [csr_exists] (patches/riscv-coq/0004, la carte du modèle Sail) ne connaît pas lève
+      une instruction illégale avant toute lecture ([perm_trap]) ; les CSR existantes sont donc de classe [CFive],
+      [COnes] ou [CZero], et celles que riscv-coq lisait -1 (sans champ, [mhpmcounter3..31]) se lisent désormais 0,
+      comme [mcounteren], [mcycle] et [minstret] (champs figés). *)
   Inductive ccls := CFive | CTrap | CZero | COnes | CFree.
 
   Definition ccls_of (c: CSR) : ccls :=
@@ -730,15 +738,15 @@ Section CsrSpec.
     | cMScratch | cMTVec | cMEPC | cMCause | cMTVal | cMStatus | cMIE | cMIP
     | cPMPCfg0 | cPMPAddr0 | cPMPAddr1 | cPMPAddr2 | cPMPAddr3 => CFive
     | cCycle | cTime | cInstRet => CTrap
-    | cMHartID | cSStatus | cSIE | cSIP => CZero
-    | cMISA
+    | cMISA => COnes
+    | cMHartID | cSStatus | cSIE | cSIP
     | cUStatus | cUIE | cUTVec | cUScratch | cUEPC | cUCause | cUTVal | cUIP | cInvalidCSR | cSEDeleg | cSIDeleg
-    | cMHPM3 | cMHPM4 | cMHPM5 | cMHPM6 | cMHPM7 | cMHPM8 | cMHPM9 | cMHPM10 | cMHPM11 | cMHPM12 | cMHPM13 | cMHPM14 | cMHPM15 | cMHPM16 | cMHPM17 | cMHPM18 | cMHPM19 | cMHPM20 | cMHPM21 | cMHPM22 | cMHPM23 | cMHPM24 | cMHPM25 | cMHPM26 | cMHPM27 | cMHPM28 | cMHPM29 | cMHPM30 | cMHPM31 => COnes
+    | cMCounterEn | cMCycle | cMInstRet
+    | cMHPM3 | cMHPM4 | cMHPM5 | cMHPM6 | cMHPM7 | cMHPM8 | cMHPM9 | cMHPM10 | cMHPM11 | cMHPM12 | cMHPM13 | cMHPM14 | cMHPM15 | cMHPM16 | cMHPM17 | cMHPM18 | cMHPM19 | cMHPM20 | cMHPM21 | cMHPM22 | cMHPM23 | cMHPM24 | cMHPM25 | cMHPM26 | cMHPM27 | cMHPM28 | cMHPM29 | cMHPM30 | cMHPM31 => CZero
     | _ => CFree
     end.
 
-  (** Constante lue d'une CSR de classe [COnes] : [misa] vaut 0x40101100 (MXL = 1, extensions I et M, mode U),
-      les autres -1. *)
+  (** Constante lue d'une CSR de classe [COnes] : [misa] vaut 0x40101100 (MXL = 1, extensions I et M, mode U). *)
   Definition ones_val (c: CSR) : Z :=
     match c with
     | cMISA => 1074794752
@@ -1032,7 +1040,15 @@ Section CsrSpec.
     intros Hc. cbv [CSRSpec.setCSR].
     destruct Hc as [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | ->]]]]]]]]]]]]; cbn [CSRGetSet.setCSR csr_set].
     - rewrite sat_set_mscratch. reflexivity.
-    - rewrite sat_bind, sat_set_mtvm, sat_set_mtvb. reflexivity.
+    - rewrite sat_bind, sat_set_mtvm, sat_set_mtvb.
+      (* isa-conf : MODE relu 0 ; la base est celle de l'adresse alignée *)
+      match goal with |- (_ <-> postF tt (sP m mc ?y md)) =>
+        replace y with (set_mtvb (set_mtvm (of_hw h) 0) (Z.shiftl (regToZ_unsigned w) (-2))); [reflexivity |] end.
+      cbv [set_mtvb set_mtvm of_hw hs_mtvec]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp
+        h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3
+        r_mscratch r_mepc r_mtval r_mtvb r_mtvm r_mcc r_mci r_mie r_mpie r_mpp r_mtie r_msie r_meie r_msip
+        r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3].
+      change (-4) with (Z.lnot (Z.ones 2)). f_equal; unfold bitSlice; Z.bitblast.
     - rewrite sat_set_mepc. reflexivity.
     - cbv [Spec.Machine.getXLEN].
       rewrite sat_bind, sat_bind, sat_get_mxl. cbn [Z.eqb Pos.eqb].
@@ -1155,8 +1171,11 @@ Section CsrSpec.
 
   (** ** Permissions et instructions CSR *)
 
+  (** Trap d'accès d'une instruction CSR : privilège insuffisant, écriture d'une CSR en lecture seule, ou (isa-conf)
+      CSR inexistante ([ExecuteCSR.csr_exists], patches/riscv-coq/0004). *)
   Definition perm_trap (md: PrivMode) (isW: bool) (c12: Z) : bool :=
-    orb (PrivMode_ltb md (decodePrivMode (bitSlice c12 8 10))) (andb (Z.eqb (bitSlice c12 10 12) 3) isW).
+    orb (orb (PrivMode_ltb md (decodePrivMode (bitSlice c12 8 10))) (andb (Z.eqb (bitSlice c12 10 12) 3) isW))
+        (negb (ExecuteCSR.csr_exists c12)).
 
   Local Notation trapA h md m mc cause :=
     (apply_out (trap_out h md m.(RiscvMachine.getPc) cause m.(RiscvMachine.getRegs)) m mc).
@@ -1169,8 +1188,9 @@ Section CsrSpec.
     intros H. cbv [ExecuteCSR.checkPermissions] in H.
     rewrite sat_bind, sat_bind, sat_get_mode in H. cbv zeta in H. cbn beta in H.
     unfold perm_trap.
-    destruct (orb (PrivMode_ltb md (decodePrivMode (bitSlice c12 8 10)))
-                  (andb (Z.eqb (bitSlice c12 10 12) 3) isW)) eqn:E.
+    destruct (orb (orb (PrivMode_ltb md (decodePrivMode (bitSlice c12 8 10)))
+                       (andb (Z.eqb (bitSlice c12 10 12) 3) isW))
+                  (negb (ExecuteCSR.csr_exists c12))) eqn:E.
     - cbv [when] in H. try rewrite E in H.
       unfold raiseException in H.
       assert (E2: regToZ_unsigned (ZToReg 2 : word) = 2) by (apply regToZ_ZToReg_small; rewrite Hw; lia).
@@ -1566,7 +1586,7 @@ Section CsrSpec.
   Definition psem_ins (ins: Instruction) (regs: Registers) (h: HW) (md: PrivMode) (pc: word) : option Out :=
     match ins with
     | CSRInstruction ci => psem_ci ci regs h md pc
-    | InvalidInstruction i => if memop i then None else Some (trap_out_i h md pc 2 i regs)
+    | InvalidInstruction i => if memop i then None else Some (trap_out_i h md pc 2 (ill_tval i) regs)
     | IInstruction _ => jump_trap ins regs h md pc
     | _ => None
     end.
@@ -1676,21 +1696,22 @@ Section CsrSpec.
         cbv [psem_ci]. eexists; split; [reflexivity | ].
         cbn [ExecuteCSR.execute] in H.
         exact (Hend m.(RiscvMachine.getRegs) h md None ltac:(destruct m; exact H)).
-    - (* InvalidInstruction i *)
+    - (* InvalidInstruction i : mtval = ill_tval i (isa-conf) *)
       change (Execute.execute (InvalidInstruction i))
-        with (raiseExceptionWithInfo (ZToReg 0) (ZToReg 2) (ZToReg i) : M unit) in H.
+        with (raiseExceptionWithInfo (ZToReg 0) (ZToReg 2) (ZToReg (ill_tval i)) : M unit) in H.
       rewrite sat_bind in H.
       assert (E2: regToZ_unsigned (ZToReg 2 : word) = 2) by (apply regToZ_ZToReg_small; rewrite Hw; lia).
-      assert (Ei: regToZ_unsigned (ZToReg i : word) = i) by (apply regToZ_ZToReg_small; exact Hi).
+      assert (Hti: 0 <= ill_tval i < 2 ^ width) by (apply ill_tval_range; [rewrite Hw; lia | exact Hi]).
+      assert (Ei: regToZ_unsigned (ZToReg (ill_tval i) : word) = ill_tval i) by (apply regToZ_ZToReg_small; exact Hti).
       apply elim_raise_hw in H.
       destruct H as [(Hi0 & _ & H) | [(Hc & _) | (_ & Hm & H)]].
-      + (* info = 0 : le mot nul *)
-        rewrite Ei in Hi0. subst i. rewrite E2 in H.
-        assert (Hm: memop 0 = false) by (vm_compute; reflexivity).
-        cbv [psem_ins]. rewrite Hm.
+      + (* info = 0 *)
+        rewrite Ei in Hi0. rewrite E2 in H.
+        assert (Hm: memop i = false) by (rewrite <- memop_ill_tval, Hi0; vm_compute; reflexivity).
+        cbv [psem_ins]. rewrite Hm, Hi0.
         eexists; split; [reflexivity | exact H].
       + exfalso. rewrite E2 in Hc. lia.
-      + rewrite Ei in H. rewrite Ei in Hm.
+      + rewrite Ei in H. rewrite Ei, memop_ill_tval in Hm.
         cbv [psem_ins]. rewrite Hm.
         eexists; split; [reflexivity | exact H].
   Qed.

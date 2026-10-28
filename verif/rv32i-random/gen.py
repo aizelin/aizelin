@@ -16,15 +16,19 @@ choisies pour atteindre les cas limites (division par zéro, MIN / -1).
 Avec GEN_CSR=1 (J3b/A1.3) : instructions Zicsr (CSRRW/S/C et variantes immédiates) sur les cinq CSR
 du cœur (mscratch, mtvec, mepc, mcause, mtval), avec rd quelconque ou x0 ; les cinq CSR sont lues et
 rangées à RESULT_BASE + 4*32.. avant le marqueur.
-Avec GEN_TRAP=1 (J3b/A2.1) : ecall, ebreak, mot nul (instruction illégale), accès aux CSR particulières (mhartid, cycle,
-time, instret, adresses sans champ) ; mtvec pointe sur un gestionnaire (mepc += 4 ; mret) placé à 0xF00.
+Avec GEN_TRAP=1 (J3b/A2.1) : ecall, ebreak, mot nul (instruction illégale), accès aux CSR particulières (isa-conf : CSR
+inexistantes et écriture d'une CSR en lecture seule = trap de cause 2 ; CSR existantes sans registre lues 0) ; mtvec
+pointe sur un gestionnaire (mepc += 4 ; mret) placé à 0xF00.
 Avec GEN_TRAP=1 (J3b/A2.3), instructions illégales générales (mots aléatoires, encodages valides altérés :
-OP/OP-IMM à funct7 faux, JALR à funct3 non nul, fence/fence.i mal formés, SYSTEM à funct3 = 4 ou à champs faux,
-opcodes inexistants) : trap de cause 2, mtval = le mot ; fence et fence.i valides s'exécutent comme des NOP.
+OP/OP-IMM à funct7 faux, JALR à funct3 non nul, MISC-MEM à funct3 autre que 0 et 1, SYSTEM à funct3 = 4 ou à champs faux,
+opcodes inexistants) : trap de cause 2, mtval = le mot (ses 16 bits bas si ses deux bits bas ne valent pas 11 : codage
+d'une instruction de 16 bits, isa-conf) ; fence et fence.i, champs réservés quelconques, s'exécutent comme des NOP.
 Avec GEN_CSR=1 ou GEN_TRAP=1 (J3b/A3.0) : mstatus (0x300), mie (0x304), mip (0x344) lus et écrits champ par champ
-(MIE bit 3, MPIE bit 7, MPP bits 12:11 filtré sur {0, 3} ; MSIE/MSIP bit 3, MTIE bit 7, MEIE bit 11 ; tous les autres
-bits lisent 0 et s'écrivent sans effet), sstatus / sie / sip (0x100, 0x104, 0x144 : lisent 0, écriture ignorée), wfi et
-sfence.vma (sans effet) ; les traps mettent MPIE := MIE, MIE := 0, MPP := M ; mret met MIE := MPIE, MPIE := 1, MPP := U.
+(MIE bit 3, MPIE bit 7, MPP bits 12:11 filtré sur {0, 3} ; MSIE bit 3, MTIE bit 7, MEIE bit 11 ; isa-conf : MSIP en
+lecture seule, toujours 0 ; tous les autres bits lisent 0 et s'écrivent sans effet), mcounteren, mhpmcounter3,
+pmpcfg1 (lus 0, écriture ignorée), wfi et sfence.vma (sans effet) ; les traps mettent MPIE := MIE, MIE := 0,
+MPP := M ; mret met MIE := MPIE, MPIE := 1, MPP := U ; isa-conf : mtvec garde l'adresse écrite alignée sur 4,
+pmpcfg0 légalise un octet W sans R (pmp_legal).
 Hors périmètre volontairement : accès non alignés, autres CSR, instructions A/F, mode U, uret / sret (échecs de
 plateforme), encodages réservés d'opcode LOAD, STORE ou BRANCH (le matériel les exécute comme lw, sw, branche non
 prise : la plateforme refuse leur trap).
@@ -39,34 +43,54 @@ import sys
 
 TIMER_ON = os.environ.get("GEN_TIMER", "0") == "1"        # J3b/A3.2 : interruptions de timer (MTIP), rejeu d'oracle
 PMP_ON = os.environ.get("GEN_PMP", "0") == "1"            # J3b/A4.2 : régions PMP aléatoires avant les blocs en mode U ; C4b : et fetch vérifié (frontière X dans le bloc)
-IRQ_ON = os.environ.get("GEN_IRQ", "0") == "1" or TIMER_ON or PMP_ON    # J3b/A3.1 : interruptions (MSIP) et mode U
+IRQ_ON = os.environ.get("GEN_IRQ", "0") == "1" or TIMER_ON or PMP_ON    # J3b/A3.1 : blocs en mode U (isa-conf : MSIP en
+                                                                         # lecture seule, plus d'interruption logicielle)
 TRAP_ON = os.environ.get("GEN_TRAP", "0") == "1" or IRQ_ON
 CSR_ON = os.environ.get("GEN_CSR", "0") == "1" or TRAP_ON
 # scripts/sail-random.sh (GEN_SAIL=1) : rester dans le domaine où l'ISA et le cœur s'accordent, pour comparer le cœur
-# au modèle officiel Sail.  Sont exclus les écarts du cœur à l'ISA (docs/spec-sail.md) : CSR inexistantes (lues -1 ou
-# 0 au lieu d'un trap), MSIP posé par instruction CSR (lecture seule dans l'ISA : pas d'interruption logicielle),
-# sfence.vma sans mode S (illégale dans l'ISA), fence et fence.i à champs réservés non nuls (exécutées dans l'ISA),
-# et les valeurs que le cœur garde là où l'ISA les légalise (MODE de mtvec, MPRV et TW de mstatus, MPP réservé, pmpcfg0
-# réservé, bits de pmpaddr au-delà des 32 bits d'adresse physique).
+# au modèle officiel Sail.  Sont exclus les écarts du cœur à l'ISA qui restent (docs/spec-sail.md) : mcycle et minstret
+# lus 0 (Sail compte), sfence.vma sans mode S (illégale dans l'ISA), MPRV et TW de mstatus figés ; et les choix laissés
+# par l'ISA où Sail en fait un autre : mtval d'un trap d'accès CSR (0 pour le cœur, le mot pour Sail), code réservé
+# écrit dans mcause, bits de pmpaddr au-delà des 32 bits d'adresse physique.
 SAIL_ON = os.environ.get("GEN_SAIL", "0") == "1"
 CSRS = [0x340, 0x305, 0x341, 0x342, 0x343]     # mscratch, mtvec, mepc, mcause, mtval
 # J3b/A2.1 : en mode GEN_TRAP, mscratch (sauvegarde de x31 par le gestionnaire) et mtvec (adresse du
 # gestionnaire) sont réservés ; le corps touche mepc, mcause, mtval et quelques CSR à comportement
-# particulier : mhartid (lecture 0, écriture = trap), cycle/time/instret (tout accès = trap) et des
-# adresses sans champ (lecture -1, écriture ignorée) ; misa-fence : misa (lecture 0x40101100, MXL = 1, I, M et
-# mode U, écriture ignorée).
-# GEN_SAIL : ni cycle/time/instret ni écriture de mhartid (traps dont le cœur met mtval à 0, quand Sail, comme le cœur
-# pour une instruction indécodable, y met le mot : l'ISA laisse le choix, Sail n'a qu'un réglage pour les deux)
-CSRS_ODD = [0xF14, 0x301] if SAIL_ON else [0xF14, 0xC00, 0xC01, 0xC02, 0x000, 0xB03, 0x102, 0x301]
+# particulier.  isa-conf : la carte des CSR existantes est celle du modèle Sail (csr_exists) ; toute autre adresse
+# lève une instruction illégale (cause 2, mtval 0), comme l'écriture d'une CSR en lecture seule (bits 11:10 = 11) ;
+# les CSR existantes sans registre se lisent 0, écriture ignorée ; misa se lit 0x40101100.
+# GEN_SAIL : aucun trap d'accès CSR (le cœur met mtval à 0, Sail y met le mot : l'ISA laisse le choix), ni mcycle,
+# minstret et leurs moitiés hautes (lus 0 par le cœur, comptés par Sail).
+CSRS_ODD = ([0xF11, 0xF12, 0xF13, 0xF14, 0xF15, 0x301, 0x30A, 0x310, 0x31A, 0x323, 0x33F, 0xB1F, 0xB83, 0x3A3, 0x3BF]
+            + ([] if SAIL_ON else [0xB00, 0xB02, 0xB80, 0xB82, 0xC00, 0xC01, 0xC02, 0x000, 0x102, 0x100, 0x104,
+                                   0x144, 0x302, 0x320, 0x345, 0x3A4, 0x3C0, 0x7A0, 0xB01, 0xF10, 0xF16, 0xFFF]))
 MISA = 0x40101100
-CSR_PMP = [0x3A0, 0x3B0, 0x3B1, 0x3B2, 0x3B3]    # J3b/A4.0 : pmpcfg0, pmpaddr0..3 (lecture/écriture ; pmpcfg0 filtré par PMP_MASK)
+CSR_PMP = [0x3A0, 0x3B0, 0x3B1, 0x3B2, 0x3B3]    # J3b/A4.0 : pmpcfg0, pmpaddr0..3 (lecture/écriture ; pmpcfg0 légalisé par pmp_legal)
 PMP_MASK = 0x0F0F0F0F                          # R W X et bit bas de A (OFF/TOR) de chaque octet ; L et réservés à 0
 CSR_NEW = [0x300, 0x304, 0x344] + CSR_PMP       # J3b/A3.0 : mstatus, mie, mip ; A4.0 : + PMP
 CSRS_BODY = ([0x341, 0x342, 0x343] if TRAP_ON else CSRS) + CSR_NEW
-CSR_SABS = [] if SAIL_ON else [0x100, 0x104, 0x144]   # sstatus, sie, sip : cœur sans mode S, lisent 0, écriture ignorée
-CSR_READBACK = CSRS + CSR_NEW + CSR_SABS       # lues et rangées à RESULT_BASE + 4*32.. en fin de programme
+CSR_ZERO = [0x306, 0xB03, 0x3A1]               # isa-conf : mcounteren, mhpmcounter3, pmpcfg1 : existent, lus 0, écriture ignorée
+CSR_READBACK = CSRS + CSR_NEW + CSR_ZERO       # lues et rangées à RESULT_BASE + 4*32.. en fin de programme
 N_RB = len(CSR_READBACK)
-N_RB_DUMP = len(CSRS) + len(CSR_NEW) + 3       # mots de CSR que verif/rv32i-random/tb.v imprime (GEN_SAIL en écrit moins)
+N_RB_DUMP = len(CSRS) + len(CSR_NEW) + 3       # mots de CSR que verif/rv32i-random/tb.v imprime
+
+
+def csr_exists(a):
+    """isa-conf : CSR existantes, carte du modèle Sail (RV32IM, modes M et U, sans S ni compteurs U) ; copie de
+    csr_exists de patches/riscv-coq/0004 et de rv32CsrExists de patches/kami/0015."""
+    return (a in (0x300, 0x301, 0x304, 0x305, 0x306, 0x30A, 0x310, 0x31A) or 0x323 <= a <= 0x33F or 0x340 <= a <= 0x344
+            or 0x3A0 <= a <= 0x3A3 or 0x3B0 <= a <= 0x3BF or (0xB00 <= a <= 0xB1F and a != 0xB01)
+            or (0xB80 <= a <= 0xB9F and a != 0xB81) or 0xF11 <= a <= 0xF15)
+
+
+def pmp_legal(v):
+    """isa-conf : pmpcfg0 WARL : masque 0x0F0F0F0F, puis un octet avec W = 1 et R = 0 (réservé) perd R, W et X, comme
+    dans le modèle Sail."""
+    m = v & PMP_MASK
+    for k8 in range(4):
+        if (m >> (8 * k8)) & 3 == 2:
+            m &= ~(7 << (8 * k8))
+    return m
 HANDLER = 0xF00             # adresse du gestionnaire de trap (mtvec) : dans les 1024 mots de la mémoire programme
 # A3.1 : journal des traps et interruptions tenu par le gestionnaire (mscratch pointe dessus pendant le corps) :
 # mot 0 = x30 sauvé, mot 1 = x29 sauvé, mot 2 = nombre d'entrées, puis (mepc, mcause) par entrée.
@@ -144,9 +168,9 @@ def classify(inst):
             return "ok" if f3 in (0, 5) else "illegal"
         return "illegal"
     if op == OP_MISC:
-        if rd == 0 and rs1 == 0 and f3 == 0 and (inst >> 28) == 0:
+        if f3 == 0:                                       # isa-conf : rd, rs1 et fm réservés, ignorés
             return "ok"                                   # fence
-        if rd == 0 and rs1 == 0 and f3 == 1 and imm12 == 0:
+        if f3 == 1:                                       # isa-conf : imm, rs1 et rd réservés, ignorés
             return "ok"                                   # fence.i
         return "illegal"
     if op == OP_SYSTEM:
@@ -178,9 +202,7 @@ def rand_illegal(rnd):
             w = rnd.choice(bases)
             for _ in range(rnd.choice([1, 1, 2, 3])):
                 w ^= 1 << rnd.randrange(32)
-        # GEN_SAIL : ni fence à champs réservés, ni mot dont les deux bits bas ne valent pas 11 (instruction de 16 bits
-        # par son codage : l'ISA veut ses 16 bits dans mtval, le cœur y met le mot entier)
-        if classify(w) == "illegal" and not (SAIL_ON and (w & 0x7F == OP_MISC or w & 3 != 3)):
+        if classify(w) == "illegal":
             return w
 
 
@@ -250,9 +272,8 @@ def gen(seed, n, cut=None, m_ext=True):
     reg = lambda: rnd.randrange(1, 31)       # x1..x30 : cibles et sources (x31 réservé)
 
     def rwx(n):
-        """Bits R W X d'une entrée PMP (tirés parmi n valeurs) ; GEN_SAIL : W sans R (réservé) devient R W."""
-        b = rnd.randrange(n)
-        return b | 1 if SAIL_ON and b & 2 else b
+        """Bits R W X d'une entrée PMP (tirés parmi n valeurs ; W sans R, réservé, est légalisé par pmp_legal)."""
+        return rnd.randrange(n)
     src = lambda: rnd.choice([0] + list(range(1, 31)))
     if TRAP_ON:                              # mtvec := gestionnaire (x1 est réécrit juste après)
         prog.append(u_type(1, 1, OP_LUI))                        # x1 = 0x1000
@@ -294,14 +315,14 @@ def gen(seed, n, cut=None, m_ext=True):
                        i_type(0x304, 30, rnd.choice([2, 3]), 0, OP_SYSTEM)]   # csrrs/csrrc x0, mie, x30
             forbidden.update(range(i + 1, i + len(blk)))              # un saut n'atterrit jamais au milieu du bloc
             prog.extend(blk)
-        elif IRQ_ON and rnd.random() < 0.10:                  # A3.1 : poser ou lever MSIP, MSIE, MIE
+        elif IRQ_ON and rnd.random() < 0.10:                  # A3.1 : basculer MSIE, MIE ; isa-conf : écrire MSIP est sans effet
             prog.append(rnd.choice(
-                ([] if SAIL_ON else [i_type(0x344, 8, 6, 0, OP_SYSTEM)] * 2) +           # csrrsi x0, mip, 8  (MSIP := 1)
+                [i_type(0x344, 8, 6, 0, OP_SYSTEM)] * 2 +                                # csrrsi x0, mip, 8  (sans effet)
                 [i_type(0x304, 8, 6, 0, OP_SYSTEM),                                      # csrrsi x0, mie, 8  (MSIE := 1)
                  i_type(0x300, 8, 6, 0, OP_SYSTEM), i_type(0x300, 8, 6, 0, OP_SYSTEM),   # csrrsi x0, mstatus, 8 (MIE := 1)
                  i_type(0x300, 8, 7, 0, OP_SYSTEM),                                      # csrrci x0, mstatus, 8 (MIE := 0)
                  i_type(0x304, 8, 7, 0, OP_SYSTEM),                                      # csrrci x0, mie, 8  (MSIE := 0)
-                 i_type(0x344, 8, 7, 0, OP_SYSTEM)]))                                    # csrrci x0, mip, 8  (MSIP := 0)
+                 i_type(0x344, 8, 7, 0, OP_SYSTEM)]))                                    # csrrci x0, mip, 8  (sans effet)
         elif IRQ_ON and rnd.random() < 0.03 and room > 24:    # A3.1 : bloc exécuté en mode U
             r = reg()
             blk = []
@@ -320,7 +341,7 @@ def gen(seed, n, cut=None, m_ext=True):
                 if writes is None:                              # A4.2 : deux régions TOR autour de la zone de données
                     cfg = (0x08 | rwx(8)) | ((0x08 | rwx(8)) << 8) if rnd.random() < 0.7 else (0x08 | rwx(8))
                     if rnd.random() < 0.15:
-                        v0 = 0x3FFFFFFF if SAIL_ON else MASK       # région 0 couvrant tout l'espace
+                        v0 = 0x3FFFFFFF if SAIL_ON else MASK       # région 0 couvrant tout l'espace (Sail : 30 bits de pmpaddr)
                     writes = ((0x3B0, v0), (0x3B1, v1), (0x3A0, cfg))
                 for csr_a, v in writes:
                     blk += [u_type(((v + 0x800) >> 12) & 0xFFFFF, r, OP_LUI),
@@ -339,8 +360,12 @@ def gen(seed, n, cut=None, m_ext=True):
             prog.append(rnd.choice([0x00000073, 0x00100073, 0x00000000]))    # ecall, ebreak, mot nul
         elif TRAP_ON and rnd.random() < 0.06:
             prog.append(rand_illegal(rnd))                        # A2.3 : instruction illégale générale
-        elif TRAP_ON and rnd.random() < 0.02:
-            prog.append(rnd.choice([OP_MISC | (rnd.randrange(256) << 20), 0x0000100F]))    # fence, fence.i valides
+        elif TRAP_ON and rnd.random() < 0.02:                 # fence, fence.i
+            if rnd.random() < 0.5:
+                prog.append(rnd.choice([OP_MISC | (rnd.randrange(256) << 20), 0x0000100F]))
+            else:                                             # isa-conf : rd, rs1, fm et immédiat réservés quelconques
+                prog.append(OP_MISC | (rnd.randrange(32) << 7) | (rnd.choice([0, 1]) << 12) | (rnd.randrange(32) << 15)
+                            | (rnd.randrange(4096) << 20))
         elif TRAP_ON and rnd.random() < 0.04:                 # A2.2 : saut ou branche à cible désalignée (ne saute jamais)
             kind = rnd.choice(["jal", "jalr", "br"])
             if kind == "jal":
@@ -355,34 +380,27 @@ def gen(seed, n, cut=None, m_ext=True):
             f3 = rnd.choice([1, 2, 3, 5, 6, 7])
             rs1f = rnd.randrange(32) if f3 >= 5 else rnd.choice([0, 0] + list(range(1, 31)))
             if TRAP_ON:
-                addr = rnd.choice(CSRS_BODY + (CSRS_ODD + CSR_SABS if rnd.random() < 0.4 else []))
+                addr = rnd.choice(CSRS_BODY + (CSRS_ODD + CSR_ZERO if rnd.random() < 0.4 else []))
             else:
-                addr = rnd.choice(CSRS_BODY + (CSR_SABS if rnd.random() < 0.2 else []))
-            if addr == 0x344 and not IRQ_ON:      # A3.1 : sans gestionnaire d'interruption, MSIP ne doit jamais être posé
-                f3 = rnd.choice([3, 7])           # (csrrc / csrrci)
-            if SAIL_ON and addr in (0x344, 0xF14):   # GEN_SAIL : mip (MSIP en lecture seule dans l'ISA) et mhartid seulement lus
+                addr = rnd.choice(CSRS_BODY + (CSR_ZERO if rnd.random() < 0.2 else []))
+            if SAIL_ON and addr >> 10 == 3:          # GEN_SAIL : CSR en lecture seule seulement lues (pas de trap d'accès)
                 f3, rs1f = rnd.choice([2, 3]), 0
-            elif SAIL_ON and (addr in (0x300, 0x305, 0x342) or addr in CSR_PMP):
-                # GEN_SAIL : valeur légale construite dans un registre, puis csrrw (csrrs et csrrc gardent la valeur
-                # légale, sauf pour pmpcfg0 où seul csrrw est sûr)
+            elif SAIL_ON and (addr in (0x300, 0x342) or addr in CSR_PMP):
+                # GEN_SAIL : valeur construite dans un registre, puis csrrw : mstatus (MPRV et TW, figés par le cœur, à 0 ;
+                # MPP réservé exclu), mcause (WLRL : codes existants), pmpaddr (30 bits : Sail n'en garde pas plus)
                 if addr == 0x300:
                     v = (rnd.getrandbits(1) << 3) | (rnd.getrandbits(1) << 7) | (rnd.choice([0, 3]) << 11)
-                elif addr == 0x305:
-                    v = rnd.getrandbits(32) & ~3
                 elif addr == 0x342:                   # mcause est WLRL : seulement des codes existants
                     v = rnd.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 0x80000003, 0x80000007, 0x8000000B])
                 elif addr == 0x3A0:
-                    v = 0
-                    for k8 in range(4):
-                        b = rnd.getrandbits(4)                # R W X et bit bas de A
-                        v |= (b | 1 if b & 2 else b) << (8 * k8)   # W sans R est réservé
+                    v = rnd.getrandbits(32)           # isa-conf : légalisé comme dans Sail (pmp_legal)
                 else:
                     v = rnd.getrandbits(30)
                 r = reg()
                 prog.append(u_type(((v + 0x800) >> 12) & 0xFFFFF, r, OP_LUI))
                 prog.append(i_type(sx(v & 0xFFF, 12), r, 0, r, OP_IMM))
                 forbidden.update(range(i + 1, i + 3))   # un saut n'atterrit jamais entre la construction et l'écriture
-                f3, rs1f = (1 if addr in (0x3A0, 0x342) else rnd.choice([1, 2, 3])), r
+                f3, rs1f = (1 if addr in (0x342,) or addr in CSR_PMP else rnd.choice([1, 2, 3])), r
             prog.append(i_type(addr, rs1f, f3, rnd.choice([0] + [reg()] * 3), OP_SYSTEM))
         elif k < 0.04:
             prog.append(u_type(rnd.getrandbits(20), reg(), OP_LUI))
@@ -507,27 +525,23 @@ class Ref:
             return (self.meie << 11) | (self.mtie << 7) | (self.msie << 3)
         if a == 0x344:
             return self.msip << 3
-        if a in (0xF14, 0x100, 0x104, 0x144):
-            return 0
         if a == 0x301:
             return MISA
-        assert a in CSRS_ODD, hex(a)                  # sans champ : lecture -1
-        return MASK
+        assert csr_exists(a), hex(a)                  # isa-conf : toute autre CSR existante se lit 0
+        return 0
 
     def csr_write(self, a, new):
-        if a in self.csr:
-            self.csr[a] = new & (MASK & ~3 if a == 0x341 else MASK)
+        if a in self.csr:                             # mepc : alignement sur 4 ; isa-conf : mtvec, mode direct seul
+            self.csr[a] = new & (MASK & ~3 if a in (0x341, 0x305) else MASK)
         elif a in self.pmp:
-            self.pmp[a] = new & (PMP_MASK if a == 0x3A0 else MASK)
+            self.pmp[a] = pmp_legal(new) if a == 0x3A0 else new & MASK
         elif a == 0x300:
             self.mie, self.mpie = (new >> 3) & 1, (new >> 7) & 1
             if (new >> 11) & 3 in (0, 3):             # MPP : WARL, seulement U (0) et M (3)
                 self.mpp = (new >> 11) & 3
         elif a == 0x304:
             self.msie, self.mtie, self.meie = (new >> 3) & 1, (new >> 7) & 1, (new >> 11) & 1
-        elif a == 0x344:
-            self.msip = (new >> 3) & 1
-        # les autres (mhartid, S absents, sans champ) : écriture ignorée
+        # les autres (isa-conf : mip, dont MSIP en lecture seule, misa, CSR lues 0) : écriture ignorée
 
     def pmp_ok(self, store, addr, sz):
         """A4.2 : règle PMP (TOR seulement, entrée de plus petit numéro, couverture totale, mode M sans verrou)."""
@@ -642,7 +656,7 @@ class Ref:
         if self.mode == 0:                             # en mode U, le générateur n'émet que ecall et des instructions sans privilège
             assert (inst & 0x7F) != OP_SYSTEM or inst == 0x73, hex(inst)
         if TRAP_ON and classify(inst) == "illegal":    # instruction illégale (A2.3) : cause 2, mtval = le mot
-            self.trap(2, inst)
+            self.trap(2, inst if inst & 3 == 3 else inst & 0xFFFF)   # isa-conf : mtval = l'instruction dans sa longueur
             return
         op = inst & 0x7F
         rd, f3, rs1, rs2, f7 = (inst >> 7) & 31, (inst >> 12) & 7, (inst >> 15) & 31, (inst >> 20) & 31, inst >> 25
@@ -703,8 +717,8 @@ class Ref:
         elif op == OP_SYSTEM and f3 != 0:
             a_csr = inst >> 20
             wen = f3 in (1, 5) or rs1 != 0             # l'instruction écrit-elle la CSR ?
-            if a_csr in (0xC00, 0xC01, 0xC02) or (a_csr == 0xF14 and wen):
-                self.trap(2)                           # cycle/time/instret : toujours ; mhartid : écriture
+            if not csr_exists(a_csr) or (a_csr >> 10 == 3 and wen):
+                self.trap(2)                           # isa-conf : CSR inexistante, ou écriture d'une CSR en lecture seule
                 return
             old = self.csr_read(a_csr)
             src = rs1 if f3 >= 5 else a                # variantes immédiates : champ rs1 = uimm

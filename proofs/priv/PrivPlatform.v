@@ -59,21 +59,26 @@ Record PrivRegs := mkPrivRegs {
   (* A3.0 : bits d'activation et d'attente des interruptions M (ajoutés à la fin : la
      numérotation des champs du matériel, hf1 à hf9, ne change pas). *)
   r_mtie: Z; r_msie: Z; r_meie: Z;   (* MTIE, MSIE, MEIE : mémorisés *)
-  r_msip: Z;                          (* MSIP : mémorisé, écrit par csrw mip *)
+  r_msip: Z;                          (* MSIP : isa-conf, en lecture seule (un seul cœur, pas de registre msip) ;
+                                         reste à sa valeur de reset, 0 *)
   (* A4.0 : registres de la protection mémoire (PMP), ajoutés à la fin ; pmpcfg0 est WARL (A4.2 : bits R W X et bit bas
-     de A de chaque octet, donc A dans {OFF, TOR} ; verrou L et bits réservés à 0), les pmpaddr sont des mots entiers. *)
+     de A de chaque octet, donc A dans {OFF, TOR} ; verrou L et bits réservés à 0 ; isa-conf : W sans R légalisé,
+     [pmp_legal]), les pmpaddr sont des mots entiers. *)
   r_pmpcfg0: Z; r_pmpaddr0: Z; r_pmpaddr1: Z; r_pmpaddr2: Z; r_pmpaddr3: Z;
 }.
 
 (** Champs que le cœur (M + U, sans S) fige à 0 : lecture 0, écriture ignorée (décision D7 de
     docs/j3b-zicsr-traps.md §8.2) — champs de S et d'U que [getCSR]/[setCSR] de riscv-coq touchent
     en lisant ou écrivant [mstatus], [mie], [mip], [sstatus], [sie], [sip] ; [TSR], [TW], [TVM],
-    [MPRV], [MXR], [SUM] ; [MTIP] et [MEIP] (lecture seule, sans source avant A3.2). *)
+    [MPRV], [MXR], [SUM] ; [MTIP] et [MEIP] (lecture seule, sans source avant A3.2) ; isa-conf : les compteurs
+    [mcycle] et [minstret] (lus 0, écart consigné dans docs/spec-sail.md) et les bits de [mcounteren] (aucun compteur
+    de niveau U). *)
 Definition frozen_field (f: CSRField) : bool :=
   match f with
   | TSR | TW | TVM | MXR | SUM | MPRV | SPP | SPIE | SIE
   | MEIP | SEIP | UEIP | MTIP | STIP | UTIP | SSIP | USIP
-  | SEIE | STIE | SSIE => true
+  | SEIE | STIE | SSIE
+  | MCycle | MInstRet | MHPM | MIR | MTM | MCY => true
   | _ => false
   end.
 
@@ -155,7 +160,7 @@ Definition set_msip (r: PrivRegs) (v: Z) : PrivRegs :=
              r.(r_mtie) r.(r_msie) r.(r_meie) v r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 
 Definition set_pmpcfg0 (r: PrivRegs) (v: Z) : PrivRegs :=
-  mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) (Z.land v 252645135) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
+  mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) (pmp_legal v) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 Definition set_pmpaddr0 (r: PrivRegs) (v: Z) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) v r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3).
 Definition set_pmpaddr1 (r: PrivRegs) (v: Z) : PrivRegs :=
@@ -171,7 +176,7 @@ Definition regs_set (r: PrivRegs) (f: CSRField) (v: Z) : option PrivRegs :=
   | MEPC => Some (set_mepc r v)
   | MTVal => Some (set_mtval r v)
   | MTVecBase => Some (set_mtvb r v)
-  | MTVecMode => Some (set_mtvm r v)
+  | MTVecMode => Some (set_mtvm r 0)   (* isa-conf : mode direct seul, MODE WARL relu 0 *)
   | MCauseCode => Some (set_mcc r v)
   | MCauseInterrupt => Some (set_mci r v)
   | MIE => Some (set_mie r v)
@@ -180,7 +185,7 @@ Definition regs_set (r: PrivRegs) (f: CSRField) (v: Z) : option PrivRegs :=
   | MTIE => Some (set_mtie r v)
   | MSIE => Some (set_msie r v)
   | MEIE => Some (set_meie r v)
-  | MSIP => Some (set_msip r v)
+  | MSIP => Some r                     (* isa-conf : MSIP en lecture seule (un seul cœur, ISA §3.1.9) *)
   | PMPCfg0 => Some (set_pmpcfg0 r v)
   | PMPAddr0 => Some (set_pmpaddr0 r v)
   | PMPAddr1 => Some (set_pmpaddr1 r v)

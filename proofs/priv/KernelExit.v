@@ -19,6 +19,7 @@ Require Import riscv.Platform.Memory.
 Require Import riscv.Platform.RiscvMachine.
 Require Import riscv.Platform.MinimalMMIO.
 Require Import processor.PrivPlatform.
+Require Import processor.PmpSpec.
 Require Import processor.CsrSpec.
 Require Import processor.KernelMem.
 Require Import processor.KernelTrip.
@@ -84,10 +85,11 @@ Section KernelExit.
   Lemma in_save_regs_complete r : 1 <= r <= 31 -> r <> 2 -> In r save_regs.
   Proof. intros H1 H2. cbv [save_regs]. cbn [In]. lia. Qed.
 
-  Lemma csr_set_pmpcfg0 h v : csr_set h (lookupCSR 928) v = hs_pmpcfg0 h (Z.land v 252645135).
+  Lemma csr_set_pmpcfg0 h v : csr_set h (lookupCSR 928) v = hs_pmpcfg0 h (pmp_legal v).
   Proof. reflexivity. Qed.
 
-  Lemma land_cfgP z : z = cfgP0 \/ z = cfgP1 -> Z.land z 252645135 = z.
+  (** Les deux configurations du noyau sont légales : l'écriture les garde (isa-conf : ni octet W sans R). *)
+  Lemma land_cfgP z : z = cfgP0 \/ z = cfgP1 -> pmp_legal z = z.
   Proof. intros [-> | ->]; vm_compute; reflexivity. Qed.
 
   Lemma hw_ok_pmpcfg h z : @hw_ok width h -> (z = cfgP0 \/ z = cfgP1) -> @hw_ok width (csr_set h (lookupCSR 928) z).

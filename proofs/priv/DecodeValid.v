@@ -1,7 +1,7 @@
 (** * Instructions légales : le décodeur de riscv-coq face à un prédicat de champs.
 
-    J3b/A2.3.  Le matériel doit lever une exception d'instruction illégale (cause 2, [mtval] = le
-    mot) exactement quand [decode RV32IM] rend [InvalidInstruction].  Ce fichier ne dépend que de
+    J3b/A2.3.  Le matériel doit lever une exception d'instruction illégale (cause 2, [mtval] =
+    [ill_tval] du mot, plus bas) exactement quand [decode RV32IM] rend [InvalidInstruction].  Ce fichier ne dépend que de
     riscv-coq : il définit [m_valid], un prédicat booléen sur les champs du mot (le matériel en
     calcule une copie conforme), et démontre
     [decode RV32IM w = InvalidInstruction w <-> m_valid w = false].
@@ -39,10 +39,9 @@ Definition m_opimm (f3 f6 b25: Z) : bool :=
 Definition m_op (f3 f7: Z) : bool :=
   orb (orb (Z.eqb f7 0) (Z.eqb f7 1)) (andb (Z.eqb f7 32) (orb (Z.eqb f3 0) (Z.eqb f3 5))).
 
-(** MISC_MEM : fence et fence.i. *)
-Definition m_misc (f3 rd rs1 msb4 f12: Z) : bool :=
-  andb (Z.eqb rd 0) (andb (Z.eqb rs1 0)
-       (orb (andb (Z.eqb f3 0) (Z.eqb msb4 0)) (andb (Z.eqb f3 1) (Z.eqb f12 0)))).
+(** MISC_MEM : fence et fence.i.  Leurs champs rd, rs1, fm et l'immédiat sont réservés et à ignorer (ISA ;
+    patches/riscv-coq/0003 et kami/0014, isa-conf) : seul funct3 compte. *)
+Definition m_misc (f3 rd rs1 msb4 f12: Z) : bool := orb (Z.eqb f3 0) (Z.eqb f3 1).
 
 (** SYSTEM : Zicsr (funct3 sauf 0 et 4), puis sfence.vma, ecall, ebreak, uret, sret, mret, wfi. *)
 Definition m_sysf0 (rd rs1 f7 f12: Z) : bool :=
@@ -72,20 +71,6 @@ Definition m_valid (w: Z) : bool :=
                 (orb (andb (Z.eqb opc 15) (m_misc f3 rd rs1 msb4 f12))
                      (andb (Z.eqb opc 115) (m_sys f3 rd rs1 f7 f12))))).
 
-Lemma signExtend12_zero (x: Z) : 0 <= x < 4096 -> Z.eqb (signExtend 12 x) 0 = Z.eqb x 0.
-Proof.
-  intros H. unfold signExtend. rewrite Z.smodulo_pow2.
-  destruct (Z.eqb_spec x 0) as [-> | N].
-  - reflexivity.
-  - destruct (Z.eqb_spec ((x + 2 ^ (12 - 1)) mod 2 ^ 12 - 2 ^ (12 - 1)) 0) as [E | _]; [| reflexivity].
-    exfalso. apply N. change (2 ^ (12 - 1)) with 2048 in E. change (2 ^ 12) with 4096 in E.
-    assert (0 <= x + 2048 < 8192) by lia.
-    destruct (Z_lt_ge_dec (x + 2048) 4096) as [L | G].
-    + rewrite Z.mod_small in E by lia. lia.
-    + rewrite <- (Z.mod_add (x + 2048) (-1) 4096) in E by lia.
-      rewrite Z.mod_small in E by lia. lia.
-Qed.
-
 Ltac sp :=
   match goal with
   | |- context [Z.eqb (bitSlice ?w ?a ?b) ?k] =>
@@ -100,9 +85,6 @@ Ltac inline_consts :=
 Lemma dec_inv_iff w :
   (decode RV32IM w = InvalidInstruction w <-> m_valid w = false).
 Proof.
-  assert (Hr: 0 <= bitSlice w 20 32 < 4096).
-  { rewrite bitSlice_alt by lia. change (2 ^ (32 - 20)) with 4096.
-    split; apply Z.mod_pos_bound; lia. }
   assert (Hr3: 0 <= bitSlice w 12 15 < 8).
   { rewrite bitSlice_alt by lia. change (2 ^ (15 - 12)) with 8.
     split; apply Z.mod_pos_bound; lia. }
@@ -110,7 +92,6 @@ Proof.
   cbv beta iota zeta delta [decode].
   inline_consts.
   cbn -[bitSlice].
-  rewrite (signExtend12_zero _ Hr).
   repeat (sp; cbn -[bitSlice]).
   all: first [ (split; intros H; discriminate H) | (split; intros _; reflexivity)
              | (exfalso; repeat match goal with H: (_ =? _) = false |- _ => apply Z.eqb_neq in H end; lia) ].
@@ -184,4 +165,31 @@ Proof.
   repeat rewrite Bool.orb_false_iff in H.
   destruct H as [[[H3 H35] [H99 H55]] [[[H23 H111] H103] _]].
   auto.
+Qed.
+
+(** [mtval] d'une instruction illégale (isa-conf) : l'instruction fautive dans sa longueur, le mot si ses deux bits
+    bas valent 11, sinon ses 16 bits bas (une instruction de 16 bits par son codage) ; comme [Execute.execute] de
+    riscv-coq (patches/riscv-coq/0003) et [rv32IllTval] du matériel (patches/kami/0014). *)
+Definition ill_tval (i: Z) : Z := if Z.eqb (Z.land i 3) 3 then i else Z.land i 65535.
+
+Lemma ill_tval_range (i: Z) (n: Z) : 16 <= n -> 0 <= i < 2 ^ n -> 0 <= ill_tval i < 2 ^ n.
+Proof.
+  intros Hn Hi. unfold ill_tval. destruct (Z.eqb (Z.land i 3) 3); [exact Hi |].
+  change 65535 with (Z.ones 16). rewrite Z.land_ones by lia.
+  pose proof (Z.mod_pos_bound i (2 ^ 16) ltac:(lia)) as B.
+  assert (P: 2 ^ 16 <= 2 ^ n) by (apply Z.pow_le_mono_r; lia).
+  lia.
+Qed.
+
+(** Les 7 bits bas (l'opcode) sont communs au mot et à ses 16 bits bas. *)
+Lemma memop_ill_tval (i: Z) : memop (ill_tval i) = memop i.
+Proof.
+  unfold ill_tval. destruct (Z.eqb (Z.land i 3) 3); [reflexivity |].
+  assert (E: bitSlice (Z.land i 65535) 0 7 = bitSlice i 0 7).
+  { change 65535 with (Z.ones 16). rewrite Z.land_ones by lia.
+    rewrite !bitSlice_alt by lia. change (2 ^ 0) with 1. rewrite !Z.div_1_r.
+    change (2 ^ (7 - 0)) with (2 ^ 7).
+    rewrite <- (Z.mod_mod_divide i (2 ^ 16) (2 ^ 7)); [reflexivity |].
+    exists (2 ^ 9). reflexivity. }
+  unfold memop. rewrite E. reflexivity.
 Qed.

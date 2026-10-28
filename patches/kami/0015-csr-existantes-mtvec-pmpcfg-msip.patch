@@ -1,0 +1,115 @@
+diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
+--- a/Kami/Ex/IsaRv32.v
++++ b/Kami/Ex/IsaRv32.v
+@@ -660,9 +660,8 @@
+     Definition rv32MisaVal: Expr ty (SyntaxKind (Bit 32)) :=
+       {$$(natToWord 12 1025), $$(natToWord 20 4352)}%kami_expr.
+ 
+-    (* Lecture d'une CSR : les cinq du cœur, mstatus, mie, mip ; misa (0x40101100) ; mhartid et les
+-       registres S absents (sstatus, sie, sip) valent 0 ; toute autre adresse se lit -1 (valeur par défaut
+-       de la spécification pour les CSR sans champ). *)
++    (* Lecture d'une CSR : les cinq du cœur, mstatus, mie, mip, la PMP ; misa (0x40101100) ; toute autre CSR
++       existante se lit 0 (isa-conf ; une adresse inexistante lève une instruction illégale, rv32CsrExists). *)
+     Definition rv32CsrRead (st: Expr ty (SyntaxKind rv32PrivK))
+                (a: Expr ty (SyntaxKind (Bit 12))): Expr ty (SyntaxKind (Bit 32)) :=
+       (IF a == $kcsr_MSCRATCH then st!rv32PrivStr@."mscratch"
+@@ -679,8 +678,7 @@
+        else IF a == $kcsr_PMPADDR2 then st!rv32PrivStr@."pmpaddr2"
+        else IF a == $kcsr_PMPADDR3 then st!rv32PrivStr@."pmpaddr3"
+        else IF a == $kcsr_MISA then rv32MisaVal
+-       else IF (a == $kcsr_MHARTID || a == $kcsr_SSTATUS || a == $kcsr_SIE || a == $kcsr_SIP) then $0
+-       else UniBit (Inv _) ($0 : Expr ty (SyntaxKind (Bit 32))))%kami_expr.
++       else $0)%kami_expr.
+ 
+     Definition rv32CsrSrc (val1 inst: Expr ty (SyntaxKind (Data rv32DataBytes)))
+       : Expr ty (SyntaxKind (Data rv32DataBytes)) :=
+@@ -768,15 +766,34 @@
+     Definition rv32IsIllegal (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
+       (!(rv32Legal inst))%kami_expr.
+ 
++    (* isa-conf : CSR existantes, copie conforme de [csr_exists] (patches/riscv-coq/0004 : la carte du modèle Sail
++       pour RV32IM, modes M et U, sans S ni compteurs U).  0x300, 0x301, 0x304 à 0x306, 0x30A, 0x310, 0x31A ;
++       0x323 à 0x33F ; 0x340 à 0x344 ; 0x3A0 à 0x3A3 ; 0x3B0 à 0x3BF ; 0xB00, 0xB02 à 0xB1F ; 0xB80, 0xB82 à 0xB9F ;
++       0xF11 à 0xF15. *)
++    Definition rv32CsrExists (a: Expr ty (SyntaxKind (Bit 12))) : Expr ty (SyntaxKind Bool) :=
++      (((((a == $768) || (a == $769)) || ((a == $772) || (a == $773)))
++        || (((a == $774) || (a == $778)) || ((a == $784) || (a == $794))))
++      || ((((UniBit (ConstExtract 5 7 0) a == $25)
++            && !(((UniBit (ConstExtract 0 5 7) a == $0) || (UniBit (ConstExtract 0 5 7) a == $1))
++                 || (UniBit (ConstExtract 0 5 7) a == $2)))
++           || ((UniBit (ConstExtract 3 9 0) a == $104)
++               && !(((UniBit (ConstExtract 0 3 9) a == $5) || (UniBit (ConstExtract 0 3 9) a == $6))
++                    || (UniBit (ConstExtract 0 3 9) a == $7))))
++          || (((UniBit (ConstExtract 2 10 0) a == $232) || (UniBit (ConstExtract 4 8 0) a == $59))
++              || ((((UniBit (ConstExtract 5 7 0) a == $88) || (UniBit (ConstExtract 5 7 0) a == $92))
++                   && !(UniBit (ConstExtract 0 5 7) a == $1))
++                  || ((UniBit (ConstExtract 3 9 0) a == $482)
++                      && !(((UniBit (ConstExtract 0 3 9) a == $0) || (UniBit (ConstExtract 0 3 9) a == $6))
++                           || (UniBit (ConstExtract 0 3 9) a == $7)))))))%kami_expr.
++
+     (* Trap d'une instruction CSR : permission (mode U sur une CSR M/S, écriture d'une CSR en
+-       lecture seule) ou lecture de cycle/time/instret. *)
++       lecture seule) ou CSR inexistante (isa-conf ; avant : lecture de cycle/time/instret seulement). *)
+     Definition rv32CsrTrap (st: Expr ty (SyntaxKind rv32PrivK))
+                (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
+       (rv32IsCsr inst &&
+        ((st!rv32PrivStr@."umode" && UniBit (ConstExtract 28 1 3) inst == $1)
+         || (UniBit (ConstExtract 30 2 0) inst == $3 && rv32CsrWen inst)
+-        || getOffsetIE inst == $kcsr_CYCLE || getOffsetIE inst == $kcsr_TIME
+-        || getOffsetIE inst == $kcsr_INSTRET))%kami_expr.
++        || !(rv32CsrExists (getOffsetIE inst))))%kami_expr.
+ 
+     Definition rv32TrapNow (st: Expr ty (SyntaxKind rv32PrivK))
+                (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
+@@ -804,6 +821,19 @@
+     Definition rv32PmpMask: Expr ty (SyntaxKind (Bit 32)) :=
+       ({$$(natToWord 8 15), {$$(natToWord 8 15), {$$(natToWord 8 15), $$(natToWord 8 15)}}}
+         : Expr ty (SyntaxKind (Bit 32)))%kami_expr.
++    (* isa-conf : un octet de pmpcfg0 avec W = 1 et R = 0 (combinaison réservée) est légalisé en R = W = X = 0, comme
++       le modèle Sail ; wo a un 1 au bit 1 des octets fautifs, effacé avec ses voisins (bits 0 à 2). *)
++    Definition rv32PmpOne: Expr ty (SyntaxKind (Bit 32)) :=
++      ({$$(natToWord 8 2), {$$(natToWord 8 2), {$$(natToWord 8 2), $$(natToWord 8 2)}}}
++        : Expr ty (SyntaxKind (Bit 32)))%kami_expr.
++    Definition rv32PmpLegal (v: Expr ty (SyntaxKind (Bit 32))) : Expr ty (SyntaxKind (Bit 32)) :=
++      ((v ~& rv32PmpMask)
++       ~& UniBit (Inv _)
++            ((((v ~& rv32PmpOne) ~& UniBit (Inv _) (v << ($1 : Expr ty (SyntaxKind (Bit 5))))))
++             ~| ((((v ~& rv32PmpOne) ~& UniBit (Inv _) (v << ($1 : Expr ty (SyntaxKind (Bit 5))))))
++                   >> ($1 : Expr ty (SyntaxKind (Bit 5))))
++             ~| ((((v ~& rv32PmpOne) ~& UniBit (Inv _) (v << ($1 : Expr ty (SyntaxKind (Bit 5))))))
++                   << ($1 : Expr ty (SyntaxKind (Bit 5))))))%kami_expr.
+ 
+     Definition rv32NxMscratch: Expr ty (SyntaxKind (Bit 32)) :=
+       (IF rv32TrapNow st inst then st!rv32PrivStr@."mscratch"
+@@ -813,7 +843,7 @@
+     Definition rv32NxMtvec: Expr ty (SyntaxKind (Bit 32)) :=
+       (IF rv32TrapNow st inst then st!rv32PrivStr@."mtvec"
+        else IF rv32IsMret inst then st!rv32PrivStr@."mtvec"
+-       else rv32CsrField (getOffsetIE inst) kcsr_MTVEC (st!rv32PrivStr@."mtvec") rv32CsrNw
++       else rv32CsrField (getOffsetIE inst) kcsr_MTVEC (st!rv32PrivStr@."mtvec") (rv32CsrNw ~& rv32Mask)
+                          (rv32CsrWen inst))%kami_expr.
+     Definition rv32NxMepc: Expr ty (SyntaxKind (Bit 32)) :=
+       (IF rv32TrapNow st inst then ((_zeroExtend_ pc) ~& rv32Mask)
+@@ -880,12 +910,11 @@
+     Definition rv32NxMsip: Expr ty (SyntaxKind Bool) :=
+       (IF rv32TrapNow st inst then st!rv32PrivStr@."msip"
+        else IF rv32IsMret inst then st!rv32PrivStr@."msip"
+-       else IF rv32WrAt kcsr_MIP then rv32NwB3
+        else st!rv32PrivStr@."msip")%kami_expr.
+     Definition rv32NxPmpcfg0: Expr ty (SyntaxKind (Bit 32)) :=
+       (IF rv32TrapNow st inst then st!rv32PrivStr@."pmpcfg0"
+        else IF rv32IsMret inst then st!rv32PrivStr@."pmpcfg0"
+-       else rv32CsrField (getOffsetIE inst) kcsr_PMPCFG0 (st!rv32PrivStr@."pmpcfg0") (rv32CsrNw ~& rv32PmpMask)
++       else rv32CsrField (getOffsetIE inst) kcsr_PMPCFG0 (st!rv32PrivStr@."pmpcfg0") (rv32PmpLegal rv32CsrNw)
+                          (rv32CsrWen inst))%kami_expr.
+     Definition rv32NxPmpaddr0: Expr ty (SyntaxKind (Bit 32)) :=
+       (IF rv32TrapNow st inst then st!rv32PrivStr@."pmpaddr0"
+@@ -982,7 +1011,7 @@
+          "mtie" ::= rv32NxMtie ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
+          "msie" ::= rv32NxMsie ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
+          "meie" ::= rv32NxMeie ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
+-         "msip" ::= rv32NxMsip ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "msip" ::= rv32NxMsip ty (#st)%kami_expr (#inst)%kami_expr;
+          "pmpcfg0" ::= rv32NxPmpcfg0 ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
+          "pmpaddr0" ::= rv32NxPmpaddr0 ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
+          "pmpaddr1" ::= rv32NxPmpaddr1 ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
