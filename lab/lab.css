@@ -87,6 +87,9 @@ button:disabled { opacity: .45; cursor: default; }
 .kev li:hover { background: var(--bg); } .kev li.now { background: var(--hot); color: var(--hot-ink); }
 .kev li.muted { display: block; cursor: default; }
 .ek { font-family: var(--mono); color: var(--muted); font-size: 11.5px; } .kev li.now .ek { color: var(--hot-ink); }
+.kchk { font-size: 11px; padding: 0 5px; border: 1px solid var(--line); border-radius: 8px; white-space: nowrap; cursor: help; }
+.kchk.ok { border-color: var(--good); color: var(--good); } .kchk.bad { border-color: var(--bad); color: var(--bad); }
+.kev li.now .kchk { color: var(--hot-ink); border-color: var(--hot-ink); }
 .asm { font-size: 22px; margin: 2px 0 6px; } .asm code { font-weight: 600; }
 .meta { display: flex; gap: 16px; color: var(--muted); font-size: 12px; }
 .where { margin: 8px 0; font-size: 12px; }

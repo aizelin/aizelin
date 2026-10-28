@@ -34,7 +34,9 @@ const PROOF_FILES = {
   KernelBoot: "proofs/priv/KernelBoot.v", KernelBootRT: "proofs/priv/KernelBootRT.v", KernelPmpSnip: "proofs/priv/KernelPmpSnip.v",
   KernelMT2: "proofs/priv/KernelMT2.v", KernelUSysR: "proofs/priv/KernelUSysR.v", KernelUSys: "proofs/priv/KernelUSys.v",
   KRTEmbed: "proofs/kernel/KRTEmbed.v", KSafeImg: "proofs/kernel/KSafeImg.v", KHwOut: "proofs/kernel/KHwOut.v",
-  KHwIso: "proofs/kernel/KHwIso.v", KHwProg: "proofs/kernel/KHwProg.v",
+  KHwIso: "proofs/kernel/KHwIso.v", KHwProg: "proofs/kernel/KHwProg.v", KHw: "proofs/kernel/KHw.v",
+  KamiPrivEnd: "proofs/priv/KamiPrivEnd.v", KamiCsr: "proofs/priv/KamiCsr.v", KernelMT: "proofs/priv/KernelMT.v",
+  Kernel: "proofs/kernel/Kernel.v", AbsKernel: "proofs/kernel/AbsKernel.v",
 };
 function linkProofs(s) {
   return s.replace(/\b([A-Za-z0-9]+)\.([A-Za-z_][A-Za-z0-9_]*)\b/g, (m, mod) =>
@@ -121,7 +123,86 @@ function parseTrace(text) {
     if (j % T.MSNAP === 0) T.memSnaps.push(ram.slice());
     if (j < T.W.cyc.length && T.W.addr[j] < RAM_BYTES) ram[T.W.addr[j] >>> 2] = T.W.data[j];
   }
+  kernelSteps(T);
   return T;
+}
+
+// Étape 6 : chaque passage dans le noyau (du mode U au noyau compilé, puis retour en mode U) est confronté à
+// l'énoncé du noyau compilé, Kernel.kernel_trap_ok.  L'action est décodée du contexte sauvé comme le fait
+// Kernel.decode (a7 : 1 send, 2 recv, sinon calcul sans effet ; endpoint a0) ; le pas attendu est AbsKernel.step
+// sur la vue abstraite Kernel.absOf (état local d'un processus = son a1 sauvé ; files des endpoints), avec les
+// tables de domaines de l'image ; au retour, l'état lu dans la mémoire reconstruite doit être ce pas, le processus
+// suivant (p + 1) mod np, et les contextes ne changer qu'en a1 et au pc sauvé de p, avancé de 4 (Kernel.ctxs_trap).
+const K_CUR = 0x800, K_CBASE = 0x840, K_QBASE = 0xa00, K_TDOM = 0xa40, K_TSRC = 0xa50, K_TDST = 0xa60, K_CAP = 4, K_NE = 2;
+function kernelView(ram) {
+  const w = (a) => ram[a >>> 2], np = Math.min(w(K_CUR + 4), 8);
+  const V = { cur: w(K_CUR), np, ctx: [], dom: [], q: [], qlen: [], src: [], dst: [] };
+  for (let p = 0; p < np; p++) {
+    const c = K_CBASE + 144 * p;
+    V.ctx.push(Array.from({ length: 36 }, (_, i) => w(c + 4 * i)));
+    V.dom.push(w(K_TDOM + 4 * p));
+  }
+  for (let e = 0; e < K_NE; e++) {
+    const q = K_QBASE + 4 * (K_CAP + 1) * e, m = [];
+    for (let i = 0; i < Math.min(w(q), K_CAP); i++) m.push(w(q + 4 + 4 * i));
+    V.q.push(m); V.qlen.push(w(q)); V.src.push(w(K_TSRC + 4 * e)); V.dst.push(w(K_TDST + 4 * e));
+  }
+  return V;
+}
+function kDecode(V) {
+  const p = V.cur, c = V.ctx[p] || [], sys = c[17], e = c[10] >>> 0;
+  if (sys === 1 && e < K_NE) return { p, op: "Send", e };
+  if (sys === 2 && e < K_NE) return { p, op: "Recv", e };
+  return { p, op: "Compute" };
+}
+function absStep(V, a) {
+  const loc = V.ctx.map((c) => c[11]), mb = V.q.map((m) => m.slice());
+  let eff = "aucun effet";
+  if (a.op === "Send") {
+    if (V.src[a.e] !== V.dom[a.p]) eff = "refusé : l'endpoint n'accepte pas l'envoi depuis ce domaine";
+    else if (mb[a.e].length >= K_CAP) eff = "file pleine, rien n'est ajouté";
+    else { mb[a.e].push(loc[a.p]); eff = `${charRepr(loc[a.p])} ajouté à la file ${a.e}`; }
+  } else if (a.op === "Recv") {
+    if (V.dst[a.e] !== V.dom[a.p]) eff = "refusé : l'endpoint ne délivre pas à ce domaine";
+    else if (!mb[a.e].length) eff = "file vide, rien n'est reçu";
+    else { loc[a.p] = mb[a.e].shift(); eff = `${charRepr(loc[a.p])} retiré de la file ${a.e} vers a1`; }
+  }
+  return { loc, mb, eff };
+}
+function kernelSteps(T) {
+  T.ks = []; let user = -1;
+  for (let j = 0; j < T.n; j++) {
+    const c = T.R.cls[j];
+    if (c >= 3) { user = j; continue; }
+    if (c !== 2 || user < 0) continue;
+    let out = j + 1; while (out < T.n && T.R.cls[out] < 3) out++;
+    const B = kernelView(memAt(T, T.R.cyc[j - 1])), act = kDecode(B), X = absStep(B, act);
+    const ps = { kIn: j + 1, kOut: out < T.n ? out + 1 : -1, act, eff: X.eff, proc: B.cur };
+    // entrée (KernelMT2.trap_entry_RT) : le contexte du processus courant contient ses registres au moment du
+    // trap (x1..x31, mots 1 à 31) et l'adresse de l'instruction qui l'a pris (mepc, mot 32)
+    const regs = regsAt(T, user + 1), cx = B.ctx[B.cur] || [], errs = [];
+    for (let i = 1; i < 32; i++) if (cx[i] !== regs[i]) errs.push(`registre x${i} sauvé à l'entrée`);
+    if (cx[32] !== T.R.pc[user]) errs.push("mepc sauvé à l'entrée");
+    user = -1;
+    if (out < T.n) {
+      const A = kernelView(memAt(T, T.R.cyc[out]));
+      if (A.cur !== (B.cur + 1) % B.np) errs.push(`processus suivant ${A.cur} au lieu de ${(B.cur + 1) % B.np}`);
+      for (let p = 0; p < B.np; p++) {
+        if (A.ctx[p][11] !== X.loc[p]) errs.push(`a1 sauvé du processus ${p}`);
+        for (let i = 0; i < 36; i++) {
+          if (i === 11) continue;
+          const want = p === B.cur && i === 32 ? (B.ctx[p][i] + 4) >>> 0 : B.ctx[p][i];
+          if (A.ctx[p][i] !== want) errs.push(i === 32 ? `pc sauvé du processus ${p}` : `mot ${i} du contexte ${p}`);
+        }
+      }
+      for (let e = 0; e < K_NE; e++)
+        if (A.qlen[e] !== X.mb[e].length || A.q[e].some((v, i) => v !== X.mb[e][i])) errs.push(`file ${e}`);
+      ps.errs = errs; ps.ok = errs.length === 0;
+    }
+    T.ks.push(ps);
+  }
+  T.ksK = T.ks.map((ps) => ps.kIn);
+  for (const e of T.ev) if (e.type !== "switch") { const i = lowerBound(T.ksK, e.k); if (i < T.ks.length) e.ks = T.ks[i]; }
 }
 
 // Plus petit indice i tel que arr[i] > t (arr croissant) ; arr.length si aucun.
@@ -352,11 +433,18 @@ function renderCurrent(T, k, regsBefore) {
   }
   if (T.R.kind[j] >= 5) eff = "accès refusé par la PMP : trap, le noyau reprend la main";
   $("cur-effect").textContent = eff;
-  // Étape 6 (amorce) : l'énoncé Rocq qui couvre ce code, avec ses limites.
-  let pr = r && r.proof ? `Énoncé Rocq qui couvre ce code : <code>${r.proof}</code>.` : "";
-  if (eff.includes("0x1001200c")) pr += ` Écriture sur le port de sortie : <code>KHwOut.hw_output</code> (C6) dit que toute trace n'y écrit qu'un préfixe du message répété.`;
-  if (T.R.kind[j] >= 5) pr += ` Refus de la PMP : <code>KernelUSys.user_store_confined</code>, <code>user_load_confined</code>.`;
-  $("cur-proof").innerHTML = pr ? linkProofs(pr) + ` <span class="muted">Ces énoncés valent pour toute exécution du modèle, sous les hypothèses de <a href="${REPO}docs/tcb.md" target="_blank" rel="noopener"><code>docs/tcb.md</code></a> ; ils ne certifient pas cette trace en particulier.</span>` : "";
+  // Étape 6 : les énoncés Rocq qui couvrent ce retrait (tout retrait, son code, puis son événement), avec leurs limites.
+  const user = r && r.mode === "U", st = [];
+  st.push(`Tout retrait est un pas de la machine de la spécification privilégiée (<code>KamiPrivEnd.p4mm_priv_sound</code>), qui garde l'invariant du système (<code>KHw.hw_system</code>).`);
+  if (r && r.proof) st.push(`Code : <code>${r.proof}</code>.`);
+  if (d.cls === "csr") st.push(`Accès à une CSR : le matériel suit les classes de CSR de la spécification (<code>KamiCsr.read_model</code>).`);
+  if (w === 0x30200073) st.push(`<code>mret</code> : <code>KernelMT.MT_mret</code>.`);
+  if (w === 0x00000073 && user) st.push(`<code>ecall</code> du mode U : le programme s'arrête à l'un de ses quatre <code>ecall</code>, registres et mémoire attendus (<code>KernelUSysR.user_UTR</code>) ; le noyau fait ensuite le pas <code>AbsKernel.step</code> de l'action décodée (<code>Kernel.kernel_trap_ok</code>), contrôlé sur cette trace dans la carte « Noyau ».`);
+  if (eff.includes("0x1001200c")) st.push(`Écriture sur le port de sortie : toute trace n'y écrit qu'un préfixe du message répété (<code>KHwOut.hw_output</code>, C6), et toute trace se prolonge en une trace qui en écrit autant qu'on veut (<code>KHwProg.hw_output_progress</code>).`);
+  else if (user && d.cls === "store" && T.R.kind[j] < 5) st.push(`Rangement du mode U : la PMP le confine à la pile du processus (<code>KernelUSys.user_store_confined</code>) ; aucune exécution n'écrit dans la RAM de l'autre processus (<code>KHwIso.hw_system_iso</code>).`);
+  if (user && d.cls === "load" && T.R.kind[j] < 5) st.push(`Chargement du mode U : la PMP le confine aux régions du processus (<code>KernelUSys.user_load_confined</code>).`);
+  if (T.R.kind[j] >= 5) st.push(`Refus de la PMP : <code>KernelUSys.user_store_confined</code>, <code>user_load_confined</code> ; la RAM de l'autre processus reste intacte (<code>KHwIso.hw_system_iso</code>).`);
+  $("cur-proof").innerHTML = linkProofs(st.join(" ")) + ` <span class="muted">Ces énoncés valent pour toute exécution du modèle, sous les hypothèses de <a href="${REPO}docs/tcb.md" target="_blank" rel="noopener"><code>docs/tcb.md</code></a> ; ils ne certifient pas cette trace en particulier.</span>`;
   highlightPath(d, T.R.kind[j]);
 }
 
@@ -430,23 +518,37 @@ function renderPipe(T, t) {
 
 const PROC = ["producteur", "consommateur"], PCLS = ["p0", "p1"];
 function charRepr(v) { return v >= 32 && v < 127 ? `« ${String.fromCharCode(v)} »` : v === 10 ? "« \\n »" : "0x" + hex(v); }
+function actText(a) { return a.op === "Compute" ? "calcul sans effet" : `${a.op} ${a.e}`; }
+// Résultat du contrôle du passage dans le noyau qui suit l'événement (kernelSteps).
+function passText(ps) {
+  const head = `contexte sauvé à l'entrée (KernelMT2.trap_entry_RT), action décodée de ce contexte (Kernel.decode) : ${actText(ps.act)} ; pas attendu (AbsKernel.step) : ${ps.eff}`;
+  return ps.ok === undefined ? head + " ; la trace s'arrête avant le retour en mode U" :
+    head + (ps.ok ? " ; contexte et état au retour conformes (Kernel.kernel_trap_ok)" : " ; écart : " + ps.errs.join(", "));
+}
+function kchk(ps) {
+  if (!ps) return "";
+  // tant que la position affichée n'a pas atteint le retour en mode U, le verdict n'est pas montré
+  if (ps.ok === undefined || ps.kOut > S.k) return ` <span class="kchk" title="passage dans le noyau en cours">… ${actText(ps.act)}</span>`;
+  const t = escapeHtml(passText(ps)).replace(/"/g, "&quot;");
+  return ` <span class="kchk${ps.ok ? " ok" : " bad"}" title="${t}">${ps.ok ? "✓" : "✗"} ${actText(ps.act)}</span>`;
+}
 function evText(e) {
   const who = e.proc >= 0 ? PROC[e.proc] : "noyau";
   switch (e.type) {
-    case "send": return `<b>${who}</b> : send(endpoint ${e.a0}, ${charRepr(e.a1)})`;
+    case "send": return `<b>${who}</b> : send(endpoint ${e.a0}, ${charRepr(e.a1)})` + kchk(e.ks);
     case "recv": return `<b>${who}</b> : recv(endpoint ${e.a0}) → ` +
-      (e.ret === undefined ? "…" : e.ret === 0xffffffff ? "file vide" : charRepr(e.ret));
-    case "yield": return `<b>${who}</b> : yield — cède le processeur`;
+      (e.ret === undefined ? "…" : e.ret === 0xffffffff ? "file vide" : charRepr(e.ret)) + kchk(e.ks);
+    case "yield": return `<b>${who}</b> : yield — cède le processeur` + kchk(e.ks);
     case "switch": return `changement de processus : ${PROC[e.from]} → <b>${PROC[e.to]}</b>`;
     case "fault": { const r = regionOf(e.addr);
-      return `<b>${who}</b> : ${e.st ? "rangement" : "chargement"} à 0x${hex(e.addr)}${r ? " (" + r.name + ")" : ""} refusé par la PMP, pc 0x${hex(e.pc, 4)}`; }
+      return `<b>${who}</b> : ${e.st ? "rangement" : "chargement"} à 0x${hex(e.addr)}${r ? " (" + r.name + ")" : ""} refusé par la PMP, pc 0x${hex(e.pc, 4)}` + kchk(e.ks); }
   }
   return "";
 }
 // État du noyau lu dans la mémoire reconstruite (disposition de scripts/mk-image.py et de KSend.queue) :
 // processus courant (0x800), contextes sauvés (0x840, 36 mots par processus : mot 0 routine PMP, mot 2 sp,
-// mot 32 mepc), files des endpoints (0xA00, 4 × (CAP + 1) octets chacune : longueur puis messages).
-const K_CUR = 0x800, K_CBASE = 0x840, K_QBASE = 0xa00, K_CAP = 4;
+// mot 32 mepc), files des endpoints (0xA00, 4 × (CAP + 1) octets chacune : longueur puis messages) ; constantes
+// K_* plus haut (kernelView).
 function renderKernelState(T, ram) {
   const w = (a) => ram[a >>> 2];
   let h = `<div class="kst"><span class="muted">processus courant (0x800)</span><span>${w(K_CUR) < 2 ? PROC[w(K_CUR)] : hex(w(K_CUR))}</span></div>`;
@@ -474,7 +576,14 @@ function renderKernel(T, k, ram) {
   $("kev").innerHTML = h || `<li class="muted">Aucun appel système encore : le processeur exécute l'amorçage.</li>`;
   let s = 0, r = 0, ry = 0;
   for (let i = 0; i < upto; i++) { const e = T.ev[i]; if (e.type === "send") s++; else if (e.type === "recv") { if (e.ret !== undefined && e.ret !== 0xffffffff) r++; } else if (e.type === "yield") ry++; }
-  $("kstat").textContent = `${s} envoi${s > 1 ? "s" : ""}, ${r} réception${r > 1 ? "s" : ""} avec message, ${ry} yield (décompte des appels de la trace).`;
+  // passages dans le noyau terminés (retour en mode U) à la position k
+  let done = 0, good = 0;
+  for (const ps of T.ks) { if (ps.kOut < 0 || ps.kOut > k) break; done++; if (ps.ok) good++; }
+  $("kstat").innerHTML = `${s} envoi${s > 1 ? "s" : ""}, ${r} réception${r > 1 ? "s" : ""} avec message, ${ry} yield (décompte des appels de la trace). ` +
+    (done ? `${good === done ? '<span class="good">✓</span>' : '<span class="bad">✗</span>'} ${good} passage${good > 1 ? "s" : ""} dans le noyau sur ${done} conforme${done > 1 ? "s" : ""} au pas d'<code>AbsKernel.step</code> (contrôle de la trace).` : "");
+  const pi = upperBound(T.ksK, k) - 1;
+  $("kpass").innerHTML = pi < 0 ? "Aucun passage dans le noyau encore." :
+    linkProofs(`Dernier passage dans le noyau (instruction n° ${T.ks[pi].kIn.toLocaleString("fr-FR")}, depuis le ${PROC[T.ks[pi].proc] || "processus " + T.ks[pi].proc}) : ` + escapeHtml(passText(T.ks[pi])) + ".");
 }
 
 function renderMemory(T, k, t, ram) {
