@@ -32,7 +32,7 @@ forall (t : list LabelT) (mFinal : KamiImplMachine),
   exists t' s j, KamiLabelSeqR t t' /\ HInvO s /\ traces_related t' (getLog s) /\ getLog s = outlog j
 ```
 
-`outlog j` is the expected log after `j` characters: the writes to the port 0x1001200c of `msg[0] << 16`, `msg[1] << 16`, …, `msg[(j − 1) mod 20] << 16` (the most recent first; `msg` = “Hello from CompCert\n”), and no other input/output event. Every trace of the processor from power-on is therefore a prefix of the repeated message. Safety only: nothing says that `j` grows. Chain and automaton of the values: [c6-sortie.md](c6-sortie.md). Axioms: the three of `hw_system`.
+`outlog j` is the expected log after `j` characters: the writes to the port 0x1001200c of `msg[0] << 16`, `msg[1] << 16`, …, `msg[(j − 1) mod 20] << 16` (the most recent first; `msg` = “Hello from CompCert\n”), and no other input/output event. Every trace of the processor from power-on is therefore a prefix of the repeated message. Safety only: nothing says that `j` grows. Chain and automaton of the values: [c6-sortie.en.md](c6-sortie.en.md). Axioms: the three of `hw_system`.
 
 ### 0 ter. The output moves forward (C7, 2026-10-25)
 
@@ -43,7 +43,7 @@ forall s, St (Wd 0) regs img_mem xs_img2 nil h s ->
   SysInvO s /\ (forall n, runsTo XS s (fun s' => logOf s' = outlog n))
 ```
 
-From every reset state (empty log), the output invariant holds (in every state reached, the log is an `outlog j`) and, for every `n`, every execution of the specification machine reaches a state where `n` characters have been written. Measure: `KOut.mu`, at most four phases per character. Axioms: `propositional_extensionality`, `functional_extensionality_dep`. Limit: no progress of the Kami processor is proved here (its semantics imposes no fairness); details [c7-vivacite.md](c7-vivacite.md).
+From every reset state (empty log), the output invariant holds (in every state reached, the log is an `outlog j`) and, for every `n`, every execution of the specification machine reaches a state where `n` characters have been written. Measure: `KOut.mu`, at most four phases per character. Axioms: `propositional_extensionality`, `functional_extensionality_dep`. Limit: no progress of the Kami processor is proved here (its semantics imposes no fairness); details [c7-vivacite.en.md](c7-vivacite.en.md).
 
 Seen from the processor, `KHwLive.hw_output_live` (`proofs/kernel/KHwLive.v`):
 
