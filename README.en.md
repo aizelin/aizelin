@@ -101,11 +101,11 @@ Details, dates and exit criteria: [PLAN.md](PLAN.md). Technical logs: [docs/j3b-
 
 ## Structuring choices (and why)
 
-- **Foundation**: [mit-plv/bedrock2](https://github.com/mit-plv/bedrock2) (4-stage Kami CPU proved equivalent to riscv-coq, proved bedrock2 → RISC-V compiler, theorem of the “lightbulb” demo). We reproduce it, then extend it. → [ADR-0001](docs/decisions/ADR-0001-socle-bedrock2.md)
-- **Silicon**: ECP5 FPGA first (open toolchain), ASIC later. → [ADR-0002](docs/decisions/ADR-0002-cible-fpga-ecp5.md)
-- **Compilers**: bedrock2 for the kernel, CompCert for the user programs. → [ADR-0003](docs/decisions/ADR-0003-compilateurs.md)
-- **Environment**: WSL2 + Ubuntu 24.04, pinned versions (Rocq 9.2.0, OCaml 4.14.2, bedrock2 `f3d6551`, CompCert 3.18). → [ADR-0004](docs/decisions/ADR-0004-environnement-wsl2.md)
-- **Isolation through hardware traps** (option A of [ADR-0005](docs/decisions/ADR-0005-isolation-apres-j3a.md)) rather than a cooperative kernel.
+- **Foundation**: [mit-plv/bedrock2](https://github.com/mit-plv/bedrock2) (4-stage Kami CPU proved equivalent to riscv-coq, proved bedrock2 → RISC-V compiler, theorem of the “lightbulb” demo). We reproduce it, then extend it. → [ADR-0001](docs/decisions/ADR-0001-socle-bedrock2.en.md)
+- **Silicon**: ECP5 FPGA first (open toolchain), ASIC later. → [ADR-0002](docs/decisions/ADR-0002-cible-fpga-ecp5.en.md)
+- **Compilers**: bedrock2 for the kernel, CompCert for the user programs. → [ADR-0003](docs/decisions/ADR-0003-compilateurs.en.md)
+- **Environment**: WSL2 + Ubuntu 24.04, pinned versions (Rocq 9.2.0, OCaml 4.14.2, bedrock2 `f3d6551`, CompCert 3.18). → [ADR-0004](docs/decisions/ADR-0004-environnement-wsl2.en.md)
+- **Isolation through hardware traps** (option A of [ADR-0005](docs/decisions/ADR-0005-isolation-apres-j3a.en.md)) rather than a cooperative kernel.
 - **Two theorems rather than one**: T-user keeps the demo's theorem intact, T-priv carries the privileged specification; what is already proved is never broken.
 - **Single-cycle combinational division** for the M extension: the simplest to prove; price: frequency ≈ 6 MHz.
 - **Permissive specification of interrupts**: the hardware *may* delay an interrupt; no latency guarantee. The timer wire is an **oracle**: the theorems hold whatever the timer does.

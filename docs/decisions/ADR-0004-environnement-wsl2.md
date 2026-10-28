@@ -1,5 +1,7 @@
 # ADR-0004 — Environnement : WSL2 + Ubuntu 24.04
 
+**Français** · [English](ADR-0004-environnement-wsl2.en.md)
+
 - Statut : accepté
 - Date : 2026-10-09
 

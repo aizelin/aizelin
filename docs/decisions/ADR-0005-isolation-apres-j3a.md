@@ -1,5 +1,7 @@
 # ADR-0005 — Comment obtenir l'isolation des processus après J3a
 
+**Français** · [English](ADR-0005-isolation-apres-j3a.en.md)
+
 - Statut : **A retenue le 2026-10-14** par l'utilisateur (« full focus sur A, on changera le plan si ça ne fonctionne vraiment pas »). B et C restent les replis documentés ; voir la section « Décision » en fin de document
 - Date : 2026-10-14
 
