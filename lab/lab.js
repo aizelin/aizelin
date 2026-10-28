@@ -77,7 +77,7 @@ function unescapeBytes(s) {
 // Texte des octets envoyés (UTF-8, comme le terminal du PC) ; les octets de commande sont omis, sauf le retour à la ligne.
 function bytesText(codes, from, to) {
   const b = new Uint8Array(to - from); for (let i = from; i < to; i++) b[i - from] = codes[i];
-  return new TextDecoder("utf-8").decode(b).replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f�]/g, "");
+  return new TextDecoder("utf-8").decode(b).replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\ufffd]/g, "");
 }
 
 // ---------------------------------------------------------------------------------------------------------
