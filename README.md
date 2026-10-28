@@ -15,7 +15,7 @@ Un processeur RISC-V prouvé conforme à sa spécification, un micronoyau prouv�
 
 ## Sommaire
 
-[Le projet en un coup d'œil](#le-projet-en-un-coup-dœil) · [Pour qui ne connaît pas la technique](#pour-qui-ne-connaît-pas-la-technique) · [Les briques](#les-briques) · [État au 2026-10-27](#état-au-2026-10-27) · [Ce qui est fait](#ce-qui-est-fait) · [Ce qui reste](#ce-qui-reste) · [Choix structurants](#choix-structurants-et-pourquoi) · [Limites connues](#limites-connues-ce-que-la-preuve-ne-couvre-pas) · [Pistes d'amélioration](#pistes-damélioration) · [**More : Aizelin Lab**](#more--aizelin-lab-voir-le-processeur-travailler) · [Organisation du dossier](#organisation-du-dossier) · [Démarrer](#démarrer)
+[Le projet en un coup d'œil](#le-projet-en-un-coup-dœil) · [Pour qui ne connaît pas la technique](#pour-qui-ne-connaît-pas-la-technique) · [Les briques](#les-briques) · [État au 2026-10-28](#état-au-2026-10-28) · [Ce qui est fait](#ce-qui-est-fait) · [Ce qui reste](#ce-qui-reste) · [Choix structurants](#choix-structurants-et-pourquoi) · [Limites connues](#limites-connues-ce-que-la-preuve-ne-couvre-pas) · [Pistes d'amélioration](#pistes-damélioration) · [**More : Aizelin Lab**](#more--aizelin-lab-voir-le-processeur-travailler) · [Organisation du dossier](#organisation-du-dossier) · [Démarrer](#démarrer)
 
 ## Le projet en un coup d'œil
 
@@ -53,7 +53,7 @@ Le nom **Aizelin** désigne l'ensemble de la pile. Chaque couche porte un nom de
 | **Aizelin User** | les programmes utilisateur compilés par CompCert | `sw/user/` |
 | **Aizelin Lab** *(premières étapes)* | l'interface qui montre le processeur et le noyau travailler : rejeu instruction par instruction d'une exécution simulée ([lab/](lab/README.md)) | voir [More](#more--aizelin-lab-voir-le-processeur-travailler) |
 
-## État au 2026-10-27
+## État au 2026-10-28
 
 | Jalon | Sujet | État |
 |---|---|---|
@@ -69,6 +69,7 @@ Le nom **Aizelin** désigne l'ensemble de la pile. Chaque couche porte un nom de
 | J8 | Théorème de bout en bout | **composé avec le processeur (2026-10-25)** : `KHw.hw_system` — toute trace du processeur pipeliné `p4mm` depuis la mise sous tension, mémoire initialisée avec l'image, est le journal MMIO d'une machine qui satisfait l'invariant du système (3 axiomes standard), avec le lien abstrait de chaque phase dans `KHwL.hw_system_abs`, l'isolation mémoire des processus dans `KHwIso.hw_system_iso` et la sortie dans `KHwOut.hw_output` (C6 : le port 0x1001200c ne reçoit que `msg[0] << 16`, `msg[1] << 16`, … dans l'ordre, préfixe du message répété) ; sa vivacité dans `KLive.system_output_live` (C7, sur la machine de spécification), depuis tout point d'une trace du processeur dans `KHwLive.hw_output_live`, et sur le processeur pipeliné lui-même dans `KHwProg.p4mm_output_progress` (T14, 2026-10-27 : toute trace se prolonge en une trace qui écrit au moins `n` caractères, pour tout `n`) ; partie logicielle : `KFinalC.system_from_reset_C` (2026-10-24) : depuis tout état de reset (pc 0, mode M, CSR valides, registres définis) dont la RAM est égale aux octets de `program0..3.hex` transcrits en Coq, toute exécution traverse `boot.s`, atteint un bon état, et toute exécution depuis cet état enchaîne autant de phases complètes qu'on veut (`LiveC` : les phases sont celles de l'exécution ; l'ancien `system_from_reset`/`Live` ne reliait que la première, constat et correction du 2026-10-24 dans `docs/tcb.md`) ; l'état initial du processeur Kami est relié à cette machine de reset (`KamiPrivEnd.prelated_init`, `p4mm_priv_sound` : T-priv sur toute exécution depuis la mise sous tension) ; la composition des deux est `KHw.hw_system` |
 | J9 | ASIC (étendu) | à faire |
 | Lab | Aizelin Lab (visualisation) | **étapes 1 à 4 faites (2026-10-27)** : trace des retraits tirée de la simulation Verilator (`verif/lab/tb_lab.v`, `scripts/lab-trace.sh`), page de rejeu `lab/index.html` (instruction, registres, mémoire, sortie, appels système et changements de processus, pas-à-pas, points d'arrêt) ; étapes 5 et 6 à faire, voir [More](#more--aizelin-lab-voir-le-processeur-travailler) |
+| Spec | Spécification exécutable | **faite (2026-10-28)** : le pas de la spécification privilégiée, calculé et prouvé conforme (`SpecExec`), extrait en OCaml ; il rejoue les exécutions simulées du Verilog (deux traces du Lab, 1 100 programmes aléatoires : aucun écart), exécute 44 tests riscv-arch-test avec les mêmes signatures que QEMU, et tout calcul depuis l'image vérifiée n'écrit qu'un préfixe du message (`KSpecRun.spec_run_output`) ; [docs/spec-executable.md](docs/spec-executable.md) |
 
 Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journaux techniques : [docs/j3b-zicsr-traps.md](docs/j3b-zicsr-traps.md), [docs/j4-modele-noyau.md](docs/j4-modele-noyau.md), [docs/j5-micronoyau.md](docs/j5-micronoyau.md), [docs/j6-programmes-utilisateur.md](docs/j6-programmes-utilisateur.md), [docs/j8-theoreme-final.md](docs/j8-theoreme-final.md) (le théorème final : chaîne, invariants, hypothèses, reproduction).
 
@@ -91,6 +92,7 @@ Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journaux techniques 
 3. **J2 restant** : équivalence non bornée, RVFI + riscv-formal, UART, essai sur carte.
 4. **Aizelin Lab** : étapes 1 à 4 faites le 2026-10-27 ([lab/](lab/README.md)) ; restent les traces tirées de la carte FPGA (étape 5) et le lien de chaque événement à sa preuve (étape 6, amorcée), voir [More](#more--aizelin-lab-voir-le-processeur-travailler).
 5. **J9** (étendu) : ASIC.
+6. **Spécification** : modéliser `misa` (une lecture légale, au lieu de `0xFFFFFFFF` sur le matériel et d'un échec de plateforme dans la spécification) et `fence` (un nop, au lieu d'un échec de plateforme) ouvrirait toute la suite `privilege` de riscv-arch-test à la spécification ; cela demande une reprise des preuves des CSR et de T-priv ([docs/spec-executable.md](docs/spec-executable.md) §6).
 
 ## Choix structurants (et pourquoi)
 
