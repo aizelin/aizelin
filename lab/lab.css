@@ -189,6 +189,13 @@ footer { margin: 16px 0 4px; text-align: center; }
 .v3-proglist button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--panel); }
 .v3-progs p { margin: 0; max-width: 90ch; }
 .v3-main { display: grid; gap: 10px; min-width: 0; align-content: start; }
+.v3-left { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.v3-tour { border: 1px solid var(--accent); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; background: var(--bg); }
+.v3-tourhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--accent); font-weight: 600; }
+.v3-tourhead button { min-height: 28px; padding: 0 9px; }
+.v3-tour h3 { font-size: 17px; margin: 4px 0 6px; text-wrap: balance; }
+.v3-tour p { margin: 4px 0; }
+.v3-tournav { display: flex; justify-content: space-between; gap: 8px; margin-top: 10px; }
 .v3-code { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; min-width: 0; }
 .v3-codehead { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 4px; }
 .v3-codelist { list-style: none; margin: 0; padding: 0; font: 12.5px/1.55 var(--mono); overflow-x: auto; }
