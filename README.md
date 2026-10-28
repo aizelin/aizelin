@@ -9,7 +9,7 @@ Un processeur RISC-V prouvé conforme à sa spécification, un micronoyau prouv�
 
 </div>
 
-> **Nouveau : [More → Aizelin Lab](#more--aizelin-lab-voir-le-processeur-travailler)** — le processeur qui s'allume instruction par instruction, pas-à-pas, mémoire en direct, micronoyau « comme un film », mode sécurité, et le lien de chaque événement avec les preuves (fait en mode Laboratoire le 2026-10-28 ; reste la carte FPGA). C'est la section placée juste avant « Organisation du dossier », vers la fin de ce fichier.
+> **Nouveau : [More → Aizelin Lab](#more--aizelin-lab-voir-le-processeur-travailler)** — une carte FPGA en 3D dont chaque composant s'explique, le processeur dont chaque bloc s'allume cycle par cycle, une instruction suivie de la mémoire jusqu'à l'écran, au choix de six programmes ; et en mode détaillé, le processeur qui s'allume instruction par instruction, pas-à-pas, mémoire en direct, micronoyau « comme un film », mode sécurité, et le lien de chaque événement avec les preuves (fait en mode Laboratoire le 2026-10-28 ; reste la carte FPGA). C'est la section placée juste avant « Organisation du dossier », vers la fin de ce fichier.
 
 ---
 
@@ -136,6 +136,8 @@ Liste détaillée et à jour : [docs/tcb.md](docs/tcb.md). Les principales :
 
 ## More : Aizelin Lab, voir le processeur travailler
 
+> **Vue 3D (2026-10-28).** La page s'ouvre sur une carte ULX3S en 3D : chaque composant est cliquable et s'explique, le FPGA s'ouvre sur l'intérieur du processeur. En mode *Temps réel*, chaque bloc s'allume quand il travaille, cycle par cycle ; en mode *Suivre une instruction*, un jeton lumineux suit le trajet réel d'une instruction jusqu'au terminal du PC, aux LED et à l'ampoule. On choisit le programme chargé au démarrage : l'image vérifiée, ou l'un de cinq programmes nus (texte, ampoule, calcul, tri, exceptions), tous rejoués sans écart contre la spécification des théorèmes. Détail dans [lab/](lab/README.md).
+>
 > **Statut (2026-10-28) : étapes 1 à 4 faites, étape 6 faite pour les événements du système, en mode Laboratoire.** [lab/](lab/README.md) rejoue une exécution simulée du processeur : instruction retirée et son explication, pipeline cycle par cycle avec les règles de `p4mm` qui tirent, registres, mémoire, port de sortie, appels système et changements de processus, mode sécurité (accès refusé par la PMP), frise de toute l'exécution, pas-à-pas avant et arrière, points d'arrêt. Chaque événement cite les énoncés Rocq qui le couvrent ; chaque passage dans le noyau est confronté sur la trace à `Kernel.kernel_trap_ok` (183 sur 183 dans la démonstration) ; chaque règle du pipeline est reliée à la règle de la spécification `proc` qui la simule ; et les traces fournies sont rejouées sans écart contre la spécification extraite de Coq. Reste l'étape 5 (traces de la carte FPGA). Rien ici ne change une preuve ni un fichier du processeur.
 
 Aujourd'hui, le projet se lit avec Rocq et du Verilog. **Aizelin Lab** serait une application web locale qui rend la pile compréhensible pour quelqu'un qui ne sait lire ni l'un ni l'autre : on lance un programme et on *voit* le processeur le dérouler, cycle après cycle, au lieu de lire un terminal.
@@ -201,10 +203,10 @@ deps/          dépendances en sous-modules git (bedrock2, CompCert ; récupér�
 patches/       modifications versionnées de Kami (patches/kami/) et de bedrock2 (patches/bedrock2/)
 proofs/priv/   plateforme privilégiée et théorèmes T-priv / invariant de T-user (insérés par scripts/mk-priv-bridge.sh)
 hw/rtl/        sources Verilog écrites à la main (clint.v) ; le Verilog généré n'est pas versionné
-verif/         tests : générateur de programmes aléatoires (rv32i-random), tests d'architecture, traces d'Aizelin Lab (lab/), rejeu contre la spécification extraite (spec/)
+verif/         tests : générateur de programmes aléatoires (rv32i-random), tests d'architecture, traces d'Aizelin Lab (lab/, programmes nus dans lab/prog/), rejeu contre la spécification extraite (spec/)
 scripts/       build (j0-build.sh), régénération du Verilog, synthèse, placement-routage, tests
 sw/            kernel/ (bedrock2 + stubs asm), user/ (C pour CompCert), boot/
-lab/           Aizelin Lab : page de rejeu des traces (index.html) et trace d'exemple (traces/)
+lab/           Aizelin Lab : vue 3D et page de rejeu des traces (index.html), traces d'exemple (traces/)
 ```
 
 ## Démarrer
