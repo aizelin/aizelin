@@ -15,6 +15,10 @@
 #   GEN=hw/rtl/generated-iaddr16 CODE_LIMIT=262144 IMG_LIMIT=524288 LGSZW=17 CYCLES=3000000 scripts/arch-test.sh beq
 # Usage : ARCH_TEST=~/arch/riscv-arch-test scripts/arch-test.sh [motif]   (motif : filtre sur le nom)
 # Prérequis : riscv64-unknown-elf-gcc, qemu-system-riscv32, scripts/regen-verilog.sh déjà fait.
+# EXTS : suites de rv32i_m à parcourir (défaut « I M » ; « privilege » pour ecall, ebreak et désalignements).
+# SPEC_RUN : chemin du pilote verif/spec/spec_run.ml (construit par scripts/spec-check.sh dans CLONE/tmp/spec) ;
+#   chaque test est alors exécuté une troisième fois, par la spécification des théorèmes extraite de Coq, sur la même
+#   image que le matériel, et sa signature est comparée à celle de QEMU (docs/spec-executable.md).
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -52,8 +56,10 @@ declare -a skipped badlist
 run_one() {
   local ext="$1" src="$2" name; name="$(basename "$src" .S)"
   # hors périmètre du cœur
+  # (MISALIGN=1 : garder les tests de désalignement de la suite privilege, traps de cause 0 depuis J3b/A2.2)
   case "$name" in
-    fence*|misalign*) skipped+=("$ext/$name (hors périmètre : fence/saut non aligné)"); skip=$((skip+1)); return;;
+    fence*) skipped+=("$ext/$name (hors périmètre : fence)"); skip=$((skip+1)); return;;
+    misalign*) if [ "${MISALIGN:-0}" != 1 ]; then skipped+=("$ext/$name (hors périmètre : désalignement)"); skip=$((skip+1)); return; fi;;
   esac
   local d="$w/$ext-$name"; mkdir -p "$d"
   $cc $cflags -I"$w/hw" -T "$h/link_hw.ld" "$src" -o "$d/hw.elf" 2> "$d/cc.log" || { echo "$ext/$name : compilation échouée"; cat "$d/cc.log" | head -5; bad=$((bad+1)); badlist+=("$ext/$name (compilation)"); return; }
@@ -80,20 +86,33 @@ PY
   timeout 60 qemu-system-riscv32 -machine virt -nographic -bios none -kernel "$d/qemu.elf" -m 16M \
       -serial stdio -monitor none -display none 2> "$d/qemu.err" | tr -d '\r' | grep -E '^[0-9a-f]{8}$' > "$d/qemu.sig"
   if [ ! -s "$d/qemu.sig" ]; then echo "$ext/$name : QEMU n'a pas produit de signature"; bad=$((bad+1)); badlist+=("$ext/$name (qemu muet)"); return; fi
+  # spécification exécutable (SPEC_RUN, construit par scripts/spec-check.sh) : même image que le matériel
+  local spec=""
+  if [ -n "${SPEC_RUN:-}" ]; then
+    if "$SPEC_RUN" "$d/hw.bin" "$sb" "$se" > "$d/spec.sig" 2> "$d/spec.err" && diff -q "$d/spec.sig" "$d/qemu.sig" > /dev/null; then
+      spec_ok=$((spec_ok+1)); spec=" ; spécification identique ($(grep -o 'après [0-9]* pas' "$d/spec.err"))"
+    else
+      spec_bad=$((spec_bad+1)); spec_badlist+=("$ext/$name : $(tail -1 "$d/spec.err")")
+      spec=" ; SPÉCIFICATION DIFFÉRENTE ($(diff "$d/spec.sig" "$d/qemu.sig" | grep -c '^<') mots ; $(tail -1 "$d/spec.err"))"
+    fi
+  fi
   if diff -q "$d/hw.sig" "$d/qemu.sig" > /dev/null; then
-    ok=$((ok+1)); echo "OK   $ext/$name ($(wc -l < "$d/qemu.sig") mots)"
+    ok=$((ok+1)); echo "OK   $ext/$name ($(wc -l < "$d/qemu.sig") mots)$spec"
   else
-    bad=$((bad+1)); badlist+=("$ext/$name"); echo "DIFF $ext/$name ($(diff "$d/hw.sig" "$d/qemu.sig" | grep -c '^<') mots différents)"
+    bad=$((bad+1)); badlist+=("$ext/$name"); echo "DIFF $ext/$name ($(diff "$d/hw.sig" "$d/qemu.sig" | grep -c '^<') mots différents)$spec"
   fi
 }
 
-for ext in I M; do
+spec_ok=0; spec_bad=0; declare -a spec_badlist
+for ext in ${EXTS:-I M}; do
   for src in "$suite/rv32i_m/$ext/src/"*.S; do
     [ -n "$pat" ] && [[ "$(basename "$src")" != *$pat* ]] && continue
     run_one "$ext" "$src"
   done
 done
 echo "bilan : $ok identiques à QEMU, $bad en échec, $skip ignorés"
+[ -n "${SPEC_RUN:-}" ] && echo "spécification exécutable : $spec_ok signatures identiques à QEMU, $spec_bad différentes"
 for s in "${skipped[@]:-}"; do [ -n "$s" ] && echo "  ignoré : $s"; done
 for s in "${badlist[@]:-}"; do [ -n "$s" ] && echo "  ÉCHEC : $s"; done
-[ "$bad" -eq 0 ]
+for s in "${spec_badlist[@]:-}"; do [ -n "$s" ] && echo "  SPÉCIFICATION : $s"; done
+[ "$bad" -eq 0 ] && [ "$spec_bad" -eq 0 ]
