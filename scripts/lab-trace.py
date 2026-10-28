@@ -11,8 +11,9 @@ SORTIE reçoit l'en-tête, les mots non nuls de l'image (lignes « I <adresse> <
 
 Contrôles (sortie 1 si l'un échoue) : chaque instruction retirée est le mot de l'image à son adresse (pas de
 code automodifiant dans la démo) ; le registre écrit est le champ rd de l'instruction ; les valeurs écrites par
-lui et par addi depuis x0 sont celles de l'instruction.  Ils valident les positions de champs supposées par le
-banc (élément e2w, instruction en attente, banc de registres).
+lui et par addi depuis x0 sont celles de l'instruction, sauf quand le retrait suivant n'est pas à pc + 4 (une
+interruption ou une faute de fetch a remplacé l'instruction, le registre garde son ancienne valeur).  Ils valident
+les positions de champs supposées par le banc (élément e2w, instruction en attente, banc de registres).
 """
 import sys
 
@@ -40,7 +41,12 @@ def main():
     lines = open(raw).read().splitlines()
     stats = {"R": 0, "M": 0, "C": 0, "D": 0, "P": 0}
     errors = []
-    checked = {"code": 0, "rd": 0, "lui": 0, "li": 0, "stage": 0}
+    checked = {"code": 0, "rd": 0, "lui": 0, "li": 0, "stage": 0, "interrompues": 0}
+    # pc de chaque retrait, dans l'ordre : un lui ou un li dont le retrait suivant n'est pas à pc + 4 a été remplacé
+    # par une interruption ou une faute de fetch (ils ne lèvent rien d'eux-mêmes) ; le registre garde alors son
+    # ancienne valeur (wbNm écrit privVal, l'ancienne valeur), qui n'est pas contrôlée ici.
+    rpcs = [int(ln.split()[3], 16) for ln in lines if ln.startswith("R ")]
+    k = -1
     for ln in lines:
         f = ln.split()
         if not f or f[0] not in stats:
@@ -60,6 +66,8 @@ def main():
         if f[0] != "R":
             continue
         cyc, kind, pc, inst = int(f[1]), f[2], int(f[3], 16), int(f[4], 16)
+        k += 1
+        replaced = k + 1 < len(rpcs) and rpcs[k + 1] != (pc + 4) & 0xFFFFFFFF
         if pc < RAM_BYTES:
             checked["code"] += 1
             if words[pc // 4] != inst:
@@ -71,6 +79,9 @@ def main():
         if (inst >> 7) & 31 != rd:
             errors.append("cycle %d : rd %d, champ rd de %08x = %d" % (cyc, rd, inst, (inst >> 7) & 31))
         op = inst & 0x7F
+        if (op == 0x37 or op == 0x13) and replaced:
+            checked["interrompues"] += 1
+            continue
         if op == 0x37:
             checked["lui"] += 1
             if val != inst & 0xFFFFF000:
@@ -93,7 +104,9 @@ def main():
     print("événements : %d retraits, %d accès au bus, %d caractères, %d écartées, %d cycles de pipeline" %
           (stats["R"], stats["M"], stats["C"], stats["D"], stats["P"]))
     print("contrôles : %d instructions comparées à l'image, %d registres écrits, %d lui, %d li, %d étages" %
-          (checked["code"], checked["rd"], checked["lui"], checked["li"], checked["stage"]))
+          (checked["code"], checked["rd"], checked["lui"], checked["li"], checked["stage"]) +
+          (" ; %d lui/addi remplacés par une interruption ou une faute, non contrôlés" % checked["interrompues"]
+           if checked["interrompues"] else ""))
     if errors:
         print("%d erreurs, premières :" % len(errors))
         for e in errors[:10]:

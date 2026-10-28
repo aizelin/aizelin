@@ -41,6 +41,9 @@ TIMER_ON = os.environ.get("GEN_TIMER", "0") == "1"        # J3b/A3.2 : interrupt
 PMP_ON = os.environ.get("GEN_PMP", "0") == "1"            # J3b/A4.2 : régions PMP aléatoires avant les blocs en mode U ; C4b : et fetch vérifié (frontière X dans le bloc)
 IRQ_ON = os.environ.get("GEN_IRQ", "0") == "1" or TIMER_ON or PMP_ON    # J3b/A3.1 : interruptions (MSIP) et mode U
 TRAP_ON = os.environ.get("GEN_TRAP", "0") == "1" or IRQ_ON
+# scripts/spec-random.sh : rester dans le périmètre de la spécification des théorèmes (riscv-coq + proofs/priv) ;
+# les instructions valides qu'elle fait échouer (« hors théorème », voir out_of_spec) deviennent des nop.
+SPEC_ON = os.environ.get("GEN_SPEC", "0") == "1"
 CSR_ON = os.environ.get("GEN_CSR", "0") == "1" or TRAP_ON
 CSRS = [0x340, 0x305, 0x341, 0x342, 0x343]     # mscratch, mtvec, mepc, mcause, mtval
 # J3b/A2.1 : en mode GEN_TRAP, mscratch (sauvegarde de x31 par le gestionnaire) et mtvec (adresse du
@@ -718,11 +721,20 @@ class Ref:
         raise RuntimeError("pas de fin")
 
 
+def out_of_spec(w):
+    """Instruction valide que la plateforme de la spécification fait échouer (exclue des théorèmes) : fence
+    (pred/succ) appelle la primitive fence de riscv-coq, sans sémantique dans MinimalMMIO (docs/gap-analysis.md) ;
+    le matériel et l'interpréteur de référence l'exécutent comme un nop."""
+    return (w & 0x707F) == 0x000F and classify(w) == "ok"
+
+
 def main():
     seed, outdir = int(sys.argv[1]), sys.argv[2]
     n = int(sys.argv[3]) if len(sys.argv) > 3 else 600
     cut = int(sys.argv[4]) if len(sys.argv) > 4 else None
     prog = gen(seed, n, cut)
+    if SPEC_ON:
+        prog = [i_type(0, 0, 0, 0, OP_IMM) if out_of_spec(w) else w for w in prog]
     for k in range(4):
         with open(f"{outdir}/program{k}.hex", "w") as f:
             for w in prog:
