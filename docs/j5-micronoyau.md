@@ -1,5 +1,7 @@
 # J5 — Micronoyau (2026-10-20)
 
+**Français** · [English](j5-micronoyau.en.md)
+
 ## Plan
 
 - **J5.1** spécification abstraite et isolation — **fait** : `proofs/kernel/AbsKernel.v`, 0 axiome (`Print Assumptions noninterference` : « Closed under the global context »).
