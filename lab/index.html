@@ -76,6 +76,16 @@
       <span class="v3-proglbl">Programme chargé au démarrage</span>
       <div id="v3-proglist" class="v3-proglist" role="group" aria-label="Programme chargé au démarrage"></div>
       <p id="v3-progdesc" class="muted small"></p>
+      <div id="v3-own" class="v3-own" hidden>
+        <label for="v3-src" class="small muted">Votre programme (RV32IM, mode machine, chargé à l'adresse 0 ; <code>putc</code>, <code>puts</code>, <code>putu</code>, <code>puthex</code> fournis par <code>verif/lab/prog/lib.s</code>)</label>
+        <textarea id="v3-src" spellcheck="false" rows="14"></textarea>
+        <div class="v3-ownbar">
+          <label class="small">Cycles <input id="v3-owncyc" type="number" min="5000" max="200000" step="1000" value="20000"></label>
+          <button type="button" id="v3-ownrun" class="primary">Assembler et simuler sur le Verilog</button>
+          <span id="v3-ownst" class="small muted"></span>
+        </div>
+        <pre id="v3-ownlog" class="v3-ownlog" hidden></pre>
+      </div>
     </div>
     <div class="v3-bar">
       <div class="v3-left">

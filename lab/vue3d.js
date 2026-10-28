@@ -726,6 +726,61 @@ const V3 = (() => {
       box.appendChild(b);
     }
   }
+  // Votre programme : seulement quand la page est servie par scripts/lab-serve.py, qui l'assemble, le simule sur
+  // le Verilog avec le banc de trace et, s'il le peut, le rejoue contre la spécification.  Ailleurs (fichier
+  // local, artifact), /api/ping ne répond pas et rien ne s'affiche.
+  const OWN = "votre programme";
+  const OWN_SRC = `# Votre programme : RV32IM, mode machine, sans noyau, chargé à l'adresse 0.
+# Fournis par lib.s : putc (octet a0), puts (chaîne en a0), putu (a0 en décimal), puthex (a0 en hexadécimal).
+    .text
+    .globl _start
+_start:
+    li    sp, 0x8000
+    la    a0, titre
+    call  puts
+    li    s0, 1            # carrés de 1 à 10
+1:  mul   a0, s0, s0
+    call  putu
+    li    a0, ' '
+    call  putc
+    addi  s0, s0, 1
+    li    t0, 10
+    ble   s0, t0, 1b
+    li    a0, '\\n'
+    call  putc
+fin:
+    j     fin
+
+    .data
+titre:
+    .asciz "Carrés : "
+`;
+  function ownService() {
+    fetch("api/ping", { headers: { "X-Aizelin": "1" } }).then((r) => r.ok ? r.json() : null).then((info) => {
+      if (!info || !info.ok) return;
+      const b = el("button", "", { type: "button", textContent: OWN });
+      b.dataset.trace = OWN; b.title = "écrire un programme, le simuler sur le Verilog"; b.setAttribute("aria-pressed", "false");
+      b.onclick = () => { $("v3-own").hidden = !$("v3-own").hidden; };
+      $("v3-proglist").appendChild(b);
+      $("v3-src").value = OWN_SRC;
+      $("v3-owncyc").max = info.max_cycles;
+      $("v3-ownst").textContent = info.spec ? "la trace sera aussi rejouée contre la spécification extraite de Coq" : "";
+      $("v3-ownrun").onclick = runOwn;
+    }).catch(() => {});
+  }
+  function runOwn() {
+    const btn = $("v3-ownrun"), stat = $("v3-ownst"), log = $("v3-ownlog");
+    btn.disabled = true; stat.textContent = "assemblage et simulation…"; log.hidden = true;
+    fetch("api/run", { method: "POST", headers: { "X-Aizelin": "1", "Content-Type": "application/json" },
+      body: JSON.stringify({ source: $("v3-src").value, cycles: +$("v3-owncyc").value || 20000 }) })
+      .then((r) => r.json()).then((res) => {
+        btn.disabled = false;
+        if (res.error) { stat.textContent = "échec : voir le journal"; log.textContent = res.error; log.hidden = false; return; }
+        stat.textContent = "simulé ; la trace est chargée";
+        log.textContent = res.log; log.hidden = false;
+        load(res.trace, OWN);
+      }).catch((e) => { btn.disabled = false; stat.textContent = "service injoignable : " + e.message; });
+  }
   function onLoad() {
     st.follow = null;
     const T = S.T;
@@ -740,6 +795,6 @@ const V3 = (() => {
     if (st.tourPending) { st.tourPending = false; if (S.name === TOUR_TRACE) startTour(); }
     else if (st.tour) endTour();
   }
-  document.addEventListener("DOMContentLoaded", buildProgs);
+  document.addEventListener("DOMContentLoaded", () => { buildProgs(); ownService(); });
   return { render, onLoad, stopLive: () => livePlay(false) };
 })();

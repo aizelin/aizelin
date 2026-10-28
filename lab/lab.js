@@ -296,7 +296,7 @@ function load(text, name) {
   $("legend-cls").innerHTML = T.prog ? `<span><span class="dot c-prog"></span>programme ${escapeHtml(T.prog.name)} (mode M, sans noyau)</span>` : S.legend;
   $("spec").textContent = T.spec;
   $("spec").hidden = !T.spec;
-  const sel = $("tracesel"); if ([...sel.options].some((o) => o.value === name)) sel.value = name;
+  const sel = $("tracesel"); if ([...sel.options].some((o) => o.value === name)) sel.value = name; else sel.selectedIndex = -1;
   $("stats").textContent = `${T.n.toLocaleString("fr-FR")} instructions retirées · ${T.cycles.toLocaleString("fr-FR")} cycles · ` +
     `${T.C.cyc.length} caractères · ${T.D.cyc.length.toLocaleString("fr-FR")} instructions de mauvais chemin écartées · ` +
     `${(T.cycles && T.n ? (T.cycles / T.n) : 0).toFixed(2).replace(".", ",")} cycles par instruction en moyenne`;
