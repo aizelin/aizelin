@@ -36,6 +36,7 @@ Le plan est révisable (accord de l'utilisateur, 2026-10-09). Chaque écart est 
 | 2026-10-25 | **C6 ajouté** (correction de la sortie : le port reçoit le message répété), fait avant C1/C2 | Aucun théorème ne disait ce que le système écrit ; travail purement logiciel, avançable sans carte, demandé en recommandation et accepté (« continu d'avancer ») |
 | 2026-10-25 | **C7 ajouté** (vivacité de la sortie), fait à la suite de C6 | C6 ne donnait que la sûreté ; l'utilisateur a demandé « Oui, lance C7 » ; la progression du processeur Kami reste hors de portée (sémantique sans équité) |
 | 2026-10-27 | **Aizelin Lab, étapes 1 à 4** faites (`lab/`, `verif/lab/tb_lab.v`, `scripts/lab-trace.sh`), avant C1/C2 | Objectif de l'utilisateur « continue à avancer au max » ; la carte manque pour C1/C2 ; le README annonçait le Lab comme brique suivante, faisable sans matériel (mode Laboratoire). Aucune preuve ni aucun fichier du processeur touchés |
+| 2026-10-28 | **Spécification exécutable** ajoutée (`proofs/priv/SpecExec.v`, `verif/spec/`, `scripts/spec-check.sh`, [docs/spec-executable.md](docs/spec-executable.md)) : le pas de la spécification privilégiée calculé, prouvé conforme à `sat_step_irq`, extrait en OCaml et rejoué contre les traces d'Aizelin Lab ; atténue T3 | Objectif de l'utilisateur « continue à avancer au max » ; QEMU ne convient pas (base de la RAM) et Spike n'est pas installé (téléchargement à valider par l'utilisateur) ; comparer le Verilog simulé à la spécification même des théorèmes est plus fort qu'à un simulateur de référence |
 
 ## Jalons
 
@@ -183,7 +184,7 @@ Voir [docs/tcb.md](docs/tcb.md). En résumé : outils non prouvés (Rocq, Bluesp
 - **Fréquence et surface** : diviseur multi-cycle ; réduire les LUT avant la PMP.
 - **Interruptions** : `mip.MTIP` lisible, `mtvec` vectoriel (A3.3), interruption avant chargement/rangement (partage le second point d'accroche de la PMP), `MEIP`.
 - **Preuves** : sélections par structure plutôt que par numéro d'hypothèse ; sessions `rocq repl` persistantes pour les preuves du pont (15 à 35 min par compilation sinon) ; découper `KamiRiscvStep.v`.
-- **Vérification** : `eqy`, RVFI + riscv-formal, comparaison à Sail, carte ULX3S.
+- **Vérification** : `eqy`, RVFI + riscv-formal, comparaison à Sail, carte ULX3S ; spécification exécutable (faite le 2026-10-28) : rejouer davantage de traces (interruptions, autres images), comparer aussi la RAM en fin de trace.
 - **Outillage** : `j0-build.sh` idempotent ; un seul script qui régénère tous les patchs (pièges rencontrés : fichiers ignorés par `.gitignore`, ordre des patchs) ; intégration continue.
 - **Isolation** : vérification d'accès instruction, régions PMP supplémentaires.
 
