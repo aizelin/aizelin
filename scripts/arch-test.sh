@@ -15,10 +15,14 @@
 #   GEN=hw/rtl/generated-iaddr16 CODE_LIMIT=262144 IMG_LIMIT=524288 LGSZW=17 CYCLES=3000000 scripts/arch-test.sh beq
 # Usage : ARCH_TEST=~/arch/riscv-arch-test scripts/arch-test.sh [motif]   (motif : filtre sur le nom)
 # Prérequis : riscv64-unknown-elf-gcc, qemu-system-riscv32, scripts/regen-verilog.sh déjà fait.
-# EXTS : suites de rv32i_m à parcourir (défaut « I M » ; « privilege » pour ecall, ebreak et désalignements).
+# EXTS : suites de rv32i_m à parcourir (défaut « I M » ; « privilege » pour ecall, ebreak et désalignements, avec
+#   MISALIGN=1 pour garder les tests de désalignement).  Les définitions « def X=True » de RVTEST_CASE sont passées
+#   en -D, comme le fait le cadre officiel (rvtest_mtrap_routine : gestionnaire de trap d'arch_test.h).
+# QEMU_CPU : défaut « rv32,c=false », comme le cœur (sans C, une cible de saut alignée sur 2 octets lève la cause 0).
 # SPEC_RUN : chemin du pilote verif/spec/spec_run.ml (construit par scripts/spec-check.sh dans CLONE/tmp/spec) ;
 #   chaque test est alors exécuté une troisième fois, par la spécification des théorèmes extraite de Coq, sur la même
-#   image que le matériel, et sa signature est comparée à celle de QEMU (docs/spec-executable.md).
+#   image que le matériel, et sa signature est comparée à celles de QEMU et du matériel (docs/spec-executable.md) ;
+#   écart seulement si elle diffère des deux.
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -49,7 +53,7 @@ sed -i "s/parameter integer LGSZW = 13;/parameter integer LGSZW = ${LGSZW:-13};/
     --top-module tb -Mdir obj -o sim tb.v system.v "$gen/mkTop.v" "$gen/mkBramInst.v" \
     "$lib/FIFO2.v" "$lib/SizedFIFO.v" "$lib/RegFile.v" > build.log 2>&1 ) || { tail -20 "$w/build.log"; exit 1; }
 
-cflags="-march=rv32im -mabi=ilp32 -static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles \
+cflags="-march=rv32im_zicsr -mabi=ilp32 -static -mcmodel=medany -fvisibility=hidden -nostdlib -nostartfiles \
   -DTEST_CASE_1=True -DXLEN=32 -I$suite/env"
 ok=0; bad=0; skip=0
 declare -a skipped badlist
@@ -62,7 +66,10 @@ run_one() {
     misalign*) if [ "${MISALIGN:-0}" != 1 ]; then skipped+=("$ext/$name (hors périmètre : désalignement)"); skip=$((skip+1)); return; fi;;
   esac
   local d="$w/$ext-$name"; mkdir -p "$d"
-  $cc $cflags -I"$w/hw" -T "$h/link_hw.ld" "$src" -o "$d/hw.elf" 2> "$d/cc.log" || { echo "$ext/$name : compilation échouée"; cat "$d/cc.log" | head -5; bad=$((bad+1)); badlist+=("$ext/$name (compilation)"); return; }
+  # définitions demandées par le test (« def X=True » de RVTEST_CASE, que le cadre officiel passe en -D) :
+  # rvtest_mtrap_routine pour la suite privilege (gestionnaire de trap d'arch_test.h)
+  local defs; defs=$(grep -o 'def [A-Za-z_0-9]*=True' "$src" | sed 's/^def /-D/' | sort -u | tr '\n' ' ')
+  $cc $cflags $defs -I"$w/hw" -T "$h/link_hw.ld" "$src" -o "$d/hw.elf" 2> "$d/cc.log" || { echo "$ext/$name : compilation échouée"; cat "$d/cc.log" | head -5; bad=$((bad+1)); badlist+=("$ext/$name (compilation)"); return; }
   local tsize; tsize=$(riscv64-unknown-elf-size -A "$d/hw.elf" | awk '/^\.text/ {s+=$2} END {print s+0}')
   if [ "$tsize" -gt "${CODE_LIMIT:-4096}" ]; then skipped+=("$ext/$name (code de $tsize octets > ${CODE_LIMIT:-4096})"); skip=$((skip+1)); return; fi
   riscv64-unknown-elf-objcopy -O binary "$d/hw.elf" "$d/hw.bin"
@@ -82,18 +89,28 @@ PY
   local lo=$((16#$sb / 4)) hi=$((16#$se / 4))
   ( cd "$d" && "$w/obj/sim" +lo=$lo +hi=$hi +cycles=${CYCLES:-150000} 2>&1 | grep '^S ' | cut -c3- > hw.sig )
   # QEMU
-  $cc $cflags -I"$w/qemu" -T "$h/link_qemu.ld" "$src" -o "$d/qemu.elf" 2>> "$d/cc.log" || { echo "$ext/$name : compilation QEMU échouée"; bad=$((bad+1)); badlist+=("$ext/$name (compilation qemu)"); return; }
-  timeout 60 qemu-system-riscv32 -machine virt -nographic -bios none -kernel "$d/qemu.elf" -m 16M \
+  $cc $cflags $defs -I"$w/qemu" -T "$h/link_qemu.ld" "$src" -o "$d/qemu.elf" 2>> "$d/cc.log" || { echo "$ext/$name : compilation QEMU échouée"; bad=$((bad+1)); badlist+=("$ext/$name (compilation qemu)"); return; }
+  timeout 60 qemu-system-riscv32 -machine virt -cpu "${QEMU_CPU:-rv32,c=false}" -nographic -bios none -kernel "$d/qemu.elf" -m 16M \
       -serial stdio -monitor none -display none 2> "$d/qemu.err" | tr -d '\r' | grep -E '^[0-9a-f]{8}$' > "$d/qemu.sig"
   if [ ! -s "$d/qemu.sig" ]; then echo "$ext/$name : QEMU n'a pas produit de signature"; bad=$((bad+1)); badlist+=("$ext/$name (qemu muet)"); return; fi
   # spécification exécutable (SPEC_RUN, construit par scripts/spec-check.sh) : même image que le matériel
+  # Comparée à QEMU et au matériel : quand l'ISA laisse le choix à l'implémentation (accès mal alignés exécutés ou
+  # refusés), la spécification peut suivre le matériel et non QEMU ; c'est un écart seulement si elle diffère des deux.
   local spec=""
   if [ -n "${SPEC_RUN:-}" ]; then
-    if "$SPEC_RUN" "$d/hw.bin" "$sb" "$se" > "$d/spec.sig" 2> "$d/spec.err" && diff -q "$d/spec.sig" "$d/qemu.sig" > /dev/null; then
-      spec_ok=$((spec_ok+1)); spec=" ; spécification identique ($(grep -o 'après [0-9]* pas' "$d/spec.err"))"
+    local sq=0 sh=0
+    if "$SPEC_RUN" "$d/hw.bin" "$sb" "$se" > "$d/spec.sig" 2> "$d/spec.err"; then
+      diff -q "$d/spec.sig" "$d/qemu.sig" > /dev/null && sq=1
+      diff -q "$d/spec.sig" "$d/hw.sig" > /dev/null && sh=1
+    fi
+    local steps; steps=$(grep -o 'après [0-9]* pas' "$d/spec.err")
+    if [ $sq = 1 ]; then
+      spec_ok=$((spec_ok+1)); spec=" ; spécification = QEMU$([ $sh = 1 ] && echo ' = matériel') ($steps)"
+    elif [ $sh = 1 ]; then
+      spec_hw=$((spec_hw+1)); spec_hwlist+=("$ext/$name"); spec=" ; spécification = matériel ≠ QEMU ($steps)"
     else
       spec_bad=$((spec_bad+1)); spec_badlist+=("$ext/$name : $(tail -1 "$d/spec.err")")
-      spec=" ; SPÉCIFICATION DIFFÉRENTE ($(diff "$d/spec.sig" "$d/qemu.sig" | grep -c '^<') mots ; $(tail -1 "$d/spec.err"))"
+      spec=" ; SPÉCIFICATION DIFFÉRENTE de QEMU et du matériel ($(diff "$d/spec.sig" "$d/qemu.sig" | grep -c '^<') mots ≠ QEMU ; $(tail -1 "$d/spec.err"))"
     fi
   fi
   if diff -q "$d/hw.sig" "$d/qemu.sig" > /dev/null; then
@@ -103,7 +120,7 @@ PY
   fi
 }
 
-spec_ok=0; spec_bad=0; declare -a spec_badlist
+spec_ok=0; spec_bad=0; spec_hw=0; declare -a spec_badlist spec_hwlist
 for ext in ${EXTS:-I M}; do
   for src in "$suite/rv32i_m/$ext/src/"*.S; do
     [ -n "$pat" ] && [[ "$(basename "$src")" != *$pat* ]] && continue
@@ -111,8 +128,9 @@ for ext in ${EXTS:-I M}; do
   done
 done
 echo "bilan : $ok identiques à QEMU, $bad en échec, $skip ignorés"
-[ -n "${SPEC_RUN:-}" ] && echo "spécification exécutable : $spec_ok signatures identiques à QEMU, $spec_bad différentes"
+[ -n "${SPEC_RUN:-}" ] && echo "spécification exécutable : $spec_ok signatures identiques à QEMU, $spec_hw identiques au matériel seulement, $spec_bad différentes des deux"
 for s in "${skipped[@]:-}"; do [ -n "$s" ] && echo "  ignoré : $s"; done
 for s in "${badlist[@]:-}"; do [ -n "$s" ] && echo "  ÉCHEC : $s"; done
+for s in "${spec_hwlist[@]:-}"; do [ -n "$s" ] && echo "  spécification = matériel ≠ QEMU : $s"; done
 for s in "${spec_badlist[@]:-}"; do [ -n "$s" ] && echo "  SPÉCIFICATION : $s"; done
 [ "$bad" -eq 0 ] && [ "$spec_bad" -eq 0 ]

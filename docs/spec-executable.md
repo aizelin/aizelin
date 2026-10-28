@@ -1,8 +1,9 @@
 # Spécification exécutable : le Verilog simulé rejoué contre la spécification
 
-Fait le 2026-10-28, en trois paliers : branche `spec-exec` (le calcul, l'extraction, les traces d'Aizelin Lab),
-branche `spec-random` (les issues séparées, le contrôle du bus, les programmes aléatoires), puis branche
-`spec-arch` (les tests d'architecture exécutés par la spécification, comparés à QEMU). Fichiers :
+Fait le 2026-10-28, en quatre paliers : branche `spec-exec` (le calcul, l'extraction, les traces d'Aizelin Lab),
+branche `spec-random` (les issues séparées, le contrôle du bus, les programmes aléatoires), branche `spec-arch`
+(les tests d'architecture exécutés par la spécification, comparés à QEMU), puis branche `spec-priv` (la suite
+`privilege` de riscv-arch-test). Fichiers :
 `proofs/priv/SpecExec.v` (installé dans `processor/` par `scripts/mk-priv-bridge.sh`), `verif/spec/SpecExtract.v`,
 `verif/spec/spec_check.ml`, `verif/spec/spec_run.ml`, `scripts/spec-check.sh`, `scripts/spec-random.sh`,
 `scripts/arch-test.sh` (`SPEC_RUN`).
@@ -148,20 +149,32 @@ milieu du programme.
 `generated-iaddr12`). Le pilote `verif/spec/spec_run.ml` charge l'image du test, la même que celle du matériel,
 dans l'état de reset. Il enchaîne les pas `exec_step false` jusqu'à l'instruction qui reboucle sur elle-même
 (`RVMODEL_HALT`), puis lit la signature dans sa mémoire. Le script compare cette signature à celle de QEMU, en
-plus de celle du matériel.
+plus de celle du matériel. QEMU tourne sans l'extension C (`-cpu rv32,c=false`), comme le cœur.
 
 | Suite | Tests | Matériel = QEMU | Spécification = QEMU | Pas de la spécification |
 |---|---|---|---|---|
-| I | 30 | 30 | 30 | 238 à 3 929 |
+| I | 31 | 31 | 31 | 238 à 3 929 |
 | M | 8 | 8 | 8 | 3 463 à 4 032 |
+| `privilege` | 15 | 14 | 5 | 169 à 206 |
 
 Ne sont pas exécutés : les six tests de branchement et `jal-01`, dont le code (225 Kio à 1,7 Mio) dépasse les
 16 Kio de mémoire programme et les 32 Kio de RAM de l'état de reset ; `fence-01`, hors de la spécification
-(§6) ; `misalign1-jalr-01`, hors du périmètre du script. Ici, c'est la spécification des théorèmes elle-même, et
-non le matériel qui la raffine, qui produit sur ces tests les mêmes résultats que QEMU, un modèle indépendant.
-C'est une atténuation de **T2**, la fidélité de riscv-coq à la spécification RISC-V. La suite `privilege` n'est
-pas exploitable telle quelle : QEMU ne produit pas de signature pour `ecall` et `ebreak` avec le modèle de test
-de ce dépôt, et les tests de désalignement ne s'arrêtent pas.
+(§6). `misalign1-jalr-01` demande `MISALIGN=1`. Ici, c'est la spécification des théorèmes elle-même, et non le
+matériel qui la raffine, qui produit sur ces tests les mêmes résultats que QEMU, un modèle indépendant. C'est
+une atténuation de **T2**, la fidélité de riscv-coq à la spécification RISC-V.
+
+**La suite `privilege`** (`EXTS=privilege MISALIGN=1`) teste `ecall`, `ebreak`, les sauts et branchements vers
+une cible mal alignée et les accès mal alignés. Elle devient exploitable une fois corrigées deux choses du
+script : les définitions `def X=True` de `RVTEST_CASE`, que le cadre officiel passe en `-D`, sont passées aussi
+(`rvtest_mtrap_routine` assemble le gestionnaire de trap d'`arch_test.h`, et sans lui le premier trap saute à
+`mtvec` = 0) ; QEMU tourne sans C, sinon une cible alignée sur 2 octets est légale et ne lève rien.
+
+- Le matériel concorde avec QEMU sur 14 tests. Sur `misalign-jal-01`, un mot diffère de 0x80000000 exactement :
+  c'est une adresse absolue écrite par le test, et QEMU lie le programme à 0x80000000 au lieu de 0. Ce n'est pas
+  un écart de comportement.
+- La spécification concorde avec les deux sur les cinq accès mal alignés (`lh`, `lhu`, `lw`, `sh`, `sw`).
+- Les dix autres tests prennent un trap, et le gestionnaire d'`arch_test.h` lit alors `misa` pour savoir si C
+  est présent. La spécification refuse ce pas (§6). Ces tests sont hors de son domaine.
 
 **Contrôle du contrôle.** Sept copies altérées de la trace de démonstration sont toutes rejetées :
 
@@ -193,6 +206,14 @@ de ce dépôt, et les tests de désalignement ne s'arrêtent pas.
   rangement dont le fetch est refusé en mode U est retiré par `reqLdF`/`reqStF` avec la cause 1, que le pilote
   accepte maintenant.
 
+- **`misa` est hors de la spécification.** La plateforme privilégiée range `misa` parmi les CSR « libres » de
+  `CsrSpec.ccls_of` : riscv-coq la lit par les champs `MXL` et `Extensions`, et `Extensions` n'est pas modélisé.
+  Sa lecture est donc un échec de plateforme, exclu des théorèmes. Le matériel la lit `0xFFFFFFFF`, comme toute
+  adresse de CSR sans champ (classe « uns », `rv32CsrRead`). Ce n'est pas une valeur légale de `misa` : l'ISA
+  demande 0 (registre non implémenté) ou un `MXL` et des extensions réels. Aucun programme du système ne lit
+  `misa`. Le modéliser (`MXL` = 1, `Extensions` = I et M, dans le matériel et la spécification) rendrait la
+  suite `privilege` entièrement exécutable par la spécification, au prix d'une reprise des preuves des CSR.
+
 Aucun de ces constats n'est une divergence entre le Verilog et la spécification.
 
 ## 7. Ce que cela dit, et ce que cela ne dit pas
@@ -201,8 +222,9 @@ Aucun de ces constats n'est une divergence entre le Verilog et la spécification
 que la spécification des théorèmes autorise. Il écrit les mêmes valeurs dans les registres et range les mêmes
 octets aux mêmes adresses. Il lève les mêmes traps, fautes et interruptions, et produit la même sortie. C'est
 une atténuation de T3, par co-simulation contre la spécification elle-même et non contre un modèle
-indépendant. Sur les 38 tests d'architecture exécutés, la spécification produit les mêmes signatures que QEMU :
-atténuation de T2.
+indépendant. Sur 44 tests d'architecture (I, M et accès mal alignés), la spécification produit les mêmes
+signatures que QEMU : atténuation de T2. Sur la suite `privilege`, le matériel prend les mêmes traps que QEMU
+(`ecall`, `ebreak`, cibles mal alignées : cause, `mepc`, `mtval`).
 
 **Ne dit pas** :
 
@@ -232,6 +254,13 @@ GEN_TRAP=1 scripts/spec-random.sh ~/risc-v 20 600 1
 GEN=hw/rtl/generated-iaddr12 CODE_LIMIT=16384 SPEC_RUN=~/risc-v/tmp/spec/spec-run scripts/arch-test.sh
 ```
 
+```bash
+EXTS="I M privilege" MISALIGN=1 GEN=hw/rtl/generated-iaddr12 CODE_LIMIT=16384 SPEC_RUN=~/risc-v/tmp/spec/spec-run scripts/arch-test.sh
+```
+
+Avec la suite `privilege`, le script sort en échec à cause de `misalign-jal-01` (adresse absolue, §5) et des dix
+tests hors du domaine de la spécification (`misa`, §6) : lire le bilan, pas seulement le code de sortie.
+
 Le premier script rejoue `lab/traces/demo.trace` et `lab/traces/securite.trace`. On peut aussi lui passer
 d'autres traces en arguments. Il construit aussi `spec-run` dans `tmp/spec`. Le deuxième construit le pilote par
 le premier, sauf si `SC` donne un pilote déjà construit, et rejoue les graines demandées. Le troisième exécute
@@ -251,6 +280,9 @@ riscv-arch-test sur le matériel, QEMU et la spécification (prérequis : `riscv
   refusé. Avec elle, seule `coq_Monad_free` pose problème (voir §3).
 - Les `.hex` de `gen.py` n'ont que la longueur du programme ; `lab-trace.py` attend 8 192 lignes par voie.
   `scripts/spec-random.sh` les complète par des zéros, ce que la RAM de `system.v` contient de toute façon.
+- riscv-arch-test, suite `privilege` : passer les `def X=True` de `RVTEST_CASE` en `-D` (sinon pas de
+  gestionnaire de trap), compiler avec `-march=rv32im_zicsr`, lancer QEMU sans C. Le modèle de test du dépôt
+  imprime la signature depuis `RVMODEL_HALT` : un test qui ne l'atteint pas n'en produit aucune.
 - Choisir l'issue au premier accord, avec un seul retrait d'avance, ne suffit pas : une interruption et un trap
   mènent au même pc. Garder toutes les issues, mais n'essayer l'interruption du timer qu'en dernier recours
   (voir §4) ; `SPEC_DEBUG=1` affiche l'ensemble quand il a plus d'un état.
@@ -260,3 +292,5 @@ riscv-arch-test sur le matériel, QEMU et la spécification (prérequis : `riscv
 **Vérifié depuis un clone neuf, second palier** (`~/risc-v-fresh12`, commit `3fb7d2c`) : `scripts/mk-priv-bridge.sh`, `make` incrémental du dossier `processor` (rc=0 ; seul `SpecExec.vo` reconstruit, au premier passage sur `7bd6c89`, le commit suivant ne changeant que le pilote), `scripts/spec-check.sh` (six `Print Assumptions` : `functional_extensionality_dep` seulement ; les deux traces concordent, rangements comparés au bus compris, 7 min), puis `scripts/spec-random.sh` sur les cinq variantes, 20 graines chacune : 100 / 100 concordent, 2 états suivis au plus (6 min). Fusionné dans `main`.
 
 **Vérifié depuis un clone neuf, troisième palier** (`~/risc-v-fresh12`, commit `494e624`) : `scripts/mk-priv-bridge.sh`, `make` incrémental du dossier `processor` (rc=0), construction de `spec-check` et `spec-run` par `scripts/spec-check.sh`, puis `scripts/arch-test.sh` avec `SPEC_RUN` : 38 signatures identiques à QEMU sur le matériel et sur la spécification, 9 tests ignorés (4 min). Fusionné dans `main`.
+
+**Vérifié depuis un clone neuf, quatrième palier** (`~/risc-v-fresh12`, commit `a020687`) : construction de `spec-run`, puis `EXTS="I M privilege" MISALIGN=1 scripts/arch-test.sh` avec `SPEC_RUN` : matériel = QEMU sur 53 tests sur 54, spécification = QEMU = matériel sur 44, 10 tests hors du domaine de la spécification (4 min). Fusionné dans `main`.
