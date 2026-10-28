@@ -20,6 +20,15 @@ Sous la scène, le **code** chargé en mémoire autour de l'instruction courante
 
 Au-dessus de la scène, le **programme chargé au démarrage** : l'image vérifiée (démonstration), l'image du mode sécurité, ou l'un des cinq programmes nus ci-dessous.
 
+## Jusqu'au silicium
+
+La vue descend, niveau par niveau, du système au silicium ; le fil d'Ariane en haut de la planche permet de remonter, le cartouche donne le niveau, l'échelle et la source.
+
+- **Branche physique.** *Carte* → *FPGA* : la puce vue de dessus, 96 × 126 tuiles, avec le placement réel du système (processeur et `system.v`) lu dans la configuration que nextpnr écrit avant le flux binaire (`scripts/lab-fpga.sh`, `scripts/lab-fpga.py`, `lab/fpga-data.js`) : tuiles logiques utilisées, additionneurs à retenue, RAM distribuée, blocs RAM et multiplieurs → *Tuile* : ses quatre tranches, leur mode, leurs deux LUT avec leur table de vérité réelle (INIT) et leurs bascules → *LUT* : les 16 cellules mémoire et l'arbre de multiplexeurs ; on choisit les quatre entrées et l'on voit le chemin et la sortie, avec la fonction que calcule cette LUT → *Transistors* : un inverseur CMOS (l'entrée est la sortie de la LUT) et la cellule mémoire à six transistors qui garde chaque bit de configuration ; basculer l'entrée fait voir les électrons charger ou décharger la sortie → *Silicium* : le même inverseur en coupe (substrat, puits, diffusions, oxyde, grilles, métal), le canal du transistor qui conduit et les porteurs qui y circulent.
+- **Branche logique.** *Carte* → *Processeur* → *Bits* d'un bloc : les 1 024 bascules du banc de registres, l'élément d'une file du pipeline (adresse, instruction champ par champ, époque ; les champs non enregistrés en gris), l'adresse lue, ou les opérandes de l'unité d'exécution avec, pour une addition, les retenues calculées bit par bit.
+
+Fidélité : la configuration du FPGA est réelle (badge *configuration*) ; ce qu'une LUT calcule pour Aizelin, en revanche, n'est pas connu (les noms des signaux disparaissent à la synthèse), et les valeurs de ses entrées sont celles que l'on choisit ; les transistors et la coupe sont génériques (*illustratif*), la disposition interne de l'ECP5 n'étant pas publique.
+
 ## Débutant ou expert
 
 Une bascule dans l'en-tête (retenue par le navigateur) change la façon de lire, dans les deux vues. **Débutant**, par défaut : chaque instruction est dite en français avec ses valeurs (« copier s1 (1) dans a0 », « appeler la fonction putc », « envoyer la lettre « H » au port de sortie »), les adresses deviennent des lieux (« l'instruction n° 18 du consommateur », « la pile, 4 octets sous son sommet », « le port de sortie »), les nombres sont en décimal, une valeur qui est une adresse connue ou un caractère placé dans les bits 23..16 est nommée comme telle, et chaque registre porte son rôle (pointeur de pile, argument ou résultat…). **Expert** : hexadécimal et assembleur, comme avant. Les phrases viennent de `plain()` dans `lab/rv32.js`, à partir du décodage de l'instruction ; elles ne remplacent pas l'assembleur, qui reste affiché à côté.
@@ -47,6 +56,10 @@ Elles sont aussi confrontées au modèle officiel Sail sur le même ELF (`script
 Les cinq traces sont aussi rejouées contre la spécification des théorèmes, extraite de Coq (`STAMP=1 scripts/spec-check.sh CLONE lab/traces/prog-*.trace`, ligne `# spec` en tête de chacune) : 49 064 retraits sur 49 064 (bonjour 2 838, ampoule 2 904, calcul 13 642, tri 11 301, trap 18 379), 24 989 écritures de registre, 637 rangements comparés au bus, 337 octets émis, aucun écart, traps de `trap` compris. **Vérifié depuis un clone neuf** (branche `lab-3d`, commit `f4f1540`) : traces régénérées et rejouées, identiques octet pour octet ; page servie depuis le clone sans erreur.
 
 Ces images ne sont pas l'image vérifiée. Le théorème du processeur (`KamiPrivEnd.p4mm_priv_sound` : tout pas de `p4mm` est un pas de la spécification privilégiée) vaut pour tout programme ; les théorèmes du système (`KHw.hw_system`, noyau, isolation, sortie) portent sur l'image vérifiée seulement. La page le dit en tête de chaque trace de programme et dans chaque énoncé.
+
+## Votre programme, dans le navigateur
+
+Sans aucun service, la page assemble et simule un programme écrit dans l'éditeur. L'assembleur est `lab/rvasm.js` (RV32IM et Zicsr, sous-ensemble de la syntaxe de GNU as : étiquettes, directives, pseudo-instructions, expressions ; même disposition que `verif/lab/prog/link.ld`) ; sur les cinq programmes fournis, il produit exactement les mêmes octets que GNU as et ld. Le simulateur est le Verilog du processeur et `system.v`, avec le banc de trace `verif/lab/tb_lab.v`, compilés par Verilator puis par Emscripten en WebAssembly (`scripts/lab-wasm.sh`, `lab/sim/sim.js` et `sim.wasm`, chargés au premier usage ; provenance dans `lab/sim/PROVENANCE.txt`). Ce n'est donc pas un émulateur écrit à part : c'est le même Verilog, le même banc et la même trace que pour les exemples. La trace n'est en revanche pas rejouée contre la spécification ni contre Sail dans le navigateur : pour cela, servir la page par `scripts/lab-serve.py`.
 
 ## Votre programme (service local)
 

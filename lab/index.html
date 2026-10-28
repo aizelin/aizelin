@@ -9,6 +9,8 @@
 <link rel="stylesheet" href="lab.css">
 <script src="rv32.js"></script>
 <script src="lab.js"></script>
+<script src="rvasm.js"></script>
+<script src="fpga-data.js"></script>
 <script src="vue3d.js"></script>
 </head>
 <body>
@@ -116,6 +118,7 @@
           <div class="v3-world" id="v3-world"></div>
           <nav class="v3-crumb" id="v3-crumb" aria-label="Niveau de la vue"></nav>
           <div class="v3-cart" id="v3-cart" aria-hidden="true"></div>
+          <div class="v3-hover" id="v3-hover" aria-hidden="true"></div>
           <span class="v3-cycle">cycle <b id="v3-cyc">0</b></span>
         </div>
         <div class="v3-code" aria-label="Code en mémoire autour de l'instruction courante">

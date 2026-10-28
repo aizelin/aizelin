@@ -372,6 +372,52 @@ footer { margin: 16px 0 4px; text-align: center; font: 12px var(--mono); }
 .regs32 i { width: 11px; height: 9px; border: 1px solid var(--bp-faint); }
 .regs32 i.w { background: var(--bp-act); border-color: var(--bp-act); }
 .regs32 i.r { background: var(--bp-read); border-color: var(--bp-read); }
+/* planches vues de dessus (vue3d.js : FPGA, tuile, LUT, transistors, silicium, bits) : dessin au trait sur le plan bleu */
+.v3-plate { position: absolute; left: 0; top: 0; }
+.v3-sheet { display: block; overflow: visible; font-family: var(--sans); }
+.v3-sheet .frame { fill: none; stroke: var(--bp-line); stroke-width: 1.5; }
+.v3-sheet .chip { fill: rgba(255, 255, 255, .03); stroke: var(--bp-line); stroke-width: 2; }
+.v3-sheet text { fill: var(--bp-ink); }
+.v3-sheet .h { font: 600 15px var(--sans); letter-spacing: .1em; }
+.v3-sheet .h2 { font: 600 12px var(--sans); letter-spacing: .12em; fill: var(--bp-faint); }
+.v3-sheet .lbl { font: 400 15px var(--serif); }
+.v3-sheet .mono { font: 500 13px var(--mono); }
+.v3-sheet .tiny { font: 400 11px var(--sans); fill: var(--bp-faint); }
+.v3-sheet .ruler { font: 500 10px var(--mono); fill: var(--bp-faint); }
+.v3-sheet .pl { cursor: pointer; }
+.v3-sheet .pl.logic { fill: var(--bp-line); } .v3-sheet .pl.carry { fill: var(--bp-read); } .v3-sheet .pl.ram { fill: #ffd34d; }
+.v3-sheet .pl:hover { fill: var(--bp-act); opacity: 1 !important; }
+.v3-sheet .ebr, .v3-sheet .dsp { fill: none; stroke: var(--bp-act); stroke-width: 2; }
+.v3-sheet .dsp { fill: rgba(255, 122, 89, .45); }
+.v3-sheet .slice { fill: rgba(255, 255, 255, .03); stroke: var(--bp-faint); }
+.v3-sheet .slice.carry { stroke: var(--bp-read); }
+.v3-sheet .lutbox { cursor: pointer; } .v3-sheet .lutbox rect:first-child { fill: var(--bp-deep); stroke: var(--bp-line); stroke-width: 1.5; }
+.v3-sheet .lutbox:hover rect:first-child { stroke: var(--bp-act); } .v3-sheet .lutbox.off { opacity: .4; }
+.v3-sheet .bit { fill: none; stroke: var(--bp-faint); } .v3-sheet .bit.one { fill: var(--bp-line); stroke: var(--bp-line); }
+.v3-sheet .bit.unk { fill: rgba(255, 255, 255, .08); stroke: rgba(255, 255, 255, .2); stroke-dasharray: 2 2; }
+.v3-sheet .bit.w.one { fill: var(--bp-act); stroke: var(--bp-act); } .v3-sheet .bit.w { stroke: var(--bp-act); }
+.v3-sheet .ff { fill: none; stroke: var(--bp-faint); } .v3-sheet .ff.on { fill: rgba(255, 255, 255, .12); stroke: var(--bp-line); }
+.v3-sheet .carryarrow { stroke: var(--bp-read); stroke-width: 2; fill: none; }
+.v3-sheet .sram { fill: var(--bp-deep); stroke: var(--bp-faint); } .v3-sheet .sram.one { fill: rgba(255, 255, 255, .22); stroke: var(--bp-line); }
+.v3-sheet .sram.sel { stroke: var(--bp-act); stroke-width: 3; }
+.v3-sheet .wire { stroke: var(--bp-faint); stroke-width: 1.5; fill: none; } .v3-sheet .wire.hot { stroke: var(--bp-act); stroke-width: 3; }
+.v3-sheet .mux { fill: var(--bp-deep); stroke: var(--bp-line); stroke-width: 1.5; } .v3-sheet .mux.hot { stroke: var(--bp-act); stroke-width: 2.5; }
+.v3-sheet .inbtn { cursor: pointer; } .v3-sheet .inbtn rect { fill: var(--bp-deep); stroke: var(--bp-line); stroke-width: 1.5; }
+.v3-sheet .inbtn rect.one { fill: rgba(255, 122, 89, .4); stroke: var(--bp-act); } .v3-sheet .inbtn:hover rect { stroke: var(--bp-act); }
+.v3-sheet .tr rect { fill: var(--bp-deep); stroke: var(--bp-line); stroke-width: 1.5; } .v3-sheet .tr path { stroke: var(--bp-line); stroke-width: 1.5; }
+.v3-sheet .tr.on rect { fill: rgba(255, 122, 89, .35); stroke: var(--bp-act); stroke-width: 2.5; }
+.v3-sheet .rail { stroke: var(--bp-line); stroke-width: 3; }
+.v3-sheet .node { fill: var(--bp-deep); stroke: var(--bp-line); stroke-width: 2; } .v3-sheet .node.one { fill: var(--bp-line); }
+.v3-sheet .tok .e { fill: var(--bp-read); } .v3-sheet .tok .h { fill: none; stroke: #ffd34d; stroke-width: 2; }
+.v3-sheet .psub { fill: rgba(255, 255, 255, .05); stroke: var(--bp-faint); } .v3-sheet .nwell { fill: rgba(127, 212, 255, .12); stroke: var(--bp-read); stroke-dasharray: 5 4; }
+.v3-sheet .ndiff { fill: rgba(127, 212, 255, .35); stroke: var(--bp-read); } .v3-sheet .pdiff { fill: rgba(255, 211, 77, .3); stroke: #ffd34d; }
+.v3-sheet .oxide { fill: rgba(255, 255, 255, .7); } .v3-sheet .poly { fill: rgba(255, 122, 89, .35); stroke: var(--bp-act); }
+.v3-sheet .metal { fill: rgba(255, 255, 255, .25); stroke: var(--bp-line); } .v3-sheet .via { stroke: var(--bp-line); stroke-width: 6; stroke-dasharray: 2 3; }
+.v3-sheet .chan .on { fill: var(--bp-read); }
+.v3-hover { position: absolute; left: 12px; bottom: 44px; z-index: 2; font: 500 12px var(--mono); color: var(--bp-ink); pointer-events: none; }
+.v3-hover:empty { display: none; }
+.fid-r { color: var(--fid-m); }
+
 /* panneau : colonne de la fiche */
 .v3-panel { background: var(--panel); border: 1.5px solid var(--rule); padding: 14px 16px; min-width: 0; max-height: 560px; overflow: auto; }
 .v3-info h3 { font: 600 19px/1.25 var(--sans); margin: 0 0 8px; text-wrap: balance; }
