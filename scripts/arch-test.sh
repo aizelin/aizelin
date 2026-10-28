@@ -26,6 +26,12 @@
 #   chaque test est alors exécuté une troisième fois, par la spécification des théorèmes extraite de Coq, sur la même
 #   image que le matériel, et sa signature est comparée à celles de QEMU et du matériel (docs/spec-executable.md) ;
 #   écart seulement si elle diffère des deux.
+# SAIL : chemin de sail_riscv_sim (modèle officiel sail-riscv, voir docs/spec-sail.md) ; chaque test est aussi exécuté
+#   par Sail sur le binaire du matériel (lié à l'adresse 0), avec la configuration du cœur produite par
+#   scripts/sail-config.py (SAIL_CONFIG : fichier déjà produit, sinon fabriqué dans tmp/arch-test), arrêt sur la
+#   boucle de fin (arch_halt_loop) ; sa signature est comparée à celles de QEMU, du matériel et de la spécification.
+# EXTRA : fichiers .S supplémentaires au format des tests (macros RVMODEL_*), exécutés après les suites
+#   (verif/sail/ecarts-isa.S : catalogue des écarts du cœur à l'ISA, avec EXTS="" pour ne lancer que lui).
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -115,24 +121,58 @@ PY
       spec=" ; SPÉCIFICATION DIFFÉRENTE de QEMU et du matériel ($(diff "$d/spec.sig" "$d/qemu.sig" | grep -c '^<') mots ≠ QEMU ; $(tail -1 "$d/spec.err"))"
     fi
   fi
+  # modèle officiel Sail (SAIL), sur le binaire du matériel
+  local sail=""
+  if [ -n "${SAIL:-}" ]; then
+    local halt; halt=$(riscv64-unknown-elf-nm "$d/hw.elf" | awk '$3=="arch_halt_loop"{print $1}')
+    timeout 120 "$SAIL" --config "$sail_cfg" --stop-at-pc "0x$halt" --test-signature "$d/sail.sig" "$d/hw.elf" > "$d/sail.log" 2>&1
+    local same=()
+    diff -q "$d/sail.sig" "$d/qemu.sig" > /dev/null 2>&1 && same+=("QEMU")
+    diff -q "$d/sail.sig" "$d/hw.sig" > /dev/null 2>&1 && same+=("matériel")
+    [ -n "${SPEC_RUN:-}" ] && diff -q "$d/sail.sig" "$d/spec.sig" > /dev/null 2>&1 && same+=("spécification")
+    if [ ${#same[@]} -eq 0 ]; then
+      sail_bad=$((sail_bad+1)); sail_badlist+=("$ext/$name"); sail=" ; SAIL DIFFÉRENT de tous"
+    else
+      sail_n=$((sail_n+1)); sail=" ; Sail = $(IFS=,; echo "${same[*]}" | sed 's/,/ = /g')"
+      [[ " ${same[*]} " == *" matériel "* ]] && sail_hw=$((sail_hw+1))
+      [[ " ${same[*]} " == *" spécification "* ]] && sail_spec=$((sail_spec+1))
+      [[ " ${same[*]} " == *" QEMU "* ]] || sail_noq+=("$ext/$name")
+    fi
+  fi
   if diff -q "$d/hw.sig" "$d/qemu.sig" > /dev/null; then
-    ok=$((ok+1)); echo "OK   $ext/$name ($(wc -l < "$d/qemu.sig") mots)$spec"
+    ok=$((ok+1)); echo "OK   $ext/$name ($(wc -l < "$d/qemu.sig") mots)$spec$sail"
   else
-    bad=$((bad+1)); badlist+=("$ext/$name"); echo "DIFF $ext/$name ($(diff "$d/hw.sig" "$d/qemu.sig" | grep -c '^<') mots différents)$spec"
+    bad=$((bad+1)); badlist+=("$ext/$name"); echo "DIFF $ext/$name ($(diff "$d/hw.sig" "$d/qemu.sig" | grep -c '^<') mots différents)$spec$sail"
   fi
 }
 
+sail_n=0; sail_bad=0; sail_hw=0; sail_spec=0; declare -a sail_badlist sail_noq
+if [ -n "${SAIL:-}" ]; then
+  sail_cfg="${SAIL_CONFIG:-}"
+  if [ -z "$sail_cfg" ]; then
+    sail_cfg="$w/sail-aizelin.json"
+    "$SAIL" --rv32 --print-default-config > "$w/sail-default.json" 2>&1 \
+      && python3 "$root/scripts/sail-config.py" "$w/sail-default.json" "$sail_cfg" > /dev/null || { echo "configuration Sail impossible" >&2; exit 1; }
+  fi
+  "$SAIL" --config "$sail_cfg" --validate-config > /dev/null 2>&1 || { echo "configuration Sail invalide : $sail_cfg" >&2; exit 1; }
+  echo "Sail : $("$SAIL" --version 2>&1 | tail -1), $("$SAIL" --config "$sail_cfg" --print-isa-string 2>&1 | tail -1)"
+fi
 spec_ok=0; spec_bad=0; spec_hw=0; declare -a spec_badlist spec_hwlist
-for ext in ${EXTS:-I M}; do
+for ext in ${EXTS-I M}; do
   for src in "$suite/rv32i_m/$ext/src/"*.S; do
     [ -n "$pat" ] && [[ "$(basename "$src")" != *$pat* ]] && continue
     run_one "$ext" "$src"
   done
 done
+# EXTRA : tests écrits ici, au même format (par exemple verif/sail/ecarts-isa.S, docs/spec-sail.md)
+for src in ${EXTRA:-}; do run_one aizelin "$(cd "$(dirname "$src")" && pwd)/$(basename "$src")"; done
 echo "bilan : $ok identiques à QEMU, $bad en échec, $skip ignorés"
 [ -n "${SPEC_RUN:-}" ] && echo "spécification exécutable : $spec_ok signatures identiques à QEMU, $spec_hw identiques au matériel seulement, $spec_bad différentes des deux"
+[ -n "${SAIL:-}" ] && echo "Sail : $sail_n signatures égales à au moins une autre (dont $sail_hw au matériel, $sail_spec à la spécification), $sail_bad différentes de toutes"
+for s in "${sail_noq[@]:-}"; do [ -n "$s" ] && echo "  Sail ≠ QEMU : $s"; done
+for s in "${sail_badlist[@]:-}"; do [ -n "$s" ] && echo "  SAIL : $s"; done
 for s in "${skipped[@]:-}"; do [ -n "$s" ] && echo "  ignoré : $s"; done
 for s in "${badlist[@]:-}"; do [ -n "$s" ] && echo "  ÉCHEC : $s"; done
 for s in "${spec_hwlist[@]:-}"; do [ -n "$s" ] && echo "  spécification = matériel ≠ QEMU : $s"; done
 for s in "${spec_badlist[@]:-}"; do [ -n "$s" ] && echo "  SPÉCIFICATION : $s"; done
-[ "$bad" -eq 0 ] && [ "$spec_bad" -eq 0 ]
+[ "$bad" -eq 0 ] && [ "$spec_bad" -eq 0 ] && [ "$sail_bad" -eq 0 ]
