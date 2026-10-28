@@ -9,7 +9,7 @@
 
 const V3 = (() => {
   const st = { mode: "explorer", level: "board", sel: null, rotX: 56, rotZ: -24, zoom: 1, playing: false, rate: 12,
-    acc: 0, last: 0, follow: null, fstep: -1, fgen: 0, anim: null, tour: null, tourPending: false };
+    acc: 0, last: 0, follow: null, fstep: -1, fgen: 0, anim: null, tour: null, tourPending: false, focus: null };
 
   // ------------------------------------------------------------------------------------------------------------
   // Contenu : ce qu'est chaque élément, comment il marche, ce qu'il fait dans Aizelin, ce qui est prouvé.
@@ -135,6 +135,9 @@ const V3 = (() => {
     ["csr", "exe"], ["exe", "e2w"], ["e2w", "wb"], ["wb", "rf"], ["wb", "csr"], ["wb", "bus"], ["bus", "ram"], ["bus", "port"],
     ["bus", "spi"], ["bus", "clint"], ["exe", "pc_"], ["ram", "imem"]];
 
+  // Blocs qui affichent leurs données à chaque cycle (dieData), en plus du banc de registres.
+  const DATA_BLOCKS = ["pc_", "imem", "dec", "exe", "csr", "wb", "bus", "ram", "port"];
+
   // Règles de p4mm (bit du masque des lignes P, voir verif/lab/tb_lab.v) → blocs qui travaillent.
   const RULE_BLOCKS = [["pc_", "imem"], ["imem", "f2d", "pc_"], ["pc_"], ["pc_"], ["imem", "bus", "ram"], ["imem"], ["imem"], ["imem"],
     ["f2d", "dec", "rf", "d2e"], ["f2d", "dec", "rf", "d2e"], ["f2d", "dec", "rf", "d2e"], ["d2e", "exe", "e2w", "rf"], ["d2e", "exe", "e2w"],
@@ -183,6 +186,8 @@ const V3 = (() => {
     const pc = el("button", "v3-pc", { type: "button" }); pc.dataset.part = "pc"; pc.setAttribute("aria-label", PARTS.pc.t);
     pc.innerHTML = `<span class="base"></span><span class="screen"><span class="term" id="v3-term"></span></span><span class="lbl">PC (terminal)</span>`;
     pc.style.left = "-30px"; pc.style.top = "560px"; world.appendChild(pc);
+    // ligne série (émetteur de scripts/add-uart.py) : la trame en cours, bit par bit (renderBoard)
+    const ser = el("div", "v3-serial"); ser.style.left = "40px"; ser.style.top = "360px"; world.appendChild(ser);
     const lbl = el("div", "v3-boardlbl"); lbl.textContent = "ULX3S (schéma simplifié)"; lbl.style.left = "24px"; lbl.style.top = (BOARD.h - 34) + "px";
     world.appendChild(lbl);
   }
@@ -201,8 +206,14 @@ const V3 = (() => {
     world.appendChild(svg);
     world.appendChild(tokLayer(0, 0, DIE.w, DIE.h));
     for (const p of DIE_BLOCKS) {
-      const b = box(p, true);
-      if (["f2d", "d2e", "e2w", "wb"].includes(p.id)) b.querySelector(".t").appendChild(el("span", "slot"));
+      const b = box(p, true), top = b.querySelector(".t");
+      if (["f2d", "d2e", "e2w", "wb"].includes(p.id)) top.appendChild(el("span", "slot"));
+      // données du bloc à ce cycle (renderDie) : les 32 registres, ou une ligne de texte
+      if (p.id === "rf") {
+        const g = el("span", "regs32");
+        for (let r = 0; r < 32; r++) { const c = el("i"); c.dataset.r = r; g.appendChild(c); }
+        top.appendChild(g);
+      } else if (DATA_BLOCKS.includes(p.id)) top.appendChild(el("span", "dinfo"));
       world.appendChild(b);
     }
     const lbl = el("div", "v3-boardlbl"); lbl.textContent = "intérieur du FPGA : le processeur p4mm et system.v"; lbl.style.left = "30px"; lbl.style.top = "560px";
@@ -246,8 +257,10 @@ const V3 = (() => {
     const w = $("v3-world"), W = st.level === "board" ? BOARD : DIE;
     w.classList.toggle("anim", !!animate);
     w.style.width = W.w + "px"; w.style.height = W.h + "px";
-    // pivot au centre de l'ensemble affiché (la carte, le PC devant elle et l'ampoule à droite)
-    const shift = st.level === "board" ? "translate(20px, -60px)" : "";
+    // pivot au centre de l'ensemble affiché (la carte, le PC devant elle et l'ampoule à droite), ou sur le
+    // composant double-cliqué (st.focus, coordonnées de la scène)
+    const shift = st.focus ? `translate(${W.w / 2 - st.focus.x}px, ${W.h / 2 - st.focus.y}px)` :
+      st.level === "board" ? "translate(20px, -60px)" : "";
     w.style.transform = `translate(-50%, -50%) scale(${st.zoom * fit()}) rotateX(${st.rotX}deg) rotateZ(${st.rotZ}deg) ${shift}`;
   }
   function fit() {
@@ -272,11 +285,18 @@ const V3 = (() => {
 
   // ------------------------------------------------------------------------------------------------------------
   // Niveau affiché (carte ou puce) et sélection.
+  // Centre d'un composant dans les coordonnées de la scène (zoom par double-clic).
+  function partCenter(id) {
+    if (st.level === "die") return DIE_BLOCKS.some((b) => b.id === id) ? center(id) : null;
+    const p = BOARD_PARTS.find((b) => b.id === id);
+    if (p) return { x: p.x + p.w / 2, y: p.y + p.d / 2 };
+    return { leds: { x: 724, y: 432 }, bulb: { x: 975, y: -30 }, pc: { x: 90, y: 600 } }[id] || null;
+  }
   function setLevel(level) {
     if (st.level === level) return;
     const w = $("v3-world");
     w.classList.add("leaving");
-    st.level = level;
+    st.level = level; st.focus = null;
     setTimeout(() => {
       (level === "board" ? buildBoard : buildDie)(w);
       w.classList.remove("leaving");
@@ -382,8 +402,23 @@ const V3 = (() => {
     for (; j >= 0; j--) if (T.W.addr[j] === 0x1001200c) return { j, data: T.W.data[j] };
     return null;
   }
+  // Trame série 8N1 de l'octet écrit au cycle wc : bit de départ (0), 8 bits de poids faible d'abord, bit d'arrêt
+  // (1), 27 cycles par bit (scripts/add-uart.py) ; un octet écrit pendant une trame serait perdu sur la carte.
+  function renderSerial(T, t, pw) {
+    const ser = document.querySelector("#v3-world .v3-serial"); if (!ser) return;
+    const dt = pw ? t - T.W.cyc[pw.j] : -1;
+    if (pw && dt >= 0 && dt < 270) {
+      const ch = (pw.data >>> 16) & 0xff, cur = Math.floor(dt / 27);
+      const bits = [0]; for (let k = 0; k < 8; k++) bits.push((ch >> k) & 1); bits.push(1);
+      ser.innerHTML = `<b>UART</b><span>0x${hex(ch, 2)}${ch >= 32 && ch < 127 ? ` « ${escapeHtml(String.fromCharCode(ch))} »` : ""}</span>` +
+        `<span class="bits">${bits.map((b, k) => `<i class="${k === cur ? "now" : ""}${k === 0 || k === 9 ? " fr" : ""}">${b}</i>`).join("")}</span>` +
+        `<span class="muted">bit ${cur + 1}/10</span>`;
+      ser.classList.add("on");
+    } else { ser.innerHTML = `<b>UART</b><span>ligne au repos (niveau 1)</span>`; ser.classList.remove("on"); }
+  }
   function renderBoard(T, t) {
     const pw = lastPortWrite(T, t);
+    renderSerial(T, t, pw);
     let cnt = 0;
     if (pw) { for (let j = 0; j <= pw.j; j++) if (T.W.addr[j] === 0x1001200c) cnt++; }
     const led = [];
@@ -419,6 +454,48 @@ const V3 = (() => {
       sl.textContent = e ? decode(e.inst, e.pc).text.split(" ")[0] + " @" + hex(e.pc, 3) : "";
       sl.dataset.pc = e ? e.pc : "";
     });
+    // ce que chaque bloc manipule à ce cycle
+    const D = dieData(T, t, inWin ? i : -1);
+    for (const id of DATA_BLOCKS) {
+      const s = document.querySelector(`#v3-world [data-part="${id}"] .dinfo`); if (s) s.textContent = D.txt[id] || "";
+    }
+    const regs = regsAt(T, S.k);
+    document.querySelectorAll("#v3-world .regs32 i").forEach((c) => {
+      const r = +c.dataset.r;
+      c.classList.toggle("w", D.rfW.has(r)); c.classList.toggle("r", D.rfR.has(r) && !D.rfW.has(r));
+      c.title = `x${r} ${ABI[r]} = 0x${hex(regs[r])}`;
+    });
+  }
+  // Données manipulées au cycle t, lues dans la trace : adresse lue (pc), instruction décodée et exécutée (files
+  // f2d et d2e quand leur règle tire), registres lus au décodage et écrits au retrait, dernier accès au bus (sur
+  // 40 cycles), octet envoyé au port.  Hors de la fenêtre du pipeline (pi = -1), seuls retraits et bus sont connus.
+  function dieData(T, t, pi) {
+    const txt = {}, rfW = new Set(), rfR = new Set(), short = (e) => decode(e.inst, e.pc).text;
+    if (pi >= 0) {
+      const m = T.P.rules[pi] >= 0 ? T.P.rules[pi] : 0, sl = T.P.slots[pi];
+      txt.pc_ = `adresse 0x${hex(T.P.fpc[pi], 4)}`;
+      if (m & 0xf0) txt.imem = "copie du programme depuis la RAM";
+      else if (m & 1) txt.imem = `lecture 0x${hex(T.P.fpc[pi], 4)}`;
+      if ((m >> 8) & 7 && sl[0]) { const d = decode(sl[0].inst, sl[0].pc); txt.dec = short(sl[0]); d.uses.forEach((r) => r > 0 && rfR.add(r)); }
+      if ((m >> 11) & 3 && sl[1]) txt.exe = short(sl[1]);
+    }
+    for (let r = lowerBound(T.R.cyc, t); r < T.n && T.R.cyc[r] === t; r++) {
+      if (T.R.rd[r] > 0) { rfW.add(T.R.rd[r]); txt.wb = `${ABI[T.R.rd[r]]} ← 0x${hex(T.R.val[r])}`; }
+      else txt.wb = `${decode(T.R.inst[r], T.R.pc[r]).text.split(" ")[0]} terminé`;
+      const d = decode(T.R.inst[r], T.R.pc[r]);
+      if (T.R.kind[r] >= 5) txt.csr = "accès refusé : trap";
+      else if (d.cls === "csr" || d.cls === "system") txt.csr = d.text;
+    }
+    // dernier accès au bus dans les 40 derniers cycles
+    const w = upperBound(T.W.cyc, t) - 1, rd = upperBound(T.Rd.cyc, t) - 1;
+    const wt = w >= 0 ? T.W.cyc[w] : -1, rt = rd >= 0 ? T.Rd.cyc[rd] : -1;
+    if (Math.max(wt, rt) > t - 40 && Math.max(wt, rt) >= 0) {
+      const isW = wt >= rt, a = isW ? T.W.addr[w] : T.Rd.addr[rd];
+      txt.bus = isW ? `écrit 0x${hex(a)} ← 0x${hex(T.W.data[w])}` : `lit 0x${hex(a)}`;
+      if (a < RAM_BYTES) txt.ram = isW ? `[0x${hex(a, 4)}] ← 0x${hex(T.W.data[w])}` : `lit [0x${hex(a, 4)}]`;
+      else if (a === 0x1001200c && isW) { const ch = (T.W.data[w] >>> 16) & 0xff; txt.port = `octet 0x${hex(ch, 2)}` + (ch >= 32 && ch < 127 ? ` « ${String.fromCharCode(ch)} »` : ""); }
+    }
+    return { txt, rfW, rfR };
   }
   function renderLive(T, t) {
     const a = activity(T, t);
@@ -437,10 +514,29 @@ const V3 = (() => {
     if (st.playing && S.T) {
       const dt = st.last ? (ts - st.last) / 1000 : 0; st.acc += dt * st.rate;
       const n = Math.floor(st.acc); st.acc -= n;
-      if (n > 0) { const t = (S.cyc !== null ? S.cyc : timeOf(S.T, S.k)) + n; if (t >= S.T.cycles) livePlay(false); else seekCycle(t); }
+      if (n > 0) {
+        const t0 = S.cyc !== null ? S.cyc : timeOf(S.T, S.k);
+        let t = t0 + n;
+        // arrêts demandés : premier caractère émis ou première entrée en trap dans ]t0, t]
+        const stopAt = nextStop(S.T, t0, t);
+        if (stopAt >= 0) { t = stopAt; livePlay(false); }
+        if (t >= S.T.cycles) livePlay(false); else seekCycle(t);
+      }
     }
     st.last = ts;
     if (st.playing) requestAnimationFrame(tick);
+  }
+  // Cycle du premier événement demandé dans ]a, b] (cases « s'arrêter sur… »), ou -1.  Trap : retrait à l'entrée
+  // du gestionnaire, trap_entry (0x100) dans l'image vérifiée, l'adresse écrite dans mtvec pour un programme nu.
+  function nextStop(T, a, b) {
+    let best = -1;
+    if ($("v3-stopc").checked) { const i = upperBound(T.C.cyc, a); if (i < T.C.cyc.length && T.C.cyc[i] <= b) best = T.C.cyc[i]; }
+    if ($("v3-stopt").checked) {
+      const at = T.prog ? T.mtvec : 0x100;
+      for (let j = upperBound(T.R.cyc, a); j < T.n && T.R.cyc[j] <= b; j++)
+        if (T.R.pc[j] === at) { if (best < 0 || T.R.cyc[j] < best) best = T.R.cyc[j]; break; }
+    }
+    return best;
   }
   function livePlay(on) {
     st.playing = on; st.last = 0; st.acc = 0;
@@ -594,12 +690,13 @@ const V3 = (() => {
   }
   const INTRO = `<h3>Explorer la carte</h3><p class="one">Cliquez sur un composant pour savoir ce que c'est, comment il marche et ce qu'il fait dans Aizelin.</p>
     <p>Au-dessus de la scène, choisissez le programme chargé au démarrage : l'image vérifiée (noyau et deux processus) ou un petit programme nu (texte, ampoule, calcul, tri, exceptions). Tout ce qui s'allume ici vient de la simulation de ce programme sur le Verilog du processeur.</p>
-    <p>Faites glisser le fond pour tourner la vue ; Ctrl + molette pour zoomer. Le grand carré noir est le FPGA : <b>cliquez dessus pour entrer dans la puce</b> et voir le processeur.</p>
+    <p>Faites glisser le fond pour tourner la vue ; Ctrl + molette pour zoomer ; double-cliquez sur un composant pour le voir de près (« Vue 3D » ramène à l'ensemble). Le grand carré noir est le FPGA : <b>cliquez dessus pour entrer dans la puce</b> et voir le processeur.</p>
     <p class="muted small">Les LED, l'ampoule et le terminal du PC suivent la trace chargée : déplacez le curseur de lecture en haut pour les voir changer.</p>`;
   const fullWin = (T) => T.P.cyc.length > 0 && T.P.cyc[0] <= 1 && T.P.cyc[T.P.cyc.length - 1] >= T.cycles - 1;
   const liveIntro = (T) => `<h3>Temps réel</h3><p class="one">Chaque bloc s'allume quand il travaille, cycle par cycle.</p>
     <p>${T && fullWin(T) ? "Le pipeline est enregistré sur toute la simulation : à chaque cycle, on voit toutes les règles du processeur et ce que contient chaque file." :
       `Dans la fenêtre du pipeline (≈ ${T && T.P.cyc.length ? Math.round(T.P.cyc.length / 1000).toLocaleString("fr-FR") + " 000" : "8 000"} cycles enregistrés), on voit toutes les règles du processeur et ce que contient chaque file ; ailleurs, les retraits, les accès au bus et les caractères.`}
+    Chaque bloc écrit ce qu'il manipule : adresse lue, instruction décodée ou exécutée, valeur écrite, accès à la mémoire, octet envoyé au port. Le banc de registres montre ses 32 registres : en bleu ceux que le décodeur lit, en ambre celui qui reçoit un résultat ; survolez une case pour sa valeur.
     Cliquez sur un bloc pour l'explication, sur une file pour suivre l'instruction qu'elle contient. Sous la scène, le code montre où se trouve chaque instruction en vol.</p>`;
 
   function init() {
@@ -627,7 +724,13 @@ const V3 = (() => {
       const li = e.target.closest(".v3-steps li"); if (li && st.follow) { cancelAnimationFrame(st.anim); st.fgen++; const s = st.follow.steps[+li.dataset.i]; if (s.level !== st.level) setLevel(s.level); showStep(+li.dataset.i); }
     });
     $("v3-level").onclick = () => setLevel(st.level === "board" ? "die" : "board");
-    $("v3-reset").onclick = () => { st.rotX = 56; st.rotZ = -24; st.zoom = 1; applyCamera(true); };
+    $("v3-reset").onclick = () => { st.rotX = 56; st.rotZ = -24; st.zoom = 1; st.focus = null; applyCamera(true); };
+    // double-clic : la caméra se centre sur le composant et le grossit (le FPGA, lui, s'ouvre au clic)
+    world.addEventListener("dblclick", (e) => {
+      const b = e.target.closest("[data-part]"); if (!b || b.dataset.part === "fpga") return;
+      const c = partCenter(b.dataset.part); if (!c) return;
+      st.focus = c; st.zoom = Math.max(st.zoom, 2.2); applyCamera(true);
+    });
     $("v3-top").onclick = () => { st.rotX = 0; st.rotZ = 0; applyCamera(true); };
     $("v3-zin").onclick = () => { st.zoom = Math.min(2.5, st.zoom * 1.2); applyCamera(true); };
     $("v3-zout").onclick = () => { st.zoom = Math.max(0.5, st.zoom / 1.2); applyCamera(true); };
@@ -727,8 +830,8 @@ const V3 = (() => {
     }
   }
   // Votre programme : seulement quand la page est servie par scripts/lab-serve.py, qui l'assemble, le simule sur
-  // le Verilog avec le banc de trace et, s'il le peut, le rejoue contre la spécification.  Ailleurs (fichier
-  // local, artifact), /api/ping ne répond pas et rien ne s'affiche.
+  // le Verilog avec le banc de trace et, s'il le peut, le rejoue contre la spécification et Sail.  Le service
+  // ajoute window.AIZELIN_SERVE à la page ; ailleurs (fichier local, autre serveur, artifact), rien n'est sondé.
   const OWN = "votre programme";
   const OWN_SRC = `# Votre programme : RV32IM, mode machine, sans noyau, chargé à l'adresse 0.
 # Fournis par lib.s : putc (octet a0), puts (chaîne en a0), putu (a0 en décimal), puthex (a0 en hexadécimal).
@@ -756,6 +859,7 @@ titre:
     .asciz "Carrés : "
 `;
   function ownService() {
+    if (!window.AIZELIN_SERVE) return;   // marque ajoutée à la page par scripts/lab-serve.py
     fetch("api/ping", { headers: { "X-Aizelin": "1" } }).then((r) => r.ok ? r.json() : null).then((info) => {
       if (!info || !info.ok) return;
       const b = el("button", "", { type: "button", textContent: OWN });

@@ -129,7 +129,10 @@
             <button type="button" id="v3-cnext" aria-label="Cycle suivant">cycle ▶</button>
             <button type="button" id="v3-gowin">aller à la fenêtre du pipeline</button>
           </div>
-          <label class="small">Vitesse <input id="v3-rate" type="range" min="0" max="2.5" step="0.1" value="1.1"> <span id="v3-ratev" class="muted"></span></label>
+          <label class="small">Vitesse <input id="v3-rate" type="range" min="0" max="3.5" step="0.1" value="1.1"> <span id="v3-ratev" class="muted"></span></label>
+          <div class="v3-stops small"><span class="muted">S'arrêter sur</span>
+            <label><input type="checkbox" id="v3-stopc"> un caractère émis</label>
+            <label><input type="checkbox" id="v3-stopt"> une entrée en trap</label></div>
           <p id="v3-livewin" class="muted small"></p>
           <ul id="v3-livelist" class="v3-livelist"></ul>
         </div>
