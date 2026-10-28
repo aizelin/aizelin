@@ -6,7 +6,7 @@
 - Date: 2026-10-14
 
 ## Context
-J3a is done: the processor refines `run1 RV32IM`, the end-to-end theorem still holds with 3 standard axioms (see [j3a-extension-m.md](../j3a-extension-m.md)). The plan continues with “Zicsr + precise traps, timer, U mode + PMP” for a microkernel with isolated processes and preemption.
+J3a is done: the processor refines `run1 RV32IM`, the end-to-end theorem still holds with 3 standard axioms (see [j3a-extension-m.md](../j3a-extension-m.en.md)). The plan continues with “Zicsr + precise traps, timer, U mode + PMP” for a microkernel with isolated processes and preemption.
 
 Reading the code (`gap-analysis.md`, updated on 2026-10-13, and what follows) shows that this path runs into three obstacles of different kinds:
 
