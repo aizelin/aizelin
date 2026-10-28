@@ -184,7 +184,7 @@ Voir [docs/tcb.md](docs/tcb.md). En résumé : outils non prouvés (Rocq, Bluesp
 - **Fréquence et surface** : diviseur multi-cycle ; réduire les LUT avant la PMP.
 - **Interruptions** : `mip.MTIP` lisible, `mtvec` vectoriel (A3.3), interruption avant chargement/rangement (partage le second point d'accroche de la PMP), `MEIP`.
 - **Preuves** : sélections par structure plutôt que par numéro d'hypothèse ; sessions `rocq repl` persistantes pour les preuves du pont (15 à 35 min par compilation sinon) ; découper `KamiRiscvStep.v`.
-- **Vérification** : `eqy`, RVFI + riscv-formal, comparaison à Sail, carte ULX3S ; spécification exécutable (faite le 2026-10-28) : rejouer davantage de traces (interruptions, autres images), comparer aussi la RAM en fin de trace.
+- **Vérification** : `eqy`, RVFI + riscv-formal, comparaison à Sail, carte ULX3S ; spécification exécutable (faite le 2026-10-28, rangements comparés au bus, 1 100 programmes aléatoires) : modéliser `misa` et `fence` dans la plateforme et le matériel (§6 de `docs/spec-executable.md`), traces avec interruptions du timer (comparateur hors de la plateforme FE310).
 - **Outillage** : `j0-build.sh` idempotent ; un seul script qui régénère tous les patchs (pièges rencontrés : fichiers ignorés par `.gitignore`, ordre des patchs) ; intégration continue.
 - **Isolation** : vérification d'accès instruction, régions PMP supplémentaires.
 
