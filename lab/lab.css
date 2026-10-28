@@ -347,6 +347,9 @@ footer { margin: 16px 0 4px; text-align: center; }
 @media (max-width: 900px) {
   .v3-body { grid-template-columns: 1fr; }
   .v3-stage { height: clamp(300px, 92vw, 420px); }
+  /* sur une seule colonne : la scène, puis la visite et les explications, puis le code */
+  .v3-main { display: contents; }
+  .v3-stage { order: 1; } .v3-panel { order: 2; } .v3-code { order: 3; }
   .v3-panel { max-height: none; }
 }
 @media (prefers-reduced-motion: reduce) { .v3-world.anim { transition: none; } .v3-box[data-part="ftdi"].act .t, .v3-wires .w path.hot { animation: none; } }
