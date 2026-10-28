@@ -15,7 +15,7 @@ Un processeur RISC-V prouvé conforme à sa spécification, un micronoyau prouv�
 
 ## Sommaire
 
-[Le projet en un coup d'œil](#le-projet-en-un-coup-dœil) · [Pour qui ne connaît pas la technique](#pour-qui-ne-connaît-pas-la-technique) · [Les briques](#les-briques) · [État au 2026-10-24](#état-au-2026-10-24) · [Ce qui est fait](#ce-qui-est-fait) · [Ce qui reste](#ce-qui-reste) · [Choix structurants](#choix-structurants-et-pourquoi) · [Limites connues](#limites-connues-ce-que-la-preuve-ne-couvre-pas) · [Pistes d'amélioration](#pistes-damélioration) · [**More : Aizelin Lab**](#more--aizelin-lab-voir-le-processeur-travailler) · [Organisation du dossier](#organisation-du-dossier) · [Démarrer](#démarrer)
+[Le projet en un coup d'œil](#le-projet-en-un-coup-dœil) · [Pour qui ne connaît pas la technique](#pour-qui-ne-connaît-pas-la-technique) · [Les briques](#les-briques) · [État au 2026-10-27](#état-au-2026-10-27) · [Ce qui est fait](#ce-qui-est-fait) · [Ce qui reste](#ce-qui-reste) · [Choix structurants](#choix-structurants-et-pourquoi) · [Limites connues](#limites-connues-ce-que-la-preuve-ne-couvre-pas) · [Pistes d'amélioration](#pistes-damélioration) · [**More : Aizelin Lab**](#more--aizelin-lab-voir-le-processeur-travailler) · [Organisation du dossier](#organisation-du-dossier) · [Démarrer](#démarrer)
 
 ## Le projet en un coup d'œil
 
@@ -53,7 +53,7 @@ Le nom **Aizelin** désigne l'ensemble de la pile. Chaque couche porte un nom de
 | **Aizelin User** | les programmes utilisateur compilés par CompCert | `sw/user/` |
 | **Aizelin Lab** *(premières étapes)* | l'interface qui montre le processeur et le noyau travailler : rejeu instruction par instruction d'une exécution simulée ([lab/](lab/README.md)) | voir [More](#more--aizelin-lab-voir-le-processeur-travailler) |
 
-## État au 2026-10-24
+## État au 2026-10-27
 
 | Jalon | Sujet | État |
 |---|---|---|
@@ -80,13 +80,15 @@ Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journaux techniques 
 - **Noyau.** Un micronoyau (processus, files de messages, ordonnanceur en tourniquet) écrit en bedrock2, prouvé contre une spécification abstraite, compilé par `compiler_correct`, avec les stubs d'entrée/sortie de trap et `boot.s` prouvés au niveau ISA. La conformité du code compilé, du cycle d'une trap (`trap_cycle`) et du confinement du mode utilisateur par la PMP (`user_phase_cycle`) est démontrée, avec 2 axiomes standard.
 - **Programmes utilisateur.** Un producteur et un consommateur écrits en C, compilés par CompCert, tournent en mode U sous PMP et échangent « Hello from CompCert » caractère par caractère ; la démo s'exécute sur le RTL. Un **validateur de traduction** (décodeur de riscv-coq) vérifie que les binaires contiennent exactement les instructions des `.s`.
 - **Sûreté des programmes (J7).** Pour ces deux binaires, toute exécution en mode U se termine par un trap pris à l'un des quatre `ecall`, avec les registres et la mémoire attendus (`user_UT`). Cette preuve est branchée sur le bouclage : à partir de `boot.s`, toute exécution enchaîne autant de phases complètes (programme utilisateur, cycle du noyau) qu'on veut, et ce sont les phases de l'exécution (`KChain9.liveC_all`, `KFinalC.system_from_reset_C` ; l'ancien `boot_live2`/`Live` ne reliait que la première, voir `docs/tcb.md`).
+- **Théorème de bout en bout, composé avec le processeur (J8).** Toute trace du processeur pipeliné Kami depuis la mise sous tension, mémoire initialisée avec l'image réelle, est le journal d'une machine qui satisfait l'invariant du système (`KHw.hw_system`). Aucun processus n'écrit dans la RAM de l'autre (`KHwIso.hw_system_iso`). Le port de sortie ne reçoit qu'un préfixe de « Hello from CompCert » répété (`KHwOut.hw_output`), et toute trace se prolonge en une trace qui en écrit autant de caractères qu'on veut (`KHwProg.hw_output_progress`, T14 clos le 2026-10-27). Axiomes : les 3 standard, dans le cadre des écarts de `docs/tcb.md`.
+- **Aizelin Lab.** Une page web locale rejoue une exécution simulée du processeur, instruction par instruction : pipeline cycle par cycle, registres, mémoire, appels système du noyau, sortie, et un mode sécurité où la PMP refuse un accès ([lab/](lab/README.md)).
 
 ## Ce qui reste
 
 1. ~~`KSafe`~~ **fait (2026-10-22, `KSafeImg.ksafe_img`)** ; ~~lien aux octets du `.hex`~~ **fait (2026-10-24, `KImageHex2.dynboot_hex` sur les octets transcrits ; `scripts/check-image.py` reste un contrôle indépendant)**.
-2. **J8** : `KFinalC.system_from_reset_C` (phases reliées à l'exécution) part de l'état de reset avec la mémoire réelle (`KImageHex.img_mem`, octets de l'image transcrits par `scripts/hex-to-coq.py`) et traverse `boot.s` (`KernelBootRT.boot_RT`) ; `Hled` est démontrée. `hw_ok h` et des registres définis sont démontrés de l'état initial de Kami (`KamiPrivEnd.s_reset_facts`), mais `p4mm_priv_sound` n'est pas encore composé avec `system_from_reset` (invariant de pas, interruptions, mémoire, adresses exécutables : `docs/j8-theoreme-final.md` § 6) ; reste aussi la transcription `.hex` → Coq, contrôlée par `hex-to-coq.py --check`.
+2. ~~**J8**~~ **fait** : le système est composé avec le processeur pipeliné Kami (`KHw.hw_system`, 2026-10-25), avec le lien abstrait de chaque phase, l'isolation mémoire des processus, la sortie (C6), sa vivacité (C7) et la progression du processeur lui-même (T14, `KHwProg.p4mm_output_progress`, 2026-10-27). Restent hors de la preuve les écarts de [docs/tcb.md](docs/tcb.md) : spécification privilégiée écrite à la main (T2), extraction Kami → Verilog (T3), synthèse (T4, T5), périphériques de `system.v` (T6) ; la transcription `.hex` → Coq est contrôlée par `hex-to-coq.py --check`, pas prouvée.
 3. **J2 restant** : équivalence non bornée, RVFI + riscv-formal, UART, essai sur carte.
-4. **Aizelin Lab** : visualisation du processeur et du noyau (voir [More](#more--aizelin-lab-voir-le-processeur-travailler)).
+4. **Aizelin Lab** : étapes 1 à 4 faites le 2026-10-27 ([lab/](lab/README.md)) ; restent les traces tirées de la carte FPGA (étape 5) et le lien de chaque événement à sa preuve (étape 6, amorcée), voir [More](#more--aizelin-lab-voir-le-processeur-travailler).
 5. **J9** (étendu) : ASIC.
 
 ## Choix structurants (et pourquoi)
@@ -209,6 +211,7 @@ lab/           Aizelin Lab : page de rejeu des traces (index.html) et trace d'ex
 3. Cloner le dépôt **sous l'ext4 de WSL** (pas sous `/mnt/c`, trop lent), puis `bash scripts/j0-build.sh` (≈ 90 minutes, 6 cœurs) : applique les patchs, compile tout, affiche la liste des axiomes de `end2end_lightbulb`.
 4. `bash scripts/regen-verilog.sh` pour régénérer le Verilog, puis `bash scripts/rv32i-random.sh 40` (et les variantes `GEN_CSR=1`, `GEN_TRAP=1`, `GEN_IRQ=1`, `GEN_TIMER=1`) pour les tests différentiels.
 5. `bash scripts/demo.sh` pour construire l'image, lancer les contrôles et la simulation Verilator (la démo producteur / consommateur).
+6. Pour voir le processeur travailler sans rien construire : `python3 -m http.server 8765 --directory lab`, puis ouvrir `http://localhost:8765` (Aizelin Lab, trace d'exemple fournie ; `bash scripts/lab-trace.sh` en produit une nouvelle après l'étape 5).
 
 ## Remerciements
 
