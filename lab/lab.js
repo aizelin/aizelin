@@ -9,6 +9,18 @@ const KINDS = { N: 0, Z: 1, L: 2, l: 3, S: 4, F: 5, G: 6 };
 const KIND_LABEL = ["écriture d'un registre (wbNm)", "sans écriture de registre (wbNmZ)",
   "chargement, réponse de la mémoire (repLd)", "chargement vers x0 (repLdZ)", "rangement acquitté (repSt)",
   "chargement refusé par la PMP : trap (reqLdF)", "rangement refusé par la PMP : trap (reqStF)"];
+// Règle de la spécification proc qui simule la règle de retrait de p4mm (KamiPipeRelD.specRule, PipeRS_table) ;
+// pour les accès mémoire, le pas de proc a lieu quand la mémoire traite la requête (processLd, processSt), et
+// la règle de retrait elle-même est un pas vide de proc.
+const KIND_RULE = ["wbNm", "wbNmZ", "repLd", "repLdZ", "repSt", "reqLdF", "reqStF"];
+const KIND_SPEC = ["execNm", "execNmZ", "execLd", "execLdZ", "execSt", "execLdF", "execStF"];
+const KIND_MEM = [null, null, "processLd", "processLd", "processSt", null, null];
+function ruleText(kind) {
+  const ref = `(<code>KamiPipeRelD.p4mm_step_rel</code>, table <code>KamiPipeRelD.PipeRS_table</code>)`;
+  return KIND_MEM[kind] === null ?
+    `Dans le processeur, la règle de retrait <code>${KIND_RULE[kind]}</code> de <code>p4mm</code> est simulée par la règle <code>${KIND_SPEC[kind]}</code> de la spécification <code>proc</code> ${ref}.` :
+    `Dans le processeur, le pas de la spécification <code>proc</code> (<code>${KIND_SPEC[kind]}</code>) a eu lieu quand la mémoire a traité la requête (règle <code>${KIND_MEM[kind]}</code> de <code>p4mm</code>) ; la règle de retrait <code>${KIND_RULE[kind]}</code> est un pas vide de <code>proc</code> ${ref}.`;
+}
 
 // Disposition de l'image (scripts/mk-image.py, docs/c4-isolation-memoire.md).
 const REGIONS = [
@@ -36,7 +48,8 @@ const PROOF_FILES = {
   KRTEmbed: "proofs/kernel/KRTEmbed.v", KSafeImg: "proofs/kernel/KSafeImg.v", KHwOut: "proofs/kernel/KHwOut.v",
   KHwIso: "proofs/kernel/KHwIso.v", KHwProg: "proofs/kernel/KHwProg.v", KHw: "proofs/kernel/KHw.v",
   KamiPrivEnd: "proofs/priv/KamiPrivEnd.v", KamiCsr: "proofs/priv/KamiCsr.v", KernelMT: "proofs/priv/KernelMT.v",
-  Kernel: "proofs/kernel/Kernel.v", AbsKernel: "proofs/kernel/AbsKernel.v",
+  Kernel: "proofs/kernel/Kernel.v", AbsKernel: "proofs/kernel/AbsKernel.v", KamiPipeRelD: "proofs/priv/KamiPipeRelD.v",
+  KamiPipeProg: "proofs/priv/KamiPipeProg.v",
 };
 function linkProofs(s) {
   return s.replace(/\b([A-Za-z0-9]+)\.([A-Za-z_][A-Za-z0-9_]*)\b/g, (m, mod) =>
@@ -436,6 +449,7 @@ function renderCurrent(T, k, regsBefore) {
   // Étape 6 : les énoncés Rocq qui couvrent ce retrait (tout retrait, son code, puis son événement), avec leurs limites.
   const user = r && r.mode === "U", st = [];
   st.push(`Tout retrait est un pas de la machine de la spécification privilégiée (<code>KamiPrivEnd.p4mm_priv_sound</code>), qui garde l'invariant du système (<code>KHw.hw_system</code>).`);
+  st.push(ruleText(T.R.kind[j]));
   if (r && r.proof) st.push(`Code : <code>${r.proof}</code>.`);
   if (d.cls === "csr") st.push(`Accès à une CSR : le matériel suit les classes de CSR de la spécification (<code>KamiCsr.read_model</code>).`);
   if (w === 0x30200073) st.push(`<code>mret</code> : <code>KernelMT.MT_mret</code>.`);
