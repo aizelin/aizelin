@@ -1,0 +1,117 @@
+#!/usr/bin/env bash
+# Écart T4 (RTL → portes) : les programmes nus d'Aizelin Lab (verif/lab/prog) exécutés par le PROCESSEUR AUX PORTES
+# (synthèse Yosys du seul mkTop, comme scripts/gate-sim.sh ; mémoire programme et multiplieurs MULT18X18D compris)
+# entouré de system.v en RTL (RAM, port de sortie, émetteur série de scripts/add-uart.py), et par le RTL du même
+# système, avec le même banc.  Le processeur seul, parce que la RAM de system.v lit alors l'image au démarrage de la
+# simulation : une synthèse et une compilation servent à tous les programmes (dans la netlist du système complet,
+# scripts/system-gate-sim.sh, l'image est figée dans les blocs RAM).  On compare toutes les transitions des sorties
+# externes (LED, ampoule, SPI, broche série), instants compris, et les octets décodés sur la broche série, qui
+# doivent être la sortie attendue du programme (« #@ attendu »).  Ces programmes sollicitent ce que l'image du
+# système n'exerce pas : mul, divu, remu, traps du mode M, lecture de misa, lw mal aligné.
+# Prérequis : les images des programmes (scripts/lab-prog.sh, dossiers PROGOUT/<nom>/program0..3.hex) et le Verilog
+# régénéré.  Variables : CLONE (system.v, défaut ~/risc-v), GEN (défaut $CLONE/hw/rtl/generated, mémoire programme
+# de 2^10 mots, assez pour ces programmes : avec generated-iaddr12, la netlist fait 141 Mo et g++ ne l'avait pas
+# compilée en 45 min), PROGOUT (défaut ~/lab-build-prog), PROGS (défaut : tous), OUT (défaut ~/prog-gate-sim),
+# JOBS (compilation, défaut 1 : la netlist fait ~95 Mo de Verilog et g++ peut épuiser la mémoire de WSL), BSC_HOME.
+# Mesure du 2026-10-28 (Verilog de main à 551e388) : les cinq programmes IDENTIQUES au RTL, sortie attendue comprise,
+# 76 à 402 s de simulation de la netlist par programme (docs/j2-synthese-ecp5.md §3 quinquies).
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+CLONE=${CLONE:-$HOME/risc-v}; GEN=${GEN:-$CLONE/hw/rtl/generated}
+PROGOUT=${PROGOUT:-$HOME/lab-build-prog}; OUT=${OUT:-$HOME/prog-gate-sim}
+BSC_HOME="${BSC_HOME:-$HOME/bsc-src/inst}"; lib="$BSC_HOME/lib/Verilog"
+ysh="$(dirname "$(command -v yosys)")/../share/yosys"
+P=$root/verif/lab/prog
+names=${PROGS:-$(cd "$P" && ls *.s | grep -v '^lib\.s$' | sed 's/\.s$//')}
+mkdir -p "$OUT"; cd "$OUT"
+UART=1 UART_DIV=27 python3 "$root/scripts/fix-system-ram.py" "$CLONE/deps/bedrock2/processor/integration/system.v" system.v > /dev/null
+
+# banc : sorties externes à chaque transition, et octets décodés sur la broche série (8N1, 27 cycles par bit)
+cat > tb.v <<'V'
+module tb;
+  parameter integer DIV = 27;
+  reg clk = 0;
+  always #1 clk = !clk;
+  wire spi_mosi, spi_clk, spi_csn, lightbulb, uart_tx;
+  wire [7:0] led;
+  system dut(.clk(clk), .spi_miso(spi_mosi), .led(led), .spi_clk(spi_clk),
+             .spi_mosi(spi_mosi), .spi_csn(spi_csn), .lightbulb(lightbulb), .uart_tx(uart_tx));
+  integer cycles, c = 0;
+  always @(posedge clk) c <= c + 1;
+  initial begin
+    if (!$value$plusargs("cycles=%d", cycles)) cycles = 20000;
+    repeat (cycles) @(posedge clk);
+    $finish;
+  end
+  always @(led or spi_clk or spi_mosi or spi_csn or lightbulb or uart_tx)
+    $display("OUT t=%0t led=%h clk=%b mosi=%b csn=%b lb=%b tx=%b", $time, led, spi_clk, spi_mosi, spi_csn, lightbulb, uart_tx);
+  reg [7:0] b;
+  integer i;
+  initial begin
+    forever begin
+      @(negedge uart_tx);
+      repeat (DIV + DIV / 2) @(posedge clk);
+      for (i = 0; i < 8; i = i + 1) begin
+        b[i] = uart_tx;
+        repeat (DIV) @(posedge clk);
+      end
+      $display("UART %0d %0d", c, b);
+    end
+  end
+endmodule
+V
+
+vflags="--binary --timing -Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-UNOPTFLAT -Wno-MULTIDRIVEN -Wno-CASEINCOMPLETE --x-assign 0 --x-initial 0 -j ${JOBS:-1}"
+if [ ! -x rtl/sim ]; then
+  echo "==> RTL (Verilator)"
+  verilator $vflags -DSYNTHESIS --top-module tb -Mdir rtl -o sim tb.v system.v "$GEN/mkTop.v" "$GEN/mkBramInst.v" \
+    "$lib/FIFO2.v" "$lib/SizedFIFO.v" "$lib/RegFile.v" > rtl.build.log 2>&1 || { tail -20 rtl.build.log; exit 1; }
+fi
+if [ ! -x gate/sim ]; then
+  echo "==> synthèse du processeur (Yosys, synth_ecp5 -top mkTop, comme scripts/synth-ecp5.sh)"
+  yosys -q -l synth.log -p "read_verilog -sv $GEN/mkTop.v $GEN/mkBramInst.v $lib/FIFO2.v $lib/SizedFIFO.v $lib/RegFile.v; hierarchy -check -top mkTop; synth_ecp5 -top mkTop -noflatten; tee -o stat.txt stat; write_verilog -noattr gate.v" > /dev/null 2>&1 \
+    || { tail -5 synth.log; exit 1; }
+  # synthèse hiérarchique (-noflatten) : le dernier bloc de stat est le total de mkTop
+  awk '/design hierarchy/ { d = 1 } d' stat.txt | grep -E "LUT4|TRELLIS_FF|TRELLIS_DPR16X4|DP16KD|MULT18X18D" | sed 's/^ */  /'
+  # modèles de simulation absents de Yosys 0.33 : DP16KD (scripts/mk-dp16kd-sim.py), MULT18X18D (eqy/), voir
+  # scripts/system-gate-sim.sh et docs/j2-synthese-ecp5.md §3 bis
+  python3 "$root/scripts/mk-dp16kd-sim.py" "$ysh/ecp5/cells_sim.v" cells_beh.v > /dev/null
+  echo "==> processeur aux portes et system.v en RTL (Verilator)"
+  verilator $vflags --converge-limit 1000000 -DSYNTHESIS --top-module tb -I"$ysh/ecp5" -Mdir gate -o sim tb.v system.v gate.v \
+    cells_beh.v "$root/eqy/mult18x18d-model.v" > gate.build.log 2>&1 || { tail -20 gate.build.log; exit 1; }
+fi
+
+status=0
+for n in $names; do
+  d=run-$n; rm -rf "$d"; mkdir -p "$d"; cp "$PROGOUT/$n"/program[0-3].hex "$d/"
+  cycles=$(( $(sed -n 's/^#@ cycles //p' "$P/$n.s") + 600 ))
+  ( cd "$d" && ../rtl/sim +cycles=$cycles 2>&1 | grep -E '^(OUT|UART)' > rtl.log
+    start=$(date +%s); ../gate/sim +cycles=$cycles 2>&1 | grep -E '^(OUT|UART)' > gate.log
+    echo $(( $(date +%s) - start )) > gate.secs )
+  python3 - "$P/$n.s" "$d" "$n" <<'PY' || status=1
+import importlib.util
+import os
+import sys
+src, d, n = sys.argv[1:4]
+# lecture de la sortie attendue comme scripts/lab-trace.py (échappements \n, \xNN, UTF-8)
+spec = importlib.util.spec_from_file_location("lt", os.path.join(os.path.dirname(os.path.abspath(src)), "../../../scripts/lab-trace.py"))
+lt = importlib.util.module_from_spec(spec); spec.loader.exec_module(lt)
+want = lt.unescape(next(l[len("#@ attendu "):].rstrip("\n") for l in open(src, encoding="utf-8") if l.startswith("#@ attendu ")))
+rtl, gate = open(d + "/rtl.log").read().splitlines(), open(d + "/gate.log").read().splitlines()
+got = lambda L: bytes(int(l.split()[2]) for l in L if l.startswith("UART "))
+outs = sum(l.startswith("OUT ") for l in rtl)
+same = rtl == gate
+ok = same and got(rtl) == want
+print("%-8s %s : %d transitions de sortie, %d octets série%s ; netlist %s s" % (n, "IDENTIQUES" if same else "DIFFÉRENTES",
+      outs, len(got(rtl)), " = sortie attendue" if got(rtl) == want else " ≠ sortie attendue %r / %r" % (got(rtl), want),
+      open(d + "/gate.secs").read().strip()))
+if not same:
+    for i, (a, b) in enumerate(zip(rtl, gate)):
+        if a != b:
+            print("  première différence, ligne %d :\n    RTL   %s\n    porte %s" % (i, a, b)); break
+    else:
+        print("  longueurs : RTL %d, netlist %d" % (len(rtl), len(gate)))
+sys.exit(0 if ok else 1)
+PY
+done
+exit $status
