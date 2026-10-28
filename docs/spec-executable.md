@@ -40,7 +40,8 @@ motif` (refus) :
 
 Le calcul refuse ce qu'il ne sait pas faire de façon déterministe : lecture MMIO (la valeur lue est un
 oracle), fetch hors des adresses exécutables, accès hors de la RAM et hors des adresses MMIO, primitive sans
-sémantique (dont `fence`, voir §6), trap que `trap_ok` refuse, interruption avec `mtvec` vectorisé.
+sémantique (dont `fence` jusqu'à `misa-fence`, voir §6), trap que `trap_ok` refuse, interruption avec `mtvec`
+vectorisé.
 
 **Pourquoi deux issues.** Quand une interruption est en attente, `sat_step_irq` impose sa postcondition aux
 deux issues : la prise de l'interruption et l'exécution normale de l'instruction. Le matériel peut donc prendre
@@ -135,6 +136,14 @@ refuse donc ses accès.
 La spécification calcule la sortie « Hello from CompCert », répétée. Sur l'image modifiée, elle lève les mêmes
 fautes PMP que le matériel, aux mêmes instructions, et n'écrit aucun caractère.
 
+**Démo longue** (2026-10-28, `~/risc-v-fresh12` sur `main` `7b61e0f`, image vérifiée) : 10 000 000 cycles simulés
+par `scripts/lab-trace.sh` (`CYCLES=10000000 PIPELEN=0`, trace de 161 Mo, contrôlée par `scripts/lab-trace.py`),
+puis rejouée en entier contre la spécification : 2 753 668 retraits, 1 734 892 registres et 781 775 rangements
+comparés au bus, 2 347 caractères identiques (« Hello from CompCert » répété), aucun écart, un seul état suivi.
+Le rejeu a pris 3 h 54, ralenti par des constructions Rocq lancées en même temps. C'est la mesure de T14.1
+(`verif/demo/tb_retire.v`, même nombre de retraits et de caractères) rejouée cette fois contre la spécification
+des théorèmes.
+
 **Programmes aléatoires** (`scripts/spec-random.sh`, 600 instructions, 20 000 cycles, graines 1 à 20) :
 
 | Variante | Graines concordantes | Retraits rejoués | Registres comparés | Rangements comparés au bus | Fautes d'accès | Interruptions | États suivis au plus |
@@ -194,6 +203,26 @@ script : les définitions `def X=True` de `RVTEST_CASE`, que le cadre officiel p
 - Les dix autres tests prennent un trap, et le gestionnaire d'`arch_test.h` lit alors `misa` pour savoir si C
   est présent. La spécification refuse ce pas (§6). Ces tests sont hors de son domaine.
 
+**Après `misa-fence` (2026-10-28).** `misa` se lit `0x40101100` dans le matériel et la spécification, `fence`
+est un nop dans riscv-coq ([misa-fence-cadrage.md](misa-fence-cadrage.md) §5) ; Verilog régénéré, QEMU sans C ni
+H (le gestionnaire lit en fait le bit H de `misa`, que QEMU 8.2 active par défaut, pour choisir la largeur de la
+signature des traps).
+
+| Suite | Tests | Matériel = QEMU | Spécification = QEMU | Pas de la spécification |
+|---|---|---|---|---|
+| I | 32 (dont `fence-01`) | 32 | 32 | 115 à 3 929 |
+| M | 8 | 8 | 8 | 3 463 à 4 032 |
+| `privilege` | 15 | 14 | 14 | 169 à 1 173 |
+
+`misalign-jal-01` donne la même signature sur la spécification et sur le matériel, et diffère de QEMU par
+l'adresse absolue déjà vue. Les dix tests qui prennent un trap sont donc maintenant exécutés par la spécification
+des théorèmes, avec les signatures de QEMU. Programmes aléatoires (`scripts/spec-random.sh`, graines 1 à 20 des
+cinq variantes, `fence` gardés, `misa` tiré parmi les CSR) : 100 / 100 concordent, 517 614 retraits, 82 699
+registres et 21 215 rangements comparés au bus, 96 fautes et 188 interruptions identiques, au plus 2 états suivis.
+Traces d'Aizelin Lab : refaites sur le nouveau Verilog avec l'image du dépôt, elles sont identiques octet pour
+octet aux traces fournies (ni la démo ni l'image de sécurité ne lisent `misa` ni n'exécutent `fence`), et leur
+rejeu tamponné concorde de nouveau.
+
 **Contrôle du contrôle.** Sept copies altérées de la trace de démonstration sont toutes rejetées :
 
 | Altération | Rejet |
@@ -208,13 +237,14 @@ script : les définitions `def X=True` de `RVTEST_CASE`, que le cadre officiel p
 
 ## 6. Constats
 
-- **`fence` est hors de la spécification.** Sur la variante `GEN_TRAP`, la spécification refusait le pas sur
-  chaque `fence` valide : riscv-coq le traduit par la primitive `fence`, que `MinimalMMIO` fait échouer. Le
-  matériel et l'interpréteur de référence l'exécutent comme un nop. C'était déjà consigné comme un cas « hors
-  théorème » (`gap-analysis.md`, `j2-synthese-ecp5.md`). Aucun programme du système n'en contient : le noyau et
-  les deux binaires CompCert sont couverts par les théorèmes. Pour couvrir le reste des programmes aléatoires,
-  `gen.py` remplace les `fence` valides par des nop quand `GEN_SPEC=1`, ce que `scripts/spec-random.sh` met
-  toujours. `fence.i` est un nop dans la spécification et reste généré.
+- **`fence` était hors de la spécification (résolu par `misa-fence`).** Sur la variante `GEN_TRAP`, la
+  spécification refusait le pas sur chaque `fence` valide : riscv-coq le traduisait par la primitive `fence`, que
+  `MinimalMMIO` fait échouer. Le matériel et l'interpréteur de référence l'exécutent comme un nop. C'était déjà
+  consigné comme un cas « hors théorème » (`gap-analysis.md`, `j2-synthese-ecp5.md`). Aucun programme du système
+  n'en contient. Jusqu'à `misa-fence`, `gen.py` remplaçait les `fence` valides par des nop pour
+  `scripts/spec-random.sh` (`GEN_SPEC=1`). Depuis, `fence` est un nop dans riscv-coq même
+  (`patches/riscv-coq/0002`, [misa-fence-cadrage.md](misa-fence-cadrage.md) §5) : les programmes aléatoires le
+  gardent, et `fence-01` est exécuté.
 - **Le matériel choisit entre les issues.** Sur la variante `GEN_IRQ`, une interruption logicielle en attente
   pendant une instruction qui lève un trap est prise à sa place (cause `0x80000003`). La spécification autorise
   les deux issues, qui mènent au même gestionnaire. D'où le suivi d'un ensemble d'états.
@@ -224,13 +254,16 @@ script : les définitions `def X=True` de `RVTEST_CASE`, que le cadre officiel p
   rangement dont le fetch est refusé en mode U est retiré par `reqLdF`/`reqStF` avec la cause 1, que le pilote
   accepte maintenant.
 
-- **`misa` est hors de la spécification.** La plateforme privilégiée range `misa` parmi les CSR « libres » de
-  `CsrSpec.ccls_of` : riscv-coq la lit par les champs `MXL` et `Extensions`, et `Extensions` n'est pas modélisé.
-  Sa lecture est donc un échec de plateforme, exclu des théorèmes. Le matériel la lit `0xFFFFFFFF`, comme toute
-  adresse de CSR sans champ (classe « uns », `rv32CsrRead`). Ce n'est pas une valeur légale de `misa` : l'ISA
-  demande 0 (registre non implémenté) ou un `MXL` et des extensions réels. Aucun programme du système ne lit
-  `misa`. Le modéliser (`MXL` = 1, `Extensions` = I et M, dans le matériel et la spécification) rendrait la
-  suite `privilege` entièrement exécutable par la spécification, au prix d'une reprise des preuves des CSR.
+- **`misa` était hors de la spécification (résolu par `misa-fence`).** La plateforme privilégiée rangeait `misa`
+  parmi les CSR « libres » de `CsrSpec.ccls_of` : riscv-coq la lit par les champs `MXL` et `Extensions`, et
+  `Extensions` n'était pas modélisé. Sa lecture était donc un échec de plateforme, exclu des théorèmes. Le
+  matériel la lisait `0xFFFFFFFF`, comme toute adresse de CSR sans champ (classe « uns », `rv32CsrRead`), ce qui
+  n'est pas une valeur légale de `misa`. Aucun programme du système ne lit `misa`. Depuis `misa-fence`, le
+  matériel et la spécification la lisent `0x40101100` (`MXL` = 1, I, M et U), écriture sans effet, et les preuves
+  des CSR le couvrent ([misa-fence-cadrage.md](misa-fence-cadrage.md) §5). Le premier essai, `0x40001100` (sans
+  le bit U), a montré que l'ancien `0xFFFFFFFF` ne concordait avec QEMU que par accident : le gestionnaire
+  d'`arch_test.h` lit le bit H (hyperviseur) de `misa`, que QEMU 8.2 active par défaut. `scripts/arch-test.sh`
+  lance donc QEMU sans H.
 
 Aucun de ces constats n'est une divergence entre le Verilog et la spécification.
 

@@ -1,0 +1,14 @@
+diff --git a/src/riscv/Spec/ExecuteI.v b/src/riscv/Spec/ExecuteI.v
+--- a/src/riscv/Spec/ExecuteI.v
++++ b/src/riscv/Spec/ExecuteI.v
+@@ -242,7 +242,9 @@
+         Bind (Spec.Machine.getRegister rs1) (fun x =>
+                 Bind (Spec.Machine.getRegister rs2) (fun y =>
+                         Spec.Machine.setRegister rd (and x y)))
+-    | Spec.Decode.Fence pred succ => Spec.Machine.fence pred succ
++    (* Aizelin : un seul cœur, sans cache ni réordonnancement des accès mémoire : fence est un nop,
++       comme fence.i (patches/riscv-coq/0002, docs/misa-fence-cadrage.md). *)
++    | Spec.Decode.Fence pred succ => Return tt
+     | Spec.Decode.Fence_i => Return tt
+     | inst => Return tt
+     end.

@@ -10,8 +10,8 @@
 #           défaut ~/risc-v
 # Variantes du générateur, comme pour scripts/rv32i-random.sh : GEN_CSR=1, GEN_TRAP=1, GEN_IRQ=1 (interruptions
 # logicielles MSIP, mode U), GEN_PMP=1.  GEN_TIMER n'est pas pris en charge : le comparateur du CLINT (0x02004000)
-# est hors de la plateforme FE310 de la spécification, qui refuse donc ses accès.  GEN_SPEC=1 est toujours mis :
-# fence (pred/succ), que la spécification fait échouer (hors théorème, docs/gap-analysis.md), devient un nop.
+# est hors de la plateforme FE310 de la spécification, qui refuse donc ses accès.  fence (pred/succ) est un nop
+# dans la spécification depuis misa-fence (patches/riscv-coq/0002) : les programmes le gardent.
 # Variables : CYCLES (défaut 20000), GEN (Verilog), SC (pilote déjà construit ; sinon scripts/spec-check.sh le
 # construit dans CLONE/tmp/spec).  Sortie dans CLONE/tmp/spec-random ; code 0 si toutes les graines concordent.
 set -e
@@ -22,7 +22,6 @@ BSC_HOME="${BSC_HOME:-$HOME/bsc-src/inst}"; lib="$BSC_HOME/lib/Verilog"
 if [ "${GEN_TIMER:-0}" = 1 ]; then echo "GEN_TIMER n'est pas pris en charge (voir l'en-tête)" >&2; exit 2; fi
 W=$ROOT/tmp/spec-random
 rm -rf "$W"; mkdir -p "$W"; cd "$W"
-export GEN_SPEC=1   # gen.py : fence (hors de la spécification, voir out_of_spec) remplacé par un nop
 
 if [ -z "${SC:-}" ]; then
   BUILD_ONLY=1 bash "$ROOT/scripts/spec-check.sh" "$ROOT" > build-spec.log 2>&1 || { tail -20 build-spec.log; exit 1; }

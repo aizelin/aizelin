@@ -1,0 +1,38 @@
+diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
+--- a/Kami/Ex/IsaRv32.v
++++ b/Kami/Ex/IsaRv32.v
+@@ -594,6 +594,7 @@
+   Definition kcsr_MCAUSE: nat := 834.   (* 0x342 *)
+   Definition kcsr_MTVAL: nat := 835.    (* 0x343 *)
+   Definition kcsr_MHARTID: nat := 3860. (* 0xF14 *)
++  Definition kcsr_MISA: nat := 769. (* 0x301 *)
+   Definition kcsr_CYCLE: nat := 3072.   (* 0xC00 *)
+   Definition kcsr_TIME: nat := 3073.
+   Definition kcsr_INSTRET: nat := 3074.
+@@ -651,9 +652,15 @@
+     Definition rv32MipWord (st: Expr ty (SyntaxKind rv32PrivK)): Expr ty (SyntaxKind (Bit 32)) :=
+       (IF st!rv32PrivStr@."msip" then ($8 : Expr ty (SyntaxKind (Bit 32))) else $0)%kami_expr.
+ 
+-    (* Lecture d'une CSR : les cinq du cœur, mstatus, mie, mip ; mhartid et les registres S
+-       absents (sstatus, sie, sip) valent 0 ; toute autre adresse se lit -1 (valeur par défaut de la
+-       spécification pour les CSR sans champ). *)
++    (* misa : MXL = 1 (RV32), extensions I (bit 8), M (bit 12) et U (bit 20, mode utilisateur), soit
++       0x40101100 ; écriture sans effet (patches/kami/0013).  Constante écrite en deux morceaux (0x401 sur
++       12 bits, 0x01100 sur 20 bits) : un littéral nat > 5000 casse l'imprimeur Bluespec. *)
++    Definition rv32MisaVal: Expr ty (SyntaxKind (Bit 32)) :=
++      {$$(natToWord 12 1025), $$(natToWord 20 4352)}%kami_expr.
++
++    (* Lecture d'une CSR : les cinq du cœur, mstatus, mie, mip ; misa (0x40101100) ; mhartid et les
++       registres S absents (sstatus, sie, sip) valent 0 ; toute autre adresse se lit -1 (valeur par défaut
++       de la spécification pour les CSR sans champ). *)
+     Definition rv32CsrRead (st: Expr ty (SyntaxKind rv32PrivK))
+                (a: Expr ty (SyntaxKind (Bit 12))): Expr ty (SyntaxKind (Bit 32)) :=
+       (IF a == $kcsr_MSCRATCH then st!rv32PrivStr@."mscratch"
+@@ -669,6 +676,7 @@
+        else IF a == $kcsr_PMPADDR1 then st!rv32PrivStr@."pmpaddr1"
+        else IF a == $kcsr_PMPADDR2 then st!rv32PrivStr@."pmpaddr2"
+        else IF a == $kcsr_PMPADDR3 then st!rv32PrivStr@."pmpaddr3"
++       else IF a == $kcsr_MISA then rv32MisaVal
+        else IF (a == $kcsr_MHARTID || a == $kcsr_SSTATUS || a == $kcsr_SIE || a == $kcsr_SIP) then $0
+        else UniBit (Inv _) ($0 : Expr ty (SyntaxKind (Bit 32))))%kami_expr.
+ 

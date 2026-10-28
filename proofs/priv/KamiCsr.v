@@ -659,6 +659,7 @@ Section HwModel.
     else if Z.eqb a 836 then m_mipW x
     else if Z.eqb a 928 then hf14 x else if Z.eqb a 944 then hf15 x else if Z.eqb a 945 then hf16 x
     else if Z.eqb a 946 then hf17 x else if Z.eqb a 947 then hf18 x
+    else if Z.eqb a 769 then evalExpr (rv32MisaVal type)
     else if orb (orb (orb (Z.eqb a 3860) (Z.eqb a 256)) (Z.eqb a 260)) (Z.eqb a 324) then Zmod.zero
     else Zmod.not Zmod.zero.
 
@@ -1091,14 +1092,16 @@ Section ClassTable.
   Definition trap_addr (a: Z) : bool :=
     orb (orb (Z.eqb a 3072) (Z.eqb a 3073)) (Z.eqb a 3074).
 
-  (** Ce que le matériel suppose de la table de la spécification. *)
+  (** Ce que le matériel suppose de la table de la spécification, y compris la constante lue des CSR de classe
+      [COnes] : 0x40101100 pour [misa] (adresse 769), -1 sinon. *)
   Definition class_ok (a: Z) : bool :=
     let t := ccls_tag (ccls_of (riscv.Spec.CSR.lookupCSR a)) in
-    andb (andb (Bool.eqb (Z.eqb t 0) (five_addr a))
-               (Bool.eqb (Z.eqb t 1) (trap_addr a)))
-         (andb (Bool.eqb (Z.eqb t 2) (zero_addr a))
-               (Bool.eqb (orb (Z.eqb t 3) (Z.eqb t 4))
-                         (negb (orb (orb (five_addr a) (trap_addr a)) (zero_addr a))))).
+    andb (andb (andb (Bool.eqb (Z.eqb t 0) (five_addr a))
+                     (Bool.eqb (Z.eqb t 1) (trap_addr a)))
+               (andb (Bool.eqb (Z.eqb t 2) (zero_addr a))
+                     (Bool.eqb (orb (Z.eqb t 3) (Z.eqb t 4))
+                               (negb (orb (orb (five_addr a) (trap_addr a)) (zero_addr a))))))
+         (Z.eqb (ones_val (riscv.Spec.CSR.lookupCSR a)) (if Z.eqb a 769 then 1074794752 else -1)).
 
   Lemma class_table : forall a, 0 <= a < 4096 -> class_ok a = true.
   Proof.
@@ -1370,8 +1373,14 @@ Section HwCsrCase.
       destruct F as [[[[[[[[L2 L1] L3] L4] L5] L6] L7] L8] [[[[P1 P2] P3] P4] P5]].
       cbv [zero_addr] in Z0. rewrite !Bool.orb_false_iff in Z0. destruct Z0 as [[[Z1 Z2] Z3] Z4].
       rewrite L1, L2, L3, L4, L5, L6, L7, L8, P1, P2, P3, P4, P5, Z1, Z2, Z3, Z4.
+      match goal with HO: Z.eqb (ones_val _) _ = true |- _ => apply Z.eqb_eq in HO; rename HO into TO end.
       cbv [cread]. destruct (ccls_of (riscv.Spec.CSR.lookupCSR a)) eqn:Ec; cbn [ccls_tag] in Ht; try discriminate.
-      rewrite ZToReg_eq, not_zero_eq. reflexivity.
+      rewrite TO.
+      destruct (Z.eqb_spec a 769) as [-> | Hm].
+      + (* misa : 0x40101100 *)
+        cbn [Z.eqb Pos.eqb]. rewrite ZToReg_eq. apply Zmod.unsigned_inj. rewrite Zmod.unsigned_of_Z.
+        vm_compute. reflexivity.
+      + rewrite ZToReg_eq, not_zero_eq. reflexivity.
   Qed.
   Lemma testbit3 l : 0 <= l -> Z.testbit 3 l = Z.ltb l 2.
   Proof. intros Hl. change 3 with (Z.ones 2). rewrite Z.testbit_ones_nonneg by lia. reflexivity. Qed.
@@ -1652,6 +1661,7 @@ Section HwCsrCase.
       destruct F5 as [[[[[[[[E773 E832] E833] E834] E835] E768] E772] E836] [[[[E928 E944] E945] E946] E947]].
       assert (F5': five_addr c12 = false) by (cbv [five_addr five_addr8 pmp_addr]; rewrite E773, E832, E833, E834, E835, E768, E772, E836, E928, E944, E945, E946, E947; reflexivity).
       pose proof (class_table c12 Hr) as T. cbv [class_ok] in T.
+      apply andb_prop in T; destruct T as [T _];
       apply andb_prop in T; destruct T as [T _]; apply andb_prop in T; destruct T as [T0 _].
       apply Bool.eqb_prop in T0.
       assert (Hcl: ccls_of (riscv.Spec.CSR.lookupCSR c12) <> CFive).

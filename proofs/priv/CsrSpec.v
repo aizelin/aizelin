@@ -345,6 +345,10 @@ Section CsrSpec.
   Lemma sat_get_mxl m mc r md postF postA :
     mcomp_sat_priv (getCSRField MXL) (sP m mc r md) postF postA <-> postF 1 (sP m mc r md).
   Proof. solve_get. Qed.
+  (** [Extensions] de [misa] : I (bit 8), M (bit 12) et U (bit 20). *)
+  Lemma sat_get_ext m mc r md postF postA :
+    mcomp_sat_priv (getCSRField Extensions) (sP m mc r md) postF postA <-> postF 1052928 (sP m mc r md).
+  Proof. solve_get. Qed.
   Lemma sat_get_mtie m mc r md postF postA :
     mcomp_sat_priv (getCSRField MTIE) (sP m mc r md) postF postA <-> postF r.(r_mtie) (sP m mc r md).
   Proof. solve_get. Qed.
@@ -609,6 +613,7 @@ Section CsrSpec.
   Local Notation cTime := (riscv.Spec.CSR.Time).
   Local Notation cInstRet := (riscv.Spec.CSR.InstRet).
   Local Notation cMHartID := (riscv.Spec.CSR.MHartID).
+  Local Notation cMISA := (riscv.Spec.CSR.MISA).
   Local Notation cUStatus := (riscv.Spec.CSR.UStatus).
   Local Notation cUIE := (riscv.Spec.CSR.UIE).
   Local Notation cUTVec := (riscv.Spec.CSR.UTVec).
@@ -716,7 +721,8 @@ Section CsrSpec.
     | _ => h
     end.
 
-  (** Classes d'adresses CSR de la spécification. *)
+  (** Classes d'adresses CSR de la spécification.  [COnes] : lecture d'une constante, écriture sans effet ;
+      la constante est -1 pour les CSR sans champ et 0x40101100 pour [misa] ([ones_val]). *)
   Inductive ccls := CFive | CTrap | CZero | COnes | CFree.
 
   Definition ccls_of (c: CSR) : ccls :=
@@ -725,15 +731,24 @@ Section CsrSpec.
     | cPMPCfg0 | cPMPAddr0 | cPMPAddr1 | cPMPAddr2 | cPMPAddr3 => CFive
     | cCycle | cTime | cInstRet => CTrap
     | cMHartID | cSStatus | cSIE | cSIP => CZero
+    | cMISA
     | cUStatus | cUIE | cUTVec | cUScratch | cUEPC | cUCause | cUTVal | cUIP | cInvalidCSR | cSEDeleg | cSIDeleg
     | cMHPM3 | cMHPM4 | cMHPM5 | cMHPM6 | cMHPM7 | cMHPM8 | cMHPM9 | cMHPM10 | cMHPM11 | cMHPM12 | cMHPM13 | cMHPM14 | cMHPM15 | cMHPM16 | cMHPM17 | cMHPM18 | cMHPM19 | cMHPM20 | cMHPM21 | cMHPM22 | cMHPM23 | cMHPM24 | cMHPM25 | cMHPM26 | cMHPM27 | cMHPM28 | cMHPM29 | cMHPM30 | cMHPM31 => COnes
     | _ => CFree
     end.
 
+  (** Constante lue d'une CSR de classe [COnes] : [misa] vaut 0x40101100 (MXL = 1, extensions I et M, mode U),
+      les autres -1. *)
+  Definition ones_val (c: CSR) : Z :=
+    match c with
+    | cMISA => 1074794752
+    | _ => -1
+    end.
+
   Definition cread (cl: ccls) (h: HW) (c: CSR) : word :=
     match cl with
     | CFive => ZToReg (csr_get h c)
-    | COnes => ZToReg (-1)
+    | COnes => ZToReg (ones_val c)
     | _ => ZToReg 0
     end.
 
@@ -1038,8 +1053,20 @@ Section CsrSpec.
     - rewrite sat_set_pmpaddr3. reflexivity.
   Qed.
 
-  Lemma getCSR_ones c : ccls_of c = COnes -> (CSRSpec.getCSR c : M word) = Return (ZToReg (-1)).
-  Proof. destruct c; cbn [ccls_of]; intro Hc; try discriminate Hc; reflexivity. Qed.
+  (** Les CSR de classe [COnes] se lisent [ones_val c] : -1 pour les CSR sans champ, et pour [misa] la valeur
+      de ses champs [MXL] et [Extensions] (0x40101100). *)
+  Lemma sat_getCSR_ones c s postF postA :
+    ccls_of c = COnes ->
+    mcomp_sat_priv (CSRSpec.getCSR c) s postF postA <-> postF (ZToReg (ones_val c)) s.
+  Proof.
+    destruct s as [[m mc] r md].
+    destruct c; cbn [ccls_of]; intro Hc; try discriminate Hc;
+      cbv [CSRSpec.getCSR CSRGetSet.getCSR Spec.Machine.getXLEN ones_val];
+      getloop;
+      try (match goal with |- context [Z.lor ?a ?b] =>
+             let v := eval vm_compute in (Z.lor a b) in change (Z.lor a b) with v end);
+      reflexivity.
+  Qed.
 
   (** Les CSR de classe [CZero] se lisent 0 : [mhartid] et les registres S absents ([sstatus],
       [sie], [sip]), dont tous les champs sont figés. *)
@@ -1122,7 +1149,7 @@ Section CsrSpec.
       exact H.
     - exact (elim_getCSR_trap c K m mc h md postF postA Ec H).
     - rewrite sat_bind, (sat_getCSR_zero c _ _ _ Ec) in H. exact H.
-    - rewrite (getCSR_ones c Ec) in H. exact H.
+    - rewrite sat_bind, (sat_getCSR_ones c _ _ _ Ec) in H. exact H.
     - exfalso. rewrite sat_bind in H. exact (getCSR_free c m mc h md _ _ Ec H).
   Qed.
 

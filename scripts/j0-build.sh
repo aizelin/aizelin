@@ -65,9 +65,13 @@ echo "==> Kami : vérification PMP des chargements et rangements, règles de fau
 apply_patch "$kami" "$root/patches/kami/0011-pmp-faute-d-acces-chargement-rangement.patch"
 echo "==> Kami : PMP du fetch (faute d'accès instruction, cause 1) fusionnée dans memFault et les enveloppes privilégiées (C4b)"
 apply_patch "$kami" "$root/patches/kami/0012-pmp-fetch-fautes-instruction.patch"
+echo "==> Kami : misa se lit 0x40101100 (MXL = 1, extensions I et M, mode U), écriture sans effet"
+apply_patch "$kami" "$root/patches/kami/0013-misa-lecture-0x40101100.patch"
 
 echo "==> riscv-coq : CSR de la protection mémoire (pmpcfg0, pmpaddr0 à 3), spécification de base étendue (J3b/A4.0)"
 apply_patch "$root/deps/bedrock2/deps/riscv-coq" "$root/patches/riscv-coq/0001-csr-pmp-pmpcfg0-pmpaddr0-3.patch"
+echo "==> riscv-coq : fence est un nop, comme fence.i (un seul cœur, sans cache ni réordonnancement)"
+apply_patch "$root/deps/bedrock2/deps/riscv-coq" "$root/patches/riscv-coq/0002-fence-nop.patch"
 
 echo "==> bedrock2 : preuves du processeur admises par l'amont (T12 de docs/tcb.md)"
 bdir="$root/deps/bedrock2"
