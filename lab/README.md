@@ -78,7 +78,7 @@ Le plus simple : servir le dossier et ouvrir la page.
 python3 -m http.server 8765 --directory lab
 ```
 
-Puis ouvrir `http://localhost:8765` : la trace d'exemple `traces/demo.trace` se charge seule. En ouvrant `index.html` directement (`file://`), le navigateur refuse de lire la trace d'office : utiliser le bouton « Ouvrir une trace » ou glisser-déposer le fichier. Rien n'est envoyé hors du navigateur.
+Puis ouvrir `http://localhost:8765` : la trace d'exemple `traces/demo.trace` se charge seule. Pour écrire et simuler ses propres programmes, servir plutôt la page par `scripts/lab-serve.py` (voir *Votre programme*). En ouvrant `index.html` directement (`file://`), le navigateur refuse de lire la trace d'office : utiliser le bouton « Ouvrir une trace » ou glisser-déposer le fichier. Rien n'est envoyé hors du navigateur.
 
 Raccourcis : espace (lecture, pause), ← et → (une instruction), Maj+← et Maj+→ (caractère précédent ou suivant).
 
