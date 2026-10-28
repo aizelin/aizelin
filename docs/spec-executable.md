@@ -261,7 +261,7 @@ EXTS="I M privilege" MISALIGN=1 GEN=hw/rtl/generated-iaddr12 CODE_LIMIT=16384 SP
 Avec la suite `privilege`, le script sort en échec à cause de `misalign-jal-01` (adresse absolue, §5) et des dix
 tests hors du domaine de la spécification (`misa`, §6) : lire le bilan, pas seulement le code de sortie.
 
-Le premier script rejoue `lab/traces/demo.trace` et `lab/traces/securite.trace`. On peut aussi lui passer
+Le premier script rejoue `lab/traces/demo.trace` et `lab/traces/securite.trace` ; avec `STAMP=1`, il écrit dans chaque trace qui concorde la ligne d'en-tête `# spec …` qu'Aizelin Lab affiche. On peut aussi lui passer
 d'autres traces en arguments. Il construit aussi `spec-run` dans `tmp/spec`. Le deuxième construit le pilote par
 le premier, sauf si `SC` donne un pilote déjà construit, et rejoue les graines demandées. Le troisième exécute
 riscv-arch-test sur le matériel, QEMU et la spécification (prérequis : `riscv64-unknown-elf-gcc`,

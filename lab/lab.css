@@ -45,6 +45,7 @@ header { display: flex; justify-content: space-between; align-items: center; gap
 .trace { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .stats { margin: 6px 0 0; font-size: 12px; }
 .note { margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--bad); color: var(--ink); border-radius: 6px; font-size: 13px; }
+.spec { margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--good); color: var(--ink); border-radius: 6px; font-size: 13px; }
 select { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 5px 8px; min-height: 32px; max-width: 100%; }
 .status { margin: 8px 0 0; padding: 8px 10px; background: var(--hot); color: var(--hot-ink); border-radius: 6px; }
 button, .btn { font: inherit; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 6px;

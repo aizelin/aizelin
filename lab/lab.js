@@ -53,13 +53,14 @@ function parseTrace(text) {
     n: 0, cycles: 0, img: new Uint32Array(RAM_BYTES / 4),
     R: { cyc: new Uint32Array(nR), kind: new Uint8Array(nR), pc: new Uint32Array(nR), inst: new Uint32Array(nR), rd: new Int8Array(nR), val: new Uint32Array(nR), cls: new Int8Array(nR) },
     W: { cyc: [], addr: [], data: [] }, Rd: { cyc: [], addr: [] }, C: { cyc: [], code: [] }, D: { cyc: [], pc: [] },
-    P: { cyc: [], fpc: [], fe: [], ee: [], slots: [] }, notes: [],
+    P: { cyc: [], fpc: [], fe: [], ee: [], slots: [] }, notes: [], spec: "",
   };
   const slot = (s) => { if (s === "-") return null; const [pc, inst, ep] = s.split(":"); return { pc: parseInt(pc, 16) >>> 0, inst: parseInt(inst, 16) >>> 0, ep: ep === undefined ? -1 : +ep }; };
   if (!lines[0] || !lines[0].startsWith("# aizelin-lab trace")) throw new Error("ce fichier n'est pas une trace d'Aizelin Lab");
   let i = 0;
   for (const l of lines) {
     if (l.startsWith("# note ")) { T.notes.push(l.slice(7)); continue; }
+    if (l.startsWith("# spec ")) { T.spec = l.slice(7); continue; }
     if (!l || l[0] === "#") continue;
     const f = l.split(" ");
     switch (f[0]) {
@@ -157,6 +158,8 @@ function load(text, name) {
   $("tracename").textContent = name;
   $("note").textContent = T.notes.length ? "Attention : " + T.notes.join(" ") : "";
   $("note").hidden = !T.notes.length;
+  $("spec").textContent = T.spec;
+  $("spec").hidden = !T.spec;
   const sel = $("tracesel"); if ([...sel.options].some((o) => o.value === name)) sel.value = name;
   $("stats").textContent = `${T.n.toLocaleString("fr-FR")} instructions retirées · ${T.cycles.toLocaleString("fr-FR")} cycles · ` +
     `${T.C.cyc.length} caractères · ${T.D.cyc.length.toLocaleString("fr-FR")} instructions de mauvais chemin écartées · ` +
