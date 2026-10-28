@@ -58,6 +58,11 @@ résultat calculé). Au sommet :
 - `exec_steps_inv` : tout invariant conservé par le pas de la spécification (comme `HInvO`, `hinvO_step`) vaut
   le long de `exec_steps`.
 - `exec_step_choice` : `exec_step` est `exec_irq` si une interruption est en attente, `exec_normal` sinon.
+- `KSpecRun.spec_run_inv`, `KSpecRun.spec_run_output` (`proofs/kernel/KSpecRun.v`, 2026-10-28) : avec les
+  instances du noyau et depuis l'état de reset de l'image (`s_reset … img_vec`, celui de `KHwOut.hw_output`), tout
+  état calculé par `exec_steps` vérifie l'invariant `KHwOut.HInvO`, et son journal est un `outlog j` : un préfixe
+  de « Hello from CompCert » répété sur le port 0x1001200c, et rien d'autre. Axiomes : `propositional_extensionality`,
+  `functional_extensionality_dep`.
 
 Axiomes (`Print Assumptions`, imprimés par `verif/spec/SpecExtract.v` à chaque contrôle) :
 `functional_extensionality_dep` seulement, pour les six énoncés imprimés.
@@ -238,6 +243,11 @@ une atténuation de T3, par co-simulation contre la spécification elle-même et
 indépendant. Sur 44 tests d'architecture (I, M et accès mal alignés), la spécification produit les mêmes
 signatures que QEMU : atténuation de T2. Sur la suite `privilege`, le matériel prend les mêmes traps que QEMU
 (`ecall`, `ebreak`, cibles mal alignées : cause, `mepc`, `mtval`).
+
+La boucle se ferme sur la sortie. Le rejeu montre que le Verilog simulé suit, retrait par retrait, un calcul de
+`exec_steps`. `KSpecRun.spec_run_output` démontre que tout calcul de `exec_steps` depuis l'image vérifiée n'écrit
+qu'un préfixe du message. Le matériel le démontrait déjà par `KHwOut.hw_output` ; ici, c'est le programme même
+que le pilote exécute (aux instances près) qui en hérite.
 
 **Ne dit pas** :
 
