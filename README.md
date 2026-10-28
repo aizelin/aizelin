@@ -92,7 +92,7 @@ Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journaux techniques 
 3. **J2 restant** : équivalence non bornée, RVFI + riscv-formal, UART, essai sur carte.
 4. **Aizelin Lab** : étapes 1 à 4 faites le 2026-10-27 ([lab/](lab/README.md)) ; restent les traces tirées de la carte FPGA (étape 5) et le lien de chaque événement à sa preuve (étape 6, amorcée), voir [More](#more--aizelin-lab-voir-le-processeur-travailler).
 5. **J9** (étendu) : ASIC.
-6. **Spécification** : modéliser `misa` (une lecture légale, au lieu de `0xFFFFFFFF` sur le matériel et d'un échec de plateforme dans la spécification) et `fence` (un nop, au lieu d'un échec de plateforme) ouvrirait toute la suite `privilege` de riscv-arch-test à la spécification ; cela demande une reprise des preuves des CSR et de T-priv ([docs/spec-executable.md](docs/spec-executable.md) §6).
+6. **Spécification** ([cadrage](docs/misa-fence-cadrage.md)) : modéliser `misa` (une lecture légale, au lieu de `0xFFFFFFFF` sur le matériel et d'un échec de plateforme dans la spécification) et `fence` (un nop, au lieu d'un échec de plateforme) ouvrirait toute la suite `privilege` de riscv-arch-test à la spécification ; cela demande une reprise des preuves des CSR et de T-priv ([docs/spec-executable.md](docs/spec-executable.md) §6).
 
 ## Choix structurants (et pourquoi)
 
