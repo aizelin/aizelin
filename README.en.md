@@ -31,7 +31,7 @@ Microkernel ──bedrock2─┴─► RV32 binary ──(riscv-coq: ISA spec)�
                                                         Bluespec → Verilog (RTL) ──Yosys──► gate netlist ──nextpnr──► ECP5 FPGA (ASIC as an extension)
 ```
 
-Every arrow is either a Rocq theorem or a gap explicitly listed in [docs/tcb.md](docs/tcb.md). That document is the measure of the project's honesty: **as long as a gap is not closed, it is listed there**. We never write “verified end to end” without citing the list of axioms in `docs/tcb.md`.
+Every arrow is either a Rocq theorem or a gap explicitly listed in [docs/tcb.md](docs/tcb.md) (English summary: [docs/tcb.en.md](docs/tcb.en.md)). That document is the measure of the project's honesty: **as long as a gap is not closed, it is listed there**. We never write “verified end to end” without citing the list of axioms in `docs/tcb.md`.
 
 | | |
 |---|---|
@@ -116,7 +116,7 @@ Details, dates and exit criteria: [PLAN.md](PLAN.md). Technical logs: [docs/j3b-
 
 ## Known limits (what the proof does not cover)
 
-Detailed and up-to-date list: [docs/tcb.md](docs/tcb.md). The main ones:
+Detailed and up-to-date list: [docs/tcb.md](docs/tcb.md), summarised in English in [docs/tcb.en.md](docs/tcb.en.md). The main ones:
 
 - **Unproved tools**: Rocq's kernel, the Kami → Bluespec extraction, `bsc`, Yosys, nextpnr, the FPGA, the GNU assembler (words of `boot.s`), CompCert (its semantics is not linked to riscv-coq; an ABI with floating point this CPU does not have, integer programs only; non-commercial licence).
 - **Specification written by hand** for privileged traps, interrupts and the PMP (riscv-coq has none): checked by differential tests, QEMU and Sail, not by a proof of faithfulness. riscv-coq is patched for the PMP CSRs and for `fence` (a nop).

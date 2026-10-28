@@ -1,5 +1,7 @@
 # Base de confiance (TCB) et écarts connus
 
+**Français** · [English (résumé)](tcb.en.md)
+
 **Depuis le 2026-10-14** le processeur raffine `run1 RV32IM` (extension M, [j3a-extension-m.md](j3a-extension-m.md)) ; les mesures de J2 (équivalence bornée, simulation aux portes, placement-routage à 35,88 MHz) ont été faites **avant** M et ne sont pas refaites pour le nouveau matériel (T4/T5 restent valables pour la version sans M seulement).
 
 Ce document liste tout ce que le théorème final **suppose sans le démontrer**. Une ligne ne disparaît que lorsqu'elle est fermée par une preuve ou une vérification indépendante, avec la référence.
