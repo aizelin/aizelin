@@ -764,7 +764,8 @@ titre:
       $("v3-proglist").appendChild(b);
       $("v3-src").value = OWN_SRC;
       $("v3-owncyc").max = info.max_cycles;
-      $("v3-ownst").textContent = info.spec ? "la trace sera aussi rejouée contre la spécification extraite de Coq" : "";
+      $("v3-ownst").textContent = [info.spec ? "la trace sera rejouée contre la spécification extraite de Coq" : "",
+        info.sail ? "confrontée au modèle officiel Sail" : ""].filter(Boolean).join(", et ");
       $("v3-ownrun").onclick = runOwn;
     }).catch(() => {});
   }

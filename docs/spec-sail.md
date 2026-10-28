@@ -66,6 +66,17 @@ contre `--trace-instr --trace-reg --trace-csr`, bancs de registres comparés apr
 cas ; il a aussi montré que la référence et Sail
 comptent différemment un fetch refusé (pas à part, ou rattaché à l'instruction précédente), ce qui n'est pas un écart.
 
+### 3 bis. Programmes d'Aizelin Lab
+
+`scripts/sail-lab.py TRACE ELF SAIL CONFIG` confronte une trace du Lab (instructions retirées par le Verilog) à Sail
+exécutant le même ELF : une instruction par pas, adresse et banc de registres complet après chaque pas, jusqu'à la
+boucle de fin. Sur les cinq programmes nus (`verif/lab/prog`, 2026-10-28) : 48 347 instructions identiques
+(`bonjour` 2 636, `ampoule` 2 791, `calcul` 13 500, `tri` 11 173, `trap` 18 247 dont 4 traps du mode M), le `lw`
+mal aligné de `trap.s` compris (Sail, configuré comme le cœur, fait l'accès). Le service local du Lab
+(`scripts/lab-serve.py`, variables `SAIL` et `SAIL_CONFIG`) fait la même confrontation pour un programme écrit dans
+la page ; un programme qui lit une CSR inexistante y fait apparaître l'écart du §4 (le cœur lit 0xffffffff, Sail
+lève une instruction illégale), affiché en tête de la trace.
+
 ## 4. Écarts du cœur à l'ISA mis au jour
 
 Le test dirigé `verif/sail/ecarts-isa.S` (`EXTS="" EXTRA=verif/sail/ecarts-isa.S scripts/arch-test.sh`) provoque
