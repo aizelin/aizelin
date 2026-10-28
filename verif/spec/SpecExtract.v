@@ -2,8 +2,9 @@
 
     Instances concrètes : RV32, mémoire en arbre binaire ([PositiveMap], clé = adresse + 1 ; les lois de
     [map.ok] ne sont pas démontrées pour cette instance, elle ne sert qu'au contrôle), registres en liste triée
-    ([SortedListZ], l'instance du noyau), plateforme FE310 ([FE310_mmio]).  Le pas extrait est [exec_step]
-    lui-même (fil du timer à 0) : [SpecExec.exec_step_outcome] dit que son résultat est une issue du pas de la
+    ([SortedListZ], l'instance du noyau), plateforme FE310 ([FE310_mmio]).  Sont extraits [exec_step] (fil du
+    timer à 0) et ses deux issues séparées, [exec_normal] et [exec_irq b] : [exec_step_outcome],
+    [exec_normal_outcome] et [exec_irq_outcome] disent que chaque résultat est une issue du pas de la
     spécification ([sat_step_irq]).
 
     L'extraction est celle de Rocq, avec [ExtrOcamlBasic] (booléens, options, listes, paires) et
@@ -57,20 +58,31 @@ Definition init_state (m: memP) (xs: list word) : MS :=
 
 Definition step (s: MS) : option MS := exec_step false s.
 
-(** Pour le diagnostic seulement : le motif d'un refus de [exec_step]. *)
+(** Les deux issues séparées (voir [SpecExec.exec_normal]) : le pilote prend celle que le matériel a prise ;
+    [exec_normal_outcome] et [exec_irq_outcome] disent que chacune est une issue du pas de la spécification, pour
+    la valeur [b] du fil du timer qui l'autorise. *)
+Definition step_normal (s: MS) : option MS := exec_normal s.
+Definition step_irq (b: bool) (s: MS) : option MS := exec_irq b s.
+Definition irq_pending (b: bool) (s: MS) : bool := irq_takenB b s.
+
+(** Pour le diagnostic seulement : le motif d'un refus de [exec_normal]. *)
 Definition step_reason (s: MS) : string :=
-  if irq_takenB false s then "interruption prise avec mtvec vectorisé"
-  else match exec_free (run1 RV32IM) s with
-       | OStuck w => w
-       | ONormal _ _ => "pas normal"
-       | OEarly _ => "trap"
-       end.
+  match exec_free (run1 RV32IM) s with
+  | OStuck w => w
+  | ONormal _ _ => "pas normal"
+  | OEarly _ => "trap"
+  end.
 
 Definition st_pc (s: MS) : Z := Zmod.unsigned (getPc (getMachine (mpbase s))).
 Definition st_reg (s: MS) (r: Z) : Z := Zmod.unsigned (MinimalMMIO.getReg (getRegs (getMachine (mpbase s))) r).
 Definition st_word (s: MS) (a: Z) : option Z :=
   match Memory.load_bytes 4 (getMem (getMachine (mpbase s))) (mk_word a) with
   | Some v => Some (Zmod.unsigned v)
+  | None => None
+  end.
+Definition st_byte (s: MS) (a: Z) : option Z :=
+  match map.get (getMem (getMachine (mpbase s))) (mk_word a) with
+  | Some b => Some (coqutil.Byte.byte.unsigned b)
   | None => None
   end.
 Definition st_machine_mode (s: MS) : bool := match mpmode s with Machine => true | _ => false end.
@@ -80,12 +92,15 @@ Definition st_log (s: MS) : list (string * list Z) :=
   List.map (fun it => let '((_, act, args), _) := it in (act, List.map Zmod.unsigned args))
            (getLog (getMachine (mpbase s))).
 
-(** Les trois théorèmes qui relient le calcul à la spécification (axiomes attendus :
-    [functional_extensionality_dep] seulement). *)
+(** Les théorèmes qui relient le calcul à la spécification (axiomes attendus :
+    [functional_extensionality_dep] seulement, ou aucun). *)
 Print Assumptions exec_step_outcome.
 Print Assumptions exec_step_sound.
 Print Assumptions exec_steps_inv.
+Print Assumptions exec_normal_outcome.
+Print Assumptions exec_normal_sound.
+Print Assumptions exec_irq_outcome.
 
 Extraction Language OCaml.
 Extraction "spec_exec.ml" step step_reason init_state empty_mem mem_put mk_word
-  st_pc st_reg st_word st_machine_mode st_mcause st_log.
+  step_normal step_irq irq_pending st_pc st_reg st_word st_byte st_machine_mode st_mcause st_log.

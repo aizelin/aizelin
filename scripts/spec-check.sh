@@ -31,6 +31,7 @@ test -f spec_exec.ml && test -f spec_exec.mli
 sed -i 's/(Obj.magic (fun _ x -> Coq_ret x))/(fun _ x -> Obj.magic (Coq_ret x))/' spec_exec.ml
 test "$(grep -c 'fun _ x -> Obj.magic (Coq_ret x)' spec_exec.ml)" = 1
 ocamlfind ocamlopt -package unix -linkpkg -w -a spec_exec.mli spec_exec.ml spec_check.ml -o spec-check
+if [ "${BUILD_ONLY:-0}" = 1 ]; then exit 0; fi   # scripts/spec-random.sh : construction seule
 if [ $# -eq 0 ]; then set -- "$ROOT/lab/traces/demo.trace" "$ROOT/lab/traces/securite.trace"; fi
 rc=0
 for t in "$@"; do

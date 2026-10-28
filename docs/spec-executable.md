@@ -1,7 +1,9 @@
 # Spécification exécutable : le Verilog simulé rejoué contre la spécification
 
-Fait le 2026-10-28 (branche `spec-exec`). Fichiers : `proofs/priv/SpecExec.v` (installé dans `processor/` par
-`scripts/mk-priv-bridge.sh`), `verif/spec/SpecExtract.v`, `verif/spec/spec_check.ml`, `scripts/spec-check.sh`.
+Fait le 2026-10-28, en deux paliers : branche `spec-exec` (le calcul, l'extraction, les traces d'Aizelin Lab),
+puis branche `spec-random` (les issues séparées, le contrôle du bus, les programmes aléatoires). Fichiers :
+`proofs/priv/SpecExec.v` (installé dans `processor/` par `scripts/mk-priv-bridge.sh`), `verif/spec/SpecExtract.v`,
+`verif/spec/spec_check.ml`, `scripts/spec-check.sh`, `scripts/spec-random.sh`.
 
 ## 1. Pourquoi
 
@@ -12,10 +14,11 @@ modifications de la bibliothèque Bluespec (`0004`, `0005`) et le compilateur `b
 contrôlé instruction par instruction : tests différentiels aléatoires contre un interpréteur indépendant,
 riscv-arch-test contre QEMU, comparaison au Verilog livré de 2020.
 
-Ce chantier compare une **exécution entière du système** (noyau, deux programmes CompCert, traps, PMP,
-sortie MMIO), simulée par Verilator sur le Verilog régénéré, à la **spécification même des théorèmes** : la
-plateforme privilégiée de `proofs/priv/PrivPlatform.v` et le `run1` de riscv-coq. La spécification n'est plus
-un prédicat sur les issues d'un pas. Elle devient un programme extrait de Coq, prouvé conforme à ce prédicat.
+Ce chantier compare des **exécutions entières**, simulées par Verilator sur le Verilog régénéré, à la
+**spécification même des théorèmes** : la plateforme privilégiée de `proofs/priv/PrivPlatform.v` et le `run1` de
+riscv-coq. Les exécutions sont celles du système (noyau, deux programmes CompCert, traps, PMP, sortie MMIO) et
+celles des programmes aléatoires de `verif/rv32i-random/gen.py`. La spécification n'est plus un prédicat sur les
+issues d'un pas. Elle devient un programme extrait de Coq, prouvé conforme à ce prédicat.
 
 ## 2. Ce qui est calculé
 
@@ -28,90 +31,161 @@ motif` (refus) :
 | plateforme privilégiée | `exec_priv` (CSR, mode, trap si `trap_ok`, porte PMP sinon faute `pmp_fault`) | `PrivPlatform.interpret_priv` |
 | avec métriques | `exec_aprim` | `interp_action_priv` |
 | monade libre | `exec_free` | `mcomp_sat_priv` |
-| pas complet | `exec_step b` (interruption prise si `irq_takenB`, sinon `exec_free (run1 RV32IM)`) | `sat_step_irq b (run1 RV32IM)` |
+| issue normale | `exec_normal` (l'instruction s'exécute ou lève un trap : `exec_free (run1 RV32IM)`) | `sat_step (run1 RV32IM)` |
+| issue interruption | `exec_irq b` (interruption en attente prise, `mtvec` direct) | première moitié de `sat_step_irq b` |
+| pas complet | `exec_step b` (interruption si elle est en attente, sinon issue normale) | `sat_step_irq b (run1 RV32IM)` |
 
 Le calcul refuse ce qu'il ne sait pas faire de façon déterministe : lecture MMIO (la valeur lue est un
 oracle), fetch hors des adresses exécutables, accès hors de la RAM et hors des adresses MMIO, primitive sans
-sémantique, trap que `trap_ok` refuse, interruption avec `mtvec` vectorisé.
+sémantique (dont `fence`, voir §6), trap que `trap_ok` refuse, interruption avec `mtvec` vectorisé.
+
+**Pourquoi deux issues.** Quand une interruption est en attente, `sat_step_irq` impose sa postcondition aux
+deux issues : la prise de l'interruption et l'exécution normale de l'instruction. Le matériel peut donc prendre
+l'interruption maintenant ou plus tard ; il la retarde par exemple sur les chargements et rangements. `exec_step`
+choisit l'interruption. Pour rejouer le matériel, il faut pouvoir suivre l'autre issue.
 
 **Théorèmes.** Chaque niveau a deux lemmes : `*_sound` (si le calcul rend un résultat, la spécification
 l'autorise et n'échoue pas) et `*_outcome` (ce que la spécification garantit de toutes ses issues vaut pour le
 résultat calculé). Au sommet :
 
-- `exec_step_outcome` : si `sat_step_irq b (run1 RV32IM) s P` et `exec_step b s = Some s'`, alors `P s'`. Le
-  calcul est une issue du pas de la spécification.
-- `exec_step_sound` : sans interruption prise, `exec_step b s = Some s'` implique `sat_step (run1 RV32IM) s
-  (fun t => t = s')`. Le calcul est la seule issue, et la spécification n'échoue pas.
+- `exec_step_outcome`, `exec_normal_outcome`, `exec_irq_outcome` : si `sat_step_irq b (run1 RV32IM) s P` et que
+  le calcul rend `s'`, alors `P s'`. Chaque calcul est une issue du pas de la spécification.
+- `exec_step_sound` (sans interruption prise) et `exec_normal_sound` : le calcul `s'` vérifie `sat_step (run1
+  RV32IM) s (fun t => t = s')`. C'est la seule issue normale, et la spécification n'échoue pas.
 - `exec_steps_inv` : tout invariant conservé par le pas de la spécification (comme `HInvO`, `hinvO_step`) vaut
   le long de `exec_steps`.
+- `exec_step_choice` : `exec_step` est `exec_irq` si une interruption est en attente, `exec_normal` sinon.
 
 Axiomes (`Print Assumptions`, imprimés par `verif/spec/SpecExtract.v` à chaque contrôle) :
-`functional_extensionality_dep` seulement, pour les trois énoncés.
+`functional_extensionality_dep` seulement, pour les six énoncés imprimés.
 
 ## 3. Extraction
 
 `verif/spec/SpecExtract.v` instancie `SpecExec` en RV32. La mémoire est un arbre `PositiveMap`, de clé
 l'adresse plus 1. Les registres sont une `SortedListZ`, l'instance du noyau. La plateforme est `FE310_mmio`.
 L'état de reset a pc 0, nextPc 4 et le mode M. Les registres et les CSR valent 0, le journal est vide, la trace de
-fuite vaut `None`. La mémoire et les adresses exécutables sont données par le pilote. Le pas extrait est
-`exec_step false` lui-même : le fil du timer est à 0, comme dans la démo.
+fuite vaut `None`. La mémoire et les adresses exécutables sont données par le pilote. Sont extraits
+`exec_step false`, `exec_normal`, `exec_irq b` et le test d'interruption en attente.
 
 L'extraction est celle de Rocq, avec `ExtrOcamlBasic` (booléens, options, listes, paires) et `ExtrOcamlString`
 (caractères et octets, chaînes des motifs de refus). Les entiers restent les entiers binaires de Coq
-(`positive`, `Z`), sans correspondance vers `zarith`. Le rejeu d'une trace prend environ 4 minutes, ce qui
-suffit. Une seule retouche du code extrait est faite par `scripts/spec-check.sh`. L'extraction écrit `return =
-Obj.magic (fun _ x -> Coq_ret x)` pour l'instance de monade de la monade libre. C'est une application, dont le type
-ne se généralise pas, et OCaml la refuse face à l'interface engendrée. Le script l'écrit `fun _ x -> Obj.magic
-(Coq_ret x)`, qui fait le même calcul.
+(`positive`, `Z`), sans correspondance vers `zarith`. Le rejeu d'une trace de démonstration prend environ
+4 minutes, ce qui suffit. Une seule retouche du code extrait est faite par `scripts/spec-check.sh`. L'extraction
+écrit `return = Obj.magic (fun _ x -> Coq_ret x)` pour l'instance de monade de la monade libre. C'est une
+application, dont le type ne se généralise pas, et OCaml la refuse face à l'interface engendrée. Le script
+l'écrit `fun _ x -> Obj.magic (Coq_ret x)`, qui fait le même calcul.
 
 ## 4. Le contrôle
 
-`spec_check TRACE` lit une trace d'Aizelin Lab (`scripts/lab-trace.sh`) : lignes `I` pour l'image, `R` pour
-les retraits, `C` pour les caractères écrits sur le port. Il part de l'état de reset, avec une RAM de 32 Kio
-égale à l'image et les adresses exécutables [0, 0x4000). Pour chaque retrait, dans l'ordre :
+`spec_check TRACE` lit une trace au format d'Aizelin Lab (`verif/lab/tb_lab.v`, `scripts/lab-trace.py`) :
+lignes `I` pour l'image, `R` pour les retraits, `M … W` pour les écritures sur le bus, `C` pour les caractères
+écrits sur le port. Il part de l'état de reset, avec une RAM de 32 Kio égale à l'image et les adresses
+exécutables [0, 0x4000).
 
-1. le pc de la spécification est celui de l'instruction retirée ;
-2. le mot de la mémoire de la spécification à ce pc est l'instruction retirée ;
-3. le pas `exec_step` n'est pas refusé ;
-4. si le matériel écrit un registre (retraits `N`, `L`), la spécification y a écrit la même valeur ;
-5. si le matériel lève une faute d'accès (`F` lecture, `G` écriture), la spécification est en mode M avec la
-   cause 5 ou 7.
+La spécification n'est pas déterministe : une interruption en attente peut être prise ou non, et la valeur du
+fil du timer est libre. Le pilote suit donc **l'ensemble des états** que la spécification autorise et qui
+s'accordent avec la trace jusque-là, comme un automate non déterministe. En pratique il y a un seul état, et
+deux quand une interruption et un trap mènent au même gestionnaire : la suite les départage. Un écart est
+déclaré quand l'ensemble se vide. Pour chaque retrait et chaque état :
+
+1. le pc de l'état est celui de l'instruction retirée, et le mot de sa mémoire à ce pc est l'instruction retirée ;
+2. les issues du pas sont calculées : `exec_normal` et `exec_irq false`. Une issue refusée est écartée.
+   `exec_irq true`, l'interruption du timer quand seul le fil la rend en attente, n'est essayée que si aucune autre
+   issue ne s'accorde, pour aucun état. Sans cette priorité, chaque trap pris avec `MTIE` et `MIE` levés ouvrirait
+   une branche « interruption du timer » qui mène au même gestionnaire et survit jusqu'à la lecture de `mcause` :
+   jusqu'à 8 états sur la variante `GEN_TRAP`. Le prix est qu'une interruption du timer prise à la place d'un trap
+   serait signalée à tort comme un écart, jamais une trace fausse acceptée ;
+3. une issue est gardée si elle s'accorde avec le matériel :
+   - si le matériel écrit un registre (retraits `N`, `L`), l'issue y écrit la même valeur ;
+   - si le matériel retire l'instruction par une faute d'accès (`F` lecture, `G` écriture), l'issue est en
+     mode M avec la cause 5 ou 7, ou la cause 1 : faute de fetch de l'instruction elle-même, que le matériel
+     retire par la même règle (`rv32MemFault`) ;
+   - pour un rangement (`S`), l'écriture suivante sur le bus est à l'adresse calculée par la spécification, avec
+     le masque de sa taille et les octets que l'issue a rangés en RAM. Le codage du bus de `system.v` est
+     l'adresse exacte de l'octet, un masque non décalé (1, 3 ou f) et le registre source entier. Pour le port
+     de sortie, seule l'adresse est contrôlée, la donnée l'est par les caractères ;
+   - le pc après l'issue est celui du retrait suivant.
 
 À la fin, les caractères écrits par la spécification sur `0x1001200c` sont ceux de la trace. La trace peut en
-avoir un de plus, écrit sur le bus avant la fin de la simulation et retiré après. La spécification ne doit
-avoir fait aucun autre accès MMIO.
+avoir un de plus, écrit sur le bus avant la fin de la simulation et retiré après. La spécification ne doit avoir
+fait aucun autre accès MMIO, et au plus une écriture sur le bus peut rester sans rangement retiré.
+
+`scripts/spec-random.sh` produit les traces des programmes aléatoires. Pour chaque graine, il appelle
+`verif/rv32i-random/gen.py`, complète l'image à 32 Kio, simule avec le banc du Lab, contrôle la trace par
+`scripts/lab-trace.py` et la rejoue. Les variantes du générateur sont celles de `scripts/rv32i-random.sh`
+(`GEN_CSR`, `GEN_TRAP`, `GEN_IRQ` pour les interruptions logicielles et le mode U, `GEN_PMP`), sauf
+`GEN_TIMER`. Le comparateur du CLINT (0x02004000) est hors de la plateforme FE310 de la spécification, qui
+refuse donc ses accès.
 
 ## 5. Résultats
 
-| Trace | Retraits rejoués | Écritures de registre comparées | Fautes d'accès | Caractères | Écarts |
-|---|---|---|---|---|---|
-| `lab/traces/demo.trace` (image vérifiée) | 53 972 | 34 000 | 0 | 46, identiques | 0 |
-| `lab/traces/securite.trace` (image modifiée par `scripts/lab-securite.sh`) | 54 114 | 34 232 | 31, cause 7 | 0 | 0 |
+| Trace | Retraits rejoués | Registres comparés | Rangements comparés au bus | Fautes d'accès | Caractères | Écarts |
+|---|---|---|---|---|---|---|
+| `lab/traces/demo.trace` (image vérifiée) | 53 972 | 34 000 | 15 323 | 0 | 46, identiques | 0 |
+| `lab/traces/securite.trace` (image modifiée par `scripts/lab-securite.sh`) | 54 114 | 34 232 | 15 210 | 31, cause 7 | 0 | 0 |
 
 La spécification calcule la sortie « Hello from CompCert », répétée. Sur l'image modifiée, elle lève les mêmes
 fautes PMP que le matériel, aux mêmes instructions, et n'écrit aucun caractère.
 
-**Contrôle du contrôle.** Cinq copies altérées de la trace de démonstration sont toutes rejetées :
+**Programmes aléatoires** (`scripts/spec-random.sh`, 600 instructions, 20 000 cycles, graines 1 à 20) :
+
+| Variante | Graines concordantes | Retraits rejoués | Registres comparés | Rangements comparés au bus | Fautes d'accès | Interruptions | États suivis au plus |
+|---|---|---|---|---|---|---|---|
+| base | 20 / 20 | 105 383 | 8 122 | 1 619 | 0 | 0 | 1 |
+| `GEN_CSR` | 20 / 20 | 105 782 | 8 593 | 1 758 | 0 | 0 | 1 |
+| `GEN_TRAP` | 20 / 20 | 103 811 | 13 329 | 1 724 | 0 | 0 | 1 |
+| `GEN_IRQ` | 20 / 20 | 100 848 | 28 149 | 8 772 | 38 | 111 | 2 |
+| `GEN_PMP` | 20 / 20 | 101 678 | 25 089 | 7 554 | 62 | 79 | 2 |
+| **total** | **100 / 100** | **517 502** | **83 282** | **21 427** | **100** | **190** | |
+
+Les retraits comptent la boucle d'arrêt (`jal x0, 0`) jusqu'à la fin des 20 000 cycles. Les variantes `GEN_IRQ` et
+`GEN_PMP` exécutent du code en mode U : fautes PMP de données et de fetch, interruptions logicielles prises au
+milieu du programme.
+
+**Contrôle du contrôle.** Sept copies altérées de la trace de démonstration sont toutes rejetées :
 
 | Altération | Rejet |
 |---|---|
 | valeur écrite du 500e retrait `N` | valeur différente à ce retrait (le 1 610e) |
-| pc du 800e retrait | pc différent au retrait 800 |
-| 1 200e retrait supprimé | pc différent au retrait 1 200 |
+| pc du 800e retrait | pc différent, vu au retrait 799 (pc suivant) |
+| 1 200e retrait supprimé | pc différent, vu au retrait 1 199 |
 | premier caractère | sortie différente |
 | mot de l'image à 0x2004 | instruction différente au retrait 25 |
+| donnée de la 100e écriture sur le bus | octet différent au rangement correspondant |
+| adresse de la 200e écriture sur le bus | adresse différente au rangement correspondant |
 
-## 6. Ce que cela dit, et ce que cela ne dit pas
+## 6. Constats
 
-**Dit** : sur ces deux exécutions complètes, le Verilog engendré, avec la RAM de `system.v`, retire exactement
-les instructions que la spécification des théorèmes exécute. Il écrit les mêmes valeurs dans les registres,
-lève les mêmes fautes et produit la même sortie. C'est une atténuation de T3, par co-simulation contre la
-spécification elle-même et non contre un modèle indépendant.
+- **`fence` est hors de la spécification.** Sur la variante `GEN_TRAP`, la spécification refusait le pas sur
+  chaque `fence` valide : riscv-coq le traduit par la primitive `fence`, que `MinimalMMIO` fait échouer. Le
+  matériel et l'interpréteur de référence l'exécutent comme un nop. C'était déjà consigné comme un cas « hors
+  théorème » (`gap-analysis.md`, `j2-synthese-ecp5.md`). Aucun programme du système n'en contient : le noyau et
+  les deux binaires CompCert sont couverts par les théorèmes. Pour couvrir le reste des programmes aléatoires,
+  `gen.py` remplace les `fence` valides par des nop quand `GEN_SPEC=1`, ce que `scripts/spec-random.sh` met
+  toujours. `fence.i` est un nop dans la spécification et reste généré.
+- **Le matériel choisit entre les issues.** Sur la variante `GEN_IRQ`, une interruption logicielle en attente
+  pendant une instruction qui lève un trap est prise à sa place (cause `0x80000003`). La spécification autorise
+  les deux issues, qui mènent au même gestionnaire. D'où le suivi d'un ensemble d'états.
+- **Deux lectures du banc à corriger.** Une instruction remplacée par une interruption est retirée par `wbNm`,
+  qui réécrit l'ancienne valeur du registre : le contrôle « `lui` écrit son immédiat » de `lab-trace.py` la
+  signalait à tort. Il ne s'applique plus quand le retrait suivant n'est pas à pc+4. Un chargement ou un
+  rangement dont le fetch est refusé en mode U est retiré par `reqLdF`/`reqStF` avec la cause 1, que le pilote
+  accepte maintenant.
+
+Aucun de ces constats n'est une divergence entre le Verilog et la spécification.
+
+## 7. Ce que cela dit, et ce que cela ne dit pas
+
+**Dit** : sur ces exécutions, le Verilog engendré, avec la RAM de `system.v`, retire exactement des instructions
+que la spécification des théorèmes autorise. Il écrit les mêmes valeurs dans les registres et range les mêmes
+octets aux mêmes adresses. Il lève les mêmes traps, fautes et interruptions, et produit la même sortie. C'est
+une atténuation de T3, par co-simulation contre la spécification elle-même et non contre un modèle
+indépendant.
 
 **Ne dit pas** :
 
-- rien au-delà de ces deux exécutions : c'est un test, pas une preuve. Le fil du timer est à 0, aucune
-  lecture MMIO n'a lieu et aucune interruption n'est prise ;
+- rien au-delà de ces exécutions : c'est un test, pas une preuve. Les lectures MMIO et les interruptions du
+  timer ne sont pas couvertes, faute de comparateur dans la plateforme FE310 ;
 - les registres que le matériel n'annonce pas sont contrôlés seulement par leurs effets, à la lecture
   suivante ou par le flot de contrôle ;
 - la trace est lue sur des signaux internes du Verilog dont les positions de champs sont supposées par
@@ -119,19 +193,24 @@ spécification elle-même et non contre un modèle indépendant.
 - les lois de `map.ok` ne sont pas démontrées pour l'instance `PositiveMap`. Elle ne sert qu'au contrôle ;
 - l'extraction de Rocq et le compilateur OCaml sont de confiance pour ce contrôle (T1).
 
-## 7. Reproduire
+## 8. Reproduire
 
 Dans un clone construit (`scripts/j0-build.sh`, puis `scripts/mk-priv-bridge.sh` et `make` du dossier
-`processor`) :
+`processor`, et le Verilog `hw/rtl/generated-iaddr12` pour les programmes aléatoires) :
 
 ```bash
 scripts/spec-check.sh ~/risc-v
 ```
 
-Le script rejoue `lab/traces/demo.trace` et `lab/traces/securite.trace`. On peut aussi passer d'autres traces
-en arguments, produites par `scripts/lab-trace.sh` puis `scripts/lab-trace.py`.
+```bash
+GEN_TRAP=1 scripts/spec-random.sh ~/risc-v 20 600 1
+```
 
-## 8. Pièges
+Le premier script rejoue `lab/traces/demo.trace` et `lab/traces/securite.trace`. On peut aussi lui passer
+d'autres traces en arguments. Le second construit le pilote par le premier, sauf si `SC` donne un pilote déjà
+construit, et rejoue les graines demandées.
+
+## 9. Pièges
 
 - `Memory.load_bytes` de riscv-coq est une **notation** (`fun m a => match load_Z m a n with …`), pas une
   constante. Un motif `context [Memory.load_bytes …]` ne trouve rien après réduction : détruire
@@ -142,5 +221,12 @@ en arguments, produites par `scripts/lab-trace.sh` puis `scripts/lab-trace.py`.
   prend.
 - OCaml : sans l'interface, les valeurs extraites non utilisées gardent un type faible et le module est
   refusé. Avec elle, seule `coq_Monad_free` pose problème (voir §3).
+- Les `.hex` de `gen.py` n'ont que la longueur du programme ; `lab-trace.py` attend 8 192 lignes par voie.
+  `scripts/spec-random.sh` les complète par des zéros, ce que la RAM de `system.v` contient de toute façon.
+- Choisir l'issue au premier accord, avec un seul retrait d'avance, ne suffit pas : une interruption et un trap
+  mènent au même pc. Garder toutes les issues, mais n'essayer l'interruption du timer qu'en dernier recours
+  (voir §4) ; `SPEC_DEBUG=1` affiche l'ensemble quand il a plus d'un état.
 
-**Vérifié depuis un clone neuf** (`~/risc-v-fresh12`, commit `652e944`) : `scripts/mk-priv-bridge.sh` installe `SpecExec.v` dans `processor/`, `make` incrémental du dossier `processor` (rc=0, seul `SpecExec.vo` construit), puis `scripts/spec-check.sh` : les trois `Print Assumptions` donnent `functional_extensionality_dep` seulement, les deux traces concordent (7 min). Fusionné dans `main`.
+**Vérifié depuis un clone neuf, premier palier** (`~/risc-v-fresh12`, commit `652e944`) : `scripts/mk-priv-bridge.sh` installe `SpecExec.v` dans `processor/`, `make` incrémental du dossier `processor` (rc=0, seul `SpecExec.vo` construit), puis `scripts/spec-check.sh` : les trois `Print Assumptions` donnent `functional_extensionality_dep` seulement, les deux traces concordent (7 min). Fusionné dans `main`.
+
+**Vérifié depuis un clone neuf, second palier** (`~/risc-v-fresh12`, commit `3fb7d2c`) : `scripts/mk-priv-bridge.sh`, `make` incrémental du dossier `processor` (rc=0 ; seul `SpecExec.vo` reconstruit, au premier passage sur `7bd6c89`, le commit suivant ne changeant que le pilote), `scripts/spec-check.sh` (six `Print Assumptions` : `functional_extensionality_dep` seulement ; les deux traces concordent, rangements comparés au bus compris, 7 min), puis `scripts/spec-random.sh` sur les cinq variantes, 20 graines chacune : 100 / 100 concordent, 2 états suivis au plus (6 min). Fusionné dans `main`.

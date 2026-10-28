@@ -337,6 +337,52 @@ Section Exec.
       reflexivity.
   Qed.
 
+  (** Les deux issues séparément.  Quand une interruption est en attente, [sat_step_irq] couvre à la fois sa
+      prise et l'exécution normale de l'instruction (le matériel peut la prendre plus tard, par exemple après un
+      chargement) : pour rejouer un matériel, on choisit l'issue qu'il a prise, et chacune est une issue de la
+      spécification. *)
+  Definition exec_normal (s: MPrivMachine) : option MPrivMachine :=
+    match exec_free (run1 RV32IM) s with
+    | ONormal _ s' => Some s'
+    | OEarly s' => Some s'
+    | OStuck _ => None
+    end.
+
+  Definition exec_irq (b: bool) (s: MPrivMachine) : option MPrivMachine :=
+    if irq_takenB b s && Z.eqb s.(mpcsrs).(r_mtvm) 0 then Some (irq_entry s) else None.
+
+  Theorem exec_normal_outcome b s s' (P: MPrivMachine -> Prop) :
+    sat_step_irq b (run1 RV32IM) s P -> exec_normal s = Some s' -> P s'.
+  Proof.
+    intros [_ Hstep] E. unfold exec_normal in E. unfold sat_step in Hstep. apply exec_free_outcome in Hstep.
+    destruct (exec_free (run1 RV32IM) s) as [r s1 | s1 | w]; [injection E as <- | injection E as <- | discriminate];
+      exact Hstep.
+  Qed.
+
+  Theorem exec_normal_sound s s' :
+    exec_normal s = Some s' -> sat_step (run1 RV32IM) s (fun t => t = s').
+  Proof.
+    intros E. unfold exec_normal in E. unfold sat_step. apply exec_free_sound.
+    destruct (exec_free (run1 RV32IM) s) as [r s1 | s1 | w]; [injection E as <- | injection E as <- | discriminate];
+      reflexivity.
+  Qed.
+
+  Theorem exec_irq_outcome b s s' (P: MPrivMachine -> Prop) :
+    sat_step_irq b (run1 RV32IM) s P -> exec_irq b s = Some s' -> P s'.
+  Proof.
+    intros [Hirq _] E. unfold exec_irq in E.
+    destruct (irq_takenB b s) eqn:Ht; [|discriminate].
+    destruct (Z.eqb (r_mtvm (mpcsrs s)) 0); [|discriminate]. cbn in E. injection E as <-.
+    apply Hirq. apply irq_takenB_spec. exact Ht.
+  Qed.
+
+  (** [exec_step] est l'une des deux. *)
+  Lemma exec_step_choice b s :
+    exec_step b s = (if irq_takenB b s then exec_irq b s else exec_normal s).
+  Proof.
+    unfold exec_step, exec_irq, exec_normal. destruct (irq_takenB b s); reflexivity.
+  Qed.
+
   (** Pas répétés. *)
   Fixpoint exec_steps (n: nat) (b: bool) (s: MPrivMachine) : option MPrivMachine :=
     match n with
