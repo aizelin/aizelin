@@ -136,6 +136,14 @@ refuse donc ses accès.
 La spécification calcule la sortie « Hello from CompCert », répétée. Sur l'image modifiée, elle lève les mêmes
 fautes PMP que le matériel, aux mêmes instructions, et n'écrit aucun caractère.
 
+**Démo longue** (2026-10-28, `~/risc-v-fresh12` sur `main` `7b61e0f`, image vérifiée) : 10 000 000 cycles simulés
+par `scripts/lab-trace.sh` (`CYCLES=10000000 PIPELEN=0`, trace de 161 Mo, contrôlée par `scripts/lab-trace.py`),
+puis rejouée en entier contre la spécification : 2 753 668 retraits, 1 734 892 registres et 781 775 rangements
+comparés au bus, 2 347 caractères identiques (« Hello from CompCert » répété), aucun écart, un seul état suivi.
+Le rejeu a pris 3 h 54, ralenti par des constructions Rocq lancées en même temps. C'est la mesure de T14.1
+(`verif/demo/tb_retire.v`, même nombre de retraits et de caractères) rejouée cette fois contre la spécification
+des théorèmes.
+
 **Programmes aléatoires** (`scripts/spec-random.sh`, 600 instructions, 20 000 cycles, graines 1 à 20) :
 
 | Variante | Graines concordantes | Retraits rejoués | Registres comparés | Rangements comparés au bus | Fautes d'accès | Interruptions | États suivis au plus |
