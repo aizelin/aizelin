@@ -146,7 +146,12 @@ def main():
         if gaps:
             checked["écart"] = min(gaps)
             if min(gaps) < 270:
-                errors.append("deux écritures sur le port à %d cycles d'écart (moins de 270 : octet perdu sur la carte)" % min(gaps))
+                msg = "deux écritures sur le port à %d cycles d'écart (moins de 270 : octet perdu sur la carte)" % min(gaps)
+                # programme écrit dans la page (sans sortie attendue, scripts/lab-serve.py) : avertissement en tête
+                if any(h.startswith("# attendu ") for h in head):
+                    errors.append(msg)
+                else:
+                    head.append("# note " + msg + " ; la simulation, elle, les reçoit tous")
     with open(out, "w", encoding="utf-8", newline="\n") as o:
         o.write("# aizelin-lab trace 1\n")
         if note:

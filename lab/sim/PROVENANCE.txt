@@ -1,0 +1,10 @@
+Simulateur du Lab en WebAssembly, construit le 2026-10-28T20:12Z par scripts/lab-wasm.sh
+emcc (Emscripten gcc/clang-like replacement + linker emulating GNU ld) 3.1.61 (67fa4c16496b157a7fc3377afd69ee0445e8a6e3)
+Verilator 5.020 2024-01-01 rev (Debian 5.020-1)
+Verilog régénéré le 2026-10-28T17:54Z
+f10fd0c420779e5ed9ffd0b85729ac70afc56940d717e33c331063c30d993248  mkTop.v
+041b68a94f977f281ee88623ed6367fcae076363274d038d00ba83718f91157f  mkBramInst.v
+57c0360075be924c308552104849c8e20c491e5ec9c7f766859daeb2095d3ff8  system.v
+2fe8a3841dd17630693d39f424e0e5a8ac1e9d5555c090d17dace16a17f209eb  tb_lab.v
+05dd3d5095ba55c412911a7e1e679bbbab2955b2bcad06f0a0bbd1f501fedec6  sim.js
+9d061379bd98e26e49dc71f798daf67f95905b5d9e22e8227eb56f9e7058867f  sim.wasm
