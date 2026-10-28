@@ -1,0 +1,72 @@
+// Catalogue des écarts du cœur d'Aizelin à l'ISA RISC-V mis au jour par le modèle officiel Sail (docs/spec-sail.md),
+// avec des cas témoins.  Lancé comme un test d'architecture : EXTRA=verif/sail/ecarts-isa.S scripts/arch-test.sh
+// (matériel, QEMU, spécification extraite de Coq avec SPEC_RUN, Sail avec SAIL).
+//
+// Chaque cas range deux mots dans la signature : (valeur lue, 0) s'il ne lève rien, (mcause, mtval) s'il lève un trap
+// (le gestionnaire les range et saute l'instruction fautive).  Avant chaque cas, a0 = 0xdeadbeef et a1 = 0.
+#include "model_test.h"
+
+#define CASE(...) li a0, 0xdeadbeef; li a1, 0; __VA_ARGS__; sw a0, 0(s1); sw a1, 4(s1); addi s1, s1, 8
+
+  .section .text.init
+  .globl rvtest_entry_point
+rvtest_entry_point:
+  la t0, handler
+  csrw mtvec, t0
+  la s1, begin_signature
+  li t0, 0x1800                       // MPP := M
+  csrs mstatus, t0
+
+  // 1 à 6 : CSR inexistantes sur ce cœur (ni N ni S ; compteur de performance non implémenté)
+  CASE(.word 0x00002573)              // 1  csrr a0, ustatus (0x000)
+  CASE(.word 0x10202573)              // 2  csrr a0, sedeleg (0x102)
+  CASE(.word 0x10002573)              // 3  csrr a0, sstatus (0x100)
+  CASE(.word 0x10402573)              // 4  csrr a0, sie (0x104)
+  CASE(.word 0x14402573)              // 5  csrr a0, sip (0x144)
+  CASE(.word 0xB0302573)              // 6  csrr a0, mhpmcounter3 (0xB03)
+  // 7 : mip.MSIP posé par instruction CSR (lecture seule dans l'ISA)
+  CASE(csrsi mip, 8; csrr a0, mip; csrci mip, 8)
+  // 8 : MODE de mtvec (vectorisé non implémenté) : bits bas relus
+  CASE(la t0, handler; addi t0, t0, 1; csrw mtvec, t0; csrr a0, mtvec; andi a0, a0, 3; la t0, handler; csrw mtvec, t0)
+  // 9 à 12 : fence et fence.i à champs réservés non nuls
+  CASE(.word 0x0FF0008F)              // 9  fence iorw, iorw avec rd = x1
+  CASE(.word 0x0FF2800F)              // 10 fence iorw, iorw avec rs1 = x5
+  CASE(.word 0x1FF0000F)              // 11 fence avec fm = 0001 (réservé)
+  CASE(.word 0x0010100F)              // 12 fence.i avec imm = 1
+  // 13 : instruction illégale codée sur 16 bits (deux bits bas = 01) : mtval
+  CASE(.word 0x30200471)
+  // 14 : sfence.vma sans mode S
+  CASE(.word 0x12000073)
+  // 15 : MPRV (bit 17) et TW (bit 21) de mstatus
+  CASE(li t0, 0x220000; csrs mstatus, t0; csrr a0, mstatus; csrc mstatus, t0; li t1, 0x220000; and a0, a0, t1)
+  // 16 et 17 : traps d'accès CSR : mtval
+  CASE(csrr a0, cycle)                // 16 lecture de cycle (compteurs absents)
+  CASE(csrw mhartid, x0)              // 17 écriture de mhartid (lecture seule)
+  // 18 : mcause (WLRL) écrit avec un code réservé
+  CASE(li t0, 0x15; csrw mcause, t0; csrr a0, mcause)
+  // 19 : pmpcfg0 avec W sans R (réservé)
+  CASE(li t0, 0x0A; csrw pmpcfg0, t0; csrr a0, pmpcfg0; csrw pmpcfg0, x0)
+  // 20 : pmpaddr0 au-delà de 32 bits d'adresse physique
+  CASE(li t0, -1; csrw pmpaddr0, t0; csrr a0, pmpaddr0; csrw pmpaddr0, x0)
+  // témoins : doivent concorder partout
+  CASE(csrr a0, misa)                 // 21 misa
+  CASE(li t0, 0x123; csrw mepc, t0; csrr a0, mepc)   // 22 mepc (bits bas à 0 sans C)
+  CASE(ebreak)                        // 23 ebreak : mcause 3, mtval 0
+  CASE(ecall)                         // 24 ecall depuis M : mcause 11
+  CASE(.word 0x00000000)              // 25 mot nul : mcause 2, mtval 0
+  CASE(.word 0xFFFFFFFF)              // 26 mot illégal de 32 bits : mcause 2, mtval = le mot
+  RVMODEL_HALT
+
+  .align 6
+handler:
+  csrr a0, mcause
+  csrr a1, mtval
+  csrr t6, mepc
+  addi t6, t6, 4
+  csrw mepc, t6
+  mret
+
+  .data
+  RVMODEL_DATA_BEGIN
+  .fill 52, 4, 0xdeadbeef
+  RVMODEL_DATA_END

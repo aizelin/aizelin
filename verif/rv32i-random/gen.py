@@ -42,21 +42,31 @@ PMP_ON = os.environ.get("GEN_PMP", "0") == "1"            # J3b/A4.2 : régions 
 IRQ_ON = os.environ.get("GEN_IRQ", "0") == "1" or TIMER_ON or PMP_ON    # J3b/A3.1 : interruptions (MSIP) et mode U
 TRAP_ON = os.environ.get("GEN_TRAP", "0") == "1" or IRQ_ON
 CSR_ON = os.environ.get("GEN_CSR", "0") == "1" or TRAP_ON
+# scripts/sail-random.sh (GEN_SAIL=1) : rester dans le domaine où l'ISA et le cœur s'accordent, pour comparer le cœur
+# au modèle officiel Sail.  Sont exclus les écarts du cœur à l'ISA (docs/spec-sail.md) : CSR inexistantes (lues -1 ou
+# 0 au lieu d'un trap), MSIP posé par instruction CSR (lecture seule dans l'ISA : pas d'interruption logicielle),
+# sfence.vma sans mode S (illégale dans l'ISA), fence et fence.i à champs réservés non nuls (exécutées dans l'ISA),
+# et les valeurs que le cœur garde là où l'ISA les légalise (MODE de mtvec, MPRV et TW de mstatus, MPP réservé, pmpcfg0
+# réservé, bits de pmpaddr au-delà des 32 bits d'adresse physique).
+SAIL_ON = os.environ.get("GEN_SAIL", "0") == "1"
 CSRS = [0x340, 0x305, 0x341, 0x342, 0x343]     # mscratch, mtvec, mepc, mcause, mtval
 # J3b/A2.1 : en mode GEN_TRAP, mscratch (sauvegarde de x31 par le gestionnaire) et mtvec (adresse du
 # gestionnaire) sont réservés ; le corps touche mepc, mcause, mtval et quelques CSR à comportement
 # particulier : mhartid (lecture 0, écriture = trap), cycle/time/instret (tout accès = trap) et des
 # adresses sans champ (lecture -1, écriture ignorée) ; misa-fence : misa (lecture 0x40101100, MXL = 1, I, M et
 # mode U, écriture ignorée).
-CSRS_ODD = [0xF14, 0xC00, 0xC01, 0xC02, 0x000, 0xB03, 0x102, 0x301]
+# GEN_SAIL : ni cycle/time/instret ni écriture de mhartid (traps dont le cœur met mtval à 0, quand Sail, comme le cœur
+# pour une instruction indécodable, y met le mot : l'ISA laisse le choix, Sail n'a qu'un réglage pour les deux)
+CSRS_ODD = [0xF14, 0x301] if SAIL_ON else [0xF14, 0xC00, 0xC01, 0xC02, 0x000, 0xB03, 0x102, 0x301]
 MISA = 0x40101100
 CSR_PMP = [0x3A0, 0x3B0, 0x3B1, 0x3B2, 0x3B3]    # J3b/A4.0 : pmpcfg0, pmpaddr0..3 (lecture/écriture ; pmpcfg0 filtré par PMP_MASK)
 PMP_MASK = 0x0F0F0F0F                          # R W X et bit bas de A (OFF/TOR) de chaque octet ; L et réservés à 0
 CSR_NEW = [0x300, 0x304, 0x344] + CSR_PMP       # J3b/A3.0 : mstatus, mie, mip ; A4.0 : + PMP
 CSRS_BODY = ([0x341, 0x342, 0x343] if TRAP_ON else CSRS) + CSR_NEW
-CSR_SABS = [0x100, 0x104, 0x144]               # sstatus, sie, sip : cœur sans mode S, lisent 0, écriture ignorée
+CSR_SABS = [] if SAIL_ON else [0x100, 0x104, 0x144]   # sstatus, sie, sip : cœur sans mode S, lisent 0, écriture ignorée
 CSR_READBACK = CSRS + CSR_NEW + CSR_SABS       # lues et rangées à RESULT_BASE + 4*32.. en fin de programme
 N_RB = len(CSR_READBACK)
+N_RB_DUMP = len(CSRS) + len(CSR_NEW) + 3       # mots de CSR que verif/rv32i-random/tb.v imprime (GEN_SAIL en écrit moins)
 HANDLER = 0xF00             # adresse du gestionnaire de trap (mtvec) : dans les 1024 mots de la mémoire programme
 # A3.1 : journal des traps et interruptions tenu par le gestionnaire (mscratch pointe dessus pendant le corps) :
 # mot 0 = x30 sauvé, mot 1 = x29 sauvé, mot 2 = nombre d'entrées, puis (mepc, mcause) par entrée.
@@ -168,7 +178,9 @@ def rand_illegal(rnd):
             w = rnd.choice(bases)
             for _ in range(rnd.choice([1, 1, 2, 3])):
                 w ^= 1 << rnd.randrange(32)
-        if classify(w) == "illegal":
+        # GEN_SAIL : ni fence à champs réservés, ni mot dont les deux bits bas ne valent pas 11 (instruction de 16 bits
+        # par son codage : l'ISA veut ses 16 bits dans mtval, le cœur y met le mot entier)
+        if classify(w) == "illegal" and not (SAIL_ON and (w & 0x7F == OP_MISC or w & 3 != 3)):
             return w
 
 
@@ -236,6 +248,11 @@ def gen(seed, n, cut=None, m_ext=True):
     rnd = random.Random(seed)
     prog = []
     reg = lambda: rnd.randrange(1, 31)       # x1..x30 : cibles et sources (x31 réservé)
+
+    def rwx(n):
+        """Bits R W X d'une entrée PMP (tirés parmi n valeurs) ; GEN_SAIL : W sans R (réservé) devient R W."""
+        b = rnd.randrange(n)
+        return b | 1 if SAIL_ON and b & 2 else b
     src = lambda: rnd.choice([0] + list(range(1, 31)))
     if TRAP_ON:                              # mtvec := gestionnaire (x1 est réécrit juste après)
         prog.append(u_type(1, 1, OP_LUI))                        # x1 = 0x1000
@@ -278,13 +295,13 @@ def gen(seed, n, cut=None, m_ext=True):
             forbidden.update(range(i + 1, i + len(blk)))              # un saut n'atterrit jamais au milieu du bloc
             prog.extend(blk)
         elif IRQ_ON and rnd.random() < 0.10:                  # A3.1 : poser ou lever MSIP, MSIE, MIE
-            prog.append(rnd.choice([
-                i_type(0x344, 8, 6, 0, OP_SYSTEM), i_type(0x344, 8, 6, 0, OP_SYSTEM),    # csrrsi x0, mip, 8  (MSIP := 1)
-                i_type(0x304, 8, 6, 0, OP_SYSTEM),                                       # csrrsi x0, mie, 8  (MSIE := 1)
-                i_type(0x300, 8, 6, 0, OP_SYSTEM), i_type(0x300, 8, 6, 0, OP_SYSTEM),    # csrrsi x0, mstatus, 8 (MIE := 1)
-                i_type(0x300, 8, 7, 0, OP_SYSTEM),                                       # csrrci x0, mstatus, 8 (MIE := 0)
-                i_type(0x304, 8, 7, 0, OP_SYSTEM),                                       # csrrci x0, mie, 8  (MSIE := 0)
-                i_type(0x344, 8, 7, 0, OP_SYSTEM)]))                                     # csrrci x0, mip, 8  (MSIP := 0)
+            prog.append(rnd.choice(
+                ([] if SAIL_ON else [i_type(0x344, 8, 6, 0, OP_SYSTEM)] * 2) +           # csrrsi x0, mip, 8  (MSIP := 1)
+                [i_type(0x304, 8, 6, 0, OP_SYSTEM),                                      # csrrsi x0, mie, 8  (MSIE := 1)
+                 i_type(0x300, 8, 6, 0, OP_SYSTEM), i_type(0x300, 8, 6, 0, OP_SYSTEM),   # csrrsi x0, mstatus, 8 (MIE := 1)
+                 i_type(0x300, 8, 7, 0, OP_SYSTEM),                                      # csrrci x0, mstatus, 8 (MIE := 0)
+                 i_type(0x304, 8, 7, 0, OP_SYSTEM),                                      # csrrci x0, mie, 8  (MSIE := 0)
+                 i_type(0x344, 8, 7, 0, OP_SYSTEM)]))                                    # csrrci x0, mip, 8  (MSIP := 0)
         elif IRQ_ON and rnd.random() < 0.03 and room > 24:    # A3.1 : bloc exécuté en mode U
             r = reg()
             blk = []
@@ -298,12 +315,12 @@ def gen(seed, n, cut=None, m_ext=True):
                     ustart = i + 3 * 4 + 6                      # indice (= mot) du premier mot du bloc U
                     bnd = ustart + rnd.randrange(0, len(ublk) + 1)
                     if bnd < v0 and v0 != MASK:
-                        cfg = (0x0D | (rnd.randrange(2) << 1)) | ((0x08 | rnd.randrange(4)) << 8) | ((0x08 | rnd.randrange(8)) << 16)
+                        cfg = (0x0D | (rnd.randrange(2) << 1)) | ((0x08 | rwx(4)) << 8) | ((0x08 | rwx(8)) << 16)
                         writes = ((0x3B0, bnd), (0x3B1, v0), (0x3B2, v1), (0x3A0, cfg))
                 if writes is None:                              # A4.2 : deux régions TOR autour de la zone de données
-                    cfg = (0x08 | rnd.randrange(8)) | ((0x08 | rnd.randrange(8)) << 8) if rnd.random() < 0.7 else (0x08 | rnd.randrange(8))
+                    cfg = (0x08 | rwx(8)) | ((0x08 | rwx(8)) << 8) if rnd.random() < 0.7 else (0x08 | rwx(8))
                     if rnd.random() < 0.15:
-                        v0 = MASK                                  # région 0 couvrant tout l'espace
+                        v0 = 0x3FFFFFFF if SAIL_ON else MASK       # région 0 couvrant tout l'espace
                     writes = ((0x3B0, v0), (0x3B1, v1), (0x3A0, cfg))
                 for csr_a, v in writes:
                     blk += [u_type(((v + 0x800) >> 12) & 0xFFFFF, r, OP_LUI),
@@ -333,7 +350,7 @@ def gen(seed, n, cut=None, m_ext=True):
             else:
                 prog.append(b_type(rnd.randrange(-512, 512) * 4 + 2, src(), src(), rnd.choice([0, 1, 4, 5, 6, 7]), OP_BR))
         elif CSR_ON and rnd.random() < 0.03:                   # A3.0 : wfi et sfence.vma sont des NOP
-            prog.append(rnd.choice([0x10500073, r_type(9, src(), src(), 0, 0, OP_SYSTEM)]))
+            prog.append(rnd.choice([0x10500073] + ([] if SAIL_ON else [r_type(9, src(), src(), 0, 0, OP_SYSTEM)])))
         elif CSR_ON and rnd.random() < 0.15:
             f3 = rnd.choice([1, 2, 3, 5, 6, 7])
             rs1f = rnd.randrange(32) if f3 >= 5 else rnd.choice([0, 0] + list(range(1, 31)))
@@ -343,6 +360,29 @@ def gen(seed, n, cut=None, m_ext=True):
                 addr = rnd.choice(CSRS_BODY + (CSR_SABS if rnd.random() < 0.2 else []))
             if addr == 0x344 and not IRQ_ON:      # A3.1 : sans gestionnaire d'interruption, MSIP ne doit jamais être posé
                 f3 = rnd.choice([3, 7])           # (csrrc / csrrci)
+            if SAIL_ON and addr in (0x344, 0xF14):   # GEN_SAIL : mip (MSIP en lecture seule dans l'ISA) et mhartid seulement lus
+                f3, rs1f = rnd.choice([2, 3]), 0
+            elif SAIL_ON and (addr in (0x300, 0x305, 0x342) or addr in CSR_PMP):
+                # GEN_SAIL : valeur légale construite dans un registre, puis csrrw (csrrs et csrrc gardent la valeur
+                # légale, sauf pour pmpcfg0 où seul csrrw est sûr)
+                if addr == 0x300:
+                    v = (rnd.getrandbits(1) << 3) | (rnd.getrandbits(1) << 7) | (rnd.choice([0, 3]) << 11)
+                elif addr == 0x305:
+                    v = rnd.getrandbits(32) & ~3
+                elif addr == 0x342:                   # mcause est WLRL : seulement des codes existants
+                    v = rnd.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 0x80000003, 0x80000007, 0x8000000B])
+                elif addr == 0x3A0:
+                    v = 0
+                    for k8 in range(4):
+                        b = rnd.getrandbits(4)                # R W X et bit bas de A
+                        v |= (b | 1 if b & 2 else b) << (8 * k8)   # W sans R est réservé
+                else:
+                    v = rnd.getrandbits(30)
+                r = reg()
+                prog.append(u_type(((v + 0x800) >> 12) & 0xFFFFF, r, OP_LUI))
+                prog.append(i_type(sx(v & 0xFFF, 12), r, 0, r, OP_IMM))
+                forbidden.update(range(i + 1, i + 3))   # un saut n'atterrit jamais entre la construction et l'écriture
+                f3, rs1f = (1 if addr in (0x3A0, 0x342) else rnd.choice([1, 2, 3])), r
             prog.append(i_type(addr, rs1f, f3, rnd.choice([0] + [reg()] * 3), OP_SYSTEM))
         elif k < 0.04:
             prog.append(u_type(rnd.getrandbits(20), reg(), OP_LUI))
@@ -748,7 +788,7 @@ def main():
         assert not ref.replay, f"interruptions MTI non rejouées : {[hex(x) for x in ref.replay]}"
     assert ref.load(LOG_BASE + 8, 4) <= LOG_MAX, "journal plein"
     with open(f"{outdir}/expected.txt", "w") as f:
-        for lo, hi in ((DATA_LO, DATA_HI), (LOG_BASE, LOG_BASE + LOG_BYTES), (RESULT_BASE, RESULT_BASE + 4 * (32 + N_RB))):
+        for lo, hi in ((DATA_LO, DATA_HI), (LOG_BASE, LOG_BASE + LOG_BYTES), (RESULT_BASE, RESULT_BASE + 4 * (32 + N_RB_DUMP))):
             for a in range(lo, hi, 4):
                 f.write(f"M {a // 4} {ref.load(a, 4):08x}\n")
 
