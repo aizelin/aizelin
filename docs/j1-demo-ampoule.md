@@ -1,5 +1,7 @@
 # J1 : démo ampoule, simulation du Verilog livré
 
+**Français** · [English](j1-demo-ampoule.en.md)
+
 Relevé du 2026-10-10, sur le commit bedrock2 `f3d6551` (patches appliqués), Ubuntu 24.04 sous WSL2.
 
 ## Ce qui a été exécuté
