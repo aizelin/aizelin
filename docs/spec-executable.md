@@ -1,9 +1,11 @@
 # Spécification exécutable : le Verilog simulé rejoué contre la spécification
 
-Fait le 2026-10-28, en deux paliers : branche `spec-exec` (le calcul, l'extraction, les traces d'Aizelin Lab),
-puis branche `spec-random` (les issues séparées, le contrôle du bus, les programmes aléatoires). Fichiers :
+Fait le 2026-10-28, en trois paliers : branche `spec-exec` (le calcul, l'extraction, les traces d'Aizelin Lab),
+branche `spec-random` (les issues séparées, le contrôle du bus, les programmes aléatoires), puis branche
+`spec-arch` (les tests d'architecture exécutés par la spécification, comparés à QEMU). Fichiers :
 `proofs/priv/SpecExec.v` (installé dans `processor/` par `scripts/mk-priv-bridge.sh`), `verif/spec/SpecExtract.v`,
-`verif/spec/spec_check.ml`, `scripts/spec-check.sh`, `scripts/spec-random.sh`.
+`verif/spec/spec_check.ml`, `verif/spec/spec_run.ml`, `scripts/spec-check.sh`, `scripts/spec-random.sh`,
+`scripts/arch-test.sh` (`SPEC_RUN`).
 
 ## 1. Pourquoi
 
@@ -142,6 +144,25 @@ Les retraits comptent la boucle d'arrêt (`jal x0, 0`) jusqu'à la fin des 20 00
 `GEN_PMP` exécutent du code en mode U : fautes PMP de données et de fetch, interruptions logicielles prises au
 milieu du programme.
 
+**Tests d'architecture** (`scripts/arch-test.sh` avec `SPEC_RUN`, riscv-arch-test 3.9.1, Verilog
+`generated-iaddr12`). Le pilote `verif/spec/spec_run.ml` charge l'image du test, la même que celle du matériel,
+dans l'état de reset. Il enchaîne les pas `exec_step false` jusqu'à l'instruction qui reboucle sur elle-même
+(`RVMODEL_HALT`), puis lit la signature dans sa mémoire. Le script compare cette signature à celle de QEMU, en
+plus de celle du matériel.
+
+| Suite | Tests | Matériel = QEMU | Spécification = QEMU | Pas de la spécification |
+|---|---|---|---|---|
+| I | 30 | 30 | 30 | 238 à 3 929 |
+| M | 8 | 8 | 8 | 3 463 à 4 032 |
+
+Ne sont pas exécutés : les six tests de branchement et `jal-01`, dont le code (225 Kio à 1,7 Mio) dépasse les
+16 Kio de mémoire programme et les 32 Kio de RAM de l'état de reset ; `fence-01`, hors de la spécification
+(§6) ; `misalign1-jalr-01`, hors du périmètre du script. Ici, c'est la spécification des théorèmes elle-même, et
+non le matériel qui la raffine, qui produit sur ces tests les mêmes résultats que QEMU, un modèle indépendant.
+C'est une atténuation de **T2**, la fidélité de riscv-coq à la spécification RISC-V. La suite `privilege` n'est
+pas exploitable telle quelle : QEMU ne produit pas de signature pour `ecall` et `ebreak` avec le modèle de test
+de ce dépôt, et les tests de désalignement ne s'arrêtent pas.
+
 **Contrôle du contrôle.** Sept copies altérées de la trace de démonstration sont toutes rejetées :
 
 | Altération | Rejet |
@@ -180,7 +201,8 @@ Aucun de ces constats n'est une divergence entre le Verilog et la spécification
 que la spécification des théorèmes autorise. Il écrit les mêmes valeurs dans les registres et range les mêmes
 octets aux mêmes adresses. Il lève les mêmes traps, fautes et interruptions, et produit la même sortie. C'est
 une atténuation de T3, par co-simulation contre la spécification elle-même et non contre un modèle
-indépendant.
+indépendant. Sur les 38 tests d'architecture exécutés, la spécification produit les mêmes signatures que QEMU :
+atténuation de T2.
 
 **Ne dit pas** :
 
@@ -206,9 +228,15 @@ scripts/spec-check.sh ~/risc-v
 GEN_TRAP=1 scripts/spec-random.sh ~/risc-v 20 600 1
 ```
 
+```bash
+GEN=hw/rtl/generated-iaddr12 CODE_LIMIT=16384 SPEC_RUN=~/risc-v/tmp/spec/spec-run scripts/arch-test.sh
+```
+
 Le premier script rejoue `lab/traces/demo.trace` et `lab/traces/securite.trace`. On peut aussi lui passer
-d'autres traces en arguments. Le second construit le pilote par le premier, sauf si `SC` donne un pilote déjà
-construit, et rejoue les graines demandées.
+d'autres traces en arguments. Il construit aussi `spec-run` dans `tmp/spec`. Le deuxième construit le pilote par
+le premier, sauf si `SC` donne un pilote déjà construit, et rejoue les graines demandées. Le troisième exécute
+riscv-arch-test sur le matériel, QEMU et la spécification (prérequis : `riscv64-unknown-elf-gcc`,
+`qemu-system-riscv32`, le dépôt de tests dans `~/arch/riscv-arch-test`).
 
 ## 9. Pièges
 
@@ -230,3 +258,5 @@ construit, et rejoue les graines demandées.
 **Vérifié depuis un clone neuf, premier palier** (`~/risc-v-fresh12`, commit `652e944`) : `scripts/mk-priv-bridge.sh` installe `SpecExec.v` dans `processor/`, `make` incrémental du dossier `processor` (rc=0, seul `SpecExec.vo` construit), puis `scripts/spec-check.sh` : les trois `Print Assumptions` donnent `functional_extensionality_dep` seulement, les deux traces concordent (7 min). Fusionné dans `main`.
 
 **Vérifié depuis un clone neuf, second palier** (`~/risc-v-fresh12`, commit `3fb7d2c`) : `scripts/mk-priv-bridge.sh`, `make` incrémental du dossier `processor` (rc=0 ; seul `SpecExec.vo` reconstruit, au premier passage sur `7bd6c89`, le commit suivant ne changeant que le pilote), `scripts/spec-check.sh` (six `Print Assumptions` : `functional_extensionality_dep` seulement ; les deux traces concordent, rangements comparés au bus compris, 7 min), puis `scripts/spec-random.sh` sur les cinq variantes, 20 graines chacune : 100 / 100 concordent, 2 états suivis au plus (6 min). Fusionné dans `main`.
+
+**Vérifié depuis un clone neuf, troisième palier** (`~/risc-v-fresh12`, commit `494e624`) : `scripts/mk-priv-bridge.sh`, `make` incrémental du dossier `processor` (rc=0), construction de `spec-check` et `spec-run` par `scripts/spec-check.sh`, puis `scripts/arch-test.sh` avec `SPEC_RUN` : 38 signatures identiques à QEMU sur le matériel et sur la spécification, 9 tests ignorés (4 min). Fusionné dans `main`.
