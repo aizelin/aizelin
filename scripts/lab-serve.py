@@ -4,7 +4,9 @@
 Usage : scripts/lab-serve.py [PORT]      (défaut 8780 ; n'écoute que sur 127.0.0.1)
 Variables : CLONE, GEN (Verilog, comme scripts/lab-trace.sh) ; OUT (dossier de travail, défaut ~/lab-serve) ;
 SPEC (facultatif : binaire spec-check construit par scripts/spec-check.sh ; la trace est alors rejouée contre la
-spécification des théorèmes et porte la ligne « # spec » si elle concorde).
+spécification des théorèmes et porte la ligne « # spec » si elle concorde) ; SAIL et SAIL_CONFIG (facultatifs :
+sail_riscv_sim et la configuration du cœur de scripts/sail-config.py ; la trace est alors confrontée au modèle
+officiel Sail par scripts/sail-lab.py et porte la ligne « # sail » s'il n'y a aucun écart).
 
 GET /api/ping et POST /api/run demandent l'en-tête « X-Aizelin: 1 ».  POST /api/run reçoit {"source", "cycles"} en
 JSON : la source est assemblée avec verif/lab/prog/lib.s (putc, puts, putu, puthex) et link.ld, simulée par
@@ -27,6 +29,7 @@ LAB = os.path.join(ROOT, "lab")
 PROG = os.path.join(ROOT, "verif", "lab", "prog")
 OUT = os.environ.get("OUT", os.path.expanduser("~/lab-serve"))
 SPEC = os.environ.get("SPEC", "")
+SAIL, SAIL_CONFIG = os.environ.get("SAIL", ""), os.environ.get("SAIL_CONFIG", "")
 LOCK = threading.Lock()
 MIN_CYCLES, MAX_CYCLES = 5000, 200000
 
@@ -62,6 +65,19 @@ def simulate(source, cycles):
             stamp = [l[6:] for l in s.stdout.splitlines() if l.startswith("STAMP ")]
             if stamp:
                 lines = [lines[0], "# spec " + stamp[0]] + [l for l in lines[1:] if not l.startswith("# spec ")]
+        if SAIL and SAIL_CONFIG:
+            # confrontation au modèle officiel Sail sur le même ELF (scripts/sail-lab.py)
+            s = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "sail-lab.py"), path,
+                                os.path.join(OUT, "build", "votre", "prog.elf"), SAIL, SAIL_CONFIG],
+                               env=dict(os.environ, SAIL_STAMP="1"), capture_output=True, text=True, timeout=900)
+            log += "\n" + "\n".join(l for l in (s.stdout + s.stderr).splitlines() if not l.startswith("STAMP "))
+            stamp = [l[6:] for l in s.stdout.splitlines() if l.startswith("STAMP ")]
+            if stamp:
+                lines = [lines[0], "# sail " + stamp[0]] + [l for l in lines[1:] if not l.startswith("# sail ")]
+            elif s.stdout.startswith("première divergence"):
+                # écart avec le modèle officiel : affiché en tête de la page (écarts connus : docs/spec-sail.md §4)
+                lines = [lines[0], "# note Le modèle officiel Sail s'écarte de cette exécution : " +
+                         s.stdout.splitlines()[0] + " (écarts connus du cœur à l'ISA : docs/spec-sail.md §4)."] + lines[1:]
         return "\n".join(lines), log
 
 
@@ -82,7 +98,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             if self.headers.get("X-Aizelin") != "1":
                 return self.reply(403, {"error": "en-tête X-Aizelin absent"})
             if self.path == "/api/ping":
-                return self.reply(200, {"ok": True, "spec": bool(SPEC), "max_cycles": MAX_CYCLES})
+                return self.reply(200, {"ok": True, "spec": bool(SPEC), "sail": bool(SAIL and SAIL_CONFIG), "max_cycles": MAX_CYCLES})
             return self.reply(404, {"error": "inconnu"})
         return super().do_GET()
 

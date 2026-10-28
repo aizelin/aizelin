@@ -90,7 +90,7 @@ function parseTrace(text) {
     n: 0, cycles: 0, img: new Uint32Array(RAM_BYTES / 4),
     R: { cyc: new Uint32Array(nR), kind: new Uint8Array(nR), pc: new Uint32Array(nR), inst: new Uint32Array(nR), rd: new Int8Array(nR), val: new Uint32Array(nR), cls: new Int8Array(nR) },
     W: { cyc: [], addr: [], data: [] }, Rd: { cyc: [], addr: [] }, C: { cyc: [], code: [] }, D: { cyc: [], pc: [] },
-    P: { cyc: [], fpc: [], fe: [], ee: [], slots: [], rules: [] }, notes: [], spec: "",
+    P: { cyc: [], fpc: [], fe: [], ee: [], slots: [], rules: [] }, notes: [], spec: "", sail: "",
     prog: null, expect: null, source: "", regions: DEMO_REGIONS.concat(MMIO_REGIONS), labels: new Map(), mtvec: -1,
   };
   const own = [];
@@ -100,6 +100,7 @@ function parseTrace(text) {
   for (const l of lines) {
     if (l.startsWith("# note ")) { T.notes.push(l.slice(7)); continue; }
     if (l.startsWith("# spec ")) { T.spec = l.slice(7); continue; }
+    if (l.startsWith("# sail ")) { T.sail = l.slice(7); continue; }
     // programme nu (scripts/lab-prog.py) : nom et description, sortie attendue, source, disposition, étiquettes
     if (l.startsWith("# programme ")) { const [name, desc] = l.slice(12).split("|"); T.prog = { name, desc: desc || "" }; continue; }
     if (l.startsWith("# attendu ")) { T.expect = unescapeBytes(l.slice(10)); continue; }
@@ -294,8 +295,9 @@ function load(text, name) {
   // légende de la frise : classes de code de la trace (image vérifiée, ou programme nu)
   if (!S.legend) S.legend = $("legend-cls").innerHTML;
   $("legend-cls").innerHTML = T.prog ? `<span><span class="dot c-prog"></span>programme ${escapeHtml(T.prog.name)} (mode M, sans noyau)</span>` : S.legend;
-  $("spec").textContent = T.spec;
-  $("spec").hidden = !T.spec;
+  // concordance avec la spécification extraite (# spec) et, pour un programme écrit dans la page, avec Sail (# sail)
+  $("spec").textContent = [T.spec, T.sail].filter(Boolean).join(" ");
+  $("spec").hidden = !T.spec && !T.sail;
   const sel = $("tracesel"); if ([...sel.options].some((o) => o.value === name)) sel.value = name; else sel.selectedIndex = -1;
   $("stats").textContent = `${T.n.toLocaleString("fr-FR")} instructions retirées · ${T.cycles.toLocaleString("fr-FR")} cycles · ` +
     `${T.C.cyc.length} caractères · ${T.D.cyc.length.toLocaleString("fr-FR")} instructions de mauvais chemin écartées · ` +
