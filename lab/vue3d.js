@@ -429,8 +429,10 @@ const V3 = (() => {
     for (let a = lo; a < lo + 36 && a < RAM_BYTES; a += 4) {
       const w = T.img[a >>> 2], lab = T.labels.get(a), tg = tags.get(a) || [];
       if (lab) h += `<li class="lab">${escapeHtml(lab)} :</li>`;
-      h += `<li class="${tg.length ? "on" : ""}${a === last && k > 0 ? " last" : ""}"><span class="a">${hex(a, 4)}</span>` +
-        `<code>${escapeHtml(w ? decode(w, a).text : "—")}</code>${tg.map((s) => `<span class="tg">${s}</span>`).join("")}</li>`;
+      const r = regionOf(a), num = r && CLASS_ORDER.includes(r.cls) ? `n° ${((a - r.lo) >>> 2) + 1}` : hex(a, 4);
+      const txtc = !w ? "—" : S.beginner ? plain(decode(w, a), null, plainCtx(T)) : decode(w, a).text;
+      h += `<li class="${tg.length ? "on" : ""}${a === last && k > 0 ? " last" : ""}"><span class="a">${S.beginner ? num : hex(a, 4)}</span>` +
+        `<code${S.beginner ? ' class="plain"' : ""}>${escapeHtml(txtc)}</code>${tg.map((s) => `<span class="tg">${s}</span>`).join("")}</li>`;
     }
     $("v3-codelist").innerHTML = h;
     $("v3-codesub").textContent = (T.prog ? `${T.source || T.prog.name} · ` : "image vérifiée · ") +
@@ -509,17 +511,27 @@ const V3 = (() => {
   // f2d et d2e quand leur règle tire), registres lus au décodage et écrits au retrait, dernier accès au bus (sur
   // 40 cycles), octet envoyé au port.  Hors de la fenêtre du pipeline (pi = -1), seuls retraits et bus sont connus.
   function dieData(T, t, pi) {
-    const txt = {}, rfW = new Set(), rfR = new Set(), short = (e) => decode(e.inst, e.pc).text;
+    const txt = {}, rfW = new Set(), rfR = new Set(), sh = (e) => decode(e.inst, e.pc).text;
+    // débutant : lieux et nombres en mots ; expert : hexadécimal
+    const num = (v) => S.beginner ? dec(v) : `0x${hex(v)}`;
+    const short = (a) => {
+      if (!S.beginner) return `0x${hex(a)}`;
+      if (a === 0x1001200c) return "port";
+      const r = regionOf(a);
+      if (r && CLASS_ORDER.includes(r.cls)) return `instr. n° ${((a - r.lo) >>> 2) + 1}`;
+      if (r && /pile/.test(r.name)) return `pile −${r.hi - a}`;
+      return r ? `${r.name} +${a - r.lo}` : dec(a);
+    };
     if (pi >= 0) {
       const m = T.P.rules[pi] >= 0 ? T.P.rules[pi] : 0, sl = T.P.slots[pi];
-      txt.pc_ = `adresse 0x${hex(T.P.fpc[pi], 4)}`;
+      txt.pc_ = S.beginner ? short(T.P.fpc[pi]) : `adresse 0x${hex(T.P.fpc[pi], 4)}`;
       if (m & 0xf0) txt.imem = "copie du programme depuis la RAM";
-      else if (m & 1) txt.imem = `lecture 0x${hex(T.P.fpc[pi], 4)}`;
-      if ((m >> 8) & 7 && sl[0]) { const d = decode(sl[0].inst, sl[0].pc); txt.dec = short(sl[0]); d.uses.forEach((r) => r > 0 && rfR.add(r)); }
-      if ((m >> 11) & 3 && sl[1]) txt.exe = short(sl[1]);
+      else if (m & 1) txt.imem = S.beginner ? `lit ${short(T.P.fpc[pi])}` : `lecture 0x${hex(T.P.fpc[pi], 4)}`;
+      if ((m >> 8) & 7 && sl[0]) { const d = decode(sl[0].inst, sl[0].pc); txt.dec = sh(sl[0]); d.uses.forEach((r) => r > 0 && rfR.add(r)); }
+      if ((m >> 11) & 3 && sl[1]) txt.exe = sh(sl[1]);
     }
     for (let r = lowerBound(T.R.cyc, t); r < T.n && T.R.cyc[r] === t; r++) {
-      if (T.R.rd[r] > 0) { rfW.add(T.R.rd[r]); txt.wb = `${ABI[T.R.rd[r]]} ← 0x${hex(T.R.val[r])}`; }
+      if (T.R.rd[r] > 0) { rfW.add(T.R.rd[r]); txt.wb = `${ABI[T.R.rd[r]]} ← ${num(T.R.val[r])}`; }
       else txt.wb = `${decode(T.R.inst[r], T.R.pc[r]).text.split(" ")[0]} terminé`;
       const d = decode(T.R.inst[r], T.R.pc[r]);
       if (T.R.kind[r] >= 5) txt.csr = "accès refusé : trap";
@@ -530,8 +542,8 @@ const V3 = (() => {
     const wt = w >= 0 ? T.W.cyc[w] : -1, rt = rd >= 0 ? T.Rd.cyc[rd] : -1;
     if (Math.max(wt, rt) > t - 40 && Math.max(wt, rt) >= 0) {
       const isW = wt >= rt, a = isW ? T.W.addr[w] : T.Rd.addr[rd];
-      txt.bus = isW ? `écrit 0x${hex(a)} ← 0x${hex(T.W.data[w])}` : `lit 0x${hex(a)}`;
-      if (a < RAM_BYTES) txt.ram = isW ? `[0x${hex(a, 4)}] ← 0x${hex(T.W.data[w])}` : `lit [0x${hex(a, 4)}]`;
+      txt.bus = isW ? `écrit ${short(a)} ← ${num(T.W.data[w])}` : `lit ${short(a)}`;
+      if (a < RAM_BYTES) txt.ram = isW ? `${short(a)} ← ${num(T.W.data[w])}` : `lit ${short(a)}`;
       else if (a === 0x1001200c && isW) { const ch = (T.W.data[w] >>> 16) & 0xff; txt.port = `octet 0x${hex(ch, 2)}` + (ch >= 32 && ch < 127 ? ` « ${String.fromCharCode(ch)} »` : ""); }
     }
     return { txt, rfW, rfR };
@@ -605,23 +617,29 @@ const V3 = (() => {
     // fidélité de chaque étape (fid) : m = cycle ou valeur lus dans la trace, c = reconstruit exactement à partir de
     // la trace (rejeu des registres, décodage d'un octet), i = déduit du type de l'instruction, sans observation
     const S_ = (id, title, text, when, fd) => steps.push({ id, title, text, when, fid: fd || (when ? "m" : "c") });
-    S_("pc_", "Adresse", `Le compteur ordinal envoie l'adresse 0x${hex(pc)} à la mémoire programme.`, f2d ? `cycle ${(f2d.a - 1).toLocaleString("fr-FR")}` : "");
-    S_("imem", "Lecture", `La mémoire programme rend le mot 0x${hex(inst)} : c'est l'instruction « ${d.text} ».`, f2d ? `cycle ${f2d.a.toLocaleString("fr-FR")}` : "");
+    // débutant : lieux, nombres en décimal, instruction dite en français ; expert : hexadécimal et assembleur
+    const B = S.beginner, ctx = plainCtx(T), VA = (v) => B ? decv(v) : `0x${hex(v)}`;
+    const A_ = (a) => B ? aLieu(placeOf(T, a)) : `à 0x${hex(a)}`, D_ = (a) => B ? deLieu(placeOf(T, a)) : `de 0x${hex(a)}`;
+    S_("pc_", "Adresse", B ? `Le compteur ordinal désigne ${placeOf(T, pc)} et en demande le contenu à la mémoire programme.` :
+      `Le compteur ordinal envoie l'adresse 0x${hex(pc)} à la mémoire programme.`, f2d ? `cycle ${(f2d.a - 1).toLocaleString("fr-FR")}` : "");
+    S_("imem", "Lecture", B ? `La mémoire programme rend l'instruction : « ${plain(d, null, ctx)} » (en assembleur : ${d.text}).` :
+      `La mémoire programme rend le mot 0x${hex(inst)} : c'est l'instruction « ${d.text} ».`, f2d ? `cycle ${f2d.a.toLocaleString("fr-FR")}` : "");
     if (f2d) S_("f2d", "Attente", "Le mot attend son tour dans la file f2d.", cy(f2d));
-    const ops = d.uses.filter((r) => r > 0).map((r) => `${ABI[r]} = 0x${hex(regs[r])}`);
+    const ops = d.uses.filter((r) => r > 0).map((r) => `${ABI[r]} = ${VA(regs[r])}`);
     S_("dec", "Décodage", `Le décodeur reconnaît « ${d.mn || d.text} »` + (ops.length ? ` et lit ${ops.join(", ")} dans le banc de registres.` : "."), d2e ? `${cy(d2e)} (dans d2e)` : "");
     if (ops.length) S_("rf", "Opérandes", `Les registres ${d.uses.filter((r) => r > 0).map((r) => ABI[r]).join(", ")} sont lus.`, "", "c");
-    S_("exe", "Exécution", explain(d, regs), e2w ? `${cy(e2w)} (dans e2w)` : "");
+    S_("exe", "Exécution", B ? plain(d, regs, ctx).replace(/^./, (c) => c.toUpperCase()) + "." : explain(d, regs), e2w ? `${cy(e2w)} (dans e2w)` : "");
     const mem = d.cls === "load" || d.cls === "store";
     if (mem || kind >= 5) {
       const addr = (regs[d.rs1] + (d.imm | 0)) >>> 0;
-      S_("csr", "Protection", kind >= 5 ? `La PMP refuse l'accès à 0x${hex(addr)} : trap, le processeur part au gestionnaire (mtvec), le noyau reprend la main.` :
-        `La PMP vérifie que l'accès à 0x${hex(addr)} est permis.`, "", kind >= 5 ? "m" : "i");
+      S_("csr", "Protection", kind >= 5 ? `La PMP refuse l'accès ${A_(addr)} : trap, le processeur part au gestionnaire (mtvec), le noyau reprend la main.` :
+        `La PMP vérifie que l'accès ${A_(addr)} est permis.`, "", kind >= 5 ? "m" : "i");
       if (kind < 5) {
         const lo = e2w ? e2w.a : rc - 40, arr = d.cls === "store" ? T.W : T.Rd;
         let m = -1; for (let q = lowerBound(arr.cyc, lo); q < arr.cyc.length && arr.cyc[q] <= rc; q++) if (arr.addr[q] === addr) { m = q; break; }
         const when = m >= 0 ? `cycle ${arr.cyc[m].toLocaleString("fr-FR")}` : "";
-        S_("bus", "Bus", d.cls === "store" ? `Requête d'écriture sur le bus : adresse 0x${hex(addr)}, donnée 0x${hex(regs[d.rs2])}.` : `Requête de lecture sur le bus : adresse 0x${hex(addr)}.`, when);
+        S_("bus", "Bus", B ? (d.cls === "store" ? `Le processeur demande au bus d'écrire ${addr === 0x1001200c ? "vers le port de sortie" : `${dec(regs[d.rs2])} dans ${placeOf(T, addr)}`}.` : `Le processeur demande au bus de lire ${placeOf(T, addr)}.`) :
+          d.cls === "store" ? `Requête d'écriture sur le bus : adresse 0x${hex(addr)}, donnée 0x${hex(regs[d.rs2])}.` : `Requête de lecture sur le bus : adresse 0x${hex(addr)}.`, when);
         if (addr === 0x1001200c) {
           const ch = (regs[d.rs2] >>> 16) & 0xff;
           let cnt = 0; if (m >= 0) for (let q = 0; q <= m; q++) if (T.W.addr[q] === 0x1001200c) cnt++;
@@ -641,14 +659,14 @@ const V3 = (() => {
             (cnt >= 64 ? ` (compteur sur 6 bits : ${cnt} mod 64 = ${cnt & 63})` : "") + `, les LED 5 à 0 montrent son inverse (${bits}). ` +
             `Le bit 23 de la donnée vaut ${b23} : LED 7 ${b23 ? "éteinte" : "allumée"}.`, "");
           S_("bulb", "Ampoule", `L'ampoule suit le bit 23 : ${b23 ? "allumée" : "éteinte"}.`, "");
-        } else S_(addr < RAM_BYTES ? "ram" : "bus", "Mémoire", d.cls === "store" ? `La RAM range la donnée à 0x${hex(addr)}.` : `La RAM rend la donnée de 0x${hex(addr)}.`, when);
+        } else S_(addr < RAM_BYTES ? "ram" : "bus", "Mémoire", d.cls === "store" ? `La RAM range la donnée ${B ? "dans " + placeOf(T, addr) : "à 0x" + hex(addr)}.` : `La RAM rend la donnée ${D_(addr)}.`, when);
       }
     }
     if (d.cls === "csr" || d.cls === "system") S_("csr", "État privilégié", d.cls === "csr" ? "L'instruction lit ou écrit une CSR (registre de contrôle)." : "L'instruction change l'état privilégié (trap, retour de trap).", "", "i");
-    const after = T.R.rd[j] > 0 ? `${ABI[T.R.rd[j]]} ← 0x${hex(T.R.val[j])}` : "";
+    const after = T.R.rd[j] > 0 ? (B ? `${ABI[T.R.rd[j]]} (${regRole(T.R.rd[j])}) reçoit ${dec(T.R.val[j])}` : `${ABI[T.R.rd[j]]} ← 0x${hex(T.R.val[j])}`) : "";
     if (!(addrIsPort(d, regs))) {
       S_("wb", "Retrait", `L'instruction se termine (règle ${KIND_RULE[kind]})` + (after ? ` : ${after}.` : "."), `cycle ${rc.toLocaleString("fr-FR")}`);
-      if (after) S_("rf", "Résultat", `Le banc de registres reçoit ${after}.`, "", "m");
+      if (after) S_("rf", "Résultat", B ? `Dans le banc de registres, ${after}.` : `Le banc de registres reçoit ${after}.`, "", "m");
     } else {
       steps.splice(steps.findIndex((s) => s.id === "port") + 1, 0, { id: "wb", title: "Retrait", text: `Le rangement est acquitté (règle ${KIND_RULE[kind]}).`, when: `cycle ${rc.toLocaleString("fr-FR")}`, fid: "m" });
     }
@@ -662,7 +680,7 @@ const V3 = (() => {
     if (j === undefined) j = Math.max(0, S.k - 1);
     st.follow = journey(T, j); st.fstep = -1;
     const f = st.follow;
-    let h = `<h3>Suivre « ${escapeHtml(f.d.text)} »</h3><p class="muted small">instruction n° ${(j + 1).toLocaleString("fr-FR")}, adresse 0x${hex(f.pc)}` +
+    let h = `<h3>Suivre « ${escapeHtml(S.beginner ? plain(f.d, null, plainCtx(T)) : f.d.text)} »</h3><p class="muted small">${(j + 1).toLocaleString("fr-FR")}ᵉ instruction exécutée, ${S.beginner ? escapeHtml(placeOf(T, f.pc)) + ` (${escapeHtml(f.d.text)})` : `adresse 0x${hex(f.pc)}`}` +
       (f.inWin ? " ; cycles lus dans la fenêtre du pipeline" : " ; hors de la fenêtre du pipeline : seul le cycle du retrait est connu, le trajet est celui de son type d'instruction") + "</p><ol class=\"v3-steps\">";
     f.steps.forEach((s, i) => { h += `<li data-i="${i}"><b>${s.title}</b> ${fid(s.fid)}${s.when ? ` <span class="when">${s.when}</span>` : ""}<br><span>${escapeHtml(s.text)}</span></li>`; });
     h += `</ol><p class="v3-fbtns"><button type="button" id="v3-freplay" class="primary">▶ rejouer le trajet</button> <button type="button" id="v3-fcur">suivre l'instruction courante</button></p>` +
@@ -944,5 +962,7 @@ titre:
     else if (st.tour) endTour();
   }
   document.addEventListener("DOMContentLoaded", () => { buildProgs(); ownService(); });
-  return { render, onLoad, stopLive: () => livePlay(false) };
+  // changement de niveau de lecture (débutant, expert) : le trajet suivi est réécrit
+  const refresh = () => { if (st.mode === "follow") st.follow = null; render(); };
+  return { render, onLoad, refresh, stopLive: () => livePlay(false) };
 })();

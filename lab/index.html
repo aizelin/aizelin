@@ -17,6 +17,10 @@
     <div class="brand"><span class="mark" aria-hidden="true"></span><h1>Aizelin Lab</h1>
       <span class="sub">le processeur vérifié, instruction par instruction</span></div>
     <div class="trace">
+      <div class="seg" id="lecture" role="group" aria-label="Niveau de lecture">
+        <button type="button" data-lv="deb" aria-pressed="true" title="adresses en mots, valeurs en décimal, instructions en français">Débutant</button>
+        <button type="button" data-lv="exp" aria-pressed="false" title="adresses et mots en hexadécimal, assembleur">Expert</button>
+      </div>
       <label for="tracesel" class="muted small">Exemple</label>
       <select id="tracesel">
         <option value="traces/demo.trace">démonstration (image vérifiée)</option>
@@ -149,7 +153,7 @@
     <section class="card current">
       <h2>Instruction retirée <span class="fid fid-m" title="lu dans la simulation du Verilog">mesuré</span></h2>
       <div class="asm"><code id="cur-asm">—</code></div>
-      <div class="meta"><span>pc <code id="cur-pc">—</code></span><span>mot <code id="cur-word"></code></span></div>
+      <div class="meta"><span><span id="cur-pcl">pc</span> <code id="cur-pc">—</code></span><span><span id="cur-wordl">mot</span> <code id="cur-word"></code></span></div>
       <div id="cur-where" class="where"></div>
       <p id="cur-explain" class="explain"></p>
       <p id="cur-effect" class="effect"></p>

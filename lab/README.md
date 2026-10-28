@@ -20,6 +20,10 @@ Sous la scène, le **code** chargé en mémoire autour de l'instruction courante
 
 Au-dessus de la scène, le **programme chargé au démarrage** : l'image vérifiée (démonstration), l'image du mode sécurité, ou l'un des cinq programmes nus ci-dessous.
 
+## Débutant ou expert
+
+Une bascule dans l'en-tête (retenue par le navigateur) change la façon de lire, dans les deux vues. **Débutant**, par défaut : chaque instruction est dite en français avec ses valeurs (« copier s1 (1) dans a0 », « appeler la fonction putc », « envoyer la lettre « H » au port de sortie »), les adresses deviennent des lieux (« l'instruction n° 18 du consommateur », « la pile, 4 octets sous son sommet », « le port de sortie »), les nombres sont en décimal, une valeur qui est une adresse connue ou un caractère placé dans les bits 23..16 est nommée comme telle, et chaque registre porte son rôle (pointeur de pile, argument ou résultat…). **Expert** : hexadécimal et assembleur, comme avant. Les phrases viennent de `plain()` dans `lab/rv32.js`, à partir du décodage de l'instruction ; elles ne remplacent pas l'assembleur, qui reste affiché à côté.
+
 ## Mesuré, calculé ou illustratif
 
 Chaque élément affiché porte un badge qui dit d'où il vient. **Mesuré** : lu dans la simulation du Verilog (instructions retirées et leurs valeurs, accès au bus, caractères, contenu des files et règles qui tirent à chaque cycle). **Calculé** : reconstruit exactement à partir du mesuré (registres et mémoire rejoués à partir des écritures, LED et ampoule selon la logique de `system.v`, texte du terminal décodé des octets, trame série calculée à partir de l'octet). **Illustratif** : un schéma (disposition de la carte et des blocs, chemin d'une instruction déduit de son type quand ses cycles ne sont pas enregistrés, vérification de la PMP quand elle ne refuse rien). La carte elle-même n'est pas émulée : l'oscillateur, la puce USB et le PC sont dessinés ; ce qui est simulé, cycle par cycle, c'est le contenu du FPGA, le processeur et `system.v`.

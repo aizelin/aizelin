@@ -279,7 +279,34 @@ function memAt(T, t) {
 // ---------------------------------------------------------------------------------------------------------
 // Interface
 const $ = (id) => document.getElementById(id);
-const S = { T: null, k: 0, cyc: null, playing: false, rate: 40, acc: 0, last: 0, bp: null, name: "", U: null, uname: "", div: -1 };
+const S = { T: null, k: 0, cyc: null, playing: false, rate: 40, acc: 0, last: 0, bp: null, name: "", U: null, uname: "", div: -1,
+  beginner: true };
+try { S.beginner = localStorage.getItem("aizelin-lecture") !== "expert"; } catch (e) { /* stockage indisponible : débutant */ }
+
+// Mode débutant : où se trouve une adresse, dit en mots (lieu en mémoire, n° d'instruction, fonction), et contexte
+// pour plain() de rv32.js.
+function labelAt(T, a) { return T.labels.get(a) || ""; }
+function labelIn(T, a) { let best = -1, name = ""; for (const [x, n] of T.labels) if (x <= a && x > best) { best = x; name = n; } return name; }
+function placeOf(T, a) {
+  if (a === 0x1001200c) return "le port de sortie";
+  const r = regionOf(a);
+  if (!r) return `l'adresse ${dec(a)}, hors de la mémoire`;
+  if (CLASS_ORDER.includes(r.cls)) {
+    const n = ((a - r.lo) >>> 2) + 1, f = labelIn(T, a);
+    return `l'instruction n° ${n} ${T.prog ? "du programme" : `de « ${r.name} »`}${f ? ` (fonction ${f})` : ""}`;
+  }
+  if (/pile/.test(r.name)) return `${r.name.replace(/^pile/, "la pile")}, ${dec(r.hi - a)} octets sous son sommet`;
+  if (r.cls === "mmio") return `le périphérique « ${r.name} »`;
+  return `« ${r.name} », octet n° ${dec(a - r.lo)}`;
+}
+function plainCtx(T) { return { label: (a) => labelAt(T, a), place: (a) => placeOf(T, a) }; }
+function setReading(beginner) {
+  S.beginner = beginner;
+  try { localStorage.setItem("aizelin-lecture", beginner ? "debutant" : "expert"); } catch (e) { /* sans effet */ }
+  document.querySelectorAll("#lecture button").forEach((b) => b.setAttribute("aria-pressed", (b.dataset.lv === "deb") === beginner));
+  render();
+  if (typeof V3 !== "undefined") V3.refresh();
+}
 
 function load(text, name) {
   let T;
@@ -478,19 +505,23 @@ function renderCurrent(T, k, regsBefore) {
     $("cur-effect").textContent = ""; $("cur-proof").innerHTML = ""; highlightPath(null); return;
   }
   const j = k - 1, pc = T.R.pc[j], w = T.R.inst[j], d = decode(w, pc), r = regionOf(pc);
-  $("cur-asm").textContent = d.text;
-  $("cur-pc").textContent = "0x" + hex(pc);
-  $("cur-word").textContent = "0x" + hex(w);
+  // débutant : la phrase en français en grand, l'assembleur dessous ; le lieu au lieu de l'adresse
+  $("cur-asm").textContent = S.beginner ? plain(d, null, plainCtx(T)) : d.text;
+  $("cur-asm").classList.toggle("plain", S.beginner);
+  $("cur-pc").textContent = S.beginner ? placeOf(T, pc) : "0x" + hex(pc);
+  $("cur-word").textContent = S.beginner ? d.text : "0x" + hex(w);
+  $("cur-pcl").textContent = S.beginner ? "où" : "pc"; $("cur-wordl").textContent = S.beginner ? "en assembleur" : "mot";
   $("cur-where").innerHTML = chip(r) + (r && r.mode ? ` <span class="chip mode">mode ${r.mode}</span>` : "") +
     (r ? ` <span class="muted">${r.detail}</span>` : "");
   $("cur-kind").textContent = "Retrait : " + KIND_LABEL[T.R.kind[j]] + ` · cycle ${T.R.cyc[j].toLocaleString("fr-FR")}` +
     (j > 0 ? ` · ${T.R.cyc[j] - T.R.cyc[j - 1]} cycle(s) après la précédente` : "");
-  $("cur-explain").textContent = explain(d, regsBefore);
+  $("cur-explain").textContent = S.beginner ? plain(d, regsBefore, plainCtx(T)).replace(/^./, (c) => c.toUpperCase()) + "." : explain(d, regsBefore);
   let eff = "";
-  if (T.R.rd[j] > 0) eff = `${ABI[T.R.rd[j]]} ← 0x${hex(T.R.val[j])} (${T.R.val[j] | 0})`;
+  if (T.R.rd[j] > 0) eff = S.beginner ? `${ABI[T.R.rd[j]]} (${regRole(T.R.rd[j])}) reçoit ${dec(T.R.val[j])}` : `${ABI[T.R.rd[j]]} ← 0x${hex(T.R.val[j])} (${T.R.val[j] | 0})`;
   if (T.R.kind[j] === 4 || d.cls === "store") {
     const a = (regsBefore[d.rs1] + d.imm) >>> 0;
-    eff = `mémoire[0x${hex(a)}] ← 0x${hex(regsBefore[d.rs2])}` + (a === 0x1001200c ? `, caractère « ${printable((regsBefore[d.rs2] >>> 16) & 0xff)} » sur le port de sortie` : "");
+    eff = S.beginner ? (a === 0x1001200c ? `le port de sortie reçoit « ${printable((regsBefore[d.rs2] >>> 16) & 0xff)} »` : `${placeOf(T, a)} reçoit ${dec(regsBefore[d.rs2])}`) :
+      `mémoire[0x${hex(a)}] ← 0x${hex(regsBefore[d.rs2])}` + (a === 0x1001200c ? `, caractère « ${printable((regsBefore[d.rs2] >>> 16) & 0xff)} » sur le port de sortie` : "");
   }
   if (T.R.kind[j] >= 5) eff = "accès refusé par la PMP : trap, le noyau reprend la main";
   $("cur-effect").textContent = eff;
@@ -518,7 +549,8 @@ function renderRegs(T, k, regs) {
   const last = k > 0 ? T.R.rd[k - 1] : -1;
   let h = "";
   for (let i = 0; i < 32; i++) {
-    h += `<div class="reg${i === last ? " hot" : ""}"><span class="rn">x${i}<small>${ABI[i]}</small></span><span class="rv">${hex(regs[i])}</span></div>`;
+    h += S.beginner ? `<div class="reg${i === last ? " hot" : ""}" title="x${i}, 0x${hex(regs[i])}"><span class="rn">${ABI[i]}<small>${regRole(i)}</small></span><span class="rv">${dec(regs[i])}${valHint(regs[i]) ? `<small>${valHint(regs[i])}</small>` : ""}</span></div>` :
+      `<div class="reg${i === last ? " hot" : ""}"><span class="rn">x${i}<small>${ABI[i]}</small></span><span class="rv">${hex(regs[i])}</span></div>`;
   }
   $("regs").innerHTML = h;
 }
@@ -545,9 +577,10 @@ function renderHistory(T, k) {
   let h = "";
   for (let j = from; j < k; j++) {
     const d = decode(T.R.inst[j], T.R.pc[j]), r = regionOf(T.R.pc[j]);
-    const eff = T.R.rd[j] > 0 ? `${ABI[T.R.rd[j]]} ← ${hex(T.R.val[j])}` : T.R.kind[j] === 4 ? "rangement" : T.R.kind[j] >= 5 ? "faute PMP" : "";
+    const eff = T.R.rd[j] > 0 ? `${ABI[T.R.rd[j]]} ← ${S.beginner ? dec(T.R.val[j]) : hex(T.R.val[j])}` : T.R.kind[j] === 4 ? "rangement" : T.R.kind[j] >= 5 ? "faute PMP" : "";
+    const where = S.beginner && r && CLASS_ORDER.includes(r.cls) ? `n° ${((T.R.pc[j] - r.lo) >>> 2) + 1}` : hex(T.R.pc[j], 4);
     h += `<li data-k="${j + 1}" class="${j === k - 1 ? "now" : ""}"><span class="dot c-${r ? r.cls : "none"}"></span>` +
-      `<span class="hpc">${hex(T.R.pc[j], 4)}</span><span class="hasm">${escapeHtml(d.text)}</span><span class="heff">${eff}</span></li>`;
+      `<span class="hpc">${where}</span><span class="hasm">${escapeHtml(S.beginner ? plain(d, null, plainCtx(T)) : d.text)}</span><span class="heff">${eff}</span></li>`;
   }
   $("hist").innerHTML = h || `<li class="muted">Aucune instruction retirée.</li>`;
 }
@@ -801,6 +834,8 @@ function init() {
   window.addEventListener("resize", () => { if (S.T) drawTimeline(); });
   requestAnimationFrame(tick);
   $("tracesel").onchange = (e) => fetchTrace(e.target.value);
+  document.querySelectorAll("#lecture button").forEach((b) => { b.onclick = () => setReading(b.dataset.lv === "deb"); });
+  document.querySelectorAll("#lecture button").forEach((b) => b.setAttribute("aria-pressed", (b.dataset.lv === "deb") === S.beginner));
   $("cmpsel").onchange = (e) => loadCompare(e.target.value);
   $("cmpgo").onclick = () => { if (S.div >= 0) { stop(); seek(S.div + 1); } };
   if (window.LAB_TRACE) { load(window.LAB_TRACE, window.LAB_TRACE_NAME || "trace intégrée"); return; }

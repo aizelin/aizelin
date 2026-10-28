@@ -133,6 +133,9 @@ h2 .fid { margin-left: 6px; letter-spacing: .1em; }
 .kchk.ok { border-color: var(--fid-m); color: var(--fid-m); } .kchk.bad { border-color: var(--bad); color: var(--bad); }
 .kev li.now .kchk { color: var(--hot-ink); border-color: var(--hot-ink); }
 .asm { font-size: 24px; margin: 2px 0 6px; } .asm code { font-weight: 600; }
+.asm code.plain { font: 500 21px/1.35 var(--serif); }
+.reg .rn small { text-transform: none; }
+.reg .rv { text-align: right; } .reg .rv small { display: block; font: 11px var(--sans); color: var(--muted); }
 .meta { display: flex; gap: 16px; color: var(--muted); font-size: 12.5px; }
 .where { margin: 8px 0; font-size: 12.5px; }
 .chip { display: inline-block; padding: 0 7px; font: 500 12px var(--sans); color: #fff; letter-spacing: .04em; }
@@ -241,6 +244,8 @@ footer { margin: 16px 0 4px; text-align: center; font: 12px var(--mono); }
 .v3-codelist li.lab { color: var(--accent); font-weight: 600; padding-top: 2px; }
 .v3-codelist .a { color: var(--muted); }
 .v3-codelist code { min-width: 22ch; }
+.v3-codelist code.plain { font: 14.5px/1.5 var(--serif); white-space: normal; }
+.v3-codelist li:has(code.plain) { white-space: normal; }
 .v3-codelist li.on { background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .v3-codelist li.last { background: var(--hot); color: var(--hot-ink); box-shadow: inset 3px 0 0 var(--act); }
 .v3-codelist .tg { font: 500 11px var(--sans); padding: 0 6px; border: 1px solid currentColor; letter-spacing: .06em; text-transform: uppercase; }
