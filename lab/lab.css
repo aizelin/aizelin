@@ -64,7 +64,8 @@ a { color: var(--accent); text-underline-offset: 2px; } a:focus-visible { outlin
 /* en-tête : cartouche de la fiche */
 header { display: grid; grid-template-columns: auto 1fr; gap: 0; border: 1.5px solid var(--rule); background: var(--panel); }
 .brand { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-right: 1.5px solid var(--rule); flex-wrap: wrap; }
-.mark { width: 16px; height: 16px; border: 1.5px solid var(--rule); background: repeating-linear-gradient(45deg, var(--act) 0 2px, transparent 2px 5px); }
+.mark { width: 16px; height: 16px; flex: none; border-radius: 3px;
+  background: linear-gradient(135deg, var(--c-kernel) 0 33%, var(--c-p0) 33% 66%, var(--c-p1) 66%); }
 .sub { font: 500 11px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .trace { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 16px; justify-content: flex-end; }
 .stats { margin: 8px 0 0; font: 12px var(--mono); }
