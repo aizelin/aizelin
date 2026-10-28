@@ -9,7 +9,7 @@
 
 const V3 = (() => {
   const st = { mode: "explorer", level: "board", sel: null, rotX: 56, rotZ: -24, zoom: 1, playing: false, rate: 12,
-    acc: 0, last: 0, follow: null, fstep: -1, fgen: 0, anim: null, tour: null, tourPending: false };
+    acc: 0, last: 0, follow: null, fstep: -1, fgen: 0, anim: null, tour: null, tourPending: false, focus: null };
 
   // ------------------------------------------------------------------------------------------------------------
   // Contenu : ce qu'est chaque élément, comment il marche, ce qu'il fait dans Aizelin, ce qui est prouvé.
@@ -257,8 +257,10 @@ const V3 = (() => {
     const w = $("v3-world"), W = st.level === "board" ? BOARD : DIE;
     w.classList.toggle("anim", !!animate);
     w.style.width = W.w + "px"; w.style.height = W.h + "px";
-    // pivot au centre de l'ensemble affiché (la carte, le PC devant elle et l'ampoule à droite)
-    const shift = st.level === "board" ? "translate(20px, -60px)" : "";
+    // pivot au centre de l'ensemble affiché (la carte, le PC devant elle et l'ampoule à droite), ou sur le
+    // composant double-cliqué (st.focus, coordonnées de la scène)
+    const shift = st.focus ? `translate(${W.w / 2 - st.focus.x}px, ${W.h / 2 - st.focus.y}px)` :
+      st.level === "board" ? "translate(20px, -60px)" : "";
     w.style.transform = `translate(-50%, -50%) scale(${st.zoom * fit()}) rotateX(${st.rotX}deg) rotateZ(${st.rotZ}deg) ${shift}`;
   }
   function fit() {
@@ -283,11 +285,18 @@ const V3 = (() => {
 
   // ------------------------------------------------------------------------------------------------------------
   // Niveau affiché (carte ou puce) et sélection.
+  // Centre d'un composant dans les coordonnées de la scène (zoom par double-clic).
+  function partCenter(id) {
+    if (st.level === "die") return DIE_BLOCKS.some((b) => b.id === id) ? center(id) : null;
+    const p = BOARD_PARTS.find((b) => b.id === id);
+    if (p) return { x: p.x + p.w / 2, y: p.y + p.d / 2 };
+    return { leds: { x: 724, y: 432 }, bulb: { x: 975, y: -30 }, pc: { x: 90, y: 600 } }[id] || null;
+  }
   function setLevel(level) {
     if (st.level === level) return;
     const w = $("v3-world");
     w.classList.add("leaving");
-    st.level = level;
+    st.level = level; st.focus = null;
     setTimeout(() => {
       (level === "board" ? buildBoard : buildDie)(w);
       w.classList.remove("leaving");
@@ -681,7 +690,7 @@ const V3 = (() => {
   }
   const INTRO = `<h3>Explorer la carte</h3><p class="one">Cliquez sur un composant pour savoir ce que c'est, comment il marche et ce qu'il fait dans Aizelin.</p>
     <p>Au-dessus de la scène, choisissez le programme chargé au démarrage : l'image vérifiée (noyau et deux processus) ou un petit programme nu (texte, ampoule, calcul, tri, exceptions). Tout ce qui s'allume ici vient de la simulation de ce programme sur le Verilog du processeur.</p>
-    <p>Faites glisser le fond pour tourner la vue ; Ctrl + molette pour zoomer. Le grand carré noir est le FPGA : <b>cliquez dessus pour entrer dans la puce</b> et voir le processeur.</p>
+    <p>Faites glisser le fond pour tourner la vue ; Ctrl + molette pour zoomer ; double-cliquez sur un composant pour le voir de près (« Vue 3D » ramène à l'ensemble). Le grand carré noir est le FPGA : <b>cliquez dessus pour entrer dans la puce</b> et voir le processeur.</p>
     <p class="muted small">Les LED, l'ampoule et le terminal du PC suivent la trace chargée : déplacez le curseur de lecture en haut pour les voir changer.</p>`;
   const fullWin = (T) => T.P.cyc.length > 0 && T.P.cyc[0] <= 1 && T.P.cyc[T.P.cyc.length - 1] >= T.cycles - 1;
   const liveIntro = (T) => `<h3>Temps réel</h3><p class="one">Chaque bloc s'allume quand il travaille, cycle par cycle.</p>
@@ -715,7 +724,13 @@ const V3 = (() => {
       const li = e.target.closest(".v3-steps li"); if (li && st.follow) { cancelAnimationFrame(st.anim); st.fgen++; const s = st.follow.steps[+li.dataset.i]; if (s.level !== st.level) setLevel(s.level); showStep(+li.dataset.i); }
     });
     $("v3-level").onclick = () => setLevel(st.level === "board" ? "die" : "board");
-    $("v3-reset").onclick = () => { st.rotX = 56; st.rotZ = -24; st.zoom = 1; applyCamera(true); };
+    $("v3-reset").onclick = () => { st.rotX = 56; st.rotZ = -24; st.zoom = 1; st.focus = null; applyCamera(true); };
+    // double-clic : la caméra se centre sur le composant et le grossit (le FPGA, lui, s'ouvre au clic)
+    world.addEventListener("dblclick", (e) => {
+      const b = e.target.closest("[data-part]"); if (!b || b.dataset.part === "fpga") return;
+      const c = partCenter(b.dataset.part); if (!c) return;
+      st.focus = c; st.zoom = Math.max(st.zoom, 2.2); applyCamera(true);
+    });
     $("v3-top").onclick = () => { st.rotX = 0; st.rotZ = 0; applyCamera(true); };
     $("v3-zin").onclick = () => { st.zoom = Math.min(2.5, st.zoom * 1.2); applyCamera(true); };
     $("v3-zout").onclick = () => { st.zoom = Math.max(0.5, st.zoom / 1.2); applyCamera(true); };
