@@ -9,10 +9,16 @@
 //   C <cycle> <code>                                     caractère écrit sur le port de sortie 0x1001200c
 //   D <cycle> <pc>                                       instruction de mauvais chemin écartée (wrongEpoch)
 //   E <cycles>                                           fin de la simulation
-//   P <cycle> <pc lu> <fEpoch> <eEpoch> <f2d> <d2e> <e2w> <attente>
+//   P <cycle> <pc lu> <fEpoch> <eEpoch> <f2d> <d2e> <e2w> <attente> <règles>
 //       contenu des étages du pipeline à ce cycle (avant le front), seulement dans la fenêtre
 //       [+pipefrom, +pipefrom + +pipelen) ; chaque étage vaut "-" s'il est vide, sinon pc:instruction:époque
-//       (l'attente mémoire, pc:instruction).
+//       (l'attente mémoire, pc:instruction) ; <règles> : masque hexadécimal des règles de p4mm qui tirent à ce
+//       cycle (signaux WILL_FIRE_RL_proc_* du Verilog engendré), bit i = règle i de cette liste :
+//         0 instFetchRq, 1 instFetchRs, 2 instFetchRsIgnore, 3 modifyPc, 4 pgmInitRq, 5 pgmInitRqEnd,
+//         6 pgmInitRs, 7 pgmInitRsEnd (m10, lecture) ; 8 decodeLd, 9 decodeNm, 10 decodeSt (m11) ;
+//         11 execBypass, 12 execNm (m12) ; 13 reqLd, 14 reqSt, 15 reqLdF, 16 reqStF, 17 repLd, 18 repLdZ,
+//         19 repSt, 20 wbNm, 21 wbNmZ, 22 wrongEpoch (m13) ; 23 irqSample (bsc en a fait l'écriture du
+//         registre proc_m13_mtip par la méthode setMtip : proc_m13_mtip$EN).
 //
 // Les champs des éléments de file viennent du Verilog engendré par bsc (champs rangés poids forts d'abord) :
 // e2w (proc_m9_pff_rv, bit 236 = valide) : opType[235:234] dst[233:229] addr[228:197] byteEn[196:193]
@@ -48,6 +54,16 @@ module tb;
   wire [4:0] st_rd = st[201:197];
   wire [31:0] e2w_val = rfn[{e2w_rd, 5'b0} +: 32];
   wire [31:0] st_val = rfn[{st_rd, 5'b0} +: 32];
+  wire [23:0] rules = {dut.mkTop.proc_m13_mtip$EN,
+    dut.mkTop.WILL_FIRE_RL_proc_m13_wrongEpoch, dut.mkTop.WILL_FIRE_RL_proc_m13_wbNmZ, dut.mkTop.WILL_FIRE_RL_proc_m13_wbNm,
+    dut.mkTop.WILL_FIRE_RL_proc_m13_repSt, dut.mkTop.WILL_FIRE_RL_proc_m13_repLdZ, dut.mkTop.WILL_FIRE_RL_proc_m13_repLd,
+    dut.mkTop.WILL_FIRE_RL_proc_m13_reqStF, dut.mkTop.WILL_FIRE_RL_proc_m13_reqLdF, dut.mkTop.WILL_FIRE_RL_proc_m13_reqSt,
+    dut.mkTop.WILL_FIRE_RL_proc_m13_reqLd, dut.mkTop.WILL_FIRE_RL_proc_m12_execNm, dut.mkTop.WILL_FIRE_RL_proc_m12_execBypass,
+    dut.mkTop.WILL_FIRE_RL_proc_m11_decodeSt, dut.mkTop.WILL_FIRE_RL_proc_m11_decodeNm, dut.mkTop.WILL_FIRE_RL_proc_m11_decodeLd,
+    dut.mkTop.WILL_FIRE_RL_proc_m10_pgmInitRsEnd, dut.mkTop.WILL_FIRE_RL_proc_m10_pgmInitRs,
+    dut.mkTop.WILL_FIRE_RL_proc_m10_pgmInitRqEnd, dut.mkTop.WILL_FIRE_RL_proc_m10_pgmInitRq,
+    dut.mkTop.WILL_FIRE_RL_proc_m10_modifyPc, dut.mkTop.WILL_FIRE_RL_proc_m10_instFetchRsIgnore,
+    dut.mkTop.WILL_FIRE_RL_proc_m10_instFetchRs, dut.mkTop.WILL_FIRE_RL_proc_m10_instFetchRq};
 
   initial begin
     if (!$value$plusargs("cycles=%d", cycles)) cycles = 200000;
@@ -69,7 +85,8 @@ module tb;
       if (f2d[97]) $fwrite(fd, " %h:%h:%0d", f2d[64:33], f2d[96:65], f2d[0]); else $fwrite(fd, " -");
       if (d2e[204]) $fwrite(fd, " %h:%h:%0d", d2e[64:33], d2e[96:65], d2e[0]); else $fwrite(fd, " -");
       if (e2w[236]) $fwrite(fd, " %h:%h:%0d", e2w_pc, e2w_inst, e2w[32]); else $fwrite(fd, " -");
-      if (dut.mkTop.proc_m13_stall) $fwrite(fd, " %h:%h\n", st_pc, st_inst); else $fwrite(fd, " -\n");
+      if (dut.mkTop.proc_m13_stall) $fwrite(fd, " %h:%h", st_pc, st_inst); else $fwrite(fd, " -");
+      $fwrite(fd, " %h\n", rules);
     end
     if (dut.mkTop.WILL_FIRE_RL_proc_m13_wbNm)
       $fwrite(fd, "R %0d N %h %h %0d %h\n", c, e2w_pc, e2w_inst, e2w_rd, e2w_val);

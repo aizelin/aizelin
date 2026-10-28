@@ -9,7 +9,7 @@ Un processeur RISC-V prouvé conforme à sa spécification, un micronoyau prouv�
 
 </div>
 
-> **Nouveau : [More → Aizelin Lab](#more--aizelin-lab-voir-le-processeur-travailler)** — les idées d'animation (processeur qui s'allume instruction par instruction, pas-à-pas, mémoire en direct, micronoyau « comme un film », mode sécurité, carte FPGA, lien avec les preuves). C'est la section placée juste avant « Organisation du dossier », vers la fin de ce fichier.
+> **Nouveau : [More → Aizelin Lab](#more--aizelin-lab-voir-le-processeur-travailler)** — le processeur qui s'allume instruction par instruction, pas-à-pas, mémoire en direct, micronoyau « comme un film », mode sécurité, et le lien de chaque événement avec les preuves (fait en mode Laboratoire le 2026-10-28 ; reste la carte FPGA). C'est la section placée juste avant « Organisation du dossier », vers la fin de ce fichier.
 
 ---
 
@@ -51,7 +51,7 @@ Le nom **Aizelin** désigne l'ensemble de la pile. Chaque couche porte un nom de
 | **Aizelin Core** | le processeur RISC-V prouvé (Kami → Verilog → portes → FPGA) | `proofs/priv/`, `hw/`, `patches/kami/` |
 | **Aizelin Kernel** | le micronoyau prouvé (bedrock2) et son modèle d'exécution | `sw/kernel/`, `proofs/kernel/` |
 | **Aizelin User** | les programmes utilisateur compilés par CompCert | `sw/user/` |
-| **Aizelin Lab** *(premières étapes)* | l'interface qui montre le processeur et le noyau travailler : rejeu instruction par instruction d'une exécution simulée ([lab/](lab/README.md)) | voir [More](#more--aizelin-lab-voir-le-processeur-travailler) |
+| **Aizelin Lab** *(mode Laboratoire)* | l'interface qui montre le processeur et le noyau travailler : rejeu instruction par instruction d'une exécution simulée, chaque événement relié aux énoncés Rocq qui le couvrent ([lab/](lab/README.md)) | voir [More](#more--aizelin-lab-voir-le-processeur-travailler) |
 
 ## État au 2026-10-28
 
@@ -90,7 +90,7 @@ Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journaux techniques 
 1. ~~`KSafe`~~ **fait (2026-10-22, `KSafeImg.ksafe_img`)** ; ~~lien aux octets du `.hex`~~ **fait (2026-10-24, `KImageHex2.dynboot_hex` sur les octets transcrits ; `scripts/check-image.py` reste un contrôle indépendant)**.
 2. ~~**J8**~~ **fait** : le système est composé avec le processeur pipeliné Kami (`KHw.hw_system`, 2026-10-25), avec le lien abstrait de chaque phase, l'isolation mémoire des processus, la sortie (C6), sa vivacité (C7) et la progression du processeur lui-même (T14, `KHwProg.p4mm_output_progress`, 2026-10-27). Restent hors de la preuve les écarts de [docs/tcb.md](docs/tcb.md) : spécification privilégiée écrite à la main (T2), extraction Kami → Verilog (T3), synthèse (T4, T5), périphériques de `system.v` (T6) ; la transcription `.hex` → Coq est contrôlée par `hex-to-coq.py --check`, pas prouvée.
 3. **J2 restant** : équivalence non bornée, RVFI + riscv-formal, UART, essai sur carte.
-4. **Aizelin Lab** : étapes 1 à 4 faites le 2026-10-27 ([lab/](lab/README.md)) ; restent les traces tirées de la carte FPGA (étape 5) et le lien de chaque événement à sa preuve (étape 6, amorcée), voir [More](#more--aizelin-lab-voir-le-processeur-travailler).
+4. **Aizelin Lab** : étapes 1 à 4 faites le 2026-10-27 ([lab/](lab/README.md)) ; étape 6 faite pour les événements du système le 2026-10-28 (chaque retrait relié à ses énoncés, chaque passage dans le noyau confronté sur la trace à `Kernel.kernel_trap_ok` et `AbsKernel.step` : 183 sur 183 dans la démo) ; restent les traces tirées de la carte FPGA (étape 5) et, pour l'étape 6, les règles du pipeline et le code compilé du noyau, voir [More](#more--aizelin-lab-voir-le-processeur-travailler).
 5. **J9** (étendu) : ASIC.
 6. ~~**Spécification** : modéliser `misa` et `fence`~~ **fait (2026-10-28, [cadrage](docs/misa-fence-cadrage.md) §5)** : `misa` se lit `0x40101100` dans le matériel et la spécification (au lieu de `0xFFFFFFFF` et d'un échec de plateforme), `fence` est un nop dans riscv-coq ; preuves des CSR et de T-priv reprises ; toute la suite `privilege` de riscv-arch-test est exécutée par la spécification.
 
@@ -136,7 +136,7 @@ Liste détaillée et à jour : [docs/tcb.md](docs/tcb.md). Les principales :
 
 ## More : Aizelin Lab, voir le processeur travailler
 
-> **Statut (2026-10-27) : étapes 1 à 4 faites, en mode Laboratoire.** [lab/](lab/README.md) rejoue une exécution simulée du processeur : instruction retirée et son explication, pipeline cycle par cycle, registres, mémoire, port de sortie, appels système et changements de processus, mode sécurité (accès refusé par la PMP), frise de toute l'exécution, pas-à-pas avant et arrière, points d'arrêt. Le reste de cette section décrit ce qui est prévu. Rien ici ne change une preuve ni un fichier du processeur.
+> **Statut (2026-10-28) : étapes 1 à 4 faites, étape 6 faite pour les événements du système, en mode Laboratoire.** [lab/](lab/README.md) rejoue une exécution simulée du processeur : instruction retirée et son explication, pipeline cycle par cycle avec les règles de `p4mm` qui tirent, registres, mémoire, port de sortie, appels système et changements de processus, mode sécurité (accès refusé par la PMP), frise de toute l'exécution, pas-à-pas avant et arrière, points d'arrêt. Chaque événement cite les énoncés Rocq qui le couvrent ; chaque passage dans le noyau est confronté sur la trace à `Kernel.kernel_trap_ok` (183 sur 183 dans la démonstration) ; chaque règle du pipeline est reliée à la règle de la spécification `proc` qui la simule ; et les traces fournies sont rejouées sans écart contre la spécification extraite de Coq. Reste l'étape 5 (traces de la carte FPGA). Rien ici ne change une preuve ni un fichier du processeur.
 
 Aujourd'hui, le projet se lit avec Rocq et du Verilog. **Aizelin Lab** serait une application web locale qui rend la pile compréhensible pour quelqu'un qui ne sait lire ni l'un ni l'autre : on lance un programme et on *voit* le processeur le dérouler, cycle après cycle, au lieu de lire un terminal.
 
@@ -174,12 +174,12 @@ Cliquer sur le bloc ALU pendant l'exécution afficherait :
 
 | Étape | Objectif | Difficulté |
 |---|---|---|
-| 1 | Lire une trace Verilator et afficher PC, instruction et registres | faible à moyenne |
-| 2 | Animer les blocs et les flux de données | moyenne |
-| 3 | Ajouter la mémoire, les points d'arrêt et le rejeu | moyenne |
-| 4 | Afficher les processus et les appels système du micronoyau | moyenne à élevée |
-| 5 | Collecter des traces depuis le FPGA physique | élevée |
-| 6 | Relier les événements aux preuves formelles | élevée, potentiellement une contribution de recherche |
+| 1 | Lire une trace Verilator et afficher PC, instruction et registres | faible à moyenne — **fait** (2026-10-27) |
+| 2 | Animer les blocs et les flux de données | moyenne — **fait** (2026-10-27) |
+| 3 | Ajouter la mémoire, les points d'arrêt et le rejeu | moyenne — **fait** (2026-10-27) |
+| 4 | Afficher les processus et les appels système du micronoyau | moyenne à élevée — **fait** (2026-10-27 ; actions décodées comme le noyau le 2026-10-28) |
+| 5 | Collecter des traces depuis le FPGA physique | élevée — à faire (carte absente) |
+| 6 | Relier les événements aux preuves formelles | élevée, potentiellement une contribution de recherche — **fait pour les événements du système** (2026-10-28 : énoncés par événement, passages dans le noyau contrôlés contre `Kernel.kernel_trap_ok`, règles de `p4mm` reliées à `proc`) ; reste le code compilé du noyau instruction par instruction |
 
 Les étapes 1 à 3 donnent déjà un résultat marquant sans attendre quoi que ce soit d'autre : un programme simple, et le trajet de chaque instruction dans le processeur existant. Aizelin Lab servirait trois usages à la fois : démonstrateur scientifique, outil de débogage et support pédagogique.
 

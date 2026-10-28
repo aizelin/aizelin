@@ -76,6 +76,10 @@ button.primary { background: var(--accent); color: var(--panel); border-color: v
 .stage { display: grid; grid-template-columns: 64px 64px 1fr auto; gap: 8px; align-items: center; padding: 4px 8px; border-radius: 6px; background: var(--bg); }
 .stage.empty { opacity: .6; } .stage.wrong { background: transparent; border: 1px dashed var(--bad); }
 .sname { color: var(--muted); font-size: 12px; } .spc { font-family: var(--mono); color: var(--muted); }
+.prules p { margin: 8px 0 4px; } .prules ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.prules li { display: grid; grid-template-columns: minmax(96px, auto) 1fr; column-gap: 8px; padding: 2px 8px; border-radius: 4px; }
+.prules li .rmap { grid-column: 2; color: var(--muted); font-size: 11.5px; }
+.prules li.rspec { border-left: 3px solid var(--accent); } .prules li.muted { display: block; }
 .sasm { font-family: var(--mono); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stag { color: var(--bad); font-size: 11.5px; }
 .pipe-nav { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 4px; }
@@ -87,6 +91,9 @@ button:disabled { opacity: .45; cursor: default; }
 .kev li:hover { background: var(--bg); } .kev li.now { background: var(--hot); color: var(--hot-ink); }
 .kev li.muted { display: block; cursor: default; }
 .ek { font-family: var(--mono); color: var(--muted); font-size: 11.5px; } .kev li.now .ek { color: var(--hot-ink); }
+.kchk { font-size: 11px; padding: 0 5px; border: 1px solid var(--line); border-radius: 8px; white-space: nowrap; cursor: help; }
+.kchk.ok { border-color: var(--good); color: var(--good); } .kchk.bad { border-color: var(--bad); color: var(--bad); }
+.kev li.now .kchk { color: var(--hot-ink); border-color: var(--hot-ink); }
 .asm { font-size: 22px; margin: 2px 0 6px; } .asm code { font-weight: 600; }
 .meta { display: flex; gap: 16px; color: var(--muted); font-size: 12px; }
 .where { margin: 8px 0; font-size: 12px; }

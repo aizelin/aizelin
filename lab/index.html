@@ -97,7 +97,7 @@
         <button id="gopipe" title="Aller dans la fenêtre enregistrée">aller à la fenêtre</button>
         <span id="pipe-win" class="muted small"></span>
       </div>
-      <p class="muted small">Contenu des étages de <code>p4mm</code> au début du cycle, lu dans les registres du Verilog. Une instruction marquée « mauvais chemin » a été lue après une prédiction de branchement fausse : elle sera écartée sans effet.</p>
+      <p class="muted small">Contenu des étages de <code>p4mm</code> au début du cycle, lu dans les registres du Verilog. Une instruction marquée « mauvais chemin » a été lue après une prédiction de branchement fausse : elle sera écartée sans effet. Les règles qui tirent viennent des signaux <code>WILL_FIRE</code> du Verilog engendré. Dans la sémantique de Kami, un pas ne fait tirer qu'une règle : un cycle où plusieurs règles tirent correspond à une suite de pas, et que l'ordonnanceur engendré par <code>bsc</code> soit équivalent à une telle suite n'est pas formalisé (écart T3). Chaque pas d'une règle est simulé par un pas de <code>proc</code>, vide sauf pour les règles marquées d'un trait.</p>
     </section>
 
     <section class="card out">
@@ -116,7 +116,9 @@
       <div id="kstate" class="kstate"></div>
       <ol id="kev" class="kev"></ol>
       <p id="kstat" class="muted small"></p>
+      <p id="kpass" class="small"></p>
       <p class="muted small">L'état en tête (processus courant, contextes sauvés, files) est lu dans la mémoire du noyau, reconstruite à partir des écritures sur le bus. Les appels sont déduits de la trace : un <code>ecall</code> retiré par un processus, avec ses registres (<code>a7</code> : 1 send, 2 recv, autre yield ; endpoint dans <code>a0</code>, valeur dans <code>a1</code>, voir <code>sw/user/sys.s</code>).</p>
+      <p class="muted small">Chaque passage dans le noyau est aussi lu comme le noyau le lit. À l'entrée, le contexte sauvé doit contenir les registres du processus au moment du trap et l'adresse de l'instruction qui l'a pris (<code>KernelMT2.trap_entry_RT</code>) ; l'action est décodée de ce contexte (<code>Kernel.decode</code>) ; le pas attendu est celui de la spécification abstraite (<code>AbsKernel.step</code>, avec les tables de domaines de l'image) ; et l'état au retour en mode U (files, <code>a1</code> sauvés, processus suivant, <code>pc</code> sauvé avancé de 4, reste des contextes inchangé) doit être celui que garantit <code>Kernel.kernel_trap_ok</code>. La marque ✓ en regard d'un appel dit que la trace s'y conforme ; c'est un contrôle de l'exécution affichée, l'énoncé, lui, vaut pour toutes.</p>
     </section>
 
     <section class="card mem">
@@ -133,7 +135,7 @@
         <svg id="meas-chart" viewBox="0 0 480 210" role="img" aria-label="Histogramme des écarts en cycles entre deux retraits successifs"></svg>
         <div id="meas-tip" class="tip" hidden></div>
       </div>
-      <p class="muted small">Écart, en cycles, entre deux instructions retirées successives (un écart de <i>d</i> cycles laisse <i>d</i> − 1 cycles sans retrait). Mesure d'une exécution, pas un théorème : les preuves parlent de pas de Kami, pas de cycles.</p>
+      <p class="muted small">Écart, en cycles, entre deux instructions retirées successives (un écart de <i>d</i> cycles laisse <i>d</i> − 1 cycles sans retrait). Mesure d'une exécution, pas un théorème : les preuves parlent de pas de Kami, pas de cycles. Leur pendant prouvé : une fois le programme chargé, le pipeline retire une instruction en au plus 11 pas de service de Kami (<a href="https://github.com/kovarci/RISC-V/blob/main/proofs/priv/KamiPipeProg.v" target="_blank" rel="noopener"><code>KamiPipeProg.p4mm_progress_run</code></a>) ; que l'ordonnanceur engendré par <code>bsc</code> en tire un par cycle n'est pas formalisé (écart T3).</p>
       <details class="hyp"><summary>Table des écarts</summary><table id="meas-table" class="mtable"></table></details>
     </section>
 

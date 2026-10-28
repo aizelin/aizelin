@@ -46,6 +46,15 @@ def main():
     # par une interruption ou une faute de fetch (ils ne lèvent rien d'eux-mêmes) ; le registre garde alors son
     # ancienne valeur (wbNm écrit privVal, l'ancienne valeur), qui n'est pas contrôlée ici.
     rpcs = [int(ln.split()[3], 16) for ln in lines if ln.startswith("R ")]
+    # masque des règles des lignes P (verif/lab/tb_lab.v) : les règles de retrait et wrongEpoch qui y tirent doivent
+    # être exactement les lignes R (genre) et D du même cycle
+    RETIRE_BIT = {"N": 20, "Z": 21, "L": 17, "l": 18, "S": 19, "F": 15, "G": 16, "D": 22}
+    seen = {}
+    for ln in lines:
+        f = ln.split()
+        if f and f[0] in ("R", "D"):
+            seen.setdefault(int(f[1]), set()).add(RETIRE_BIT[f[2] if f[0] == "R" else "D"])
+    checked["règles"] = 0
     k = -1
     for ln in lines:
         f = ln.split()
@@ -62,6 +71,13 @@ def main():
                     checked["stage"] += 1
                     if words[pc // 4] != inst:
                         errors.append("cycle %s : étage %08x à %08x, l'image contient %08x" % (f[1], inst, pc, words[pc // 4]))
+            if len(f) > 9:
+                mask = int(f[9], 16)
+                fired = {b for b in RETIRE_BIT.values() if mask >> b & 1}
+                checked["règles"] += 1
+                if fired != seen.get(int(f[1]), set()):
+                    errors.append("cycle %s : règles de retrait du masque %s, retraits de la trace %s" %
+                                  (f[1], sorted(fired), sorted(seen.get(int(f[1]), set()))))
             continue
         if f[0] != "R":
             continue
@@ -103,8 +119,9 @@ def main():
                 o.write(ln + "\n")
     print("événements : %d retraits, %d accès au bus, %d caractères, %d écartées, %d cycles de pipeline" %
           (stats["R"], stats["M"], stats["C"], stats["D"], stats["P"]))
-    print("contrôles : %d instructions comparées à l'image, %d registres écrits, %d lui, %d li, %d étages" %
-          (checked["code"], checked["rd"], checked["lui"], checked["li"], checked["stage"]) +
+    print("contrôles : %d instructions comparées à l'image, %d registres écrits, %d lui, %d li, %d étages, "
+          "%d masques de règles" %
+          (checked["code"], checked["rd"], checked["lui"], checked["li"], checked["stage"], checked["règles"]) +
           (" ; %d lui/addi remplacés par une interruption ou une faute, non contrôlés" % checked["interrompues"]
            if checked["interrompues"] else ""))
     if errors:
