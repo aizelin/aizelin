@@ -99,15 +99,100 @@ const V3 = (() => {
       aiz: "Le fil d'interruption est un oracle dans la spécification ; la règle irqSample de p4mm l'échantillonne à chaque cycle. Le système vérifié garde les interruptions masquées.", proof: "" },
     spi: { t: "Le contrôleur SPI", one: "Une liaison série vers un composant extérieur.", how: "", aiz: "Registres 0x10024048 (envoi), 0x1002404c (réception), 0x10024018 (sélection) dans system.v.", proof: "" },
   };
+  // Les mêmes fiches en anglais (champs remplacés quand LANG vaut "en").
+  const PARTS_EN = {
+    fpga: { t: "The Lattice ECP5 FPGA", one: "A chip whose circuits you draw yourself: here it becomes Aizelin's processor and its memory.",
+      how: "An FPGA holds tens of thousands of small logic tables and flip-flops that are wired together by loading a configuration file. Once configured, it behaves exactly like the circuit described, at the pace of the clock.",
+      aiz: "The Verilog produced from the Kami model of the processor, with the RAM and peripherals of system.v, takes about 50,000 logic tables (LUT4) of this ECP5-85F, at 5.8 MHz at most after place and route. Click it, or “Enter the chip”, to see inside.",
+      proof: "The processor described in Kami is proved (KamiPrivEnd.p4mm_priv_sound); the path Kami → Verilog → gates → FPGA is not (gaps T3, T4, T5 of docs/tcb.md)." },
+    osc: { t: "The 25 MHz oscillator", one: "The board's metronome: it beats 25 million times a second.",
+      how: "A quartz crystal vibrates at a very stable frequency; the circuit around it turns that into a square signal, the clock. At every clock edge, all the flip-flops of the FPGA take their new value at the same time: that is a “cycle”.",
+      aiz: "hw/rtl/ecp5_top.v divides the clock by 8 (≈ 3.1 MHz), because the system only meets 5.8 MHz after place and route. In the “Real time” view, one step = one cycle of this clock.",
+      proof: "Outside the model: clock, power supply and physical hazards (gap T10, accepted)." },
+    ftdi: { t: "The FT231X USB-serial converter", one: "It translates the board's serial line into USB for the PC.",
+      how: "The FPGA sends characters bit by bit over a single wire (serial line, or UART); this chip gathers them and passes them to the PC over USB, where a terminal displays them.",
+      aiz: "With the serial transmitter (fix-system-ram.py, UART=1), every character the processor writes to the port 0x1001200c goes out on this line: that is how “Hello from CompCert” reaches the PC's screen.",
+      proof: "The output theorem (KHwOut.hw_output) says the port only receives a prefix of the repeated message; the serial transmitter itself is written by hand (T6)." },
+    usb: { t: "The USB connector", one: "The cable to the PC: power, FPGA programming and serial line.",
+      how: "The same cable powers the board, loads the FPGA's configuration (the “bitstream”) and carries the characters sent by the processor.",
+      aiz: "scripts/fpga-demo.sh is ready to program the board and read the serial line; no test on a board has been done yet (the board is missing)." },
+    pc: { t: "The PC and its terminal", one: "Where you read what the system writes.",
+      how: "A terminal program opens the serial port and displays every character received.",
+      aiz: "On the board, you would read “Hello from CompCert” repeated. Here, the terminal shows the characters the simulation of the Verilog wrote to the port, at the cycle they were written.",
+      proof: "KHwOut.hw_output: nothing but a prefix of the repeated message; KHwProg.hw_output_progress: the rest always eventually comes." },
+    leds: { t: "The eight LEDs", one: "Indicator lights driven by the system.",
+      how: "Each LED is wired to an output of the FPGA: 1 turns it on, 0 turns it off.",
+      aiz: "In system.v, LEDs 0 to 5 show in binary the inverse of a counter of the writes to the output port (they change with every character), LED 6 is off, LED 7 is the inverse of bit 23 of the last write to the port." },
+    bulb: { t: "The light bulb", one: "The “lightbulb” of bedrock2's original demonstration.",
+      how: "An output of the FPGA drives a relay that turns a real bulb on or off.",
+      aiz: "It takes the value of bit 23 of every write to the port 0x1001200c. ASCII characters have this bit at 0: with “Hello from CompCert”, it stays off. MIT's original theorem, end2end_lightbulb, is about a program that drives it.",
+      proof: "end2end_lightbulb, proved with 3 standard axioms (docs/tcb.md)." },
+    gpio: { t: "The expansion header", one: "Pins to connect external circuits.",
+      how: "Each pin is wired to a pin of the FPGA, configurable as input or output.",
+      aiz: "The SPI bus (spi_clk, spi_mosi, spi_csn, spi_miso) and the bulb's control come out here." },
+    flash: { t: "The SPI flash memory", one: "It keeps the FPGA's configuration when the board is off.",
+      how: "At power-on, the FPGA reads its configuration back from this memory.", aiz: "Aizelin's bitstream would be written here; it has not been generated nor tried on a board yet." },
+    sdram: { t: "The SDRAM (unused)", one: "32 MB of external memory, which Aizelin's system does not use.",
+      how: "A fast dynamic memory, wired to the FPGA by a wide bus.",
+      aiz: "Aizelin only uses the FPGA's internal memory (RAM blocks): 32 KiB of RAM and the program memory. All of the system's memory fits in the chip." },
+    sd: { t: "The microSD reader (unused)", one: "Not used by Aizelin." },
+    hdmi: { t: "The video output (unused)", one: "Not used by Aizelin." },
+    pc_: { t: "The program counter and prediction (m10)", one: "It knows where the next instruction is.",
+      how: "The program counter (pc) holds the address of the instruction to fetch. Without waiting to know whether a jump will happen, the processor bets on the next address (prediction); if it was wrong, the rule modifyPc corrects the address later and the instructions fetched in between are dropped.",
+      aiz: "Module m10 of p4mm: rules instFetchRq (request), instFetchRs (response), modifyPc (correction), and pgmInit* at power-on. Register proc_m10_pc in the Verilog.",
+      proof: "The whole pipeline refines the ISA specification (KamiPrivEnd.p4mm_priv_sound); every rule is simulated by a step of the specification proc (KamiPipeRelD.p4mm_step_rel)." },
+    imem: { t: "The program memory", one: "A copy of the instructions, from which the processor fetches them.",
+      how: "At power-on, the pgmInit rules copy the first 4,096 words of the RAM into this internal memory (≈ 4,100 cycles), then the processor fetches one instruction per cycle from it.",
+      aiz: "A RAM block of the FPGA, filled by pgmInitRq/pgmInitRs; 2^12 words in the Verilog of the tests, 2^10 in the board demo.",
+      proof: "The memory initialised with the system's image is the one of the final theorem (KHwMem.img_vec, KHw.hw_system)." },
+    f2d: { t: "The f2d queue (fetch → decode)", one: "A small waiting room between two stages.",
+      how: "The stages of the pipeline work at the same time on different instructions; a two-slot queue decouples the stage that fetches from the one that decodes.",
+      aiz: "proc_m3_pff_rv in the Verilog: the instruction, its address and its epoch (to recognise the wrong path)." },
+    dec: { t: "Decode (m11)", one: "It works out what the instruction asks for and fetches its operands.",
+      how: "The decoder splits the 32-bit word: operation, source registers, destination register, constant. It reads the source registers in the register file.",
+      aiz: "Rules decodeNm, decodeLd, decodeSt of module m11 (ordinary instruction, load, store).", proof: "Kami's decoder proved to match riscv-coq's decoder (T-user, T-priv)." },
+    rf: { t: "The register file", one: "32 slots of 32 bits: the processor's immediate working memory.",
+      how: "Instructions read their operands in registers x1 to x31 (x0 is always 0) and put their result there.",
+      aiz: "proc_m4_rf in the Verilog (1,024 bits). The “Registers” card of the detailed lab shows its contents." },
+    d2e: { t: "The d2e queue (decode → execute)", one: "Waiting room before execution.", aiz: "proc_m6_pff_rv in the Verilog." },
+    exe: { t: "Execute (m12): ALU, multiplication, division", one: "Where the computation happens.",
+      how: "The arithmetic and logic unit (ALU) adds, compares, shifts; the M unit multiplies and divides (in one cycle, which limits the frequency). For a jump, the destination address is computed here; for a memory access, the address.",
+      aiz: "Rules execNm and execBypass (operand taken through a bypass from a previous instruction) of module m12.",
+      proof: "M extension proved (J3a); T-user and T-priv." },
+    csr: { t: "Privileged state: CSRs, traps, PMP", one: "The processor's control registers, and memory protection.",
+      how: "The CSRs (mstatus, mtvec, mepc, mcause…) decide the mode (machine or user) and what happens on a trap. The PMP checks, for every access in user mode, that the address is allowed; otherwise it raises a trap.",
+      aiz: "rv32PrivStr in Kami: four PMP TOR entries, checked on data and on fetch; misa = 0x40101100.",
+      proof: "KHwIso.hw_system_iso: no process writes into the other's RAM; KernelUSys.user_store_confined." },
+    e2w: { t: "The e2w queue (execute → write-back)", one: "Waiting room before retirement.", aiz: "proc_m9_pff_rv in the Verilog." },
+    wb: { t: "Write-back and memory (m13)", one: "The stage where the instruction ends (“retirement”).",
+      how: "An ordinary instruction writes its result into the register file; a load or a store sends its request to the bus and waits for the response; a trap changes the mode and the pc. An instruction fetched on a wrong path is dropped here (wrongEpoch).",
+      aiz: "Rules wbNm, wbNmZ, reqLd, reqSt, repLd, repSt, reqLdF, reqStF, wrongEpoch of module m13.",
+      proof: "Every retirement corresponds to a step of the specification machine (KamiPrivEnd.p4mm_priv_sound); rule of proc: KamiPipeRelD.PipeRS_table." },
+    bus: { t: "The memory bus", one: "The path between the processor and the memory or the peripherals.",
+      how: "The processor sends an address (and data for a write); depending on the address, the request goes to the RAM or to a peripheral.",
+      aiz: "Interface obtain_rq / mem_rq of system.v; every request is an “M” line of the trace.", proof: "Written by hand (T6), but matching Kami's memory for partial writes (T13 closed)." },
+    ram: { t: "The 32 KiB RAM", one: "The system's memory: code, data, stacks.",
+      how: "8,192 words of 32 bits, in RAM blocks of the FPGA.",
+      aiz: "Holds the image: boot code, kernel, two CompCert programs, their stacks (“Memory” card of the detailed lab).", proof: "KHwIso.hw_system_iso; KSafeImg.ksafe_img." },
+    port: { t: "The output port 0x1001200c", one: "The address where a character is written.",
+      how: "Writing to this address stores nothing in memory: the circuit reacts (LEDs, bulb, serial line).",
+      aiz: "The character is in bits 23..16 of the data written; system.v derives the bulb (bit 23), LED 7 and the counter of LEDs 0 to 5 from it.",
+      proof: "KHwOut.hw_output: the port only receives a prefix of “Hello from CompCert” repeated, and nothing else; KHwProg.hw_output_progress: every trace extends to a trace that writes as much of it as one wants." },
+    clint: { t: "The CLINT (timer)", one: "The real-time clock and its interrupts.",
+      how: "A counter that advances by itself and a comparator: when the counter passes the programmed value, an interrupt is signalled to the processor.",
+      aiz: "The interrupt wire is an oracle in the specification; the rule irqSample of p4mm samples it every cycle. The verified system keeps interrupts masked." },
+    spi: { t: "The SPI controller", one: "A serial link to an external component.", aiz: "Registers 0x10024048 (send), 0x1002404c (receive), 0x10024018 (select) in system.v." },
+  };
+  if (LANG === "en") for (const id in PARTS_EN) Object.assign(PARTS[id], PARTS_EN[id]);
 
   // Disposition de la carte (unités de la scène) : x, y, largeur, profondeur, hauteur d'extrusion.
   const BOARD = { w: 900, h: 520 };
   const BOARD_PARTS = [
     { id: "fpga", x: 330, y: 160, w: 190, d: 190, z: 9, cls: "chip", label: "ECP5", sub: "LFE5U-85F" },
-    { id: "sdram", x: 580, y: 170, w: 140, d: 70, z: 7, cls: "chip", label: "SDRAM", sub: "non utilisée" },
+    { id: "sdram", x: 580, y: 170, w: 140, d: 70, z: 7, cls: "chip", label: "SDRAM", sub: L("non utilisée", "unused") },
     { id: "flash", x: 600, y: 290, w: 62, d: 42, z: 6, cls: "chip", label: "flash" },
     { id: "osc", x: 240, y: 112, w: 46, d: 30, z: 9, cls: "metal", label: "25 MHz" },
-    { id: "ftdi", x: 130, y: 238, w: 72, d: 72, z: 6, cls: "chip", label: "FT231X", sub: "USB-série" },
+    { id: "ftdi", x: 130, y: 238, w: 72, d: 72, z: 6, cls: "chip", label: "FT231X", sub: L("USB-série", "USB-serial") },
     { id: "usb", x: 14, y: 252, w: 76, d: 46, z: 18, cls: "metal", label: "USB" },
     { id: "gpio", x: 300, y: 26, w: 440, d: 26, z: 14, cls: "header", label: "" },
     { id: "sd", x: 770, y: 300, w: 92, d: 74, z: 8, cls: "metal dim", label: "microSD" },
@@ -116,17 +201,17 @@ const V3 = (() => {
   // Intérieur de la puce.
   const DIE = { w: 1000, h: 600 };
   const DIE_BLOCKS = [
-    { id: "pc_", x: 30, y: 60, w: 120, d: 80, z: 14, cls: "fetch", label: "pc et prédiction", sub: "m10" },
-    { id: "imem", x: 30, y: 210, w: 120, d: 110, z: 14, cls: "mem", label: "mémoire programme", sub: "4 096 mots" },
+    { id: "pc_", x: 30, y: 60, w: 120, d: 80, z: 14, cls: "fetch", label: L("pc et prédiction", "pc and prediction"), sub: "m10" },
+    { id: "imem", x: 30, y: 210, w: 120, d: 110, z: 14, cls: "mem", label: L("mémoire programme", "program memory"), sub: L("4 096 mots", "4,096 words") },
     { id: "f2d", x: 186, y: 76, w: 64, d: 48, z: 10, cls: "fifo", label: "f2d" },
-    { id: "dec", x: 284, y: 60, w: 130, d: 80, z: 14, cls: "dec", label: "décodage", sub: "m11" },
-    { id: "rf", x: 284, y: 210, w: 130, d: 110, z: 14, cls: "regs", label: "registres", sub: "x0 … x31" },
+    { id: "dec", x: 284, y: 60, w: 130, d: 80, z: 14, cls: "dec", label: L("décodage", "decode"), sub: "m11" },
+    { id: "rf", x: 284, y: 210, w: 130, d: 110, z: 14, cls: "regs", label: L("registres", "registers"), sub: "x0 … x31" },
     { id: "d2e", x: 448, y: 76, w: 64, d: 48, z: 10, cls: "fifo", label: "d2e" },
-    { id: "exe", x: 546, y: 60, w: 140, d: 80, z: 14, cls: "exe", label: "exécution", sub: "m12 · ALU · ×÷" },
-    { id: "csr", x: 546, y: 210, w: 140, d: 110, z: 14, cls: "priv", label: "CSR · traps · PMP", sub: "état privilégié" },
+    { id: "exe", x: 546, y: 60, w: 140, d: 80, z: 14, cls: "exe", label: L("exécution", "execute"), sub: "m12 · ALU · ×÷" },
+    { id: "csr", x: 546, y: 210, w: 140, d: 110, z: 14, cls: "priv", label: "CSR · traps · PMP", sub: L("état privilégié", "privileged state") },
     { id: "e2w", x: 720, y: 76, w: 64, d: 48, z: 10, cls: "fifo", label: "e2w" },
-    { id: "wb", x: 818, y: 60, w: 152, d: 80, z: 14, cls: "wb", label: "écriture · mémoire", sub: "m13" },
-    { id: "bus", x: 560, y: 382, w: 410, d: 36, z: 8, cls: "bus", label: "bus mémoire (system.v)" },
+    { id: "wb", x: 818, y: 60, w: 152, d: 80, z: 14, cls: "wb", label: L("écriture · mémoire", "write-back · memory"), sub: "m13" },
+    { id: "bus", x: 560, y: 382, w: 410, d: 36, z: 8, cls: "bus", label: L("bus mémoire (system.v)", "memory bus (system.v)") },
     { id: "ram", x: 560, y: 460, w: 150, d: 100, z: 14, cls: "mem", label: "RAM", sub: "32 Kio" },
     { id: "port", x: 730, y: 460, w: 110, d: 100, z: 14, cls: "io", label: "port", sub: "0x1001200c" },
     { id: "spi", x: 860, y: 460, w: 110, d: 46, z: 12, cls: "io", label: "SPI" },
@@ -184,14 +269,14 @@ const V3 = (() => {
     leds.style.left = "600px"; leds.style.top = "420px"; world.appendChild(leds);
     // ampoule et PC, hors de la carte
     const bulb = el("button", "v3-bulb", { type: "button" }); bulb.dataset.part = "bulb"; bulb.setAttribute("aria-label", PARTS.bulb.t);
-    bulb.innerHTML = `<span class="b"></span><span class="lbl">ampoule</span>`; bulb.style.left = "920px"; bulb.style.top = "-70px";
+    bulb.innerHTML = `<span class="b"></span><span class="lbl">${L("ampoule", "bulb")}</span>`; bulb.style.left = "920px"; bulb.style.top = "-70px";
     world.appendChild(bulb);
     const pc = el("button", "v3-pc", { type: "button" }); pc.dataset.part = "pc"; pc.setAttribute("aria-label", PARTS.pc.t);
     pc.innerHTML = `<span class="base"></span><span class="screen"><span class="term" id="v3-term"></span></span><span class="lbl">PC (terminal)</span>`;
     pc.style.left = "-30px"; pc.style.top = "560px"; world.appendChild(pc);
     // ligne série (émetteur de scripts/add-uart.py) : la trame en cours, bit par bit (renderBoard)
     const ser = el("div", "v3-serial"); ser.style.left = "40px"; ser.style.top = "360px"; world.appendChild(ser);
-    const lbl = el("div", "v3-boardlbl"); lbl.textContent = "ULX3S (schéma simplifié)"; lbl.style.left = "24px"; lbl.style.top = (BOARD.h - 34) + "px";
+    const lbl = el("div", "v3-boardlbl"); lbl.textContent = L("ULX3S (schéma simplifié)", "ULX3S (simplified diagram)"); lbl.style.left = "24px"; lbl.style.top = (BOARD.h - 34) + "px";
     world.appendChild(lbl);
   }
   function buildDie(world) {
@@ -219,7 +304,7 @@ const V3 = (() => {
       } else if (DATA_BLOCKS.includes(p.id)) top.appendChild(el("span", "dinfo"));
       world.appendChild(b);
     }
-    const lbl = el("div", "v3-boardlbl"); lbl.textContent = "intérieur du FPGA : le processeur p4mm et system.v"; lbl.style.left = "30px"; lbl.style.top = "560px";
+    const lbl = el("div", "v3-boardlbl"); lbl.textContent = L("intérieur du FPGA : le processeur p4mm et system.v", "inside the FPGA: the processor p4mm and system.v"); lbl.style.left = "30px"; lbl.style.top = "560px";
     world.appendChild(lbl);
   }
   // Couche du jeton de « Suivre une instruction », au-dessus des blocs, dans les coordonnées de la scène.
@@ -274,8 +359,8 @@ const V3 = (() => {
       return Math.min(1.3, Math.max(0.3, Math.min((s.clientWidth - 20) / W, (s.clientHeight - 20) / (W * 0.62))));
     }
     // planches vues de dessus : toute la planche dans la scène, sous le fil d'Ariane
-    const L = LEVELS[st.level];
-    return Math.min(1.4, Math.max(0.25, Math.min((s.clientWidth - 24) / L.w, (s.clientHeight - 70) / L.h)));
+    const LV = LEVELS[st.level];
+    return Math.min(1.4, Math.max(0.25, Math.min((s.clientWidth - 24) / LV.w, (s.clientHeight - 70) / LV.h)));
   }
   function camera() {
     const s = $("v3-stage");
@@ -308,16 +393,19 @@ const V3 = (() => {
     die: { name: "Processeur p4mm", scale: "blocs", src: "Verilator", w: 1000, h: 600, cam: [56, -24] },
     bits: { name: "Bits", scale: "bascules", src: "Verilator", w: 900, h: 640, cam: [0, 0] },
   };
+  if (LANG === "en") Object.entries({ board: ["ULX3S board", "board", "diagram"], fpga: ["ECP5 FPGA", "tiles"], tile: ["Tile", "slices"],
+    lut: ["LUT", "gate"], cmos: ["Transistors", "transistors", "illustrative"], si: ["Silicon", "cross-section", "illustrative"],
+    die: ["Processor p4mm", "blocks"], bits: ["Bits", "flip-flops"] }).forEach(([k, [n, sc, src]]) => Object.assign(LEVELS[k], { name: n, scale: sc }, src ? { src } : {}));
   const PARENT = { fpga: "board", tile: "fpga", lut: "tile", cmos: "lut", si: "cmos", die: "board", bits: "die" };
   function chainOf(l) { const c = [l]; while (PARENT[c[0]]) c.unshift(PARENT[c[0]]); return c; }
   function renderSheet() {
-    const c = chainOf(st.level), L = LEVELS[st.level];
+    const c = chainOf(st.level), LV = LEVELS[st.level];
     $("v3-crumb").innerHTML = c.map((l, i) => i < c.length - 1 ?
       `<button type="button" data-lvl="${l}">${LEVELS[l].name}</button><span aria-hidden="true">›</span>` : `<b>${levelTitle(l)}</b>`).join("");
-    $("v3-cart").innerHTML = `<div>Niveau<b>${c.length}</b></div><div>Échelle<b>${L.scale}</b></div><div>Source<b>${L.src}</b></div>`;
+    $("v3-cart").innerHTML = `<div>${LANG === "en" ? "Level" : "Niveau"}<b>${c.length}</b></div><div>${LANG === "en" ? "Scale" : "Échelle"}<b>${LV.scale}</b></div><div>Source<b>${LV.src}</b></div>`;
   }
   function levelTitle(l) {
-    if (l === "tile" && st.tile) return `Tuile R${st.tile.r}C${st.tile.c}`;
+    if (l === "tile" && st.tile) return `${L("Tuile", "Tile")} R${st.tile.r}C${st.tile.c}`;
     if (l === "lut" && st.lut) return `LUT ${"ABCD"[st.lut.s]}.K${st.lut.k}`;
     if (l === "bits" && st.sel) return `Bits · ${(PARTS[st.sel] || {}).t || st.sel}`;
     return LEVELS[l].name;
@@ -342,7 +430,7 @@ const V3 = (() => {
     setTimeout(() => {
       ({ board: buildBoard, die: buildDie, fpga: buildFpga, tile: buildTile, lut: buildLut, cmos: buildCmos, si: buildSi, bits: buildBits })[level](w);
       w.classList.remove("leaving");
-      $("v3-level").textContent = level === "board" ? "Entrer dans la puce" : "Revenir à la carte";
+      $("v3-level").textContent = level === "board" ? L("Entrer dans la puce", "Enter the chip") : L("Revenir à la carte", "Back to the board");
       renderSheet();
       applyCamera(true); render();
       if (!["board", "die"].includes(level) && st.mode === "explorer") showLevelInfo(level);
@@ -358,6 +446,8 @@ const V3 = (() => {
   const FID = { m: ["mesuré", "lu dans la simulation du Verilog"], c: ["calculé", "reconstruit exactement à partir de ce qui est mesuré"],
     i: ["illustratif", "schéma, ou déduit sans observation"],
     r: ["configuration", "lu dans la configuration du FPGA écrite par nextpnr (le placement-routage)"] };
+  if (LANG === "en") Object.assign(FID, { m: ["measured", "read in the Verilog simulation"], c: ["computed", "rebuilt exactly from what is measured"],
+    i: ["illustrative", "diagram, or inferred without observation"], r: ["configuration", "read in the FPGA configuration written by nextpnr (place and route)"] });
   const fid = (k) => `<span class="fid fid-${k}" title="${FID[k][1]}">${FID[k][0]}</span>`;
   // Ce que la vue montre de chaque composant, et d'où cela vient.
   const PART_FID = {
@@ -376,18 +466,34 @@ const V3 = (() => {
     port: ["m", "Écritures enregistrées sur le bus à l'adresse 0x1001200c."],
     spi: ["m", "Accès enregistrés sur le bus (aucun dans les programmes fournis)."], clint: ["m", "Accès enregistrés sur le bus."],
   };
-  const DIE_FID = ["m", "Ce bloc s'allume quand une règle de p4mm qui le concerne tire à ce cycle, lue dans le Verilog simulé ; ce qu'il affiche vient des files et des retraits enregistrés. La disposition des blocs, elle, est un schéma."];
+  if (LANG === "en") Object.assign(PART_FID, {
+    fpga: ["i", "The package is drawn; what it contains, the processor and system.v, is simulated (enter the chip)."],
+    osc: ["i", "Not simulated: the simulation advances one clock cycle at a time, without a frequency."],
+    ftdi: ["c", "The USB chip is not simulated. The serial frame shown is computed from the byte written to the port (27 cycles per bit, like the transmitter of system.v)."],
+    usb: ["i", "Drawn: the cable and socket are not simulated."],
+    pc: ["c", "The PC is not simulated. The text is decoded (UTF-8) from the bytes written to the port, which are measured."],
+    leds: ["c", "State computed from the writes to the port, following the logic of system.v (counter, bit 23)."],
+    bulb: ["c", "State computed from bit 23 of the last write to the port, following system.v."],
+    gpio: ["i", "Not used by Aizelin: drawn to place the board."], flash: ["i", "Not used: drawn."],
+    sdram: ["i", "Not used: drawn."], sd: ["i", "Not used: drawn."], hdmi: ["i", "Not used: drawn."],
+    rf: ["c", "Values replayed from the writes recorded at retirement; the registers read (in blue) are inferred from the decoded instruction."],
+    bus: ["m", "Every request (address, data, read or write) is recorded at its cycle on the bus of system.v."],
+    ram: ["m", "Accesses recorded on the bus; the contents of the RAM are replayed from the writes."],
+    port: ["m", "Writes recorded on the bus at address 0x1001200c."],
+    spi: ["m", "Accesses recorded on the bus (none in the programs provided)."], clint: ["m", "Accesses recorded on the bus."] });
+  const DIE_FID = ["m", L("Ce bloc s'allume quand une règle de p4mm qui le concerne tire à ce cycle, lue dans le Verilog simulé ; ce qu'il affiche vient des files et des retraits enregistrés. La disposition des blocs, elle, est un schéma.",
+    "This block lights up when a rule of p4mm that concerns it fires at this cycle, read in the simulated Verilog; what it shows comes from the recorded queues and retirements. The layout of the blocks, however, is a diagram.")];
   function showInfo(id) {
     const p = PARTS[id];
     if (!p) return;
     let h = `<h3>${p.t}</h3><p class="one">${p.one}</p>`;
     const pf = PART_FID[id] || (DIE_BLOCKS.some((b) => b.id === id) ? DIE_FID : null);
-    if (pf) h += `<h4>Ce que montre la vue</h4><p>${fid(pf[0])} ${pf[1]}</p>`;
-    if (p.how) h += `<h4>Comment ça marche</h4><p>${p.how}</p>`;
-    if (p.aiz) h += `<h4>Dans Aizelin</h4><p>${linkProofs(escapeHtml(p.aiz))}</p>`;
-    if (p.proof) h += `<h4>Prouvé ou non</h4><p class="prf">${linkProofs(escapeHtml(p.proof))}</p>`;
-    if (p.enter) h += `<p class="v3-fbtns"><button type="button" class="primary" data-go="die">Entrer : le processeur</button> <button type="button" data-lvl-go="fpga">Le FPGA de l'intérieur</button></p>`;
-    if (BITS_BLOCKS.includes(id) && st.level === "die") h += `<p><button type="button" data-lvl-go="bits">Descendre : ses bits</button></p>`;
+    if (pf) h += `<h4>${L("Ce que montre la vue", "What the view shows")}</h4><p>${fid(pf[0])} ${pf[1]}</p>`;
+    if (p.how) h += `<h4>${L("Comment ça marche", "How it works")}</h4><p>${p.how}</p>`;
+    if (p.aiz) h += `<h4>${L("Dans Aizelin", "In Aizelin")}</h4><p>${linkProofs(escapeHtml(p.aiz))}</p>`;
+    if (p.proof) h += `<h4>${L("Prouvé ou non", "Proved or not")}</h4><p class="prf">${linkProofs(escapeHtml(p.proof))}</p>`;
+    if (p.enter) h += `<p class="v3-fbtns"><button type="button" class="primary" data-go="die">${L("Entrer : le processeur", "Enter: the processor")}</button> <button type="button" data-lvl-go="fpga">${L("Le FPGA de l'intérieur", "The FPGA from inside")}</button></p>`;
+    if (BITS_BLOCKS.includes(id) && st.level === "die") h += `<p><button type="button" data-lvl-go="bits">${L("Descendre : ses bits", "Go down: its bits")}</button></p>`;
     $("v3-info").innerHTML = h;
   }
 
@@ -437,7 +543,7 @@ const V3 = (() => {
   function render() {
     const T = S.T; if (!T || $("v3").hidden) return;
     const t = S.cyc !== null ? S.cyc : timeOf(T, S.k);
-    $("v3-cyc").textContent = t.toLocaleString("fr-FR");
+    $("v3-cyc").textContent = nf(t);
     renderCode(T, t);
     if (st.level === "board") renderBoard(T, t); else if (st.level === "die") renderDie(T, t); else if (st.level === "bits") renderBits(T, t);
     if (st.mode === "live") renderLive(T, t);
@@ -451,24 +557,25 @@ const V3 = (() => {
     const k = S.k, last = k > 0 ? T.R.pc[k - 1] : 0;
     let center = last;
     if (inWin) {
-      tag(T.P.fpc[i], "adresse lue");
-      ["dans f2d", "dans d2e", "dans e2w", "attend la mémoire"].forEach((s, q) => { const e = T.P.slots[i][q]; if (e) tag(e.pc, s); });
+      tag(T.P.fpc[i], L("adresse lue", "fetch address"));
+      L(["dans f2d", "dans d2e", "dans e2w", "attend la mémoire"], ["in f2d", "in d2e", "in e2w", "waits for memory"]).forEach((s, q) => { const e = T.P.slots[i][q]; if (e) tag(e.pc, s); });
       const e = T.P.slots[i][2] || T.P.slots[i][1]; if (e) center = e.pc;
     }
-    if (k > 0) tag(last, "terminée");
+    if (k > 0) tag(last, L("terminée", "done"));
     const lo = Math.max(0, (center >>> 2) - 4) * 4;
     let h = "";
     for (let a = lo; a < lo + 36 && a < RAM_BYTES; a += 4) {
       const w = T.img[a >>> 2], lab = T.labels.get(a), tg = tags.get(a) || [];
       if (lab) h += `<li class="lab">${escapeHtml(lab)} :</li>`;
-      const r = regionOf(a), num = r && CLASS_ORDER.includes(r.cls) ? `n° ${((a - r.lo) >>> 2) + 1}` : hex(a, 4);
+      const r = regionOf(a), num = r && CLASS_ORDER.includes(r.cls) ? `${L("n°", "no.")} ${((a - r.lo) >>> 2) + 1}` : hex(a, 4);
       const txtc = !w ? "—" : S.beginner ? plain(decode(w, a), null, plainCtx(T)) : decode(w, a).text;
       h += `<li class="${tg.length ? "on" : ""}${a === last && k > 0 ? " last" : ""}"><span class="a">${S.beginner ? num : hex(a, 4)}</span>` +
         `<code${S.beginner ? ' class="plain"' : ""}>${escapeHtml(txtc)}</code>${tg.map((s) => `<span class="tg">${s}</span>`).join("")}</li>`;
     }
     $("v3-codelist").innerHTML = h;
-    $("v3-codesub").textContent = (T.prog ? `${T.source || T.prog.name} · ` : "image vérifiée · ") +
-      (inWin ? "les étiquettes donnent l'étage de chaque instruction à ce cycle" : "dernière instruction terminée en surbrillance");
+    $("v3-codesub").textContent = (T.prog ? `${T.source || T.prog.name} · ` : L("image vérifiée · ", "verified image · ")) +
+      (inWin ? L("les étiquettes donnent l'étage de chaque instruction à ce cycle", "the tags give the stage of each instruction at this cycle") :
+        L("dernière instruction terminée en surbrillance", "last finished instruction highlighted"));
   }
   function lastPortWrite(T, t) {
     let j = upperBound(T.W.cyc, t) - 1;
@@ -487,7 +594,7 @@ const V3 = (() => {
         `<span class="bits">${bits.map((b, k) => `<i class="${k === cur ? "now" : ""}${k === 0 || k === 9 ? " fr" : ""}">${b}</i>`).join("")}</span>` +
         `<span class="muted">bit ${cur + 1}/10</span>`;
       ser.classList.add("on");
-    } else { ser.innerHTML = `<b>UART</b><span>ligne au repos (niveau 1)</span>`; ser.classList.remove("on"); }
+    } else { ser.innerHTML = `<b>UART</b><span>${L("ligne au repos (niveau 1)", "line idle (level 1)")}</span>`; ser.classList.remove("on"); }
   }
   function renderBoard(T, t) {
     const pw = lastPortWrite(T, t);
@@ -550,23 +657,23 @@ const V3 = (() => {
       if (!S.beginner) return `0x${hex(a)}`;
       if (a === 0x1001200c) return "port";
       const r = regionOf(a);
-      if (r && CLASS_ORDER.includes(r.cls)) return `instr. n° ${((a - r.lo) >>> 2) + 1}`;
-      if (r && /pile/.test(r.name)) return `pile −${r.hi - a}`;
+      if (r && CLASS_ORDER.includes(r.cls)) return `instr. ${L("n°", "no.")} ${((a - r.lo) >>> 2) + 1}`;
+      if (r && r.stack) return `${L("pile", "stack")} −${r.hi - a}`;
       return r ? `${r.name} +${a - r.lo}` : dec(a);
     };
     if (pi >= 0) {
       const m = T.P.rules[pi] >= 0 ? T.P.rules[pi] : 0, sl = T.P.slots[pi];
-      txt.pc_ = S.beginner ? short(T.P.fpc[pi]) : `adresse 0x${hex(T.P.fpc[pi], 4)}`;
-      if (m & 0xf0) txt.imem = "copie du programme depuis la RAM";
-      else if (m & 1) txt.imem = S.beginner ? `lit ${short(T.P.fpc[pi])}` : `lecture 0x${hex(T.P.fpc[pi], 4)}`;
+      txt.pc_ = S.beginner ? short(T.P.fpc[pi]) : L(`adresse 0x${hex(T.P.fpc[pi], 4)}`, `address 0x${hex(T.P.fpc[pi], 4)}`);
+      if (m & 0xf0) txt.imem = L("copie du programme depuis la RAM", "copy of the program from the RAM");
+      else if (m & 1) txt.imem = S.beginner ? `${L("lit", "reads")} ${short(T.P.fpc[pi])}` : `${L("lecture", "fetch")} 0x${hex(T.P.fpc[pi], 4)}`;
       if ((m >> 8) & 7 && sl[0]) { const d = decode(sl[0].inst, sl[0].pc); txt.dec = sh(sl[0]); d.uses.forEach((r) => r > 0 && rfR.add(r)); }
       if ((m >> 11) & 3 && sl[1]) txt.exe = sh(sl[1]);
     }
     for (let r = lowerBound(T.R.cyc, t); r < T.n && T.R.cyc[r] === t; r++) {
       if (T.R.rd[r] > 0) { rfW.add(T.R.rd[r]); txt.wb = `${ABI[T.R.rd[r]]} ← ${num(T.R.val[r])}`; }
-      else txt.wb = `${decode(T.R.inst[r], T.R.pc[r]).text.split(" ")[0]} terminé`;
+      else txt.wb = `${decode(T.R.inst[r], T.R.pc[r]).text.split(" ")[0]} ${L("terminé", "done")}`;
       const d = decode(T.R.inst[r], T.R.pc[r]);
-      if (T.R.kind[r] >= 5) txt.csr = "accès refusé : trap";
+      if (T.R.kind[r] >= 5) txt.csr = L("accès refusé : trap", "access refused: trap");
       else if (d.cls === "csr" || d.cls === "system") txt.csr = d.text;
     }
     // dernier accès au bus dans les 40 derniers cycles
@@ -574,9 +681,9 @@ const V3 = (() => {
     const wt = w >= 0 ? T.W.cyc[w] : -1, rt = rd >= 0 ? T.Rd.cyc[rd] : -1;
     if (Math.max(wt, rt) > t - 40 && Math.max(wt, rt) >= 0) {
       const isW = wt >= rt, a = isW ? T.W.addr[w] : T.Rd.addr[rd];
-      txt.bus = isW ? `écrit ${short(a)} ← ${num(T.W.data[w])}` : `lit ${short(a)}`;
-      if (a < RAM_BYTES) txt.ram = isW ? `${short(a)} ← ${num(T.W.data[w])}` : `lit ${short(a)}`;
-      else if (a === 0x1001200c && isW) { const ch = (T.W.data[w] >>> 16) & 0xff; txt.port = `octet 0x${hex(ch, 2)}` + (ch >= 32 && ch < 127 ? ` « ${String.fromCharCode(ch)} »` : ""); }
+      txt.bus = isW ? `${L("écrit", "writes")} ${short(a)} ← ${num(T.W.data[w])}` : `${L("lit", "reads")} ${short(a)}`;
+      if (a < RAM_BYTES) txt.ram = isW ? `${short(a)} ← ${num(T.W.data[w])}` : `${L("lit", "reads")} ${short(a)}`;
+      else if (a === 0x1001200c && isW) { const ch = (T.W.data[w] >>> 16) & 0xff; txt.port = `${L("octet", "byte")} 0x${hex(ch, 2)}` + (ch >= 32 && ch < 127 ? L(` « ${String.fromCharCode(ch)} »`, ` “${String.fromCharCode(ch)}”`) : ""); }
     }
     return { txt, rfW, rfR };
   }
@@ -584,11 +691,12 @@ const V3 = (() => {
     const a = activity(T, t);
     const names = a.notes.length ? [...new Set(a.notes)].map((r) => {
       const k = RULES.findIndex((x) => x[0] === r);
-      return k >= 0 ? `<li><code>${r}</code> <span class="muted">${RULES[k][1]}</span></li>` : `<li>${escapeHtml(r === "caractère" ? "un caractère part sur le port de sortie" : r)}</li>`;
-    }).join("") : `<li class="muted">aucune règle visible à ce cycle${a.inWin ? "" : " (hors de la fenêtre du pipeline, seuls les retraits, les accès au bus et les caractères sont enregistrés)"}</li>`;
+      return k >= 0 ? `<li><code>${r}</code> <span class="muted">${RULES[k][1]}</span></li>` : `<li>${escapeHtml(r === "caractère" ? L("un caractère part sur le port de sortie", "a character goes out on the output port") : r)}</li>`;
+    }).join("") : `<li class="muted">${L("aucune règle visible à ce cycle", "no rule visible at this cycle")}${a.inWin ? "" : L(" (hors de la fenêtre du pipeline, seuls les retraits, les accès au bus et les caractères sont enregistrés)", " (outside the pipeline window, only retirements, bus accesses and characters are recorded)")}</li>`;
     $("v3-livelist").innerHTML = names;
-    $("v3-livewin").textContent = a.inWin ? "dans la fenêtre du pipeline : toutes les règles du cycle sont enregistrées" :
-      T.P.cyc.length ? `hors de la fenêtre du pipeline (cycles ${T.P.cyc[0].toLocaleString("fr-FR")} à ${T.P.cyc[T.P.cyc.length - 1].toLocaleString("fr-FR")})` : "cette trace n'enregistre pas le pipeline";
+    $("v3-livewin").textContent = a.inWin ? L("dans la fenêtre du pipeline : toutes les règles du cycle sont enregistrées", "inside the pipeline window: all the rules of the cycle are recorded") :
+      T.P.cyc.length ? L(`hors de la fenêtre du pipeline (cycles ${nf(T.P.cyc[0])} à ${nf(T.P.cyc[T.P.cyc.length - 1])})`, `outside the pipeline window (cycles ${nf(T.P.cyc[0])} to ${nf(T.P.cyc[T.P.cyc.length - 1])})`) :
+        L("cette trace n'enregistre pas le pipeline", "this trace does not record the pipeline");
   }
 
   // ------------------------------------------------------------------------------------------------------------
@@ -623,7 +731,7 @@ const V3 = (() => {
   }
   function livePlay(on) {
     st.playing = on; st.last = 0; st.acc = 0;
-    $("v3-play").textContent = on ? "⏸ pause" : "▶ lecture cycle par cycle";
+    $("v3-play").textContent = on ? "⏸ pause" : L("▶ lecture cycle par cycle", "▶ play cycle by cycle");
     if (on) { stop(); requestAnimationFrame(tick); }
   }
 
@@ -640,7 +748,7 @@ const V3 = (() => {
     let a = c; while (a - 1 >= lo && match(a - 1)) a--;
     return { a, b: c };
   }
-  function journey(T, j) {
+  function journey(T, j) { if (LANG === "en") return journeyEn(T, j);
     const pc = T.R.pc[j], inst = T.R.inst[j], rc = T.R.cyc[j], kind = T.R.kind[j], d = decode(inst, pc);
     const regs = regsAt(T, j), cy = (x) => x ? (x.a === x.b ? `cycle ${x.a.toLocaleString("fr-FR")}` : `cycles ${x.a.toLocaleString("fr-FR")} à ${x.b.toLocaleString("fr-FR")}`) : "";
     const st2 = interval(T, 3, pc, inst, rc), e2w = interval(T, 2, pc, inst, st2 ? st2.a : rc);
@@ -706,17 +814,84 @@ const V3 = (() => {
     for (const s of steps) s.level = ["ftdi", "pc", "leds", "bulb"].includes(s.id) ? "board" : "die";
     return { j, pc, d, steps, inWin: !!(e2w || d2e || f2d) };
   }
+  // le même trajet, en anglais
+  function journeyEn(T, j) {
+    const pc = T.R.pc[j], inst = T.R.inst[j], rc = T.R.cyc[j], kind = T.R.kind[j], d = decode(inst, pc);
+    const regs = regsAt(T, j), cy = (x) => x ? (x.a === x.b ? `cycle ${nf(x.a)}` : `cycles ${nf(x.a)} to ${nf(x.b)}`) : "";
+    const st2 = interval(T, 3, pc, inst, rc), e2w = interval(T, 2, pc, inst, st2 ? st2.a : rc);
+    const d2e = e2w ? interval(T, 1, pc, inst, e2w.a - 1) : null, f2d = d2e ? interval(T, 0, pc, inst, d2e.a - 1) : null;
+    const steps = [];
+    const S_ = (id, title, text, when, fd) => steps.push({ id, title, text, when, fid: fd || (when ? "m" : "c") });
+    const B = S.beginner, ctx = plainCtx(T), VA = (v) => B ? decv(v) : `0x${hex(v)}`;
+    const P_ = (a) => B ? placeOf(T, a) : `0x${hex(a)}`;
+    S_("pc_", "Address", B ? `The program counter points to ${placeOf(T, pc)} and asks the program memory for its contents.` :
+      `The program counter sends the address 0x${hex(pc)} to the program memory.`, f2d ? `cycle ${nf(f2d.a - 1)}` : "");
+    S_("imem", "Fetch", B ? `The program memory returns the instruction: “${plain(d, null, ctx)}” (in assembly: ${d.text}).` :
+      `The program memory returns the word 0x${hex(inst)}: it is the instruction “${d.text}”.`, f2d ? `cycle ${nf(f2d.a)}` : "");
+    if (f2d) S_("f2d", "Waiting", "The word waits for its turn in the f2d queue.", cy(f2d));
+    const ops = d.uses.filter((r) => r > 0).map((r) => `${ABI[r]} = ${VA(regs[r])}`);
+    S_("dec", "Decode", `The decoder recognises “${d.mn || d.text}”` + (ops.length ? ` and reads ${ops.join(", ")} in the register file.` : "."), d2e ? `${cy(d2e)} (in d2e)` : "");
+    const rd = d.uses.filter((r) => r > 0).map((r) => ABI[r]);
+    if (ops.length) S_("rf", "Operands", rd.length > 1 ? `The registers ${rd.join(" and ")} are read.` : `The register ${rd[0]} is read.`, "", "c");
+    S_("exe", "Execute", B ? plain(d, regs, ctx).replace(/^./, (c) => c.toUpperCase()) + "." : explain(d, regs), e2w ? `${cy(e2w)} (in e2w)` : "");
+    const mem = d.cls === "load" || d.cls === "store";
+    if (mem || kind >= 5) {
+      const addr = (regs[d.rs1] + (d.imm | 0)) >>> 0;
+      S_("csr", "Protection", kind >= 5 ? `The PMP refuses the access to ${P_(addr)}: trap, the processor goes to the handler (mtvec), the kernel takes over.` :
+        `The PMP checks that the access to ${P_(addr)} is allowed.`, "", kind >= 5 ? "m" : "i");
+      if (kind < 5) {
+        const lo = e2w ? e2w.a : rc - 40, arr = d.cls === "store" ? T.W : T.Rd;
+        let m = -1; for (let q = lowerBound(arr.cyc, lo); q < arr.cyc.length && arr.cyc[q] <= rc; q++) if (arr.addr[q] === addr) { m = q; break; }
+        const when = m >= 0 ? `cycle ${nf(arr.cyc[m])}` : "";
+        S_("bus", "Bus", B ? (d.cls === "store" ? `The processor asks the bus to write ${addr === 0x1001200c ? "to the output port" : `${dec(regs[d.rs2])} into ${placeOf(T, addr)}`}.` : `The processor asks the bus to read ${placeOf(T, addr)}.`) :
+          d.cls === "store" ? `Write request on the bus: address 0x${hex(addr)}, data 0x${hex(regs[d.rs2])}.` : `Read request on the bus: address 0x${hex(addr)}.`, when);
+        if (addr === 0x1001200c) {
+          const ch = (regs[d.rs2] >>> 16) & 0xff;
+          let cnt = 0; if (m >= 0) for (let q = 0; q <= m; q++) if (T.W.addr[q] === 0x1001200c) cnt++;
+          const prev = cnt >= 2 ? T.C.code[cnt - 2] : 0, ox = `0x${hex(ch, 2)}`;
+          const term = ch === 10 ? "The PC's terminal moves to a new line." :
+            ch >= 32 && ch < 127 ? `The PC's terminal displays “${String.fromCharCode(ch)}”.` :
+            ch >= 0xc2 && ch <= 0xf4 ? `The PC's terminal receives ${ox}, first byte of an accented character (UTF-8): it will display it with the next byte.` :
+            ch >= 0x80 && ch < 0xc0 && prev >= 0xc2 && prev <= 0xdf ? `The PC's terminal completes the character “${new TextDecoder().decode(new Uint8Array([prev, ch]))}” (two bytes in UTF-8).` :
+            `The byte ${ox} is not a character: the PC's terminal displays nothing.`;
+          S_("port", "Port", `The output port receives the byte ${ox}${ch >= 32 && ch < 127 ? ` (“${String.fromCharCode(ch)}”)` : ""} in bits 23..16.`, when, "m");
+          S_("ftdi", "Serial line", `On the board, system.v sends the byte bit by bit on the serial line to the FT231X USB-serial converter.`, "");
+          S_("pc", "PC", term, "");
+          const b23 = (regs[d.rs2] >>> 23) & 1, bits = (~cnt & 63).toString(2).padStart(6, "0");
+          S_("leds", "LEDs", `The same write advances the LED counter: ${cnt} write${cnt > 1 ? "s" : ""} to the port` +
+            (cnt >= 64 ? ` (6-bit counter: ${cnt} mod 64 = ${cnt & 63})` : "") + `, LEDs 5 to 0 show its inverse (${bits}). ` +
+            `Bit 23 of the data is ${b23}: LED 7 ${b23 ? "off" : "on"}.`, "");
+          S_("bulb", "Bulb", `The bulb follows bit 23: ${b23 ? "on" : "off"}.`, "");
+        } else S_(addr < RAM_BYTES ? "ram" : "bus", "Memory", d.cls === "store" ? `The RAM stores the data ${B ? "in " + placeOf(T, addr) : "at 0x" + hex(addr)}.` : `The RAM returns the data from ${P_(addr)}.`, when);
+      }
+    }
+    if (d.cls === "csr" || d.cls === "system") S_("csr", "Privileged state", d.cls === "csr" ? "The instruction reads or writes a CSR (control register)." : "The instruction changes the privileged state (trap, return from trap).", "", "i");
+    const after = T.R.rd[j] > 0 ? (B ? `${ABI[T.R.rd[j]]} (${regRole(T.R.rd[j])}) receives ${dec(T.R.val[j])}` : `${ABI[T.R.rd[j]]} ← 0x${hex(T.R.val[j])}`) : "";
+    if (!(addrIsPort(d, regs))) {
+      S_("wb", "Retirement", `The instruction ends (rule ${KIND_RULE[kind]})` + (after ? `: ${after}.` : "."), `cycle ${nf(rc)}`);
+      if (after) S_("rf", "Result", B ? `In the register file, ${after}.` : `The register file receives ${after}.`, "", "m");
+    } else {
+      steps.splice(steps.findIndex((s) => s.id === "port") + 1, 0, { id: "wb", title: "Retirement", text: `The store is acknowledged (rule ${KIND_RULE[kind]}).`, when: `cycle ${nf(rc)}`, fid: "m" });
+    }
+    for (const s of steps) s.level = ["ftdi", "pc", "leds", "bulb"].includes(s.id) ? "board" : "die";
+    return { j, pc, d, steps, inWin: !!(e2w || d2e || f2d) };
+  }
   function addrIsPort(d, regs) { return d.cls === "store" && ((regs[d.rs1] + (d.imm | 0)) >>> 0) === 0x1001200c; }
   function startFollow(j) {
     const T = S.T; if (!T || T.n === 0) return;
     if (j === undefined) j = Math.max(0, S.k - 1);
     st.follow = journey(T, j); st.fstep = -1;
     const f = st.follow;
-    let h = `<h3>Suivre « ${escapeHtml(S.beginner ? plain(f.d, null, plainCtx(T)) : f.d.text)} »</h3><p class="muted small">${(j + 1).toLocaleString("fr-FR")}ᵉ instruction exécutée, ${S.beginner ? escapeHtml(placeOf(T, f.pc)) + ` (${escapeHtml(f.d.text)})` : `adresse 0x${hex(f.pc)}`}` +
-      (f.inWin ? " ; cycles lus dans la fenêtre du pipeline" : " ; hors de la fenêtre du pipeline : seul le cycle du retrait est connu, le trajet est celui de son type d'instruction") + "</p><ol class=\"v3-steps\">";
+    const what = escapeHtml(S.beginner ? plain(f.d, null, plainCtx(T)) : f.d.text), wher = S.beginner ? escapeHtml(placeOf(T, f.pc)) + ` (${escapeHtml(f.d.text)})` : L("adresse", "address") + ` 0x${hex(f.pc)}`;
+    let h = L(`<h3>Suivre « ${what} »</h3><p class="muted small">${nf(j + 1)}ᵉ instruction exécutée, ${wher}` +
+      (f.inWin ? " ; cycles lus dans la fenêtre du pipeline" : " ; hors de la fenêtre du pipeline : seul le cycle du retrait est connu, le trajet est celui de son type d'instruction"),
+      `<h3>Follow “${what}”</h3><p class="muted small">instruction no. ${nf(j + 1)} executed, ${wher}` +
+      (f.inWin ? "; cycles read in the pipeline window" : "; outside the pipeline window: only the cycle of the retirement is known, the path is the one of its type of instruction")) + "</p><ol class=\"v3-steps\">";
     f.steps.forEach((s, i) => { h += `<li data-i="${i}"><b>${s.title}</b> ${fid(s.fid)}${s.when ? ` <span class="when">${s.when}</span>` : ""}<br><span>${escapeHtml(s.text)}</span></li>`; });
-    h += `</ol><p class="v3-fbtns"><button type="button" id="v3-freplay" class="primary">▶ rejouer le trajet</button> <button type="button" id="v3-fcur">suivre l'instruction courante</button></p>` +
-      `<p class="muted small">Chaque étape est lue dans la trace (valeurs des registres, requêtes du bus, cycles). Le Verilog qui produit cette trace vient du modèle Kami prouvé ; le trajet affiché est observé, l'énoncé qui le couvre (KamiPrivEnd.p4mm_priv_sound) vaut pour toutes les exécutions.</p>`;
+    h += L(`</ol><p class="v3-fbtns"><button type="button" id="v3-freplay" class="primary">▶ rejouer le trajet</button> <button type="button" id="v3-fcur">suivre l'instruction courante</button></p>` +
+      `<p class="muted small">Chaque étape est lue dans la trace (valeurs des registres, requêtes du bus, cycles). Le Verilog qui produit cette trace vient du modèle Kami prouvé ; le trajet affiché est observé, l'énoncé qui le couvre (KamiPrivEnd.p4mm_priv_sound) vaut pour toutes les exécutions.</p>`,
+      `</ol><p class="v3-fbtns"><button type="button" id="v3-freplay" class="primary">▶ replay the path</button> <button type="button" id="v3-fcur">follow the current instruction</button></p>` +
+      `<p class="muted small">Every step is read in the trace (register values, bus requests, cycles). The Verilog that produces this trace comes from the proved Kami model; the path shown is observed, the statement that covers it (KamiPrivEnd.p4mm_priv_sound) holds for every execution.</p>`);
     $("v3-info").innerHTML = linkProofs(h);
     playFollow();
   }
@@ -752,14 +927,14 @@ const V3 = (() => {
     const g = document.querySelector("#v3-world .tok"); if (!g) { setTimeout(done, ms); return; }
     // position le long de la ligne brisée, à vitesse constante
     const len = [0]; for (let k = 1; k < pts.length; k++) len.push(len[k - 1] + Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y));
-    const L = len[len.length - 1];
+    const Ltot = len[len.length - 1];
     const at = (s) => { let k = 1; while (k < pts.length - 1 && len[k] < s) k++; const a = pts[k - 1], b = pts[k] || a, w = len[k] - len[k - 1] || 1, u = (s - len[k - 1]) / w; return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }; };
     const big = st.level === "board";
     g.innerHTML = `<circle r="${big ? 28 : 18}" class="halo"/><circle r="${big ? 12 : 8}" class="core"/>`;
     const t0 = performance.now();
     const step = (now) => {
       const u = Math.min(1, (now - t0) / ms), e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
-      const p = L ? at(e * L) : pts[0];
+      const p = Ltot ? at(e * Ltot) : pts[0];
       g.querySelectorAll("circle").forEach((c) => { c.setAttribute("cx", p.x); c.setAttribute("cy", p.y); });
       if (u < 1) st.anim = requestAnimationFrame(step); else done();
     };
@@ -779,14 +954,22 @@ const V3 = (() => {
     if (m === "follow") { const away = st.level !== "die"; if (away) setLevel("die"); setTimeout(() => startFollow(), away ? 300 : 0); }
     render();
   }
-  const INTRO = `<h3>Explorer la carte</h3><p class="one">Cliquez sur un composant pour savoir ce que c'est, comment il marche et ce qu'il fait dans Aizelin.</p>
+  const INTRO = LANG === "en" ? `<h3>Explore the board</h3><p class="one">Click a component to find out what it is, how it works and what it does in Aizelin.</p>
+    <p>Above the scene, choose the program loaded at power-on: the verified image (kernel and two processes) or a small bare program (text, bulb, arithmetic, sort, exceptions). Everything that lights up here comes from the simulation of that program on the processor's Verilog.</p>
+    <p>Drag the background to rotate the view; Ctrl + wheel to zoom; double-click a component to see it close up (“3D view” brings back the whole). The large component in the centre, marked ECP5, is the FPGA: <b>click it to enter the chip</b> and see the processor.</p>
+    <p class="muted small">The LEDs, the bulb and the PC's terminal follow the loaded trace: move the playback slider at the top to see them change.</p>` : `<h3>Explorer la carte</h3><p class="one">Cliquez sur un composant pour savoir ce que c'est, comment il marche et ce qu'il fait dans Aizelin.</p>
     <p>Au-dessus de la scène, choisissez le programme chargé au démarrage : l'image vérifiée (noyau et deux processus) ou un petit programme nu (texte, ampoule, calcul, tri, exceptions). Tout ce qui s'allume ici vient de la simulation de ce programme sur le Verilog du processeur.</p>
     <p>Faites glisser le fond pour tourner la vue ; Ctrl + molette pour zoomer ; double-cliquez sur un composant pour le voir de près (« Vue 3D » ramène à l'ensemble). Le grand composant au centre, marqué ECP5, est le FPGA : <b>cliquez dessus pour entrer dans la puce</b> et voir le processeur.</p>
     <p class="muted small">Les LED, l'ampoule et le terminal du PC suivent la trace chargée : déplacez le curseur de lecture en haut pour les voir changer.</p>`;
   const fullWin = (T) => T.P.cyc.length > 0 && T.P.cyc[0] <= 1 && T.P.cyc[T.P.cyc.length - 1] >= T.cycles - 1;
-  const liveIntro = (T) => `<h3>Temps réel</h3><p class="one">Chaque bloc s'allume quand il travaille, cycle par cycle.</p>
+  const liveIntro = (T) => LANG === "en" ? `<h3>Real time</h3><p class="one">Each block lights up when it works, cycle by cycle.</p>
+    <p>${T && fullWin(T) ? "The pipeline is recorded over the whole simulation: at every cycle, you see all the rules of the processor and what each queue holds." :
+      `Inside the pipeline window (≈ ${T && T.P.cyc.length ? nf(Math.round(T.P.cyc.length / 1000)) + ",000" : "8,000"} cycles recorded), you see all the rules of the processor and what each queue holds; elsewhere, the retirements, the bus accesses and the characters.`}
+    Each block writes what it handles: fetch address, instruction decoded or executed, value written, memory access, byte sent to the port. The register file shows its 32 registers: in blue those the decoder reads, in amber the one that receives a result; hover over a cell for its value.
+    Click a block for its explanation, a queue to follow the instruction it holds. Below the scene, the code shows where each instruction in flight is.</p>
+    <p class="small">${fid("m")} rules that fire, contents of the queues, retirements, bus accesses; ${fid("c")} register values and registers read; ${fid("i")} layout of the blocks and wires.</p>` : `<h3>Temps réel</h3><p class="one">Chaque bloc s'allume quand il travaille, cycle par cycle.</p>
     <p>${T && fullWin(T) ? "Le pipeline est enregistré sur toute la simulation : à chaque cycle, on voit toutes les règles du processeur et ce que contient chaque file." :
-      `Dans la fenêtre du pipeline (≈ ${T && T.P.cyc.length ? Math.round(T.P.cyc.length / 1000).toLocaleString("fr-FR") + " 000" : "8 000"} cycles enregistrés), on voit toutes les règles du processeur et ce que contient chaque file ; ailleurs, les retraits, les accès au bus et les caractères.`}
+      `Dans la fenêtre du pipeline (≈ ${T && T.P.cyc.length ? nf(Math.round(T.P.cyc.length / 1000)) + " 000" : "8 000"} cycles enregistrés), on voit toutes les règles du processeur et ce que contient chaque file ; ailleurs, les retraits, les accès au bus et les caractères.`}
     Chaque bloc écrit ce qu'il manipule : adresse lue, instruction décodée ou exécutée, valeur écrite, accès à la mémoire, octet envoyé au port. Le banc de registres montre ses 32 registres : en bleu ceux que le décodeur lit, en ambre celui qui reçoit un résultat ; survolez une case pour sa valeur.
     Cliquez sur un bloc pour l'explication, sur une file pour suivre l'instruction qu'elle contient. Sous la scène, le code montre où se trouve chaque instruction en vol.</p>
     <p class="small">${fid("m")} règles qui tirent, contenu des files, retraits, accès au bus ; ${fid("c")} valeurs des registres et registres lus ; ${fid("i")} disposition des blocs et des fils.</p>`;
@@ -841,8 +1024,8 @@ const V3 = (() => {
       if (!tl) { hv.textContent = ""; return; }
       const T0 = plcTile(+tl.dataset.tile), n = T0.inits.filter((x) => x).length;
       let f = 0; for (let k = 0; k < 8; k++) f += (T0.ff >> k) & 1;
-      const kinds = [...new Set(T0.modes.replace(/-/g, ""))].map((m) => ({ L: "logique", C: "retenue", D: "RAM", W: "RAM" })[m] || m);
-      hv.textContent = `tuile R${T0.r}C${T0.c} · ${n} LUT · ${f} bascule${f > 1 ? "s" : ""} · ${kinds.join(", ")}`;
+      const kinds = [...new Set(T0.modes.replace(/-/g, ""))].map((m) => (LANG === "en" ? { L: "logic", C: "carry", D: "RAM", W: "RAM" } : { L: "logique", C: "retenue", D: "RAM", W: "RAM" })[m] || m);
+      hv.textContent = L(`tuile R${T0.r}C${T0.c} · ${n} LUT · ${f} bascule${f > 1 ? "s" : ""} · ${kinds.join(", ")}`, `tile R${T0.r}C${T0.c} · ${n} LUT · ${f} flip-flop${f > 1 ? "s" : ""} · ${kinds.join(", ")}`);
     });
     world.addEventListener("dblclick", (e) => {
       const b = e.target.closest("[data-part]"); if (!b || b.dataset.part === "fpga") return;
@@ -857,7 +1040,7 @@ const V3 = (() => {
     $("v3-cprev").onclick = () => { livePlay(false); if (S.T) seekCycle((S.cyc !== null ? S.cyc : timeOf(S.T, S.k)) - 1); };
     $("v3-cnext").onclick = () => { livePlay(false); if (S.T) seekCycle((S.cyc !== null ? S.cyc : timeOf(S.T, S.k)) + 1); };
     $("v3-gowin").onclick = () => { if (S.T && S.T.P.cyc.length) { livePlay(false); seekCycle(S.T.P.cyc[0] + 440); } };
-    $("v3-rate").oninput = (e) => { st.rate = Math.round(Math.pow(10, +e.target.value)); $("v3-ratev").textContent = st.rate + " cycles/s"; };
+    $("v3-rate").oninput = (e) => { st.rate = Math.round(Math.pow(10, +e.target.value)); $("v3-ratev").textContent = nf(st.rate) + " cycles/s"; };
     $("v3-rate").oninput({ target: $("v3-rate") });
     $("v3-tourbtn").onclick = startTour;
     $("v3-tourx").onclick = endTour;
@@ -877,7 +1060,7 @@ const V3 = (() => {
   // premier ecall, première instruction du noyau, premier caractère), les cycles cités sont donc ceux de la trace.
   const TOUR_TRACE = "traces/demo.trace";
   function tourSteps(T) {
-    const R = T.R, n = T.n, fr = (c) => c.toLocaleString("fr-FR");
+    const R = T.R, n = T.n, fr = nf;
     const find = (p, from) => { for (let j = from || 0; j < n; j++) if (p(j)) return j; return -1; };
     const jUser = find((j) => isUser(R.cls[j]));
     const jCall = find((j) => isUser(R.cls[j]) && R.inst[j] === 0x00000073, jUser);
@@ -885,6 +1068,24 @@ const V3 = (() => {
     let jSt = lowerBound(R.cyc, T.C.cyc[0]);
     for (let k = jSt; k < jSt + 6 && k < n; k++) if (decode(R.inst[k], R.pc[k]).cls === "store") { jSt = k; break; }
     const line = Math.min(T.C.cyc.length - 1, MSG.length - 1);
+    if (LANG === "en") return [
+      { t: "The board", mode: "explorer", level: "board", part: "fpga", k: 0,
+        p: `<p>A ULX3S board, as a diagram. The large black component is the <b>FPGA</b>, a chip whose circuits you draw yourself: Aizelin's processor was placed in it, written and proved in Rocq, then translated into Verilog and logic gates.</p><p>Around it: the oscillator that sets the pace, the USB-serial converter linked to the PC, eight LEDs and a bulb. Everything that lights up during the tour comes from a simulation of the real Verilog: nothing is made up.</p>` },
+      { t: "Power-on", mode: "live", part: "imem", cyc: 300,
+        p: `<p>We enter the chip. At power-on, the processor copies the program, word by word, from the RAM into its instruction memory (rules <code>pgmInit</code>, about 4,100 cycles): the program memory, the bus and the RAM light up. Nothing runs yet.</p>` },
+      { t: "Boot", mode: "live", part: "csr", cyc: R.cyc[0],
+        p: `<p>Cycle ${fr(R.cyc[0])}: first instruction, at address 0, in <b>machine mode</b> (all rights). It is <code>boot.s</code>: it sets up memory protection (PMP), the address of the trap handler (<code>mtvec</code>) and the contexts of the two programs.</p><p class="small">Proved: KernelBoot.boot_correct.</p>` },
+      { t: "The producer starts", mode: "live", part: "csr", cyc: R.cyc[jUser],
+        p: `<p>Cycle ${fr(R.cyc[jUser])}: the instruction <code>mret</code> switches the processor to <b>user mode</b>, and the first program, the producer, starts. From now on the PMP locks it in: it writes only into its own stack, and can neither read nor execute the other program's code.</p><p class="small">Proved: KernelUSys.user_store_confined, KHwIso.hw_system_iso.</p>` },
+      { t: "A system call", mode: "live", part: "pc_", cyc: R.cyc[jCall],
+        p: `<p>Cycle ${fr(R.cyc[jCall])}: the producer wants to send a letter and executes <code>ecall</code>. The processor discards the instructions it had already started (“wrong path”), keeps the address of the call in <code>mepc</code> and jumps to the handler, which saves the 31 registers.</p><p class="small">Proved: KernelMT2.trap_entry_RT.</p>` },
+      { t: "The kernel decides", mode: "live", part: "exe", cyc: R.cyc[jKern],
+        p: `<p>Cycle ${fr(R.cyc[jKern])}: the microkernel, written in bedrock2 and compiled by a proved compiler, reads the request in the saved registers, puts the letter in a queue, then hands over to the other program, the consumer.</p><p class="small">Proved: Kernel.kernel_trap_ok, AbsKernel.step. Every pass through the kernel in this trace is also checked against this statement: ${T.ks.filter((p) => p.ok).length} out of ${T.ks.filter((p) => p.ok !== undefined).length} conform.</p>` },
+      { t: "“H” leaves the board", mode: "follow", k: jSt + 1,
+        p: `<p>Cycle ${fr(T.C.cyc[0])}: the consumer received the letter and writes it to the output port. Follow it: from the program counter to the memory, then out of the chip, to the PC's terminal, the LEDs and the bulb. The detail of each step appears below; click a step to go back to it.</p>` },
+      { t: "Proved, or observed?", mode: "explorer", level: "board", part: "pc", cyc: T.C.cyc[line],
+        p: `<p>What you saw is <b>one</b> execution, observed. What is proved holds for <b>all</b> of them: the port only receives a prefix of “Hello from CompCert” repeated (KHwOut.hw_output), the output always moves forward (KHwProg.p4mm_output_progress), no program writes into the other's memory (KHwIso.hw_system_iso).</p><p>Outside the proofs: the translation into Verilog, synthesis, and time. To go further: the other programs, above the scene, and the detailed lab, second tab.</p>` },
+    ];
     return [
       { t: "La carte", mode: "explorer", level: "board", part: "fpga", k: 0,
         p: `<p>Une carte ULX3S, schématisée. Le grand composant noir est le <b>FPGA</b>, une puce dont on dessine soi-même les circuits : on y a placé le processeur d'Aizelin, écrit et prouvé en Rocq, puis traduit en Verilog et en portes logiques.</p><p>Autour : l'oscillateur qui donne la cadence, le convertisseur USB-série relié au PC, huit LED et une ampoule. Tout ce qui s'allume pendant la visite vient d'une simulation du vrai Verilog : rien n'est inventé.</p>` },
@@ -929,11 +1130,11 @@ const V3 = (() => {
       if (st.level !== before) setTimeout(after, 340); else after();
     }
     $("v3-tour").hidden = false;
-    $("v3-tourn").textContent = `Visite guidée · ${i + 1} / ${tour.steps.length}`;
+    $("v3-tourn").textContent = `${L("Visite guidée", "Guided tour")} · ${i + 1} / ${tour.steps.length}`;
     $("v3-tourt").textContent = s.t;
     $("v3-tourp").innerHTML = linkProofs(s.p);
     $("v3-tourprev").disabled = i === 0;
-    $("v3-tournext").textContent = i === tour.steps.length - 1 ? "terminer" : "suivant ▶";
+    $("v3-tournext").textContent = i === tour.steps.length - 1 ? L("terminer", "finish") : L("suivant ▶", "next ▶");
   }
 
   // ------------------------------------------------------------------------------------------------------------
@@ -954,11 +1155,12 @@ const V3 = (() => {
     const [r, c, modes, inits, ff] = FPGA_DATA.plc[i].split(",");
     return { i, r: +r, c: +c, modes, inits: Array.from({ length: 8 }, (_, k) => parseInt(inits.slice(4 * k, 4 * k + 4), 16)), ff: parseInt(ff, 16) };
   }
-  const MODE_TXT = { L: "logique (2 LUT)", C: "additionneur 2 bits", D: "RAM distribuée", W: "écriture de RAM", "-": "inutilisée" };
+  const MODE_TXT = LANG === "en" ? { L: "logic (2 LUTs)", C: "2-bit adder", D: "distributed RAM", W: "RAM write", "-": "unused" } :
+    { L: "logique (2 LUT)", C: "additionneur 2 bits", D: "RAM distribuée", W: "écriture de RAM", "-": "inutilisée" };
 
   function buildFpga(world) {
-    const D = typeof FPGA_DATA !== "undefined" ? FPGA_DATA : null, L = LEVELS.fpga, s = 8, ox = 24, oy = 24;
-    if (!D) { plate(world, L.w, L.h, `<text x="40" y="60" class="lbl">Données du FPGA absentes (lab/fpga-data.js).</text>`); return; }
+    const D = typeof FPGA_DATA !== "undefined" ? FPGA_DATA : null, LV = LEVELS.fpga, s = 8, ox = 24, oy = 24;
+    if (!D) { plate(world, LV.w, LV.h, L(`<text x="40" y="60" class="lbl">Données du FPGA absentes (lab/fpga-data.js).</text>`, `<text x="40" y="60" class="lbl">FPGA data missing (lab/fpga-data.js).</text>`)); return; }
     let g = `<rect class="chip" x="${ox - 8}" y="${oy - 8}" width="${D.cols * s + 16}" height="${D.rows * s + 16}"/>`;
     for (let c = 0; c < D.cols; c += 10) g += `<text class="ruler" x="${ox + c * s}" y="${oy - 12}">C${c}</text>`;
     for (let r = 0; r < D.rows; r += 10) g += `<text class="ruler" x="${ox - 12}" y="${oy + r * s + 6}" text-anchor="end">R${r}</text>`;
@@ -970,49 +1172,50 @@ const V3 = (() => {
     });
     for (const [r, c] of D.ebr) g += `<rect class="ebr" x="${ox + c * s - 1}" y="${oy + r * s - 1}" width="${s + 1}" height="${s + 1}"/>`;
     for (const [r, c] of D.dsp) g += `<rect class="dsp" x="${ox + c * s - 1}" y="${oy + r * s - 1}" width="${s + 1}" height="${s + 1}"/>`;
-    plate(world, L.w, L.h, `<g>${g}</g>`);
+    plate(world, LV.w, LV.h, `<g>${g}</g>`);
   }
   function buildTile(world) {
-    const T0 = st.tile, L = LEVELS.tile;
-    let g = `<rect class="frame" x="20" y="20" width="${L.w - 40}" height="${L.h - 40}"/>` +
-      `<text class="h" x="40" y="54">TUILE R${T0.r}C${T0.c} · rangée ${T0.r}, colonne ${T0.c} du FPGA</text>`;
+    const T0 = st.tile, LV = LEVELS.tile;
+    let g = `<rect class="frame" x="20" y="20" width="${LV.w - 40}" height="${LV.h - 40}"/>` +
+      `<text class="h" x="40" y="54">${L(`TUILE R${T0.r}C${T0.c} · rangée ${T0.r}, colonne ${T0.c} du FPGA`, `TILE R${T0.r}C${T0.c} · row ${T0.r}, column ${T0.c} of the FPGA`)}</text>`;
     for (let sl = 0; sl < 4; sl++) {
       const y = 80 + sl * 130, mode = T0.modes[sl];
-      g += `<rect class="slice${mode === "C" ? " carry" : ""}" x="40" y="${y}" width="${L.w - 80}" height="114"/>` +
-        `<text class="h2" x="56" y="${y + 22}">TRANCHE ${"ABCD"[sl]}</text><text class="lbl" x="56" y="${y + 40}">${MODE_TXT[mode] || mode}</text>`;
+      g += `<rect class="slice${mode === "C" ? " carry" : ""}" x="40" y="${y}" width="${LV.w - 80}" height="114"/>` +
+        `<text class="h2" x="56" y="${y + 22}">${L("TRANCHE", "SLICE")} ${"ABCD"[sl]}</text><text class="lbl" x="56" y="${y + 40}">${MODE_TXT[mode] || mode}</text>`;
       for (let k = 0; k < 2; k++) {
         const init = T0.inits[2 * sl + k], x = 300 + k * 230, used = init !== 0 || mode !== "-";
         g += `<g class="lutbox${used ? "" : " off"}" data-lut="${sl},${k}"><rect x="${x}" y="${y + 14}" width="200" height="86"/>` +
           `<text class="h2" x="${x + 12}" y="${y + 34}">LUT K${k}</text><text class="mono" x="${x + 12}" y="${y + 52}">INIT 0x${init.toString(16).padStart(4, "0")}</text>`;
         for (let b = 0; b < 16; b++) g += `<rect class="bit${(init >> (15 - b)) & 1 ? " one" : ""}" x="${x + 12 + b * 11}" y="${y + 64}" width="9" height="12"/>`;
-        g += `<text class="tiny" x="${x + 12}" y="${y + 92}">bit 15 … bit 0 · cliquer pour l'ouvrir</text></g>`;
+        g += `<text class="tiny" x="${x + 12}" y="${y + 92}">bit 15 … bit 0 · ${L("cliquer pour l'ouvrir", "click to open it")}</text></g>`;
       }
       for (let k = 0; k < 2; k++) {
         const on = (T0.ff >> (2 * sl + k)) & 1, x = 770, yy = y + 14 + k * 46;
         g += `<rect class="ff${on ? " on" : ""}" x="${x}" y="${yy}" width="70" height="38"/><text class="mono" x="${x + 10}" y="${yy + 24}">FF${k}${on ? "" : " –"}</text>`;
       }
-      if (mode === "C" && sl < 3 && T0.modes[sl + 1] === "C") g += `<path class="carryarrow" d="M60 ${y + 114} V${y + 130}"/><text class="tiny" x="66" y="${y + 126}">retenue</text>`;
+      if (mode === "C" && sl < 3 && T0.modes[sl + 1] === "C") g += `<path class="carryarrow" d="M60 ${y + 114} V${y + 130}"/><text class="tiny" x="66" y="${y + 126}">${L("retenue", "carry")}</text>`;
     }
-    plate(world, L.w, L.h, g);
+    plate(world, LV.w, LV.h, g);
   }
   // LUT à 4 entrées : 16 bits de mémoire (la table de vérité) et un arbre de multiplexeurs 2 → 1 piloté par les
   // entrées A (premier niveau) … D (dernier) ; le bit choisi est celui d'indice D·8 + C·4 + B·2 + A.
   function lutFunction(init) {
     const deps = [0, 1, 2, 3].filter((v) => { for (let x = 0; x < 16; x++) if (((init >> x) & 1) !== ((init >> (x ^ (1 << v))) & 1)) return true; return false; });
     const N = "ABCD";
-    if (init === 0) return "toujours 0"; if (init === 0xffff) return "toujours 1";
-    if (deps.length === 1) { const v = deps[0]; return ((init >> (1 << v)) & 1) ? `copie de l'entrée ${N[v]}` : `inverse de l'entrée ${N[v]} (porte NON)`; }
+    if (init === 0) return L("toujours 0", "always 0"); if (init === 0xffff) return L("toujours 1", "always 1");
+    if (deps.length === 1) { const v = deps[0]; return ((init >> (1 << v)) & 1) ? L(`copie de l'entrée ${N[v]}`, `copy of input ${N[v]}`) : L(`inverse de l'entrée ${N[v]} (porte NON)`, `inverse of input ${N[v]} (NOT gate)`); }
     if (deps.length === 2) {
       const [a, b] = deps, t = [0, 1, 2, 3].map((x) => (init >> (((x & 1) << a) | (((x >> 1) & 1) << b))) & 1).join("");
-      const name = { "0001": "ET", "0111": "OU", "0110": "OU exclusif", "1110": "NON-ET", "1000": "NON-OU", "1001": "égalité (NON-OU exclusif)" }[t];
-      return name ? `${name} de ${N[a]} et ${N[b]}` : `fonction de ${N[a]} et ${N[b]}`;
+      const name = (LANG === "en" ? { "0001": "AND", "0111": "OR", "0110": "XOR", "1110": "NAND", "1000": "NOR", "1001": "equality (XNOR)" } :
+        { "0001": "ET", "0111": "OU", "0110": "OU exclusif", "1110": "NON-ET", "1000": "NON-OU", "1001": "égalité (NON-OU exclusif)" })[t];
+      return name ? L(`${name} de ${N[a]} et ${N[b]}`, `${name} of ${N[a]} and ${N[b]}`) : L(`fonction de ${N[a]} et ${N[b]}`, `function of ${N[a]} and ${N[b]}`);
     }
-    return `fonction de ${deps.length} entrées (${deps.map((v) => N[v]).join(", ")})`;
+    return L(`fonction de ${deps.length} entrées (${deps.map((v) => N[v]).join(", ")})`, `function of ${deps.length} inputs (${deps.map((v) => N[v]).join(", ")})`);
   }
   function buildLut(world) {
-    const L = LEVELS.lut, init = st.lut.init, inp = st.lutIn, idx = inp[0] | (inp[1] << 1) | (inp[2] << 2) | (inp[3] << 3);
-    let g = `<rect class="frame" x="20" y="20" width="${L.w - 40}" height="${L.h - 40}"/>` +
-      `<text class="h" x="40" y="54">LUT ${"ABCD"[st.lut.s]}.K${st.lut.k} de la tuile R${st.tile.r}C${st.tile.c} · INIT 0x${init.toString(16).padStart(4, "0")} · ${lutFunction(init)}</text>`;
+    const LV = LEVELS.lut, init = st.lut.init, inp = st.lutIn, idx = inp[0] | (inp[1] << 1) | (inp[2] << 2) | (inp[3] << 3);
+    let g = `<rect class="frame" x="20" y="20" width="${LV.w - 40}" height="${LV.h - 40}"/>` +
+      `<text class="h" x="40" y="54">LUT ${"ABCD"[st.lut.s]}.K${st.lut.k} ${L("de la tuile", "of tile")} R${st.tile.r}C${st.tile.c} · INIT 0x${init.toString(16).padStart(4, "0")} · ${lutFunction(init)}</text>`;
     // 16 cellules mémoire, à gauche
     for (let b = 0; b < 16; b++) {
       const y = 80 + b * 31, v = (init >> b) & 1, sel = b === idx;
@@ -1031,42 +1234,42 @@ const V3 = (() => {
           `<text class="tiny" x="${x + 6}" y="${y + 4}">${bitsel}</text>`;
         nys.push(y);
       }
-      ys = nys; g += `<text class="h2" x="${x - 6}" y="${L.h - 40}">entrée ${"ABCD"[lev]}</text>`;
+      ys = nys; g += `<text class="h2" x="${x - 6}" y="${LV.h - 40}">${LANG === "en" ? "input" : "entrée"} ${"ABCD"[lev]}</text>`;
       if (lev < 3) x0 += 0;
     }
     const out = (init >> idx) & 1, xo = x0 + 3 * 140 + 30;
     g += `<path class="wire hot" d="M${xo} ${ys[0]} H${xo + 60}"/><rect class="sram${out ? " one" : ""}" x="${xo + 60}" y="${ys[0] - 14}" width="60" height="28"/>` +
-      `<text class="mono" x="${xo + 72}" y="${ys[0] + 5}">Z = ${out}</text><text class="tiny" x="${xo + 60}" y="${ys[0] + 30}">sortie de la LUT</text>`;
+      `<text class="mono" x="${xo + 72}" y="${ys[0] + 5}">Z = ${out}</text><text class="tiny" x="${xo + 60}" y="${ys[0] + 30}">${LANG === "en" ? "output of the LUT" : "sortie de la LUT"}</text>`;
     // boutons d'entrée
     for (let v = 0; v < 4; v++) g += `<g class="inbtn" data-in="${v}"><rect x="${640 + v * 56}" y="70" width="46" height="34" class="${inp[v] ? "one" : ""}"/><text class="mono" x="${650 + v * 56}" y="92">${"ABCD"[v]}=${inp[v]}</text></g>`;
-    g += `<text class="tiny" x="640" y="120">cliquer sur une entrée pour la basculer</text>`;
-    plate(world, L.w, L.h, g);
+    g += `<text class="tiny" x="640" y="120">${LANG === "en" ? "click an input to toggle it" : "cliquer sur une entrée pour la basculer"}</text>`;
+    plate(world, LV.w, LV.h, g);
   }
   // Transistors : la cellule mémoire qui garde un bit de la table (deux inverseurs bouclés) et un inverseur CMOS
   // détaillé ; l'entrée de l'inverseur est la sortie Z de la LUT ; un transistor qui conduit est hachuré.
   function buildCmos(world) {
-    const L = LEVELS.cmos, v = st.cmosIn, out = v ? 0 : 1;
+    const LV = LEVELS.cmos, v = st.cmosIn, out = v ? 0 : 1;
     const P = (x, y, on, label) => `<g class="tr${on ? " on" : ""}"><rect x="${x}" y="${y}" width="70" height="44"/><path d="M${x - 24} ${y + 22} H${x}"/><text class="mono" x="${x + 8}" y="${y + 27}">${label}</text></g>`;
-    let g = `<rect class="frame" x="20" y="20" width="${L.w - 40}" height="${L.h - 40}"/>` +
-      `<text class="h" x="40" y="54">INVERSEUR CMOS · entrée = ${v} · sortie = ${out}</text>` +
+    let g = `<rect class="frame" x="20" y="20" width="${LV.w - 40}" height="${LV.h - 40}"/>` +
+      `<text class="h" x="40" y="54">${LANG === "en" ? `CMOS INVERTER · input = ${v} · output = ${out}` : `INVERSEUR CMOS · entrée = ${v} · sortie = ${out}`}</text>` +
       `<path class="rail" d="M120 100 H460"/><text class="h2" x="470" y="104">VDD (1)</text>` +
-      `<path class="rail" d="M120 480 H460"/><text class="h2" x="470" y="484">masse (0)</text>` +
+      `<path class="rail" d="M120 480 H460"/><text class="h2" x="470" y="484">${LANG === "en" ? "ground (0)" : "masse (0)"}</text>` +
       P(250, 170, !v, "PMOS") + P(250, 340, !!v, "NMOS") +
       `<path class="wire${!v ? " hot" : ""}" d="M285 100 V170"/><path class="wire${v ? " hot" : ""}" d="M285 384 V480"/>` +
-      `<path class="wire" d="M285 214 V340"/><path class="wire" d="M285 277 H420"/><circle class="node${out ? " one" : ""}" cx="430" cy="277" r="10"/><text class="mono" x="448" y="282">sortie ${out}</text>` +
-      `<path class="wire" d="M226 192 H160 V362 H226"/><path class="wire" d="M160 277 H110"/><circle class="node${v ? " one" : ""}" cx="100" cy="277" r="10"/><text class="mono" x="40" y="250">entrée ${v}</text>` +
-      `<g class="inbtn" data-cin="1"><rect x="40" y="300" width="110" height="34"/><text class="mono" x="52" y="322">basculer</text></g>` +
+      `<path class="wire" d="M285 214 V340"/><path class="wire" d="M285 277 H420"/><circle class="node${out ? " one" : ""}" cx="430" cy="277" r="10"/><text class="mono" x="448" y="282">${LANG === "en" ? "output" : "sortie"} ${out}</text>` +
+      `<path class="wire" d="M226 192 H160 V362 H226"/><path class="wire" d="M160 277 H110"/><circle class="node${v ? " one" : ""}" cx="100" cy="277" r="10"/><text class="mono" x="40" y="250">${LANG === "en" ? "input" : "entrée"} ${v}</text>` +
+      `<g class="inbtn" data-cin="1"><rect x="40" y="300" width="110" height="34"/><text class="mono" x="52" y="322">${LANG === "en" ? "toggle" : "basculer"}</text></g>` +
       `<g class="tok"></g>`;
     // cellule SRAM à 6 transistors : deux inverseurs bouclés gardent un bit, deux transistors d'accès
     const bx = 560, by = 150;
-    g += `<text class="h2" x="${bx}" y="${by - 20}">CELLULE MÉMOIRE (SRAM, 6 transistors)</text>` +
+    g += `<text class="h2" x="${bx}" y="${by - 20}">${LANG === "en" ? "MEMORY CELL (SRAM, 6 transistors)" : "CELLULE MÉMOIRE (SRAM, 6 transistors)"}</text>` +
       `<rect class="slice" x="${bx}" y="${by}" width="280" height="200"/>` +
       `<path class="mux" d="M${bx + 70} ${by + 50} l40 20 l-40 20 z"/><circle class="node" cx="${bx + 116}" cy="${by + 70}" r="5"/>` +
       `<path class="mux" d="M${bx + 210} ${by + 150} l-40 -20 l40 -20 z"/><circle class="node" cx="${bx + 164}" cy="${by + 130}" r="5"/>` +
       `<path class="wire hot" d="M${bx + 121} ${by + 70} H${bx + 240} V${by + 130} H${bx + 210}"/><path class="wire hot" d="M${bx + 159} ${by + 130} H${bx + 40} V${by + 70} H${bx + 70}"/>` +
-      `<text class="mono" x="${bx + 20}" y="${by + 190}">Q = ${st.lut ? (st.lut.init >> (st.lutIn[0] | st.lutIn[1] << 1 | st.lutIn[2] << 2 | st.lutIn[3] << 3)) & 1 : 0} : le bit choisi de la LUT</text>` +
-      `<text class="tiny" x="${bx}" y="${by + 230}">Chaque bit d'une LUT, et de toute la configuration du FPGA, est gardé ainsi.</text>`;
-    plate(world, L.w, L.h, g);
+      `<text class="mono" x="${bx + 20}" y="${by + 190}">Q = ${st.lut ? (st.lut.init >> (st.lutIn[0] | st.lutIn[1] << 1 | st.lutIn[2] << 2 | st.lutIn[3] << 3)) & 1 : 0}${LANG === "en" ? ": the selected bit of the LUT" : " : le bit choisi de la LUT"}</text>` +
+      `<text class="tiny" x="${bx}" y="${by + 230}">${LANG === "en" ? "Every bit of a LUT, and of the whole FPGA configuration, is kept this way." : "Chaque bit d'une LUT, et de toute la configuration du FPGA, est gardé ainsi."}</text>`;
+    plate(world, LV.w, LV.h, g);
     if (st.cmosAnim) { st.cmosAnim = false; electrons(world.querySelector(".tok"), v ? [[430, 277], [285, 277], [285, 480]] : [[285, 100], [285, 277], [430, 277]], !!v); }
   }
   // électrons (ou trous) le long d'un chemin, pendant une seconde : la charge ou décharge de la sortie
@@ -1086,31 +1289,31 @@ const V3 = (() => {
   // Coupe du silicium de l'inverseur : substrat P, puits N, diffusions, oxyde de grille, grilles, contacts,
   // métal ; le canal du transistor qui conduit se remplit d'électrons (NMOS) ou de trous (PMOS) qui circulent.
   function buildSi(world) {
-    const L = LEVELS.si, v = st.cmosIn;
-    let g = `<rect class="frame" x="20" y="20" width="${L.w - 40}" height="${L.h - 40}"/>` +
-      `<text class="h" x="40" y="54">COUPE DE L'INVERSEUR · entrée = ${v} : le ${v ? "NMOS" : "PMOS"} conduit</text>` +
-      `<rect class="psub" x="60" y="300" width="780" height="200"/><text class="h2" x="80" y="480">SUBSTRAT P</text>` +
-      `<rect class="nwell" x="470" y="300" width="340" height="140"/><text class="h2" x="640" y="430">PUITS N</text>` +
+    const LV = LEVELS.si, v = st.cmosIn;
+    let g = `<rect class="frame" x="20" y="20" width="${LV.w - 40}" height="${LV.h - 40}"/>` +
+      `<text class="h" x="40" y="54">${LANG === "en" ? `CROSS-SECTION OF THE INVERTER · input = ${v}: the ${v ? "NMOS" : "PMOS"} conducts` : `COUPE DE L'INVERSEUR · entrée = ${v} : le ${v ? "NMOS" : "PMOS"} conduit`}</text>` +
+      `<rect class="psub" x="60" y="300" width="780" height="200"/><text class="h2" x="80" y="480">${LANG === "en" ? "P SUBSTRATE" : "SUBSTRAT P"}</text>` +
+      `<rect class="nwell" x="470" y="300" width="340" height="140"/><text class="h2" x="640" y="430">${LANG === "en" ? "N WELL" : "PUITS N"}</text>` +
       `<rect class="ndiff" x="110" y="300" width="90" height="40"/><text class="tiny" x="135" y="325">N+</text>` +
       `<rect class="ndiff" x="290" y="300" width="90" height="40"/><text class="tiny" x="315" y="325">N+</text>` +
       `<rect class="pdiff" x="500" y="300" width="90" height="40"/><text class="tiny" x="525" y="325">P+</text>` +
       `<rect class="pdiff" x="680" y="300" width="90" height="40"/><text class="tiny" x="705" y="325">P+</text>` +
-      `<rect class="oxide" x="200" y="290" width="90" height="10"/><rect class="poly" x="200" y="250" width="90" height="40"/><text class="tiny" x="214" y="275">grille</text>` +
-      `<rect class="oxide" x="590" y="290" width="90" height="10"/><rect class="poly" x="590" y="250" width="90" height="40"/><text class="tiny" x="604" y="275">grille</text>` +
-      `<rect class="metal" x="110" y="150" width="90" height="20"/><text class="tiny" x="116" y="144">masse</text>` +
-      `<rect class="metal" x="290" y="150" width="390" height="20"/><text class="tiny" x="420" y="144">sortie (métal 1)</text>` +
+      `<rect class="oxide" x="200" y="290" width="90" height="10"/><rect class="poly" x="200" y="250" width="90" height="40"/><text class="tiny" x="214" y="275">${LANG === "en" ? "gate" : "grille"}</text>` +
+      `<rect class="oxide" x="590" y="290" width="90" height="10"/><rect class="poly" x="590" y="250" width="90" height="40"/><text class="tiny" x="604" y="275">${LANG === "en" ? "gate" : "grille"}</text>` +
+      `<rect class="metal" x="110" y="150" width="90" height="20"/><text class="tiny" x="116" y="144">${LANG === "en" ? "ground" : "masse"}</text>` +
+      `<rect class="metal" x="290" y="150" width="390" height="20"/><text class="tiny" x="420" y="144">${LANG === "en" ? "output (metal 1)" : "sortie (métal 1)"}</text>` +
       `<rect class="metal" x="680" y="150" width="90" height="20"/><text class="tiny" x="690" y="144">VDD</text>` +
       `<path class="via" d="M155 170 V300 M335 170 V300 M545 170 V300 M725 170 V300"/>` +
-      `<rect class="metal" x="200" y="200" width="480" height="16"/><path class="via" d="M245 216 V250 M635 216 V250"/><text class="tiny" x="400" y="196">entrée (les deux grilles)</text>` +
+      `<rect class="metal" x="200" y="200" width="480" height="16"/><path class="via" d="M245 216 V250 M635 216 V250"/><text class="tiny" x="400" y="196">${LANG === "en" ? "input (both gates)" : "entrée (les deux grilles)"}</text>` +
       `<text class="h2" x="210" y="360">NMOS</text><text class="h2" x="600" y="360">PMOS</text>` +
       `<g class="chan">${v ? `<rect x="200" y="300" width="90" height="6" class="on"/>` : ""}${!v ? `<rect x="590" y="300" width="90" height="6" class="on"/>` : ""}</g><g class="tok"></g>`;
-    plate(world, L.w, L.h, g);
+    plate(world, LV.w, LV.h, g);
     electrons(world.querySelector(".tok"), v ? [[200, 303], [290, 303]] : [[590, 303], [680, 303]], !!v);
     clearInterval(st.siTimer);
     st.siTimer = setInterval(() => { if (st.level !== "si") { clearInterval(st.siTimer); return; } electrons(world.querySelector(".tok"), st.cmosIn ? [[200, 303], [290, 303]] : [[590, 303], [680, 303]], !!st.cmosIn); }, 1300);
   }
   // Branche logique : les bits d'un bloc, au cycle affiché.
-  function buildBits(world) { const L = LEVELS.bits; plate(world, L.w, L.h, `<g class="bitsg"></g>`); }
+  function buildBits(world) { const LV = LEVELS.bits; plate(world, LV.w, LV.h, `<g class="bitsg"></g>`); }
   function bitRow(y, label, v, n, sub, cls) {
     let g = `<text class="mono" x="40" y="${y + 13}">${label}</text>`;
     for (let b = n - 1; b >= 0; b--) { const x = 230 + (n - 1 - b) * 19; g += `<rect class="bit${v !== null && (v >>> b) & 1 ? " one" : ""}${v === null ? " unk" : ""}${cls ? " " + cls : ""}" x="${x}" y="${y}" width="16" height="16"/>`; }
@@ -1122,55 +1325,57 @@ const V3 = (() => {
     const g = document.querySelector("#v3-world .bitsg"); if (!g) return;
     const id = st.sel, regs = regsAt(T, S.k), i = T.P.cyc.length ? t - T.P.cyc[0] : -1, inWin = i >= 0 && i < T.P.cyc.length && T.P.cyc[i] === t;
     const V = (v) => S.beginner ? dec(v) : "0x" + hex(v);
-    let h = `<rect class="frame" x="20" y="20" width="860" height="600"/><text class="h" x="40" y="54">${escapeHtml(((PARTS[id] || {}).t || id).toUpperCase())} · CYCLE ${t.toLocaleString("fr-FR")}</text>`;
+    let h = `<rect class="frame" x="20" y="20" width="860" height="600"/><text class="h" x="40" y="54">${escapeHtml(((PARTS[id] || {}).t || id).toUpperCase())} · CYCLE ${nf(t)}</text>`;
     if (id === "rf") {
-      h += `<text class="tiny" x="40" y="74">32 registres × 32 bits = 1 024 bascules ; une case pleine = un bit à 1 (valeurs rejouées à partir des écritures enregistrées)</text>`;
+      h += L(`<text class="tiny" x="40" y="74">32 registres × 32 bits = 1 024 bascules ; une case pleine = un bit à 1 (valeurs rejouées à partir des écritures enregistrées)</text>`, `<text class="tiny" x="40" y="74">32 registers × 32 bits = 1,024 flip-flops; a filled cell = a bit at 1 (values replayed from the recorded writes)</text>`);
       const last = S.k > 0 ? T.R.rd[S.k - 1] : -1;
       for (let r = 0; r < 32; r++) h += bitRow(86 + r * 16.5, `${ABI[r].padEnd(4)} ${V(regs[r]).padStart(S.beginner ? 0 : 0)}`, regs[r], 32, "", r === last ? "w" : "");
     } else if (["f2d", "d2e", "e2w", "wb"].includes(id)) {
       const s = ["f2d", "d2e", "e2w", "wb"].indexOf(id), e = inWin ? T.P.slots[i][s] : null;
       const W = { f2d: 98, d2e: 205, e2w: 237, wb: 204 }[id];
-      h += `<text class="tiny" x="40" y="74">Élément de la file : ${W} bascules ; enregistrés dans la trace : adresse, instruction, époque. Les autres champs (gris) ne sont pas enregistrés.</text>`;
-      if (!inWin) h += `<text class="lbl" x="40" y="110">Hors de la fenêtre du pipeline : contenu non enregistré à ce cycle.</text>`;
-      else if (!e) h += `<text class="lbl" x="40" y="110">File vide à ce cycle.</text>`;
+      h += L(`<text class="tiny" x="40" y="74">Élément de la file : ${W} bascules ; enregistrés dans la trace : adresse, instruction, époque. Les autres champs (gris) ne sont pas enregistrés.</text>`, `<text class="tiny" x="40" y="74">Queue element: ${W} flip-flops; recorded in the trace: address, instruction, epoch. The other fields (grey) are not recorded.</text>`);
+      if (!inWin) h += L(`<text class="lbl" x="40" y="110">Hors de la fenêtre du pipeline : contenu non enregistré à ce cycle.</text>`, `<text class="lbl" x="40" y="110">Outside the pipeline window: contents not recorded at this cycle.</text>`);
+      else if (!e) h += L(`<text class="lbl" x="40" y="110">File vide à ce cycle.</text>`, `<text class="lbl" x="40" y="110">Queue empty at this cycle.</text>`);
       else {
         const d = decode(e.inst, e.pc);
-        h += bitRow(100, "valide", 1, 1, "l'élément est présent") + bitRow(136, "pc", e.pc, 32, S.beginner ? placeOf(T, e.pc) : "0x" + hex(e.pc)) +
+        h += bitRow(100, L("valide", "valid"), 1, 1, L("l'élément est présent", "the element is present")) + bitRow(136, "pc", e.pc, 32, S.beginner ? placeOf(T, e.pc) : "0x" + hex(e.pc)) +
           bitRow(186, "instruction", e.inst, 32, escapeHtml(S.beginner ? plain(d, null, plainCtx(T)) : d.text)) +
-          bitRow(236, "époque", e.ep >= 0 ? e.ep : null, 1, "change à chaque saut mal prédit") + bitRow(272, "autres champs", null, 32, "non enregistrés");
+          bitRow(236, L("époque", "epoch"), e.ep >= 0 ? e.ep : null, 1, L("change à chaque saut mal prédit", "changes at every mispredicted jump")) + bitRow(272, L("autres champs", "other fields"), null, 32, L("non enregistrés", "not recorded"));
         // champs de l'instruction (format RISC-V) ; un champ de registre n'en est un que si l'instruction l'utilise
-        const imm = "partie de la constante (immédiat)";
-        const F = [["opcode", 0, 7, "type d'instruction"], ["rd", 7, 5, d.writes !== null ? `registre écrit : ${ABI[(e.inst >>> 7) & 31]}` : imm],
-          ["funct3", 12, 3, "variante de l'opération"], ["rs1", 15, 5, d.uses.includes(d.rs1) ? `registre lu : ${ABI[d.rs1]}` : imm],
-          ["rs2", 20, 5, d.uses.length === 2 ? `registre lu : ${ABI[d.rs2]}` : imm], ["funct7", 25, 7, d.uses.length === 2 && d.cls !== "store" && d.cls !== "branch" ? "variante de l'opération" : imm]];
-        h += `<text class="h2" x="40" y="336">L'INSTRUCTION, CHAMP PAR CHAMP</text>`;
+        const imm = L("partie de la constante (immédiat)", "part of the constant (immediate)");
+        const rw = L("registre écrit : ", "register written: "), rr = L("registre lu : ", "register read: "), va = L("variante de l'opération", "variant of the operation");
+        const F = [["opcode", 0, 7, L("type d'instruction", "type of instruction")], ["rd", 7, 5, d.writes !== null ? rw + ABI[(e.inst >>> 7) & 31] : imm],
+          ["funct3", 12, 3, va], ["rs1", 15, 5, d.uses.includes(d.rs1) ? rr + ABI[d.rs1] : imm],
+          ["rs2", 20, 5, d.uses.length === 2 ? rr + ABI[d.rs2] : imm], ["funct7", 25, 7, d.uses.length === 2 && d.cls !== "store" && d.cls !== "branch" ? va : imm]];
+        h += `<text class="h2" x="40" y="336">${L("L'INSTRUCTION, CHAMP PAR CHAMP", "THE INSTRUCTION, FIELD BY FIELD")}</text>`;
         F.forEach(([n, lo, w, what], k) => { const v = (e.inst >>> lo) & ((1 << w) - 1); h += bitRow(350 + k * 40, n, v, w, `${v} : ${what}`); });
       }
     } else if (id === "pc_") {
-      h += inWin ? bitRow(110, "pc", T.P.fpc[i], 32, S.beginner ? placeOf(T, T.P.fpc[i]) : "0x" + hex(T.P.fpc[i])) + bitRow(150, "époque (lecture)", T.P.fe[i], 1, "") :
-        `<text class="lbl" x="40" y="110">Hors de la fenêtre du pipeline : registre non enregistré à ce cycle.</text>`;
+      h += inWin ? bitRow(110, "pc", T.P.fpc[i], 32, S.beginner ? placeOf(T, T.P.fpc[i]) : "0x" + hex(T.P.fpc[i])) + bitRow(150, L("époque (lecture)", "epoch (fetch)"), T.P.fe[i], 1, "") :
+        L(`<text class="lbl" x="40" y="110">Hors de la fenêtre du pipeline : registre non enregistré à ce cycle.</text>`, `<text class="lbl" x="40" y="110">Outside the pipeline window: register not recorded at this cycle.</text>`);
     } else if (id === "exe") {
       const e = inWin ? T.P.slots[i][1] : null;
-      if (!e) h += `<text class="lbl" x="40" y="110">${inWin ? "Rien à exécuter à ce cycle (file d2e vide)." : "Hors de la fenêtre du pipeline."}</text>`;
+      if (!e) h += `<text class="lbl" x="40" y="110">${inWin ? L("Rien à exécuter à ce cycle (file d2e vide).", "Nothing to execute at this cycle (d2e queue empty).") : L("Hors de la fenêtre du pipeline.", "Outside the pipeline window.")}</text>`;
       else {
         const d = decode(e.inst, e.pc), a = regs[d.rs1] >>> 0, b = (d.uses.length === 2 ? regs[d.rs2] : (d.imm | 0)) >>> 0;
         h += `<text class="lbl" x="40" y="96">${escapeHtml(S.beginner ? plain(d, regs, plainCtx(T)) : d.text)}</text>`;
-        h += bitRow(120, "opérande A", a, 32, V(a)) + bitRow(150, "opérande B", b, 32, V(b));
+        h += bitRow(120, L("opérande A", "operand A"), a, 32, V(a)) + bitRow(150, L("opérande B", "operand B"), b, 32, V(b));
         if (["add", "addi"].includes(d.mn) || d.text.startsWith("li ") || d.text.startsWith("mv ")) {
           let carry = 0, cv = 0; const sum = (a + b) >>> 0;
           for (let k = 0; k < 32; k++) { const x = (a >>> k) & 1, y = (b >>> k) & 1; cv |= carry << k; carry = (x & y) | (x & carry) | (y & carry); }
-          h += bitRow(190, "retenues", cv, 32, "calculées bit à bit") + bitRow(230, "somme", sum, 32, V(sum)) +
-            `<text class="tiny" x="40" y="280">L'additionneur est fait de cellules CCU2 (2 bits chacune) comme celles du niveau « tuile » : chaque bit de la somme est un OU exclusif de A, B et de la retenue.</text>`;
-        } else h += `<text class="tiny" x="40" y="200">Opération : ${escapeHtml(d.mn || d.text)} ; le résultat est écrit au retrait (bloc « écriture »).</text>`;
+          h += bitRow(190, L("retenues", "carries"), cv, 32, L("calculées bit à bit", "computed bit by bit")) + bitRow(230, L("somme", "sum"), sum, 32, V(sum)) +
+            L(`<text class="tiny" x="40" y="280">L'additionneur est fait de cellules CCU2 (2 bits chacune) comme celles du niveau « tuile » : chaque bit de la somme est un OU exclusif de A, B et de la retenue.</text>`, `<text class="tiny" x="40" y="280">The adder is made of CCU2 cells (2 bits each) like those of the “tile” level: each bit of the sum is an XOR of A, B and the carry.</text>`);
+        } else h += L(`<text class="tiny" x="40" y="200">Opération : ${escapeHtml(d.mn || d.text)} ; le résultat est écrit au retrait (bloc « écriture »).</text>`, `<text class="tiny" x="40" y="200">Operation: ${escapeHtml(d.mn || d.text)}; the result is written at retirement (“write-back” block).</text>`);
       }
-    } else h += `<text class="lbl" x="40" y="110">Ce bloc n'a pas de vue en bits ; sa réalisation physique est au niveau FPGA.</text>`;
+    } else h += L(`<text class="lbl" x="40" y="110">Ce bloc n'a pas de vue en bits ; sa réalisation physique est au niveau FPGA.</text>`, `<text class="lbl" x="40" y="110">This block has no bit view; its physical realisation is at the FPGA level.</text>`);
     g.innerHTML = h;
   }
   // Explications des niveaux (mode Explorer), avec leur fidélité.
   function showLevelInfo(level) {
     const D = typeof FPGA_DATA !== "undefined" ? FPGA_DATA : null, back = PARENT[level];
     let h = "";
-    if (level === "fpga") {
+    if (LANG === "en") h = levelInfoEn(level, D);
+    else if (level === "fpga") {
       const n = D ? D.plc.length : 0;
       h = `<h3>Le FPGA vu de dessus</h3><p class="one">Une grille de ${D ? D.rows : "?"} × ${D ? D.cols : "?"} tuiles. Chaque petit carré clair est une tuile logique utilisée par Aizelin (processeur et system.v) : ${n.toLocaleString("fr-FR")} tuiles.</p>` +
         `<h4>Ce que montre la vue</h4><p>${fid("r")} Placement réel : la configuration écrite par nextpnr, celle qui deviendrait le flux binaire chargé dans la puce${D && D.note ? ` (${escapeHtml(D.note)})` : ""}. Composant placé : ${D ? D.device : "?"}, même grille de tuiles que la LFE5U-85F de la carte ULX3S.</p>` +
@@ -1195,16 +1400,39 @@ const V3 = (() => {
       h = `<h3>Les bits d'un bloc</h3><p class="one">Le bloc vu comme ce qu'il est physiquement : des bascules, chacune gardant un bit d'un cycle à l'autre. Avancez dans la trace pour les voir changer.</p>` +
         `<h4>Ce que montre la vue</h4><p>${fid("m")} contenu des files et adresse lue ; ${fid("c")} registres (rejoués) et retenues de l'addition (calculées bit à bit à partir des opérandes).</p>`;
     }
-    if (back) h += `<p><button type="button" data-lvl-go="${back}">Remonter : ${LEVELS[back].name}</button></p>`;
+    if (back) h += `<p><button type="button" data-lvl-go="${back}">${L("Remonter", "Go up")} : ${LEVELS[back].name}</button></p>`;
     $("v3-info").innerHTML = linkProofs(h);
   }
 
+  // provenance de lab/fpga-data.js (scripts/lab-fpga.sh, en français)
+  const noteEn = (t) => t.replace("matériel de main", "hardware of main").replace("Verilog régénéré le", "Verilog regenerated on")
+    .replace(/ à ([0-9a-f]{7})/, " at $1").replace("graine", "seed").replace("horloge du processeur", "processor clock").replace("au plus", "at most");
+  function levelInfoEn(level, D) {
+    const n = D ? D.plc.length : 0, wv = "<h4>What the view shows</h4>";
+    if (level === "fpga") return `<h3>The FPGA seen from above</h3><p class="one">A grid of ${D ? D.rows : "?"} × ${D ? D.cols : "?"} tiles. Each small light square is a logic tile used by Aizelin (processor and system.v): ${nf(n)} tiles.</p>` +
+      `${wv}<p>${fid("r")} Real placement: the configuration written by nextpnr, the one that would become the bitstream loaded into the chip${D && D.note ? ` (${escapeHtml(noteEn(D.note))})` : ""}. Device placed: ${D ? D.device : "?"}, same grid of tiles as the LFE5U-85F of the ULX3S board.</p>` +
+      `<h4>Legend</h4><p>Light square: logic (the more opaque, the more of its 8 LUTs are used); <span style="color:var(--bp-read)">light blue</span>: carry adders; <span style="color:#ffd34d">yellow</span>: distributed RAM; vermilion frame: RAM block (DP16KD) or multiplier (MULT18X18D).</p>` +
+      `<p>Click a tile to see its slices and LUTs. <button type="button" data-lvl-go="die">Logical view: the processor</button></p>`;
+    if (level === "tile") return `<h3>A tile: 4 slices</h3><p class="one">Each slice holds two LUTs (small 16-bit memories that compute any function of 4 inputs) and two flip-flops (which keep a bit from one cycle to the next).</p>` +
+      `${wv}<p>${fid("r")} Modes, truth tables (INIT) and flip-flops used: read in nextpnr's configuration. What a LUT computes for Aizelin (which signal of the processor) is not known here: the names disappear at synthesis.</p><p>Click a LUT to open it.</p>`;
+    if (level === "lut") return `<h3>A LUT, from inside</h3><p class="one">16 memory cells keep the truth table; the 4 inputs pick one of them through a tree of multiplexers. Here: ${escapeHtml(lutFunction(st.lut.init))}.</p>` +
+      `${wv}<p>${fid("r")} The truth table is the real one, read in the configuration. ${fid("i")} The values of the inputs are the ones you choose: the simulation of the Verilog does not say which LUT carries which signal.</p>` +
+      `<p><button type="button" data-lvl-go="cmos">Go down: the transistors</button></p>`;
+    if (level === "cmos") return `<h3>Transistors</h3><p class="one">A CMOS inverter: when the input is 1, the NMOS transistor conducts and connects the output to ground (0); when it is 0, the PMOS connects it to the supply (1). Toggle the input to see the electrons charge or discharge the output.</p>` +
+      `${wv}<p>${fid("i")} Generic diagram: the principle of all CMOS logic, not the layout of the ECP5, whose transistor layout is not public.</p>` +
+      `<p><button type="button" data-lvl-go="si">Go down: the silicon</button></p>`;
+    if (level === "si") return `<h3>In the silicon</h3><p class="one">The same inverter in cross-section: doped regions in the silicon, a very thin oxide layer, the gates, then the metal that connects everything. Under the gate of the transistor that conducts, a channel forms: the electrons (NMOS) or the holes (PMOS) flow through it from one diffusion to the other.</p>` +
+      `${wv}<p>${fid("i")} Generic cross-section, not to scale; the input is the one chosen at the transistor level.</p>`;
+    if (level === "bits") return `<h3>The bits of a block</h3><p class="one">The block seen as what it physically is: flip-flops, each keeping a bit from one cycle to the next. Move through the trace to see them change.</p>` +
+      `${wv}<p>${fid("m")} contents of the queues and fetch address; ${fid("c")} registers (replayed) and carries of the addition (computed bit by bit from the operands).</p>`;
+    return "";
+  }
   // Programme chargé au démarrage : un bouton par trace du sélecteur d'exemples (image vérifiée, programmes nus).
   function buildProgs() {
     const box = $("v3-proglist"); if (!box) return;
     box.innerHTML = "";
     for (const o of $("tracesel").options) {
-      const b = el("button", "", { type: "button", textContent: o.textContent.split(/ [:(]/)[0] });
+      const b = el("button", "", { type: "button", textContent: o.textContent.split(/ ?[:(]/)[0] });
       b.dataset.trace = o.value; b.title = o.textContent; b.setAttribute("aria-pressed", "false");
       b.onclick = () => { $("tracesel").value = o.value; $("tracesel").dispatchEvent(new Event("change")); };
       box.appendChild(b);
@@ -1213,8 +1441,32 @@ const V3 = (() => {
   // Votre programme : seulement quand la page est servie par scripts/lab-serve.py, qui l'assemble, le simule sur
   // le Verilog avec le banc de trace et, s'il le peut, le rejoue contre la spécification et Sail.  Le service
   // ajoute window.AIZELIN_SERVE à la page ; ailleurs (fichier local, autre serveur, artifact), rien n'est sondé.
-  const OWN = "votre programme";
-  const OWN_SRC = `# Votre programme : RV32IM, mode machine, sans noyau, chargé à l'adresse 0.
+  const OWN = L("votre programme", "your program");
+  const OWN_SRC = LANG === "en" ? `# Your program: RV32IM, machine mode, no kernel, loaded at address 0.
+# Provided by lib.s: putc (byte a0), puts (string at a0), putu (a0 in decimal), puthex (a0 in hexadecimal).
+    .text
+    .globl _start
+_start:
+    li    sp, 0x8000
+    la    a0, title
+    call  puts
+    li    s0, 1            # squares from 1 to 10
+1:  mul   a0, s0, s0
+    call  putu
+    li    a0, ' '
+    call  putc
+    addi  s0, s0, 1
+    li    t0, 10
+    ble   s0, t0, 1b
+    li    a0, '\\n'
+    call  putc
+end:
+    j     end
+
+    .data
+title:
+    .asciz "Squares: "
+` : `# Votre programme : RV32IM, mode machine, sans noyau, chargé à l'adresse 0.
 # Fournis par lib.s : putc (octet a0), puts (chaîne en a0), putu (a0 en décimal), puthex (a0 en hexadécimal).
     .text
     .globl _start
@@ -1249,18 +1501,18 @@ titre:
   }
   function setupOwn(info) {
     const b = el("button", "", { type: "button", textContent: OWN });
-    b.dataset.trace = OWN; b.title = "écrire un programme, le simuler sur le Verilog"; b.setAttribute("aria-pressed", "false");
+    b.dataset.trace = OWN; b.title = L("écrire un programme, le simuler sur le Verilog", "write a program, simulate it on the Verilog"); b.setAttribute("aria-pressed", "false");
     b.onclick = () => { $("v3-own").hidden = !$("v3-own").hidden; };
     $("v3-proglist").appendChild(b);
     $("v3-src").value = OWN_SRC;
     if (info) {
       $("v3-owncyc").max = info.max_cycles;
-      $("v3-ownst").textContent = ["simulé par le service local", info.spec ? "rejoué contre la spécification extraite de Coq" : "",
-        info.sail ? "confronté au modèle officiel Sail" : ""].filter(Boolean).join(", ");
+      $("v3-ownst").textContent = [L("simulé par le service local", "simulated by the local service"), info.spec ? L("rejoué contre la spécification extraite de Coq", "replayed against the specification extracted from Coq") : "",
+        info.sail ? L("confronté au modèle officiel Sail", "checked against the official Sail model") : ""].filter(Boolean).join(", ");
       $("v3-ownrun").onclick = runOwn;
     } else {
       $("v3-owncyc").max = 100000;
-      $("v3-ownst").textContent = "simulé dans votre navigateur : le Verilog du processeur compilé en WebAssembly (pour le rejeu contre la spécification et Sail, servir la page par scripts/lab-serve.py)";
+      $("v3-ownst").textContent = L("simulé dans votre navigateur : le Verilog du processeur compilé en WebAssembly (pour le rejeu contre la spécification et Sail, servir la page par scripts/lab-serve.py)", "simulated in your browser: the processor's Verilog compiled to WebAssembly (to replay against the specification and Sail, serve the page with scripts/lab-serve.py)");
       $("v3-ownrun").onclick = runOwnBrowser;
     }
   }
@@ -1269,7 +1521,7 @@ titre:
     if (window.createSim) return Promise.resolve();
     if (!simLoading) simLoading = new Promise((ok, ko) => {
       const s = document.createElement("script"); s.src = "sim/sim.js"; s.onload = ok;
-      s.onerror = () => { simLoading = null; ko(new Error("simulateur introuvable (lab/sim/sim.js) : le construire avec scripts/lab-wasm.sh")); };
+      s.onerror = () => { simLoading = null; ko(new Error(L("simulateur introuvable (lab/sim/sim.js) : le construire avec scripts/lab-wasm.sh", "simulator not found (lab/sim/sim.js): build it with scripts/lab-wasm.sh"))); };
       document.head.appendChild(s);
     });
     return simLoading;
@@ -1278,11 +1530,11 @@ titre:
     const btn = $("v3-ownrun"), stat = $("v3-ownst"), log = $("v3-ownlog"), N = Math.max(5000, Math.min(100000, +$("v3-owncyc").value || 20000));
     btn.disabled = true; log.hidden = true;
     try {
-      stat.textContent = "assemblage…";
+      stat.textContent = L("assemblage…", "assembling…");
       const lib = await (await fetch("sim/lib.s")).text();
       const a = RVASM.assemble($("v3-src").value + '\n    .text\n    .include "lib.s"\n', { "lib.s": lib });
-      stat.textContent = "chargement du simulateur…"; await loadSim();
-      stat.textContent = `simulation de ${N.toLocaleString("fr-FR")} cycles sur le Verilog…`;
+      stat.textContent = L("chargement du simulateur…", "loading the simulator…"); await loadSim();
+      stat.textContent = L(`simulation de ${nf(N)} cycles sur le Verilog…`, `simulating ${nf(N)} cycles on the Verilog…`);
       await new Promise((r) => setTimeout(r, 30));
       const M = await createSim({ print: () => {}, printErr: () => {}, locateFile: (p) => "sim/" + p });
       for (let k = 0; k < 4; k++) { let s = ""; for (let i = 0; i < a.ram.length / 4; i++) s += a.ram[4 * i + k].toString(16).padStart(2, "0") + "\n"; M.FS.writeFile(`program${k}.hex`, s); }
@@ -1290,11 +1542,11 @@ titre:
       M.callMain([`+cycles=${N}`, "+trace=raw.txt", "+pipefrom=0", `+pipelen=${N}`]);
       const raw = M.FS.readFile("raw.txt", { encoding: "utf8" }), ms = Math.round(performance.now() - t0);
       const { trace, report } = browserTrace(a, raw);
-      stat.textContent = `simulé dans le navigateur en ${(ms / 1000).toLocaleString("fr-FR")} s ; la trace est chargée`;
+      stat.textContent = L(`simulé dans le navigateur en ${nf(ms / 1000)} s ; la trace est chargée`, `simulated in the browser in ${nf(ms / 1000)} s; the trace is loaded`);
       log.textContent = report; log.hidden = false;
       load(trace, OWN);
     } catch (e) {
-      stat.textContent = "échec : voir le journal"; log.textContent = e.message; log.hidden = false;
+      stat.textContent = L("échec : voir le journal", "failed: see the log"); log.textContent = e.message; log.hidden = false;
     } finally { btn.disabled = false; }
   }
   // Trace du Lab à partir de la trace brute du banc et de l'image, comme scripts/lab-prog.py et lab-trace.py :
@@ -1320,30 +1572,33 @@ titre:
     if (gap < 270) head.push(`# note deux écritures sur le port à ${gap} cycles d'écart (moins de 270 : octet perdu sur la carte) ; la simulation, elle, les reçoit tous`);
     head.push("# image : mots non nuls de program0..3.hex (adresse, mot)");
     for (let i = 0; i < a.ram.length; i += 4) { const x = w(i) >>> 0; if (x) head.push(`I ${i.toString(16)} ${x.toString(16).padStart(8, "0")}`); }
-    const report = `${n.toLocaleString("fr-FR")} instructions retirées, ${cc.length} octets écrits sur le port ; ` +
-      (bad ? `${bad} instructions retirées ne sont pas le mot de l'image (code modifié en cours d'exécution ?)` : "chaque instruction retirée est le mot de l'image à son adresse") + ".";
+    const report = L(`${nf(n)} instructions retirées, ${cc.length} octets écrits sur le port ; ` +
+      (bad ? `${bad} instructions retirées ne sont pas le mot de l'image (code modifié en cours d'exécution ?)` : "chaque instruction retirée est le mot de l'image à son adresse") + ".",
+      `${nf(n)} instructions retired, ${cc.length} bytes written to the port; ` +
+      (bad ? `${bad} retired instructions are not the word of the image (code modified while running?)` : "every retired instruction is the word of the image at its address") + ".");
     return { trace: head.concat(ev).join("\n") + "\n", report };
   }
   function runOwn() {
     const btn = $("v3-ownrun"), stat = $("v3-ownst"), log = $("v3-ownlog");
-    btn.disabled = true; stat.textContent = "assemblage et simulation…"; log.hidden = true;
+    btn.disabled = true; stat.textContent = L("assemblage et simulation…", "assembling and simulating…"); log.hidden = true;
     fetch("api/run", { method: "POST", headers: { "X-Aizelin": "1", "Content-Type": "application/json" },
       body: JSON.stringify({ source: $("v3-src").value, cycles: +$("v3-owncyc").value || 20000 }) })
       .then((r) => r.json()).then((res) => {
         btn.disabled = false;
-        if (res.error) { stat.textContent = "échec : voir le journal"; log.textContent = res.error; log.hidden = false; return; }
-        stat.textContent = "simulé ; la trace est chargée";
+        if (res.error) { stat.textContent = L("échec : voir le journal", "failed: see the log"); log.textContent = res.error; log.hidden = false; return; }
+        stat.textContent = L("simulé ; la trace est chargée", "simulated; the trace is loaded");
         log.textContent = res.log; log.hidden = false;
         load(res.trace, OWN);
-      }).catch((e) => { btn.disabled = false; stat.textContent = "service injoignable : " + e.message; });
+      }).catch((e) => { btn.disabled = false; stat.textContent = L("service injoignable : ", "service unreachable: ") + e.message; });
   }
   function onLoad() {
     st.follow = null;
     const T = S.T;
     document.querySelectorAll("#v3-proglist button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.trace === S.name));
-    $("v3-progdesc").textContent = T.prog ? `${T.prog.desc} Programme nu : ni noyau ni processus, seul le théorème du processeur couvre son exécution.` :
-      T.notes.length ? "Image modifiée (hors des théorèmes) : " + T.notes.join(" ") :
-      "Image vérifiée : amorçage, micronoyau et deux processus compilés par CompCert, qui s'échangent « Hello from CompCert » ; les théorèmes du système portent sur cette image.";
+    $("v3-progdesc").textContent = T.prog ? T.prog.desc + L(" Programme nu : ni noyau ni processus, seul le théorème du processeur couvre son exécution.", " Bare program: no kernel, no processes; only the processor's theorem covers its execution.") :
+      T.notes.length ? L("Image modifiée (hors des théorèmes) : ", "Modified image (outside the theorems): ") + T.notes.join(" ") :
+      L("Image vérifiée : amorçage, micronoyau et deux processus compilés par CompCert, qui s'échangent « Hello from CompCert » ; les théorèmes du système portent sur cette image.",
+        "Verified image: boot code, microkernel and two processes compiled by CompCert, which exchange “Hello from CompCert”; the system's theorems are about this image.");
     $("v3-gowin").hidden = fullWin(T);
     if (st.mode === "live") $("v3-info").innerHTML = liveIntro(T);
     render();

@@ -1,6 +1,8 @@
 // Aizelin Lab : désassembleur RV32IM + Zicsr + instructions privilégiées (ecall, ebreak, mret, wfi), et
-// explication en français de l'effet de chaque instruction.  Aucune dépendance.
+// explication de l'effet de chaque instruction, en français ou en anglais (LANG, i18n.js).  Aucune autre dépendance.
 "use strict";
+// hors de la page (node) : français
+const EN = typeof LANG !== "undefined" ? LANG === "en" : typeof global !== "undefined" && global.LANG === "en";
 
 const ABI = ["zero", "ra", "sp", "gp", "tp", "t0", "t1", "t2", "s0", "s1", "a0", "a1", "a2", "a3", "a4", "a5",
   "a6", "a7", "s2", "s3", "s4", "s5", "s6", "s7", "s8", "s9", "s10", "s11", "t3", "t4", "t5", "t6"];
@@ -118,6 +120,7 @@ function decode(w, pc) {
 
 // Explication de l'effet, en français, avec les valeurs des registres avant l'instruction (regs) quand on les a.
 function explain(d, regs) {
+  if (EN) return explainEn(d, regs);
   const R = (i) => regs ? `${reg(i)} = 0x${hex(regs[i])}` : reg(i);
   const addr = (i, k) => regs ? ` (adresse 0x${hex((regs[i] + k) >>> 0)})` : "";
   switch (d.mn) {
@@ -166,41 +169,96 @@ function explain(d, regs) {
   return "Mot non reconnu comme instruction RV32IM/Zicsr.";
 }
 
+function explainEn(d, regs) {
+  const R = (i) => regs ? `${reg(i)} = 0x${hex(regs[i])}` : reg(i);
+  const addr = (i, k) => regs ? ` (address 0x${hex((regs[i] + k) >>> 0)})` : "";
+  switch (d.mn) {
+    case "lui": return `Loads a constant into the upper bits: ${reg(d.rd)} ← 0x${hex(d.imm)}.`;
+    case "auipc": return `${reg(d.rd)} ← pc + 0x${hex(d.imm)} (address relative to the code).`;
+    case "jal": return d.rd ? `Call: ${reg(d.rd)} ← return address, jump to 0x${hex(d.target, 4)}.` :
+      `Unconditional jump to 0x${hex(d.target, 4)}.`;
+    case "jalr": return d.rd ? `Indirect call: jump to ${R(d.rs1)} + ${d.imm}, ${reg(d.rd)} ← return address.` :
+      (d.rs1 === 1 ? `Function return: jump to the address in ra${regs ? " (0x" + hex(regs[1]) + ")" : ""}.` :
+        `Indirect jump to ${R(d.rs1)} + ${d.imm}.`);
+    case "beq": case "bne": case "blt": case "bge": case "bltu": case "bgeu": {
+      const c = { beq: "=", bne: "≠", blt: "<", bge: "≥", bltu: "< (unsigned)", bgeu: "≥ (unsigned)" }[d.mn];
+      return `Branch: if ${R(d.rs1)} ${c} ${R(d.rs2)}, jump to 0x${hex(d.target, 4)}.`;
+    }
+    case "lb": case "lh": case "lw": case "lbu": case "lhu":
+      return `Memory read of ${d.size} byte${d.size > 1 ? "s" : ""}: ${reg(d.rd)} ← memory[${reg(d.rs1)} + ${d.imm}]${addr(d.rs1, d.imm)}.`;
+    case "sb": case "sh": case "sw":
+      return `Memory write of ${d.size} byte${d.size > 1 ? "s" : ""}: memory[${reg(d.rs1)} + ${d.imm}]${addr(d.rs1, d.imm)} ← ${R(d.rs2)}.`;
+    case "mul": case "mulh": case "mulhsu": case "mulhu":
+      return `Multiplication (M extension): ${reg(d.rd)} ← ${R(d.rs1)} × ${R(d.rs2)}${d.mn === "mul" ? " (low 32 bits)" : " (high 32 bits)"}.`;
+    case "div": case "divu": case "rem": case "remu":
+      return `${d.mn.startsWith("div") ? "Division" : "Remainder"} (M extension): ${reg(d.rd)} ← ${R(d.rs1)} ${d.mn.startsWith("div") ? "÷" : "mod"} ${R(d.rs2)}.`;
+    case "ecall": return "System call: trap to the kernel (cause 8 in U mode, 11 in M mode), pc ← mtvec.";
+    case "ebreak": return "Breakpoint: trap with cause 3.";
+    case "mret": return "Return from trap: pc ← mepc, the mode goes back to the one before the trap (MPP).";
+    case "wfi": return "Wait for interrupt (no effect on this processor).";
+    case "fence": return "Memory fence (no effect on this single-core processor).";
+    case "csrrw": case "csrrs": case "csrrc": case "csrrwi": case "csrrsi": case "csrrci": {
+      const v = { csrrw: "replaced by", csrrs: "bits set by", csrrc: "bits cleared by",
+        csrrwi: "replaced by", csrrsi: "bits set by", csrrci: "bits cleared by" }[d.mn];
+      const src = d.mn.endsWith("i") ? String(d.zimm) : R(d.rs1);
+      const rd = d.rd ? `${reg(d.rd)} ← old value of ${csrName(d.csr)}; ` : "";
+      return `Control register (Zicsr): ${rd}${csrName(d.csr)} ${v} ${src}.`;
+    }
+  }
+  if (d.cls === "alu") {
+    const ops = { add: "+", sub: "−", xor: "xor", or: "or", and: "and", sll: "<<", srl: ">> (logical)", sra: ">> (arithmetic)",
+      slt: "< (1 or 0)", sltu: "< unsigned (1 or 0)", addi: "+", xori: "xor", ori: "or", andi: "and", slli: "<<",
+      srli: ">> (logical)", srai: ">> (arithmetic)", slti: "< (1 or 0)", sltiu: "< unsigned (1 or 0)" };
+    if (d.text.startsWith("li ")) return `Constant: ${reg(d.rd)} ← ${d.imm}.`;
+    if (d.text.startsWith("mv ")) return `Copy: ${reg(d.rd)} ← ${R(d.rs1)}.`;
+    if (d.text === "nop") return "No operation.";
+    const b = d.uses.length === 2 ? R(d.rs2) : String(d.imm);
+    return `Computation (ALU): ${reg(d.rd)} ← ${R(d.rs1)} ${ops[d.mn] || d.mn} ${b}.`;
+  }
+  return "Word not recognised as an RV32IM/Zicsr instruction.";
+}
+
 // ---------------------------------------------------------------------------------------------------------
 // Mode débutant : rôle des registres, valeurs en décimal, et ce que fait l'instruction dit en français.
-const REG_ROLES = { zero: "toujours 0", ra: "adresse de retour", sp: "pointeur de pile", gp: "pointeur global", tp: "pointeur de tâche" };
-function regRole(i) { const n = ABI[i]; return REG_ROLES[n] || { t: "temporaire", s: "sauvegardé", a: "argument ou résultat" }[n[0]] || ""; }
-function dec(v) { const s = v | 0; return (Math.abs(s) < 1e6 ? s : v >>> 0).toLocaleString("fr-FR"); }
+const REG_ROLES = EN ? { zero: "always 0", ra: "return address", sp: "stack pointer", gp: "global pointer", tp: "thread pointer" } :
+  { zero: "toujours 0", ra: "adresse de retour", sp: "pointeur de pile", gp: "pointeur global", tp: "pointeur de tâche" };
+const REG_KINDS = EN ? { t: "temporary", s: "saved", a: "argument or result" } : { t: "temporaire", s: "sauvegardé", a: "argument ou résultat" };
+function regRole(i) { const n = ABI[i]; return REG_ROLES[n] || REG_KINDS[n[0]] || ""; }
+function dec(v) { const s = v | 0; return (Math.abs(s) < 1e6 ? s : v >>> 0).toLocaleString(EN ? "en-US" : "fr-FR"); }
 // valeur d'un registre pour un débutant : une adresse connue est nommée, un caractère placé dans les bits 23..16
 // (ce que le port de sortie attend) est montré comme tel, le reste en décimal
 function decv(v) {
   v >>>= 0;
-  if (v === 0x1001200c) return "l'adresse du port de sortie";
-  if (v >= 0x10012000 && v < 0x10013000) return "une adresse de la zone du port de sortie";
+  if (v === 0x1001200c) return EN ? "the address of the output port" : "l'adresse du port de sortie";
+  if (v >= 0x10012000 && v < 0x10013000) return EN ? "an address in the output port's area" : "une adresse de la zone du port de sortie";
   const ch = v >>> 16;
-  if (v && (v & 0xff00ffff) === 0 && ch >= 32 && ch < 127) return `${dec(v)}, soit « ${String.fromCharCode(ch)} » dans les bits 23..16`;
+  if (v && (v & 0xff00ffff) === 0 && ch >= 32 && ch < 127)
+    return EN ? `${dec(v)}, that is “${String.fromCharCode(ch)}” in bits 23..16` : `${dec(v)}, soit « ${String.fromCharCode(ch)} » dans les bits 23..16`;
   return dec(v);
 }
 // signification courte d'une valeur, pour la grille des registres (vide si rien de particulier)
 function valHint(v) {
   v >>>= 0;
-  if (v === 0x1001200c) return "adresse du port de sortie";
-  if (v >= 0x10012000 && v < 0x10013000) return "zone du port de sortie";
+  if (v === 0x1001200c) return EN ? "address of the output port" : "adresse du port de sortie";
+  if (v >= 0x10012000 && v < 0x10013000) return EN ? "output port area" : "zone du port de sortie";
   const ch = v >>> 16;
-  if (v && (v & 0xff00ffff) === 0 && ch >= 32 && ch < 127) return `« ${String.fromCharCode(ch)} » dans les bits 23..16`;
+  if (v && (v & 0xff00ffff) === 0 && ch >= 32 && ch < 127) return EN ? `“${String.fromCharCode(ch)}” in bits 23..16` : `« ${String.fromCharCode(ch)} » dans les bits 23..16`;
   return "";
 }
 // « à » et « de » devant un lieu nommé avec son article (le port → au port, du port)
 function aLieu(p) { return p.startsWith("le ") ? "au " + p.slice(3) : p.startsWith("les ") ? "aux " + p.slice(4) : "à " + p; }
 function deLieu(p) { return p.startsWith("le ") ? "du " + p.slice(3) : p.startsWith("les ") ? "des " + p.slice(4) : "de " + p; }
-const CSR_ROLES = { mstatus: "état du processeur", misa: "description du processeur", mtvec: "adresse du gestionnaire de traps",
+const CSR_ROLES = EN ? { mstatus: "processor status", misa: "processor description", mtvec: "address of the trap handler",
+  mepc: "address of the interrupted instruction", mcause: "cause of the last trap", mtval: "faulting value of the last trap",
+  mscratch: "kernel's spare slot", mie: "enabled interrupts", mip: "pending interrupts", mhartid: "core number" } : { mstatus: "état du processeur", misa: "description du processeur", mtvec: "adresse du gestionnaire de traps",
   mepc: "adresse de l'instruction interrompue", mcause: "cause du dernier trap", mtval: "valeur fautive du dernier trap",
   mscratch: "case de secours du noyau", mie: "interruptions autorisées", mip: "interruptions en attente", mhartid: "numéro du cœur" };
-function csrRole(c) { const n = csrName(c); return CSR_ROLES[n] || (n.startsWith("pmp") ? "protection mémoire" : ""); }
+function csrRole(c) { const n = csrName(c); return CSR_ROLES[n] || (n.startsWith("pmp") ? (EN ? "memory protection" : "protection mémoire") : ""); }
 // d : instruction décodée ; regs : registres avant l'instruction (facultatif, pour citer les valeurs) ; ctx.label(a) :
 // étiquette du programme à l'adresse a ; ctx.place(a) : nom du lieu en mémoire (« la pile, 8 octets sous le sommet »).
 function plain(d, regs, ctx) {
   ctx = ctx || {};
+  if (EN) return plainEn(d, regs, ctx);
   const R = (i) => i === 0 ? "0" : regs ? `${reg(i)} (${decv(regs[i])})` : reg(i);
   const where = (t) => {
     const l = ctx.label && ctx.label(t);
@@ -259,6 +317,66 @@ function plain(d, regs, ctx) {
     }
   }
   return "ce mot n'est pas une instruction : trap « instruction illégale »";
+}
+// la même chose en anglais ; ctx.place(a) rend alors « the stack, 8 bytes below its top »
+function plainEn(d, regs, ctx) {
+  const R = (i) => i === 0 ? "0" : regs ? `${reg(i)} (${decv(regs[i])})` : reg(i);
+  const where = (t) => {
+    const l = ctx.label && ctx.label(t);
+    if (l) return `to “${l}”`;
+    const n = ((t - d.pc) | 0) / 4;
+    return n === 0 ? "to itself (endless loop)" : n > 0 ? `${n} instruction${n > 1 ? "s" : ""} ahead` : `${-n} instruction${n < -1 ? "s" : ""} back`;
+  };
+  const addr = () => regs ? ((regs[d.rs1] + (d.imm | 0)) >>> 0) : null;
+  const loc = (pre) => { const a = addr(); if (a !== null && ctx.place) return `${pre} ${ctx.place(a)}`;
+    return d.imm ? `at address ${reg(d.rs1)} + ${d.imm}` : `at the address held in ${reg(d.rs1)}`; };
+  const size = { 1: "a byte", 2: "two bytes", 4: "a 4-byte word" }[d.size];
+  switch (d.mn) {
+    case "lui": return `put ${dec(d.imm)} in ${reg(d.rd)}` + ((d.imm >>> 0) === 0x10012000 ? " (start of the output port's area)" : " (upper part of a large value)");
+    case "auipc": return `compute in ${reg(d.rd)} an address close to this instruction`;
+    case "jal": return d.rd === 0 ? `jump ${where(d.target)}` : `call the function ${where(d.target).replace(/^to /, "")}`;
+    case "jalr": return d.text === "ret" ? "return to the calling function" : d.rd === 0 ? `jump to the address held in ${reg(d.rs1)}` : `call the function whose address is in ${reg(d.rs1)}`;
+    case "beq": case "bne": case "blt": case "bge": case "bltu": case "bgeu": {
+      const c = { beq: "=", bne: "≠", blt: "<", bge: "≥", bltu: "< (unsigned)", bgeu: "≥ (unsigned)" }[d.mn];
+      return `if ${R(d.rs1)} ${c} ${R(d.rs2)}, jump ${where(d.target)}`;
+    }
+    case "lb": case "lh": case "lw": case "lbu": case "lhu": return `read ${size} from memory ${loc("in")}, and put it in ${reg(d.rd)}`;
+    case "sb": case "sh": case "sw": {
+      const a = addr();
+      if (a === 0x1001200c && regs) { const ch = (regs[d.rs2] >>> 16) & 0xff; return `send ${ch >= 32 && ch < 127 ? `the letter “${String.fromCharCode(ch)}”` : ch === 10 ? "a line break" : `the byte ${ch}`} to the output port`; }
+      return `write ${R(d.rs2)} to memory (${size}) ${loc("in")}`;
+    }
+    case "addi":
+      if (d.text === "nop") return "do nothing";
+      if (d.text.startsWith("li ")) return `put ${dec(d.imm)} in ${reg(d.rd)}`;
+      if (d.text.startsWith("mv ")) return `copy ${R(d.rs1)} into ${reg(d.rd)}`;
+      if (d.rd === d.rs1) return d.imm >= 0 ? `add ${dec(d.imm)} to ${R(d.rd)}` : `subtract ${dec(-d.imm)} from ${R(d.rd)}`;
+      return `${reg(d.rd)} = ${R(d.rs1)} + ${dec(d.imm)}`;
+    case "add": return `${reg(d.rd)} = ${R(d.rs1)} + ${R(d.rs2)}`;
+    case "sub": return `${reg(d.rd)} = ${R(d.rs1)} − ${R(d.rs2)}`;
+    case "mul": return `${reg(d.rd)} = ${R(d.rs1)} × ${R(d.rs2)} (multiplication)`;
+    case "mulh": case "mulhsu": case "mulhu": return `${reg(d.rd)} = upper part of ${R(d.rs1)} × ${R(d.rs2)}`;
+    case "div": case "divu": return `${reg(d.rd)} = ${R(d.rs1)} ÷ ${R(d.rs2)} (integer division)`;
+    case "rem": case "remu": return `${reg(d.rd)} = remainder of ${R(d.rs1)} ÷ ${R(d.rs2)}`;
+    case "slli": case "sll": return `${reg(d.rd)} = ${R(d.rs1)} shifted left by ${d.mn === "slli" ? d.imm + " bits (× " + dec(2 ** d.imm) + ")" : R(d.rs2) + " bits"}`;
+    case "srli": case "srai": case "srl": case "sra": return `${reg(d.rd)} = ${R(d.rs1)} shifted right by ${d.mn.endsWith("i") ? d.imm + " bits (÷ " + dec(2 ** d.imm) + ")" : R(d.rs2) + " bits"}`;
+    case "andi": case "and": return `${reg(d.rd)} = ${R(d.rs1)} AND ${d.mn === "andi" ? dec(d.imm) : R(d.rs2)} (bitwise)`;
+    case "ori": case "or": return `${reg(d.rd)} = ${R(d.rs1)} OR ${d.mn === "ori" ? dec(d.imm) : R(d.rs2)} (bitwise)`;
+    case "xori": case "xor": return `${reg(d.rd)} = ${R(d.rs1)} XOR ${d.mn === "xori" ? dec(d.imm) : R(d.rs2)} (bitwise)`;
+    case "slti": case "sltiu": case "slt": case "sltu": return `${reg(d.rd)} = 1 if ${R(d.rs1)} < ${d.mn.startsWith("slti") ? dec(d.imm) : R(d.rs2)}, else 0`;
+    case "ecall": return "ask for a service: deliberate trap (system call)";
+    case "ebreak": return "breakpoint: deliberate trap";
+    case "mret": return "return from the trap handler to the interrupted instruction";
+    case "wfi": return "wait for an interrupt (no effect here)";
+    case "fence": return "memory fence (no effect on this processor)";
+    case "csrrw": case "csrrs": case "csrrc": case "csrrwi": case "csrrsi": case "csrrci": {
+      const n = csrName(d.csr), role = csrRole(d.csr), what = `the control register ${n}${role ? ` (${role})` : ""}`;
+      if (d.text.startsWith("csrr ")) return `read ${what} into ${reg(d.rd)}`;
+      if (d.text.startsWith("csrw ")) return `write ${R(d.rs1)} into ${what}`;
+      return `modify ${what}` + (d.rd ? `, old value in ${reg(d.rd)}` : "");
+    }
+  }
+  return "this word is not an instruction: “illegal instruction” trap";
 }
 
 if (typeof module !== "undefined") module.exports = { decode, explain, hex, ABI, plain, regRole, dec, decv, aLieu, deLieu };
