@@ -97,7 +97,7 @@
         <button id="gopipe" title="Aller dans la fenêtre enregistrée">aller à la fenêtre</button>
         <span id="pipe-win" class="muted small"></span>
       </div>
-      <p class="muted small">Contenu des étages de <code>p4mm</code> au début du cycle, lu dans les registres du Verilog. Une instruction marquée « mauvais chemin » a été lue après une prédiction de branchement fausse : elle sera écartée sans effet.</p>
+      <p class="muted small">Contenu des étages de <code>p4mm</code> au début du cycle, lu dans les registres du Verilog. Une instruction marquée « mauvais chemin » a été lue après une prédiction de branchement fausse : elle sera écartée sans effet. Les règles qui tirent viennent des signaux <code>WILL_FIRE</code> du Verilog engendré. Dans la sémantique de Kami, un pas ne fait tirer qu'une règle : un cycle où plusieurs règles tirent correspond à une suite de pas, et que l'ordonnanceur engendré par <code>bsc</code> soit équivalent à une telle suite n'est pas formalisé (écart T3). Chaque pas d'une règle est simulé par un pas de <code>proc</code>, vide sauf pour les règles marquées d'un trait.</p>
     </section>
 
     <section class="card out">

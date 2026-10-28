@@ -68,7 +68,7 @@ function parseTrace(text) {
     n: 0, cycles: 0, img: new Uint32Array(RAM_BYTES / 4),
     R: { cyc: new Uint32Array(nR), kind: new Uint8Array(nR), pc: new Uint32Array(nR), inst: new Uint32Array(nR), rd: new Int8Array(nR), val: new Uint32Array(nR), cls: new Int8Array(nR) },
     W: { cyc: [], addr: [], data: [] }, Rd: { cyc: [], addr: [] }, C: { cyc: [], code: [] }, D: { cyc: [], pc: [] },
-    P: { cyc: [], fpc: [], fe: [], ee: [], slots: [] }, notes: [], spec: "",
+    P: { cyc: [], fpc: [], fe: [], ee: [], slots: [], rules: [] }, notes: [], spec: "",
   };
   const slot = (s) => { if (s === "-") return null; const [pc, inst, ep] = s.split(":"); return { pc: parseInt(pc, 16) >>> 0, inst: parseInt(inst, 16) >>> 0, ep: ep === undefined ? -1 : +ep }; };
   if (!lines[0] || !lines[0].startsWith("# aizelin-lab trace")) throw new Error("ce fichier n'est pas une trace d'Aizelin Lab");
@@ -96,6 +96,7 @@ function parseTrace(text) {
       case "P":
         T.P.cyc.push(+f[1]); T.P.fpc.push(parseInt(f[2], 16) >>> 0); T.P.fe.push(+f[3]); T.P.ee.push(+f[4]);
         T.P.slots.push([slot(f[5]), slot(f[6]), slot(f[7]), slot(f[8])]);
+        T.P.rules.push(f[9] === undefined ? -1 : parseInt(f[9], 16));
         break;
     }
   }
@@ -527,7 +528,43 @@ function renderPipe(T, t) {
     h += `<div class="stage${wrong ? " wrong" : ""}" title="${role}"><span class="sname">${name}</span><span class="spc"><span class="dot c-${r ? r.cls : "none"}"></span>${hex(e.pc, 4)}</span>` +
       `<span class="sasm">${escapeHtml(d.text)}</span><span class="stag">${wrong ? "mauvais chemin" : ""}</span></div>`;
   }
+  h += renderRules(T, i, t);
   $("pipe-body").innerHTML = h;
+}
+
+// Règles de p4mm qui tirent au cycle (masque des lignes P, ordre de verif/lab/tb_lab.v), et la règle de la
+// spécification proc qui simule chacune (KamiPipeRelD.specRule, PipeRS_table) ; null : pas vide de proc.
+const RULES = [
+  ["instFetchRq", "demande la lecture de l'instruction suivante", null],
+  ["instFetchRs", "reçoit l'instruction lue et la passe au décodage", null],
+  ["instFetchRsIgnore", "jette une instruction lue sur un mauvais chemin", null],
+  ["modifyPc", "corrige l'adresse de lecture (saut, branchement, trap)", null],
+  ["pgmInitRq", "chargement du programme : demande d'un mot", null],
+  ["pgmInitRqEnd", "chargement du programme : fin des demandes", null],
+  ["pgmInitRs", "chargement du programme : écrit un mot dans la mémoire d'instructions", null],
+  ["pgmInitRsEnd", "chargement du programme : fin", null],
+  ["decodeLd", "décode un chargement", null], ["decodeNm", "décode une instruction sans accès mémoire", null],
+  ["decodeSt", "décode un rangement", null],
+  ["execBypass", "exécute avec une valeur prise en court-circuit", null], ["execNm", "exécute (étage m12)", null],
+  ["reqLd", "envoie la requête de chargement à la mémoire", null], ["reqSt", "envoie la requête de rangement à la mémoire", null],
+  ["reqLdF", "chargement refusé par la PMP : trap", "execLdF"], ["reqStF", "rangement refusé par la PMP : trap", "execStF"],
+  ["repLd", "reçoit la réponse du chargement, écrit le registre", null], ["repLdZ", "reçoit la réponse d'un chargement vers x0", null],
+  ["repSt", "reçoit l'acquittement du rangement", null],
+  ["wbNm", "retire l'instruction, écrit le registre", "execNm"], ["wbNmZ", "retire l'instruction (rd = x0)", "execNmZ"],
+  ["wrongEpoch", "écarte une instruction d'un mauvais chemin", null],
+  ["irqSample", "échantillonne le fil d'interruption du timer", "irqSample"]];
+function renderRules(T, i, t) {
+  const m = T.P.rules[i];
+  if (m === undefined || m < 0) return "";
+  let h = "";
+  for (let b = 0; b < RULES.length; b++) if (m >> b & 1) {
+    const [name, what, spec] = RULES[b];
+    h += `<li class="${spec ? "rspec" : ""}"><code>${name}</code><span>${what}</span><span class="rmap">${spec ? `→ <code>${spec}</code> de <code>proc</code>` : "pas vide de <code>proc</code>"}</span></li>`;
+  }
+  const mem = lowerBound(T.W.cyc, t) < T.W.cyc.length && T.W.cyc[lowerBound(T.W.cyc, t)] === t ||
+              lowerBound(T.Rd.cyc, t) < T.Rd.cyc.length && T.Rd.cyc[lowerBound(T.Rd.cyc, t)] === t;
+  if (mem) h += `<li class="rspec"><code>mémoire</code><span>la RAM de <code>system.v</code> traite une requête</span><span class="rmap">≈ <code>processLd</code> ou <code>processSt</code> du module <code>mm</code>, dont le pas de <code>proc</code> est <code>execLd</code>, <code>execLdZ</code> ou <code>execSt</code> ; <code>mm</code> n'est pas extrait, la RAM est écrite à la main (écart T6)</span></li>`;
+  return `<div class="prules"><p class="small muted">Règles qui tirent à ce cycle, et la règle de la spécification <code>proc</code> qui simule chacune (${linkProofs("KamiPipeRelD.p4mm_step_rel")}) :</p><ul>${h || '<li class="muted">aucune</li>'}</ul></div>`;
 }
 
 const PROC = ["producteur", "consommateur"], PCLS = ["p0", "p1"];
