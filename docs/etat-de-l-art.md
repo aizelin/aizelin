@@ -32,7 +32,7 @@ Aizelin n'est pas la première pile vérifiée « du processeur au logiciel » ;
 | Isolation entre processus | seL4, TickTock, Verisoft | Oui, jusqu'au processeur (`hw_system_iso`) |
 | Programmes compilés prouvés au binaire | seL4 (binaire), xv6 (binaire) | Oui, deux binaires CompCert (`UT` sur le code machine) |
 | Théorème sur la sortie | lightbulb (E/S), serveur crypto (réseau), xv6 (console) | Oui : préfixe du message (`hw_output`) |
-| Vivacité de la sortie | — (xv6 : non couverte) | Oui sur la spécification (`system_output_live`) ; depuis tout point d'une trace du processeur, la suite de la sortie est inévitable au niveau de la spécification (`hw_output_live`) ; la progression du processeur lui-même n'est pas démontrée (T14) |
+| Vivacité de la sortie | — (xv6 : non couverte) | Oui sur la spécification (`system_output_live`) ; depuis tout point d'une trace du processeur, la suite de la sortie est inévitable au niveau de la spécification (`hw_output_live`) ; et le processeur pipeliné la produit : toute trace se prolonge en une trace qui écrit au moins `n` caractères (`p4mm_output_progress`, T14, en pas de Kami, sans borne de temps) |
 | Tout composé en un théorème depuis la mise sous tension | Verisoft, lightbulb | Oui (`hw_system`, `hw_output`) |
 | Preuves écrites avec un assistant IA | xv6 (Claude Code), outils AutoRocq, Leanstral | Oui |
 
