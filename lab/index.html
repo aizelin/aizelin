@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aizelin Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
 <link rel="stylesheet" href="lab.css">
 <script src="rv32.js"></script>
 <script src="lab.js"></script>
@@ -108,6 +110,8 @@
       <div class="v3-main">
         <div class="v3-stage" id="v3-stage">
           <div class="v3-world" id="v3-world"></div>
+          <nav class="v3-crumb" id="v3-crumb" aria-label="Niveau de la vue"></nav>
+          <div class="v3-cart" id="v3-cart" aria-hidden="true"></div>
           <span class="v3-cycle">cycle <b id="v3-cyc">0</b></span>
         </div>
         <div class="v3-code" aria-label="Code en mémoire autour de l'instruction courante">

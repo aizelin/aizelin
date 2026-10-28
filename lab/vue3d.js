@@ -285,6 +285,19 @@ const V3 = (() => {
 
   // ------------------------------------------------------------------------------------------------------------
   // Niveau affiché (carte ou puce) et sélection.
+  // Niveaux de la vue, du plus grand au plus petit : fil d'Ariane et cartouche de la planche (feuille, échelle,
+  // source de ce qui est dessiné).
+  const LEVELS = [
+    { id: "board", name: "Carte ULX3S", scale: "carte", src: "schéma" },
+    { id: "die", name: "Processeur p4mm", scale: "blocs", src: "Verilator" },
+  ];
+  function renderSheet() {
+    const k = LEVELS.findIndex((l) => l.id === st.level);
+    $("v3-crumb").innerHTML = LEVELS.slice(0, k + 1).map((l, i) => i < k ?
+      `<button type="button" data-lvl="${l.id}">${l.name}</button><span aria-hidden="true">›</span>` : `<b>${l.name}</b>`).join("");
+    const L = LEVELS[k];
+    $("v3-cart").innerHTML = `<div>Feuille<b>${k + 1} / ${LEVELS.length}</b></div><div>Échelle<b>${L.scale}</b></div><div>Source<b>${L.src}</b></div>`;
+  }
   // Centre d'un composant dans les coordonnées de la scène (zoom par double-clic).
   function partCenter(id) {
     if (st.level === "die") return DIE_BLOCKS.some((b) => b.id === id) ? center(id) : null;
@@ -301,6 +314,7 @@ const V3 = (() => {
       (level === "board" ? buildBoard : buildDie)(w);
       w.classList.remove("leaving");
       $("v3-level").textContent = level === "board" ? "Entrer dans la puce" : "Revenir à la carte";
+      renderSheet();
       applyCamera(true); render();
     }, 260);
   }
@@ -690,7 +704,7 @@ const V3 = (() => {
   }
   const INTRO = `<h3>Explorer la carte</h3><p class="one">Cliquez sur un composant pour savoir ce que c'est, comment il marche et ce qu'il fait dans Aizelin.</p>
     <p>Au-dessus de la scène, choisissez le programme chargé au démarrage : l'image vérifiée (noyau et deux processus) ou un petit programme nu (texte, ampoule, calcul, tri, exceptions). Tout ce qui s'allume ici vient de la simulation de ce programme sur le Verilog du processeur.</p>
-    <p>Faites glisser le fond pour tourner la vue ; Ctrl + molette pour zoomer ; double-cliquez sur un composant pour le voir de près (« Vue 3D » ramène à l'ensemble). Le grand carré noir est le FPGA : <b>cliquez dessus pour entrer dans la puce</b> et voir le processeur.</p>
+    <p>Faites glisser le fond pour tourner la vue ; Ctrl + molette pour zoomer ; double-cliquez sur un composant pour le voir de près (« Vue 3D » ramène à l'ensemble). Le grand composant au centre, marqué ECP5, est le FPGA : <b>cliquez dessus pour entrer dans la puce</b> et voir le processeur.</p>
     <p class="muted small">Les LED, l'ampoule et le terminal du PC suivent la trace chargée : déplacez le curseur de lecture en haut pour les voir changer.</p>`;
   const fullWin = (T) => T.P.cyc.length > 0 && T.P.cyc[0] <= 1 && T.P.cyc[T.P.cyc.length - 1] >= T.cycles - 1;
   const liveIntro = (T) => `<h3>Temps réel</h3><p class="one">Chaque bloc s'allume quand il travaille, cycle par cycle.</p>
@@ -702,7 +716,8 @@ const V3 = (() => {
   function init() {
     if (!$("v3")) return;
     const world = $("v3-world");
-    buildBoard(world); applyCamera(false); camera();
+    buildBoard(world); applyCamera(false); camera(); renderSheet();
+    $("v3-crumb").addEventListener("click", (e) => { const b = e.target.closest("button[data-lvl]"); if (b) setLevel(b.dataset.lvl); });
     $("v3-info").innerHTML = INTRO;
     world.addEventListener("click", (e) => {
       const b = e.target.closest("[data-part]"); if (!b) return;
