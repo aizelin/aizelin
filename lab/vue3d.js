@@ -135,6 +135,9 @@ const V3 = (() => {
     ["csr", "exe"], ["exe", "e2w"], ["e2w", "wb"], ["wb", "rf"], ["wb", "csr"], ["wb", "bus"], ["bus", "ram"], ["bus", "port"],
     ["bus", "spi"], ["bus", "clint"], ["exe", "pc_"], ["ram", "imem"]];
 
+  // Blocs qui affichent leurs données à chaque cycle (dieData), en plus du banc de registres.
+  const DATA_BLOCKS = ["pc_", "imem", "dec", "exe", "csr", "wb", "bus", "ram", "port"];
+
   // Règles de p4mm (bit du masque des lignes P, voir verif/lab/tb_lab.v) → blocs qui travaillent.
   const RULE_BLOCKS = [["pc_", "imem"], ["imem", "f2d", "pc_"], ["pc_"], ["pc_"], ["imem", "bus", "ram"], ["imem"], ["imem"], ["imem"],
     ["f2d", "dec", "rf", "d2e"], ["f2d", "dec", "rf", "d2e"], ["f2d", "dec", "rf", "d2e"], ["d2e", "exe", "e2w", "rf"], ["d2e", "exe", "e2w"],
@@ -201,8 +204,14 @@ const V3 = (() => {
     world.appendChild(svg);
     world.appendChild(tokLayer(0, 0, DIE.w, DIE.h));
     for (const p of DIE_BLOCKS) {
-      const b = box(p, true);
-      if (["f2d", "d2e", "e2w", "wb"].includes(p.id)) b.querySelector(".t").appendChild(el("span", "slot"));
+      const b = box(p, true), top = b.querySelector(".t");
+      if (["f2d", "d2e", "e2w", "wb"].includes(p.id)) top.appendChild(el("span", "slot"));
+      // données du bloc à ce cycle (renderDie) : les 32 registres, ou une ligne de texte
+      if (p.id === "rf") {
+        const g = el("span", "regs32");
+        for (let r = 0; r < 32; r++) { const c = el("i"); c.dataset.r = r; g.appendChild(c); }
+        top.appendChild(g);
+      } else if (DATA_BLOCKS.includes(p.id)) top.appendChild(el("span", "dinfo"));
       world.appendChild(b);
     }
     const lbl = el("div", "v3-boardlbl"); lbl.textContent = "intérieur du FPGA : le processeur p4mm et system.v"; lbl.style.left = "30px"; lbl.style.top = "560px";
@@ -419,6 +428,48 @@ const V3 = (() => {
       sl.textContent = e ? decode(e.inst, e.pc).text.split(" ")[0] + " @" + hex(e.pc, 3) : "";
       sl.dataset.pc = e ? e.pc : "";
     });
+    // ce que chaque bloc manipule à ce cycle
+    const D = dieData(T, t, inWin ? i : -1);
+    for (const id of DATA_BLOCKS) {
+      const s = document.querySelector(`#v3-world [data-part="${id}"] .dinfo`); if (s) s.textContent = D.txt[id] || "";
+    }
+    const regs = regsAt(T, S.k);
+    document.querySelectorAll("#v3-world .regs32 i").forEach((c) => {
+      const r = +c.dataset.r;
+      c.classList.toggle("w", D.rfW.has(r)); c.classList.toggle("r", D.rfR.has(r) && !D.rfW.has(r));
+      c.title = `x${r} ${ABI[r]} = 0x${hex(regs[r])}`;
+    });
+  }
+  // Données manipulées au cycle t, lues dans la trace : adresse lue (pc), instruction décodée et exécutée (files
+  // f2d et d2e quand leur règle tire), registres lus au décodage et écrits au retrait, dernier accès au bus (sur
+  // 40 cycles), octet envoyé au port.  Hors de la fenêtre du pipeline (pi = -1), seuls retraits et bus sont connus.
+  function dieData(T, t, pi) {
+    const txt = {}, rfW = new Set(), rfR = new Set(), short = (e) => decode(e.inst, e.pc).text;
+    if (pi >= 0) {
+      const m = T.P.rules[pi] >= 0 ? T.P.rules[pi] : 0, sl = T.P.slots[pi];
+      txt.pc_ = `adresse 0x${hex(T.P.fpc[pi], 4)}`;
+      if (m & 0xf0) txt.imem = "copie du programme depuis la RAM";
+      else if (m & 1) txt.imem = `lecture 0x${hex(T.P.fpc[pi], 4)}`;
+      if ((m >> 8) & 7 && sl[0]) { const d = decode(sl[0].inst, sl[0].pc); txt.dec = short(sl[0]); d.uses.forEach((r) => r > 0 && rfR.add(r)); }
+      if ((m >> 11) & 3 && sl[1]) txt.exe = short(sl[1]);
+    }
+    for (let r = lowerBound(T.R.cyc, t); r < T.n && T.R.cyc[r] === t; r++) {
+      if (T.R.rd[r] > 0) { rfW.add(T.R.rd[r]); txt.wb = `${ABI[T.R.rd[r]]} ← 0x${hex(T.R.val[r])}`; }
+      else txt.wb = `${decode(T.R.inst[r], T.R.pc[r]).text.split(" ")[0]} terminé`;
+      const d = decode(T.R.inst[r], T.R.pc[r]);
+      if (T.R.kind[r] >= 5) txt.csr = "accès refusé : trap";
+      else if (d.cls === "csr" || d.cls === "system") txt.csr = d.text;
+    }
+    // dernier accès au bus dans les 40 derniers cycles
+    const w = upperBound(T.W.cyc, t) - 1, rd = upperBound(T.Rd.cyc, t) - 1;
+    const wt = w >= 0 ? T.W.cyc[w] : -1, rt = rd >= 0 ? T.Rd.cyc[rd] : -1;
+    if (Math.max(wt, rt) > t - 40 && Math.max(wt, rt) >= 0) {
+      const isW = wt >= rt, a = isW ? T.W.addr[w] : T.Rd.addr[rd];
+      txt.bus = isW ? `écrit 0x${hex(a)} ← 0x${hex(T.W.data[w])}` : `lit 0x${hex(a)}`;
+      if (a < RAM_BYTES) txt.ram = isW ? `[0x${hex(a, 4)}] ← 0x${hex(T.W.data[w])}` : `lit [0x${hex(a, 4)}]`;
+      else if (a === 0x1001200c && isW) { const ch = (T.W.data[w] >>> 16) & 0xff; txt.port = `octet 0x${hex(ch, 2)}` + (ch >= 32 && ch < 127 ? ` « ${String.fromCharCode(ch)} »` : ""); }
+    }
+    return { txt, rfW, rfR };
   }
   function renderLive(T, t) {
     const a = activity(T, t);
@@ -600,6 +651,7 @@ const V3 = (() => {
   const liveIntro = (T) => `<h3>Temps réel</h3><p class="one">Chaque bloc s'allume quand il travaille, cycle par cycle.</p>
     <p>${T && fullWin(T) ? "Le pipeline est enregistré sur toute la simulation : à chaque cycle, on voit toutes les règles du processeur et ce que contient chaque file." :
       `Dans la fenêtre du pipeline (≈ ${T && T.P.cyc.length ? Math.round(T.P.cyc.length / 1000).toLocaleString("fr-FR") + " 000" : "8 000"} cycles enregistrés), on voit toutes les règles du processeur et ce que contient chaque file ; ailleurs, les retraits, les accès au bus et les caractères.`}
+    Chaque bloc écrit ce qu'il manipule : adresse lue, instruction décodée ou exécutée, valeur écrite, accès à la mémoire, octet envoyé au port. Le banc de registres montre ses 32 registres : en bleu ceux que le décodeur lit, en ambre celui qui reçoit un résultat ; survolez une case pour sa valeur.
     Cliquez sur un bloc pour l'explication, sur une file pour suivre l'instruction qu'elle contient. Sous la scène, le code montre où se trouve chaque instruction en vol.</p>`;
 
   function init() {
@@ -727,8 +779,8 @@ const V3 = (() => {
     }
   }
   // Votre programme : seulement quand la page est servie par scripts/lab-serve.py, qui l'assemble, le simule sur
-  // le Verilog avec le banc de trace et, s'il le peut, le rejoue contre la spécification.  Ailleurs (fichier
-  // local, artifact), /api/ping ne répond pas et rien ne s'affiche.
+  // le Verilog avec le banc de trace et, s'il le peut, le rejoue contre la spécification et Sail.  Le service
+  // ajoute window.AIZELIN_SERVE à la page ; ailleurs (fichier local, autre serveur, artifact), rien n'est sondé.
   const OWN = "votre programme";
   const OWN_SRC = `# Votre programme : RV32IM, mode machine, sans noyau, chargé à l'adresse 0.
 # Fournis par lib.s : putc (octet a0), puts (chaîne en a0), putu (a0 en décimal), puthex (a0 en hexadécimal).
@@ -756,6 +808,7 @@ titre:
     .asciz "Carrés : "
 `;
   function ownService() {
+    if (!window.AIZELIN_SERVE) return;   // marque ajoutée à la page par scripts/lab-serve.py
     fetch("api/ping", { headers: { "X-Aizelin": "1" } }).then((r) => r.ok ? r.json() : null).then((info) => {
       if (!info || !info.ok) return;
       const b = el("button", "", { type: "button", textContent: OWN });

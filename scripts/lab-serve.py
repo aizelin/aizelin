@@ -94,6 +94,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
+        if self.path in ("/", "/index.html"):
+            # la page servie ici sait que le service existe (sinon elle ne le sonde pas : pas d'erreur 404 ailleurs)
+            page = open(os.path.join(LAB, "index.html"), encoding="utf-8").read()
+            page = page.replace("</head>", "<script>window.AIZELIN_SERVE = true;</script>\n</head>", 1).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(page)))
+            self.end_headers()
+            return self.wfile.write(page)
         if self.path.startswith("/api/"):
             if self.headers.get("X-Aizelin") != "1":
                 return self.reply(403, {"error": "en-tête X-Aizelin absent"})
