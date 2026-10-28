@@ -296,7 +296,7 @@ function load(text, name) {
   $("legend-cls").innerHTML = T.prog ? `<span><span class="dot c-prog"></span>programme ${escapeHtml(T.prog.name)} (mode M, sans noyau)</span>` : S.legend;
   $("spec").textContent = T.spec;
   $("spec").hidden = !T.spec;
-  const sel = $("tracesel"); if ([...sel.options].some((o) => o.value === name)) sel.value = name;
+  const sel = $("tracesel"); if ([...sel.options].some((o) => o.value === name)) sel.value = name; else sel.selectedIndex = -1;
   $("stats").textContent = `${T.n.toLocaleString("fr-FR")} instructions retirées · ${T.cycles.toLocaleString("fr-FR")} cycles · ` +
     `${T.C.cyc.length} caractères · ${T.D.cyc.length.toLocaleString("fr-FR")} instructions de mauvais chemin écartées · ` +
     `${(T.cycles && T.n ? (T.cycles / T.n) : 0).toFixed(2).replace(".", ",")} cycles par instruction en moyenne`;
@@ -530,6 +530,8 @@ function renderOutput(T, t) {
   if (T.expect) { for (let i = 0; i < n; i++) if (T.C.code[i] !== T.expect[i]) { ok = false; break; } }
   else for (let i = 0; i < n; i++) if (T.C.code[i] !== MSG.charCodeAt(i % MSG.length)) { ok = false; break; }
   const what = T.expect ? "préfixe de la sortie attendue du programme" : "préfixe du message répété « Hello from CompCert\\n »";
+  // programme écrit dans la page (scripts/lab-serve.py) : pas de sortie attendue, rien à comparer
+  if (T.prog && !T.expect) { $("out-check").textContent = n === 0 ? "Aucun octet encore." : `${n} octet${n > 1 ? "s" : ""} envoyé${n > 1 ? "s" : ""} (programme sans sortie attendue : rien à comparer).`; el.scrollTop = el.scrollHeight; return; }
   $("out-check").innerHTML = n === 0 ? "Aucun octet encore." :
     (ok ? `<span class="good">✓</span> ${n} octet${n > 1 ? "s" : ""}, ${what} (contrôle de l'exécution affichée, pas une preuve)` :
       `<span class="bad">✗</span> la sortie s'écarte de l'attendu`);

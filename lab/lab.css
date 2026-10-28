@@ -190,6 +190,13 @@ footer { margin: 16px 0 4px; text-align: center; }
 .v3-progs p { margin: 0; max-width: 90ch; }
 .v3-main { display: grid; gap: 10px; min-width: 0; align-content: start; }
 .v3-left { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.v3-own { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
+.v3-own textarea { width: 100%; min-width: 0; font: 13px/1.45 var(--mono); color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 6px; padding: 8px; resize: vertical; tab-size: 8; }
+.v3-ownbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.v3-ownbar input { width: 8.5em; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+.v3-ownlog { margin: 0; max-height: 220px; overflow: auto; font: 12px/1.4 var(--mono); white-space: pre-wrap; padding: 8px;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 6px; }
 .v3-tour { border: 1px solid var(--accent); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; background: var(--bg); }
 .v3-tourhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: var(--accent); font-weight: 600; }
 .v3-tourhead button { min-height: 28px; padding: 0 9px; }

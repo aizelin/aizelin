@@ -38,6 +38,16 @@ Les cinq traces sont aussi rejouées contre la spécification des théorèmes, e
 
 Ces images ne sont pas l'image vérifiée. Le théorème du processeur (`KamiPrivEnd.p4mm_priv_sound` : tout pas de `p4mm` est un pas de la spécification privilégiée) vaut pour tout programme ; les théorèmes du système (`KHw.hw_system`, noyau, isolation, sortie) portent sur l'image vérifiée seulement. La page le dit en tête de chaque trace de programme et dans chaque énoncé.
 
+## Votre programme (service local)
+
+```bash
+CLONE=~/risc-v SPEC=~/risc-v/tmp/spec/spec-check python3 scripts/lab-serve.py   # dans WSL, puis http://localhost:8780
+```
+
+`scripts/lab-serve.py` sert la page et ajoute, au-dessus de la scène, un bouton « votre programme » et un éditeur : on écrit un programme RV32IM en assembleur (mode machine, chargé à l'adresse 0 ; `putc`, `puts`, `putu`, `puthex` de `lib.s` sont fournis), on choisit le nombre de cycles, et le service l'assemble, le simule sur le Verilog avec le banc de trace (`scripts/lab-prog.sh`, simulateur construit une fois : 20 s la première fois, 2 s ensuite), le contrôle (`scripts/lab-trace.py`) et, si `SPEC` désigne un `spec-check` construit par `scripts/spec-check.sh`, le rejoue contre la spécification des théorèmes. La trace se charge aussitôt dans les deux vues. Les erreurs d'assemblage s'affichent avec les numéros de ligne de l'éditeur ; une écriture sur le port moins de 270 cycles après la précédente donne un avertissement en tête de la trace (l'émetteur série de la carte perdrait l'octet). Variables : `CLONE`, `GEN` (Verilog, comme `lab-trace.sh`), `OUT` (dossier de travail, `~/lab-serve`), `SPEC`.
+
+Le service n'écoute que sur 127.0.0.1, refuse `.include` et `.incbin` (il ne lit que `lib.s`), traite les requêtes une à une, et exige l'en-tête `X-Aizelin: 1`, qui oblige le navigateur à une requête préalable CORS que le service ne satisfait pas : une autre page ouverte dans le navigateur ne peut pas lancer de simulation. Sans ce service (page ouverte depuis un fichier, ou publiée), l'éditeur ne s'affiche pas. Vérifié depuis un clone neuf (commit `adff606` et ce correctif : contrôle de sortie sans objet pour un programme sans sortie attendue) : les cinq traces des programmes nus régénérées sont identiques octet pour octet, et le service lancé depuis le clone assemble, simule et rejoue le programme d'exemple (6 768 retraits, aucun écart avec la spécification).
+
 ## Laboratoire détaillé
 
 Ce qui est fait correspond aux étapes 1 à 4 du plan du README (section *More : Aizelin Lab*) :
@@ -100,4 +110,4 @@ Le schéma « chemin dans le processeur » de l'instruction retirée est déduit
 - Étape 5 : traces depuis la carte FPGA, quand elle sera disponible.
 - ~~Étape 6, suite : relier chaque événement (pas seulement chaque région) à l'énoncé qui le couvre.~~ Fait le 2026-10-28 (voir plus haut). La règle de retrait est reliée à sa règle de `proc` ; la carte « Mesures » cite la borne prouvée en pas de Kami (`KamiPipeProg.p4mm_progress_run` : au plus 11 pas de service entre deux retraits une fois le programme chargé). Les règles qui ne retirent pas sont enregistrées dans la fenêtre du pipeline et reliées de même (carte « Pipeline »). Reste : le code compilé du noyau instruction par instruction (`compiler_correct_wp`), et l'enregistrement des règles sur toute la trace (aujourd'hui, la fenêtre de 8 000 cycles).
 - Pipeline : ~~animer le passage d'un étage à l'autre~~ (fait le 2026-10-28 dans la vue 3D : modes Temps réel et Suivre une instruction) ; enregistrer toute l'exécution de la démonstration, en compressant la trace (fait pour les programmes nus, courts).
-- Vue 3D : des programmes de l'utilisateur (assembler dans la page, puis simuler, demande un service local) ; la carte réelle à l'étape 5.
+- Vue 3D : ~~des programmes de l'utilisateur~~ (fait le 2026-10-28 : `scripts/lab-serve.py`, voir *Votre programme*) ; la carte réelle à l'étape 5.

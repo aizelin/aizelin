@@ -3,10 +3,13 @@
 # (scripts/lab-prog.py) et la simule avec le banc de trace (scripts/lab-trace.sh, simulateur construit une fois) ;
 # traces dans lab/traces/prog-<nom>.trace.  La fenêtre du pipeline couvre toute la simulation (PIPEFROM=0).
 # Ces images ne sont pas l'image vérifiée : seul le théorème du processeur couvre leur exécution (note en tête).
-# Variables : CLONE, GEN comme lab-trace.sh ; OUT (défaut ~/lab-build-prog) ; PROGS (noms, défaut : tous).
+# Variables : CLONE, GEN comme lab-trace.sh ; OUT (défaut ~/lab-build-prog) ; PROGS (noms, défaut : tous) ;
+# PROGDIR (dossier des sources, avec lib.s et link.ld ; défaut verif/lab/prog) et TRACEDIR (défaut lab/traces),
+# utilisés par scripts/lab-serve.py pour un programme écrit dans la page.
 set -e
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-P=$root/verif/lab/prog
+P=${PROGDIR:-$root/verif/lab/prog}
+TD=${TRACEDIR:-$root/lab/traces}
 OUT=${OUT:-$HOME/lab-build-prog}
 mkdir -p "$OUT/sim"
 names=${PROGS:-$(cd "$P" && ls *.s | grep -v '^lib\.s$' | sed 's/\.s$//')}
@@ -20,7 +23,7 @@ for n in $names; do
   python3 "$root/scripts/lab-prog.py" "$P/$n.s" "$d/prog.bin" "$d/prog.nm" "$d"
   cycles=$(sed -n 's/^#@ cycles //p' "$P/$n.s")
   LAB_HEAD="$d/head.txt" IMG="$d" OUT="$OUT/sim" REUSE=1 CYCLES=${cycles:-40000} PIPEFROM=0 PIPELEN=${cycles:-40000} \
-    TRACE="$root/lab/traces/prog-$n.trace" \
+    TRACE="$TD/prog-$n.trace" \
     NOTE="programme nu chargé à la place de l'image vérifiée : ni noyau ni processus ; seul le théorème du processeur (KamiPrivEnd.p4mm_priv_sound) couvre son exécution, les théorèmes du système portent sur l'image vérifiée." \
     bash "$root/scripts/lab-trace.sh"
 done
