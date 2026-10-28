@@ -258,6 +258,21 @@ Section HwEval.
     Zmod.unsigned (evalExpr (UniBit (ConstExtract 30 2 0) (VI inst))) = bitSlice (Zmod.unsigned inst) 30 32.
   Proof. field_tac. Qed.
 
+  (** isa-conf : tranches de l'adresse CSR (12 bits) lues par [rv32CsrExists]. *)
+  Local Notation VA := (Var type (SyntaxKind (Bit 12))).
+  Lemma ex_hi7 (a: Word.word 12) : Zmod.unsigned (evalUniBit (ConstExtract 5 7 0) a) = bitSlice (Zmod.unsigned a) 5 12.
+  Proof. change (evalUniBit (ConstExtract 5 7 0) a) with (evalExpr (UniBit (ConstExtract 5 7 0) (VA a))). field_tac. Qed.
+  Lemma ex_lo5 (a: Word.word 12) : Zmod.unsigned (evalUniBit (ConstExtract 0 5 7) a) = bitSlice (Zmod.unsigned a) 0 5.
+  Proof. change (evalUniBit (ConstExtract 0 5 7) a) with (evalExpr (UniBit (ConstExtract 0 5 7) (VA a))). field_tac. Qed.
+  Lemma ex_hi9 (a: Word.word 12) : Zmod.unsigned (evalUniBit (ConstExtract 3 9 0) a) = bitSlice (Zmod.unsigned a) 3 12.
+  Proof. change (evalUniBit (ConstExtract 3 9 0) a) with (evalExpr (UniBit (ConstExtract 3 9 0) (VA a))). field_tac. Qed.
+  Lemma ex_lo3 (a: Word.word 12) : Zmod.unsigned (evalUniBit (ConstExtract 0 3 9) a) = bitSlice (Zmod.unsigned a) 0 3.
+  Proof. change (evalUniBit (ConstExtract 0 3 9) a) with (evalExpr (UniBit (ConstExtract 0 3 9) (VA a))). field_tac. Qed.
+  Lemma ex_hi10 (a: Word.word 12) : Zmod.unsigned (evalUniBit (ConstExtract 2 10 0) a) = bitSlice (Zmod.unsigned a) 2 12.
+  Proof. change (evalUniBit (ConstExtract 2 10 0) a) with (evalExpr (UniBit (ConstExtract 2 10 0) (VA a))). field_tac. Qed.
+  Lemma ex_hi8 (a: Word.word 12) : Zmod.unsigned (evalUniBit (ConstExtract 4 8 0) a) = bitSlice (Zmod.unsigned a) 4 12.
+  Proof. change (evalUniBit (ConstExtract 4 8 0) a) with (evalExpr (UniBit (ConstExtract 4 8 0) (VA a))). field_tac. Qed.
+
   (** Champs lus par la légalité d'un mot (A2.3). *)
   Lemma funct7_unsigned (inst: Word.word 32) :
     Zmod.unsigned (evalExpr (getFunct7E (VI inst))) = bitSlice (Zmod.unsigned inst) 25 32.
@@ -623,26 +638,11 @@ Section HwModel.
     evalExpr (rv32PrivIs nwidth type x3 v1 v1 pc inst) = false.
   Proof. intros H. rewrite ev_privIs. exact H. Qed.
 
-  (** Tranches de l'adresse CSR (12 bits) lues par [rv32CsrExists]. *)
-  Local Notation VA := (Var type (SyntaxKind (Bit 12))).
-  Lemma ex_hi7 (a: Word.word 12) : Zmod.unsigned (evalUniBit (ConstExtract 5 7 0) a) = bitSlice (Zmod.unsigned a) 5 12.
-  Proof. change (evalUniBit (ConstExtract 5 7 0) a) with (evalExpr (UniBit (ConstExtract 5 7 0) (VA a))). field_tac. Qed.
-  Lemma ex_lo5 (a: Word.word 12) : Zmod.unsigned (evalUniBit (ConstExtract 0 5 7) a) = bitSlice (Zmod.unsigned a) 0 5.
-  Proof. change (evalUniBit (ConstExtract 0 5 7) a) with (evalExpr (UniBit (ConstExtract 0 5 7) (VA a))). field_tac. Qed.
-  Lemma ex_hi9 (a: Word.word 12) : Zmod.unsigned (evalUniBit (ConstExtract 3 9 0) a) = bitSlice (Zmod.unsigned a) 3 12.
-  Proof. change (evalUniBit (ConstExtract 3 9 0) a) with (evalExpr (UniBit (ConstExtract 3 9 0) (VA a))). field_tac. Qed.
-  Lemma ex_lo3 (a: Word.word 12) : Zmod.unsigned (evalUniBit (ConstExtract 0 3 9) a) = bitSlice (Zmod.unsigned a) 0 3.
-  Proof. change (evalUniBit (ConstExtract 0 3 9) a) with (evalExpr (UniBit (ConstExtract 0 3 9) (VA a))). field_tac. Qed.
-  Lemma ex_hi10 (a: Word.word 12) : Zmod.unsigned (evalUniBit (ConstExtract 2 10 0) a) = bitSlice (Zmod.unsigned a) 2 12.
-  Proof. change (evalUniBit (ConstExtract 2 10 0) a) with (evalExpr (UniBit (ConstExtract 2 10 0) (VA a))). field_tac. Qed.
-  Lemma ex_hi8 (a: Word.word 12) : Zmod.unsigned (evalUniBit (ConstExtract 4 8 0) a) = bitSlice (Zmod.unsigned a) 4 12.
-  Proof. change (evalUniBit (ConstExtract 4 8 0) a) with (evalExpr (UniBit (ConstExtract 4 8 0) (VA a))). field_tac. Qed.
-
   (** isa-conf : la carte des CSR existantes du matériel est celle de la spécification. *)
   Lemma ev_exists (inst: Word.word 32) :
     evalExpr (rv32CsrExists type (getOffsetIE (VI inst))) = ExecuteCSR.csr_exists (bitSlice (Zmod.unsigned inst) 20 32).
   Proof.
-    cbv [rv32CsrExists ExecuteCSR.csr_exists]. cbv zeta. cbn [evalExpr evalUniBool evalBinBool evalUniBit].
+    cbv [rv32CsrExists ExecuteCSR.csr_exists]. cbv zeta. cbn [evalExpr evalUniBool evalBinBool].
     rewrite !isEq_Bit_eqb.
     rewrite ?ex_hi7, ?ex_lo5, ?ex_hi9, ?ex_lo3, ?ex_hi10, ?ex_hi8.
     rewrite !csr12_unsigned.
@@ -1025,7 +1025,7 @@ Section HwModel.
     hf13 (evalExpr (rv32PrivNext nwidth type x3 v1 v1 pc inst)) = hf13 x3.
   Proof.
     rewrite nx13. cbv [rv32NxMsip]. cbn [evalExpr].
-    destruct (evalExpr (rv32TrapNow _ _ _)), (evalExpr (rv32IsMret _ _)); reflexivity.
+    repeat match goal with |- context [if ?b then _ else _] => destruct b end; reflexivity.
   Qed.
 
   (** isa-conf : [pmpcfg0] reçoit la valeur écrite légalisée ([m_pmpl]). *)
@@ -1355,9 +1355,9 @@ Section HwCsrCase.
                 ExecuteCSR.csr_exists (bitSlice w 20 32) = false).
     { intros Ht. apply class_trap_free; [lia | rewrite Ht; reflexivity]. }
     assert (Hill: m_ill w = false) by exact (ill_csr_false w Hop Hf).
-    destruct (Z.eqb (ccls_tag (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice w 20 32)))) 1) eqn:Et;
-      [rewrite (Hx Et) |].
+    destruct (Z.eqb (ccls_tag (ccls_of (riscv.Spec.CSR.lookupCSR (bitSlice w 20 32)))) 1) eqn:Et.
     all: cbv [m_trap m_csrTrap m_isCsr m_isSys m_wen csr_wen].
+    1: rewrite (Hx eq_refl).
     all: rewrite Hop; destruct Hf as [E | [E | [E | [E | [E | E]]]]]; rewrite E;
       cbn [Z.eqb Pos.eqb orb andb negb]; rewrite Hill; btauto.
   Qed.
@@ -1655,15 +1655,50 @@ Section HwCsrCase.
   Lemma pmp_one_unsigned : Zmod.unsigned (evalExpr (rv32PmpOne type)) = 33686018.
   Proof. vm_compute. reflexivity. Qed.
 
-  (** isa-conf : la légalisation de [pmpcfg0] du matériel est [pmp_legal] (PmpSpec). *)
+  (** isa-conf : la légalisation de [pmpcfg0] du matériel est [pmp_legal] (PmpSpec).  Forme abstraite d'abord (les
+      constantes et le décalage généralisés : les réécritures restent rapides), puis l'instance. *)
+  Lemma pmpl_abs (x M O: Word.word 32) (n: Z) :
+    Zmod.unsigned M = 252645135 -> Zmod.unsigned O = 33686018 -> n = 1 ->
+    Zmod.unsigned
+      (Zmod.and (Zmod.and x M)
+         (Zmod.not (Zmod.or (Zmod.or (Zmod.and (Zmod.and x O) (Zmod.not (Zmod.slu x n)))
+                                     (Zmod.sru (Zmod.and (Zmod.and x O) (Zmod.not (Zmod.slu x n))) n))
+                            (Zmod.slu (Zmod.and (Zmod.and x O) (Zmod.not (Zmod.slu x n))) n))))
+    = pmp_legal (Zmod.unsigned x).
+  Proof.
+    intros HM HO ->.
+    repeat first [ rewrite bits.unsigned_and | rewrite bits.unsigned_not | rewrite bits.unsigned_or
+                 | rewrite bits.unsigned_slu | rewrite Zmod.unsigned_sru by lia ].
+    rewrite HM, HO. change (Z.of_nat 32) with 32.
+    (* borne de x sans [change ... in] sur un [Zmod.unsigned] (module implicite) *)
+    assert (Hx: 0 <= Zmod.unsigned x < 4294967296).
+    { destruct (Zmod.unsigned_range x) as [H | [H | H]].
+      - split; [apply H |]. apply (Z.lt_le_trans _ _ _ (proj2 H)). vm_compute. discriminate.
+      - vm_compute in H. discriminate H.
+      - exfalso. assert (P: 0 < 2 ^ Z.of_nat 32) by (vm_compute; reflexivity). lia. }
+    assert (Hhi: forall i, 32 <= i -> Z.testbit (Zmod.unsigned x) i = false).
+    { intros i Hi.
+      destruct (Z.eq_dec (Zmod.unsigned x) 0) as [E | E]; [rewrite E; apply Z.testbit_0_l |].
+      apply Z.bits_above_log2; [lia |]. apply Z.log2_lt_pow2; [lia |].
+      eapply Z.lt_le_trans; [exact (proj2 Hx) |]. change 4294967296 with (2 ^ 32). apply Z.pow_le_mono_r; lia. }
+    unfold pmp_legal. Z.bitblast.
+    all: repeat match goal with
+         | H: ?l < 0 |- context [Z.testbit ?a ?l] => rewrite (Z.testbit_neg_r a l H)
+         | H: 32 <= ?l |- context [Z.testbit _ ?l] => rewrite (Hhi l H)
+         end.
+    all: try btauto.
+    all: repeat match goal with
+         | |- context [Z.testbit (Z.land ?a ?b) ?l] => rewrite (Z.land_spec a b l)
+         | |- context [Z.testbit (Z.lnot ?a) ?l] => rewrite (Z.lnot_spec a l) by lia
+         | |- context [Z.testbit (Z.shiftl ?a 1) ?l] => rewrite (Z.shiftl_spec a 1 l) by lia
+         end.
+    all: subst; btauto.
+  Qed.
+
   Lemma ev_pmpl (a: Word.word 32) : Zmod.unsigned (m_pmpl a) = pmp_legal (Zmod.unsigned a).
   Proof.
     cbv [m_pmpl rv32PmpLegal]. cbn [evalExpr evalBinBit evalUniBit].
-    change (Z.of_nat (wordToNat (evalConstT (k := Bit 5) $1))) with 1.
-    rewrite !bits.unsigned_and, !bits.unsigned_not, !bits.unsigned_or, !bits.unsigned_slu, !Zmod.unsigned_sru by lia.
-    rewrite !bits.unsigned_and, !bits.unsigned_not, !bits.unsigned_slu.
-    rewrite pmp_mask_unsigned, pmp_one_unsigned.
-    unfold pmp_legal. Z.bitblast.
+    apply pmpl_abs; [exact pmp_mask_unsigned | exact pmp_one_unsigned | vm_compute; reflexivity].
   Qed.
 
   Ltac nfw_close :=
@@ -1714,13 +1749,12 @@ Section HwCsrCase.
       destruct F5 as [[[[[[[[E773 E832] E833] E834] E835] E768] E772] E836] [[[[E928 E944] E945] E946] E947]].
       assert (F5': five_addr c12 = false) by (cbv [five_addr five_addr8 pmp_addr]; rewrite E773, E832, E833, E834, E835, E768, E772, E836, E928, E944, E945, E946, E947; reflexivity).
       pose proof (class_table c12 Hr) as T. cbv [class_ok] in T.
-      apply andb_prop in T; destruct T as [T _];
       apply andb_prop in T; destruct T as [T _]; apply andb_prop in T; destruct T as [T0 _].
       apply Bool.eqb_prop in T0.
       assert (Hcl: ccls_of (riscv.Spec.CSR.lookupCSR c12) <> CFive).
       { intro E. rewrite E in T0. cbn in T0. rewrite F5' in T0. discriminate. }
       rewrite (cwrite_other c12 h _ Hr F5' Hcl).
-      rewrite E773, E832, E833, E834, E835, E768, E772, E836, E928, E944, E945, E946, E947. cbn [andb].
+      rewrite E773, E832, E833, E834, E835, E768, E772, E928, E944, E945, E946, E947. cbn [andb].
       nfw_close.
   Qed.
 

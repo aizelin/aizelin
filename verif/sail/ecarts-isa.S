@@ -5,8 +5,12 @@
 // Chaque cas range deux mots dans la signature : (valeur lue, 0) s'il ne lève rien, (mcause, mtval) s'il lève un trap
 // (le gestionnaire les range et saute l'instruction fautive).  Avant chaque cas, a0 = 0xdeadbeef et a1 = 0.
 //
-// Les cas 9 à 13 ne sont plus des écarts depuis isa-conf (champs réservés de fence et fence.i ignorés, mtval d'une
-// instruction illégale dans sa longueur) : gardés comme témoins de non-régression.
+// Depuis isa-conf (2026-10-28), les écarts des cas 1 à 13, 19, 27 à 40, 42 et 43 sont corrigés dans le matériel et la
+// spécification : CSR inexistantes en trap (carte de Sail), CSR existantes sans registre lues 0, MSIP en lecture seule,
+// mtvec.MODE et pmpcfg0 légalisés, champs réservés de fence/fence.i ignorés, mtval d'une instruction de 16 bits.  Ce
+// qui diffère encore de Sail : sfence.vma (14) et MPRV/TW (15), écarts déjà listés ; mcycle compté par Sail, lu 0 par
+// le cœur (41, écart restant) ; et des choix laissés par l'ISA : mtval à 0 sur un trap d'accès CSR (1 à 5, 16, 17, 38
+// à 40 : Sail y met le mot), mcause WLRL (18), bits hauts de pmpaddr (20), menvcfg.FIOM figé (28).
 #include "model_test.h"
 
 #define CASE(...) li a0, 0xdeadbeef; li a1, 0; __VA_ARGS__; sw a0, 0(s1); sw a1, 4(s1); addi s1, s1, 8
