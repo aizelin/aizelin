@@ -4,9 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Aizelin Lab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
 <link rel="stylesheet" href="lab.css">
 <script src="rv32.js"></script>
 <script src="lab.js"></script>
+<script src="rvasm.js"></script>
+<script src="fpga-data.js"></script>
 <script src="vue3d.js"></script>
 </head>
 <body>
@@ -15,6 +19,10 @@
     <div class="brand"><span class="mark" aria-hidden="true"></span><h1>Aizelin Lab</h1>
       <span class="sub">le processeur vérifié, instruction par instruction</span></div>
     <div class="trace">
+      <div class="seg" id="lecture" role="group" aria-label="Niveau de lecture">
+        <button type="button" data-lv="deb" aria-pressed="true" title="adresses en mots, valeurs en décimal, instructions en français">Débutant</button>
+        <button type="button" data-lv="exp" aria-pressed="false" title="adresses et mots en hexadécimal, assembleur">Expert</button>
+      </div>
       <label for="tracesel" class="muted small">Exemple</label>
       <select id="tracesel">
         <option value="traces/demo.trace">démonstration (image vérifiée)</option>
@@ -108,6 +116,9 @@
       <div class="v3-main">
         <div class="v3-stage" id="v3-stage">
           <div class="v3-world" id="v3-world"></div>
+          <nav class="v3-crumb" id="v3-crumb" aria-label="Niveau de la vue"></nav>
+          <div class="v3-cart" id="v3-cart" aria-hidden="true"></div>
+          <div class="v3-hover" id="v3-hover" aria-hidden="true"></div>
           <span class="v3-cycle">cycle <b id="v3-cyc">0</b></span>
         </div>
         <div class="v3-code" aria-label="Code en mémoire autour de l'instruction courante">
@@ -143,9 +154,9 @@
 
   <main class="grid" id="lab-grid" hidden>
     <section class="card current">
-      <h2>Instruction retirée</h2>
+      <h2>Instruction retirée <span class="fid fid-m" title="lu dans la simulation du Verilog">mesuré</span></h2>
       <div class="asm"><code id="cur-asm">—</code></div>
-      <div class="meta"><span>pc <code id="cur-pc">—</code></span><span>mot <code id="cur-word"></code></span></div>
+      <div class="meta"><span><span id="cur-pcl">pc</span> <code id="cur-pc">—</code></span><span><span id="cur-wordl">mot</span> <code id="cur-word"></code></span></div>
       <div id="cur-where" class="where"></div>
       <p id="cur-explain" class="explain"></p>
       <p id="cur-effect" class="effect"></p>
@@ -163,16 +174,16 @@
         <g class="blk" id="b-wb"><rect x="272" y="88" width="76" height="40" rx="6"/><text x="310" y="106">écriture</text><text x="310" y="120" class="cap">m13</text></g>
         <path class="wire" d="M68 40 H84 M160 40 H176 M256 40 H272 M348 40 H364 M420 40 H436 M216 60 V88 M310 88 V60 M272 108 H256"/>
       </svg>
-      <p class="muted small">Chemin déduit du type de l'instruction. La trace enregistre les retraits, pas l'occupation du pipeline à chaque cycle.</p>
+      <p class="muted small"><span class="fid fid-i" title="schéma, ou déduit sans observation">illustratif</span> Chemin déduit du type de l'instruction. La trace enregistre les retraits, pas l'occupation du pipeline à chaque cycle.</p>
     </section>
 
     <section class="card regs-card">
-      <h2>Registres</h2>
+      <h2>Registres <span class="fid fid-c" title="rejoués à partir des écritures enregistrées au retrait">calculé</span></h2>
       <div id="regs" class="regs"></div>
     </section>
 
     <section class="card pipe">
-      <h2>Pipeline au cycle <span id="pipe-cyc">—</span></h2>
+      <h2>Pipeline au cycle <span id="pipe-cyc">—</span> <span class="fid fid-m" title="lu dans la simulation du Verilog">mesuré</span></h2>
       <div id="pipe-body" class="pipe-body"></div>
       <div class="pipe-nav">
         <button id="cprev" title="Cycle précédent">◀ cycle</button>
@@ -184,18 +195,18 @@
     </section>
 
     <section class="card out">
-      <h2>Port de sortie <code class="muted">0x1001200c</code></h2>
+      <h2>Port de sortie <code class="muted">0x1001200c</code> <span class="fid fid-m" title="lu dans la simulation du Verilog">mesuré</span></h2>
       <pre id="out-text" class="outtext"></pre>
       <p id="out-check" class="small"></p>
     </section>
 
     <section class="card hist-card">
-      <h2>Historique</h2>
+      <h2>Historique <span class="fid fid-m" title="lu dans la simulation du Verilog">mesuré</span></h2>
       <ol id="hist" class="hist"></ol>
     </section>
 
     <section class="card kern">
-      <h2>Noyau : appels système</h2>
+      <h2>Noyau : appels système <span class="fid fid-c" title="lus dans la mémoire du noyau, rejouée à partir des écritures enregistrées">calculé</span></h2>
       <div id="kstate" class="kstate"></div>
       <ol id="kev" class="kev"></ol>
       <p id="kstat" class="muted small"></p>
@@ -205,14 +216,14 @@
     </section>
 
     <section class="card mem">
-      <h2>Mémoire</h2>
+      <h2>Mémoire <span class="fid fid-c" title="rejouée à partir des écritures enregistrées sur le bus">calculé</span></h2>
       <ul id="memmap" class="memmap"></ul>
       <p id="mem-last" class="small"></p>
       <div id="hexview" class="hexview"></div>
     </section>
 
     <section class="card meas">
-      <h2>Mesures de la trace</h2>
+      <h2>Mesures de la trace <span class="fid fid-m" title="lu dans la simulation du Verilog">mesuré</span></h2>
       <div id="meas-stats" class="meas-stats"></div>
       <div class="chart-wrap">
         <svg id="meas-chart" viewBox="0 0 480 210" role="img" aria-label="Histogramme des écarts en cycles entre deux retraits successifs"></svg>
