@@ -34,7 +34,7 @@ Aizelin n'est pas la première pile vérifiée « du processeur au logiciel » ;
 | Théorème sur la sortie | lightbulb (E/S), serveur crypto (réseau), xv6 (console) | Oui : préfixe du message (`hw_output`) |
 | Vivacité de la sortie | — (xv6 : non couverte) | Oui sur la spécification (`system_output_live`) ; depuis tout point d'une trace du processeur, la suite de la sortie est inévitable au niveau de la spécification (`hw_output_live`) ; et le processeur pipeliné la produit : toute trace se prolonge en une trace qui écrit au moins `n` caractères (`p4mm_output_progress`, T14, en pas de Kami, sans borne de temps) |
 | Tout composé en un théorème depuis la mise sous tension | Verisoft, lightbulb | Oui (`hw_system`, `hw_output`) |
-| Spécification confrontée au matériel réel et à un modèle indépendant | xv6 et CHERIoT-Ibex (modèle Sail officiel) | En partie : la spécification privilégiée, extraite de Coq en programme, rejoue les exécutions du Verilog simulé (1 100 programmes aléatoires et deux traces du système, aucun écart) et produit les mêmes signatures que QEMU sur 44 tests riscv-arch-test (`docs/spec-executable.md`) ; pas encore confrontée à Sail |
+| Spécification confrontée au matériel réel et à un modèle indépendant | xv6 et CHERIoT-Ibex (modèle Sail officiel) | En partie : la spécification privilégiée, extraite de Coq en programme, rejoue les exécutions du Verilog simulé (1 100 programmes aléatoires et deux traces du système, aucun écart) et produit les mêmes signatures que QEMU sur 54 des 55 tests riscv-arch-test exécutés, le dernier ne différant que par une adresse absolue (`docs/spec-executable.md`) ; pas encore confrontée à Sail |
 | Preuves écrites avec un assistant IA | xv6 (Claude Code), outils AutoRocq, Leanstral | Oui |
 
 ## Ce qui semble propre à Aizelin
@@ -48,7 +48,7 @@ Ces points sont nouveaux **à notre connaissance** : la recherche est limitée a
 ## Points faibles face à ces travaux
 
 - **Logiciel minuscule** : deux programmes et un message de 20 caractères, face à xv6 ou seL4.
-- **Spécification privilégiée écrite ici** ([tcb.md](tcb.md), T2) : xv6 et CHERIoT-Ibex s'appuient sur le modèle Sail officiel. C'est le premier point qu'un relecteur attaquerait. Atténué le 2026-10-28 : exécutée, elle concorde avec QEMU sur 44 tests d'architecture et avec le matériel sur 1 100 programmes aléatoires ; deux instructions restent hors de son domaine (`fence`, lecture de `misa` : [misa-fence-cadrage.md](misa-fence-cadrage.md)) ; pas encore confrontée à Sail.
+- **Spécification privilégiée écrite ici** ([tcb.md](tcb.md), T2) : xv6 et CHERIoT-Ibex s'appuient sur le modèle Sail officiel. C'est le premier point qu'un relecteur attaquerait. Atténué le 2026-10-28 : exécutée, elle concorde avec QEMU sur 54 tests d'architecture sur 55 (le dernier ne diffère que par une adresse absolue) et avec le matériel sur 1 100 programmes aléatoires ; `fence` et la lecture de `misa`, d'abord hors de son domaine, y sont entrés le même jour ([misa-fence-cadrage.md](misa-fence-cadrage.md) §5) ; pas encore confrontée à Sail.
 - **Le bas de la pile n'est pas prouvé** : Verisoft descendait aux portes ; Aizelin s'arrête au modèle Kami (extraction, synthèse, FPGA : T3, T4, T5 ; T3 atténué par la co-simulation contre la spécification exécutable). La progression du pipeline est démontrée en pas de Kami (T14, clos le 2026-10-27), sans borne de temps réel.
 - **Ni relu par des pairs, ni public.**
 
