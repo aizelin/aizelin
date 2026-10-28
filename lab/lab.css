@@ -100,6 +100,12 @@ input[type="range"] { accent-color: var(--act); }
 .c-p0data { background: var(--c-p0data); } .c-p1data { background: var(--c-p1data); } .c-mmio { background: var(--c-mmio); }
 .c-prog { background: var(--c-prog); } .c-pdata { background: var(--c-pdata); }
 
+/* fidélité : mesuré (lu dans la simulation), calculé (reconstruit exactement), illustratif (schéma) */
+.fid { display: inline-block; font: 600 10px/1.5 var(--mono); letter-spacing: .1em; text-transform: uppercase; padding: 0 5px;
+  border: 1px solid currentColor; vertical-align: 2px; white-space: nowrap; cursor: help; }
+.fid-m { color: var(--fid-m); } .fid-c { color: var(--fid-c); } .fid-i { color: var(--fid-i); }
+h2 .fid { margin-left: 6px; letter-spacing: .1em; }
+
 /* laboratoire détaillé : sections de fiche technique, filets d'encre */
 .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 0; margin-top: 14px; border-top: 1.5px solid var(--rule); border-left: 1.5px solid var(--rule); }
 .card { background: var(--panel); border-right: 1.5px solid var(--rule); border-bottom: 1.5px solid var(--rule); padding: 14px 16px; min-width: 0; }

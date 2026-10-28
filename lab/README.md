@@ -20,6 +20,10 @@ Sous la scène, le **code** chargé en mémoire autour de l'instruction courante
 
 Au-dessus de la scène, le **programme chargé au démarrage** : l'image vérifiée (démonstration), l'image du mode sécurité, ou l'un des cinq programmes nus ci-dessous.
 
+## Mesuré, calculé ou illustratif
+
+Chaque élément affiché porte un badge qui dit d'où il vient. **Mesuré** : lu dans la simulation du Verilog (instructions retirées et leurs valeurs, accès au bus, caractères, contenu des files et règles qui tirent à chaque cycle). **Calculé** : reconstruit exactement à partir du mesuré (registres et mémoire rejoués à partir des écritures, LED et ampoule selon la logique de `system.v`, texte du terminal décodé des octets, trame série calculée à partir de l'octet). **Illustratif** : un schéma (disposition de la carte et des blocs, chemin d'une instruction déduit de son type quand ses cycles ne sont pas enregistrés, vérification de la PMP quand elle ne refuse rien). La carte elle-même n'est pas émulée : l'oscillateur, la puce USB et le PC sont dessinés ; ce qui est simulé, cycle par cycle, c'est le contenu du FPGA, le processeur et `system.v`.
+
 ## Programmes nus
 
 Cinq petits programmes en assembleur (`verif/lab/prog/`), chargés à la place de l'image vérifiée et exécutés en mode machine depuis l'adresse 0, sans noyau ; ils montrent chacun une partie du processeur.

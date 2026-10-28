@@ -323,10 +323,35 @@ const V3 = (() => {
     document.querySelectorAll("#v3-world [data-part]").forEach((b) => b.classList.toggle("sel", b.dataset.part === id));
     if (st.mode === "explorer" || st.mode === "live") showInfo(id);
   }
+  // Fidélité de ce qu'affiche la vue : m = mesuré (lu dans la simulation du Verilog), c = calculé (reconstruit
+  // exactement à partir du mesuré), i = illustratif (schéma, ou déduit sans observation).
+  const FID = { m: ["mesuré", "lu dans la simulation du Verilog"], c: ["calculé", "reconstruit exactement à partir de ce qui est mesuré"],
+    i: ["illustratif", "schéma, ou déduit sans observation"] };
+  const fid = (k) => `<span class="fid fid-${k}" title="${FID[k][1]}">${FID[k][0]}</span>`;
+  // Ce que la vue montre de chaque composant, et d'où cela vient.
+  const PART_FID = {
+    fpga: ["i", "Le boîtier est dessiné ; ce qu'il contient, le processeur et system.v, est simulé (entrez dans la puce)."],
+    osc: ["i", "Non simulé : la simulation avance d'un cycle d'horloge à la fois, sans fréquence."],
+    ftdi: ["c", "La puce USB n'est pas simulée. La trame série affichée est calculée à partir de l'octet écrit sur le port (27 cycles par bit, comme l'émetteur de system.v)."],
+    usb: ["i", "Dessiné : le câble et la prise ne sont pas simulés."],
+    pc: ["c", "Le PC n'est pas simulé. Le texte est décodé (UTF-8) à partir des octets écrits sur le port, qui eux sont mesurés."],
+    leds: ["c", "État calculé à partir des écritures sur le port, selon la logique de system.v (compteur, bit 23)."],
+    bulb: ["c", "État calculé à partir du bit 23 de la dernière écriture sur le port, selon system.v."],
+    gpio: ["i", "Non utilisé par Aizelin : dessiné pour situer la carte."], flash: ["i", "Non utilisée : dessinée."],
+    sdram: ["i", "Non utilisée : dessinée."], sd: ["i", "Non utilisé : dessiné."], hdmi: ["i", "Non utilisé : dessiné."],
+    rf: ["c", "Valeurs rejouées à partir des écritures enregistrées au retrait ; les registres lus (en bleu) sont déduits de l'instruction décodée."],
+    bus: ["m", "Chaque requête (adresse, donnée, lecture ou écriture) est enregistrée à son cycle sur le bus de system.v."],
+    ram: ["m", "Accès enregistrés sur le bus ; le contenu de la RAM est rejoué à partir des écritures."],
+    port: ["m", "Écritures enregistrées sur le bus à l'adresse 0x1001200c."],
+    spi: ["m", "Accès enregistrés sur le bus (aucun dans les programmes fournis)."], clint: ["m", "Accès enregistrés sur le bus."],
+  };
+  const DIE_FID = ["m", "Ce bloc s'allume quand une règle de p4mm qui le concerne tire à ce cycle, lue dans le Verilog simulé ; ce qu'il affiche vient des files et des retraits enregistrés. La disposition des blocs, elle, est un schéma."];
   function showInfo(id) {
     const p = PARTS[id];
     if (!p) return;
     let h = `<h3>${p.t}</h3><p class="one">${p.one}</p>`;
+    const pf = PART_FID[id] || (DIE_BLOCKS.some((b) => b.id === id) ? DIE_FID : null);
+    if (pf) h += `<h4>Ce que montre la vue</h4><p>${fid(pf[0])} ${pf[1]}</p>`;
     if (p.how) h += `<h4>Comment ça marche</h4><p>${p.how}</p>`;
     if (p.aiz) h += `<h4>Dans Aizelin</h4><p>${linkProofs(escapeHtml(p.aiz))}</p>`;
     if (p.proof) h += `<h4>Prouvé ou non</h4><p class="prf">${linkProofs(escapeHtml(p.proof))}</p>`;
@@ -577,19 +602,21 @@ const V3 = (() => {
     const st2 = interval(T, 3, pc, inst, rc), e2w = interval(T, 2, pc, inst, st2 ? st2.a : rc);
     const d2e = e2w ? interval(T, 1, pc, inst, e2w.a - 1) : null, f2d = d2e ? interval(T, 0, pc, inst, d2e.a - 1) : null;
     const steps = [];
-    const S_ = (id, title, text, when) => steps.push({ id, title, text, when });
+    // fidélité de chaque étape (fid) : m = cycle ou valeur lus dans la trace, c = reconstruit exactement à partir de
+    // la trace (rejeu des registres, décodage d'un octet), i = déduit du type de l'instruction, sans observation
+    const S_ = (id, title, text, when, fd) => steps.push({ id, title, text, when, fid: fd || (when ? "m" : "c") });
     S_("pc_", "Adresse", `Le compteur ordinal envoie l'adresse 0x${hex(pc)} à la mémoire programme.`, f2d ? `cycle ${(f2d.a - 1).toLocaleString("fr-FR")}` : "");
     S_("imem", "Lecture", `La mémoire programme rend le mot 0x${hex(inst)} : c'est l'instruction « ${d.text} ».`, f2d ? `cycle ${f2d.a.toLocaleString("fr-FR")}` : "");
     if (f2d) S_("f2d", "Attente", "Le mot attend son tour dans la file f2d.", cy(f2d));
     const ops = d.uses.filter((r) => r > 0).map((r) => `${ABI[r]} = 0x${hex(regs[r])}`);
     S_("dec", "Décodage", `Le décodeur reconnaît « ${d.mn || d.text} »` + (ops.length ? ` et lit ${ops.join(", ")} dans le banc de registres.` : "."), d2e ? `${cy(d2e)} (dans d2e)` : "");
-    if (ops.length) S_("rf", "Opérandes", `Les registres ${d.uses.filter((r) => r > 0).map((r) => ABI[r]).join(", ")} sont lus.`, "");
+    if (ops.length) S_("rf", "Opérandes", `Les registres ${d.uses.filter((r) => r > 0).map((r) => ABI[r]).join(", ")} sont lus.`, "", "c");
     S_("exe", "Exécution", explain(d, regs), e2w ? `${cy(e2w)} (dans e2w)` : "");
     const mem = d.cls === "load" || d.cls === "store";
     if (mem || kind >= 5) {
       const addr = (regs[d.rs1] + (d.imm | 0)) >>> 0;
       S_("csr", "Protection", kind >= 5 ? `La PMP refuse l'accès à 0x${hex(addr)} : trap, le processeur part au gestionnaire (mtvec), le noyau reprend la main.` :
-        `La PMP vérifie que l'accès à 0x${hex(addr)} est permis.`, "");
+        `La PMP vérifie que l'accès à 0x${hex(addr)} est permis.`, "", kind >= 5 ? "m" : "i");
       if (kind < 5) {
         const lo = e2w ? e2w.a : rc - 40, arr = d.cls === "store" ? T.W : T.Rd;
         let m = -1; for (let q = lowerBound(arr.cyc, lo); q < arr.cyc.length && arr.cyc[q] <= rc; q++) if (arr.addr[q] === addr) { m = q; break; }
@@ -605,7 +632,7 @@ const V3 = (() => {
             ch >= 0xc2 && ch <= 0xf4 ? `Le terminal du PC reçoit ${ox}, premier octet d'un caractère accentué (UTF-8) : il l'affichera avec l'octet suivant.` :
             ch >= 0x80 && ch < 0xc0 && prev >= 0xc2 && prev <= 0xdf ? `Le terminal du PC complète le caractère « ${new TextDecoder().decode(new Uint8Array([prev, ch]))} » (deux octets en UTF-8).` :
             `L'octet ${ox} n'est pas un caractère : le terminal du PC n'affiche rien.`;
-          S_("port", "Port", `Le port de sortie reçoit l'octet ${ox}${ch >= 32 && ch < 127 ? ` (« ${String.fromCharCode(ch)} »)` : ""} dans les bits 23..16.`, when);
+          S_("port", "Port", `Le port de sortie reçoit l'octet ${ox}${ch >= 32 && ch < 127 ? ` (« ${String.fromCharCode(ch)} »)` : ""} dans les bits 23..16.`, when, "m");
           S_("ftdi", "Liaison série", `Sur la carte, system.v envoie l'octet bit par bit sur la ligne série vers le convertisseur USB-série FT231X.`, "");
           S_("pc", "PC", term, "");
           // même écriture : LED et ampoule (system.v : ampoule = bit 23, LED 7 = son inverse, LED 0 à 5 = compteur inversé)
@@ -617,13 +644,13 @@ const V3 = (() => {
         } else S_(addr < RAM_BYTES ? "ram" : "bus", "Mémoire", d.cls === "store" ? `La RAM range la donnée à 0x${hex(addr)}.` : `La RAM rend la donnée de 0x${hex(addr)}.`, when);
       }
     }
-    if (d.cls === "csr" || d.cls === "system") S_("csr", "État privilégié", d.cls === "csr" ? "L'instruction lit ou écrit une CSR (registre de contrôle)." : "L'instruction change l'état privilégié (trap, retour de trap).", "");
+    if (d.cls === "csr" || d.cls === "system") S_("csr", "État privilégié", d.cls === "csr" ? "L'instruction lit ou écrit une CSR (registre de contrôle)." : "L'instruction change l'état privilégié (trap, retour de trap).", "", "i");
     const after = T.R.rd[j] > 0 ? `${ABI[T.R.rd[j]]} ← 0x${hex(T.R.val[j])}` : "";
     if (!(addrIsPort(d, regs))) {
       S_("wb", "Retrait", `L'instruction se termine (règle ${KIND_RULE[kind]})` + (after ? ` : ${after}.` : "."), `cycle ${rc.toLocaleString("fr-FR")}`);
-      if (after) S_("rf", "Résultat", `Le banc de registres reçoit ${after}.`, "");
+      if (after) S_("rf", "Résultat", `Le banc de registres reçoit ${after}.`, "", "m");
     } else {
-      steps.splice(steps.findIndex((s) => s.id === "port") + 1, 0, { id: "wb", title: "Retrait", text: `Le rangement est acquitté (règle ${KIND_RULE[kind]}).`, when: `cycle ${rc.toLocaleString("fr-FR")}` });
+      steps.splice(steps.findIndex((s) => s.id === "port") + 1, 0, { id: "wb", title: "Retrait", text: `Le rangement est acquitté (règle ${KIND_RULE[kind]}).`, when: `cycle ${rc.toLocaleString("fr-FR")}`, fid: "m" });
     }
     // les étapes de la carte (liaison série, PC, LED, ampoule) se jouent au niveau « board »
     for (const s of steps) s.level = ["ftdi", "pc", "leds", "bulb"].includes(s.id) ? "board" : "die";
@@ -637,7 +664,7 @@ const V3 = (() => {
     const f = st.follow;
     let h = `<h3>Suivre « ${escapeHtml(f.d.text)} »</h3><p class="muted small">instruction n° ${(j + 1).toLocaleString("fr-FR")}, adresse 0x${hex(f.pc)}` +
       (f.inWin ? " ; cycles lus dans la fenêtre du pipeline" : " ; hors de la fenêtre du pipeline : seul le cycle du retrait est connu, le trajet est celui de son type d'instruction") + "</p><ol class=\"v3-steps\">";
-    f.steps.forEach((s, i) => { h += `<li data-i="${i}"><b>${s.title}</b>${s.when ? ` <span class="when">${s.when}</span>` : ""}<br><span>${escapeHtml(s.text)}</span></li>`; });
+    f.steps.forEach((s, i) => { h += `<li data-i="${i}"><b>${s.title}</b> ${fid(s.fid)}${s.when ? ` <span class="when">${s.when}</span>` : ""}<br><span>${escapeHtml(s.text)}</span></li>`; });
     h += `</ol><p class="v3-fbtns"><button type="button" id="v3-freplay" class="primary">▶ rejouer le trajet</button> <button type="button" id="v3-fcur">suivre l'instruction courante</button></p>` +
       `<p class="muted small">Chaque étape est lue dans la trace (valeurs des registres, requêtes du bus, cycles). Le Verilog qui produit cette trace vient du modèle Kami prouvé ; le trajet affiché est observé, l'énoncé qui le couvre (KamiPrivEnd.p4mm_priv_sound) vaut pour toutes les exécutions.</p>`;
     $("v3-info").innerHTML = linkProofs(h);
@@ -711,7 +738,8 @@ const V3 = (() => {
     <p>${T && fullWin(T) ? "Le pipeline est enregistré sur toute la simulation : à chaque cycle, on voit toutes les règles du processeur et ce que contient chaque file." :
       `Dans la fenêtre du pipeline (≈ ${T && T.P.cyc.length ? Math.round(T.P.cyc.length / 1000).toLocaleString("fr-FR") + " 000" : "8 000"} cycles enregistrés), on voit toutes les règles du processeur et ce que contient chaque file ; ailleurs, les retraits, les accès au bus et les caractères.`}
     Chaque bloc écrit ce qu'il manipule : adresse lue, instruction décodée ou exécutée, valeur écrite, accès à la mémoire, octet envoyé au port. Le banc de registres montre ses 32 registres : en bleu ceux que le décodeur lit, en ambre celui qui reçoit un résultat ; survolez une case pour sa valeur.
-    Cliquez sur un bloc pour l'explication, sur une file pour suivre l'instruction qu'elle contient. Sous la scène, le code montre où se trouve chaque instruction en vol.</p>`;
+    Cliquez sur un bloc pour l'explication, sur une file pour suivre l'instruction qu'elle contient. Sous la scène, le code montre où se trouve chaque instruction en vol.</p>
+    <p class="small">${fid("m")} règles qui tirent, contenu des files, retraits, accès au bus ; ${fid("c")} valeurs des registres et registres lus ; ${fid("i")} disposition des blocs et des fils.</p>`;
 
   function init() {
     if (!$("v3")) return;
