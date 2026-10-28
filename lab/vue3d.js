@@ -1,0 +1,673 @@
+// Aizelin Lab, vue 3D : la carte ULX3S simplifiée et la puce, en CSS 3D (aucune bibliothèque).  Trois modes :
+//  - Explorer : chaque élément se clique et s'explique ;
+//  - Temps réel : les blocs du processeur s'allument quand ils travaillent (règles de p4mm relevées dans le Verilog,
+//    accès au bus, retraits, caractères), cycle par cycle ;
+//  - Suivre une instruction : un jeton parcourt le trajet réel d'une instruction, avec ses valeurs et ses cycles.
+// Tout vient de la trace chargée (S.T, lab.js) ; rien n'est inventé : là où la trace ne dit rien (hors de la fenêtre
+// du pipeline), la page le dit.
+"use strict";
+
+const V3 = (() => {
+  const st = { mode: "explorer", level: "board", sel: null, rotX: 56, rotZ: -24, zoom: 1, playing: false, rate: 12,
+    acc: 0, last: 0, follow: null, fstep: -1, fgen: 0, anim: null };
+
+  // ------------------------------------------------------------------------------------------------------------
+  // Contenu : ce qu'est chaque élément, comment il marche, ce qu'il fait dans Aizelin, ce qui est prouvé.
+  const PARTS = {
+    fpga: { t: "Le FPGA Lattice ECP5", one: "Une puce dont on dessine les circuits : ici, elle devient le processeur d'Aizelin et sa mémoire.",
+      how: "Un FPGA contient des dizaines de milliers de petites tables logiques et de bascules que l'on relie entre elles en chargeant un fichier de configuration. Une fois configuré, il se comporte exactement comme le circuit décrit, au rythme de l'horloge.",
+      aiz: "Le Verilog produit depuis le modèle Kami du processeur, avec la RAM et les périphériques de system.v, occupe environ 50 000 tables logiques (LUT4) de cet ECP5-85F, à 5,8 MHz au plus après placement-routage. Cliquez dessus, ou sur « Entrer dans la puce », pour voir l'intérieur.",
+      proof: "Le processeur décrit en Kami est prouvé (KamiPrivEnd.p4mm_priv_sound) ; le passage Kami → Verilog → portes → FPGA ne l'est pas (écarts T3, T4, T5 de docs/tcb.md).", enter: true },
+    osc: { t: "L'oscillateur 25 MHz", one: "Le métronome de la carte : il bat 25 millions de fois par seconde.",
+      how: "Un cristal de quartz vibre à une fréquence très stable ; le circuit autour en fait un signal carré, l'horloge. À chaque front d'horloge, toutes les bascules du FPGA prennent leur nouvelle valeur en même temps : c'est un « cycle ».",
+      aiz: "hw/rtl/ecp5_top.v divise l'horloge par 8 (≈ 3,1 MHz), car le système ne tient que 5,8 MHz après placement-routage. Dans la vue « Temps réel », un pas = un cycle de cette horloge.",
+      proof: "Hors modèle : horloge, alimentation et aléas physiques (écart T10, accepté)." },
+    ftdi: { t: "Le convertisseur USB-série FT231X", one: "Il traduit la liaison série de la carte en USB pour le PC.",
+      how: "Le FPGA envoie les caractères bit par bit sur un seul fil (liaison série, ou UART) ; ce composant les regroupe et les transmet au PC par l'USB, où un terminal les affiche.",
+      aiz: "Avec l'émetteur série (fix-system-ram.py, UART=1), chaque caractère écrit par le processeur sur le port 0x1001200c part sur cette liaison : c'est ainsi que « Hello from CompCert » arrive sur l'écran du PC.",
+      proof: "Le théorème de sortie (KHwOut.hw_output) dit que le port ne reçoit qu'un préfixe du message répété ; l'émetteur série lui-même est écrit à la main (T6)." },
+    usb: { t: "Le connecteur USB", one: "Le câble vers le PC : alimentation, programmation du FPGA et liaison série.",
+      how: "Le même câble alimente la carte, charge la configuration du FPGA (le « bitstream ») et transporte les caractères envoyés par le processeur.",
+      aiz: "scripts/fpga-demo.sh est prêt à programmer la carte et à lire la liaison série ; aucun essai sur carte n'a encore été fait (la carte manque).", proof: "" },
+    pc: { t: "Le PC et son terminal", one: "Là où l'on lit ce que le système écrit.",
+      how: "Un programme de terminal ouvre le port série et affiche chaque caractère reçu.",
+      aiz: "Sur la carte, on y lirait « Hello from CompCert » répété. Ici, le terminal affiche les caractères que la simulation du Verilog a écrits sur le port, au cycle où ils ont été écrits.",
+      proof: "KHwOut.hw_output : rien d'autre qu'un préfixe du message répété ; KHwProg.hw_output_progress : la suite finit toujours par venir." },
+    leds: { t: "Les huit LED", one: "Des voyants pilotés par le système.",
+      how: "Chaque LED est reliée à une sortie du FPGA : 1 l'allume, 0 l'éteint.",
+      aiz: "Dans system.v, les LED 0 à 5 affichent en binaire l'inverse d'un compteur des écritures sur le port de sortie (elles changent à chaque caractère), la LED 6 est éteinte, la LED 7 est l'inverse du bit 23 de la dernière écriture sur le port.",
+      proof: "" },
+    bulb: { t: "L'ampoule", one: "La « lightbulb » de la démonstration d'origine de bedrock2.",
+      how: "Une sortie du FPGA commande un relais qui allume ou éteint une vraie ampoule.",
+      aiz: "Elle prend la valeur du bit 23 de chaque écriture sur le port 0x1001200c. Les caractères ASCII ont ce bit à 0 : avec « Hello from CompCert », elle reste éteinte. Le théorème d'origine du MIT, end2end_lightbulb, porte sur un programme qui la pilote.",
+      proof: "end2end_lightbulb, prouvé avec 3 axiomes standard (docs/tcb.md)." },
+    gpio: { t: "Le connecteur d'extension", one: "Des broches pour brancher des montages extérieurs.",
+      how: "Chaque broche est reliée à une patte du FPGA, configurable en entrée ou en sortie.",
+      aiz: "On y sort le bus SPI (spi_clk, spi_mosi, spi_csn, spi_miso) et la commande de l'ampoule.", proof: "" },
+    flash: { t: "La mémoire flash SPI", one: "Elle garde la configuration du FPGA quand la carte est éteinte.",
+      how: "Au démarrage, le FPGA relit sa configuration dans cette mémoire.", aiz: "Le flux binaire d'Aizelin y serait écrit ; il n'a pas encore été généré ni essayé sur une carte.", proof: "" },
+    sdram: { t: "La SDRAM (non utilisée)", one: "32 Mo de mémoire externe, que le système d'Aizelin n'utilise pas.",
+      how: "Une mémoire dynamique rapide, reliée au FPGA par un large bus.",
+      aiz: "Aizelin n'utilise que la mémoire interne du FPGA (blocs RAM) : 32 Kio de RAM et la mémoire programme. Toute la mémoire du système tient dans la puce.", proof: "", unused: true },
+    sd: { t: "Le lecteur microSD (non utilisé)", one: "Non utilisé par Aizelin.", how: "", aiz: "", proof: "", unused: true },
+    hdmi: { t: "La sortie vidéo (non utilisée)", one: "Non utilisée par Aizelin.", how: "", aiz: "", proof: "", unused: true },
+    // --- intérieur de la puce
+    pc_: { t: "Le compteur ordinal et la prédiction (m10)", one: "Il sait où est la prochaine instruction.",
+      how: "Le compteur ordinal (pc) contient l'adresse de l'instruction à lire. Sans attendre de savoir si un saut aura lieu, le processeur parie sur l'adresse suivante (prédiction) ; s'il s'est trompé, la règle modifyPc corrige l'adresse plus tard et les instructions lues entre-temps sont jetées.",
+      aiz: "Module m10 de p4mm : règles instFetchRq (demande), instFetchRs (réponse), modifyPc (correction), et pgmInit* au démarrage. Registre proc_m10_pc dans le Verilog.",
+      proof: "Le pipeline entier raffine la spécification de l'ISA (KamiPrivEnd.p4mm_priv_sound) ; chaque règle est simulée par un pas de la spécification proc (KamiPipeRelD.p4mm_step_rel)." },
+    imem: { t: "La mémoire programme", one: "Une copie des instructions, d'où le processeur les lit.",
+      how: "Au démarrage, les règles pgmInit copient les 4 096 premiers mots de la RAM dans cette mémoire interne (≈ 4 100 cycles), puis le processeur y lit une instruction par cycle.",
+      aiz: "Bloc RAM du FPGA, rempli par pgmInitRq/pgmInitRs ; 2^12 mots dans le Verilog des tests, 2^10 dans la démo de carte.",
+      proof: "La mémoire initialisée avec l'image du système est celle du théorème final (KHwMem.img_vec, KHw.hw_system)." },
+    f2d: { t: "La file f2d (lecture → décodage)", one: "Une petite salle d'attente entre deux étages.",
+      how: "Les étages du pipeline travaillent en même temps sur des instructions différentes ; une file de deux places découple l'étage qui lit de celui qui décode.",
+      aiz: "proc_m3_pff_rv dans le Verilog : l'instruction, son adresse et son époque (pour reconnaître le mauvais chemin).", proof: "" },
+    dec: { t: "Le décodage (m11)", one: "Il comprend ce que demande l'instruction et va chercher ses opérandes.",
+      how: "Le décodeur découpe le mot de 32 bits : opération, registres sources, registre destination, constante. Il lit les registres sources dans le banc de registres.",
+      aiz: "Règles decodeNm, decodeLd, decodeSt du module m11 (instruction ordinaire, chargement, rangement).", proof: "Décodeur de Kami prouvé conforme au décodeur de riscv-coq (T-user, T-priv)." },
+    rf: { t: "Le banc de registres", one: "32 cases de 32 bits : la mémoire de travail immédiate du processeur.",
+      how: "Les instructions lisent leurs opérandes dans les registres x1 à x31 (x0 vaut toujours 0) et y rangent leur résultat.",
+      aiz: "proc_m4_rf dans le Verilog (1 024 bits). La carte « Registres » du Laboratoire détaillé en montre le contenu.", proof: "" },
+    d2e: { t: "La file d2e (décodage → exécution)", one: "Salle d'attente avant l'exécution.", how: "", aiz: "proc_m6_pff_rv dans le Verilog.", proof: "" },
+    exe: { t: "L'exécution (m12) : ALU, multiplication, division", one: "Là où le calcul se fait.",
+      how: "L'unité arithmétique et logique (ALU) additionne, compare, décale ; l'unité M multiplie et divise (en un cycle, ce qui limite la fréquence). Pour un saut, c'est ici que se calcule l'adresse de destination ; pour un accès mémoire, l'adresse.",
+      aiz: "Règles execNm et execBypass (opérande pris en court-circuit d'une instruction précédente) du module m12.",
+      proof: "Extension M prouvée (J3a) ; T-user et T-priv." },
+    csr: { t: "L'état privilégié : CSR, traps, PMP", one: "Les registres de contrôle du processeur, et la protection de la mémoire.",
+      how: "Les CSR (mstatus, mtvec, mepc, mcause…) décident du mode (machine ou utilisateur) et de ce qui se passe lors d'un trap. La PMP vérifie, pour chaque accès du mode utilisateur, que l'adresse est permise ; sinon elle déclenche un trap.",
+      aiz: "rv32PrivStr dans Kami : quatre entrées PMP TOR, vérifiées sur les données et sur le fetch ; misa = 0x40101100.",
+      proof: "KHwIso.hw_system_iso : aucun processus n'écrit dans la RAM de l'autre ; KernelUSys.user_store_confined." },
+    e2w: { t: "La file e2w (exécution → écriture)", one: "Salle d'attente avant le retrait.", how: "", aiz: "proc_m9_pff_rv dans le Verilog.", proof: "" },
+    wb: { t: "L'écriture et la mémoire (m13)", one: "L'étage où l'instruction se termine (« retrait »).",
+      how: "Une instruction ordinaire écrit son résultat dans le banc de registres ; un chargement ou un rangement envoie sa requête au bus et attend la réponse ; un trap change le mode et le pc. Une instruction lue sur un mauvais chemin est jetée ici (wrongEpoch).",
+      aiz: "Règles wbNm, wbNmZ, reqLd, reqSt, repLd, repSt, reqLdF, reqStF, wrongEpoch du module m13.",
+      proof: "Chaque retrait correspond à un pas de la machine de spécification (KamiPrivEnd.p4mm_priv_sound) ; règle de proc : KamiPipeRelD.PipeRS_table." },
+    bus: { t: "Le bus mémoire", one: "Le chemin entre le processeur et la mémoire ou les périphériques.",
+      how: "Le processeur envoie une adresse (et une donnée pour une écriture) ; selon l'adresse, la requête va à la RAM ou à un périphérique.",
+      aiz: "Interface obtain_rq / mem_rq de system.v ; chaque requête est une ligne « M » de la trace.", proof: "Écrit à la main (T6), mais conforme à la mémoire de Kami pour les écritures partielles (T13 fermé)." },
+    ram: { t: "La RAM de 32 Kio", one: "La mémoire du système : code, données, piles.",
+      how: "8 192 mots de 32 bits, en blocs RAM du FPGA.",
+      aiz: "Contient l'image : amorçage, noyau, deux programmes CompCert, leurs piles (carte « Mémoire » du Laboratoire détaillé).", proof: "KHwIso.hw_system_iso ; KSafeImg.ksafe_img." },
+    port: { t: "Le port de sortie 0x1001200c", one: "L'adresse où écrire un caractère.",
+      how: "Écrire à cette adresse ne range rien en mémoire : le circuit réagit (LED, ampoule, liaison série).",
+      aiz: "Le caractère est dans les bits 23..16 de la donnée écrite ; system.v en tire l'ampoule (bit 23), la LED 7 et le compteur des LED 0 à 5.",
+      proof: "KHwOut.hw_output : le port ne reçoit qu'un préfixe de « Hello from CompCert » répété, et rien d'autre ; KHwProg.hw_output_progress : toute trace se prolonge en une trace qui en écrit autant qu'on veut." },
+    clint: { t: "Le CLINT (minuterie)", one: "L'horloge du temps réel et ses interruptions.",
+      how: "Un compteur qui avance tout seul et un comparateur : quand le compteur dépasse la valeur programmée, une interruption est signalée au processeur.",
+      aiz: "Le fil d'interruption est un oracle dans la spécification ; la règle irqSample de p4mm l'échantillonne à chaque cycle. Le système vérifié garde les interruptions masquées.", proof: "" },
+    spi: { t: "Le contrôleur SPI", one: "Une liaison série vers un composant extérieur.", how: "", aiz: "Registres 0x10024048 (envoi), 0x1002404c (réception), 0x10024018 (sélection) dans system.v.", proof: "" },
+  };
+
+  // Disposition de la carte (unités de la scène) : x, y, largeur, profondeur, hauteur d'extrusion.
+  const BOARD = { w: 900, h: 520 };
+  const BOARD_PARTS = [
+    { id: "fpga", x: 330, y: 160, w: 190, d: 190, z: 9, cls: "chip", label: "ECP5", sub: "LFE5U-85F" },
+    { id: "sdram", x: 580, y: 170, w: 140, d: 70, z: 7, cls: "chip", label: "SDRAM", sub: "non utilisée" },
+    { id: "flash", x: 600, y: 290, w: 62, d: 42, z: 6, cls: "chip", label: "flash" },
+    { id: "osc", x: 240, y: 112, w: 46, d: 30, z: 9, cls: "metal", label: "25 MHz" },
+    { id: "ftdi", x: 130, y: 238, w: 72, d: 72, z: 6, cls: "chip", label: "FT231X", sub: "USB-série" },
+    { id: "usb", x: 14, y: 252, w: 76, d: 46, z: 18, cls: "metal", label: "USB" },
+    { id: "gpio", x: 300, y: 26, w: 440, d: 26, z: 14, cls: "header", label: "" },
+    { id: "sd", x: 770, y: 300, w: 92, d: 74, z: 8, cls: "metal dim", label: "microSD" },
+    { id: "hdmi", x: 790, y: 150, w: 70, d: 90, z: 14, cls: "metal dim", label: "HDMI" },
+  ];
+  // Intérieur de la puce.
+  const DIE = { w: 1000, h: 600 };
+  const DIE_BLOCKS = [
+    { id: "pc_", x: 30, y: 60, w: 120, d: 80, z: 14, cls: "fetch", label: "pc et prédiction", sub: "m10" },
+    { id: "imem", x: 30, y: 210, w: 120, d: 110, z: 14, cls: "mem", label: "mémoire programme", sub: "4 096 mots" },
+    { id: "f2d", x: 186, y: 76, w: 64, d: 48, z: 10, cls: "fifo", label: "f2d" },
+    { id: "dec", x: 284, y: 60, w: 130, d: 80, z: 14, cls: "dec", label: "décodage", sub: "m11" },
+    { id: "rf", x: 284, y: 210, w: 130, d: 110, z: 14, cls: "regs", label: "registres", sub: "x0 … x31" },
+    { id: "d2e", x: 448, y: 76, w: 64, d: 48, z: 10, cls: "fifo", label: "d2e" },
+    { id: "exe", x: 546, y: 60, w: 140, d: 80, z: 14, cls: "exe", label: "exécution", sub: "m12 · ALU · ×÷" },
+    { id: "csr", x: 546, y: 210, w: 140, d: 110, z: 14, cls: "priv", label: "CSR · traps · PMP", sub: "état privilégié" },
+    { id: "e2w", x: 720, y: 76, w: 64, d: 48, z: 10, cls: "fifo", label: "e2w" },
+    { id: "wb", x: 818, y: 60, w: 152, d: 80, z: 14, cls: "wb", label: "écriture · mémoire", sub: "m13" },
+    { id: "bus", x: 560, y: 382, w: 410, d: 36, z: 8, cls: "bus", label: "bus mémoire (system.v)" },
+    { id: "ram", x: 560, y: 460, w: 150, d: 100, z: 14, cls: "mem", label: "RAM", sub: "32 Kio" },
+    { id: "port", x: 730, y: 460, w: 110, d: 100, z: 14, cls: "io", label: "port", sub: "0x1001200c" },
+    { id: "spi", x: 860, y: 460, w: 110, d: 46, z: 12, cls: "io", label: "SPI" },
+    { id: "clint", x: 860, y: 514, w: 110, d: 46, z: 12, cls: "io", label: "CLINT" },
+  ];
+  const WIRES = [["pc_", "imem"], ["imem", "f2d"], ["pc_", "f2d"], ["f2d", "dec"], ["rf", "dec"], ["dec", "d2e"], ["d2e", "exe"],
+    ["csr", "exe"], ["exe", "e2w"], ["e2w", "wb"], ["wb", "rf"], ["wb", "csr"], ["wb", "bus"], ["bus", "ram"], ["bus", "port"],
+    ["bus", "spi"], ["bus", "clint"], ["exe", "pc_"], ["ram", "imem"]];
+
+  // Règles de p4mm (bit du masque des lignes P, voir verif/lab/tb_lab.v) → blocs qui travaillent.
+  const RULE_BLOCKS = [["pc_", "imem"], ["imem", "f2d", "pc_"], ["pc_"], ["pc_"], ["imem", "bus", "ram"], ["imem"], ["imem"], ["imem"],
+    ["f2d", "dec", "rf", "d2e"], ["f2d", "dec", "rf", "d2e"], ["f2d", "dec", "rf", "d2e"], ["d2e", "exe", "e2w", "rf"], ["d2e", "exe", "e2w"],
+    ["e2w", "wb", "csr", "bus"], ["e2w", "wb", "csr", "bus"], ["e2w", "wb", "csr", "pc_"], ["e2w", "wb", "csr", "pc_"],
+    ["wb", "rf"], ["wb"], ["wb"], ["e2w", "wb", "rf"], ["e2w", "wb"], ["e2w", "wb"], []];
+
+  // ------------------------------------------------------------------------------------------------------------
+  // Construction de la scène.
+  const el = (tag, cls, attrs) => { const e = document.createElement(tag); if (cls) e.className = cls; if (attrs) Object.assign(e, attrs); return e; };
+  function box(p, isButton) {
+    const b = el(isButton ? "button" : "div", "v3-box " + (p.cls || ""));
+    b.style.left = p.x + "px"; b.style.top = p.y + "px"; b.style.width = p.w + "px"; b.style.height = p.d + "px";
+    b.style.setProperty("--h", (p.z || 8) + "px");
+    if (isButton) { b.type = "button"; b.dataset.part = p.id; b.setAttribute("aria-label", (PARTS[p.id] || {}).t || p.label); }
+    const top = el("span", "f t");
+    if (p.label) top.innerHTML = `<b>${p.label}</b>${p.sub ? `<small>${p.sub}</small>` : ""}`;
+    b.append(top, el("span", "f s"), el("span", "f e"), el("span", "glow"));
+    return b;
+  }
+  function buildBoard(world) {
+    world.innerHTML = "";
+    const pcb = el("div", "v3-pcb"); pcb.style.width = BOARD.w + "px"; pcb.style.height = BOARD.h + "px";
+    world.appendChild(pcb);
+    // câbles : carte → ampoule, carte → PC (sous les composants)
+    const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("class", "v3-cables"); svg.setAttribute("viewBox", "-300 -200 1500 900");
+    svg.style.left = "-300px"; svg.style.top = "-200px"; svg.style.width = "1500px"; svg.style.height = "900px";
+    // pistes de cuivre (FPGA → USB-série, LED, connecteur ; oscillateur → FPGA) puis câbles
+    svg.innerHTML = `<g class="trace"><path d="M330 262 L202 274"/><path d="M90 275 L130 274"/><path d="M480 350 L600 432"/>` +
+      `<path d="M470 160 L520 52"/><path d="M286 127 L330 180"/></g>` +
+      `<path d="M740 40 C 820 30, 900 10, 965 0"/><path d="M14 275 C -40 300, -50 520, 40 600"/>`;
+    world.appendChild(svg);
+    world.appendChild(tokLayer(-300, -200, 1500, 900));
+    for (const p of BOARD_PARTS) world.appendChild(box(p, true));
+    // broches du connecteur d'extension
+    const pins = el("div", "v3-pins"); for (let i = 0; i < 44; i++) pins.appendChild(el("i"));
+    world.querySelector('[data-part="gpio"] .t').appendChild(pins);
+    // LED
+    const leds = el("button", "v3-leds", { type: "button" }); leds.dataset.part = "leds"; leds.setAttribute("aria-label", PARTS.leds.t);
+    for (let i = 7; i >= 0; i--) { const l = el("span", "v3-led"); l.dataset.i = i; l.title = "LED " + i; leds.appendChild(l); }
+    leds.style.left = "600px"; leds.style.top = "420px"; world.appendChild(leds);
+    // ampoule et PC, hors de la carte
+    const bulb = el("button", "v3-bulb", { type: "button" }); bulb.dataset.part = "bulb"; bulb.setAttribute("aria-label", PARTS.bulb.t);
+    bulb.innerHTML = `<span class="b"></span><span class="lbl">ampoule</span>`; bulb.style.left = "920px"; bulb.style.top = "-70px";
+    world.appendChild(bulb);
+    const pc = el("button", "v3-pc", { type: "button" }); pc.dataset.part = "pc"; pc.setAttribute("aria-label", PARTS.pc.t);
+    pc.innerHTML = `<span class="base"></span><span class="screen"><span class="term" id="v3-term"></span></span><span class="lbl">PC (terminal)</span>`;
+    pc.style.left = "-30px"; pc.style.top = "560px"; world.appendChild(pc);
+    const lbl = el("div", "v3-boardlbl"); lbl.textContent = "ULX3S (schéma simplifié)"; lbl.style.left = "24px"; lbl.style.top = (BOARD.h - 34) + "px";
+    world.appendChild(lbl);
+  }
+  function buildDie(world) {
+    world.innerHTML = "";
+    const die = el("div", "v3-die"); die.style.width = DIE.w + "px"; die.style.height = DIE.h + "px"; world.appendChild(die);
+    const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
+    svg.setAttribute("class", "v3-wires"); svg.setAttribute("viewBox", `0 0 ${DIE.w} ${DIE.h}`);
+    svg.style.width = DIE.w + "px"; svg.style.height = DIE.h + "px";
+    let paths = "";
+    for (const [a, b] of WIRES) {
+      const A = center(a), B = center(b);
+      paths += `<path data-w="${a}-${b}" d="M${A.x} ${A.y} L${B.x} ${B.y}"/>`;
+    }
+    svg.innerHTML = `<g class="w">${paths}</g>`;
+    world.appendChild(svg);
+    world.appendChild(tokLayer(0, 0, DIE.w, DIE.h));
+    for (const p of DIE_BLOCKS) {
+      const b = box(p, true);
+      if (["f2d", "d2e", "e2w", "wb"].includes(p.id)) b.querySelector(".t").appendChild(el("span", "slot"));
+      world.appendChild(b);
+    }
+    const lbl = el("div", "v3-boardlbl"); lbl.textContent = "intérieur du FPGA : le processeur p4mm et system.v"; lbl.style.left = "30px"; lbl.style.top = "560px";
+    world.appendChild(lbl);
+  }
+  // Couche du jeton de « Suivre une instruction », au-dessus des blocs, dans les coordonnées de la scène.
+  function tokLayer(x, y, w, h) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "v3-toklayer"); svg.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
+    Object.assign(svg.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" });
+    svg.innerHTML = `<g class="tok"></g>`;
+    return svg;
+  }
+  function center(id) {
+    const p = DIE_BLOCKS.find((b) => b.id === id);
+    return p ? { x: p.x + p.w / 2, y: p.y + p.d / 2 } : { x: 0, y: 0 };
+  }
+  // Chemin du jeton entre deux étapes : en ligne droite sur la puce ; sur la carte, le long des pistes et des câbles.
+  const BOARD_PT = { fpga: { x: 425, y: 255 }, ftdi: { x: 166, y: 274 }, usb: { x: 52, y: 275 }, leds: { x: 724, y: 432 },
+    pc: { x: 40, y: 600 }, bulb: { x: 975, y: -30 } };
+  function bezier(p0, p1, p2, p3, n) {
+    const out = [];
+    for (let k = 1; k <= n; k++) {
+      const u = k / n, v = 1 - u;
+      out.push({ x: v * v * v * p0.x + 3 * v * v * u * p1.x + 3 * v * u * u * p2.x + u * u * u * p3.x,
+        y: v * v * v * p0.y + 3 * v * v * u * p1.y + 3 * v * u * u * p2.y + u * u * u * p3.y });
+    }
+    return out;
+  }
+  function route(a, b, level) {
+    if (level === "die") return [center(a), center(b)];
+    const P = BOARD_PT;
+    if (b === "pc") return [P.ftdi, P.usb, { x: 14, y: 275 }, ...bezier({ x: 14, y: 275 }, { x: -40, y: 300 }, { x: -50, y: 520 }, P.pc, 16)];
+    if (b === "bulb") return [P.fpga, { x: 520, y: 52 }, { x: 740, y: 40 }, ...bezier({ x: 740, y: 40 }, { x: 820, y: 30 }, { x: 900, y: 10 }, { x: 965, y: 0 }, 10), P.bulb];
+    return [P.fpga, P[b] || P.fpga];
+  }
+
+  // ------------------------------------------------------------------------------------------------------------
+  // Caméra : rotation à la souris ou au doigt, zoom par boutons ou molette.
+  function applyCamera(animate) {
+    const w = $("v3-world"), W = st.level === "board" ? BOARD : DIE;
+    w.classList.toggle("anim", !!animate);
+    w.style.width = W.w + "px"; w.style.height = W.h + "px";
+    // pivot au centre de l'ensemble affiché (la carte, le PC devant elle et l'ampoule à droite)
+    const shift = st.level === "board" ? "translate(20px, -60px)" : "";
+    w.style.transform = `translate(-50%, -50%) scale(${st.zoom * fit()}) rotateX(${st.rotX}deg) rotateZ(${st.rotZ}deg) ${shift}`;
+  }
+  function fit() {
+    // largeur utile de la scène : carte et ce qui l'entoure (PC devant, ampoule à droite), ou la puce
+    const s = $("v3-stage"), W = st.level === "board" ? 1300 : DIE.w + 160;
+    return Math.min(1.3, Math.max(0.3, Math.min((s.clientWidth - 20) / W, (s.clientHeight - 20) / (W * 0.62))));
+  }
+  function camera() {
+    const s = $("v3-stage");
+    let drag = null;
+    s.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; drag = { x: e.clientX, y: e.clientY, rx: st.rotX, rz: st.rotZ }; s.setPointerCapture(e.pointerId); });
+    s.addEventListener("pointermove", (e) => {
+      if (!drag) return;
+      st.rotZ = drag.rz + (e.clientX - drag.x) * 0.3;
+      st.rotX = Math.max(0, Math.min(75, drag.rx - (e.clientY - drag.y) * 0.25));
+      applyCamera(false);
+    });
+    s.addEventListener("pointerup", () => { drag = null; });
+    s.addEventListener("wheel", (e) => { if (!e.ctrlKey && !e.altKey) return; e.preventDefault(); st.zoom = Math.max(0.5, Math.min(2.5, st.zoom * (e.deltaY < 0 ? 1.1 : 0.9))); applyCamera(false); }, { passive: false });
+    window.addEventListener("resize", () => applyCamera(false));
+  }
+
+  // ------------------------------------------------------------------------------------------------------------
+  // Niveau affiché (carte ou puce) et sélection.
+  function setLevel(level) {
+    if (st.level === level) return;
+    const w = $("v3-world");
+    w.classList.add("leaving");
+    st.level = level;
+    setTimeout(() => {
+      (level === "board" ? buildBoard : buildDie)(w);
+      w.classList.remove("leaving");
+      $("v3-level").textContent = level === "board" ? "Entrer dans la puce" : "Revenir à la carte";
+      applyCamera(true); render();
+    }, 260);
+  }
+  function select(id) {
+    st.sel = id;
+    document.querySelectorAll("#v3-world [data-part]").forEach((b) => b.classList.toggle("sel", b.dataset.part === id));
+    if (st.mode === "explorer" || st.mode === "live") showInfo(id);
+  }
+  function showInfo(id) {
+    const p = PARTS[id];
+    if (!p) return;
+    let h = `<h3>${p.t}</h3><p class="one">${p.one}</p>`;
+    if (p.how) h += `<h4>Comment ça marche</h4><p>${p.how}</p>`;
+    if (p.aiz) h += `<h4>Dans Aizelin</h4><p>${linkProofs(escapeHtml(p.aiz))}</p>`;
+    if (p.proof) h += `<h4>Prouvé ou non</h4><p class="prf">${linkProofs(escapeHtml(p.proof))}</p>`;
+    if (p.enter) h += `<p><button type="button" class="primary" data-go="die">Entrer dans la puce</button></p>`;
+    $("v3-info").innerHTML = h;
+  }
+
+  // ------------------------------------------------------------------------------------------------------------
+  // Activité au cycle c, tirée de la trace : règles (fenêtre du pipeline), retraits, accès au bus, caractères.
+  function at(arr, c) { const i = lowerBound(arr, c); return i < arr.length && arr[i] === c ? i : -1; }
+  function activity(T, c) {
+    const on = {}, notes = [];
+    const add = (ids, v) => { for (const id of ids) on[id] = Math.max(on[id] || 0, v); };
+    const i = T.P.cyc.length ? c - T.P.cyc[0] : -1;
+    const inWin = i >= 0 && i < T.P.cyc.length && T.P.cyc[i] === c;
+    if (inWin && T.P.rules[i] >= 0) {
+      const m = T.P.rules[i];
+      for (let b = 0; b < RULE_BLOCKS.length; b++) if (m >> b & 1) { add(RULE_BLOCKS[b], 1); if (b !== 23) notes.push(RULES[b][0]); }
+    }
+    for (let r = lowerBound(T.R.cyc, c); r < T.n && T.R.cyc[r] === c; r++) {
+      const kd = T.R.kind[r];
+      add(kd >= 5 ? ["wb", "csr", "pc_"] : T.R.rd[r] > 0 ? ["wb", "rf"] : ["wb"], 1);
+      if (!inWin) notes.push(KIND_RULE[kd]);
+    }
+    const busHit = (a, w) => {
+      add(["bus"], 1);
+      if (a < RAM_BYTES) add(["ram"], 1);
+      else if (a === 0x1001200c) add(["port"], 1);
+      else if (a >= 0x10024000 && a < 0x10025000) add(["spi"], 1);
+      else if (a >= 0x02000000 && a < 0x02010000) add(["clint"], 1);
+      if (c < 4120 && !w && a < RAM_BYTES) add(["imem"], 0.8);
+    };
+    let j = at(T.W.cyc, c); if (j >= 0) for (; j < T.W.cyc.length && T.W.cyc[j] === c; j++) busHit(T.W.addr[j], true);
+    j = at(T.Rd.cyc, c); if (j >= 0) for (; j < T.Rd.cyc.length && T.Rd.cyc[j] === c; j++) busHit(T.Rd.addr[j], false);
+    if (at(T.C.cyc, c) >= 0) notes.push("caractère");
+    if (at(T.D.cyc, c) >= 0) on.wrong = 1;
+    return { on, notes, inWin, i };
+  }
+  function glowAt(T, t) {
+    const g = {};
+    for (let d = 0; d < 4; d++) {
+      if (t - d < 0) break;
+      const a = activity(T, t - d), f = Math.pow(0.45, d);
+      for (const id in a.on) g[id] = Math.max(g[id] || 0, a.on[id] * f);
+    }
+    return g;
+  }
+
+  // ------------------------------------------------------------------------------------------------------------
+  // Rendu.
+  function render() {
+    const T = S.T; if (!T || $("v3").hidden) return;
+    const t = S.cyc !== null ? S.cyc : timeOf(T, S.k);
+    $("v3-cyc").textContent = t.toLocaleString("fr-FR");
+    renderCode(T, t);
+    if (st.level === "board") renderBoard(T, t); else renderDie(T, t);
+    if (st.mode === "live") renderLive(T, t);
+    if (st.mode === "follow" && !st.follow) startFollow();
+  }
+  // Code en mémoire (image chargée au démarrage) autour de l'instruction courante : dans la fenêtre du pipeline,
+  // chaque instruction en vol porte le nom de son étage ; ailleurs, la dernière instruction terminée est marquée.
+  function renderCode(T, t) {
+    const i = T.P.cyc.length ? t - T.P.cyc[0] : -1, inWin = i >= 0 && i < T.P.cyc.length && T.P.cyc[i] === t;
+    const tags = new Map(), tag = (pc, s) => { if (!tags.has(pc)) tags.set(pc, []); tags.get(pc).push(s); };
+    const k = S.k, last = k > 0 ? T.R.pc[k - 1] : 0;
+    let center = last;
+    if (inWin) {
+      tag(T.P.fpc[i], "adresse lue");
+      ["dans f2d", "dans d2e", "dans e2w", "attend la mémoire"].forEach((s, q) => { const e = T.P.slots[i][q]; if (e) tag(e.pc, s); });
+      const e = T.P.slots[i][2] || T.P.slots[i][1]; if (e) center = e.pc;
+    }
+    if (k > 0) tag(last, "terminée");
+    const lo = Math.max(0, (center >>> 2) - 4) * 4;
+    let h = "";
+    for (let a = lo; a < lo + 36 && a < RAM_BYTES; a += 4) {
+      const w = T.img[a >>> 2], lab = T.labels.get(a), tg = tags.get(a) || [];
+      if (lab) h += `<li class="lab">${escapeHtml(lab)} :</li>`;
+      h += `<li class="${tg.length ? "on" : ""}${a === last && k > 0 ? " last" : ""}"><span class="a">${hex(a, 4)}</span>` +
+        `<code>${escapeHtml(w ? decode(w, a).text : "—")}</code>${tg.map((s) => `<span class="tg">${s}</span>`).join("")}</li>`;
+    }
+    $("v3-codelist").innerHTML = h;
+    $("v3-codesub").textContent = (T.prog ? `${T.source || T.prog.name} · ` : "image vérifiée · ") +
+      (inWin ? "les étiquettes donnent l'étage de chaque instruction à ce cycle" : "dernière instruction terminée en surbrillance");
+  }
+  function lastPortWrite(T, t) {
+    let j = upperBound(T.W.cyc, t) - 1;
+    for (; j >= 0; j--) if (T.W.addr[j] === 0x1001200c) return { j, data: T.W.data[j] };
+    return null;
+  }
+  function renderBoard(T, t) {
+    const pw = lastPortWrite(T, t);
+    let cnt = 0;
+    if (pw) { for (let j = 0; j <= pw.j; j++) if (T.W.addr[j] === 0x1001200c) cnt++; }
+    const led = [];
+    for (let b = 0; b < 6; b++) led[b] = !((cnt >> b) & 1);
+    led[6] = false; led[7] = pw ? !((pw.data >>> 23) & 1) : true;
+    document.querySelectorAll("#v3-world .v3-led").forEach((l) => l.classList.toggle("on", led[+l.dataset.i]));
+    const bulbOn = pw ? !!((pw.data >>> 23) & 1) : false;
+    const bulb = document.querySelector("#v3-world .v3-bulb"); if (bulb) bulb.classList.toggle("on", bulbOn);
+    // terminal du PC : les octets reçus jusqu'au cycle t, lus en UTF-8 ; les octets de commande ne s'affichent pas
+    const n = upperBound(T.C.cyc, t);
+    const s = bytesText(T.C.code, Math.max(0, n - 160), n);
+    const term = $("v3-term"); if (term) term.textContent = s.split("\n").slice(-4).join("\n");
+    const recent = n > 0 && t - T.C.cyc[n - 1] < 60;
+    document.querySelectorAll('#v3-world [data-part="ftdi"], #v3-world [data-part="usb"]').forEach((b) => b.classList.toggle("act", recent));
+    const f = document.querySelector('#v3-world [data-part="fpga"]'); if (f) f.classList.toggle("act", st.mode === "live");
+  }
+  function renderDie(T, t) {
+    const g = st.mode === "live" ? glowAt(T, t) : {};
+    document.querySelectorAll("#v3-world .v3-box[data-part]").forEach((b) => {
+      const v = g[b.dataset.part] || 0;
+      b.style.setProperty("--glow", v.toFixed(2)); b.classList.toggle("act", v > 0.3);
+    });
+    document.querySelectorAll("#v3-world .v3-wires path[data-w]").forEach((p) => {
+      const [a, b] = p.dataset.w.split("-");
+      p.classList.toggle("hot", (g[a] || 0) > 0.3 && (g[b] || 0) > 0.3);
+    });
+    // contenu des files dans la fenêtre du pipeline
+    const i = T.P.cyc.length ? t - T.P.cyc[0] : -1, inWin = i >= 0 && i < T.P.cyc.length && T.P.cyc[i] === t;
+    const slots = inWin ? T.P.slots[i] : [null, null, null, null];
+    ["f2d", "d2e", "e2w", "wb"].forEach((id, s) => {
+      const sl = document.querySelector(`#v3-world [data-part="${id}"] .slot`); if (!sl) return;
+      const e = slots[s];
+      sl.textContent = e ? decode(e.inst, e.pc).text.split(" ")[0] + " @" + hex(e.pc, 3) : "";
+      sl.dataset.pc = e ? e.pc : "";
+    });
+  }
+  function renderLive(T, t) {
+    const a = activity(T, t);
+    const names = a.notes.length ? [...new Set(a.notes)].map((r) => {
+      const k = RULES.findIndex((x) => x[0] === r);
+      return k >= 0 ? `<li><code>${r}</code> <span class="muted">${RULES[k][1]}</span></li>` : `<li>${escapeHtml(r === "caractère" ? "un caractère part sur le port de sortie" : r)}</li>`;
+    }).join("") : `<li class="muted">aucune règle visible à ce cycle${a.inWin ? "" : " (hors de la fenêtre du pipeline, seuls les retraits, les accès au bus et les caractères sont enregistrés)"}</li>`;
+    $("v3-livelist").innerHTML = names;
+    $("v3-livewin").textContent = a.inWin ? "dans la fenêtre du pipeline : toutes les règles du cycle sont enregistrées" :
+      T.P.cyc.length ? `hors de la fenêtre du pipeline (cycles ${T.P.cyc[0].toLocaleString("fr-FR")} à ${T.P.cyc[T.P.cyc.length - 1].toLocaleString("fr-FR")})` : "cette trace n'enregistre pas le pipeline";
+  }
+
+  // ------------------------------------------------------------------------------------------------------------
+  // Lecture cycle par cycle (mode Temps réel).
+  function tick(ts) {
+    if (st.playing && S.T) {
+      const dt = st.last ? (ts - st.last) / 1000 : 0; st.acc += dt * st.rate;
+      const n = Math.floor(st.acc); st.acc -= n;
+      if (n > 0) { const t = (S.cyc !== null ? S.cyc : timeOf(S.T, S.k)) + n; if (t >= S.T.cycles) livePlay(false); else seekCycle(t); }
+    }
+    st.last = ts;
+    if (st.playing) requestAnimationFrame(tick);
+  }
+  function livePlay(on) {
+    st.playing = on; st.last = 0; st.acc = 0;
+    $("v3-play").textContent = on ? "⏸ pause" : "▶ lecture cycle par cycle";
+    if (on) { stop(); requestAnimationFrame(tick); }
+  }
+
+  // ------------------------------------------------------------------------------------------------------------
+  // Suivre une instruction : trajet reconstruit depuis la trace.
+  function interval(T, stage, pc, inst, before) {
+    // dernière occupation de l'étage par (pc, inst) avant le cycle `before`, dans la fenêtre du pipeline
+    const P = T.P; if (!P.cyc.length) return null;
+    let c = Math.min(before, P.cyc[P.cyc.length - 1]);
+    const lo = Math.max(P.cyc[0], before - 120);
+    const match = (cc) => { const e = P.slots[cc - P.cyc[0]][stage]; return e && e.pc === pc && e.inst === inst; };
+    while (c >= lo && !match(c)) c--;
+    if (c < lo) return null;
+    let a = c; while (a - 1 >= lo && match(a - 1)) a--;
+    return { a, b: c };
+  }
+  function journey(T, j) {
+    const pc = T.R.pc[j], inst = T.R.inst[j], rc = T.R.cyc[j], kind = T.R.kind[j], d = decode(inst, pc);
+    const regs = regsAt(T, j), cy = (x) => x ? (x.a === x.b ? `cycle ${x.a.toLocaleString("fr-FR")}` : `cycles ${x.a.toLocaleString("fr-FR")} à ${x.b.toLocaleString("fr-FR")}`) : "";
+    const st2 = interval(T, 3, pc, inst, rc), e2w = interval(T, 2, pc, inst, st2 ? st2.a : rc);
+    const d2e = e2w ? interval(T, 1, pc, inst, e2w.a - 1) : null, f2d = d2e ? interval(T, 0, pc, inst, d2e.a - 1) : null;
+    const steps = [];
+    const S_ = (id, title, text, when) => steps.push({ id, title, text, when });
+    S_("pc_", "Adresse", `Le compteur ordinal envoie l'adresse 0x${hex(pc)} à la mémoire programme.`, f2d ? `cycle ${(f2d.a - 1).toLocaleString("fr-FR")}` : "");
+    S_("imem", "Lecture", `La mémoire programme rend le mot 0x${hex(inst)} : c'est l'instruction « ${d.text} ».`, f2d ? `cycle ${f2d.a.toLocaleString("fr-FR")}` : "");
+    if (f2d) S_("f2d", "Attente", "Le mot attend son tour dans la file f2d.", cy(f2d));
+    const ops = d.uses.filter((r) => r > 0).map((r) => `${ABI[r]} = 0x${hex(regs[r])}`);
+    S_("dec", "Décodage", `Le décodeur reconnaît « ${d.mn || d.text} »` + (ops.length ? ` et lit ${ops.join(", ")} dans le banc de registres.` : "."), d2e ? `${cy(d2e)} (dans d2e)` : "");
+    if (ops.length) S_("rf", "Opérandes", `Les registres ${d.uses.filter((r) => r > 0).map((r) => ABI[r]).join(", ")} sont lus.`, "");
+    S_("exe", "Exécution", explain(d, regs), e2w ? `${cy(e2w)} (dans e2w)` : "");
+    const mem = d.cls === "load" || d.cls === "store";
+    if (mem || kind >= 5) {
+      const addr = (regs[d.rs1] + (d.imm | 0)) >>> 0;
+      S_("csr", "Protection", kind >= 5 ? `La PMP refuse l'accès à 0x${hex(addr)} : trap, le processeur part au gestionnaire (mtvec), le noyau reprend la main.` :
+        `La PMP vérifie que l'accès à 0x${hex(addr)} est permis.`, "");
+      if (kind < 5) {
+        const lo = e2w ? e2w.a : rc - 40, arr = d.cls === "store" ? T.W : T.Rd;
+        let m = -1; for (let q = lowerBound(arr.cyc, lo); q < arr.cyc.length && arr.cyc[q] <= rc; q++) if (arr.addr[q] === addr) { m = q; break; }
+        const when = m >= 0 ? `cycle ${arr.cyc[m].toLocaleString("fr-FR")}` : "";
+        S_("bus", "Bus", d.cls === "store" ? `Requête d'écriture sur le bus : adresse 0x${hex(addr)}, donnée 0x${hex(regs[d.rs2])}.` : `Requête de lecture sur le bus : adresse 0x${hex(addr)}.`, when);
+        if (addr === 0x1001200c) {
+          const ch = (regs[d.rs2] >>> 16) & 0xff;
+          let cnt = 0; if (m >= 0) for (let q = 0; q <= m; q++) if (T.W.addr[q] === 0x1001200c) cnt++;
+          // ce que le terminal (UTF-8) fait de l'octet : caractère, retour à la ligne, morceau d'accent, rien
+          const prev = cnt >= 2 ? T.C.code[cnt - 2] : 0, ox = `0x${hex(ch, 2)}`;
+          const term = ch === 10 ? "Le terminal du PC passe à la ligne." :
+            ch >= 32 && ch < 127 ? `Le terminal du PC affiche « ${String.fromCharCode(ch)} ».` :
+            ch >= 0xc2 && ch <= 0xf4 ? `Le terminal du PC reçoit ${ox}, premier octet d'un caractère accentué (UTF-8) : il l'affichera avec l'octet suivant.` :
+            ch >= 0x80 && ch < 0xc0 && prev >= 0xc2 && prev <= 0xdf ? `Le terminal du PC complète le caractère « ${new TextDecoder().decode(new Uint8Array([prev, ch]))} » (deux octets en UTF-8).` :
+            `L'octet ${ox} n'est pas un caractère : le terminal du PC n'affiche rien.`;
+          S_("port", "Port", `Le port de sortie reçoit l'octet ${ox}${ch >= 32 && ch < 127 ? ` (« ${String.fromCharCode(ch)} »)` : ""} dans les bits 23..16.`, when);
+          S_("ftdi", "Liaison série", `Sur la carte, system.v envoie l'octet bit par bit sur la ligne série vers le convertisseur USB-série FT231X.`, "");
+          S_("pc", "PC", term, "");
+          // même écriture : LED et ampoule (system.v : ampoule = bit 23, LED 7 = son inverse, LED 0 à 5 = compteur inversé)
+          const b23 = (regs[d.rs2] >>> 23) & 1, bits = (~cnt & 63).toString(2).padStart(6, "0");
+          S_("leds", "LED", `La même écriture fait avancer le compteur des LED : ${cnt} écriture${cnt > 1 ? "s" : ""} sur le port` +
+            (cnt >= 64 ? ` (compteur sur 6 bits : ${cnt} mod 64 = ${cnt & 63})` : "") + `, les LED 5 à 0 montrent son inverse (${bits}). ` +
+            `Le bit 23 de la donnée vaut ${b23} : LED 7 ${b23 ? "éteinte" : "allumée"}.`, "");
+          S_("bulb", "Ampoule", `L'ampoule suit le bit 23 : ${b23 ? "allumée" : "éteinte"}.`, "");
+        } else S_(addr < RAM_BYTES ? "ram" : "bus", "Mémoire", d.cls === "store" ? `La RAM range la donnée à 0x${hex(addr)}.` : `La RAM rend la donnée de 0x${hex(addr)}.`, when);
+      }
+    }
+    if (d.cls === "csr" || d.cls === "system") S_("csr", "État privilégié", d.cls === "csr" ? "L'instruction lit ou écrit une CSR (registre de contrôle)." : "L'instruction change l'état privilégié (trap, retour de trap).", "");
+    const after = T.R.rd[j] > 0 ? `${ABI[T.R.rd[j]]} ← 0x${hex(T.R.val[j])}` : "";
+    if (!(addrIsPort(d, regs))) {
+      S_("wb", "Retrait", `L'instruction se termine (règle ${KIND_RULE[kind]})` + (after ? ` : ${after}.` : "."), `cycle ${rc.toLocaleString("fr-FR")}`);
+      if (after) S_("rf", "Résultat", `Le banc de registres reçoit ${after}.`, "");
+    } else {
+      steps.splice(steps.findIndex((s) => s.id === "port") + 1, 0, { id: "wb", title: "Retrait", text: `Le rangement est acquitté (règle ${KIND_RULE[kind]}).`, when: `cycle ${rc.toLocaleString("fr-FR")}` });
+    }
+    // les étapes de la carte (liaison série, PC, LED, ampoule) se jouent au niveau « board »
+    for (const s of steps) s.level = ["ftdi", "pc", "leds", "bulb"].includes(s.id) ? "board" : "die";
+    return { j, pc, d, steps, inWin: !!(e2w || d2e || f2d) };
+  }
+  function addrIsPort(d, regs) { return d.cls === "store" && ((regs[d.rs1] + (d.imm | 0)) >>> 0) === 0x1001200c; }
+  function startFollow(j) {
+    const T = S.T; if (!T || T.n === 0) return;
+    if (j === undefined) j = Math.max(0, S.k - 1);
+    st.follow = journey(T, j); st.fstep = -1;
+    const f = st.follow;
+    let h = `<h3>Suivre « ${escapeHtml(f.d.text)} »</h3><p class="muted small">instruction n° ${(j + 1).toLocaleString("fr-FR")}, adresse 0x${hex(f.pc)}` +
+      (f.inWin ? " ; cycles lus dans la fenêtre du pipeline" : " ; hors de la fenêtre du pipeline : seul le cycle du retrait est connu, le trajet est celui de son type d'instruction") + "</p><ol class=\"v3-steps\">";
+    f.steps.forEach((s, i) => { h += `<li data-i="${i}"><b>${s.title}</b>${s.when ? ` <span class="when">${s.when}</span>` : ""}<br><span>${escapeHtml(s.text)}</span></li>`; });
+    h += `</ol><p class="v3-fbtns"><button type="button" id="v3-freplay" class="primary">▶ rejouer le trajet</button> <button type="button" id="v3-fcur">suivre l'instruction courante</button></p>` +
+      `<p class="muted small">Chaque étape est lue dans la trace (valeurs des registres, requêtes du bus, cycles). Le Verilog qui produit cette trace vient du modèle Kami prouvé ; le trajet affiché est observé, l'énoncé qui le couvre (KamiPrivEnd.p4mm_priv_sound) vaut pour toutes les exécutions.</p>`;
+    $("v3-info").innerHTML = linkProofs(h);
+    playFollow();
+  }
+  function playFollow(from) {
+    const f = st.follow; if (!f) return;
+    cancelAnimationFrame(st.anim);
+    const gen = ++st.fgen, alive = () => gen === st.fgen && st.follow === f && st.mode === "follow";
+    let i = from === undefined ? 0 : from;
+    const go = () => {
+      if (!alive() || i >= f.steps.length) return;
+      showStep(i);
+      const cur = f.steps[i], nxt = f.steps[i + 1]; if (!nxt) return;
+      const travel = () => { if (alive()) moveToken(route(cur.id, nxt.id, nxt.level), cur.id === nxt.id ? 500 : 750, () => { if (alive()) { i++; go(); } }); };
+      // changement de niveau : on montre l'étape un instant, puis on sort de la puce (ou on y entre)
+      if (nxt.level !== st.level) setTimeout(() => { if (!alive()) return; setLevel(nxt.level); setTimeout(travel, 360); }, 600);
+      else travel();
+    };
+    if (f.steps[i].level !== st.level) { setLevel(f.steps[i].level); setTimeout(go, 360); } else go();
+  }
+  function showStep(i) {
+    st.fstep = i;
+    const s = st.follow.steps[i];
+    document.querySelectorAll("#v3-info .v3-steps li").forEach((li) => li.classList.toggle("now", +li.dataset.i === i));
+    // garder l'étape courante visible dans le panneau (sans faire défiler la page)
+    const li = document.querySelector("#v3-info .v3-steps li.now"), pan = $("v3-info").parentElement;
+    if (li && pan.scrollHeight > pan.clientHeight) {
+      const r = li.getBoundingClientRect(), pr = pan.getBoundingClientRect();
+      if (r.top < pr.top || r.bottom > pr.bottom) pan.scrollTo({ top: pan.scrollTop + r.top - pr.top - pr.height / 3, behavior: "smooth" });
+    }
+    document.querySelectorAll("#v3-world [data-part]").forEach((b) => b.classList.toggle("sel", b.dataset.part === s.id));
+  }
+  function moveToken(pts, ms, done) {
+    const g = document.querySelector("#v3-world .tok"); if (!g) { setTimeout(done, ms); return; }
+    // position le long de la ligne brisée, à vitesse constante
+    const len = [0]; for (let k = 1; k < pts.length; k++) len.push(len[k - 1] + Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y));
+    const L = len[len.length - 1];
+    const at = (s) => { let k = 1; while (k < pts.length - 1 && len[k] < s) k++; const a = pts[k - 1], b = pts[k] || a, w = len[k] - len[k - 1] || 1, u = (s - len[k - 1]) / w; return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u }; };
+    const big = st.level === "board";
+    g.innerHTML = `<circle r="${big ? 28 : 18}" class="halo"/><circle r="${big ? 12 : 8}" class="core"/>`;
+    const t0 = performance.now();
+    const step = (now) => {
+      const u = Math.min(1, (now - t0) / ms), e = u < 0.5 ? 2 * u * u : 1 - Math.pow(-2 * u + 2, 2) / 2;
+      const p = L ? at(e * L) : pts[0];
+      g.querySelectorAll("circle").forEach((c) => { c.setAttribute("cx", p.x); c.setAttribute("cy", p.y); });
+      if (u < 1) st.anim = requestAnimationFrame(step); else done();
+    };
+    st.anim = requestAnimationFrame(step);
+  }
+
+  // ------------------------------------------------------------------------------------------------------------
+  // Modes.
+  function setMode(m) {
+    st.mode = m; st.follow = null; cancelAnimationFrame(st.anim); if (m !== "live") livePlay(false);
+    document.querySelectorAll("#v3 .seg button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.mode === m));
+    $("v3-livebox").hidden = m !== "live";
+    $("v3-stage").classList.toggle("live", m === "live");
+    const tok = document.querySelector("#v3-world .tok"); if (tok) tok.innerHTML = "";
+    if (m === "explorer") $("v3-info").innerHTML = INTRO;
+    if (m === "live") { if (st.level === "board") setLevel("die"); $("v3-info").innerHTML = liveIntro(S.T); }
+    if (m === "follow") { if (st.level === "board") setLevel("die"); setTimeout(() => startFollow(), st.level === "board" ? 300 : 0); }
+    render();
+  }
+  const INTRO = `<h3>Explorer la carte</h3><p class="one">Cliquez sur un composant pour savoir ce que c'est, comment il marche et ce qu'il fait dans Aizelin.</p>
+    <p>Au-dessus de la scène, choisissez le programme chargé au démarrage : l'image vérifiée (noyau et deux processus) ou un petit programme nu (texte, ampoule, calcul, tri, exceptions). Tout ce qui s'allume ici vient de la simulation de ce programme sur le Verilog du processeur.</p>
+    <p>Faites glisser le fond pour tourner la vue ; Ctrl + molette pour zoomer. Le grand carré noir est le FPGA : <b>cliquez dessus pour entrer dans la puce</b> et voir le processeur.</p>
+    <p class="muted small">Les LED, l'ampoule et le terminal du PC suivent la trace chargée : déplacez le curseur de lecture en haut pour les voir changer.</p>`;
+  const fullWin = (T) => T.P.cyc.length > 0 && T.P.cyc[0] <= 1 && T.P.cyc[T.P.cyc.length - 1] >= T.cycles - 1;
+  const liveIntro = (T) => `<h3>Temps réel</h3><p class="one">Chaque bloc s'allume quand il travaille, cycle par cycle.</p>
+    <p>${T && fullWin(T) ? "Le pipeline est enregistré sur toute la simulation : à chaque cycle, on voit toutes les règles du processeur et ce que contient chaque file." :
+      `Dans la fenêtre du pipeline (≈ ${T && T.P.cyc.length ? Math.round(T.P.cyc.length / 1000).toLocaleString("fr-FR") + " 000" : "8 000"} cycles enregistrés), on voit toutes les règles du processeur et ce que contient chaque file ; ailleurs, les retraits, les accès au bus et les caractères.`}
+    Cliquez sur un bloc pour l'explication, sur une file pour suivre l'instruction qu'elle contient. Sous la scène, le code montre où se trouve chaque instruction en vol.</p>`;
+
+  function init() {
+    if (!$("v3")) return;
+    const world = $("v3-world");
+    buildBoard(world); applyCamera(false); camera();
+    $("v3-info").innerHTML = INTRO;
+    world.addEventListener("click", (e) => {
+      const b = e.target.closest("[data-part]"); if (!b) return;
+      const id = b.dataset.part;
+      if (id === "fpga" && st.mode === "explorer" && st.sel === "fpga") { setLevel("die"); return; }
+      if (st.mode === "live" && ["f2d", "d2e", "e2w", "wb"].includes(id)) {
+        const pc = b.querySelector(".slot") && b.querySelector(".slot").dataset.pc;
+        if (pc !== "" && pc !== undefined && S.T) {
+          const t = S.cyc !== null ? S.cyc : timeOf(S.T, S.k);
+          for (let j = lowerBound(S.T.R.cyc, t); j < S.T.n && S.T.R.cyc[j] < t + 200; j++) if (S.T.R.pc[j] === +pc) { setMode("follow"); startFollow(j); return; }
+        }
+      }
+      select(id);
+    });
+    $("v3-info").addEventListener("click", (e) => {
+      if (e.target.closest("[data-go=die]")) setLevel("die");
+      if (e.target.id === "v3-freplay") playFollow();
+      if (e.target.id === "v3-fcur") startFollow();
+      const li = e.target.closest(".v3-steps li"); if (li && st.follow) { cancelAnimationFrame(st.anim); st.fgen++; const s = st.follow.steps[+li.dataset.i]; if (s.level !== st.level) setLevel(s.level); showStep(+li.dataset.i); }
+    });
+    $("v3-level").onclick = () => setLevel(st.level === "board" ? "die" : "board");
+    $("v3-reset").onclick = () => { st.rotX = 56; st.rotZ = -24; st.zoom = 1; applyCamera(true); };
+    $("v3-top").onclick = () => { st.rotX = 0; st.rotZ = 0; applyCamera(true); };
+    $("v3-zin").onclick = () => { st.zoom = Math.min(2.5, st.zoom * 1.2); applyCamera(true); };
+    $("v3-zout").onclick = () => { st.zoom = Math.max(0.5, st.zoom / 1.2); applyCamera(true); };
+    document.querySelectorAll("#v3 .seg button").forEach((b) => { b.onclick = () => setMode(b.dataset.mode); });
+    $("v3-play").onclick = () => livePlay(!st.playing);
+    $("v3-cprev").onclick = () => { livePlay(false); if (S.T) seekCycle((S.cyc !== null ? S.cyc : timeOf(S.T, S.k)) - 1); };
+    $("v3-cnext").onclick = () => { livePlay(false); if (S.T) seekCycle((S.cyc !== null ? S.cyc : timeOf(S.T, S.k)) + 1); };
+    $("v3-gowin").onclick = () => { if (S.T && S.T.P.cyc.length) { livePlay(false); seekCycle(S.T.P.cyc[0] + 440); } };
+    $("v3-rate").oninput = (e) => { st.rate = Math.round(Math.pow(10, +e.target.value)); $("v3-ratev").textContent = st.rate + " cycles/s"; };
+    $("v3-rate").oninput({ target: $("v3-rate") });
+    // onglets
+    const tabs = [["tab-3d", "v3"], ["tab-lab", "lab-grid"]];
+    tabs.forEach(([tb, panel]) => { $(tb).onclick = () => {
+      tabs.forEach(([t2, p2]) => { $(t2).setAttribute("aria-selected", t2 === tb); $(p2).hidden = t2 !== tb; });
+      if (tb === "tab-3d") { applyCamera(false); render(); } else { livePlay(false); if (window.drawTimeline && S.T) drawTimeline(); }
+    }; });
+  }
+  document.addEventListener("DOMContentLoaded", init);
+  // Programme chargé au démarrage : un bouton par trace du sélecteur d'exemples (image vérifiée, programmes nus).
+  function buildProgs() {
+    const box = $("v3-proglist"); if (!box) return;
+    box.innerHTML = "";
+    for (const o of $("tracesel").options) {
+      const b = el("button", "", { type: "button", textContent: o.textContent.split(/ [:(]/)[0] });
+      b.dataset.trace = o.value; b.title = o.textContent; b.setAttribute("aria-pressed", "false");
+      b.onclick = () => { $("tracesel").value = o.value; $("tracesel").dispatchEvent(new Event("change")); };
+      box.appendChild(b);
+    }
+  }
+  function onLoad() {
+    st.follow = null;
+    const T = S.T;
+    document.querySelectorAll("#v3-proglist button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.trace === S.name));
+    $("v3-progdesc").textContent = T.prog ? `${T.prog.desc} Programme nu : ni noyau ni processus, seul le théorème du processeur couvre son exécution.` :
+      T.notes.length ? "Image modifiée (hors des théorèmes) : " + T.notes.join(" ") :
+      "Image vérifiée : amorçage, micronoyau et deux processus compilés par CompCert, qui s'échangent « Hello from CompCert » ; les théorèmes du système portent sur cette image.";
+    $("v3-gowin").hidden = fullWin(T);
+    if (st.mode === "live") $("v3-info").innerHTML = liveIntro(T);
+    render();
+  }
+  document.addEventListener("DOMContentLoaded", buildProgs);
+  return { render, onLoad, stopLive: () => livePlay(false) };
+})();

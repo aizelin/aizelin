@@ -136,6 +136,14 @@ refuse donc ses accès.
 La spécification calcule la sortie « Hello from CompCert », répétée. Sur l'image modifiée, elle lève les mêmes
 fautes PMP que le matériel, aux mêmes instructions, et n'écrit aucun caractère.
 
+**Programmes nus d'Aizelin Lab** (2026-10-28, `lab/traces/prog-*.trace`, `scripts/lab-prog.sh`, détail
+[lab/README.md](../lab/README.md)) : cinq programmes en mode machine sans noyau, simulés sur le Verilog de `main`
+(`551e388`) et rejoués par le `spec-check` construit au même commit. Aucun écart sur 49 064 retraits, 24 989
+registres, 637 rangements comparés au bus et 337 octets émis. Ils exercent ce que l'image vérifiée n'exerce pas :
+`mul`, `divu`, `remu` sur des valeurs jusqu'à 12!, la lecture de `misa` (0x40101100), des traps du mode M (`ecall`
+cause 11, `ebreak` 3, mot nul 2, saut vers une cible mal alignée 0 ; `mcause`, `mepc`, `mret`) et un `lw` mal aligné,
+que le cœur et la spécification exécutent tous deux sans trap (il rend 0x97000081).
+
 **Démo longue** (2026-10-28, `~/risc-v-fresh12` sur `main` `7b61e0f`, image vérifiée) : 10 000 000 cycles simulés
 par `scripts/lab-trace.sh` (`CYCLES=10000000 PIPELEN=0`, trace de 161 Mo, contrôlée par `scripts/lab-trace.py`),
 puis rejouée en entier contre la spécification : 2 753 668 retraits, 1 734 892 registres et 781 775 rangements

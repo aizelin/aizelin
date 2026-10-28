@@ -22,8 +22,9 @@ function ruleText(kind) {
     `Dans le processeur, le pas de la spécification <code>proc</code> (<code>${KIND_SPEC[kind]}</code>) a eu lieu quand la mémoire a traité la requête (règle <code>${KIND_MEM[kind]}</code> de <code>p4mm</code>) ; la règle de retrait <code>${KIND_RULE[kind]}</code> est un pas vide de <code>proc</code> ${ref}.`;
 }
 
-// Disposition de l'image (scripts/mk-image.py, docs/c4-isolation-memoire.md).
-const REGIONS = [
+// Disposition de l'image vérifiée (scripts/mk-image.py, docs/c4-isolation-memoire.md).  Une trace de programme nu
+// (scripts/lab-prog.sh) apporte sa propre disposition (lignes « # region ») ; les périphériques restent les mêmes.
+const DEMO_REGIONS = [
   { lo: 0x0, hi: 0x60, name: "amorçage", proof: "KernelBoot.boot_correct, KernelBootRT.boot_RT", cls: "boot", mode: "M", detail: "boot.s : PMP, mtvec, contextes, premier mret (KernelBoot.boot_correct)" },
   { lo: 0x60, hi: 0xd8, name: "routines PMP", proof: "KernelPmpSnip.Trip_snip, KernelPmpSnip.MT_snip", cls: "stub", mode: "M", detail: "KernelPmpSnip : PMP propre à chaque processus, adresses comprises (C4c)" },
   { lo: 0x100, hi: 0x1a8, name: "entrée de trap", proof: "KernelMT2.trap_entry_RT", cls: "stub", mode: "M", detail: "trap_entry : sauvegarde du contexte (prouvé au niveau ISA)" },
@@ -35,11 +36,16 @@ const REGIONS = [
   { lo: 0x3000, hi: 0x4000, name: "consommateur", proof: "KernelUSysR.user_UTR ; confinement : KernelUSys.user_store_confined, user_load_confined, user_fetch_confined", cls: "p1", mode: "U", detail: "processus 1 : binaire CompCert, reçoit et écrit sur le port de sortie" },
   { lo: 0x4000, hi: 0x6000, name: "pile du producteur", cls: "p0data", mode: "", detail: "seule RAM écrivable par le processus 0" },
   { lo: 0x6000, hi: 0x8000, name: "pile du consommateur", cls: "p1data", mode: "", detail: "RAM écrivable par le processus 1" },
+];
+const MMIO_REGIONS = [
   { lo: 0x02000000, hi: 0x02010000, name: "CLINT (timer)", cls: "mmio", mode: "", detail: "périphérique de system.v" },
   { lo: 0x10012000, hi: 0x10013000, name: "port de sortie (GPIO)", cls: "mmio", mode: "", detail: "0x1001200c : un caractère dans les bits 23..16" },
   { lo: 0x10024000, hi: 0x10025000, name: "SPI", cls: "mmio", mode: "", detail: "périphérique de system.v" },
 ];
-const CLASS_ORDER = ["boot", "stub", "kernel", "p0", "p1"];
+let REGIONS = DEMO_REGIONS.concat(MMIO_REGIONS);
+// Classes du code : 3 et 4 sont les deux processus de l'image vérifiée, 5 le code d'un programme nu.
+const CLASS_ORDER = ["boot", "stub", "kernel", "p0", "p1", "prog"];
+const isUser = (cls) => cls === 3 || cls === 4;
 // Fichiers de preuve des modules cités (liens vers le dépôt GitHub du projet, privé : accès requis).
 const REPO = "https://github.com/kovarci/RISC-V/blob/main/";
 const PROOF_FILES = {
@@ -55,8 +61,24 @@ function linkProofs(s) {
   return s.replace(/\b([A-Za-z0-9]+)\.([A-Za-z_][A-Za-z0-9_]*)\b/g, (m, mod) =>
     PROOF_FILES[mod] ? `<a href="${REPO}${PROOF_FILES[mod]}" target="_blank" rel="noopener">${m}</a>` : m);
 }
-function regionOf(a) { for (const r of REGIONS) if (a >= r.lo && a < r.hi) return r; return null; }
-function codeClass(pc) { const r = regionOf(pc); return r ? CLASS_ORDER.indexOf(r.cls) : -1; }
+function regionIn(regions, a) { for (const r of regions) if (a >= r.lo && a < r.hi) return r; return null; }
+function regionOf(a) { return regionIn(REGIONS, a); }
+// Octets attendus sur le port (ligne « # attendu ») : \n, \\ et \xNN, le reste en UTF-8, comme scripts/lab-trace.py.
+function unescapeBytes(s) {
+  const out = [], enc = new TextEncoder();
+  for (let i = 0; i < s.length; i++) {
+    if (s[i] === "\\" && s[i + 1] === "n") { out.push(10); i++; continue; }
+    if (s[i] === "\\" && s[i + 1] === "\\") { out.push(92); i++; continue; }
+    if (s[i] === "\\" && s[i + 1] === "x") { out.push(parseInt(s.slice(i + 2, i + 4), 16)); i += 3; continue; }
+    const cp = s.codePointAt(i); out.push(...enc.encode(String.fromCodePoint(cp))); if (cp > 0xffff) i++;
+  }
+  return out;
+}
+// Texte des octets envoyés (UTF-8, comme le terminal du PC) ; les octets de commande sont omis, sauf le retour à la ligne.
+function bytesText(codes, from, to) {
+  const b = new Uint8Array(to - from); for (let i = from; i < to; i++) b[i - from] = codes[i];
+  return new TextDecoder("utf-8").decode(b).replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f�]/g, "");
+}
 
 // ---------------------------------------------------------------------------------------------------------
 // Lecture de la trace
@@ -69,13 +91,25 @@ function parseTrace(text) {
     R: { cyc: new Uint32Array(nR), kind: new Uint8Array(nR), pc: new Uint32Array(nR), inst: new Uint32Array(nR), rd: new Int8Array(nR), val: new Uint32Array(nR), cls: new Int8Array(nR) },
     W: { cyc: [], addr: [], data: [] }, Rd: { cyc: [], addr: [] }, C: { cyc: [], code: [] }, D: { cyc: [], pc: [] },
     P: { cyc: [], fpc: [], fe: [], ee: [], slots: [], rules: [] }, notes: [], spec: "",
+    prog: null, expect: null, source: "", regions: DEMO_REGIONS.concat(MMIO_REGIONS), labels: new Map(), mtvec: -1,
   };
+  const own = [];
   const slot = (s) => { if (s === "-") return null; const [pc, inst, ep] = s.split(":"); return { pc: parseInt(pc, 16) >>> 0, inst: parseInt(inst, 16) >>> 0, ep: ep === undefined ? -1 : +ep }; };
   if (!lines[0] || !lines[0].startsWith("# aizelin-lab trace")) throw new Error("ce fichier n'est pas une trace d'Aizelin Lab");
   let i = 0;
   for (const l of lines) {
     if (l.startsWith("# note ")) { T.notes.push(l.slice(7)); continue; }
     if (l.startsWith("# spec ")) { T.spec = l.slice(7); continue; }
+    // programme nu (scripts/lab-prog.py) : nom et description, sortie attendue, source, disposition, étiquettes
+    if (l.startsWith("# programme ")) { const [name, desc] = l.slice(12).split("|"); T.prog = { name, desc: desc || "" }; continue; }
+    if (l.startsWith("# attendu ")) { T.expect = unescapeBytes(l.slice(10)); continue; }
+    if (l.startsWith("# source ")) { T.source = l.slice(9); continue; }
+    if (l.startsWith("# region ")) {
+      const m = l.slice(9).match(/^(\S+) (\S+) (\S+) (\S+) ([^|]*)\|?(.*)$/);
+      if (m) own.push({ lo: parseInt(m[1], 16), hi: parseInt(m[2], 16), cls: m[3], mode: m[4] === "-" ? "" : m[4], name: m[5], detail: m[6] });
+      T.regions = own.concat(MMIO_REGIONS); continue;
+    }
+    if (l.startsWith("# label ")) { const [a, name] = l.slice(8).split(" "); T.labels.set(parseInt(a, 16), name); continue; }
     if (!l || l[0] === "#") continue;
     const f = l.split(" ");
     switch (f[0]) {
@@ -84,7 +118,8 @@ function parseTrace(text) {
         const R = T.R; R.cyc[i] = +f[1]; R.kind[i] = KINDS[f[2]]; R.pc[i] = parseInt(f[3], 16) >>> 0;
         R.inst[i] = parseInt(f[4], 16) >>> 0;
         if (f[5] === "-") R.rd[i] = -1; else { R.rd[i] = +f[5]; R.val[i] = parseInt(f[6], 16) >>> 0; }
-        R.cls[i] = codeClass(R.pc[i]); i++; break;
+        { const r = regionIn(T.regions, R.pc[i]); R.cls[i] = r ? CLASS_ORDER.indexOf(r.cls) : -1; }
+        i++; break;
       }
       case "M":
         if (f[2] === "W") { T.W.cyc.push(+f[1]); T.W.addr.push(parseInt(f[3], 16) >>> 0); T.W.data.push(parseInt(f[4], 16) >>> 0); }
@@ -111,7 +146,7 @@ function parseTrace(text) {
     if (k % T.SNAP === 0) T.regSnaps.push(regs.slice());
     if (k === T.n) break;
     const cls = T.R.cls[k];
-    if (cls >= 3) {
+    if (isUser(cls)) {
       const p = cls - 3;
       if (pending[p]) { pending[p].ret = regs[11]; pending[p] = null; }
       if (lastUser >= 0 && lastUser !== p) T.ev.push({ k: k + 1, type: "switch", from: lastUser, to: p });
@@ -124,9 +159,11 @@ function parseTrace(text) {
     }
     if (T.R.kind[k] >= 5) {
       const d = decode(T.R.inst[k], T.R.pc[k]);
-      T.ev.push({ k: k + 1, type: "fault", proc: cls >= 3 ? cls - 3 : -1, pc: T.R.pc[k], st: T.R.kind[k] === 6,
+      T.ev.push({ k: k + 1, type: "fault", proc: isUser(cls) ? cls - 3 : -1, pc: T.R.pc[k], st: T.R.kind[k] === 6,
         addr: (regs[d.rs1] + (d.imm | 0)) >>> 0 });
     }
+    // programme nu : adresse du gestionnaire de trap, écrite par csrw mtvec, rs1 (csrrw x0, 0x305, rs1)
+    if ((T.R.inst[k] & 0xfff07fff) === 0x30501073) T.mtvec = regs[(T.R.inst[k] >>> 15) & 31];
     if (T.R.rd[k] > 0) regs[T.R.rd[k]] = T.R.val[k];
   }
   T.evK = T.ev.map((e) => e.k);
@@ -187,9 +224,9 @@ function kernelSteps(T) {
   T.ks = []; let user = -1;
   for (let j = 0; j < T.n; j++) {
     const c = T.R.cls[j];
-    if (c >= 3) { user = j; continue; }
+    if (isUser(c)) { user = j; continue; }
     if (c !== 2 || user < 0) continue;
-    let out = j + 1; while (out < T.n && T.R.cls[out] < 3) out++;
+    let out = j + 1; while (out < T.n && !isUser(T.R.cls[out])) out++;
     const B = kernelView(memAt(T, T.R.cyc[j - 1])), act = kDecode(B), X = absStep(B, act);
     const ps = { kIn: j + 1, kOut: out < T.n ? out + 1 : -1, act, eff: X.eff, proc: B.cur };
     // entrée (KernelMT2.trap_entry_RT) : le contexte du processus courant contient ses registres au moment du
@@ -247,12 +284,16 @@ function load(text, name) {
   let T;
   try { T = parseTrace(text); } catch (e) { setStatus("Lecture impossible : " + e.message); return; }
   S.T = T; S.name = name; S.k = 0; S.playing = false;
+  REGIONS = T.regions;
   if (S.U) S.div = firstDivergence(T, S.U);
   $("app").classList.remove("empty");
   $("scrub").max = T.n; $("scrub").value = 0;
   $("tracename").textContent = name;
-  $("note").textContent = T.notes.length ? "Attention : " + T.notes.join(" ") : "";
-  $("note").hidden = !T.notes.length;
+  $("note").textContent = (T.prog ? `Programme « ${T.prog.name} » : ${T.prog.desc} ` : "") + (T.notes.length ? "Attention : " + T.notes.join(" ") : "");
+  $("note").hidden = !T.notes.length && !T.prog;
+  // légende de la frise : classes de code de la trace (image vérifiée, ou programme nu)
+  if (!S.legend) S.legend = $("legend-cls").innerHTML;
+  $("legend-cls").innerHTML = T.prog ? `<span><span class="dot c-prog"></span>programme ${escapeHtml(T.prog.name)} (mode M, sans noyau)</span>` : S.legend;
   $("spec").textContent = T.spec;
   $("spec").hidden = !T.spec;
   const sel = $("tracesel"); if ([...sel.options].some((o) => o.value === name)) sel.value = name;
@@ -260,6 +301,7 @@ function load(text, name) {
     `${T.C.cyc.length} caractères · ${T.D.cyc.length.toLocaleString("fr-FR")} instructions de mauvais chemin écartées · ` +
     `${(T.cycles && T.n ? (T.cycles / T.n) : 0).toFixed(2).replace(".", ",")} cycles par instruction en moyenne`;
   drawTimeline(); renderMeasures(T); render();
+  if (typeof V3 !== "undefined") V3.onLoad();
   setStatus("");
 }
 
@@ -338,11 +380,12 @@ function nextChar(dir) {
   if (dir > 0) { if (visible < T.C.cyc.length) seek(charPos(T, visible)); }
   else seek(visible >= 2 ? charPos(T, visible - 2) : 0);
 }
-function nextTrap() { const T = S.T; const r = findForward((j) => T.R.pc[j] === 0x100); if (r !== null) seek(r); }
+// Entrée de trap : trap_entry (0x100) dans l'image vérifiée, l'adresse écrite dans mtvec pour un programme nu.
+function nextTrap() { const T = S.T, at = T.prog ? T.mtvec : 0x100; const r = findForward((j) => T.R.pc[j] === at); if (r !== null) seek(r); }
 function nextProcess() {
   const T = S.T; let cur = -1;
-  for (let j = S.k - 1; j >= 0; j--) if (T.R.cls[j] >= 3) { cur = T.R.cls[j]; break; }
-  const r = findForward((j) => T.R.cls[j] >= 3 && T.R.cls[j] !== cur); if (r !== null) seek(r);
+  for (let j = S.k - 1; j >= 0; j--) if (isUser(T.R.cls[j])) { cur = T.R.cls[j]; break; }
+  const r = findForward((j) => isUser(T.R.cls[j]) && T.R.cls[j] !== cur); if (r !== null) seek(r);
 }
 
 function step(n) {
@@ -385,6 +428,7 @@ function render() {
   renderMemory(T, k, t, ram);
   renderCursor(T, k);
   renderCompare(T, k);
+  if (typeof V3 !== "undefined") V3.render();
 }
 
 // Comparateur : la seconde trace est rejouée au même nombre d'instructions retirées ; la première divergence
@@ -427,7 +471,8 @@ function renderCurrent(T, k, regsBefore) {
   if (k === 0) {
     $("cur-asm").textContent = "—"; $("cur-pc").textContent = "—"; $("cur-word").textContent = "";
     $("cur-where").innerHTML = ""; $("cur-kind").textContent = "";
-    $("cur-explain").textContent = "Avant la première instruction : le processeur charge d'abord le programme dans sa mémoire d'instructions (pgmInit, environ 4 100 cycles), puis exécute boot.s depuis l'adresse 0.";
+    $("cur-explain").textContent = "Avant la première instruction : le processeur charge d'abord le programme dans sa mémoire d'instructions (pgmInit, environ 4 100 cycles), puis exécute " +
+      (T.prog ? `le programme ${T.prog.name}` : "boot.s") + " depuis l'adresse 0.";
     $("cur-effect").textContent = ""; $("cur-proof").innerHTML = ""; highlightPath(null); return;
   }
   const j = k - 1, pc = T.R.pc[j], w = T.R.inst[j], d = decode(w, pc), r = regionOf(pc);
@@ -449,13 +494,15 @@ function renderCurrent(T, k, regsBefore) {
   $("cur-effect").textContent = eff;
   // Étape 6 : les énoncés Rocq qui couvrent ce retrait (tout retrait, son code, puis son événement), avec leurs limites.
   const user = r && r.mode === "U", st = [];
-  st.push(`Tout retrait est un pas de la machine de la spécification privilégiée (<code>KamiPrivEnd.p4mm_priv_sound</code>), qui garde l'invariant du système (<code>KHw.hw_system</code>).`);
+  st.push(T.prog ? `Tout retrait est un pas de la machine de la spécification privilégiée (<code>KamiPrivEnd.p4mm_priv_sound</code>) : ce théorème du processeur vaut pour tout programme. Les théorèmes du système (<code>KHw.hw_system</code>, noyau, isolation, sortie) portent sur l'image vérifiée, pas sur ce programme.` :
+    `Tout retrait est un pas de la machine de la spécification privilégiée (<code>KamiPrivEnd.p4mm_priv_sound</code>), qui garde l'invariant du système (<code>KHw.hw_system</code>).`);
   st.push(ruleText(T.R.kind[j]));
   if (r && r.proof) st.push(`Code : <code>${r.proof}</code>.`);
   if (d.cls === "csr") st.push(`Accès à une CSR : le matériel suit les classes de CSR de la spécification (<code>KamiCsr.read_model</code>).`);
-  if (w === 0x30200073) st.push(`<code>mret</code> : <code>KernelMT.MT_mret</code>.`);
+  if (w === 0x30200073 && !T.prog) st.push(`<code>mret</code> : <code>KernelMT.MT_mret</code>.`);
   if (w === 0x00000073 && user) st.push(`<code>ecall</code> du mode U : le programme s'arrête à l'un de ses quatre <code>ecall</code>, registres et mémoire attendus (<code>KernelUSysR.user_UTR</code>) ; le noyau fait ensuite le pas <code>AbsKernel.step</code> de l'action décodée (<code>Kernel.kernel_trap_ok</code>), contrôlé sur cette trace dans la carte « Noyau ».`);
-  if (eff.includes("0x1001200c")) st.push(`Écriture sur le port de sortie : toute trace n'y écrit qu'un préfixe du message répété (<code>KHwOut.hw_output</code>, C6), et toute trace se prolonge en une trace qui en écrit autant qu'on veut (<code>KHwProg.hw_output_progress</code>).`);
+  if (eff.includes("0x1001200c") && T.prog) st.push(`Écriture sur le port de sortie : <code>system.v</code> met l'ampoule au bit 23 et fait avancer le compteur des LED ; sur la carte, l'octet part sur la liaison série.`);
+  else if (eff.includes("0x1001200c")) st.push(`Écriture sur le port de sortie : toute trace n'y écrit qu'un préfixe du message répété (<code>KHwOut.hw_output</code>, C6), et toute trace se prolonge en une trace qui en écrit autant qu'on veut (<code>KHwProg.hw_output_progress</code>).`);
   else if (user && d.cls === "store" && T.R.kind[j] < 5) st.push(`Rangement du mode U : la PMP le confine à la pile du processus (<code>KernelUSys.user_store_confined</code>) ; aucune exécution n'écrit dans la RAM de l'autre processus (<code>KHwIso.hw_system_iso</code>).`);
   if (user && d.cls === "load" && T.R.kind[j] < 5) st.push(`Chargement du mode U : la PMP le confine aux régions du processus (<code>KernelUSys.user_load_confined</code>).`);
   if (T.R.kind[j] >= 5) st.push(`Refus de la PMP : <code>KernelUSys.user_store_confined</code>, <code>user_load_confined</code> ; la RAM de l'autre processus reste intacte (<code>KHwIso.hw_system_iso</code>).`);
@@ -476,13 +523,16 @@ function renderRegs(T, k, regs) {
 
 function renderOutput(T, t) {
   const n = upperBound(T.C.cyc, t);
-  let s = ""; for (let i = 0; i < n; i++) s += String.fromCharCode(T.C.code[i]);
   const el = $("out-text");
-  el.textContent = s; const cur = document.createElement("span"); cur.className = "caret"; el.appendChild(cur);
-  let ok = true; for (let i = 0; i < n; i++) if (s[i] !== MSG[i % MSG.length]) { ok = false; break; }
-  $("out-check").innerHTML = n === 0 ? "Aucun caractère encore." :
-    (ok ? `<span class="good">✓</span> ${n} caractère${n > 1 ? "s" : ""}, préfixe du message répété « Hello from CompCert\\n » (contrôle de l'exécution affichée, pas une preuve)` :
-      `<span class="bad">✗</span> la sortie s'écarte du message attendu`);
+  el.textContent = bytesText(T.C.code, 0, n); const cur = document.createElement("span"); cur.className = "caret"; el.appendChild(cur);
+  // image vérifiée : préfixe du message répété ; programme nu : préfixe de la sortie attendue de son en-tête
+  let ok = true;
+  if (T.expect) { for (let i = 0; i < n; i++) if (T.C.code[i] !== T.expect[i]) { ok = false; break; } }
+  else for (let i = 0; i < n; i++) if (T.C.code[i] !== MSG.charCodeAt(i % MSG.length)) { ok = false; break; }
+  const what = T.expect ? "préfixe de la sortie attendue du programme" : "préfixe du message répété « Hello from CompCert\\n »";
+  $("out-check").innerHTML = n === 0 ? "Aucun octet encore." :
+    (ok ? `<span class="good">✓</span> ${n} octet${n > 1 ? "s" : ""}, ${what} (contrôle de l'exécution affichée, pas une preuve)` :
+      `<span class="bad">✗</span> la sortie s'écarte de l'attendu`);
   el.scrollTop = el.scrollHeight;
 }
 
@@ -677,9 +727,9 @@ function drawTimeline() {
   const col = CLASS_ORDER.map((c) => cs.getPropertyValue("--c-" + c).trim());
   for (let x = 0; x < W; x++) {
     const a = Math.floor(x * T.n / W), b = Math.max(a + 1, Math.floor((x + 1) * T.n / W));
-    const cnt = [0, 0, 0, 0, 0];
+    const cnt = CLASS_ORDER.map(() => 0);
     for (let j = a; j < b && j < T.n; j++) if (T.R.cls[j] >= 0) cnt[T.R.cls[j]]++;
-    let m = 0; for (let c = 1; c < 5; c++) if (cnt[c] > cnt[m]) m = c;
+    let m = 0; for (let c = 1; c < cnt.length; c++) if (cnt[c] > cnt[m]) m = c;
     g.fillStyle = col[m]; g.fillRect(x, 10, 1, H - 10);
   }
   g.fillStyle = cs.getPropertyValue("--ink").trim();
@@ -711,7 +761,7 @@ function highlightPath(d, kind) {
 // ---------------------------------------------------------------------------------------------------------
 // Commandes
 function init() {
-  $("play").onclick = () => { if (!S.T) return; S.playing = !S.playing; $("play").textContent = S.playing ? "⏸" : "▶"; $("play").setAttribute("aria-label", S.playing ? "Pause" : "Lecture"); setStatus(""); };
+  $("play").onclick = () => { if (!S.T) return; if (typeof V3 !== "undefined") V3.stopLive(); S.playing = !S.playing; $("play").textContent = S.playing ? "⏸" : "▶"; $("play").setAttribute("aria-label", S.playing ? "Pause" : "Lecture"); setStatus(""); };
   $("start").onclick = () => { stop(); seek(0); };
   $("end").onclick = () => { stop(); seek(S.T ? S.T.n : 0); };
   $("back").onclick = () => { stop(); seek(S.k - 1); };

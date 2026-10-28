@@ -14,7 +14,12 @@ code automodifiant dans la démo) ; le registre écrit est le champ rd de l'inst
 lui et par addi depuis x0 sont celles de l'instruction, sauf quand le retrait suivant n'est pas à pc + 4 (une
 interruption ou une faute de fetch a remplacé l'instruction, le registre garde son ancienne valeur).  Ils valident
 les positions de champs supposées par le banc (élément e2w, instruction en attente, banc de registres).
+
+Variable LAB_HEAD (scripts/lab-prog.sh) : fichier de lignes « # … » recopiées en tête de la trace ; s'il contient
+« # attendu », la sortie sur le port doit être exactement ces octets, et deux écritures sur le port doivent être
+séparées d'au moins 270 cycles (sinon l'émetteur série de la carte perdrait un octet).
 """
+import os
 import sys
 
 RAM_BYTES = 1 << 15
@@ -28,6 +33,22 @@ def read_image(d):
         for i, l in enumerate(lines):
             ram[4 * i + k] = int(l, 16)
     return [int.from_bytes(ram[4 * i: 4 * i + 4], "little") for i in range(RAM_BYTES // 4)]
+
+
+def unescape(s):
+    """Octets d'une sortie attendue : \\n, \\\\ et \\xNN, le reste en UTF-8 (même lecture que lab/lab.js)."""
+    out, i = bytearray(), 0
+    while i < len(s):
+        if s[i] == "\\" and i + 1 < len(s):
+            c = s[i + 1]
+            if c == "n":
+                out.append(10); i += 2; continue
+            if c == "\\":
+                out.append(92); i += 2; continue
+            if c == "x":
+                out.append(int(s[i + 2:i + 4], 16)); i += 4; continue
+        out += s[i].encode("utf-8"); i += 1
+    return bytes(out)
 
 
 def sext(v, bits):
@@ -106,10 +127,32 @@ def main():
             checked["li"] += 1
             if val != sext(inst >> 20, 12) & 0xFFFFFFFF:
                 errors.append("cycle %d : li %08x écrit %08x" % (cyc, inst, val))
-    with open(out, "w", newline="\n") as o:
+    # en-tête supplémentaire (scripts/lab-prog.sh) : programme nu, sortie attendue, disposition, étiquettes ; on
+    # contrôle alors la sortie entière et l'écart entre deux écritures sur le port (émetteur série de la carte :
+    # 10 bits de 27 cycles, scripts/add-uart.py ; un octet écrit plus tôt serait perdu sur la carte)
+    head = []
+    if os.environ.get("LAB_HEAD"):
+        head = open(os.environ["LAB_HEAD"], encoding="utf-8").read().splitlines()
+        assert all(h.startswith("# ") for h in head), "LAB_HEAD : chaque ligne commence par « # »"
+        ccyc = [int(ln.split()[1]) for ln in lines if ln.startswith("C ")]
+        got = bytes(int(ln.split()[2]) for ln in lines if ln.startswith("C "))
+        for h in head:
+            if h.startswith("# attendu "):
+                want = unescape(h[len("# attendu "):])
+                checked["sortie"] = len(got)
+                if got != want:
+                    errors.append("sortie %r, attendu %r" % (got, want))
+        gaps = [b - a for a, b in zip(ccyc, ccyc[1:])]
+        if gaps:
+            checked["écart"] = min(gaps)
+            if min(gaps) < 270:
+                errors.append("deux écritures sur le port à %d cycles d'écart (moins de 270 : octet perdu sur la carte)" % min(gaps))
+    with open(out, "w", encoding="utf-8", newline="\n") as o:
         o.write("# aizelin-lab trace 1\n")
         if note:
             o.write("# note " + note.replace("\n", " ") + "\n")
+        for h in head:
+            o.write(h + "\n")
         o.write("# image : mots non nuls de program0..3.hex (adresse, mot)\n")
         for i, w in enumerate(words):
             if w:
@@ -123,7 +166,9 @@ def main():
           "%d masques de règles" %
           (checked["code"], checked["rd"], checked["lui"], checked["li"], checked["stage"], checked["règles"]) +
           (" ; %d lui/addi remplacés par une interruption ou une faute, non contrôlés" % checked["interrompues"]
-           if checked["interrompues"] else ""))
+           if checked["interrompues"] else "") +
+          (" ; sortie de %d octets comparée à l'attendu" % checked["sortie"] if "sortie" in checked else "") +
+          (" ; écart minimal entre deux écritures sur le port : %d cycles" % checked["écart"] if "écart" in checked else ""))
     if errors:
         print("%d erreurs, premières :" % len(errors))
         for e in errors[:10]:

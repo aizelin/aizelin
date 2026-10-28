@@ -2,6 +2,40 @@
 
 Une page web locale qui rejoue, instruction par instruction, une exécution du processeur vérifié : le Verilog extrait du processeur pipeliné Kami `p4mm`, simulé par Verilator avec l'image réelle du système (amorçage, stubs, micronoyau bedrock2, deux programmes CompCert).
 
+La page s'ouvre sur la **vue 3D** (2026-10-28) ; le **laboratoire détaillé**, second onglet, garde toutes les cartes décrites plus bas.
+
+## Vue 3D
+
+Une carte ULX3S simplifiée en 3D (CSS, sans bibliothèque), que l'on tourne à la souris ou au doigt et que l'on zoome (Ctrl + molette, boutons). Chaque composant est cliquable et s'explique en trois temps : *comment ça marche*, *dans Aizelin*, *prouvé ou non*. Le FPGA s'ouvre sur l'intérieur de la puce : le processeur `p4mm` (compteur ordinal et prédiction, mémoire programme, files `f2d`, `d2e`, `e2w`, décodage, banc de registres, exécution, CSR et PMP, écriture et mémoire) et `system.v` (bus, RAM, port de sortie, SPI, CLINT). Les LED, l'ampoule et le terminal du PC suivent la trace : LED 0 à 5 = inverse du nombre d'écritures sur le port 0x1001200c (compteur sur 6 bits), LED 7 = inverse du bit 23, ampoule = bit 23, terminal = octets envoyés, lus en UTF-8. Trois modes :
+
+- **Explorer** : cliquer sur un composant pour son explication.
+- **Temps réel** : la trace est rejouée cycle par cycle (de 1 à 300 cycles par seconde). Au repos, les blocs de la puce sont éteints ; ils s'allument dans leur couleur quand une règle de `p4mm` les fait travailler à ce cycle (masque des 24 règles de la ligne `P`), quand une instruction se retire, quand le bus sert une requête ; les fils entre deux blocs actifs s'animent dans le sens du flux. Le panneau nomme les règles qui tirent ; chaque file montre l'instruction qu'elle contient. Hors de la fenêtre du pipeline, seuls les retraits, les accès au bus et les caractères sont connus.
+- **Suivre une instruction** : un jeton lumineux parcourt le trajet réel d'une instruction, étape par étape, avec les valeurs et les cycles lus dans la trace : adresse envoyée par le compteur ordinal, mot lu, attente dans `f2d`, décodage et lecture des opérandes, exécution, vérification de la PMP, requête sur le bus, retrait. Pour une écriture sur le port de sortie, le jeton sort de la puce et suit les pistes de la carte : convertisseur USB-série, câble, terminal du PC (avec ce que le terminal fait de l'octet : caractère, retour à la ligne, morceau d'un caractère accentué, rien), puis LED et ampoule avec leurs valeurs. Cliquer sur une file en mode Temps réel suit l'instruction qu'elle contient.
+
+Sous la scène, le **code** chargé en mémoire autour de l'instruction courante, désassemblé, avec les étiquettes du programme ; dans la fenêtre du pipeline, chaque instruction en vol porte sa place (adresse lue, dans `f2d`, `d2e`, `e2w`, attente de la mémoire).
+
+Au-dessus de la scène, le **programme chargé au démarrage** : l'image vérifiée (démonstration), l'image du mode sécurité, ou l'un des cinq programmes nus ci-dessous.
+
+## Programmes nus
+
+Cinq petits programmes en assembleur (`verif/lab/prog/`), chargés à la place de l'image vérifiée et exécutés en mode machine depuis l'adresse 0, sans noyau ; ils montrent chacun une partie du processeur.
+
+| Programme | Ce qu'il fait | Ce qu'on y voit |
+|---|---|---|
+| `bonjour` | écrit « Bonjour, Aizelin ! » | chargements d'octets (`lbu`), boucle, appels, port de sortie |
+| `ampoule` | allume et éteint l'ampoule huit fois, puis écrit « fin » | bit 23 du port, LED 7, compteur des LED |
+| `calcul` | suite de Fibonacci, puis factorielles de 1 à 12 en décimal | additions, `mul`, `divu`, `remu` (extension M) |
+| `tri` | trie un tableau de dix nombres en mémoire (tri à bulles) | `lw`, `sw`, comparaisons, bus et RAM |
+| `trap` | lit `misa`, puis `ecall`, `ebreak`, instruction illégale, saut vers une adresse mal alignée ; un `lw` mal aligné | CSR, traps (`mcause`, `mepc`, `mret`) ; le `lw` mal aligné ne fait pas de trap : la norme laisse le choix et le cœur fait l'accès (il rend 0x97000081, les octets 1 à 4 de l'image), comme QEMU et Sail sur les tests `misalign-l*` |
+
+`scripts/lab-prog.sh` assemble chacun (`riscv64-unknown-elf-gcc`, `verif/lab/prog/link.ld` : code à 0, données à 0x1000, pile sous 0x8000), fait l'image (`scripts/lab-prog.py` : `program0..3.hex` et l'en-tête de la trace) et le simule avec le banc de trace ; le simulateur n'est construit qu'une fois (`REUSE`). L'en-tête de chaque trace porte le nom et la description du programme (`# programme`), sa source, sa disposition mémoire (`# region`, que la page utilise à la place de celle de l'image vérifiée), ses étiquettes (`# label`) et la sortie attendue (`# attendu`). `scripts/lab-trace.py` contrôle alors, en plus des contrôles habituels, que la sortie est exactement celle attendue et que deux écritures sur le port sont séparées d'au moins 270 cycles : l'émetteur série de la carte (`scripts/add-uart.py`, 10 bits de 27 cycles) perdrait sinon un octet ; `putc` (`verif/lab/prog/lib.s`) attend en conséquence. Le pipeline est enregistré sur toute la simulation (`PIPEFROM=0`).
+
+Les cinq traces sont aussi rejouées contre la spécification des théorèmes, extraite de Coq (`STAMP=1 scripts/spec-check.sh CLONE lab/traces/prog-*.trace`, ligne `# spec` en tête de chacune) : 49 064 retraits sur 49 064 (bonjour 2 838, ampoule 2 904, calcul 13 642, tri 11 301, trap 18 379), 24 989 écritures de registre, 637 rangements comparés au bus, 337 octets émis, aucun écart, traps de `trap` compris. **Vérifié depuis un clone neuf** (branche `lab-3d`, commit `f4f1540`) : traces régénérées et rejouées, identiques octet pour octet ; page servie depuis le clone sans erreur.
+
+Ces images ne sont pas l'image vérifiée. Le théorème du processeur (`KamiPrivEnd.p4mm_priv_sound` : tout pas de `p4mm` est un pas de la spécification privilégiée) vaut pour tout programme ; les théorèmes du système (`KHw.hw_system`, noyau, isolation, sortie) portent sur l'image vérifiée seulement. La page le dit en tête de chaque trace de programme et dans chaque énoncé.
+
+## Laboratoire détaillé
+
 Ce qui est fait correspond aux étapes 1 à 4 du plan du README (section *More : Aizelin Lab*) :
 
 - **Instruction courante** : adresse, mot, désassemblage RV32IM/Zicsr, explication en français avec les valeurs des registres, effet (registre écrit, écriture en mémoire, caractère émis), région de l'image et mode (M ou U).
@@ -38,7 +72,9 @@ Raccourcis : espace (lecture, pause), ← et → (une instruction), Maj+← et M
 scripts/lab-trace.sh
 ```
 
-Prérequis : une image assemblée par `scripts/demo.sh` (les fichiers `program0..3.hex`) et le Verilog régénéré (`GEN_OUT=hw/rtl/generated-iaddr12 IADDR=12 scripts/regen-verilog.sh`). Variables : `CLONE`, `IMG` (dossier des `program*.hex`), `GEN`, `CYCLES` (200 000 par défaut), `OUT`, `TRACE`.
+Prérequis : une image assemblée par `scripts/demo.sh` (les fichiers `program0..3.hex`) et le Verilog régénéré (`GEN_OUT=hw/rtl/generated-iaddr12 IADDR=12 scripts/regen-verilog.sh`). Variables : `CLONE`, `IMG` (dossier des `program*.hex`), `GEN`, `CYCLES` (200 000 par défaut), `OUT`, `TRACE`, `REUSE` (garder le simulateur déjà construit dans `OUT`), `LAB_HEAD` (lignes d'en-tête ajoutées, voir *Programmes nus*).
+
+Pour les programmes nus : `scripts/lab-prog.sh` (variables `CLONE`, `GEN`, `OUT`, `PROGS`), qui écrit `traces/prog-<nom>.trace`.
 
 Le banc `verif/lab/tb_lab.v` écrit un événement par ligne : retraits d'instruction (`R`), requêtes sur le bus mémoire (`M`), caractères (`C`), instructions de mauvais chemin écartées (`D`) et, dans une fenêtre de cycles (`PIPEFROM`, `PIPELEN` : 4 100 et 8 000 par défaut), le contenu des étages du pipeline et le masque des règles qui tirent (`P` ; liste des 24 règles en tête de `tb_lab.v`). Les champs sont lus dans les registres internes du Verilog engendré par `bsc` (élément de la file `e2w`, instruction en attente mémoire, banc de registres). `scripts/lab-trace.py` contrôle ces positions sur toute la trace : chaque instruction retirée, et chaque instruction vue dans un étage, doit être le mot de l'image à son adresse, le registre écrit doit être le champ `rd` de l'instruction, et les valeurs de `lui` et `li` doivent être celles de l'instruction, sauf si une interruption ou une faute de fetch l'a remplacée (le retrait suivant n'est alors pas à pc+4) ; dans la fenêtre, les règles de retrait et `wrongEpoch` du masque doivent être exactement les lignes `R` et `D` du même cycle (8 000 masques contrôlés sur chaque trace fournie). Il ajoute ensuite les mots de l'image en tête du fichier.
 
@@ -59,4 +95,5 @@ Le schéma « chemin dans le processeur » de l'instruction retirée est déduit
 - ~~Étape 4, suite : nommer les appels du noyau à partir de son code (AbsKernel) plutôt que des registres de l'appelant.~~ Fait le 2026-10-28 : chaque appel porte l'action que le noyau décode de son contexte (`Kernel.decode`), à côté de celle que donnent les registres de l'appelant.
 - Étape 5 : traces depuis la carte FPGA, quand elle sera disponible.
 - ~~Étape 6, suite : relier chaque événement (pas seulement chaque région) à l'énoncé qui le couvre.~~ Fait le 2026-10-28 (voir plus haut). La règle de retrait est reliée à sa règle de `proc` ; la carte « Mesures » cite la borne prouvée en pas de Kami (`KamiPipeProg.p4mm_progress_run` : au plus 11 pas de service entre deux retraits une fois le programme chargé). Les règles qui ne retirent pas sont enregistrées dans la fenêtre du pipeline et reliées de même (carte « Pipeline »). Reste : le code compilé du noyau instruction par instruction (`compiler_correct_wp`), et l'enregistrement des règles sur toute la trace (aujourd'hui, la fenêtre de 8 000 cycles).
-- Pipeline : animer le passage d'un étage à l'autre (aujourd'hui, un instantané par cycle) et enregistrer toute l'exécution, en compressant la trace.
+- Pipeline : ~~animer le passage d'un étage à l'autre~~ (fait le 2026-10-28 dans la vue 3D : modes Temps réel et Suivre une instruction) ; enregistrer toute l'exécution de la démonstration, en compressant la trace (fait pour les programmes nus, courts).
+- Vue 3D : des programmes de l'utilisateur (assembler dans la page, puis simuler, demande un service local) ; la carte réelle à l'étape 5.
