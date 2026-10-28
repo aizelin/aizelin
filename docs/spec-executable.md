@@ -142,3 +142,5 @@ en arguments, produites par `scripts/lab-trace.sh` puis `scripts/lab-trace.py`.
   prend.
 - OCaml : sans l'interface, les valeurs extraites non utilisées gardent un type faible et le module est
   refusé. Avec elle, seule `coq_Monad_free` pose problème (voir §3).
+
+**Vérifié depuis un clone neuf** (`~/risc-v-fresh12`, commit `652e944`) : `scripts/mk-priv-bridge.sh` installe `SpecExec.v` dans `processor/`, `make` incrémental du dossier `processor` (rc=0, seul `SpecExec.vo` construit), puis `scripts/spec-check.sh` : les trois `Print Assumptions` donnent `functional_extensionality_dep` seulement, les deux traces concordent (7 min). Fusionné dans `main`.
