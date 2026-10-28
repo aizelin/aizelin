@@ -33,11 +33,11 @@ The order of application is in `scripts/j0-build.sh` (0001, 0003 for Kami; 0001,
 - Full `make processor end2end` green; **`Print Assumptions end2end_lightbulb` = the 3 standard axioms**, unchanged (`PropExtensionality.propositional_extensionality`, `FunctionalExtensionality.functional_extensionality_dep`, `Eqdep.Eq_rect_eq.eq_rect_eq`), output archived in [axioms/end2end_lightbulb-rv32im-2026-10-14.txt](axioms/end2end_lightbulb-rv32im-2026-10-14.txt). The end-to-end theorem therefore holds for the processor **with** the M extension.
 - The patches, applied in order to pristine files, give back byte for byte the tree that was compiled (checked with `cmp`).
 - **Reproduction from a fresh clone** (2026-10-14): `git clone` of `kovarci/RISC-V` at commit `11c80d6`, then `scripts/j0-build.sh`: the four patches apply, full `make` green (58 min of wall time on 6 cores, machine loaded by other tasks), `Print Assumptions end2end_lightbulb` = the same 3 axioms. `scripts/regen-verilog.sh` in this clone gives an identical `Proc.bsv` and a Verilog identical to the character, except `bsc`'s header comments (date).
-- **Official architecture tests** on this hardware: 45 / 45 identical to QEMU (see [j2-synthese-ecp5.md](j2-synthese-ecp5.md) §3 quater).
+- **Official architecture tests** on this hardware: 45 / 45 identical to QEMU (see [j2-synthese-ecp5.md](j2-synthese-ecp5.en.md) §3 quater).
 
 ### Hardware (regenerated with `scripts/regen-verilog.sh`)
 
-Random differential test (`scripts/rv32i-random.sh`, see [j2-synthese-ecp5.md](j2-synthese-ecp5.md) §3 ter), extended to the M instructions with initial values chosen to hit 0, 1, -1, MIN, MAX:
+Random differential test (`scripts/rv32i-random.sh`, see [j2-synthese-ecp5.md](j2-synthese-ecp5.en.md) §3 ter), extended to the M instructions with initial values chosen to hit 0, 1, -1, MIN, MAX:
 
 - **Final RTL with M: 2,000 / 2,000 agreeing seeds** (programs of 800 instructions, ≈ 65 M instructions each) against the independent Python interpreter, which implements the eight instructions from the unprivileged RISC-V specification (chap. M); the intermediate variant (64-bit dividers, not kept): 2,300 / 2,300;
 - **RTL from before (without M): 0 / 20**: the test does detect the absence.
