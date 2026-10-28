@@ -82,6 +82,7 @@ Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journaux techniques 
 - **Sûreté des programmes (J7).** Pour ces deux binaires, toute exécution en mode U se termine par un trap pris à l'un des quatre `ecall`, avec les registres et la mémoire attendus (`user_UT`). Cette preuve est branchée sur le bouclage : à partir de `boot.s`, toute exécution enchaîne autant de phases complètes (programme utilisateur, cycle du noyau) qu'on veut, et ce sont les phases de l'exécution (`KChain9.liveC_all`, `KFinalC.system_from_reset_C` ; l'ancien `boot_live2`/`Live` ne reliait que la première, voir `docs/tcb.md`).
 - **Théorème de bout en bout, composé avec le processeur (J8).** Toute trace du processeur pipeliné Kami depuis la mise sous tension, mémoire initialisée avec l'image réelle, est le journal d'une machine qui satisfait l'invariant du système (`KHw.hw_system`). Aucun processus n'écrit dans la RAM de l'autre (`KHwIso.hw_system_iso`). Le port de sortie ne reçoit qu'un préfixe de « Hello from CompCert » répété (`KHwOut.hw_output`), et toute trace se prolonge en une trace qui en écrit autant de caractères qu'on veut (`KHwProg.hw_output_progress`, T14 clos le 2026-10-27). Axiomes : les 3 standard, dans le cadre des écarts de `docs/tcb.md`.
 - **Aizelin Lab.** Une page web locale rejoue une exécution simulée du processeur, instruction par instruction : pipeline cycle par cycle, registres, mémoire, appels système du noyau, sortie, et un mode sécurité où la PMP refuse un accès ([lab/](lab/README.md)).
+- **Spécification exécutable.** Le pas de la spécification privilégiée est aussi un programme, prouvé conforme à la spécification des théorèmes (`SpecExec.exec_step_outcome`, `exec_step_sound`) et extrait en OCaml. Il rejoue les exécutions simulées du Verilog engendré : sur la démo, 53 972 instructions, 34 000 écritures de registre et 46 caractères identiques ; sur une image modifiée, les mêmes 31 fautes PMP ([docs/spec-executable.md](docs/spec-executable.md), `scripts/spec-check.sh`).
 
 ## Ce qui reste
 
@@ -198,7 +199,7 @@ deps/          dépendances en sous-modules git (bedrock2, CompCert ; récupér�
 patches/       modifications versionnées de Kami (patches/kami/) et de bedrock2 (patches/bedrock2/)
 proofs/priv/   plateforme privilégiée et théorèmes T-priv / invariant de T-user (insérés par scripts/mk-priv-bridge.sh)
 hw/rtl/        sources Verilog écrites à la main (clint.v) ; le Verilog généré n'est pas versionné
-verif/         tests : générateur de programmes aléatoires (rv32i-random), tests d'architecture
+verif/         tests : générateur de programmes aléatoires (rv32i-random), tests d'architecture, traces d'Aizelin Lab (lab/), rejeu contre la spécification extraite (spec/)
 scripts/       build (j0-build.sh), régénération du Verilog, synthèse, placement-routage, tests
 sw/            kernel/ (bedrock2 + stubs asm), user/ (C pour CompCert), boot/
 lab/           Aizelin Lab : page de rejeu des traces (index.html) et trace d'exemple (traces/)
