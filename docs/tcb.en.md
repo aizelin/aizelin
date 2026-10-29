@@ -42,4 +42,4 @@ These are the three standard axioms of classical logic and extensionality, accep
 - The abstract model `KIso` assumes that an abstract user step only changes the context of the current process (`CUser`).
 - Deliberate deviations from the ISA: `MPRV`/`TW` frozen, `wfi`/`sfence.vma` without effect, direct `mtvec` only, no S mode, no NA4/NAPOT PMP modes nor lock bit.
 
-Details of each step, with dates, commits, measurements and fresh-clone verifications: [tcb-full.en.md](tcb-full.en.md) (full translation of [tcb.md](tcb.md)).
+Details of each step, with dates, commits, measurements and fresh-clone verifications: [tcb-full.en.md](tcb-full.en.md) (full translation of the French [tcb.md](tcb.md)).

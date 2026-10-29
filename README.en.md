@@ -13,7 +13,7 @@ A RISC-V processor proved to conform to its specification, a proved microkernel,
 
 > **New: [More → Aizelin Lab](#more-aizelin-lab-watching-the-processor-work)** — a 3D FPGA board where every component explains itself, the processor with each block lighting up cycle by cycle, an instruction followed from memory to the screen, down to the LUTs, the transistors and the silicon, with a choice of six programs or your own; and in detailed mode, the processor lighting up instruction by instruction, step by step, live memory, the microkernel “like a film”, security mode, and the link from each event to the proofs. In French or in English (FR/EN switch at the top of the page).
 
-This English version follows the French [README.md](README.en.md), which remains the reference: the project's documents (`PLAN.md`, `docs/`) are written in French.
+This English version follows the French [README.md](README.md), which remains the reference; every document of the repository except `CLAUDE.md` has its English version (`X.en.md`) next to the French one.
 
 ---
 
@@ -204,7 +204,7 @@ The French documents remain the reference; these have an English version:
 - **Decisions**: [ADR-0001](docs/decisions/ADR-0001-socle-bedrock2.en.md) · [ADR-0002](docs/decisions/ADR-0002-cible-fpga-ecp5.en.md) · [ADR-0003](docs/decisions/ADR-0003-compilateurs.en.md) · [ADR-0004](docs/decisions/ADR-0004-environnement-wsl2.en.md) · [ADR-0005](docs/decisions/ADR-0005-isolation-apres-j3a.en.md)
 - **Using it**: [setting up WSL2](docs/setup-wsl.en.md) · [Aizelin Lab](lab/README.en.md) · [changing PC](docs/migration-nouveau-pc.en.md) · [FPGA build without a board](hw/fpga/README.en.md)
 
-Every document of the repository now has an English version, except `CLAUDE.md` (the working instructions for Claude Code, kept in French).
+Every document of the repository now has an English version, except `CLAUDE.md` (the working instructions for Claude Code, kept in French). `scripts/check-docs.py` checks this rule: every translation present, language links under the titles, no broken link, English documents pointing to English versions, and with `--depuis REV` every French change carried over into English.
 
 ## Repository layout
 
@@ -217,7 +217,7 @@ patches/       versioned changes to Kami (patches/kami/) and bedrock2 (patches/b
 proofs/priv/   privileged platform and theorems T-priv / invariant of T-user (inserted by scripts/mk-priv-bridge.sh)
 hw/rtl/        hand-written Verilog sources (clint.v); the generated Verilog is not versioned
 verif/         tests: random program generator (rv32i-random), architecture tests, Aizelin Lab traces (lab/, bare programs in lab/prog/), replay against the extracted specification (spec/)
-scripts/       build (j0-build.sh), Verilog regeneration, synthesis, place and route, tests
+scripts/       build (j0-build.sh), Verilog regeneration, synthesis, place and route, tests, check of the bilingual docs (check-docs.py)
 sw/            kernel/ (bedrock2 + asm stubs), user/ (C for CompCert), boot/
 lab/           Aizelin Lab: 3D view and trace replay page (index.html), example traces (traces/)
 ```

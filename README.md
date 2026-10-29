@@ -207,7 +207,7 @@ patches/       modifications versionnées de Kami (patches/kami/) et de bedrock2
 proofs/priv/   plateforme privilégiée et théorèmes T-priv / invariant de T-user (insérés par scripts/mk-priv-bridge.sh)
 hw/rtl/        sources Verilog écrites à la main (clint.v) ; le Verilog généré n'est pas versionné
 verif/         tests : générateur de programmes aléatoires (rv32i-random), tests d'architecture, traces d'Aizelin Lab (lab/, programmes nus dans lab/prog/), rejeu contre la spécification extraite (spec/)
-scripts/       build (j0-build.sh), régénération du Verilog, synthèse, placement-routage, tests
+scripts/       build (j0-build.sh), régénération du Verilog, synthèse, placement-routage, tests, contrôle de la doc bilingue (check-docs.py)
 sw/            kernel/ (bedrock2 + stubs asm), user/ (C pour CompCert), boot/
 lab/           Aizelin Lab : vue 3D et page de rejeu des traces (index.html), traces d'exemple (traces/)
 ```
