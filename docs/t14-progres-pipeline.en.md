@@ -2,7 +2,7 @@
 
 [Français](t14-progres-pipeline.md) · **English** — translation of the French document, which remains the reference.
 
-**Starting point.** C6 (`KHwOut.hw_output`): every trace of the pipelined processor `p4mm` from power-on is linked to the log `outlog j` of a specification machine (a prefix of the message, nothing else). C7 (`KLive.system_output_live`, `KHwLive.hw_output_live`): from any point of a trace, every execution of the *specification* still writes as many characters as one wants. The last step was missing: that the *processor* actually executes instructions. That is gap **T14** of [tcb.md](tcb.md) (opened on 2026-10-25 with C7).
+**Starting point.** C6 (`KHwOut.hw_output`): every trace of the pipelined processor `p4mm` from power-on is linked to the log `outlog j` of a specification machine (a prefix of the message, nothing else). C7 (`KLive.system_output_live`, `KHwLive.hw_output_live`): from any point of a trace, every execution of the *specification* still writes as many characters as one wants. The last step was missing: that the *processor* actually executes instructions. That is gap **T14** of [tcb.md](tcb-full.en.md) (opened on 2026-10-25 with C7).
 
 ## 1. The target statement
 
@@ -81,7 +81,7 @@ Reading: the pipeline retires on average one instruction every 3.6 cycles; once 
 
 ## 5. What this scoping changes, and does not change
 
-At the time of the scoping, nothing more was proved; gap T14 is **stated** (§1), **explained** (§2) and **quantified** (§3, §4). The table of [tcb.md](tcb.md) carries the measurement of §3 as a mitigation. The steps T14.2 (§6) and T14.3 (§7) have been proved since; T14 remained open at the pipeline level (T14.4: the existence of a step that retires an instruction) — closed since (§8, §9).
+At the time of the scoping, nothing more was proved; gap T14 is **stated** (§1), **explained** (§2) and **quantified** (§3, §4). The table of [tcb.md](tcb-full.en.md) carries the measurement of §3 as a mitigation. The steps T14.2 (§6) and T14.3 (§7) have been proved since; T14 remained open at the pipeline level (T14.4: the existence of a step that retires an instruction) — closed since (§8, §9).
 
 ## 6. T14.2 done (2026-10-25): the specification `proc` always progresses
 
