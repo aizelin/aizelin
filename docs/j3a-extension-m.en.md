@@ -2,7 +2,7 @@
 
 [Français](j3a-extension-m.md) · **English** — translation of the French document, which remains the reference.
 
-Done on 2026-10-13/14. First step of J3; chosen because, from reading the pipeline ([gap-analysis.md](gap-analysis.md)), it does not touch the refinement proofs of the pipeline (`p4st ⊑ p3st ⊑ pdec ⊑ pinst`, generic in `AbsExec`), only `rv32DoExec` and the last step `KamiRiscvStep.v`. This reading assumption is **confirmed by the build**: no file of `Kami/Ex/Proc*` was modified.
+Done on 2026-10-13/14. First step of J3; chosen because, from reading the pipeline ([gap-analysis.md](gap-analysis.en.md)), it does not touch the refinement proofs of the pipeline (`p4st ⊑ p3st ⊑ pdec ⊑ pinst`, generic in `AbsExec`), only `rv32DoExec` and the last step `KamiRiscvStep.v`. This reading assumption is **confirmed by the build**: no file of `Kami/Ex/Proc*` was modified.
 
 ## What changed
 
