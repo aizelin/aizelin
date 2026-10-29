@@ -18,12 +18,14 @@
 # Les prérequis de toutes les étapes choisies sont vérifiés avant la première ; une étape qui échoue arrête le script
 # (une trace sans sa ligne de concordance ne doit pas passer inaperçue).
 # Mesure du 2026-10-29 (Verilog de main à 551e388, clone neuf de lab-3d) : les sept traces refaites identiques à celles
-# du dépôt, les cinq programmes nus avec en plus leur ligne « # sail », sim.js et sim.wasm identiques.
+# du dépôt, les cinq programmes nus avec en plus leur ligne « # sail », sim.js et sim.wasm identiques, fpga-data.js au
+# même placement (seule la note de provenance diffère), 12 programmes aléatoires identiques aux portes (SEEDS=2).
 # Variables : CLONE (system.v, défaut ~/risc-v), GEN (Verilog à mémoire programme de 2^12 mots, défaut
 # $CLONE/hw/rtl/generated-iaddr12), GEN10 (défaut $CLONE/hw/rtl/generated), IMG (image vérifiée program0..3.hex,
 # défaut ~/demo-build), SPEC, SAIL, SAIL_CONFIG, STEPS (défaut « traces prog spec sail portes wasm fpga »),
 # OUT (dossier de travail, défaut ~/lab-refresh : chaque étape y repart d'un sous-dossier vide, pour ne jamais
-# reprendre un simulateur construit sur l'ancien Verilog), JOBS (compilations, défaut 2), BSC_HOME, EMSDK.
+# reprendre un simulateur construit sur l'ancien Verilog), JOBS (compilations, défaut 2), BSC_HOME, EMSDK,
+# FPGA_NOTE (provenance affichée au niveau FPGA, NOTE de scripts/lab-fpga.sh ; défaut : date du Verilog et fréquence).
 # À la fin : état de lab/ dans git (ce qui a changé est à relire, puis à commiter avec la documentation).
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -33,6 +35,7 @@ GEN10=${GEN10:-$CLONE/hw/rtl/generated}
 IMG=${IMG:-$HOME/demo-build}; OUT=${OUT:-$HOME/lab-refresh}
 STEPS=${STEPS:-traces prog spec sail portes wasm fpga}
 export JOBS=${JOBS:-2}
+unset NOTE   # variable de scripts/lab-trace.sh (note en tête d'une trace) : jamais héritée de l'appelant
 T=$root/lab/traces
 progs=$(cd "$root/verif/lab/prog" && ls *.s | grep -v '^lib\.s$' | sed 's/\.s$//')
 has() { case " $STEPS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
@@ -119,7 +122,7 @@ fi
 
 if has fpga; then
   step "placement sur le FPGA (lab/fpga-data.js)"
-  OUT=$(fresh fpga) bash "$root/scripts/lab-fpga.sh"
+  NOTE=${FPGA_NOTE:-} OUT=$(fresh fpga) bash "$root/scripts/lab-fpga.sh"
 fi
 
 if has aleatoire; then
