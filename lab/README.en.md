@@ -24,7 +24,7 @@ Three modes:
 
 Below the scene, the **code** loaded in memory around the current instruction, disassembled, with the program's labels; inside the pipeline window, every instruction in flight carries its place (fetch address, in `f2d`, `d2e`, `e2w`, waiting for memory).
 
-Above the scene, the **program loaded at power-on**: the verified image (demonstration), the image of the security mode, or one of the five bare programs below.
+Above the scene, the **program loaded at power-on**: the verified image (demonstration), the image of the security mode, or one of the six bare programs below.
 
 ## Down to the silicon
 
@@ -45,7 +45,7 @@ Every element shown carries a badge that says where it comes from. **Measured**:
 
 ## Bare programs
 
-Five small assembly programs (`verif/lab/prog/`), loaded instead of the verified image and run in machine mode from address 0, without a kernel; each shows a part of the processor.
+Six small assembly programs (`verif/lab/prog/`), loaded instead of the verified image and run from address 0, in machine mode (the sixth, `pmp`, also goes down to U mode), without a kernel; each shows a part of the processor.
 
 | Program | What it does | What you see |
 |---|---|---|
@@ -54,12 +54,13 @@ Five small assembly programs (`verif/lab/prog/`), loaded instead of the verified
 | `calcul` (arithmetic) | Fibonacci sequence, then factorials from 1 to 12 in decimal | additions, `mul`, `divu`, `remu` (M extension) |
 | `tri` (sort) | sorts an array of ten numbers in memory (bubble sort) | `lw`, `sw`, comparisons, bus and RAM |
 | `trap` | reads `misa`, then `ecall`, `ebreak`, illegal instruction, jump to a misaligned address; a misaligned `lw` | CSRs, traps (`mcause`, `mepc`, `mret`); the misaligned `lw` does not trap: the standard leaves the choice and the core performs the access (it returns 0x97000081, bytes 1 to 4 of the image), like QEMU and Sail on the `misalign-l*` tests |
+| `pmp` (2026-10-29) | splits memory into four PMP regions (TOR mode), goes down to U mode, writes on the port, then tries a forbidden store and load and ends with `ecall` | user mode (`mstatus.MPP`, `mret`), PMP (`pmpcfg0`, `pmpaddr0..3`), access faults of cause 7 and 5 (`mtval` = the address), `ecall` from U mode (cause 8); the region of the user code carries the “U mode” chip (`#@ region-u` of `scripts/lab-prog.py`) |
 
 `scripts/lab-prog.sh` assembles each one (`riscv64-unknown-elf-gcc`, `verif/lab/prog/link.ld`: code at 0, data at 0x1000, stack below 0x8000), builds the image (`scripts/lab-prog.py`: `program0..3.hex` and the trace header) and simulates it with the trace bench; the simulator is built only once (`REUSE`). The header of each trace carries the name and description of the program (`# programme`), its source, its memory layout (`# region`, which the page uses instead of that of the verified image), its labels (`# label`) and the expected output (`# attendu`). `scripts/lab-trace.py` then checks, on top of the usual checks, that the output is exactly the expected one and that two writes to the port are at least 270 cycles apart: the board's serial transmitter (`scripts/add-uart.py`, 10 bits of 27 cycles) would otherwise lose a byte; `putc` (`verif/lab/prog/lib.s`) waits accordingly. The pipeline is recorded over the whole simulation (`PIPEFROM=0`).
 
 They are also checked against the official Sail model on the same ELF (`scripts/sail-lab.py`, [docs/spec-sail.md](../docs/spec-sail.en.md) §3 bis): 48,347 identical instructions up to the final loop, addresses and register files, including the 4 traps of `trap`. Since 2026-10-29, each trace says so in its header (line `# sail`, written by `scripts/lab-refresh.sh`, shown under the top bar with the agreements with the specification and with the gates).
 
-The five traces are also replayed against the specification of the theorems, extracted from Coq (`STAMP=1 scripts/spec-check.sh CLONE lab/traces/prog-*.trace`, a `# spec` line at the top of each): 49,064 retirements out of 49,064 (bonjour 2,838, ampoule 2,904, calcul 13,642, tri 11,301, trap 18,379), 24,989 register writes, 637 stores compared on the bus, 337 bytes sent, no discrepancy, traps of `trap` included. **Verified from a fresh clone** (branch `lab-3d`, commit `f4f1540`): traces regenerated and replayed, identical byte for byte; page served from the clone without an error.
+`pmp` (2026-10-29): 15,483 retirements replayed against the specification without a discrepancy, including the 2 access faults, and 15,340 instructions identical to Sail, including 3 traps; `lab/rvasm.js` assembles it like GNU (4,182 bytes); its `# portes` line will come with the next `scripts/lab-refresh.sh`. The five traces are also replayed against the specification of the theorems, extracted from Coq (`STAMP=1 scripts/spec-check.sh CLONE lab/traces/prog-*.trace`, a `# spec` line at the top of each): 49,064 retirements out of 49,064 (bonjour 2,838, ampoule 2,904, calcul 13,642, tri 11,301, trap 18,379), 24,989 register writes, 637 stores compared on the bus, 337 bytes sent, no discrepancy, traps of `trap` included. **Verified from a fresh clone** (branch `lab-3d`, commit `f4f1540`): traces regenerated and replayed, identical byte for byte; page served from the clone without an error.
 
 And they run identically at the gate level: with the processor synthesised for the ECP5 (Yosys `synth_ecp5`, 1,024-word instruction memory, ≈ 49,000 LUT4) and simulated by Verilator next to `system.v` kept as RTL, the five programs produce the same output-port transitions and the same serial bytes as the RTL, equal to the expected output (`scripts/prog-gate-sim.sh`, 2026-10-28, redone from a fresh clone on 2026-10-29; [docs/j2-synthese-ecp5.md](../docs/j2-synthese-ecp5.en.md) §3 quinquies). With `STAMP=1`, the script writes this agreement at the top of each program's trace (a `# portes` line, placed after the `# spec` line), and the page shows it next to the agreement with the specification.
 

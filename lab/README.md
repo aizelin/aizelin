@@ -24,7 +24,7 @@ Trois modes :
 
 Sous la scène, le **code** chargé en mémoire autour de l'instruction courante, désassemblé, avec les étiquettes du programme ; dans la fenêtre du pipeline, chaque instruction en vol porte sa place (adresse lue, dans `f2d`, `d2e`, `e2w`, attente de la mémoire).
 
-Au-dessus de la scène, le **programme chargé au démarrage** : l'image vérifiée (démonstration), l'image du mode sécurité, ou l'un des cinq programmes nus ci-dessous.
+Au-dessus de la scène, le **programme chargé au démarrage** : l'image vérifiée (démonstration), l'image du mode sécurité, ou l'un des six programmes nus ci-dessous.
 
 ## Jusqu'au silicium
 
@@ -45,7 +45,7 @@ Chaque élément affiché porte un badge qui dit d'où il vient. **Mesuré** : l
 
 ## Programmes nus
 
-Cinq petits programmes en assembleur (`verif/lab/prog/`), chargés à la place de l'image vérifiée et exécutés en mode machine depuis l'adresse 0, sans noyau ; ils montrent chacun une partie du processeur.
+Six petits programmes en assembleur (`verif/lab/prog/`), chargés à la place de l'image vérifiée et exécutés depuis l'adresse 0, en mode machine (le sixième, `pmp`, descend aussi en mode U), sans noyau ; ils montrent chacun une partie du processeur.
 
 | Programme | Ce qu'il fait | Ce qu'on y voit |
 |---|---|---|
@@ -54,12 +54,13 @@ Cinq petits programmes en assembleur (`verif/lab/prog/`), chargés à la place d
 | `calcul` | suite de Fibonacci, puis factorielles de 1 à 12 en décimal | additions, `mul`, `divu`, `remu` (extension M) |
 | `tri` | trie un tableau de dix nombres en mémoire (tri à bulles) | `lw`, `sw`, comparaisons, bus et RAM |
 | `trap` | lit `misa`, puis `ecall`, `ebreak`, instruction illégale, saut vers une adresse mal alignée ; un `lw` mal aligné | CSR, traps (`mcause`, `mepc`, `mret`) ; le `lw` mal aligné ne fait pas de trap : la norme laisse le choix et le cœur fait l'accès (il rend 0x97000081, les octets 1 à 4 de l'image), comme QEMU et Sail sur les tests `misalign-l*` |
+| `pmp` (2026-10-29) | découpe la mémoire en quatre régions de la PMP (mode TOR), descend en mode U, écrit sur le port, puis tente un rangement et un chargement interdits et finit par `ecall` | mode utilisateur (`mstatus.MPP`, `mret`), PMP (`pmpcfg0`, `pmpaddr0..3`), fautes d'accès de cause 7 et 5 (`mtval` = l'adresse), `ecall` du mode U (cause 8) ; la région du code utilisateur porte la puce « mode U » (`#@ region-u` de `scripts/lab-prog.py`) |
 
 `scripts/lab-prog.sh` assemble chacun (`riscv64-unknown-elf-gcc`, `verif/lab/prog/link.ld` : code à 0, données à 0x1000, pile sous 0x8000), fait l'image (`scripts/lab-prog.py` : `program0..3.hex` et l'en-tête de la trace) et le simule avec le banc de trace ; le simulateur n'est construit qu'une fois (`REUSE`). L'en-tête de chaque trace porte le nom et la description du programme (`# programme`), sa source, sa disposition mémoire (`# region`, que la page utilise à la place de celle de l'image vérifiée), ses étiquettes (`# label`) et la sortie attendue (`# attendu`). `scripts/lab-trace.py` contrôle alors, en plus des contrôles habituels, que la sortie est exactement celle attendue et que deux écritures sur le port sont séparées d'au moins 270 cycles : l'émetteur série de la carte (`scripts/add-uart.py`, 10 bits de 27 cycles) perdrait sinon un octet ; `putc` (`verif/lab/prog/lib.s`) attend en conséquence. Le pipeline est enregistré sur toute la simulation (`PIPEFROM=0`).
 
 Elles sont aussi confrontées au modèle officiel Sail sur le même ELF (`scripts/sail-lab.py`, [docs/spec-sail.md](../docs/spec-sail.md) §3 bis) : 48 347 instructions identiques jusqu'à la boucle de fin, adresses et bancs de registres, les 4 traps de `trap` compris. Depuis le 2026-10-29, chaque trace le dit en tête (ligne `# sail`, écrite par `scripts/lab-refresh.sh`, affichée sous la barre du haut avec les concordances avec la spécification et avec les portes).
 
-Les cinq traces sont aussi rejouées contre la spécification des théorèmes, extraite de Coq (`STAMP=1 scripts/spec-check.sh CLONE lab/traces/prog-*.trace`, ligne `# spec` en tête de chacune) : 49 064 retraits sur 49 064 (bonjour 2 838, ampoule 2 904, calcul 13 642, tri 11 301, trap 18 379), 24 989 écritures de registre, 637 rangements comparés au bus, 337 octets émis, aucun écart, traps de `trap` compris. **Vérifié depuis un clone neuf** (branche `lab-3d`, commit `f4f1540`) : traces régénérées et rejouées, identiques octet pour octet ; page servie depuis le clone sans erreur.
+`pmp` (2026-10-29) : 15 483 retraits rejoués contre la spécification sans écart, dont les 2 fautes d'accès, et 15 340 instructions identiques à Sail, dont 3 traps ; `lab/rvasm.js` l'assemble comme GNU (4 182 octets) ; sa ligne `# portes` viendra avec le prochain `scripts/lab-refresh.sh`. Les cinq traces sont aussi rejouées contre la spécification des théorèmes, extraite de Coq (`STAMP=1 scripts/spec-check.sh CLONE lab/traces/prog-*.trace`, ligne `# spec` en tête de chacune) : 49 064 retraits sur 49 064 (bonjour 2 838, ampoule 2 904, calcul 13 642, tri 11 301, trap 18 379), 24 989 écritures de registre, 637 rangements comparés au bus, 337 octets émis, aucun écart, traps de `trap` compris. **Vérifié depuis un clone neuf** (branche `lab-3d`, commit `f4f1540`) : traces régénérées et rejouées, identiques octet pour octet ; page servie depuis le clone sans erreur.
 
 Et ils s'exécutent à l'identique aux portes : avec le processeur synthétisé pour l'ECP5 (Yosys `synth_ecp5`, mémoire programme de 1 024 mots, ≈ 49 000 LUT4) et simulé par Verilator à côté de `system.v` resté en RTL, les cinq programmes produisent les mêmes transitions du port de sortie et les mêmes octets série que le RTL, égaux à la sortie attendue (`scripts/prog-gate-sim.sh`, 2026-10-28, refait depuis un clone neuf le 2026-10-29 ; [docs/j2-synthese-ecp5.md](../docs/j2-synthese-ecp5.md) §3 quinquies). Avec `STAMP=1`, le script écrit cette concordance en tête de la trace de chaque programme (ligne `# portes`, placée après la ligne `# spec`), et la page l'affiche à côté de la concordance avec la spécification.
 

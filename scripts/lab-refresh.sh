@@ -26,7 +26,9 @@
 # défaut ~/demo-build), SPEC, SAIL, SAIL_CONFIG, STEPS (défaut « traces prog spec sail portes wasm fpga »),
 # OUT (dossier de travail, défaut ~/lab-refresh : chaque étape y repart d'un sous-dossier vide, pour ne jamais
 # reprendre un simulateur construit sur l'ancien Verilog), JOBS (compilations, défaut 2), BSC_HOME, EMSDK,
-# FPGA_NOTE (provenance affichée au niveau FPGA, NOTE de scripts/lab-fpga.sh ; défaut : date du Verilog et fréquence).
+# FPGA_NOTE (provenance affichée au niveau FPGA, NOTE de scripts/lab-fpga.sh ; défaut : date du Verilog et fréquence),
+# PROGS (programmes nus à refaire, par exemple un programme ajouté ; défaut : tous ; donné, l'étape spec ne refait
+# que leurs traces, pas celles de la démo et du mode sécurité).
 # À la fin : état de lab/ dans git (ce qui a changé est à relire, puis à commiter avec la documentation).
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -38,7 +40,7 @@ STEPS=${STEPS:-traces prog spec sail portes wasm fpga}
 export JOBS=${JOBS:-2}
 unset NOTE   # variable de scripts/lab-trace.sh (note en tête d'une trace) : jamais héritée de l'appelant
 T=$root/lab/traces
-progs=$(cd "$root/verif/lab/prog" && ls *.s | grep -v '^lib\.s$' | sed 's/\.s$//')
+progs=${PROGS:-$(cd "$root/verif/lab/prog" && ls *.s | grep -v '^lib\.s$' | sed 's/\.s$//')}
 has() { case " $STEPS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 fresh() { rm -rf "${OUT:?}/$1"; mkdir -p "$OUT/$1"; echo "$OUT/$1"; }
 step() { echo; echo "######## $1 ($(date +%H:%M:%S))"; }
@@ -68,12 +70,13 @@ fi
 
 if has prog; then
   step "traces des programmes nus"
-  OUT=$(fresh prog) bash "$root/scripts/lab-prog.sh"
+  PROGS="$progs" OUT=$(fresh prog) bash "$root/scripts/lab-prog.sh"
 fi
 
 if has spec; then
   step "rejeu contre la spécification extraite de Coq (# spec)"
-  traces="$T/demo.trace $T/securite.trace"; for n in $progs; do traces="$traces $T/prog-$n.trace"; done
+  traces=""; [ -n "${PROGS:-}" ] || traces="$T/demo.trace $T/securite.trace"
+  for n in $progs; do traces="$traces $T/prog-$n.trace"; done
   if [ -n "${SPEC:-}" ]; then
     for t in $traces; do
       echo "== $(basename "$t")"
@@ -113,7 +116,7 @@ fi
 if has portes; then
   step "programmes nus aux portes (# portes)"
   [ -d "$OUT/prog" ] || { echo "étape portes : les images de l'étape prog manquent ($OUT/prog)"; exit 1; }
-  GEN=$GEN10 PROGOUT=$OUT/prog OUT=$(fresh portes) STAMP=1 JOBS=1 bash "$root/scripts/prog-gate-sim.sh"
+  PROGS="$progs" GEN=$GEN10 PROGOUT=$OUT/prog OUT=$(fresh portes) STAMP=1 JOBS=1 bash "$root/scripts/prog-gate-sim.sh"
 fi
 
 if has wasm; then
