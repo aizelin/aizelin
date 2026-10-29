@@ -1,8 +1,14 @@
 # Aizelin Lab
 
+**Français** · [English](README.en.md)
+
 Une page web locale qui rejoue, instruction par instruction, une exécution du processeur vérifié : le Verilog extrait du processeur pipeliné Kami `p4mm`, simulé par Verilator avec l'image réelle du système (amorçage, stubs, micronoyau bedrock2, deux programmes CompCert).
 
 La page s'ouvre sur la **vue 3D** (2026-10-28) ; le **laboratoire détaillé**, second onglet, garde toutes les cartes décrites plus bas.
+
+## Langue
+
+La page existe en français et en anglais : la bascule **FR / EN** en tête de page en change et la recharge à la même position de la même trace ; le choix est retenu par le navigateur. `#fr` ou `#en` au bout de l'adresse choisit d'office (`http://localhost:8765/#en`) ; sans l'un ni l'autre, la page suit la langue du navigateur. Chaque texte du code est écrit dans les deux langues là où il sert (`L(fr, en)`, `lab/i18n.js`), le texte fixe de `index.html` porte sa traduction dans des attributs `data-en`. Les en-têtes de trace, écrits en français par les scripts (descriptions des programmes, notes, lignes `# spec` et `# sail`), sont traduits quand on les connaît (`TRACE_EN` et `TRACE_EN_RE` dans `lab/lab.js`) ; un en-tête inconnu reste en français.
 
 ## Vue 3D
 
@@ -55,6 +61,8 @@ Elles sont aussi confrontées au modèle officiel Sail sur le même ELF (`script
 
 Les cinq traces sont aussi rejouées contre la spécification des théorèmes, extraite de Coq (`STAMP=1 scripts/spec-check.sh CLONE lab/traces/prog-*.trace`, ligne `# spec` en tête de chacune) : 49 064 retraits sur 49 064 (bonjour 2 838, ampoule 2 904, calcul 13 642, tri 11 301, trap 18 379), 24 989 écritures de registre, 637 rangements comparés au bus, 337 octets émis, aucun écart, traps de `trap` compris. **Vérifié depuis un clone neuf** (branche `lab-3d`, commit `f4f1540`) : traces régénérées et rejouées, identiques octet pour octet ; page servie depuis le clone sans erreur.
 
+Et ils s'exécutent à l'identique aux portes : avec le processeur synthétisé pour l'ECP5 (Yosys `synth_ecp5`, mémoire programme de 1 024 mots, ≈ 49 000 LUT4) et simulé par Verilator à côté de `system.v` resté en RTL, les cinq programmes produisent les mêmes transitions du port de sortie et les mêmes octets série que le RTL, égaux à la sortie attendue (`scripts/prog-gate-sim.sh`, 2026-10-28, refait depuis un clone neuf le 2026-10-29 ; [docs/j2-synthese-ecp5.md](../docs/j2-synthese-ecp5.md) §3 quinquies).
+
 Ces images ne sont pas l'image vérifiée. Le théorème du processeur (`KamiPrivEnd.p4mm_priv_sound` : tout pas de `p4mm` est un pas de la spécification privilégiée) vaut pour tout programme ; les théorèmes du système (`KHw.hw_system`, noyau, isolation, sortie) portent sur l'image vérifiée seulement. La page le dit en tête de chaque trace de programme et dans chaque énoncé.
 
 ## Votre programme, dans le navigateur
@@ -69,13 +77,13 @@ CLONE=~/risc-v SPEC=~/risc-v/tmp/spec/spec-check python3 scripts/lab-serve.py   
 
 `scripts/lab-serve.py` sert la page et ajoute, au-dessus de la scène, un bouton « votre programme » et un éditeur : on écrit un programme RV32IM en assembleur (mode machine, chargé à l'adresse 0 ; `putc`, `puts`, `putu`, `puthex` de `lib.s` sont fournis), on choisit le nombre de cycles, et le service l'assemble, le simule sur le Verilog avec le banc de trace (`scripts/lab-prog.sh`, simulateur construit une fois : 20 s la première fois, 2 s ensuite), le contrôle (`scripts/lab-trace.py`) et, si `SPEC` désigne un `spec-check` construit par `scripts/spec-check.sh`, le rejoue contre la spécification des théorèmes. La trace se charge aussitôt dans les deux vues. Les erreurs d'assemblage s'affichent avec les numéros de ligne de l'éditeur ; une écriture sur le port moins de 270 cycles après la précédente donne un avertissement en tête de la trace (l'émetteur série de la carte perdrait l'octet). Avec `SAIL` et `SAIL_CONFIG` (le simulateur `sail_riscv_sim` et la configuration du cœur de `scripts/sail-config.py`), le programme est aussi confronté au modèle officiel Sail (`scripts/sail-lab.py`) : la page affiche la concordance, ou l'écart en tête de la trace (par exemple la lecture d'une CSR inexistante, écart connu du cœur à l'ISA). Variables : `CLONE`, `GEN` (Verilog, comme `lab-trace.sh`), `OUT` (dossier de travail, `~/lab-serve`), `SPEC`, `SAIL`, `SAIL_CONFIG`.
 
-Le service n'écoute que sur 127.0.0.1, refuse `.include` et `.incbin` (il ne lit que `lib.s`), traite les requêtes une à une, et exige l'en-tête `X-Aizelin: 1`, qui oblige le navigateur à une requête préalable CORS que le service ne satisfait pas : une autre page ouverte dans le navigateur ne peut pas lancer de simulation. Sans ce service (page ouverte depuis un fichier, ou publiée), l'éditeur ne s'affiche pas. Vérifié depuis un clone neuf (commit `adff606` et ce correctif : contrôle de sortie sans objet pour un programme sans sortie attendue) : les cinq traces des programmes nus régénérées sont identiques octet pour octet, et le service lancé depuis le clone assemble, simule et rejoue le programme d'exemple (6 768 retraits, aucun écart avec la spécification).
+Le service n'écoute que sur 127.0.0.1, refuse `.include` et `.incbin` (il ne lit que `lib.s`), traite les requêtes une à une, et exige l'en-tête `X-Aizelin: 1`, qui oblige le navigateur à une requête préalable CORS que le service ne satisfait pas : une autre page ouverte dans le navigateur ne peut pas lancer de simulation. Sans ce service (page ouverte depuis un fichier, servie autrement, ou publiée), l'éditeur reste disponible et simule dans le navigateur (voir la section précédente). Vérifié depuis un clone neuf (commit `adff606` et ce correctif : contrôle de sortie sans objet pour un programme sans sortie attendue) : les cinq traces des programmes nus régénérées sont identiques octet pour octet, et le service lancé depuis le clone assemble, simule et rejoue le programme d'exemple (6 768 retraits, aucun écart avec la spécification).
 
 ## Laboratoire détaillé
 
 Ce qui est fait correspond aux étapes 1 à 4 du plan du README (section *More : Aizelin Lab*) :
 
-- **Instruction courante** : adresse, mot, désassemblage RV32IM/Zicsr, explication en français avec les valeurs des registres, effet (registre écrit, écriture en mémoire, caractère émis), région de l'image et mode (M ou U).
+- **Instruction courante** : adresse, mot, désassemblage RV32IM/Zicsr, explication en français (ou en anglais) avec les valeurs des registres, effet (registre écrit, écriture en mémoire, caractère émis), région de l'image et mode (M ou U).
 - **Chemin dans le processeur** : les blocs traversés selon le type de l'instruction (lecture, décodage, exécution, PMP, mémoire, CSR et traps, écriture), avec les noms des étages de `p4mm` (m10 à m13).
 - **Pipeline cycle par cycle** : le contenu réel des étages de `p4mm` (adresse de lecture, `f2d`, `d2e`, `e2w`, attente mémoire) à chaque cycle d'une fenêtre enregistrée, avec pas-à-pas d'un cycle ; les instructions lues après une prédiction de branchement fausse sont marquées « mauvais chemin » (leur époque diffère de celle de l'étage qui les consommera). Depuis le 2026-10-28, les règles de `p4mm` qui tirent à chaque cycle (signaux `WILL_FIRE` du Verilog engendré : lecture, décodage, exécution, requêtes et réponses mémoire, retraits, `irqSample`), chacune avec la règle de la spécification `proc` qui la simule (`KamiPipeRelD.specRule` : pas vide pour la plupart, `execNm`, `execNmZ`, `execLdF`, `execStF`, `irqSample` pour les autres ; les requêtes traitées par la RAM de `system.v` tiennent la place de `processLd`/`processSt` du module `mm`, non extrait, écart T6). Sur la fenêtre de la démo (8 000 cycles), `irqSample` tire à chaque cycle, `instFetchRq` 2 424 fois, `wbNm` 671, `wrongEpoch` 30. **Vérifié depuis un clone neuf** (commit `ad4ab03`) : image identique à `proofs/kernel/KImageWords.v` (`hex-to-coq.py --check`), `scripts/lab-trace.sh` et `scripts/lab-securite.sh` puis `STAMP=1 scripts/spec-check.sh` régénèrent des traces identiques octet pour octet à celles du dépôt (8 000 masques contrôlés sur chacune), et la page servie depuis le clone affiche les règles sans erreur.
 - **Registres** : les 32 registres reconstruits, le dernier écrit en surbrillance.
@@ -99,7 +107,7 @@ Le plus simple : servir le dossier et ouvrir la page.
 python3 -m http.server 8765 --directory lab
 ```
 
-Puis ouvrir `http://localhost:8765` : la trace d'exemple `traces/demo.trace` se charge seule. Pour écrire et simuler ses propres programmes, servir plutôt la page par `scripts/lab-serve.py` (voir *Votre programme*). En ouvrant `index.html` directement (`file://`), le navigateur refuse de lire la trace d'office : utiliser le bouton « Ouvrir une trace » ou glisser-déposer le fichier. Rien n'est envoyé hors du navigateur.
+Puis ouvrir `http://localhost:8765` (ou `http://localhost:8765/#en` en anglais) : la trace d'exemple `traces/demo.trace` se charge seule. Pour écrire et simuler ses propres programmes, servir plutôt la page par `scripts/lab-serve.py` (voir *Votre programme*). En ouvrant `index.html` directement (`file://`), le navigateur refuse de lire la trace d'office : utiliser le bouton « Ouvrir une trace » ou glisser-déposer le fichier. Rien n'est envoyé hors du navigateur.
 
 Raccourcis : espace (lecture, pause), ← et → (une instruction), Maj+← et Maj+→ (caractère précédent ou suivant).
 

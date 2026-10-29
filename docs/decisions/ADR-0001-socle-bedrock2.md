@@ -1,5 +1,7 @@
 # ADR-0001 — Partir du socle bedrock2
 
+**Français** · [English](ADR-0001-socle-bedrock2.en.md)
+
 - Statut : accepté
 - Date : 2026-10-09
 

@@ -64,7 +64,8 @@ a { color: var(--accent); text-underline-offset: 2px; } a:focus-visible { outlin
 /* en-tête : cartouche de la fiche */
 header { display: grid; grid-template-columns: auto 1fr; gap: 0; border: 1.5px solid var(--rule); background: var(--panel); }
 .brand { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-right: 1.5px solid var(--rule); flex-wrap: wrap; }
-.mark { width: 16px; height: 16px; border: 1.5px solid var(--rule); background: repeating-linear-gradient(45deg, var(--act) 0 2px, transparent 2px 5px); }
+.mark { width: 16px; height: 16px; flex: none; border-radius: 3px;
+  background: linear-gradient(135deg, var(--c-kernel) 0 33%, var(--c-p0) 33% 66%, var(--c-p1) 66%); }
 .sub { font: 500 11px var(--sans); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
 .trace { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 16px; justify-content: flex-end; }
 .stats { margin: 8px 0 0; font: 12px var(--mono); }
@@ -282,14 +283,28 @@ footer { margin: 16px 0 4px; text-align: center; font: 12px var(--mono); }
 .v3-world.anim { transition: transform .6s cubic-bezier(.2, .7, .2, 1), opacity .25s; }
 .v3-world.leaving { opacity: 0; }
 /* carte : contour du circuit imprimé, trous de fixation, pistes et câbles au trait */
-.v3-pcb { position: absolute; left: 0; top: 0; border: 2px solid var(--bp-line); border-radius: 14px; background: rgba(255, 255, 255, .03);
-  box-shadow: inset 0 0 0 6px rgba(255, 255, 255, .04); }
-.v3-pcb::before, .v3-pcb::after { content: ""; position: absolute; width: 16px; height: 16px; border: 1.5px solid var(--bp-line); border-radius: 50%; top: 14px; }
+/* le circuit imprimé : vert et plein (vernis épargne), pistes en vert plus clair, trous de fixation dorés ;
+   sur la carte, puces noires, pièces métalliques argentées, marquage blanc ; la puce (processeur) reste en plan bleu */
+.v3-pcb { position: absolute; left: 0; top: 0; border-radius: 14px;
+  background: repeating-linear-gradient(0deg, rgba(255, 255, 255, .045) 0 1px, transparent 1px 24px),
+    repeating-linear-gradient(90deg, rgba(255, 255, 255, .045) 0 1px, transparent 1px 24px), #1d5c3d;
+  box-shadow: 0 0 0 5px #144730, 0 0 0 6.5px rgba(255, 255, 255, .55); }
+.v3-pcb::before, .v3-pcb::after { content: ""; position: absolute; width: 16px; height: 16px; border: 3px solid #c9a227; border-radius: 50%; top: 14px; background: #0f2e20; }
 .v3-pcb::before { left: 14px; } .v3-pcb::after { right: 14px; }
+.v3-pcb ~ .v3-box .t { background: #1f2228; border-color: rgba(255, 255, 255, .5); }
+.v3-pcb ~ .v3-box .s { background: #15171b; border-color: rgba(255, 255, 255, .25); }
+.v3-pcb ~ .v3-box .e { background: #0d0e11; border-color: rgba(255, 255, 255, .2); }
+.v3-pcb ~ .v3-box.metal .t { background: #c3c8cf; color: #23262c; border: 1px solid #8d939c; }
+.v3-pcb ~ .v3-box.metal .t small { color: #4a4f57; }
+.v3-pcb ~ .v3-box.metal .s { background: #8d939c; } .v3-pcb ~ .v3-box.metal .e { background: #6f747c; }
+.v3-pcb ~ .v3-box.header .t { background: #121315; } .v3-pcb ~ .v3-box .v3-pins i { border: 0; background: #c9a227; }
+.v3-pcb ~ .v3-box.chip[data-part="fpga"] .t { background: linear-gradient(135deg, #2a2e36, #17191d); }
+.v3-pcb ~ .v3-box.sel .t, .v3-pcb ~ .v3-box:hover .t { border: 2.5px solid var(--bp-act); }
+.v3-pcb ~ .v3-box.act .t { border-color: var(--bp-act); }
 .v3-cables { position: absolute; overflow: visible; pointer-events: none; }
-.v3-cables path { stroke: var(--bp-line); stroke-width: 2.5; fill: none; stroke-linecap: round; stroke-dasharray: 10 6; }
-.v3-cables .trace path { stroke: var(--bp-read); stroke-width: 1.5; stroke-dasharray: none; opacity: .8; }
-.v3-boardlbl { position: absolute; font: 600 13px var(--sans); color: var(--bp-faint); letter-spacing: .14em; text-transform: uppercase; transform: translateZ(1px); white-space: nowrap; }
+.v3-cables path { stroke: #2b2e33; stroke-width: 9; fill: none; stroke-linecap: round; }
+.v3-cables .trace path { stroke: #c9a227; stroke-width: 2.5; opacity: .75; }
+.v3-boardlbl { position: absolute; font: 600 13px var(--sans); color: rgba(255, 255, 255, .8); letter-spacing: .14em; text-transform: uppercase; transform: translateZ(1px); white-space: nowrap; }
 /* boîtes extrudées au trait : face du dessus .t à la hauteur --h, faces sud .s et est .e */
 .v3-box { position: absolute; transform-style: preserve-3d; padding: 0; margin: 0; border: 0; background: none; cursor: pointer; min-height: 0;
   --glow: 0; text-transform: none; letter-spacing: 0; }
@@ -325,14 +340,14 @@ footer { margin: 16px 0 4px; text-align: center; font: 12px var(--mono); }
 .v3-leds { position: absolute; display: flex; gap: 12px; padding: 6px 10px; border: 1px solid var(--bp-faint); background: transparent;
   transform: translateZ(2px); cursor: pointer; min-height: 0; text-transform: none; }
 .v3-leds:hover { background: rgba(255, 255, 255, .06); }
-.v3-led { width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--bp-line); }
-.v3-led.on { background: var(--bp-act); border-color: var(--bp-act); box-shadow: 0 0 0 3px rgba(255, 122, 89, .3); }
+.v3-led { width: 16px; height: 11px; border-radius: 2px; background: #4a1d1a; border: 1px solid rgba(0, 0, 0, .5); }
+.v3-led.on { background: #ff5a3c; border-color: #ff8a70; box-shadow: 0 0 10px 3px rgba(255, 90, 60, .6); }
 .v3-leds.sel { outline: 2.5px solid var(--bp-act); }
 .v3-bulb { position: absolute; width: 110px; height: 110px; border: 0; background: none; transform-style: preserve-3d; cursor: pointer; padding: 0; min-height: 0; }
 .v3-bulb:hover { background: none; }
 .v3-bulb .b { position: absolute; left: 25px; top: 10px; width: 60px; height: 60px; border-radius: 50%; transform: translateZ(26px);
-  border: 2px solid var(--bp-line); background: transparent; transition: background .2s, box-shadow .2s; }
-.v3-bulb.on .b { background: #ffd34d; border-color: #ffd34d; box-shadow: 0 0 0 8px rgba(255, 211, 77, .25), 0 0 0 16px rgba(255, 211, 77, .12); }
+  border: 1px solid rgba(255, 255, 255, .5); background: radial-gradient(circle at 35% 35%, #9a9ea6, #3d4046 70%); transition: background .2s, box-shadow .2s; }
+.v3-bulb.on .b { background: radial-gradient(circle at 40% 40%, #fffbe0, #ffd84a 55%, #e3a400); border-color: #ffd34d; box-shadow: 0 0 40px 16px rgba(255, 214, 74, .55); }
 .v3-bulb .lbl, .v3-pc .lbl { position: absolute; left: 0; right: 0; bottom: -2px; font: 600 12px var(--sans); letter-spacing: .12em; text-transform: uppercase;
   color: var(--bp-ink); text-align: center; transform: translateZ(1px); }
 .v3-bulb.sel .b, .v3-pc.sel .screen { outline: 2.5px solid var(--bp-act); }
@@ -347,9 +362,9 @@ footer { margin: 16px 0 4px; text-align: center; font: 12px var(--mono); }
 .v3-serial i.now { background: var(--bp-act); border-color: var(--bp-act); color: #1b1a17; }
 .v3-pc { position: absolute; width: 240px; height: 150px; border: 0; background: none; transform-style: preserve-3d; cursor: pointer; padding: 0; min-height: 0; }
 .v3-pc:hover { background: none; }
-.v3-pc .base { position: absolute; left: 0; top: 30px; width: 240px; height: 100px; border: 1.5px solid var(--bp-line); background: rgba(255, 255, 255, .04); }
+.v3-pc .base { position: absolute; left: 0; top: 30px; width: 240px; height: 100px; border-radius: 6px; background: #3a3f47; border: 1px solid rgba(255, 255, 255, .45); }
 .v3-pc .screen { position: absolute; left: 10px; top: -130px; width: 220px; height: 160px; transform-origin: bottom; transform: translateY(30px) rotateX(-80deg);
-  background: #0b1a2e; border: 2px solid var(--bp-line); padding: 8px; overflow: hidden; }
+  background: #0b1a2e; border: 6px solid #2b2f35; border-radius: 4px; padding: 8px; overflow: hidden; }
 .v3-pc .term { display: block; font: 13px/1.25 var(--mono); color: #dff3ff; white-space: pre-wrap; word-break: break-all; text-align: left; text-transform: none; letter-spacing: 0; }
 /* puce : contour du silicium, fils de données, jeton */
 .v3-die { position: absolute; left: 0; top: 0; border: 2px solid var(--bp-line); background: rgba(255, 255, 255, .03);

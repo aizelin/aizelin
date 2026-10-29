@@ -31,7 +31,9 @@ const RVASM = (() => {
     ecall: { t: "W", w: 0x00000073 }, ebreak: { t: "W", w: 0x00100073 }, mret: { t: "W", w: 0x30200073 }, wfi: { t: "W", w: 0x10500073 },
     fence: { t: "W", w: 0x0ff0000f }, "fence.i": { t: "W", w: 0x0000100f },
   };
-  class AsmError extends Error { constructor(line, msg) { super(`ligne ${line} : ${msg}`); this.line = line; } }
+  // messages en français ou en anglais (LANG, i18n.js) ; Tr et non L, nom pris par une variable plus bas
+  const Tr = (fr, en) => typeof LANG !== "undefined" && LANG === "en" ? en : fr;
+  class AsmError extends Error { constructor(line, msg) { super(Tr(`ligne ${line} : ${msg}`, `line ${line}: ${msg}`)); this.line = line; } }
 
   // découpe une ligne : commentaire # hors chaîne et hors caractère, puis opérandes séparés par des virgules
   function stripComment(s) {
@@ -64,31 +66,31 @@ const RVASM = (() => {
       if (c === "n") out.push(10); else if (c === "t") out.push(9); else if (c === "r") out.push(13); else if (c === "0") out.push(0);
       else if (c === "\\") out.push(92); else if (c === '"') out.push(34); else if (c === "'") out.push(39);
       else if (c === "x") { out.push(parseInt(s.slice(i + 1, i + 3), 16)); i += 2; }
-      else throw new AsmError(line, `échappement inconnu \\${c}`);
+      else throw new AsmError(line, Tr(`échappement inconnu \\${c}`, `unknown escape \\${c}`));
     }
     return out;
   }
   // expression entière : nombres, caractères, symboles, + - * et parenthèses
   function evalExpr(src, sym, line, here) {
     const toks = src.match(/0x[0-9a-fA-F]+|0b[01]+|\d+[bf]?|'(?:\\.|[^'])'|[A-Za-z_.$][\w.$]*|[-+*()~]/g);
-    if (!toks || toks.join("").replace(/\s/g, "") !== src.replace(/\s/g, "")) throw new AsmError(line, `expression illisible : ${src}`);
+    if (!toks || toks.join("").replace(/\s/g, "") !== src.replace(/\s/g, "")) throw new AsmError(line, Tr(`expression illisible : ${src}`, `unreadable expression: ${src}`));
     let p = 0;
     const atom = () => {
       const t = toks[p++];
-      if (t === undefined) throw new AsmError(line, `expression incomplète : ${src}`);
-      if (t === "(") { const v = sum(); if (toks[p++] !== ")") throw new AsmError(line, "parenthèse manquante"); return v; }
+      if (t === undefined) throw new AsmError(line, Tr(`expression incomplète : ${src}`, `incomplete expression: ${src}`));
+      if (t === "(") { const v = sum(); if (toks[p++] !== ")") throw new AsmError(line, Tr("parenthèse manquante", "missing parenthesis")); return v; }
       if (t === "-") return -atom(); if (t === "+") return atom(); if (t === "~") return ~atom();
       if (/^0x/.test(t)) return parseInt(t, 16); if (/^0b/.test(t)) return parseInt(t.slice(2), 2);
       if (/^\d+[bf]$/.test(t)) return sym.local(t, line, here);
       if (/^\d+$/.test(t)) return parseInt(t, 10);
       if (t[0] === "'") { const b = unescape(t.slice(1, -1), line); return b[0]; }
       const v = sym.get(t);
-      if (v === undefined) throw new AsmError(line, `symbole inconnu : ${t}`);
+      if (v === undefined) throw new AsmError(line, Tr(`symbole inconnu : ${t}`, `unknown symbol: ${t}`));
       return v;
     };
     const prod = () => { let v = atom(); while (toks[p] === "*") { p++; v = Math.imul(v, atom()); } return v; };
     const sum = () => { let v = prod(); while (toks[p] === "+" || toks[p] === "-") { const o = toks[p++], w = prod(); v = o === "+" ? v + w : v - w; } return v; };
-    const v = sum(); if (p !== toks.length) throw new AsmError(line, `expression illisible : ${src}`);
+    const v = sum(); if (p !== toks.length) throw new AsmError(line, Tr(`expression illisible : ${src}`, `unreadable expression: ${src}`));
     return v | 0;
   }
 
@@ -97,7 +99,7 @@ const RVASM = (() => {
     const lines = [];
     const expand = (text, file) => text.replace(/\r/g, "").split("\n").forEach((l, i) => {
       const m = l.match(/^\s*\.include\s+"([^"]+)"/);
-      if (m) { if (!files || !(m[1] in files)) throw new AsmError(i + 1, `fichier inclus inconnu : ${m[1]}`); expand(files[m[1]], m[1]); }
+      if (m) { if (!files || !(m[1] in files)) throw new AsmError(i + 1, Tr(`fichier inclus inconnu : ${m[1]}`, `unknown included file: ${m[1]}`)); expand(files[m[1]], m[1]); }
       else lines.push({ text: l, line: i + 1, file });
     });
     expand(source, "");
@@ -105,7 +107,7 @@ const RVASM = (() => {
       // étiquette numérique : 1b = la plus proche définie avant (ou à) l'instruction, 1f = la première après
       local(t, line, here) { const n = t.slice(0, -1), L = this.locals.filter((x) => x.n === n);
         const c = t.endsWith("f") ? L.find((x) => x.a > here) : [...L].reverse().find((x) => x.a <= here);
-        if (!c) throw new AsmError(line, `étiquette ${t} introuvable`); return c.a; } };
+        if (!c) throw new AsmError(line, Tr(`étiquette ${t} introuvable`, `label ${t} not found`)); return c.a; } };
     const sections = { text: [], data: [] };
     const textSyms = [];
     let pass, sec, pc, err = null;
@@ -125,15 +127,15 @@ const RVASM = (() => {
           while ((m = s.match(/^([A-Za-z_.$][\w.$]*|\d+):\s*/))) {
             const n = m[1], a = here();
             if (/^\d+$/.test(n)) { if (pass === 1) sym.locals.push({ n, a }); }
-            else { if (pass === 1 && sym.tab.has(n)) throw new AsmError(line, `étiquette en double : ${n}`); sym.tab.set(n, a); if (pass === 1 && sec === "text") textSyms.push(n); }
+            else { if (pass === 1 && sym.tab.has(n)) throw new AsmError(line, Tr(`étiquette en double : ${n}`, `duplicate label: ${n}`)); sym.tab.set(n, a); if (pass === 1 && sec === "text") textSyms.push(n); }
             s = s.slice(m[0].length);
           }
           if (!s) continue;
           const sp = s.search(/\s/), mn = (sp < 0 ? s : s.slice(0, sp)).toLowerCase(), rest = sp < 0 ? "" : s.slice(sp + 1).trim(), a = splitArgs(rest);
           // au premier passage, un symbole défini plus loin vaut 0 : seule la taille compte
-          const E = (x) => { try { return evalExpr(x, sym, line, here()); } catch (e) { if (pass === 1 && /symbole inconnu|introuvable/.test(e.message)) return 0; throw e; } };
-          const rg = (x) => { const r = REG[(x || "").trim()]; if (r === undefined) throw new AsmError(line, `registre inconnu : ${x}`); return r; };
-          const mem = (x) => { const mm = x.match(/^(.*)\(\s*([\w]+)\s*\)$/); if (!mm) throw new AsmError(line, `adresse attendue « décalage(registre) » : ${x}`); return [mm[1].trim() ? E(mm[1]) : 0, rg(mm[2])]; };
+          const E = (x) => { try { return evalExpr(x, sym, line, here()); } catch (e) { if (pass === 1 && /symbole inconnu|introuvable|unknown symbol|not found/.test(e.message)) return 0; throw e; } };
+          const rg = (x) => { const r = REG[(x || "").trim()]; if (r === undefined) throw new AsmError(line, Tr(`registre inconnu : ${x}`, `unknown register: ${x}`)); return r; };
+          const mem = (x) => { const mm = x.match(/^(.*)\(\s*([\w]+)\s*\)$/); if (!mm) throw new AsmError(line, Tr(`adresse attendue « décalage(registre) » : ${x}`, `expected an address “offset(register)”: ${x}`)); return [mm[1].trim() ? E(mm[1]) : 0, rg(mm[2])]; };
           const csr = (x) => { const c = CSR[x.trim()]; return c !== undefined ? c : E(x); };
           // directives
           if (mn[0] === ".") {
@@ -149,17 +151,17 @@ const RVASM = (() => {
               case ".word": case ".long": for (const x of a) word(E(x)); break;
               case ".half": case ".short": for (const x of a) { const v = E(x); emit([v & 255, (v >>> 8) & 255]); } break;
               case ".byte": for (const x of a) emit([E(x) & 255]); break;
-              case ".ascii": case ".asciz": case ".string": for (const x of a) { const mm = x.match(/^"(.*)"$/s); if (!mm) throw new AsmError(line, "chaîne attendue"); emit(unescape(mm[1], line)); if (mn !== ".ascii") emit([0]); } break;
+              case ".ascii": case ".asciz": case ".string": for (const x of a) { const mm = x.match(/^"(.*)"$/s); if (!mm) throw new AsmError(line, Tr("chaîne attendue", "expected a string")); emit(unescape(mm[1], line)); if (mn !== ".ascii") emit([0]); } break;
               case ".space": case ".zero": emit(new Array(E(a[0])).fill(0)); break;
-              default: throw new AsmError(line, `directive inconnue : ${mn}`);
+              default: throw new AsmError(line, Tr(`directive inconnue : ${mn}`, `unknown directive: ${mn}`));
             }
             continue;
           }
-          if (sec !== "text") throw new AsmError(line, "instruction hors de .text");
+          if (sec !== "text") throw new AsmError(line, Tr("instruction hors de .text", "instruction outside .text"));
           // pseudo-instructions
           const ex = (m2, args) => encode(m2, args);
           const encode = (m2, args) => {
-            const o = OPS[m2]; if (!o) throw new AsmError(line, `instruction inconnue : ${m2}`);
+            const o = OPS[m2]; if (!o) throw new AsmError(line, Tr(`instruction inconnue : ${m2}`, `unknown instruction: ${m2}`));
             const pcv = here();
             switch (o.t) {
               case "R": return word((o.f7 << 25) | (rg(args[2]) << 20) | (rg(args[1]) << 15) | (o.f3 << 12) | (rg(args[0]) << 7) | o.op);
@@ -181,7 +183,7 @@ const RVASM = (() => {
               case "W": return word(o.w);
             }
           };
-          const chk = (v, lo, hi) => { if (pass === 2 && (v < lo || v > hi)) throw new AsmError(line, `valeur ${v} hors de [${lo}, ${hi}]`); };
+          const chk = (v, lo, hi) => { if (pass === 2 && (v < lo || v > hi)) throw new AsmError(line, Tr(`valeur ${v} hors de [${lo}, ${hi}]`, `value ${v} outside [${lo}, ${hi}]`)); };
           const hiLo = (v) => { const lo = (v << 20) >> 20; return [((v - lo) >>> 12) & 0xfffff, lo]; };
           switch (mn) {
             case "nop": ex("addi", ["zero", "zero", "0"]); break;
@@ -220,15 +222,15 @@ const RVASM = (() => {
             default: ex(mn, a);
           }
         } catch (e) {
-          if (e instanceof AsmError) { if (!L.file) throw e; throw new AsmError(0, `${L.file}, ligne ${L.line} : ${e.message.replace(/^ligne \d+ : /, "")}`); }
+          if (e instanceof AsmError) { if (!L.file) throw e; throw new AsmError(0, Tr(`${L.file}, ligne ${L.line} : `, `${L.file}, line ${L.line}: `) + e.message.replace(/^(ligne \d+ : |line \d+: )/, "")); }
           throw e;
         }
       }
-      if (pass === 2 && (pc.text !== size.text || pc.data !== size.data)) throw new AsmError(0, "taille changée entre les deux passes (li dont la valeur n'est connue qu'après)");
+      if (pass === 2 && (pc.text !== size.text || pc.data !== size.data)) throw new AsmError(0, Tr("taille changée entre les deux passes (li dont la valeur n'est connue qu'après)", "size changed between the two passes (li whose value is only known later)"));
       size.text = pc.text; size.data = pc.data;
     }
     const dataBase = Math.max(0x1000, (size.text + 0xfff) & ~0xfff);
-    if (dataBase + size.data > 0x7000) throw new AsmError(0, "programme trop grand : le code et les données doivent tenir sous 0x7000 (la pile est au-dessus)");
+    if (dataBase + size.data > 0x7000) throw new AsmError(0, Tr("programme trop grand : le code et les données doivent tenir sous 0x7000 (la pile est au-dessus)", "program too large: code and data must fit below 0x7000 (the stack is above)"));
     const ram = new Uint8Array(1 << 15);
     ram.set(sections.text, 0); ram.set(sections.data, dataBase);
     const labels = textSyms.filter((n) => n === "_start" || !n.startsWith("_")).map((n) => [sym.get(n), n]).sort((x, y) => x[0] - y[0]);

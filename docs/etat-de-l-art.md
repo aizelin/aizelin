@@ -1,5 +1,7 @@
 # État de l'art : où se situe Aizelin (2026-10-25, mis à jour le 2026-10-28)
 
+**Français** · [English](etat-de-l-art.en.md)
+
 Recherche bibliographique faite le 2026-10-25 par recherche web, à partir des pages de projet, des résumés et de quelques textes complets. **Plusieurs articles n'ont pas pu être lus en entier** (PDF illisibles par l'outil) : ce qui est dit de leur contenu au-delà du résumé est signalé comme à confirmer. Ce document situe Aizelin ; il ne remplace pas une lecture attentive des articles avant toute publication.
 
 ## En une phrase
@@ -41,7 +43,7 @@ Aizelin n'est pas la première pile vérifiée « du processeur au logiciel » ;
 
 1. Le mode privilégié (traps, interruptions logicielles et timer, PMP sur données et fetch) ajouté au processeur pipeliné Kami et prouvé contre une spécification privilégiée.
 2. Sur cette base : un micronoyau à plusieurs processus avec isolation mémoire, des programmes CompCert prouvés sur leur binaire, et la composition de l'ensemble avec le processeur depuis la mise sous tension.
-3. Des théorèmes sur ce que le système écrit : la sortie est un préfixe du message répété (sûreté, sur toute trace du processeur) et elle avance (vivacité, sur la spécification ; depuis tout point d'une trace du processeur, sa suite est inévitable au niveau de la spécification).
+3. Des théorèmes sur ce que le système écrit : la sortie est un préfixe du message répété (sûreté, sur toute trace du processeur) et elle avance (vivacité, sur la spécification ; depuis tout point d'une trace du processeur, sa suite est inévitable au niveau de la spécification ; et le processeur pipeliné la produit, en pas de Kami).
 
 Ces points sont nouveaux **à notre connaissance** : la recherche est limitée aux sources trouvées le 2026-10-25.
 
@@ -49,7 +51,7 @@ Ces points sont nouveaux **à notre connaissance** : la recherche est limitée a
 
 - **Logiciel minuscule** : deux programmes et un message de 20 caractères, face à xv6 ou seL4.
 - **Spécification privilégiée écrite ici** ([tcb.md](tcb.md), T2) : xv6 et CHERIoT-Ibex s'appuient sur le modèle Sail officiel. C'est le premier point qu'un relecteur attaquerait. Atténué le 2026-10-28 : exécutée, elle concorde avec QEMU sur 54 tests d'architecture sur 55 (le dernier ne diffère que par une adresse absolue) et avec le matériel sur 1 100 programmes aléatoires ; `fence` et la lecture de `misa`, d'abord hors de son domaine, y sont entrés le même jour ([misa-fence-cadrage.md](misa-fence-cadrage.md) §5). Confrontée à Sail le même jour ([spec-sail.md](spec-sail.md)) : concordance sur les 55 tests d'architecture et sur 1 000 programmes aléatoires du domaine commun ; hors de ce domaine, sept écarts à l'ISA jusque-là non listés, dans la spécification et donc dans le matériel, le sont désormais (CSR inexistantes sans trap, `mip.MSIP` écrivable, `fence` à champs réservés refusé par le décodeur de riscv-coq…), aucun n'étant exercé par le système. La confrontation reste un test : rien ne relie la spécification à Sail par une preuve.
-- **Le bas de la pile n'est pas prouvé** : Verisoft descendait aux portes ; Aizelin s'arrête au modèle Kami (extraction, synthèse, FPGA : T3, T4, T5 ; T3 atténué par la co-simulation contre la spécification exécutable). La progression du pipeline est démontrée en pas de Kami (T14, clos le 2026-10-27), sans borne de temps réel.
+- **Le bas de la pile n'est pas prouvé** : Verisoft descendait aux portes ; Aizelin s'arrête au modèle Kami (extraction, synthèse, FPGA : T3, T4, T5 ; T3 atténué par la co-simulation contre la spécification exécutable, T4 par des simulations aux portes, dont la dernière exécute cinq programmes à l'identique sur le processeur actuel synthétisé pour l'ECP5). La progression du pipeline est démontrée en pas de Kami (T14, clos le 2026-10-27), sans borne de temps réel.
 - **Ni relu par des pairs, ni public.**
 
 ## Ce qui renforcerait le plus sa valeur

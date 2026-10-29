@@ -1,5 +1,7 @@
 # ADR-0002 — Cible silicium : FPGA ECP5 d'abord, ASIC ensuite
 
+**Français** · [English](ADR-0002-cible-fpga-ecp5.en.md)
+
 - Statut : accepté
 - Date : 2026-10-09
 

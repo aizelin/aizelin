@@ -1,5 +1,7 @@
 # J2 : du RTL aux portes (ECP5)
 
+**Français** · [English](j2-synthese-ecp5.en.md)
+
 > **Mise à jour du 2026-10-14.** Tout ce document porte sur le processeur **sans** l'extension M. Le matériel régénéré avec M (J3a) a un autre profil : 38 122 LUT (45 %), 5,9 MHz ; l'équivalence bornée et la simulation aux portes ne sont pas refaites pour lui. Voir [j3a-extension-m.md](j3a-extension-m.md).
 
 Relevé du 2026-10-12 et 2026-10-13, sur le Verilog régénéré par `scripts/regen-verilog.sh` (voir [j1-demo-ampoule.md](j1-demo-ampoule.md)), Yosys 0.33 (paquet Ubuntu), Verilator 5.020, `iverilog`.
@@ -142,6 +144,17 @@ Ignorés, par choix de périmètre : `fence-01` (la spécification riscv-coq uti
 
 **Ce que cela apporte** : une vérification contre un modèle indépendant et des vecteurs de test écrits par l'organisme de normalisation (couvrant les cas limites de chaque instruction), sur le Verilog qui sort de Kami → Bluespec → bsc. C'est un contrôle de T2/T3, pas une preuve. Limites : instructions de base uniquement (pas de CSR, de traps ni de `fence`) ; accès non alignés ignorés ; deux modèles de référence seulement (QEMU et l'interpréteur de `rv32i-random.sh`) ; pas de RVFI/riscv-formal.
 **Ajout du 2026-10-28 : la spécification elle-même.** Avec `SPEC_RUN` (pilote `verif/spec/spec_run.ml`, construit par `scripts/spec-check.sh`), `scripts/arch-test.sh` exécute aussi chaque test sur la spécification des théorèmes extraite de Coq (`SpecExec.exec_step`), à partir de la même image que le matériel, et compare sa signature à celle de QEMU : les 38 tests exécutables avec une RAM de 32 Kio (30 de I, 8 de M) sont identiques. C'est un contrôle direct de T2, et non plus seulement à travers le matériel qui raffine la spécification (détails : [spec-executable.md](spec-executable.md) §5).
+
+## 3 quinquies. Les programmes nus d'Aizelin Lab aux portes (2026-10-28)
+
+`scripts/prog-gate-sim.sh` exécute les cinq programmes nus d'Aizelin Lab (`verif/lab/prog/` : `bonjour`, `ampoule`, `calcul`, `tri`, `trap`) sur le **processeur aux portes** et sur le RTL, avec le même banc. Contrairement aux mesures du §3 (faites avant l'extension M), c'est le matériel actuel : M, Zicsr, traps, PMP, `misa` (Verilog de `main` à `551e388`).
+
+- **Montage.** Seul le processeur est synthétisé (`synth_ecp5 -top mkTop -noflatten`, comme `scripts/synth-ecp5.sh`) : 49 371 LUT4, 2 837 bascules, 10 `MULT18X18D`, et la mémoire programme de 2^10 mots en 2 560 `TRELLIS_DPR16X4`. `system.v` reste en RTL (RAM, port de sortie, émetteur série de `scripts/add-uart.py`, `UART=1`) : sa RAM lit alors l'image au démarrage de la simulation, et une seule synthèse sert aux cinq programmes, alors que dans la netlist du système complet (§3 bis) l'image est figée dans les blocs RAM. Modèles de simulation des §3 bis et 2 ter (`DP16KD` refait, `eqy/mult18x18d-model.v`), `--converge-limit 1000000`.
+- **Comparaison.** Toutes les transitions des sorties externes (LED, ampoule, SPI, broche série), instants compris, et les octets décodés sur la broche série, qui doivent être la sortie attendue du programme (ligne `#@ attendu` de la source).
+- **Résultat : les cinq programmes identiques** : `ampoule` 96 transitions et 20 octets, `bonjour` 141 et 19, `calcul` 573 et 93, `trap` 874 et 130, `tri` 481 et 75 ; chaque fois la sortie attendue. Simulation de la netlist : 76 à 402 s par programme.
+- **Vérifié depuis un clone neuf** (2026-10-29) : scripts et programmes d'un clone neuf de `lab-3d` (`~/lab3d/fresh`, commit `4bb9db3`), Verilog régénéré dans le clone neuf `fresh13` (`main` à `551e388`) ; synthèse refaite, mêmes cellules (49 371 LUT4, 2 837 bascules, 10 `MULT18X18D`, 2 560 `TRELLIS_DPR16X4`), les cinq programmes identiques avec les mêmes nombres de transitions et d'octets ; simulation de la netlist : 44 à 192 s par programme.
+
+Ces programmes exercent ce que l'image du système n'exerce pas : `mul`, `divu`, `remu` (donc les multiplieurs `MULT18X18D` et la division combinatoire), les traps du mode M (`ecall`, `ebreak`, instruction illégale, saut mal aligné), la lecture de `misa` et un `lw` mal aligné. C'est une simulation sur un banc, avec des modèles de cellules écrits ici pour deux d'entre elles : **T4 reste ouvert**, un peu plus atténué. Avec la mémoire programme de 2^12 mots (`generated-iaddr12`), la netlist fait 141 Mo de Verilog et g++ ne l'avait pas compilée après 45 min : d'où 2^10 mots par défaut, assez pour ces programmes.
 
 ## 4. Ce que J2 établit pour `docs/tcb.md`
 

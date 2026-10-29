@@ -1,5 +1,7 @@
 # J3a : extension M (MUL, MULH, MULHSU, MULHU, DIV, DIVU, REM, REMU)
 
+**Français** · [English](j3a-extension-m.en.md)
+
 Fait le 2026-10-13/14. Premier pas de J3 ; choisi parce que, d'après la lecture du pipeline ([gap-analysis.md](gap-analysis.md)), il ne touche pas aux preuves de raffinement du pipeline (`p4st ⊑ p3st ⊑ pdec ⊑ pinst`, génériques en `AbsExec`), seulement à `rv32DoExec` et à la dernière marche `KamiRiscvStep.v`. Cette hypothèse de lecture est **confirmée par le build** : aucun fichier de `Kami/Ex/Proc*` n'a été modifié.
 
 ## Ce qui a changé

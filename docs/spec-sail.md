@@ -1,5 +1,7 @@
 # Le cœur et sa spécification confrontés au modèle officiel Sail
 
+**Français** · [English](spec-sail.en.md)
+
 2026-10-28, branche `spec-sail`. Écart visé : **T2** de [tcb.md](tcb.md), la fidélité de la spécification à l'ISA
 RISC-V. La spécification privilégiée est écrite dans ce dépôt (`proofs/priv/`) au-dessus de riscv-coq, lui-même
 patché ; elle n'avait été recoupée que par QEMU et par des interpréteurs écrits ici. Sail est le modèle de référence

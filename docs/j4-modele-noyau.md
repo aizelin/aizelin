@@ -1,5 +1,7 @@
 # J4 — Modèle d'exécution du noyau (conception, 2026-10-19)
 
+**Français** · [English](j4-modele-noyau.en.md)
+
 Objectif du jalon ([PLAN.md](../PLAN.md)) : une spécification du noyau qui s'exécute en mode M, interruptions masquées, sur la plateforme privilégiée (`proofs/priv/PrivPlatform.v`), et des stubs `trap_entry` / `trap_exit` prouvés au niveau ISA, composables avec `compiler.Pipeline.compiler_correct`.
 
 ## 1. Constats de lecture

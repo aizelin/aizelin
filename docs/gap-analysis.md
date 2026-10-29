@@ -1,5 +1,7 @@
 # Audit d'écarts (J1, lecture du code)
 
+**Français** · [English](gap-analysis.en.md)
+
 Question : pour chaque fonctionnalité dont un micronoyau a besoin, que couvrent déjà la spec ISA (riscv-coq) et le processeur (Kami `p4mm`) ?
 
 **Méthode et limites.** Lecture du code source seule, faite le 2026-10-09 sans rien compiler ni exécuter (WSL non installé). Versions lues : bedrock2 `f3d6551`, dont `deps/riscv-coq` `45dc8df` et `deps/kami` `9217329` (les commits épinglés dans `env/versions.env`). Les références `fichier:ligne` valent pour ces commits ; chemins relatifs à `deps/bedrock2/`, `RC` = `deps/riscv-coq/src/riscv`, `K` = `deps/kami/Kami/Ex`. Ce qui n'a **pas** été lu est listé en fin de document : une case « Non » veut dire « absent là où j'ai cherché », pas « prouvé absent partout ».

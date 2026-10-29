@@ -1,5 +1,7 @@
 # Architecture de la pile
 
+**Français** · [English](architecture.en.md)
+
 ## Couches et théorèmes qui les relient
 
 ```
