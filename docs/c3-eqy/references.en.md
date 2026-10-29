@@ -41,6 +41,10 @@ Search of 2026-10-23. An entry is only listed if the page was actually opened (W
 - URL (read): https://yosyshq.readthedocs.io/projects/riscv-formal/en/latest/procedure.html
 - Contribution: checks `insn`, `pc_fwd/bwd`, `reg`, `causal`, `liveness`, `unique`, `ill`, `cover`; depths per check; `mode bmc` (default) or `prove` for unbounded. Useful to know which ISA properties are usually bounded and what moving to `prove` assumes (pipeline invariants to provide).
 
+### 2.3 riscv-formal, RVFI interface
+- URL (read on 2026-10-30): https://github.com/YosysHQ/riscv-formal (`docs/source/rvfi.rst`)
+- Contribution: the `rvfi_*` signals and their conventions: `rvfi_order` unique and gapless; `rvfi_trap` for an undecodable instruction, a forbidden memory access, a misaligned jump; `rvfi_intr` on the first retirement of a handler (pc different from the previous `pc_wdata`); `rd_addr` zero without a write, zero data for x0; memory: without `RISCV_FORMAL_ALIGNED_MEM`, address of the least significant byte and relative masks. Used for the graft ([rvfi-evaluation.md](rvfi-evaluation.en.md), last section).
+
 ## 3. Unbounded model checking (k-induction, IC3/PDR)
 
 ### 3.1 Bradley, IC3 (page not opened, see section 6)

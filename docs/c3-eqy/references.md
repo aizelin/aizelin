@@ -41,6 +41,10 @@ Recherche du 2026-10-23. Chaque entrée n'est listée que si la page a été eff
 - URL (lue) : https://yosyshq.readthedocs.io/projects/riscv-formal/en/latest/procedure.html
 - Apport : checks `insn`, `pc_fwd/bwd`, `reg`, `causal`, `liveness`, `unique`, `ill`, `cover` ; profondeurs par check ; `mode bmc` (défaut) ou `prove` pour l'illimité. Utile pour savoir quelles propriétés ISA sont habituellement bornées et ce qu'un passage en `prove` suppose (invariants de pipeline à fournir).
 
+### 2.3 riscv-formal, interface RVFI
+- URL (lue le 2026-10-30) : https://github.com/YosysHQ/riscv-formal (`docs/source/rvfi.rst`)
+- Apport : signaux `rvfi_*` et leurs conventions : `rvfi_order` unique et sans trou ; `rvfi_trap` pour une instruction indécodable, un accès mémoire interdit, un saut mal aligné ; `rvfi_intr` au premier retrait d'un gestionnaire (pc différent du `pc_wdata` précédent) ; `rd_addr` nul sans écriture, données nulles pour x0 ; mémoire : sans `RISCV_FORMAL_ALIGNED_MEM`, adresse de l'octet de poids faible et masques relatifs. Utilisé pour la greffe ([rvfi-evaluation.md](rvfi-evaluation.md), dernière section).
+
 ## 3. Model checking non borné (k-induction, IC3/PDR)
 
 ### 3.1 Bradley, IC3 (page non ouverte, voir section 6)
