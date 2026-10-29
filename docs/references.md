@@ -1,5 +1,7 @@
 # Références
 
+**Français** · [English](references.en.md)
+
 ## Socle
 - Erbsen, Gruetter, Choi, Wood, Chlipala, *Integration Verification across Software and Hardware for a Simple Embedded System*, PLDI 2021. DOI 10.1145/3453483.3454065. Page du projet : https://adam.chlipala.net/papers/LightbulbPLDI21/
 - bedrock2 (langage, compilateur vers RISC-V, `processor/`, `end2end/`) : https://github.com/mit-plv/bedrock2

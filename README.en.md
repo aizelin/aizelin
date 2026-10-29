@@ -221,7 +221,7 @@ lab/           Aizelin Lab: 3D view and trace replay page (index.html), example 
 
 ## Acknowledgements
 
-Aizelin builds on the work of the MIT PLV team: [bedrock2](https://github.com/mit-plv/bedrock2), Kami and riscv-coq, and on CompCert (INRIA), Yosys, nextpnr and Verilator. Full references are in [docs/references.md](docs/references.md). Position with respect to existing work: [docs/etat-de-l-art.en.md](docs/etat-de-l-art.en.md).
+Aizelin builds on the work of the MIT PLV team: [bedrock2](https://github.com/mit-plv/bedrock2), Kami and riscv-coq, and on CompCert (INRIA), Yosys, nextpnr and Verilator. Full references are in [docs/references.md](docs/references.en.md). Position with respect to existing work: [docs/etat-de-l-art.en.md](docs/etat-de-l-art.en.md).
 
 ## About the name
 
