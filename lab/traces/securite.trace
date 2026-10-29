@@ -1,6 +1,7 @@
 # aizelin-lab trace 1
 # spec Trace rejouée contre la spécification des théorèmes, extraite de Coq (scripts/spec-check.sh) : 54 114 instructions, 34 232 écritures de registre, 15 210 rangements sur le bus et 31 fautes d'accès identiques à ceux du matériel ; aucun caractère écrit, ni par la spécification ni par le matériel, aucun écart.
 # note image modifiée : à 0x3038, le consommateur charge 0x4 au lieu de l'adresse du port de sortie, et son rangement vise 0x400c, dans la pile du producteur. Ce n'est pas l'image vérifiée : la trace montre la réaction du matériel et du noyau, hors des théorèmes.
+# pipe securite.pipe.gz
 # image : mots non nuls de program0..3.hex (adresse, mot)
 I 0 10000293
 I 4 30529073

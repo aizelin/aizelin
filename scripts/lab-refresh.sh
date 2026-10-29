@@ -2,7 +2,8 @@
 # Aizelin Lab : refait d'un coup tout ce qui, dans lab/, dépend du Verilog (après un changement du matériel, de
 # system.v ou de la spécification), dans l'ordre où chaque étape a besoin de la précédente :
 #   traces  — traces de la démo et du mode sécurité (scripts/lab-trace.sh, scripts/lab-securite.sh), sur l'image IMG,
-#             contrôlée d'abord contre l'image formelle (scripts/hex-to-coq.py --check proofs/kernel/KImageWords.v) ;
+#             contrôlée d'abord contre l'image formelle (scripts/hex-to-coq.py --check proofs/kernel/KImageWords.v),
+#             avec le pipeline de toute la simulation à côté (PIPEALL=1 : traces/demo.pipe.gz, securite.pipe.gz) ;
 #   prog    — traces des programmes nus (scripts/lab-prog.sh), qui réécrit leurs en-têtes : les lignes de
 #             concordance des étapes suivantes sont donc toujours refaites après elle ;
 #   spec    — ligne « # spec » des sept traces : rejeu contre la spécification extraite de Coq, par un binaire
@@ -61,8 +62,8 @@ mkdir -p "$OUT"
 if has traces; then
   step "traces de la démo et du mode sécurité"
   python3 "$root/scripts/hex-to-coq.py" "$IMG" --check "$root/proofs/kernel/KImageWords.v"
-  IMG=$IMG OUT=$(fresh trace) bash "$root/scripts/lab-trace.sh"
-  IMG=$IMG OUT=$(fresh securite) bash "$root/scripts/lab-securite.sh"
+  PIPEALL=1 IMG=$IMG OUT=$(fresh trace) bash "$root/scripts/lab-trace.sh"
+  PIPEALL=1 IMG=$IMG OUT=$(fresh securite) bash "$root/scripts/lab-securite.sh"
 fi
 
 if has prog; then

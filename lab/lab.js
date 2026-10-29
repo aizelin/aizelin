@@ -132,6 +132,8 @@ function trData(t) {
 
 // ---------------------------------------------------------------------------------------------------------
 // Lecture de la trace
+// élément d'un étage dans une ligne P : « - » (vide), pc:instruction:époque, ou pc:instruction (attente mémoire)
+function pslot(s) { if (s === "-") return null; const [pc, inst, ep] = s.split(":"); return { pc: parseInt(pc, 16) >>> 0, inst: parseInt(inst, 16) >>> 0, ep: ep === undefined ? -1 : +ep }; }
 function parseTrace(text) {
   const lines = text.split("\n");
   let nR = 0, nM = 0, nC = 0, nD = 0;
@@ -140,11 +142,10 @@ function parseTrace(text) {
     n: 0, cycles: 0, img: new Uint32Array(RAM_BYTES / 4),
     R: { cyc: new Uint32Array(nR), kind: new Uint8Array(nR), pc: new Uint32Array(nR), inst: new Uint32Array(nR), rd: new Int8Array(nR), val: new Uint32Array(nR), cls: new Int8Array(nR) },
     W: { cyc: [], addr: [], data: [] }, Rd: { cyc: [], addr: [] }, C: { cyc: [], code: [] }, D: { cyc: [], pc: [] },
-    P: { cyc: [], fpc: [], fe: [], ee: [], slots: [], rules: [] }, notes: [], spec: "", sail: "", gate: "",
+    P: { cyc: [], fpc: [], fe: [], ee: [], slots: [], rules: [] }, notes: [], spec: "", sail: "", gate: "", pipe: "",
     prog: null, expect: null, source: "", regions: DEMO_REGIONS.concat(MMIO_REGIONS), labels: new Map(), mtvec: -1,
   };
   const own = [];
-  const slot = (s) => { if (s === "-") return null; const [pc, inst, ep] = s.split(":"); return { pc: parseInt(pc, 16) >>> 0, inst: parseInt(inst, 16) >>> 0, ep: ep === undefined ? -1 : +ep }; };
   if (!lines[0] || !lines[0].startsWith("# aizelin-lab trace")) throw new Error(L("ce fichier n'est pas une trace d'Aizelin Lab", "this file is not an Aizelin Lab trace"));
   let i = 0;
   for (const l of lines) {
@@ -152,6 +153,7 @@ function parseTrace(text) {
     if (l.startsWith("# spec ")) { T.spec = trData(l.slice(7)); continue; }
     if (l.startsWith("# sail ")) { T.sail = trData(l.slice(7)); continue; }
     if (l.startsWith("# portes ")) { T.gate = trData(l.slice(9)); continue; }
+    if (l.startsWith("# pipe ")) { T.pipe = l.slice(7).trim(); continue; }   // pipeline complet à côté (loadPipe)
     // programme nu (scripts/lab-prog.py) : nom et description, sortie attendue, source, disposition, étiquettes
     if (l.startsWith("# programme ")) { const [name, desc] = l.slice(12).split("|"); T.prog = { name: trData(name), desc: trData(desc || "") }; continue; }
     if (l.startsWith("# attendu ")) { T.expect = unescapeBytes(l.slice(10)); continue; }
@@ -183,7 +185,7 @@ function parseTrace(text) {
       case "E": T.cycles = +f[1]; break;
       case "P":
         T.P.cyc.push(+f[1]); T.P.fpc.push(parseInt(f[2], 16) >>> 0); T.P.fe.push(+f[3]); T.P.ee.push(+f[4]);
-        T.P.slots.push([slot(f[5]), slot(f[6]), slot(f[7]), slot(f[8])]);
+        T.P.slots.push([pslot(f[5]), pslot(f[6]), pslot(f[7]), pslot(f[8])]);
         T.P.rules.push(f[9] === undefined ? -1 : parseInt(f[9], 16));
         break;
     }
@@ -402,9 +404,47 @@ function load(text, name) {
     `${df(T.cycles && T.n ? (T.cycles / T.n) : 0, 2)} cycles per instruction on average`);
   if (S.resume && S.resume.name === name) S.k = Math.max(0, Math.min(T.n, S.resume.k | 0));
   S.resume = null;
-  drawTimeline(); renderMeasures(T); render(); quizReset();
+  $("gopipe").hidden = false;
+  drawTimeline(); renderMeasures(T); render(); quizReset(); loadPipe(T, name);
   if (typeof V3 !== "undefined") V3.onLoad();
   setStatus("");
+}
+
+// Pipeline de toute la trace (ligne « # pipe », scripts/lab-trace.sh avec PIPEALL=1) : fichier compressé lu après la
+// trace, qui remplace la fenêtre de lignes P (les mêmes lignes sur la fenêtre, contrôlées par scripts/lab-trace.py).
+// 200 000 cycles : tableaux typés, et slots[i] construit à la demande pour garder la forme de la fenêtre.
+function loadPipe(T, name) {
+  if (!T.pipe || window.LAB_TRACES || typeof DecompressionStream === "undefined" || !name.includes("/")) return;
+  T.pipeLoading = true;
+  fetch(name.replace(/[^/]*$/, "") + T.pipe)
+    .then((r) => { if (!r.ok) throw new Error(); return r.arrayBuffer(); })
+    .then((buf) => {   // gzip (1f 8b), ou déjà décompressé par un serveur qui l'a servi avec Content-Encoding
+      const b = new Uint8Array(buf);
+      return b[0] === 0x1f && b[1] === 0x8b ? new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text() : new TextDecoder().decode(b);
+    })
+    .then((txt) => {
+      const lines = txt.split("\n").filter((l) => l.startsWith("P ")), n = lines.length;
+      if (!n || S.T !== T) return;
+      const P = { cyc: new Uint32Array(n), fpc: new Uint32Array(n), fe: new Uint8Array(n), ee: new Uint8Array(n), rules: new Int32Array(n),
+        spc: new Uint32Array(4 * n), sinst: new Uint32Array(4 * n), sep: new Int8Array(4 * n).fill(-2) };
+      for (let i = 0; i < n; i++) {
+        const f = lines[i].split(" ");
+        P.cyc[i] = +f[1]; P.fpc[i] = parseInt(f[2], 16) >>> 0; P.fe[i] = +f[3]; P.ee[i] = +f[4];
+        P.rules[i] = f[9] === undefined ? -1 : parseInt(f[9], 16);
+        for (let s = 0; s < 4; s++) {
+          const e = pslot(f[5 + s]); if (!e) continue;
+          P.spc[4 * i + s] = e.pc; P.sinst[4 * i + s] = e.inst; P.sep[4 * i + s] = e.ep;
+        }
+      }
+      if (P.cyc[n - 1] - P.cyc[0] !== n - 1) return;   // cycles consécutifs, sinon la fenêtre reste
+      const slotsAt = (i) => [0, 1, 2, 3].map((s) => P.sep[4 * i + s] === -2 ? null : { pc: P.spc[4 * i + s], inst: P.sinst[4 * i + s], ep: P.sep[4 * i + s] });
+      P.slots = new Proxy([], { get: (o, k) => k === "length" ? n : typeof k === "string" && /^\d+$/.test(k) ? slotsAt(+k) : o[k] });
+      T.P = P; T.pipeFull = true; T.pipeLoading = false;
+      $("gopipe").hidden = true; if ($("v3-gowin")) $("v3-gowin").hidden = true;   // plus de fenêtre où aller
+      render(); if (typeof V3 !== "undefined") V3.refresh();
+    })
+    .catch(() => { /* pas de fichier, ou réponse illisible : la fenêtre seule */ })
+    .finally(() => { if (T.pipeLoading) { T.pipeLoading = false; if (S.T === T) render(); } });
 }
 
 // ---------------------------------------------------------------------------------------------------------
@@ -683,7 +723,11 @@ function renderPipe(T, t) {
     $("pipe-win").textContent = ""; return;
   }
   const a = P.cyc[0], b = P.cyc[P.cyc.length - 1];
-  $("pipe-win").textContent = L(`fenêtre enregistrée : cycles ${nf(a)} à ${nf(b)}`, `recorded window: cycles ${nf(a)} to ${nf(b)}`);
+  // toute la simulation : pipeline complet chargé, ou fenêtre qui couvre déjà tout (programmes nus, PIPEFROM=0)
+  const all = T.pipeFull || (a <= 1 && b >= T.cycles - 1);
+  $("gopipe").hidden = all;
+  $("pipe-win").textContent = all ? L(`toute la simulation enregistrée : cycles ${nf(a)} à ${nf(b)}`, `whole simulation recorded: cycles ${nf(a)} to ${nf(b)}`) :
+    L(`fenêtre enregistrée : cycles ${nf(a)} à ${nf(b)}`, `recorded window: cycles ${nf(a)} to ${nf(b)}`) + (T.pipeLoading ? L(" (pipeline complet en cours de chargement)", " (full pipeline loading)") : "");
   $("pipe-cyc").textContent = nf(t);
   const i = t - a;
   if (i < 0 || i >= P.cyc.length || P.cyc[i] !== t) {
