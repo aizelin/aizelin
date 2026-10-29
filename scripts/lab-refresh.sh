@@ -15,7 +15,10 @@
 #   fpga    — placement réel sur le FPGA, lab/fpga-data.js (scripts/lab-fpga.sh, qui lit l'image de demo.trace) ;
 #   aleatoire (hors défaut) — programmes aléatoires de gen.py aux portes (scripts/random-gate-sim.sh, netlist reprise
 #             de l'étape portes, SEEDS graines par variante, défaut 10).
-# Une étape qui échoue arrête le script (une trace sans sa ligne de concordance ne doit pas passer inaperçue).
+# Les prérequis de toutes les étapes choisies sont vérifiés avant la première ; une étape qui échoue arrête le script
+# (une trace sans sa ligne de concordance ne doit pas passer inaperçue).
+# Mesure du 2026-10-29 (Verilog de main à 551e388, clone neuf de lab-3d) : les sept traces refaites identiques à celles
+# du dépôt, les cinq programmes nus avec en plus leur ligne « # sail », sim.js et sim.wasm identiques.
 # Variables : CLONE (system.v, défaut ~/risc-v), GEN (Verilog à mémoire programme de 2^12 mots, défaut
 # $CLONE/hw/rtl/generated-iaddr12), GEN10 (défaut $CLONE/hw/rtl/generated), IMG (image vérifiée program0..3.hex,
 # défaut ~/demo-build), SPEC, SAIL, SAIL_CONFIG, STEPS (défaut « traces prog spec sail portes wasm fpga »),
@@ -35,6 +38,21 @@ progs=$(cd "$root/verif/lab/prog" && ls *.s | grep -v '^lib\.s$' | sed 's/\.s$//
 has() { case " $STEPS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 fresh() { rm -rf "${OUT:?}/$1"; mkdir -p "$OUT/$1"; echo "$OUT/$1"; }
 step() { echo; echo "######## $1 ($(date +%H:%M:%S))"; }
+# prérequis de toutes les étapes choisies, vérifiés avant la première (les étapes durent des heures en tout)
+need=() integ=$CLONE/deps/bedrock2/processor/integration
+chk() { [ -e "$1" ] || need+=("$2 : $1"); }
+chk "$integ/system.v" "system.v (CLONE)"
+if has traces || has prog || has wasm || has fpga; then chk "$GEN/mkTop.v" "Verilog (GEN)"; fi
+if has traces; then chk "$IMG/program0.hex" "image vérifiée (IMG)"; fi
+if has spec; then
+  if [ -n "${SPEC:-}" ]; then chk "$SPEC" "spec-check (SPEC)"
+  else chk "$CLONE/deps/bedrock2/processor/src/processor/SpecExec.vo" "clone construit (CLONE) ou binaire SPEC"; fi
+fi
+if has sail; then chk "${SAIL:-SAIL non défini}" "sail_riscv_sim (SAIL)"; chk "${SAIL_CONFIG:-SAIL_CONFIG non défini}" "configuration Sail (SAIL_CONFIG)"; fi
+if has portes || has aleatoire; then chk "$GEN10/mkTop.v" "Verilog à 2^10 mots (GEN10)"; fi
+if has wasm; then chk "${EMSDK:-$HOME/ext/emsdk}/emsdk_env.sh" "Emscripten (EMSDK)"; fi
+if has fpga; then chk "$integ/ecp5evn.lpf" "contraintes de la carte (CLONE)"; fi
+if [ ${#need[@]} -gt 0 ]; then printf 'prérequis manquant : %s\n' "${need[@]}"; exit 1; fi
 mkdir -p "$OUT"
 
 if has traces; then
