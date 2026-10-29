@@ -2,7 +2,7 @@
 
 [Français](j8-theoreme-final.md) · **English** — translation of the French document, which remains the reference.
 
-Status on 2026-10-25 (branch `a5-hw`), with the additions of C6, C7 and T14 up to 2026-10-27. This document gathers what milestones J4 to J8 established, where it lives in `proofs/`, under which assumptions, and what remains. The trust gaps are kept up to date in [tcb.md](tcb.md); the logs of each step are [j4-modele-noyau.md](j4-modele-noyau.en.md), [j5-micronoyau.md](j5-micronoyau.en.md), [j6-programmes-utilisateur.md](j6-programmes-utilisateur.md) and [c4-isolation-memoire.md](c4-isolation-memoire.en.md) (in French).
+Status on 2026-10-25 (branch `a5-hw`), with the additions of C6, C7 and T14 up to 2026-10-27. This document gathers what milestones J4 to J8 established, where it lives in `proofs/`, under which assumptions, and what remains. The trust gaps are kept up to date in [tcb.md](tcb.md); the logs of each step are [j4-modele-noyau.md](j4-modele-noyau.en.md), [j5-micronoyau.md](j5-micronoyau.en.md), [j6-programmes-utilisateur.md](j6-programmes-utilisateur.en.md) and [c4-isolation-memoire.md](c4-isolation-memoire.en.md) (in French).
 
 ## 0. The hardware theorem
 
