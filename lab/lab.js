@@ -118,6 +118,8 @@ const TRACE_EN_RE = [
       .replace(/caractères/, "characters").replace(/ et /, " and ")} identical to those of the hardware${none ? "; no character written, neither by the specification nor by the hardware" : ""}, no discrepancy.`],
   [/^Trace confrontée au modèle officiel Sail \(sail-riscv, scripts\/sail-lab\.py\) : (\S+(?: \d+)*) instructions identiques jusqu'à la boucle de fin \(adresses et bancs de registres\)(?:, dont (\d+) traps)?, aucun écart\.$/,
     (m, n, t) => `Trace checked against the official Sail model (sail-riscv, scripts/sail-lab.py): ${n.replace(/ /g, ",")} identical instructions up to the final loop (addresses and register files)${t ? `, including ${t} traps` : ""}, no discrepancy.`],
+  [/^Exécuté aussi par le processeur aux portes \(synthèse Yosys pour l'ECP5, mémoire programme de 1 024 mots, (\S+(?: \d+)*) LUT4, scripts\/prog-gate-sim\.sh\) : (\S+(?: \d+)*) transitions de sortie et (\S+(?: \d+)*) octets série identiques au RTL, instants compris, aucun écart\.$/,
+    (m, l, o, b) => `Also run by the gate-level processor (Yosys synthesis for the ECP5, 1,024-word program memory, ${l.replace(/ /g, ",")} LUT4, scripts/prog-gate-sim.sh): ${o.replace(/ /g, ",")} output transitions and ${b.replace(/ /g, ",")} serial bytes identical to the RTL, timing included, no discrepancy.`],
   [/^deux écritures sur le port à (\d+) cycles d'écart \(moins de 270 : octet perdu sur la carte\) ; la simulation, elle, les reçoit tous$/,
     "two writes to the port $1 cycles apart (less than 270: a byte lost on the board); the simulation receives them all"],
 ];
@@ -138,7 +140,7 @@ function parseTrace(text) {
     n: 0, cycles: 0, img: new Uint32Array(RAM_BYTES / 4),
     R: { cyc: new Uint32Array(nR), kind: new Uint8Array(nR), pc: new Uint32Array(nR), inst: new Uint32Array(nR), rd: new Int8Array(nR), val: new Uint32Array(nR), cls: new Int8Array(nR) },
     W: { cyc: [], addr: [], data: [] }, Rd: { cyc: [], addr: [] }, C: { cyc: [], code: [] }, D: { cyc: [], pc: [] },
-    P: { cyc: [], fpc: [], fe: [], ee: [], slots: [], rules: [] }, notes: [], spec: "", sail: "",
+    P: { cyc: [], fpc: [], fe: [], ee: [], slots: [], rules: [] }, notes: [], spec: "", sail: "", gate: "",
     prog: null, expect: null, source: "", regions: DEMO_REGIONS.concat(MMIO_REGIONS), labels: new Map(), mtvec: -1,
   };
   const own = [];
@@ -149,6 +151,7 @@ function parseTrace(text) {
     if (l.startsWith("# note ")) { T.notes.push(trData(l.slice(7))); continue; }
     if (l.startsWith("# spec ")) { T.spec = trData(l.slice(7)); continue; }
     if (l.startsWith("# sail ")) { T.sail = trData(l.slice(7)); continue; }
+    if (l.startsWith("# portes ")) { T.gate = trData(l.slice(9)); continue; }
     // programme nu (scripts/lab-prog.py) : nom et description, sortie attendue, source, disposition, étiquettes
     if (l.startsWith("# programme ")) { const [name, desc] = l.slice(12).split("|"); T.prog = { name: trData(name), desc: trData(desc || "") }; continue; }
     if (l.startsWith("# attendu ")) { T.expect = unescapeBytes(l.slice(10)); continue; }
@@ -385,9 +388,10 @@ function load(text, name) {
   // légende de la frise : classes de code de la trace (image vérifiée, ou programme nu)
   if (!S.legend) S.legend = $("legend-cls").innerHTML;
   $("legend-cls").innerHTML = T.prog ? L(`<span><span class="dot c-prog"></span>programme ${escapeHtml(T.prog.name)} (mode M, sans noyau)</span>`, `<span><span class="dot c-prog"></span>program ${escapeHtml(T.prog.name)} (M mode, no kernel)</span>`) : S.legend;
-  // concordance avec la spécification extraite (# spec) et, pour un programme écrit dans la page, avec Sail (# sail)
-  $("spec").textContent = [T.spec, T.sail].filter(Boolean).join(" ");
-  $("spec").hidden = !T.spec && !T.sail;
+  // concordance avec la spécification extraite (# spec), pour un programme écrit dans la page avec Sail (# sail), et,
+  // pour les programmes nus, avec le processeur aux portes (# portes, scripts/prog-gate-sim.sh)
+  $("spec").textContent = [T.spec, T.sail, T.gate].filter(Boolean).join(" ");
+  $("spec").hidden = !T.spec && !T.sail && !T.gate;
   const sel = $("tracesel"); if ([...sel.options].some((o) => o.value === name)) sel.value = name; else sel.selectedIndex = -1;
   $("stats").textContent = L(`${nf(T.n)} instructions retirées · ${nf(T.cycles)} cycles · ` +
     `${T.C.cyc.length} caractères · ${nf(T.D.cyc.length)} instructions de mauvais chemin écartées · ` +

@@ -12,7 +12,9 @@
 # régénéré.  Variables : CLONE (system.v, défaut ~/risc-v), GEN (défaut $CLONE/hw/rtl/generated, mémoire programme
 # de 2^10 mots, assez pour ces programmes : avec generated-iaddr12, la netlist fait 141 Mo et g++ ne l'avait pas
 # compilée en 45 min), PROGOUT (défaut ~/lab-build-prog), PROGS (défaut : tous), OUT (défaut ~/prog-gate-sim),
-# JOBS (compilation, défaut 1 : la netlist fait ~95 Mo de Verilog et g++ peut épuiser la mémoire de WSL), BSC_HOME.
+# JOBS (compilation, défaut 1 : la netlist fait ~95 Mo de Verilog et g++ peut épuiser la mémoire de WSL), BSC_HOME,
+# STAMP=1 : écrit dans la trace de chaque programme identique (TRACEDIR/prog-<nom>.trace, défaut lab/traces) une
+# ligne d'en-tête « # portes … », affichée par Aizelin Lab, juste après la ligne « # spec » s'il y en a une.
 # Mesure du 2026-10-28 (Verilog de main à 551e388) : les cinq programmes IDENTIQUES au RTL, sortie attendue comprise,
 # 76 à 402 s de simulation de la netlist par programme (docs/j2-synthese-ecp5.md §3 quinquies).
 set -euo pipefail
@@ -81,6 +83,8 @@ if [ ! -x gate/sim ]; then
     cells_beh.v "$root/eqy/mult18x18d-model.v" > gate.build.log 2>&1 || { tail -20 gate.build.log; exit 1; }
 fi
 
+luts=$(awk '/design hierarchy/ { d = 1 } d' stat.txt 2>/dev/null | awk '$1 == "LUT4" { n = $2 } END { print n }' || true)
+export STAMP=${STAMP:-0} TRACEDIR=${TRACEDIR:-$root/lab/traces} LUTS=${luts:-?}
 status=0
 for n in $names; do
   d=run-$n; rm -rf "$d"; mkdir -p "$d"; cp "$PROGOUT/$n"/program[0-3].hex "$d/"
@@ -111,6 +115,18 @@ if not same:
             print("  première différence, ligne %d :\n    RTL   %s\n    porte %s" % (i, a, b)); break
     else:
         print("  longueurs : RTL %d, netlist %d" % (len(rtl), len(gate)))
+if ok and os.environ.get("STAMP") == "1":
+    # ligne « # portes » : après la ligne « # spec » (que scripts/spec-check.sh met en deuxième ligne), sinon après la
+    # première ; l'ordre ne dépend donc pas de l'ordre des deux tampons
+    sp = lambda k: format(int(k), ",").replace(",", " ") if str(k).isdigit() else str(k)
+    stamp = ("# portes Exécuté aussi par le processeur aux portes (synthèse Yosys pour l'ECP5, mémoire programme de "
+             "1 024 mots, %s LUT4, scripts/prog-gate-sim.sh) : %s transitions de sortie et %s octets série identiques "
+             "au RTL, instants compris, aucun écart." % (sp(os.environ["LUTS"]), sp(outs), sp(len(got(rtl)))))
+    t = os.path.join(os.environ["TRACEDIR"], "prog-%s.trace" % n)
+    L = [l for l in open(t, encoding="utf-8").read().split("\n") if not l.startswith("# portes ")]
+    at = 2 if len(L) > 1 and L[1].startswith("# spec ") else 1
+    open(t, "w", encoding="utf-8", newline="\n").write("\n".join(L[:at] + [stamp] + L[at:]))
+    print("  ligne « # portes » écrite dans " + t)
 sys.exit(0 if ok else 1)
 PY
 done

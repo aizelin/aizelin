@@ -1,5 +1,6 @@
 # aizelin-lab trace 1
 # spec Trace rejouée contre la spécification des théorèmes, extraite de Coq (scripts/spec-check.sh) : 11 301 instructions, 5 822 écritures de registre, 201 rangements sur le bus et 75 caractères identiques à ceux du matériel, aucun écart.
+# portes Exécuté aussi par le processeur aux portes (synthèse Yosys pour l'ECP5, mémoire programme de 1 024 mots, 49 371 LUT4, scripts/prog-gate-sim.sh) : 481 transitions de sortie et 75 octets série identiques au RTL, instants compris, aucun écart.
 # note programme nu chargé à la place de l'image vérifiée : ni noyau ni processus ; seul le théorème du processeur (KamiPrivEnd.p4mm_priv_sound) couvre son exécution, les théorèmes du système portent sur l'image vérifiée.
 # programme tri|Trie en mémoire un tableau de dix nombres (tri à bulles : lw, sw, comparaisons) et l'écrit avant et après.
 # attendu tableau : 42 7 19 3 88 21 5 64 11 30\nen ordre : 3 5 7 11 19 21 30 42 64 88\n
