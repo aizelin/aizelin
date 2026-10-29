@@ -31,7 +31,7 @@ Chaque flèche est soit un théorème Rocq, soit un écart explicitement listé 
 
 | | |
 |---|---|
-| **Processeur** | RV32I + M + Zicsr, traps précis, interruptions logicielles et timer, PMP à 4 entrées (données **et** fetch) |
+| **Processeur** | RV32I + M + Zicsr, traps précis, interruption du timer, PMP à 4 entrées (données **et** fetch) |
 | **Preuves** | 3 axiomes standard pour le socle ; 2 pour le théorème final ; aucun lemme admis |
 | **Silicium** | ≈ 50 000 LUT4 sur ECP5-85k, 5,8 MHz, simulation aux portes identique au RTL |
 | **Logiciel** | micronoyau (processus, messages, tourniquet) + 2 programmes C en mode U |
@@ -61,7 +61,7 @@ Le nom **Aizelin** désigne l'ensemble de la pile. Chaque couche porte un nom de
 | J1b | Fermer les écarts de preuve du socle (preuves désactivées, lemmes admis) | **fait** (2026-10-10) : plus aucun axiome non standard |
 | J1 | Reproduction de la démo ampoule + audit d'écarts | **fait** (2026-10-12) |
 | J2 | RTL → portes, équivalence, FPGA | **en grande partie** : synthèse, placement-routage, simulation aux portes, tests d'architecture ; l'équivalence non bornée RTL↔netlist n'a pas abouti (C3 : eqy, ABC, rIC3 sans verdict ; contrôle borné à 140 cycles depuis le reset avec M) ; restent RVFI/riscv-formal et un essai sur carte |
-| J3 | Extensions du CPU | **fait** : M, Zicsr, traps précis, interruptions (logicielles et timer), protection mémoire PMP sur les données et sur le fetch (C4b), reconfigurée par processus (C4a) ; T-priv démontré |
+| J3 | Extensions du CPU | **fait** : M, Zicsr, traps précis, interruptions (timer ; logicielles jusqu'à `isa-conf`, 2026-10-29, où `mip.MSIP` passe en lecture seule comme le veut l'ISA), protection mémoire PMP sur les données et sur le fetch (C4b), reconfigurée par processus (C4a) ; T-priv démontré |
 | J4 | Modèle d'exécution du noyau | **fait** : `trap_entry`, `trap_exit`, tremplin prouvés au niveau ISA |
 | J5 | Micronoyau prouvé | **fait** : noyau bedrock2 prouvé contre une spécification abstraite, compilé, théorème d'isolation |
 | J6 | Programmes utilisateur CompCert | **fait** : deux processus qui échangent un message à travers le noyau, démo sur le RTL (Verilator), validateur de traduction, `boot.s` prouvé, confinement du mode U |
@@ -77,7 +77,7 @@ Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journaux techniques 
 
 - **Socle réellement vérifié.** Le théorème de la démo bedrock2 (`end2end_lightbulb`) publié par l'amont dépendait d'un axiome « tricheur » et de 4 lemmes admis. On a réactivé 19 preuves désactivées, réparé 2 fichiers, démontré les 4 lemmes. Résultat : **3 axiomes standard de logique classique**, rien d'autre.
 - **Chaîne matérielle.** Kami → Bluespec → Verilog (identique en simulation au Verilog livré de 2020), synthèse Yosys, placement-routage nextpnr (ECP5-85k), simulation aux portes, équivalence RTL↔netlist bornée à 12 cycles. Environ 50 000 LUT4, 5,8 MHz.
-- **Processeur privilégié.** Extension M, Zicsr, traps précis, interruptions logicielles et de timer, PMP à quatre entrées. Deux théorèmes coexistent : **T-user** (la démo, inchangée) et **T-priv** (un pas du matériel correspond à un pas de la spécification privilégiée). Tests différentiels aléatoires contre une référence indépendante ; riscv-arch-test (I, M, `privilege`) : 54 tests sur 55 identiques à QEMU, le dernier ne différant que par une adresse absolue. `misa` se lit `0x40101100` (RV32, I, M, mode U).
+- **Processeur privilégié.** Extension M, Zicsr, traps précis, interruption du timer (`mip.MSIP` en lecture seule depuis `isa-conf`), PMP à quatre entrées. Deux théorèmes coexistent : **T-user** (la démo, inchangée) et **T-priv** (un pas du matériel correspond à un pas de la spécification privilégiée). Tests différentiels aléatoires contre une référence indépendante ; riscv-arch-test (I, M, `privilege`) : 54 tests sur 55 identiques à QEMU, le dernier ne différant que par une adresse absolue. `misa` se lit `0x40101100` (RV32, I, M, mode U).
 - **Noyau.** Un micronoyau (processus, files de messages, ordonnanceur en tourniquet) écrit en bedrock2, prouvé contre une spécification abstraite, compilé par `compiler_correct`, avec les stubs d'entrée/sortie de trap et `boot.s` prouvés au niveau ISA. La conformité du code compilé, du cycle d'une trap (`trap_cycle`) et du confinement du mode utilisateur par la PMP (`user_phase_cycle`) est démontrée, avec 2 axiomes standard.
 - **Programmes utilisateur.** Un producteur et un consommateur écrits en C, compilés par CompCert, tournent en mode U sous PMP et échangent « Hello from CompCert » caractère par caractère ; la démo s'exécute sur le RTL. Un **validateur de traduction** (décodeur de riscv-coq) vérifie que les binaires contiennent exactement les instructions des `.s`.
 - **Sûreté des programmes (J7).** Pour ces deux binaires, toute exécution en mode U se termine par un trap pris à l'un des quatre `ecall`, avec les registres et la mémoire attendus (`user_UT`). Cette preuve est branchée sur le bouclage : à partir de `boot.s`, toute exécution enchaîne autant de phases complètes (programme utilisateur, cycle du noyau) qu'on veut, et ce sont les phases de l'exécution (`KChain9.liveC_all`, `KFinalC.system_from_reset_C` ; l'ancien `boot_live2`/`Live` ne reliait que la première, voir `docs/tcb.md`).
