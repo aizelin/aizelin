@@ -1,5 +1,7 @@
 # J3b — Option A : Zicsr, traps précis, timer, mode U et PMP
 
+**Français** · [English](j3b-zicsr-traps.en.md)
+
 Décision de l'utilisateur le 2026-10-14 : « full focus sur A », repli possible sur B ou C ([ADR-0005](decisions/ADR-0005-isolation-apres-j3a.md)). Ce document est le plan de travail ; il est mis à jour à chaque étape.
 
 ## 1. Architecture de preuve retenue

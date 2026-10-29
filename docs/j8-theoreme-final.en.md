@@ -84,7 +84,7 @@ The following statements remain useful on their own:
 - `KFinalC.system_runs_hex_C`: the same conclusion from the arrival state of the `mret` of `boot.s` (`StRet`), without speaking of the boot code;
 - `KFinal.system_runs_abs_hex`: moreover, there is an initial abstract state `cs` such that every phase is a `CUser` step then a `CTrap` step of `KIso` (`LiveA`); `KFinal.abs_isolation` then applies `KIso.isolation_concrete` (non-interference on the contexts and queues per domain). `LiveA` is built on `Live` and therefore has the same weakness; the linked version is `KChain10.good2L_step` (every phase of the execution extends the same `CRun`), composed with the processor in `KHwL.hw_system_abs` (§ 0).
 
-What this software statement does **not** say on its own: nothing about the Kami processor (that is the subject of § 0, through T-priv, [j3b-zicsr-traps.md](j3b-zicsr-traps.md)), nothing about liveness in bounded time (the timer is an oracle), nothing about what the programs compute beyond their safety (`UT`) and the message exchanged.
+What this software statement does **not** say on its own: nothing about the Kami processor (that is the subject of § 0, through T-priv, [j3b-zicsr-traps.md](j3b-zicsr-traps.en.md)), nothing about liveness in bounded time (the timer is an oracle), nothing about what the programs compute beyond their safety (`UT`) and the message exchanged.
 
 ## 2. The chain, from the bottom up
 
