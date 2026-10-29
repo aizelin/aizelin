@@ -2,7 +2,7 @@
 
 [Français](j8-theoreme-final.md) · **English** — translation of the French document, which remains the reference.
 
-Status on 2026-10-25 (branch `a5-hw`), with the additions of C6, C7 and T14 up to 2026-10-27. This document gathers what milestones J4 to J8 established, where it lives in `proofs/`, under which assumptions, and what remains. The trust gaps are kept up to date in [tcb.md](tcb.md); the logs of each step are [j4-modele-noyau.md](j4-modele-noyau.en.md), [j5-micronoyau.md](j5-micronoyau.en.md), [j6-programmes-utilisateur.md](j6-programmes-utilisateur.md) and [c4-isolation-memoire.md](c4-isolation-memoire.md) (in French).
+Status on 2026-10-25 (branch `a5-hw`), with the additions of C6, C7 and T14 up to 2026-10-27. This document gathers what milestones J4 to J8 established, where it lives in `proofs/`, under which assumptions, and what remains. The trust gaps are kept up to date in [tcb.md](tcb.md); the logs of each step are [j4-modele-noyau.md](j4-modele-noyau.en.md), [j5-micronoyau.md](j5-micronoyau.en.md), [j6-programmes-utilisateur.md](j6-programmes-utilisateur.md) and [c4-isolation-memoire.md](c4-isolation-memoire.en.md) (in French).
 
 ## 0. The hardware theorem
 
@@ -20,7 +20,7 @@ Composition: T-priv on every execution (`KamiPrivEnd.p4mm_priv_sound`) with the 
 
 **With the abstract link**: `KHwL.hw_system_abs` (`proofs/kernel/KHwL.v`, 2026-10-25) has the same form, with `HInvL` instead of `HInv`: every execution from the shadow machine reaches a good state **whose abstract state is reached from `cs_img` by an execution `KIso.CRun`** (`Good2L imgP cs_img`), where `cs_img` is the abstract state of the first user state (contexts and queues of the image, process 0). It is the same abstract execution for all phases: `KChain10.good2L_step` (a user phase then a kernel cycle lead back to `Good2L P cs`, the `CRun`s concatenate) and `KChain10.boot_good2L` (the first user state, empty abstract execution). `KFinal.abs_isolation` (non-interference of `KIso.isolation_concrete`) therefore applies to the abstract states of the good states reached by the processor. Same three axioms.
 
-**With memory isolation**: `KHwIso.hw_system_iso` (`proofs/kernel/KHwIso.v`, 2026-10-25), same form with `HInvI`: from the shadow machine, every execution reaches a good state `g` (abstract link included) from which **every complete phase leads to a good state that differs from `g` above 0x4000 only in the stack of the current process** (`KIsoMem.PhaseIso`): a process never writes into the other's stack nor anywhere else in user RAM (`KIsoMem.good2L_iso_step`; details and scope: [c4-isolation-memoire.md](c4-isolation-memoire.md) §10). Same three axioms.
+**With memory isolation**: `KHwIso.hw_system_iso` (`proofs/kernel/KHwIso.v`, 2026-10-25), same form with `HInvI`: from the shadow machine, every execution reaches a good state `g` (abstract link included) from which **every complete phase leads to a good state that differs from `g` above 0x4000 only in the stack of the current process** (`KIsoMem.PhaseIso`): a process never writes into the other's stack nor anywhere else in user RAM (`KIsoMem.good2L_iso_step`; details and scope: [c4-isolation-memoire.md](c4-isolation-memoire.en.md) §10). Same three axioms.
 
 ### 0 bis. What the system writes (C6, 2026-10-25)
 
@@ -153,4 +153,4 @@ Proof pitfalls met on the image (details in entry A2 of [tcb.md](tcb.md)): never
 ## 6. What remains
 
 - **Done on 2026-10-25 (A5)**: the link between the Kami processor and the reset machine, `KHw.hw_system` (§ 0). The hardware trust assumptions remain (privileged specification, extraction, synthesis, external memory and its initialisation, timer wire: [tcb.md](tcb.md)); `hw_system` is about execution prefixes (safety); the progress of the processor is `KHwProg.p4mm_output_progress` (T14, 2026-10-27, § 0 ter). The abstract link of every phase, composed with the processor, is `KHwL.hw_system_abs` (done the same day); the modelling assumption of `KIso` remains (tcb.md, A4: `CUser`, an abstract user step only changes the context of the current process).
-- The limits of the isolation between processes: since C4c (2026-10-25) the code of each process is no longer readable nor executable by the other (per-process PMP, addresses included); the confinement of reads and of fetch remains a local lemma about the PMP, see [c4-isolation-memoire.md](c4-isolation-memoire.md) §12.
+- The limits of the isolation between processes: since C4c (2026-10-25) the code of each process is no longer readable nor executable by the other (per-process PMP, addresses included); the confinement of reads and of fetch remains a local lemma about the PMP, see [c4-isolation-memoire.md](c4-isolation-memoire.en.md) §12.
