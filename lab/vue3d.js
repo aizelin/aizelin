@@ -1520,7 +1520,9 @@ titre:
   function loadSim() {
     if (window.createSim) return Promise.resolve();
     if (!simLoading) simLoading = new Promise((ok, ko) => {
-      const s = document.createElement("script"); s.src = "sim/sim.js"; s.onload = ok;
+      // page exportée (scripts/lab-export.py) : sim.js est dans la page (LAB_SIM)
+      const s = document.createElement("script"); s.onload = ok;
+      s.src = window.LAB_SIM ? URL.createObjectURL(new Blob([window.LAB_SIM.js], { type: "text/javascript" })) : "sim/sim.js";
       s.onerror = () => { simLoading = null; ko(new Error(L("simulateur introuvable (lab/sim/sim.js) : le construire avec scripts/lab-wasm.sh", "simulator not found (lab/sim/sim.js): build it with scripts/lab-wasm.sh"))); };
       document.head.appendChild(s);
     });
@@ -1531,12 +1533,13 @@ titre:
     btn.disabled = true; log.hidden = true;
     try {
       stat.textContent = L("assemblage…", "assembling…");
-      const lib = await (await fetch("sim/lib.s")).text();
+      const lib = window.LAB_SIM ? window.LAB_SIM.lib : await (await fetch("sim/lib.s")).text();
       const a = RVASM.assemble($("v3-src").value + '\n    .text\n    .include "lib.s"\n', { "lib.s": lib });
       stat.textContent = L("chargement du simulateur…", "loading the simulator…"); await loadSim();
       stat.textContent = L(`simulation de ${nf(N)} cycles sur le Verilog…`, `simulating ${nf(N)} cycles on the Verilog…`);
       await new Promise((r) => setTimeout(r, 30));
-      const M = await createSim({ print: () => {}, printErr: () => {}, locateFile: (p) => "sim/" + p });
+      const wasm = window.LAB_SIM ? { wasmBinary: Uint8Array.from(atob(window.LAB_SIM.wasm), (c) => c.charCodeAt(0)) } : {};
+      const M = await createSim({ print: () => {}, printErr: () => {}, locateFile: (p) => "sim/" + p, ...wasm });
       for (let k = 0; k < 4; k++) { let s = ""; for (let i = 0; i < a.ram.length / 4; i++) s += a.ram[4 * i + k].toString(16).padStart(2, "0") + "\n"; M.FS.writeFile(`program${k}.hex`, s); }
       const t0 = performance.now();
       M.callMain([`+cycles=${N}`, "+trace=raw.txt", "+pipefrom=0", `+pipelen=${N}`]);

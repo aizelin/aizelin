@@ -567,7 +567,7 @@ function renderCompare(T, k) {
 function loadCompare(path) {
   if (!path) { S.U = null; S.div = -1; render(); return; }
   setStatus(L("Chargement de ", "Loading ") + path + "…");
-  fetch(path).then((r) => { if (!r.ok) throw new Error(); return r.text(); }).then((t) => {
+  getText(path).then((t) => {
     S.U = parseTrace(t); S.uname = path; S.div = firstDivergence(S.T, S.U); setStatus(""); render();
   }).catch(() => setStatus(L("Impossible de lire ", "Cannot read ") + path + "."));
 }
@@ -975,6 +975,11 @@ function quizCheck(e) {
 // ---------------------------------------------------------------------------------------------------------
 // Commandes
 function init() {
+  // page exportée : seules les traces intégrées restent proposées (avant que la vue 3D ne lise la liste)
+  if (window.LAB_TRACES) for (const sel of [$("tracesel"), $("cmpsel")]) {
+    for (const o of [...sel.options]) if (o.value && !(o.value in window.LAB_TRACES)) o.remove();
+    sel.querySelectorAll("optgroup").forEach((g) => { if (!g.children.length) g.remove(); });
+  }
   $("quiz-new").onclick = () => quizNew(S.k);
   $("quiz-form").onsubmit = quizCheck;
   $("quiz-see").onclick = () => { if (S.T && Q.j >= 0) { stop(); seek(Q.j + 3); } };
@@ -1021,15 +1026,21 @@ function init() {
   if (window.LAB_TRACE) { load(window.LAB_TRACE, window.LAB_TRACE_NAME || L("trace intégrée", "built-in trace")); return; }
   // après un changement de langue : même trace d'exemple, même position (i18n.js, setLang)
   let first = "traces/demo.trace";
+  if (window.LAB_TRACES && !(first in window.LAB_TRACES)) first = Object.keys(window.LAB_TRACES)[0];
   try {
     const p = JSON.parse(sessionStorage.getItem("aizelin-pos") || "null"); sessionStorage.removeItem("aizelin-pos");
     if (p && [...$("tracesel").options].some((o) => o.value === p.name)) { first = p.name; S.resume = p; }
   } catch (e) { /* stockage indisponible : démonstration */ }
   fetchTrace(first);
 }
+// Page exportée (scripts/lab-export.py) : les traces sont dans la page (LAB_TRACES), lisibles sans serveur.
+function getText(path) {
+  if (window.LAB_TRACES && Object.prototype.hasOwnProperty.call(window.LAB_TRACES, path)) return Promise.resolve(window.LAB_TRACES[path]);
+  return fetch(path).then((r) => { if (!r.ok) throw new Error(); return r.text(); });
+}
 function fetchTrace(path) {
   stop(); setStatus(L("Chargement de ", "Loading ") + path + "…");
-  fetch(path).then((r) => { if (!r.ok) throw new Error(); return r.text(); })
+  getText(path)
     .then((t) => load(t, path))
     .catch(() => setStatus(L("Impossible de lire " + path + " : servez le dossier lab (python3 -m http.server) ou choisissez le fichier avec « Ouvrir une trace ».",
       "Cannot read " + path + ": serve the lab folder (python3 -m http.server) or pick the file with “Open a trace”.")));

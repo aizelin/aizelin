@@ -190,7 +190,7 @@ Clicking the ALU block during the execution shows:
 
 - **Quiz mode**: predict the register after three instructions, then check. *Done on 2026-10-29 in the detailed lab, the answer being the value written by the Verilog, see [lab/](lab/README.en.md).*
 - **Comparator**: two executions side by side (simulation and logic gates, or with and without PMP) with the first divergence highlighted. *Done for two simulation traces, see [lab/](lab/README.en.md).*
-- **Export**: an execution shared as a trace file + a self-contained page, to show the project without installing Rocq.
+- **Export**: an execution shared as a trace file + a self-contained page, to show the project without installing Rocq. *Done on 2026-10-29: `scripts/lab-export.py` writes the page, its traces and the simulator into a single HTML file, see [lab/](lab/README.en.md).*
 
 ---
 

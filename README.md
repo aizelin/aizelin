@@ -192,7 +192,7 @@ Les étapes 1 à 3 donnent déjà un résultat marquant sans attendre quoi que c
 
 - **Mode « quiz »** : prédire le registre après trois instructions, puis vérifier. *Fait le 2026-10-29 dans le laboratoire détaillé, la réponse étant la valeur écrite par le Verilog, voir [lab/](lab/README.md).*
 - **Comparateur** : deux exécutions côte à côte (simulation et portes logiques, ou avec et sans PMP) avec la première divergence surlignée. *Fait pour deux traces de simulation (démonstration et mode sécurité), voir [lab/](lab/README.md).*
-- **Export** : une exécution partagée sous forme d'un fichier de trace + une page autonome, pour montrer le projet sans installer Rocq.
+- **Export** : une exécution partagée sous forme d'un fichier de trace + une page autonome, pour montrer le projet sans installer Rocq. *Fait le 2026-10-29 : `scripts/lab-export.py` écrit la page, ses traces et le simulateur dans un seul fichier HTML, voir [lab/](lab/README.md).*
 
 ---
 
