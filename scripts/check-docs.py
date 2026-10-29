@@ -47,6 +47,8 @@ def main():
         since = sys.argv[2]
     elif len(sys.argv) != 1:
         sys.exit(__doc__)
+    if since and subprocess.run(["git", "rev-parse", "-q", "--verify", since + "^{commit}"], capture_output=True).returncode:
+        sys.exit("révision inconnue : %s (clone d'une seule branche ou trop peu profond ?)" % since)
     files = sorted(f for f in git("ls-files", "-co", "--exclude-standard", "*.md").split("\n")
                    if f.endswith(".md") and not f.startswith("deps/") and os.path.exists(f))
     errs = []
