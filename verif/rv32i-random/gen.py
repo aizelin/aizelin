@@ -60,7 +60,8 @@ CSRS = [0x340, 0x305, 0x341, 0x342, 0x343]     # mscratch, mtvec, mepc, mcause, 
 # lève une instruction illégale (cause 2, mtval 0), comme l'écriture d'une CSR en lecture seule (bits 11:10 = 11) ;
 # les CSR existantes sans registre se lisent 0, écriture ignorée ; misa se lit 0x40101100.
 # GEN_SAIL : aucun trap d'accès CSR (le cœur met mtval à 0, Sail y met le mot : l'ISA laisse le choix), ni mcycle,
-# minstret et leurs moitiés hautes (lus 0 par le cœur, comptés par Sail).
+# minstret et leurs moitiés hautes (lus 0 par le cœur, comptés par Sail), ni écriture de menvcfg (FIOM), ni pmpcfg0
+# avec L ou NA4/NAPOT (verrou et modes absents du cœur).
 CSRS_ODD = ([0xF11, 0xF12, 0xF13, 0xF14, 0xF15, 0x301, 0x30A, 0x310, 0x31A, 0x323, 0x33F, 0xB1F, 0xB83, 0x3A3, 0x3BF]
             + ([] if SAIL_ON else [0xB00, 0xB02, 0xB80, 0xB82, 0xC00, 0xC01, 0xC02, 0x000, 0x102, 0x100, 0x104,
                                    0x144, 0x302, 0x320, 0x345, 0x3A4, 0x3C0, 0x7A0, 0xB01, 0xF10, 0xF16, 0xFFF]))
@@ -383,7 +384,9 @@ def gen(seed, n, cut=None, m_ext=True):
                 addr = rnd.choice(CSRS_BODY + (CSRS_ODD + CSR_ZERO if rnd.random() < 0.4 else []))
             else:
                 addr = rnd.choice(CSRS_BODY + (CSR_ZERO if rnd.random() < 0.2 else []))
-            if SAIL_ON and addr >> 10 == 3:          # GEN_SAIL : CSR en lecture seule seulement lues (pas de trap d'accès)
+            if SAIL_ON and (addr >> 10 == 3 or addr == 0x30A):
+                # GEN_SAIL : CSR en lecture seule seulement lues (pas de trap d'accès) ; menvcfg aussi (FIOM figé à 0
+                # par le cœur, permis sans mode S ; Sail le garde écrivable)
                 f3, rs1f = rnd.choice([2, 3]), 0
             elif SAIL_ON and (addr in (0x300, 0x342) or addr in CSR_PMP):
                 # GEN_SAIL : valeur construite dans un registre, puis csrrw : mstatus (MPRV et TW, figés par le cœur, à 0 ;
@@ -393,7 +396,9 @@ def gen(seed, n, cut=None, m_ext=True):
                 elif addr == 0x342:                   # mcause est WLRL : seulement des codes existants
                     v = rnd.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 0x80000003, 0x80000007, 0x8000000B])
                 elif addr == 0x3A0:
-                    v = rnd.getrandbits(32)           # isa-conf : légalisé comme dans Sail (pmp_legal)
+                    # R W X et bit bas de A de chaque octet ; W sans R compris, légalisé comme dans Sail (pmp_legal).
+                    # Ni L (verrou, absent du cœur), ni NA4/NAPOT, ni bits réservés : Sail les traite autrement.
+                    v = rnd.getrandbits(32) & 0x0F0F0F0F
                 else:
                     v = rnd.getrandbits(30)
                 r = reg()

@@ -52,14 +52,17 @@ le modèle officiel, le Verilog simulé et la spécification des théorèmes pro
 journal des traps, registres et CSR rangés en fin de programme) à `expected.txt`, la mémoire finale de
 l'interpréteur de `gen.py`, que le matériel reproduit (`scripts/rv32i-random.sh`).
 
-Les programmes de `gen.py` exercent aussi des comportements où le cœur s'écarte de l'ISA (§4). Le mode
-`GEN_SAIL=1` les exclut, et eux seuls : ni CSR inexistante, ni `mip.MSIP` posé par instruction (donc pas
-d'interruption logicielle), ni `sfence.vma`, ni trap d'accès CSR (dont le cœur met `mtval` à 0), et des valeurs
-légales pour `mstatus` (ni `MPRV` ni `TW`, `MPP` dans {U, M}), `mtvec` (`MODE` direct), `mcause` (codes existants),
-`pmpcfg0` (ni W sans R) et `pmpaddr` (30 bits). Le reste est inchangé : calcul RV32IM, chargements et rangements,
-sauts et branchements (y compris vers une cible mal alignée), CSR du cœur, `ecall`, `ebreak`, instructions illégales
-(depuis `isa-conf`, aussi celles qu'un codage de 16 bits désigne, et `fence`/`fence.i` à champs réservés, qui
-s'exécutent), `mret`, blocs en mode U, PMP sur les données et sur le fetch.
+Les programmes de `gen.py` exercent aussi des comportements où le cœur s'écarte de l'ISA, ou fait un choix que
+l'ISA permet autrement que Sail (§4). Le mode `GEN_SAIL=1` les exclut, et eux seuls : ni trap d'accès CSR (CSR
+inexistante ou écriture d'une CSR en lecture seule : le cœur met `mtval` à 0, Sail y met le mot), ni `mcycle`,
+`minstret` et leurs moitiés hautes (lus 0 par le cœur), ni `sfence.vma`, ni écriture de `menvcfg` (`FIOM` figé à 0
+par le cœur), et des valeurs légales pour `mstatus` (ni `MPRV` ni `TW`, `MPP` dans {U, M}), `mcause` (codes
+existants), `pmpcfg0` (ni verrou `L` ni `NA4`/`NAPOT`, absents du cœur) et `pmpaddr` (30 bits). Depuis `isa-conf`,
+il garde ce que les corrections ont fait entrer dans le domaine commun : `mtvec` quelconque (`MODE` légalisé),
+`pmpcfg0` avec W sans R (légalisé), écritures de `mip` (`MSIP` en lecture seule), CSR existantes sans registre (lues
+0), instructions illégales qu'un codage de 16 bits désigne, `fence`/`fence.i` à champs réservés (exécutées). Le reste
+est inchangé : calcul RV32IM, chargements et rangements, sauts et branchements (y compris vers une cible mal
+alignée), CSR du cœur, `ecall`, `ebreak`, `mret`, blocs en mode U, PMP sur les données et sur le fetch.
 
 Campagne (graines 1 à 200 de chaque variante, 600 instructions) : voir §6.
 
@@ -106,7 +109,8 @@ Ne sont pas des écarts, l'ISA laissant le choix : `mtval` à 0 sur les traps d'
 (Sail y met le mot, le cœur le met pour une instruction indécodable : Sail n'a qu'un réglage pour les deux), un code
 réservé écrit dans `mcause` (WLRL : le cœur le garde, Sail garde l'ancienne valeur), les bits de `pmpaddr` au-delà de
 32 bits d'adresse physique (le cœur les garde, Sail les lit 0), `menvcfg.FIOM` figé à 0 (permis sans mode S ; Sail
-le garde écrivable), l'absence des compteurs `cycle`, `time`, `instret` (Zicntr), et le retard d'une interruption (le
+le garde écrivable), le verrou `L` et les modes `NA4`/`NAPOT` de la PMP, absents du cœur et lus 0 (l'ISA privilégiée
+déclare WARL tous les champs des CSR de la PMP, qui peuvent être figés à zéro ; Sail les implémente), l'absence des compteurs `cycle`, `time`, `instret` (Zicntr), et le retard d'une interruption (le
 cœur ne la prend pas avant un chargement ou un rangement).
 
 **Portée.** Aucun programme du système ne touche ces cas : l'image (amorçage, stubs, noyau, deux binaires CompCert)
