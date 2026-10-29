@@ -2,7 +2,7 @@
 
 **Français** · [English](j2-synthese-ecp5.en.md)
 
-> **Mise à jour du 2026-10-14.** Tout ce document porte sur le processeur **sans** l'extension M. Le matériel régénéré avec M (J3a) a un autre profil : 38 122 LUT (45 %), 5,9 MHz ; l'équivalence bornée et la simulation aux portes ne sont pas refaites pour lui. Voir [j3a-extension-m.md](j3a-extension-m.md).
+> **Mise à jour du 2026-10-14.** Les sections 1 à 3 de ce document portaient d'abord sur le processeur **sans** l'extension M. Le matériel régénéré avec M (J3a) a un autre profil : 38 122 LUT (45 %), 5,9 MHz. Voir [j3a-extension-m.md](j3a-extension-m.md). Depuis : contrôles bornés avec M (§2 ter), système complet aux portes avec M (§3 bis, 2026-10-25), programmes du Lab sur le processeur actuel aux portes (§3 quinquies, 2026-10-28) et programmes aléatoires du test différentiel aux portes (§3 sexies, 2026-10-29).
 
 Relevé du 2026-10-12 et 2026-10-13, sur le Verilog régénéré par `scripts/regen-verilog.sh` (voir [j1-demo-ampoule.md](j1-demo-ampoule.md)), Yosys 0.33 (paquet Ubuntu), Verilator 5.020, `iverilog`.
 
@@ -156,9 +156,19 @@ Ignorés, par choix de périmètre : `fence-01` (la spécification riscv-coq uti
 
 Ces programmes exercent ce que l'image du système n'exerce pas : `mul`, `divu`, `remu` (donc les multiplieurs `MULT18X18D` et la division combinatoire), les traps du mode M (`ecall`, `ebreak`, instruction illégale, saut mal aligné), la lecture de `misa` et un `lw` mal aligné. C'est une simulation sur un banc, avec des modèles de cellules écrits ici pour deux d'entre elles : **T4 reste ouvert**, un peu plus atténué. Avec la mémoire programme de 2^12 mots (`generated-iaddr12`), la netlist fait 141 Mo de Verilog et g++ ne l'avait pas compilée après 45 min : d'où 2^10 mots par défaut, assez pour ces programmes.
 
+## 3 sexies. Les programmes aléatoires du test différentiel aux portes (2026-10-29)
+
+`scripts/random-gate-sim.sh` reprend le montage du §3 quinquies (processeur seul synthétisé par `synth_ecp5 -top mkTop -noflatten`, `system.v` en RTL, ici avec le CLINT et sans émetteur série) et le banc de `scripts/rv32i-random.sh` (`verif/rv32i-random/tb.v`) : chaque programme de `verif/rv32i-random/gen.py` est exécuté aux portes et en RTL ; la sortie complète du banc (les trois zones de la mémoire finale et le nombre de cycles) doit être la même, puis égale à la référence de `gen.py` (pour `TIMER`, après rejeu des interruptions que le matériel a prises, comme dans `rv32i-random.sh`).
+
+- **Variantes.** `base` (RV32IM), `CSR` (Zicsr sur les CSR du cœur), `TRAP` (`ecall`, `ebreak`, instructions illégales, sauts mal alignés), `IRQ` (interruptions logicielles MSIP, mode U), `TIMER` (interruptions de timer : le fil MTIP vient du CLINT, en RTL), `PMP` (régions TOR aléatoires, fautes de chargement, de rangement et de fetch en mode U).
+- **Premier passage** (Verilog de `main` à `551e388`, netlist du §3 quinquies, graines 1 à 10 de chaque variante) : **60 programmes sur 60 identiques** aux portes et en RTL, cycle pour cycle, et égaux à la référence ; 2 730 à 9 809 cycles par programme, 10 à 49 s de simulation de la netlist.
+- **Depuis un clone neuf** (`git clone` de `lab-3d` au commit `83ff5e1`, même Verilog, synthèse refaite : mêmes cellules, 49 371 LUT4, 2 837 bascules, 10 `MULT18X18D`, 2 560 `TRELLIS_DPR16X4`) : graines 1 à 30 de chaque variante, **180 programmes sur 180 identiques** aux portes et en RTL et égaux à la référence ; 2 726 à 10 396 cycles, 9 à 86 s de simulation de la netlist par programme, 1 h 51 en tout ; les graines 1 à 10 redonnent exactement les nombres de cycles du premier passage.
+
+Ce que cela ajoute au §3 quinquies : les interruptions, logicielles et de timer, prises au milieu d'un programme, le mode U et la PMP, que les programmes du Lab n'exercent pas. Cela reste une simulation sur un banc, avec des modèles de cellules écrits ici : **T4 reste ouvert**, un peu plus atténué.
+
 ## 4. Ce que J2 établit pour `docs/tcb.md`
 
 | Écart | Avant | Après |
 |---|---|---|
-| T4 (Yosys, RTL → portes) | rien | équivalence **bornée** à 12 cycles pour `mkTop` (toutes entrées) + simulation aux portes identique sur 5 650 requêtes ; pas de preuve non bornée du processeur |
+| T4 (Yosys, RTL → portes) | rien | équivalence **bornée** à 12 cycles pour `mkTop` (toutes entrées) + simulation aux portes identique sur 5 650 requêtes ; pas de preuve non bornée du processeur (avec M : borné à 140 cycles depuis le reset par ABC ; système complet, programmes du Lab et programmes aléatoires de `gen.py` identiques aux portes en simulation) |
 | T5 (placement-routage, bitstream) | rien | `nextpnr-ecp5` réussit (35,88 MHz pour 35 visés, 32 % des LUT, 18 blocs RAM) et la netlist à blocs RAM se comporte comme le RTL en simulation **avec un modèle de `DP16KD` écrit ici** (section 3 bis, hypothèses non vérifiées contre le silicium) ; pas de bitstream testé |

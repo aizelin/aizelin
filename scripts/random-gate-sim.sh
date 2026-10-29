@@ -12,6 +12,8 @@
 # SEEDS (graines par variante, défaut 10), FIRST (première graine, défaut 1), NINST (instructions, défaut 600),
 # GATE_FROM (dossier d'un run de prog-gate-sim.sh dont reprendre gate.v et cells_beh.v, au lieu de refaire la synthèse),
 # JOBS (compilation, défaut 1), BSC_HOME.
+# Mesure du 2026-10-29 (Verilog de main à 551e388, clone neuf de lab-3d à 83ff5e1, SEEDS=30) : 180 programmes sur 180
+# identiques aux portes et en RTL, égaux à la référence, 9 à 86 s de netlist chacun (docs/j2-synthese-ecp5.md §3 sexies).
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CLONE=${CLONE:-$HOME/risc-v}; GEN=${GEN:-$CLONE/hw/rtl/generated}; OUT=${OUT:-$HOME/random-gate-sim}
