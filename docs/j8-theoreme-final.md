@@ -1,5 +1,7 @@
 # J8 — le théorème final : de l'état de reset au système qui tourne
 
+**Français** · [English](j8-theoreme-final.en.md)
+
 État au 2026-10-25 (branche `a5-hw`). Ce document rassemble ce que les jalons J4 à J8 ont établi côté logiciel, où
 cela vit dans `proofs/`, sous quelles hypothèses, et ce qui reste. Les écarts de confiance sont tenus à jour dans
 [tcb.md](tcb.md) ; les journaux de chaque palier sont [j4-modele-noyau.md](j4-modele-noyau.md),
@@ -199,7 +201,7 @@ Hypothèses du théorème final, et ce qu'elles valent :
 
 | Hypothèse | Statut |
 |---|---|
-| `hw_ok h` à la mise sous tension | **démontrée de l'état initial de Kami** : `KamiPrivEnd.prelated_init` relie l'état de reset du processeur à la machine `s_reset` (CSR `h_reset` tous nuls, mode M, pc 0), `s_reset_facts` donne `hw_ok h_reset` ; la composition avec `system_from_reset` n'est pas faite (§ 6) |
+| `hw_ok h` à la mise sous tension | **démontrée de l'état initial de Kami** : `KamiPrivEnd.prelated_init` relie l'état de reset du processeur à la machine `s_reset` (CSR `h_reset` tous nuls, mode M, pc 0), `s_reset_facts` donne `hw_ok h_reset` ; composée avec le théorème logiciel dans `KHw.hw_system` (§ 0) |
 | `regs_initialized regs` | **démontrée de même** (`riscvRegsInit`, registres 1 à 31 définis) ; même remarque |
 | RAM = `img_mem` | `img_mem` est la transcription des quatre fichiers `program0..3.hex` par `scripts/hex-to-coq.py` ; la fidélité de la transcription est contrôlée (`--check`, rejoué par `scripts/demo.sh`), pas prouvée |
 | `xs_img2` exécutable | hypothèse de modèle de la plateforme de base (riscv-coq matérialise les adresses exécutables) : le code et l'amorce |
@@ -232,7 +234,7 @@ de 32 768 octets dans un but (`vm_compute` sur un booléen seulement) ; ne jamai
 - **Fait le 2026-10-25 (A5)** : le lien entre le processeur Kami et la machine de reset, `KHw.hw_system` (§ 0).
   Restent les hypothèses de confiance du matériel (spécification privilégiée, extraction, synthèse, mémoire
   externe et son initialisation, fil de timer : [tcb.md](tcb.md)) ; `hw_system` porte sur les préfixes
-  d'exécution (sûreté), pas sur la progression du processeur. Le lien abstrait de chaque phase, composé avec le
+  d'exécution (sûreté) ; la progression du processeur est `KHwProg.p4mm_output_progress` (T14, 2026-10-27, § 0 ter). Le lien abstrait de chaque phase, composé avec le
   processeur, est `KHwL.hw_system_abs` (fait le même jour) ; reste l'hypothèse de modèle de `KIso` (tcb.md, A4 : `CUser`, un pas
   utilisateur abstrait ne change que le contexte du processus courant).
 - Les limites de l'isolation entre processus : depuis C4c (2026-10-25) le code de chaque processus n'est plus

@@ -1,5 +1,7 @@
 # Spécification exécutable : le Verilog simulé rejoué contre la spécification
 
+**Français** · [English](spec-executable.en.md)
+
 Fait le 2026-10-28, en quatre paliers : branche `spec-exec` (le calcul, l'extraction, les traces d'Aizelin Lab),
 branche `spec-random` (les issues séparées, le contrôle du bus, les programmes aléatoires), branche `spec-arch`
 (les tests d'architecture exécutés par la spécification, comparés à QEMU), puis branche `spec-priv` (la suite

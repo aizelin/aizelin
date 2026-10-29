@@ -1,0 +1,100 @@
+# The core and its specification checked against the official Sail model
+
+[Français](spec-sail.md) · **English** — translation of the French document, which remains the reference.
+
+2026-10-28, branch `spec-sail`. Gap targeted: **T2** of [tcb.md](tcb-full.en.md) ([English summary](tcb.en.md)), the faithfulness of the specification to the RISC-V ISA. The privileged specification is written in this repository (`proofs/priv/`) on top of riscv-coq, itself patched; it had only been cross-checked by QEMU and by interpreters written here. Sail is the reference model of RISC-V International ([sail-riscv](https://github.com/riscv/sail-riscv)): comparing it with the hardware and with the specification of the theorems answers the first objection a reviewer would raise ([etat-de-l-art.en.md](etat-de-l-art.en.md)).
+
+## 1. The tool
+
+`sail_riscv_sim`, the official binary of version **0.16** (16 October 2026), downloaded with the user's agreement (`sail-riscv-Linux-x86_64.tar.gz`, sha256 `f9bb8a32b8f3eddbdf69b3a29d96dff4ba1e77f45877165e0478418367da6bee`), installed under WSL in `~/ext/sail-0.16`; it only depends on the C library.
+
+**Configuration of the core**: `scripts/sail-config.py` starts from Sail's default RV32 configuration (`--rv32 --print-default-config`) and restricts it to what the core implements. Resulting ISA string: `rv32im_zicsr_zifencei`.
+
+| Parameter | Value | Reason |
+|---|---|---|
+| extensions | I, M, Zicsr, Zifencei; M and U modes; no A, C, F, D, V, B, S, H, no counters | the core; `misa` = `0x40101100`, read-only |
+| `mtvec` | direct only | deliberate deviation already listed |
+| PMP | 16 entries, 4 of them usable, TOR only | `pmpcfg0`, `pmpaddr0..3` of the core |
+| memory | 32 KiB RAM at address 0, output port and SPI as I/O memory | `system.v`, `verif/arch-test/link_hw.ld` |
+| CLINT | absent | in the core, the timer wire is an oracle (`mip.MTIP` reads 0); Sail's CLINT would set MTIP right from reset (`mtimecmp` = 0) |
+| `mtval` of `ebreak` | 0 | a choice left by the ISA; the core, like QEMU, puts 0 there |
+| `wfi` | nop | deliberate deviation already listed |
+
+## 2. Architecture tests
+
+`scripts/arch-test.sh` with `SAIL` has Sail run each test **on the hardware's binary** (linked at address 0), up to the final loop `arch_halt_loop`, and compares its signature with those of the hardware, QEMU and the specification extracted from Coq (`SPEC_RUN`). Suites I, M and `privilege` (`MISALIGN=1`):
+
+| | Tests | Sail = hardware = specification | Sail = QEMU |
+|---|---|---|---|
+| I (including `fence-01`) | 32 | 32 | 32 |
+| M | 8 | 8 | 8 |
+| `privilege` | 15 | 15 | 14 |
+
+The only difference with QEMU, `misalign-jal-01`, is the absolute address that QEMU, linked at 0x80000000, stores in the signature: Sail, linked at 0 like the hardware, gives the signature of the hardware and of the specification. **On the 55 tests, the official model, the simulated Verilog and the specification of the theorems produce the same signature.**
+
+## 3. Random programs
+
+`scripts/sail-random.sh` has Sail run every program of `verif/rv32i-random/gen.py` (ELF linked at 0 through `.incbin`, stop on the final loop `jal x0, 0`, RAM dump) and compares its final memory (data area, trap log, registers and CSRs stored at the end of the program) with `expected.txt`, the final memory of `gen.py`'s interpreter, which the hardware reproduces (`scripts/rv32i-random.sh`).
+
+The programs of `gen.py` also exercise behaviours where the core departs from the ISA (§4). The mode `GEN_SAIL=1` excludes them, and only them: no non-existent CSR, no `mip.MSIP` set by an instruction (hence no software interrupt), no `sfence.vma`, no `fence` with reserved fields, no 16-bit illegal instruction, no CSR access trap (for which the core sets `mtval` to 0), and legal values for `mstatus` (neither `MPRV` nor `TW`, `MPP` in {U, M}), `mtvec` (direct `MODE`), `mcause` (existing codes), `pmpcfg0` (no W without R) and `pmpaddr` (30 bits). The rest is unchanged: RV32IM computation, loads and stores, jumps and branches (including to a misaligned target), the core's CSRs, `ecall`, `ebreak`, 32-bit illegal instructions, `mret`, blocks in U mode, PMP on data and on fetch.
+
+Campaign (seeds 1 to 200 of each variant, 600 instructions): see §6.
+
+To find the cause of a divergence, the trace alignment tool `scripts/sail-diff.py` (reference step by step against `--trace-instr --trace-reg --trace-csr`, register files compared after every step) was used to classify every case; it also showed that the reference and Sail count a refused fetch differently (a step of its own, or attached to the previous instruction), which is not a discrepancy.
+
+### 3 bis. Aizelin Lab programs
+
+`scripts/sail-lab.py TRACE ELF SAIL CONFIG` checks a Lab trace (instructions retired by the Verilog) against Sail running the same ELF: one instruction per step, address and full register file after every step, up to the final loop. On the five bare programs (`verif/lab/prog`, 2026-10-28): 48,347 identical instructions (`bonjour` 2,636, `ampoule` 2,791, `calcul` 13,500, `tri` 11,173, `trap` 18,247 including 4 traps in M mode), the misaligned `lw` of `trap.s` included (Sail, configured like the core, performs the access). The Lab's local service (`scripts/lab-serve.py`, variables `SAIL` and `SAIL_CONFIG`) makes the same check for a program written in the page; a program that reads a non-existent CSR shows the deviation of §4 there (the core reads 0xffffffff, Sail raises an illegal instruction), displayed at the top of the trace.
+
+## 4. Deviations of the core from the ISA brought to light
+
+The directed test `verif/sail/ecarts-isa.S` (`EXTS="" EXTRA=verif/sail/ecarts-isa.S scripts/arch-test.sh`) triggers each case and stores what it observes; the hardware and the specification of the theorems give the same result everywhere (they are linked by T-priv): **these deviations are in the specification itself**, not only in the Verilog.
+
+| Case | ISA (and Sail) | Core and specification | Origin |
+|---|---|---|---|
+| Non-existent CSRs `ustatus` (0x000), `sedeleg` (0x102) | illegal instruction | read `0xFFFFFFFF`, write ignored | class `COnes` of `CsrSpec` (riscv-coq reads -1 for a CSR without a field) |
+| `sstatus`, `sie`, `sip` without S mode | illegal instruction | read 0, write ignored | class `CZero` (choice of J3b/A3.0) |
+| `mhpmcounter3` (0xB03), counter not implemented | reads 0 | reads `0xFFFFFFFF` | class `COnes` |
+| `mip.MSIP` | read-only (set by the CLINT's `msip` register) | set and cleared by a CSR instruction; this is how software interrupts arise | J3b/A3.1 |
+| `mtvec.MODE` = 1 (vectored, not implemented) | legalised (reads back 0) | reads back 1; traps still go to the base (direct mode) | J3b/A2 |
+| `fence` with non-zero `rd`, `rs1` or `fm`; `fence.i` with a non-zero immediate | executed (reserved fields, to be ignored) | illegal instruction | riscv-coq's decoder (`Decode.v`), followed by Kami's decoder |
+| `mtval` of an illegal instruction whose two low bits are not 11 | the 16 bits of the instruction (encoding of a 16-bit instruction) | the 32-bit word | `CsrSpec` and Kami |
+| `pmpcfg` with W without R (reserved) | legalised (Sail: no permission) | kept | mask `0x0F` per byte |
+| `sfence.vma` without S mode | illegal instruction | nop | **already listed** (deliberate deviation) |
+| `mstatus.MPRV`, `mstatus.TW` | writable (U mode exists) | frozen at 0 | **already listed** |
+| `mip.MTIP` | reflects the CLINT's comparator | reads 0 | **already listed** (the timer wire is an oracle) |
+
+Not deviations, the ISA leaving the choice: `mtval` at 0 on CSR access traps (Sail puts the word, the core puts it for an undecodable instruction: Sail has only one setting for both), a reserved code written into `mcause` (WLRL: the core keeps it, Sail keeps the old value), the bits of `pmpaddr` beyond 32 bits of physical address (the core keeps them, Sail reads them as 0), the absence of the counters `cycle`, `time`, `instret` (Zicntr), and the delay of an interrupt (the core does not take it before a load or a store).
+
+**Scope.** No program of the system touches these cases: the image (boot, stubs, kernel, two CompCert binaries) only accesses `mstatus`, `mtvec`, `mscratch`, `mepc`, `mcause`, `mtval` and the PMP CSRs, with legal values, and contains no `fence`, no `sfence.vma`, no access to `mip`. The theorems therefore hold as they are for the system; what changes is what can be claimed about the core's conformance to the ISA outside this system. Each deviation can be fixed in the hardware and the specification the way `misa-fence` was (proofs of the CSRs and of T-priv to redo); `mip.MSIP` also requires linking the CLINT's `msip` register to the core.
+
+## 5. Reproducing
+
+```bash
+SAIL=~/ext/sail-0.16/x/sail-riscv-Linux-x86_64/bin/sail_riscv_sim SPEC_RUN=~/risc-v/tmp/spec/spec-run EXTS="I M privilege" MISALIGN=1 GEN=hw/rtl/generated-iaddr12 CODE_LIMIT=16384 scripts/arch-test.sh
+```
+
+```bash
+SAIL=~/ext/sail-0.16/x/sail-riscv-Linux-x86_64/bin/sail_riscv_sim GEN_SAIL=1 GEN_PMP=1 scripts/sail-random.sh 200
+```
+
+```bash
+SAIL=~/ext/sail-0.16/x/sail-riscv-Linux-x86_64/bin/sail_riscv_sim SPEC_RUN=~/risc-v/tmp/spec/spec-run EXTS="" EXTRA=verif/sail/ecarts-isa.S GEN=hw/rtl/generated-iaddr12 CODE_LIMIT=16384 scripts/arch-test.sh
+```
+
+The last one fails by construction (the catalogue differs from Sail): read the signatures in `tmp/arch-test/aizelin-ecarts-isa/` (`hw.sig`, `spec.sig`, `sail.sig`, `qemu.sig`, two words per case).
+
+## 6. Results of the campaign
+
+`GEN_SAIL=1`, seeds 1 to 200 of each variant, 600 instructions, development clone `~/risc-v-mf` (Verilog of `misa-fence`):
+
+| Variant | Sail = reference | Hardware = reference |
+|---|---|---|
+| base (RV32IM, memory, jumps) | 200 / 200 | 200 / 200 |
+| `GEN_CSR` | 200 / 200 | 200 / 200 |
+| `GEN_TRAP` | 200 / 200 | 200 / 200 |
+| `GEN_IRQ` (blocks in U mode, `ecall` from U) | 200 / 200 | 200 / 200 |
+| `GEN_PMP` (PMP regions, data and fetch faults in U mode) | 200 / 200 | 200 / 200 |
+| **total** | **1,000 / 1,000** | **1,000 / 1,000** |
+
+On this domain, the official model, the reference interpreter and the simulated Verilog leave the same final memory, trap log included (`mepc` and `mcause` of every trap). Sail runs in about 35 s for 200 programs. Outside this domain, the divergences of the first attempt (without `GEN_SAIL`), analysed one by one with the alignment tool, about twenty seeds of the four variants, all fall under a case of §4, or under Sail's CLINT before it was removed from the configuration (MTIP set right from reset).

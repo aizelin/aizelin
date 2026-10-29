@@ -15,3 +15,5 @@ Makefile text eol=lf
 *.elf binary
 *.gds binary
 *.png binary
+*.gz binary
+*.wasm binary

@@ -1,5 +1,7 @@
 # J6 — Programmes utilisateur compilés par CompCert (2026-10-20)
 
+**Français** · [English](j6-programmes-utilisateur.en.md)
+
 ## Fait : chaîne de compilation
 
 - **CompCert** : révision épinglée (`env/versions.env`), cible `rv32-linux`, construite par `scripts/setup-compcert.sh` (≈ 25 min). Trois pièges : `menhir` doit être installé (ajouté au switch opam du projet, sans mise à jour d'autre paquet) ; il n'y a pas de cross-compilateur `rv32` sous la main, on utilise `riscv64-unknown-elf-gcc` qui exige `-march=rv32…` avec `-mabi=ilp32d` (d'où un `sed` sur `configure`, appliqué par le script) ; `ccomp --version` annonce **3.17** alors que le tag épinglé s'appelle `v3.18` (le fichier `VERSION` du dépôt n'a pas été relevé : c'est bien le code du tag).

@@ -8,7 +8,8 @@
 # ~/lab-build), TRACE (défaut lab/traces/demo.trace du dépôt), PIPEFROM et PIPELEN (fenêtre où le contenu des
 # étages du pipeline est enregistré à chaque cycle ; défaut 4100 et 8000 : amorçage, premier trap, deux caractères),
 # REUSE (non vide : garder le simulateur déjà construit dans OUT), LAB_HEAD (lignes d'en-tête ajoutées à la trace,
-# voir scripts/lab-trace.py ; utilisé par scripts/lab-prog.sh).
+# voir scripts/lab-trace.py ; utilisé par scripts/lab-prog.sh), PIPEALL (non vide : contenu des étages à chaque
+# cycle de toute la simulation, contrôlé puis écrit à côté de la trace en <nom>.pipe.gz, que la page charge au besoin).
 set -e
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CLONE=${CLONE:-$HOME/risc-v}; B=$CLONE/deps/bedrock2
@@ -33,7 +34,9 @@ else
 fi
 
 echo "==> simulation ($CYCLES cycles)"
-./obj/sim +cycles=$CYCLES +trace=raw.txt +pipefrom=$PIPEFROM +pipelen=$PIPELEN > sim.out
+# PIPEALL=1 : pipeline de tous les cycles, écrit à côté de la trace en .pipe.gz (scripts/lab-trace.py, PIPEFILE)
+rm -f pipe.txt
+./obj/sim +cycles=$CYCLES +trace=raw.txt +pipefrom=$PIPEFROM +pipelen=$PIPELEN ${PIPEALL:+"+pipefile=pipe.txt"} > sim.out
 mkdir -p "$(dirname "$TRACE")"
-python3 "$root/scripts/lab-trace.py" raw.txt . "$TRACE" ${NOTE:+"$NOTE"}
+PIPEFILE=${PIPEALL:+pipe.txt} python3 "$root/scripts/lab-trace.py" raw.txt . "$TRACE" ${NOTE:+"$NOTE"}
 ls -la "$TRACE"

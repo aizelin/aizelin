@@ -1,5 +1,7 @@
 # C4 — isolation mémoire entre les deux processus et PMP sur le fetch (cadrage, 2026-10-22)
 
+**Français** · [English](c4-isolation-memoire.en.md)
+
 Ordre décidé avec l'utilisateur : tout le reste d'abord, **l'essai sur carte (C1/C2) en tout dernier**. Ce document cadre C4, rien n'est implémenté.
 
 ## 1. État actuel

@@ -1,5 +1,7 @@
 # Installation de l'environnement (Windows → WSL2)
 
+**Français** · [English](setup-wsl.en.md)
+
 Machine actuelle (relevée le 2026-10-09 par `scripts/check-new-pc.ps1`) : Intel Core Ultra 5 226V (8 cœurs, 8 threads), 15,7 Go de RAM, Windows 11 Home, **un seul disque, C: SSD (155 Go libres sur 475)**, hyperviseur actif. WSL n'est pas encore installé. Pas de D: : la distribution reste sur C: (l'objectif d'au moins 60 Go libres est tenu).
 
 Les étapes 1 et 2 demandent des droits administrateur et un redémarrage : elles sont à faire par vous.

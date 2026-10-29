@@ -1,5 +1,7 @@
 # ADR-0003 — Compilateurs : bedrock2 pour le noyau, CompCert pour le reste
 
+**Français** · [English](ADR-0003-compilateurs.en.md)
+
 - Statut : accepté
 - Date : 2026-10-09
 

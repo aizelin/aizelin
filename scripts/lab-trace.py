@@ -18,7 +18,13 @@ les positions de champs supposées par le banc (élément e2w, instruction en at
 Variable LAB_HEAD (scripts/lab-prog.sh) : fichier de lignes « # … » recopiées en tête de la trace ; s'il contient
 « # attendu », la sortie sur le port doit être exactement ces octets, et deux écritures sur le port doivent être
 séparées d'au moins 270 cycles (sinon l'émetteur série de la carte perdrait un octet).
+
+Variable PIPEFILE (scripts/lab-trace.sh avec PIPEALL=1) : lignes P de tous les cycles (+pipefile du banc), contrôlées
+comme celles de la fenêtre (étages, masques des règles de retrait) et identiques à elles sur la fenêtre ; elles sont
+écrites compressées à côté de la trace (SORTIE avec .pipe.gz à la place de .trace, gzip sans date : même contenu, même
+fichier) et la trace l'annonce par une ligne « # pipe <nom> » ; Aizelin Lab les charge quand on sort de la fenêtre.
 """
+import gzip
 import os
 import sys
 
@@ -76,6 +82,25 @@ def main():
         if f and f[0] in ("R", "D"):
             seen.setdefault(int(f[1]), set()).add(RETIRE_BIT[f[2] if f[0] == "R" else "D"])
     checked["règles"] = 0
+
+    def check_p(f, cnt):
+        # étages du pipeline : chaque instruction en vol est le mot de l'image à son adresse
+        for slot in f[5:9]:
+            if slot == "-":
+                continue
+            pc, inst = (int(x, 16) for x in slot.split(":")[:2])
+            if pc < RAM_BYTES:
+                cnt["stage"] += 1
+                if words[pc // 4] != inst:
+                    errors.append("cycle %s : étage %08x à %08x, l'image contient %08x" % (f[1], inst, pc, words[pc // 4]))
+        if len(f) > 9:
+            mask = int(f[9], 16)
+            fired = {b for b in RETIRE_BIT.values() if mask >> b & 1}
+            cnt["règles"] += 1
+            if fired != seen.get(int(f[1]), set()):
+                errors.append("cycle %s : règles de retrait du masque %s, retraits de la trace %s" %
+                              (f[1], sorted(fired), sorted(seen.get(int(f[1]), set()))))
+
     k = -1
     for ln in lines:
         f = ln.split()
@@ -83,22 +108,7 @@ def main():
             continue
         stats[f[0]] += 1
         if f[0] == "P":
-            # étages du pipeline : chaque instruction en vol est le mot de l'image à son adresse
-            for slot in f[5:9]:
-                if slot == "-":
-                    continue
-                pc, inst = (int(x, 16) for x in slot.split(":")[:2])
-                if pc < RAM_BYTES:
-                    checked["stage"] += 1
-                    if words[pc // 4] != inst:
-                        errors.append("cycle %s : étage %08x à %08x, l'image contient %08x" % (f[1], inst, pc, words[pc // 4]))
-            if len(f) > 9:
-                mask = int(f[9], 16)
-                fired = {b for b in RETIRE_BIT.values() if mask >> b & 1}
-                checked["règles"] += 1
-                if fired != seen.get(int(f[1]), set()):
-                    errors.append("cycle %s : règles de retrait du masque %s, retraits de la trace %s" %
-                                  (f[1], sorted(fired), sorted(seen.get(int(f[1]), set()))))
+            check_p(f, checked)
             continue
         if f[0] != "R":
             continue
@@ -152,6 +162,21 @@ def main():
                     errors.append(msg)
                 else:
                     head.append("# note " + msg + " ; la simulation, elle, les reçoit tous")
+    pipe, pipe_out, pcnt = os.environ.get("PIPEFILE"), None, {"stage": 0, "règles": 0}
+    if pipe:
+        plines = open(pipe).read().splitlines()
+        cyc = [int(ln.split()[1]) for ln in plines]
+        if not plines or cyc != list(range(cyc[0], cyc[0] + len(cyc))):
+            errors.append("PIPEFILE : cycles absents ou non consécutifs")
+        else:
+            win = [ln for ln in lines if ln.startswith("P ")]
+            at = int(win[0].split()[1]) - cyc[0] if win else 0
+            if plines[at:at + len(win)] != win:
+                errors.append("PIPEFILE : lignes P différentes de celles de la fenêtre de la trace")
+            for ln in plines:
+                check_p(ln.split(), pcnt)
+        pipe_out = (out[:-len(".trace")] if out.endswith(".trace") else out) + ".pipe.gz"
+        head.append("# pipe " + os.path.basename(pipe_out))
     with open(out, "w", encoding="utf-8", newline="\n") as o:
         o.write("# aizelin-lab trace 1\n")
         if note:
@@ -174,11 +199,20 @@ def main():
            if checked["interrompues"] else "") +
           (" ; sortie de %d octets comparée à l'attendu" % checked["sortie"] if "sortie" in checked else "") +
           (" ; écart minimal entre deux écritures sur le port : %d cycles" % checked["écart"] if "écart" in checked else ""))
+    if pipe:
+        print("pipeline complet : %d cycles, %d étages comparés à l'image, %d masques de règles" %
+              (len(plines), pcnt["stage"], pcnt["règles"]))
     if errors:
         print("%d erreurs, premières :" % len(errors))
         for e in errors[:10]:
             print("  " + e)
         sys.exit(1)
+    if pipe_out:
+        with open(pipe, "rb") as f:
+            data = gzip.compress(f.read(), compresslevel=9, mtime=0)
+        with open(pipe_out, "wb") as f:
+            f.write(data)
+        print("pipeline complet écrit dans %s (%d octets)" % (pipe_out, len(data)))
     print("trace cohérente avec l'image ; écrite dans %s" % out)
 
 

@@ -1,5 +1,7 @@
 # T14 — progrès du pipeline Kami : toute trace se prolonge en une trace qui écrit `n` caractères (cadrage, 2026-10-25)
 
+**Français** · [English](t14-progres-pipeline.en.md)
+
 **Point de départ.** C6 (`KHwOut.hw_output`) : toute trace du processeur pipeliné `p4mm` depuis la mise sous tension est reliée au journal `outlog j` d'une machine de spécification (préfixe du message, rien d'autre). C7 (`KLive.system_output_live`, `KHwLive.hw_output_live`) : depuis tout point d'une trace, toute exécution de la *spécification* écrit encore autant de caractères qu'on veut. Il manque le dernier pas : que le *processeur* exécute effectivement des instructions. C'est l'écart **T14** de [tcb.md](tcb.md) (ouvert le 2026-10-25 avec C7).
 
 ## 1. L'énoncé visé

@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@400;500;600&family=Newsreader:opsz,wght@6..72,400;6..72,500&display=swap">
 <link rel="stylesheet" href="lab.css">
+<script src="i18n.js"></script>
 <script src="rv32.js"></script>
 <script src="lab.js"></script>
 <script src="rvasm.js"></script>
@@ -17,79 +18,83 @@
 <div id="app" class="empty">
   <header>
     <div class="brand"><span class="mark" aria-hidden="true"></span><h1>Aizelin Lab</h1>
-      <span class="sub">le processeur vérifié, instruction par instruction</span></div>
+      <span class="sub" data-en="the verified processor, one instruction at a time">le processeur vérifié, instruction par instruction</span></div>
     <div class="trace">
-      <div class="seg" id="lecture" role="group" aria-label="Niveau de lecture">
-        <button type="button" data-lv="deb" aria-pressed="true" title="adresses en mots, valeurs en décimal, instructions en français">Débutant</button>
-        <button type="button" data-lv="exp" aria-pressed="false" title="adresses et mots en hexadécimal, assembleur">Expert</button>
+      <div class="seg" id="langseg" role="group" aria-label="Langue" data-en-label="Language">
+        <button type="button" data-lang="fr" aria-pressed="true" title="Français">FR</button>
+        <button type="button" data-lang="en" aria-pressed="false" title="English">EN</button>
       </div>
-      <label for="tracesel" class="muted small">Exemple</label>
+      <div class="seg" id="lecture" role="group" aria-label="Niveau de lecture" data-en-label="Reading level">
+        <button type="button" data-lv="deb" aria-pressed="true" title="adresses en mots, valeurs en décimal, instructions en français" data-en-title="places in words, values in decimal, instructions in plain English" data-en="Beginner">Débutant</button>
+        <button type="button" data-lv="exp" aria-pressed="false" title="adresses et mots en hexadécimal, assembleur" data-en-title="addresses and words in hexadecimal, assembly" data-en="Expert">Expert</button>
+      </div>
+      <label for="tracesel" class="muted small" data-en="Example">Exemple</label>
       <select id="tracesel">
-        <option value="traces/demo.trace">démonstration (image vérifiée)</option>
-        <option value="traces/securite.trace">mode sécurité (image modifiée)</option>
-        <optgroup label="programmes nus (sans noyau)">
-          <option value="traces/prog-bonjour.trace">bonjour : écrire un texte</option>
-          <option value="traces/prog-ampoule.trace">ampoule : allumer, éteindre, compter</option>
-          <option value="traces/prog-calcul.trace">calcul : additions, mul, div</option>
-          <option value="traces/prog-tri.trace">tri : lire et écrire la mémoire</option>
-          <option value="traces/prog-trap.trace">trap : exceptions et CSR</option>
+        <option value="traces/demo.trace" data-en="demonstration (verified image)">démonstration (image vérifiée)</option>
+        <option value="traces/securite.trace" data-en="security mode (modified image)">mode sécurité (image modifiée)</option>
+        <optgroup label="programmes nus (sans noyau)" data-en-label="bare programs (no kernel)">
+          <option value="traces/prog-bonjour.trace" data-en="hello: write a text">bonjour : écrire un texte</option>
+          <option value="traces/prog-ampoule.trace" data-en="bulb: on, off, count">ampoule : allumer, éteindre, compter</option>
+          <option value="traces/prog-calcul.trace" data-en="arithmetic: add, mul, div">calcul : additions, mul, div</option>
+          <option value="traces/prog-tri.trace" data-en="sort: read and write memory">tri : lire et écrire la mémoire</option>
+          <option value="traces/prog-trap.trace" data-en="trap: exceptions and CSRs">trap : exceptions et CSR</option>
         </optgroup>
       </select>
-      <span id="tracename" class="muted small">aucune trace</span>
-      <label class="btn file">Ouvrir une trace<input id="file" type="file" accept=".trace,.txt" hidden></label></div>
+      <span id="tracename" class="muted small" data-en="no trace">aucune trace</span>
+      <label class="btn file"><span data-en="Open a trace">Ouvrir une trace</span><input id="file" type="file" accept=".trace,.txt" hidden></label></div>
   </header>
   <p id="note" class="note" hidden></p>
   <p id="spec" class="spec" hidden></p>
   <p id="stats" class="stats muted"></p>
   <p id="status" class="status" hidden></p>
 
-  <section class="controls" aria-label="Lecture">
+  <section class="controls" aria-label="Lecture" data-en-label="Playback">
     <div class="buttons">
-      <button id="start" title="Début" aria-label="Début">⏮</button>
-      <button id="prevc" title="Caractère précédent (Maj+←)">« car.</button>
-      <button id="back" title="Instruction précédente (←)" aria-label="Instruction précédente">◀</button>
-      <button id="play" class="primary" title="Lecture / pause (espace)" aria-label="Lecture">▶</button>
-      <button id="fwd" title="Instruction suivante (→)" aria-label="Instruction suivante">▶|</button>
-      <button id="nextc" title="Caractère suivant (Maj+→)">car. »</button>
-      <button id="nexttrap" title="Prochaine entrée dans le noyau (trap)">trap »</button>
-      <button id="nextproc" title="Prochain changement de processus">processus »</button>
-      <button id="end" title="Fin" aria-label="Fin">⏭</button>
+      <button id="start" title="Début" aria-label="Début" data-en-title="Start" data-en-label="Start">⏮</button>
+      <button id="prevc" title="Caractère précédent (Maj+←)" data-en-title="Previous character (Shift+←)" data-en="« char">« car.</button>
+      <button id="back" title="Instruction précédente (←)" aria-label="Instruction précédente" data-en-title="Previous instruction (←)" data-en-label="Previous instruction">◀</button>
+      <button id="play" class="primary" title="Lecture / pause (espace)" aria-label="Lecture" data-en-title="Play / pause (space)" data-en-label="Play">▶</button>
+      <button id="fwd" title="Instruction suivante (→)" aria-label="Instruction suivante" data-en-title="Next instruction (→)" data-en-label="Next instruction">▶|</button>
+      <button id="nextc" title="Caractère suivant (Maj+→)" data-en-title="Next character (Shift+→)" data-en="char »">car. »</button>
+      <button id="nexttrap" title="Prochaine entrée dans le noyau (trap)" data-en-title="Next entry into the kernel (trap)">trap »</button>
+      <button id="nextproc" title="Prochain changement de processus" data-en-title="Next process switch" data-en="process »">processus »</button>
+      <button id="end" title="Fin" aria-label="Fin" data-en-title="End" data-en-label="End">⏭</button>
     </div>
     <div class="knobs">
-      <label>Vitesse <input id="speed" type="range" min="0" max="4" step="0.1" value="1.6"> <span id="speedv" class="muted"></span></label>
-      <label>Arrêt sur pc <input id="bp" type="text" placeholder="ex. 0x100" size="9" spellcheck="false"></label>
+      <label><span data-en="Speed">Vitesse</span> <input id="speed" type="range" min="0" max="4" step="0.1" value="1.6"> <span id="speedv" class="muted"></span></label>
+      <label><span data-en="Break at pc">Arrêt sur pc</span> <input id="bp" type="text" placeholder="ex. 0x100" data-en-ph="e.g. 0x100" size="9" spellcheck="false"></label>
     </div>
   </section>
 
   <section class="scrubber">
-    <div id="timeline-wrap" title="Cliquer pour aller à cet instant">
+    <div id="timeline-wrap" title="Cliquer pour aller à cet instant" data-en-title="Click to go to this moment">
       <canvas id="timeline"></canvas><div id="tl-cursor"></div>
     </div>
-    <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Position dans la trace">
+    <input id="scrub" type="range" min="0" max="0" value="0" aria-label="Position dans la trace" data-en-label="Position in the trace">
     <div class="legend">
-      <span id="legend-cls" class="legend-cls"><span><span class="dot c-boot"></span>amorçage</span><span><span class="dot c-stub"></span>stubs et routines PMP</span>
+      <span id="legend-cls" class="legend-cls" data-en="&lt;span&gt;&lt;span class=&quot;dot c-boot&quot;&gt;&lt;/span&gt;boot&lt;/span&gt;&lt;span&gt;&lt;span class=&quot;dot c-stub&quot;&gt;&lt;/span&gt;stubs and PMP routines&lt;/span&gt; &lt;span&gt;&lt;span class=&quot;dot c-kernel&quot;&gt;&lt;/span&gt;kernel&lt;/span&gt;&lt;span&gt;&lt;span class=&quot;dot c-p0&quot;&gt;&lt;/span&gt;producer&lt;/span&gt; &lt;span&gt;&lt;span class=&quot;dot c-p1&quot;&gt;&lt;/span&gt;consumer&lt;/span&gt;"><span><span class="dot c-boot"></span>amorçage</span><span><span class="dot c-stub"></span>stubs et routines PMP</span>
       <span><span class="dot c-kernel"></span>noyau</span><span><span class="dot c-p0"></span>producteur</span>
-      <span><span class="dot c-p1"></span>consommateur</span></span><span class="tick">▮ caractère émis</span>
-      <span class="right">instruction <b id="pos">0 / 0</b> · cycle <b id="cycle">0</b></span>
+      <span><span class="dot c-p1"></span>consommateur</span></span><span class="tick" data-en="▮ character sent">▮ caractère émis</span>
+      <span class="right" data-en="instruction &lt;b id=&quot;pos&quot;&gt;0 / 0&lt;/b&gt; · cycle &lt;b id=&quot;cycle&quot;&gt;0&lt;/b&gt;">instruction <b id="pos">0 / 0</b> · cycle <b id="cycle">0</b></span>
     </div>
   </section>
 
-  <nav class="tabs" role="tablist" aria-label="Vues">
-    <button role="tab" id="tab-3d" aria-selected="true" aria-controls="v3">Vue 3D</button>
-    <button role="tab" id="tab-lab" aria-selected="false" aria-controls="lab-grid">Laboratoire détaillé</button>
+  <nav class="tabs" role="tablist" aria-label="Vues" data-en-label="Views">
+    <button role="tab" id="tab-3d" aria-selected="true" aria-controls="v3" data-en="3D view">Vue 3D</button>
+    <button role="tab" id="tab-lab" aria-selected="false" aria-controls="lab-grid" data-en="Detailed lab">Laboratoire détaillé</button>
   </nav>
 
   <section id="v3" class="v3" role="tabpanel" aria-labelledby="tab-3d">
     <div class="v3-progs">
-      <span class="v3-proglbl">Programme chargé au démarrage</span>
-      <div id="v3-proglist" class="v3-proglist" role="group" aria-label="Programme chargé au démarrage"></div>
+      <span class="v3-proglbl" data-en="Program loaded at power-on">Programme chargé au démarrage</span>
+      <div id="v3-proglist" class="v3-proglist" role="group" aria-label="Programme chargé au démarrage" data-en-label="Program loaded at power-on"></div>
       <p id="v3-progdesc" class="muted small"></p>
       <div id="v3-own" class="v3-own" hidden>
-        <label for="v3-src" class="small muted">Votre programme (RV32IM, mode machine, chargé à l'adresse 0 ; <code>putc</code>, <code>puts</code>, <code>putu</code>, <code>puthex</code> fournis par <code>verif/lab/prog/lib.s</code>)</label>
+        <label for="v3-src" class="small muted" data-en="Your program (RV32IM, machine mode, loaded at address 0; &lt;code&gt;putc&lt;/code&gt;, &lt;code&gt;puts&lt;/code&gt;, &lt;code&gt;putu&lt;/code&gt;, &lt;code&gt;puthex&lt;/code&gt; provided by &lt;code&gt;verif/lab/prog/lib.s&lt;/code&gt;)">Votre programme (RV32IM, mode machine, chargé à l'adresse 0 ; <code>putc</code>, <code>puts</code>, <code>putu</code>, <code>puthex</code> fournis par <code>verif/lab/prog/lib.s</code>)</label>
         <textarea id="v3-src" spellcheck="false" rows="14"></textarea>
         <div class="v3-ownbar">
-          <label class="small">Cycles <input id="v3-owncyc" type="number" min="5000" max="200000" step="1000" value="20000"></label>
-          <button type="button" id="v3-ownrun" class="primary">Assembler et simuler sur le Verilog</button>
+          <label class="small"><span data-en="Cycles">Cycles</span> <input id="v3-owncyc" type="number" min="5000" max="200000" step="1000" value="20000"></label>
+          <button type="button" id="v3-ownrun" class="primary" data-en="Assemble and simulate on the Verilog">Assembler et simuler sur le Verilog</button>
           <span id="v3-ownst" class="small muted"></span>
         </div>
         <pre id="v3-ownlog" class="v3-ownlog" hidden></pre>
@@ -97,53 +102,53 @@
     </div>
     <div class="v3-bar">
       <div class="v3-left">
-      <button type="button" id="v3-tourbtn" class="primary">Visite guidée</button>
+      <button type="button" id="v3-tourbtn" class="primary" data-en="Guided tour">Visite guidée</button>
       <div class="seg" role="group" aria-label="Mode">
-        <button type="button" data-mode="explorer" aria-pressed="true">Explorer</button>
-        <button type="button" data-mode="live" aria-pressed="false">Temps réel</button>
-        <button type="button" data-mode="follow" aria-pressed="false">Suivre une instruction</button>
+        <button type="button" data-mode="explorer" aria-pressed="true" data-en="Explore">Explorer</button>
+        <button type="button" data-mode="live" aria-pressed="false" data-en="Real time">Temps réel</button>
+        <button type="button" data-mode="follow" aria-pressed="false" data-en="Follow an instruction">Suivre une instruction</button>
       </div>
       </div>
       <div class="v3-nav">
-        <button type="button" id="v3-level">Entrer dans la puce</button>
-        <button type="button" id="v3-zout" aria-label="Dézoomer">−</button>
-        <button type="button" id="v3-zin" aria-label="Zoomer">+</button>
-        <button type="button" id="v3-top">Vue de dessus</button>
-        <button type="button" id="v3-reset">Vue 3D</button>
+        <button type="button" id="v3-level" data-en="Enter the chip">Entrer dans la puce</button>
+        <button type="button" id="v3-zout" aria-label="Dézoomer" data-en-label="Zoom out">−</button>
+        <button type="button" id="v3-zin" aria-label="Zoomer" data-en-label="Zoom in">+</button>
+        <button type="button" id="v3-top" data-en="Top view">Vue de dessus</button>
+        <button type="button" id="v3-reset" data-en="3D view">Vue 3D</button>
       </div>
     </div>
     <div class="v3-body">
       <div class="v3-main">
         <div class="v3-stage" id="v3-stage">
           <div class="v3-world" id="v3-world"></div>
-          <nav class="v3-crumb" id="v3-crumb" aria-label="Niveau de la vue"></nav>
+          <nav class="v3-crumb" id="v3-crumb" aria-label="Niveau de la vue" data-en-label="Level of the view"></nav>
           <div class="v3-cart" id="v3-cart" aria-hidden="true"></div>
           <div class="v3-hover" id="v3-hover" aria-hidden="true"></div>
           <span class="v3-cycle">cycle <b id="v3-cyc">0</b></span>
         </div>
-        <div class="v3-code" aria-label="Code en mémoire autour de l'instruction courante">
+        <div class="v3-code" aria-label="Code en mémoire autour de l'instruction courante" data-en-label="Code in memory around the current instruction">
           <div class="v3-codehead"><b>Code</b> <span id="v3-codesub" class="muted small"></span></div>
           <ol id="v3-codelist" class="v3-codelist"></ol>
         </div>
       </div>
       <aside class="v3-panel" aria-live="polite">
         <div id="v3-tour" class="v3-tour" hidden>
-          <div class="v3-tourhead"><span id="v3-tourn" class="small"></span><button type="button" id="v3-tourx" aria-label="Quitter la visite">×</button></div>
+          <div class="v3-tourhead"><span id="v3-tourn" class="small"></span><button type="button" id="v3-tourx" aria-label="Quitter la visite" data-en-label="Leave the tour">×</button></div>
           <h3 id="v3-tourt"></h3>
           <div id="v3-tourp"></div>
-          <div class="v3-tournav"><button type="button" id="v3-tourprev">◀ précédent</button><button type="button" id="v3-tournext" class="primary">suivant ▶</button></div>
+          <div class="v3-tournav"><button type="button" id="v3-tourprev" data-en="◀ previous">◀ précédent</button><button type="button" id="v3-tournext" class="primary" data-en="next ▶">suivant ▶</button></div>
         </div>
         <div id="v3-livebox" class="v3-livebox" hidden>
           <div class="v3-livectl">
-            <button type="button" id="v3-cprev" aria-label="Cycle précédent">◀ cycle</button>
-            <button type="button" id="v3-play" class="primary">▶ lecture cycle par cycle</button>
-            <button type="button" id="v3-cnext" aria-label="Cycle suivant">cycle ▶</button>
-            <button type="button" id="v3-gowin">aller à la fenêtre du pipeline</button>
+            <button type="button" id="v3-cprev" aria-label="Cycle précédent" data-en-label="Previous cycle">◀ cycle</button>
+            <button type="button" id="v3-play" class="primary" data-en="▶ play cycle by cycle">▶ lecture cycle par cycle</button>
+            <button type="button" id="v3-cnext" aria-label="Cycle suivant" data-en-label="Next cycle">cycle ▶</button>
+            <button type="button" id="v3-gowin" data-en="go to the pipeline window">aller à la fenêtre du pipeline</button>
           </div>
-          <label class="small">Vitesse <input id="v3-rate" type="range" min="0" max="3.5" step="0.1" value="1.1"> <span id="v3-ratev" class="muted"></span></label>
-          <div class="v3-stops small"><span class="muted">S'arrêter sur</span>
-            <label><input type="checkbox" id="v3-stopc"> un caractère émis</label>
-            <label><input type="checkbox" id="v3-stopt"> une entrée en trap</label></div>
+          <label class="small"><span data-en="Speed">Vitesse</span> <input id="v3-rate" type="range" min="0" max="3.5" step="0.1" value="1.1"> <span id="v3-ratev" class="muted"></span></label>
+          <div class="v3-stops small"><span class="muted" data-en="Stop on">S'arrêter sur</span>
+            <label><input type="checkbox" id="v3-stopc"> <span data-en="a character sent">un caractère émis</span></label>
+            <label><input type="checkbox" id="v3-stopt"> <span data-en="an entry into a trap">une entrée en trap</span></label></div>
           <p id="v3-livewin" class="muted small"></p>
           <ul id="v3-livelist" class="v3-livelist"></ul>
         </div>
@@ -154,7 +159,7 @@
 
   <main class="grid" id="lab-grid" hidden>
     <section class="card current">
-      <h2>Instruction retirée <span class="fid fid-m" title="lu dans la simulation du Verilog">mesuré</span></h2>
+      <h2><span data-en="Retired instruction">Instruction retirée</span> <span class="fid fid-m" title="lu dans la simulation du Verilog" data-en-title="read in the Verilog simulation" data-en="measured">mesuré</span></h2>
       <div class="asm"><code id="cur-asm">—</code></div>
       <div class="meta"><span><span id="cur-pcl">pc</span> <code id="cur-pc">—</code></span><span><span id="cur-wordl">mot</span> <code id="cur-word"></code></span></div>
       <div id="cur-where" class="where"></div>
@@ -162,100 +167,120 @@
       <p id="cur-effect" class="effect"></p>
       <p id="cur-kind" class="muted small"></p>
       <p id="cur-proof" class="proof small"></p>
-      <svg id="cpu" viewBox="0 0 560 150" role="img" aria-label="Chemin de l'instruction dans le processeur">
+      <svg id="cpu" viewBox="0 0 560 150" role="img" aria-label="Chemin de l'instruction dans le processeur" data-en-label="Path of the instruction through the processor">
         <g class="blk" id="b-pc"><rect x="6" y="20" width="62" height="40" rx="6"/><text x="37" y="44">pc</text></g>
-        <g class="blk" id="b-fetch"><rect x="84" y="20" width="76" height="40" rx="6"/><text x="122" y="38">lecture</text><text x="122" y="52" class="cap">m10</text></g>
-        <g class="blk" id="b-dec"><rect x="176" y="20" width="80" height="40" rx="6"/><text x="216" y="38">décodage</text><text x="216" y="52" class="cap">m11</text></g>
-        <g class="blk" id="b-rf"><rect x="176" y="88" width="80" height="40" rx="6"/><text x="216" y="112">registres</text></g>
-        <g class="blk" id="b-alu"><rect x="272" y="20" width="76" height="40" rx="6"/><text x="310" y="38">exécution</text><text x="310" y="52" class="cap">m12, ALU</text></g>
+        <g class="blk" id="b-fetch"><rect x="84" y="20" width="76" height="40" rx="6"/><text x="122" y="38" data-en="fetch">lecture</text><text x="122" y="52" class="cap">m10</text></g>
+        <g class="blk" id="b-dec"><rect x="176" y="20" width="80" height="40" rx="6"/><text x="216" y="38" data-en="decode">décodage</text><text x="216" y="52" class="cap">m11</text></g>
+        <g class="blk" id="b-rf"><rect x="176" y="88" width="80" height="40" rx="6"/><text x="216" y="112" data-en="registers">registres</text></g>
+        <g class="blk" id="b-alu"><rect x="272" y="20" width="76" height="40" rx="6"/><text x="310" y="38" data-en="execute">exécution</text><text x="310" y="52" class="cap">m12, ALU</text></g>
         <g class="blk" id="b-pmp"><rect x="364" y="20" width="56" height="40" rx="6"/><text x="392" y="44">PMP</text></g>
-        <g class="blk" id="b-mem"><rect x="436" y="20" width="76" height="40" rx="6"/><text x="474" y="38">mémoire</text><text x="474" y="52" class="cap">bus, system.v</text></g>
-        <g class="blk" id="b-csr"><rect x="364" y="88" width="148" height="40" rx="6"/><text x="438" y="106">CSR et traps</text><text x="438" y="120" class="cap">mtvec, mepc, mode</text></g>
-        <g class="blk" id="b-wb"><rect x="272" y="88" width="76" height="40" rx="6"/><text x="310" y="106">écriture</text><text x="310" y="120" class="cap">m13</text></g>
+        <g class="blk" id="b-mem"><rect x="436" y="20" width="76" height="40" rx="6"/><text x="474" y="38" data-en="memory">mémoire</text><text x="474" y="52" class="cap">bus, system.v</text></g>
+        <g class="blk" id="b-csr"><rect x="364" y="88" width="148" height="40" rx="6"/><text x="438" y="106" data-en="CSRs and traps">CSR et traps</text><text x="438" y="120" class="cap">mtvec, mepc, mode</text></g>
+        <g class="blk" id="b-wb"><rect x="272" y="88" width="76" height="40" rx="6"/><text x="310" y="106" data-en="write-back">écriture</text><text x="310" y="120" class="cap">m13</text></g>
         <path class="wire" d="M68 40 H84 M160 40 H176 M256 40 H272 M348 40 H364 M420 40 H436 M216 60 V88 M310 88 V60 M272 108 H256"/>
       </svg>
-      <p class="muted small"><span class="fid fid-i" title="schéma, ou déduit sans observation">illustratif</span> Chemin déduit du type de l'instruction. La trace enregistre les retraits, pas l'occupation du pipeline à chaque cycle.</p>
+      <p class="muted small" data-en="&lt;span class=&quot;fid fid-i&quot; title=&quot;diagram, or inferred without observation&quot;&gt;illustrative&lt;/span&gt; Path inferred from the type of the instruction. The trace records retirements, not the occupancy of the pipeline at every cycle."><span class="fid fid-i" title="schéma, ou déduit sans observation">illustratif</span> Chemin déduit du type de l'instruction. La trace enregistre les retraits, pas l'occupation du pipeline à chaque cycle.</p>
     </section>
 
     <section class="card regs-card">
-      <h2>Registres <span class="fid fid-c" title="rejoués à partir des écritures enregistrées au retrait">calculé</span></h2>
+      <h2><span data-en="Registers">Registres</span> <span class="fid fid-c" title="rejoués à partir des écritures enregistrées au retrait" data-en-title="replayed from the writes recorded at retirement" data-en="computed">calculé</span></h2>
       <div id="regs" class="regs"></div>
     </section>
 
     <section class="card pipe">
-      <h2>Pipeline au cycle <span id="pipe-cyc">—</span> <span class="fid fid-m" title="lu dans la simulation du Verilog">mesuré</span></h2>
+      <h2><span data-en="Pipeline at cycle">Pipeline au cycle</span> <span id="pipe-cyc">—</span> <span class="fid fid-m" title="lu dans la simulation du Verilog" data-en-title="read in the Verilog simulation" data-en="measured">mesuré</span></h2>
       <div id="pipe-body" class="pipe-body"></div>
       <div class="pipe-nav">
-        <button id="cprev" title="Cycle précédent">◀ cycle</button>
-        <button id="cnext" title="Cycle suivant">cycle ▶</button>
-        <button id="gopipe" title="Aller dans la fenêtre enregistrée">aller à la fenêtre</button>
+        <button id="cprev" title="Cycle précédent" data-en-title="Previous cycle">◀ cycle</button>
+        <button id="cnext" title="Cycle suivant" data-en-title="Next cycle">cycle ▶</button>
+        <button id="gopipe" title="Aller dans la fenêtre enregistrée" data-en-title="Go to the recorded window" data-en="go to the window">aller à la fenêtre</button>
         <span id="pipe-win" class="muted small"></span>
       </div>
-      <p class="muted small">Contenu des étages de <code>p4mm</code> au début du cycle, lu dans les registres du Verilog. Une instruction marquée « mauvais chemin » a été lue après une prédiction de branchement fausse : elle sera écartée sans effet. Les règles qui tirent viennent des signaux <code>WILL_FIRE</code> du Verilog engendré. Dans la sémantique de Kami, un pas ne fait tirer qu'une règle : un cycle où plusieurs règles tirent correspond à une suite de pas, et que l'ordonnanceur engendré par <code>bsc</code> soit équivalent à une telle suite n'est pas formalisé (écart T3). Chaque pas d'une règle est simulé par un pas de <code>proc</code>, vide sauf pour les règles marquées d'un trait.</p>
+      <p class="muted small" data-en="Contents of the stages of &lt;code&gt;p4mm&lt;/code&gt; at the start of the cycle, read in the registers of the Verilog. An instruction marked “wrong path” was fetched after a mispredicted branch: it will be discarded without effect. The rules that fire come from the &lt;code&gt;WILL_FIRE&lt;/code&gt; signals of the generated Verilog. In Kami's semantics a step fires only one rule: a cycle where several rules fire corresponds to a sequence of steps, and that the scheduler generated by &lt;code&gt;bsc&lt;/code&gt; is equivalent to such a sequence is not formalised (gap T3). Every step of a rule is simulated by a step of &lt;code&gt;proc&lt;/code&gt;, empty except for the rules marked with a bar.">Contenu des étages de <code>p4mm</code> au début du cycle, lu dans les registres du Verilog. Une instruction marquée « mauvais chemin » a été lue après une prédiction de branchement fausse : elle sera écartée sans effet. Les règles qui tirent viennent des signaux <code>WILL_FIRE</code> du Verilog engendré. Dans la sémantique de Kami, un pas ne fait tirer qu'une règle : un cycle où plusieurs règles tirent correspond à une suite de pas, et que l'ordonnanceur engendré par <code>bsc</code> soit équivalent à une telle suite n'est pas formalisé (écart T3). Chaque pas d'une règle est simulé par un pas de <code>proc</code>, vide sauf pour les règles marquées d'un trait.</p>
     </section>
 
     <section class="card out">
-      <h2>Port de sortie <code class="muted">0x1001200c</code> <span class="fid fid-m" title="lu dans la simulation du Verilog">mesuré</span></h2>
+      <h2><span data-en="Output port">Port de sortie</span> <code class="muted">0x1001200c</code> <span class="fid fid-m" title="lu dans la simulation du Verilog" data-en-title="read in the Verilog simulation" data-en="measured">mesuré</span></h2>
       <pre id="out-text" class="outtext"></pre>
       <p id="out-check" class="small"></p>
     </section>
 
     <section class="card hist-card">
-      <h2>Historique <span class="fid fid-m" title="lu dans la simulation du Verilog">mesuré</span></h2>
+      <h2><span data-en="History">Historique</span> <span class="fid fid-m" title="lu dans la simulation du Verilog" data-en-title="read in the Verilog simulation" data-en="measured">mesuré</span></h2>
       <ol id="hist" class="hist"></ol>
     </section>
 
     <section class="card kern">
-      <h2>Noyau : appels système <span class="fid fid-c" title="lus dans la mémoire du noyau, rejouée à partir des écritures enregistrées">calculé</span></h2>
+      <h2><span data-en="Kernel: system calls">Noyau : appels système</span> <span class="fid fid-c" title="lus dans la mémoire du noyau, rejouée à partir des écritures enregistrées" data-en-title="read in the kernel's memory, replayed from the recorded writes" data-en="computed">calculé</span></h2>
       <div id="kstate" class="kstate"></div>
       <ol id="kev" class="kev"></ol>
       <p id="kstat" class="muted small"></p>
       <p id="kpass" class="small"></p>
-      <p class="muted small">L'état en tête (processus courant, contextes sauvés, files) est lu dans la mémoire du noyau, reconstruite à partir des écritures sur le bus. Les appels sont déduits de la trace : un <code>ecall</code> retiré par un processus, avec ses registres (<code>a7</code> : 1 send, 2 recv, autre yield ; endpoint dans <code>a0</code>, valeur dans <code>a1</code>, voir <code>sw/user/sys.s</code>).</p>
-      <p class="muted small">Chaque passage dans le noyau est aussi lu comme le noyau le lit. À l'entrée, le contexte sauvé doit contenir les registres du processus au moment du trap et l'adresse de l'instruction qui l'a pris (<code>KernelMT2.trap_entry_RT</code>) ; l'action est décodée de ce contexte (<code>Kernel.decode</code>) ; le pas attendu est celui de la spécification abstraite (<code>AbsKernel.step</code>, avec les tables de domaines de l'image) ; et l'état au retour en mode U (files, <code>a1</code> sauvés, processus suivant, <code>pc</code> sauvé avancé de 4, reste des contextes inchangé) doit être celui que garantit <code>Kernel.kernel_trap_ok</code>. La marque ✓ en regard d'un appel dit que la trace s'y conforme ; c'est un contrôle de l'exécution affichée, l'énoncé, lui, vaut pour toutes.</p>
+      <p class="muted small" data-en="The state at the top (current process, saved contexts, queues) is read in the kernel's memory, rebuilt from the writes on the bus. The calls are inferred from the trace: an &lt;code&gt;ecall&lt;/code&gt; retired by a process, with its registers (&lt;code&gt;a7&lt;/code&gt;: 1 send, 2 recv, other yield; endpoint in &lt;code&gt;a0&lt;/code&gt;, value in &lt;code&gt;a1&lt;/code&gt;, see &lt;code&gt;sw/user/sys.s&lt;/code&gt;).">L'état en tête (processus courant, contextes sauvés, files) est lu dans la mémoire du noyau, reconstruite à partir des écritures sur le bus. Les appels sont déduits de la trace : un <code>ecall</code> retiré par un processus, avec ses registres (<code>a7</code> : 1 send, 2 recv, autre yield ; endpoint dans <code>a0</code>, valeur dans <code>a1</code>, voir <code>sw/user/sys.s</code>).</p>
+      <p class="muted small" data-en="Every pass through the kernel is also read the way the kernel reads it. On entry, the saved context must hold the registers of the process at the time of the trap and the address of the instruction that took it (&lt;code&gt;KernelMT2.trap_entry_RT&lt;/code&gt;); the action is decoded from that context (&lt;code&gt;Kernel.decode&lt;/code&gt;); the expected step is the one of the abstract specification (&lt;code&gt;AbsKernel.step&lt;/code&gt;, with the domain tables of the image); and the state on return to U mode (queues, saved &lt;code&gt;a1&lt;/code&gt;, next process, saved &lt;code&gt;pc&lt;/code&gt; advanced by 4, rest of the contexts unchanged) must be the one guaranteed by &lt;code&gt;Kernel.kernel_trap_ok&lt;/code&gt;. The mark ✓ next to a call says that the trace conforms; it checks the execution shown, while the statement holds for all of them.">Chaque passage dans le noyau est aussi lu comme le noyau le lit. À l'entrée, le contexte sauvé doit contenir les registres du processus au moment du trap et l'adresse de l'instruction qui l'a pris (<code>KernelMT2.trap_entry_RT</code>) ; l'action est décodée de ce contexte (<code>Kernel.decode</code>) ; le pas attendu est celui de la spécification abstraite (<code>AbsKernel.step</code>, avec les tables de domaines de l'image) ; et l'état au retour en mode U (files, <code>a1</code> sauvés, processus suivant, <code>pc</code> sauvé avancé de 4, reste des contextes inchangé) doit être celui que garantit <code>Kernel.kernel_trap_ok</code>. La marque ✓ en regard d'un appel dit que la trace s'y conforme ; c'est un contrôle de l'exécution affichée, l'énoncé, lui, vaut pour toutes.</p>
     </section>
 
     <section class="card mem">
-      <h2>Mémoire <span class="fid fid-c" title="rejouée à partir des écritures enregistrées sur le bus">calculé</span></h2>
+      <h2><span data-en="Memory">Mémoire</span> <span class="fid fid-c" title="rejouée à partir des écritures enregistrées sur le bus" data-en-title="replayed from the writes recorded on the bus" data-en="computed">calculé</span></h2>
       <ul id="memmap" class="memmap"></ul>
       <p id="mem-last" class="small"></p>
       <div id="hexview" class="hexview"></div>
     </section>
 
     <section class="card meas">
-      <h2>Mesures de la trace <span class="fid fid-m" title="lu dans la simulation du Verilog">mesuré</span></h2>
+      <h2><span data-en="Measurements of the trace">Mesures de la trace</span> <span class="fid fid-m" title="lu dans la simulation du Verilog" data-en-title="read in the Verilog simulation" data-en="measured">mesuré</span></h2>
       <div id="meas-stats" class="meas-stats"></div>
       <div class="chart-wrap">
-        <svg id="meas-chart" viewBox="0 0 480 210" role="img" aria-label="Histogramme des écarts en cycles entre deux retraits successifs"></svg>
+        <svg id="meas-chart" viewBox="0 0 480 210" role="img" aria-label="Histogramme des écarts en cycles entre deux retraits successifs" data-en-label="Histogram of the gaps in cycles between two successive retirements"></svg>
         <div id="meas-tip" class="tip" hidden></div>
       </div>
-      <p class="muted small">Écart, en cycles, entre deux instructions retirées successives (un écart de <i>d</i> cycles laisse <i>d</i> − 1 cycles sans retrait). Mesure d'une exécution, pas un théorème : les preuves parlent de pas de Kami, pas de cycles. Leur pendant prouvé : une fois le programme chargé, le pipeline retire une instruction en au plus 11 pas de service de Kami (<a href="https://github.com/kovarci/RISC-V/blob/main/proofs/priv/KamiPipeProg.v" target="_blank" rel="noopener"><code>KamiPipeProg.p4mm_progress_run</code></a>) ; que l'ordonnanceur engendré par <code>bsc</code> en tire un par cycle n'est pas formalisé (écart T3).</p>
-      <details class="hyp"><summary>Table des écarts</summary><table id="meas-table" class="mtable"></table></details>
+      <p class="muted small" data-en="Gap, in cycles, between two successive retired instructions (a gap of &lt;i&gt;d&lt;/i&gt; cycles leaves &lt;i&gt;d&lt;/i&gt; − 1 cycles without a retirement). A measurement of one execution, not a theorem: the proofs speak of Kami steps, not of cycles. Their proved counterpart: once the program is loaded, the pipeline retires an instruction in at most 11 service steps of Kami (&lt;a href=&quot;https://github.com/kovarci/RISC-V/blob/main/proofs/priv/KamiPipeProg.v&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;&lt;code&gt;KamiPipeProg.p4mm_progress_run&lt;/code&gt;&lt;/a&gt;); that the scheduler generated by &lt;code&gt;bsc&lt;/code&gt; fires one per cycle is not formalised (gap T3).">Écart, en cycles, entre deux instructions retirées successives (un écart de <i>d</i> cycles laisse <i>d</i> − 1 cycles sans retrait). Mesure d'une exécution, pas un théorème : les preuves parlent de pas de Kami, pas de cycles. Leur pendant prouvé : une fois le programme chargé, le pipeline retire une instruction en au plus 11 pas de service de Kami (<a href="https://github.com/kovarci/RISC-V/blob/main/proofs/priv/KamiPipeProg.v" target="_blank" rel="noopener"><code>KamiPipeProg.p4mm_progress_run</code></a>) ; que l'ordonnanceur engendré par <code>bsc</code> en tire un par cycle n'est pas formalisé (écart T3).</p>
+      <details class="hyp"><summary data-en="Table of gaps">Table des écarts</summary><table id="meas-table" class="mtable"></table></details>
     </section>
 
     <section class="card cmp">
-      <h2>Comparer avec une autre trace</h2>
+      <h2 data-en="Compare with another trace">Comparer avec une autre trace</h2>
       <div class="cmp-head">
-        <label for="cmpsel" class="small muted">Seconde trace</label>
+        <label for="cmpsel" class="small muted" data-en="Second trace">Seconde trace</label>
         <select id="cmpsel">
-          <option value="">aucune</option>
-          <option value="traces/demo.trace">démonstration (image vérifiée)</option>
-          <option value="traces/securite.trace">mode sécurité (image modifiée)</option>
-          <optgroup label="programmes nus (sans noyau)">
-            <option value="traces/prog-bonjour.trace">bonjour : écrire un texte</option>
-            <option value="traces/prog-ampoule.trace">ampoule : allumer, éteindre, compter</option>
-            <option value="traces/prog-calcul.trace">calcul : additions, mul, div</option>
-            <option value="traces/prog-tri.trace">tri : lire et écrire la mémoire</option>
-            <option value="traces/prog-trap.trace">trap : exceptions et CSR</option>
+          <option value="" data-en="none">aucune</option>
+          <option value="traces/demo.trace" data-en="demonstration (verified image)">démonstration (image vérifiée)</option>
+          <option value="traces/securite.trace" data-en="security mode (modified image)">mode sécurité (image modifiée)</option>
+          <optgroup label="programmes nus (sans noyau)" data-en-label="bare programs (no kernel)">
+            <option value="traces/prog-bonjour.trace" data-en="hello: write a text">bonjour : écrire un texte</option>
+            <option value="traces/prog-ampoule.trace" data-en="bulb: on, off, count">ampoule : allumer, éteindre, compter</option>
+            <option value="traces/prog-calcul.trace" data-en="arithmetic: add, mul, div">calcul : additions, mul, div</option>
+            <option value="traces/prog-tri.trace" data-en="sort: read and write memory">tri : lire et écrire la mémoire</option>
+            <option value="traces/prog-trap.trace" data-en="trap: exceptions and CSRs">trap : exceptions et CSR</option>
           </optgroup>
         </select>
-        <button id="cmpgo" disabled>aller à la première divergence</button>
+        <button id="cmpgo" disabled data-en="go to the first divergence">aller à la première divergence</button>
       </div>
       <p id="cmp-sum" class="small"></p>
       <div id="cmp-rows" class="cmp-rows"></div>
     </section>
 
-    <section class="card about">
+    <section class="card about" data-en="&lt;h2&gt;Observed, or proved?&lt;/h2&gt;
+      &lt;p&gt;&lt;b&gt;What this page shows&lt;/b&gt;: one observed execution. The Verilog extracted from the Kami processor &lt;code&gt;p4mm&lt;/code&gt; runs in Verilator with the real image of the system (kernel, stubs, two CompCert programs). Every line is an instruction actually retired by the pipeline. It is not a proof. The trace is also replayed against the specification the proofs are about, extracted from Coq as a program: the green box at the top says what was compared (&lt;code&gt;scripts/spec-check.sh&lt;/code&gt;, &lt;code&gt;docs/spec-executable.md&lt;/code&gt;).&lt;/p&gt;
+      &lt;p&gt;&lt;b&gt;What is proved in Rocq&lt;/b&gt;, for every execution of the Kami model and not only this one, under the assumptions of &lt;code&gt;docs/tcb.md&lt;/code&gt; (axioms &lt;code&gt;propositional_extensionality&lt;/code&gt;, &lt;code&gt;functional_extensionality_dep&lt;/code&gt;, &lt;code&gt;eq_rect_eq&lt;/code&gt;):&lt;/p&gt;
+      &lt;ul&gt;
+        &lt;li&gt;the output port only ever receives a prefix of “Hello from CompCert” repeated, and nothing else (&lt;code&gt;KHwOut.hw_output&lt;/code&gt;);&lt;/li&gt;
+        &lt;li&gt;every trace extends to a trace that writes as many characters as one wants (&lt;code&gt;KHwProg.p4mm_output_progress&lt;/code&gt;);&lt;/li&gt;
+        &lt;li&gt;no process writes into the other's RAM (&lt;code&gt;KHwIso.hw_system_iso&lt;/code&gt;); the code of each can be neither read nor executed by the other (PMP, C4c).&lt;/li&gt;
+      &lt;/ul&gt;
+      &lt;p&gt;&lt;b&gt;Outside the proofs&lt;/b&gt;: the extraction Kami → Bluespec → Verilog, Verilator, synthesis, and time: a number of cycles is a measurement, not a theorem.&lt;/p&gt;
+      &lt;details class=&quot;hyp&quot;&gt;
+        &lt;summary&gt;Assumptions of these statements (&lt;code&gt;docs/tcb.md&lt;/code&gt;)&lt;/summary&gt;
+        &lt;ul&gt;
+          &lt;li&gt;&lt;b&gt;T1&lt;/b&gt; Rocq's kernel and extraction: accepted.&lt;/li&gt;
+          &lt;li&gt;&lt;b&gt;T2&lt;/b&gt; faithfulness of riscv-coq, and of the privileged specification written in the project, to the official RISC-V specification: open, cross-checked by riscv-arch-test, QEMU, differential tests and the official Sail model; the specification extracted from Coq itself runs 55 riscv-arch-test tests, 54 with the same signatures as QEMU.&lt;/li&gt;
+          &lt;li&gt;&lt;b&gt;T3&lt;/b&gt; extraction Kami → Bluespec → Verilog: open, mitigated. This Verilog is the one the page simulates, and its executions are replayed against the extracted specification (this trace, 1,100 random programs).&lt;/li&gt;
+          &lt;li&gt;&lt;b&gt;T4, T5&lt;/b&gt; synthesis, place and route, FPGA: open; not relevant to a simulation of the RTL.&lt;/li&gt;
+          &lt;li&gt;&lt;b&gt;T6&lt;/b&gt; peripherals and memory written by hand (&lt;code&gt;system.v&lt;/code&gt;): open. The memory and output port simulated here are those of &lt;code&gt;system.v&lt;/code&gt;.&lt;/li&gt;
+          &lt;li&gt;&lt;b&gt;T7 to T9&lt;/b&gt; CompCert chain: partial or open. The statements cited are about the bytes of the image, binaries of the two programs included, not about their C code.&lt;/li&gt;
+          &lt;li&gt;&lt;b&gt;T10&lt;/b&gt; clock, power supply, physical hazards: accepted.&lt;/li&gt;
+        &lt;/ul&gt;
+      &lt;/details&gt;">
       <h2>Observé, ou prouvé ?</h2>
       <p><b>Ce que montre cette page</b> : une exécution observée. Le Verilog extrait du processeur Kami <code>p4mm</code> tourne dans Verilator avec l'image réelle du système (noyau, stubs, deux programmes CompCert). Chaque ligne est une instruction réellement retirée par le pipeline. Ce n'est pas une preuve. La trace est aussi rejouée contre la spécification sur laquelle portent les preuves, extraite de Coq en programme : l'encadré vert en tête dit ce qui a été comparé (<code>scripts/spec-check.sh</code>, <code>docs/spec-executable.md</code>).</p>
       <p><b>Ce qui est démontré en Rocq</b>, pour toute exécution du modèle Kami et non pour celle-ci seulement, dans le cadre des hypothèses de <code>docs/tcb.md</code> (axiomes <code>propositional_extensionality</code>, <code>functional_extensionality_dep</code>, <code>eq_rect_eq</code>) :</p>
@@ -269,8 +294,8 @@
         <summary>Hypothèses de ces énoncés (<code>docs/tcb.md</code>)</summary>
         <ul>
           <li><b>T1</b> noyau de Rocq et extraction : accepté.</li>
-          <li><b>T2</b> fidélité de riscv-coq, et de la spécification privilégiée écrite dans le projet, à la spécification RISC-V officielle : ouvert, recoupée par riscv-arch-test, QEMU et des tests différentiels ; la spécification extraite de Coq exécute elle-même 44 tests riscv-arch-test avec les mêmes résultats que QEMU.</li>
-          <li><b>T3</b> extraction Kami → Bluespec → Verilog : ouvert, atténué. C'est ce Verilog que la page simule, et ses exécutions sont rejouées contre la spécification extraite (cette trace, 100 programmes aléatoires).</li>
+          <li><b>T2</b> fidélité de riscv-coq, et de la spécification privilégiée écrite dans le projet, à la spécification RISC-V officielle : ouvert, recoupée par riscv-arch-test, QEMU, des tests différentiels et le modèle officiel Sail ; la spécification extraite de Coq exécute elle-même 55 tests riscv-arch-test, dont 54 avec les mêmes signatures que QEMU.</li>
+          <li><b>T3</b> extraction Kami → Bluespec → Verilog : ouvert, atténué. C'est ce Verilog que la page simule, et ses exécutions sont rejouées contre la spécification extraite (cette trace, 1 100 programmes aléatoires).</li>
           <li><b>T4, T5</b> synthèse, placement-routage, FPGA : ouverts ; sans objet pour une simulation du RTL.</li>
           <li><b>T6</b> périphériques et mémoire écrits à la main (<code>system.v</code>) : ouvert. La mémoire et le port de sortie simulés ici sont ceux de <code>system.v</code>.</li>
           <li><b>T7 à T9</b> chaîne CompCert : partiel ou ouverts. Les énoncés cités portent sur les octets de l'image, binaires des deux programmes compris, pas sur leur code C.</li>
@@ -278,9 +303,25 @@
         </ul>
       </details>
     </section>
+
+    <section class="card quiz">
+      <h2><span data-en="Quiz: predict a register">Quiz : prédire un registre</span> <span class="fid fid-m" title="réponse lue dans la simulation du Verilog" data-en-title="answer read in the Verilog simulation" data-en="measured">mesuré</span></h2>
+      <p class="muted small" data-en="Three computation instructions that follow one another in the trace, from the current position on; the third uses a result of the other two. Work out the register asked for, then check: the answer is the value that the Verilog wrote at retirement.">Trois instructions de calcul qui se suivent dans la trace, à partir de la position courante ; la troisième se sert d'un résultat des deux autres. Calculez le registre demandé, puis vérifiez : la réponse est la valeur que le Verilog a écrite au retrait.</p>
+      <div id="quiz-body" class="quiz-body"></div>
+      <form id="quiz-form" class="quiz-form" hidden>
+        <label for="quiz-ans" id="quiz-q"></label>
+        <input id="quiz-ans" type="text" autocomplete="off" spellcheck="false" placeholder="ex. 42, -1 ou 0x2a" data-en-ph="e.g. 42, -1 or 0x2a" size="14">
+        <button type="submit" class="primary" data-en="Check">Vérifier</button>
+      </form>
+      <div id="quiz-res" class="quiz-res" aria-live="polite"></div>
+      <div class="quiz-nav">
+        <button id="quiz-new" type="button" data-en="New question">Nouvelle question</button>
+        <button id="quiz-see" type="button" hidden data-en="See in the trace">Voir dans la trace</button>
+      </div>
+    </section>
   </main>
 
-  <footer class="muted small">Aizelin Lab · étapes 1 à 3 du plan (README, section More) · aucune donnée ne quitte le navigateur · raccourcis : espace, ←, →, Maj+← / Maj+→</footer>
+  <footer class="muted small" data-en="Aizelin Lab · steps 1 to 4 and 6 of the plan (README, More section) · no data leaves the browser · shortcuts: space, ←, →, Shift+← / Shift+→">Aizelin Lab · étapes 1 à 4 et 6 du plan (README, section More) · aucune donnée ne quitte le navigateur · raccourcis : espace, ←, →, Maj+← / Maj+→</footer>
 </div>
 </body>
 </html>
