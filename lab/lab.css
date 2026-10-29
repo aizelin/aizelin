@@ -174,7 +174,13 @@ h2 .fid { margin-left: 6px; letter-spacing: .1em; }
 .hexrow { display: flex; gap: 10px; } .hw { padding: 0 3px; }
 .hw.hot { background: var(--hot); color: var(--hot-ink); } .hw.pcw { outline: 1px solid var(--act); }
 .about p, .about ul { margin: 6px 0; font: 14.5px/1.5 var(--serif); } .about ul { padding-left: 18px; } .about code { font-size: 12.5px; }
-.meas { grid-column: span 5; } .cmp { grid-column: span 7; }
+.meas { grid-column: span 5; } .cmp { grid-column: span 7; } .quiz { grid-column: span 12; }
+.quiz-ins, .quiz-steps { margin: 6px 0; padding-left: 0; list-style: none; font-size: 14px; }
+.quiz-ins li, .quiz-steps li { padding: 3px 6px; border-bottom: 1px solid var(--line); }
+.quiz-ins .qn { display: inline-block; width: 22px; color: var(--muted); font-family: var(--mono); }
+.quiz-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.quiz-form input { font-family: var(--mono); }
+.quiz-nav { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
 .meas-stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 0; margin-bottom: 8px; border-top: 1px solid var(--line); border-left: 1px solid var(--line); }
 .mtile { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
 .mv { font-family: var(--mono); font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; } .ml { font-size: 12px; color: var(--muted); }
@@ -199,7 +205,7 @@ h2 .fid { margin-left: 6px; letter-spacing: .1em; }
 footer { margin: 16px 0 4px; text-align: center; font: 12px var(--mono); }
 #app.empty .grid, #app.empty .scrubber { opacity: .35; pointer-events: none; }
 @media (max-width: 900px) {
-  .current, .regs-card, .pipe, .out, .hist-card, .kern, .mem, .about, .meas, .cmp { grid-column: span 12; }
+  .current, .regs-card, .pipe, .out, .hist-card, .kern, .mem, .about, .meas, .cmp, .quiz { grid-column: span 12; }
   .memmap li { grid-template-columns: 14px 120px 1fr auto; }
   header { grid-template-columns: 1fr; } .brand { border-right: 0; border-bottom: 1.5px solid var(--rule); } .trace { justify-content: flex-start; }
 }

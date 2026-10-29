@@ -303,9 +303,25 @@
         </ul>
       </details>
     </section>
+
+    <section class="card quiz">
+      <h2><span data-en="Quiz: predict a register">Quiz : prédire un registre</span> <span class="fid fid-m" title="réponse lue dans la simulation du Verilog" data-en-title="answer read in the Verilog simulation" data-en="measured">mesuré</span></h2>
+      <p class="muted small" data-en="Three computation instructions that follow one another in the trace, from the current position on; the third uses a result of the other two. Work out the register asked for, then check: the answer is the value that the Verilog wrote at retirement.">Trois instructions de calcul qui se suivent dans la trace, à partir de la position courante ; la troisième se sert d'un résultat des deux autres. Calculez le registre demandé, puis vérifiez : la réponse est la valeur que le Verilog a écrite au retrait.</p>
+      <div id="quiz-body" class="quiz-body"></div>
+      <form id="quiz-form" class="quiz-form" hidden>
+        <label for="quiz-ans" id="quiz-q"></label>
+        <input id="quiz-ans" type="text" autocomplete="off" spellcheck="false" placeholder="ex. 42, -1 ou 0x2a" data-en-ph="e.g. 42, -1 or 0x2a" size="14">
+        <button type="submit" class="primary" data-en="Check">Vérifier</button>
+      </form>
+      <div id="quiz-res" class="quiz-res" aria-live="polite"></div>
+      <div class="quiz-nav">
+        <button id="quiz-new" type="button" data-en="New question">Nouvelle question</button>
+        <button id="quiz-see" type="button" hidden data-en="See in the trace">Voir dans la trace</button>
+      </div>
+    </section>
   </main>
 
-  <footer class="muted small" data-en="Aizelin Lab · steps 1 to 3 of the plan (README, More section) · no data leaves the browser · shortcuts: space, ←, →, Shift+← / Shift+→">Aizelin Lab · étapes 1 à 3 du plan (README, section More) · aucune donnée ne quitte le navigateur · raccourcis : espace, ←, →, Maj+← / Maj+→</footer>
+  <footer class="muted small" data-en="Aizelin Lab · steps 1 to 4 and 6 of the plan (README, More section) · no data leaves the browser · shortcuts: space, ←, →, Shift+← / Shift+→">Aizelin Lab · étapes 1 à 4 et 6 du plan (README, section More) · aucune donnée ne quitte le navigateur · raccourcis : espace, ←, →, Maj+← / Maj+→</footer>
 </div>
 </body>
 </html>

@@ -370,6 +370,7 @@ function setReading(beginner) {
   try { localStorage.setItem("aizelin-lecture", beginner ? "debutant" : "expert"); } catch (e) { /* sans effet */ }
   document.querySelectorAll("#lecture button").forEach((b) => b.setAttribute("aria-pressed", (b.dataset.lv === "deb") === beginner));
   render();
+  if (S.T && Q.j >= 0) quizNew(Q.j);   // même question, relue au nouveau niveau
   if (typeof V3 !== "undefined") V3.refresh();
 }
 
@@ -388,8 +389,8 @@ function load(text, name) {
   // légende de la frise : classes de code de la trace (image vérifiée, ou programme nu)
   if (!S.legend) S.legend = $("legend-cls").innerHTML;
   $("legend-cls").innerHTML = T.prog ? L(`<span><span class="dot c-prog"></span>programme ${escapeHtml(T.prog.name)} (mode M, sans noyau)</span>`, `<span><span class="dot c-prog"></span>program ${escapeHtml(T.prog.name)} (M mode, no kernel)</span>`) : S.legend;
-  // concordance avec la spécification extraite (# spec), pour un programme écrit dans la page avec Sail (# sail), et,
-  // pour les programmes nus, avec le processeur aux portes (# portes, scripts/prog-gate-sim.sh)
+  // concordance avec la spécification extraite (# spec), avec Sail (# sail, scripts/sail-lab.py : programmes nus et
+  // programme écrit dans la page) et, pour les programmes nus, avec le processeur aux portes (# portes, prog-gate-sim.sh)
   $("spec").textContent = [T.spec, T.sail, T.gate].filter(Boolean).join(" ");
   $("spec").hidden = !T.spec && !T.sail && !T.gate;
   const sel = $("tracesel"); if ([...sel.options].some((o) => o.value === name)) sel.value = name; else sel.selectedIndex = -1;
@@ -401,7 +402,7 @@ function load(text, name) {
     `${df(T.cycles && T.n ? (T.cycles / T.n) : 0, 2)} cycles per instruction on average`);
   if (S.resume && S.resume.name === name) S.k = Math.max(0, Math.min(T.n, S.resume.k | 0));
   S.resume = null;
-  drawTimeline(); renderMeasures(T); render();
+  drawTimeline(); renderMeasures(T); render(); quizReset();
   if (typeof V3 !== "undefined") V3.onLoad();
   setStatus("");
 }
@@ -898,8 +899,85 @@ function highlightPath(d, kind) {
 }
 
 // ---------------------------------------------------------------------------------------------------------
+// Quiz (README, « Autres idées ») : trois instructions de calcul qui se suivent dans la trace, dont la troisième lit
+// un registre écrit par l'une des deux autres ; on donne la valeur de départ des registres lus, on demande celle du
+// registre écrit par la troisième, et la réponse est la valeur que le Verilog a écrite au retrait.
+const Q = { j: -1 };
+function quizOk(T, j) {
+  if (j < 0 || j + 3 > T.n || !(T.R.rd[j + 2] > 0)) return false;
+  const ds = [];
+  for (let q = j; q < j + 3; q++) {
+    const d = decode(T.R.inst[q], T.R.pc[q]);
+    // auipc exclu : son résultat dépend de l'adresse de l'instruction, que le mode débutant ne montre pas
+    if ((d.cls !== "alu" && d.cls !== "mul") || d.mn === "auipc" || T.R.kind[q] > 1 ||
+        (q > j && T.R.pc[q] !== ((T.R.pc[q - 1] + 4) >>> 0))) return false;
+    ds.push(d);
+  }
+  return ds[2].uses.some((r) => r > 0 && (r === ds[0].writes || r === ds[1].writes));
+}
+function quizReset() {
+  Q.j = -1; $("quiz-form").hidden = true; $("quiz-see").hidden = true; $("quiz-res").innerHTML = "";
+  $("quiz-body").innerHTML = `<p class="muted small">${L("« Nouvelle question » prend les trois prochaines instructions qui s'y prêtent à partir de la position courante.", "“New question” takes the next three suitable instructions from the current position on.")}</p>`;
+}
+function quizNew(from) {
+  const T = S.T; if (!T) return;
+  let j = -1;
+  for (let q = Math.max(0, from); q + 3 <= T.n && j < 0; q++) if (quizOk(T, q)) j = q;
+  for (let q = 0; q < from && j < 0; q++) if (quizOk(T, q)) j = q;   // rien plus loin : depuis le début
+  Q.j = j; $("quiz-res").innerHTML = ""; $("quiz-see").hidden = true; $("quiz-ans").value = "";
+  if (j < 0) {
+    $("quiz-body").innerHTML = `<p class="muted">${L("Aucune suite de trois instructions de calcul enchaînées dans cette trace.", "No sequence of three chained computation instructions in this trace.")}</p>`;
+    $("quiz-form").hidden = true; return;
+  }
+  const regs = regsAt(T, j), ds = [0, 1, 2].map((i) => decode(T.R.inst[j + i], T.R.pc[j + i]));
+  // registres lus avant d'être écrits dans les trois instructions : leur valeur au départ
+  const given = [], written = new Set();
+  for (const d of ds) {
+    for (const r of d.uses) if (r > 0 && !written.has(r) && !given.includes(r)) given.push(r);
+    if (d.writes > 0) written.add(d.writes);
+  }
+  const val = (v) => S.beginner ? dec(v) : `0x${hex(v)} (${v | 0})`;
+  const start = given.length ? given.map((r) => `<code>${ABI[r]}</code> = ${val(regs[r])}`).join(", ") : L("aucun registre lu", "no register read");
+  const rows = ds.map((d, i) => `<li><span class="qn">${i + 1}</span><code>${escapeHtml(d.text)}</code>` +
+    (S.beginner ? `<span class="muted"> — ${escapeHtml(plain(d, null, plainCtx(T)))}</span>` : "") + "</li>").join("");
+  const at = S.beginner ? placeOf(T, T.R.pc[j]) : L(`l'instruction à 0x${hex(T.R.pc[j])}`, `the instruction at 0x${hex(T.R.pc[j])}`);
+  $("quiz-body").innerHTML = `<p class="small">${L("Avant", "Before")} ${escapeHtml(at)}${L(" : ", ": ")}${start}.</p><ol class="quiz-ins">${rows}</ol>`;
+  $("quiz-q").textContent = L(`Que contient ${ABI[T.R.rd[j + 2]]} après la troisième ?`, `What does ${ABI[T.R.rd[j + 2]]} hold after the third one?`);
+  $("quiz-form").hidden = false;
+}
+// réponse : décimal (signé ou non) ou hexadécimal sur 32 bits ; espaces et séparateurs de milliers ignorés
+function quizParse(s) {
+  s = s.trim().replace(/[\s_,  ]/g, "").toLowerCase();
+  let m = s.match(/^(-?)0x([0-9a-f]{1,8})$/);
+  if (m) { const v = parseInt(m[2], 16); return (m[1] ? -v : v) >>> 0; }
+  if (/^-?\d{1,10}$/.test(s)) { const v = Number(s); if (v >= -2147483648 && v <= 4294967295) return v >>> 0; }
+  return null;
+}
+function quizCheck(e) {
+  e.preventDefault();
+  const T = S.T, j = Q.j; if (!T || j < 0) return;
+  const g = quizParse($("quiz-ans").value);
+  if (g === null) { $("quiz-res").innerHTML = `<p class="bad">${L("Écrire un nombre : décimal (42, -1) ou hexadécimal (0x2a).", "Write a number: decimal (42, -1) or hexadecimal (0x2a).")}</p>`; return; }
+  const rd = T.R.rd[j + 2], want = T.R.val[j + 2];
+  const both = (v) => `${dec(v)} (0x${hex(v)})`;
+  let steps = "";
+  for (let q = j; q < j + 3; q++) {
+    const d = decode(T.R.inst[q], T.R.pc[q]), before = regsAt(T, q);
+    steps += `<li><code>${escapeHtml(d.text)}</code>${L(" : ", ": ")}${escapeHtml(S.beginner ? plain(d, before, plainCtx(T)) : explain(d, before))}` +
+      (T.R.rd[q] > 0 ? ` → <code>${ABI[T.R.rd[q]]}</code> = ${both(T.R.val[q])}` : "") + "</li>";
+  }
+  $("quiz-res").innerHTML = (g === want ? `<p class="good">${L("Juste : ", "Right: ")}<code>${ABI[rd]}</code> = ${both(want)}.</p>` :
+    `<p class="bad">${L(`Pas tout à fait : votre réponse vaut ${both(g)} ; <code>${ABI[rd]}</code> vaut ${both(want)}.`, `Not quite: your answer is ${both(g)}; <code>${ABI[rd]}</code> holds ${both(want)}.`)}</p>`) +
+    `<ol class="quiz-steps">${steps}</ol><p class="muted small">${L("Valeurs écrites par le Verilog au retrait, lues dans la trace, pas recalculées par la page.", "Values written by the Verilog at retirement, read in the trace, not recomputed by the page.")}</p>`;
+  $("quiz-see").hidden = false;
+}
+
+// ---------------------------------------------------------------------------------------------------------
 // Commandes
 function init() {
+  $("quiz-new").onclick = () => quizNew(S.k);
+  $("quiz-form").onsubmit = quizCheck;
+  $("quiz-see").onclick = () => { if (S.T && Q.j >= 0) { stop(); seek(Q.j + 3); } };
   $("play").onclick = () => { if (!S.T) return; if (typeof V3 !== "undefined") V3.stopLive(); S.playing = !S.playing; $("play").textContent = S.playing ? "⏸" : "▶"; $("play").setAttribute("aria-label", S.playing ? "Pause" : L("Lecture", "Play")); setStatus(""); };
   $("start").onclick = () => { stop(); seek(0); };
   $("end").onclick = () => { stop(); seek(S.T ? S.T.n : 0); };
