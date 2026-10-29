@@ -1,5 +1,7 @@
 # C3 : évaluation de RVFI + riscv-formal (2026-10-24) — **non réalisé**
 
+**Français** · [English](rvfi-evaluation.en.md)
+
 Évaluation par lecture du Verilog régénéré (`mkTop.v`, 2026-10-16) et de la documentation de riscv-formal consignée dans [references.md](references.md) (§2.1 et 2.2). Rien n'a été téléchargé ni exécuté pour riscv-formal.
 
 ## Ce que riscv-formal exige

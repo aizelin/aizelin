@@ -198,13 +198,13 @@ Clicking the ALU block during the execution shows:
 
 The French documents remain the reference; these have an English version:
 
-- **Overview and trust**: [roadmap and assessment](PLAN.en.md) · [final theorem](docs/j8-theoreme-final.en.md) · [trusted base, summary](docs/tcb.en.md) and [full dated log](docs/tcb-full.en.md) · [state of the art](docs/etat-de-l-art.en.md) · [architecture](docs/architecture.en.md) · [references](docs/references.en.md) · [gap analysis of the starting point](docs/gap-analysis.en.md)
-- **Results**: [output correctness (C6)](docs/c6-sortie.en.md) · [output liveness (C7)](docs/c7-vivacite.en.md) · [memory isolation (C4)](docs/c4-isolation-memoire.en.md) · [executable specification](docs/spec-executable.en.md) · [checked against Sail](docs/spec-sail.en.md) · [`misa` and `fence`](docs/misa-fence-cadrage.en.md) · [pipeline progress (T14)](docs/t14-progres-pipeline.en.md)
+- **Overview and trust**: [roadmap and assessment](PLAN.en.md) · [final theorem](docs/j8-theoreme-final.en.md) · [trusted base, summary](docs/tcb.en.md) and [full dated log](docs/tcb-full.en.md) · [state of the art](docs/etat-de-l-art.en.md) · [architecture](docs/architecture.en.md) · [references](docs/references.en.md) · [gap analysis of the starting point](docs/gap-analysis.en.md) · [research brief on novelty](docs/recherche/c4s-projet.en.md)
+- **Results**: [output correctness (C6)](docs/c6-sortie.en.md) · [output liveness (C7)](docs/c7-vivacite.en.md) · [memory isolation (C4)](docs/c4-isolation-memoire.en.md) · [executable specification](docs/spec-executable.en.md) · [checked against Sail](docs/spec-sail.en.md) · [`misa` and `fence`](docs/misa-fence-cadrage.en.md) · [pipeline progress (T14)](docs/t14-progres-pipeline.en.md) · [RVFI + riscv-formal evaluation](docs/c3-eqy/rvfi-evaluation.en.md) · [references on RTL↔netlist equivalence](docs/c3-eqy/references.en.md)
 - **Milestone logs**: [J1 lightbulb demo](docs/j1-demo-ampoule.en.md) · [J2 RTL to gates](docs/j2-synthese-ecp5.en.md) · [J3a M extension](docs/j3a-extension-m.en.md) · [J3b privileged mode: Zicsr, traps, interrupts, PMP](docs/j3b-zicsr-traps.en.md) · [J4 kernel execution model](docs/j4-modele-noyau.en.md) · [J5 microkernel](docs/j5-micronoyau.en.md) · [J6 CompCert user programs](docs/j6-programmes-utilisateur.en.md)
 - **Decisions**: [ADR-0001](docs/decisions/ADR-0001-socle-bedrock2.en.md) · [ADR-0002](docs/decisions/ADR-0002-cible-fpga-ecp5.en.md) · [ADR-0003](docs/decisions/ADR-0003-compilateurs.en.md) · [ADR-0004](docs/decisions/ADR-0004-environnement-wsl2.en.md) · [ADR-0005](docs/decisions/ADR-0005-isolation-apres-j3a.en.md)
-- **Using it**: [setting up WSL2](docs/setup-wsl.en.md) · [Aizelin Lab](lab/README.en.md) · [changing PC](docs/migration-nouveau-pc.en.md)
+- **Using it**: [setting up WSL2](docs/setup-wsl.en.md) · [Aizelin Lab](lab/README.en.md) · [changing PC](docs/migration-nouveau-pc.en.md) · [FPGA build without a board](hw/fpga/README.en.md)
 
-Every document of the repository now has an English version.
+Every document of the repository now has an English version, except `CLAUDE.md` (the working instructions for Claude Code, kept in French).
 
 ## Repository layout
 
