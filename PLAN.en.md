@@ -51,7 +51,7 @@ The plan can be revised (user's agreement, 2026-10-09). Each deviation is dated 
 - [x] Read bedrock2's CI; pin OCaml/Rocq in `env/versions.env` (Rocq 9.2.0, OCaml 4.14.2, on 2026-10-09)
 - [x] Add as submodules (pinned commits): bedrock2 (recursive) and CompCert v3.18 — riscv-formal, sail-riscv, riscv-arch-test postponed (see “Deviations”)
 - [x] bedrock2's `make` green: 615 `.vo`, no error, 1,796 s on 6 cores (2026-10-10, `make proofs`)
-- [x] `Print Assumptions end2end_lightbulb` archived in [docs/tcb.md](docs/tcb.md) and [docs/axioms/](docs/axioms/) — **result: the published theorem is not clean** (axiom `cheat` + 4 admitted lemmas, T11/T12)
+- [x] `Print Assumptions end2end_lightbulb` archived in [docs/tcb.md](docs/tcb-full.en.md) and [docs/axioms/](docs/axioms/) — **result: the published theorem is not clean** (axiom `cheat` + 4 admitted lemmas, T11/T12)
 - [x] Experiment: re-enable the 19 disabled Kami proofs (`skip_proof.sh -r`) and re-read the axioms — done on 2026-10-10: 2 files broken by Rocq's change in hypothesis numbering, repaired (15-line patch), `cheat` gone
 
 **Exit**: the foundation builds here and we know its axioms. Reached, with a finding that changes the plan: see “J1b”.
@@ -125,7 +125,7 @@ In order, each with its refinement proof:
 - [x] Step 1 (2026-10-21, scope “binary of the two programs”): introduction rules `UT_*` (`KernelUT.v`), machine code of the programs (`KernelProgs.v`), phases of the producer (`KernelUProd.v`) and of the consumer (`KernelUCons.v`) up to each `ecall`; PMP with non-writable code (`pmpcfg0 = 0x0B0B0D08`, `lo = 0x4000`, stacks in the RAM 0x4000–0x8000)
 - [x] Step 2 (2026-10-21): system invariant (`Good2`, `CtxAll`), `user_UT`, `loop_step2`, `live_all2`, `boot_live2`; kernel safety `KSafe` (assumption) and the verification from a fresh clone remained
 
-**Exit**: gap removed from [docs/tcb.md](docs/tcb.md).
+**Exit**: gap removed from [docs/tcb.md](docs/tcb-full.en.md).
 
 ### J8 — End-to-end theorem
 - [ ] Composition: kernel isolation + CompCert + CPU refinement (done since: `KHw.hw_system` and its variants, see “End-of-project plan” A5 and [docs/j8-theoreme-final.en.md](docs/j8-theoreme-final.en.md))
@@ -182,7 +182,7 @@ Each line: what is needed, difficulty, dependency. “Done” = committed and ve
 
 ## Known limits
 
-See [docs/tcb.md](docs/tcb.md) ([English summary](docs/tcb.en.md)). In short: unproved tools (Rocq, Bluespec, Yosys, nextpnr, assembler, CompCert); privileged specifications written here; external memory and its initialisation by the `.hex` files modelled (`img_vec`); timer wire as an oracle; the memory isolation proved in the execution (`hw_system_iso`) is about writes and goes through the proofs of the two binaries, the confinement of reads and fetch is local (`user_load_confined`, `user_fetch_confined`); interrupts modelled but disabled by the image (`IrqOff`, no preemption); ≈ 6 MHz, no test on a board.
+See [docs/tcb.md](docs/tcb-full.en.md) ([English summary](docs/tcb.en.md)). In short: unproved tools (Rocq, Bluespec, Yosys, nextpnr, assembler, CompCert); privileged specifications written here; external memory and its initialisation by the `.hex` files modelled (`img_vec`); timer wire as an oracle; the memory isolation proved in the execution (`hw_system_iso`) is about writes and goes through the proofs of the two binaries, the confinement of reads and fetch is local (`user_load_confined`, `user_fetch_confined`); interrupts modelled but disabled by the image (`IrqOff`, no preemption); ≈ 6 MHz, no test on a board.
 
 ## Possible improvements
 

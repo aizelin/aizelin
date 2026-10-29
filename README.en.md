@@ -31,7 +31,7 @@ Microkernel ──bedrock2─┴─► RV32 binary ──(riscv-coq: ISA spec)�
                                                         Bluespec → Verilog (RTL) ──Yosys──► gate netlist ──nextpnr──► ECP5 FPGA (ASIC as an extension)
 ```
 
-Every arrow is either a Rocq theorem or a gap explicitly listed in [docs/tcb.md](docs/tcb.md) (English summary: [docs/tcb.en.md](docs/tcb.en.md)). That document is the measure of the project's honesty: **as long as a gap is not closed, it is listed there**. We never write “verified end to end” without citing the list of axioms in `docs/tcb.md`.
+Every arrow is either a Rocq theorem or a gap explicitly listed in [docs/tcb.md](docs/tcb-full.en.md) (English summary: [docs/tcb.en.md](docs/tcb.en.md)). That document is the measure of the project's honesty: **as long as a gap is not closed, it is listed there**. We never write “verified end to end” without citing the list of axioms in `docs/tcb.md`.
 
 | | |
 |---|---|
@@ -93,7 +93,7 @@ Details, dates and exit criteria: [PLAN.md](PLAN.en.md). Technical logs: [docs/j
 ## What remains
 
 1. ~~`KSafe`~~ **done (2026-10-22, `KSafeImg.ksafe_img`)**; ~~link to the bytes of the `.hex`~~ **done (2026-10-24, `KImageHex2.dynboot_hex` on the transcribed bytes; `scripts/check-image.py` remains an independent check)**.
-2. ~~**J8**~~ **done**: the system is composed with the pipelined Kami processor (`KHw.hw_system`, 2026-10-25), with the abstract link of every phase, process memory isolation, the output (C6), its liveness (C7) and the progress of the processor itself (T14, `KHwProg.p4mm_output_progress`, 2026-10-27). Outside the proof remain the gaps of [docs/tcb.md](docs/tcb.md): privileged specification written by hand (T2), Kami → Verilog extraction (T3), synthesis (T4, T5), peripherals of `system.v` (T6); the `.hex` → Coq transcription is checked by `hex-to-coq.py --check`, not proved.
+2. ~~**J8**~~ **done**: the system is composed with the pipelined Kami processor (`KHw.hw_system`, 2026-10-25), with the abstract link of every phase, process memory isolation, the output (C6), its liveness (C7) and the progress of the processor itself (T14, `KHwProg.p4mm_output_progress`, 2026-10-27). Outside the proof remain the gaps of [docs/tcb.md](docs/tcb-full.en.md): privileged specification written by hand (T2), Kami → Verilog extraction (T3), synthesis (T4, T5), peripherals of `system.v` (T6); the `.hex` → Coq transcription is checked by `hex-to-coq.py --check`, not proved.
 3. **Remaining J2**: unbounded equivalence, RVFI + riscv-formal, UART, test on a board.
 4. **Aizelin Lab**: steps 1 to 4 done on 2026-10-27 ([lab/](lab/README.en.md)); step 6 done for the system's events on 2026-10-28 (every retirement linked to its statements, every pass through the kernel checked on the trace against `Kernel.kernel_trap_ok` and `AbsKernel.step`: 183 out of 183 in the demo); 3D view, guided tour and programs (bare or written in the page) the same day; remaining: traces taken from the FPGA board (step 5) and, for step 6, the kernel's compiled code instruction by instruction, see [More](#more-aizelin-lab-watching-the-processor-work).
 5. **J9** (extension): ASIC.
@@ -116,7 +116,7 @@ Details, dates and exit criteria: [PLAN.md](PLAN.en.md). Technical logs: [docs/j
 
 ## Known limits (what the proof does not cover)
 
-Detailed and up-to-date list: [docs/tcb.md](docs/tcb.md), summarised in English in [docs/tcb.en.md](docs/tcb.en.md). The main ones:
+Detailed and up-to-date list: [docs/tcb.md](docs/tcb-full.en.md), summarised in English in [docs/tcb.en.md](docs/tcb.en.md). The main ones:
 
 - **Unproved tools**: Rocq's kernel, the Kami → Bluespec extraction, `bsc`, Yosys, nextpnr, the FPGA, the GNU assembler (words of `boot.s`), CompCert (its semantics is not linked to riscv-coq; an ABI with floating point this CPU does not have, integer programs only; non-commercial licence).
 - **Specification written by hand** for privileged traps, interrupts and the PMP (riscv-coq has none): checked by differential tests, QEMU and Sail, not by a proof of faithfulness. riscv-coq is patched for the PMP CSRs and for `fence` (a nop).
@@ -173,7 +173,7 @@ Clicking the ALU block during the execution shows:
 - **Tests**: results of the relevant differential and architecture tests.
 - **Proof**: link to the relevant Rocq theorem, when the correspondence between the component and the proof has been established (for example `kamiStep_priv_sound`, `user_store_confined`, `system_from_reset_C`).
 
-**Rule of rigour:** an animation shows an *observed event*; a theorem proves a *property within its assumptions*. The interface must never suggest that every event shown has been individually proved. Every link to a proof also shows its assumptions, taken from [docs/tcb.md](docs/tcb.md).
+**Rule of rigour:** an animation shows an *observed event*; a theorem proves a *property within its assumptions*. The interface must never suggest that every event shown has been individually proved. Every link to a proof also shows its assumptions, taken from [docs/tcb.md](docs/tcb-full.en.md).
 
 ### Order of development
 
@@ -198,13 +198,13 @@ Clicking the ALU block during the execution shows:
 
 The French documents remain the reference; these have an English version:
 
-- **Overview and trust**: [roadmap and assessment](PLAN.en.md) · [final theorem](docs/j8-theoreme-final.en.md) · [trusted base, summary](docs/tcb.en.md) · [state of the art](docs/etat-de-l-art.en.md) · [architecture](docs/architecture.en.md) · [references](docs/references.en.md) · [gap analysis of the starting point](docs/gap-analysis.en.md)
-- **Results**: [output correctness (C6)](docs/c6-sortie.en.md) · [output liveness (C7)](docs/c7-vivacite.en.md) · [memory isolation (C4)](docs/c4-isolation-memoire.en.md) · [executable specification](docs/spec-executable.en.md) · [checked against Sail](docs/spec-sail.en.md) · [`misa` and `fence`](docs/misa-fence-cadrage.en.md) · [pipeline progress (T14)](docs/t14-progres-pipeline.en.md)
+- **Overview and trust**: [roadmap and assessment](PLAN.en.md) · [final theorem](docs/j8-theoreme-final.en.md) · [trusted base, summary](docs/tcb.en.md) and [full dated log](docs/tcb-full.en.md) · [state of the art](docs/etat-de-l-art.en.md) · [architecture](docs/architecture.en.md) · [references](docs/references.en.md) · [gap analysis of the starting point](docs/gap-analysis.en.md) · [research brief on novelty](docs/recherche/c4s-projet.en.md)
+- **Results**: [output correctness (C6)](docs/c6-sortie.en.md) · [output liveness (C7)](docs/c7-vivacite.en.md) · [memory isolation (C4)](docs/c4-isolation-memoire.en.md) · [executable specification](docs/spec-executable.en.md) · [checked against Sail](docs/spec-sail.en.md) · [`misa` and `fence`](docs/misa-fence-cadrage.en.md) · [pipeline progress (T14)](docs/t14-progres-pipeline.en.md) · [RVFI + riscv-formal evaluation](docs/c3-eqy/rvfi-evaluation.en.md) · [references on RTL↔netlist equivalence](docs/c3-eqy/references.en.md)
 - **Milestone logs**: [J1 lightbulb demo](docs/j1-demo-ampoule.en.md) · [J2 RTL to gates](docs/j2-synthese-ecp5.en.md) · [J3a M extension](docs/j3a-extension-m.en.md) · [J3b privileged mode: Zicsr, traps, interrupts, PMP](docs/j3b-zicsr-traps.en.md) · [J4 kernel execution model](docs/j4-modele-noyau.en.md) · [J5 microkernel](docs/j5-micronoyau.en.md) · [J6 CompCert user programs](docs/j6-programmes-utilisateur.en.md)
 - **Decisions**: [ADR-0001](docs/decisions/ADR-0001-socle-bedrock2.en.md) · [ADR-0002](docs/decisions/ADR-0002-cible-fpga-ecp5.en.md) · [ADR-0003](docs/decisions/ADR-0003-compilateurs.en.md) · [ADR-0004](docs/decisions/ADR-0004-environnement-wsl2.en.md) · [ADR-0005](docs/decisions/ADR-0005-isolation-apres-j3a.en.md)
-- **Using it**: [setting up WSL2](docs/setup-wsl.en.md) · [Aizelin Lab](lab/README.en.md) · [changing PC](docs/migration-nouveau-pc.en.md)
+- **Using it**: [setting up WSL2](docs/setup-wsl.en.md) · [Aizelin Lab](lab/README.en.md) · [changing PC](docs/migration-nouveau-pc.en.md) · [FPGA build without a board](hw/fpga/README.en.md)
 
-Still in French only: the full dated log of `docs/tcb.md` (its summary is translated).
+Every document of the repository now has an English version, except `CLAUDE.md` (the working instructions for Claude Code, kept in French).
 
 ## Repository layout
 

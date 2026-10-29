@@ -1,5 +1,7 @@
 # Références : équivalence séquentielle non bornée RTL Bluespec vs netlist Yosys (ECP5)
 
+**Français** · [English](references.en.md)
+
 Recherche du 2026-10-23. Chaque entrée n'est listée que si la page a été effectivement ouverte (WebFetch) ; ce qui y a été lu est résumé, rien n'est tiré de la mémoire. Les limites de lecture sont signalées.
 
 ## 1. Documentation eqy / SBY (ce que l'on peut faire dès maintenant)
