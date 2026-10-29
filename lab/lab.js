@@ -419,8 +419,11 @@ function loadPipe(T, name) {
   fetch(name.replace(/[^/]*$/, "") + T.pipe)
     .then((r) => { if (!r.ok) throw new Error(); return r.arrayBuffer(); })
     .then((buf) => {   // gzip (1f 8b), ou déjà décompressé par un serveur qui l'a servi avec Content-Encoding
-      const b = new Uint8Array(buf);
-      return b[0] === 0x1f && b[1] === 0x8b ? new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream("gzip"))).text() : new TextDecoder().decode(b);
+      let b = new Uint8Array(buf);
+      // « H4sI » : le même gzip en base64, pour un hébergement qui ne sert que du texte (l'artifact publié)
+      if (b[0] === 0x48 && b[1] === 0x34 && b[2] === 0x73 && b[3] === 0x49)
+        b = Uint8Array.from(atob(new TextDecoder().decode(b).replace(/\s+/g, "")), (c) => c.charCodeAt(0));
+      return b[0] === 0x1f && b[1] === 0x8b ? new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("gzip"))).text() : new TextDecoder().decode(b);
     })
     .then((txt) => {
       const lines = txt.split("\n").filter((l) => l.startsWith("P ")), n = lines.length;
