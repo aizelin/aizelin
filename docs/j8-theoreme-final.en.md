@@ -63,7 +63,7 @@ forall n o t, Behavior (p4mm 12 15 _ _ img_vec) o t ->
     KamiLabelSeqR (t' ++ t) t2 /\ traces_related t2 (outlog j) /\ n <= j
 ```
 
-Every trace of the processor from power-on extends, through a finite sequence of steps of Kami's semantics, to a trace that writes at least `n` characters of the message and no other event; `hw_output_progress` joins this progress and the safety of `hw_output` on the same trace. Axioms: the three of `hw_system`. Limits: Kami steps, not cycles (no time bound); the form “every long enough trace” remains false, Kami's semantics admitting an empty step in every state ([t14-progres-pipeline.md](t14-progres-pipeline.md) §9).
+Every trace of the processor from power-on extends, through a finite sequence of steps of Kami's semantics, to a trace that writes at least `n` characters of the message and no other event; `hw_output_progress` joins this progress and the safety of `hw_output` on the same trace. Axioms: the three of `hw_system`. Limits: Kami steps, not cycles (no time bound); the form “every long enough trace” remains false, Kami's semantics admitting an empty step in every state ([t14-progres-pipeline.md](t14-progres-pipeline.en.md) §9).
 
 ## 1. The statement
 
