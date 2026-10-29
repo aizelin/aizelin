@@ -188,6 +188,13 @@
         by (symmetry; exact (opcode_unsigned kinst)).
       rewrite k_opbr. apply Z.eqb_neq. exact Hn99. }
     rewrite Hnb in H, H14. cbv iota in H, H14.
+    (* Aizelin (isa-conf) : MISC-MEM (opcode 15) a x0 pour destination (rv32GetDst) ; execNm, qui exige une
+       destination non nulle, l'exclut. *)
+    destruct (weq (evalUniBit (Trunc 7 25) kinst) $15) as [E15 | N15] in H, H14.
+    { exfalso. cbv iota in H14. revert H14.
+      match goal with |- context [weq ?a ?b] => destruct (weq a b) as [_ | Ne] end;
+        [cbn; intro H14; inversion H14 | intros _; apply Ne; reflexivity]. }
+    cbv iota in H, H14.
     pose proof (jmis_nonP (krf (evalUniBit (ConstExtract 15 5 12) kinst)) (krf (evalUniBit (ConstExtract 20 5 7) kinst)) kpc kinst Hp) as HJf.
     rewrite (ev_privIsI_F _ _ _ _ _ _ HI), (ev_privValI_F _ _ _ _ _ _ _ HI), (ev_privNpcI_F _ _ _ _ _ _ HI), (ev_privNextI_F _ _ _ _ _ _ HI) in H.
     rewrite ev_privIsJ, Hp, HJf in H. cbv beta iota delta [orb] in H.
@@ -341,13 +348,21 @@
     red in H3. subst kpc.
     assert (Hrdk: Z.of_N (wordToN (evalUniBit (ConstExtract 7 5 20) kinst)) = bitSlice (Zmod.unsigned kinst) 7 12)
       by exact (unsigned_split2_split1_as_bitSlice' 7 5 20 kinst).
-    assert (Hrd0: bitSlice (Zmod.unsigned kinst) 7 12 = 0).
-    { match goal with
-      | [HH: (if weq (evalUniBit (ConstExtract 7 5 20) kinst) $0 then true else false) = true |- _] =>
-          pose proof (eq_trans (eq_sym (isEq_Bit_eqb 5 _ _)) HH) as E;
-          apply Z.eqb_eq in E;
-          rewrite <- Hrdk, Z_of_N_wordToN, E; vm_compute; reflexivity
-      end. }
+    (* Aizelin (isa-conf) : la destination est nulle quand rd l'est, ou quand l'opcode est MISC-MEM (15, rv32GetDst) ;
+       un mot privilégié d'opcode 15 est illégal et prend un trap (m_isP_misc_trap). *)
+    assert (Hrd0: bitSlice (Zmod.unsigned kinst) 7 12 = 0 \/ bitSlice (Zmod.unsigned kinst) 0 7 = 15).
+    { destruct (weq (evalUniBit (Trunc 7 25) kinst) $15) as [E15 | N15] in H14; cbv iota in H14.
+      - right.
+        replace (bitSlice (Zmod.unsigned kinst) 0 7) with (Zmod.unsigned (evalUniBit (Trunc 7 25) kinst))
+          by exact (opcode_unsigned kinst).
+        rewrite E15. vm_compute. reflexivity.
+      - left.
+        match goal with
+        | [HH: (if weq (evalUniBit (ConstExtract 7 5 20) kinst) $0 then true else false) = true |- _] =>
+            pose proof (eq_trans (eq_sym (isEq_Bit_eqb 5 _ _)) HH) as E;
+            apply Z.eqb_eq in E;
+            rewrite <- Hrdk, Z_of_N_wordToN, E; vm_compute; reflexivity
+        end. }
     pose proof (priv_shape _ Hp) as Hsh.
     assert (Hshape: match decode iset (Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) rinst)) with
                     | CSRInstruction _ => True
@@ -403,7 +418,11 @@
       + rewrite Er.
         destruct Hregs as [[Htr1 Hr] | [Hr | [Hz0 Hr0]]].
         * rewrite Hr. exact H7.
-        * rewrite Hr, Hrd0, setReg_zero. exact H7.
+        * destruct Hrd0 as [Hrd0 | Hop15].
+          -- rewrite Hr, Hrd0, setReg_zero. exact H7.
+          -- (* MISC-MEM privilégié : instruction illégale, trap, registres inchangés *)
+             assert (Htrt: o_tr out = true) by (rewrite <- Htr; exact (m_isP_misc_trap _ _ Hp Hop15)).
+             rewrite (psem_trap_regs _ _ _ _ _ _ Hpsem' Htrt). exact H7.
         * rewrite Hr0. exact H7.
       + rewrite Em. exact H9.
     - (* registre privilégié *)
@@ -482,6 +501,12 @@
           by (symmetry; exact (opcode_unsigned kinst)).
         rewrite k_brn. apply Z.eqb_neq. exact N99. }
     rewrite Nb in H, H14. cbv iota in H, H14.
+    (* Aizelin (isa-conf) : MISC-MEM (opcode 15) a x0 pour destination (rv32GetDst) ; execNm l'exclut. *)
+    destruct (weq (evalUniBit (Trunc 7 25) kinst) $15) as [E15 | N15] in H, H14.
+    { exfalso. cbv iota in H14. revert H14.
+      match goal with |- context [weq ?a ?b] => destruct (weq a b) as [_ | Ne] end;
+        [cbn; intro H14; inversion H14 | intros _; apply Ne; reflexivity]. }
+    cbv iota in H, H14.
     red in H3. subst kpc.
     pose proof (jmis_eq rrf _ _ rpc kinst Hv1 Hv2) as HJe.
     rewrite Hj in HJe.

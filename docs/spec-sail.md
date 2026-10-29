@@ -74,8 +74,9 @@ boucle de fin. Sur les cinq programmes nus (`verif/lab/prog`, 2026-10-28) : 48 3
 (`bonjour` 2 636, `ampoule` 2 791, `calcul` 13 500, `tri` 11 173, `trap` 18 247 dont 4 traps du mode M), le `lw`
 mal aligné de `trap.s` compris (Sail, configuré comme le cœur, fait l'accès). Le service local du Lab
 (`scripts/lab-serve.py`, variables `SAIL` et `SAIL_CONFIG`) fait la même confrontation pour un programme écrit dans
-la page ; un programme qui lit une CSR inexistante y fait apparaître l'écart du §4 (le cœur lit 0xffffffff, Sail
-lève une instruction illégale), affiché en tête de la trace.
+la page ; un programme qui lit une CSR inexistante y faisait apparaître l'écart du §4 (le cœur lisait 0xffffffff, Sail
+lève une instruction illégale), affiché en tête de la trace ; depuis `isa-conf`, les deux lèvent l'instruction
+illégale, et seul `mtval` diffère (0 pour le cœur, le mot pour Sail : choix laissé par l'ISA).
 
 ## 4. Écarts du cœur à l'ISA mis au jour
 

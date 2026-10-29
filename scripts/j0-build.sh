@@ -98,6 +98,8 @@ echo "==> bedrock2 : PMP du fetch dans le pont T-user (invariant fetch_ok_w, C4b
 apply_patch "$bdir" "$root/patches/bedrock2/0007-pmp-fetch-pont-t-user.patch"
 echo "==> bedrock2 : RAM du système conforme à Kami pour les écritures partielles non alignées (T13)"
 apply_patch "$bdir" "$root/patches/bedrock2/0008-ram-systeme-ecritures-partielles-non-alignees.patch"
+echo "==> bedrock2 : fence n'écrit pas rd (x0 côté Kami), le cas fence/CSR de T-user s'en sert (isa-conf)"
+apply_patch "$bdir" "$root/patches/bedrock2/0009-isa-conf-fence-sans-rd-dans-t-user.patch"
 echo "==> bedrock2 : plateforme privilégiée, spécification des traps et recollement T-priv (J3b/A2, proofs/priv)"
 bash "$root/scripts/mk-priv-bridge.sh" "$root"
 

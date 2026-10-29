@@ -2267,6 +2267,30 @@ Section HwCsrCase.
     - cbv [m_isSfence] in H. repeat (apply Bool.andb_true_iff in H; destruct H as [H ?]).
       apply Z.eqb_eq in H. rewrite H. lia.
   Qed.
+
+  (** isa-conf : un mot privilégié d'opcode MISC-MEM (15) est une instruction illégale, il prend un trap (le
+      matériel lui donne x0 pour destination, [rv32GetDst]). *)
+  Lemma m_isP_misc_trap um w : m_isP w = true -> bitSlice w 0 7 = 15 -> m_trap um w = true.
+  Proof.
+    intros H E. cbv [m_isP m_isCsr m_isSys m_isSfence] in H. rewrite E in H.
+    cbn [Z.eqb Pos.eqb andb orb] in H. rewrite Bool.orb_false_r in H.
+    cbv [m_trap]. rewrite H, Bool.orb_true_r. reflexivity.
+  Qed.
+
+  (** Un trap de la spécification privilégiée ne change aucun registre. *)
+  Lemma psem_trap_regs ins (regs: Registers) h md pc out :
+    psem_ins ins regs h md pc = Some out -> o_tr out = true -> o_regs out = regs.
+  Proof.
+    intros H Ht. destruct ins as [i|i|i|i|i|i|i|i|ci|i]; cbn [psem_ins] in H; try discriminate H.
+    - cbv [jump_trap] in H. destruct (jmisb _ _ _); [| discriminate H]. injection H as <-. reflexivity.
+    - destruct ci; cbv [psem_ci] in H;
+        try (cbv [csr_out] in H; destruct (perm_trap _ _ _); [injection H as <-; reflexivity |];
+             destruct (ccls_of _); try discriminate H; injection H as <-;
+             first [reflexivity | (cbn in Ht; discriminate Ht)]);
+        destruct md; cbn in H; try discriminate H; injection H as <-;
+        first [reflexivity | (cbn in Ht; discriminate Ht)].
+    - destruct (memop i); [discriminate H |]. injection H as <-. reflexivity.
+  Qed.
 End HwCsrCase.
 
 (** ** Sauts et branches à cible désalignée (A2.2) : le matériel [rv32Jmis]/[rv32JTarget] face à [jmisb]/[jtgt] *)

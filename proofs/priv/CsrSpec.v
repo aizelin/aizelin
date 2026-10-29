@@ -478,6 +478,11 @@ Section CsrSpec.
     trap_ok r /\ postA (sP (MinimalMMIO.updatePc m) (addMetricInstructions 1 mc) (trap_final md r) Machine).
   Proof. apply sat_endCycleEarly. Qed.
 
+  (** isa-conf : écrire [mtvec] aligné sur 4 garde la base et met le mode à 0 (lemme sur Z, placé avant [Hw] pour que
+      [sat_setCSR_five] n'en dépende pas). *)
+  Lemma mtvec_align (v: Z) : Z.shiftl (Z.land v (-4)) (-2) = Z.shiftl v (-2) /\ bitSlice (Z.land v (-4)) 0 2 = 0.
+  Proof. change (-4) with (Z.lnot (Z.ones 2)). unfold bitSlice. split; Z.bitblast. Qed.
+
   (** ** Un trap *)
   Context {Hw: width = 32}.
 
@@ -1048,7 +1053,7 @@ Section CsrSpec.
         h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3
         r_mscratch r_mepc r_mtval r_mtvb r_mtvm r_mcc r_mci r_mie r_mpie r_mpp r_mtie r_msie r_meie r_msip
         r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3].
-      change (-4) with (Z.lnot (Z.ones 2)). f_equal; unfold bitSlice; Z.bitblast.
+      destruct (mtvec_align (regToZ_unsigned w)) as [E1 E2]. rewrite E1, E2. reflexivity.
     - rewrite sat_set_mepc. reflexivity.
     - cbv [Spec.Machine.getXLEN].
       rewrite sat_bind, sat_bind, sat_get_mxl. cbn [Z.eqb Pos.eqb].
