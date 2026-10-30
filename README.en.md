@@ -93,7 +93,7 @@ Details, dates and exit criteria: [PLAN.md](PLAN.en.md). Technical logs: [docs/j
 ## What remains
 
 1. ~~`KSafe`~~ **done (2026-10-22, `KSafeImg.ksafe_img`)**; ~~link to the bytes of the `.hex`~~ **done (2026-10-24, `KImageHex2.dynboot_hex` on the transcribed bytes; `scripts/check-image.py` remains an independent check)**.
-2. ~~**J8**~~ **done**: the system is composed with the pipelined Kami processor (`KHw.hw_system`, 2026-10-25), with the abstract link of every phase, process memory isolation, the output (C6), its liveness (C7) and the progress of the processor itself (T14, `KHwProg.p4mm_output_progress`, 2026-10-27). Outside the proof remain the gaps of [docs/tcb.md](docs/tcb-full.en.md): privileged specification written by hand (T2), Kami → Verilog extraction (T3), synthesis (T4, T5), peripherals of `system.v` (T6); the `.hex` → Coq transcription is checked by `hex-to-coq.py --check`, not proved.
+2. ~~**J8**~~ **done**: the system is composed with the pipelined Kami processor (`KHw.hw_system`, 2026-10-25), with the abstract link of every phase, process memory isolation, the output (C6), its liveness (C7) and the progress of the processor itself (T14, `KHwProg.p4mm_output_progress`, 2026-10-27). Outside the proof remain the gaps of [docs/tcb.md](docs/tcb-full.en.md): privileged specification written by hand (T2), Kami → Verilog extraction (T3), synthesis (T4, T5), peripherals of `system.v` (T6; mitigated on 2026-10-30: RAM, CLINT, decoding and serial transmitter formally verified by SymbiYosys, the RAM against Kami's memory, [docs/t6-system-formel.en.md](docs/t6-system-formel.en.md)); the `.hex` → Coq transcription is checked by `hex-to-coq.py --check`, not proved.
 3. **Remaining J2**: unbounded equivalence, RVFI + riscv-formal, UART, test on a board.
 4. **Aizelin Lab**: steps 1 to 4 done on 2026-10-27 ([lab/](lab/README.en.md)); step 6 done for the system's events on 2026-10-28 (every retirement linked to its statements, every pass through the kernel checked on the trace against `Kernel.kernel_trap_ok` and `AbsKernel.step`: 183 out of 183 in the demo); 3D view, guided tour and programs (bare or written in the page) the same day; remaining: traces taken from the FPGA board (step 5) and, for step 6, the kernel's compiled code instruction by instruction, see [More](#more-aizelin-lab-watching-the-processor-work).
 5. **J9** (extension): ASIC.
@@ -215,7 +215,7 @@ env/           reproducible installation (setup-ubuntu.sh, pinned versions, .wsl
 deps/          dependencies as git submodules (bedrock2, CompCert; fetched under WSL)
 patches/       versioned changes to Kami (patches/kami/) and bedrock2 (patches/bedrock2/)
 proofs/priv/   privileged platform and theorems T-priv / invariant of T-user (inserted by scripts/mk-priv-bridge.sh)
-hw/rtl/        hand-written Verilog sources (clint.v); the generated Verilog is not versioned
+hw/rtl/        hand-written Verilog sources (clint.v, uart_tx.v, ecp5_top.v), formally verified together with system.v (verif/formal/, scripts/formal-system.sh); the generated Verilog is not versioned
 verif/         tests: random program generator (rv32i-random), architecture tests, Aizelin Lab traces (lab/, bare programs in lab/prog/), replay against the extracted specification (spec/)
 scripts/       build (j0-build.sh), Verilog regeneration, synthesis, place and route, tests, check of the bilingual docs (check-docs.py)
 sw/            kernel/ (bedrock2 + asm stubs), user/ (C for CompCert), boot/
