@@ -251,12 +251,14 @@ let () =
       let l = String.length s in
       String.concat "" (List.init l (fun i -> (if i > 0 && (l - i) mod 3 = 0 then " " else "") ^ String.make 1 s.[i]))
     in
+    (* accord du nom avec le nombre : « 1 interruption », « 4 interruptions » *)
+    let nb k un plusieurs = Printf.sprintf "%s %s" (fr k) (if k = 1 then un else plusieurs) in
     let items =
-      [ Printf.sprintf "%s instructions" (fr !n); Printf.sprintf "%s écritures de registre" (fr !nreg);
-        Printf.sprintf "%s rangements sur le bus" (fr !nst) ]
-      @ (if nf > 0 then [ Printf.sprintf "%s fautes d'accès" (fr nf) ] else [])
-      @ (if ni > 0 then [ Printf.sprintf "%s interruptions" (fr ni) ] else [])
-      @ (if spec_chars <> [] then [ Printf.sprintf "%s caractères" (fr (List.length spec_chars)) ] else [])
+      [ nb !n "instruction" "instructions"; nb !nreg "écriture de registre" "écritures de registre";
+        nb !nst "rangement sur le bus" "rangements sur le bus" ]
+      @ (if nf > 0 then [ nb nf "faute d'accès" "fautes d'accès" ] else [])
+      @ (if ni > 0 then [ nb ni "interruption" "interruptions" ] else [])
+      @ (if spec_chars <> [] then [ nb (List.length spec_chars) "caractère" "caractères" ] else [])
     in
     let rec liste = function [] -> "" | [ x ] -> x | [ x; y ] -> x ^ " et " ^ y | x :: r -> x ^ ", " ^ liste r in
     Printf.printf

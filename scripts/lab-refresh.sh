@@ -10,7 +10,8 @@
 #             de Coq, par un binaire spec-check déjà construit (SPEC) ou par scripts/spec-check.sh STAMP=1 sur le clone
 #             construit CLONE ;
 #   sail    — ligne « # sail » des programmes nus : confrontation au modèle officiel Sail (scripts/sail-lab.py ;
-#             SAIL = sail_riscv_sim, SAIL_CONFIG = configuration du cœur écrite par scripts/sail-config.py) ;
+#             SAIL = sail_riscv_sim, SAIL_CONFIG = configuration du cœur écrite par scripts/sail-config.py ; pas de
+#             ligne pour un banc à mtimecmp non nul, dont l'instant en cycles n'a pas d'équivalent dans Sail) ;
 #   portes  — ligne « # portes » des programmes nus : processeur aux portes (scripts/prog-gate-sim.sh STAMP=1,
 #             mémoire programme de 2^10 mots : GEN10) ;
 #   wasm    — simulateur WebAssembly lab/sim (scripts/lab-wasm.sh) ;
@@ -100,6 +101,10 @@ if has sail; then
   [ -d "$OUT/prog" ] || { echo "étape sail : les ELF de l'étape prog manquent ($OUT/prog)"; exit 1; }
   for n in $progs; do
     t=$T/prog-$n.trace
+    # banc à mtimecmp non nul (programme asynchrone) : le fil se lève à un cycle du matériel, que Sail ne connaît pas (son
+    # CLINT compte les instructions) : pas de ligne « # sail »
+    b=$(sed -n 's/^# banc +mtimecmp=//p' "$t")
+    if [ -n "$b" ] && [ "$((16#$b))" != 0 ]; then echo "prog-$n : banc +mtimecmp=$b, sans équivalent dans Sail : pas de ligne « # sail »"; continue; fi
     SAIL_STAMP=1 python3 "$root/scripts/sail-lab.py" "$t" "$OUT/prog/$n/prog.elf" "$SAIL" "$SAIL_CONFIG" > "$OUT/sail.out"
     grep -v '^STAMP ' "$OUT/sail.out" || true
     # après la ligne « # spec » s'il y en a une, sinon après la première ligne (comme « # portes »)

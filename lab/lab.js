@@ -70,11 +70,18 @@ function linkProofs(s) {
 function regionIn(regions, a) { for (const r of regions) if (a >= r.lo && a < r.hi) return r; return null; }
 function regionOf(a) { return regionIn(REGIONS, a); }
 // Options du banc d'un programme nu (ligne « # banc », scripts/lab-prog.sh) : comparateur du CLINT réglé juste après le reset.
+// bancN : cycle où le fil du timer se lève (valeur du comparateur), -1 sans banc ou au-delà des entiers exacts.
+function bancN(T) {
+  const m = /^\+mtimecmp=([0-9a-fA-F]+)$/.exec(T.banc || ""), v = m ? parseInt(m[1], 16) : -1;
+  return v < 2 ** 53 ? v : -1;
+}
 function bancText(b) {
   const m = /^\+mtimecmp=([0-9a-fA-F]+)$/.exec(b);
   if (!m) return L(`Banc : ${b}.`, `Bench: ${b}.`);
   return parseInt(m[1], 16) === 0 ? L("Banc : le comparateur du CLINT est réglé à 0 juste après le reset (+mtimecmp=0), le fil du timer est donc levé pendant toute l'exécution, sans que le programme accède au CLINT.",
     "Bench: the CLINT's comparator is set to 0 just after reset (+mtimecmp=0), so the timer wire is raised during the whole run, without the program accessing the CLINT.") :
+    parseInt(m[1], 16) < 2 ** 53 ? L(`Banc : le comparateur du CLINT est réglé à ${nf(parseInt(m[1], 16))} juste après le reset (${b}) : le fil du timer se lève au cycle ${nf(parseInt(m[1], 16))}, pendant l'exécution, sans que le programme accède au CLINT.`,
+      `Bench: the CLINT's comparator is set to ${nf(parseInt(m[1], 16))} just after reset (${b}): the timer wire rises at cycle ${nf(parseInt(m[1], 16))}, during the run, without the program accessing the CLINT.`) :
     L(`Banc : le comparateur du CLINT est réglé à 0x${m[1]} juste après le reset (${b}).`, `Bench: the CLINT's comparator is set to 0x${m[1]} just after reset (${b}).`);
 }
 // Octets attendus sur le port (ligne « # attendu ») : \n, \\ et \xNN, le reste en UTF-8, comme scripts/lab-trace.py.
@@ -98,7 +105,7 @@ function bytesText(codes, from, to) {
 // lab-trace.py, lab-serve.py) : en anglais, ceux que l'on connaît sont traduits, les autres restent tels quels.
 const TRACE_EN = {
   "programme": "program", "données": "data", "pile": "stack", "votre programme": "your program",
-  "bonjour": "hello", "ampoule": "bulb", "calcul": "arithmetic", "tri": "sort", "trap": "trap", "minuteur": "timer",
+  "bonjour": "hello", "ampoule": "bulb", "calcul": "arithmetic", "tri": "sort", "trap": "trap", "minuteur": "timer", "asynchrone": "asynchronous",
   "données du programme (.data)": "program data (.data)", "pile du programme (sp = 0x8000 au départ)": "program stack (sp = 0x8000 at start)",
   "Allume et éteint l'ampoule huit fois (bit 23 du port) ; chaque écriture fait aussi avancer le compteur des LED.":
     "Turns the bulb on and off eight times (bit 23 of the port); every write also advances the LED counter.",
@@ -112,6 +119,8 @@ const TRACE_EN = {
     "Exceptions in machine mode: ecall, ebreak, illegal instruction, jump to a misaligned address; the handler reads mcause and resumes after the faulting instruction (mepc + 4, mret). Also reads misa, and shows that a misaligned lw does not trap.",
   "Interruptions du timer sans accès au CLINT : le banc lève le fil du timer dès le démarrage (mtimecmp = 0, la valeur de reset du CLINT de Sail), et le programme ne fait qu'ouvrir et fermer les interruptions (mie.MTIE, mstatus.MIE). En mode M, l'interruption en attente reste masquée tant que MIE vaut 0, puis elle est prise juste avant l'instruction qui suit l'ouverture (trois fois) ; en mode U, elle est prise dès la première instruction, car MIE n'y compte pas. Le gestionnaire écrit la cause, mepc et le mode d'origine, masque MTIE (le fil reste levé) et reprend à mepc, sans + 4.":
     "Timer interrupts without accessing the CLINT: the bench raises the timer wire from the start (mtimecmp = 0, the reset value of Sail's CLINT), and the program only opens and closes interrupts (mie.MTIE, mstatus.MIE). In M mode, the pending interrupt stays masked while MIE is 0, then it is taken just before the instruction that follows the opening (three times); in U mode, it is taken at the first instruction, since MIE does not count there. The handler writes the cause, mepc and the mode it came from, masks MTIE (the wire stays raised) and resumes at mepc, without + 4.",
+  "Interruption du timer à un instant fixé par le banc (mtimecmp = N), au milieu d'une suite de chargements et de rangements : le matériel laisse finir chaque accès à la mémoire et prend l'interruption à la première instruction qui n'y accède pas, ce que la spécification permet. Le programme écrit ensuite mepc, ce qu'il désigne, et le tour de boucle où l'interruption est tombée.":
+    "Timer interrupt at an instant set by the bench (mtimecmp = N), in the middle of a run of loads and stores: the hardware lets every memory access finish and takes the interrupt at the first instruction that does not access memory, which the specification allows. The program then writes mepc, what it points to, and the turn of the loop where the interrupt fell.",
   "programme écrit dans la page, assemblé et simulé dans le navigateur.": "program written in the page, assembled and simulated in the browser.",
   "programme nu chargé à la place de l'image vérifiée : ni noyau ni processus ; seul le théorème du processeur (KamiPrivEnd.p4mm_priv_sound) couvre son exécution, les théorèmes du système portent sur l'image vérifiée.":
     "bare program loaded instead of the verified image: no kernel, no processes; only the processor's theorem (KamiPrivEnd.p4mm_priv_sound) covers its execution, the system's theorems are about the verified image.",
@@ -125,8 +134,10 @@ const TRACE_EN_RE = [
   [/^votre programme, exécuté en mode machine depuis l'adresse 0, sans noyau$/, "your program, run in machine mode from address 0, without a kernel"],
   [/^Trace rejouée contre la spécification des théorèmes, extraite de Coq \(scripts\/spec-check\.sh\) : (.*) identiques à ceux du matériel(.*), aucun écart\.$/,
     (m, items, none) => `Trace replayed against the specification of the theorems, extracted from Coq (scripts/spec-check.sh): ${items.replace(/(\d) (\d)/g, "$1,$2")
-      .replace(/écritures de registre/, "register writes").replace(/rangements sur le bus/, "stores on the bus").replace(/fautes d'accès/, "access faults")
-      .replace(/caractères/, "characters").replace(/interruptions/, "interrupts").replace(/ et /, " and ")} identical to those of the hardware${none ? "; no character written, neither by the specification nor by the hardware" : ""}, no discrepancy.`],
+      .replace(/écritures de registre/, "register writes").replace(/écriture de registre/, "register write")
+      .replace(/rangements sur le bus/, "stores on the bus").replace(/rangement sur le bus/, "store on the bus")
+      .replace(/fautes d'accès/, "access faults").replace(/faute d'accès/, "access fault").replace(/caractères/, "characters")
+      .replace(/caractère/, "character").replace(/interruptions/, "interrupts").replace(/interruption/, "interrupt").replace(/ et /, " and ")} identical to those of the hardware${none ? "; no character written, neither by the specification nor by the hardware" : ""}, no discrepancy.`],
   [/^Trace confrontée au modèle officiel Sail \(sail-riscv, scripts\/sail-lab\.py\) : (\S+(?: \d+)*) instructions identiques jusqu'à la boucle de fin \(adresses et bancs de registres\)(?:, dont (\d+ traps?(?: et \d+ interruptions?)?|\d+ interruptions?))?( \(interruptions du timer : CLINT de Sail, mtimecmp = 0 au reset comme dans le banc\))?, aucun écart\.$/,
     (m, n, t, irq) => `Trace checked against the official Sail model (sail-riscv, scripts/sail-lab.py): ${n.replace(/ /g, ",")} identical instructions up to the final loop (addresses and register files)${t ? `, including ${t.replace(" et ", " and ").replace(/interruption/, "interrupt")}` : ""}${irq ? " (timer interrupts: Sail's CLINT, mtimecmp = 0 at reset as in the bench)" : ""}, no discrepancy.`],
   [/^Exécuté aussi par le processeur aux portes \(synthèse Yosys pour l'ECP5, mémoire programme de 1 024 mots, (\S+(?: \d+)*) LUT4, scripts\/prog-gate-sim\.sh\) : (\S+(?: \d+)*) transitions de sortie et (\S+(?: \d+)*) octets série identiques au RTL, instants compris, aucun écart\.$/,
@@ -685,8 +696,10 @@ function renderCurrent(T, k, regsBefore) {
   else st.push(T.prog ? `Tout retrait est un pas de la machine de la spécification privilégiée (<code>KamiPrivEnd.p4mm_priv_sound</code>) : ce théorème du processeur vaut pour tout programme. Les théorèmes du système (<code>KHw.hw_system</code>, noyau, isolation, sortie) portent sur l'image vérifiée, pas sur ce programme.` :
     `Tout retrait est un pas de la machine de la spécification privilégiée (<code>KamiPrivEnd.p4mm_priv_sound</code>), qui garde l'invariant du système (<code>KHw.hw_system</code>).`);
   st.push(ruleText(T.R.kind[j]));
-  if (T.R.irq[j]) st.push(L(`Interruption : la spécification privilégiée permet de la prendre à la place de l'instruction quand une source est en attente et activée (fil du timer et MTIE) et que le mode est U, ou M avec MIE (<code>PrivPlatform.irq_takenR</code> ; <code>PrivPlatform.sat_step_irq</code> permet aussi de la retarder) ; entrée : mepc, mcause = 2^31 + 7, MPIE ← MIE, MIE ← 0, MPP ← mode, pc ← mtvec (<code>PrivPlatform.irq_entry</code>). Le fil du timer y est un oracle ; le matériel le lit dans le comparateur du CLINT${T.banc ? ", ici réglé par le banc" : ""}.`,
-    `Interrupt: the privileged specification allows taking it in place of the instruction when a source is pending and enabled (timer wire and MTIE) and the mode is U, or M with MIE (<code>PrivPlatform.irq_takenR</code>; <code>PrivPlatform.sat_step_irq</code> also allows delaying it); entry: mepc, mcause = 2^31 + 7, MPIE ← MIE, MIE ← 0, MPP ← mode, pc ← mtvec (<code>PrivPlatform.irq_entry</code>). The timer wire is an oracle there; the hardware reads it from the CLINT's comparator${T.banc ? ", here set by the bench" : ""}.`));
+  if (T.R.irq[j]) st.push(L(`Interruption : la spécification privilégiée permet de la prendre à la place de l'instruction quand une source est en attente et activée (fil du timer et MTIE) et que le mode est U, ou M avec MIE (<code>PrivPlatform.irq_takenR</code> ; <code>PrivPlatform.sat_step_irq</code> permet aussi de la retarder) ; entrée : mepc, mcause = 2^31 + 7, MPIE ← MIE, MIE ← 0, MPP ← mode, pc ← mtvec (<code>PrivPlatform.irq_entry</code>). Le fil du timer y est un oracle ; le matériel le lit dans le comparateur du CLINT${T.banc ? ", ici réglé par le banc" : ""}.` +
+    (bancN(T) > 0 ? ` Le fil s'est levé au cycle ${nf(bancN(T))} ; le matériel prend l'interruption ${nf(T.R.cyc[j] - bancN(T))} cycles plus tard, à cette instruction : il ne remplace jamais un chargement ni un rangement, qu'il laisse finir (<code>scripts/irq-async.sh</code> le mesure sur chaque position d'une boucle).` : ""),
+    `Interrupt: the privileged specification allows taking it in place of the instruction when a source is pending and enabled (timer wire and MTIE) and the mode is U, or M with MIE (<code>PrivPlatform.irq_takenR</code>; <code>PrivPlatform.sat_step_irq</code> also allows delaying it); entry: mepc, mcause = 2^31 + 7, MPIE ← MIE, MIE ← 0, MPP ← mode, pc ← mtvec (<code>PrivPlatform.irq_entry</code>). The timer wire is an oracle there; the hardware reads it from the CLINT's comparator${T.banc ? ", here set by the bench" : ""}.` +
+    (bancN(T) > 0 ? ` The wire rose at cycle ${nf(bancN(T))}; the hardware takes the interrupt ${nf(T.R.cyc[j] - bancN(T))} cycles later, at this instruction: it never replaces a load or a store, which it lets finish (<code>scripts/irq-async.sh</code> measures it at every position of a loop).` : "")));
   if (r && r.proof) st.push(L(`Code : <code>${r.proof}</code>.`, `Code: <code>${r.proof}</code>.`));
   if (d.cls === "csr" && !T.R.irq[j]) st.push(L(`Accès à une CSR : le matériel suit les classes de CSR de la spécification (<code>KamiCsr.read_model</code>).`, `CSR access: the hardware follows the CSR classes of the specification (<code>KamiCsr.read_model</code>).`));
   if (w === 0x30200073 && !T.prog) st.push(`<code>mret</code> : <code>KernelMT.MT_mret</code>.`);

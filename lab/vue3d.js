@@ -670,6 +670,7 @@ const V3 = (() => {
       if ((m >> 11) & 3 && sl[1]) txt.exe = sh(sl[1]);
     }
     for (let r = lowerBound(T.R.cyc, t); r < T.n && T.R.cyc[r] === t; r++) {
+      if (T.R.irq[r]) { txt.wb = L("remplacée par une interruption", "replaced by an interrupt"); txt.csr = L("interruption : vers le gestionnaire", "interrupt: to the handler"); continue; }
       if (T.R.rd[r] > 0) { rfW.add(T.R.rd[r]); txt.wb = `${ABI[T.R.rd[r]]} ← ${num(T.R.val[r])}`; }
       else txt.wb = `${decode(T.R.inst[r], T.R.pc[r]).text.split(" ")[0]} ${L("terminé", "done")}`;
       const d = decode(T.R.inst[r], T.R.pc[r]);
@@ -802,9 +803,10 @@ const V3 = (() => {
         } else S_(addr < RAM_BYTES ? "ram" : "bus", "Mémoire", d.cls === "store" ? `La RAM range la donnée ${B ? "dans " + placeOf(T, addr) : "à 0x" + hex(addr)}.` : `La RAM rend la donnée ${D_(addr)}.`, when);
       }
     }
-    if (d.cls === "csr" || d.cls === "system") S_("csr", "État privilégié", d.cls === "csr" ? "L'instruction lit ou écrit une CSR (registre de contrôle)." : "L'instruction change l'état privilégié (trap, retour de trap).", "", "i");
+    if ((d.cls === "csr" || d.cls === "system") && !T.R.irq[j]) S_("csr", "État privilégié", d.cls === "csr" ? "L'instruction lit ou écrit une CSR (registre de contrôle)." : "L'instruction change l'état privilégié (trap, retour de trap).", "", "i");
     const after = T.R.rd[j] > 0 ? (B ? `${ABI[T.R.rd[j]]} (${regRole(T.R.rd[j])}) reçoit ${dec(T.R.val[j])}` : `${ABI[T.R.rd[j]]} ← 0x${hex(T.R.val[j])}`) : "";
-    if (!(addrIsPort(d, regs))) {
+    if (T.R.irq[j]) S_("wb", "Retrait", `L'instruction est remplacée par une interruption (règle ${KIND_RULE[kind]}) : elle ne s'exécute pas et les registres ne changent pas ; le gestionnaire (mtvec) prend la main en mode M, avec mepc = 0x${hex(pc)}.`, `cycle ${rc.toLocaleString("fr-FR")}`);
+    else if (!(addrIsPort(d, regs))) {
       S_("wb", "Retrait", `L'instruction se termine (règle ${KIND_RULE[kind]})` + (after ? ` : ${after}.` : "."), `cycle ${rc.toLocaleString("fr-FR")}`);
       if (after) S_("rf", "Résultat", B ? `Dans le banc de registres, ${after}.` : `Le banc de registres reçoit ${after}.`, "", "m");
     } else {
@@ -865,9 +867,10 @@ const V3 = (() => {
         } else S_(addr < RAM_BYTES ? "ram" : "bus", "Memory", d.cls === "store" ? `The RAM stores the data ${B ? "in " + placeOf(T, addr) : "at 0x" + hex(addr)}.` : `The RAM returns the data from ${P_(addr)}.`, when);
       }
     }
-    if (d.cls === "csr" || d.cls === "system") S_("csr", "Privileged state", d.cls === "csr" ? "The instruction reads or writes a CSR (control register)." : "The instruction changes the privileged state (trap, return from trap).", "", "i");
+    if ((d.cls === "csr" || d.cls === "system") && !T.R.irq[j]) S_("csr", "Privileged state", d.cls === "csr" ? "The instruction reads or writes a CSR (control register)." : "The instruction changes the privileged state (trap, return from trap).", "", "i");
     const after = T.R.rd[j] > 0 ? (B ? `${ABI[T.R.rd[j]]} (${regRole(T.R.rd[j])}) receives ${dec(T.R.val[j])}` : `${ABI[T.R.rd[j]]} ← 0x${hex(T.R.val[j])}`) : "";
-    if (!(addrIsPort(d, regs))) {
+    if (T.R.irq[j]) S_("wb", "Retirement", `The instruction is replaced by an interrupt (rule ${KIND_RULE[kind]}): it does not run and the registers do not change; the handler (mtvec) takes over in M mode, with mepc = 0x${hex(pc)}.`, `cycle ${nf(rc)}`);
+    else if (!(addrIsPort(d, regs))) {
       S_("wb", "Retirement", `The instruction ends (rule ${KIND_RULE[kind]})` + (after ? `: ${after}.` : "."), `cycle ${nf(rc)}`);
       if (after) S_("rf", "Result", B ? `In the register file, ${after}.` : `The register file receives ${after}.`, "", "m");
     } else {
