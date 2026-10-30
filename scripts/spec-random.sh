@@ -8,8 +8,8 @@
 #   CLONE : clone construit, avec processor/SpecExec.vo (voir scripts/spec-check.sh) et le Verilog
 #           hw/rtl/generated-iaddr12 (GEN_OUT=hw/rtl/generated-iaddr12 IADDR=12 scripts/regen-verilog.sh) ;
 #           défaut ~/risc-v
-# Variantes du générateur, comme pour scripts/rv32i-random.sh : GEN_CSR=1, GEN_TRAP=1, GEN_IRQ=1 (interruptions
-# logicielles MSIP, mode U), GEN_PMP=1.  GEN_TIMER n'est pas pris en charge : le comparateur du CLINT (0x02004000)
+# Variantes du générateur, comme pour scripts/rv32i-random.sh : GEN_CSR=1, GEN_TRAP=1, GEN_IRQ=1 (mode U ;
+# interruptions logicielles MSIP jusqu'à isa-conf, MSIP étant depuis en lecture seule), GEN_PMP=1.  GEN_TIMER n'est pas pris en charge : le comparateur du CLINT (0x02004000)
 # est hors de la plateforme FE310 de la spécification, qui refuse donc ses accès.  fence (pred/succ) est un nop
 # dans la spécification depuis misa-fence (patches/riscv-coq/0002) : les programmes le gardent.
 # Variables : CYCLES (défaut 20000), GEN (Verilog), SC (pilote déjà construit ; sinon scripts/spec-check.sh le
