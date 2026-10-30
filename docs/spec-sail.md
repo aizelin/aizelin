@@ -155,3 +155,14 @@ finale, journal des traps compris (`mepc` et `mcause` de chaque trap). Sail tour
 programmes. Hors de ce domaine, les divergences du premier essai (sans `GEN_SAIL`) analysées une à une avec l'outil
 d'alignement, une vingtaine de graines des quatre variantes, relèvent toutes d'un cas du §4, ou du CLINT de Sail
 avant qu'il soit retiré de la configuration (MTIP posé dès le reset).
+
+**Après `isa-conf`** (2026-10-29, Verilog régénéré de la branche, domaine de `GEN_SAIL` élargi aux cas corrigés,
+§3) : le même tableau, refait, donne encore 1 000 / 1 000 sur Sail et 1 000 / 1 000 sur le matériel. Sans
+`GEN_SAIL`, le matériel concorde avec la référence sur 1 000 / 1 000 graines (et 200 / 200 en `GEN_TIMER`), la
+spécification extraite de Coq sur 120 / 120 (`scripts/spec-random.sh`, graines 1 à 40 de `GEN_TRAP`, `GEN_IRQ`,
+`GEN_PMP`) ; riscv-arch-test : 55 signatures Sail = matériel = spécification ; catalogue du §4 : matériel =
+spécification sur les 43 cas, Sail différent sur les 16 prévus. Le premier passage ne concordait avec Sail que sur
+41 graines sur 800 dans les variantes à CSR : le générateur, élargi par ce chantier, tirait `pmpcfg0` sur 32 bits,
+donc avec le verrou `L` et les modes `NA4`/`NAPOT`, et écrivait `menvcfg.FIOM` ; `scripts/sail-diff.py` a montré
+les trois dernières divergences sur l'écriture de `menvcfg`. Ces choix permis par l'ISA (§4) sont exclus de
+`GEN_SAIL`.
