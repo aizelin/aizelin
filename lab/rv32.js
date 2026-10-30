@@ -1,4 +1,4 @@
-// Aizelin Lab : désassembleur RV32IM + Zicsr + instructions privilégiées (ecall, ebreak, mret, wfi), et
+// Aizelin Lab : désassembleur RV32IM + Zicsr + instructions privilégiées (ecall, ebreak, mret, wfi ; sret, uret, sfence.vma illégales), et
 // explication de l'effet de chaque instruction, en français ou en anglais (LANG, i18n.js).  Aucune autre dépendance.
 "use strict";
 // hors de la page (node) : français
@@ -96,7 +96,7 @@ function decode(w, pc) {
       d.cls = "fence"; d.mn = "fence"; d.text = "fence"; break;
     case 0x73: {
       if (f3 === 0) {
-        const s = { 0x00000073: "ecall", 0x00100073: "ebreak", 0x30200073: "mret", 0x10500073: "wfi" }[w];
+        const s = { 0x00000073: "ecall", 0x00100073: "ebreak", 0x30200073: "mret", 0x10500073: "wfi", 0x10200073: "sret", 0x00200073: "uret" }[w];
         if (s) { d.cls = "system"; d.mn = s; d.text = s; }
         else if (f7 === 0x09) { d.cls = "system"; d.mn = "sfence.vma"; d.text = "sfence.vma"; }
         break;
@@ -147,6 +147,7 @@ function explain(d, regs) {
     case "ebreak": return "Point d'arrêt : trap de cause 3.";
     case "mret": return "Retour de trap : pc ← mepc, le mode redevient celui d'avant le trap (MPP).";
     case "wfi": return "Attente d'interruption (sans effet sur ce processeur).";
+    case "sret": case "uret": case "sfence.vma": return "Instruction d'un mode que ce processeur n'a pas (S ; N pour uret, retirée de l'ISA) : instruction illégale, trap de cause 2 avec mtval = 0 (depuis isa-conf2 ; avant, sfence.vma et uret étaient sans effet).";
     case "fence": return "Barrière mémoire (sans effet sur ce processeur à un seul cœur).";
     case "csrrw": case "csrrs": case "csrrc": case "csrrwi": case "csrrsi": case "csrrci": {
       const v = { csrrw: "remplacé par", csrrs: "bits mis à 1 par", csrrc: "bits mis à 0 par",
@@ -196,6 +197,7 @@ function explainEn(d, regs) {
     case "ebreak": return "Breakpoint: trap with cause 3.";
     case "mret": return "Return from trap: pc ← mepc, the mode goes back to the one before the trap (MPP).";
     case "wfi": return "Wait for interrupt (no effect on this processor).";
+    case "sret": case "uret": case "sfence.vma": return "Instruction of a mode this processor does not have (S; N for uret, withdrawn from the ISA): illegal instruction, trap of cause 2 with mtval = 0 (since isa-conf2; before, sfence.vma and uret had no effect).";
     case "fence": return "Memory fence (no effect on this single-core processor).";
     case "csrrw": case "csrrs": case "csrrc": case "csrrwi": case "csrrsi": case "csrrci": {
       const v = { csrrw: "replaced by", csrrs: "bits set by", csrrc: "bits cleared by",
@@ -308,6 +310,7 @@ function plain(d, regs, ctx) {
     case "ebreak": return "point d'arrêt : trap volontaire";
     case "mret": return "revenir du gestionnaire de trap à l'instruction interrompue";
     case "wfi": return "attendre une interruption (sans effet ici)";
+    case "sret": case "uret": case "sfence.vma": return "instruction d'un mode que ce processeur n'a pas : trap « instruction illégale »";
     case "fence": return "barrière mémoire (sans effet sur ce processeur)";
     case "csrrw": case "csrrs": case "csrrc": case "csrrwi": case "csrrsi": case "csrrci": {
       const n = csrName(d.csr), role = csrRole(d.csr), what = `le registre de contrôle ${n}${role ? ` (${role})` : ""}`;
@@ -368,6 +371,7 @@ function plainEn(d, regs, ctx) {
     case "ebreak": return "breakpoint: deliberate trap";
     case "mret": return "return from the trap handler to the interrupted instruction";
     case "wfi": return "wait for an interrupt (no effect here)";
+    case "sret": case "uret": case "sfence.vma": return "instruction of a mode this processor does not have: “illegal instruction” trap";
     case "fence": return "memory fence (no effect on this processor)";
     case "csrrw": case "csrrs": case "csrrc": case "csrrwi": case "csrrsi": case "csrrci": {
       const n = csrName(d.csr), role = csrRole(d.csr), what = `the control register ${n}${role ? ` (${role})` : ""}`;
