@@ -1,6 +1,7 @@
 // Émetteur série 8N1 minimal pour la démo sur carte (J7) : une écriture d'octet lance une trame
 // (bit de départ, 8 bits poids faible d'abord, bit d'arrêt) ; si une trame est en cours, l'octet est perdu.
-// DIV = nombre de cycles d'horloge par bit.  Non prouvé (comme le CLINT) : Verilog écrit à la main.
+// DIV = nombre de cycles d'horloge par bit.  Verilog écrit à la main, hors des théorèmes de Coq (écart T6) ;
+// vérifié formellement par SymbiYosys (scripts/formal-system.sh, verif/formal/uart_props.v).
 module uart_tx #(parameter integer DIV = 27) (
   input  wire       clk,
   input  wire       wr,

@@ -26,7 +26,7 @@ const V3 = (() => {
     ftdi: { t: "La puce USB FT2232H", one: "Elle relie la carte au PC : programmation du FPGA et liaison série.",
       how: "Elle a deux voies. La voie A programme le FPGA (JTAG). La voie B peut recevoir la liaison série : le FPGA envoie les caractères bit par bit sur un seul fil (UART), la puce les regroupe et les transmet au PC par l'USB, où un terminal les affiche.",
       aiz: "Avec l'émetteur série (fix-system-ram.py, UART=1), chaque caractère écrit par le processeur sur le port 0x1001200c part sur cette liaison : c'est ainsi que « Hello from CompCert » arrive sur l'écran du PC. À la livraison, la voie B n'est pas reliée au FPGA : il faut déplacer deux résistances (broche P3), ou brancher un adaptateur USB-série sur le connecteur PMOD (hw/fpga/README.md).",
-      proof: "Le théorème de sortie (KHwOut.hw_output) dit que le port ne reçoit qu'un préfixe du message répété ; l'émetteur série lui-même est écrit à la main (T6)." },
+      proof: "Le théorème de sortie (KHwOut.hw_output) dit que le port ne reçoit qu'un préfixe du message répété ; l'émetteur série lui-même est écrit à la main, et vérifié formellement par SymbiYosys : il produit la trame 8N1 (T6 atténué, docs/t6-system-formel.md)." },
     usb: { t: "Le connecteur mini-USB", one: "Le câble vers le PC : programmation du FPGA et liaison série.",
       how: "Le même câble charge la configuration du FPGA (le « bitstream ») et transporte les caractères envoyés par le processeur.",
       aiz: "scripts/fpga-demo.sh est prêt à programmer la carte et à lire la liaison série ; aucun essai sur carte n'a encore été fait (la carte manque).", proof: "" },
@@ -87,7 +87,7 @@ const V3 = (() => {
       proof: "Chaque retrait correspond à un pas de la machine de spécification (KamiPrivEnd.p4mm_priv_sound) ; règle de proc : KamiPipeRelD.PipeRS_table." },
     bus: { t: "Le bus mémoire", one: "Le chemin entre le processeur et la mémoire ou les périphériques.",
       how: "Le processeur envoie une adresse (et une donnée pour une écriture) ; selon l'adresse, la requête va à la RAM ou à un périphérique.",
-      aiz: "Interface obtain_rq / mem_rq de system.v ; chaque requête est une ligne « M » de la trace.", proof: "Écrit à la main (T6), mais conforme à la mémoire de Kami pour les écritures partielles (T13 fermé)." },
+      aiz: "Interface obtain_rq / mem_rq de system.v ; chaque requête est une ligne « M » de la trace.", proof: "Écrit à la main (T6), mais vérifié formellement par SymbiYosys : le décodage ne répond qu'à la RAM et aux registres connus, et la RAM équivaut à la mémoire de Kami pour toute suite de requêtes (T6 atténué, T13 fermé)." },
     ram: { t: "La RAM de 32 Kio", one: "La mémoire du système : code, données, piles.",
       how: "8 192 mots de 32 bits, en blocs RAM du FPGA.",
       aiz: "Contient l'image : amorçage, noyau, deux programmes CompCert, leurs piles (carte « Mémoire » du Laboratoire détaillé).", proof: "KHwIso.hw_system_iso ; KSafeImg.ksafe_img." },
@@ -97,7 +97,7 @@ const V3 = (() => {
       proof: "KHwOut.hw_output : le port ne reçoit qu'un préfixe de « Hello from CompCert » répété, et rien d'autre ; KHwProg.hw_output_progress : toute trace se prolonge en une trace qui en écrit autant qu'on veut." },
     clint: { t: "Le CLINT (minuterie)", one: "L'horloge du temps réel et ses interruptions.",
       how: "Un compteur qui avance tout seul et un comparateur : quand le compteur dépasse la valeur programmée, une interruption est signalée au processeur.",
-      aiz: "Le fil d'interruption est un oracle dans la spécification ; la règle irqSample de p4mm l'échantillonne à chaque cycle. Le système vérifié garde les interruptions masquées.", proof: "" },
+      aiz: "Le fil d'interruption est un oracle dans la spécification ; la règle irqSample de p4mm l'échantillonne à chaque cycle. Le système vérifié garde les interruptions masquées.", proof: "Écrit à la main, vérifié formellement contre sa spécification (mtip = mtime ≥ mtimecmp, registres aux adresses de SiFive ; SymbiYosys, T6 atténué)." },
     spi: { t: "Le contrôleur SPI", one: "Une liaison série vers un composant extérieur.", how: "", aiz: "Registres 0x10024048 (envoi), 0x1002404c (réception), 0x10024018 (sélection) dans system.v.", proof: "" },
   };
   // Les mêmes fiches en anglais (champs remplacés quand LANG vaut "en").
@@ -113,7 +113,7 @@ const V3 = (() => {
     ftdi: { t: "The FT2232H USB chip", one: "It links the board to the PC: FPGA programming and serial line.",
       how: "It has two channels. Channel A programs the FPGA (JTAG). Channel B can take the serial line: the FPGA sends characters bit by bit over a single wire (UART), the chip gathers them and passes them to the PC over USB, where a terminal displays them.",
       aiz: "With the serial transmitter (fix-system-ram.py, UART=1), every character the processor writes to the port 0x1001200c goes out on this line: that is how “Hello from CompCert” reaches the PC's screen. As shipped, channel B is not connected to the FPGA: two resistors must be moved (ball P3), or a USB-serial adapter plugged into the PMOD connector (hw/fpga/README.md).",
-      proof: "The output theorem (KHwOut.hw_output) says the port only receives a prefix of the repeated message; the serial transmitter itself is written by hand (T6)." },
+      proof: "The output theorem (KHwOut.hw_output) says the port only receives a prefix of the repeated message; the serial transmitter itself is written by hand, and formally verified with SymbiYosys: it produces the 8N1 frame (T6 mitigated, docs/t6-system-formel.md)." },
     usb: { t: "The mini-USB connector", one: "The cable to the PC: FPGA programming and serial line.",
       how: "The same cable loads the FPGA's configuration (the “bitstream”) and carries the characters sent by the processor.",
       aiz: "scripts/fpga-demo.sh is ready to program the board and read the serial line; no test on a board has been done yet (the board is missing)." },
@@ -172,7 +172,7 @@ const V3 = (() => {
       proof: "Every retirement corresponds to a step of the specification machine (KamiPrivEnd.p4mm_priv_sound); rule of proc: KamiPipeRelD.PipeRS_table." },
     bus: { t: "The memory bus", one: "The path between the processor and the memory or the peripherals.",
       how: "The processor sends an address (and data for a write); depending on the address, the request goes to the RAM or to a peripheral.",
-      aiz: "Interface obtain_rq / mem_rq of system.v; every request is an “M” line of the trace.", proof: "Written by hand (T6), but matching Kami's memory for partial writes (T13 closed)." },
+      aiz: "Interface obtain_rq / mem_rq of system.v; every request is an “M” line of the trace.", proof: "Written by hand (T6), but formally verified with SymbiYosys: the decoding only answers the RAM and the known registers, and the RAM is equivalent to Kami's memory for any sequence of requests (T6 mitigated, T13 closed)." },
     ram: { t: "The 32 KiB RAM", one: "The system's memory: code, data, stacks.",
       how: "8,192 words of 32 bits, in RAM blocks of the FPGA.",
       aiz: "Holds the image: boot code, kernel, two CompCert programs, their stacks (“Memory” card of the detailed lab).", proof: "KHwIso.hw_system_iso; KSafeImg.ksafe_img." },
@@ -182,7 +182,7 @@ const V3 = (() => {
       proof: "KHwOut.hw_output: the port only receives a prefix of “Hello from CompCert” repeated, and nothing else; KHwProg.hw_output_progress: every trace extends to a trace that writes as much of it as one wants." },
     clint: { t: "The CLINT (timer)", one: "The real-time clock and its interrupts.",
       how: "A counter that advances by itself and a comparator: when the counter passes the programmed value, an interrupt is signalled to the processor.",
-      aiz: "The interrupt wire is an oracle in the specification; the rule irqSample of p4mm samples it every cycle. The verified system keeps interrupts masked." },
+      aiz: "The interrupt wire is an oracle in the specification; the rule irqSample of p4mm samples it every cycle. The verified system keeps interrupts masked.", proof: "Written by hand, formally verified against its specification (mtip = mtime ≥ mtimecmp, registers at SiFive's addresses; SymbiYosys, T6 mitigated)." },
     spi: { t: "The SPI controller", one: "A serial link to an external component.", aiz: "Registers 0x10024048 (send), 0x1002404c (receive), 0x10024018 (select) in system.v." },
   };
   if (LANG === "en") for (const id in PARTS_EN) Object.assign(PARTS[id], PARTS_EN[id]);
