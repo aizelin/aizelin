@@ -1,0 +1,24 @@
+diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
+--- a/Kami/Ex/IsaRv32.v
++++ b/Kami/Ex/IsaRv32.v
+@@ -799,7 +799,9 @@
+     Definition rv32TrapNow (st: Expr ty (SyntaxKind rv32PrivK))
+                (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind Bool) :=
+       (rv32CsrTrap st inst || rv32IsEcall inst || rv32IsEbreak inst || rv32IsSret inst
+-       || rv32IsIllegal inst || (rv32IsMret inst && st!rv32PrivStr@."umode"))%kami_expr.
++       || rv32IsIllegal inst || (rv32IsMret inst && st!rv32PrivStr@."umode")
++       (* Aizelin (isa-conf2) : ni extension N ni mode S, uret et sfence.vma sont illégales (mtval 0, comme sret) *)
++       || rv32IsSys inst 2 || rv32IsSfence inst)%kami_expr.
+ 
+     Definition rv32Cause (st: Expr ty (SyntaxKind rv32PrivK))
+                (inst: Expr ty (SyntaxKind (Data rv32DataBytes))) : Expr ty (SyntaxKind (Bit 32)) :=
+@@ -980,7 +982,8 @@
+          || rv32IsEbreak ty (#inst)%kami_expr)
+         || (rv32IsMret ty (#inst)%kami_expr || rv32IsSret ty (#inst)%kami_expr))
+        || rv32IsIllegal ty (#inst)%kami_expr)
+-       || (rv32IsWfi ty (#inst)%kami_expr || rv32IsSfence ty (#inst)%kami_expr))%kami_expr.
++       || (rv32IsWfi ty (#inst)%kami_expr
++           || (rv32IsSfence ty (#inst)%kami_expr || rv32IsSys ty (#inst)%kami_expr 2)))%kami_expr.
+ 
+   Definition rv32PrivVal: PrivValFunT0 rv32AddrSize rv32InstBytes rv32DataBytes rv32PrivK :=
+     fun ty st val1 val2 rdOld pc inst =>

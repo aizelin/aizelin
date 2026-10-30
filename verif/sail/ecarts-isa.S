@@ -8,9 +8,12 @@
 // Depuis isa-conf (2026-10-28), les écarts des cas 1 à 13, 19, 27 à 40, 42 et 43 sont corrigés dans le matériel et la
 // spécification : CSR inexistantes en trap (carte de Sail), CSR existantes sans registre lues 0, MSIP en lecture seule,
 // mtvec.MODE et pmpcfg0 légalisés, champs réservés de fence/fence.i ignorés, mtval d'une instruction de 16 bits.  Ce
-// qui diffère encore de Sail : sfence.vma (14) et MPRV/TW (15), écarts déjà listés ; mcycle compté par Sail, lu 0 par
-// le cœur (41, écart restant) ; et des choix laissés par l'ISA : mtval à 0 sur un trap d'accès CSR (1 à 5, 16, 17, 38
-// à 40 : Sail y met le mot), mcause WLRL (18), bits hauts de pmpaddr (20), menvcfg.FIOM figé (28).
+// qui diffère encore de Sail : MPRV/TW (15), écart déjà listé ; mcycle compté par Sail, lu 0 par le cœur (41, écart
+// restant) ; et des choix laissés par l'ISA : mtval à 0 sur un trap d'accès CSR (1 à 5, 16, 17, 38 à 40 : Sail y met le
+// mot), mcause WLRL (18), bits hauts de pmpaddr (20), menvcfg.FIOM figé (28).
+// Depuis isa-conf2 (2026-10-30), cas 44 à 55 : espace SYSTEM hors Zicsr ; sfence.vma (14), uret (44) et sret en mode M
+// (55, que la spécification ne définissait pas) lèvent l'instruction illégale, mtval 0 (Sail y met le mot : même choix
+// que pour les traps d'accès CSR).  QEMU 8.2 a le mode S par défaut : le lancer avec QEMU_CPU=rv32,c=false,h=false,s=false.
 #include "model_test.h"
 
 #define CASE(...) li a0, 0xdeadbeef; li a1, 0; __VA_ARGS__; sw a0, 0(s1); sw a1, 4(s1); addi s1, s1, 8

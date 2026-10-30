@@ -1380,8 +1380,9 @@ Section CsrSpec.
     | Mret => if PrivMode_ltb md Machine then postA (trapA h md m mc 2)
               else postF tt (sP (RiscvMachine.withNextPc (ZToReg h.(h_mepc)) m) (addMetricJumps 1 mc)
                                (of_hw (mret_hw h)) (decodePrivMode h.(h_mpp)))
-    | Sret => match md with User => postA (trapA h md m mc 2) | _ => False end
-    | Uret => postF tt (sP m mc (of_hw h) md)
+    (* isa-conf2 (patches/riscv-coq/0005) : ni mode S ni extension N, sret et uret sont illégales partout *)
+    | Sret => postA (trapA h md m mc 2)
+    | Uret => postA (trapA h md m mc 2)
     | _ => False
     end.
 
@@ -1427,25 +1428,14 @@ Section CsrSpec.
         rewrite sat_bind, sat_get_mpie in H. rewrite sat_bind, sat_set_mpie in H.
         rewrite sat_bind, sat_set_mie in H. rewrite sat_bind, sat_get_mepc in H.
         apply elim_setPC in H. exact H.
-    - (* sret *)
-      rewrite sat_bind, sat_get_mode in H. cbn beta in H. rewrite sat_bind in H.
-      destruct md.
-      + assert (E: PrivMode_ltb User Supervisor = true) by reflexivity.
-        cbv [when] in H. rewrite E in H.
-        exact (proj2 (elim_raiseException 2 (fun _ => Return tt) m mc h User _ _ (Hw0 2 ltac:(lia)) H)).
-      + exfalso. assert (E: PrivMode_ltb Supervisor Supervisor = false) by reflexivity.
-        cbv [when] in H. rewrite E in H. rewrite sat_ret in H.
-        fzloop_in H. (refine (sat_get_none _ _ _ _ _ _ _ _ H); reflexivity).
-      + exfalso. assert (E: PrivMode_ltb Machine Supervisor = false) by reflexivity.
-        cbv [when] in H. rewrite E in H. rewrite sat_ret in H.
-        fzloop_in H. (refine (sat_get_none _ _ _ _ _ _ _ _ H); reflexivity).
-    - (* uret *)
-      cbn [ExecuteCSR.execute] in H.
-      exact H.
+    - (* sret : instruction illégale dans tous les modes (isa-conf2) *)
+      exact (proj2 (elim_raiseException 2 (fun _ => Return tt) m mc h md _ _ (Hw0 2 ltac:(lia)) H)).
+    - (* uret : instruction illégale (isa-conf2) *)
+      exact (proj2 (elim_raiseException 2 (fun _ => Return tt) m mc h md _ _ (Hw0 2 ltac:(lia)) H)).
   Qed.
 
-  (** [wfi] et [sfence.vma] : sans effet sur le cœur M + U sans S (A3.0) — [TW] et [TVM] sont figés
-      à 0, donc ni l'un ni l'autre ne trappe, et [flushTLB] vaut [Return tt]. *)
+  (** [wfi] : sans effet sur le cœur M + U sans S (A3.0) — [TW] est figé à 0.  [sfence.vma] lève l'instruction
+      illégale depuis isa-conf2 (patches/riscv-coq/0005). *)
   Lemma sat_wfi_nop m mc cs md postF postA :
     mcomp_sat_priv (ExecuteCSR.execute Wfi : M unit) (sP m mc cs md) postF postA ->
     postF tt (sP m mc cs md).
@@ -1457,19 +1447,6 @@ Section CsrSpec.
     rewrite sat_ret in H. exact H.
   Qed.
 
-  Lemma sat_sfence_nop a b m mc cs md postF postA :
-    mcomp_sat_priv (ExecuteCSR.execute (Sfence_vma a b) : M unit) (sP m mc cs md) postF postA ->
-    postF tt (sP m mc cs md).
-  Proof.
-    intros H. cbv [ExecuteCSR.execute] in H.
-    rewrite sat_bind, sat_get_mode in H. cbn beta in H.
-    rewrite sat_bind in H. rewrite sat_get_const in H by reflexivity. cbn beta in H.
-    rewrite sat_bind in H.
-    cbv [when] in H. change (Z.eqb 0 1) with false in H. rewrite Bool.andb_false_r in H. cbv iota in H.
-    rewrite sat_ret in H.
-    assert (E: (Spec.Machine.flushTLB : M unit) = Return tt) by reflexivity.
-    rewrite E in H. rewrite sat_ret in H. exact H.
-  Qed.
 
   (** ** Sémantique de référence d'une instruction privilégiée *)
 
@@ -1494,7 +1471,7 @@ Section CsrSpec.
     | Ebreak => Some (trap_out h md pc 3 regs)
     | Mret => if PrivMode_ltb md Machine then Some (trap_out h md pc 2 regs)
               else Some (mkOut regs (mret_hw h) (decodePrivMode h.(h_mpp)) (Some (ZToReg h.(h_mepc))) false)
-    | Sret => match md with User => Some (trap_out h md pc 2 regs) | _ => None end
+    | Sret | Uret | Sfence_vma _ _ => Some (trap_out h md pc 2 regs)   (* isa-conf2 *)
     | _ => Some (mkOut regs h md None false)
     end.
 
@@ -1635,9 +1612,8 @@ Section CsrSpec.
       + eexists; split; [reflexivity | ].
         exact (Hend m.(RiscvMachine.getRegs) (mret_hw h) (decodePrivMode h.(h_mpp)) (Some (ZToReg h.(h_mepc)))
                     ltac:(destruct m; exact Hs)).
-    - destruct md; [ | contradiction | contradiction ]; (eexists; split; [reflexivity | exact Hs]).
-    - eexists; split; [reflexivity | ].
-      exact (Hend m.(RiscvMachine.getRegs) h md None ltac:(destruct m; exact Hs)).
+    - eexists; split; [reflexivity | exact Hs].
+    - eexists; split; [reflexivity | exact Hs].
   Qed.
 
   Ltac csr_case ci m mc h md post Hok H Hend :=
@@ -1687,10 +1663,10 @@ Section CsrSpec.
         cbv [psem_ci]. eexists; split; [reflexivity | ].
         pose proof (sat_wfi_nop _ _ _ _ _ _ H) as H1.
         exact (Hend m.(RiscvMachine.getRegs) h md None ltac:(destruct m; exact H1)).
-      + (* Sfence_vma : sans effet (TVM figé à 0 ; flushTLB = Return tt) *)
+      + (* Sfence_vma : instruction illégale (isa-conf2, patches/riscv-coq/0005) *)
         cbv [psem_ci]. eexists; split; [reflexivity | ].
-        pose proof (sat_sfence_nop _ _ _ _ _ _ _ _ H) as H1.
-        exact (Hend m.(RiscvMachine.getRegs) h md None ltac:(destruct m; exact H1)).
+        cbv [ExecuteCSR.execute] in H.
+        exact (proj2 (elim_raiseException 2 (fun _ => Return tt) m mc h md _ _ ltac:(rewrite Hw; lia) H)).
       + csr_case (Csrrw rd rs1 c) m mc h md post Hok H Hend.
       + csr_case (Csrrs rd rs1 c) m mc h md post Hok H Hend.
       + csr_case (Csrrc rd rs1 c) m mc h md post Hok H Hend.

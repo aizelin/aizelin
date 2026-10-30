@@ -1,0 +1,53 @@
+diff --git a/src/riscv/Spec/ExecuteCSR.v b/src/riscv/Spec/ExecuteCSR.v
+--- a/src/riscv/Spec/ExecuteCSR.v
++++ b/src/riscv/Spec/ExecuteCSR.v
+@@ -130,44 +130,17 @@
+                                                                                 Spec.Machine.setPC
+                                                                                 ((ZToReg : Utility.Utility.MachineInt ->
+                                                                                   t) mepc))))))))))
+-    | Spec.Decode.Sret =>
+-        Bind Spec.Machine.getPrivMode (fun priv =>
+-                Bind (when (Spec.Machine.PrivMode_ltb priv Spec.Machine.Supervisor)
+-                           (Machine.raiseException (ZToReg 0) (ZToReg 2))) (fun _ =>
+-                        Bind (Spec.Machine.getCSRField Spec.CSRField.TSR) (fun tsr =>
+-                                Bind (when (andb (Z.eqb tsr 1) (Spec.Machine.PrivMode_eqb priv
+-                                                                                          Spec.Machine.Supervisor))
+-                                           (Machine.raiseException (ZToReg 0) (ZToReg 2))) (fun _ =>
+-                                        Bind (Spec.Machine.getCSRField Spec.CSRField.SPP) (fun spp =>
+-                                                Bind (Spec.Machine.setCSRField Spec.CSRField.SPP
+-                                                                               (Spec.Machine.encodePrivMode
+-                                                                                Spec.Machine.User)) (fun _ =>
+-                                                        Bind (Spec.Machine.setPrivMode (Spec.Machine.decodePrivMode
+-                                                                                        spp)) (fun _ =>
+-                                                                Bind (Spec.Machine.getCSRField Spec.CSRField.SPIE)
+-                                                                     (fun spie =>
+-                                                                        Bind (Spec.Machine.setCSRField
+-                                                                              Spec.CSRField.SPIE 1) (fun _ =>
+-                                                                                Bind (Spec.Machine.setCSRField
+-                                                                                      Spec.CSRField.SIE spie) (fun _ =>
+-                                                                                        Bind (Spec.Machine.getCSRField
+-                                                                                              Spec.CSRField.SEPC)
+-                                                                                             (fun sepc =>
+-                                                                                                Spec.Machine.setPC
+-                                                                                                ((ZToReg : Utility.Utility.MachineInt ->
+-                                                                                                  t) sepc))))))))))))
++    (* Aizelin (patches/riscv-coq/0005) : ni mode S ni extension N : sret, uret et sfence.vma sont des
++       instructions illégales dans tous les modes (mtval 0, comme les autres traps de ce fichier). *)
++    | Spec.Decode.Sret => Machine.raiseException (ZToReg 0) (ZToReg 2)
++    | Spec.Decode.Uret => Machine.raiseException (ZToReg 0) (ZToReg 2)
+     | Spec.Decode.Wfi =>
+         Bind Spec.Machine.getPrivMode (fun mode =>
+                 Bind (Spec.Machine.getCSRField Spec.CSRField.TW) (fun tw =>
+                         when (andb (Spec.Machine.PrivMode_eqb mode Spec.Machine.Supervisor) (Z.eqb tw
+                                                                                                    1))
+                         (Machine.raiseException (ZToReg 0) (ZToReg 2))))
+-    | Spec.Decode.Sfence_vma vaddr asid =>
+-        Bind Spec.Machine.getPrivMode (fun priv =>
+-                Bind (Spec.Machine.getCSRField Spec.CSRField.TVM) (fun tvm =>
+-                        Bind (when (andb (Spec.Machine.PrivMode_eqb priv Spec.Machine.Supervisor) (Z.eqb
+-                                          tvm 1)) (Machine.raiseException (ZToReg 0) (ZToReg 2))) (fun _ =>
+-                                Spec.Machine.flushTLB)))
++    | Spec.Decode.Sfence_vma _ _ => Machine.raiseException (ZToReg 0) (ZToReg 2)
+     | inst => Return tt
+     end.
+ 

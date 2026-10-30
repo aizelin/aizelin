@@ -1339,7 +1339,7 @@
     pose proof (run1_isXAddr4 RV32IM _ _ _ _ _ _ Hf Hrun) as Hx.
     destruct (decode_op_mem_cases _ Hop) as [Hi | [u Hu]]; [exact Hi |].
     exfalso.
-    destruct (nonpriv_cases _ Hnp) as [[i Hd] | [[mm Hd] | [Hd | [Hd Hw0]]]]; try (rewrite Hu in Hd; discriminate Hd).
+    destruct (nonpriv_cases _ Hnp) as [[i Hd] | [[mm Hd] | [Hd Hw0]]]; try (rewrite Hu in Hd; discriminate Hd).
     assert (Hr: 0 <= Zmod.unsigned (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z) < 2 ^ width).
     { pose proof (Zmod.unsigned_range (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)) as [R | [R | R]]; [| lia | lia].
       change (2 ^ width) with 4294967296. change (2 ^ (8 * Z.of_nat 4)) with 4294967296 in R. exact R. }
