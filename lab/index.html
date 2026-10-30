@@ -282,7 +282,7 @@
           &lt;li&gt;&lt;b&gt;T2&lt;/b&gt; faithfulness of riscv-coq, and of the privileged specification written in the project, to the official RISC-V specification: open, cross-checked by riscv-arch-test, QEMU, differential tests and the official Sail model; the specification extracted from Coq itself runs 55 riscv-arch-test tests, 54 with the same signatures as QEMU.&lt;/li&gt;
           &lt;li&gt;&lt;b&gt;T3&lt;/b&gt; extraction Kami → Bluespec → Verilog: open, mitigated. This Verilog is the one the page simulates, and its executions are replayed against the extracted specification (this trace, 1,100 random programs).&lt;/li&gt;
           &lt;li&gt;&lt;b&gt;T4, T5&lt;/b&gt; synthesis, place and route, FPGA: open; not relevant to a simulation of the RTL.&lt;/li&gt;
-          &lt;li&gt;&lt;b&gt;T6&lt;/b&gt; peripherals and memory written by hand (&lt;code&gt;system.v&lt;/code&gt;): open. The memory and output port simulated here are those of &lt;code&gt;system.v&lt;/code&gt;.&lt;/li&gt;
+          &lt;li&gt;&lt;b&gt;T6&lt;/b&gt; peripherals and memory written by hand (&lt;code&gt;system.v&lt;/code&gt;): open, mitigated; since 2026-10-30, the RAM, the CLINT, the decoding and the serial transmitter are formally verified (SymbiYosys), the RAM equivalent to Kami's memory; the FIFOs of &lt;code&gt;Top.bsv&lt;/code&gt; remain. The memory and output port simulated here are those of &lt;code&gt;system.v&lt;/code&gt;.&lt;/li&gt;
           &lt;li&gt;&lt;b&gt;T7 to T9&lt;/b&gt; CompCert chain: partial or open. The statements cited are about the bytes of the image, binaries of the two programs included, not about their C code.&lt;/li&gt;
           &lt;li&gt;&lt;b&gt;T10&lt;/b&gt; clock, power supply, physical hazards: accepted.&lt;/li&gt;
         &lt;/ul&gt;
@@ -303,7 +303,7 @@
           <li><b>T2</b> fidélité de riscv-coq, et de la spécification privilégiée écrite dans le projet, à la spécification RISC-V officielle : ouvert, recoupée par riscv-arch-test, QEMU, des tests différentiels et le modèle officiel Sail ; la spécification extraite de Coq exécute elle-même 55 tests riscv-arch-test, dont 54 avec les mêmes signatures que QEMU.</li>
           <li><b>T3</b> extraction Kami → Bluespec → Verilog : ouvert, atténué. C'est ce Verilog que la page simule, et ses exécutions sont rejouées contre la spécification extraite (cette trace, 1 100 programmes aléatoires).</li>
           <li><b>T4, T5</b> synthèse, placement-routage, FPGA : ouverts ; sans objet pour une simulation du RTL.</li>
-          <li><b>T6</b> périphériques et mémoire écrits à la main (<code>system.v</code>) : ouvert. La mémoire et le port de sortie simulés ici sont ceux de <code>system.v</code>.</li>
+          <li><b>T6</b> périphériques et mémoire écrits à la main (<code>system.v</code>) : ouvert, atténué ; depuis le 2026-10-30, la RAM, le CLINT, le décodage et l'émetteur série sont vérifiés formellement (SymbiYosys), la RAM équivalente à la mémoire de Kami ; restent les FIFO de <code>Top.bsv</code>. La mémoire et le port de sortie simulés ici sont ceux de <code>system.v</code>.</li>
           <li><b>T7 à T9</b> chaîne CompCert : partiel ou ouverts. Les énoncés cités portent sur les octets de l'image, binaires des deux programmes compris, pas sur leur code C.</li>
           <li><b>T10</b> horloge, alimentation, aléas physiques : accepté.</li>
         </ul>
