@@ -17,11 +17,33 @@
     L'accès instruction a sa règle (bit X) mais n'est pas vérifié (décision E1). *)
 
 From Coq Require Import ZArith List Lia.
+Require Import coqutil.Z.bitblast.
 Require Import riscv.Spec.Machine.
 
 Local Open Scope Z_scope.
 
 (** ** Partie pure *)
+
+(** Valeur gardée par une écriture de [pmpcfg0] (WARL) : le masque 0x0F0F0F0F (R, W, X et bit bas de A, décision P1),
+    puis, isa-conf, un octet avec W = 1 et R = 0 (combinaison réservée par l'ISA) perd R, W et X, comme dans le modèle
+    officiel Sail ; [wo] a un 1 au bit 1 des octets fautifs.  Le matériel calcule la même chose ([rv32PmpLegal],
+    patches/kami/0015). *)
+Definition pmp_legal (v: Z) : Z :=
+  let wo := Z.land (Z.land v 33686018) (Z.lnot (Z.shiftl v 1)) in
+  Z.land (Z.land v 252645135) (Z.lnot (Z.lor (Z.lor wo (Z.shiftr wo 1)) (Z.shiftl wo 1))).
+
+Lemma pmp_legal_range (v: Z) : 0 <= pmp_legal v < 4294967296.
+Proof.
+  assert (E: Z.land (pmp_legal v) (Z.ones 32) = pmp_legal v).
+  { unfold pmp_legal. Z.bitblast.
+    (* au-delà du bit 27, le masque 0x0F0F0F0F est nul *)
+    match goal with |- context [Z.testbit 252645135 ?i] =>
+      replace (Z.testbit 252645135 i) with false
+        by (symmetry; apply Z.bits_above_log2; [lia | change (Z.log2 252645135) with 27; lia]) end.
+    rewrite ?Bool.andb_false_r, ?Bool.andb_false_l. reflexivity. }
+  rewrite Z.land_ones in E by lia. rewrite <- E.
+  pose proof (Z.mod_pos_bound (pmp_legal v) (2 ^ 32) ltac:(lia)) as B. change (2 ^ 32) with 4294967296 in B. exact B.
+Qed.
 
 (** Octet de configuration de l'entrée [i] et ses champs. *)
 Definition pmp_cfg (cfg0: Z) (i: nat) : Z := Z.land (Z.shiftr cfg0 (8 * Z.of_nat i)) 255.

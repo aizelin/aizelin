@@ -103,7 +103,8 @@ Section KernelPhase.
             | (injection H as <-; left; eexists _, _; refine (conj _ (conj _ _)); [ | | reflexivity]; lia)
             | (injection H as <-; right; reflexivity) ] ].
     - (* instruction illégale *)
-      destruct (memop i); [discriminate H|]. injection H as <-. left. exists 2, i. refine (conj _ (conj _ eq_refl)); lia.
+      destruct (memop i); [discriminate H|]. injection H as <-. left. exists 2, (ill_tval i).
+      refine (conj _ (conj _ eq_refl)); [lia | apply ill_tval_range; [rewrite Hw; lia | exact Hi]].
   Qed.
 
   (** ** Les instructions CSR de niveau utilisateur qui ne trappent pas

@@ -130,7 +130,10 @@ fait aucun autre accès MMIO, et au plus une écriture sur le bus peut rester sa
 `scripts/lab-trace.py` et la rejoue. Les variantes du générateur sont celles de `scripts/rv32i-random.sh`
 (`GEN_CSR`, `GEN_TRAP`, `GEN_IRQ` pour les interruptions logicielles et le mode U, `GEN_PMP`), sauf
 `GEN_TIMER`. Le comparateur du CLINT (0x02004000) est hors de la plateforme FE310 de la spécification, qui
-refuse donc ses accès.
+refuse donc ses accès. **Depuis `isa-conf`** (2026-10-29), `mip.MSIP` est en lecture seule : `GEN_IRQ` et
+`GEN_PMP` exécutent toujours du code en mode U, mais plus aucune variante ne provoque d'interruption (0 sur les
+120 graines de la campagne d'`isa-conf`, [tcb.md](tcb.md)). L'entrée d'interruption n'est plus confrontée qu'au
+matériel (`scripts/rv32i-random.sh` avec `GEN_TIMER`) ; les campagnes ci-dessous, antérieures, en comptent.
 
 ## 5. Résultats
 

@@ -4,6 +4,13 @@
 //
 // Chaque cas range deux mots dans la signature : (valeur lue, 0) s'il ne lève rien, (mcause, mtval) s'il lève un trap
 // (le gestionnaire les range et saute l'instruction fautive).  Avant chaque cas, a0 = 0xdeadbeef et a1 = 0.
+//
+// Depuis isa-conf (2026-10-28), les écarts des cas 1 à 13, 19, 27 à 40, 42 et 43 sont corrigés dans le matériel et la
+// spécification : CSR inexistantes en trap (carte de Sail), CSR existantes sans registre lues 0, MSIP en lecture seule,
+// mtvec.MODE et pmpcfg0 légalisés, champs réservés de fence/fence.i ignorés, mtval d'une instruction de 16 bits.  Ce
+// qui diffère encore de Sail : sfence.vma (14) et MPRV/TW (15), écarts déjà listés ; mcycle compté par Sail, lu 0 par
+// le cœur (41, écart restant) ; et des choix laissés par l'ISA : mtval à 0 sur un trap d'accès CSR (1 à 5, 16, 17, 38
+// à 40 : Sail y met le mot), mcause WLRL (18), bits hauts de pmpaddr (20), menvcfg.FIOM figé (28).
 #include "model_test.h"
 
 #define CASE(...) li a0, 0xdeadbeef; li a1, 0; __VA_ARGS__; sw a0, 0(s1); sw a1, 4(s1); addi s1, s1, 8
@@ -29,10 +36,10 @@ rvtest_entry_point:
   // 8 : MODE de mtvec (vectorisé non implémenté) : bits bas relus
   CASE(la t0, handler; addi t0, t0, 1; csrw mtvec, t0; csrr a0, mtvec; andi a0, a0, 3; la t0, handler; csrw mtvec, t0)
   // 9 à 12 : fence et fence.i à champs réservés non nuls
-  CASE(.word 0x0FF0008F)              // 9  fence iorw, iorw avec rd = x1
+  CASE(.word 0x0FF0050F)              // 9  fence iorw, iorw avec rd = a0 (a0 doit rester 0xdeadbeef)
   CASE(.word 0x0FF2800F)              // 10 fence iorw, iorw avec rs1 = x5
   CASE(.word 0x1FF0000F)              // 11 fence avec fm = 0001 (réservé)
-  CASE(.word 0x0010100F)              // 12 fence.i avec imm = 1
+  CASE(.word 0x0010150F)              // 12 fence.i avec imm = 1 et rd = a0
   // 13 : instruction illégale codée sur 16 bits (deux bits bas = 01) : mtval
   CASE(.word 0x30200471)
   // 14 : sfence.vma sans mode S
@@ -55,6 +62,26 @@ rvtest_entry_point:
   CASE(ecall)                         // 24 ecall depuis M : mcause 11
   CASE(.word 0x00000000)              // 25 mot nul : mcause 2, mtval 0
   CASE(.word 0xFFFFFFFF)              // 26 mot illégal de 32 bits : mcause 2, mtval = le mot
+  // 27 à 35 (isa-conf) : CSR existantes sans registre dans le cœur : écrites à -1 puis relues
+  CASE(li t0, -1; csrw 0x306, t0; csrr a0, 0x306; csrw 0x306, x0)    // 27 mcounteren
+  CASE(li t0, -1; csrw 0x30A, t0; csrr a0, 0x30A; csrw 0x30A, x0)    // 28 menvcfg
+  CASE(li t0, -1; csrw 0x310, t0; csrr a0, 0x310; csrw 0x310, x0)    // 29 mstatush
+  CASE(li t0, -1; csrw 0x31A, t0; csrr a0, 0x31A; csrw 0x31A, x0)    // 30 menvcfgh
+  CASE(li t0, -1; csrw 0x323, t0; csrr a0, 0x323; csrw 0x323, x0)    // 31 mhpmevent3
+  CASE(li t0, -1; csrw 0xB03, t0; csrr a0, 0xB03; csrw 0xB03, x0)    // 32 mhpmcounter3
+  CASE(li t0, -1; csrw 0xB83, t0; csrr a0, 0xB83; csrw 0xB83, x0)    // 33 mhpmcounter3h
+  CASE(li t0, -1; csrw 0x3A1, t0; csrr a0, 0x3A1; csrw 0x3A1, x0)    // 34 pmpcfg1 (entrées 4 à 7 absentes)
+  CASE(li t0, -1; csrw 0x3B4, t0; csrr a0, 0x3B4; csrw 0x3B4, x0)    // 35 pmpaddr4
+  // 36 à 41 (isa-conf) : lectures
+  CASE(csrr a0, 0xF11)                // 36 mvendorid
+  CASE(csrr a0, 0xF15)                // 37 mconfigptr
+  CASE(csrr a0, 0x7A0)                // 38 tselect : inexistante (pas de module de débogage)
+  CASE(csrr a0, 0x320)                // 39 mcountinhibit : inexistante dans Sail
+  CASE(csrr a0, 0xB01)                // 40 0xB01 : inexistante (mtime n'est pas une CSR)
+  CASE(csrr a0, 0xB00; sltiu a0, a0, 1)   // 41 mcycle lu 0 ? (écart restant : Sail compte)
+  // 42 et 43 (isa-conf) : légalisations
+  CASE(la t0, handler; addi t0, t0, 2; csrw mtvec, t0; csrr a0, mtvec; andi a0, a0, 3; la t0, handler; csrw mtvec, t0)   // 42 mtvec.MODE = 2 (réservé)
+  CASE(li t0, 0x0E; csrw pmpcfg0, t0; csrr a0, pmpcfg0; csrw pmpcfg0, x0)   // 43 pmpcfg0 : TOR, W et X sans R
   RVMODEL_HALT
 
   .align 6
@@ -68,5 +95,5 @@ handler:
 
   .data
   RVMODEL_DATA_BEGIN
-  .fill 52, 4, 0xdeadbeef
+  .fill 86, 4, 0xdeadbeef
   RVMODEL_DATA_END

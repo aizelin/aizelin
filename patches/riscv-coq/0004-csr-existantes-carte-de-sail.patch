@@ -1,0 +1,118 @@
+diff --git a/src/riscv/Spec/ExecuteCSR.v b/src/riscv/Spec/ExecuteCSR.v
+--- a/src/riscv/Spec/ExecuteCSR.v
++++ b/src/riscv/Spec/ExecuteCSR.v
+@@ -34,6 +34,25 @@
+ 
+ (* Converted value declarations: *)
+ 
++(* Aizelin : CSR existantes (patches/riscv-coq/0004), la carte du modèle officiel Sail pour RV32IM avec les
++   modes M et U, sans S ni compteurs de niveau U : mstatus, misa, mie, mtvec, mcounteren, menvcfg, mstatush,
++   menvcfgh (0x300, 0x301, 0x304 à 0x306, 0x30A, 0x310, 0x31A), mhpmevent3 à 31 (0x323 à 0x33F), mscratch, mepc,
++   mcause, mtval, mip (0x340 à 0x344), pmpcfg0 à 3 (0x3A0 à 0x3A3), pmpaddr0 à 15 (0x3B0 à 0x3BF), mcycle,
++   minstret, mhpmcounter3 à 31 (0xB00, 0xB02 à 0xB1F) et leurs moitiés hautes (0xB80, 0xB82 à 0xB9F), mvendorid,
++   marchid, mimpid, mhartid, mconfigptr (0xF11 à 0xF15).  Toute autre adresse lève une instruction illégale. *)
++Definition csr_exists (csr: Utility.Utility.MachineInt) : bool :=
++  let hi7 := Utility.Utility.bitSlice csr 5 12 in
++  let lo5 := Utility.Utility.bitSlice csr 0 5 in
++  let hi9 := Utility.Utility.bitSlice csr 3 12 in
++  let lo3 := Utility.Utility.bitSlice csr 0 3 in
++  orb (orb (orb (orb (Z.eqb csr 768) (Z.eqb csr 769)) (orb (Z.eqb csr 772) (Z.eqb csr 773)))
++           (orb (orb (Z.eqb csr 774) (Z.eqb csr 778)) (orb (Z.eqb csr 784) (Z.eqb csr 794))))
++      (orb (orb (andb (Z.eqb hi7 25) (negb (orb (orb (Z.eqb lo5 0) (Z.eqb lo5 1)) (Z.eqb lo5 2))))
++                (andb (Z.eqb hi9 104) (negb (orb (orb (Z.eqb lo3 5) (Z.eqb lo3 6)) (Z.eqb lo3 7)))))
++           (orb (orb (Z.eqb (Utility.Utility.bitSlice csr 2 12) 232) (Z.eqb (Utility.Utility.bitSlice csr 4 12) 59))
++                (orb (andb (orb (Z.eqb hi7 88) (Z.eqb hi7 92)) (negb (Z.eqb lo5 1)))
++                     (andb (Z.eqb hi9 482) (negb (orb (orb (Z.eqb lo3 0) (Z.eqb lo3 6)) (Z.eqb lo3 7))))))).
++
+ Definition checkPermissions {p : Type -> Type} {t : Type}
+   `{Spec.Machine.RiscvMachine p t}
+    : bool -> Utility.Utility.MachineInt -> p unit :=
+@@ -42,7 +61,7 @@
+     let minMode :=
+       Spec.Machine.decodePrivMode (Utility.Utility.bitSlice csr 8 10) in
+     Bind Spec.Machine.getPrivMode (fun mode =>
+-            when (orb (Spec.Machine.PrivMode_ltb mode minMode) (andb readOnly isWrite))
++            when (orb (orb (Spec.Machine.PrivMode_ltb mode minMode) (andb readOnly isWrite)) (negb (csr_exists csr)))
+             (Machine.raiseException (ZToReg 0) (ZToReg 2))).
+ 
+ Definition execute {p : Type -> Type} {t : Type} `{Spec.Machine.RiscvMachine p
+diff --git a/src/riscv/Spec/CSRGetSet.v b/src/riscv/Spec/CSRGetSet.v
+--- a/src/riscv/Spec/CSRGetSet.v
++++ b/src/riscv/Spec/CSRGetSet.v
+@@ -151,35 +151,36 @@
+     | Spec.CSR.InstRet => Spec.Machine.getCSR_InstRet
+     | Spec.CSR.Time => Spec.Machine.getCSR_Time
+     | Spec.CSR.Cycle => Spec.Machine.getCSR_Cycle
+-    | Spec.CSR.MHPMCounter3 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter4 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter5 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter6 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter7 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter8 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter9 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter10 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter11 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter12 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter13 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter14 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter15 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter16 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter17 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter18 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter19 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter20 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter21 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter22 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter23 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter24 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter25 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter26 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter27 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter28 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter29 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter30 => Return (Z.neg 1)
+-    | Spec.CSR.MHPMCounter31 => Return (Z.neg 1)
++    (* Aizelin : compteurs mhpmcounter3 à 31 lus 0 (patches/riscv-coq/0004). *)
++    | Spec.CSR.MHPMCounter3 => Return 0
++    | Spec.CSR.MHPMCounter4 => Return 0
++    | Spec.CSR.MHPMCounter5 => Return 0
++    | Spec.CSR.MHPMCounter6 => Return 0
++    | Spec.CSR.MHPMCounter7 => Return 0
++    | Spec.CSR.MHPMCounter8 => Return 0
++    | Spec.CSR.MHPMCounter9 => Return 0
++    | Spec.CSR.MHPMCounter10 => Return 0
++    | Spec.CSR.MHPMCounter11 => Return 0
++    | Spec.CSR.MHPMCounter12 => Return 0
++    | Spec.CSR.MHPMCounter13 => Return 0
++    | Spec.CSR.MHPMCounter14 => Return 0
++    | Spec.CSR.MHPMCounter15 => Return 0
++    | Spec.CSR.MHPMCounter16 => Return 0
++    | Spec.CSR.MHPMCounter17 => Return 0
++    | Spec.CSR.MHPMCounter18 => Return 0
++    | Spec.CSR.MHPMCounter19 => Return 0
++    | Spec.CSR.MHPMCounter20 => Return 0
++    | Spec.CSR.MHPMCounter21 => Return 0
++    | Spec.CSR.MHPMCounter22 => Return 0
++    | Spec.CSR.MHPMCounter23 => Return 0
++    | Spec.CSR.MHPMCounter24 => Return 0
++    | Spec.CSR.MHPMCounter25 => Return 0
++    | Spec.CSR.MHPMCounter26 => Return 0
++    | Spec.CSR.MHPMCounter27 => Return 0
++    | Spec.CSR.MHPMCounter28 => Return 0
++    | Spec.CSR.MHPMCounter29 => Return 0
++    | Spec.CSR.MHPMCounter30 => Return 0
++    | Spec.CSR.MHPMCounter31 => Return 0
+     | Spec.CSR.MCounterEn =>
+         Bind (Spec.Machine.getCSRField Spec.CSRField.MHPM) (fun mhpm =>
+                 Bind (Spec.Machine.getCSRField Spec.CSRField.MIR) (fun mir =>
+@@ -301,7 +302,9 @@
+         Bind (Spec.Machine.getCSRField Spec.CSRField.FFlags) (fun fflags =>
+                 Bind (Spec.Machine.getCSRField Spec.CSRField.FRM) (fun frm =>
+                         Return (Z.lor (Z.shiftl frm 5) fflags)))
+-    | _ => Return (Z.neg 1)
++    (* Aizelin : une CSR sans champ se lit 0 ; seules les CSR existantes arrivent ici
++       (ExecuteCSR.checkPermissions, patches/riscv-coq/0004). *)
++    | _ => Return 0
+     end.
+ 
+ Definition setCSR {p : Type -> Type} {t : Type} `{Spec.Machine.RiscvMachine p t}
