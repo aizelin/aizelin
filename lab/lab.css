@@ -210,7 +210,8 @@ footer { margin: 16px 0 4px; text-align: center; font: 12px var(--mono); }
 @media (max-width: 900px) {
   .current, .regs-card, .pipe, .out, .hist-card, .kern, .mem, .about, .meas, .cmp, .quiz { grid-column: span 12; }
   .memmap li { grid-template-columns: 14px 120px 1fr auto; }
-  header { grid-template-columns: 1fr; } .brand { border-right: 0; border-bottom: 1.5px solid var(--rule); } .trace { justify-content: flex-start; }
+  header { grid-template-columns: minmax(0, 1fr); } .brand { border-right: 0; border-bottom: 1.5px solid var(--rule); } .trace { justify-content: flex-start; }
+  .brand > *, .trace > * { min-width: 0; max-width: 100%; } #tracesel { max-width: 100%; }
 }
 @media (max-width: 520px) {
   .asm { font-size: 18px; } .regs { grid-template-columns: 1fr; }

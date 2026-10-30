@@ -22,7 +22,8 @@
 - Architecture tests: https://github.com/riscv-non-isa/riscv-arch-test
 - OSS CAD Suite (Yosys, eqy, SymbiYosys, nextpnr, Verilator…): https://github.com/YosysHQ/oss-cad-suite-build
 - Open-source Bluespec compiler (`bsc`): https://github.com/B-Lang-org/bsc
-- ULX3S board (ECP5): https://github.com/emard/ulx3s
+- ECP5-5G Evaluation Board (`LFE5UM5G-85F-EVN`, chosen on 2026-10-30 for the test): https://www.latticesemi.com/Products/DevelopmentBoardsAndKits/ECP5EvaluationBoard; pins taken from LiteX's definition (https://github.com/litex-hub/litex-boards, `lattice_ecp5_evn.py`); programming with openFPGALoader (https://github.com/trabucayre/openFPGALoader, board `ecp5_evn`); see [hw/fpga/README.md](../hw/fpga/README.en.md)
+- ULX3S board (ECP5, first considered): https://github.com/emard/ulx3s
 - OpenLane (open-source ASIC flow): https://github.com/The-OpenROAD-Project/OpenLane
 
 ## For comparison
