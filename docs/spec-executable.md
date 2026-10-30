@@ -134,6 +134,14 @@ refuse donc ses accès. **Depuis `isa-conf`** (2026-10-29), `mip.MSIP` est en le
 `GEN_PMP` exécutent toujours du code en mode U, mais plus aucune variante ne provoque d'interruption (0 sur les
 120 graines de la campagne d'`isa-conf`, [tcb.md](tcb.md)). L'entrée d'interruption n'est plus confrontée qu'au
 matériel (`scripts/rv32i-random.sh` avec `GEN_TIMER`) ; les campagnes ci-dessous, antérieures, en comptent.
+Depuis le 2026-10-30, le programme nu `minuteur` d'Aizelin Lab la confronte de nouveau à la spécification, sans accès
+au CLINT : le banc du Lab règle le comparateur à 0 juste après le reset (`#@ banc +mtimecmp=0`, `verif/lab/tb_lab.v`),
+le fil du timer est levé pendant toute l'exécution, et les 4 interruptions du programme (trois en mode M, une en mode
+U) se rejouent sans écart avec le reste de ses 30 657 retraits ([lab/README.md](../lab/README.md)). Pour une arrivée
+asynchrone, `scripts/irq-async.sh` fait lever le fil au cycle N, N parcourant chaque cycle de deux tours d'une boucle
+de toutes les classes d'instructions (`verif/irq-async/async.s`) : 208 exécutions sur 208 concordent, une interruption
+chacune ; le matériel ne remplace jamais un chargement ni un rangement (il prend l'interruption à l'instruction « Nm »
+suivante, 3 à 33 cycles plus tard), ce que `sat_step_irq` permet.
 
 ## 5. Résultats
 
