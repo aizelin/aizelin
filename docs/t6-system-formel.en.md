@@ -55,4 +55,4 @@ B=<bedrock2 tree> OUT=<directory> TASKS="ram_prove13 ram_old" scripts/formal-sys
 
 Tools: SymbiYosys and yices 2.6.5 in `~/formal-tools/inst` (installed for C3, `scripts/eqy-env.sh`), Yosys 0.33. Ten tasks (`verif/formal/system.sby`): seven proofs by induction or bounded check, three counter-proofs; a few seconds each (under a minute in all). Output: `OUT/system_formal.v` (the verified file), `OUT/system_old.v`, `system_clint_mut.v`, `system_uart_mut.v` (the mutants), `OUT/system_<task>/` (logs and traces).
 
-**Verified from a fresh clone**: [to be completed].
+**Verified from a fresh clone** (`~/t6-fresh`, shallow clone of `t6-formel` at commit `cdfc652`, bedrock2 tree of `~/risc-v-fresh15`): the ten tasks with the expected result, seven proofs `PASS` (`ram_prove`, `ram_prove13`, `ram_bmc`, `clint_prove`, `system_prove`, `uart_prove`, `uart_prove13`) and three counter-proofs `FAIL` (`ram_old`, `clint_mut`, `uart_mut`), in under a minute.
