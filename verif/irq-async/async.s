@@ -1,4 +1,5 @@
 #@ programme async|interruption du timer à une position asynchrone : boucle de toutes les classes d'instructions (scripts/irq-async.sh)
+#@ cycles 7000
 # Interruptions du timer à une position asynchrone (scripts/irq-async.sh).  Les interruptions sont ouvertes dès le
 # départ (mie.MTIE, mstatus.MIE) ; le banc règle le comparateur du CLINT à N (+mtimecmp, verif/lab/tb_lab.v) : le fil
 # du timer se lève au cycle N, pendant la boucle, et l'interruption tombe sur l'instruction qui arrive alors au retrait.

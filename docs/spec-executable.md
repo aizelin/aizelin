@@ -104,8 +104,12 @@ déclaré quand l'ensemble se vide. Pour chaque retrait et chaque état :
    `exec_irq true`, l'interruption du timer quand seul le fil la rend en attente, n'est essayée que si aucune autre
    issue ne s'accorde, pour aucun état. Sans cette priorité, chaque trap pris avec `MTIE` et `MIE` levés ouvrirait
    une branche « interruption du timer » qui mène au même gestionnaire et survit jusqu'à la lecture de `mcause` :
-   jusqu'à 8 états sur la variante `GEN_TRAP`. Le prix est qu'une interruption du timer prise à la place d'un trap
-   serait signalée à tort comme un écart, jamais une trace fausse acceptée ;
+   jusqu'à 8 états sur la variante `GEN_TRAP`. Une interruption du timer prise à la place d'un trap était donc
+   signalée à tort comme un écart, jamais une trace fausse acceptée ; depuis le 2026-10-30 (campagne
+   `scripts/irq-async.sh` avec `PROG=async-trap`, qui en a rencontré), quand le trap et l'interruption du timer
+   s'accordent tous deux avec le retrait, la première lecture de `mcause` par le gestionnaire dans la trace (avant
+   son `mret`) choisit l'issue, celle que l'ensemble d'états garderait à cette lecture ; sans lecture, la priorité
+   reste ;
 3. une issue est gardée si elle s'accorde avec le matériel :
    - si le matériel écrit un registre (retraits `N`, `L`), l'issue y écrit la même valeur ;
    - si le matériel retire l'instruction par une faute d'accès (`F` lecture, `G` écriture), l'issue est en
