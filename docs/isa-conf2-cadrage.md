@@ -1,5 +1,7 @@
 # isa-conf 2 : écarts volontaires restants à l'ISA
 
+**Français** · [English](isa-conf2-cadrage.en.md)
+
 Suite d'`isa-conf` ([spec-sail.md](spec-sail.md) §4), lancée le 2026-10-30 sans demande explicite de l'utilisateur
 (annoncée, conformément à la règle « avancer sans solliciter, annoncer avant toute tâche longue »). Branche
 `isa-conf2`.

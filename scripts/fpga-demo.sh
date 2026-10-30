@@ -2,16 +2,16 @@
 # Démo sur carte ECP5 (J7) : image système (noyau + deux programmes CompCert) + émetteur série,
 # simulation Verilator du décodage série, puis synthèse Yosys, placement-routage nextpnr et flux binaire ecppack.
 # Prérequis : ceux de scripts/demo.sh (build-user.sh, kernel-build.sh, Verilog régénéré) ; ecppack pour le flux.
-# Variables : CLK_HZ (horloge du système, défaut 3125000 = 25 MHz / 8), BAUD (défaut 115200), CYCLES (simulation),
+# Variables : CLK_HZ (horloge du système, défaut 1500000 = 12 MHz / 8, voir hw/rtl/ecp5_top.v), BAUD (défaut 115200), CYCLES (simulation),
 #             GEN (Verilog), CLONE, OUT.  Sortie : $OUT/fpga/ (system.json, system.bit si ecppack est disponible).
-# Les broches viennent de ecp5evn.lpf (horloge, LED) ; la broche `uart_tx` doit être ajoutée au fichier de
-# contraintes d'après le manuel de la carte utilisée (voir hw/fpga/README.md).
+# Les broches viennent de ecp5evn.lpf (horloge, LED) ; UART_PIN place `uart_tx` : P3 (voie B de la puce FTDI, après
+# modification de la carte) ou C6 (broche 1 du PMOD, adaptateur USB-série 3,3 V) ; voir hw/fpga/README.md.
 set -e
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CLONE=${CLONE:-$HOME/risc-v}; B=$CLONE/deps/bedrock2
 GEN=${GEN:-$CLONE/hw/rtl/generated-iaddr12}
 OUT=${OUT:-$HOME/demo-build}
-CLK_HZ=${CLK_HZ:-3125000}; BAUD=${BAUD:-115200}
+CLK_HZ=${CLK_HZ:-1500000}; BAUD=${BAUD:-115200}
 DIV=$(( (CLK_HZ + BAUD / 2) / BAUD ))
 source "$CLONE/env/versions.env"; eval "$(opam env --switch="${OPAM_SWITCH}")"
 BSC_HOME="${BSC_HOME:-$HOME/bsc-src/inst}"; lib="$BSC_HOME/lib/Verilog"
