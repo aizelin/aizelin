@@ -8,6 +8,8 @@
     "VERILOG_DEFINES": ["BSV_NO_INITIAL_BLOCKS"],
     "CLOCK_PORT": "CLK",
     "CLOCK_PERIOD": 120,
+    "RSZ_CORNERS": ["nom_tt_025C_1v80", "min_tt_025C_1v80", "max_tt_025C_1v80",
+                    "nom_ff_n40C_1v95", "min_ff_n40C_1v95", "max_ff_n40C_1v95"],
     "MACROS": {
         "sky130_sram_2kbyte_1rw1r_32x512_8": {
             "gds": ["pdk_dir::libs.ref/sky130_sram_macros/gds/sky130_sram_2kbyte_1rw1r_32x512_8.gds"],

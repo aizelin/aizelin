@@ -6,8 +6,9 @@
 # à la version commitée.
 # Usage : GEN=<Verilog engendré, IADDR assorti> CFG=core12 [WORK=~/j9-work/asic] [TAG=j9] bash scripts/asic-flow.sh
 #         Variables passées à LibreLane : LL_ARGS (par exemple « --to OpenROAD.STAPrePNR ») ; FROM=<étape>
-#         reprend l'exécution TAG à cette étape (mise au point seulement : les chiffres de référence viennent
-#         d'une exécution complète).
+#         reprend l'exécution TAG à cette étape (mise au point seulement : la reprise part de la sortie de
+#         l'ancienne étape FROM, pas de la précédente) ; FROM et INIT=<state_out.json> : nouvelle exécution
+#         TAG à partir de cet état.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=asic-env.sh
@@ -24,7 +25,10 @@ DEST="$work/src" GEN="$gen" bash "$root/scripts/asic-prep.sh"
 cp "$root/hw/asic/$cfg/config.json" "$work/config.json"
 [ -d "$root/hw/asic/$cfg/extra" ] && cp -r "$root/hw/asic/$cfg/extra" "$work/"
 echo "==> LibreLane $LIBRELANE_TAG, $cfg, $(date -u +%H:%MZ)"
-if [ -n "${FROM:-}" ]; then mode="--from $FROM"; else mode="--overwrite"; fi
+mode="--overwrite"
+[ -n "${FROM:-}" ] && mode="--from $FROM"
+# INIT=<state_out.json d'une étape> : nouvelle exécution TAG qui part de cet état, à l'étape FROM
+[ -n "${INIT:-}" ] && mode="--overwrite --from ${FROM:?FROM requis avec INIT} -i $INIT"
 # shellcheck disable=SC2086
 ll_run "librelane --manual-pdk --pdk-root '$PDK_ROOT/ciel/sky130/versions/$PDK_HASH' --pdk sky130A \
   --run-tag '$tag' $mode ${LL_ARGS:-} '$work/config.json'" > "$work/flow.log" 2>&1 \

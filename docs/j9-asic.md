@@ -1,0 +1,84 @@
+# J9 : étude ASIC du cœur (sky130, flux libre)
+
+**Français** · [English](j9-asic.en.md)
+
+Étude seulement : aucune fabrication, aucun achat. Relevé du 2026-10-30, branche `j9-asic`.
+
+## 1. Objet et périmètre
+
+Le jalon J9 du plan prévoyait « OpenLane 2, sky130 ou gf180, simulation gate-level ; sortie : GDS qui passe DRC/LVS ». Faute de fonderie (C5 du plan de fin de projet), il est réduit à une **étude** : faire passer le cœur d'Aizelin dans un flux RTL → GDS libre avec un PDK ouvert, mesurer cellules, surface, fréquence, puissance et état DRC/LVS, et dire ce que ces chiffres impliquent pour une fabrication sur navette.
+
+**Entrée.** Le Verilog que `bsc` engendre depuis le processeur Kami (`scripts/regen-verilog.sh`), celui des tests et de la synthèse ECP5 : `mkTop.v` (processeur pipeliné `p4mm` et FIFO d'interface mémoire) et `mkBramInst.v` (mémoire d'instructions). Deux tailles de mémoire d'instructions existent :
+
+- `IADDR=10` (2^10 mots, 4 Kio), défaut de `hw/rtl/generated`, celle de la synthèse ECP5 (`scripts/pnr-ecp5.sh`, ≈ 49 700 LUT4, 5,8 MHz) ;
+- `IADDR=12` (2^12 mots, 16 Kio), celle de la démonstration et du **théorème final** (`KHw.hw_system` porte sur `p4mm` avec 2^12 mots d'instructions et 2^15 octets de RAM, `docs/tcb.md`, entrée J8 du 2026-10-25).
+
+L'étude porte sur les deux : `IADDR=12` est le cœur du système prouvé, `IADDR=10` sert à comparer avec l'ECP5. La logique est la même, seules changent la largeur des index et la taille de la mémoire.
+
+## 2. Outils
+
+| Outil | Version | Rôle |
+|---|---|---|
+| LibreLane | 3.0.16 (`01ddb25`) | flux RTL → GDS (successeur d'OpenLane 2, FOSSi Foundation) |
+| PDK | sky130A, open_pdks `8afc834…` (épinglé par LibreLane, téléchargé par ciel) | cellules `sky130_fd_sc_hd`, macros SRAM `sky130_sram_macros` |
+| Yosys, OpenROAD, Magic, Netgen, KLayout | ceux de l'environnement Nix de LibreLane 3.0.16 (versions relevées en §5) | synthèse, placement-routage, DRC, LVS |
+| nix-portable | v012 | environnement Nix sans droits d'administrateur |
+
+**Pourquoi LibreLane plutôt qu'OpenROAD-flow-scripts.** Les deux enchaînent Yosys et OpenROAD. Le flux « Classic » de LibreLane enchaîne d'office la vérification de fin de flux qui est l'objet de la « sortie » de J9 : DRC par Magic **et** par KLayout, LVS par Netgen, comparaison XOR des GDS de Magic et de KLayout, contrôle des antennes, STA sur neuf coins. LibreLane épingle aussi la version du PDK qu'il a qualifiée (`librelane/pdk_hashes.yaml`), qu'il télécharge par ciel, et intègre des macros (vues LEF, GDS, `.lib`, modèle Verilog) par simple configuration.
+
+**Pourquoi sky130.** PDK ouvert le plus utilisé, avec des macros SRAM OpenRAM livrées dans le PDK (`sky130_sram_macros`) et des navettes passées et actuelles (§8). GF180MCU (navettes wafer.space) et IHP SG13G2 auraient été possibles ; non mesurés, l'étude s'en tient au PDK par défaut de LibreLane.
+
+**Installation sans `sudo`** (`scripts/asic-setup.sh`) : le compte WSL n'a pas de `sudo` sans mot de passe, Docker n'est pas installé. nix-portable exécute Nix dans un espace de noms utilisateur (`bwrap`) avec un magasin dans `~/asic-tools/.nix-portable` ; les binaires viennent du cache de la FOSSi Foundation (clé publique dans `scripts/asic-env.sh`). Le condensé de nix-portable est épinglé tel que relevé au premier téléchargement (la page de version n'en publie pas). Tout est sous `~/asic-tools`, rien sous `/tmp` (`TMPDIR` y est redirigé).
+
+## 3. Partition : ce qui est compté
+
+Le système de la démonstration (`system.v` de bedrock2, corrigé par `scripts/fix-system-ram.py`) se compose de `mkTop` (le cœur) et d'un banc : RAM de 2^15 octets (32 Kio, quatre bancs d'octets lus par `$readmemh`), CLINT, émetteur série, SPI et GPIO. Le cœur lui-même contient deux mémoires :
+
+| Mémoire | Où | Taille | Traitement dans l'étude |
+|---|---|---|---|
+| banc de registres (32 × 32) | `mkTop`, registre `proc_m4_rf` de 1 024 bits | 128 octets | **compté dans le cœur**, en bascules (comme sur l'ECP5) |
+| tampon de prédiction de branchement (BTB), registres d'étage, CSR | `mkTop` | (bascules comptées en §5) | **compté dans le cœur**, en bascules |
+| mémoire d'instructions | `mkBramInst` (`RegFile` de bsc, 2^IADDR × 32, lecture synchrone par le registre `bram_data` ; un seul port de lecture utilisé sur cinq) | 4 Kio (`IADDR=10`) ou 16 Kio (`IADDR=12`) | **macros SRAM du PDK placées dans le dessin du cœur** : 2 ou 8 × `sky130_sram_2kbyte_1rw1r_32x512_8` (OpenRAM, 683,1 × 416,54 µm chacune, soit 0,2845 mm²) |
+| RAM du système | `system.v`, hors de `mkTop` | 32 Kio | **hors du dessin** : surface estimée seulement, 16 macros de 2 Kio (4,55 mm²) ; byte-enable par `wmask0` |
+
+Pourquoi des macros : en bascules, 16 Kio font 131 072 bits, soit environ 131 000 `dfxtp` de sky130 (≈ 20 µm² chacune, plus le multiplexeur de lecture) : de l'ordre de 3 à 4 mm² pour la seule mémoire d'instructions, plus que le cœur. Pourquoi la macro de 2 Kio : c'est la plus utilisée des macros OpenRAM de sky130 (navettes Caravel), à deux ports (une écriture, une lecture), ce qui évite toute hypothèse sur l'exclusion entre l'écriture du chargement initial et la lecture du fetch. Le dépôt OpenRAM propose aussi une macro de 16 Kio (`sky130_sram_16kbyte_1rw1r_32x4096_8`), hors des tailles qu'il déclare prises en charge (1, 2 et 4 Kio) : non utilisée.
+
+L'enveloppe (`scripts/asic-bram.py`) garde l'interface de `mkBramInst` : écriture par le port 0 de la macro choisie par les bits de poids fort de l'index, lecture par le port 1 ; le banc lu est mémorisé dans `sel` (1 à 3 bits), la sortie de la macro est présentée au cycle qui suit la lecture (`pend`) puis gardée dans `hold` (32 bits), comme `bram_data` : 34 à 36 bascules dans l'enveloppe, contre 32 (`bram_data`) dans le `mkBramInst` engendré. Le reste de `mkTop.v` et `FIFO2.v` sont pris **tels que `bsc` les engendre**.
+
+## 4. Méthode
+
+**Contrôle de la partition, avant tout flux** (`scripts/asic-sim.sh`, banc `hw/asic/sim/tb_bus.v`, Verilator 5.020). Le système de la démonstration (`system.v` corrigé, RAM chargée avec l'image `program0..3.hex` conforme à `proofs/kernel/KImageWords.v` selon `hex-to-coq.py --check`) est simulé deux fois, avec le `mkBramInst` de `bsc` puis avec l'enveloppe et le modèle comportemental des macros livré dans le PDK. Le banc imprime chaque requête du processeur sur le bus (cycle, sens, adresse, masque, donnée) et chaque caractère du port de sortie. Sur 3 000 000 de cycles avec `IADDR=12` : **509 274 requêtes (274 960 lectures, 234 314 écritures) et 703 caractères (« Hello from CompCert » répété), identiques ligne à ligne**, que les valeurs indéfinies du modèle OpenRAM (sortie hors de sa fenêtre de validité) soient simulées à 0 ou à 1, sans aucun avertissement de lecture et d'écriture simultanées à la même adresse. Contrôle du contrôle : avec une enveloppe naïve qui lit directement la sortie de la macro (sans le registre `hold`), les journaux divergent dès la première requête qui suit le chargement des 4 096 mots de programme (cycle 4 193).
+
+Ce contrôle a corrigé la première version de l'enveloppe : le modèle OpenRAM ne garde pas sa sortie au-delà du cycle qui suit la lecture, alors que le registre `bram_data` de `bsc` la garde jusqu'à la lecture suivante.
+
+## 5. Résultats
+
+## 6. Comparaison avec l'ECP5
+
+## 7. Hors preuve et limites
+
+**Rien de ce jalon n'est couvert par les théorèmes.** Le théorème final (`KHw.hw_system` et ses compléments, `docs/tcb.md`) porte sur le processeur Kami `p4mm` ; entre lui et le GDS il y a, comme pour l'ECP5 :
+
+- l'extraction Kami → Bluespec → Verilog (écart **T3**), inchangée ;
+- la synthèse par Yosys (écart **T4**), ici celle de l'environnement de LibreLane, avec la bibliothèque `sky130_fd_sc_hd` et ABC ;
+- le placement, l'arbre d'horloge, le routage et la mise en GDS par OpenROAD, Magic et KLayout : même nature que l'écart **T5** (nextpnr pour l'ECP5), aucun de ces outils n'est vérifié ;
+- l'enveloppe `mkBramInst` en macros SRAM (`scripts/asic-bram.py`), écrite ici, et les macros OpenRAM elles-mêmes (dessin, modèle comportemental, temps de la bibliothèque `.lib`) : contrôlées par simulation seulement (§4) ;
+- les contrôles de fin de flux (DRC Magic et KLayout, LVS Netgen, STA d'OpenSTA) sont des outils de vérification non prouvés eux aussi ; un DRC ou un LVS « propre » n'est pas une preuve.
+
+**Aucun écart de `docs/tcb.md` n'est fermé ni ouvert** : T4 et T5 décrivent déjà « la synthèse et le placement-routage ne sont pas vérifiés » ; J9 en fait une seconde instance, technologique, sans changer ce qui est supposé du matériel prouvé.
+
+**Limites de l'étude.** Le système autour du cœur n'est pas dessiné : RAM de 32 Kio, CLINT, émetteur série, SPI et GPIO de `system.v`, plots d'entrée-sortie, anneau d'alimentation et protection ESD (§3 donne seulement la surface de la RAM en macros). Les temps et la puissance viennent de la STA et de l'estimation d'OpenROAD sur les bibliothèques du PDK, sans simulation électrique ni activité mesurée. Aucun essai sur silicium, évidemment.
+
+## 8. Fabrication
+
+Rien n'a été commandé. Ordres de grandeur relevés le 2026-10-30 sur les pages des services (prix publics, susceptibles de changer ; aucune offre n'a été demandée) :
+
+| Service | Procédé | Surface offerte | Prix public | Calendrier affiché |
+|---|---|---|---|---|
+| [Tiny Tapeout](https://www.tinytapeout.com/specs/analog) | sky130A (navettes « SKY 26a–c ») ; aussi IHP et GF180 | tuile d'environ 160 × 100 µm ([FAQ](https://tinytapeout.com/faq/)), quelques tuiles par projet | 70 € la tuile (page « Analog specs ») ; un seul exemplaire de la puce partagée par projet | selon la navette |
+| [wafer.space, GF180MCU Run 3](https://www.crowdsupply.com/wafer-space/gf180mcu-run-3) | GF180MCU (180 nm, 5 niveaux de métal) | emplacement entier 3,93 × 5,12 mm (20,14 mm²), demi 9,9 mm², quart 1,94 × 2,53 mm (4,90 mm²) ; 1 000 puces nues par emplacement | entier 7 000 $ (prévente, close le 2026-09-30) puis 8 000 $ ; quart 2 000 $ puis 3 000 $ ; mise en boîtier COB + 1 500 $ | GDS au plus tard le 2026-12-16, livraison annoncée au 2e trimestre 2027 |
+| chipIgnite (Efabless, Caravel) | sky130 | zone utilisateur de 10 mm² | 9 750 $ en 2021 (100 puces en boîtier) | Efabless a fermé début 2025 ([eeNews Europe](https://www.eenewseurope.com/en/tiny-tapeout-sees-industrial-boost-as-it-recovers-from-efabless-closure/)) ; pas d'offre équivalente vérifiée ici |
+
+Tiny Tapeout annonce environ deux fois moins de densité sur GF180 que sur sky130 ([wafer.space](https://tinytapeout.com/news/wafer-space-partnership/)) : une surface sky130 se double à peu près pour GF180, et les macros SRAM OpenRAM de sky130 n'existent pas telles quelles en GF180 (il faudrait celles de GF180MCU).
+
+## 9. Reproduction
