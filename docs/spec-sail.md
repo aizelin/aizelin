@@ -104,7 +104,8 @@ L'utilisateur a demandé de les corriger dans le matériel et la spécification,
 | `sfence.vma` sans mode S | instruction illégale | **corrigé** (`isa-conf2`, 2026-10-30) : instruction illégale, `mtval` 0 (avant : nop, écart volontaire listé) | `ExecuteCSR.execute` de riscv-coq (`patches/riscv-coq/0005`), `rv32TrapNow` (`patches/kami/0016`) |
 | `uret` (extension N retirée de l'ISA) | instruction illégale | **corrigé** (`isa-conf2`) : instruction illégale, `mtval` 0 (avant : nop ; mis au jour par le cas 44 du catalogue) | idem ; `uret` devient un mot privilégié pour le cœur (`rv32PrivIs`) |
 | `sret` en mode M (pas de mode S) | instruction illégale | **corrigé** (`isa-conf2`) : instruction illégale, `mtval` 0, dans les deux modes ; avant, le cœur prenait déjà ce trap mais la spécification ne définissait pas l'instruction (riscv-coq, ne levant rien quand le mode est au moins S, lisait `SPP`, champ absent : cas 55) | `patches/riscv-coq/0005` |
-| `mstatus.MPRV`, `mstatus.TW` | écrivables (le mode U existe) | figés à 0 | **déjà listé** |
+| `mstatus.TW` | écrivable (le mode U existe) | **corrigé** (`isa-conf2`, lot B) : écrivable, relu au bit 21 ; `wfi` reste sans effet, ce que l'ISA permet quand l'instruction se termine aussitôt (Sail choisit la limite de temps 0 et lève l'instruction illégale en mode U si TW = 1 : choix différent, permis) | `patches/kami/0017`, champ `h_tw`/`r_tw` |
+| `mstatus.MPRV` | écrivable et effectif (le mode U existe) | figé à 0 ; le champ est ajouté à l'état par le lot B | **en cours** (`isa-conf2`, lot C) |
 | `mip.MTIP` | reflète le comparateur du CLINT | lu 0 | **déjà listé** (le fil du timer est un oracle) |
 
 Ne sont pas des écarts, l'ISA laissant le choix : `mtval` à 0 sur les traps d'accès CSR, CSR inexistantes comprises,

@@ -67,3 +67,23 @@ Kami, relation `hw_rel`, preuves du noyau) : le lot B ajoute donc **deux** champ
   et 55 par `mtval` seulement) ; riscv-arch-test : 55 signatures Sail = matériel = spécification, 54 = QEMU ;
   `GEN_SAIL` 1 000 / 1 000 sur Sail et sur le matériel, sans `GEN_SAIL` 1 000 / 1 000, `GEN_TIMER` 200 / 200,
   `spec-random` 120 / 120.
+
+## 5. Lot B (2026-10-30)
+
+- **Matériel** : `patches/kami/0017` (champs `tw` et `mprv` ajoutés à la fin de `rv32PrivStr` ; `rv32NxTw` : TW reçoit
+  le bit 21 de la valeur écrite dans `mstatus`, garde sa valeur sur un trap et sur `mret` ; `rv32NxMprv` : MPRV garde
+  sa valeur de reset, 0 ; `rv32MstatusWord` relit TW au bit 21, écrit en concaténation `rv32TwBit` ; les quatre
+  constructions de l'état privilégié recopient les deux champs).
+- **Spécification** : `PrivRegs` reçoit `r_tw`/`r_mprv`, `HW` reçoit `h_tw`/`h_mprv` (à la fin, tous les
+  constructeurs étendus) ; TW n'est plus un champ figé (`regs_get`/`regs_set TW`, `set_tw`, `hs_tw`) ; `mstatus_word`
+  relit TW, `csr_set` de `mstatus` l'écrit (`bitSlice v 21 22`, comme riscv-coq) ; `hw_ok` borne les deux champs ;
+  `wfi` suit riscv-coq : instruction illégale en mode S avec TW = 1 (`sat_wfi`, `psem_ci`), nop sinon — le cœur n'a pas
+  de mode S, le matériel ne voit que le nop. MPRV reste figé dans la spécification (lu 0), son champ attend le lot C.
+- **Preuves** : `KamiCsr` (`hf19`/`hf20`, `hw_rel` à 20 conjoints, `ev_nx19`/`ev_nx20`, `b21_unsigned`, lecture de
+  `mstatus`, `next_fields_write`, `psem_trap_regs`, `ok_out`), `KamiPrivGlue`, preuves du noyau de `proofs/priv`
+  (motifs de `hw_ok` à 20 conjoints, `hboot` : TW = 0 après `boot.s`), `verif/spec/SpecExtract.v` (`csr0`).
+- **Bancs** : `gen.py` (TW au bit 21, aussi dans `GEN_SAIL` : sans effet puisque `wfi` n'est jamais émis en mode U).
+- **Résultats** (clone de développement) : `KamiRiscvStep.v` 33 min sans erreur ; catalogue : matériel =
+  spécification sur les 55 cas (cas 15 : TW relu, MPRV pas encore), Sail différent sur les 18 attendus ;
+  riscv-arch-test : 55 signatures Sail = matériel = spécification, 54 = QEMU ; `GEN_SAIL` 1 000 / 1 000 sur Sail et
+  sur le matériel, sans `GEN_SAIL` 1 000 / 1 000, `GEN_TIMER` 200 / 200, `spec-random` 120 / 120.
