@@ -14,6 +14,9 @@
   --blk: #efeadf; --blk-on: #f6dccf; --blk-on-line: #c8462b;
   /* plan bleu de la scène : identique dans les deux thèmes, un peu plus sombre la nuit */
   --bp: #1d4677; --bp-deep: #163a64; --bp-line: rgba(255, 255, 255, .9); --bp-faint: rgba(255, 255, 255, .45);
+  /* texte pâle du plan : blanc à 62 %, contraste d'au moins 4,5 sur --bp et --bp-deep dans les deux thèmes (WCAG AA) ;
+     --bp-faint (45 %) reste pour les traits et les bordures */
+  --bp-text-faint: rgba(255, 255, 255, .62);
   --bp-grid: rgba(255, 255, 255, .07); --bp-grid2: rgba(255, 255, 255, .14); --bp-act: #ff7a59; --bp-read: #7fd4ff; --bp-ink: #ffffff;
   --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", "Cascadia Mono", Consolas, monospace;
   --sans: "IBM Plex Sans Condensed", "Arial Narrow", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -273,17 +276,17 @@ footer { margin: 16px 0 4px; text-align: center; font: 12px var(--mono); }
 .v3-stage:active { cursor: grabbing; }
 /* fil d'Ariane des niveaux et cartouche de la planche (vue3d.js, renderSheet) */
 .v3-crumb { position: absolute; left: 12px; top: 10px; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; z-index: 2;
-  font: 500 12px var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--bp-faint); pointer-events: auto; }
+  font: 500 12px var(--sans); letter-spacing: .1em; text-transform: uppercase; color: var(--bp-text-faint); pointer-events: auto; }
 .v3-crumb button { min-height: 22px; padding: 0 6px; font-size: 12px; color: var(--bp-ink); background: transparent; border: 1px solid var(--bp-faint); }
 .v3-crumb button:hover { background: rgba(255, 255, 255, .1); }
 .v3-crumb b { color: var(--bp-ink); font-weight: 600; }
 .v3-cart { position: absolute; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(3, auto); z-index: 2; pointer-events: none;
   border-top: 1px solid var(--bp-line); border-left: 1px solid var(--bp-line); background: var(--bp-deep); color: var(--bp-ink); }
-.v3-cart div { padding: 3px 10px; border-right: 1px solid var(--bp-faint); font: 500 10px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--bp-faint); }
+.v3-cart div { padding: 3px 10px; border-right: 1px solid var(--bp-faint); font: 500 10px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--bp-text-faint); }
 .v3-cart div:last-child { border-right: 0; }
 .v3-cart b { display: block; font: 600 13px var(--mono); letter-spacing: 0; text-transform: none; color: var(--bp-ink); }
 .v3-cycle { position: absolute; left: 12px; bottom: 10px; z-index: 2; font: 500 12px var(--sans); letter-spacing: .1em; text-transform: uppercase;
-  color: var(--bp-faint); border: 1px solid var(--bp-faint); padding: 2px 8px; background: var(--bp-deep); }
+  color: var(--bp-text-faint); border: 1px solid var(--bp-faint); padding: 2px 8px; background: var(--bp-deep); }
 .v3-cycle b { font: 600 13px var(--mono); color: var(--bp-ink); letter-spacing: 0; }
 .v3-world { position: absolute; left: 50%; top: 50%; transform-style: preserve-3d; transform-origin: 50% 50%; transition: opacity .25s; }
 .v3-world.anim { transition: transform .6s cubic-bezier(.2, .7, .2, 1), opacity .25s; }
@@ -321,7 +324,7 @@ footer { margin: 16px 0 4px; text-align: center; font: 12px var(--mono); }
   border: 1.5px solid var(--bp-line);
   background: repeating-linear-gradient(45deg, rgba(255, 122, 89, calc(var(--glow) * .75)) 0 2px, transparent 2px 7px), var(--bp-deep);
   transition: background .12s, border-color .12s; }
-.v3-box .t small { font: 500 10.5px var(--mono); letter-spacing: 0; text-transform: none; color: var(--bp-faint); }
+.v3-box .t small { font: 500 10.5px var(--mono); letter-spacing: 0; text-transform: none; color: var(--bp-text-faint); }
 .v3-box .s { left: 0; top: 100%; width: 100%; height: var(--h); transform-origin: top; transform: rotateX(90deg);
   background: rgba(255, 255, 255, .18); border: 1px solid var(--bp-faint); }
 .v3-box .e { left: 100%; top: 0; width: var(--h); height: 100%; transform-origin: left; transform: rotateY(-90deg);
@@ -358,10 +361,10 @@ footer { margin: 16px 0 4px; text-align: center; font: 12px var(--mono); }
   color: var(--bp-ink); text-align: center; transform: translateZ(1px); }
 .v3-bulb.sel .b, .v3-pc.sel .screen { outline: 2.5px solid var(--bp-act); }
 .v3-serial { position: absolute; transform: translateZ(2px); display: flex; gap: 8px; align-items: center; white-space: nowrap; pointer-events: none;
-  font: 500 13px var(--mono); color: var(--bp-faint); border: 1px solid var(--bp-faint); padding: 4px 9px; background: var(--bp-deep); }
+  font: 500 13px var(--mono); color: var(--bp-text-faint); border: 1px solid var(--bp-faint); padding: 4px 9px; background: var(--bp-deep); }
 .v3-serial b { font: 600 12px var(--sans); letter-spacing: .12em; }
 .v3-serial.on { color: var(--bp-ink); border-color: var(--bp-act); }
-.v3-serial .muted { color: var(--bp-faint); }
+.v3-serial .muted { color: var(--bp-text-faint); }
 .v3-serial .bits { display: flex; gap: 2px; }
 .v3-serial i { font-style: normal; width: 15px; text-align: center; border: 1px solid var(--bp-faint); }
 .v3-serial i.fr { color: var(--bp-read); }
@@ -400,10 +403,10 @@ footer { margin: 16px 0 4px; text-align: center; font: 12px var(--mono); }
 .v3-sheet .chip { fill: rgba(255, 255, 255, .03); stroke: var(--bp-line); stroke-width: 2; }
 .v3-sheet text { fill: var(--bp-ink); }
 .v3-sheet .h { font: 600 15px var(--sans); letter-spacing: .1em; }
-.v3-sheet .h2 { font: 600 12px var(--sans); letter-spacing: .12em; fill: var(--bp-faint); }
+.v3-sheet .h2 { font: 600 12px var(--sans); letter-spacing: .12em; fill: var(--bp-text-faint); }
 .v3-sheet .lbl { font: 400 15px var(--serif); }
 .v3-sheet .mono { font: 500 13px var(--mono); }
-.v3-sheet .tiny { font: 400 11px var(--sans); fill: var(--bp-faint); }
+.v3-sheet .tiny { font: 400 11px var(--sans); fill: var(--bp-text-faint); }
 .v3-sheet .ruler { font: 500 10px var(--mono); fill: var(--bp-faint); }
 .v3-sheet .pl { cursor: pointer; }
 .v3-sheet .pl.logic { fill: var(--bp-line); } .v3-sheet .pl.carry { fill: var(--bp-read); } .v3-sheet .pl.ram { fill: #ffd34d; }

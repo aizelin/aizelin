@@ -251,7 +251,7 @@ const V3 = (() => {
     world.appendChild(pcb);
     // câbles : carte → ampoule, carte → PC (sous les composants)
     const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
-    svg.setAttribute("class", "v3-cables"); svg.setAttribute("viewBox", "-300 -200 1500 900");
+    svg.setAttribute("class", "v3-cables"); svg.setAttribute("viewBox", "-300 -200 1500 900"); svg.setAttribute("aria-hidden", "true");   // câbles décoratifs
     svg.style.left = "-300px"; svg.style.top = "-200px"; svg.style.width = "1500px"; svg.style.height = "900px";
     // pistes de cuivre (FPGA → USB-série, LED, connecteur ; oscillateur → FPGA) puis câbles
     svg.innerHTML = `<g class="trace"><path d="M330 262 L202 274"/><path d="M90 275 L130 274"/><path d="M480 350 L600 432"/>` +
@@ -310,7 +310,7 @@ const V3 = (() => {
   // Couche du jeton de « Suivre une instruction », au-dessus des blocs, dans les coordonnées de la scène.
   function tokLayer(x, y, w, h) {
     const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("class", "v3-toklayer"); svg.setAttribute("viewBox", `${x} ${y} ${w} ${h}`);
+    svg.setAttribute("class", "v3-toklayer"); svg.setAttribute("viewBox", `${x} ${y} ${w} ${h}`); svg.setAttribute("aria-hidden", "true");   // jetons animés, décrits ailleurs en texte
     Object.assign(svg.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" });
     svg.innerHTML = `<g class="tok"></g>`;
     return svg;
