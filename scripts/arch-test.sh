@@ -21,7 +21,8 @@
 #   en -D, comme le fait le cadre officiel (rvtest_mtrap_routine : gestionnaire de trap d'arch_test.h).
 # QEMU_CPU : défaut « rv32,c=false,h=false », comme le cœur : sans C, une cible de saut alignée sur 2 octets lève la
 #   cause 0 ; sans H (QEMU 8.2 l'active par défaut), car le gestionnaire d'arch_test.h lit le bit H de misa pour
-#   choisir la largeur de la signature des traps (le cœur lit misa = 0x40101100, H à 0, depuis misa-fence).
+#   choisir la largeur de la signature des traps (le cœur lit misa = 0x40101100, H à 0, depuis misa-fence) ; pour les
+#   tests EXTRA, « rv32,c=false,h=false,s=false » (sans mode S, comme le cœur : QEMU exécuterait sret).
 # SPEC_RUN : chemin du pilote verif/spec/spec_run.ml (construit par scripts/spec-check.sh dans CLONE/tmp/spec) ;
 #   chaque test est alors exécuté une troisième fois, par la spécification des théorèmes extraite de Coq, sur la même
 #   image que le matériel, et sa signature est comparée à celles de QEMU et du matériel (docs/spec-executable.md) ;
@@ -98,7 +99,10 @@ PY
   ( cd "$d" && "$w/obj/sim" +lo=$lo +hi=$hi +cycles=${CYCLES:-150000} 2>&1 | grep '^S ' | cut -c3- > hw.sig )
   # QEMU
   $cc $cflags $defs -I"$w/qemu" -T "$h/link_qemu.ld" "$src" -o "$d/qemu.elf" 2>> "$d/cc.log" || { echo "$ext/$name : compilation QEMU échouée"; bad=$((bad+1)); badlist+=("$ext/$name (compilation qemu)"); return; }
-  timeout 60 qemu-system-riscv32 -machine virt -cpu "${QEMU_CPU:-rv32,c=false,h=false}" -nographic -bios none -kernel "$d/qemu.elf" -m 16M \
+  # catalogue (EXTRA) : QEMU aussi sans mode S, sinon il exécute sret (isa-conf2, cas 55 de verif/sail/ecarts-isa.S)
+  local qcpu="${QEMU_CPU:-rv32,c=false,h=false}"
+  [ "$ext" = aizelin ] && qcpu="${QEMU_CPU:-rv32,c=false,h=false,s=false}"
+  timeout 60 qemu-system-riscv32 -machine virt -cpu "$qcpu" -nographic -bios none -kernel "$d/qemu.elf" -m 16M \
       -serial stdio -monitor none -display none 2> "$d/qemu.err" | tr -d '\r' | grep -E '^[0-9a-f]{8}$' > "$d/qemu.sig"
   if [ ! -s "$d/qemu.sig" ]; then echo "$ext/$name : QEMU n'a pas produit de signature"; bad=$((bad+1)); badlist+=("$ext/$name (qemu muet)"); return; fi
   # spécification exécutable (SPEC_RUN, construit par scripts/spec-check.sh) : même image que le matériel

@@ -71,6 +71,8 @@ echo "==> Kami : fence et fence.i à champs réservés exécutés ; mtval d'une 
 apply_patch "$kami" "$root/patches/kami/0014-fence-champs-reserves-et-mtval-16-bits.patch"
 echo "==> Kami : CSR inexistantes en trap (carte de Sail), mtvec.MODE et pmpcfg0 légalisés, mip.MSIP en lecture seule (isa-conf)"
 apply_patch "$kami" "$root/patches/kami/0015-csr-existantes-mtvec-pmpcfg-msip.patch"
+echo "==> Kami : uret et sfence.vma illégales, comme sret (ni extension N ni mode S ; isa-conf2)"
+apply_patch "$kami" "$root/patches/kami/0016-uret-sfence-illegales.patch"
 
 echo "==> riscv-coq : CSR de la protection mémoire (pmpcfg0, pmpaddr0 à 3), spécification de base étendue (J3b/A4.0)"
 apply_patch "$root/deps/bedrock2/deps/riscv-coq" "$root/patches/riscv-coq/0001-csr-pmp-pmpcfg0-pmpaddr0-3.patch"
@@ -80,6 +82,8 @@ echo "==> riscv-coq : champs réservés de fence et fence.i ignorés ; mtval d'u
 apply_patch "$root/deps/bedrock2/deps/riscv-coq" "$root/patches/riscv-coq/0003-fence-champs-reserves-et-mtval-16-bits.patch"
 echo "==> riscv-coq : CSR inexistantes en trap (carte de Sail), CSR existantes sans champ lues 0 (isa-conf)"
 apply_patch "$root/deps/bedrock2/deps/riscv-coq" "$root/patches/riscv-coq/0004-csr-existantes-carte-de-sail.patch"
+echo "==> riscv-coq : sret, uret et sfence.vma illégales dans tous les modes (ni mode S ni extension N ; isa-conf2)"
+apply_patch "$root/deps/bedrock2/deps/riscv-coq" "$root/patches/riscv-coq/0005-sret-uret-sfence-illegales.patch"
 
 echo "==> bedrock2 : preuves du processeur admises par l'amont (T12 de docs/tcb.md)"
 bdir="$root/deps/bedrock2"

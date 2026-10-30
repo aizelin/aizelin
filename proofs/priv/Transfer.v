@@ -135,11 +135,6 @@ Section Transfer.
     - intros le. apply NAP_bind; [nap | intros _; apply NAP_exec_end_M].
   Qed.
 
-  Lemma NAP_tail_uret : NAP (tail_of (CSRInstruction Uret)).
-  Proof.
-    unfold tail_of. cbv [LeakageOfInstr.leakage_of_instr Execute.execute ExecuteCSR.execute]. nap.
-  Qed.
-
   (** ** Côté base ([MetricMinimalMMIO]) : introduction des primitives du début de [run1] *)
 
   Lemma base_bind {A B} (m: M A) (k: A -> M B) b post :

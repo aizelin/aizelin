@@ -101,12 +101,15 @@ L'utilisateur a demandé de les corriger dans le matériel et la spécification,
 | `mtval` d'une instruction illégale dont les deux bits bas ne valent pas 11 | les 16 bits de l'instruction (codage d'une instruction de 16 bits) | **corrigé** : les 16 bits (avant : le mot de 32 bits) | `Execute.v` de riscv-coq, `CsrSpec` et Kami |
 | `pmpcfg` avec W sans R (réservé) | légalisé (Sail : R, W et X effacés) | **corrigé** : R, W et X effacés (avant : gardé) | `pmp_legal` (`PmpSpec`), `rv32PmpLegal` |
 | `mcycle`, `minstret` et leurs moitiés hautes | comptent | lus 0, écriture ignorée (avant : lus -1 ou indéfinis) | **écart restant**, choix de l'utilisateur : de vrais compteurs demandent une notion de cycle que la spécification n'a pas |
-| `sfence.vma` sans mode S | instruction illégale | nop | **déjà listé** (écart volontaire) |
+| `sfence.vma` sans mode S | instruction illégale | **corrigé** (`isa-conf2`, 2026-10-30) : instruction illégale, `mtval` 0 (avant : nop, écart volontaire listé) | `ExecuteCSR.execute` de riscv-coq (`patches/riscv-coq/0005`), `rv32TrapNow` (`patches/kami/0016`) |
+| `uret` (extension N retirée de l'ISA) | instruction illégale | **corrigé** (`isa-conf2`) : instruction illégale, `mtval` 0 (avant : nop ; mis au jour par le cas 44 du catalogue) | idem ; `uret` devient un mot privilégié pour le cœur (`rv32PrivIs`) |
+| `sret` en mode M (pas de mode S) | instruction illégale | **corrigé** (`isa-conf2`) : instruction illégale, `mtval` 0, dans les deux modes ; avant, le cœur prenait déjà ce trap mais la spécification ne définissait pas l'instruction (riscv-coq, ne levant rien quand le mode est au moins S, lisait `SPP`, champ absent : cas 55) | `patches/riscv-coq/0005` |
 | `mstatus.MPRV`, `mstatus.TW` | écrivables (le mode U existe) | figés à 0 | **déjà listé** |
 | `mip.MTIP` | reflète le comparateur du CLINT | lu 0 | **déjà listé** (le fil du timer est un oracle) |
 
-Ne sont pas des écarts, l'ISA laissant le choix : `mtval` à 0 sur les traps d'accès CSR, CSR inexistantes comprises
-(Sail y met le mot, le cœur le met pour une instruction indécodable : Sail n'a qu'un réglage pour les deux), un code
+Ne sont pas des écarts, l'ISA laissant le choix : `mtval` à 0 sur les traps d'accès CSR, CSR inexistantes comprises,
+et (depuis `isa-conf2`) sur `sfence.vma`, `uret` et `sret` (Sail y met le mot, le cœur le met pour une instruction
+indécodable : Sail n'a qu'un réglage pour les deux), un code
 réservé écrit dans `mcause` (WLRL : le cœur le garde, Sail garde l'ancienne valeur), les bits de `pmpaddr` au-delà de
 32 bits d'adresse physique (le cœur les garde, Sail les lit 0), `menvcfg.FIOM` figé à 0 (permis sans mode S ; Sail
 le garde écrivable), le verrou `L` et les modes `NA4`/`NAPOT` de la PMP, absents du cœur et lus 0 (l'ISA privilégiée

@@ -26,11 +26,11 @@ d'une instruction de 16 bits, isa-conf) ; fence et fence.i, champs réservés qu
 Avec GEN_CSR=1 ou GEN_TRAP=1 (J3b/A3.0) : mstatus (0x300), mie (0x304), mip (0x344) lus et écrits champ par champ
 (MIE bit 3, MPIE bit 7, MPP bits 12:11 filtré sur {0, 3} ; MSIE bit 3, MTIE bit 7, MEIE bit 11 ; isa-conf : MSIP en
 lecture seule, toujours 0 ; tous les autres bits lisent 0 et s'écrivent sans effet), mcounteren, mhpmcounter3,
-pmpcfg1 (lus 0, écriture ignorée), wfi et sfence.vma (sans effet) ; les traps mettent MPIE := MIE, MIE := 0,
+pmpcfg1 (lus 0, écriture ignorée), wfi (sans effet), sfence.vma, uret et sret (isa-conf2 : instruction illégale,
+cause 2, mtval 0 : ni mode S ni extension N) ; les traps mettent MPIE := MIE, MIE := 0,
 MPP := M ; mret met MIE := MPIE, MPIE := 1, MPP := U ; isa-conf : mtvec garde l'adresse écrite alignée sur 4,
 pmpcfg0 légalise un octet W sans R (pmp_legal).
-Hors périmètre volontairement : accès non alignés, autres CSR, instructions A/F, mode U, uret / sret (échecs de
-plateforme), encodages réservés d'opcode LOAD, STORE ou BRANCH (le matériel les exécute comme lw, sw, branche non
+Hors périmètre volontairement : accès non alignés, autres CSR, instructions A/F, mode U, encodages réservés d'opcode LOAD, STORE ou BRANCH (le matériel les exécute comme lw, sw, branche non
 prise : la plateforme refuse leur trap).
 
 Usage : gen.py <graine> <répertoire de sortie> [nombre d'instructions [troncature]]
@@ -49,8 +49,8 @@ TRAP_ON = os.environ.get("GEN_TRAP", "0") == "1" or IRQ_ON
 CSR_ON = os.environ.get("GEN_CSR", "0") == "1" or TRAP_ON
 # scripts/sail-random.sh (GEN_SAIL=1) : rester dans le domaine où l'ISA et le cœur s'accordent, pour comparer le cœur
 # au modèle officiel Sail.  Sont exclus les écarts du cœur à l'ISA qui restent (docs/spec-sail.md) : mcycle et minstret
-# lus 0 (Sail compte), sfence.vma sans mode S (illégale dans l'ISA), MPRV et TW de mstatus figés ; et les choix laissés
-# par l'ISA où Sail en fait un autre : mtval d'un trap d'accès CSR (0 pour le cœur, le mot pour Sail), code réservé
+# lus 0 (Sail compte), MPRV et TW de mstatus figés ; et les choix laissés par l'ISA où Sail en fait un autre : mtval
+# d'un trap d'accès CSR et de sfence.vma, uret, sret (isa-conf2 : 0 pour le cœur, le mot pour Sail), code réservé
 # écrit dans mcause, bits de pmpaddr au-delà des 32 bits d'adresse physique.
 SAIL_ON = os.environ.get("GEN_SAIL", "0") == "1"
 CSRS = [0x340, 0x305, 0x341, 0x342, 0x343]     # mscratch, mtvec, mepc, mcause, mtval
@@ -146,8 +146,8 @@ OP_MISC = 0x0F
 def classify(inst):
     """Classe un mot d'après la spécification RISC-V (RV32IM + Zicsr + fence/fence.i + SYSTEM), écrite ici,
     indépendamment de Kami et de riscv-coq : « ok » (instruction valide que le générateur sait exécuter),
-    « illegal » (trap de cause 2), « mem » (opcode LOAD/STORE/BRANCH : hors périmètre), « fail » (valide
-    mais non prise en charge par la plateforme : sfence.vma, wfi, uret, sret)."""
+    « illegal » (trap de cause 2, mtval = le mot), « nos » (isa-conf2 : sfence.vma, uret, sret, valides mais
+    sans mode S ni extension N : trap de cause 2, mtval 0), « mem » (opcode LOAD/STORE/BRANCH : hors périmètre)."""
     op, f3, f7 = inst & 0x7F, (inst >> 12) & 7, inst >> 25
     rd, rs1, imm12 = (inst >> 7) & 31, (inst >> 15) & 31, inst >> 20
     if op in (OP_LD, OP_ST, OP_BR):
@@ -180,12 +180,12 @@ def classify(inst):
         if f3 == 4:
             return "illegal"
         if rd == 0 and f7 == 9:
-            return "ok"                                   # sfence.vma (A3.0 : sans effet)
+            return "nos"                                  # sfence.vma (isa-conf2 : instruction illégale, mtval 0)
         if rd == 0 and rs1 == 0:
             if imm12 in (0, 1, 0x302, 0x105):
                 return "ok"                               # ecall, ebreak, mret, wfi (A3.0 : sans effet)
             if imm12 in (0x002, 0x102):
-                return "fail"                             # uret, sret
+                return "nos"                              # uret, sret (isa-conf2 : instruction illégale, mtval 0)
         return "illegal"
     return "illegal"
 
@@ -375,8 +375,11 @@ def gen(seed, n, cut=None, m_ext=True):
                 prog.append(i_type(rnd.randrange(-512, 512) * 4 + rnd.choice([2, 3]), 0, 0, rnd.choice([0, reg()]), OP_JALR))
             else:
                 prog.append(b_type(rnd.randrange(-512, 512) * 4 + 2, src(), src(), rnd.choice([0, 1, 4, 5, 6, 7]), OP_BR))
-        elif CSR_ON and rnd.random() < 0.03:                   # A3.0 : wfi et sfence.vma sont des NOP
-            prog.append(rnd.choice([0x10500073] + ([] if SAIL_ON else [r_type(9, src(), src(), 0, 0, OP_SYSTEM)])))
+        elif CSR_ON and rnd.random() < 0.03:                   # A3.0 : wfi est un NOP ; isa-conf2 : sfence.vma, uret et
+            # sret lèvent l'instruction illégale, mtval 0 : seulement avec GEN_TRAP, qui garde le gestionnaire (GEN_SAIL :
+            # exclus, Sail met le mot dans mtval)
+            prog.append(rnd.choice([0x10500073] + ([] if SAIL_ON or not TRAP_ON else
+                                                   [r_type(9, src(), src(), 0, 0, OP_SYSTEM), 0x00200073, 0x10200073])))
         elif CSR_ON and rnd.random() < 0.15:
             f3 = rnd.choice([1, 2, 3, 5, 6, 7])
             rs1f = rnd.randrange(32) if f3 >= 5 else rnd.choice([0, 0] + list(range(1, 31)))
@@ -663,6 +666,9 @@ class Ref:
         if TRAP_ON and classify(inst) == "illegal":    # instruction illégale (A2.3) : cause 2, mtval = le mot
             self.trap(2, inst if inst & 3 == 3 else inst & 0xFFFF)   # isa-conf : mtval = l'instruction dans sa longueur
             return
+        if classify(inst) == "nos":                    # isa-conf2 : sfence.vma, uret, sret : cause 2, mtval 0
+            self.trap(2)
+            return
         op = inst & 0x7F
         rd, f3, rs1, rs2, f7 = (inst >> 7) & 31, (inst >> 12) & 7, (inst >> 15) & 31, (inst >> 20) & 31, inst >> 25
         a, b = self.x[rs1], self.x[rs2]
@@ -736,8 +742,8 @@ class Ref:
             self.w(rd, old)
             if wen:
                 self.csr_write(a_csr, new)
-        elif op == OP_SYSTEM and f3 == 0 and rd == 0 and (f7 == 9 or (rs1 == 0 and (inst >> 20) == 0x105)):
-            pass                                       # sfence.vma, wfi : sans effet (A3.0)
+        elif op == OP_SYSTEM and f3 == 0 and rd == 0 and rs1 == 0 and (inst >> 20) == 0x105:
+            pass                                       # wfi : sans effet (A3.0)
         elif op == OP_MISC:                            # fence, fence.i valides : sans effet (classify a écarté le reste)
             assert classify(inst) == "ok", hex(inst)
         elif op == OP_OP and f7 == 1:
