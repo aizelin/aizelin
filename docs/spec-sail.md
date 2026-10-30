@@ -165,4 +165,5 @@ spécification sur les 43 cas, Sail différent sur les 16 prévus. Le premier pa
 41 graines sur 800 dans les variantes à CSR : le générateur, élargi par ce chantier, tirait `pmpcfg0` sur 32 bits,
 donc avec le verrou `L` et les modes `NA4`/`NAPOT`, et écrivait `menvcfg.FIOM` ; `scripts/sail-diff.py` a montré
 les trois dernières divergences sur l'écriture de `menvcfg`. Ces choix permis par l'ISA (§4) sont exclus de
-`GEN_SAIL`.
+`GEN_SAIL`. Vérifié depuis un clone neuf (`~/risc-v-fresh14`, commit `25ecf6e`) : graines 1 à 50 des cinq
+variantes, 250 / 250 sur Sail et 250 / 250 sur le matériel ; riscv-arch-test et catalogue comme ci-dessus.
