@@ -27,6 +27,10 @@ Survey of 2026-10-30, without a board: nothing has been tried on the hardware ye
 - **Placement** (2026-10-30, `nextpnr-ecp5` alone on the netlist of 2026-10-21 from `fpga-demo.sh`, from before
   `isa-conf`, seed 1): with `uart_tx` on P3 (site X0/Y92/PIOC) as on C6 (X11/Y0/PIOA), place and route complete without
   an unplaced pin; the divided clock reaches 5.94 MHz (P3) and 5.81 MHz (C6), for 1.5 MHz used.
+  **Full flow** the same day (`UART_PIN=C6 bash scripts/fpga-demo.sh`, Verilog of `isa-conf2`'s batch A, verified
+  image, 16 min): serial simulation at 13 cycles per bit = “Hello from CompCert” in a loop; 42,840 logic cells out of
+  83,640 (51 %), 3,007 flip-flops, 24 DP16KD RAM blocks, 15 pins; divided clock at 5.86 MHz; `ecppack` produces
+  `system.bit` (890 KB).
 - **Sources**: openFPGALoader's board list (`ecp5_evn`), the board definition in LiteX (`litex_boards/platforms/lattice_ecp5_evn.py`: `clk12` on A10, `serial`
   with tx on P3 and rx on P2, message about R22/R23/R34/R35 and the EEPROM, PMOD connector), the `ecp5_evn` example of
   Project Trellis (JP2), banks of the balls read in Trellis's database (`iodb.json` of the LFE5UM5G-85F); the board's

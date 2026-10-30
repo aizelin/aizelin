@@ -28,6 +28,10 @@ Relevé du 2026-10-30, sans carte : rien n'a encore été essayé sur le matéri
 - **Placement** (2026-10-30, `nextpnr-ecp5` seul sur la netlist du 2026-10-21 de `fpga-demo.sh`, d'avant `isa-conf`,
   graine 1) : avec `uart_tx` sur P3 (site X0/Y92/PIOC) comme sur C6 (X11/Y0/PIOA), placement et routage terminent
   sans broche non placée ; l'horloge divisée atteint 5,94 MHz (P3) et 5,81 MHz (C6), pour 1,5 MHz utilisés.
+  **Flux complet** le même jour (`UART_PIN=C6 bash scripts/fpga-demo.sh`, Verilog du lot A d'`isa-conf2`, image
+  vérifiée, 16 min) : simulation série à 13 cycles par bit = « Hello from CompCert » en boucle ; 42 840 cellules
+  logiques sur 83 640 (51 %), 3 007 bascules, 24 blocs RAM DP16KD, 15 broches ; horloge divisée à 5,86 MHz ;
+  `ecppack` produit `system.bit` (890 Ko).
 - **Sources** : liste des cartes d'openFPGALoader (`ecp5_evn`), définition de la carte dans LiteX (`litex_boards/platforms/lattice_ecp5_evn.py` : `clk12` sur A10, `serial`
   avec tx sur P3 et rx sur P2, message sur R22/R23/R34/R35 et l'EEPROM, connecteur PMOD), exemple `ecp5_evn` de
   Project Trellis (JP2), bancs des broches lus dans la base de Trellis (`iodb.json` du LFE5UM5G-85F) ; le manuel de la
