@@ -6,8 +6,9 @@
 #             avec le pipeline de toute la simulation à côté (PIPEALL=1 : traces/demo.pipe.gz, securite.pipe.gz) ;
 #   prog    — traces des programmes nus (scripts/lab-prog.sh), qui réécrit leurs en-têtes : les lignes de
 #             concordance des étapes suivantes sont donc toujours refaites après elle ;
-#   spec    — ligne « # spec » des sept traces : rejeu contre la spécification extraite de Coq, par un binaire
-#             spec-check déjà construit (SPEC) ou par scripts/spec-check.sh STAMP=1 sur le clone construit CLONE ;
+#   spec    — ligne « # spec » des traces (démo, mode sécurité, programmes nus) : rejeu contre la spécification extraite
+#             de Coq, par un binaire spec-check déjà construit (SPEC) ou par scripts/spec-check.sh STAMP=1 sur le clone
+#             construit CLONE ;
 #   sail    — ligne « # sail » des programmes nus : confrontation au modèle officiel Sail (scripts/sail-lab.py ;
 #             SAIL = sail_riscv_sim, SAIL_CONFIG = configuration du cœur écrite par scripts/sail-config.py) ;
 #   portes  — ligne « # portes » des programmes nus : processeur aux portes (scripts/prog-gate-sim.sh STAMP=1,

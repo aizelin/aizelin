@@ -8,6 +8,7 @@ head.txt, les lignes d'en-tête que scripts/lab-trace.py recopie dans la trace (
   # programme <nom>|<description>     (lignes « #@ programme » de la source)
   # attendu <sortie>                   (« #@ attendu » : octets attendus sur le port, échappements \\n, \\xNN)
   # source <chemin de la source>
+  # banc <options>                     (« #@ banc » : options du banc de simulation, +mtimecmp=<hex>)
   # region <début> <fin> <classe> <mode> <nom>|<détail>   (disposition mémoire, lue par lab/lab.js)
   # label <adresse> <nom>              (symboles du code, pour le désassemblage)
 Les bornes viennent des symboles _etext, _data et _end de verif/lab/prog/link.ld.
@@ -45,6 +46,8 @@ def main():
     if "attendu" in meta:
         head.append("# attendu " + meta["attendu"])
     head.append("# source verif/lab/prog/%s.s" % name)
+    if "banc" in meta:
+        head.append("# banc " + meta["banc"])
     etext, dstart, dend = syms["_etext"], syms["_data"], syms["_end"]
     # « #@ region-u <début> <fin> <nom>|<détail> » : code exécuté en mode U entre deux étiquettes, déclaré avant la
     # région du programme (lab.js prend la première région qui contient l'adresse) ; le reste du code n'a alors plus

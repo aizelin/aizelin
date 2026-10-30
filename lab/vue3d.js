@@ -1528,13 +1528,23 @@ titre:
     });
     return simLoading;
   }
+  // ligne « #@ banc +mtimecmp=<hex> » d'un programme écrit dans la page : une seule, de cette forme exacte, comme dans
+  // scripts/lab-prog.sh (comparateur du CLINT réglé par le banc juste après le reset, verif/lab/tb_lab.v)
+  function bancOf(src) {
+    const m = src.replace(/\r/g, "").match(/^#@ banc .*$/gm);
+    if (!m) return null;
+    const v = m.length === 1 && /^#@ banc (\+mtimecmp=[0-9a-fA-F]{1,16})$/.exec(m[0]);
+    if (!v) throw new Error(L("« #@ banc » refusé : une seule ligne, seule l'option +mtimecmp=<hex> est admise",
+      "“#@ banc” refused: a single line, only the option +mtimecmp=<hex> is allowed"));
+    return v[1];
+  }
   async function runOwnBrowser() {
     const btn = $("v3-ownrun"), stat = $("v3-ownst"), log = $("v3-ownlog"), N = Math.max(5000, Math.min(100000, +$("v3-owncyc").value || 20000));
     btn.disabled = true; log.hidden = true;
     try {
       stat.textContent = L("assemblage…", "assembling…");
       const lib = window.LAB_SIM ? window.LAB_SIM.lib : await (await fetch("sim/lib.s")).text();
-      const a = RVASM.assemble($("v3-src").value + '\n    .text\n    .include "lib.s"\n', { "lib.s": lib });
+      const a = RVASM.assemble($("v3-src").value + '\n    .text\n    .include "lib.s"\n', { "lib.s": lib }), banc = bancOf($("v3-src").value);
       stat.textContent = L("chargement du simulateur…", "loading the simulator…"); await loadSim();
       stat.textContent = L(`simulation de ${nf(N)} cycles sur le Verilog…`, `simulating ${nf(N)} cycles on the Verilog…`);
       await new Promise((r) => setTimeout(r, 30));
@@ -1542,9 +1552,9 @@ titre:
       const M = await createSim({ print: () => {}, printErr: () => {}, locateFile: (p) => "sim/" + p, ...wasm });
       for (let k = 0; k < 4; k++) { let s = ""; for (let i = 0; i < a.ram.length / 4; i++) s += a.ram[4 * i + k].toString(16).padStart(2, "0") + "\n"; M.FS.writeFile(`program${k}.hex`, s); }
       const t0 = performance.now();
-      M.callMain([`+cycles=${N}`, "+trace=raw.txt", "+pipefrom=0", `+pipelen=${N}`]);
+      M.callMain([`+cycles=${N}`, "+trace=raw.txt", "+pipefrom=0", `+pipelen=${N}`].concat(banc ? [banc] : []));
       const raw = M.FS.readFile("raw.txt", { encoding: "utf8" }), ms = Math.round(performance.now() - t0);
-      const { trace, report } = browserTrace(a, raw);
+      const { trace, report } = browserTrace(a, raw, banc);
       stat.textContent = L(`simulé dans le navigateur en ${nf(ms / 1000)} s ; la trace est chargée`, `simulated in the browser in ${nf(ms / 1000)} s; the trace is loaded`);
       log.textContent = report; log.hidden = false;
       load(trace, OWN);
@@ -1555,7 +1565,7 @@ titre:
   // Trace du Lab à partir de la trace brute du banc et de l'image, comme scripts/lab-prog.py et lab-trace.py :
   // en-tête (programme, disposition, étiquettes), mots de l'image, événements ; contrôles légers (instructions
   // retirées = mots de l'image, écart entre deux écritures sur le port).
-  function browserTrace(a, raw) {
+  function browserTrace(a, raw, banc) {
     const w = (i) => a.ram[i] | (a.ram[i + 1] << 8) | (a.ram[i + 2] << 16) | (a.ram[i + 3] << 24);
     const ev = raw.split("\n").filter((l) => l && l[0] !== "#");
     let bad = 0, n = 0; const cc = [];
@@ -1567,8 +1577,9 @@ titre:
     const head = ["# aizelin-lab trace 1",
       "# note programme nu chargé à la place de l'image vérifiée : ni noyau ni processus ; seul le théorème du processeur (KamiPrivEnd.p4mm_priv_sound) couvre son exécution, les théorèmes du système portent sur l'image vérifiée.",
       "# note simulé dans le navigateur (Verilog compilé en WebAssembly, même banc de trace) ; non rejoué contre la spécification ni contre Sail.",
-      "# programme votre programme|programme écrit dans la page, assemblé et simulé dans le navigateur.",
-      `# region 0 ${a.etext.toString(16)} prog M programme|votre programme, exécuté en mode machine depuis l'adresse 0, sans noyau`];
+      "# programme votre programme|programme écrit dans la page, assemblé et simulé dans le navigateur."];
+    if (banc) head.push("# banc " + banc);
+    head.push(`# region 0 ${a.etext.toString(16)} prog M programme|votre programme, exécuté en mode machine depuis l'adresse 0, sans noyau`);
     if (a.end > a.data) head.push(`# region ${a.data.toString(16)} ${a.end.toString(16)} pdata - données|données du programme (.data)`);
     head.push("# region 7000 8000 pdata - pile|pile du programme (sp = 0x8000 au départ)");
     for (const [ad, nm] of a.labels) head.push(`# label ${ad.toString(16)} ${nm}`);

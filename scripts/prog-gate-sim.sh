@@ -15,6 +15,8 @@
 # JOBS (compilation, défaut 1 : la netlist fait ~95 Mo de Verilog et g++ peut épuiser la mémoire de WSL), BSC_HOME,
 # STAMP=1 : écrit dans la trace de chaque programme identique (TRACEDIR/prog-<nom>.trace, défaut lab/traces) une
 # ligne d'en-tête « # portes … », affichée par Aizelin Lab, juste après la ligne « # spec » s'il y en a une.
+# Ligne « #@ banc +mtimecmp=<hex> » d'un programme : passée aux deux simulateurs, dont le banc règle le comparateur du
+# CLINT juste après le reset, comme verif/lab/tb_lab.v (programme minuteur).
 # Mesure du 2026-10-28 (Verilog de main à 551e388) : les cinq programmes IDENTIQUES au RTL, sortie attendue comprise,
 # 76 à 402 s de simulation de la netlist par programme (docs/j2-synthese-ecp5.md §3 quinquies).
 set -euo pipefail
@@ -28,8 +30,9 @@ names=${PROGS:-$(cd "$P" && ls *.s | grep -v '^lib\.s$' | sed 's/\.s$//')}
 mkdir -p "$OUT"; cd "$OUT"
 UART=1 UART_DIV=27 python3 "$root/scripts/fix-system-ram.py" "$CLONE/deps/bedrock2/processor/integration/system.v" system.v > /dev/null
 
-# banc : sorties externes à chaque transition, et octets décodés sur la broche série (8N1, 27 cycles par bit)
-cat > tb.v <<'V'
+# banc : sorties externes à chaque transition, et octets décodés sur la broche série (8N1, 27 cycles par bit) ; écrit
+# à côté puis comparé à celui des simulateurs déjà construits, reconstruits s'il a changé
+cat > tb.v.new <<'V'
 module tb;
   parameter integer DIV = 27;
   reg clk = 0;
@@ -44,6 +47,12 @@ module tb;
     if (!$value$plusargs("cycles=%d", cycles)) cycles = 20000;
     repeat (cycles) @(posedge clk);
     $finish;
+  end
+  // +mtimecmp=<hex> : comparateur du CLINT réglé juste après le reset, comme verif/lab/tb_lab.v (« #@ banc »)
+  reg [63:0] mtimecmp0;
+  initial if ($value$plusargs("mtimecmp=%h", mtimecmp0)) begin
+    @(posedge clk); @(negedge clk);
+    dut.clint.mtimecmp = mtimecmp0;
   end
   always @(led or spi_clk or spi_mosi or spi_csn or lightbulb or uart_tx)
     $display("OUT t=%0t led=%h clk=%b mosi=%b csn=%b lb=%b tx=%b", $time, led, spi_clk, spi_mosi, spi_csn, lightbulb, uart_tx);
@@ -62,6 +71,7 @@ module tb;
   end
 endmodule
 V
+if cmp -s tb.v.new tb.v; then rm tb.v.new; else mv tb.v.new tb.v; rm -rf rtl gate; fi
 
 vflags="--binary --timing -Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-UNOPTFLAT -Wno-MULTIDRIVEN -Wno-CASEINCOMPLETE --x-assign 0 --x-initial 0 -j ${JOBS:-1}"
 if [ ! -x rtl/sim ]; then
@@ -89,8 +99,10 @@ status=0
 for n in $names; do
   d=run-$n; rm -rf "$d"; mkdir -p "$d"; cp "$PROGOUT/$n"/program[0-3].hex "$d/"
   cycles=$(( $(sed -n 's/^#@ cycles //p' "$P/$n.s") + 600 ))
-  ( cd "$d" && ../rtl/sim +cycles=$cycles 2>&1 | grep -E '^(OUT|UART)' > rtl.log
-    start=$(date +%s); ../gate/sim +cycles=$cycles 2>&1 | grep -E '^(OUT|UART)' > gate.log
+  banc=$(sed -n 's/^#@ banc //p' "$P/$n.s")
+  [ -z "$banc" ] || [[ "$banc" =~ ^\+mtimecmp=[0-9a-fA-F]{1,16}$ ]] || { echo "$n.s : « #@ banc $banc » refusé"; exit 1; }
+  ( cd "$d" && ../rtl/sim +cycles=$cycles $banc 2>&1 | grep -E '^(OUT|UART)' > rtl.log
+    start=$(date +%s); ../gate/sim +cycles=$cycles $banc 2>&1 | grep -E '^(OUT|UART)' > gate.log
     echo $(( $(date +%s) - start )) > gate.secs )
   python3 - "$P/$n.s" "$d" "$n" <<'PY' || status=1
 import importlib.util

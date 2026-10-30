@@ -33,7 +33,8 @@
 // Plusargs : +cycles=<N> (défaut 200000), +trace=<fichier> (défaut lab-trace.txt), +pipefrom=<cycle> et
 // +pipelen=<N> (fenêtre des lignes P, vide par défaut), +pipefile=<fichier> (lignes P de tous les cycles, dans ce
 // fichier à part : scripts/lab-trace.sh avec PIPEALL=1), +rvfi=<fichier> (moniteur RVFI en simulation, scripts/rvfi-sim.sh :
-// une ligne V par retrait, champs de l'élément retiré, et une ligne W par redirection du fetch, voir vlines).
+// une ligne V par retrait, champs de l'élément retiré, et une ligne W par redirection du fetch, voir vlines),
+// +mtimecmp=<hex> (comparateur du CLINT réglé par le banc, voir plus bas : ligne « #@ banc » d'un programme nu).
 module tb;
   reg clk = 0;
   always #1 clk = !clk;
@@ -82,6 +83,17 @@ module tb;
     if (fdp != 0) $fclose(fdp);
     if (fdv != 0) $fclose(fdv);
     $finish;
+  end
+
+  // +mtimecmp=<hex> : valeur écrite par le banc dans le comparateur du CLINT (dut.clint.mtimecmp, hw/rtl/clint.v) juste
+  // après le reset, au lieu de tout à un.  Avec 0, le fil du timer est levé dès le démarrage, comme dans la configuration
+  // de Sail (pas de CLINT, MTIP posé) : un programme prend des interruptions du timer sans accéder au CLINT, dont le
+  // comparateur est hors de la plateforme de la spécification exécutable (le fil y est un oracle).  Le CLINT sort du reset
+  // au premier front (resetn de system.v) : l'écriture se fait au front descendant qui suit.
+  reg [63:0] mtimecmp0;
+  initial if ($value$plusargs("mtimecmp=%h", mtimecmp0)) begin
+    @(posedge clk); @(negedge clk);
+    dut.clint.mtimecmp = mtimecmp0;
   end
 
   // ligne P du cycle c (étages avant le front), dans le fichier f

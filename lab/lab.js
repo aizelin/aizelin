@@ -59,6 +59,7 @@ const PROOF_FILES = {
   KRTEmbed: "proofs/kernel/KRTEmbed.v", KSafeImg: "proofs/kernel/KSafeImg.v", KHwOut: "proofs/kernel/KHwOut.v",
   KHwIso: "proofs/kernel/KHwIso.v", KHwProg: "proofs/kernel/KHwProg.v", KHw: "proofs/kernel/KHw.v",
   KamiPrivEnd: "proofs/priv/KamiPrivEnd.v", KamiCsr: "proofs/priv/KamiCsr.v", KernelMT: "proofs/priv/KernelMT.v",
+  PrivPlatform: "proofs/priv/PrivPlatform.v",
   Kernel: "proofs/kernel/Kernel.v", AbsKernel: "proofs/kernel/AbsKernel.v", KamiPipeRelD: "proofs/priv/KamiPipeRelD.v",
   KamiPipeProg: "proofs/priv/KamiPipeProg.v",
 };
@@ -68,6 +69,14 @@ function linkProofs(s) {
 }
 function regionIn(regions, a) { for (const r of regions) if (a >= r.lo && a < r.hi) return r; return null; }
 function regionOf(a) { return regionIn(REGIONS, a); }
+// Options du banc d'un programme nu (ligne « # banc », scripts/lab-prog.sh) : comparateur du CLINT réglé juste après le reset.
+function bancText(b) {
+  const m = /^\+mtimecmp=([0-9a-fA-F]+)$/.exec(b);
+  if (!m) return L(`Banc : ${b}.`, `Bench: ${b}.`);
+  return parseInt(m[1], 16) === 0 ? L("Banc : le comparateur du CLINT est réglé à 0 juste après le reset (+mtimecmp=0), le fil du timer est donc levé pendant toute l'exécution, sans que le programme accède au CLINT.",
+    "Bench: the CLINT's comparator is set to 0 just after reset (+mtimecmp=0), so the timer wire is raised during the whole run, without the program accessing the CLINT.") :
+    L(`Banc : le comparateur du CLINT est réglé à 0x${m[1]} juste après le reset (${b}).`, `Bench: the CLINT's comparator is set to 0x${m[1]} just after reset (${b}).`);
+}
 // Octets attendus sur le port (ligne « # attendu ») : \n, \\ et \xNN, le reste en UTF-8, comme scripts/lab-trace.py.
 function unescapeBytes(s) {
   const out = [], enc = new TextEncoder();
@@ -89,7 +98,7 @@ function bytesText(codes, from, to) {
 // lab-trace.py, lab-serve.py) : en anglais, ceux que l'on connaît sont traduits, les autres restent tels quels.
 const TRACE_EN = {
   "programme": "program", "données": "data", "pile": "stack", "votre programme": "your program",
-  "bonjour": "hello", "ampoule": "bulb", "calcul": "arithmetic", "tri": "sort", "trap": "trap",
+  "bonjour": "hello", "ampoule": "bulb", "calcul": "arithmetic", "tri": "sort", "trap": "trap", "minuteur": "timer",
   "données du programme (.data)": "program data (.data)", "pile du programme (sp = 0x8000 au départ)": "program stack (sp = 0x8000 at start)",
   "Allume et éteint l'ampoule huit fois (bit 23 du port) ; chaque écriture fait aussi avancer le compteur des LED.":
     "Turns the bulb on and off eight times (bit 23 of the port); every write also advances the LED counter.",
@@ -101,6 +110,8 @@ const TRACE_EN = {
     "Sorts an array of ten numbers in memory (bubble sort: lw, sw, comparisons) and writes it before and after.",
   "Exceptions en mode machine : ecall, ebreak, instruction illégale, saut vers une adresse mal alignée ; le gestionnaire lit mcause et repart après l'instruction fautive (mepc + 4, mret). Lit aussi misa, et montre qu'un lw mal aligné ne fait pas de trap.":
     "Exceptions in machine mode: ecall, ebreak, illegal instruction, jump to a misaligned address; the handler reads mcause and resumes after the faulting instruction (mepc + 4, mret). Also reads misa, and shows that a misaligned lw does not trap.",
+  "Interruptions du timer sans accès au CLINT : le banc lève le fil du timer dès le démarrage (mtimecmp = 0, la valeur de reset du CLINT de Sail), et le programme ne fait qu'ouvrir et fermer les interruptions (mie.MTIE, mstatus.MIE). En mode M, l'interruption en attente reste masquée tant que MIE vaut 0, puis elle est prise juste avant l'instruction qui suit l'ouverture (trois fois) ; en mode U, elle est prise dès la première instruction, car MIE n'y compte pas. Le gestionnaire écrit la cause, mepc et le mode d'origine, masque MTIE (le fil reste levé) et reprend à mepc, sans + 4.":
+    "Timer interrupts without accessing the CLINT: the bench raises the timer wire from the start (mtimecmp = 0, the reset value of Sail's CLINT), and the program only opens and closes interrupts (mie.MTIE, mstatus.MIE). In M mode, the pending interrupt stays masked while MIE is 0, then it is taken just before the instruction that follows the opening (three times); in U mode, it is taken at the first instruction, since MIE does not count there. The handler writes the cause, mepc and the mode it came from, masks MTIE (the wire stays raised) and resumes at mepc, without + 4.",
   "programme écrit dans la page, assemblé et simulé dans le navigateur.": "program written in the page, assembled and simulated in the browser.",
   "programme nu chargé à la place de l'image vérifiée : ni noyau ni processus ; seul le théorème du processeur (KamiPrivEnd.p4mm_priv_sound) couvre son exécution, les théorèmes du système portent sur l'image vérifiée.":
     "bare program loaded instead of the verified image: no kernel, no processes; only the processor's theorem (KamiPrivEnd.p4mm_priv_sound) covers its execution, the system's theorems are about the verified image.",
@@ -115,9 +126,9 @@ const TRACE_EN_RE = [
   [/^Trace rejouée contre la spécification des théorèmes, extraite de Coq \(scripts\/spec-check\.sh\) : (.*) identiques à ceux du matériel(.*), aucun écart\.$/,
     (m, items, none) => `Trace replayed against the specification of the theorems, extracted from Coq (scripts/spec-check.sh): ${items.replace(/(\d) (\d)/g, "$1,$2")
       .replace(/écritures de registre/, "register writes").replace(/rangements sur le bus/, "stores on the bus").replace(/fautes d'accès/, "access faults")
-      .replace(/caractères/, "characters").replace(/ et /, " and ")} identical to those of the hardware${none ? "; no character written, neither by the specification nor by the hardware" : ""}, no discrepancy.`],
-  [/^Trace confrontée au modèle officiel Sail \(sail-riscv, scripts\/sail-lab\.py\) : (\S+(?: \d+)*) instructions identiques jusqu'à la boucle de fin \(adresses et bancs de registres\)(?:, dont (\d+) traps)?, aucun écart\.$/,
-    (m, n, t) => `Trace checked against the official Sail model (sail-riscv, scripts/sail-lab.py): ${n.replace(/ /g, ",")} identical instructions up to the final loop (addresses and register files)${t ? `, including ${t} traps` : ""}, no discrepancy.`],
+      .replace(/caractères/, "characters").replace(/interruptions/, "interrupts").replace(/ et /, " and ")} identical to those of the hardware${none ? "; no character written, neither by the specification nor by the hardware" : ""}, no discrepancy.`],
+  [/^Trace confrontée au modèle officiel Sail \(sail-riscv, scripts\/sail-lab\.py\) : (\S+(?: \d+)*) instructions identiques jusqu'à la boucle de fin \(adresses et bancs de registres\)(?:, dont (\d+ traps?(?: et \d+ interruptions?)?|\d+ interruptions?))?( \(interruptions du timer : CLINT de Sail, mtimecmp = 0 au reset comme dans le banc\))?, aucun écart\.$/,
+    (m, n, t, irq) => `Trace checked against the official Sail model (sail-riscv, scripts/sail-lab.py): ${n.replace(/ /g, ",")} identical instructions up to the final loop (addresses and register files)${t ? `, including ${t.replace(" et ", " and ").replace(/interruption/, "interrupt")}` : ""}${irq ? " (timer interrupts: Sail's CLINT, mtimecmp = 0 at reset as in the bench)" : ""}, no discrepancy.`],
   [/^Exécuté aussi par le processeur aux portes \(synthèse Yosys pour l'ECP5, mémoire programme de 1 024 mots, (\S+(?: \d+)*) LUT4, scripts\/prog-gate-sim\.sh\) : (\S+(?: \d+)*) transitions de sortie et (\S+(?: \d+)*) octets série identiques au RTL, instants compris, aucun écart\.$/,
     (m, l, o, b) => `Also run by the gate-level processor (Yosys synthesis for the ECP5, 1,024-word program memory, ${l.replace(/ /g, ",")} LUT4, scripts/prog-gate-sim.sh): ${o.replace(/ /g, ",")} output transitions and ${b.replace(/ /g, ",")} serial bytes identical to the RTL, timing included, no discrepancy.`],
   [/^deux écritures sur le port à (\d+) cycles d'écart \(moins de 270 : octet perdu sur la carte\) ; la simulation, elle, les reçoit tous$/,
@@ -140,10 +151,10 @@ function parseTrace(text) {
   for (const l of lines) { const c = l.charCodeAt(0); if (c === 82) nR++; else if (c === 77) nM++; else if (c === 67) nC++; else if (c === 68) nD++; }
   const T = {
     n: 0, cycles: 0, img: new Uint32Array(RAM_BYTES / 4),
-    R: { cyc: new Uint32Array(nR), kind: new Uint8Array(nR), pc: new Uint32Array(nR), inst: new Uint32Array(nR), rd: new Int8Array(nR), val: new Uint32Array(nR), cls: new Int8Array(nR) },
+    R: { cyc: new Uint32Array(nR), kind: new Uint8Array(nR), pc: new Uint32Array(nR), inst: new Uint32Array(nR), rd: new Int8Array(nR), val: new Uint32Array(nR), cls: new Int8Array(nR), irq: new Uint8Array(nR) },
     W: { cyc: [], addr: [], data: [] }, Rd: { cyc: [], addr: [] }, C: { cyc: [], code: [] }, D: { cyc: [], pc: [] },
     P: { cyc: [], fpc: [], fe: [], ee: [], slots: [], rules: [] }, notes: [], spec: "", sail: "", gate: "", pipe: "",
-    prog: null, expect: null, source: "", regions: DEMO_REGIONS.concat(MMIO_REGIONS), labels: new Map(), mtvec: -1,
+    prog: null, expect: null, source: "", regions: DEMO_REGIONS.concat(MMIO_REGIONS), labels: new Map(), mtvec: -1, banc: "",
   };
   const own = [];
   if (!lines[0] || !lines[0].startsWith("# aizelin-lab trace")) throw new Error(L("ce fichier n'est pas une trace d'Aizelin Lab", "this file is not an Aizelin Lab trace"));
@@ -158,6 +169,7 @@ function parseTrace(text) {
     if (l.startsWith("# programme ")) { const [name, desc] = l.slice(12).split("|"); T.prog = { name: trData(name), desc: trData(desc || "") }; continue; }
     if (l.startsWith("# attendu ")) { T.expect = unescapeBytes(l.slice(10)); continue; }
     if (l.startsWith("# source ")) { T.source = l.slice(9); continue; }
+    if (l.startsWith("# banc ")) { T.banc = l.slice(7).trim(); continue; }   // options du banc (« #@ banc », lab-prog.sh)
     if (l.startsWith("# region ")) {
       const m = l.slice(9).match(/^(\S+) (\S+) (\S+) (\S+) ([^|]*)\|?(.*)$/);
       if (m) own.push({ lo: parseInt(m[1], 16), hi: parseInt(m[2], 16), cls: m[3], mode: m[4] === "-" ? "" : m[4], name: trData(m[5]), detail: trData(m[6]),
@@ -216,6 +228,21 @@ function parseTrace(text) {
       const d = decode(T.R.inst[k], T.R.pc[k]);
       T.ev.push({ k: k + 1, type: "fault", proc: isUser(cls) ? cls - 3 : -1, pc: T.R.pc[k], st: T.R.kind[k] === 6,
         addr: (regs[d.rs1] + (d.imm | 0)) >>> 0 });
+    }
+    // programme nu : retrait remplacé par une interruption.  Le retrait suivant est l'entrée du gestionnaire (mtvec), et
+    // le gestionnaire lit dans mcause, avant son mret, une cause d'interruption (bit 31) ; le matériel a retiré
+    // l'instruction sans effet (wbNm, registre inchangé), la spécification et Sail y voient une interruption
+    // (scripts/spec-check.sh, scripts/sail-lab.py).
+    if (T.prog && T.mtvec >= 0 && T.R.kind[k] < 5 && k + 1 < T.n && T.R.pc[k + 1] === T.mtvec) {
+      for (let q = k + 1; q < Math.min(T.n, k + 65) && T.R.inst[q] !== 0x30200073; q++) {
+        if ((T.R.inst[q] & 0xfffff07f) !== 0x34202073 || T.R.rd[q] <= 0) continue;   // csrr rd, mcause
+        if (T.R.val[q] >>> 31) {
+          const r = regionIn(T.regions, T.R.pc[k]);
+          T.R.irq[k] = 1;
+          T.ev.push({ k: k + 1, type: "irq", proc: -1, pc: T.R.pc[k], code: T.R.val[q] & 0x7fffffff, mode: r && r.mode !== "-" ? r.mode : "" });
+        }
+        break;
+      }
     }
     // programme nu : adresse du gestionnaire de trap, écrite par csrw mtvec, rs1 (csrrw x0, 0x305, rs1)
     if ((T.R.inst[k] & 0xfff07fff) === 0x30501073) T.mtvec = regs[(T.R.inst[k] >>> 15) & 31];
@@ -386,6 +413,7 @@ function load(text, name) {
   $("scrub").max = T.n; $("scrub").value = 0;
   $("tracename").textContent = name;
   $("note").textContent = (T.prog ? L(`Programme « ${T.prog.name} » : ${T.prog.desc} `, `Program “${T.prog.name}”: ${T.prog.desc} `) : "") +
+    (T.banc ? bancText(T.banc) + " " : "") +
     (T.notes.length ? L("Attention : ", "Note: ") + T.notes.join(" ") : "");
   $("note").hidden = !T.notes.length && !T.prog;
   // légende de la frise : classes de code de la trace (image vérifiée, ou programme nu)
@@ -634,7 +662,7 @@ function renderCurrent(T, k, regsBefore) {
   $("cur-pcl").textContent = S.beginner ? L("où", "where") : "pc"; $("cur-wordl").textContent = S.beginner ? L("en assembleur", "in assembly") : L("mot", "word");
   $("cur-where").innerHTML = chip(r) + (r && r.mode ? L(` <span class="chip mode">mode ${r.mode}</span>`, ` <span class="chip mode">${r.mode} mode</span>`) : "") +
     (r ? ` <span class="muted">${r.detail}</span>` : "");
-  $("cur-kind").textContent = L("Retrait : ", "Retirement: ") + KIND_LABEL[T.R.kind[j]] + ` · cycle ${nf(T.R.cyc[j])}` +
+  $("cur-kind").textContent = L("Retrait : ", "Retirement: ") + KIND_LABEL[T.R.kind[j]] + (T.R.irq[j] ? L(", remplacée par une interruption", ", replaced by an interrupt") : "") + ` · cycle ${nf(T.R.cyc[j])}` +
     (j > 0 ? L(` · ${T.R.cyc[j] - T.R.cyc[j - 1]} cycle(s) après la précédente`, ` · ${T.R.cyc[j] - T.R.cyc[j - 1]} cycle(s) after the previous one`) : "");
   $("cur-explain").textContent = S.beginner ? plain(d, regsBefore, plainCtx(T)).replace(/^./, (c) => c.toUpperCase()) + "." : explain(d, regsBefore);
   let eff = "";
@@ -647,6 +675,8 @@ function renderCurrent(T, k, regsBefore) {
   }
   if (T.R.kind[j] >= 5) eff = T.prog ? L("accès refusé par la PMP : trap, le gestionnaire du programme reprend la main en mode M", "access refused by the PMP: trap, the program's handler takes over in M mode") :
     L("accès refusé par la PMP : trap, le noyau reprend la main", "access refused by the PMP: trap, the kernel takes over");
+  if (T.R.irq[j]) eff = L(`interruption : l'instruction est remplacée et ne s'exécute pas (registres inchangés) ; le gestionnaire (mtvec = 0x${hex(T.mtvec)}) prend la main en mode M, avec mepc = 0x${hex(pc)}`,
+    `interrupt: the instruction is replaced and does not run (registers unchanged); the handler (mtvec = 0x${hex(T.mtvec)}) takes over in M mode, with mepc = 0x${hex(pc)}`);
   $("cur-effect").textContent = eff;
   // Étape 6 : les énoncés Rocq qui couvrent ce retrait (tout retrait, son code, puis son événement), avec leurs limites.
   const user = r && r.mode === "U", st = [];
@@ -655,8 +685,10 @@ function renderCurrent(T, k, regsBefore) {
   else st.push(T.prog ? `Tout retrait est un pas de la machine de la spécification privilégiée (<code>KamiPrivEnd.p4mm_priv_sound</code>) : ce théorème du processeur vaut pour tout programme. Les théorèmes du système (<code>KHw.hw_system</code>, noyau, isolation, sortie) portent sur l'image vérifiée, pas sur ce programme.` :
     `Tout retrait est un pas de la machine de la spécification privilégiée (<code>KamiPrivEnd.p4mm_priv_sound</code>), qui garde l'invariant du système (<code>KHw.hw_system</code>).`);
   st.push(ruleText(T.R.kind[j]));
+  if (T.R.irq[j]) st.push(L(`Interruption : la spécification privilégiée permet de la prendre à la place de l'instruction quand une source est en attente et activée (fil du timer et MTIE) et que le mode est U, ou M avec MIE (<code>PrivPlatform.irq_takenR</code> ; <code>PrivPlatform.sat_step_irq</code> permet aussi de la retarder) ; entrée : mepc, mcause = 2^31 + 7, MPIE ← MIE, MIE ← 0, MPP ← mode, pc ← mtvec (<code>PrivPlatform.irq_entry</code>). Le fil du timer y est un oracle ; le matériel le lit dans le comparateur du CLINT${T.banc ? ", ici réglé par le banc" : ""}.`,
+    `Interrupt: the privileged specification allows taking it in place of the instruction when a source is pending and enabled (timer wire and MTIE) and the mode is U, or M with MIE (<code>PrivPlatform.irq_takenR</code>; <code>PrivPlatform.sat_step_irq</code> also allows delaying it); entry: mepc, mcause = 2^31 + 7, MPIE ← MIE, MIE ← 0, MPP ← mode, pc ← mtvec (<code>PrivPlatform.irq_entry</code>). The timer wire is an oracle there; the hardware reads it from the CLINT's comparator${T.banc ? ", here set by the bench" : ""}.`));
   if (r && r.proof) st.push(L(`Code : <code>${r.proof}</code>.`, `Code: <code>${r.proof}</code>.`));
-  if (d.cls === "csr") st.push(L(`Accès à une CSR : le matériel suit les classes de CSR de la spécification (<code>KamiCsr.read_model</code>).`, `CSR access: the hardware follows the CSR classes of the specification (<code>KamiCsr.read_model</code>).`));
+  if (d.cls === "csr" && !T.R.irq[j]) st.push(L(`Accès à une CSR : le matériel suit les classes de CSR de la spécification (<code>KamiCsr.read_model</code>).`, `CSR access: the hardware follows the CSR classes of the specification (<code>KamiCsr.read_model</code>).`));
   if (w === 0x30200073 && !T.prog) st.push(`<code>mret</code> : <code>KernelMT.MT_mret</code>.`);
   if (w === 0x00000073 && user) st.push(L(`<code>ecall</code> du mode U : le programme s'arrête à l'un de ses quatre <code>ecall</code>, registres et mémoire attendus (<code>KernelUSysR.user_UTR</code>) ; le noyau fait ensuite le pas <code>AbsKernel.step</code> de l'action décodée (<code>Kernel.kernel_trap_ok</code>), contrôlé sur cette trace dans la carte « Noyau ».`, `<code>ecall</code> from U mode: the program stops at one of its four <code>ecall</code>s, with the expected registers and memory (<code>KernelUSysR.user_UTR</code>); the kernel then takes the step <code>AbsKernel.step</code> of the decoded action (<code>Kernel.kernel_trap_ok</code>), checked on this trace in the “Kernel” card.`));
   const toPort = eff.includes("0x1001200c") || (S.beginner && d.cls === "store" && ((regsBefore[d.rs1] + d.imm) >>> 0) === 0x1001200c);
@@ -827,6 +859,8 @@ function evText(e) {
       (e.ret === undefined ? "…" : e.ret === 0xffffffff ? L("file vide", "queue empty") : charRepr(e.ret)) + kchk(e.ks);
     case "yield": return `<b>${who}</b>${L(" : yield — cède le processeur", ": yield — gives up the processor")}` + kchk(e.ks);
     case "switch": return `${L("changement de processus :", "process switch:")} ${PROC[e.from]} → <b>${PROC[e.to]}</b>`;
+    case "irq": return L(`<b>interruption</b> ${e.code === 7 ? "du timer (cause 7)" : "de cause " + e.code} à la place de l'instruction en 0x${hex(e.pc, 4)}${e.mode ? ", mode " + e.mode : ""}`,
+      `<b>${e.code === 7 ? "timer interrupt" : "interrupt"}</b> (cause ${e.code}) in place of the instruction at 0x${hex(e.pc, 4)}${e.mode ? ", " + e.mode + " mode" : ""}`);
     case "fault": { const r = regionOf(e.addr);
       return L(`<b>${who}</b> : ${e.st ? "rangement" : "chargement"} à 0x${hex(e.addr)}${r ? " (" + r.name + ")" : ""} refusé par la PMP, pc 0x${hex(e.pc, 4)}`,
         `<b>${who}</b>: ${e.st ? "store" : "load"} at 0x${hex(e.addr)}${r ? " (" + r.name + ")" : ""} refused by the PMP, pc 0x${hex(e.pc, 4)}`) + kchk(e.ks); }
