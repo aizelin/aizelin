@@ -45,7 +45,7 @@ Definition word_of (p: positive) : word := mk_word (Zpos p - 1).
 Definition MS : Type := MPrivMachine (width := 32).
 
 (** Registres de contrôle au reset du matériel : tous à 0. *)
-Definition csr0 : PrivRegs := mkPrivRegs 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.
+Definition csr0 : PrivRegs := mkPrivRegs 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.   (* isa-conf2 : tw, mprv *)
 
 Definition empty_mem : memP := map.empty.
 Definition mem_put (m: memP) (a b: Z) : memP := map.put m (mk_word a) (coqutil.Byte.byte.of_Z b).
