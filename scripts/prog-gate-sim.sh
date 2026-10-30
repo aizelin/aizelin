@@ -12,7 +12,8 @@
 # régénéré.  Variables : CLONE (system.v, défaut ~/risc-v), GEN (défaut $CLONE/hw/rtl/generated, mémoire programme
 # de 2^10 mots, assez pour ces programmes : avec generated-iaddr12, la netlist fait 141 Mo et g++ ne l'avait pas
 # compilée en 45 min), PROGOUT (défaut ~/lab-build-prog), PROGS (défaut : tous), OUT (défaut ~/prog-gate-sim),
-# JOBS (compilation, défaut 1 : la netlist fait ~95 Mo de Verilog et g++ peut épuiser la mémoire de WSL), BSC_HOME,
+# JOBS (compilation, défaut 1 : la netlist fait ~95 Mo de Verilog ; même avec -j 1, la compilation monte à ~9 Go,
+# cc1plus 6,1 Go et verilator_bin 3,1 Go, mesuré le 2026-10-30 : WSL libre seulement, à annoncer aux autres sessions), BSC_HOME,
 # STAMP=1 : écrit dans la trace de chaque programme identique (TRACEDIR/prog-<nom>.trace, défaut lab/traces) une
 # ligne d'en-tête « # portes … », affichée par Aizelin Lab, juste après la ligne « # spec » s'il y en a une.
 # Ligne « #@ banc +mtimecmp=<hex> » d'un programme : passée aux deux simulateurs, dont le banc règle le comparateur du
