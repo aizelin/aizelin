@@ -104,8 +104,12 @@ déclaré quand l'ensemble se vide. Pour chaque retrait et chaque état :
    `exec_irq true`, l'interruption du timer quand seul le fil la rend en attente, n'est essayée que si aucune autre
    issue ne s'accorde, pour aucun état. Sans cette priorité, chaque trap pris avec `MTIE` et `MIE` levés ouvrirait
    une branche « interruption du timer » qui mène au même gestionnaire et survit jusqu'à la lecture de `mcause` :
-   jusqu'à 8 états sur la variante `GEN_TRAP`. Le prix est qu'une interruption du timer prise à la place d'un trap
-   serait signalée à tort comme un écart, jamais une trace fausse acceptée ;
+   jusqu'à 8 états sur la variante `GEN_TRAP`. Une interruption du timer prise à la place d'un trap était donc
+   signalée à tort comme un écart, jamais une trace fausse acceptée ; depuis le 2026-10-30 (campagne
+   `scripts/irq-async.sh` avec `PROG=async-trap`, qui en a rencontré), quand le trap et l'interruption du timer
+   s'accordent tous deux avec le retrait, la première lecture de `mcause` par le gestionnaire dans la trace (avant
+   son `mret`) choisit l'issue, celle que l'ensemble d'états garderait à cette lecture ; sans lecture, la priorité
+   reste ;
 3. une issue est gardée si elle s'accorde avec le matériel :
    - si le matériel écrit un registre (retraits `N`, `L`), l'issue y écrit la même valeur ;
    - si le matériel retire l'instruction par une faute d'accès (`F` lecture, `G` écriture), l'issue est en
@@ -126,7 +130,18 @@ fait aucun autre accès MMIO, et au plus une écriture sur le bus peut rester sa
 `scripts/lab-trace.py` et la rejoue. Les variantes du générateur sont celles de `scripts/rv32i-random.sh`
 (`GEN_CSR`, `GEN_TRAP`, `GEN_IRQ` pour les interruptions logicielles et le mode U, `GEN_PMP`), sauf
 `GEN_TIMER`. Le comparateur du CLINT (0x02004000) est hors de la plateforme FE310 de la spécification, qui
-refuse donc ses accès.
+refuse donc ses accès. **Depuis `isa-conf`** (2026-10-29), `mip.MSIP` est en lecture seule : `GEN_IRQ` et
+`GEN_PMP` exécutent toujours du code en mode U, mais plus aucune variante ne provoque d'interruption (0 sur les
+120 graines de la campagne d'`isa-conf`, [tcb.md](tcb.md)). L'entrée d'interruption n'est plus confrontée qu'au
+matériel (`scripts/rv32i-random.sh` avec `GEN_TIMER`) ; les campagnes ci-dessous, antérieures, en comptent.
+Depuis le 2026-10-30, le programme nu `minuteur` d'Aizelin Lab la confronte de nouveau à la spécification, sans accès
+au CLINT : le banc du Lab règle le comparateur à 0 juste après le reset (`#@ banc +mtimecmp=0`, `verif/lab/tb_lab.v`),
+le fil du timer est levé pendant toute l'exécution, et les 4 interruptions du programme (trois en mode M, une en mode
+U) se rejouent sans écart avec le reste de ses 30 657 retraits ([lab/README.md](../lab/README.md)). Pour une arrivée
+asynchrone, `scripts/irq-async.sh` fait lever le fil au cycle N, N parcourant chaque cycle de deux tours d'une boucle
+de toutes les classes d'instructions (`verif/irq-async/async.s`) : 208 exécutions sur 208 concordent, une interruption
+chacune ; le matériel ne remplace jamais un chargement ni un rangement (il prend l'interruption à l'instruction « Nm »
+suivante, 3 à 33 cycles plus tard), ce que `sat_step_irq` permet.
 
 ## 5. Résultats
 

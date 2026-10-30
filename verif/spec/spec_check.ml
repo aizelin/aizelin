@@ -14,8 +14,8 @@
      lève un trap ; exec_irq b : une interruption en attente est prise, b = valeur du fil du timer), le pilote
      garde toutes celles qui s'accordent avec le matériel (ensemble d'états, comme un automate non déterministe :
      une interruption et un trap peuvent mener au même gestionnaire, la suite les départage ; l'interruption du
-     timer n'est essayée que si aucune autre issue ne s'accorde : une interruption du timer prise à la place d'un trap
-     serait donc signalée à tort, jamais une trace fausse acceptée) : même registre écrit
+     timer n'est gardée que si aucune autre issue ne s'accorde, ou si le gestionnaire lit ensuite dans mcause une
+     cause d'interruption, ce qui départage une interruption du timer prise à la place d'un trap) : même registre écrit
      avec la même valeur (retraits N et L), même
      faute d'accès (F : cause 5, G : cause 7, ou cause 1 : faute de fetch de l'instruction, que le matériel retire
      par la même règle), même pc que le retrait suivant ; aucune issue ne s'accorde, ou la
@@ -157,8 +157,9 @@ let () =
        let errs = ref [] in
        let err e = errs := e :: !errs in
        (* issues essayées : normale et interruption (fil du timer à 0) ; l'interruption du timer (fil à 1) seulement
-          si aucune d'elles ne s'accorde, pour aucun état.  Sinon, à chaque trap pris avec MTIE et MIE levés, une
-          branche « interruption du timer » mènerait au même gestionnaire et survivrait jusqu'à la lecture de mcause. *)
+          si aucune d'elles ne s'accorde, pour aucun état, ou si la lecture de mcause qui suit la désigne (plus bas).
+          Les garder toutes les deux à chaque trap pris avec MTIE et MIE levés ouvrirait une branche « interruption du
+          timer » qui mène au même gestionnaire et survit jusqu'à la lecture de mcause (jusqu'à 8 états sur GEN_TRAP). *)
        let expand with_timer =
          List.concat_map
            (fun (s, ni, nf) ->
@@ -185,7 +186,23 @@ let () =
                | None -> err (Printf.sprintf "pas de mot à %08x dans la mémoire de la spécification" pc); [])
            !states
        in
-       let next = match expand false with [] -> expand true | l -> l in
+       (* Un trap et une interruption du timer prise à la place de son instruction mènent au même gestionnaire : quand les
+          deux s'accordent avec ce retrait, la première lecture de mcause par le gestionnaire dans la trace (csrr rd,
+          mcause, avant son mret) choisit l'issue que garderait l'ensemble d'états à cette lecture ; sans lecture, la
+          priorité reste à l'issue sans interruption du timer. *)
+       let mcause_irq () =
+         let rec look q =
+           if q >= nr || q > !n + 64 || rets.(q).inst = 0x30200073 then None
+           else if rets.(q).inst land 0xfffff07f = 0x34202073 && rets.(q).rd <> None then Some (rets.(q).v land 0x80000000 <> 0)
+           else look (q + 1)
+         in
+         look (!n + 1)
+       in
+       let next =
+         match expand false with
+         | [] -> expand true
+         | l -> ( match expand true with [] -> l | t -> if mcause_irq () = Some true then t else l)
+       in
        if next = [] then fail "cycle %d : %08x à %08x, %s" r.cyc r.inst r.pc (String.concat " ; " (List.rev !errs));
        if debug && List.length next > 1 && !ndebug < 40 then begin
          incr ndebug;

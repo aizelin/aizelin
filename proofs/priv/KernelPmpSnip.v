@@ -32,6 +32,7 @@ Require Import riscv.Platform.MinimalMMIO.
 Require Import riscv.Platform.MetricMaterializeRiscvProgram.
 Require Import riscv.Platform.MaterializeRiscvProgram.
 Require Import processor.PrivPlatform.
+Require Import processor.PmpSpec.
 Require Import processor.CsrSpec.
 Require Import processor.KernelModel.
 Require Import processor.KernelProg.
@@ -48,18 +49,6 @@ Import ListNotations.
 Local Open Scope Z_scope.
 
 Ltac exact_m H := match type of H with runs _ _ (mkMPrivMachine (mkMetricRiscvMachine ?mm _) _ _) _ => exact mm end.
-
-Lemma land_mask_lt (v: Z) : 0 <= v -> Z.land v 252645135 < 4294967296.
-Proof.
-  intros Hv. destruct (Z.eq_dec (Z.land v 252645135) 0) as [E|N]; [rewrite E; lia|].
-  assert (Hn: 0 <= Z.land v 252645135) by (apply Z.land_nonneg; left; exact Hv).
-  assert (Hp: 0 < Z.land v 252645135) by lia.
-  pose proof (Z.log2_land v 252645135 Hv ltac:(lia)) as L.
-  assert (Hm: Z.log2 252645135 = 27) by (vm_compute; reflexivity).
-  pose proof (Z.le_min_r (Z.log2 v) (Z.log2 252645135)) as L2.
-  assert (Hlt: Z.log2 (Z.land v 252645135) < 32) by lia.
-  pose proof (proj2 (Z.log2_lt_pow2 _ 32 Hp) Hlt) as R. change (2 ^ 32) with 4294967296 in R. exact R.
-Qed.
 
 Section KernelSimple.
   Context {width: Z} {BW: Bitwidth width}.
@@ -92,6 +81,19 @@ Section KernelSimple.
     - assert (E: Z.land (4 * (v / 4)) 3 = (4 * (v / 4)) mod 4).
       { change 3 with (Z.ones 2). rewrite Z.land_ones by lia. reflexivity. }
       rewrite E. rewrite Z.mul_comm. apply Z.mod_mul. lia.
+  Qed.
+
+  (** isa-conf : [mtvec] reçoit l'adresse écrite alignée sur 4 (mode direct seul). *)
+  Lemma hw_ok_mtvec h v : @hw_ok width h -> 0 <= v < 2 ^ 32 -> @hw_ok width (hs_mtvec h (Z.land v (-4))).
+  Proof.
+    intros Hok Hv.
+    destruct Hok as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17).
+    cbv [hw_ok hs_mtvec u32]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp
+      h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
+    rewrite (land_m4 v) by lia. subst width. change (2 ^ 32) with 4294967296 in *. cbv [u32] in *. change (2 ^ 32) with 4294967296 in *.
+    repeat match goal with H: _ /\ _ |- _ => destruct H end.
+    repeat split. all: try assumption.
+    all: Z.div_mod_to_equations; lia.
   Qed.
 
   (** ** [lui] et [addi] : un pas *)
@@ -278,6 +280,7 @@ Section KernelSimple2.
     all: first
       [ exact (hw_ok_hs_mscratch h v Hok0 Hv)
       | exact (hw_ok_mepc (Hw := Hw) h v Hok0 Hl)
+      | exact (hw_ok_mtvec (Hw := Hw) h v Hok0 Hl)
       | ( cbv [hw_ok hs_mtvec hs_mcause hs_mtval hs_mie hs_mpie hs_mpp hs_msie hs_mtie hs_meie hs_msip hs_pmpcfg0
                hs_pmpaddr0 hs_pmpaddr1 hs_pmpaddr2 hs_pmpaddr3 u32] in *;
           cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie
@@ -289,7 +292,8 @@ Section KernelSimple2.
             | (apply bit01; lia)
             | exact (mpp_filter_ok _ _ A9)
             | (apply Z.land_nonneg; right; lia)
-            | (rewrite Hw; change (2 ^ 32) with 4294967296; exact (land_mask_lt v ltac:(lia)))
+            | exact (proj1 (pmp_legal_range v))
+            | (rewrite Hw; change (2 ^ 32) with 4294967296; exact (proj2 (pmp_legal_range v)))
             | lia ] ) ].
   Qed.
 

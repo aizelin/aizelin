@@ -1,0 +1,76 @@
+diff --git a/src/riscv/Spec/Decode.v b/src/riscv/Spec/Decode.v
+--- a/src/riscv/Spec/Decode.v
++++ b/src/riscv/Spec/Decode.v
+@@ -1082,13 +1082,11 @@
+       then Lbu rd rs1 oimm12 else
+       if andb (Z.eqb opcode opcode_LOAD) (Z.eqb funct3 funct3_LHU) : bool
+       then Lhu rd rs1 oimm12 else
+-      if andb (Z.eqb opcode opcode_MISC_MEM) (andb (Z.eqb rd 0) (andb (Z.eqb funct3
+-                                                                             funct3_FENCE) (andb (Z.eqb rs1 0) (Z.eqb
+-                                                                                                  msb4 0)))) : bool
++      (* Aizelin : rd, rs1 et fm sont réservés, à ignorer (fence à fm réservé = fence normal) : patches/riscv-coq/0003. *)
++      if andb (Z.eqb opcode opcode_MISC_MEM) (Z.eqb funct3 funct3_FENCE) : bool
+       then Fence pred succ else
+-      if andb (Z.eqb opcode opcode_MISC_MEM) (andb (Z.eqb rd 0) (andb (Z.eqb funct3
+-                                                                             funct3_FENCE_I) (andb (Z.eqb rs1 0) (Z.eqb
+-                                                                                                    imm12 0)))) : bool
++      (* Aizelin : imm, rs1 et rd de fence.i sont réservés, à ignorer (Zifencei). *)
++      if andb (Z.eqb opcode opcode_MISC_MEM) (Z.eqb funct3 funct3_FENCE_I) : bool
+       then Fence_i else
+       if andb (Z.eqb opcode opcode_OP_IMM) (Z.eqb funct3 funct3_ADDI) : bool
+       then Addi rd rs1 imm12 else
+diff --git a/src/riscv/Spec/Execute.v b/src/riscv/Spec/Execute.v
+--- a/src/riscv/Spec/Execute.v
++++ b/src/riscv/Spec/Execute.v
+@@ -17,7 +17,10 @@
+   | I64Instruction i     => ExecuteI64.execute i
+   | M64Instruction i     => ExecuteM64.execute i
+   | CSRInstruction i     => ExecuteCSR.execute i
+-  | InvalidInstruction i => raiseExceptionWithInfo (ZToReg 0) (ZToReg 2) (ZToReg i)
++  (* Aizelin : mtval reçoit l'instruction fautive dans sa longueur : un mot dont les deux bits bas ne valent pas 11
++     code une instruction de 16 bits (patches/riscv-coq/0003). *)
++  | InvalidInstruction i => raiseExceptionWithInfo (ZToReg 0) (ZToReg 2)
++                              (ZToReg (if Z.eqb (Z.land i 3) 3 then i else Z.land i 65535))
+   (* Not supported by this spec: *)
+   | AInstruction _ | FInstruction _ | A64Instruction _ | F64Instruction _ => raiseException (ZToReg 0) (ZToReg 2)
+   end.
+diff --git a/src/riscv/Proofs/EncodeDecode.v b/src/riscv/Proofs/EncodeDecode.v
+--- a/src/riscv/Proofs/EncodeDecode.v
++++ b/src/riscv/Proofs/EncodeDecode.v
+@@ -223,12 +223,28 @@
+     encode (MInstruction (decodeM bw inst)) = inst.
+ Proof. prove_encode_decode. Qed.
+ 
++(* Aizelin : le décodeur ignore les champs réservés de fence et fence.i (patches/riscv-coq/0003) ;
++   l'encodeur ne rend donc que les mots MISC-MEM dont ces champs sont nuls. *)
++Definition misc_mem_canonical (inst: Z) : Prop :=
++  bitSlice inst 0 7 = opcode_MISC_MEM ->
++  bitSlice inst 7 12 = 0 /\ bitSlice inst 15 20 = 0 /\
++  (bitSlice inst 12 15 = funct3_FENCE -> bitSlice inst 28 32 = 0) /\
++  (bitSlice inst 12 15 = funct3_FENCE_I -> signExtend 12 (bitSlice inst 20 32) = 0).
++
+ Lemma encode_decodeI: forall bw inst,
+     0 <= inst < 2 ^ 32 ->
+     isValidI (decodeI bw inst) = true ->
++    misc_mem_canonical inst ->
+     encode (IInstruction (decodeI bw inst)) = inst.
+ Proof.
++  intros bw inst B V C. unfold misc_mem_canonical in C.
+   prove_encode_decode.
++  all: destruct (C ltac:(assumption)) as (Rd & Rs1 & Fm & Im);
++       try specialize (Fm ltac:(assumption)); try specialize (Im ltac:(assumption));
++       match goal with
++       | |- encode_Fence _ _ _ _ _ _ _ = _ => eqapply encode_decode_Fence
++       | |- encode_FenceI _ _ _ _ _ = _ => eqapply encode_decode_FenceI
++       end; [ assumption | f_equal; congruence ].
+ Qed.
+ 
+ Ltac apply_encode_decode_lemma_by_ext :=
+@@ -244,6 +260,7 @@
+ Lemma encode_decode: forall iset inst,
+     supportsF iset = false -> (* encoder does not yet support F extension *)
+     0 <= inst < 2 ^ 32 ->
++    misc_mem_canonical inst -> (* Aizelin : patches/riscv-coq/0003 *)
+     encode (decode iset inst) = inst.
+ Proof.
+   intros *. intro F_not_supported. intros. rewrite <- decode_alt_correct.

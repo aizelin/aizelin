@@ -5,7 +5,8 @@
 # variante (base, CSR, TRAP, IRQ, TIMER, PMP), la sortie complète du banc (zones de mémoire finales, nombre de cycles)
 # doit être la même aux portes et en RTL, et la mémoire finale celle de la référence de gen.py (pour TIMER, rejeu des
 # interruptions que le matériel a prises, comme rv32i-random.sh).  Ces programmes exercent les CSR, les traps, les
-# interruptions logicielles et de timer (fil MTIP du CLINT en RTL), le mode U et la PMP, que ni l'image du système ni
+# interruptions logicielles (jusqu'à isa-conf, où mip.MSIP est en lecture seule) et de timer (fil MTIP du CLINT en
+# RTL), le mode U et la PMP, que ni l'image du système ni
 # les programmes du Lab ne couvrent tous.
 # Variables : CLONE (system.v, défaut ~/risc-v), GEN (défaut $CLONE/hw/rtl/generated : mémoire programme de 2^10 mots,
 # comme rv32i-random.sh), OUT (défaut ~/random-gate-sim), VARIANTS (défaut « base CSR TRAP IRQ TIMER PMP »),

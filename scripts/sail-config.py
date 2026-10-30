@@ -83,8 +83,8 @@ def main():
     m["dtb_address"] = word(0x20000000)
 
     p = c["platform"]
-    # Pas de CLINT : dans le cœur, le fil du timer est un oracle (mip.MTIP se lit 0, écart volontaire) et MSIP se pose par
-    # instruction CSR (écart à l'ISA, exclu par GEN_SAIL) ; avec le CLINT de Sail, mtimecmp = 0 au reset poserait MTIP.
+    # Pas de CLINT : dans le cœur, le fil du timer est un oracle (mip.MTIP se lit 0, écart volontaire) et MSIP est en
+    # lecture seule à 0 (isa-conf) ; avec le CLINT de Sail, mtimecmp = 0 au reset poserait MTIP.
     p["clint"] = {"supported": False, "base": 0, "size": 0}
     p["simple_interrupt_generator"] = {"supported": False, "base": 0}
     p["wfi_is_nop"] = True                              # wfi sans effet (écart volontaire listé)

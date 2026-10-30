@@ -67,11 +67,19 @@ echo "==> Kami : PMP du fetch (faute d'accès instruction, cause 1) fusionnée d
 apply_patch "$kami" "$root/patches/kami/0012-pmp-fetch-fautes-instruction.patch"
 echo "==> Kami : misa se lit 0x40101100 (MXL = 1, extensions I et M, mode U), écriture sans effet"
 apply_patch "$kami" "$root/patches/kami/0013-misa-lecture-0x40101100.patch"
+echo "==> Kami : fence et fence.i à champs réservés exécutés ; mtval d'une instruction illégale de 16 bits = ses 16 bits (isa-conf)"
+apply_patch "$kami" "$root/patches/kami/0014-fence-champs-reserves-et-mtval-16-bits.patch"
+echo "==> Kami : CSR inexistantes en trap (carte de Sail), mtvec.MODE et pmpcfg0 légalisés, mip.MSIP en lecture seule (isa-conf)"
+apply_patch "$kami" "$root/patches/kami/0015-csr-existantes-mtvec-pmpcfg-msip.patch"
 
 echo "==> riscv-coq : CSR de la protection mémoire (pmpcfg0, pmpaddr0 à 3), spécification de base étendue (J3b/A4.0)"
 apply_patch "$root/deps/bedrock2/deps/riscv-coq" "$root/patches/riscv-coq/0001-csr-pmp-pmpcfg0-pmpaddr0-3.patch"
 echo "==> riscv-coq : fence est un nop, comme fence.i (un seul cœur, sans cache ni réordonnancement)"
 apply_patch "$root/deps/bedrock2/deps/riscv-coq" "$root/patches/riscv-coq/0002-fence-nop.patch"
+echo "==> riscv-coq : champs réservés de fence et fence.i ignorés ; mtval d'une instruction illégale dans sa longueur (isa-conf)"
+apply_patch "$root/deps/bedrock2/deps/riscv-coq" "$root/patches/riscv-coq/0003-fence-champs-reserves-et-mtval-16-bits.patch"
+echo "==> riscv-coq : CSR inexistantes en trap (carte de Sail), CSR existantes sans champ lues 0 (isa-conf)"
+apply_patch "$root/deps/bedrock2/deps/riscv-coq" "$root/patches/riscv-coq/0004-csr-existantes-carte-de-sail.patch"
 
 echo "==> bedrock2 : preuves du processeur admises par l'amont (T12 de docs/tcb.md)"
 bdir="$root/deps/bedrock2"
@@ -90,6 +98,8 @@ echo "==> bedrock2 : PMP du fetch dans le pont T-user (invariant fetch_ok_w, C4b
 apply_patch "$bdir" "$root/patches/bedrock2/0007-pmp-fetch-pont-t-user.patch"
 echo "==> bedrock2 : RAM du système conforme à Kami pour les écritures partielles non alignées (T13)"
 apply_patch "$bdir" "$root/patches/bedrock2/0008-ram-systeme-ecritures-partielles-non-alignees.patch"
+echo "==> bedrock2 : fence n'écrit pas rd (x0 côté Kami), le cas fence/CSR de T-user s'en sert (isa-conf)"
+apply_patch "$bdir" "$root/patches/bedrock2/0009-isa-conf-fence-sans-rd-dans-t-user.patch"
 echo "==> bedrock2 : plateforme privilégiée, spécification des traps et recollement T-priv (J3b/A2, proofs/priv)"
 bash "$root/scripts/mk-priv-bridge.sh" "$root"
 
