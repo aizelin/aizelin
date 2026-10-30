@@ -10,5 +10,8 @@ Propriétés SymbiYosys du Verilog écrit à la main qui tient le rôle de la m�
 - `uart_props.v` — trame 8N1, `DIV` cycles par bit, modèle indépendant ; module `uart_tx`.
 - `mkTop_stub.v` — bouchon du processeur aux sorties libres (toute suite de requêtes).
 - `system.sby` — dix tâches : sept preuves (induction k = 3 ou contrôle borné), trois contre-épreuves (`expect fail`).
+- `fifo2_props.v` — `FIFO2.v` (bibliothèque de `bsc`, les files `rqs`/`rss` de `Top.bsv`) est une file de deux places en ordre ; gardes supposées sous `FIFO2_STANDALONE` seulement.
+- `top_props.v` — le Verilog engendré `mkTop.v` respecte le protocole de `system.v` : jamais de file débordée, chargement initial en lectures RAM, une requête en vol ensuite, `mtip` ; `system.v` abstrait par trois hypothèses.
+- `top.sby` — sept tâches (si `hw/rtl/generated/mkTop.v` et la bibliothèque de `bsc` sont là) : trois preuves, une couverture, trois contre-épreuves.
 
 Les blocs sont sous `` `ifdef FORMAL `` et insérés par `scripts/formal-system.py` avant le `endmodule` de chaque module du `system.v` composé ; le `initial $readmemh` de la RAM est retiré (contenu initial quelconque).

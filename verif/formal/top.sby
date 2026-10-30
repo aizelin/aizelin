@@ -1,0 +1,67 @@
+# Vérification formelle des files de Top.bsv et du protocole de mémoire du processeur engendré (T6) : lancé par
+# scripts/formal-system.sh dans son dossier de travail, où FIFO2_formal.v est FIFO2.v (bibliothèque de bsc) augmenté
+# de verif/formal/fifo2_props.v, FIFO2_mut.v sa contre-épreuve (la deuxième place ne glisse pas vers la tête),
+# mkTop_formal.v le Verilog engendré (hw/rtl/generated/mkTop.v) augmenté de verif/formal/top_props.v, mkTop_cover.v le
+# même avec les assertions du chargement initial en `cover` (atteignabilité ; celles de l'exécution sont hors de portée
+# d'un parcours borné, le chargement durant plus de 1 024 cycles), mkTop_mut_rs.v et mkTop_mut_stall.v
+# deux contre-épreuves (le cœur ne consomme plus les réponses : une réponse arrive vers une file pleine ; le cœur
+# oublie `stall` : deux requêtes en vol, l'induction trouve l'état fautif).
+[tasks]
+fifo2_prove
+fifo2_prove32
+fifo2_mut
+top_prove
+top_cover
+top_mut_rs
+top_mut_stall
+
+[options]
+fifo2_prove: mode prove
+fifo2_prove: depth 3
+fifo2_prove32: mode prove
+fifo2_prove32: depth 3
+fifo2_mut: mode bmc
+fifo2_mut: depth 6
+fifo2_mut: expect fail
+top_prove: mode prove
+top_prove: depth 3
+top_cover: mode cover
+top_cover: depth 8
+top_mut_rs: mode bmc
+top_mut_rs: depth 8
+top_mut_rs: expect fail
+top_mut_stall: mode prove
+top_mut_stall: depth 3
+top_mut_stall: expect unknown
+
+[engines]
+smtbmc yices
+
+[script]
+fifo2_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DFIFO2_STANDALONE FIFO2_formal.v
+fifo2_prove: chparam -set width 69 FIFO2
+fifo2_prove: prep -top FIFO2
+fifo2_prove32: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DFIFO2_STANDALONE FIFO2_formal.v
+fifo2_prove32: chparam -set width 32 FIFO2
+fifo2_prove32: prep -top FIFO2
+fifo2_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DFIFO2_STANDALONE FIFO2_mut.v
+fifo2_mut: chparam -set width 8 FIFO2
+fifo2_mut: prep -top FIFO2
+top_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2_formal.v RegFile.v mkBramInst.v mkTop_formal.v
+top_prove: prep -top mkTop
+top_cover: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2_formal.v RegFile.v mkBramInst.v mkTop_cover.v
+top_cover: prep -top mkTop
+top_mut_rs: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2_formal.v RegFile.v mkBramInst.v mkTop_mut_rs.v
+top_mut_rs: prep -top mkTop
+top_mut_stall: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2_formal.v RegFile.v mkBramInst.v mkTop_mut_stall.v
+top_mut_stall: prep -top mkTop
+
+[files]
+FIFO2_formal.v
+FIFO2_mut.v
+RegFile.v
+mkBramInst.v
+mkTop_formal.v
+mkTop_cover.v
+mkTop_mut_rs.v
+mkTop_mut_stall.v

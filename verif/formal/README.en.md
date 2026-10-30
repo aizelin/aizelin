@@ -10,5 +10,8 @@ SymbiYosys properties of the hand-written Verilog that plays the role of the pro
 - `uart_props.v` — 8N1 frame, `DIV` cycles per bit, independent model; module `uart_tx`.
 - `mkTop_stub.v` — stub of the processor with free outputs (every sequence of requests).
 - `system.sby` — ten tasks: seven proofs (induction k = 3 or bounded check), three counter-proofs (`expect fail`).
+- `fifo2_props.v` — `FIFO2.v` (`bsc`'s library, the `rqs`/`rss` queues of `Top.bsv`) is a two-slot in-order queue; guards assumed under `FIFO2_STANDALONE` only.
+- `top_props.v` — the generated Verilog `mkTop.v` respects `system.v`'s protocol: never an overflowed queue, initial loading made of RAM reads, one request in flight afterwards, `mtip`; `system.v` abstracted by three assumptions.
+- `top.sby` — seven tasks (when `hw/rtl/generated/mkTop.v` and `bsc`'s library are present): three proofs, one cover, three counter-proofs.
 
 The blocks are under `` `ifdef FORMAL `` and inserted by `scripts/formal-system.py` before the `endmodule` of each module of the composed `system.v`; the RAM's `initial $readmemh` is removed (arbitrary initial contents).

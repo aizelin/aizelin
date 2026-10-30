@@ -12,6 +12,12 @@ d'écriture indexée par la voie et non par l'octet de donnée, patches/bedrock2
 compter mtime par deux ; --uart-mute inverse les bits de départ et d'arrêt de la trame.
 
 Usage : formal-system.py [--ancienne-ram | --clint-mute | --uart-mute] <system.v composé> <system_formal.v>
+        formal-system.py --fifo2 [--fifo2-mute] <FIFO2.v de bsc> <FIFO2_formal.v>
+            (fifo2_props.v inséré dans FIFO2 ; --fifo2-mute : la deuxième place ne glisse plus vers la tête)
+        formal-system.py --mktop [--cover | --mute-rs | --mute-stall] <mkTop.v engendré> <mkTop_formal.v>
+            (top_props.v inséré dans mkTop ; --cover : les assertions du chargement initial deviennent des `cover` ; contre-épreuves :
+            --mute-rs, le cœur ne consomme plus les réponses du chargement ; --mute-stall, il oublie qu'une requête
+            est en vol)
 """
 import os
 import re
@@ -27,8 +33,56 @@ def insert_props(s, module, props):
     return s[:e] + "\n" + props.rstrip("\n") + "\n" + s[e:]
 
 
+def props_file(name):
+    here = os.path.dirname(os.path.abspath(__file__))
+    return open(os.path.join(here, "..", "verif", "formal", name), encoding="utf-8").read()
+
+
+def fifo2(args):
+    mut = "--fifo2-mute" in args
+    src, dst = [a for a in args if not a.startswith("--")]
+    s = open(src, encoding="utf-8").read()
+    if mut:
+        old = "wire                   d0d1 = DEQ && ! full_reg ;"
+        assert s.count(old) == 1, "motif d0d1 de FIFO2 introuvable"
+        s = s.replace(old, "wire                   d0d1 = 1'b0 ;")
+    s = insert_props(s, "FIFO2", props_file("fifo2_props.v"))
+    open(dst, "w", encoding="utf-8", newline="\n").write(s)
+    print(f"{dst} : propriétés insérées dans FIFO2" + (" ; FIFO2 mutée" if mut else ""))
+
+
+def mktop(args):
+    cover = "--cover" in args
+    src, dst = [a for a in args if not a.startswith("--")]
+    s = open(src, encoding="utf-8").read()
+    if "--mute-rs" in args:
+        old = "assign WILL_FIRE_RL_proc_m10_pgmInitRs =\n\t     !proc_m10_pinit &&"
+        assert s.count(old) == 1, "motif de la règle pgmInitRs introuvable"
+        s = s.replace(old, "assign WILL_FIRE_RL_proc_m10_pgmInitRs =\n\t     1'b0 && !proc_m10_pinit &&")
+    if "--mute-stall" in args:
+        old = "assign proc_m13_stall$D_IN = !MUX_proc_m7_pff_rv$port0__write_1__PSEL_2 ;"
+        assert s.count(old) == 1, "motif du registre stall introuvable"
+        s = s.replace(old, "assign proc_m13_stall$D_IN = 1'b0 ;")
+    props = props_file("top_props.v")
+    if cover:
+        # les assertions du chargement initial deviennent des `cover` ; celles de l'exécution (après `end else begin`)
+        # sont hors de portée d'un parcours borné (le chargement dure plus de 1 024 cycles) et sont retirées
+        props = re.sub(r"    end else begin\n      // exécution.*?\n    end\n", "    end\n", props, count=1, flags=re.S)
+        assert "f_deq_prev))" not in props, "branche d'exécution non retirée"
+        props = props.replace("assert (", "cover (")
+    s = insert_props(s, "mkTop", props)
+    open(dst, "w", encoding="utf-8", newline="\n").write(s)
+    print(f"{dst} : propriétés insérées dans mkTop" + (" (cover)" if cover else "")
+          + (" ; réponses du chargement non consommées" if "--mute-rs" in args else "")
+          + (" ; stall oublié" if "--mute-stall" in args else ""))
+
+
 def main():
     args = sys.argv[1:]
+    if "--fifo2" in args:
+        return fifo2([a for a in args if a != "--fifo2"])
+    if "--mktop" in args:
+        return mktop([a for a in args if a != "--mktop"])
     old_ram = "--ancienne-ram" in args
     clint_mut = "--clint-mute" in args
     uart_mut = "--uart-mute" in args
