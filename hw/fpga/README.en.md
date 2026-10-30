@@ -27,7 +27,21 @@ Survey of 2026-10-30, without a board: nothing has been tried on the hardware ye
 - **Placement** (2026-10-30, `nextpnr-ecp5` alone on the netlist of 2026-10-21 from `fpga-demo.sh`, from before
   `isa-conf`, seed 1): with `uart_tx` on P3 (site X0/Y92/PIOC) as on C6 (X11/Y0/PIOA), place and route complete without
   an unplaced pin; the divided clock reaches 5.94 MHz (P3) and 5.81 MHz (C6), for 1.5 MHz used.
-- **Sources**: the board definition in LiteX (`litex_boards/platforms/lattice_ecp5_evn.py`: `clk12` on A10, `serial`
+- **Sources**: openFPGALoader's board list (`ecp5_evn`), the board definition in LiteX (`litex_boards/platforms/lattice_ecp5_evn.py`: `clk12` on A10, `serial`
   with tx on P3 and rx on P2, message about R22/R23/R34/R35 and the EEPROM, PMOD connector), the `ecp5_evn` example of
   Project Trellis (JP2), banks of the balls read in Trellis's database (`iodb.json` of the LFE5UM5G-85F); the board's
   manual (Lattice FPGA-EB-02017) could not be read: to be confirmed before modifying the board.
+
+## When the board arrives
+
+Planned steps, nothing has been done on the hardware yet; none of these tools is installed here (to be asked first).
+
+1. Jumper JP2 closed (12 MHz clock on A10), 12 V adapter on socket J37, mini-USB cable (J2) to the PC.
+2. Bitstream: `UART_PIN=C6 bash scripts/fpga-demo.sh` (or `P3`), which produces `$OUT/fpga/system.bit`
+   (`scripts/demo.sh` first for the image: `$OUT/program?.hex`).
+3. Programming through channel A of the FT2232H (JTAG) with openFPGALoader, which knows the board as `ecp5_evn`:
+   `openFPGALoader -b ecp5_evn system.bit` loads the FPGA's SRAM (lost at power-off),
+   `openFPGALoader -b ecp5_evn -f system.bit` writes the SPI flash. Under Windows, or in WSL after `usbipd attach`.
+4. Reading: serial terminal at 115,200 baud, 8N1, on the COM port of the adapter (C6 set-up) or of channel B (P3
+   set-up, EEPROM reconfigured). Expected: “Hello from CompCert” in a loop, and LEDs 0 to 5 changing with every
+   character.

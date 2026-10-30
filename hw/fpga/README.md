@@ -28,7 +28,21 @@ Relevé du 2026-10-30, sans carte : rien n'a encore été essayé sur le matéri
 - **Placement** (2026-10-30, `nextpnr-ecp5` seul sur la netlist du 2026-10-21 de `fpga-demo.sh`, d'avant `isa-conf`,
   graine 1) : avec `uart_tx` sur P3 (site X0/Y92/PIOC) comme sur C6 (X11/Y0/PIOA), placement et routage terminent
   sans broche non placée ; l'horloge divisée atteint 5,94 MHz (P3) et 5,81 MHz (C6), pour 1,5 MHz utilisés.
-- **Sources** : définition de la carte dans LiteX (`litex_boards/platforms/lattice_ecp5_evn.py` : `clk12` sur A10, `serial`
+- **Sources** : liste des cartes d'openFPGALoader (`ecp5_evn`), définition de la carte dans LiteX (`litex_boards/platforms/lattice_ecp5_evn.py` : `clk12` sur A10, `serial`
   avec tx sur P3 et rx sur P2, message sur R22/R23/R34/R35 et l'EEPROM, connecteur PMOD), exemple `ecp5_evn` de
   Project Trellis (JP2), bancs des broches lus dans la base de Trellis (`iodb.json` du LFE5UM5G-85F) ; le manuel de la
   carte (Lattice FPGA-EB-02017) n'a pas pu être lu : à confirmer avant de modifier la carte.
+
+## À la réception de la carte
+
+Marche prévue, rien n'a encore été fait sur le matériel ; aucun de ces outils n'est installé ici (à demander avant).
+
+1. Cavalier JP2 fermé (horloge de 12 MHz sur A10), bloc 12 V sur la prise J37, câble mini-USB (J2) vers le PC.
+2. Flux binaire : `UART_PIN=C6 bash scripts/fpga-demo.sh` (ou `P3`), qui produit `$OUT/fpga/system.bit`
+   (`scripts/demo.sh` d'abord pour l'image : `$OUT/program?.hex`).
+3. Programmation par la voie A de la FT2232H (JTAG) avec openFPGALoader, qui connaît la carte sous le nom `ecp5_evn` :
+   `openFPGALoader -b ecp5_evn system.bit` charge la SRAM du FPGA (perdu à l'extinction),
+   `openFPGALoader -b ecp5_evn -f system.bit` écrit la flash SPI. Sous Windows, ou dans WSL après `usbipd attach`.
+4. Lecture : terminal série à 115 200 bauds, 8N1, sur le port COM de l'adaptateur (montage C6) ou de la voie B
+   (montage P3, EEPROM reconfigurée). Attendu : « Hello from CompCert » en boucle, et les LED 0 à 5 qui changent à
+   chaque caractère.
