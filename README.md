@@ -131,7 +131,7 @@ Liste détaillée et à jour : [docs/tcb.md](docs/tcb.md). Les principales :
 - **Surface** : réduire le nombre de LUT (division, tampons, registres privilégiés) avant d'ajouter la PMP, la puce étant déjà à ≈ 60 %.
 - **Interruptions** : `mip.MTIP` lisible (registre au lieu de l'oracle seul), `mtvec` vectoriel (A3.3), interruption avant un chargement/rangement (exige le second point d'accroche de la PMP), sources externes (`MEIP`).
 - **Preuves** : remplacer les sélections par numéro d'hypothèse (fragiles à chaque ajout d'un registre) par des sélections par structure ; accélérer les builds (le fichier `KamiRiscvStep.v` seul prend ≈ 15 à 35 minutes).
-- **Vérification** : équivalence non bornée RTL↔netlist (`eqy`), RVFI + riscv-formal, essai sur carte ULX3S.
+- **Vérification** : équivalence non bornée RTL↔netlist (`eqy`), RVFI + riscv-formal, essai sur carte ECP5-5G Evaluation Board ([hw/fpga/README.md](hw/fpga/README.md)).
 - **Outillage** : rendre `j0-build.sh` idempotent, générer les patchs depuis un seul script reproductible, intégration continue qui rejoue le build propre.
 - **Isolation** : plus de quatre régions PMP si le noyau l'exige ; le fetch est déjà vérifié (C4b).
 
@@ -139,7 +139,7 @@ Liste détaillée et à jour : [docs/tcb.md](docs/tcb.md). Les principales :
 
 ## More : Aizelin Lab, voir le processeur travailler
 
-> **Vue 3D (2026-10-28).** La page s'ouvre sur une carte ULX3S en 3D : chaque composant est cliquable et s'explique, le FPGA s'ouvre sur l'intérieur du processeur. En mode *Temps réel*, chaque bloc s'allume quand il travaille, cycle par cycle ; en mode *Suivre une instruction*, un jeton lumineux suit le trajet réel d'une instruction jusqu'au terminal du PC, aux LED et à l'ampoule. On choisit le programme chargé au démarrage : l'image vérifiée, ou l'un de cinq programmes nus (texte, ampoule, calcul, tri, exceptions), tous rejoués sans écart contre la spécification des théorèmes. Détail dans [lab/](lab/README.md).
+> **Vue 3D (2026-10-28).** La page s'ouvre sur une carte ECP5-5G Evaluation Board en 3D : chaque composant est cliquable et s'explique, le FPGA s'ouvre sur l'intérieur du processeur. En mode *Temps réel*, chaque bloc s'allume quand il travaille, cycle par cycle ; en mode *Suivre une instruction*, un jeton lumineux suit le trajet réel d'une instruction jusqu'au terminal du PC, aux LED et à l'ampoule. On choisit le programme chargé au démarrage : l'image vérifiée, ou l'un de cinq programmes nus (texte, ampoule, calcul, tri, exceptions), tous rejoués sans écart contre la spécification des théorèmes. Détail dans [lab/](lab/README.md).
 >
 > **Statut (2026-10-28) : étapes 1 à 4 faites, étape 6 faite pour les événements du système, en mode Laboratoire.** [lab/](lab/README.md) rejoue une exécution simulée du processeur : instruction retirée et son explication, pipeline cycle par cycle avec les règles de `p4mm` qui tirent, registres, mémoire, port de sortie, appels système et changements de processus, mode sécurité (accès refusé par la PMP), frise de toute l'exécution, pas-à-pas avant et arrière, points d'arrêt. Chaque événement cite les énoncés Rocq qui le couvrent ; chaque passage dans le noyau est confronté sur la trace à `Kernel.kernel_trap_ok` (183 sur 183 dans la démonstration) ; chaque règle du pipeline est reliée à la règle de la spécification `proc` qui la simule ; et les traces fournies sont rejouées sans écart contre la spécification extraite de Coq. Reste l'étape 5 (traces de la carte FPGA). Rien ici ne change une preuve ni un fichier du processeur.
 
