@@ -10,7 +10,8 @@
 # PROG=async-trap (verif/irq-async/async-trap.s) : la boucle prend aussi des traps (ecall, ebreak) ; le fil peut se lever
 # pendant leur gestionnaire (MIE = 0 : interruption prise dès mret) ou quand ecall ou ebreak arrive au retrait (la
 # spécification admet l'interruption comme le trap).  L'entrée du gestionnaire qui est l'interruption se reconnaît à la
-# valeur de mcause qu'il lit (bit 31).
+# valeur de mcause qu'il lit (bit 31).  PROG=async-u (verif/irq-async/async-u.s) : la boucle tourne en mode U sous la PMP,
+# avec un chargement et un rangement refusés (fautes 5 et 7) et un ecall par tour.
 # Ce que la campagne apporte : depuis isa-conf (mip.MSIP en lecture seule), les programmes de gen.py ne prennent plus
 # d'interruption sous la spécification, et GEN_TIMER écrit dans le comparateur, hors de la plateforme de la
 # spécification ; ici le programme ne touche pas au CLINT.  Sail ne s'y prête pas (son CLINT a mtimecmp = 0 au reset).
@@ -29,7 +30,10 @@
 # Le premier passage avait signalé les 20 premiers cas comme des écarts : verif/spec/spec_check.ml ne gardait
 # l'interruption du timer que si aucune autre issue ne s'accordait ; il la choisit désormais quand la lecture de mcause
 # par le gestionnaire la désigne.  Refait sur le Verilog d'isa-conf (clone neuf ~/risc-v-fresh14, spec-check compilé contre
-# son extraction) : les deux campagnes identiques, exécution par exécution (162 s et 624 s).
+# son extraction) : les deux campagnes identiques, exécution par exécution (162 s et 624 s).  PROG=async-u, sur ce Verilog
+# (N de 4433 à 4848) : 416 sur 416, interruptions reçues en mode U ; ni les chargements et rangements permis, ni ceux que
+# la PMP refuse ne sont remplacés (la faute est prise d'abord, l'interruption dès le mret de son gestionnaire : 384
+# fois) ; 6 fois l'interruption remplace l'ecall du mode U ; 803 s.
 set -e
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 : "${SPEC:?SPEC (spec-check construit par scripts/spec-check.sh) requis}"
