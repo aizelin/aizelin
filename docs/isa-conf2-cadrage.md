@@ -44,4 +44,24 @@ Hors champ : `mip.MTIP` lu 0 (le fil du timer est un oracle de la spécification
 ## 3. Ordre et coût
 
 Lot A d'abord (quelques heures, dont la construction et la vérification en clone neuf), puis B, puis C (une à
-deux journées), chacun fusionné après vérification.
+deux journées), chacun fusionné après vérification. Accepté par l'utilisateur le 2026-10-30 (« Oui, isa-conf 2 »).
+Ajouter un champ à l'état touche environ 150 endroits (constructeurs de `PrivRegs`, `HW` et de la structure de
+Kami, relation `hw_rel`, preuves du noyau) : le lot B ajoute donc **deux** champs, `TW` et `MPRV`, ce dernier figé
+à 0 jusqu'au lot C.
+
+## 4. Lot A fait (2026-10-30)
+
+- **Spécification** : `patches/riscv-coq/0005` (`ExecuteCSR.execute` : `Sret`, `Uret`, `Sfence_vma` lèvent
+  l'instruction illégale, `mtval` 0).
+- **Matériel** : `patches/kami/0016` (`rv32TrapNow` reçoit `uret` et `sfence.vma` ; `uret` devient un mot
+  privilégié, `rv32PrivIs`).
+- **Preuves** : `CsrSpec` (`sys_post`, `psem_ci`, `exec_priv` ; `sat_sfence_nop` retiré), `KamiCsr` (`m_isP`,
+  `m_trap`, `nop_word` réduit à `wfi`, `hw_uret`, `hw_sfence`, `hw_sret` dans les deux modes, `nonpriv_cases` sans
+  branche `uret`, `PrivIns`), `Transfer` (`NAP_tail_uret` retiré), `KamiPrivGlue`. T-user inchangé.
+- **Bancs** : `gen.py` (classe `nos` : trap de cause 2, `mtval` 0, émis avec `GEN_TRAP`), catalogue (cas 44 à 55,
+  QEMU sans S pour les tests `EXTRA`, `scripts/arch-test.sh`).
+- **Résultats** (clone de développement) : construction complète sans erreur, `end2end_lightbulb` : les 3 axiomes
+  standard ; catalogue : matériel = spécification sur les 55 cas, Sail différent sur les 18 attendus (dont 14, 44
+  et 55 par `mtval` seulement) ; riscv-arch-test : 55 signatures Sail = matériel = spécification, 54 = QEMU ;
+  `GEN_SAIL` 1 000 / 1 000 sur Sail et sur le matériel, sans `GEN_SAIL` 1 000 / 1 000, `GEN_TIMER` 200 / 200,
+  `spec-random` 120 / 120.
