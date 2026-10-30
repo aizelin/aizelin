@@ -626,7 +626,7 @@ function firstDivergence(A, B) {
 function cmpLine(T, j, other) {
   if (j < 0 || j >= T.n) return `<span class="muted">—</span>`;
   const d = decode(T.R.inst[j], T.R.pc[j]), r = regionOf(T.R.pc[j]);
-  const eff = T.R.rd[j] > 0 ? `${ABI[T.R.rd[j]]} ← ${hex(T.R.val[j])}` : T.R.kind[j] >= 5 ? L("refusé par la PMP", "refused by the PMP") : T.R.kind[j] === 4 ? L("rangement", "store") : "";
+  const eff = T.R.irq[j] ? L("interruption", "interrupt") : T.R.rd[j] > 0 ? `${ABI[T.R.rd[j]]} ← ${hex(T.R.val[j])}` : T.R.kind[j] >= 5 ? L("refusé par la PMP", "refused by the PMP") : T.R.kind[j] === 4 ? L("rangement", "store") : "";
   const diff = other && j < other.n && (other.R.pc[j] !== T.R.pc[j] || other.R.inst[j] !== T.R.inst[j] || other.R.rd[j] !== T.R.rd[j] || other.R.val[j] !== T.R.val[j] || other.R.kind[j] !== T.R.kind[j]);
   return `<span class="${diff ? "cdiff" : ""}"><span class="dot c-${r ? r.cls : "none"}"></span><span class="hpc">${hex(T.R.pc[j], 4)}</span> <code>${escapeHtml(d.text)}</code> <span class="heff">${eff}</span></span>`;
 }
@@ -751,7 +751,7 @@ function renderHistory(T, k) {
   let h = "";
   for (let j = from; j < k; j++) {
     const d = decode(T.R.inst[j], T.R.pc[j]), r = regionOf(T.R.pc[j]);
-    const eff = T.R.rd[j] > 0 ? `${ABI[T.R.rd[j]]} ← ${S.beginner ? dec(T.R.val[j]) : hex(T.R.val[j])}` : T.R.kind[j] === 4 ? L("rangement", "store") : T.R.kind[j] >= 5 ? L("faute PMP", "PMP fault") : "";
+    const eff = T.R.irq[j] ? L("remplacée par une interruption", "replaced by an interrupt") : T.R.rd[j] > 0 ? `${ABI[T.R.rd[j]]} ← ${S.beginner ? dec(T.R.val[j]) : hex(T.R.val[j])}` : T.R.kind[j] === 4 ? L("rangement", "store") : T.R.kind[j] >= 5 ? L("faute PMP", "PMP fault") : "";
     const where = S.beginner && r && CLASS_ORDER.includes(r.cls) ? `${L("n°", "no.")} ${((T.R.pc[j] - r.lo) >>> 2) + 1}` : hex(T.R.pc[j], 4);
     h += `<li data-k="${j + 1}" class="${j === k - 1 ? "now" : ""}"><span class="dot c-${r ? r.cls : "none"}"></span>` +
       `<span class="hpc">${where}</span><span class="hasm">${escapeHtml(S.beginner ? plain(d, null, plainCtx(T)) : d.text)}</span><span class="heff">${eff}</span></li>`;
@@ -1006,7 +1006,8 @@ function quizOk(T, j) {
   for (let q = j; q < j + 3; q++) {
     const d = decode(T.R.inst[q], T.R.pc[q]);
     // auipc exclu : son résultat dépend de l'adresse de l'instruction, que le mode débutant ne montre pas
-    if ((d.cls !== "alu" && d.cls !== "mul") || d.mn === "auipc" || T.R.kind[q] > 1 ||
+    // ni une instruction remplacée par une interruption : le banc garde alors l'ancienne valeur du registre
+    if ((d.cls !== "alu" && d.cls !== "mul") || d.mn === "auipc" || T.R.kind[q] > 1 || T.R.irq[q] ||
         (q > j && T.R.pc[q] !== ((T.R.pc[q - 1] + 4) >>> 0))) return false;
     ds.push(d);
   }

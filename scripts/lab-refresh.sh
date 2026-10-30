@@ -17,7 +17,9 @@
 #   wasm    — simulateur WebAssembly lab/sim (scripts/lab-wasm.sh) ;
 #   fpga    — placement réel sur le FPGA, lab/fpga-data.js (scripts/lab-fpga.sh, qui lit l'image de demo.trace) ;
 #   aleatoire (hors défaut) — programmes aléatoires de gen.py aux portes (scripts/random-gate-sim.sh, netlist reprise
-#             de l'étape portes, SEEDS graines par variante, défaut 10).
+#             de l'étape portes, SEEDS graines par variante, défaut 10) ;
+#   interruptions (hors défaut) — campagnes d'interruptions asynchrones contre la spécification (scripts/irq-async.sh :
+#             async, async-trap, async-u ; binaire SPEC requis), bilans dans OUT/irq-*/resultats.txt.
 # Les prérequis de toutes les étapes choisies sont vérifiés avant la première ; une étape qui échoue arrête le script
 # (une trace sans sa ligne de concordance ne doit pas passer inaperçue).
 # Mesure du 2026-10-29 (Verilog de main à 551e388, clone neuf de lab-3d) : les sept traces refaites identiques à celles
@@ -52,6 +54,7 @@ chk() { [ -e "$1" ] || need+=("$2 : $1"); }
 chk "$integ/system.v" "system.v (CLONE)"
 if has traces || has prog || has wasm || has fpga; then chk "$GEN/mkTop.v" "Verilog (GEN)"; fi
 if has traces; then chk "$IMG/program0.hex" "image vérifiée (IMG)"; fi
+if has interruptions; then chk "${SPEC:-SPEC non défini}" "spec-check (SPEC), pour l'étape interruptions"; fi
 if has spec; then
   if [ -n "${SPEC:-}" ]; then chk "$SPEC" "spec-check (SPEC)"
   else chk "$CLONE/deps/bedrock2/processor/src/processor/SpecExec.vo" "clone construit (CLONE) ou binaire SPEC"; fi
@@ -139,6 +142,14 @@ if has aleatoire; then
   step "programmes aléatoires de gen.py aux portes"
   [ -f "$OUT/portes/gate.v" ] || { echo "étape aleatoire : la netlist de l'étape portes manque ($OUT/portes)"; exit 1; }
   GEN=$GEN10 GATE_FROM=$OUT/portes OUT=$(fresh aleatoire) SEEDS=${SEEDS:-10} JOBS=1 bash "$root/scripts/random-gate-sim.sh"
+fi
+
+if has interruptions; then
+  step "interruptions asynchrones contre la spécification (irq-async)"
+  for p in async async-trap async-u; do
+    echo "== $p"
+    SPEC=$SPEC PROG=$p OUT=$(fresh irq-$p) bash "$root/scripts/irq-async.sh" | tail -n 9
+  done
 fi
 
 step "fin"

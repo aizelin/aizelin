@@ -1,7 +1,8 @@
-// Sommet pour la carte ECP5 (J7) : l'oscillateur de 25 MHz est divisé par 8 (≈ 3,1 MHz) car le système ne tient
+// Sommet pour la carte ECP5-5G Evaluation Board (J7) : l'horloge de 12 MHz que la puce FTDI fournit à la broche A10
+// (cavalier JP2 fermé ; la carte n'a pas d'oscillateur de 25 MHz) est divisée par 8 (1,5 MHz) car le système ne tient
 // que ≈ 5,8 MHz après placement-routage ; le système lui-même est `system` (bedrock2, processor/integration).
 module top(
-  input  wire       clk,        // oscillateur de la carte (25 MHz)
+  input  wire       clk,        // 12 MHz de la puce FTDI (broche A10, JP2 fermé)
   input  wire       spi_miso,
   output wire [7:0] led,
   output wire       spi_clk, spi_mosi, spi_csn, lightbulb,
