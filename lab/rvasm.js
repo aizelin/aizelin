@@ -29,6 +29,7 @@ const RVASM = (() => {
     jal: { t: "J" }, jalr: { t: "JR" }, lui: { t: "U", op: 0x37 }, auipc: { t: "U", op: 0x17 },
     csrrw: { t: "C", f3: 1 }, csrrs: { t: "C", f3: 2 }, csrrc: { t: "C", f3: 3 }, csrrwi: { t: "CI", f3: 5 }, csrrsi: { t: "CI", f3: 6 }, csrrci: { t: "CI", f3: 7 },
     ecall: { t: "W", w: 0x00000073 }, ebreak: { t: "W", w: 0x00100073 }, mret: { t: "W", w: 0x30200073 }, wfi: { t: "W", w: 0x10500073 },
+    sret: { t: "W", w: 0x10200073 }, uret: { t: "W", w: 0x00200073 }, "sfence.vma": { t: "W", w: 0x12000073 },
     fence: { t: "W", w: 0x0ff0000f }, "fence.i": { t: "W", w: 0x0000100f },
   };
   // messages en français ou en anglais (LANG, i18n.js) ; Tr et non L, nom pris par une variable plus bas
