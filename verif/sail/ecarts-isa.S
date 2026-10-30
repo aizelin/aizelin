@@ -82,6 +82,19 @@ rvtest_entry_point:
   // 42 et 43 (isa-conf) : légalisations
   CASE(la t0, handler; addi t0, t0, 2; csrw mtvec, t0; csrr a0, mtvec; andi a0, a0, 3; la t0, handler; csrw mtvec, t0)   // 42 mtvec.MODE = 2 (réservé)
   CASE(li t0, 0x0E; csrw pmpcfg0, t0; csrr a0, pmpcfg0; csrw pmpcfg0, x0)   // 43 pmpcfg0 : TOR, W et X sans R
+  // 44 à 55 (isa-conf2) : espace SYSTEM hors Zicsr, en mode M ; rd = a0 quand le champ est libre
+  CASE(.word 0x00200073)              // 44 uret (extension N retirée)
+  CASE(.word 0x22000073)              // 45 hfence.vvma (pas d'hyperviseur)
+  CASE(.word 0x0000100F)              // 46 fence.i (témoin ; pas de wfi : QEMU y attend une interruption)
+  CASE(.word 0x30208073)              // 47 mret avec rs1 = x1 (champ réservé)
+  CASE(.word 0x00300073)              // 48 funct12 = 3, funct3 = 0 (inexistant)
+  CASE(.word 0x00000573)              // 49 ecall avec rd = a0
+  CASE(.word 0x00100573)              // 50 ebreak avec rd = a0
+  CASE(.word 0x10500573)              // 51 wfi avec rd = a0
+  CASE(.word 0x12000573)              // 52 sfence.vma avec rd = a0
+  CASE(.word 0x00004073)              // 53 funct3 = 4 (réservé)
+  CASE(.word 0x7B200073)              // 54 dret (pas de mode débogage)
+  CASE(.word 0x10200073)              // 55 sret en mode M (pas de mode S ; en dernier : la spécification ne la définit pas)
   RVMODEL_HALT
 
   .align 6
@@ -95,5 +108,5 @@ handler:
 
   .data
   RVMODEL_DATA_BEGIN
-  .fill 86, 4, 0xdeadbeef
+  .fill 110, 4, 0xdeadbeef
   RVMODEL_DATA_END
