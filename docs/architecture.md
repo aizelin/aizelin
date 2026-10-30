@@ -19,7 +19,7 @@
         │  Yosys                                              [NON prouvé ; fermé par équivalence formelle en J2]
 (2) Netlist de portes (cellules ECP5, puis sky130/gf180)
         │  nextpnr / OpenLane                                 [NON prouvé]
-(1) Silicium : FPGA ECP5 (ULX3S), puis ASIC
+(1) Silicium : FPGA ECP5 (ECP5-5G Evaluation Board, choisie le 2026-10-30 ; d'abord prévu : ULX3S), puis ASIC
 ```
 
 Les noms de théorèmes marqués « existant » viennent du dépôt bedrock2 :
