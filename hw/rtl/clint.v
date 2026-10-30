@@ -1,8 +1,9 @@
 // CLINT minimal (J3b/A3.2) : le compteur `mtime` (64 bits) et le comparateur `mtimecmp` (64 bits)
 // de la carte RISC-V SiFive, en MMIO, et le fil `mtip` = (mtime >= mtimecmp) qui alimente le coeur.
 //
-// Ce module est du Verilog écrit à la main, HORS des modules Kami : aucun théorème ne le concerne
-// (écart T6 de docs/tcb.md). La plateforme privilégiée traite le fil comme un ORACLE : elle ne
+// Ce module est du Verilog écrit à la main, HORS des modules Kami : aucun théorème de Coq ne le concerne
+// (écart T6 de docs/tcb.md) ; il est vérifié formellement contre la spécification ci-dessous par SymbiYosys
+// (scripts/formal-system.sh, verif/formal/clint_props.v, docs/t6-system-formel.md). La plateforme privilégiée traite le fil comme un ORACLE : elle ne
 // suppose rien sur le rapport entre `mtime`, `mtimecmp` et `mtip`.
 //
 // Cartographie (adresses du CLINT de SiFive, accès par mots de 32 bits) :

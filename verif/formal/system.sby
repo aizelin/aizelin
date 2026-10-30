@@ -1,0 +1,75 @@
+# Vérification formelle de system.v (T6) : lancé par scripts/formal-system.sh dans son dossier de travail,
+# où system_formal.v est le system.v composé (RAM corrigée, CLINT, émetteur série) augmenté des propriétés de
+# verif/formal/*_props.v ; system_old.v, system_clint_mut.v et system_uart_mut.v sont les contre-épreuves (RAM d'avant
+# T13, CLINT qui compte par deux, trame série inversée : échec attendu).
+[tasks]
+ram_prove
+ram_prove13
+ram_bmc
+ram_old
+clint_mut
+uart_mut
+clint_prove
+system_prove
+uart_prove
+uart_prove13
+
+[options]
+ram_prove: mode prove
+ram_prove: depth 3
+ram_prove13: mode prove
+ram_prove13: depth 3
+ram_bmc: mode bmc
+ram_bmc: depth 10
+ram_old: mode bmc
+ram_old: depth 6
+ram_old: expect fail
+clint_mut: mode bmc
+clint_mut: depth 4
+clint_mut: expect fail
+uart_mut: mode bmc
+uart_mut: depth 6
+uart_mut: expect fail
+clint_prove: mode prove
+clint_prove: depth 3
+system_prove: mode prove
+system_prove: depth 3
+uart_prove: mode prove
+uart_prove: depth 3
+uart_prove13: mode prove
+uart_prove13: depth 3
+
+[engines]
+smtbmc yices
+
+[script]
+ram_prove: read_verilog -formal -sv -DSYNTHESIS system_formal.v
+ram_prove: prep -top ram
+ram_prove13: read_verilog -formal -sv -DSYNTHESIS system_formal.v
+ram_prove13: chparam -set LGSZW 13 ram
+ram_prove13: prep -top ram
+ram_bmc: read_verilog -formal -sv -DSYNTHESIS system_formal.v
+ram_bmc: prep -top ram
+ram_old: read_verilog -formal -sv -DSYNTHESIS system_old.v
+ram_old: prep -top ram
+clint_mut: read_verilog -formal -sv -DSYNTHESIS system_clint_mut.v
+clint_mut: prep -top clint
+uart_mut: read_verilog -formal -sv -DSYNTHESIS system_uart_mut.v
+uart_mut: chparam -set DIV 3 uart_tx
+uart_mut: prep -top uart_tx
+clint_prove: read_verilog -formal -sv -DSYNTHESIS system_formal.v
+clint_prove: prep -top clint
+system_prove: read_verilog -formal -sv -DSYNTHESIS mkTop_stub.v system_formal.v
+system_prove: prep -top system
+uart_prove: read_verilog -formal -sv -DSYNTHESIS system_formal.v
+uart_prove: prep -top uart_tx
+uart_prove13: read_verilog -formal -sv -DSYNTHESIS system_formal.v
+uart_prove13: chparam -set DIV 13 uart_tx
+uart_prove13: prep -top uart_tx
+
+[files]
+system_formal.v
+system_old.v
+system_clint_mut.v
+system_uart_mut.v
+mkTop_stub.v
