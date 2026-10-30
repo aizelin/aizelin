@@ -9,7 +9,8 @@
 # programmes aléatoires de verif/rv32i-random/gen.py (VARIANTS, défaut « base CSR TRAP IRQ TIMER PMP », SEEDS par
 # variante, défaut 5, NINST 600).  Variables : CLONE (system.v, défaut ~/risc-v), GEN (défaut
 # $CLONE/hw/rtl/generated-iaddr12, comme le Lab), OUT (défaut ~/rvfi-sim), CYCLES (images, défaut 200000),
-# RCYCLES (programmes aléatoires, défaut 20000), JOBS (défaut 2), BSC_HOME.
+# RCYCLES (programmes aléatoires, défaut 20000), JOBS (défaut 2), BSC_HOME.  Une image de lab-prog.sh dont l'en-tête
+# (head.txt) porte une ligne « # banc +mtimecmp=<hex> » (programme minuteur) est simulée avec cette option du banc.
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CLONE=${CLONE:-$HOME/risc-v}; GEN=${GEN:-$CLONE/hw/rtl/generated-iaddr12}; OUT=${OUT:-$HOME/rvfi-sim}
@@ -26,8 +27,10 @@ verilator --binary --timing -Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-UNOP
 
 total=0; bad=0
 run() {   # run <nom> <dossier de l'image> <cycles>
-  local d=run-$1; rm -rf "$d"; mkdir -p "$d"; cp "$2"/program[0-3].hex "$d/"; total=$((total + 1))
-  ( cd "$d" && ../obj/sim +cycles="$3" +trace=raw.txt +rvfi=rvfi.txt > sim.out )
+  local d=run-$1 banc=""; rm -rf "$d"; mkdir -p "$d"; cp "$2"/program[0-3].hex "$d/"; total=$((total + 1))
+  [ ! -f "$2/head.txt" ] || banc=$(sed -n 's/^# banc //p' "$2/head.txt")
+  [ -z "$banc" ] || [[ "$banc" =~ ^\+mtimecmp=[0-9a-fA-F]{1,16}$ ]] || { echo "$1 : « # banc $banc » refusé"; exit 1; }
+  ( cd "$d" && ../obj/sim +cycles="$3" +trace=raw.txt +rvfi=rvfi.txt $banc > sim.out )
   if python3 "$root/scripts/rvfi-check.py" "$d/rvfi.txt" "$d/raw.txt" "$d" > "$d/check.txt"; then
     echo "$1 : $(head -1 "$d/check.txt" | sed 's/^moniteur RVFI : //')"
   else
