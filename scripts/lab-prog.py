@@ -46,7 +46,16 @@ def main():
         head.append("# attendu " + meta["attendu"])
     head.append("# source verif/lab/prog/%s.s" % name)
     etext, dstart, dend = syms["_etext"], syms["_data"], syms["_end"]
-    head.append("# region 0 %x prog M programme|code de %s.s, exécuté en mode machine depuis l'adresse 0, sans noyau" % (etext, name))
+    # « #@ region-u <début> <fin> <nom>|<détail> » : code exécuté en mode U entre deux étiquettes, déclaré avant la
+    # région du programme (lab.js prend la première région qui contient l'adresse) ; le reste du code n'a alors plus
+    # de mode fixe (les routines de lib.s tournent dans les deux modes)
+    if "region-u" in meta:
+        a, b, what = meta["region-u"].split(" ", 2)
+        head.append("# region %x %x prog U %s" % (syms[a], syms[b], what))
+        head.append("# region 0 %x prog - programme|code de %s.s : mode machine depuis l'adresse 0, sans noyau ; mode U "
+                    "pour %s et les routines qu'il appelle" % (etext, name, a))
+    else:
+        head.append("# region 0 %x prog M programme|code de %s.s, exécuté en mode machine depuis l'adresse 0, sans noyau" % (etext, name))
     if dend > dstart:
         head.append("# region %x %x pdata - données|données du programme (.data)" % (dstart, dend))
     head.append("# region 7000 8000 pdata - pile|pile du programme (sp = 0x8000 au départ)")
