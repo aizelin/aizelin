@@ -5,7 +5,9 @@
 # des métriques (scripts/asic-report.py) est écrit dans hw/asic/<CFG>/resultats.txt et comparé par diff
 # à la version commitée.
 # Usage : GEN=<Verilog engendré, IADDR assorti> CFG=core12 [WORK=~/j9-work/asic] [TAG=j9] bash scripts/asic-flow.sh
-#         Variables passées à LibreLane : LL_ARGS (par exemple « --to OpenROAD.STAPrePNR »).
+#         Variables passées à LibreLane : LL_ARGS (par exemple « --to OpenROAD.STAPrePNR ») ; FROM=<étape>
+#         reprend l'exécution TAG à cette étape (mise au point seulement : les chiffres de référence viennent
+#         d'une exécution complète).
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # shellcheck source=asic-env.sh
@@ -22,9 +24,10 @@ DEST="$work/src" GEN="$gen" bash "$root/scripts/asic-prep.sh"
 cp "$root/hw/asic/$cfg/config.json" "$work/config.json"
 [ -d "$root/hw/asic/$cfg/extra" ] && cp -r "$root/hw/asic/$cfg/extra" "$work/"
 echo "==> LibreLane $LIBRELANE_TAG, $cfg, $(date -u +%H:%MZ)"
+if [ -n "${FROM:-}" ]; then mode="--from $FROM"; else mode="--overwrite"; fi
 # shellcheck disable=SC2086
 ll_run "librelane --manual-pdk --pdk-root '$PDK_ROOT/ciel/sky130/versions/$PDK_HASH' --pdk sky130A \
-  --run-tag '$tag' --overwrite ${LL_ARGS:-} '$work/config.json'" > "$work/flow.log" 2>&1 \
+  --run-tag '$tag' $mode ${LL_ARGS:-} '$work/config.json'" > "$work/flow.log" 2>&1 \
   || { tail -30 "$work/flow.log"; exit 1; }
 tail -5 "$work/flow.log"
 run="$work/runs/$tag"

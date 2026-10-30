@@ -22,7 +22,7 @@
             }
         }
     },
-    "PDN_MACRO_CONNECTIONS": ["proc_m1_bram\\.ram.* vccd1 vssd1 vccd1 vssd1"],
+    "PDN_MACRO_CONNECTIONS": ["proc_m1_bram\\.ram.* VPWR VGND vccd1 vssd1"],
     "FP_SIZING": "absolute",
     "DIE_AREA": [0, 0, 1690, 1180]
 }
