@@ -3,3 +3,31 @@
 **Result of the last attempt (without a board)**: simulation of the serial stream = “Hello from CompCert” in a loop; synthesis and
 place and route on LFE5UM5G-85F/CABGA381 complete, the divided clock network reaches 5.90 MHz for a requirement of 3.125 MHz,
 `ecppack` produces `system.bit`. `nextpnr` reports an unplaced `uart_tx` pin as long as `UART_PIN` is not provided.
+
+## Board: ECP5-5G Evaluation Board (LFE5UM5G-85F-EVN)
+
+Survey of 2026-10-30, without a board: nothing has been tried on the hardware yet.
+
+- **Clock**: ball A10 receives the 12 MHz of the FTDI chip (FT2232H) when jumper **JP2** is closed; the board has no
+  25 MHz oscillator. `hw/rtl/ecp5_top.v` divides by 8: the system runs at 1.5 MHz, and `scripts/fpga-demo.sh` computes
+  the serial divider for this frequency (`CLK_HZ=1500000`: 13 cycles per bit at 115,200 baud, 0.16 % off; simulation of
+  the serial stream with this divider, `isa-conf`'s Verilog and the verified image: “Hello from CompCert” in a loop). Until
+  2026-10-30, the top and the script assumed 25 MHz: the board would have sent at about 55,300 baud instead of 115,200.
+- **Serial port** (`UART_PIN`), two set-ups:
+  1. `UART_PIN=P3` (bank 6): channel B of the FT2232H, that is a second COM port on the USB cable already plugged in.
+     It is not connected to the FPGA as shipped: remove R22 and R23, fit two 0 Ω resistors on R34 and R35, and
+     configure channel B as a UART in the chip's EEPROM (FT_Prog, or the free tool `fixFT2232_ecp5evn`), since it is in
+     FIFO mode by default.
+  2. `UART_PIN=C6` (bank 0): pin 1 of the PMOD connector, wired to the RX input of a 3.3 V USB-serial adapter, ground
+     on pin 5. No change to the board. The PMOD is powered by VCCIO0, the voltage of bank 0, which already holds the
+     clock A10 in LVCMOS33: check on the board that VCCIO0 is at 3.3 V.
+
+  Example: `UART_PIN=C6 bash scripts/fpga-demo.sh` (the script adds `LOCATE COMP "uart_tx" SITE "C6"` and
+  `IO_TYPE=LVCMOS33` to bedrock2's constraints, `ecp5evn.lpf`).
+- **Placement** (2026-10-30, `nextpnr-ecp5` alone on the netlist of 2026-10-21 from `fpga-demo.sh`, from before
+  `isa-conf`, seed 1): with `uart_tx` on P3 (site X0/Y92/PIOC) as on C6 (X11/Y0/PIOA), place and route complete without
+  an unplaced pin; the divided clock reaches 5.94 MHz (P3) and 5.81 MHz (C6), for 1.5 MHz used.
+- **Sources**: the board definition in LiteX (`litex_boards/platforms/lattice_ecp5_evn.py`: `clk12` on A10, `serial`
+  with tx on P3 and rx on P2, message about R22/R23/R34/R35 and the EEPROM, PMOD connector), the `ecp5_evn` example of
+  Project Trellis (JP2), banks of the balls read in Trellis's database (`iodb.json` of the LFE5UM5G-85F); the board's
+  manual (Lattice FPGA-EB-02017) could not be read: to be confirmed before modifying the board.
