@@ -1,0 +1,28 @@
+{
+    "DESIGN_NAME": "mkTop",
+    "VERILOG_FILES": [
+        "dir::src/mkTop.v",
+        "dir::src/FIFO2.v",
+        "dir::src/mkBramInst_sky130.v"
+    ],
+    "VERILOG_DEFINES": ["BSV_NO_INITIAL_BLOCKS"],
+    "CLOCK_PORT": "CLK",
+    "CLOCK_PERIOD": 120,
+    "MACROS": {
+        "sky130_sram_2kbyte_1rw1r_32x512_8": {
+            "gds": ["pdk_dir::libs.ref/sky130_sram_macros/gds/sky130_sram_2kbyte_1rw1r_32x512_8.gds"],
+            "lef": ["pdk_dir::libs.ref/sky130_sram_macros/lef/sky130_sram_2kbyte_1rw1r_32x512_8.lef"],
+            "vh": ["pdk_dir::libs.ref/sky130_sram_macros/verilog/sky130_sram_2kbyte_1rw1r_32x512_8.v"],
+            "lib": {
+                "*": ["pdk_dir::libs.ref/sky130_sram_macros/lib/sky130_sram_2kbyte_1rw1r_32x512_8_TT_1p8V_25C.lib"]
+            },
+            "instances": {
+                "proc_m1_bram.ram0": {"location": [60, 60], "orientation": "N"},
+                "proc_m1_bram.ram1": {"location": [946.9, 60], "orientation": "FN"}
+            }
+        }
+    },
+    "PDN_MACRO_CONNECTIONS": ["proc_m1_bram\\.ram.* vccd1 vssd1 vccd1 vssd1"],
+    "FP_SIZING": "absolute",
+    "DIE_AREA": [0, 0, 1690, 1180]
+}
