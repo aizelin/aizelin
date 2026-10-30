@@ -19,7 +19,7 @@
         │  Yosys                                              [NOT proved; closed by formal equivalence in J2]
 (2) Gate netlist (ECP5 cells, then sky130/gf180)
         │  nextpnr / OpenLane                                 [NOT proved]
-(1) Silicon: ECP5 FPGA (ULX3S), then ASIC
+(1) Silicon: ECP5 FPGA (ECP5-5G Evaluation Board, chosen on 2026-10-30; first planned: ULX3S), then ASIC
 ```
 
 The theorem names marked “existing” come from the bedrock2 repository: `compiler.Pipeline.compiler_correct` (compiler), `end2end_lightbulb` in `end2end/src/end2end/End2EndLightbulb.v` (lightbulb demo, processor `p4mm`), `processor/` (Kami ↔ riscv-coq equivalence). The names of the theorems to be written were to be fixed along the milestones.

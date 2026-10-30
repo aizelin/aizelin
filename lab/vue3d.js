@@ -1,4 +1,4 @@
-// Aizelin Lab, vue 3D : la carte ULX3S simplifiée et la puce, en CSS 3D (aucune bibliothèque).  Trois modes :
+// Aizelin Lab, vue 3D : la carte ECP5-5G Evaluation Board simplifiée et la puce, en CSS 3D (aucune bibliothèque).  Trois modes :
 //  - Explorer : chaque élément se clique et s'explique ;
 //  - Temps réel : les blocs du processeur s'allument quand ils travaillent (règles de p4mm relevées dans le Verilog,
 //    accès au bus, retraits, caractères), cycle par cycle ;
@@ -19,16 +19,16 @@ const V3 = (() => {
       how: "Un FPGA contient des dizaines de milliers de petites tables logiques et de bascules que l'on relie entre elles en chargeant un fichier de configuration. Une fois configuré, il se comporte exactement comme le circuit décrit, au rythme de l'horloge.",
       aiz: "Le Verilog produit depuis le modèle Kami du processeur, avec la RAM et les périphériques de system.v, occupe environ 50 000 tables logiques (LUT4) de cet ECP5-85F, à 5,8 MHz au plus après placement-routage. Cliquez dessus, ou sur « Entrer dans la puce », pour voir l'intérieur.",
       proof: "Le processeur décrit en Kami est prouvé (KamiPrivEnd.p4mm_priv_sound) ; le passage Kami → Verilog → portes → FPGA ne l'est pas (écarts T3, T4, T5 de docs/tcb.md).", enter: true },
-    osc: { t: "L'oscillateur 25 MHz", one: "Le métronome de la carte : il bat 25 millions de fois par seconde.",
-      how: "Un cristal de quartz vibre à une fréquence très stable ; le circuit autour en fait un signal carré, l'horloge. À chaque front d'horloge, toutes les bascules du FPGA prennent leur nouvelle valeur en même temps : c'est un « cycle ».",
-      aiz: "hw/rtl/ecp5_top.v divise l'horloge par 8 (≈ 3,1 MHz), car le système ne tient que 5,8 MHz après placement-routage. Dans la vue « Temps réel », un pas = un cycle de cette horloge.",
+    osc: { t: "Le quartz 12 MHz", one: "Le métronome de la carte : il bat 12 millions de fois par seconde.",
+      how: "Un cristal de quartz vibre à une fréquence très stable ; le circuit autour en fait un signal carré, l'horloge. À chaque front d'horloge, toutes les bascules du FPGA prennent leur nouvelle valeur en même temps : c'est un « cycle ». Sur cette carte, c'est la puce USB qui transmet les 12 MHz de son quartz au FPGA (broche A10, cavalier JP2 fermé).",
+      aiz: "hw/rtl/ecp5_top.v divise l'horloge par 8 (1,5 MHz), car le système ne tient que 5,8 MHz après placement-routage. Dans la vue « Temps réel », un pas = un cycle de cette horloge.",
       proof: "Hors modèle : horloge, alimentation et aléas physiques (écart T10, accepté)." },
-    ftdi: { t: "Le convertisseur USB-série FT231X", one: "Il traduit la liaison série de la carte en USB pour le PC.",
-      how: "Le FPGA envoie les caractères bit par bit sur un seul fil (liaison série, ou UART) ; ce composant les regroupe et les transmet au PC par l'USB, où un terminal les affiche.",
-      aiz: "Avec l'émetteur série (fix-system-ram.py, UART=1), chaque caractère écrit par le processeur sur le port 0x1001200c part sur cette liaison : c'est ainsi que « Hello from CompCert » arrive sur l'écran du PC.",
+    ftdi: { t: "La puce USB FT2232H", one: "Elle relie la carte au PC : programmation du FPGA et liaison série.",
+      how: "Elle a deux voies. La voie A programme le FPGA (JTAG). La voie B peut recevoir la liaison série : le FPGA envoie les caractères bit par bit sur un seul fil (UART), la puce les regroupe et les transmet au PC par l'USB, où un terminal les affiche.",
+      aiz: "Avec l'émetteur série (fix-system-ram.py, UART=1), chaque caractère écrit par le processeur sur le port 0x1001200c part sur cette liaison : c'est ainsi que « Hello from CompCert » arrive sur l'écran du PC. À la livraison, la voie B n'est pas reliée au FPGA : il faut déplacer deux résistances (broche P3), ou brancher un adaptateur USB-série sur le connecteur PMOD (hw/fpga/README.md).",
       proof: "Le théorème de sortie (KHwOut.hw_output) dit que le port ne reçoit qu'un préfixe du message répété ; l'émetteur série lui-même est écrit à la main (T6)." },
-    usb: { t: "Le connecteur USB", one: "Le câble vers le PC : alimentation, programmation du FPGA et liaison série.",
-      how: "Le même câble alimente la carte, charge la configuration du FPGA (le « bitstream ») et transporte les caractères envoyés par le processeur.",
+    usb: { t: "Le connecteur mini-USB", one: "Le câble vers le PC : programmation du FPGA et liaison série.",
+      how: "Le même câble charge la configuration du FPGA (le « bitstream ») et transporte les caractères envoyés par le processeur.",
       aiz: "scripts/fpga-demo.sh est prêt à programmer la carte et à lire la liaison série ; aucun essai sur carte n'a encore été fait (la carte manque).", proof: "" },
     pc: { t: "Le PC et son terminal", one: "Là où l'on lit ce que le système écrit.",
       how: "Un programme de terminal ouvre le port série et affiche chaque caractère reçu.",
@@ -44,14 +44,15 @@ const V3 = (() => {
       proof: "end2end_lightbulb, prouvé avec 3 axiomes standard (docs/tcb.md)." },
     gpio: { t: "Le connecteur d'extension", one: "Des broches pour brancher des montages extérieurs.",
       how: "Chaque broche est reliée à une patte du FPGA, configurable en entrée ou en sortie.",
-      aiz: "On y sort le bus SPI (spi_clk, spi_mosi, spi_csn, spi_miso) et la commande de l'ampoule.", proof: "" },
+      aiz: "Le bus SPI (spi_clk, spi_mosi, spi_csn, spi_miso) et la commande de l'ampoule sortent sur des broches du FPGA (F1, G1, J5, K3 et K5 dans ecp5evn.lpf de bedrock2).", proof: "" },
     flash: { t: "La mémoire flash SPI", one: "Elle garde la configuration du FPGA quand la carte est éteinte.",
       how: "Au démarrage, le FPGA relit sa configuration dans cette mémoire.", aiz: "Le flux binaire d'Aizelin y serait écrit ; il n'a pas encore été généré ni essayé sur une carte.", proof: "" },
-    sdram: { t: "La SDRAM (non utilisée)", one: "32 Mo de mémoire externe, que le système d'Aizelin n'utilise pas.",
-      how: "Une mémoire dynamique rapide, reliée au FPGA par un large bus.",
-      aiz: "Aizelin n'utilise que la mémoire interne du FPGA (blocs RAM) : 32 Kio de RAM et la mémoire programme. Toute la mémoire du système tient dans la puce.", proof: "", unused: true },
-    sd: { t: "Le lecteur microSD (non utilisé)", one: "Non utilisé par Aizelin.", how: "", aiz: "", proof: "", unused: true },
-    hdmi: { t: "La sortie vidéo (non utilisée)", one: "Non utilisée par Aizelin.", how: "", aiz: "", proof: "", unused: true },
+    pmod: { t: "Le connecteur PMOD", one: "Huit broches au format PMOD, pour de petits modules extérieurs.",
+      how: "Chaque broche est reliée à une patte du FPGA ; le connecteur fournit aussi la masse et la tension du banc 0 (VCCIO0).",
+      aiz: "Sans modifier la carte, la liaison série peut sortir sur sa broche 1 (C6) vers un adaptateur USB-série 3,3 V : UART_PIN=C6 dans scripts/fpga-demo.sh.", proof: "" },
+    pwr: { t: "L'alimentation 12 V", one: "La prise du bloc secteur fourni avec la carte.", how: "", aiz: "", proof: "", unused: true },
+    sma: { t: "Les connecteurs SMA (non utilisés)", one: "Les liaisons très rapides (SERDES) de l'ECP5-5G, que le système d'Aizelin n'utilise pas.",
+      how: "", aiz: "Aizelin n'utilise que la logique et la mémoire internes du FPGA : 32 Kio de RAM et la mémoire programme tiennent dans la puce.", proof: "", unused: true },
     // --- intérieur de la puce
     pc_: { t: "Le compteur ordinal et la prédiction (m10)", one: "Il sait où est la prochaine instruction.",
       how: "Le compteur ordinal (pc) contient l'adresse de l'instruction à lire. Sans attendre de savoir si un saut aura lieu, le processeur parie sur l'adresse suivante (prédiction) ; s'il s'est trompé, la règle modifyPc corrige l'adresse plus tard et les instructions lues entre-temps sont jetées.",
@@ -105,16 +106,16 @@ const V3 = (() => {
       how: "An FPGA holds tens of thousands of small logic tables and flip-flops that are wired together by loading a configuration file. Once configured, it behaves exactly like the circuit described, at the pace of the clock.",
       aiz: "The Verilog produced from the Kami model of the processor, with the RAM and peripherals of system.v, takes about 50,000 logic tables (LUT4) of this ECP5-85F, at 5.8 MHz at most after place and route. Click it, or “Enter the chip”, to see inside.",
       proof: "The processor described in Kami is proved (KamiPrivEnd.p4mm_priv_sound); the path Kami → Verilog → gates → FPGA is not (gaps T3, T4, T5 of docs/tcb.md)." },
-    osc: { t: "The 25 MHz oscillator", one: "The board's metronome: it beats 25 million times a second.",
-      how: "A quartz crystal vibrates at a very stable frequency; the circuit around it turns that into a square signal, the clock. At every clock edge, all the flip-flops of the FPGA take their new value at the same time: that is a “cycle”.",
-      aiz: "hw/rtl/ecp5_top.v divides the clock by 8 (≈ 3.1 MHz), because the system only meets 5.8 MHz after place and route. In the “Real time” view, one step = one cycle of this clock.",
+    osc: { t: "The 12 MHz crystal", one: "The board's metronome: it beats 12 million times a second.",
+      how: "A quartz crystal vibrates at a very stable frequency; the circuit around it turns that into a square signal, the clock. At every clock edge, all the flip-flops of the FPGA take their new value at the same time: that is a “cycle”. On this board, the USB chip passes the 12 MHz of its crystal on to the FPGA (ball A10, jumper JP2 closed).",
+      aiz: "hw/rtl/ecp5_top.v divides the clock by 8 (1.5 MHz), because the system only meets 5.8 MHz after place and route. In the “Real time” view, one step = one cycle of this clock.",
       proof: "Outside the model: clock, power supply and physical hazards (gap T10, accepted)." },
-    ftdi: { t: "The FT231X USB-serial converter", one: "It translates the board's serial line into USB for the PC.",
-      how: "The FPGA sends characters bit by bit over a single wire (serial line, or UART); this chip gathers them and passes them to the PC over USB, where a terminal displays them.",
-      aiz: "With the serial transmitter (fix-system-ram.py, UART=1), every character the processor writes to the port 0x1001200c goes out on this line: that is how “Hello from CompCert” reaches the PC's screen.",
+    ftdi: { t: "The FT2232H USB chip", one: "It links the board to the PC: FPGA programming and serial line.",
+      how: "It has two channels. Channel A programs the FPGA (JTAG). Channel B can take the serial line: the FPGA sends characters bit by bit over a single wire (UART), the chip gathers them and passes them to the PC over USB, where a terminal displays them.",
+      aiz: "With the serial transmitter (fix-system-ram.py, UART=1), every character the processor writes to the port 0x1001200c goes out on this line: that is how “Hello from CompCert” reaches the PC's screen. As shipped, channel B is not connected to the FPGA: two resistors must be moved (ball P3), or a USB-serial adapter plugged into the PMOD connector (hw/fpga/README.md).",
       proof: "The output theorem (KHwOut.hw_output) says the port only receives a prefix of the repeated message; the serial transmitter itself is written by hand (T6)." },
-    usb: { t: "The USB connector", one: "The cable to the PC: power, FPGA programming and serial line.",
-      how: "The same cable powers the board, loads the FPGA's configuration (the “bitstream”) and carries the characters sent by the processor.",
+    usb: { t: "The mini-USB connector", one: "The cable to the PC: FPGA programming and serial line.",
+      how: "The same cable loads the FPGA's configuration (the “bitstream”) and carries the characters sent by the processor.",
       aiz: "scripts/fpga-demo.sh is ready to program the board and read the serial line; no test on a board has been done yet (the board is missing)." },
     pc: { t: "The PC and its terminal", one: "Where you read what the system writes.",
       how: "A terminal program opens the serial port and displays every character received.",
@@ -129,14 +130,15 @@ const V3 = (() => {
       proof: "end2end_lightbulb, proved with 3 standard axioms (docs/tcb.md)." },
     gpio: { t: "The expansion header", one: "Pins to connect external circuits.",
       how: "Each pin is wired to a pin of the FPGA, configurable as input or output.",
-      aiz: "The SPI bus (spi_clk, spi_mosi, spi_csn, spi_miso) and the bulb's control come out here." },
+      aiz: "The SPI bus (spi_clk, spi_mosi, spi_csn, spi_miso) and the bulb's control come out on balls of the FPGA (F1, G1, J5, K3 and K5 in bedrock2's ecp5evn.lpf)." },
     flash: { t: "The SPI flash memory", one: "It keeps the FPGA's configuration when the board is off.",
       how: "At power-on, the FPGA reads its configuration back from this memory.", aiz: "Aizelin's bitstream would be written here; it has not been generated nor tried on a board yet." },
-    sdram: { t: "The SDRAM (unused)", one: "32 MB of external memory, which Aizelin's system does not use.",
-      how: "A fast dynamic memory, wired to the FPGA by a wide bus.",
-      aiz: "Aizelin only uses the FPGA's internal memory (RAM blocks): 32 KiB of RAM and the program memory. All of the system's memory fits in the chip." },
-    sd: { t: "The microSD reader (unused)", one: "Not used by Aizelin." },
-    hdmi: { t: "The video output (unused)", one: "Not used by Aizelin." },
+    pmod: { t: "The PMOD connector", one: "Eight pins in the PMOD format, for small external modules.",
+      how: "Each pin is wired to a pin of the FPGA; the connector also provides ground and the voltage of bank 0 (VCCIO0).",
+      aiz: "Without modifying the board, the serial line can come out on its pin 1 (C6) to a 3.3 V USB-serial adapter: UART_PIN=C6 in scripts/fpga-demo.sh." },
+    pwr: { t: "The 12 V power input", one: "The socket for the mains adapter supplied with the board." },
+    sma: { t: "The SMA connectors (unused)", one: "The very fast links (SERDES) of the ECP5-5G, which Aizelin's system does not use.",
+      aiz: "Aizelin only uses the FPGA's internal logic and memory: 32 KiB of RAM and the program memory fit in the chip." },
     pc_: { t: "The program counter and prediction (m10)", one: "It knows where the next instruction is.",
       how: "The program counter (pc) holds the address of the instruction to fetch. Without waiting to know whether a jump will happen, the processor bets on the next address (prediction); if it was wrong, the rule modifyPc corrects the address later and the instructions fetched in between are dropped.",
       aiz: "Module m10 of p4mm: rules instFetchRq (request), instFetchRs (response), modifyPc (correction), and pgmInit* at power-on. Register proc_m10_pc in the Verilog.",
@@ -188,15 +190,15 @@ const V3 = (() => {
   // Disposition de la carte (unités de la scène) : x, y, largeur, profondeur, hauteur d'extrusion.
   const BOARD = { w: 900, h: 520 };
   const BOARD_PARTS = [
-    { id: "fpga", x: 330, y: 160, w: 190, d: 190, z: 9, cls: "chip", label: "ECP5", sub: "LFE5U-85F" },
-    { id: "sdram", x: 580, y: 170, w: 140, d: 70, z: 7, cls: "chip", label: "SDRAM", sub: L("non utilisée", "unused") },
+    { id: "fpga", x: 330, y: 160, w: 190, d: 190, z: 9, cls: "chip", label: "ECP5-5G", sub: "LFE5UM5G-85F" },
     { id: "flash", x: 600, y: 290, w: 62, d: 42, z: 6, cls: "chip", label: "flash" },
-    { id: "osc", x: 240, y: 112, w: 46, d: 30, z: 9, cls: "metal", label: "25 MHz" },
-    { id: "ftdi", x: 130, y: 238, w: 72, d: 72, z: 6, cls: "chip", label: "FT231X", sub: L("USB-série", "USB-serial") },
-    { id: "usb", x: 14, y: 252, w: 76, d: 46, z: 18, cls: "metal", label: "USB" },
+    { id: "osc", x: 214, y: 296, w: 36, d: 22, z: 7, cls: "metal", label: "12 MHz" },
+    { id: "ftdi", x: 130, y: 238, w: 72, d: 72, z: 6, cls: "chip", label: "FT2232H", sub: L("USB · JTAG · série", "USB · JTAG · serial") },
+    { id: "usb", x: 14, y: 252, w: 76, d: 46, z: 18, cls: "metal", label: "mini-USB" },
+    { id: "pwr", x: 14, y: 120, w: 70, d: 54, z: 20, cls: "metal dim", label: "12 V" },
     { id: "gpio", x: 300, y: 26, w: 440, d: 26, z: 14, cls: "header", label: "" },
-    { id: "sd", x: 770, y: 300, w: 92, d: 74, z: 8, cls: "metal dim", label: "microSD" },
-    { id: "hdmi", x: 790, y: 150, w: 70, d: 90, z: 14, cls: "metal dim", label: "HDMI" },
+    { id: "pmod", x: 770, y: 300, w: 96, d: 34, z: 14, cls: "metal", label: "PMOD" },
+    { id: "sma", x: 790, y: 150, w: 70, d: 90, z: 14, cls: "metal dim", label: "SMA", sub: "SERDES" },
   ];
   // Intérieur de la puce.
   const DIE = { w: 1000, h: 600 };
@@ -253,9 +255,9 @@ const V3 = (() => {
     const ns = "http://www.w3.org/2000/svg", svg = document.createElementNS(ns, "svg");
     svg.setAttribute("class", "v3-cables"); svg.setAttribute("viewBox", "-300 -200 1500 900"); svg.setAttribute("aria-hidden", "true");   // câbles décoratifs
     svg.style.left = "-300px"; svg.style.top = "-200px"; svg.style.width = "1500px"; svg.style.height = "900px";
-    // pistes de cuivre (FPGA → USB-série, LED, connecteur ; oscillateur → FPGA) puis câbles
+    // pistes de cuivre (FPGA → puce USB, LED, connecteur ; quartz → puce USB, qui transmet l'horloge au FPGA) puis câbles
     svg.innerHTML = `<g class="trace"><path d="M330 262 L202 274"/><path d="M90 275 L130 274"/><path d="M480 350 L600 432"/>` +
-      `<path d="M470 160 L520 52"/><path d="M286 127 L330 180"/></g>` +
+      `<path d="M470 160 L520 52"/><path d="M214 307 L202 300"/></g>` +
       `<path d="M740 40 C 820 30, 900 10, 965 0"/><path d="M14 275 C -40 300, -50 520, 40 600"/>`;
     world.appendChild(svg);
     world.appendChild(tokLayer(-300, -200, 1500, 900));
@@ -276,7 +278,7 @@ const V3 = (() => {
     pc.style.left = "-30px"; pc.style.top = "560px"; world.appendChild(pc);
     // ligne série (émetteur de scripts/add-uart.py) : la trame en cours, bit par bit (renderBoard)
     const ser = el("div", "v3-serial"); ser.style.left = "40px"; ser.style.top = "360px"; world.appendChild(ser);
-    const lbl = el("div", "v3-boardlbl"); lbl.textContent = L("ULX3S (schéma simplifié)", "ULX3S (simplified diagram)"); lbl.style.left = "24px"; lbl.style.top = (BOARD.h - 34) + "px";
+    const lbl = el("div", "v3-boardlbl"); lbl.textContent = L("ECP5-5G Evaluation Board (schéma simplifié)", "ECP5-5G Evaluation Board (simplified diagram)"); lbl.style.left = "24px"; lbl.style.top = (BOARD.h - 34) + "px";
     world.appendChild(lbl);
   }
   function buildDie(world) {
@@ -384,7 +386,7 @@ const V3 = (() => {
   // Deux branches : physique (carte → FPGA → tuile → LUT → transistors → silicium) et logique (carte → processeur
   // → bits d'un bloc).  w, h : taille de la planche ; cam : inclinaison et rotation par défaut.
   const LEVELS = {
-    board: { name: "Carte ULX3S", scale: "carte", src: "schéma", w: 900, h: 520, cam: [56, -24] },
+    board: { name: "Carte ECP5-5G EVN", scale: "carte", src: "schéma", w: 900, h: 520, cam: [56, -24] },
     fpga: { name: "FPGA ECP5", scale: "tuiles", src: "nextpnr", w: 1024, h: 784, cam: [0, 0] },
     tile: { name: "Tuile", scale: "tranches", src: "nextpnr", w: 900, h: 620, cam: [0, 0] },
     lut: { name: "LUT", scale: "porte", src: "nextpnr", w: 900, h: 620, cam: [0, 0] },
@@ -393,7 +395,7 @@ const V3 = (() => {
     die: { name: "Processeur p4mm", scale: "blocs", src: "Verilator", w: 1000, h: 600, cam: [56, -24] },
     bits: { name: "Bits", scale: "bascules", src: "Verilator", w: 900, h: 640, cam: [0, 0] },
   };
-  if (LANG === "en") Object.entries({ board: ["ULX3S board", "board", "diagram"], fpga: ["ECP5 FPGA", "tiles"], tile: ["Tile", "slices"],
+  if (LANG === "en") Object.entries({ board: ["ECP5-5G EVN board", "board", "diagram"], fpga: ["ECP5 FPGA", "tiles"], tile: ["Tile", "slices"],
     lut: ["LUT", "gate"], cmos: ["Transistors", "transistors", "illustrative"], si: ["Silicon", "cross-section", "illustrative"],
     die: ["Processor p4mm", "blocks"], bits: ["Bits", "flip-flops"] }).forEach(([k, [n, sc, src]]) => Object.assign(LEVELS[k], { name: n, scale: sc }, src ? { src } : {}));
   const PARENT = { fpga: "board", tile: "fpga", lut: "tile", cmos: "lut", si: "cmos", die: "board", bits: "die" };
@@ -453,13 +455,14 @@ const V3 = (() => {
   const PART_FID = {
     fpga: ["i", "Le boîtier est dessiné ; ce qu'il contient, le processeur et system.v, est simulé (entrez dans la puce)."],
     osc: ["i", "Non simulé : la simulation avance d'un cycle d'horloge à la fois, sans fréquence."],
-    ftdi: ["c", "La puce USB n'est pas simulée. La trame série affichée est calculée à partir de l'octet écrit sur le port (27 cycles par bit, comme l'émetteur de system.v)."],
+    ftdi: ["c", "La puce USB n'est pas simulée. La trame série affichée est calculée à partir de l'octet écrit sur le port (27 cycles par bit, comme l'émetteur du system.v simulé ; sur la carte, 13 cycles à 1,5 MHz pour 115 200 bauds)."],
     usb: ["i", "Dessiné : le câble et la prise ne sont pas simulés."],
     pc: ["c", "Le PC n'est pas simulé. Le texte est décodé (UTF-8) à partir des octets écrits sur le port, qui eux sont mesurés."],
     leds: ["c", "État calculé à partir des écritures sur le port, selon la logique de system.v (compteur, bit 23)."],
     bulb: ["c", "État calculé à partir du bit 23 de la dernière écriture sur le port, selon system.v."],
     gpio: ["i", "Non utilisé par Aizelin : dessiné pour situer la carte."], flash: ["i", "Non utilisée : dessinée."],
-    sdram: ["i", "Non utilisée : dessinée."], sd: ["i", "Non utilisé : dessiné."], hdmi: ["i", "Non utilisé : dessiné."],
+    pmod: ["i", "Dessiné : aucun programme ne s'en sert ; il peut porter la liaison série (UART_PIN=C6)."],
+    pwr: ["i", "Dessinée."], sma: ["i", "Non utilisés : dessinés."],
     rf: ["c", "Valeurs rejouées à partir des écritures enregistrées au retrait ; les registres lus (en bleu) sont déduits de l'instruction décodée."],
     bus: ["m", "Chaque requête (adresse, donnée, lecture ou écriture) est enregistrée à son cycle sur le bus de system.v."],
     ram: ["m", "Accès enregistrés sur le bus ; le contenu de la RAM est rejoué à partir des écritures."],
@@ -469,13 +472,14 @@ const V3 = (() => {
   if (LANG === "en") Object.assign(PART_FID, {
     fpga: ["i", "The package is drawn; what it contains, the processor and system.v, is simulated (enter the chip)."],
     osc: ["i", "Not simulated: the simulation advances one clock cycle at a time, without a frequency."],
-    ftdi: ["c", "The USB chip is not simulated. The serial frame shown is computed from the byte written to the port (27 cycles per bit, like the transmitter of system.v)."],
+    ftdi: ["c", "The USB chip is not simulated. The serial frame shown is computed from the byte written to the port (27 cycles per bit, like the transmitter of the simulated system.v; on the board, 13 cycles at 1.5 MHz for 115,200 baud)."],
     usb: ["i", "Drawn: the cable and socket are not simulated."],
     pc: ["c", "The PC is not simulated. The text is decoded (UTF-8) from the bytes written to the port, which are measured."],
     leds: ["c", "State computed from the writes to the port, following the logic of system.v (counter, bit 23)."],
     bulb: ["c", "State computed from bit 23 of the last write to the port, following system.v."],
     gpio: ["i", "Not used by Aizelin: drawn to place the board."], flash: ["i", "Not used: drawn."],
-    sdram: ["i", "Not used: drawn."], sd: ["i", "Not used: drawn."], hdmi: ["i", "Not used: drawn."],
+    pmod: ["i", "Drawn: no program uses it; it can carry the serial line (UART_PIN=C6)."],
+    pwr: ["i", "Drawn."], sma: ["i", "Not used: drawn."],
     rf: ["c", "Values replayed from the writes recorded at retirement; the registers read (in blue) are inferred from the decoded instruction."],
     bus: ["m", "Every request (address, data, read or write) is recorded at its cycle on the bus of system.v."],
     ram: ["m", "Accesses recorded on the bus; the contents of the RAM are replayed from the writes."],
@@ -792,7 +796,7 @@ const V3 = (() => {
             ch >= 0x80 && ch < 0xc0 && prev >= 0xc2 && prev <= 0xdf ? `Le terminal du PC complète le caractère « ${new TextDecoder().decode(new Uint8Array([prev, ch]))} » (deux octets en UTF-8).` :
             `L'octet ${ox} n'est pas un caractère : le terminal du PC n'affiche rien.`;
           S_("port", "Port", `Le port de sortie reçoit l'octet ${ox}${ch >= 32 && ch < 127 ? ` (« ${String.fromCharCode(ch)} »)` : ""} dans les bits 23..16.`, when, "m");
-          S_("ftdi", "Liaison série", `Sur la carte, system.v envoie l'octet bit par bit sur la ligne série vers le convertisseur USB-série FT231X.`, "");
+          S_("ftdi", "Liaison série", `Sur la carte, system.v envoie l'octet bit par bit sur la ligne série vers la puce USB FT2232H.`, "");
           S_("pc", "PC", term, "");
           // même écriture : LED et ampoule (system.v : ampoule = bit 23, LED 7 = son inverse, LED 0 à 5 = compteur inversé)
           const b23 = (regs[d.rs2] >>> 23) & 1, bits = (~cnt & 63).toString(2).padStart(6, "0");
@@ -857,7 +861,7 @@ const V3 = (() => {
             ch >= 0x80 && ch < 0xc0 && prev >= 0xc2 && prev <= 0xdf ? `The PC's terminal completes the character “${new TextDecoder().decode(new Uint8Array([prev, ch]))}” (two bytes in UTF-8).` :
             `The byte ${ox} is not a character: the PC's terminal displays nothing.`;
           S_("port", "Port", `The output port receives the byte ${ox}${ch >= 32 && ch < 127 ? ` (“${String.fromCharCode(ch)}”)` : ""} in bits 23..16.`, when, "m");
-          S_("ftdi", "Serial line", `On the board, system.v sends the byte bit by bit on the serial line to the FT231X USB-serial converter.`, "");
+          S_("ftdi", "Serial line", `On the board, system.v sends the byte bit by bit on the serial line to the FT2232H USB chip.`, "");
           S_("pc", "PC", term, "");
           const b23 = (regs[d.rs2] >>> 23) & 1, bits = (~cnt & 63).toString(2).padStart(6, "0");
           S_("leds", "LEDs", `The same write advances the LED counter: ${cnt} write${cnt > 1 ? "s" : ""} to the port` +
@@ -1073,7 +1077,7 @@ const V3 = (() => {
     const line = Math.min(T.C.cyc.length - 1, MSG.length - 1);
     if (LANG === "en") return [
       { t: "The board", mode: "explorer", level: "board", part: "fpga", k: 0,
-        p: `<p>A ULX3S board, as a diagram. The large black component is the <b>FPGA</b>, a chip whose circuits you draw yourself: Aizelin's processor was placed in it, written and proved in Rocq, then translated into Verilog and logic gates.</p><p>Around it: the oscillator that sets the pace, the USB-serial converter linked to the PC, eight LEDs and a bulb. Everything that lights up during the tour comes from a simulation of the real Verilog: nothing is made up.</p>` },
+        p: `<p>An ECP5-5G Evaluation Board, as a diagram (the board chosen for the test). The large black component is the <b>FPGA</b>, a chip whose circuits you draw yourself: Aizelin's processor was placed in it, written and proved in Rocq, then translated into Verilog and logic gates.</p><p>Around it: the crystal that sets the pace, the USB chip linked to the PC, eight LEDs and a bulb. Everything that lights up during the tour comes from a simulation of the real Verilog: nothing is made up.</p>` },
       { t: "Power-on", mode: "live", part: "imem", cyc: 300,
         p: `<p>We enter the chip. At power-on, the processor copies the program, word by word, from the RAM into its instruction memory (rules <code>pgmInit</code>, about 4,100 cycles): the program memory, the bus and the RAM light up. Nothing runs yet.</p>` },
       { t: "Boot", mode: "live", part: "csr", cyc: R.cyc[0],
@@ -1091,7 +1095,7 @@ const V3 = (() => {
     ];
     return [
       { t: "La carte", mode: "explorer", level: "board", part: "fpga", k: 0,
-        p: `<p>Une carte ULX3S, schématisée. Le grand composant noir est le <b>FPGA</b>, une puce dont on dessine soi-même les circuits : on y a placé le processeur d'Aizelin, écrit et prouvé en Rocq, puis traduit en Verilog et en portes logiques.</p><p>Autour : l'oscillateur qui donne la cadence, le convertisseur USB-série relié au PC, huit LED et une ampoule. Tout ce qui s'allume pendant la visite vient d'une simulation du vrai Verilog : rien n'est inventé.</p>` },
+        p: `<p>Une carte ECP5-5G Evaluation Board, schématisée (la carte choisie pour l'essai). Le grand composant noir est le <b>FPGA</b>, une puce dont on dessine soi-même les circuits : on y a placé le processeur d'Aizelin, écrit et prouvé en Rocq, puis traduit en Verilog et en portes logiques.</p><p>Autour : le quartz qui donne la cadence, la puce USB reliée au PC, huit LED et une ampoule. Tout ce qui s'allume pendant la visite vient d'une simulation du vrai Verilog : rien n'est inventé.</p>` },
       { t: "Mise sous tension", mode: "live", part: "imem", cyc: 300,
         p: `<p>On entre dans la puce. Au démarrage, le processeur recopie le programme, mot par mot, de la RAM vers sa mémoire d'instructions (règles <code>pgmInit</code>, environ 4 100 cycles) : la mémoire programme, le bus et la RAM s'allument. Rien n'est encore exécuté.</p>` },
       { t: "Amorçage", mode: "live", part: "csr", cyc: R.cyc[0],
@@ -1381,7 +1385,7 @@ const V3 = (() => {
     else if (level === "fpga") {
       const n = D ? D.plc.length : 0;
       h = `<h3>Le FPGA vu de dessus</h3><p class="one">Une grille de ${D ? D.rows : "?"} × ${D ? D.cols : "?"} tuiles. Chaque petit carré clair est une tuile logique utilisée par Aizelin (processeur et system.v) : ${n.toLocaleString("fr-FR")} tuiles.</p>` +
-        `<h4>Ce que montre la vue</h4><p>${fid("r")} Placement réel : la configuration écrite par nextpnr, celle qui deviendrait le flux binaire chargé dans la puce${D && D.note ? ` (${escapeHtml(D.note)})` : ""}. Composant placé : ${D ? D.device : "?"}, même grille de tuiles que la LFE5U-85F de la carte ULX3S.</p>` +
+        `<h4>Ce que montre la vue</h4><p>${fid("r")} Placement réel : la configuration écrite par nextpnr, celle qui deviendrait le flux binaire chargé dans la puce${D && D.note ? ` (${escapeHtml(D.note)})` : ""}. Composant placé : ${D ? D.device : "?"}, la puce même de la carte ECP5-5G Evaluation Board.</p>` +
         `<h4>Légende</h4><p>Carré clair : logique (plus il est opaque, plus ses 8 LUT sont utilisées) ; <span style="color:var(--bp-read)">bleu clair</span> : additionneurs à retenue ; <span style="color:#ffd34d">jaune</span> : RAM distribuée ; cadre vermillon : bloc RAM (DP16KD) ou multiplieur (MULT18X18D).</p>` +
         `<p>Cliquez sur une tuile pour voir ses tranches et ses LUT. <button type="button" data-lvl-go="die">Vue logique : le processeur</button></p>`;
     } else if (level === "tile") {
@@ -1413,7 +1417,7 @@ const V3 = (() => {
   function levelInfoEn(level, D) {
     const n = D ? D.plc.length : 0, wv = "<h4>What the view shows</h4>";
     if (level === "fpga") return `<h3>The FPGA seen from above</h3><p class="one">A grid of ${D ? D.rows : "?"} × ${D ? D.cols : "?"} tiles. Each small light square is a logic tile used by Aizelin (processor and system.v): ${nf(n)} tiles.</p>` +
-      `${wv}<p>${fid("r")} Real placement: the configuration written by nextpnr, the one that would become the bitstream loaded into the chip${D && D.note ? ` (${escapeHtml(noteEn(D.note))})` : ""}. Device placed: ${D ? D.device : "?"}, same grid of tiles as the LFE5U-85F of the ULX3S board.</p>` +
+      `${wv}<p>${fid("r")} Real placement: the configuration written by nextpnr, the one that would become the bitstream loaded into the chip${D && D.note ? ` (${escapeHtml(noteEn(D.note))})` : ""}. Device placed: ${D ? D.device : "?"}, the very chip of the ECP5-5G Evaluation Board.</p>` +
       `<h4>Legend</h4><p>Light square: logic (the more opaque, the more of its 8 LUTs are used); <span style="color:var(--bp-read)">light blue</span>: carry adders; <span style="color:#ffd34d">yellow</span>: distributed RAM; vermilion frame: RAM block (DP16KD) or multiplier (MULT18X18D).</p>` +
       `<p>Click a tile to see its slices and LUTs. <button type="button" data-lvl-go="die">Logical view: the processor</button></p>`;
     if (level === "tile") return `<h3>A tile: 4 slices</h3><p class="one">Each slice holds two LUTs (small 16-bit memories that compute any function of 4 inputs) and two flip-flops (which keep a bit from one cycle to the next).</p>` +
