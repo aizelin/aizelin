@@ -28,7 +28,8 @@
 # gestionnaire du trap et l'interruption se prend dès son mret ; chargements et rangements jamais remplacés ; 667 s.
 # Le premier passage avait signalé les 20 premiers cas comme des écarts : verif/spec/spec_check.ml ne gardait
 # l'interruption du timer que si aucune autre issue ne s'accordait ; il la choisit désormais quand la lecture de mcause
-# par le gestionnaire la désigne.
+# par le gestionnaire la désigne.  Refait sur le Verilog d'isa-conf (clone neuf ~/risc-v-fresh14, spec-check compilé contre
+# son extraction) : les deux campagnes identiques, exécution par exécution (162 s et 624 s).
 set -e
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 : "${SPEC:?SPEC (spec-check construit par scripts/spec-check.sh) requis}"
