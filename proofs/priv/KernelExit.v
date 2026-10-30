@@ -43,7 +43,7 @@ Section KernelExit.
   Lemma hw_ok_mret h : @hw_ok width h -> @hw_ok width (mret_hw h).
   Proof.
     intros Hok.
-    destruct Hok as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17).
+    destruct Hok as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17 & A18 & A19 & A20).
     cbv [hw_ok mret_hw u32] in *. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp
       h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
     repeat match goal with H: _ /\ _ |- _ => destruct H end.
@@ -95,9 +95,9 @@ Section KernelExit.
   Lemma hw_ok_pmpcfg h z : @hw_ok width h -> (z = cfgP0 \/ z = cfgP1) -> @hw_ok width (csr_set h (lookupCSR 928) z).
   Proof.
     intros Hok Hz. rewrite csr_set_pmpcfg0, (land_cfgP z Hz).
-    destruct h as [a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17].
+    destruct h as [a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19].
     cbv [hw_ok hs_pmpcfg0 u32] in *. cbn in *.
-    destruct Hok as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17).
+    destruct Hok as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17 & A18 & A19 & A20).
     destruct A17 as [A17a A17b]. repeat split; first [assumption | lia | (destruct Hz as [Hz | Hz]; rewrite Hz; unfold cfgP0, cfgP1; subst width; assert (HM: 2 ^ 32 = 4294967296) by reflexivity; lia)].
   Qed.
 

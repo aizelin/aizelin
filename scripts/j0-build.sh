@@ -73,6 +73,8 @@ echo "==> Kami : CSR inexistantes en trap (carte de Sail), mtvec.MODE et pmpcfg0
 apply_patch "$kami" "$root/patches/kami/0015-csr-existantes-mtvec-pmpcfg-msip.patch"
 echo "==> Kami : uret et sfence.vma illégales, comme sret (ni extension N ni mode S ; isa-conf2)"
 apply_patch "$kami" "$root/patches/kami/0016-uret-sfence-illegales.patch"
+echo "==> Kami : mstatus.TW écrivable, champ MPRV ajouté à l'état (figé à 0 ; isa-conf2, lot B)"
+apply_patch "$kami" "$root/patches/kami/0017-mstatus-tw-mprv.patch"
 
 echo "==> riscv-coq : CSR de la protection mémoire (pmpcfg0, pmpaddr0 à 3), spécification de base étendue (J3b/A4.0)"
 apply_patch "$root/deps/bedrock2/deps/riscv-coq" "$root/patches/riscv-coq/0001-csr-pmp-pmpcfg0-pmpaddr0-3.patch"

@@ -70,7 +70,7 @@ Section KernelSimple.
   Lemma hw_ok_mepc h v : @hw_ok width h -> 0 <= v < 2 ^ 32 -> @hw_ok width (hs_mepc h (Z.land v (-4))).
   Proof.
     intros Hok Hv.
-    destruct Hok as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17).
+    destruct Hok as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17 & A18 & A19 & A20).
     cbv [hw_ok hs_mepc u32]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp
       h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
     rewrite (land_m4 v) by lia. subst width. change (2 ^ 32) with 4294967296 in *. cbv [u32] in *. change (2 ^ 32) with 4294967296 in *.
@@ -87,7 +87,7 @@ Section KernelSimple.
   Lemma hw_ok_mtvec h v : @hw_ok width h -> 0 <= v < 2 ^ 32 -> @hw_ok width (hs_mtvec h (Z.land v (-4))).
   Proof.
     intros Hok Hv.
-    destruct Hok as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17).
+    destruct Hok as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17 & A18 & A19 & A20).
     cbv [hw_ok hs_mtvec u32]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp
       h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
     rewrite (land_m4 v) by lia. subst width. change (2 ^ 32) with 4294967296 in *. cbv [u32] in *. change (2 ^ 32) with 4294967296 in *.
@@ -275,16 +275,16 @@ Section KernelSimple2.
     intros Hok Hv Hc.
     pose proof Hok as Hok0.
     assert (Hl: 0 <= v < 2 ^ 32) by (rewrite Hw in Hv; exact Hv).
-    destruct Hok as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17).
+    destruct Hok as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17 & A18 & A19 & A20).
     destruct c; cbn in Hc; try discriminate Hc; cbn [csr_set].
     all: first
       [ exact (hw_ok_hs_mscratch h v Hok0 Hv)
       | exact (hw_ok_mepc (Hw := Hw) h v Hok0 Hl)
       | exact (hw_ok_mtvec (Hw := Hw) h v Hok0 Hl)
       | ( cbv [hw_ok hs_mtvec hs_mcause hs_mtval hs_mie hs_mpie hs_mpp hs_msie hs_mtie hs_meie hs_msip hs_pmpcfg0
-               hs_pmpaddr0 hs_pmpaddr1 hs_pmpaddr2 hs_pmpaddr3 u32] in *;
+               hs_pmpaddr0 hs_pmpaddr1 hs_pmpaddr2 hs_pmpaddr3 hs_tw u32] in *;
           cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie
-               h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3] in *;
+               h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3 h_tw h_mprv] in *;
           repeat split;
           first
             [ assumption
