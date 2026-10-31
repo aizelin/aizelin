@@ -95,7 +95,7 @@ Section KernelUser.
   Proof.
     intros Hok Hpc Hc Hi.
     pose proof (hw_ok_mepc (Hw := Hw) h pc Hok Hpc) as H1.
-    destruct H1 as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17).
+    destruct H1 as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17 & A18 & A19 & A20).
     destruct Hok as (B1 & B2 & B3 & B4 & B5 & B6 & B7 & B8 & B9 & B10 & B11 & B12 & B13 & B14 & B15 & B16 & B17).
     cbv [hw_ok trap_hw_i hs_mepc u32 encodePrivMode] in *.
     cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp

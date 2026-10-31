@@ -24,7 +24,8 @@ OP/OP-IMM à funct7 faux, JALR à funct3 non nul, MISC-MEM à funct3 autre que 0
 opcodes inexistants) : trap de cause 2, mtval = le mot (ses 16 bits bas si ses deux bits bas ne valent pas 11 : codage
 d'une instruction de 16 bits, isa-conf) ; fence et fence.i, champs réservés quelconques, s'exécutent comme des NOP.
 Avec GEN_CSR=1 ou GEN_TRAP=1 (J3b/A3.0) : mstatus (0x300), mie (0x304), mip (0x344) lus et écrits champ par champ
-(MIE bit 3, MPIE bit 7, MPP bits 12:11 filtré sur {0, 3} ; MSIE bit 3, MTIE bit 7, MEIE bit 11 ; isa-conf : MSIP en
+(MIE bit 3, MPIE bit 7, MPP bits 12:11 filtré sur {0, 3}, isa-conf2 : TW bit 21 ; MSIE bit 3, MTIE bit 7, MEIE bit 11 ;
+isa-conf : MSIP en
 lecture seule, toujours 0 ; tous les autres bits lisent 0 et s'écrivent sans effet), mcounteren, mhpmcounter3,
 pmpcfg1 (lus 0, écriture ignorée), wfi (sans effet), sfence.vma, uret et sret (isa-conf2 : instruction illégale,
 cause 2, mtval 0 : ni mode S ni extension N) ; les traps mettent MPIE := MIE, MIE := 0,
@@ -49,7 +50,7 @@ TRAP_ON = os.environ.get("GEN_TRAP", "0") == "1" or IRQ_ON
 CSR_ON = os.environ.get("GEN_CSR", "0") == "1" or TRAP_ON
 # scripts/sail-random.sh (GEN_SAIL=1) : rester dans le domaine où l'ISA et le cœur s'accordent, pour comparer le cœur
 # au modèle officiel Sail.  Sont exclus les écarts du cœur à l'ISA qui restent (docs/spec-sail.md) : mcycle et minstret
-# lus 0 (Sail compte), MPRV et TW de mstatus figés ; et les choix laissés par l'ISA où Sail en fait un autre : mtval
+# lus 0 (Sail compte), MPRV de mstatus figé ; et les choix laissés par l'ISA où Sail en fait un autre : mtval
 # d'un trap d'accès CSR et de sfence.vma, uret, sret (isa-conf2 : 0 pour le cœur, le mot pour Sail), code réservé
 # écrit dans mcause, bits de pmpaddr au-delà des 32 bits d'adresse physique.
 SAIL_ON = os.environ.get("GEN_SAIL", "0") == "1"
@@ -392,10 +393,12 @@ def gen(seed, n, cut=None, m_ext=True):
                 # par le cœur, permis sans mode S ; Sail le garde écrivable)
                 f3, rs1f = rnd.choice([2, 3]), 0
             elif SAIL_ON and (addr in (0x300, 0x342) or addr in CSR_PMP):
-                # GEN_SAIL : valeur construite dans un registre, puis csrrw : mstatus (MPRV et TW, figés par le cœur, à 0 ;
-                # MPP réservé exclu), mcause (WLRL : codes existants), pmpaddr (30 bits : Sail n'en garde pas plus)
+                # GEN_SAIL : valeur construite dans un registre, puis csrrw : mstatus (MPRV, figé par le cœur, à 0 ; MPP
+                # réservé exclu ; isa-conf2 : TW écrivable, sans effet ici puisque wfi n'est jamais émis en mode U),
+                # mcause (WLRL : codes existants), pmpaddr (30 bits : Sail n'en garde pas plus)
                 if addr == 0x300:
-                    v = (rnd.getrandbits(1) << 3) | (rnd.getrandbits(1) << 7) | (rnd.choice([0, 3]) << 11)
+                    v = ((rnd.getrandbits(1) << 3) | (rnd.getrandbits(1) << 7) | (rnd.choice([0, 3]) << 11)
+                         | (rnd.getrandbits(1) << 21))
                 elif addr == 0x342:                   # mcause est WLRL : seulement des codes existants
                     v = rnd.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 0x80000003, 0x80000007, 0x8000000B])
                 elif addr == 0x3A0:
@@ -518,6 +521,7 @@ class Ref:
         self.pmp = {a: 0 for a in CSR_PMP}              # A4.0
         # J3b/A3.0 : champs de mstatus, mie, mip (remise à zéro : MPP = U, tout à 0)
         self.mie = self.mpie = self.mpp = 0
+        self.tw = 0                                    # isa-conf2 : mstatus.TW (bit 21), écrivable, wfi sans effet
         self.mode = 3                                  # A3.1 : mode courant (3 = M, 0 = U) ; remise à zéro : M
         self.mtie = self.msie = self.meie = self.msip = 0
         self.replay = list(replay or [])              # A3.2 : pc des interruptions MTI prises par le matériel, dans l'ordre
@@ -528,7 +532,7 @@ class Ref:
         if a in self.pmp:
             return self.pmp[a]
         if a == 0x300:
-            return (self.mpp << 11) | (self.mpie << 7) | (self.mie << 3)
+            return (self.tw << 21) | (self.mpp << 11) | (self.mpie << 7) | (self.mie << 3)
         if a == 0x304:
             return (self.meie << 11) | (self.mtie << 7) | (self.msie << 3)
         if a == 0x344:
@@ -544,7 +548,7 @@ class Ref:
         elif a in self.pmp:
             self.pmp[a] = pmp_legal(new) if a == 0x3A0 else new & MASK
         elif a == 0x300:
-            self.mie, self.mpie = (new >> 3) & 1, (new >> 7) & 1
+            self.mie, self.mpie, self.tw = (new >> 3) & 1, (new >> 7) & 1, (new >> 21) & 1
             if (new >> 11) & 3 in (0, 3):             # MPP : WARL, seulement U (0) et M (3)
                 self.mpp = (new >> 11) & 3
         elif a == 0x304:

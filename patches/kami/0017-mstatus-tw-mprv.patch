@@ -1,0 +1,103 @@
+diff --git a/Kami/Ex/IsaRv32.v b/Kami/Ex/IsaRv32.v
+--- a/Kami/Ex/IsaRv32.v
++++ b/Kami/Ex/IsaRv32.v
+@@ -636,7 +636,10 @@
+              "pmpaddr0" :: Bit 32;
+              "pmpaddr1" :: Bit 32;
+              "pmpaddr2" :: Bit 32;
+-             "pmpaddr3" :: Bit 32 }.
++             "pmpaddr3" :: Bit 32;
++             (* isa-conf2 : mstatus.TW (bit 21) et mstatus.MPRV (bit 17), ajoutés à la fin *)
++             "tw" :: Bool;
++             "mprv" :: Bool }.
+   Definition rv32PrivK: Kind := Struct rv32PrivStr.
+ 
+   Section CsrOps.
+@@ -644,10 +647,15 @@
+ 
+     (* mstatus, mie et mip vus comme des mots : MIE bit 3, MPIE bit 7, MPP bits 12:11 (3 = Machine,
+        0 = User) ; MSIE/MSIP bit 3, MTIE bit 7, MEIE bit 11 ; tout le reste à 0. *)
++    (* isa-conf2 : bit 21 (TW) de mstatus, écrit en concaténation (un littéral > 5000 casse l'imprimeur
++       Bluespec) ; MPRV (bit 17) reste lu 0 jusqu'au lot C *)
++    Definition rv32TwBit: Expr ty (SyntaxKind (Bit 32)) :=
++      {$$(natToWord 11 1), $$(natToWord 21 0)}%kami_expr.
+     Definition rv32MstatusWord (st: Expr ty (SyntaxKind rv32PrivK)): Expr ty (SyntaxKind (Bit 32)) :=
+-      (((IF st!rv32PrivStr@."mie" then ($8 : Expr ty (SyntaxKind (Bit 32))) else $0)
+-        ~| (IF st!rv32PrivStr@."mpie" then ($128 : Expr ty (SyntaxKind (Bit 32))) else $0))
+-       ~| (IF st!rv32PrivStr@."mppm" then ($kmask_MPP : Expr ty (SyntaxKind (Bit 32))) else $0))%kami_expr.
++      ((((IF st!rv32PrivStr@."mie" then ($8 : Expr ty (SyntaxKind (Bit 32))) else $0)
++         ~| (IF st!rv32PrivStr@."mpie" then ($128 : Expr ty (SyntaxKind (Bit 32))) else $0))
++        ~| (IF st!rv32PrivStr@."mppm" then ($kmask_MPP : Expr ty (SyntaxKind (Bit 32))) else $0))
++       ~| (IF st!rv32PrivStr@."tw" then rv32TwBit else $0))%kami_expr.
+     Definition rv32MieWord (st: Expr ty (SyntaxKind rv32PrivK)): Expr ty (SyntaxKind (Bit 32)) :=
+       (((IF st!rv32PrivStr@."msie" then ($8 : Expr ty (SyntaxKind (Bit 32))) else $0)
+         ~| (IF st!rv32PrivStr@."mtie" then ($128 : Expr ty (SyntaxKind (Bit 32))) else $0))
+@@ -873,6 +881,8 @@
+       (UniBit (ConstExtract 7 1 24) rv32CsrNw == $1)%kami_expr.
+     Definition rv32NwB11: Expr ty (SyntaxKind Bool) :=
+       (UniBit (ConstExtract 11 1 20) rv32CsrNw == $1)%kami_expr.
++    Definition rv32NwB21: Expr ty (SyntaxKind Bool) :=
++      (UniBit (ConstExtract 21 1 10) rv32CsrNw == $1)%kami_expr.
+     (* MPP écrit (bits 12:11) : seules les valeurs 3 (Machine) et 0 (User) sont acceptées (WARL),
+        sinon le champ garde sa valeur. *)
+     Definition rv32NwMppm: Expr ty (SyntaxKind Bool) :=
+@@ -943,6 +953,15 @@
+       (IF rv32TrapNow st inst then $$false
+        else IF rv32IsMret inst then !(st!rv32PrivStr@."mppm")
+        else st!rv32PrivStr@."umode")%kami_expr.
++    (* isa-conf2 : TW écrivable (wfi reste sans effet, ce que l'ISA permet : il se termine aussitôt) ; MPRV figé à
++       sa valeur de reset, 0, jusqu'au lot C *)
++    Definition rv32NxTw: Expr ty (SyntaxKind Bool) :=
++      (IF rv32TrapNow st inst then st!rv32PrivStr@."tw"
++       else IF rv32IsMret inst then st!rv32PrivStr@."tw"
++       else IF rv32WrAt kcsr_MSTATUS then rv32NwB21
++       else st!rv32PrivStr@."tw")%kami_expr.
++    Definition rv32NxMprv: Expr ty (SyntaxKind Bool) :=
++      (st!rv32PrivStr@."mprv")%kami_expr.
+   End CsrOps.
+ 
+ 
+@@ -1020,7 +1039,9 @@
+          "pmpaddr0" ::= rv32NxPmpaddr0 ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
+          "pmpaddr1" ::= rv32NxPmpaddr1 ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
+          "pmpaddr2" ::= rv32NxPmpaddr2 ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
+-         "pmpaddr3" ::= rv32NxPmpaddr3 ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr })%kami_expr.
++         "pmpaddr3" ::= rv32NxPmpaddr3 ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "tw" ::= rv32NxTw ty (#st)%kami_expr (#val1)%kami_expr (#inst)%kami_expr;
++         "mprv" ::= rv32NxMprv ty (#st)%kami_expr })%kami_expr.
+ 
+ 
+ 
+@@ -1065,7 +1086,9 @@
+          "pmpaddr0" ::= (#st!rv32PrivStr@."pmpaddr0");
+          "pmpaddr1" ::= (#st!rv32PrivStr@."pmpaddr1");
+          "pmpaddr2" ::= (#st!rv32PrivStr@."pmpaddr2");
+-         "pmpaddr3" ::= (#st!rv32PrivStr@."pmpaddr3") })
++         "pmpaddr3" ::= (#st!rv32PrivStr@."pmpaddr3");
++         "tw" ::= (#st!rv32PrivStr@."tw");
++         "mprv" ::= (#st!rv32PrivStr@."mprv") })
+        else rv32PrivNext ty st val1 val2 pc inst)%kami_expr.
+ 
+   (** Interruptions (A3.1).  Une interruption est prise au commit d'une instruction de classe
+@@ -1130,7 +1153,9 @@
+          "pmpaddr0" ::= (#st!rv32PrivStr@."pmpaddr0");
+          "pmpaddr1" ::= (#st!rv32PrivStr@."pmpaddr1");
+          "pmpaddr2" ::= (#st!rv32PrivStr@."pmpaddr2");
+-         "pmpaddr3" ::= (#st!rv32PrivStr@."pmpaddr3") })
++         "pmpaddr3" ::= (#st!rv32PrivStr@."pmpaddr3");
++         "tw" ::= (#st!rv32PrivStr@."tw");
++         "mprv" ::= (#st!rv32PrivStr@."mprv") })
+        else rv32PrivNextJ ty st val1 val2 pc inst)%kami_expr.
+ 
+   (** * J3b/A4.2 : vérification PMP des chargements et rangements (docs/j3b-zicsr-traps.md §9.8)
+@@ -1262,7 +1287,9 @@
+          "pmpaddr0" ::= (#st!rv32PrivStr@."pmpaddr0");
+          "pmpaddr1" ::= (#st!rv32PrivStr@."pmpaddr1");
+          "pmpaddr2" ::= (#st!rv32PrivStr@."pmpaddr2");
+-         "pmpaddr3" ::= (#st!rv32PrivStr@."pmpaddr3") })%kami_expr.
++         "pmpaddr3" ::= (#st!rv32PrivStr@."pmpaddr3");
++         "tw" ::= (#st!rv32PrivStr@."tw");
++         "mprv" ::= (#st!rv32PrivStr@."mprv") })%kami_expr.
+ 
+   (** Enveloppes de la faute de fetch pour les instructions « Nm » (C4b) : la faute prend la place de
+       l'instruction, avant même une interruption ; le registre destination reste inchangé. *)

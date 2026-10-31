@@ -37,7 +37,7 @@
     evalExpr (rv32FetchBad nwidth type x3 pc) = negb (pmp_fetchR (of_hw h) md (Zmod.unsigned pc)).
   Proof.
     intros Hrel Hal. rewrite ev_fetchBad.
-    destruct Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
+    destruct Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18 & R19 & R20).
     cbv [pmp_fetchR pmp_gate pmp_okR of_hw]. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3].
     rewrite R14, R15, R16, R17, R18, R9.
     destruct (hf9 x3).
@@ -1450,7 +1450,7 @@
   Proof.
     intros Hrel Hm (Hat & Hsz & _) Ha.
     rewrite ev_memFaultD, (mem_gate_eq _ _ _ _ Hm).
-    destruct Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
+    destruct Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18 & R19 & R20).
     cbv [pmp_okR of_hw]. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3].
     rewrite R14, R15, R16, R17, R18, <- R9.
     rewrite Hat, Hsz, Ha. reflexivity.
@@ -1794,13 +1794,13 @@
     0 <= info < 4294967296 ->
     @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) cause info).
   Proof.
-    intros (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13 & O14 & O15 & O16 & O17 & O18) Hmd Hc Hinfo.
+    intros (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13 & O14 & O15 & O16 & O17 & O18 & O19 & O20) Hmd Hc Hinfo.
     pose proof (Zmod.unsigned_range pc) as [Hr | [Hr | Hr]]; [|lia|lia].
     change (2 ^ Z.of_nat 32) with 4294967296 in Hr.
     destruct (land_mask_bounds _ Hr) as [Hl1 Hl2].
     cbv [hw_ok trap_hw_i u32]. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
     change (2 ^ Z.of_nat 32) with 4294967296 in *. change (2 ^ 32) with 4294967296 in *.
-    refine (conj O1 (conj O2 (conj Hl1 (conj Hl2 (conj _ (conj _ (conj _ (conj _ (conj _ (conj O10 (conj O11 (conj O12 (conj O13 (conj O14 (conj O15 (conj O16 (conj O17 O18))))))))))))))))).
+    refine (conj O1 (conj O2 (conj Hl1 (conj Hl2 (conj _ (conj _ (conj _ (conj _ (conj _ (conj O10 (conj O11 (conj O12 (conj O13 (conj O14 (conj O15 (conj O16 (conj O17 (conj O18 (conj O19 O20))))))))))))))))))).
     - lia.
     - lia.
     - left. reflexivity.
@@ -1883,7 +1883,7 @@
     @hw_ok 32 (trap_hw_i h md (Zmod.unsigned pc) cause info).
   Proof.
     intros Hrel Hok Hc Hib Hcause Hinfo.
-    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18).
+    pose proof Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18 & R19 & R20).
     assert (Hmd: md = User \/ md = Machine) by (rewrite R9; destruct (hf9 x3); auto).
     refine (conj _ (conj _ (hw_ok_trap_g h md pc _ _ Hok Hmd Hc Hib))).
     - change (evalExpr (rv32FaultNpc nwidth type x3))
@@ -1892,7 +1892,7 @@
       apply Zmod.unsigned_inj.
       change (Zmod.unsigned (Zmod.and (hf2 x3) (Zmod.not (evalConstT (k := Bit 32) $3))) = Zmod.unsigned (trap_target h)).
       rewrite unsigned_and_mask.
-      replace (trap_target h) with (trap_target (mkHW 0 (h_mtvec h) 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)) by reflexivity.
+      replace (trap_target h) with (trap_target (mkHW 0 (h_mtvec h) 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0)) by reflexivity.
       rewrite trap_target_unsigned, R2; [reflexivity|].
       pose proof (Zmod.unsigned_range (hf2 x3)) as [Hr | [Hr | Hr]]; [|lia|lia].
       rewrite R2 in Hr. change (2 ^ Z.of_nat 32) with 4294967296 in Hr. change (2 ^ 32) with 4294967296. exact Hr.
@@ -1910,7 +1910,7 @@
       change (hf17 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf17 x3).
       change (hf18 (evalExpr (rv32FaultNext nwidth type x3 pc addr inst))) with (hf18 x3).
       refine (conj R1 (conj R2 (conj (fn_mepc x3 pc addr inst) (conj Hcause (conj Hinfo
-              (conj _ (conj _ (conj _ (conj _ (conj R10 (conj R11 (conj R12 (conj R13 (conj R14 (conj R15 (conj R16 (conj R17 R18))))))))))))))))).
+              (conj _ (conj _ (conj _ (conj _ (conj R10 (conj R11 (conj R12 (conj R13 (conj R14 (conj R15 (conj R16 (conj R17 (conj R18 (conj R19 R20))))))))))))))))))).
       + reflexivity.
       + exact R6.
       + rewrite R9. destruct (hf9 x3); reflexivity.
@@ -1952,7 +1952,7 @@
 
   Lemma trap_target_aligned h : @hw_ok 32 h -> regToZ_unsigned (trap_target h) mod 4 = 0.
   Proof.
-    intros (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13 & O14 & O15 & O16 & O17 & O18).
+    intros (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13 & O14 & O15 & O16 & O17 & O18 & O19 & O20).
     cbv [u32] in O2. change (2 ^ width) with 4294967296 in O2. change (2 ^ 32) with 4294967296 in O2.
     cbv [trap_target].
     rewrite (regToZ_ZToReg_small).

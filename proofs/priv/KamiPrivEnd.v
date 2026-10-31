@@ -162,7 +162,7 @@ Section PrivEnd.
 
   (** ** L'état de reset *)
 
-  Definition h_reset : HW := mkHW 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.
+  Definition h_reset : HW := mkHW 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.
 
   Definition m_reset : MetricRiscvMachine :=
     {| getMachine :=
