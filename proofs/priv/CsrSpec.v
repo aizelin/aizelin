@@ -434,6 +434,9 @@ Section CsrSpec.
   Lemma sat_set_tw v m mc r md postF postA :
     mcomp_sat_priv (setCSRField TW v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_tw r v) md).
   Proof. solve_set. Qed.
+  Lemma sat_set_mprv v m mc r md postF postA :
+    mcomp_sat_priv (setCSRField MPRV v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_mprv r v) md).
+  Proof. solve_set. Qed.
   Lemma sat_set_pmpcfg0 v m mc r md postF postA :
     mcomp_sat_priv (setCSRField PMPCfg0 v) (sP m mc r md) postF postA <-> postF tt (sP m mc (set_pmpcfg0 r v) md).
   Proof. solve_set. Qed.
@@ -531,7 +534,7 @@ Section CsrSpec.
     h_mtie: Z; h_msie: Z; h_meie: Z; h_msip: Z;
     (* A4.0 *)
     h_pmpcfg0: Z; h_pmpaddr0: Z; h_pmpaddr1: Z; h_pmpaddr2: Z; h_pmpaddr3: Z;
-    (* isa-conf2 : mstatus.TW (bit 21) écrivable, mstatus.MPRV (bit 17) figé à 0 jusqu'au lot C *)
+    (* isa-conf2 : mstatus.TW (bit 21) écrivable ; mstatus.MPRV (bit 17) écrivable depuis le lot C *)
     h_tw: Z; h_mprv: Z;
   }.
 
@@ -597,6 +600,8 @@ Section CsrSpec.
     mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp) h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip) h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) v h.(h_tw) h.(h_mprv).
   Definition hs_tw (h: HW) (v: Z) : HW :=
     mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp) h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip) h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3) v h.(h_mprv).
+  Definition hs_mprv (h: HW) (v: Z) : HW :=
+    mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp) h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip) h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3) h.(h_tw) v.
 
   Definition of_hw (h: HW) : PrivRegs :=
     mkPrivRegs h.(h_mscratch) h.(h_mepc) h.(h_mtval)
@@ -692,8 +697,9 @@ Section CsrSpec.
   (** [mstatus], [mie] et [mip] vus comme des mots de 32 bits : les champs mémorisés à leur place
       (MIE bit 3, MPIE bit 7, MPP bits 12:11 ; MSIE/MSIP bit 3, MTIE bit 7, MEIE bit 11), tout le
       reste à 0 (D7). *)
-  Definition mstatus_word (h: HW) : Z :=   (* isa-conf2 : TW, bit 21 *)
-    Z.lor (Z.lor (Z.lor (Z.shiftl h.(h_mpp) 11) (Z.shiftl h.(h_mpie) 7)) (Z.shiftl h.(h_mie) 3)) (Z.shiftl h.(h_tw) 21).
+  Definition mstatus_word (h: HW) : Z :=   (* isa-conf2 : TW, bit 21 ; MPRV, bit 17 (lot C) *)
+    Z.lor (Z.lor (Z.lor (Z.lor (Z.shiftl h.(h_mpp) 11) (Z.shiftl h.(h_mpie) 7)) (Z.shiftl h.(h_mie) 3)) (Z.shiftl h.(h_tw) 21))
+          (Z.shiftl h.(h_mprv) 17).
   Definition mie_word (h: HW) : Z :=
     Z.lor (Z.lor (Z.shiftl h.(h_msie) 3) (Z.shiftl h.(h_mtie) 7)) (Z.shiftl h.(h_meie) 11).
   Definition mip_word (h: HW) : Z := Z.shiftl h.(h_msip) 3.
@@ -727,8 +733,9 @@ Section CsrSpec.
     | cMEPC => hs_mepc h (Z.land v (-4))
     | cMCause => hs_mcause h v
     | cMTVal => hs_mtval h v
-    | cMStatus => hs_tw (hs_mie (hs_mpie (hs_mpp h (mpp_filter h.(h_mpp) (bitSlice v 11 13))) (bitSlice v 7 8)) (bitSlice v 3 4))
-                        (bitSlice v 21 22)   (* isa-conf2 : TW écrivable *)
+    | cMStatus => hs_mprv (hs_tw (hs_mie (hs_mpie (hs_mpp h (mpp_filter h.(h_mpp) (bitSlice v 11 13))) (bitSlice v 7 8)) (bitSlice v 3 4))
+                                 (bitSlice v 21 22))   (* isa-conf2 : TW écrivable *)
+                        (bitSlice v 17 18)             (* isa-conf2 lot C : MPRV écrivable *)
     | cMIE => hs_msie (hs_mtie (hs_meie h (bitSlice v 11 12)) (bitSlice v 7 8)) (bitSlice v 3 4)
     | cMIP => h                              (* isa-conf : MSIP en lecture seule *)
     | cPMPCfg0 => hs_pmpcfg0 h (pmp_legal v)  (* isa-conf : W sans R légalisé *)
@@ -972,7 +979,7 @@ Section CsrSpec.
       | (rewrite sat_set_ign by reflexivity; cbn beta)
       | (rewrite sat_set_mpp; cbn beta) | (rewrite sat_set_mpie; cbn beta) | (rewrite sat_set_mie; cbn beta)
       | (rewrite sat_set_mtie; cbn beta) | (rewrite sat_set_msie; cbn beta) | (rewrite sat_set_meie; cbn beta)
-      | (rewrite sat_set_msip; cbn beta) | (rewrite sat_set_tw; cbn beta) ].
+      | (rewrite sat_set_msip; cbn beta) | (rewrite sat_set_tw; cbn beta) | (rewrite sat_set_mprv; cbn beta) ].
 
   Lemma sat_getCSR_five c h m mc md postF postA :
     five c -> hw_ok h ->
@@ -1008,14 +1015,14 @@ Section CsrSpec.
     - rewrite sat_get_mtval, sat_ret. reflexivity.
     - (* mstatus *)
       cbv [CSRGetSet.getCSR_SStatus Spec.Machine.getXLEN]. getloop.
-      cbn [of_hw r_mie r_mpie r_mpp r_tw].
+      cbn [of_hw r_mie r_mpie r_mpp r_tw r_mprv].
       match goal with |- (?pf ?x ?s <-> ?pf ?y ?s) =>
         assert (Ex: x = y); [| rewrite Ex; reflexivity] end.
       apply ZToReg_mod. rewrite Hw.
-      destruct Hok0 as (_ & _ & _ & _ & _ & _ & O7 & O8 & O9 & _ & _ & _ & _ & _ & _ & _ & _ & _ & O19 & _).
+      destruct Hok0 as (_ & _ & _ & _ & _ & _ & O7 & O8 & O9 & _ & _ & _ & _ & _ & _ & _ & _ & _ & O19 & O20).
       cbv [mstatus_word].
-      destruct O7 as [E7 | E7], O8 as [E8 | E8], O9 as [E9 | E9], O19 as [E19 | E19];
-        rewrite E7, E8, E9, E19; vm_compute; reflexivity.
+      destruct O7 as [E7 | E7], O8 as [E8 | E8], O9 as [E9 | E9], O19 as [E19 | E19], O20 as [E20 | E20];
+        rewrite E7, E8, E9, E19, E20; vm_compute; reflexivity.
     - (* mie *)
       getloop.
       cbn [of_hw r_mtie r_msie r_meie].
@@ -1043,6 +1050,8 @@ Section CsrSpec.
 
   (** isa-conf2 : [set_tw] est [hs_tw] vu par [of_hw]. *)
   Lemma of_hw_set_tw h t : set_tw (of_hw h) t = of_hw (hs_tw h t).
+  Proof. reflexivity. Qed.
+  Lemma of_hw_set_mprv h t : set_mprv (of_hw h) t = of_hw (hs_mprv h t).
   Proof. reflexivity. Qed.
 
   (** [set_mpp] est le filtre WARL de [mpp_filter] appliqué au champ. *)
@@ -1076,7 +1085,7 @@ Section CsrSpec.
     - (* mstatus *)
       cbv [CSRGetSet.setCSR_SStatus CSRGetSet.getCSR_SStatus Spec.Machine.getXLEN].
       fzloop.
-      rewrite ?of_hw_set_tw, of_hw_set_mpp. reflexivity.
+      rewrite ?of_hw_set_tw, ?of_hw_set_mprv, of_hw_set_mpp. reflexivity.
     - (* mie *)
       fzloop. reflexivity.
     - (* mip *)
@@ -1377,10 +1386,12 @@ Section CsrSpec.
 
   (** ** [ecall], [ebreak], [mret], [sret], [uret], et le mot nul *)
 
+  (** isa-conf2 lot C : [mret] qui ne retourne pas en mode M ([MPP] ≠ 3) remet [MPRV] à 0 (patches/riscv-coq/0006). *)
+  Definition mret_mprv (h: HW) : Z := if Z.eqb h.(h_mpp) 3 then h.(h_mprv) else 0.
   Definition mret_hw (h: HW) : HW :=
     mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mpie) 1 0
          h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
-         h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3) h.(h_tw) h.(h_mprv).
+         h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3) h.(h_tw) (mret_mprv h).
 
   Definition sys_post (ci: InstructionCSR) (m: RiscvMachine) (mc: MetricLog) (h: HW) (md: PrivMode)
              (postF: unit -> MPrivMachine -> Prop) (postA: MPrivMachine -> Prop) : Prop :=
@@ -1438,10 +1449,15 @@ Section CsrSpec.
         exact (proj2 (elim_raiseException 2 (fun _ => Return tt) m mc h md _ _ (Hw0 2 ltac:(lia)) H)).
       + cbv [when] in H. try rewrite El in H. rewrite sat_ret in H.
         rewrite sat_bind, sat_get_mpp in H. cbn beta in H.
-        rewrite sat_bind, sat_set_mpp in H. rewrite sat_bind, sat_set_mode in H.
-        rewrite sat_bind, sat_get_mpie in H. rewrite sat_bind, sat_set_mpie in H.
-        rewrite sat_bind, sat_set_mie in H. rewrite sat_bind, sat_get_mepc in H.
-        apply elim_setPC in H. exact H.
+        (* isa-conf2 lot C : MPRV remis à 0 si MPP ≠ M *)
+        rewrite sat_bind in H. cbv [when] in H. change (r_mpp (of_hw h)) with (h_mpp h) in H.
+        cbv [mret_hw mret_mprv].
+        destruct (Z.eqb h.(h_mpp) 3) eqn:E3; cbn [negb] in H;
+          [rewrite sat_ret in H | rewrite sat_set_mprv in H]; cbn beta in H.
+        all: rewrite sat_bind, sat_set_mpp in H; rewrite sat_bind, sat_set_mode in H.
+        all: rewrite sat_bind, sat_get_mpie in H; rewrite sat_bind, sat_set_mpie in H.
+        all: rewrite sat_bind, sat_set_mie in H; rewrite sat_bind, sat_get_mepc in H.
+        all: apply elim_setPC in H; exact H.
     - (* sret : instruction illégale dans tous les modes (isa-conf2) *)
       exact (proj2 (elim_raiseException 2 (fun _ => Return tt) m mc h md _ _ (Hw0 2 ltac:(lia)) H)).
     - (* uret : instruction illégale (isa-conf2) *)
