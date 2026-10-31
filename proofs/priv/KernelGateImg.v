@@ -64,13 +64,14 @@ Section GateImg.
   (** La PMP de l'image laisse passer, en mode M, tout accès du noyau dans [S ⊆ S_img] et tout accès de
       périphérique aligné. *)
   Lemma gate_img (S: word -> Prop) (h: HW) :
-    PmpAny h -> (forall k, S k -> S_img k) -> GateS S (of_hw h) Machine.
+    PmpAny h -> h.(h_mprv) = 0 -> (forall k, S k -> S_img k) -> GateS S (of_hw h) Machine.
   Proof.
-    intros Hp Hsub at_ x n Hn Ha.
+    intros Hp Hv0 Hsub at_ x n Hn Ha.
     assert (HA : PmpA h /\ (h_pmpcfg0 h = cfgP0 \/ h_pmpcfg0 h = cfgP1)).
     { destruct Hp as [(Hc & HA) | (Hc & HA)]; [split; [exact HA | left; exact Hc] | split; [exact HA | right; exact Hc]]. }
     destruct HA as ((Ha0 & Ha1 & Ha2 & Ha3) & Hcc).
-    cbv [pmp_gate pmp_okR of_hw]. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3].
+    cbv [pmp_gate]. rewrite (data_mode_0 (of_hw h) Machine Hv0).   (* isa-conf2 lot C *)
+    cbv [pmp_okR of_hw]. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3].
     rewrite Ha0, Ha1, Ha2, Ha3.
     change (regToZ_unsigned x) with (Zmod.unsigned x).
     destruct Ha as [Hw | (Hm & Hal)].
@@ -137,7 +138,7 @@ Section RTRestricted.
       sur ce domaine et sur les fenêtres de périphériques. *)
   Lemma RT_embed_restricted (h: HW) (b0: MetricRiscvMachine) (m2: Mem) (Q: MPrivMachine -> Prop)
         (P: MetricRiscvMachine -> Prop) :
-    PmpAny h ->
+    PmpAny h -> h.(h_mprv) = 0 ->
     (forall k, map.get (getMem (getMachine b0)) k <> None -> S_img k) ->
     Fr (fun k => map.get (getMem (getMachine b0)) k <> None) m2 ->
     runsToNonDet.runsTo (fun (b: MetricRiscvMachine) (mid: MetricRiscvMachine -> Prop) =>
@@ -146,10 +147,10 @@ Section RTRestricted.
        RT (extMP m2 (mkMPrivMachine b' (of_hw h) Machine)) Q) ->
     RT (extMP m2 (mkMPrivMachine b0 (of_hw h) Machine)) Q.
   Proof.
-    intros Hp Hsub Hf Hrun Hcont.
+    intros Hp Hv0 Hsub Hf Hrun Hcont.
     set (S := fun k => map.get (getMem (getMachine b0)) k <> None).
     assert (Hd0 : dom_in S (getMachine b0)) by (intros k Hk; exact Hk).
-    assert (HG : GateS S (of_hw h) Machine) by exact (gate_img S h Hp Hsub).
+    assert (HG : GateS S (of_hw h) Machine) by exact (gate_img S h Hp Hv0 Hsub).
     pose proof (RT_embed_S (of_hw h) Machine S
                   (fun s => exists b', s = mkMPrivMachine b' (of_hw h) Machine /\ P b' /\ dom_in S (getMachine b'))
                   P b0 HG Hd0 Hrun) as H0.

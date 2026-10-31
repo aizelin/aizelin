@@ -118,11 +118,11 @@ Section KernelBoot2.
 
 
   (** Les CSR après l'initialisation : [mscratch = 0x840], [mtvec = 0x100], [mepc = 0x2000],
-      [mstatus = 0] (MIE = MPIE = 0, MPP = U, TW = 0), la PMP de [boot.s] ; [mcause], [mtval], les bits
-      de [mie]/[mip] et MPRV (figé, isa-conf2) gardent leur valeur de reset. *)
+      [mstatus = 0] (MIE = MPIE = 0, MPP = U, TW = 0, MPRV = 0 : isa-conf2), la PMP de [boot.s] ; [mcause],
+      [mtval] et les bits de [mie]/[mip] gardent leur valeur de reset. *)
   Definition hboot (h: HW) : HW :=
     mkHW 0x840 0x100 0x2000 h.(h_mcause) h.(h_mtval) 0 0 0 h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
-         0x0B000D00 0x800 0xC00 0x1000 0x1800 0 h.(h_mprv).
+         0x0B000D00 0x800 0xC00 0x1000 0x1800 0 0.
 
   Lemma boot_head_len : length boot_head = 22%nat.
   Proof. reflexivity. Qed.
