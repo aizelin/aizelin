@@ -9,7 +9,7 @@
   // RV32IM hors système (op, op-imm, lui, auipc, jal, jalr, branchement, fence), cible de saut ou de branchement pris
   // alignée sur 4 (pas de C), pas d'interruption en attente et validée (mtie·mtip ou msie·msip, et le mode l'autorise :
   // toujours en U, MIE en M), fetch permis par la PMP (PmpSpec.pmp_ok ; toujours en mode M), pc aligné. Dispositions : e2w (`proc_m9_pff_rv`) = valide 236, dst 233:229, val1 192:161, val2 160:129, rawInst 128:97,
-  // curPc 96:65, nextPc 64:33, val 31:0 ; `proc_m13_priv` : mie 167, umode 164, mtie 163, msie 162, msip 160.
+  // curPc 96:65, nextPc 64:33, val 31:0 ; `proc_m13_priv` (330 bits depuis isa-conf2 : tw 1, mprv 0 en fin de bloc) : mie 169, umode 166, mtie 165, msie 164, msip 162.
   // Tout état admis : contrôle borné de profondeur 1 exhaustif.
 `ifdef FORMAL
   wire        fw_fire = WILL_FIRE_RL_proc_m13_wbNm || WILL_FIRE_RL_proc_m13_wbNmZ;
@@ -61,9 +61,9 @@
         end
     end
   endfunction
-  wire fw_umode = proc_m13_priv[164];
-  wire fw_irq = (fw_umode || proc_m13_priv[167]) && ((proc_m13_priv[163] && proc_m13_mtip) || (proc_m13_priv[162] && proc_m13_priv[160]));
-  wire fw_pmpf = !fw_pmp_fetch_ok(proc_m13_priv[159:128], proc_m13_priv[127:96], proc_m13_priv[95:64], proc_m13_priv[63:32], proc_m13_priv[31:0], fw_pc, fw_umode);
+  wire fw_umode = proc_m13_priv[166];
+  wire fw_irq = (fw_umode || proc_m13_priv[169]) && ((proc_m13_priv[165] && proc_m13_mtip) || (proc_m13_priv[164] && proc_m13_priv[162]));
+  wire fw_pmpf = !fw_pmp_fetch_ok(proc_m13_priv[161:130], proc_m13_priv[129:98], proc_m13_priv[97:66], proc_m13_priv[65:34], proc_m13_priv[33:2], fw_pc, fw_umode);
   wire fw_notrap = fw_legal && !(fw_jump && fw_target[1:0] != 2'b00) && !fw_irq && !fw_pmpf && fw_pc[1:0] == 2'b00;
   // opérandes capturés cohérents avec le banc de registres (ce que les marques d'attente garantissent dans tout état
   // atteignable ; Kami lit le banc pour la cible, les opérandes capturés pour le désalignement)
