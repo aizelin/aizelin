@@ -91,6 +91,9 @@ if [ -f "$GEN/mkTop.v" ] && [ -f "$BSC_LIB/FIFO2.v" ]; then
   # instructions CSR au retrait, inlinées dans mkTop.v (T3 : lecture, écriture filtrée, permissions, carte des CSR)
   python3 "$root/scripts/formal-system.py" --mktop --csr-inline "$GEN/mkTop.v" mkTop_csr.v
   python3 "$root/scripts/formal-system.py" --mktop --csr-inline --mute-csr "$GEN/mkTop.v" mkTop_csr_mut.v
+  # invariant des époques, par induction (T3)
+  python3 "$root/scripts/formal-system.py" --mktop --epoch-inline "$GEN/mkTop.v" mkTop_epoch.v
+  python3 "$root/scripts/formal-system.py" --mktop --epoch-inline --mute-epoch "$GEN/mkTop.v" mkTop_epoch_mut.v
   cp "$BSC_LIB/FIFO2.v" FIFO2.v
   cp "$BSC_LIB/RegFile.v" "$GEN/mkBramInst.v" "$root/verif/formal/top.sby" .
   run_sby top.sby

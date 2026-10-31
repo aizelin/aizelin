@@ -9,7 +9,7 @@
   //  2. sinon, saut ou branchement pris à cible désalignée : cause 0, mtval = la cible (A2.2) ;
   //  3. sinon, ecall : cause 11 (mode M) ou 8 (mode U) ; ebreak : cause 3 ; mtval = 0 ;
   //  4. sinon, mret : en mode M pas de trap — pc = mepc, MIE ← MPIE, MPIE ← 1, MPP ← 0, mode ← MPP — ; en mode U, illégale
-  //     (cause 2, mtval 0) ;
+  //     (cause 2, mtval 0) ; wfi (0x10500073) : un nop — pc + 4, rien d'écrit (le matériel n'attend pas) ;
   //  5. sinon, instruction illégale hors système (opcode inconnu, funct3/funct7 interdits) : cause 2, mtval = le mot, ou ses
   //     16 bits bas quand ses deux bits bas ne valent pas 11 (codage d'une instruction de 16 bits ; DecodeValid.ill_tval).
   // Entrée en trap (0 à 5) : mepc = pc & ~3, mcause, mtval, MIE ← 0, MPIE ← MIE, MPP ← mode courant (1 = M), mode ← M, le reste
@@ -79,6 +79,7 @@
   wire ft_ebrk  = !ft_pmpf && !ft_irq && !ft_misal && ft_inst == 32'h00100073;
   wire ft_mretx = !ft_pmpf && !ft_irq && !ft_misal && ft_inst == 32'h30200073;
   wire ft_mret  = ft_mretx && !ft_umode;
+  wire ft_wfi   = !ft_pmpf && !ft_irq && !ft_misal && ft_inst == 32'h10500073;   // wfi : un nop pour le matériel
   wire ft_illeg = !ft_pmpf && !ft_irq && !ft_misal && ((!ft_legal && ft_op != 7'h73) || (ft_mretx && ft_umode));
   wire ft_trap  = ft_pmpf || ft_irq || ft_misal || ft_ecall || ft_ebrk || ft_illeg;
   wire [31:0] ft_cause = ft_pmpf ? 32'd1 : ft_irq ? {1'b1, 28'd0, ((ft_msie && ft_msip) ? 3'd3 : 3'd7)} : ft_misal ? 32'd0 :
@@ -102,6 +103,12 @@
       if (proc_m7_pff_rv$EN_port0__write) assert (proc_m7_pff_rv$port0__write_1 == {1'b1, ft_pc, ft_vec});
       if (proc_m4_rf$EN) assert (proc_m4_rf$D_IN == proc_m4_rf);
       assert (!(proc_m13_stall$EN && proc_m13_stall$D_IN));
+    end
+    if (ft_wfi) begin
+      if (proc_m13_priv$EN) assert (ft_nv == ft_pv);
+      assert (proc_m7_pff_rv$EN_port0__write == (ft_npc != ft_pc + 32'd4));
+      if (proc_m7_pff_rv$EN_port0__write) assert (proc_m7_pff_rv$port0__write_1 == {1'b1, ft_pc, ft_pc + 32'd4});
+      if (proc_m4_rf$EN) assert (proc_m4_rf$D_IN == proc_m4_rf);
     end
     if (ft_mret) begin
       assert (proc_m13_priv$EN);

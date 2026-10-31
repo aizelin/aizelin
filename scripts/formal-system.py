@@ -18,6 +18,8 @@ Usage : formal-system.py [--ancienne-ram | --clint-mute | --uart-mute] <system.v
             (--compose : l'hypothèse sur le cœur de system_props.v devient une assertion, pour la composition avec le
             vrai mkTop)
         formal-system.py --m <mkMCheck.v compilé par bsc> <mkMCheck_formal.v>     (m_props.v inséré dans mkMCheck, T3)
+        formal-system.py --mktop --epoch-inline [--mute-epoch] <mkTop.v engendré> <mkTop_epoch.v>
+            (top_props.v + top_epoch_props.v : invariant des époques par induction, T3)
         formal-system.py --mktop --csr-inline [--mute-csr] <mkTop.v engendré> <mkTop_csr.v>
             (top_csr_props.v inséré dans mkTop : instructions CSR ≡ spécification privilégiée, T3 ; --mute-csr : misa faux)
         formal-system.py --mktop --trap-inline [--mute-trap] <mkTop.v engendré> <mkTop_trap.v>
@@ -108,6 +110,15 @@ def mktop(args):
             s2 = re.sub(r"assign proc_m13_priv\$EN =\n(.*?) ;", "assign proc_m13_priv$EN = 1'b0 ;", s, count=1, flags=re.S)
             assert s2 != s, "ni misa ni autorisation d'écriture du bloc privilégié"
             s = s2
+    if "--epoch-inline" in args:
+        if "--mute-epoch" in args:
+            # la correction du pc ne bascule plus l'époque du fetch : les époques se désaccordent
+            old = "assign proc_m10_fEpoch$EN = WILL_FIRE_RL_proc_m10_modifyPc ;"
+            assert s.count(old) == 1, "bascule de fEpoch introuvable"
+            s = s.replace(old, "assign proc_m10_fEpoch$EN = 1'b0 ;")
+        s = insert_props(s, "mkTop", props_file("top_props.v") + "\n" + props_file("top_epoch_props.v"))
+        open(dst, "w", encoding="utf-8", newline="\n").write(s)
+        return print(f"{dst} : propriétés du protocole et des époques insérées dans mkTop")
     if "--csr-inline" in args:
         s = insert_props(s, "mkTop", props_file("top_csr_props.v"))
         open(dst, "w", encoding="utf-8", newline="\n").write(s)
