@@ -15,6 +15,7 @@
 # inliné (T3) : mkTop_fetch.v = mkTop.v + verif/formal/top_fetch_props.v, mkTop_fetch_mut.v : adresse d'instruction décalée.
 # Contrôle du pipeline (T3) : mkTop_ctl.v = mkTop.v + verif/formal/top_ctl_props.v, mkTop_ctl_mut.v : garde d'execBypass.
 # Retrait sans trap (T3) : mkTop_wb.v = mkTop.v + verif/formal/top_wb_props.v, mkTop_wb_mut.v : rd non écrit.
+# Entrée en trap (T3) : mkTop_trap.v = mkTop.v + verif/formal/top_trap_props.v, mkTop_trap_mut.v : bloc privilégié non écrit.
 [tasks]
 fifo2_prove
 fifo2_prove32
@@ -37,6 +38,8 @@ top_ctl_prove
 top_ctl_mut
 top_wb_prove
 top_wb_mut
+top_trap_prove
+top_trap_mut
 
 [options]
 fifo2_prove: mode prove
@@ -91,6 +94,11 @@ top_wb_prove: depth 1
 top_wb_mut: mode bmc
 top_wb_mut: depth 1
 top_wb_mut: expect fail
+top_trap_prove: mode bmc
+top_trap_prove: depth 1
+top_trap_mut: mode bmc
+top_trap_mut: depth 1
+top_trap_mut: expect fail
 
 [engines]
 smtbmc yices
@@ -141,6 +149,10 @@ top_wb_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v
 top_wb_prove: prep -top mkTop
 top_wb_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_wb_mut.v
 top_wb_mut: prep -top mkTop
+top_trap_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_trap.v
+top_trap_prove: prep -top mkTop
+top_trap_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_trap_mut.v
+top_trap_mut: prep -top mkTop
 
 [files]
 FIFO2_formal.v
@@ -167,3 +179,5 @@ mkTop_ctl.v
 mkTop_ctl_mut.v
 mkTop_wb.v
 mkTop_wb_mut.v
+mkTop_trap.v
+mkTop_trap_mut.v
