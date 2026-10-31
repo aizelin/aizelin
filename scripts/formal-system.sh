@@ -11,8 +11,8 @@
 # une requête en vol après le chargement initial, chargement initial en lectures RAM) ; enfin la composition du vrai
 # system.v et du vrai mkTop, où les hypothèses de chaque côté sur l'autre deviennent des assertions ; et l'étage
 # d'exécution inliné dans mkTop.v (LUI, AUIPC, JAL/JALR, OP-IMM, OP avec l'extension M) et l'étage de décodage (classe,
-# destination, adresses, octets, opérandes) égalent la sémantique de l'ISA (T3, top_exec_prove, top_dec_prove ;
-# l'enveloppe M compilée à part : formal-m.sh).
+# destination, adresses, octets, opérandes) et l'étage mémoire (requêtes, valeur chargée, pc suivant) égalent la
+# sémantique de l'ISA (T3, top_exec_prove, top_dec_prove, top_mem_prove ; l'enveloppe M compilée à part : formal-m.sh).
 #
 # Usage : scripts/formal-system.sh            (dans un clone construit : deps/bedrock2 présent)
 #   B=<arbre bedrock2>  OUT=<dossier de travail>  UART_DIV=<cycles par bit>  TASKS="ram_prove ..." (sous-ensemble)
@@ -65,6 +65,9 @@ if [ -f "$GEN/mkTop.v" ] && [ -f "$BSC_LIB/FIFO2.v" ]; then
   # étage de décodage inliné dans mkTop.v (T3 : classe, destination, adresses, octets, opérandes)
   python3 "$root/scripts/formal-system.py" --mktop --dec-inline "$GEN/mkTop.v" mkTop_dec.v
   python3 "$root/scripts/formal-system.py" --mktop --dec-inline --mute-dec "$GEN/mkTop.v" mkTop_dec_mut.v
+  # étage mémoire inliné dans mkTop.v (T3 : requêtes émises, mise en attente, valeur chargée, pc suivant)
+  python3 "$root/scripts/formal-system.py" --mktop --mem-inline "$GEN/mkTop.v" mkTop_mem.v
+  python3 "$root/scripts/formal-system.py" --mktop --mem-inline --mute-mem "$GEN/mkTop.v" mkTop_mem_mut.v
   cp "$BSC_LIB/FIFO2.v" FIFO2.v
   cp "$BSC_LIB/RegFile.v" "$GEN/mkBramInst.v" "$root/verif/formal/top.sby" .
   run_sby top.sby

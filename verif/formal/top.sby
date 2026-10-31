@@ -10,7 +10,8 @@
 # à la mise sous tension), sommet `system` ; mkTop_full_mut.v : le cœur ne consomme plus les réponses. Étage
 # d'exécution inliné (T3) : mkTop_exec.v = mkTop.v + verif/formal/top_exec_props.v (tout état admis, contrôle borné de
 # profondeur 1 exhaustif), mkTop_exec_mut.v : un reste devient une division. Décodage inliné (T3) : mkTop_dec.v =
-# mkTop.v + verif/formal/top_dec_props.v, mkTop_dec_mut.v : le premier opérande est lu au registre rs2.
+# mkTop.v + verif/formal/top_dec_props.v, mkTop_dec_mut.v : le premier opérande est lu au registre rs2. Étage mémoire
+# inliné (T3) : mkTop_mem.v = mkTop.v + verif/formal/top_mem_props.v, mkTop_mem_mut.v : lb sans extension de signe.
 [tasks]
 fifo2_prove
 fifo2_prove32
@@ -25,6 +26,8 @@ top_exec_prove
 top_exec_mut
 top_dec_prove
 top_dec_mut
+top_mem_prove
+top_mem_mut
 
 [options]
 fifo2_prove: mode prove
@@ -59,6 +62,11 @@ top_dec_prove: depth 1
 top_dec_mut: mode bmc
 top_dec_mut: depth 1
 top_dec_mut: expect fail
+top_mem_prove: mode bmc
+top_mem_prove: depth 1
+top_mem_mut: mode bmc
+top_mem_mut: depth 1
+top_mem_mut: expect fail
 
 [engines]
 smtbmc yices
@@ -93,6 +101,10 @@ top_dec_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.
 top_dec_prove: prep -top mkTop
 top_dec_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_dec_mut.v
 top_dec_mut: prep -top mkTop
+top_mem_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_mem.v
+top_mem_prove: prep -top mkTop
+top_mem_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_mem_mut.v
+top_mem_mut: prep -top mkTop
 
 [files]
 FIFO2_formal.v
@@ -111,3 +123,5 @@ mkTop_exec.v
 mkTop_exec_mut.v
 mkTop_dec.v
 mkTop_dec_mut.v
+mkTop_mem.v
+mkTop_mem_mut.v
