@@ -41,7 +41,7 @@ jobs:
           tar xzf suite.tgz
           ./oss-cad-suite/bin/yosys -V
           ./oss-cad-suite/bin/yices-smt2 --version | head -1
-      - name: formal-system.sh (system.v : dix tâches ; mkTop.v : tâches rapides sur verif/formal/gen)
+      - name: "formal-system.sh : system.v (dix tâches) et mkTop.v (tâches rapides, verif/formal/gen)"
         run: RAPIDE=1 FORMAL_TOOLS="$PWD/oss-cad-suite" B="$PWD/deps/bedrock2" OUT="$PWD/tmp/formal" bash scripts/formal-system.sh
       - name: journaux sby en cas d'échec
         if: failure()
