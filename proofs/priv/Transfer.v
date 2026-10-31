@@ -478,15 +478,16 @@ Section Transfer.
       | (eapply NAP_act; [exact I | let r := fresh "r" in intro r; nap2])
       | (cbv [when]; apply NAP_if; nap2) ].
 
-  (** L'accès aux données d'une instruction de chargement ou de rangement est permis par la PMP. *)
+  (** L'accès aux données d'une instruction de chargement ou de rangement est permis par la PMP (isa-conf2 lot C : avec le mode
+      des données, [data_mode]). *)
   Definition mem_gate (cs: PrivRegs) (md: PrivMode) (regs: Registers) (i: InstructionI) : bool :=
     match i with
-    | Lb _ rs1 imm | Lbu _ rs1 imm => pmp_okR cs md Load (regToZ_unsigned (add (getReg regs rs1) (ZToReg imm))) 1
-    | Lh _ rs1 imm | Lhu _ rs1 imm => pmp_okR cs md Load (regToZ_unsigned (add (getReg regs rs1) (ZToReg imm))) 2
-    | Lw _ rs1 imm => pmp_okR cs md Load (regToZ_unsigned (add (getReg regs rs1) (ZToReg imm))) 4
-    | Sb rs1 _ imm => pmp_okR cs md Store (regToZ_unsigned (add (getReg regs rs1) (ZToReg imm))) 1
-    | Sh rs1 _ imm => pmp_okR cs md Store (regToZ_unsigned (add (getReg regs rs1) (ZToReg imm))) 2
-    | Sw rs1 _ imm => pmp_okR cs md Store (regToZ_unsigned (add (getReg regs rs1) (ZToReg imm))) 4
+    | Lb _ rs1 imm | Lbu _ rs1 imm => pmp_okR cs (data_mode cs md) Load (regToZ_unsigned (add (getReg regs rs1) (ZToReg imm))) 1
+    | Lh _ rs1 imm | Lhu _ rs1 imm => pmp_okR cs (data_mode cs md) Load (regToZ_unsigned (add (getReg regs rs1) (ZToReg imm))) 2
+    | Lw _ rs1 imm => pmp_okR cs (data_mode cs md) Load (regToZ_unsigned (add (getReg regs rs1) (ZToReg imm))) 4
+    | Sb rs1 _ imm => pmp_okR cs (data_mode cs md) Store (regToZ_unsigned (add (getReg regs rs1) (ZToReg imm))) 1
+    | Sh rs1 _ imm => pmp_okR cs (data_mode cs md) Store (regToZ_unsigned (add (getReg regs rs1) (ZToReg imm))) 2
+    | Sw rs1 _ imm => pmp_okR cs (data_mode cs md) Store (regToZ_unsigned (add (getReg regs rs1) (ZToReg imm))) 4
     | _ => true
     end.
 
