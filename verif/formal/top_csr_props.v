@@ -1,10 +1,11 @@
   // ---- Vérification formelle (T3, scripts/formal-system.sh, tâche top_csr_prove) : les instructions CSR au retrait **dans mkTop.v** ----
   // Référence écrite d'après la spécification privilégiée en Coq du projet (proofs/priv/CsrSpec.v : csr_get, csr_set,
   // ccls_of, cread, cwrite, csr_isw, csr_nontrap, csr_post ; PmpSpec.pmp_legal ; carte des CSR existantes de
-  // patches/riscv-coq/0004, relevée sur Sail), non d'après l'expression imprimée par Kami. Règles wbNm et wbNmZ, en mode M,
-  // pc aligné, sans interruption prise, destination cohérente, pour les six formes de Zicsr (csrrw, csrrs, csrrc et leurs
-  // formes immédiates) :
-  //  - une adresse inexistante, ou une écriture sur une CSR en lecture seule (bits 11:10 à 11), lève l'instruction illégale
+  // patches/riscv-coq/0004, relevée sur Sail), non d'après l'expression imprimée par Kami. Règles wbNm et wbNmZ, dans les
+  // deux modes, pc aligné, sans faute PMP de fetch ni interruption prise, destination cohérente, pour les six formes de
+  // Zicsr (csrrw, csrrs, csrrc et leurs formes immédiates) :
+  //  - une adresse inexistante, une écriture sur une CSR en lecture seule (bits 11:10 à 11), ou tout accès depuis le mode U
+  //    (toutes les CSR existantes sont de niveau M), lève l'instruction illégale
   //    (cause 2, mtval 0, entrée en trap de top_trap_props.v) ;
   //  - sinon rd reçoit la valeur lue : les treize CSR mémorisées (mscratch, mtvec, mepc, mcause, mtval, mstatus = MPP·MPIE·MIE,
   //    mie = MSIE·MTIE·MEIE, mip = MSIP, pmpcfg0, pmpaddr0..3), misa = 0x40101100, les autres CSR existantes 0 ;
@@ -30,7 +31,27 @@
   wire [327:0] fs_pv = proc_m13_priv, fs_nv = proc_m13_priv$D_IN;
   wire fs_mie = fs_pv[167], fs_mpie = fs_pv[166], fs_mppm = fs_pv[165], fs_umode = fs_pv[164];
   wire fs_mtie = fs_pv[163], fs_msie = fs_pv[162], fs_meie = fs_pv[161], fs_msip = fs_pv[160];
-  wire fs_irq = ((fs_mtie && proc_m13_mtip) || (fs_msie && fs_msip)) && fs_mie;
+  wire fs_irq = ((fs_mtie && proc_m13_mtip) || (fs_msie && fs_msip)) && (fs_umode || fs_mie);
+  // PMP du fetch (PmpSpec.pmp_ok, accès Instr de 4 octets au pc aligné : un seul mot w) : la première entrée TOR
+  // (bit 3 de son octet de pmpcfg0) dont la région [pmpaddr(i-1), pmpaddr(i)) (pmpaddr(-1) = 0) touche w décide ;
+  // en mode U elle doit contenir w et porter X (bit 2) ; aucune entrée : refus en mode U. En mode M : toujours permis.
+  function fs_pmp_fetch_ok;
+    input [31:0] cfg0; input [31:0] a0; input [31:0] a1; input [31:0] a2; input [31:0] a3; input [31:0] pc; input umode;
+    reg [31:0] w; reg [31:0] lo [0:3]; reg [31:0] hi [0:3]; reg [7:0] cf [0:3]; integer i; reg decided;
+    begin
+      w = {{2'b00, pc[31:2]}};
+      lo[0] = 32'd0; lo[1] = a0; lo[2] = a1; lo[3] = a2;
+      hi[0] = a0; hi[1] = a1; hi[2] = a2; hi[3] = a3;
+      cf[0] = cfg0[7:0]; cf[1] = cfg0[15:8]; cf[2] = cfg0[23:16]; cf[3] = cfg0[31:24];
+      fs_pmp_fetch_ok = !umode; decided = 1'b0;
+      for (i = 0; i < 4; i = i + 1)
+        if (!decided && cf[i][3] && lo[i] < hi[i] && lo[i] <= w && w < hi[i]) begin
+          decided = 1'b1;
+          fs_pmp_fetch_ok = !umode || cf[i][2];
+        end
+    end
+  endfunction
+  wire fs_pmpf = !fs_pmp_fetch_ok(fs_pv[159:128], fs_pv[127:96], fs_pv[95:64], fs_pv[63:32], fs_pv[31:0], fs_pc, fs_umode);
   // la carte des CSR existantes (patches/riscv-coq/0004)
   wire fs_exists = (fs_c == 12'h300) || (fs_c == 12'h301) || (fs_c == 12'h304) || (fs_c == 12'h305) || (fs_c == 12'h306) ||
                    (fs_c == 12'h30a) || (fs_c == 12'h310) || (fs_c == 12'h31a) ||
@@ -40,7 +61,8 @@
                    ((fs_c[11:5] == 7'd88 || fs_c[11:5] == 7'd92) && fs_c[4:0] != 5'd1) ||
                    (fs_c[11:3] == 9'd482 && fs_c[2:0] != 3'd0 && fs_c[2:0] != 3'd6 && fs_c[2:0] != 3'd7);
   wire fs_isw = (fs_f3 == 3'd1) || (fs_f3 == 3'd5) || (fs_rs1 != 5'd0);
-  wire fs_perm_trap = !fs_exists || (fs_c[11:10] == 2'b11 && fs_isw);
+  // en mode U, toute CSR existante est de niveau M (bit 8 de l'adresse) : accès interdit (CsrSpec.perm_trap, mode < minMode)
+  wire fs_perm_trap = !fs_exists || (fs_c[11:10] == 2'b11 && fs_isw) || fs_umode;
   // lecture
   wire [31:0] fs_mstatus = {19'd0, (fs_mppm ? 2'b11 : 2'b00), 3'd0, fs_mpie, 3'd0, fs_mie, 3'd0};
   wire [31:0] fs_mieW = {20'd0, fs_meie, 3'd0, fs_mtie, 3'd0, fs_msie, 3'd0};
@@ -92,7 +114,7 @@
   end
   wire fs_cons = (fs_dst == fs_inst[11:7]);
   integer fs_i;
-  always @(*) if (fs_fire && fs_iscsr && !fs_umode && fs_pc[1:0] == 2'b00 && !fs_irq && fs_cons) begin
+  always @(*) if (fs_fire && fs_iscsr && fs_pc[1:0] == 2'b00 && !fs_pmpf && !fs_irq && fs_cons) begin
     if (fs_perm_trap) begin
 `ifndef CSR_SKIP_TRAP
       // instruction illégale (top_trap_props.v détaille l'entrée en trap) : cause 2, mtval 0
