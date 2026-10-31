@@ -28,6 +28,7 @@ M extension (gap T3, `scripts/formal-m.sh`, [docs/t3-m-formel.en.md](../../docs/
 - `top_wb_props.v` — inlined trap-free retirement (`wbNm`/`wbNmZ`): destination register, ISA next pc, correction; "trap-free" conditions written from the ISA (legality, alignment, interrupts, PMP fetch, both modes); tasks `top_wb_prove` (113 s)/`top_wb_mut`.
 - `top_trap_props.v` — trap entry at retirement, against the privileged specification in Coq (`proofs/priv`): interrupts, misaligned target, `ecall`/`ebreak`, `mret`, illegal (`mepc`, `mcause`, `mtval`, `MIE`/`MPIE`/`MPP`, `mtvec`); tasks `top_trap_prove`/`top_trap_mut`.
 - `top_csr_props.v` — CSR instructions at retirement, against `CsrSpec`/`PmpSpec` and the map of existing CSRs: read, filtered write, permissions, pc + 4; tasks `top_csr_prove` (32 s)/`top_csr_mut`, and `top_csr_rf1..7` (ABC, `LONG=1`, one form per task) for "the other registers do not change".
+- `top_epoch_props.v` — epoch invariant by induction (with `top_props.v`): correction queue non-empty iff fEpoch ≠ eEpoch, f2d carries fEpoch, nothing during the loading; tasks `top_epoch_prove`/`top_epoch_mut`.
 - `m.sby` — six tasks: `m_prove`, `m_mut`, `m_divdef8`, `m_divdef12`, `m_patch8`, `m_patch12` (`LONG=1`).
 
 The blocks are under `` `ifdef FORMAL `` and inserted by `scripts/formal-system.py` before the `endmodule` of each module of the composed `system.v`; the RAM's `initial $readmemh` is removed (arbitrary initial contents).
