@@ -13,7 +13,8 @@ Propriétés SymbiYosys du Verilog écrit à la main qui tient le rôle de la m�
 - `fifo2_props.v` — `FIFO2.v` (bibliothèque de `bsc`, les files `rqs`/`rss` de `Top.bsv`) est une file de deux places en ordre ; gardes supposées sous `FIFO2_STANDALONE` seulement.
 - `top_props.v` — le Verilog engendré `mkTop.v` respecte le protocole de `system.v` : jamais de file débordée, chargement initial en lectures RAM, une requête en vol ensuite, `mtip` ; `system.v` abstrait par trois hypothèses.
 - `top_compose.v` — remplace les hypothèses sur `system.v` de `top_props.v` par des assertions pour la composition du vrai `system.v` avec le vrai `mkTop.v` (`full_prove`) ; relie le compteur « réponse en route » à l'histoire visible ; seule hypothèse : files vides à la mise sous tension.
-- `top.sby` — neuf tâches (si `hw/rtl/generated/mkTop.v` et la bibliothèque de `bsc` sont là) : quatre preuves dont la composition, une couverture, quatre contre-épreuves.
+- `top.sby` — vingt-sept tâches par défaut (trente-trois avec `LONG=1`) sur le Verilog engendré `mkTop.v` et la bibliothèque de `bsc`, pris dans `hw/rtl/generated` et `~/bsc-src` s'ils existent, sinon dans la copie figée `gen/` : quatre preuves dont la composition, une couverture, quatre contre-épreuves, puis les tâches des étages inlinés (T3, ci-dessous).
+- `gen/` — copie figée de `mkTop.v`, `mkBramInst.v` (sortie de `scripts/regen-verilog.sh`, `PROVENANCE.txt`) et de `FIFO2.v`, `RegFile.v` (bibliothèque de `bsc`, BSD-3) : ce que la CI légère vérifie ; `formal-system.sh` échoue si elle diffère du Verilog engendré présent ([gen/README.md](gen/README.md)).
 
 Extension M (écart T3, `scripts/formal-m.sh`, [docs/t3-m-formel.md](../../docs/t3-m-formel.md)) :
 

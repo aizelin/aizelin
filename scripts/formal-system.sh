@@ -22,6 +22,9 @@
 # Usage : scripts/formal-system.sh            (dans un clone construit : deps/bedrock2 présent)
 #   B=<arbre bedrock2>  OUT=<dossier de travail>  UART_DIV=<cycles par bit>  TASKS="ram_prove ..." (sous-ensemble)
 #   GEN=<dossier de mkTop.v>  BSC_LIB=<Verilog de la bibliothèque bsc, défaut ~/bsc-src/inst/lib/Verilog>
+#     (défauts : hw/rtl/generated et ~/bsc-src s'ils existent, sinon la copie figée verif/formal/gen/, celle que la CI
+#      vérifie ; quand les deux existent et diffèrent, le script le signale et échoue : rafraîchir la copie figée)
+#   RAPIDE=1 : omet les tâches de plus d'une minute de top.sby (top_mem_*, top_wb_*) — la CI légère
 #   LONG=1 : ajoute top_csr_rf1..7 (les autres registres inchangés par une instruction CSR, forme par forme, ABC, longues)
 #   Sortie : OUT/system_formal.v, OUT/system_old.v, OUT/system_<tâche>/ (journaux et traces sby), OUT/top_<tâche>/,
 #   résumé sur stdout.
@@ -48,13 +51,23 @@ tasks_of() { local f=$1 t; [ -z "${TASKS-}" ] && { echo all; return; }
   for t in $TASKS; do sed -n '/^\[tasks\]/,/^$/p' "$f" | grep -qx "$t" && echo "$t"; done; return 0; }
 run_sby() { local f=$1; local sel; sel=$(tasks_of "$f"); [ -z "$sel" ] && return 0
   if [ "$sel" = all ]; then sel=$(sed -n '/^\[tasks\]/,/^$/p' "$f" | grep -v "^\[\|^$")
-    [ "${LONG-0}" = 1 ] || sel=$(echo "$sel" | grep -v "^top_csr_rf"); fi   # top_csr_rf1..7 : ABC, longues, avec LONG=1
+    [ "${LONG-0}" = 1 ] || sel=$(echo "$sel" | grep -v "^top_csr_rf")   # top_csr_rf1..7 : ABC, longues, avec LONG=1
+    [ "${RAPIDE-0}" = 1 ] && sel=$(echo "$sel" | grep -v "^top_mem_\|^top_wb_"); fi   # RAPIDE=1 : rien au-delà d'une minute
   # shellcheck disable=SC2086
   sby -f "$f" $sel 2>&1 | grep -E "^SBY.*(DONE|FAIL|PASS|ERROR|Assert|Assume|summary|BMC|induction|Checking|Writing|Cover|Reached)|^(ERROR|Error)" | sed 's/^SBY *[0-9:]* //' || rc=${PIPESTATUS[0]}; }
 run_sby system.sby
 # second volet : files de Top.bsv et protocole du processeur engendré
-GEN=${GEN:-$root/hw/rtl/generated}
-BSC_LIB=${BSC_LIB:-$HOME/bsc-src/inst/lib/Verilog}
+FROZEN=$root/verif/formal/gen   # copie figée du Verilog engendré et de la bibliothèque de bsc (CI) : verif/formal/gen/README.md
+if [ -z "${GEN-}" ]; then GEN=$root/hw/rtl/generated; [ -f "$GEN/mkTop.v" ] || GEN=$FROZEN; fi
+if [ -z "${BSC_LIB-}" ]; then BSC_LIB=$HOME/bsc-src/inst/lib/Verilog; [ -f "$BSC_LIB/FIFO2.v" ] || BSC_LIB=$FROZEN; fi
+for f in mkTop.v mkBramInst.v; do   # la copie figée doit suivre le Verilog engendré, sinon la CI vérifie un autre matériel
+  if [ "$GEN" != "$FROZEN" ] && [ -f "$GEN/$f" ] && ! cmp -s "$GEN/$f" "$FROZEN/$f"; then
+    echo "== ERREUR : $FROZEN/$f diffère de $GEN/$f : rafraîchir la copie figée (cp $GEN/{mkTop.v,mkBramInst.v,PROVENANCE.txt} $FROZEN/)"; rc=1; fi
+done
+for f in FIFO2.v RegFile.v; do
+  if [ "$BSC_LIB" != "$FROZEN" ] && [ -f "$BSC_LIB/$f" ] && ! cmp -s "$BSC_LIB/$f" "$FROZEN/$f"; then
+    echo "== ERREUR : $FROZEN/$f diffère de $BSC_LIB/$f : rafraîchir la copie figée"; rc=1; fi
+done
 if [ -f "$GEN/mkTop.v" ] && [ -f "$BSC_LIB/FIFO2.v" ]; then
   echo "== Verilog engendré : $GEN ($(sha256sum "$GEN/mkTop.v" | cut -c1-16)…, $(head -1 "$GEN/PROVENANCE.txt" 2>/dev/null))"
   python3 "$root/scripts/formal-system.py" --fifo2 "$BSC_LIB/FIFO2.v" FIFO2_formal.v
@@ -98,7 +111,7 @@ if [ -f "$GEN/mkTop.v" ] && [ -f "$BSC_LIB/FIFO2.v" ]; then
   cp "$BSC_LIB/RegFile.v" "$GEN/mkBramInst.v" "$root/verif/formal/top.sby" .
   run_sby top.sby
 else
-  echo "== pas de Verilog engendré sous $GEN (ou FIFO2.v absent de $BSC_LIB) : volet Top.bsv/mkTop non lancé"
+  echo "== pas de Verilog engendré sous $GEN (ou FIFO2.v absent de $BSC_LIB) : volet Top.bsv/mkTop non lancé"; rc=1
 fi
 echo "== résumé"
 for d in system_* top_*; do test -d "$d" && printf "%-20s %s\n" "$d" "$(grep -h "DONE\|^summary: \(Elapsed\|engine\)" "$d/logfile.txt" 2>/dev/null | tail -1 | sed 's/^SBY *[0-9:]* //')"; done
