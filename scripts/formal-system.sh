@@ -22,7 +22,7 @@
 # Usage : scripts/formal-system.sh            (dans un clone construit : deps/bedrock2 présent)
 #   B=<arbre bedrock2>  OUT=<dossier de travail>  UART_DIV=<cycles par bit>  TASKS="ram_prove ..." (sous-ensemble)
 #   GEN=<dossier de mkTop.v>  BSC_LIB=<Verilog de la bibliothèque bsc, défaut ~/bsc-src/inst/lib/Verilog>
-#   LONG=1 : ajoute top_csr_rf (les autres registres inchangés par une instruction CSR, ABC, longue)
+#   LONG=1 : ajoute top_csr_rf1..7 (les autres registres inchangés par une instruction CSR, forme par forme, ABC, longues)
 #   Sortie : OUT/system_formal.v, OUT/system_old.v, OUT/system_<tâche>/ (journaux et traces sby), OUT/top_<tâche>/,
 #   résumé sur stdout.
 set -e
@@ -48,7 +48,7 @@ tasks_of() { local f=$1 t; [ -z "${TASKS-}" ] && { echo all; return; }
   for t in $TASKS; do sed -n '/^\[tasks\]/,/^$/p' "$f" | grep -qx "$t" && echo "$t"; done; return 0; }
 run_sby() { local f=$1; local sel; sel=$(tasks_of "$f"); [ -z "$sel" ] && return 0
   if [ "$sel" = all ]; then sel=$(sed -n '/^\[tasks\]/,/^$/p' "$f" | grep -v "^\[\|^$")
-    [ "${LONG-0}" = 1 ] || sel=$(echo "$sel" | grep -v "^top_csr_rf$"); fi   # top_csr_rf : ABC, longue, avec LONG=1
+    [ "${LONG-0}" = 1 ] || sel=$(echo "$sel" | grep -v "^top_csr_rf"); fi   # top_csr_rf1..7 : ABC, longues, avec LONG=1
   # shellcheck disable=SC2086
   sby -f "$f" $sel 2>&1 | grep -E "^SBY.*(DONE|FAIL|PASS|ERROR|Assert|Assume|summary|BMC|induction|Checking|Writing|Cover|Reached)|^(ERROR|Error)" | sed 's/^SBY *[0-9:]* //' || rc=${PIPESTATUS[0]}; }
 run_sby system.sby
