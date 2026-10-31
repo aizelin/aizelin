@@ -1,0 +1,255 @@
+# Vérification formelle des files de Top.bsv et du protocole de mémoire du processeur engendré (T6) : lancé par
+# scripts/formal-system.sh dans son dossier de travail, où FIFO2_formal.v est FIFO2.v (bibliothèque de bsc) augmenté
+# de verif/formal/fifo2_props.v, FIFO2_mut.v sa contre-épreuve (la deuxième place ne glisse pas vers la tête),
+# mkTop_formal.v le Verilog engendré (hw/rtl/generated/mkTop.v) augmenté de verif/formal/top_props.v, mkTop_cover.v le
+# même avec les assertions du chargement initial en `cover` (atteignabilité ; celles de l'exécution sont hors de portée
+# d'un parcours borné, le chargement durant plus de 1 024 cycles), mkTop_mut_rs.v et mkTop_mut_stall.v
+# deux contre-épreuves (le cœur ne consomme plus les réponses : une réponse arrive vers une file pleine ; le cœur
+# oublie `stall` : deux requêtes en vol, l'induction trouve l'état fautif). Composition : system_full.v (system.v
+# composé, hypothèse sur le cœur en assertion) avec mkTop_full.v (hypothèses sur system.v en assertions, files vides
+# à la mise sous tension), sommet `system` ; mkTop_full_mut.v : le cœur ne consomme plus les réponses. Étage
+# d'exécution inliné (T3) : mkTop_exec.v = mkTop.v + verif/formal/top_exec_props.v (tout état admis, contrôle borné de
+# profondeur 1 exhaustif), mkTop_exec_mut.v : un reste devient une division. Décodage inliné (T3) : mkTop_dec.v =
+# mkTop.v + verif/formal/top_dec_props.v, mkTop_dec_mut.v : le premier opérande est lu au registre rs2. Étage mémoire
+# inliné (T3) : mkTop_mem.v = mkTop.v + verif/formal/top_mem_props.v, mkTop_mem_mut.v : lb sans extension de signe. Fetch
+# inliné (T3) : mkTop_fetch.v = mkTop.v + verif/formal/top_fetch_props.v, mkTop_fetch_mut.v : adresse d'instruction décalée.
+# Contrôle du pipeline (T3) : mkTop_ctl.v = mkTop.v + verif/formal/top_ctl_props.v, mkTop_ctl_mut.v : garde d'execBypass.
+# Retrait sans trap (T3) : mkTop_wb.v = mkTop.v + verif/formal/top_wb_props.v, mkTop_wb_mut.v : rd non écrit.
+# Entrée en trap (T3) : mkTop_trap.v = mkTop.v + verif/formal/top_trap_props.v, mkTop_trap_mut.v : bloc privilégié non écrit.
+# Époques (T3) : mkTop_epoch.v = mkTop.v + top_props.v + top_epoch_props.v (induction k = 3), mkTop_epoch_mut.v : la correction
+# ne bascule plus l'époque du fetch (induction en échec attendue). Instructions CSR (T3) : mkTop_csr.v = mkTop.v + verif/formal/top_csr_props.v, mkTop_csr_mut.v : misa faux ; top_csr_prove
+# laisse de côté « les autres registres ne changent pas » (CSR_SKIP_RD2), que yices ne conclut pas : top_csr_rf1..7 le
+# prouvent forme par forme (CSR_F3), par ABC (bmc3), tâches longues lancées avec LONG=1.
+[tasks]
+fifo2_prove
+fifo2_prove32
+fifo2_mut
+top_prove
+top_cover
+top_mut_rs
+top_mut_stall
+full_prove
+full_mut
+top_exec_prove
+top_exec_mut
+top_dec_prove
+top_dec_mut
+top_mem_prove
+top_mem_mut
+top_fetch_prove
+top_fetch_mut
+top_ctl_prove
+top_ctl_mut
+top_wb_prove
+top_wb_mut
+top_trap_prove
+top_trap_mut
+top_csr_prove
+top_csr_mut
+top_epoch_prove
+top_epoch_mut
+top_csr_rf1
+top_csr_rf2
+top_csr_rf3
+top_csr_rf5
+top_csr_rf6
+top_csr_rf7
+
+[options]
+fifo2_prove: mode prove
+fifo2_prove: depth 3
+fifo2_prove32: mode prove
+fifo2_prove32: depth 3
+fifo2_mut: mode bmc
+fifo2_mut: depth 6
+fifo2_mut: expect fail
+top_prove: mode prove
+top_prove: depth 3
+top_cover: mode cover
+top_cover: depth 8
+top_mut_rs: mode bmc
+top_mut_rs: depth 8
+top_mut_rs: expect fail
+top_mut_stall: mode prove
+top_mut_stall: depth 3
+top_mut_stall: expect unknown
+full_prove: mode prove
+full_prove: depth 3
+full_mut: mode bmc
+full_mut: depth 8
+full_mut: expect fail
+top_exec_prove: mode bmc
+top_exec_prove: depth 1
+top_exec_mut: mode bmc
+top_exec_mut: depth 1
+top_exec_mut: expect fail
+top_dec_prove: mode bmc
+top_dec_prove: depth 1
+top_dec_mut: mode bmc
+top_dec_mut: depth 1
+top_dec_mut: expect fail
+top_mem_prove: mode bmc
+top_mem_prove: depth 1
+top_mem_mut: mode bmc
+top_mem_mut: depth 1
+top_mem_mut: expect fail
+top_fetch_prove: mode bmc
+top_fetch_prove: depth 1
+top_fetch_mut: mode bmc
+top_fetch_mut: depth 1
+top_fetch_mut: expect fail
+top_ctl_prove: mode bmc
+top_ctl_prove: depth 1
+top_ctl_mut: mode bmc
+top_ctl_mut: depth 1
+top_ctl_mut: expect fail
+top_wb_prove: mode bmc
+top_wb_prove: depth 1
+top_wb_mut: mode bmc
+top_wb_mut: depth 1
+top_wb_mut: expect fail
+top_trap_prove: mode bmc
+top_trap_prove: depth 1
+top_trap_mut: mode bmc
+top_trap_mut: depth 1
+top_trap_mut: expect fail
+top_csr_prove: mode bmc
+top_csr_prove: depth 1
+top_csr_mut: mode bmc
+top_csr_mut: depth 1
+top_csr_mut: expect fail
+top_epoch_prove: mode prove
+top_epoch_prove: depth 3
+top_epoch_mut: mode prove
+top_epoch_mut: depth 3
+top_epoch_mut: expect unknown
+top_csr_rf1: mode bmc
+top_csr_rf1: depth 1
+top_csr_rf1: timeout 3600
+top_csr_rf2: mode bmc
+top_csr_rf2: depth 1
+top_csr_rf2: timeout 3600
+top_csr_rf3: mode bmc
+top_csr_rf3: depth 1
+top_csr_rf3: timeout 3600
+top_csr_rf5: mode bmc
+top_csr_rf5: depth 1
+top_csr_rf5: timeout 3600
+top_csr_rf6: mode bmc
+top_csr_rf6: depth 1
+top_csr_rf6: timeout 3600
+top_csr_rf7: mode bmc
+top_csr_rf7: depth 1
+top_csr_rf7: timeout 3600
+
+[engines]
+smtbmc yices
+top_csr_rf1: abc bmc3
+top_csr_rf2: abc bmc3
+top_csr_rf3: abc bmc3
+top_csr_rf5: abc bmc3
+top_csr_rf6: abc bmc3
+top_csr_rf7: abc bmc3
+
+[script]
+fifo2_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DFIFO2_STANDALONE FIFO2_formal.v
+fifo2_prove: chparam -set width 69 FIFO2
+fifo2_prove: prep -top FIFO2
+fifo2_prove32: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DFIFO2_STANDALONE FIFO2_formal.v
+fifo2_prove32: chparam -set width 32 FIFO2
+fifo2_prove32: prep -top FIFO2
+fifo2_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DFIFO2_STANDALONE FIFO2_mut.v
+fifo2_mut: chparam -set width 8 FIFO2
+fifo2_mut: prep -top FIFO2
+top_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2_formal.v RegFile.v mkBramInst.v mkTop_formal.v
+top_prove: prep -top mkTop
+top_cover: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2_formal.v RegFile.v mkBramInst.v mkTop_cover.v
+top_cover: prep -top mkTop
+top_mut_rs: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2_formal.v RegFile.v mkBramInst.v mkTop_mut_rs.v
+top_mut_rs: prep -top mkTop
+top_mut_stall: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2_formal.v RegFile.v mkBramInst.v mkTop_mut_stall.v
+top_mut_stall: prep -top mkTop
+full_prove: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS system_full.v FIFO2_formal.v RegFile.v mkBramInst.v mkTop_full.v
+full_prove: prep -top system
+full_mut: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS system_full.v FIFO2_formal.v RegFile.v mkBramInst.v mkTop_full_mut.v
+full_mut: prep -top system
+top_exec_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_exec.v
+top_exec_prove: prep -top mkTop
+top_exec_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_exec_mut.v
+top_exec_mut: prep -top mkTop
+top_dec_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_dec.v
+top_dec_prove: prep -top mkTop
+top_dec_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_dec_mut.v
+top_dec_mut: prep -top mkTop
+top_mem_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_mem.v
+top_mem_prove: prep -top mkTop
+top_mem_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_mem_mut.v
+top_mem_mut: prep -top mkTop
+top_fetch_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_fetch.v
+top_fetch_prove: prep -top mkTop
+top_fetch_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_fetch_mut.v
+top_fetch_mut: prep -top mkTop
+top_ctl_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_ctl.v
+top_ctl_prove: prep -top mkTop
+top_ctl_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_ctl_mut.v
+top_ctl_mut: prep -top mkTop
+top_wb_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_wb.v
+top_wb_prove: prep -top mkTop
+top_wb_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_wb_mut.v
+top_wb_mut: prep -top mkTop
+top_trap_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_trap.v
+top_trap_prove: prep -top mkTop
+top_trap_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_trap_mut.v
+top_trap_mut: prep -top mkTop
+top_csr_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DCSR_SKIP_RD2 FIFO2.v RegFile.v mkBramInst.v mkTop_csr.v
+top_csr_prove: prep -top mkTop
+top_csr_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DCSR_SKIP_RD2 FIFO2.v RegFile.v mkBramInst.v mkTop_csr_mut.v
+top_csr_mut: prep -top mkTop
+top_epoch_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2_formal.v RegFile.v mkBramInst.v mkTop_epoch.v
+top_epoch_prove: prep -top mkTop
+top_epoch_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2_formal.v RegFile.v mkBramInst.v mkTop_epoch_mut.v
+top_epoch_mut: prep -top mkTop
+top_csr_rf1: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DCSR_F3=3'd1 -DCSR_SKIP_TRAP -DCSR_SKIP_PRIV -DCSR_SKIP_PC -DCSR_SKIP_RD1 FIFO2.v RegFile.v mkBramInst.v mkTop_csr.v
+top_csr_rf1: prep -top mkTop
+top_csr_rf2: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DCSR_F3=3'd2 -DCSR_SKIP_TRAP -DCSR_SKIP_PRIV -DCSR_SKIP_PC -DCSR_SKIP_RD1 FIFO2.v RegFile.v mkBramInst.v mkTop_csr.v
+top_csr_rf2: prep -top mkTop
+top_csr_rf3: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DCSR_F3=3'd3 -DCSR_SKIP_TRAP -DCSR_SKIP_PRIV -DCSR_SKIP_PC -DCSR_SKIP_RD1 FIFO2.v RegFile.v mkBramInst.v mkTop_csr.v
+top_csr_rf3: prep -top mkTop
+top_csr_rf5: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DCSR_F3=3'd5 -DCSR_SKIP_TRAP -DCSR_SKIP_PRIV -DCSR_SKIP_PC -DCSR_SKIP_RD1 FIFO2.v RegFile.v mkBramInst.v mkTop_csr.v
+top_csr_rf5: prep -top mkTop
+top_csr_rf6: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DCSR_F3=3'd6 -DCSR_SKIP_TRAP -DCSR_SKIP_PRIV -DCSR_SKIP_PC -DCSR_SKIP_RD1 FIFO2.v RegFile.v mkBramInst.v mkTop_csr.v
+top_csr_rf6: prep -top mkTop
+top_csr_rf7: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DCSR_F3=3'd7 -DCSR_SKIP_TRAP -DCSR_SKIP_PRIV -DCSR_SKIP_PC -DCSR_SKIP_RD1 FIFO2.v RegFile.v mkBramInst.v mkTop_csr.v
+top_csr_rf7: prep -top mkTop
+
+[files]
+FIFO2_formal.v
+FIFO2_mut.v
+RegFile.v
+mkBramInst.v
+mkTop_formal.v
+mkTop_cover.v
+mkTop_mut_rs.v
+mkTop_mut_stall.v
+system_full.v
+mkTop_full.v
+mkTop_full_mut.v
+FIFO2.v
+mkTop_exec.v
+mkTop_exec_mut.v
+mkTop_dec.v
+mkTop_dec_mut.v
+mkTop_mem.v
+mkTop_mem_mut.v
+mkTop_fetch.v
+mkTop_fetch_mut.v
+mkTop_ctl.v
+mkTop_ctl_mut.v
+mkTop_wb.v
+mkTop_wb_mut.v
+mkTop_trap.v
+mkTop_trap_mut.v
+mkTop_csr.v
+mkTop_csr_mut.v
+mkTop_epoch.v
+mkTop_epoch_mut.v

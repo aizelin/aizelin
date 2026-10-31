@@ -10,5 +10,26 @@ Propriétés SymbiYosys du Verilog écrit à la main qui tient le rôle de la m�
 - `uart_props.v` — trame 8N1, `DIV` cycles par bit, modèle indépendant ; module `uart_tx`.
 - `mkTop_stub.v` — bouchon du processeur aux sorties libres (toute suite de requêtes).
 - `system.sby` — dix tâches : sept preuves (induction k = 3 ou contrôle borné), trois contre-épreuves (`expect fail`).
+- `fifo2_props.v` — `FIFO2.v` (bibliothèque de `bsc`, les files `rqs`/`rss` de `Top.bsv`) est une file de deux places en ordre ; gardes supposées sous `FIFO2_STANDALONE` seulement.
+- `top_props.v` — le Verilog engendré `mkTop.v` respecte le protocole de `system.v` : jamais de file débordée, chargement initial en lectures RAM, une requête en vol ensuite, `mtip` ; `system.v` abstrait par trois hypothèses.
+- `top_compose.v` — remplace les hypothèses sur `system.v` de `top_props.v` par des assertions pour la composition du vrai `system.v` avec le vrai `mkTop.v` (`full_prove`) ; relie le compteur « réponse en route » à l'histoire visible ; seule hypothèse : files vides à la mise sous tension.
+- `top.sby` — vingt-sept tâches par défaut (trente-trois avec `LONG=1`) sur le Verilog engendré `mkTop.v` et la bibliothèque de `bsc`, pris dans `hw/rtl/generated` et `~/bsc-src` s'ils existent, sinon dans la copie figée `gen/` : quatre preuves dont la composition, une couverture, quatre contre-épreuves, puis les tâches des étages inlinés (T3, ci-dessous).
+- `gen/` — copie figée de `mkTop.v`, `mkBramInst.v` (sortie de `scripts/regen-verilog.sh`, `PROVENANCE.txt`) et de `FIFO2.v`, `RegFile.v` (bibliothèque de `bsc`, BSD-3) : ce que la CI légère vérifie ; `formal-system.sh` échoue si elle diffère du Verilog engendré présent ([gen/README.md](gen/README.md)).
+
+Extension M (écart T3, `scripts/formal-m.sh`, [docs/t3-m-formel.md](../../docs/t3-m-formel.md)) :
+
+- `MCheck.bsv` — enveloppe Bluespec : la branche M de l'expression d'exécution de `Proc.bsv` avec les fonctions de `MulDiv.bsv` patché, compilée par `bsc` ; `m_props.v` — référence écrite d'après l'ISA, insérée dans le Verilog compilé (`formal-system.py --m`).
+- `divdef.v` — la définition de la division signée de la référence égale les opérateurs signés de Verilog (8 et 12 bits).
+- `MulDivW.bsv`, `muldiv_miter.v` — `MulDiv.bsv` patché ≡ d'origine (8 et 12 bits).
+- `top_exec_props.v` — référence ISA de tout l'étage d'exécution (`lui`, `auipc`, `jal`/`jalr`, `op-imm`, `op` avec M) sur la copie inlinée dans `mkTop.v` (règle `execNm`, champs de d2e), tâches `top_exec_prove`/`top_exec_mut` de `top.sby` (sans `bsc`).
+- `top_dec_props.v` — référence ISA du décodage (classe, destination, adresses I et S, octets de sb/sh/sw, opérandes du banc de registres) sur les règles `decodeLd`/`decodeSt`/`decodeNm` inlinées dans `mkTop.v`, tâches `top_dec_prove`/`top_dec_mut`.
+- `top_mem_props.v` — étage mémoire inliné : requête émise (adresse, op, octets, donnée), mise en attente, valeur chargée étendue selon funct3, pc suivant de l'ISA à la réponse ; tâches `top_mem_prove` (199 s)/`top_mem_mut`.
+- `top_fetch_props.v` — étage de fetch inliné : requête d'instruction à `pc[11:2]`, f2d {instruction, pc, prédiction du BTB, époque}, réponse ignorée après correction, correction du pc (w2d), époque, mise à jour du BTB ; tâches `top_fetch_prove`/`top_fetch_mut`.
+- `top_ctl_props.v` — contrôle du pipeline inliné : passage direct des chargements/rangements, abandon des instructions d'époque périmée sans effet, règles de l'époque courante une par cycle, fautes sans requête ; tâches `top_ctl_prove`/`top_ctl_mut`.
+- `top_wb_props.v` — retrait sans trap inliné (`wbNm`/`wbNmZ`) : registre de destination, pc suivant de l'ISA, correction ; conditions « sans trap » écrites d'après l'ISA (légalité, alignement, interruptions, PMP de fetch, les deux modes) ; tâches `top_wb_prove` (113 s)/`top_wb_mut`.
+- `top_trap_props.v` — entrée en trap au retrait, contre la spécification privilégiée en Coq (`proofs/priv`) : interruptions, cible désalignée, `ecall`/`ebreak`, `mret`, illégale (`mepc`, `mcause`, `mtval`, `MIE`/`MPIE`/`MPP`, `mtvec`) ; tâches `top_trap_prove`/`top_trap_mut`.
+- `top_csr_props.v` — instructions CSR au retrait, contre `CsrSpec`/`PmpSpec` et la carte des CSR existantes : lecture, écriture filtrée, permissions, pc + 4 ; tâches `top_csr_prove` (32 s)/`top_csr_mut`, et `top_csr_rf1..7` (ABC, `LONG=1`, une forme par tâche) pour « les autres registres ne changent pas ».
+- `top_epoch_props.v` — invariant des époques par induction (avec `top_props.v`) : file de correction non vide ssi fEpoch ≠ eEpoch, f2d porte fEpoch, rien pendant le chargement ; tâches `top_epoch_prove`/`top_epoch_mut`.
+- `m.sby` — six tâches : `m_prove`, `m_mut`, `m_divdef8`, `m_divdef12`, `m_patch8`, `m_patch12` (`LONG=1`).
 
 Les blocs sont sous `` `ifdef FORMAL `` et insérés par `scripts/formal-system.py` avant le `endmodule` de chaque module du `system.v` composé ; le `initial $readmemh` de la RAM est retiré (contenu initial quelconque).
