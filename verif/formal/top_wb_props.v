@@ -7,9 +7,8 @@
   // structure), ceux que Kami emploie pour la condition de désalignement ; la propriété ne porte que sur les états où ils
   // égalent les registres (ce que les marques d'attente garantissent dans tout état atteignable). « Sans trap » est écrit d'après l'ISA et le périmètre du cœur : instruction légale de
   // RV32IM hors système (op, op-imm, lui, auipc, jal, jalr, branchement, fence), cible de saut ou de branchement pris
-  // alignée sur 4 (pas de C), pas d'interruption en attente et validée (mie et mtie·mtip ou msie·msip), mode M (la PMP de
-  // fetch ne s'applique qu'au mode U), pc aligné (une instruction de 4 octets alignée ne chevauche aucune frontière de
-  // région). Dispositions : e2w (`proc_m9_pff_rv`) = valide 236, dst 233:229, val1 192:161, val2 160:129, rawInst 128:97,
+  // alignée sur 4 (pas de C), pas d'interruption en attente et validée (mtie·mtip ou msie·msip, et le mode l'autorise :
+  // toujours en U, MIE en M), fetch permis par la PMP (PmpSpec.pmp_ok ; toujours en mode M), pc aligné. Dispositions : e2w (`proc_m9_pff_rv`) = valide 236, dst 233:229, val1 192:161, val2 160:129, rawInst 128:97,
   // curPc 96:65, nextPc 64:33, val 31:0 ; `proc_m13_priv` : mie 167, umode 164, mtie 163, msie 162, msip 160.
   // Tout état admis : contrôle borné de profondeur 1 exhaustif.
 `ifdef FORMAL
@@ -43,8 +42,29 @@
   wire [31:0] fw_target = (fw_op == 7'h6f) ? fw_pc + fw_imm_j : (fw_op == 7'h67) ? (fw_a + fw_imm_i) & ~32'd1 : fw_pc + fw_imm_b;
   wire [31:0] fw_real = fw_jump ? fw_target : fw_pc + 32'd4;
   // sans trap
-  wire fw_irq = proc_m13_priv[167] && ((proc_m13_priv[163] && proc_m13_mtip) || (proc_m13_priv[162] && proc_m13_priv[160]));
-  wire fw_notrap = fw_legal && !(fw_jump && fw_target[1:0] != 2'b00) && !fw_irq && !proc_m13_priv[164] && fw_pc[1:0] == 2'b00;
+  // PMP du fetch (PmpSpec.pmp_ok, accès Instr de 4 octets au pc aligné : un seul mot w) : la première entrée TOR
+  // (bit 3 de son octet de pmpcfg0) dont la région [pmpaddr(i-1), pmpaddr(i)) (pmpaddr(-1) = 0) touche w décide ;
+  // en mode U elle doit contenir w et porter X (bit 2) ; aucune entrée : refus en mode U. En mode M : toujours permis.
+  function fw_pmp_fetch_ok;
+    input [31:0] cfg0; input [31:0] a0; input [31:0] a1; input [31:0] a2; input [31:0] a3; input [31:0] pc; input umode;
+    reg [31:0] w; reg [31:0] lo [0:3]; reg [31:0] hi [0:3]; reg [7:0] cf [0:3]; integer i; reg decided;
+    begin
+      w = {{2'b00, pc[31:2]}};
+      lo[0] = 32'd0; lo[1] = a0; lo[2] = a1; lo[3] = a2;
+      hi[0] = a0; hi[1] = a1; hi[2] = a2; hi[3] = a3;
+      cf[0] = cfg0[7:0]; cf[1] = cfg0[15:8]; cf[2] = cfg0[23:16]; cf[3] = cfg0[31:24];
+      fw_pmp_fetch_ok = !umode; decided = 1'b0;
+      for (i = 0; i < 4; i = i + 1)
+        if (!decided && cf[i][3] && lo[i] < hi[i] && lo[i] <= w && w < hi[i]) begin
+          decided = 1'b1;
+          fw_pmp_fetch_ok = !umode || cf[i][2];
+        end
+    end
+  endfunction
+  wire fw_umode = proc_m13_priv[164];
+  wire fw_irq = (fw_umode || proc_m13_priv[167]) && ((proc_m13_priv[163] && proc_m13_mtip) || (proc_m13_priv[162] && proc_m13_priv[160]));
+  wire fw_pmpf = !fw_pmp_fetch_ok(proc_m13_priv[159:128], proc_m13_priv[127:96], proc_m13_priv[95:64], proc_m13_priv[63:32], proc_m13_priv[31:0], fw_pc, fw_umode);
+  wire fw_notrap = fw_legal && !(fw_jump && fw_target[1:0] != 2'b00) && !fw_irq && !fw_pmpf && fw_pc[1:0] == 2'b00;
   // opérandes capturés cohérents avec le banc de registres (ce que les marques d'attente garantissent dans tout état
   // atteignable ; Kami lit le banc pour la cible, les opérandes capturés pour le désalignement)
   wire fw_cons = (fw_a == proc_m4_rf[fw_inst[19:15] * 32 +: 32]) && (fw_b == proc_m4_rf[fw_inst[24:20] * 32 +: 32]);
