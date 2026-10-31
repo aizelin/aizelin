@@ -3,7 +3,9 @@
 # docs/t6-system-formel.md) : les dix tâches de system.v (RAM, CLINT, décodage, émetteur série et leurs contre-épreuves)
 # et les tâches de moins d'une minute de mkTop.v (files de Top.bsv, protocole, composition, étages inlinés : T3,
 # docs/t3-m-formel.md ; RAPIDE=1 omet top_mem_*, top_wb_* et les top_csr_rf*) sur la copie figée du Verilog engendré
-# et de la bibliothèque de bsc, verif/formal/gen/ (le script échoue si elle diffère du Verilog engendré présent).
+# et de la bibliothèque de bsc, verif/formal/gen/ (le script échoue si elle diffère du Verilog engendré présent) ; et
+# l'extension M (scripts/formal-m.sh, cinq tâches) : MulDiv.bsv patché reconstruit depuis le Kami épinglé (sous-module de
+# bedrock2) et patches/kami/0005, enveloppes compilées par le bsc publié par B-Lang-org (BSC_TAG, même version que ~/bsc-src).
 # Les builds Rocq, la synthèse et les simulations restent hors CI (heures).
 name: Vérification légère
 
@@ -22,11 +24,13 @@ jobs:
         run: python3 scripts/check-docs.py
 
   formel:
-    name: system.v et mkTop.v formels (SymbiYosys)
+    name: system.v, mkTop.v et extension M formels (SymbiYosys, bsc)
     runs-on: ubuntu-latest
     env:
       # Publication d'OSS CAD Suite (yosys, sby, yices) : AAAAMMJJ ; à relever à la main
       SUITE: "20261031"
+      # Publication de bsc (B-Lang-org/bsc) : la version de env/setup-bsc.sh
+      BSC_TAG: "2026.07.1"
     steps:
       - uses: actions/checkout@v5
       - name: bedrock2 (system.v) au commit épinglé, patch 0008 (RAM, T13)
@@ -34,6 +38,16 @@ jobs:
           git submodule update --init --depth 1 deps/bedrock2
           git -C deps/bedrock2 apply "$GITHUB_WORKSPACE/patches/bedrock2/0008-ram-systeme-ecritures-partielles-non-alignees.patch"
           grep -c "rq_align" deps/bedrock2/processor/integration/system.v
+      - name: Kami épinglé (MulDiv.bsv d'origine, pour formal-m.sh)
+        run: |
+          git -C deps/bedrock2 submodule update --init --depth 1 deps/kami
+          git -C deps/bedrock2/deps/kami rev-parse --short HEAD
+      - name: bsc publié
+        run: |
+          curl -sSL -o bsc.tgz "https://github.com/B-Lang-org/bsc/releases/download/$BSC_TAG/bsc-$BSC_TAG-ubuntu-$(lsb_release -rs).tar.gz"
+          tar xzf bsc.tgz
+          echo "BSC=$PWD/$(ls -d bsc-*/bin/bsc)" >> "$GITHUB_ENV"
+          "$(ls -d bsc-*/bin/bsc)" -v | head -1
       - name: OSS CAD Suite
         run: |
           tag="${SUITE:0:4}-${SUITE:4:2}-${SUITE:6:2}"
@@ -43,6 +57,8 @@ jobs:
           ./oss-cad-suite/bin/yices-smt2 --version | head -1
       - name: "formal-system.sh : system.v (dix tâches) et mkTop.v (tâches rapides, verif/formal/gen)"
         run: RAPIDE=1 FORMAL_TOOLS="$PWD/oss-cad-suite" B="$PWD/deps/bedrock2" OUT="$PWD/tmp/formal" bash scripts/formal-system.sh
-      - name: journaux sby en cas d'échec
+      - name: "formal-m.sh : extension M compilée par bsc (cinq tâches)"
+        run: FORMAL_TOOLS="$PWD/oss-cad-suite" KAMI="$PWD/deps/bedrock2/deps/kami" OUT="$PWD/tmp/formal-m" bash scripts/formal-m.sh
+      - name: journaux sby et bsc en cas d'échec
         if: failure()
-        run: for d in tmp/formal/system_*/ tmp/formal/top_*/; do [ -d "$d" ] || continue; echo "== $d"; tail -30 "$d/logfile.txt"; done
+        run: for d in tmp/formal/system_*/ tmp/formal/top_*/ tmp/formal-m/m_*/; do [ -d "$d" ] || continue; echo "== $d"; tail -30 "$d/logfile.txt"; done; for f in tmp/formal-m/bsv_*/bsc.log; do [ -f "$f" ] && { echo "== $f"; tail -20 "$f"; }; done; true

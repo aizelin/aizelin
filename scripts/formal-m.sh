@@ -9,6 +9,9 @@
 #
 # Usage : scripts/formal-m.sh      (dans un clone construit : hw/rtl/generated/work/bsv/MulDiv.bsv de regen-verilog.sh)
 #   OUT=<dossier de travail>  BSC=<bsc>  MULDIV=<MulDiv.bsv patché>  KAMI=<dépôt Kami épinglé>  TASKS="m_prove ..."
+#   (BSC : ~/bsc-src/inst/bin/bsc, sinon le bsc du PATH ; sans MulDiv.bsv patché, il est reconstruit depuis le Kami épinglé
+#    et patches/kami/0005 comme regen-verilog.sh le fait — c'est ainsi que la CI légère lance ce script —, et s'il est là,
+#    il doit égaler cette reconstruction)
 #   LONG=1 : ajoute m_patch12 (égalité patché/origine à 12 bits, neuf minutes)
 #   Sortie : OUT/mkMCheck_formal.v, OUT/mkMCheck_mut.v, OUT/mkMulDivW_*.v, OUT/m_<tâche>/, résumé sur stdout.
 set -e
@@ -16,14 +19,27 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 w=${OUT:-$root/tmp/formal-m}
 FORMAL_TOOLS=${FORMAL_TOOLS:-$HOME/formal-tools/inst}
 export PATH=$FORMAL_TOOLS/bin:$PATH
-BSC=${BSC:-$HOME/bsc-src/inst/bin/bsc}
+BSC=${BSC:-$HOME/bsc-src/inst/bin/bsc}; [ -x "$BSC" ] || BSC=$(command -v bsc || echo "$BSC")
 GEN=${GEN:-$root/hw/rtl/generated}
 MULDIV=${MULDIV:-$GEN/work/bsv/MulDiv.bsv}
 KAMI=${KAMI:-$root/deps/bedrock2/deps/kami}
 for t in sby yosys yices-smt2 python3; do command -v $t >/dev/null || { echo "outil absent : $t" >&2; exit 2; }; done
 [ -x "$BSC" ] || { echo "bsc introuvable : $BSC (env/setup-bsc.sh)" >&2; exit 2; }
-[ -f "$MULDIV" ] || { echo "MulDiv.bsv patché introuvable : $MULDIV (lancer scripts/regen-verilog.sh)" >&2; exit 2; }
-mkdir -p "$w"; cd "$w"; rm -rf bsv_* m_*
+mkdir -p "$w"; cd "$w"; rm -rf bsv_* m_* patch0005
+# MulDiv.bsv d'origine (Kami épinglé) et sa version patchée (patch 0005, appliqué comme dans regen-verilog.sh)
+have_orig=0
+if git -C "$KAMI" show HEAD:Kami/Ext/BluespecFrontEnd/verilog/MulDiv.bsv > MulDiv_orig.bsv 2>/dev/null; then
+  have_orig=1; mkdir -p patch0005/Kami/Ext/BluespecFrontEnd/verilog
+  cp MulDiv_orig.bsv patch0005/Kami/Ext/BluespecFrontEnd/verilog/MulDiv.bsv
+  ( cd patch0005 && patch -p1 < "$root/patches/kami/0005-muldiv-diviseurs-de-largeur-n.patch" > /dev/null )
+  if [ -f "$MULDIV" ]; then
+    cmp -s "$MULDIV" patch0005/Kami/Ext/BluespecFrontEnd/verilog/MulDiv.bsv || { echo "$MULDIV diffère du Kami épinglé + patch 0005" >&2; exit 3; }
+  else
+    MULDIV=$w/MulDiv_patched.bsv; cp patch0005/Kami/Ext/BluespecFrontEnd/verilog/MulDiv.bsv "$MULDIV"
+    echo "== MulDiv.bsv patché reconstruit depuis le Kami épinglé ($(git -C "$KAMI" rev-parse --short HEAD)) et le patch 0005"
+  fi
+else rm -f MulDiv_orig.bsv; fi
+[ -f "$MULDIV" ] || { echo "MulDiv.bsv patché introuvable : $MULDIV (lancer scripts/regen-verilog.sh, ou donner KAMI)" >&2; exit 2; }
 compile() { # $1 dossier  $2 MulDiv.bsv  $3 fichier .bsv  $4 module  $5 sortie Verilog  [$6 options bsc]
   mkdir -p "$1"; cp "$2" "$1/MulDiv.bsv"; cp "$3" "$1/$(basename "$3")"
   # shellcheck disable=SC2086
@@ -38,7 +54,7 @@ cmp -s MCheck_mut.bsv "$root/verif/formal/MCheck.bsv" && { echo "mutation de rem
 compile bsv_mut "$MULDIV" MCheck_mut.bsv mkMCheck mkMCheck_mut_raw.v
 python3 "$root/scripts/formal-system.py" --m mkMCheck_mut_raw.v mkMCheck_mut.v
 tasks="m_prove m_mut m_divdef8 m_divdef12"
-if git -C "$KAMI" show HEAD:Kami/Ext/BluespecFrontEnd/verilog/MulDiv.bsv > MulDiv_orig.bsv 2>/dev/null; then
+if [ $have_orig = 1 ]; then
   echo "== MulDiv.bsv d'origine (Kami $(git -C "$KAMI" rev-parse --short HEAD)) : enveloppes de largeur 8 et 12"
   for n in 8 12; do
     compile "bsv_w$n" "$MULDIV" "$root/verif/formal/MulDivW.bsv" mkMulDivW "mkMulDivW_$n.v" "-D N=$n"
