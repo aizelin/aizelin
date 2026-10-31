@@ -66,3 +66,69 @@ kernel's proofs): batch B therefore adds **two** fields, `TW` and `MPRV`, the la
   hardware = specification on the 55 cases, Sail different on the 18 expected (of which 14, 44 and 55 by `mtval`
   only); riscv-arch-test: 55 signatures Sail = hardware = specification, 54 = QEMU; `GEN_SAIL` 1,000 / 1,000 on Sail
   and on the hardware, without `GEN_SAIL` 1,000 / 1,000, `GEN_TIMER` 200 / 200, `spec-random` 120 / 120.
+
+## 5. Batch B (2026-10-30)
+
+- **Hardware**: `patches/kami/0017` (fields `tw` and `mprv` added at the end of `rv32PrivStr`; `rv32NxTw`: TW receives
+  bit 21 of the value written into `mstatus`, keeps its value on a trap and on `mret`; `rv32NxMprv`: MPRV keeps its
+  reset value, 0; `rv32MstatusWord` reads TW back at bit 21, written as a concatenation `rv32TwBit`; the four
+  constructions of the privileged state copy both fields).
+- **Specification**: `PrivRegs` receives `r_tw`/`r_mprv`, `HW` receives `h_tw`/`h_mprv` (at the end, all the
+  constructors extended); TW is no longer a frozen field (`regs_get`/`regs_set TW`, `set_tw`, `hs_tw`); `mstatus_word`
+  reads TW back, `csr_set` of `mstatus` writes it (`bitSlice v 21 22`, as riscv-coq does); `hw_ok` bounds both fields;
+  `wfi` follows riscv-coq: illegal instruction in S mode with TW = 1 (`sat_wfi`, `psem_ci`), nop otherwise — the core
+  has no S mode, the hardware only sees the nop. MPRV stays frozen in the specification (read as 0), its field waits
+  for batch C.
+- **Proofs**: `KamiCsr` (`hf19`/`hf20`, `hw_rel` with 20 conjuncts, `ev_nx19`/`ev_nx20`, `b21_unsigned`, reading of
+  `mstatus`, `next_fields_write`, `psem_trap_regs`, `ok_out`), `KamiPrivGlue`, kernel proofs of `proofs/priv`
+  (patterns of `hw_ok` with 20 conjuncts, `hboot`: TW = 0 after `boot.s`), `verif/spec/SpecExtract.v` (`csr0`).
+- **Benches**: `gen.py` (TW at bit 21, also in `GEN_SAIL`: without effect since `wfi` is never emitted in U mode).
+- **Results** (development clone): `KamiRiscvStep.v` 33 min without an error; catalogue: hardware =
+  specification on the 55 cases (case 15: TW read back, MPRV not yet), Sail different on the 18 expected;
+  riscv-arch-test: 55 signatures Sail = hardware = specification, 54 = QEMU; `GEN_SAIL` 1,000 / 1,000 on Sail and
+  on the hardware, without `GEN_SAIL` 1,000 / 1,000, `GEN_TIMER` 200 / 200, `spec-random` 120 / 120.
+
+## 6. Batch C: framing (2026-10-30, to be announced before starting)
+
+What the ISA says: with `mstatus.MPRV` = 1, the loads and stores of M mode are translated and protected as if they came
+from mode `MPP` (fetch is not concerned); an `mret` that leaves M mode (`MPP` ≠ M) resets MPRV to 0. On Aizelin, only
+modes M and U exist: with MPRV = 1 and `MPP` = U, the PMP applies to the data of M mode with the rights of U mode.
+
+- **Hardware** (`patches/kami/0018`, about ten lines): `rv32PmpOk` replaces `umode` with the effective mode
+  `umode || (mprv && !mppm)`; `rv32NxMprv`: MPRV receives bit 17 of a write to `mstatus`, 0 on an `mret` that returns
+  to U mode, keeps its value on a trap; `rv32MstatusWord` reads bit 17 back.
+- **Specification**: MPRV is no longer a frozen field (`regs_get`/`regs_set MPRV`, `hs_mprv`, `csr_set` and
+  `mstatus_word` at bit 17); `pmp_gate Execute` checks with the effective mode; `Mret` resets MPRV to 0 when `MPP` is U
+  (to be compared with riscv-coq, which may not have this field: otherwise one more riscv-coq patch).
+- **Proofs**: `KamiCsr` (the PMP fault of data depends on the effective mode, `hw_rel` already carries `h_mprv`,
+  `ev_nx20`), `KamiPrivGlue`, and above all the kernel: it never writes bit 17, so **MPRV = 0 is an invariant** of the
+  system (reset, the kernel's `csrw mstatus` with constants whose bit 17 is zero, traps and `mret` that keep or clear
+  it). The kernel proofs that reason about the PMP in M mode must receive this invariant: that is the long part.
+- **Benches**: catalogue (case 15 read back in full; new cases: load and store in M mode with MPRV = 1 and `MPP` = U,
+  refused then allowed according to the PMP, `mret` that clears MPRV), `gen.py` (random MPRV in `GEN_PMP`),
+  riscv-arch-test, Sail (which implements MPRV), replay.
+- **Estimated cost**: 1 to 2 days, including two full builds (about 2 h each) and a verification from a fresh clone
+  (about 3 h). After batch C, the Verilog is stable: the Lab's session redoes gates, `sim.wasm` and `fpga-data.js`,
+  and the FPGA flow is run again.
+
+## Lab (lab/vue3d.js, fiche csr) : à changer À LA FUSION DU LOT C seulement
+
+FR : « La PMP vérifie, pour chaque accès du mode utilisateur, que l'adresse est permise ; sinon elle déclenche un trap. »
+ → « La PMP vérifie, pour chaque accès du mode utilisateur (et, quand mstatus.MPRV vaut 1 avec MPP = U, pour les
+   chargements et rangements du mode machine), que l'adresse est permise ; sinon elle déclenche un trap. »
+EN : “The PMP checks, for every access in user mode, that the address is allowed; otherwise it raises a trap.”
+ → “The PMP checks, for every access in user mode (and, when mstatus.MPRV is 1 with MPP = U, for the loads and stores of
+   machine mode), that the address is allowed; otherwise it raises a trap.”
+Le système vérifié garde MPRV = 0 (invariant du lot C) : le préciser dans « aiz » si le lot C le démontre.
+
+## tcb-full.en.md (d'après isa-conf2 56d907d) — à ajuster à la fusion (phrase du clone neuf)
+
+### Ligne T2 : ajouter après « [details](isa-conf2-cadrage.en.md)) » (fin de la phrase du lot A)
+; **batch B (2026-10-30)**: `mstatus.TW` writable (bit 21), `wfi` illegal in S mode with TW = 1 as in riscv-coq (the core has no S mode); field `MPRV` added, frozen at 0 until batch C (`patches/kami/0017`)
+
+### Colonne d'état de T2
+open (mitigated; deviations from the ISA found by Sail fixed, except `mcycle`/`minstret`)
+ → open (mitigated; deviations from the ISA found by Sail fixed, except `mcycle`/`minstret`; `MPRV` in progress)
+
+### Entrée J8 du lot B (après l'entrée J2/T6, dans l'ordre du français)
+**J8 (2026-10-30) — isa-conf2, batch B: `mstatus.TW` writable, field `MPRV`** (branch `isa-conf2`; `patches/kami/0017-mstatus-tw-mprv.patch`, `proofs/priv/PrivPlatform.v`, `CsrSpec.v`, `KamiCsr.v`, `KamiPrivGlue.v`, kernel proofs of `proofs/priv`, `verif/spec/SpecExtract.v`, `verif/rv32i-random/gen.py`; detail [isa-conf2-cadrage.md](isa-conf2-cadrage.en.md) §5). **Finding**: `mstatus.TW` (bit 21) and `MPRV` (bit 17) were frozen at 0 in the core and the specification, writable for Sail (case 15 of the catalogue). **Fix**: TW becomes a field of the privileged state (Kami: `tw` at the end of `rv32PrivStr`, `rv32NxTw`; specification: `r_tw`, `h_tw`, `hs_tw`), read and written at bit 21 of `mstatus`, kept by traps and `mret`; `wfi` follows riscv-coq: illegal instruction in S mode with TW = 1, nop otherwise (`sat_wfi`, `psem_ci`), the core having only modes M and U. `MPRV` is added at the same place but stays frozen at 0: it becomes effective in batch C ([framing](isa-conf2-cadrage.en.md) §6). The kernel leaves TW at 0 (`hboot`). **Proofs**: `hw_rel` with 20 conjuncts (`hf19`/`hf20`, `ev_nx19`/`ev_nx20`), reading of `mstatus`, `next_fields_write`, `psem_trap_regs`, `ok_out`; patterns of `hw_ok` extended in the kernel proofs. **Gap T2 reduced** (TW conforming; `MPRV` remains); no gap closed or opened. **Results** (development clone `~/risc-v-mf`): full build without an error (`KamiRiscvStep.v` 33 min), `end2end_lightbulb`: the 3 standard axioms; kernel proofs: the 51 files compiled without an error; catalogue: hardware = specification on the 55 cases (case 15: TW read back), Sail different on the 18 expected; riscv-arch-test: 55 signatures Sail = hardware = specification, 54 = QEMU; `GEN_SAIL`, seeds 1 to 200 of the five variants: 1,000 / 1,000 on Sail and on the hardware; without `GEN_SAIL` 1,000 / 1,000, `GEN_TIMER` 200 / 200; `spec-random` 120 / 120. **Verification from a fresh clone**: in progress (`~/risc-v-fresh16`, commit `b199a2d`).
