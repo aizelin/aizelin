@@ -9,8 +9,9 @@
 # scripts/regen-verilog.sh) : les files FIFO2 de la bibliothèque de bsc (Top.bsv) sont des files en ordre, et le
 # processeur engendré respecte le protocole que system.v suppose (une réponse par requête, jamais de file débordée,
 # une requête en vol après le chargement initial, chargement initial en lectures RAM) ; enfin la composition du vrai
-# system.v et du vrai mkTop, où les hypothèses de chaque côté sur l'autre deviennent des assertions ; et l'extension M
-# inlinée dans mkTop.v égale la sémantique M de l'ISA (T3, top_m_prove ; l'enveloppe compilée à part : formal-m.sh).
+# system.v et du vrai mkTop, où les hypothèses de chaque côté sur l'autre deviennent des assertions ; et l'étage
+# d'exécution inliné dans mkTop.v (LUI, AUIPC, JAL/JALR, OP-IMM, OP avec l'extension M) égale la sémantique de l'ISA
+# (T3, top_exec_prove ; l'enveloppe M compilée à part : formal-m.sh).
 #
 # Usage : scripts/formal-system.sh            (dans un clone construit : deps/bedrock2 présent)
 #   B=<arbre bedrock2>  OUT=<dossier de travail>  UART_DIV=<cycles par bit>  TASKS="ram_prove ..." (sous-ensemble)
@@ -57,9 +58,9 @@ if [ -f "$GEN/mkTop.v" ] && [ -f "$BSC_LIB/FIFO2.v" ]; then
   python3 "$root/scripts/formal-system.py" --compose system.v system_full.v
   python3 "$root/scripts/formal-system.py" --mktop --compose "$GEN/mkTop.v" mkTop_full.v
   python3 "$root/scripts/formal-system.py" --mktop --compose --mute-rs "$GEN/mkTop.v" mkTop_full_mut.v
-  # extension M inlinée dans mkTop.v (T3, voir aussi scripts/formal-m.sh)
-  python3 "$root/scripts/formal-system.py" --mktop --m-inline "$GEN/mkTop.v" mkTop_m.v
-  python3 "$root/scripts/formal-system.py" --mktop --m-inline --mute-m "$GEN/mkTop.v" mkTop_m_mut.v
+  # étage d'exécution inliné dans mkTop.v (T3 : LUI, AUIPC, JAL/JALR, OP-IMM, OP avec M ; voir aussi scripts/formal-m.sh)
+  python3 "$root/scripts/formal-system.py" --mktop --exec-inline "$GEN/mkTop.v" mkTop_exec.v
+  python3 "$root/scripts/formal-system.py" --mktop --exec-inline --mute-exec "$GEN/mkTop.v" mkTop_exec_mut.v
   cp "$BSC_LIB/FIFO2.v" FIFO2.v
   cp "$BSC_LIB/RegFile.v" "$GEN/mkBramInst.v" "$root/verif/formal/top.sby" .
   run_sby top.sby
