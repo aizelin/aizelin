@@ -7,9 +7,9 @@
 # deux contre-épreuves (le cœur ne consomme plus les réponses : une réponse arrive vers une file pleine ; le cœur
 # oublie `stall` : deux requêtes en vol, l'induction trouve l'état fautif). Composition : system_full.v (system.v
 # composé, hypothèse sur le cœur en assertion) avec mkTop_full.v (hypothèses sur system.v en assertions, files vides
-# à la mise sous tension), sommet `system` ; mkTop_full_mut.v : le cœur ne consomme plus les réponses. Extension M
-# inlinée (T3) : mkTop_m.v = mkTop.v + verif/formal/top_m_props.v (tout état admis, contrôle borné de profondeur 1
-# exhaustif), mkTop_m_mut.v : un reste devient une division.
+# à la mise sous tension), sommet `system` ; mkTop_full_mut.v : le cœur ne consomme plus les réponses. Étage
+# d'exécution inliné (T3) : mkTop_exec.v = mkTop.v + verif/formal/top_exec_props.v (tout état admis, contrôle borné de
+# profondeur 1 exhaustif), mkTop_exec_mut.v : un reste devient une division.
 [tasks]
 fifo2_prove
 fifo2_prove32
@@ -20,8 +20,8 @@ top_mut_rs
 top_mut_stall
 full_prove
 full_mut
-top_m_prove
-top_m_mut
+top_exec_prove
+top_exec_mut
 
 [options]
 fifo2_prove: mode prove
@@ -46,11 +46,11 @@ full_prove: depth 3
 full_mut: mode bmc
 full_mut: depth 8
 full_mut: expect fail
-top_m_prove: mode bmc
-top_m_prove: depth 1
-top_m_mut: mode bmc
-top_m_mut: depth 1
-top_m_mut: expect fail
+top_exec_prove: mode bmc
+top_exec_prove: depth 1
+top_exec_mut: mode bmc
+top_exec_mut: depth 1
+top_exec_mut: expect fail
 
 [engines]
 smtbmc yices
@@ -77,10 +77,10 @@ full_prove: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS system_
 full_prove: prep -top system
 full_mut: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS system_full.v FIFO2_formal.v RegFile.v mkBramInst.v mkTop_full_mut.v
 full_mut: prep -top system
-top_m_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_m.v
-top_m_prove: prep -top mkTop
-top_m_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_m_mut.v
-top_m_mut: prep -top mkTop
+top_exec_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_exec.v
+top_exec_prove: prep -top mkTop
+top_exec_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_exec_mut.v
+top_exec_mut: prep -top mkTop
 
 [files]
 FIFO2_formal.v
@@ -95,5 +95,5 @@ system_full.v
 mkTop_full.v
 mkTop_full_mut.v
 FIFO2.v
-mkTop_m.v
-mkTop_m_mut.v
+mkTop_exec.v
+mkTop_exec_mut.v

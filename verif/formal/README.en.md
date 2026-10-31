@@ -20,7 +20,7 @@ M extension (gap T3, `scripts/formal-m.sh`, [docs/t3-m-formel.en.md](../../docs/
 - `MCheck.bsv` — Bluespec wrapper: the M branch of the execution expression of `Proc.bsv` with the functions of the patched `MulDiv.bsv`, compiled by `bsc`; `m_props.v` — reference written from the ISA, inserted into the compiled Verilog (`formal-system.py --m`).
 - `divdef.v` — the definition of signed division used by the reference equals Verilog's signed operators (8 and 12 bits).
 - `MulDivW.bsv`, `muldiv_miter.v` — patched `MulDiv.bsv` ≡ original (8 and 12 bits).
-- `top_m_props.v` — the same ISA reference on the copy inlined in `mkTop.v` (rule `execNm`, fields of d2e), tasks `top_m_prove`/`top_m_mut` of `top.sby` (without `bsc`).
+- `top_exec_props.v` — ISA reference of the whole execute stage (`lui`, `auipc`, `jal`/`jalr`, `op-imm`, `op` with M) on the copy inlined in `mkTop.v` (rule `execNm`, fields of d2e), tasks `top_exec_prove`/`top_exec_mut` of `top.sby` (without `bsc`).
 - `m.sby` — six tasks: `m_prove`, `m_mut`, `m_divdef8`, `m_divdef12`, `m_patch8`, `m_patch12` (`LONG=1`).
 
 The blocks are under `` `ifdef FORMAL `` and inserted by `scripts/formal-system.py` before the `endmodule` of each module of the composed `system.v`; the RAM's `initial $readmemh` is removed (arbitrary initial contents).

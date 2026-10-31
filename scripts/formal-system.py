@@ -18,8 +18,9 @@ Usage : formal-system.py [--ancienne-ram | --clint-mute | --uart-mute] <system.v
             (--compose : l'hypothèse sur le cœur de system_props.v devient une assertion, pour la composition avec le
             vrai mkTop)
         formal-system.py --m <mkMCheck.v compilé par bsc> <mkMCheck_formal.v>     (m_props.v inséré dans mkMCheck, T3)
-        formal-system.py --mktop --m-inline [--mute-m] <mkTop.v engendré> <mkTop_m.v>
-            (top_m_props.v inséré dans mkTop : l'extension M inlinée ≡ ISA, T3 ; --mute-m : un reste devient une division)
+        formal-system.py --mktop --exec-inline [--mute-exec] <mkTop.v engendré> <mkTop_exec.v>
+            (top_exec_props.v inséré dans mkTop : l'étage d'exécution inliné ≡ ISA, T3 ; --mute-exec : un reste devient
+            une division)
         formal-system.py --mktop [--cover | --mute-rs | --mute-stall] [--compose] <mkTop.v engendré> <mkTop_formal.v>
             (top_props.v inséré dans mkTop ; --cover : les assertions du chargement initial deviennent des `cover` ; contre-épreuves :
             --mute-rs, le cœur ne consomme plus les réponses du chargement ; --mute-stall, il oublie qu'une requête
@@ -70,15 +71,15 @@ def mktop(args):
         old = "assign proc_m13_stall$D_IN = !MUX_proc_m7_pff_rv$port0__write_1__PSEL_2 ;"
         assert s.count(old) == 1, "motif du registre stall introuvable"
         s = s.replace(old, "assign proc_m13_stall$D_IN = 1'b0 ;")
-    if "--mute-m" in args:
+    if "--mute-exec" in args:
         # le premier reste (`%` en fin de ligne) devient une division : rem ou remu faux
         assert s.count(" %\n") >= 1, "aucun opérateur % en fin de ligne"
         s = s.replace(" %\n", " /\n", 1)
-    if "--m-inline" in args:
-        # extension M dans mkTop.v (T3) : propriété combinatoire seule, sans hypothèses sur l'environnement
-        s = insert_props(s, "mkTop", props_file("top_m_props.v"))
+    if "--exec-inline" in args:
+        # étage d'exécution dans mkTop.v (T3) : propriété combinatoire seule, sans hypothèses sur l'environnement
+        s = insert_props(s, "mkTop", props_file("top_exec_props.v"))
         open(dst, "w", encoding="utf-8", newline="\n").write(s)
-        return print(f"{dst} : propriétés de l'extension M insérées dans mkTop" + (" ; % muté" if "--mute-m" in args else ""))
+        return print(f"{dst} : propriétés de l'étage d'exécution insérées dans mkTop" + (" ; % muté" if "--mute-exec" in args else ""))
     props = props_file("top_props.v")
     if "--compose" in args:
         old = """  always @(*) begin
