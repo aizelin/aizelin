@@ -18,6 +18,9 @@ Usage : formal-system.py [--ancienne-ram | --clint-mute | --uart-mute] <system.v
             (--compose : l'hypothèse sur le cœur de system_props.v devient une assertion, pour la composition avec le
             vrai mkTop)
         formal-system.py --m <mkMCheck.v compilé par bsc> <mkMCheck_formal.v>     (m_props.v inséré dans mkMCheck, T3)
+        formal-system.py --mktop --trap-inline [--mute-trap] <mkTop.v engendré> <mkTop_trap.v>
+            (top_trap_props.v inséré dans mkTop : entrée en trap au retrait ≡ spécification privilégiée, T3 ; --mute-trap :
+            le bloc privilégié n'est plus écrit)
         formal-system.py --mktop --wb-inline [--mute-wb] <mkTop.v engendré> <mkTop_wb.v>
             (top_wb_props.v inséré dans mkTop : retrait sans trap ≡ ISA, T3 ; --mute-wb : le retrait n'écrit plus rd)
         formal-system.py --mktop --ctl-inline [--mute-ctl] <mkTop.v engendré> <mkTop_ctl.v>
@@ -95,6 +98,15 @@ def mktop(args):
         old = "always@(proc_m3_pff_rv or proc_m4_rf)\n  begin\n    case (proc_m3_pff_rv[84:80])"
         assert s.count(old) == 1, "sélection de rs1 dans le banc de registres introuvable"
         s = s.replace(old, "always@(proc_m3_pff_rv or proc_m4_rf)\n  begin\n    case (proc_m3_pff_rv[89:85])")
+    if "--mute-trap" in args:
+        # le bloc privilégié n'est plus écrit : l'entrée en trap ne laisse aucune trace
+        s2 = re.sub(r"assign proc_m13_priv\$EN =\n(.*?) ;", "assign proc_m13_priv$EN = 1'b0 ;", s, count=1, flags=re.S)
+        assert s2 != s, "autorisation d'écriture du bloc privilégié introuvable"
+        s = s2
+    if "--trap-inline" in args:
+        s = insert_props(s, "mkTop", props_file("top_trap_props.v"))
+        open(dst, "w", encoding="utf-8", newline="\n").write(s)
+        return print(f"{dst} : propriétés de l'entrée en trap insérées dans mkTop" + (" ; priv muté" if "--mute-trap" in args else ""))
     if "--mute-wb" in args:
         # le retrait n'écrit plus le registre de destination
         old = "assign proc_m4_rf$EN =\n\t     WILL_FIRE_RL_proc_m13_repLd || WILL_FIRE_RL_proc_m13_wbNm ;"
