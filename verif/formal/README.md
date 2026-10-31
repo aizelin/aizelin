@@ -22,6 +22,7 @@ Extension M (écart T3, `scripts/formal-m.sh`, [docs/t3-m-formel.md](../../docs/
 - `MulDivW.bsv`, `muldiv_miter.v` — `MulDiv.bsv` patché ≡ d'origine (8 et 12 bits).
 - `top_exec_props.v` — référence ISA de tout l'étage d'exécution (`lui`, `auipc`, `jal`/`jalr`, `op-imm`, `op` avec M) sur la copie inlinée dans `mkTop.v` (règle `execNm`, champs de d2e), tâches `top_exec_prove`/`top_exec_mut` de `top.sby` (sans `bsc`).
 - `top_dec_props.v` — référence ISA du décodage (classe, destination, adresses I et S, octets de sb/sh/sw, opérandes du banc de registres) sur les règles `decodeLd`/`decodeSt`/`decodeNm` inlinées dans `mkTop.v`, tâches `top_dec_prove`/`top_dec_mut`.
+- `top_mem_props.v` — étage mémoire inliné : requête émise (adresse, op, octets, donnée), mise en attente, valeur chargée étendue selon funct3, pc suivant de l'ISA à la réponse ; tâches `top_mem_prove` (199 s)/`top_mem_mut`.
 - `m.sby` — six tâches : `m_prove`, `m_mut`, `m_divdef8`, `m_divdef12`, `m_patch8`, `m_patch12` (`LONG=1`).
 
 Les blocs sont sous `` `ifdef FORMAL `` et insérés par `scripts/formal-system.py` avant le `endmodule` de chaque module du `system.v` composé ; le `initial $readmemh` de la RAM est retiré (contenu initial quelconque).

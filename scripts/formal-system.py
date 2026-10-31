@@ -18,6 +18,8 @@ Usage : formal-system.py [--ancienne-ram | --clint-mute | --uart-mute] <system.v
             (--compose : l'hypothèse sur le cœur de system_props.v devient une assertion, pour la composition avec le
             vrai mkTop)
         formal-system.py --m <mkMCheck.v compilé par bsc> <mkMCheck_formal.v>     (m_props.v inséré dans mkMCheck, T3)
+        formal-system.py --mktop --mem-inline [--mute-mem] <mkTop.v engendré> <mkTop_mem.v>
+            (top_mem_props.v inséré dans mkTop : l'étage mémoire inliné ≡ ISA, T3 ; --mute-mem : lb sans extension de signe)
         formal-system.py --mktop --dec-inline [--mute-dec] <mkTop.v engendré> <mkTop_dec.v>
             (top_dec_props.v inséré dans mkTop : le décodage inliné ≡ ISA, T3 ; --mute-dec : rs1 lu au registre rs2)
         formal-system.py --mktop --exec-inline [--mute-exec] <mkTop.v engendré> <mkTop_exec.v>
@@ -82,6 +84,15 @@ def mktop(args):
         old = "always@(proc_m3_pff_rv or proc_m4_rf)\n  begin\n    case (proc_m3_pff_rv[84:80])"
         assert s.count(old) == 1, "sélection de rs1 dans le banc de registres introuvable"
         s = s.replace(old, "always@(proc_m3_pff_rv or proc_m4_rf)\n  begin\n    case (proc_m3_pff_rv[89:85])")
+    if "--mute-mem" in args:
+        # lb perd son extension de signe (devient lbu)
+        s2 = re.sub(r"\{24\{(\w+)\[7\]\}\}", "24'd0", s, count=1)
+        assert s2 != s, "extension de signe de lb introuvable"
+        s = s2
+    if "--mem-inline" in args:
+        s = insert_props(s, "mkTop", props_file("top_mem_props.v"))
+        open(dst, "w", encoding="utf-8", newline="\n").write(s)
+        return print(f"{dst} : propriétés de l'étage mémoire insérées dans mkTop" + (" ; lb muté" if "--mute-mem" in args else ""))
     if "--dec-inline" in args:
         s = insert_props(s, "mkTop", props_file("top_dec_props.v"))
         open(dst, "w", encoding="utf-8", newline="\n").write(s)
