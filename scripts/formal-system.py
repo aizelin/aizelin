@@ -18,6 +18,8 @@ Usage : formal-system.py [--ancienne-ram | --clint-mute | --uart-mute] <system.v
             (--compose : l'hypothèse sur le cœur de system_props.v devient une assertion, pour la composition avec le
             vrai mkTop)
         formal-system.py --m <mkMCheck.v compilé par bsc> <mkMCheck_formal.v>     (m_props.v inséré dans mkMCheck, T3)
+        formal-system.py --mktop --csr-inline [--mute-csr] <mkTop.v engendré> <mkTop_csr.v>
+            (top_csr_props.v inséré dans mkTop : instructions CSR ≡ spécification privilégiée, T3 ; --mute-csr : misa faux)
         formal-system.py --mktop --trap-inline [--mute-trap] <mkTop.v engendré> <mkTop_trap.v>
             (top_trap_props.v inséré dans mkTop : entrée en trap au retrait ≡ spécification privilégiée, T3 ; --mute-trap :
             le bloc privilégié n'est plus écrit)
@@ -98,6 +100,18 @@ def mktop(args):
         old = "always@(proc_m3_pff_rv or proc_m4_rf)\n  begin\n    case (proc_m3_pff_rv[84:80])"
         assert s.count(old) == 1, "sélection de rs1 dans le banc de registres introuvable"
         s = s.replace(old, "always@(proc_m3_pff_rv or proc_m4_rf)\n  begin\n    case (proc_m3_pff_rv[89:85])")
+    if "--mute-csr" in args:
+        # misa se lit avec un bit de plus (0x40101101) ; faute de littéral, le bloc privilégié n'est plus écrit
+        if s.count("32'h40101100") >= 1:
+            s = s.replace("32'h40101100", "32'h40101101", 1)
+        else:
+            s2 = re.sub(r"assign proc_m13_priv\$EN =\n(.*?) ;", "assign proc_m13_priv$EN = 1'b0 ;", s, count=1, flags=re.S)
+            assert s2 != s, "ni misa ni autorisation d'écriture du bloc privilégié"
+            s = s2
+    if "--csr-inline" in args:
+        s = insert_props(s, "mkTop", props_file("top_csr_props.v"))
+        open(dst, "w", encoding="utf-8", newline="\n").write(s)
+        return print(f"{dst} : propriétés des instructions CSR insérées dans mkTop" + (" ; muté" if "--mute-csr" in args else ""))
     if "--mute-trap" in args:
         # le bloc privilégié n'est plus écrit : l'entrée en trap ne laisse aucune trace
         s2 = re.sub(r"assign proc_m13_priv\$EN =\n(.*?) ;", "assign proc_m13_priv$EN = 1'b0 ;", s, count=1, flags=re.S)

@@ -14,13 +14,15 @@
 # destination, adresses, octets, opérandes), l'étage mémoire (requêtes, valeur chargée, pc suivant) et l'étage de fetch
 # (requête d'instruction, prédiction, correction du pc, BTB) et le contrôle du pipeline (passage direct, époques, une règle
 # par cycle, fautes sans requête), le retrait sans trap (registre, pc suivant, correction) et l'entrée en trap au retrait
-# (interruptions, désalignement, ecall/ebreak, mret, illégale : mepc, mcause, mtval, mstatus, mtvec) égalent la sémantique
-# de l'ISA, les règles de Kami et la spécification privilégiée (T3, top_exec_prove, top_dec_prove, top_mem_prove,
-# top_fetch_prove, top_ctl_prove, top_wb_prove, top_trap_prove ; l'enveloppe M compilée à part : formal-m.sh).
+# (interruptions, désalignement, ecall/ebreak, mret, illégale : mepc, mcause, mtval, mstatus, mtvec) et les instructions
+# CSR (lecture, écriture filtrée, permissions, carte des CSR existantes) égalent la sémantique de l'ISA, les règles de Kami
+# et la spécification privilégiée (T3, top_exec_prove, top_dec_prove, top_mem_prove, top_fetch_prove, top_ctl_prove,
+# top_wb_prove, top_trap_prove, top_csr_prove ; l'enveloppe M compilée à part : formal-m.sh).
 #
 # Usage : scripts/formal-system.sh            (dans un clone construit : deps/bedrock2 présent)
 #   B=<arbre bedrock2>  OUT=<dossier de travail>  UART_DIV=<cycles par bit>  TASKS="ram_prove ..." (sous-ensemble)
 #   GEN=<dossier de mkTop.v>  BSC_LIB=<Verilog de la bibliothèque bsc, défaut ~/bsc-src/inst/lib/Verilog>
+#   LONG=1 : ajoute top_csr_rf (les autres registres inchangés par une instruction CSR, ABC, longue)
 #   Sortie : OUT/system_formal.v, OUT/system_old.v, OUT/system_<tâche>/ (journaux et traces sby), OUT/top_<tâche>/,
 #   résumé sur stdout.
 set -e
@@ -44,7 +46,9 @@ rc=0
 # les tâches demandées (TASKS) qui appartiennent au fichier sby donné ; toutes si TASKS est vide
 tasks_of() { local f=$1 t; [ -z "${TASKS-}" ] && { echo all; return; }
   for t in $TASKS; do sed -n '/^\[tasks\]/,/^$/p' "$f" | grep -qx "$t" && echo "$t"; done; return 0; }
-run_sby() { local f=$1; local sel; sel=$(tasks_of "$f"); [ -z "$sel" ] && return 0; [ "$sel" = all ] && sel=
+run_sby() { local f=$1; local sel; sel=$(tasks_of "$f"); [ -z "$sel" ] && return 0
+  if [ "$sel" = all ]; then sel=$(sed -n '/^\[tasks\]/,/^$/p' "$f" | grep -v "^\[\|^$")
+    [ "${LONG-0}" = 1 ] || sel=$(echo "$sel" | grep -v "^top_csr_rf$"); fi   # top_csr_rf : ABC, longue, avec LONG=1
   # shellcheck disable=SC2086
   sby -f "$f" $sel 2>&1 | grep -E "^SBY.*(DONE|FAIL|PASS|ERROR|Assert|Assume|summary|BMC|induction|Checking|Writing|Cover|Reached)|^(ERROR|Error)" | sed 's/^SBY *[0-9:]* //' || rc=${PIPESTATUS[0]}; }
 run_sby system.sby
@@ -84,6 +88,9 @@ if [ -f "$GEN/mkTop.v" ] && [ -f "$BSC_LIB/FIFO2.v" ]; then
   # entrée en trap au retrait, inlinée dans mkTop.v (T3 : interruptions, désalignement, ecall/ebreak, mret, illégale)
   python3 "$root/scripts/formal-system.py" --mktop --trap-inline "$GEN/mkTop.v" mkTop_trap.v
   python3 "$root/scripts/formal-system.py" --mktop --trap-inline --mute-trap "$GEN/mkTop.v" mkTop_trap_mut.v
+  # instructions CSR au retrait, inlinées dans mkTop.v (T3 : lecture, écriture filtrée, permissions, carte des CSR)
+  python3 "$root/scripts/formal-system.py" --mktop --csr-inline "$GEN/mkTop.v" mkTop_csr.v
+  python3 "$root/scripts/formal-system.py" --mktop --csr-inline --mute-csr "$GEN/mkTop.v" mkTop_csr_mut.v
   cp "$BSC_LIB/FIFO2.v" FIFO2.v
   cp "$BSC_LIB/RegFile.v" "$GEN/mkBramInst.v" "$root/verif/formal/top.sby" .
   run_sby top.sby
