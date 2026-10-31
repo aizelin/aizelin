@@ -64,7 +64,7 @@ Section KernelMT.
   (** Règle générale : une instruction lisible et exécutable dont la queue mène dans [Q] sans trap, où [RT] tient. *)
   Lemma MT_tail pc regs mem xa lg h i P (Q: MPrivMachine -> Prop) :
     fetchable pc mem xa i ->
-    (forall m mc, @hw_ok width h -> m.(RiscvMachine.getPc) = pc -> m.(RiscvMachine.getNextPc) = Zmod.add pc 4 ->
+    (forall m mc, @hw_okM width h -> m.(RiscvMachine.getPc) = pc -> m.(RiscvMachine.getNextPc) = Zmod.add pc 4 ->
         m.(RiscvMachine.getRegs) = regs -> m.(RiscvMachine.getMem) = mem -> m.(RiscvMachine.getXAddrs) = xa ->
         m.(RiscvMachine.getLog) = lg ->
         mcomp_sat_priv (tail_of i)
@@ -217,7 +217,7 @@ Section KernelMT.
   Lemma MT_csrrw pc regs mem xa lg h rd rs c12 P :
     fetchable pc mem xa (CSRInstruction (Csrrw rd rs c12)) ->
     perm_trap Machine true c12 = false -> ccls_of (lookupCSR c12) = CFive ->
-    (@hw_ok width h -> @hw_ok width (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs)))) ->
+    (@hw_okM width h -> @hw_okM width (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs)))) ->
     RTs (St (Zmod.add pc 4)
            (if negb (Z.eqb rd 0) then setReg rd (ZToReg (csr_get h (lookupCSR c12))) regs else regs) mem xa lg
            (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs)))) P ->
@@ -234,7 +234,7 @@ Section KernelMT.
     end.
     mloop. cbn [Execute.execute]. cbv [ExecuteCSR.execute].
     rewrite sat_bind. refine (proj2 (sat_perm_ok2 true c12 _ _ h Machine _ _ Hp) _).
-    mloop. rewrite (sat_getCSR_five (Hw := Hw) (lookupCSR c12) h _ _ _ _ _ (five_of_cls _ Hc) Hok). cbn beta.
+    mloop. rewrite (sat_getCSR_five (Hw := Hw) (lookupCSR c12) h _ _ _ _ _ (five_of_cls _ Hc) (proj1 Hok)). cbn beta.
     rewrite sat_bind, (sat_setCSR_five (lookupCSR c12) _ h _ _ _ _ _ (five_of_cls _ Hc)). cbn beta.
     rewrite sat_wrrd. mloop.
     mfin2.
@@ -258,7 +258,7 @@ Section KernelMT.
     end.
     mloop. cbn [Execute.execute]. cbv [ExecuteCSR.execute].
     rewrite sat_bind. refine (proj2 (sat_perm_ok2 false c12 _ _ h Machine _ _ Hp) _).
-    mloop. rewrite (sat_getCSR_five (Hw := Hw) (lookupCSR c12) h _ _ _ _ _ (five_of_cls _ Hc) Hok). cbn beta.
+    mloop. rewrite (sat_getCSR_five (Hw := Hw) (lookupCSR c12) h _ _ _ _ _ (five_of_cls _ Hc) (proj1 Hok)). cbn beta.
     cbv [when]. cbn [Z.eqb Pos.eqb negb]. mloop.
     mfin2.
   Qed.
@@ -272,7 +272,7 @@ Section KernelMT.
   Proof.
     intros Hf Hok' Hnext.
     refine (MT_tail pc regs mem xa lg h _ P _ Hf _ Hnext).
-    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. mdestr m Hpc Hnp Hr Hm Hx. pose proof (Hok' Hok) as Hok2.
+    intros m mc Hok Hpc Hnp Hr Hm Hx Hlg. mdestr m Hpc Hnp Hr Hm Hx. pose proof (Hok' (proj1 Hok)) as Hok2.
     unfold tail_of.
     match goal with |- context [LeakageOfInstr.leakage_of_instr ?g ?i0] =>
       assert (Hleak: LeakageOfInstr.leakage_of_instr g i0 = (Return None : M (option LeakageOfInstr.LeakageEvent)))
@@ -282,10 +282,14 @@ Section KernelMT.
     mloop. cbn [Execute.execute]. cbv [ExecuteCSR.execute].
     rewrite sat_bind, sat_get_mode. cbn beta.
     rewrite sat_bind. change (PrivMode_ltb Machine Machine) with false. cbv [when]. cbn iota. rewrite sat_ret. cbn beta.
-    repeat first [ rewrite sat_bind | rewrite sat_ret | rewrite sat_get_mpp | rewrite sat_set_mpp | rewrite sat_set_mode
+    (* isa-conf2 lot C : MPRV remis à 0 quand MPP ≠ M (patches/riscv-coq/0006) *)
+    rewrite sat_bind, sat_get_mpp. cbn beta. change (r_mpp (of_hw h)) with (h_mpp h).
+    rewrite sat_bind. cbv [when].
+    destruct (Z.eqb (h_mpp h) 3) eqn:E3; cbn [negb]; [rewrite sat_ret | rewrite sat_set_mprv]; cbn beta.
+    all: repeat first [ rewrite sat_bind | rewrite sat_ret | rewrite sat_get_mpp | rewrite sat_set_mpp | rewrite sat_set_mode
                  | rewrite sat_get_mpie | rewrite sat_set_mpie | rewrite sat_set_mie | rewrite sat_get_mepc
                  | rewrite sat_setPC | rewrite sat_endCycleNormal | (progress cbn beta) ].
-    split; [exact Hok2|]. eexists _, _. split; [reflexivity|].
-    cbn. repeat split; reflexivity.
+    all: split; [exact Hok2|]. all: eexists _, _. all: split; [cbv [mret_hw mret_mprv]; rewrite E3; reflexivity|].
+    all: cbn; repeat split; reflexivity.
   Qed.
 End KernelMT.

@@ -40,6 +40,12 @@ Import ListNotations.
 
 Local Open Scope Z_scope.
 
+(* isa-conf2 lot C : [MPRV] = 0, tiré de l'état exact [St] (ou de [hw_okM]) du contexte. *)
+Ltac mprv0 :=
+  first [ assumption
+        | match goal with H: St _ _ _ _ _ _ _ |- _ => exact (proj2 (proj1 H)) end
+        | match goal with H: hw_okM _ |- _ => exact (proj2 H) end ].
+
 Section KernelMT2.
   Context {width: Z} {BW: Bitwidth width}.
   Local Notation word := (bits width).
@@ -90,7 +96,7 @@ Section KernelMT2.
         by apply map_length.
       intros s Hs.
       refine (MT_sw pc regs mem xa lg h base r o mem1 P (conj Hx (conj Hl Hv)) _ _ _ s Hs).
-      + rewrite Haddr. apply (gate_machine (Hw := Hw)). apply Hal. exact Hoz.
+      + rewrite Haddr. apply (gate_machine (Hw := Hw)); [|mprv0]. apply Hal. exact Hoz.
       + rewrite Haddr. exact Hst.
       + rewrite Haddr. fold xa1.
         refine (IH (Zmod.add pc 4) regs mem1 xa1 lg h P Hb Hnd' Hsubl Hal Hfar _ _ _ _ Hnext).
@@ -139,7 +145,7 @@ Section KernelMT2.
         by (subst regs1; rewrite getReg_setReg_diff' by (exact (proj2 Hrr)); exact Hb).
       intros s Hs.
       refine (MT_lw pc regs mem xa lg h r base o z0 P (conj Hx (conj Hl Hv)) _ _ _ s Hs).
-      + rewrite Haddr. apply (gate_machine (Hw := Hw)). apply Hal. exact Hoz.
+      + rewrite Haddr. apply (gate_machine (Hw := Hw)); [|mprv0]. apply Hal. exact Hoz.
       + rewrite Haddr. exact Hz0.
       + refine (IH (Zmod.add pc 4) regs1 mem xa lg h P Hb1 Hnd' (fun p Hp => Hr p (or_intror Hp)) (fun p Hp => Hsub p (or_intror Hp))
                   Hal (fun p Hp => Hrd p (or_intror Hp)) Hcode' Hxa' _).
@@ -327,7 +333,7 @@ Section KernelMT3.
         by (pose proof (bits.unsigned_range ctx) as R; apply R; lia).
       (* 1 : lw t0, 128(sp) *)
       eapply (MT_lw ex regs0 mem0 xa0 lg h0 5 2 128 z128 P (conj Hx1 (conj Hl1 Hv1)));
-        [ rewrite Haddr128; apply (gate_machine (Hw := Hw)); apply Hal; exact Hzone128
+        [ rewrite Haddr128; apply (gate_machine (Hw := Hw)); [|mprv0]; apply Hal; exact Hzone128
         | rewrite Haddr128; exact Hz128 | ].
       (* 2 : csrw mepc, t0 *)
       eapply (MT_csrrw (Hw := Hw) (Zmod.add ex 4) regs1 mem0 xa0 lg h0 0 5 833 P (conj Hx2 (conj Hl2 Hv2)) eq_refl eq_refl).
@@ -340,7 +346,7 @@ Section KernelMT3.
       (* 3b : lw t0, 0(sp) *)
       assert (Haddr0: Utility.add (getReg regs1 2) (ZToReg 0) = slot ctx 0) by (rewrite Hr1; reflexivity).
       eapply (MT_lw (Zmod.add (Zmod.add (Zmod.add ex 4) 4) 4) regs1 mem0 xa0 lg h2 5 2 0 z0 P (conj Hx4 (conj Hl4 Hv4)));
-        [ rewrite Haddr0; apply (gate_machine (Hw := Hw)); apply Hal; exact Hzone0
+        [ rewrite Haddr0; apply (gate_machine (Hw := Hw)); [|mprv0]; apply Hal; exact Hzone0
         | rewrite Haddr0; exact Hz0 | ].
       (* 3c : jalr ra, 0(t0) : la routine PMP du processus (C4c) *)
       assert (Hz0b: 0 <= z0 < 2 ^ 32) by (destruct Hz0s as [-> | ->]; lia).
@@ -367,7 +373,7 @@ Section KernelMT3.
         by (rewrite Hb2; reflexivity).
       eapply (MT_lw (adv (adv ex 5) (length save_list)) (loads_regs ctx save_list regs6 mem0) mem0 xa0 lg h3 2 2 8 z8 P).
       { rewrite length_save_list. rewrite adv_add. change (5 + 30)%nat with 35%nat. exact (conj Hx5 (conj Hl5 Hv5x)). }
-      { rewrite Haddr8. apply (gate_machine (Hw := Hw)). apply Hal. exact Hzone8. }
+      { rewrite Haddr8. apply (gate_machine (Hw := Hw)); [|mprv0]. apply Hal. exact Hzone8. }
       { rewrite Haddr8. exact Hz8. }
       (* 6 : mret *)
       eapply MT_mret.
@@ -414,7 +420,7 @@ Section KernelMT3.
     eapply (MT_csrr (Hw := Hw) (adv entry k) regs mem xa lg h 5 c P (conj Hx1 (conj Hl1 Hv1)) Hp Hc).
     eapply (MT_sw (Zmod.add (adv entry k) 4) regs1 mem xa lg h 2 5 o (stw ctx o v mem) P).
     - exact (conj Hx2 (conj Hl2 Hv2)).
-    - rewrite Hr2'. apply (gate_machine (Hw := Hw)). apply Hal. exact Ho.
+    - rewrite Hr2'. apply (gate_machine (Hw := Hw)); [|mprv0]. apply Hal. exact Ho.
     - exact Hst.
     - rewrite Hr2'. exact Hnext.
   Qed.
@@ -696,7 +702,7 @@ Section KernelMT3.
       change (csr_set h1 (lookupCSR 832) (regToZ_unsigned (getReg regs5 0))) with h2.
       (* E : lw sp, 140(sp) *)
       eapply (MT_lw (adv entry 40) regs5 mem5 xa5 lg h2 2 2 140 ksp P fetchE).
-      { rewrite Hr5. apply (gate_machine (Hw := Hw)). exact (Hal 140 Hz140). }
+      { rewrite Hr5. apply (gate_machine (Hw := Hw)); [|mprv0]. exact (Hal 140 Hz140). }
       { rewrite Hr5. exact Hksp5. }
       (* F : jal ra, kernel_trap *)
       eapply (MT_jal (adv entry 41) regs6 mem5 xa5 lg h2 1 jal_imm P fetchF Hjal).

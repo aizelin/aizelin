@@ -220,7 +220,7 @@ Section KernelSimple2.
     | IInstruction (Addi _ _ _) | IInstruction (Lui _ _) => True
     | CSRInstruction (Csrrw rd rs c12) =>
         perm_trap Machine true c12 = false /\ ccls_of (lookupCSR c12) = CFive /\
-        (@hw_ok width h -> @hw_ok width (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs))))
+        (@hw_okM width h -> @hw_okM width (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs))))
     | _ => False
     end.
 
@@ -282,7 +282,7 @@ Section KernelSimple2.
       | exact (hw_ok_mepc (Hw := Hw) h v Hok0 Hl)
       | exact (hw_ok_mtvec (Hw := Hw) h v Hok0 Hl)
       | ( cbv [hw_ok hs_mtvec hs_mcause hs_mtval hs_mie hs_mpie hs_mpp hs_msie hs_mtie hs_meie hs_msip hs_pmpcfg0
-               hs_pmpaddr0 hs_pmpaddr1 hs_pmpaddr2 hs_pmpaddr3 hs_tw u32] in *;
+               hs_pmpaddr0 hs_pmpaddr1 hs_pmpaddr2 hs_pmpaddr3 hs_tw hs_mprv u32] in *;
           cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie
                h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3 h_tw h_mprv] in *;
           repeat split;
@@ -307,11 +307,23 @@ Section KernelSimple2.
   Lemma regToZ_ZToReg (z: Z) : 0 <= z < 2 ^ width -> regToZ_unsigned (ZToReg z : word) = z.
   Proof. intros H. exact (Zmod.unsigned_of_Z_small z H). Qed.
 
+  (** isa-conf2 lot C : [MPRV] reste à 0 après l'écriture d'une CSR autre que [mstatus], ou de [mstatus] avec 0 (la
+      seule écriture de [mstatus] du noyau est [csrw mstatus, x0] dans [boot.s]). *)
+  Definition is_mst (c: CSR) : bool := match c with MStatus => true | _ => false end.
+
+  Lemma csr_set_mprv0 h c v :
+    h.(h_mprv) = 0 -> (is_mst c = false \/ v = 0) -> (csr_set h c v).(h_mprv) = 0.
+  Proof.
+    intros H0 Hc. destruct c; cbv [csr_set];
+      first [ exact H0 | (destruct Hc as [Hc | ->]; [discriminate Hc | reflexivity]) ].
+  Qed.
+
   (** Une instruction « uniformément simple » l'est quels que soient les registres et les CSR. *)
   Definition uni_ok (i: Instruction) : Prop :=
     match i with
     | IInstruction (Addi _ _ _) | IInstruction (Lui _ _) => True
-    | CSRInstruction (Csrrw _ _ c12) => perm_trap Machine true c12 = false /\ ccls_of (lookupCSR c12) = CFive
+    | CSRInstruction (Csrrw _ rs c12) => perm_trap Machine true c12 = false /\ ccls_of (lookupCSR c12) = CFive /\
+                                         orb (negb (is_mst (lookupCSR c12))) (Z.eqb rs 0) = true
     | _ => False
     end.
 
@@ -324,8 +336,12 @@ Section KernelSimple2.
       destruct i as [ii | ? | ? | ? | ? | ? | ? | ? | ci | ?]; cbn [uni_ok] in Hi; try contradiction Hi.
       + destruct ii; try contradiction Hi; exact I.
       + destruct ci; try contradiction Hi.
-        destruct Hi as (Hp & Hc). cbv [simple_ok]. refine (conj Hp (conj Hc _)).
-        intros Hok. exact (hw_ok_csr_set _ _ _ Hok (bits.unsigned_range _ Hpos) Hc).
+        destruct Hi as (Hp & Hc & Hm). cbv [simple_ok]. refine (conj Hp (conj Hc _)).
+        intros Hok. split; [exact (hw_ok_csr_set _ _ _ (proj1 Hok) (bits.unsigned_range _ Hpos) Hc) |].
+        apply csr_set_mprv0; [exact (proj2 Hok) |].
+        destruct (is_mst (lookupCSR _)) eqn:Em; [right | left; reflexivity].
+        cbn [negb orb] in Hm. apply Z.eqb_eq in Hm. subst. rewrite getReg_x0.
+        apply regToZ_ZToReg. split; [lia | rewrite Hw; reflexivity].
     - apply IH. intros j Hj. exact (Hu j (or_intror Hj)).
   Qed.
 
@@ -492,7 +508,7 @@ Section KernelSnip.
   Proof.
     apply (simple_all_uni (Hw := Hw)). intros i Hi. unfold snip_head in Hi.
     destruct (Z.eqb c cfgP0); cbv [snip_head0 snip_head1] in Hi; cbn in Hi;
-      repeat (destruct Hi as [<-|Hi]; [vm_compute; first [exact I | (split; reflexivity)] | ]); try contradiction Hi.
+      repeat (destruct Hi as [<-|Hi]; [vm_compute; first [exact I | (split; [reflexivity | split; reflexivity])] | ]); try contradiction Hi.
   Qed.
 
   Lemma snip_hw c regs h : (c = cfgP0 \/ c = cfgP1) -> snd (exec_list (snip_head c) regs h) = hs_pmp h c.

@@ -131,7 +131,7 @@ Section KernelBoot2.
   Lemma boot_simple regs h : simple_all boot_head regs h.
   Proof.
     apply (simple_all_uni (Hw := Hw)). intros i Hi. unfold boot_head in Hi. cbn in Hi.
-    repeat (destruct Hi as [<-|Hi]; [vm_compute; first [exact I | (split; reflexivity)] | ]).
+    repeat (destruct Hi as [<-|Hi]; [vm_compute; first [exact I | (split; [reflexivity | split; reflexivity])] | ]).
     try contradiction Hi.
   Qed.
 
