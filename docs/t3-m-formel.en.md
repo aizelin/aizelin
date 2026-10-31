@@ -31,4 +31,4 @@ GEN=<regen-verilog.sh directory> KAMI=<pinned Kami repository> OUT=<directory> L
 
 Tools: `bsc` (`~/bsc-src/inst`), SymbiYosys and yices (`~/formal-tools/inst`). Tasks (`verif/formal/m.sby`): `m_prove`, `m_mut`, `m_divdef8`, `m_divdef12`, `m_patch8` (one minute in all), `m_patch12` with `LONG=1` (nine minutes). Output: `OUT/mkMCheck_formal.v` (the Verilog compiled by `bsc`, extended with the properties), `OUT/mkMulDivW_*.v`, `OUT/m_<task>/`.
 
-**Verified from a fresh clone**: [to be completed].
+**Verified from a fresh clone** (`~/t3-fresh`, shallow clone of `t3-m-formel` at commit `890e492`, patched `MulDiv.bsv` of `~/risc-v-fresh15`, pinned Kami `9217329`): the five default tasks with the expected result — `m_prove`, `m_divdef8`, `m_divdef12`, `m_patch8` `PASS`, `m_mut` `FAIL` — in under a minute; `m_patch12` (`LONG=1`) passed once in the working tree, 537 s.
