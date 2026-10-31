@@ -1,8 +1,10 @@
 # Vérification légère à chaque poussée sur main (PLAN.md, piste « intégration continue ») : la documentation
-# bilingue (scripts/check-docs.py) et la vérification formelle de system.v (scripts/formal-system.sh, dix tâches
-# SymbiYosys : RAM, CLINT, décodage, émetteur série et leurs contre-épreuves, docs/t6-system-formel.md).
-# Le volet mkTop (files de Top.bsv, protocole, composition) demande le Verilog engendré par bsc, hors dépôt : il
-# n'est pas lancé ici (le script le dit). Les builds Rocq, la synthèse et les simulations restent hors CI (heures).
+# bilingue (scripts/check-docs.py) et la vérification formelle par SymbiYosys (scripts/formal-system.sh,
+# docs/t6-system-formel.md) : les dix tâches de system.v (RAM, CLINT, décodage, émetteur série et leurs contre-épreuves)
+# et les tâches de moins d'une minute de mkTop.v (files de Top.bsv, protocole, composition, étages inlinés : T3,
+# docs/t3-m-formel.md ; RAPIDE=1 omet top_mem_*, top_wb_* et les top_csr_rf*) sur la copie figée du Verilog engendré
+# et de la bibliothèque de bsc, verif/formal/gen/ (le script échoue si elle diffère du Verilog engendré présent).
+# Les builds Rocq, la synthèse et les simulations restent hors CI (heures).
 name: Vérification légère
 
 on:
@@ -20,7 +22,7 @@ jobs:
         run: python3 scripts/check-docs.py
 
   formel:
-    name: system.v formel (SymbiYosys)
+    name: system.v et mkTop.v formels (SymbiYosys)
     runs-on: ubuntu-latest
     env:
       # Publication d'OSS CAD Suite (yosys, sby, yices) : AAAAMMJJ ; à relever à la main
@@ -39,8 +41,8 @@ jobs:
           tar xzf suite.tgz
           ./oss-cad-suite/bin/yosys -V
           ./oss-cad-suite/bin/yices-smt2 --version | head -1
-      - name: formal-system.sh (dix tâches)
-        run: FORMAL_TOOLS="$PWD/oss-cad-suite" B="$PWD/deps/bedrock2" OUT="$PWD/tmp/formal" scripts/formal-system.sh
+      - name: "formal-system.sh : system.v (dix tâches) et mkTop.v (tâches rapides, verif/formal/gen)"
+        run: RAPIDE=1 FORMAL_TOOLS="$PWD/oss-cad-suite" B="$PWD/deps/bedrock2" OUT="$PWD/tmp/formal" bash scripts/formal-system.sh
       - name: journaux sby en cas d'échec
         if: failure()
-        run: for d in tmp/formal/system_*/; do echo "== $d"; tail -30 "$d/logfile.txt"; done
+        run: for d in tmp/formal/system_*/ tmp/formal/top_*/; do [ -d "$d" ] || continue; echo "== $d"; tail -30 "$d/logfile.txt"; done
