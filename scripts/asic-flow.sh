@@ -25,6 +25,10 @@ DEST="$work/src" GEN="$gen" bash "$root/scripts/asic-prep.sh"
 cp "$root/hw/asic/$cfg/config.json" "$work/config.json"
 [ -d "$root/hw/asic/$cfg/extra" ] && cp -r "$root/hw/asic/$cfg/extra" "$work/"
 echo "==> LibreLane $LIBRELANE_TAG, $cfg, $(date -u +%H:%MZ)"
+# KLayout.Render (vignette PNG du dessin) échoue sur le GDS de KLayout, qui a plusieurs cellules de tête
+# (celles des macros SRAM) : étape sautée, sans effet sur le GDS ni sur les contrôles. Magic.WriteLEF (vue
+# abstraite du cœur, pour l'intégrer dans une puce) n'est pas utile ici et demande plus de 7,5 Go.
+LL_ARGS="--skip KLayout.Render --skip Magic.WriteLEF ${LL_ARGS:-}"
 mode="--overwrite"
 [ -n "${FROM:-}" ] && mode="--from $FROM"
 # INIT=<state_out.json d'une étape> : nouvelle exécution TAG qui part de cet état, à l'étape FROM

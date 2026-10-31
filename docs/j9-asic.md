@@ -61,7 +61,44 @@ Ce contrôle a corrigé la première version de l'enveloppe : le modèle OpenRAM
 
 ## 5. Résultats
 
+Cœur `core12` (mémoire d'instructions de 2^12 mots), Verilog de `main` au commit `a42c36f` (régénéré le 2026-10-30 sur `25ecf6e`, même matériel ; `mkTop.v` sans commentaires `c330a467…`), LibreLane 3.0.16, sky130A `8afc834…`. Le Verilog de `main` a changé depuis (lots d'`isa-conf2`, à partir de `6d2311a`) : les chiffres ci-dessous ne le couvrent pas.
+
+**Synthèse** (Yosys 0.62, ABC, `sky130_fd_sc_hd`) : 40 095 cellules, dont 2 841 bascules (`dfxtp`) et 8 macros SRAM ; 0,399 mm² de cellules standard, dont 0,060 mm² de bascules.
+
+**Après placement et routage** (OpenROAD 2026-02-17) :
+
+| Mesure | Valeur |
+|---|---|
+| Puce (die) | 3,075 × 1,895 mm = **5,83 mm²** (cœur 5,73 mm²) |
+| Macros SRAM (8 × 2 Kio) | 2,28 mm² (39 % de la puce) |
+| Cellules logiques (hors remplissage, puits et diodes) | ≈ 52 900 : 36 199 combinatoires, 2 841 bascules, 1 055 inverseurs, 12 040 tampons de réparation des temps, 725 cellules de l'arbre d'horloge |
+| Surface des cellules standard | 0,580 mm², dont 0,058 mm² de cellules de puits (`tapvpwrvgnd`) ; occupation 16,8 % |
+| Cellules physiques ajoutées | 684 935 `decap`, 60 746 `fill`, 46 275 `tapvpwrvgnd`, 1 248 diodes d'antenne |
+| Routage | 5,30 m de fils, 487 516 vias ; **0 violation** du routeur détaillé (13 itérations : 75 842 → 0) |
+| Antennes | 523 réseaux encore en violation après le routage (réparation au routage global seulement, §4) |
+| Règles électriques | 24 510 violations de pente maximale, 877 de capacité maximale, 61 de sortance maximale (non réparées : redimensionnement aux coins tt et ff seulement, fils longs d'une puce de 3 mm) |
+| Puissance estimée (coin typique, activité par défaut d'OpenROAD, 8,33 MHz) | **6,7 mW** : 5,4 mW interne, 1,1 mW de commutation, 0,15 mW de fuite |
+
+**Temps** (STA d'OpenSTA après extraction RC, période demandée 120 ns, coins `nom_*`) :
+
+| Coin | Chemin critique | Marge de setup | Fréquence atteinte | Marge de hold |
+|---|---|---|---|---|
+| typique (tt, 25 °C, 1,80 V) | 140,4 ns | −17,2 ns | **7,3 MHz** | +0,16 ns |
+| lent (ss, 100 °C, 1,60 V) | 282,7 ns | −157,0 ns | 3,6 MHz | +0,44 ns |
+| rapide (ff, −40 °C, 1,95 V) | 88,4 ns | +33,7 ns | 11,6 MHz | +0,01 ns |
+
+La fréquence atteinte est l'inverse de (période − marge). Le chemin critique part d'une bascule du pipeline et finit sur une autre en traversant la division combinatoire ; il passe de 100,5 ns avant placement à 140,4 ns après routage, à cause des fils (puce de 3 mm de large). Avec les coins `min_*` et `max_*` (dispersion des parasites), le pire coin typique donne −20,2 ns. Le hold n'est violé qu'au coin `max_ff` (−0,004 ns).
+
 ## 6. Comparaison avec l'ECP5
+
+| | ECP5 LFE5UM5G-85F ([j2-synthese-ecp5.md](j2-synthese-ecp5.md), [j3b-zicsr-traps.md](j3b-zicsr-traps.md)) | sky130, cette étude |
+|---|---|---|
+| Mémoire d'instructions | 2^10 mots, en RAM répartie (2 560 `TRELLIS_DPR16X4`) ou en blocs RAM selon la synthèse | 2^12 mots, 8 macros SRAM |
+| Logique du cœur | 49 371 LUT4, 2 837 bascules, 10 multiplieurs `MULT18X18D` (`mkTop` seul) | 36 199 cellules combinatoires et 2 841 bascules après routage (multiplieur en cellules) ; 0,40 mm² après synthèse |
+| Fréquence | 5,8 MHz (système complet placé-routé) | 7,3 MHz au coin typique, 3,6 MHz au coin lent, 11,6 MHz au coin rapide |
+| Ce qui limite | la division combinatoire | la division combinatoire, puis les fils |
+
+Les deux cibles ne se comparent qu'en ordre de grandeur : une LUT4 n'est pas une cellule standard, le multiplieur de l'ECP5 est un bloc dur, et la fréquence de l'ECP5 est celle d'un seul coin de nextpnr. Ce qui est commun : la fréquence est fixée par la division en un cycle (patch `kami/0005`, diviseur de largeur n), d'où la piste « diviseur multi-cycle » de `PLAN.md`. Les bascules se correspondent exactement : 2 841 − 36 (enveloppe : `sel`, `pend`, `hold`) = 2 805 = 2 837 − 32 (`bram_data`).
 
 ## 7. Hors preuve et limites
 
@@ -88,5 +125,7 @@ Rien n'a été commandé. Ordres de grandeur relevés le 2026-10-30 sur les page
 | chipIgnite (Efabless, Caravel) | sky130 | zone utilisateur de 10 mm² | 9 750 $ en 2021 (100 puces en boîtier) | Efabless a fermé début 2025 ([eeNews Europe](https://www.eenewseurope.com/en/tiny-tapeout-sees-industrial-boost-as-it-recovers-from-efabless-closure/)) ; pas d'offre équivalente vérifiée ici |
 
 Tiny Tapeout annonce environ deux fois moins de densité sur GF180 que sur sky130 ([wafer.space](https://tinytapeout.com/news/wafer-space-partnership/)) : une surface sky130 se double à peu près pour GF180, et les macros SRAM OpenRAM de sky130 n'existent pas telles quelles en GF180 (il faudrait celles de GF180MCU).
+
+**Ce que la surface mesurée implique.** Le cœur seul fait 5,83 mm² en sky130, dont 2,28 mm² de SRAM. Le système de la démonstration demande en plus la RAM de 32 Kio (16 macros de 2 Kio, 4,55 mm² hors canaux) et ses périphériques : environ 11 mm² sans les plots, plus que la zone utilisateur de Caravel (10 mm²). Pour Tiny Tapeout, le cœur seul représente quelque 360 tuiles de 160 × 100 µm : hors de l'esprit du service, fait pour des projets d'une à quelques tuiles. Sur GF180MCU, à densité moitié moindre, il faudrait de l'ordre de 20 mm² pour le cœur et la RAM : un emplacement entier de wafer.space (20,14 mm²) serait juste, à condition d'avoir des macros SRAM GF180 et un plan de masse plus serré que celui-ci (17 % d'occupation des cellules, choisi pour que le routage passe sans effort). Pistes pour réduire : banc de registres en latches ou en SRAM à plusieurs ports, diviseur multi-cycle, meilleur placement des macros.
 
 ## 9. Reproduction
