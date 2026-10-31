@@ -13,6 +13,7 @@
 # mkTop.v + verif/formal/top_dec_props.v, mkTop_dec_mut.v : le premier opérande est lu au registre rs2. Étage mémoire
 # inliné (T3) : mkTop_mem.v = mkTop.v + verif/formal/top_mem_props.v, mkTop_mem_mut.v : lb sans extension de signe. Fetch
 # inliné (T3) : mkTop_fetch.v = mkTop.v + verif/formal/top_fetch_props.v, mkTop_fetch_mut.v : adresse d'instruction décalée.
+# Contrôle du pipeline (T3) : mkTop_ctl.v = mkTop.v + verif/formal/top_ctl_props.v, mkTop_ctl_mut.v : garde d'execBypass.
 [tasks]
 fifo2_prove
 fifo2_prove32
@@ -31,6 +32,8 @@ top_mem_prove
 top_mem_mut
 top_fetch_prove
 top_fetch_mut
+top_ctl_prove
+top_ctl_mut
 
 [options]
 fifo2_prove: mode prove
@@ -75,6 +78,11 @@ top_fetch_prove: depth 1
 top_fetch_mut: mode bmc
 top_fetch_mut: depth 1
 top_fetch_mut: expect fail
+top_ctl_prove: mode bmc
+top_ctl_prove: depth 1
+top_ctl_mut: mode bmc
+top_ctl_mut: depth 1
+top_ctl_mut: expect fail
 
 [engines]
 smtbmc yices
@@ -117,6 +125,10 @@ top_fetch_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFil
 top_fetch_prove: prep -top mkTop
 top_fetch_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_fetch_mut.v
 top_fetch_mut: prep -top mkTop
+top_ctl_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_ctl.v
+top_ctl_prove: prep -top mkTop
+top_ctl_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_ctl_mut.v
+top_ctl_mut: prep -top mkTop
 
 [files]
 FIFO2_formal.v
@@ -139,3 +151,5 @@ mkTop_mem.v
 mkTop_mem_mut.v
 mkTop_fetch.v
 mkTop_fetch_mut.v
+mkTop_ctl.v
+mkTop_ctl_mut.v
