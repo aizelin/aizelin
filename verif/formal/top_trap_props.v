@@ -16,8 +16,9 @@
   // du bloc privilégié inchangé, pc suivant réel = mtvec & ~3 (la correction part si la prédiction différait), registre non
   // écrit, pas d'attente. L'ordre 0 > 1 > 2 > 3 > 5 est celui du matériel ; la spécification admet l'une ou l'autre issue
   // quand une interruption est en attente (sat_step_irq). Les instructions CSR sont dans top_csr_props.v. Dispositions : e2w (`proc_m9_pff_rv`) = dst 233:229, val1 192:161, val2 160:129, rawInst 128:97,
-  // curPc 96:65, nextPc 64:33 ; `proc_m13_priv` = mscratch 327:296, mtvec 295:264, mepc 263:232, mcause 231:200,
-  // mtval 199:168, mie 167, mpie 166, mppm 165, umode 164, mtie 163, msie 162, meie 161, msip 160, pmp 159:0.
+  // curPc 96:65, nextPc 64:33 ; `proc_m13_priv` (330 bits depuis isa-conf2) = mscratch 329:298, mtvec 297:266, mepc 265:234,
+  // mcause 233:202, mtval 201:170, mie 169, mpie 168, mppm 167, umode 166, mtie 165, msie 164, meie 163, msip 162, pmp 161:2,
+  // tw 1, mprv 0 (mstatus.TW et MPRV, en fin de structure ; conservés par le trap et par mret).
   // États où la destination de la structure est le champ rd (ce que le décodage garantit) ; sinon tout état admis :
   // contrôle borné de profondeur 1 exhaustif.
 `ifdef FORMAL
@@ -45,10 +46,10 @@
   wire [31:0] ft_a = proc_m9_pff_rv[192:161], ft_b = proc_m9_pff_rv[160:129];
   wire [6:0]  ft_op = ft_inst[6:0], ft_f7 = ft_inst[31:25];
   wire [2:0]  ft_f3 = ft_inst[14:12];
-  wire [327:0] ft_pv = proc_m13_priv, ft_nv = proc_m13_priv$D_IN;
-  wire [31:0] ft_mtvec = ft_pv[295:264], ft_mepc = ft_pv[263:232];
-  wire ft_mie = ft_pv[167], ft_mpie = ft_pv[166], ft_mppm = ft_pv[165], ft_umode = ft_pv[164];
-  wire ft_mtie = ft_pv[163], ft_msie = ft_pv[162], ft_msip = ft_pv[160];
+  wire [329:0] ft_pv = proc_m13_priv, ft_nv = proc_m13_priv$D_IN;
+  wire [31:0] ft_mtvec = ft_pv[297:266], ft_mepc = ft_pv[265:234];
+  wire ft_mie = ft_pv[169], ft_mpie = ft_pv[168], ft_mppm = ft_pv[167], ft_umode = ft_pv[166];
+  wire ft_mtie = ft_pv[165], ft_msie = ft_pv[164], ft_msip = ft_pv[162];
   // légalité hors système (comme top_wb_props.v)
   wire ft_legal_opimm = (ft_f3 != 3'd1 && ft_f3 != 3'd5) || (ft_f3 == 3'd1 && ft_f7 == 7'h00) || (ft_f3 == 3'd5 && (ft_f7 == 7'h00 || ft_f7 == 7'h20));
   wire ft_legal_op = (ft_f7 == 7'h00) || (ft_f7 == 7'h01) || (ft_f7 == 7'h20 && (ft_f3 == 3'd0 || ft_f3 == 3'd5));
@@ -72,7 +73,7 @@
   wire        ft_jump = (ft_op == 7'h6f) || (ft_op == 7'h67 && ft_f3 == 3'd0) || (ft_op == 7'h63 && ft_take);
   wire [31:0] ft_target = (ft_op == 7'h6f) ? ft_pc + ft_imm_j : (ft_op == 7'h67) ? (ft_a + ft_imm_i) & ~32'd1 : ft_pc + ft_imm_b;
   // les cas
-  wire ft_pmpf  = !ft_pmp_fetch_ok(ft_pv[159:128], ft_pv[127:96], ft_pv[95:64], ft_pv[63:32], ft_pv[31:0], ft_pc, ft_umode);
+  wire ft_pmpf  = !ft_pmp_fetch_ok(ft_pv[161:130], ft_pv[129:98], ft_pv[97:66], ft_pv[65:34], ft_pv[33:2], ft_pc, ft_umode);
   wire ft_irq   = !ft_pmpf && ((ft_mtie && proc_m13_mtip) || (ft_msie && ft_msip)) && (ft_umode || ft_mie);
   wire ft_misal = !ft_pmpf && !ft_irq && ft_jump && ft_target[1:0] != 2'b00;
   wire ft_ecall = !ft_pmpf && !ft_irq && !ft_misal && ft_inst == 32'h00000073;
@@ -94,11 +95,11 @@
   always @(*) if (ft_fire && ft_pc[1:0] == 2'b00 && ft_cons) begin
     if (ft_trap) begin
       assert (proc_m13_priv$EN);
-      assert (ft_nv[263:232] == {ft_pc[31:2], 2'b00});                  // mepc
-      assert (ft_nv[231:200] == ft_cause);                              // mcause
-      assert (ft_nv[199:168] == ft_info);                               // mtval
-      assert (!ft_nv[167] && ft_nv[166] == ft_mie && ft_nv[165] == !ft_umode && !ft_nv[164]);   // MIE, MPIE, MPP, mode
-      assert (ft_nv[327:264] == ft_pv[327:264] && ft_nv[163:160] == ft_pv[163:160] && ft_nv[159:0] == ft_pv[159:0]);
+      assert (ft_nv[265:234] == {ft_pc[31:2], 2'b00});                  // mepc
+      assert (ft_nv[233:202] == ft_cause);                              // mcause
+      assert (ft_nv[201:170] == ft_info);                               // mtval
+      assert (!ft_nv[169] && ft_nv[168] == ft_mie && ft_nv[167] == !ft_umode && !ft_nv[166]);   // MIE, MPIE, MPP, mode
+      assert (ft_nv[329:266] == ft_pv[329:266] && ft_nv[165:162] == ft_pv[165:162] && ft_nv[161:0] == ft_pv[161:0]);   // dont tw, mprv
       assert (proc_m7_pff_rv$EN_port0__write == (ft_npc != ft_vec));
       if (proc_m7_pff_rv$EN_port0__write) assert (proc_m7_pff_rv$port0__write_1 == {1'b1, ft_pc, ft_vec});
       if (proc_m4_rf$EN) assert (proc_m4_rf$D_IN == proc_m4_rf);
@@ -112,8 +113,8 @@
     end
     if (ft_mret) begin
       assert (proc_m13_priv$EN);
-      assert (ft_nv[167] == ft_mpie && ft_nv[166] && !ft_nv[165] && ft_nv[164] == !ft_mppm);   // MIE ← MPIE, MPIE ← 1, MPP ← 0, mode ← MPP
-      assert (ft_nv[327:168] == ft_pv[327:168] && ft_nv[163:160] == ft_pv[163:160] && ft_nv[159:0] == ft_pv[159:0]);
+      assert (ft_nv[169] == ft_mpie && ft_nv[168] && !ft_nv[167] && ft_nv[166] == !ft_mppm);   // MIE ← MPIE, MPIE ← 1, MPP ← 0, mode ← MPP
+      assert (ft_nv[329:170] == ft_pv[329:170] && ft_nv[165:162] == ft_pv[165:162] && ft_nv[161:0] == ft_pv[161:0]);   // dont tw, mprv
       assert (proc_m7_pff_rv$EN_port0__write == (ft_npc != ft_mepc));
       if (proc_m7_pff_rv$EN_port0__write) assert (proc_m7_pff_rv$port0__write_1 == {1'b1, ft_pc, ft_mepc});
       if (proc_m4_rf$EN) assert (proc_m4_rf$D_IN == proc_m4_rf);
