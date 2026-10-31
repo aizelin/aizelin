@@ -8,12 +8,14 @@
 // Depuis isa-conf (2026-10-28), les écarts des cas 1 à 13, 19, 27 à 40, 42 et 43 sont corrigés dans le matériel et la
 // spécification : CSR inexistantes en trap (carte de Sail), CSR existantes sans registre lues 0, MSIP en lecture seule,
 // mtvec.MODE et pmpcfg0 légalisés, champs réservés de fence/fence.i ignorés, mtval d'une instruction de 16 bits.  Ce
-// qui diffère encore de Sail : MPRV/TW (15), écart déjà listé ; mcycle compté par Sail, lu 0 par le cœur (41, écart
-// restant) ; et des choix laissés par l'ISA : mtval à 0 sur un trap d'accès CSR (1 à 5, 16, 17, 38 à 40 : Sail y met le
+// qui diffère encore de Sail : mcycle compté par Sail, lu 0 par le cœur (41, écart restant) ; et des choix laissés par l'ISA : mtval à 0 sur un trap d'accès CSR (1 à 5, 16, 17, 38 à 40 : Sail y met le
 // mot), mcause WLRL (18), bits hauts de pmpaddr (20), menvcfg.FIOM figé (28).
 // Depuis isa-conf2 (2026-10-30), cas 44 à 55 : espace SYSTEM hors Zicsr ; sfence.vma (14), uret (44) et sret en mode M
 // (55, que la spécification ne définissait pas) lèvent l'instruction illégale, mtval 0 (Sail y met le mot : même choix
 // que pour les traps d'accès CSR).  QEMU 8.2 a le mode S par défaut : le lancer avec QEMU_CPU=rv32,c=false,h=false,s=false.
+// isa-conf2 lot B puis C : TW et MPRV écrivables (15) ; cas 56 à 58 : MPRV effectif sur les accès aux données du mode M
+// (avec MPP = U, aucune entrée PMP allumée : accès refusé ; avec MPP = M : permis) et conservé par un mret qui reste en
+// mode M.  Chaque cas remet MPRV à 0 avant de ranger sa signature.
 #include "model_test.h"
 
 #define CASE(...) li a0, 0xdeadbeef; li a1, 0; __VA_ARGS__; sw a0, 0(s1); sw a1, 4(s1); addi s1, s1, 8
@@ -97,7 +99,11 @@ rvtest_entry_point:
   CASE(.word 0x12000573)              // 52 sfence.vma avec rd = a0
   CASE(.word 0x00004073)              // 53 funct3 = 4 (réservé)
   CASE(.word 0x7B200073)              // 54 dret (pas de mode débogage)
-  CASE(.word 0x10200073)              // 55 sret en mode M (pas de mode S ; en dernier : la spécification ne la définit pas)
+  CASE(.word 0x10200073)              // 55 sret en mode M (pas de mode S ; la spécification ne la définissait pas)
+  // 56 à 58 (isa-conf2, lot C) : MPRV
+  CASE(li t0, 0x20000; csrs mstatus, t0; li t1, 0x1800; csrc mstatus, t1; lw a0, 0(zero); csrc mstatus, t0)   // 56 MPP = U : faute de chargement, mtval 0
+  CASE(li t3, 0x1234; la t2, scratch; sw t3, 0(t2); li t0, 0x20000; csrs mstatus, t0; li t1, 0x1800; csrs mstatus, t1; lw a0, 0(t2); csrc mstatus, t0)   // 57 MPP = M : permis
+  CASE(li t0, 0x20000; csrs mstatus, t0; li t1, 0x1800; csrs mstatus, t1; la t2, 1f; csrw mepc, t2; mret; 1: csrr a0, mstatus; csrc mstatus, t0; li t1, 0x20000; and a0, a0, t1)   // 58 mret vers M : MPRV gardé
   RVMODEL_HALT
 
   .align 6
@@ -111,5 +117,8 @@ handler:
 
   .data
   RVMODEL_DATA_BEGIN
-  .fill 110, 4, 0xdeadbeef
+  .fill 116, 4, 0xdeadbeef
   RVMODEL_DATA_END
+  .align 2
+scratch:
+  .word 0
