@@ -13,8 +13,9 @@
 # d'exécution inliné dans mkTop.v (LUI, AUIPC, JAL/JALR, OP-IMM, OP avec l'extension M) et l'étage de décodage (classe,
 # destination, adresses, octets, opérandes), l'étage mémoire (requêtes, valeur chargée, pc suivant) et l'étage de fetch
 # (requête d'instruction, prédiction, correction du pc, BTB) et le contrôle du pipeline (passage direct, époques, une règle
-# par cycle, fautes sans requête) égalent la sémantique de l'ISA et les règles de Kami (T3, top_exec_prove, top_dec_prove,
-# top_mem_prove, top_fetch_prove, top_ctl_prove ; l'enveloppe M compilée à part : formal-m.sh).
+# par cycle, fautes sans requête) et le retrait sans trap (registre, pc suivant, correction) égalent la sémantique de l'ISA
+# et les règles de Kami (T3, top_exec_prove, top_dec_prove, top_mem_prove, top_fetch_prove, top_ctl_prove, top_wb_prove ;
+# l'enveloppe M compilée à part : formal-m.sh).
 #
 # Usage : scripts/formal-system.sh            (dans un clone construit : deps/bedrock2 présent)
 #   B=<arbre bedrock2>  OUT=<dossier de travail>  UART_DIV=<cycles par bit>  TASKS="ram_prove ..." (sous-ensemble)
@@ -76,6 +77,9 @@ if [ -f "$GEN/mkTop.v" ] && [ -f "$BSC_LIB/FIFO2.v" ]; then
   # contrôle du pipeline inliné dans mkTop.v (T3 : passage direct, époques, une règle par cycle, fautes sans requête)
   python3 "$root/scripts/formal-system.py" --mktop --ctl-inline "$GEN/mkTop.v" mkTop_ctl.v
   python3 "$root/scripts/formal-system.py" --mktop --ctl-inline --mute-ctl "$GEN/mkTop.v" mkTop_ctl_mut.v
+  # retrait sans trap inliné dans mkTop.v (T3 : registre de destination, pc suivant de l'ISA, correction)
+  python3 "$root/scripts/formal-system.py" --mktop --wb-inline "$GEN/mkTop.v" mkTop_wb.v
+  python3 "$root/scripts/formal-system.py" --mktop --wb-inline --mute-wb "$GEN/mkTop.v" mkTop_wb_mut.v
   cp "$BSC_LIB/FIFO2.v" FIFO2.v
   cp "$BSC_LIB/RegFile.v" "$GEN/mkBramInst.v" "$root/verif/formal/top.sby" .
   run_sby top.sby

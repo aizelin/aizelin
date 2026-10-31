@@ -25,6 +25,7 @@ M extension (gap T3, `scripts/formal-m.sh`, [docs/t3-m-formel.en.md](../../docs/
 - `top_mem_props.v` — inlined memory stage: issued request (address, op, bytes, data), stalling, loaded value extended according to funct3, ISA next pc on the answer; tasks `top_mem_prove` (199 s)/`top_mem_mut`.
 - `top_fetch_props.v` — inlined fetch stage: instruction request at `pc[11:2]`, f2d {instruction, pc, BTB prediction, epoch}, answer ignored after a correction, pc correction (w2d), epoch, BTB update; tasks `top_fetch_prove`/`top_fetch_mut`.
 - `top_ctl_props.v` — inlined pipeline control: bypass of loads/stores, stale-epoch instructions dropped without effect, current-epoch rules one per cycle, faults without request; tasks `top_ctl_prove`/`top_ctl_mut`.
+- `top_wb_props.v` — inlined trap-free retirement (`wbNm`/`wbNmZ`): destination register, ISA next pc, correction; "trap-free" conditions written from the ISA (legality, alignment, interrupts, M mode); tasks `top_wb_prove` (113 s)/`top_wb_mut`.
 - `m.sby` — six tasks: `m_prove`, `m_mut`, `m_divdef8`, `m_divdef12`, `m_patch8`, `m_patch12` (`LONG=1`).
 
 The blocks are under `` `ifdef FORMAL `` and inserted by `scripts/formal-system.py` before the `endmodule` of each module of the composed `system.v`; the RAM's `initial $readmemh` is removed (arbitrary initial contents).
