@@ -27,6 +27,7 @@
     assert (f_pend == {1'b0, f_ram_deq_prev} + {1'b0, f_lost});
     if (!proc_m10_pinit) assert (!f_lost);
   end
-  // mise sous tension : files vides (valeur initiale d'`empty_reg` de FIFO2, que la synthèse conserve ; sans elle le
-  // premier cycle, avant le reset, présenterait une requête fantôme que la RAM de system.v servirait)
+  // mise sous tension : files vides (EMPTY_N = 0 au premier cycle, avant le reset synchrone : les `initial` de FIFO2.v
+  // sont sous translate_off et ignorés par Yosys, c'est la mise sous tension à zéro des bascules de l'ECP5 qui le donne ;
+  // sans cette hypothèse le premier cycle présenterait une requête fantôme que la RAM de system.v servirait)
   always @(*) if (!f_init) assume (!rqs$EMPTY_N && !rss$EMPTY_N);
