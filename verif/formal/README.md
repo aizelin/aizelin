@@ -25,6 +25,7 @@ Extension M (écart T3, `scripts/formal-m.sh`, [docs/t3-m-formel.md](../../docs/
 - `top_mem_props.v` — étage mémoire inliné : requête émise (adresse, op, octets, donnée), mise en attente, valeur chargée étendue selon funct3, pc suivant de l'ISA à la réponse ; tâches `top_mem_prove` (199 s)/`top_mem_mut`.
 - `top_fetch_props.v` — étage de fetch inliné : requête d'instruction à `pc[11:2]`, f2d {instruction, pc, prédiction du BTB, époque}, réponse ignorée après correction, correction du pc (w2d), époque, mise à jour du BTB ; tâches `top_fetch_prove`/`top_fetch_mut`.
 - `top_ctl_props.v` — contrôle du pipeline inliné : passage direct des chargements/rangements, abandon des instructions d'époque périmée sans effet, règles de l'époque courante une par cycle, fautes sans requête ; tâches `top_ctl_prove`/`top_ctl_mut`.
+- `top_wb_props.v` — retrait sans trap inliné (`wbNm`/`wbNmZ`) : registre de destination, pc suivant de l'ISA, correction ; conditions « sans trap » écrites d'après l'ISA (légalité, alignement, interruptions, mode M) ; tâches `top_wb_prove` (113 s)/`top_wb_mut`.
 - `m.sby` — six tâches : `m_prove`, `m_mut`, `m_divdef8`, `m_divdef12`, `m_patch8`, `m_patch12` (`LONG=1`).
 
 Les blocs sont sous `` `ifdef FORMAL `` et insérés par `scripts/formal-system.py` avant le `endmodule` de chaque module du `system.v` composé ; le `initial $readmemh` de la RAM est retiré (contenu initial quelconque).

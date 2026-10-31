@@ -18,6 +18,8 @@ Usage : formal-system.py [--ancienne-ram | --clint-mute | --uart-mute] <system.v
             (--compose : l'hypothèse sur le cœur de system_props.v devient une assertion, pour la composition avec le
             vrai mkTop)
         formal-system.py --m <mkMCheck.v compilé par bsc> <mkMCheck_formal.v>     (m_props.v inséré dans mkMCheck, T3)
+        formal-system.py --mktop --wb-inline [--mute-wb] <mkTop.v engendré> <mkTop_wb.v>
+            (top_wb_props.v inséré dans mkTop : retrait sans trap ≡ ISA, T3 ; --mute-wb : le retrait n'écrit plus rd)
         formal-system.py --mktop --ctl-inline [--mute-ctl] <mkTop.v engendré> <mkTop_ctl.v>
             (top_ctl_props.v inséré dans mkTop : contrôle du pipeline ≡ règles de Kami, T3 ; --mute-ctl : garde d'execBypass)
         formal-system.py --mktop --fetch-inline [--mute-fetch] <mkTop.v engendré> <mkTop_fetch.v>
@@ -93,6 +95,15 @@ def mktop(args):
         old = "always@(proc_m3_pff_rv or proc_m4_rf)\n  begin\n    case (proc_m3_pff_rv[84:80])"
         assert s.count(old) == 1, "sélection de rs1 dans le banc de registres introuvable"
         s = s.replace(old, "always@(proc_m3_pff_rv or proc_m4_rf)\n  begin\n    case (proc_m3_pff_rv[89:85])")
+    if "--mute-wb" in args:
+        # le retrait n'écrit plus le registre de destination
+        old = "assign proc_m4_rf$EN =\n\t     WILL_FIRE_RL_proc_m13_repLd || WILL_FIRE_RL_proc_m13_wbNm ;"
+        assert s.count(old) == 1, "autorisation d'écriture du banc de registres introuvable"
+        s = s.replace(old, "assign proc_m4_rf$EN =\n\t     WILL_FIRE_RL_proc_m13_repLd ;")
+    if "--wb-inline" in args:
+        s = insert_props(s, "mkTop", props_file("top_wb_props.v"))
+        open(dst, "w", encoding="utf-8", newline="\n").write(s)
+        return print(f"{dst} : propriétés du retrait sans trap insérées dans mkTop" + (" ; écriture mutée" if "--mute-wb" in args else ""))
     if "--mute-ctl" in args:
         # le passage direct de l'exécution accepte aussi les instructions ordinaires (deux règles pour un même élément)
         old = "proc_m6_pff_rv[204] && proc_m6_pff_rv[203:202] != 2'h3 &&"
