@@ -5,7 +5,9 @@
 # même avec les assertions du chargement initial en `cover` (atteignabilité ; celles de l'exécution sont hors de portée
 # d'un parcours borné, le chargement durant plus de 1 024 cycles), mkTop_mut_rs.v et mkTop_mut_stall.v
 # deux contre-épreuves (le cœur ne consomme plus les réponses : une réponse arrive vers une file pleine ; le cœur
-# oublie `stall` : deux requêtes en vol, l'induction trouve l'état fautif).
+# oublie `stall` : deux requêtes en vol, l'induction trouve l'état fautif). Composition : system_full.v (system.v
+# composé, hypothèse sur le cœur en assertion) avec mkTop_full.v (hypothèses sur system.v en assertions, files vides
+# à la mise sous tension), sommet `system` ; mkTop_full_mut.v : le cœur ne consomme plus les réponses.
 [tasks]
 fifo2_prove
 fifo2_prove32
@@ -14,6 +16,8 @@ top_prove
 top_cover
 top_mut_rs
 top_mut_stall
+full_prove
+full_mut
 
 [options]
 fifo2_prove: mode prove
@@ -33,6 +37,11 @@ top_mut_rs: expect fail
 top_mut_stall: mode prove
 top_mut_stall: depth 3
 top_mut_stall: expect unknown
+full_prove: mode prove
+full_prove: depth 3
+full_mut: mode bmc
+full_mut: depth 8
+full_mut: expect fail
 
 [engines]
 smtbmc yices
@@ -55,6 +64,10 @@ top_mut_rs: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2_formal.v RegF
 top_mut_rs: prep -top mkTop
 top_mut_stall: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2_formal.v RegFile.v mkBramInst.v mkTop_mut_stall.v
 top_mut_stall: prep -top mkTop
+full_prove: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS system_full.v FIFO2_formal.v RegFile.v mkBramInst.v mkTop_full.v
+full_prove: prep -top system
+full_mut: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS system_full.v FIFO2_formal.v RegFile.v mkBramInst.v mkTop_full_mut.v
+full_mut: prep -top system
 
 [files]
 FIFO2_formal.v
@@ -65,3 +78,6 @@ mkTop_formal.v
 mkTop_cover.v
 mkTop_mut_rs.v
 mkTop_mut_stall.v
+system_full.v
+mkTop_full.v
+mkTop_full_mut.v

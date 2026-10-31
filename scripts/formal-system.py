@@ -14,10 +14,14 @@ compter mtime par deux ; --uart-mute inverse les bits de départ et d'arrêt de 
 Usage : formal-system.py [--ancienne-ram | --clint-mute | --uart-mute] <system.v composé> <system_formal.v>
         formal-system.py --fifo2 [--fifo2-mute] <FIFO2.v de bsc> <FIFO2_formal.v>
             (fifo2_props.v inséré dans FIFO2 ; --fifo2-mute : la deuxième place ne glisse plus vers la tête)
-        formal-system.py --mktop [--cover | --mute-rs | --mute-stall] <mkTop.v engendré> <mkTop_formal.v>
+        formal-system.py [--compose] <system.v composé> <system_formal.v>
+            (--compose : l'hypothèse sur le cœur de system_props.v devient une assertion, pour la composition avec le
+            vrai mkTop)
+        formal-system.py --mktop [--cover | --mute-rs | --mute-stall] [--compose] <mkTop.v engendré> <mkTop_formal.v>
             (top_props.v inséré dans mkTop ; --cover : les assertions du chargement initial deviennent des `cover` ; contre-épreuves :
             --mute-rs, le cœur ne consomme plus les réponses du chargement ; --mute-stall, il oublie qu'une requête
-            est en vol)
+            est en vol ; --compose : les hypothèses sur system.v deviennent des assertions et les files sont supposées
+            vides à la mise sous tension, pour la composition avec le vrai system.v)
 """
 import os
 import re
@@ -64,6 +68,15 @@ def mktop(args):
         assert s.count(old) == 1, "motif du registre stall introuvable"
         s = s.replace(old, "assign proc_m13_stall$D_IN = 1'b0 ;")
     props = props_file("top_props.v")
+    if "--compose" in args:
+        old = """  always @(*) begin
+    assume (EN_obtain_rq_get == RDY_obtain_rq_get);
+    assume (!EN_send_rs_put || f_pend != 2'd0 || rqs$DEQ);
+    assume (f_pend == 2'd0 || EN_send_rs_put);
+  end
+"""
+        assert props.count(old) == 1, "hypothèses sur system.v introuvables dans top_props.v"
+        props = props.replace(old, props_file("top_compose.v"))
     if cover:
         # les assertions du chargement initial deviennent des `cover` ; celles de l'exécution (après `end else begin`)
         # sont hors de portée d'un parcours borné (le chargement dure plus de 1 024 cycles) et sont retirées
@@ -72,7 +85,7 @@ def mktop(args):
         props = props.replace("assert (", "cover (")
     s = insert_props(s, "mkTop", props)
     open(dst, "w", encoding="utf-8", newline="\n").write(s)
-    print(f"{dst} : propriétés insérées dans mkTop" + (" (cover)" if cover else "")
+    print(f"{dst} : propriétés insérées dans mkTop" + (" (cover)" if cover else "") + (" (composition)" if "--compose" in args else "")
           + (" ; réponses du chargement non consommées" if "--mute-rs" in args else "")
           + (" ; stall oublié" if "--mute-stall" in args else ""))
 
@@ -84,6 +97,7 @@ def main():
     if "--mktop" in args:
         return mktop([a for a in args if a != "--mktop"])
     old_ram = "--ancienne-ram" in args
+    compose = "--compose" in args
     clint_mut = "--clint-mute" in args
     uart_mut = "--uart-mute" in args
     args = [a for a in args if not a.startswith("--")]
@@ -110,10 +124,15 @@ def main():
         s = s.replace(old, "if (wr) begin sh <= {1'b0, data, 1'b1}; n <= 4'd10; c <= DIV - 1; end")
     for module, fname in PROPS.items():
         props = open(os.path.join(fdir, fname), encoding="utf-8").read()
+        if compose and module == "system":
+            old = "always @(*) if (f_ram_req_prev && f_req) assume (rq_addr_is_bram);"
+            assert props.count(old) == 1, "hypothèse sur le cœur introuvable dans system_props.v"
+            props = props.replace(old, "always @(*) if (f_ram_req_prev && f_req) assert (rq_addr_is_bram);  // prouvée du vrai mkTop")
         s = insert_props(s, module, props)
     open(dst, "w", encoding="utf-8", newline="\n").write(s)
     print(f"{dst} : propriétés insérées dans {', '.join(PROPS)}" + (" ; RAM d'avant T13" if old_ram else "")
-          + (" ; CLINT muté" if clint_mut else "") + (" ; UART muté" if uart_mut else ""))
+          + (" ; CLINT muté" if clint_mut else "") + (" ; UART muté" if uart_mut else "")
+          + (" ; composition (hypothèse sur le cœur en assertion)" if compose else ""))
 
 
 if __name__ == "__main__":

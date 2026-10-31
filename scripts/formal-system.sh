@@ -8,7 +8,8 @@
 # Second volet (verif/formal/top.sby) si le Verilog engendré est là (GEN, défaut hw/rtl/generated, sortie de
 # scripts/regen-verilog.sh) : les files FIFO2 de la bibliothèque de bsc (Top.bsv) sont des files en ordre, et le
 # processeur engendré respecte le protocole que system.v suppose (une réponse par requête, jamais de file débordée,
-# une requête en vol après le chargement initial, chargement initial en lectures RAM).
+# une requête en vol après le chargement initial, chargement initial en lectures RAM) ; enfin la composition du vrai
+# system.v et du vrai mkTop, où les hypothèses de chaque côté sur l'autre deviennent des assertions.
 #
 # Usage : scripts/formal-system.sh            (dans un clone construit : deps/bedrock2 présent)
 #   B=<arbre bedrock2>  OUT=<dossier de travail>  UART_DIV=<cycles par bit>  TASKS="ram_prove ..." (sous-ensemble)
@@ -38,7 +39,7 @@ tasks_of() { local f=$1 t; [ -z "${TASKS-}" ] && { echo all; return; }
   for t in $TASKS; do sed -n '/^\[tasks\]/,/^$/p' "$f" | grep -qx "$t" && echo "$t"; done; return 0; }
 run_sby() { local f=$1; local sel; sel=$(tasks_of "$f"); [ -z "$sel" ] && return 0; [ "$sel" = all ] && sel=
   # shellcheck disable=SC2086
-  sby -f "$f" $sel 2>&1 | grep -E "^SBY.*(DONE|FAIL|PASS|ERROR|Assert|Assume|summary|BMC|induction|Checking|Writing|Cover|Reached)|^(ERROR|Error)" | sed 's/^SBY [0-9:]* //' || rc=${PIPESTATUS[0]}; }
+  sby -f "$f" $sel 2>&1 | grep -E "^SBY.*(DONE|FAIL|PASS|ERROR|Assert|Assume|summary|BMC|induction|Checking|Writing|Cover|Reached)|^(ERROR|Error)" | sed 's/^SBY *[0-9:]* //' || rc=${PIPESTATUS[0]}; }
 run_sby system.sby
 # second volet : files de Top.bsv et protocole du processeur engendré
 GEN=${GEN:-$root/hw/rtl/generated}
@@ -51,11 +52,15 @@ if [ -f "$GEN/mkTop.v" ] && [ -f "$BSC_LIB/FIFO2.v" ]; then
   python3 "$root/scripts/formal-system.py" --mktop --cover "$GEN/mkTop.v" mkTop_cover.v
   python3 "$root/scripts/formal-system.py" --mktop --mute-rs "$GEN/mkTop.v" mkTop_mut_rs.v
   python3 "$root/scripts/formal-system.py" --mktop --mute-stall "$GEN/mkTop.v" mkTop_mut_stall.v
+  # composition : le vrai system.v avec le vrai mkTop, hypothèses des deux côtés devenues assertions
+  python3 "$root/scripts/formal-system.py" --compose system.v system_full.v
+  python3 "$root/scripts/formal-system.py" --mktop --compose "$GEN/mkTop.v" mkTop_full.v
+  python3 "$root/scripts/formal-system.py" --mktop --compose --mute-rs "$GEN/mkTop.v" mkTop_full_mut.v
   cp "$BSC_LIB/RegFile.v" "$GEN/mkBramInst.v" "$root/verif/formal/top.sby" .
   run_sby top.sby
 else
   echo "== pas de Verilog engendré sous $GEN (ou FIFO2.v absent de $BSC_LIB) : volet Top.bsv/mkTop non lancé"
 fi
 echo "== résumé"
-for d in system_* top_*; do test -d "$d" && printf "%-20s %s\n" "$d" "$(grep -h "DONE\|^summary: \(Elapsed\|engine\)" "$d/logfile.txt" 2>/dev/null | tail -1 | sed 's/^SBY [0-9:]* //')"; done
+for d in system_* top_*; do test -d "$d" && printf "%-20s %s\n" "$d" "$(grep -h "DONE\|^summary: \(Elapsed\|engine\)" "$d/logfile.txt" 2>/dev/null | tail -1 | sed 's/^SBY *[0-9:]* //')"; done
 exit $rc
