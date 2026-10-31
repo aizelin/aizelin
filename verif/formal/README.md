@@ -15,4 +15,11 @@ Propriétés SymbiYosys du Verilog écrit à la main qui tient le rôle de la m�
 - `top_compose.v` — remplace les hypothèses sur `system.v` de `top_props.v` par des assertions pour la composition du vrai `system.v` avec le vrai `mkTop.v` (`full_prove`) ; relie le compteur « réponse en route » à l'histoire visible ; seule hypothèse : files vides à la mise sous tension.
 - `top.sby` — neuf tâches (si `hw/rtl/generated/mkTop.v` et la bibliothèque de `bsc` sont là) : quatre preuves dont la composition, une couverture, quatre contre-épreuves.
 
+Extension M (écart T3, `scripts/formal-m.sh`, [docs/t3-m-formel.md](../../docs/t3-m-formel.md)) :
+
+- `MCheck.bsv` — enveloppe Bluespec : la branche M de l'expression d'exécution de `Proc.bsv` avec les fonctions de `MulDiv.bsv` patché, compilée par `bsc` ; `m_props.v` — référence écrite d'après l'ISA, insérée dans le Verilog compilé (`formal-system.py --m`).
+- `divdef.v` — la définition de la division signée de la référence égale les opérateurs signés de Verilog (8 et 12 bits).
+- `MulDivW.bsv`, `muldiv_miter.v` — `MulDiv.bsv` patché ≡ d'origine (8 et 12 bits).
+- `m.sby` — six tâches : `m_prove`, `m_mut`, `m_divdef8`, `m_divdef12`, `m_patch8`, `m_patch12` (`LONG=1`).
+
 Les blocs sont sous `` `ifdef FORMAL `` et insérés par `scripts/formal-system.py` avant le `endmodule` de chaque module du `system.v` composé ; le `initial $readmemh` de la RAM est retiré (contenu initial quelconque).

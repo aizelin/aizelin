@@ -1,0 +1,50 @@
+# Vérification formelle de l'extension M (écart T3, patch kami/0005) : lancé par scripts/formal-m.sh dans son dossier de
+# travail. mkMCheck_formal.v : l'enveloppe verif/formal/MCheck.bsv (branche M de Proc.bsv, fonctions de MulDiv.bsv patché)
+# compilée par bsc comme mkTop.v, augmentée de verif/formal/m_props.v (référence ISA) ; mkMCheck_mut.v : contre-épreuve
+# (remu remplacé par divu). Les modules sont combinatoires : un contrôle borné de profondeur 1 est exhaustif.
+# divdef.v : la définition de la division signée de la référence égale les opérateurs signés de Verilog, à 8 et 12 bits.
+# muldiv_miter.v : MulDiv.bsv patché ≡ MulDiv.bsv d'origine (largeur 2n), à 8 et 12 bits (fichiers *_8.v, *_12.v).
+[tasks]
+m_prove
+m_mut
+m_divdef8
+m_divdef12
+m_patch8
+m_patch12
+
+[options]
+mode bmc
+depth 1
+m_mut: expect fail
+m_patch12: timeout 900
+
+[engines]
+smtbmc yices
+
+[script]
+m_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS mkMCheck_formal.v
+m_prove: prep -top mkMCheck
+m_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS mkMCheck_mut.v
+m_mut: prep -top mkMCheck
+m_divdef8: read_verilog -formal -sv divdef.v
+m_divdef8: chparam -set W 8 divdef
+m_divdef8: prep -top divdef
+m_divdef12: read_verilog -formal -sv divdef.v
+m_divdef12: chparam -set W 12 divdef
+m_divdef12: prep -top divdef
+m_patch8: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS mkMulDivW_8.v mkMulDivW_orig_8.v muldiv_miter.v
+m_patch8: chparam -set W 8 muldiv_miter
+m_patch8: prep -top muldiv_miter
+m_patch12: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS mkMulDivW_12.v mkMulDivW_orig_12.v muldiv_miter.v
+m_patch12: chparam -set W 12 muldiv_miter
+m_patch12: prep -top muldiv_miter
+
+[files]
+mkMCheck_formal.v
+mkMCheck_mut.v
+divdef.v
+muldiv_miter.v
+mkMulDivW_8.v
+mkMulDivW_orig_8.v
+mkMulDivW_12.v
+mkMulDivW_orig_12.v
