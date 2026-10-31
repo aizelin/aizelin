@@ -277,11 +277,21 @@ Section KernelSimple2.
     assert (Hl: 0 <= v < 2 ^ 32) by (rewrite Hw in Hv; exact Hv).
     destruct Hok as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17 & A18 & A19 & A20).
     destruct c; cbn in Hc; try discriminate Hc; cbn [csr_set].
-    all: first
-      [ exact (hw_ok_hs_mscratch h v Hok0 Hv)
-      | exact (hw_ok_mepc (Hw := Hw) h v Hok0 Hl)
-      | exact (hw_ok_mtvec (Hw := Hw) h v Hok0 Hl)
-      | ( cbv [hw_ok hs_mtvec hs_mcause hs_mtval hs_mie hs_mpie hs_mpp hs_msie hs_mtie hs_meie hs_msip hs_pmpcfg0
+    (* isa-conf2 lot C : choisir l'alternative d'après le but ; un [exact] essayé sur le cas de [mstatus] fait déplier
+       [bitSlice v 17 18] par la conversion et sature la mémoire. *)
+    all: lazymatch goal with
+      | |- context [hs_mscratch] => exact (hw_ok_hs_mscratch h v Hok0 Hv)
+      | |- context [hs_mepc] => exact (hw_ok_mepc (Hw := Hw) h v Hok0 Hl)
+      | |- context [hs_mtvec] => exact (hw_ok_mtvec (Hw := Hw) h v Hok0 Hl)
+      | |- context [hs_mprv] =>   (* mstatus : MIE, MPIE, MPP, TW, MPRV *)
+        cbv [hw_ok hs_mie hs_mpie hs_mpp hs_tw hs_mprv];
+        cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie
+             h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3 h_tw h_mprv];
+        refine (conj A1 (conj A2 (conj A3 (conj A4 (conj A5 (conj A6 (conj _ (conj _ (conj _ (conj A10 (conj A11
+                (conj A12 (conj A13 (conj A14 (conj A15 (conj A16 (conj A17 (conj A18 (conj _ _)))))))))))))))))));
+        [ apply bit01; lia | apply bit01; lia | exact (mpp_filter_ok _ _ A9) | apply bit01; lia | apply bit01; lia ]
+      | |- _ =>
+        ( cbv [hw_ok hs_mtvec hs_mcause hs_mtval hs_mie hs_mpie hs_mpp hs_msie hs_mtie hs_meie hs_msip hs_pmpcfg0
                hs_pmpaddr0 hs_pmpaddr1 hs_pmpaddr2 hs_pmpaddr3 hs_tw hs_mprv u32] in *;
           cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie
                h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3 h_tw h_mprv] in *;
@@ -294,7 +304,8 @@ Section KernelSimple2.
             | (apply Z.land_nonneg; right; lia)
             | exact (proj1 (pmp_legal_range v))
             | (rewrite Hw; change (2 ^ 32) with 4294967296; exact (proj2 (pmp_legal_range v)))
-            | lia ] ) ].
+            | lia ] )
+      end.
   Qed.
 
   (** ** Les registres et les CSR après [boot_head] *)
@@ -314,8 +325,9 @@ Section KernelSimple2.
   Lemma csr_set_mprv0 h c v :
     h.(h_mprv) = 0 -> (is_mst c = false \/ v = 0) -> (csr_set h c v).(h_mprv) = 0.
   Proof.
-    intros H0 Hc. destruct c; cbv [csr_set];
-      first [ exact H0 | (destruct Hc as [Hc | ->]; [discriminate Hc | reflexivity]) ].
+    intros H0 Hc. destruct (is_mst c) eqn:E.
+    - destruct c; try discriminate E. destruct Hc as [Hc | ->]; [discriminate Hc | reflexivity].
+    - destruct c; try discriminate E; cbv [csr_set]; exact H0.
   Qed.
 
   (** Une instruction « uniformément simple » l'est quels que soient les registres et les CSR. *)
