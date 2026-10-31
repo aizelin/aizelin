@@ -215,7 +215,7 @@ env/           reproducible installation (setup-ubuntu.sh, pinned versions, .wsl
 deps/          dependencies as git submodules (bedrock2, CompCert; fetched under WSL)
 patches/       versioned changes to Kami (patches/kami/) and bedrock2 (patches/bedrock2/)
 proofs/priv/   privileged platform and theorems T-priv / invariant of T-user (inserted by scripts/mk-priv-bridge.sh)
-hw/rtl/        hand-written Verilog sources (clint.v, uart_tx.v, ecp5_top.v), formally verified together with system.v (verif/formal/, scripts/formal-system.sh); the generated Verilog is not versioned
+hw/rtl/        hand-written Verilog sources (clint.v, uart_tx.v, ecp5_top.v), formally verified together with system.v (verif/formal/, scripts/formal-system.sh, replayed by the light CI .github/workflows/verif-legere.yml); the generated Verilog is not versioned
 verif/         tests: random program generator (rv32i-random), architecture tests, Aizelin Lab traces (lab/, bare programs in lab/prog/), replay against the extracted specification (spec/)
 scripts/       build (j0-build.sh), Verilog regeneration, synthesis, place and route, tests, check of the bilingual docs (check-docs.py)
 sw/            kernel/ (bedrock2 + asm stubs), user/ (C for CompCert), boot/

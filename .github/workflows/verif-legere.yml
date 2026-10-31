@@ -15,7 +15,7 @@ jobs:
     name: Documentation bilingue
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: check-docs.py
         run: python3 scripts/check-docs.py
 
@@ -26,7 +26,7 @@ jobs:
       # Publication d'OSS CAD Suite (yosys, sby, yices) : AAAAMMJJ ; à relever à la main
       SUITE: "20261031"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: bedrock2 (system.v) au commit épinglé, patch 0008 (RAM, T13)
         run: |
           git submodule update --init --depth 1 deps/bedrock2

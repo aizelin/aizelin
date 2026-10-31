@@ -192,7 +192,7 @@ See [docs/tcb.md](docs/tcb-full.en.md) ([English summary](docs/tcb.en.md)). In s
 - **Interrupts**: readable `mip.MTIP`, vectored `mtvec` (A3.3), interrupt before a load/store (shares the PMP's second hook), `MEIP`.
 - **Proofs**: selections by structure rather than by hypothesis number; persistent `rocq repl` sessions for the bridge proofs (15 to 35 min per build otherwise); split `KamiRiscvStep.v`.
 - **Verification**: `eqy`, RVFI + riscv-formal (port and the obstacle of loading at reset recorded on 2026-10-29, `docs/c3-eqy/rvfi-evaluation.md`), ULX3S board; executable specification (done on 2026-10-28, stores compared on the bus, 1,100 random programs, `misa` and `fence` modelled, Sail comparison done): traces with timer interrupts (comparator outside the FE310 platform); hand-written `system.v` formally verified (done on 2026-10-30, `scripts/formal-system.sh`: RAM ≡ Kami's memory, CLINT, decoding, serial transmitter, `FIFO2` queues of `Top.bsv`, protocol of the generated processor).
-- **Tooling**: idempotent `j0-build.sh`; a single script that regenerates all the patches (pitfalls met: files ignored by `.gitignore`, order of the patches); continuous integration.
+- **Tooling**: idempotent `j0-build.sh`; a single script that regenerates all the patches (pitfalls met: files ignored by `.gitignore`, order of the patches); continuous integration (**light, done on 2026-10-31**: `.github/workflows/verif-legere.yml`, on every push to `main`, bilingual documentation and the ten formal tasks of `system.v` with OSS CAD Suite, 4 min; Rocq builds, synthesis and simulations stay outside CI).
 - **Isolation**: more PMP regions.
 
 ## Risks
