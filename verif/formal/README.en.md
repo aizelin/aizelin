@@ -21,6 +21,7 @@ M extension (gap T3, `scripts/formal-m.sh`, [docs/t3-m-formel.en.md](../../docs/
 - `divdef.v` — the definition of signed division used by the reference equals Verilog's signed operators (8 and 12 bits).
 - `MulDivW.bsv`, `muldiv_miter.v` — patched `MulDiv.bsv` ≡ original (8 and 12 bits).
 - `top_exec_props.v` — ISA reference of the whole execute stage (`lui`, `auipc`, `jal`/`jalr`, `op-imm`, `op` with M) on the copy inlined in `mkTop.v` (rule `execNm`, fields of d2e), tasks `top_exec_prove`/`top_exec_mut` of `top.sby` (without `bsc`).
+- `top_dec_props.v` — ISA reference of the decoding (class, destination, I and S addresses, bytes of sb/sh/sw, register-file operands) on the rules `decodeLd`/`decodeSt`/`decodeNm` inlined in `mkTop.v`, tasks `top_dec_prove`/`top_dec_mut`.
 - `m.sby` — six tasks: `m_prove`, `m_mut`, `m_divdef8`, `m_divdef12`, `m_patch8`, `m_patch12` (`LONG=1`).
 
 The blocks are under `` `ifdef FORMAL `` and inserted by `scripts/formal-system.py` before the `endmodule` of each module of the composed `system.v`; the RAM's `initial $readmemh` is removed (arbitrary initial contents).

@@ -18,6 +18,8 @@ Usage : formal-system.py [--ancienne-ram | --clint-mute | --uart-mute] <system.v
             (--compose : l'hypothèse sur le cœur de system_props.v devient une assertion, pour la composition avec le
             vrai mkTop)
         formal-system.py --m <mkMCheck.v compilé par bsc> <mkMCheck_formal.v>     (m_props.v inséré dans mkMCheck, T3)
+        formal-system.py --mktop --dec-inline [--mute-dec] <mkTop.v engendré> <mkTop_dec.v>
+            (top_dec_props.v inséré dans mkTop : le décodage inliné ≡ ISA, T3 ; --mute-dec : rs1 lu au registre rs2)
         formal-system.py --mktop --exec-inline [--mute-exec] <mkTop.v engendré> <mkTop_exec.v>
             (top_exec_props.v inséré dans mkTop : l'étage d'exécution inliné ≡ ISA, T3 ; --mute-exec : un reste devient
             une division)
@@ -75,6 +77,15 @@ def mktop(args):
         # le premier reste (`%` en fin de ligne) devient une division : rem ou remu faux
         assert s.count(" %\n") >= 1, "aucun opérateur % en fin de ligne"
         s = s.replace(" %\n", " /\n", 1)
+    if "--mute-dec" in args:
+        # le premier opérande d'un décodage est lu au registre rs2 au lieu de rs1
+        old = "always@(proc_m3_pff_rv or proc_m4_rf)\n  begin\n    case (proc_m3_pff_rv[84:80])"
+        assert s.count(old) == 1, "sélection de rs1 dans le banc de registres introuvable"
+        s = s.replace(old, "always@(proc_m3_pff_rv or proc_m4_rf)\n  begin\n    case (proc_m3_pff_rv[89:85])")
+    if "--dec-inline" in args:
+        s = insert_props(s, "mkTop", props_file("top_dec_props.v"))
+        open(dst, "w", encoding="utf-8", newline="\n").write(s)
+        return print(f"{dst} : propriétés du décodage insérées dans mkTop" + (" ; rs1 muté" if "--mute-dec" in args else ""))
     if "--exec-inline" in args:
         # étage d'exécution dans mkTop.v (T3) : propriété combinatoire seule, sans hypothèses sur l'environnement
         s = insert_props(s, "mkTop", props_file("top_exec_props.v"))
