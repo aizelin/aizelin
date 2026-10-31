@@ -33,6 +33,7 @@
     "PDN_MACRO_CONNECTIONS": ["proc_m1_bram\\.ram.* VPWR VGND vccd1 vssd1"],
     "PL_TARGET_DENSITY_PCT": 22,
     "GRT_ALLOW_CONGESTION": true,
+    "DRT_ANTENNA_REPAIR_ITERS": 0,
     "FP_SIZING": "absolute",
     "DIE_AREA": [0, 0, 3075, 1895]
 }
