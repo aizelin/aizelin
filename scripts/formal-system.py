@@ -17,6 +17,7 @@ Usage : formal-system.py [--ancienne-ram | --clint-mute | --uart-mute] <system.v
         formal-system.py [--compose] <system.v composé> <system_formal.v>
             (--compose : l'hypothèse sur le cœur de system_props.v devient une assertion, pour la composition avec le
             vrai mkTop)
+        formal-system.py --m <mkMCheck.v compilé par bsc> <mkMCheck_formal.v>     (m_props.v inséré dans mkMCheck, T3)
         formal-system.py --mktop [--cover | --mute-rs | --mute-stall] [--compose] <mkTop.v engendré> <mkTop_formal.v>
             (top_props.v inséré dans mkTop ; --cover : les assertions du chargement initial deviennent des `cover` ; contre-épreuves :
             --mute-rs, le cœur ne consomme plus les réponses du chargement ; --mute-stall, il oublie qu'une requête
@@ -96,6 +97,11 @@ def main():
         return fifo2([a for a in args if a != "--fifo2"])
     if "--mktop" in args:
         return mktop([a for a in args if a != "--mktop"])
+    if "--m" in args:
+        src, dst = [a for a in args if not a.startswith("--")]
+        s = insert_props(open(src, encoding="utf-8").read(), "mkMCheck", props_file("m_props.v"))
+        open(dst, "w", encoding="utf-8", newline="\n").write(s)
+        return print(f"{dst} : propriétés insérées dans mkMCheck")
     old_ram = "--ancienne-ram" in args
     compose = "--compose" in args
     clint_mut = "--clint-mute" in args
