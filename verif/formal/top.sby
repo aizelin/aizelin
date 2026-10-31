@@ -16,6 +16,9 @@
 # Contrôle du pipeline (T3) : mkTop_ctl.v = mkTop.v + verif/formal/top_ctl_props.v, mkTop_ctl_mut.v : garde d'execBypass.
 # Retrait sans trap (T3) : mkTop_wb.v = mkTop.v + verif/formal/top_wb_props.v, mkTop_wb_mut.v : rd non écrit.
 # Entrée en trap (T3) : mkTop_trap.v = mkTop.v + verif/formal/top_trap_props.v, mkTop_trap_mut.v : bloc privilégié non écrit.
+# Instructions CSR (T3) : mkTop_csr.v = mkTop.v + verif/formal/top_csr_props.v, mkTop_csr_mut.v : misa faux ; top_csr_prove
+# laisse de côté « les autres registres ne changent pas » (CSR_SKIP_RD2), que yices ne conclut pas : top_csr_rf le prouve
+# seul, par ABC (bmc3), tâche longue lancée avec LONG=1.
 [tasks]
 fifo2_prove
 fifo2_prove32
@@ -40,6 +43,9 @@ top_wb_prove
 top_wb_mut
 top_trap_prove
 top_trap_mut
+top_csr_prove
+top_csr_mut
+top_csr_rf
 
 [options]
 fifo2_prove: mode prove
@@ -99,9 +105,18 @@ top_trap_prove: depth 1
 top_trap_mut: mode bmc
 top_trap_mut: depth 1
 top_trap_mut: expect fail
+top_csr_prove: mode bmc
+top_csr_prove: depth 1
+top_csr_mut: mode bmc
+top_csr_mut: depth 1
+top_csr_mut: expect fail
+top_csr_rf: mode bmc
+top_csr_rf: depth 1
+top_csr_rf: timeout 3600
 
 [engines]
 smtbmc yices
+top_csr_rf: abc bmc3
 
 [script]
 fifo2_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DFIFO2_STANDALONE FIFO2_formal.v
@@ -153,6 +168,12 @@ top_trap_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile
 top_trap_prove: prep -top mkTop
 top_trap_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_trap_mut.v
 top_trap_mut: prep -top mkTop
+top_csr_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DCSR_SKIP_RD2 FIFO2.v RegFile.v mkBramInst.v mkTop_csr.v
+top_csr_prove: prep -top mkTop
+top_csr_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DCSR_SKIP_RD2 FIFO2.v RegFile.v mkBramInst.v mkTop_csr_mut.v
+top_csr_mut: prep -top mkTop
+top_csr_rf: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DCSR_SKIP_TRAP -DCSR_SKIP_PRIV -DCSR_SKIP_PC -DCSR_SKIP_RD1 FIFO2.v RegFile.v mkBramInst.v mkTop_csr.v
+top_csr_rf: prep -top mkTop
 
 [files]
 FIFO2_formal.v
@@ -181,3 +202,5 @@ mkTop_wb.v
 mkTop_wb_mut.v
 mkTop_trap.v
 mkTop_trap_mut.v
+mkTop_csr.v
+mkTop_csr_mut.v

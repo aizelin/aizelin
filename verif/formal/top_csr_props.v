@@ -1,0 +1,126 @@
+  // ---- Vérification formelle (T3, scripts/formal-system.sh, tâche top_csr_prove) : les instructions CSR au retrait **dans mkTop.v** ----
+  // Référence écrite d'après la spécification privilégiée en Coq du projet (proofs/priv/CsrSpec.v : csr_get, csr_set,
+  // ccls_of, cread, cwrite, csr_isw, csr_nontrap, csr_post ; PmpSpec.pmp_legal ; carte des CSR existantes de
+  // patches/riscv-coq/0004, relevée sur Sail), non d'après l'expression imprimée par Kami. Règles wbNm et wbNmZ, en mode M,
+  // pc aligné, sans interruption prise, destination cohérente, pour les six formes de Zicsr (csrrw, csrrs, csrrc et leurs
+  // formes immédiates) :
+  //  - une adresse inexistante, ou une écriture sur une CSR en lecture seule (bits 11:10 à 11), lève l'instruction illégale
+  //    (cause 2, mtval 0, entrée en trap de top_trap_props.v) ;
+  //  - sinon rd reçoit la valeur lue : les treize CSR mémorisées (mscratch, mtvec, mepc, mcause, mtval, mstatus = MPP·MPIE·MIE,
+  //    mie = MSIE·MTIE·MEIE, mip = MSIP, pmpcfg0, pmpaddr0..3), misa = 0x40101100, les autres CSR existantes 0 ;
+  //  - l'écriture a lieu pour csrrw/csrrwi, et pour les autres formes si rs1 ou l'immédiat n'est pas nul : la valeur
+  //    écrite est rs1 (opérande capturé) ou l'immédiat, ou la lecture avec ces bits posés ou effacés ; elle n'a d'effet que
+  //    sur les treize CSR mémorisées, avec leurs filtres (mtvec et mepc alignés sur 4, MPP seulement 0 ou 3, mip inchangée,
+  //    pmpcfg0 légalisée : W sans R effacé) ;
+  //  - le pc suivant est pc + 4 (la correction part si la prédiction différait) ; pas d'attente.
+  // Dispositions : voir top_trap_props.v. États où la destination de la structure est le champ rd ; sinon tout état admis :
+  // contrôle borné de profondeur 1 exhaustif.
+`ifdef FORMAL
+`ifdef CSR_F3
+  // une forme à la fois (tâches top_csr_prove1 .. 7) : la preuve entière dépasse le solveur
+  always @(*) assume (proc_m9_pff_rv[111:109] == `CSR_F3);
+`endif
+  wire        fs_fire = WILL_FIRE_RL_proc_m13_wbNm || WILL_FIRE_RL_proc_m13_wbNmZ;
+  wire [31:0] fs_inst = proc_m9_pff_rv[128:97], fs_pc = proc_m9_pff_rv[96:65], fs_npc = proc_m9_pff_rv[64:33];
+  wire [31:0] fs_a = proc_m9_pff_rv[192:161];
+  wire [4:0]  fs_dst = proc_m9_pff_rv[233:229], fs_rs1 = fs_inst[19:15];
+  wire [2:0]  fs_f3 = fs_inst[14:12];
+  wire [11:0] fs_c = fs_inst[31:20];
+  wire        fs_iscsr = (fs_inst[6:0] == 7'h73) && fs_f3 != 3'd0 && fs_f3 != 3'd4;
+  wire [327:0] fs_pv = proc_m13_priv, fs_nv = proc_m13_priv$D_IN;
+  wire fs_mie = fs_pv[167], fs_mpie = fs_pv[166], fs_mppm = fs_pv[165], fs_umode = fs_pv[164];
+  wire fs_mtie = fs_pv[163], fs_msie = fs_pv[162], fs_meie = fs_pv[161], fs_msip = fs_pv[160];
+  wire fs_irq = ((fs_mtie && proc_m13_mtip) || (fs_msie && fs_msip)) && fs_mie;
+  // la carte des CSR existantes (patches/riscv-coq/0004)
+  wire fs_exists = (fs_c == 12'h300) || (fs_c == 12'h301) || (fs_c == 12'h304) || (fs_c == 12'h305) || (fs_c == 12'h306) ||
+                   (fs_c == 12'h30a) || (fs_c == 12'h310) || (fs_c == 12'h31a) ||
+                   (fs_c[11:5] == 7'd25 && fs_c[4:0] != 5'd0 && fs_c[4:0] != 5'd1 && fs_c[4:0] != 5'd2) ||
+                   (fs_c[11:3] == 9'd104 && fs_c[2:0] != 3'd5 && fs_c[2:0] != 3'd6 && fs_c[2:0] != 3'd7) ||
+                   (fs_c[11:2] == 10'd232) || (fs_c[11:4] == 8'd59) ||
+                   ((fs_c[11:5] == 7'd88 || fs_c[11:5] == 7'd92) && fs_c[4:0] != 5'd1) ||
+                   (fs_c[11:3] == 9'd482 && fs_c[2:0] != 3'd0 && fs_c[2:0] != 3'd6 && fs_c[2:0] != 3'd7);
+  wire fs_isw = (fs_f3 == 3'd1) || (fs_f3 == 3'd5) || (fs_rs1 != 5'd0);
+  wire fs_perm_trap = !fs_exists || (fs_c[11:10] == 2'b11 && fs_isw);
+  // lecture
+  wire [31:0] fs_mstatus = {19'd0, (fs_mppm ? 2'b11 : 2'b00), 3'd0, fs_mpie, 3'd0, fs_mie, 3'd0};
+  wire [31:0] fs_mieW = {20'd0, fs_meie, 3'd0, fs_mtie, 3'd0, fs_msie, 3'd0};
+  wire [31:0] fs_mip = {28'd0, fs_msip, 3'd0};
+  reg  [31:0] fs_y;
+  always @(*) case (fs_c)
+    12'h340: fs_y = fs_pv[327:296];   // mscratch
+    12'h305: fs_y = fs_pv[295:264];   // mtvec
+    12'h341: fs_y = fs_pv[263:232];   // mepc
+    12'h342: fs_y = fs_pv[231:200];   // mcause
+    12'h343: fs_y = fs_pv[199:168];   // mtval
+    12'h300: fs_y = fs_mstatus;
+    12'h304: fs_y = fs_mieW;
+    12'h344: fs_y = fs_mip;
+    12'h3a0: fs_y = fs_pv[159:128];   // pmpcfg0
+    12'h3b0: fs_y = fs_pv[127:96];
+    12'h3b1: fs_y = fs_pv[95:64];
+    12'h3b2: fs_y = fs_pv[63:32];
+    12'h3b3: fs_y = fs_pv[31:0];
+    12'h301: fs_y = 32'h40101100;     // misa
+    default: fs_y = 32'd0;
+  endcase
+  // valeur écrite
+  wire [31:0] fs_src = fs_f3[2] ? {27'd0, fs_rs1} : fs_a;
+  wire [31:0] fs_v = (fs_f3[1:0] == 2'd1) ? fs_src : (fs_f3[1:0] == 2'd2) ? (fs_y | fs_src) : (fs_y & ~fs_src);
+  // pmpcfg0 légalisée (PmpSpec.pmp_legal) : W sans R efface R, W et X de l'entrée
+  wire [31:0] fs_wo = fs_v & 32'h02020202 & ~(fs_v << 1);
+  wire [31:0] fs_pmp_legal = fs_v & 32'h0F0F0F0F & ~(fs_wo | (fs_wo >> 1) | (fs_wo << 1));
+  wire fs_mpp_ok = (fs_v[12:11] == 2'b00) || (fs_v[12:11] == 2'b11);
+  // l'état privilégié attendu après l'écriture (csr_set)
+  reg [327:0] fs_hn;
+  always @(*) begin
+    fs_hn = fs_pv;
+    if (fs_isw) case (fs_c)
+      12'h340: fs_hn[327:296] = fs_v;
+      12'h305: fs_hn[295:264] = {fs_v[31:2], 2'b00};
+      12'h341: fs_hn[263:232] = {fs_v[31:2], 2'b00};
+      12'h342: fs_hn[231:200] = fs_v;
+      12'h343: fs_hn[199:168] = fs_v;
+      12'h300: begin fs_hn[165] = fs_mpp_ok ? fs_v[12] : fs_mppm; fs_hn[166] = fs_v[7]; fs_hn[167] = fs_v[3]; end
+      12'h304: begin fs_hn[162] = fs_v[3]; fs_hn[163] = fs_v[7]; fs_hn[161] = fs_v[11]; end
+      12'h3a0: fs_hn[159:128] = fs_pmp_legal;
+      12'h3b0: fs_hn[127:96] = fs_v;
+      12'h3b1: fs_hn[95:64] = fs_v;
+      12'h3b2: fs_hn[63:32] = fs_v;
+      12'h3b3: fs_hn[31:0] = fs_v;
+      default: ;
+    endcase
+  end
+  wire fs_cons = (fs_dst == fs_inst[11:7]);
+  integer fs_i;
+  always @(*) if (fs_fire && fs_iscsr && !fs_umode && fs_pc[1:0] == 2'b00 && !fs_irq && fs_cons) begin
+    if (fs_perm_trap) begin
+`ifndef CSR_SKIP_TRAP
+      // instruction illégale (top_trap_props.v détaille l'entrée en trap) : cause 2, mtval 0
+      assert (proc_m13_priv$EN && fs_nv[231:200] == 32'd2 && fs_nv[199:168] == 32'd0 && fs_nv[263:232] == fs_pc);
+      if (proc_m4_rf$EN) assert (proc_m4_rf$D_IN == proc_m4_rf);
+`endif
+    end else begin
+      // rd reçoit la lecture ; le bloc privilégié devient csr_set (ou reste) ; pc + 4
+`ifndef CSR_SKIP_RD
+      if (WILL_FIRE_RL_proc_m13_wbNm) begin
+        assert (fs_dst != 5'd0 && proc_m4_rf$EN);
+`ifndef CSR_SKIP_RD1
+        assert (proc_m4_rf$D_IN[fs_dst*32 +: 32] == fs_y);
+`endif
+`ifndef CSR_SKIP_RD2
+        for (fs_i = 0; fs_i < 32; fs_i = fs_i + 1)
+          if (fs_i != fs_dst) assert (proc_m4_rf$D_IN[fs_i*32 +: 32] == proc_m4_rf[fs_i*32 +: 32]);
+`endif
+      end else assert (fs_dst == 5'd0 && !proc_m4_rf$EN);
+`endif
+`ifndef CSR_SKIP_PRIV
+      if (proc_m13_priv$EN) assert (fs_nv == fs_hn); else assert (fs_hn == fs_pv);
+`endif
+`ifndef CSR_SKIP_PC
+      assert (proc_m7_pff_rv$EN_port0__write == (fs_npc != fs_pc + 32'd4));
+      if (proc_m7_pff_rv$EN_port0__write) assert (proc_m7_pff_rv$port0__write_1 == {1'b1, fs_pc, fs_pc + 32'd4});
+      assert (!(proc_m13_stall$EN && proc_m13_stall$D_IN));
+`endif
+    end
+  end
+`endif
