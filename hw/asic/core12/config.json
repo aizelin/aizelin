@@ -19,18 +19,20 @@
                 "*": ["pdk_dir::libs.ref/sky130_sram_macros/lib/sky130_sram_2kbyte_1rw1r_32x512_8_TT_1p8V_25C.lib"]
             },
             "instances": {
-                "proc_m1_bram.ram0": {"location": [60, 60], "orientation": "N"},
-                "proc_m1_bram.ram1": {"location": [60, 566.54], "orientation": "N"},
-                "proc_m1_bram.ram2": {"location": [60, 1073.08], "orientation": "N"},
-                "proc_m1_bram.ram3": {"location": [60, 1579.62], "orientation": "N"},
-                "proc_m1_bram.ram4": {"location": [1246.9, 60], "orientation": "FN"},
-                "proc_m1_bram.ram5": {"location": [1246.9, 566.54], "orientation": "FN"},
-                "proc_m1_bram.ram6": {"location": [1246.9, 1073.08], "orientation": "FN"},
-                "proc_m1_bram.ram7": {"location": [1246.9, 1579.62], "orientation": "FN"}
+                "proc_m1_bram.ram0": {"location": [80, 80], "orientation": "N"},
+                "proc_m1_bram.ram1": {"location": [823.1, 80], "orientation": "N"},
+                "proc_m1_bram.ram2": {"location": [1566.2, 80], "orientation": "N"},
+                "proc_m1_bram.ram3": {"location": [2309.3, 80], "orientation": "N"},
+                "proc_m1_bram.ram4": {"location": [80, 1396.54], "orientation": "FS"},
+                "proc_m1_bram.ram5": {"location": [823.1, 1396.54], "orientation": "FS"},
+                "proc_m1_bram.ram6": {"location": [1566.2, 1396.54], "orientation": "FS"},
+                "proc_m1_bram.ram7": {"location": [2309.3, 1396.54], "orientation": "FS"}
             }
         }
     },
     "PDN_MACRO_CONNECTIONS": ["proc_m1_bram\\.ram.* VPWR VGND vccd1 vssd1"],
+    "PL_TARGET_DENSITY_PCT": 22,
+    "GRT_ALLOW_CONGESTION": true,
     "FP_SIZING": "absolute",
-    "DIE_AREA": [0, 0, 1990, 2060]
+    "DIE_AREA": [0, 0, 3075, 1895]
 }
