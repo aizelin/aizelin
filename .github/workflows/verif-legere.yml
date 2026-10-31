@@ -1,0 +1,46 @@
+# Vérification légère à chaque poussée sur main (PLAN.md, piste « intégration continue ») : la documentation
+# bilingue (scripts/check-docs.py) et la vérification formelle de system.v (scripts/formal-system.sh, dix tâches
+# SymbiYosys : RAM, CLINT, décodage, émetteur série et leurs contre-épreuves, docs/t6-system-formel.md).
+# Le volet mkTop (files de Top.bsv, protocole, composition) demande le Verilog engendré par bsc, hors dépôt : il
+# n'est pas lancé ici (le script le dit). Les builds Rocq, la synthèse et les simulations restent hors CI (heures).
+name: Vérification légère
+
+on:
+  push:
+    branches: [main, 'ci-*']
+  workflow_dispatch:
+
+jobs:
+  docs:
+    name: Documentation bilingue
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: check-docs.py
+        run: python3 scripts/check-docs.py
+
+  formel:
+    name: system.v formel (SymbiYosys)
+    runs-on: ubuntu-latest
+    env:
+      # Publication d'OSS CAD Suite (yosys, sby, yices) : AAAAMMJJ ; à relever à la main
+      SUITE: "20261031"
+    steps:
+      - uses: actions/checkout@v4
+      - name: bedrock2 (system.v) au commit épinglé, patch 0008 (RAM, T13)
+        run: |
+          git submodule update --init --depth 1 deps/bedrock2
+          git -C deps/bedrock2 apply "$GITHUB_WORKSPACE/patches/bedrock2/0008-ram-systeme-ecritures-partielles-non-alignees.patch"
+          grep -c "rq_align" deps/bedrock2/processor/integration/system.v
+      - name: OSS CAD Suite
+        run: |
+          tag="${SUITE:0:4}-${SUITE:4:2}-${SUITE:6:2}"
+          curl -sSL -o suite.tgz "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/$tag/oss-cad-suite-linux-x64-$SUITE.tgz"
+          tar xzf suite.tgz
+          ./oss-cad-suite/bin/yosys -V
+          ./oss-cad-suite/bin/yices-smt2 --version | head -1
+      - name: formal-system.sh (dix tâches)
+        run: FORMAL_TOOLS="$PWD/oss-cad-suite" B="$PWD/deps/bedrock2" OUT="$PWD/tmp/formal" scripts/formal-system.sh
+      - name: journaux sby en cas d'échec
+        if: failure()
+        run: for d in tmp/formal/system_*/; do echo "== $d"; tail -30 "$d/logfile.txt"; done
