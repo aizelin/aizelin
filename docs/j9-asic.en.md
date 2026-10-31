@@ -51,9 +51,55 @@ The wrapper (`scripts/asic-bram.py`) keeps the interface of `mkBramInst`: writes
 
 This check corrected the first version of the wrapper: the OpenRAM model does not keep its output beyond the cycle after the read, whereas `bsc`'s `bram_data` register keeps it until the next read.
 
+**Flow** (`scripts/asic-flow.sh`, configuration `hw/asic/core12/config.json`): LibreLane's "Classic" flow, from the Verilator lint check to DRC, LVS and timing checks, with no step removed except the two named in §9. Configuration choices and what motivated them:
+
+- **Clock period of 120 ns** (8.33 MHz). Pre-placement STA gives a critical path of 100.5 ns at the typical corner (tt, 25 °C, 1.80 V), 211 ns at the slow corner (ss, 100 °C, 1.60 V) and 61 ns at the fast corner (ff, −40 °C, 1.95 V): the combinational division, as on the ECP5. LibreLane only stops on typical-corner violations (`TIMING_VIOLATION_CORNERS = *tt*` for sky130); 120 ns was meant to leave a typical-corner margin after routing. The other corners' slacks are reported as they are (§5).
+- **Resizing at the typical and fast corners only** (`RSZ_CORNERS`): with all nine corners, post-clock-tree timing optimisation tried to close the slow corner's ≈ 90 ns violation, impossible without changing the RTL, and ran endlessly. The fast corner stays in the list for hold repair.
+- **Floorplan**: two rows of four macros, at the bottom (orientation N) and at the top (orientation FS, flipped), read outputs facing a 900 µm-high central band where the standard cells go; die of 3.075 × 1.895 mm. Two earlier floorplans failed global routing (overflow after 50 iterations): two columns of four macros around a central channel of 500 then 700 µm (1.99 × 2.06 then 2.23 × 2.28 mm). A congestion map (OpenROAD global routing with `-allow_congestion`) showed about 11,000 overflowing GCells in the central band, on the wires of the flip-flop register file (`proc_m4_rf`, 1,024 bits and its read multiplexers); with the top and bottom rows only 222 remained, grouped in the gap between two macros.
+- **Placement density of 22%** (`PL_TARGET_DENSITY_PCT`): at 35%, with the global-routing capacity margin reduced to 15%, detailed routing still had 117,229 violations (shorts on met1 and met2) after its first optimisation iteration. The heavily connected logic needs spreading; the central band allows it. Global routing is allowed to finish with residual congestion (`GRT_ALLOW_CONGESTION`), detailed routing resolves it.
+- **No re-routing after antenna repair** (`DRT_ANTENNA_REPAIR_ITERS = 0`): the incremental re-route after diode insertion stalled on a single core for more than an hour. Antennas are repaired at global routing only; the remaining violations are counted (§5).
+- **Macro power**: `PDN_MACRO_CONNECTIONS = proc_m1_bram\.ram.* VPWR VGND vccd1 vssd1` (top-level nets, then the macro pins).
+
 ## 5. Results
 
+Core `core12` (2^12-word instruction memory), Verilog of `main` at commit `a42c36f` (regenerated on 2026-10-30 at `25ecf6e`, same hardware; `mkTop.v` without comments `c330a467…`), LibreLane 3.0.16, sky130A `8afc834…`. The Verilog of `main` has changed since (`isa-conf2` batches, from `6d2311a` on): the figures below do not cover it.
+
+**Synthesis** (Yosys 0.62, ABC, `sky130_fd_sc_hd`): 40,095 cells, including 2,841 flip-flops (`dfxtp`) and 8 SRAM macros; 0.399 mm² of standard cells, of which 0.060 mm² of flip-flops.
+
+**After place and route** (OpenROAD 2026-02-17):
+
+| Measure | Value |
+|---|---|
+| Die | 3.075 × 1.895 mm = **5.83 mm²** (core 5.73 mm²) |
+| SRAM macros (8 × 2 KiB) | 2.28 mm² (39% of the die) |
+| Logic cells (excluding fill, taps and diodes) | ≈ 52,900: 36,199 combinational, 2,841 flip-flops, 1,055 inverters, 12,040 timing-repair buffers, 725 clock-tree cells |
+| Standard-cell area | 0.580 mm², of which 0.058 mm² of tap cells (`tapvpwrvgnd`); utilisation 16.8% |
+| Physical cells added | 684,935 `decap`, 60,746 `fill`, 46,275 `tapvpwrvgnd`, 1,248 antenna diodes |
+| Routing | 5.30 m of wire, 487,516 vias; **0 violations** from the detailed router (13 iterations: 75,842 → 0) |
+| Antennas | 523 nets still violating after routing (repair at global routing only, §4) |
+| Electrical rules | 24,510 max-slew, 877 max-capacitance and 61 max-fanout violations (not repaired: resizing at the tt and ff corners only, long wires on a 3 mm die) |
+| Estimated power (typical corner, OpenROAD's default activity, 8.33 MHz) | **6.7 mW**: 5.4 mW internal, 1.1 mW switching, 0.15 mW leakage |
+
+**Timing** (OpenSTA after RC extraction, requested period 120 ns, `nom_*` corners):
+
+| Corner | Critical path | Setup slack | Frequency reached | Hold slack |
+|---|---|---|---|---|
+| typical (tt, 25 °C, 1.80 V) | 140.4 ns | −17.2 ns | **7.3 MHz** | +0.16 ns |
+| slow (ss, 100 °C, 1.60 V) | 282.7 ns | −157.0 ns | 3.6 MHz | +0.44 ns |
+| fast (ff, −40 °C, 1.95 V) | 88.4 ns | +33.7 ns | 11.6 MHz | +0.01 ns |
+
+The frequency reached is the inverse of (period − slack). The critical path starts at a pipeline flip-flop and ends at another one through the combinational division; it grows from 100.5 ns before placement to 140.4 ns after routing, because of the wires (3 mm-wide die). With the `min_*` and `max_*` corners (parasitic spread), the worst typical corner gives −20.2 ns. Hold is violated only at the `max_ff` corner (−0.004 ns).
+
 ## 6. Comparison with the ECP5
+
+| | ECP5 LFE5UM5G-85F ([j2-synthese-ecp5.en.md](j2-synthese-ecp5.en.md), [j3b-zicsr-traps.en.md](j3b-zicsr-traps.en.md)) | sky130, this study |
+|---|---|---|
+| Instruction memory | 2^10 words, in distributed RAM (2,560 `TRELLIS_DPR16X4`) or in block RAM depending on the synthesis | 2^12 words, 8 SRAM macros |
+| Core logic | 49,371 LUT4, 2,837 flip-flops, 10 `MULT18X18D` multipliers (`mkTop` alone) | 36,199 combinational cells and 2,841 flip-flops after routing (multiplier in cells); 0.40 mm² after synthesis |
+| Frequency | 5.8 MHz (complete system placed and routed) | 7.3 MHz at the typical corner, 3.6 MHz at the slow corner, 11.6 MHz at the fast corner |
+| Limiting factor | the combinational division | the combinational division, then the wires |
+
+The two targets compare only in order of magnitude: a LUT4 is not a standard cell, the ECP5 multiplier is a hard block, and the ECP5 frequency is nextpnr's at a single corner. What they share: the frequency is set by the one-cycle division (patch `kami/0005`, n-bit-wide divider), hence the "multi-cycle divider" item in `PLAN.en.md`. The flip-flops match exactly: 2,841 − 36 (wrapper: `sel`, `pend`, `hold`) = 2,805 = 2,837 − 32 (`bram_data`).
 
 ## 7. Outside the proofs, and limits
 
@@ -80,5 +126,7 @@ Nothing was ordered. Orders of magnitude read on 2026-10-30 on the services' pag
 | chipIgnite (Efabless, Caravel) | sky130 | 10 mm² user area | $9,750 in 2021 (100 packaged chips) | Efabless closed in early 2025 ([eeNews Europe](https://www.eenewseurope.com/en/tiny-tapeout-sees-industrial-boost-as-it-recovers-from-efabless-closure/)); no equivalent offer checked here |
 
 Tiny Tapeout expects about half the density on GF180 compared with sky130 ([wafer.space](https://tinytapeout.com/news/wafer-space-partnership/)): a sky130 area roughly doubles on GF180, and the sky130 OpenRAM SRAM macros do not exist as such on GF180 (GF180MCU ones would be needed).
+
+**What the measured area implies.** The core alone is 5.83 mm² on sky130, of which 2.28 mm² of SRAM. The demonstration system also needs the 32 KiB RAM (16 macros of 2 KiB, 4.55 mm² without channels) and its peripherals: about 11 mm² without pads, more than Caravel's user area (10 mm²). For Tiny Tapeout, the core alone is some 360 tiles of 160 × 100 µm: outside the spirit of the service, made for projects of one to a few tiles. On GF180MCU, at half the density, the core and RAM would need of the order of 20 mm²: a full wafer.space slot (20.14 mm²) would be tight, provided GF180 SRAM macros are available and the floorplan is tighter than this one (17% standard-cell utilisation, chosen so that routing passes easily). Ways to shrink it: register file in latches or in multi-port SRAM, multi-cycle divider, better macro placement.
 
 ## 9. Reproduction
