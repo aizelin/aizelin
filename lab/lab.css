@@ -69,7 +69,7 @@ a { color: var(--accent); text-underline-offset: 3px; text-decoration-thickness:
 p { text-wrap: pretty; }
 
 /* barre d'application : reste en haut quand on défile */
-header { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: 28px; flex-wrap: wrap; min-height: 60px;
+header { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 30; display: flex; align-items: center; gap: 28px; flex-wrap: wrap; min-height: 60px;
   margin-inline: -20px; padding: 8px 20px; background: color-mix(in srgb, var(--bg) 82%, transparent);
   -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; }
