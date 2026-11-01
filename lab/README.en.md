@@ -12,7 +12,11 @@ The page exists in French and in English: the **FR / EN** switch at the top of t
 
 ## Accessibility
 
-Survey of 2026-10-30, in both themes and both tabs: every button, tab and field has an accessible name, the page has its landmarks (`header`, `nav`, `main`, `footer`), a single top-level heading, the document language follows the mode (`lang`), the keyboard focus is visible everywhere and animations stop when the system asks for it (`prefers-reduced-motion`). All text reaches the WCAG AA contrast (4.5 for body text): the pale text of the 3D view, 45 % white on the blueprint blue (4.07), goes to 62 % (`--bp-text-faint`, about 6.4), the strokes keeping 45 %. The decorative layers of the 3D view (cables, animated tokens, described in text next to them) are hidden from screen readers; the clickable timeline doubles the position slider, usable with the keyboard.
+Survey of 2026-10-30, in both themes and both tabs: every button, tab and field has an accessible name, the page has its landmarks (`header`, `nav`, `main`, `footer`), a single top-level heading, the document language follows the mode (`lang`), the keyboard focus is visible everywhere and animations stop when the system asks for it (`prefers-reduced-motion`). All text reaches WCAG AA contrast (4.5 for body text) in both themes: values measured on 2026-11-01 after the redesign (ink 15 to 17, secondary text 5.1 to 6.4, quiet text 4.6 to 5.0, ember text 4.8 to 7.3; the pale text of the dark workbench, at 62% white, 7.3). The decorative layers of the 3D view (cables, animated tokens, described in text next to them) are hidden from screen readers; the clickable timeline doubles the position slider, usable with the keyboard.
+
+## Appearance
+
+Redesign of 2026-11-01. Warm paper and warm charcoal (the theme follows the system; the header button forces light or dark, and the browser remembers the choice), one-pixel rules, rounded corners, sentence-case text, Geist for text and values (Geist Mono), Instrument Serif for titles. A single action colour, ember: what acts at the displayed instant and the selected component; green, blue and ochre keep their meaning (measured, computed, illustrative). The header bar (views, reading level, language, theme) stays at the top and the player (buttons, timeline, speed) floats at the bottom of the page, always within reach; the 3D scene stays a dark workbench in both themes, and the board stays green. Only `index.html` and `lab.css` changed: the behaviour, the identifiers and the classes the code reads are the same as before.
 
 ## 3D view
 
