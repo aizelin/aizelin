@@ -2138,6 +2138,13 @@ Section HwCsrCase.
     refine (conj Htr (conj (or_introl (conj eq_refl eq_refl)) (conj (fun _ => T1) (conj T2 (conj T3 T4))))).
   Qed.
 
+  (** isa-conf2 lot C : [mret] remet MPRV à 0 sauf retour en mode M. *)
+  Lemma mret_mprv_rel h (b8 b20: bool) : h_mpp h = (if b8 then 3 else 0) -> h_mprv h = (if b20 then 1 else 0) ->
+    mret_mprv h = (if (if b8 then b20 else false) then 1 else 0).
+  Proof. intros E8 E20. cbv [mret_mprv]. rewrite E8, E20. destruct b8, b20; reflexivity. Qed.
+  Lemma mret_mprv_01 h : h_mprv h = 0 \/ h_mprv h = 1 -> mret_mprv h = 0 \/ mret_mprv h = 1.
+  Proof. intros H. cbv [mret_mprv]. destruct (Z.eqb (h_mpp h) 3); [exact H | left; reflexivity]. Qed.
+
   Lemma hw_mret x3 h md (v1 pc inst rdOld: Word.word 32) (regs: Registers) out :
     hw_rel x3 h md -> @hw_ok 32 h ->
     Zmod.unsigned inst = 807403635 ->
@@ -2174,11 +2181,11 @@ Section HwCsrCase.
         * reflexivity.
         * rewrite R8. destruct (hf8 x3); reflexivity.
         * (* isa-conf2 lot C : MPRV remis à 0 par un retour en mode U *)
-          cbn [h_mprv]. cbv [mret_mprv]. rewrite R8, R20. destruct (hf8 x3), (hf20 x3); reflexivity.
+          cbn [h_mprv]. exact (mret_mprv_rel h _ _ R8 R20).
       + cbv [hw_ok mret_hw u32] in *. destruct Hok as (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13 & O14 & O15 & O16 & O17 & O18 & O19 & O20).
         cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
         refine (conj O1 (conj O2 (conj O3 (conj O4 (conj O5 (conj O6 (conj O8 (conj _ (conj _ (conj O10 (conj O11 (conj O12 (conj O13 (conj O14 (conj O15 (conj O16 (conj O17 (conj O18 (conj O19 _)))))))))))))))))));
-          try (progress cbn [h_mprv]; cbv [mret_mprv]; destruct (Z.eqb (h_mpp h) 3); auto); auto.
+          [auto .. | exact (mret_mprv_01 h O20)].
   Qed.
 
   (** [wfi] et [sfence.vma] : le matériel ne change aucun champ (A3.0). *)
