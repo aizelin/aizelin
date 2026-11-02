@@ -27,8 +27,11 @@ cp "$root/hw/asic/$cfg/config.json" "$work/config.json"
 echo "==> LibreLane $LIBRELANE_TAG, $cfg, $(date -u +%H:%MZ)"
 # KLayout.Render (vignette PNG du dessin) échoue sur le GDS de KLayout, qui a plusieurs cellules de tête
 # (celles des macros SRAM) : étape sautée, sans effet sur le GDS ni sur les contrôles. Magic.WriteLEF (vue
-# abstraite du cœur, pour l'intégrer dans une puce) n'est pas utile ici et demande plus de 7,5 Go.
-LL_ARGS="--skip KLayout.Render --skip Magic.WriteLEF ${LL_ARGS:-}"
+# abstraite du cœur, pour l'intégrer dans une puce) n'est pas utile ici et demande plus de 7,5 Go ; avec elle
+# saute Odb.CheckDesignAntennaProperties, qui contrôle ce LEF. Le flux s'arrête après la comparaison XOR des
+# GDS de Magic et de KLayout (Checker.XOR) : la DRC de Magic dépasse 19 Go sur ce dessin et l'extraction de
+# Magic (LVS) est du même ordre, hors de portée de la machine ; la DRC est faite par scripts/asic-drc.sh.
+LL_ARGS="--skip KLayout.Render --skip Magic.WriteLEF --skip Odb.CheckDesignAntennaProperties --to Checker.XOR ${LL_ARGS:-}"
 mode="--overwrite"
 [ -n "${FROM:-}" ] && mode="--from $FROM"
 # INIT=<state_out.json d'une étape> : nouvelle exécution TAG qui part de cet état, à l'étape FROM
@@ -39,9 +42,7 @@ ll_run "librelane --manual-pdk --pdk-root '$PDK_ROOT/ciel/sky130/versions/$PDK_H
   || { tail -30 "$work/flow.log"; exit 1; }
 tail -5 "$work/flow.log"
 run="$work/runs/$tag"
-if [ -f "$run/final/metrics.json" ]; then
-  python3 -I "$root/scripts/asic-report.py" "$run" > "$work/resultats.txt"
-  cat "$work/resultats.txt"
-  cp "$work/resultats.txt" "$root/hw/asic/$cfg/resultats.txt"
-  git -C "$root" diff --stat -- "hw/asic/$cfg/resultats.txt" || true
-fi
+python3 -I "$root/scripts/asic-report.py" "$run" > "$work/resultats.txt"
+cat "$work/resultats.txt"
+cp "$work/resultats.txt" "$root/hw/asic/$cfg/resultats.txt"
+git -C "$root" diff --stat -- "hw/asic/$cfg/resultats.txt" || true

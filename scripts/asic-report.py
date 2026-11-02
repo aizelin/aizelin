@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """J9 : résumé d'une exécution LibreLane (final/metrics.json) en lignes « clé = valeur » stables.
 
-Usage : asic-report.py <dossier de l'exécution> [--sram MACRO=N ...]
+Usage : asic-report.py <dossier de l'exécution>
 Les lignes sont triées et ne contiennent ni date ni chemin : deux exécutions identiques du flux donnent
 le même texte (comparaison d'un clone neuf par diff). Les clés absentes de metrics.json sont omises.
 """
@@ -47,7 +47,13 @@ CLES = [
 
 def main() -> int:
     run = Path(sys.argv[1])
-    m = json.loads((run / "final" / "metrics.json").read_text())
+    final = run / "final" / "metrics.json"
+    if final.exists():
+        m = json.loads(final.read_text())
+    else:
+        # exécution arrêtée avant la fin (ou reprise) : métriques du dernier état écrit, qui les cumule
+        states = sorted(run.glob("[0-9]*-*/state_out.json"), key=lambda p: int(p.parent.name.split("-")[0]))
+        m = json.loads(states[-1].read_text())["metrics"]
     out = []
     for k, label, fmt in CLES:
         if k in m and m[k] is not None:
