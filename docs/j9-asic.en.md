@@ -79,6 +79,11 @@ Core `core12` (2^12-word instruction memory), Verilog of `main` at commit `a42c3
 | Antennas | 523 nets still violating after routing (repair at global routing only, §4) |
 | Electrical rules | 24,510 max-slew, 877 max-capacitance and 61 max-fanout violations (not repaired: resizing at the tt and ff corners only, long wires on a 3 mm die) |
 | Estimated power (typical corner, OpenROAD's default activity, 8.33 MHz) | **6.7 mW**: 5.4 mW internal, 1.1 mW switching, 0.15 mW leakage |
+| GDS | written by Magic (182 MB after removing the orphan sub-cells) and by KLayout; XOR comparison of the two: **0 differences** |
+| KLayout DRC (PDK deck `sky130A_mr.drc`, complete GDS, inside of the SRAM macros included) | **0 violations** (`scripts/asic-drc.sh`, 19 min, 1 GB); checking the check: a GDS of two met1 rectangles 0.05 µm apart gives one `m1.2` violation |
+| Magic DRC | **not done**: Magic exceeds 19 GB (memory and swap) before starting the check |
+| LVS (Netgen) | **not done**: Magic's extraction works on the same layout (writing the LEF alone exceeded 7.5 GB) |
+| Gate-level simulation of the routed netlist (`scripts/asic-gatesim.sh`) | **identical to the RTL** over 3,000,000 cycles: 509,274 requests and 703 characters, SRAM-model `x` at 0 or 1 |
 
 **Timing** (OpenSTA after RC extraction, requested period 120 ns, `nom_*` corners):
 
@@ -113,7 +118,9 @@ The two targets compare only in order of magnitude: a LUT4 is not a standard cel
 
 **No gap in `docs/tcb.md` is closed or opened**: T4 and T5 already say "synthesis and place and route are not verified"; J9 adds a second, technology-level instance without changing what is assumed of the proven hardware.
 
-**Limits of the study.** The system around the core is not laid out: the 32 KiB RAM, CLINT, serial transmitter, SPI and GPIO of `system.v`, I/O pads, power ring and ESD protection (§3 gives only the area of the RAM as macros). Timing and power come from STA and OpenROAD's estimate on the PDK libraries, without electrical simulation or measured activity. No silicon test, obviously.
+**Limits of the study.** The system around the core is not laid out: the 32 KiB RAM, CLINT, serial transmitter, SPI and GPIO of `system.v`, I/O pads, power ring and ESD protection (§3 gives only the area of the RAM as macros). Timing and power come from STA and OpenROAD's estimate on the PDK libraries, without electrical simulation or measured activity; the SRAM macro has a single timing library (TT, 1.8 V, 25 °C), reused for all corners. No silicon test, obviously.
+
+**J9's "output" is only partly reached.** The GDS passes the KLayout DRC and the XOR comparison, but **neither the Magic DRC nor LVS was done**: on this layout (850,000 instances, including 685,000 decap cells filling a die at 17% utilisation; 5.3 m of wire), Magic exceeds the machine's memory (13 GB plus 8 GB of swap, shared with two other sessions). Equivalence between the routed netlist and the RTL is established in simulation only (§5), on one program, as for the ECP5. There also remain 523 nets with antenna violations (repair at global routing only) and the slew and capacitance violations of §5: a layout for fabrication would need them repaired, and a positive timing margin at the typical corner (period of about 145 ns, or a multi-cycle divider).
 
 ## 8. Fabrication
 
@@ -130,3 +137,17 @@ Tiny Tapeout expects about half the density on GF180 compared with sky130 ([wafe
 **What the measured area implies.** The core alone is 5.83 mm² on sky130, of which 2.28 mm² of SRAM. The demonstration system also needs the 32 KiB RAM (16 macros of 2 KiB, 4.55 mm² without channels) and its peripherals: about 11 mm² without pads, more than Caravel's user area (10 mm²). For Tiny Tapeout, the core alone is some 360 tiles of 160 × 100 µm: outside the spirit of the service, made for projects of one to a few tiles. On GF180MCU, at half the density, the core and RAM would need of the order of 20 mm²: a full wafer.space slot (20.14 mm²) would be tight, provided GF180 SRAM macros are available and the floorplan is tighter than this one (17% standard-cell utilisation, chosen so that routing passes easily). Ways to shrink it: register file in latches or in multi-port SRAM, multi-cycle divider, better macro placement.
 
 ## 9. Reproduction
+
+From Windows: `MSYS_NO_PATHCONV=1 wsl -d Ubuntu-24.04 -- bash <script>`; everything is built under `~` (ext4). Inputs outside the repository: the Verilog generated with `IADDR=12` (`GEN_OUT=hw/rtl/generated-iaddr12 IADDR=12 scripts/regen-verilog.sh`), a `program0..3.hex` image (`scripts/demo.sh`) and bedrock2's `system.v` (`deps/bedrock2/processor/integration/system.v`).
+
+```bash
+bash scripts/asic-setup.sh                                   # tools and PDK in ~/asic-tools (once)
+GEN=<Verilog> IMG=<image> SYSV=<system.v> bash scripts/asic-sim.sh        # partition: identical bus
+GEN=<Verilog> CFG=core12 TAG=j9 bash scripts/asic-flow.sh                 # flow up to XOR; writes hw/asic/core12/resultats.txt
+RUN=~/j9-work/asic/core12/runs/j9 bash scripts/asic-drc.sh                # KLayout DRC of the GDS
+NL=<routed netlist> GEN=<Verilog> IMG=<image> SYSV=<system.v> bash scripts/asic-gatesim.sh   # gate-level simulation
+```
+
+LibreLane steps skipped by `asic-flow.sh`: `KLayout.Render` (PNG thumbnail; fails on a GDS with several top cells), `Magic.WriteLEF` and `Odb.CheckDesignAntennaProperties` (abstract view of the core, useless here, more than 7.5 GB); the flow stops after `Checker.XOR`. Durations on this machine (6 threads, 13 GB shared, 3 threads for LibreLane): synthesis about 15 min, placement and clock tree about 35 min, global and detailed routing about 1 h, end of flow 15 min, KLayout DRC 19 min, gate-level simulation 10 min. The summary `hw/asic/core12/resultats.txt` contains neither dates nor paths: two identical runs give the same text.
+
+**Reference run.** It was done in pieces, as debugging went and as the shared memory forced stops: synthesis from run `j9`, placement and global routing from `j9v`, detailed routing and GDS from `j9w`, XOR from `j9x`, each piece restarting from the previous one's final state (`INIT` option of `asic-flow.sh`), with the final configuration. The fresh-clone verification redoes everything in one go.

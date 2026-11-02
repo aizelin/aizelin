@@ -79,6 +79,11 @@ Cœur `core12` (mémoire d'instructions de 2^12 mots), Verilog de `main` au comm
 | Antennes | 523 réseaux encore en violation après le routage (réparation au routage global seulement, §4) |
 | Règles électriques | 24 510 violations de pente maximale, 877 de capacité maximale, 61 de sortance maximale (non réparées : redimensionnement aux coins tt et ff seulement, fils longs d'une puce de 3 mm) |
 | Puissance estimée (coin typique, activité par défaut d'OpenROAD, 8,33 MHz) | **6,7 mW** : 5,4 mW interne, 1,1 mW de commutation, 0,15 mW de fuite |
+| GDS | écrit par Magic (182 Mo après retrait des sous-cellules orphelines) et par KLayout ; comparaison XOR des deux : **0 différence** |
+| DRC KLayout (jeu `sky130A_mr.drc` du PDK, GDS complet, intérieur des macros SRAM compris) | **0 violation** (`scripts/asic-drc.sh`, 19 min, 1 Go) ; contrôle du contrôle : un GDS de deux rectangles de met1 espacés de 0,05 µm donne une violation `m1.2` |
+| DRC Magic | **non faite** : Magic dépasse 19 Go (mémoire et swap) avant de commencer la vérification |
+| LVS (Netgen) | **non fait** : l'extraction de Magic travaille sur le même dessin (l'écriture du LEF seule dépassait 7,5 Go) |
+| Simulation aux portes de la netlist routée (`scripts/asic-gatesim.sh`) | **identique au RTL** sur 3 000 000 de cycles : 509 274 requêtes et 703 caractères, `x` du modèle SRAM à 0 ou à 1 |
 
 **Temps** (STA d'OpenSTA après extraction RC, période demandée 120 ns, coins `nom_*`) :
 
@@ -113,7 +118,9 @@ Les deux cibles ne se comparent qu'en ordre de grandeur : une LUT4 n'est pas une
 
 **Aucun écart de `docs/tcb.md` n'est fermé ni ouvert** : T4 et T5 décrivent déjà « la synthèse et le placement-routage ne sont pas vérifiés » ; J9 en fait une seconde instance, technologique, sans changer ce qui est supposé du matériel prouvé.
 
-**Limites de l'étude.** Le système autour du cœur n'est pas dessiné : RAM de 32 Kio, CLINT, émetteur série, SPI et GPIO de `system.v`, plots d'entrée-sortie, anneau d'alimentation et protection ESD (§3 donne seulement la surface de la RAM en macros). Les temps et la puissance viennent de la STA et de l'estimation d'OpenROAD sur les bibliothèques du PDK, sans simulation électrique ni activité mesurée. Aucun essai sur silicium, évidemment.
+**Limites de l'étude.** Le système autour du cœur n'est pas dessiné : RAM de 32 Kio, CLINT, émetteur série, SPI et GPIO de `system.v`, plots d'entrée-sortie, anneau d'alimentation et protection ESD (§3 donne seulement la surface de la RAM en macros). Les temps et la puissance viennent de la STA et de l'estimation d'OpenROAD sur les bibliothèques du PDK, sans simulation électrique ni activité mesurée ; la macro SRAM n'a qu'une bibliothèque de temps (TT, 1,8 V, 25 °C), reprise pour tous les coins. Aucun essai sur silicium, évidemment.
+
+**La « sortie » de J9 n'est atteinte qu'en partie.** Le GDS passe la DRC de KLayout et la comparaison XOR, mais **ni la DRC de Magic ni le LVS n'ont été faits** : sur ce dessin (850 000 instances, dont 685 000 cellules de découplage qui comblent une puce occupée à 17 % ; 5,3 m de fils), Magic dépasse la mémoire de la machine (13 Go et 8 Go de swap, partagés avec deux autres sessions). L'équivalence entre la netlist routée et le RTL n'est établie qu'en simulation (§5), sur un programme, comme pour l'ECP5. Il reste aussi 523 réseaux en violation d'antenne (réparation au routage global seulement) et les violations de pente et de capacité de la §5 : un dessin à fabriquer demanderait de les réparer, et une marge de temps positive au coin typique (période d'environ 145 ns, ou un diviseur multi-cycle).
 
 ## 8. Fabrication
 
@@ -130,3 +137,17 @@ Tiny Tapeout annonce environ deux fois moins de densité sur GF180 que sur sky13
 **Ce que la surface mesurée implique.** Le cœur seul fait 5,83 mm² en sky130, dont 2,28 mm² de SRAM. Le système de la démonstration demande en plus la RAM de 32 Kio (16 macros de 2 Kio, 4,55 mm² hors canaux) et ses périphériques : environ 11 mm² sans les plots, plus que la zone utilisateur de Caravel (10 mm²). Pour Tiny Tapeout, le cœur seul représente quelque 360 tuiles de 160 × 100 µm : hors de l'esprit du service, fait pour des projets d'une à quelques tuiles. Sur GF180MCU, à densité moitié moindre, il faudrait de l'ordre de 20 mm² pour le cœur et la RAM : un emplacement entier de wafer.space (20,14 mm²) serait juste, à condition d'avoir des macros SRAM GF180 et un plan de masse plus serré que celui-ci (17 % d'occupation des cellules, choisi pour que le routage passe sans effort). Pistes pour réduire : banc de registres en latches ou en SRAM à plusieurs ports, diviseur multi-cycle, meilleur placement des macros.
 
 ## 9. Reproduction
+
+Depuis Windows : `MSYS_NO_PATHCONV=1 wsl -d Ubuntu-24.04 -- bash <script>` ; tout se construit sous `~` (ext4). Entrées hors dépôt : le Verilog engendré avec `IADDR=12` (`GEN_OUT=hw/rtl/generated-iaddr12 IADDR=12 scripts/regen-verilog.sh`), une image `program0..3.hex` (`scripts/demo.sh`) et le `system.v` de bedrock2 (`deps/bedrock2/processor/integration/system.v`).
+
+```bash
+bash scripts/asic-setup.sh                                   # outils et PDK dans ~/asic-tools (une fois)
+GEN=<Verilog> IMG=<image> SYSV=<system.v> bash scripts/asic-sim.sh        # partition : bus identique
+GEN=<Verilog> CFG=core12 TAG=j9 bash scripts/asic-flow.sh                 # flux jusqu'au XOR ; écrit hw/asic/core12/resultats.txt
+RUN=~/j9-work/asic/core12/runs/j9 bash scripts/asic-drc.sh                # DRC KLayout du GDS
+NL=<netlist routée> GEN=<Verilog> IMG=<image> SYSV=<system.v> bash scripts/asic-gatesim.sh   # simulation aux portes
+```
+
+Étapes de LibreLane sautées par `asic-flow.sh` : `KLayout.Render` (vignette PNG ; échoue sur un GDS à plusieurs cellules de tête), `Magic.WriteLEF` et `Odb.CheckDesignAntennaProperties` (vue abstraite du cœur, inutile ici, plus de 7,5 Go) ; le flux s'arrête après `Checker.XOR`. Durées sur cette machine (6 fils, 13 Go partagés, 3 fils pour LibreLane) : synthèse environ 15 min, placement et arbre d'horloge environ 35 min, routage global et détaillé environ 1 h, fin du flux 15 min, DRC KLayout 19 min, simulation aux portes 10 min. Le résumé `hw/asic/core12/resultats.txt` ne contient ni date ni chemin : deux exécutions identiques donnent le même texte.
+
+**Exécution de référence.** Elle a été faite par morceaux, au fil de la mise au point et des arrêts imposés par la mémoire partagée : synthèse de l'exécution `j9`, placement et routage global de `j9v`, routage détaillé et GDS de `j9w`, XOR de `j9x`, chaque morceau reparti de l'état final du précédent (option `INIT` d'`asic-flow.sh`), avec la configuration finale. La vérification en clone neuf refait tout d'une traite.
