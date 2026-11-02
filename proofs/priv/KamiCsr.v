@@ -1886,19 +1886,50 @@ Section HwCsrCase.
       repeat split; assumption.
   Qed.
 
+  (** isa-conf2 lot C : [mstatus] et [pmpcfg0] par des termes explicites (les [try exact] essayés sur tous les buts
+      faisaient exploser le [Qed] de [hw_ok_cwrite] au-delà de 9 Go). *)
+  Lemma hw_ok_mstatus32 h v : 0 <= v -> @hw_ok 32 h -> @hw_ok 32 (csr_set h riscv.Spec.CSR.MStatus v).
+  Proof.
+    intros _ (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17 & A18 & A19 & A20).
+    change (csr_set h riscv.Spec.CSR.MStatus v) with
+      (mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) (bitSlice v 3 4) (bitSlice v 7 8)
+            (mpp_filter h.(h_mpp) (bitSlice v 11 13)) h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
+            h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3) (bitSlice v 21 22) (bitSlice v 17 18)).
+    exact (conj A1 (conj A2 (conj A3 (conj A4 (conj A5 (conj A6 (conj (bs1_01 v 3 ltac:(lia))
+          (conj (bs1_01 v 7 ltac:(lia)) (conj (mpp_filter_ok _ _ A9) (conj A10 (conj A11
+          (conj A12 (conj A13 (conj A14 (conj A15 (conj A16 (conj A17 (conj A18
+          (conj (bs1_01 v 21 ltac:(lia)) (bs1_01 v 17 ltac:(lia))))))))))))))))))))).
+  Qed.
+  Lemma hw_ok_pmpcfg0_32 h v : @hw_ok 32 h -> @hw_ok 32 (csr_set h riscv.Spec.CSR.PMPCfg0 v).
+  Proof.
+    intros (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17 & A18 & A19 & A20).
+    change (csr_set h riscv.Spec.CSR.PMPCfg0 v) with
+      (mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
+            h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
+            (pmp_legal v) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3) h.(h_tw) h.(h_mprv)).
+    assert (P: @u32 32 (pmp_legal v)).
+    { cbv [u32]. try change (2 ^ Z.of_nat 32) with 4294967296. try change (2 ^ 32) with 4294967296. exact (pmp_legal_range v). }
+    exact (conj A1 (conj A2 (conj A3 (conj A4 (conj A5 (conj A6 (conj A7 (conj A8 (conj A9 (conj A10 (conj A11
+          (conj A12 (conj A13 (conj P (conj A15 (conj A16 (conj A17 (conj A18 (conj A19 A20))))))))))))))))))).
+  Qed.
+
   Lemma hw_ok_cwrite cl h c v :
     @hw_ok 32 h -> 0 <= v < 4294967296 -> (cl = CFive -> five c) ->
     @hw_ok 32 (cwrite cl h c v).
   Proof.
     intros Hok Hv Hf. destruct cl; try exact Hok.
     cbv [cwrite]. destruct (Hf eq_refl) as [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | ->]]]]]]]]]]]];
+      lazymatch goal with
+      | |- @hw_ok _ (csr_set _ riscv.Spec.CSR.MStatus _) => exact (hw_ok_mstatus32 h v ltac:(lia) Hok)
+      | |- @hw_ok _ (csr_set _ riscv.Spec.CSR.PMPCfg0 _) => exact (hw_ok_pmpcfg0_32 h v Hok)
+      | |- _ => idtac
+      end;
       cbv [csr_set]; destruct Hok as (O1 & O2 & O3 & O4 & O5 & O6 & O7 & O8 & O9 & O10 & O11 & O12 & O13 & O14 & O15 & O16 & O17 & O18 & O19 & O20);
       cbv [hw_ok u32 hs_mscratch hs_mtvec hs_mepc hs_mcause hs_mtval hs_mie hs_mpie hs_mpp hs_mtie hs_msie hs_meie hs_msip hs_pmpcfg0 hs_pmpaddr0 hs_pmpaddr1 hs_pmpaddr2 hs_pmpaddr3 hs_tw hs_mprv] in *;
       cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3 h_tw h_mprv] in *;
       change (2 ^ Z.of_nat 32) with 4294967296 in *; change (2 ^ 32) with 4294967296 in *.
     all: (destruct (land_mask_bounds v ltac:(lia)) as [B1 B2]; destruct (pmp_legal_range v) as [B3 B4]; repeat split; try assumption; try lia;
           try (exact (bs1_01 v 3 ltac:(lia))); try (exact (bs1_01 v 7 ltac:(lia))); try (exact (bs1_01 v 11 ltac:(lia)));
-          try (exact (bs1_01 v 21 ltac:(lia))); try (exact (bs1_01 v 17 ltac:(lia)));
           try (apply mpp_filter_ok; assumption)).
   Qed.
 
