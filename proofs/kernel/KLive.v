@@ -83,7 +83,7 @@ Qed.
 
 (** ** Depuis le reset *)
 Theorem system_output_live (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
-  @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
+  @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
   forall n s, St (Wd 0) regs img_mem xs_img2 nil h s -> runsTo XS s (GoodO n).
 Proof.
   intros Hok Hregs n s Hs.
@@ -95,7 +95,7 @@ Qed.
     et le journal de tout état qui le vérifie est un [outlog j]) et, pour tout [n], toute exécution atteint un état dont
     le journal est [outlog n]. *)
 Theorem system_output (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
-  @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
+  @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
   forall s, St (Wd 0) regs img_mem xs_img2 nil h s ->
     SysInvO s /\ (forall n, runsTo XS s (fun s' => logOf s' = outlog n)).
 Proof.

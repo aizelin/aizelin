@@ -71,7 +71,7 @@ Lemma Snips_ext (mR m : mem32) xa : Snips m xa -> Snips (map.putmany mR m) xa.  
     (doms srcs dsts : list word) (npn nen capn : nat) (R : mem32 -> Prop) (b' : MetricRiscvMachine) (mR : mem32) (h1 : HW) :
     (0 < npn)%nat -> length ctxs = (36 * npn)%nat -> (W2N curp < npn)%nat ->
     Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
-    CtxCfg npn ctxs -> @hw_ok 32 h1 -> h_mpp h1 = 0 -> Zmod.unsigned ret_addr mod 4 = 0 ->
+    CtxCfg npn ctxs -> @hw_okM 32 h1 -> h_mpp h1 = 0 -> Zmod.unsigned ret_addr mod 4 = 0 ->
     KPostM p_funcs ret_addr stack_lo stack_hi (RdataK stack_hi args Rdata0) (RexecKx tramp_pc jal_imm ret_addr Rx)
       cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn R b' ->
     RT (extMP mR (mkMPrivMachine b' (of_hw h1) Machine)) PostU.
@@ -129,7 +129,7 @@ Lemma Snips_ext (mR m : mem32) xa : Snips m xa -> Snips (map.putmany mR m) xa.  
     LowerPipeline.machine_ok p_funcs stack_lo stack_hi instrs_kernel mH
       (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] Rdata0)
       (RexecKx tramp_pc jal_imm ret_addr Rx) b ->
-    CtxCfg npn ctxs -> @hw_ok 32 h1 -> PmpAny h1 -> h_mpp h1 = 0 ->
+    CtxCfg npn ctxs -> @hw_okM 32 h1 -> PmpAny h1 -> h_mpp h1 = 0 ->
     Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
     (forall m, (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel *
                 LowerPipeline.mem_available stack_lo stack_hi *
@@ -177,7 +177,7 @@ Lemma Snips_ext (mR m : mem32) xa : Snips m xa -> Snips (map.putmany mR m) xa.  
     pose proof (RT_embed_restricted h1 b0 mR PostU
                   (KPostM p_funcs ret_addr stack_lo stack_hi (RdataK stack_hi args Rdata0) (RexecKx tramp_pc jal_imm ret_addr Rx)
                      cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn (eq map.empty))
-                  Hpmp HdomS Hf Hrun) as H.
+                  Hpmp (proj2 Hhw) HdomS Hf Hrun) as H.
     assert (H2 : RT (extMP mR (mkMPrivMachine b0 (of_hw h1) Machine)) PostU).
     { apply H. intros b' Hpb Hdb.
       exact (exit_cont p_funcs ret_addr stack_lo stack_hi Rdata0 Rx args tramp_pc jal_imm cur cbase qbase tdom tsrc tdst curp
@@ -212,7 +212,7 @@ Lemma Snips_ext (mR m : mem32) xa : Snips m xa -> Snips (map.putmany mR m) xa.  
     LowerPipeline.machine_ok p_funcs stack_lo stack_hi instrs_kernel mH
       (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] Rdata0)
       (RexecKx tramp_pc jal_imm ret_addr Rx) b0 ->
-    CtxCfg npn ctxs -> @hw_ok 32 h1 -> PmpAny h1 -> h_mpp h1 = 0 ->
+    CtxCfg npn ctxs -> @hw_okM 32 h1 -> PmpAny h1 -> h_mpp h1 = 0 ->
     Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
     (forall m, (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel *
                 LowerPipeline.mem_available stack_lo stack_hi *
@@ -352,7 +352,7 @@ Lemma Snips_ext (mR m : mem32) xa : Snips m xa -> Snips (map.putmany mR m) xa.  
                                   (RexE entry ie it)) b ->
          forall o, zone_p o -> forall i, (i < 4)%nat ->
            b <> Zmod.add (slot (ctx_of cbase (W2N curp)) o) (bits.of_Z 32 (Z.of_nat i))) ->
-      CtxCfg npn ctxs -> @hw_ok 32 h0 -> PmpAny h0 -> h_mpp h0 = 0 ->
+      CtxCfg npn ctxs -> @hw_okM 32 h0 -> PmpAny h0 -> h_mpp h0 = 0 ->
       Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
       (forall ctxs', length ctxs' = length ctxs -> forall m,
          (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel *
@@ -490,8 +490,8 @@ Lemma Snips_ext (mR m : mem32) xa : Snips m xa -> Snips (map.putmany mR m) xa.  
       - change (getNextPc m1 = Zmod.add (getPc m1) (bits.of_Z 32 4)). rewrite Hnp1, Hpc1. reflexivity. }
     assert (Hl1': length (entry_ctxs p regs0 h0 ctxs) = (36 * npn)%nat).
     { rewrite length_entry_ctxs by (rewrite Hl1; lia). exact Hl1. }
-    assert (Hhw': @hw_ok 32 (hs_mscratch h0 0)).
-    { exact (hw_ok_hs_mscratch h0 0 Hhw ltac:(split; [lia|reflexivity])). }
+    assert (Hhw': @hw_okM 32 (hs_mscratch h0 0)).
+    { split; [exact (hw_ok_hs_mscratch h0 0 (proj1 Hhw) ltac:(split; [lia|reflexivity])) | exact (proj2 Hhw)]. }
     assert (Hra': map.get (getRegs (mkMetricRiscvMachine m1 mc1)) RegisterNames.ra = Some (ret_of entry)).
     { replace (getRegs (mkMetricRiscvMachine m1 mc1)) with regs' by (symmetry; exact Hr1). exact Hmap1. }
     assert (Hpmp' : PmpAny (hs_mscratch h0 0)) by exact (PmpAny_eq _ _ eq_refl eq_refl eq_refl eq_refl eq_refl Hpmp0).
@@ -523,7 +523,7 @@ Lemma Snips_ext (mR m : mem32) xa : Snips m xa -> Snips (map.putmany mR m) xa.  
       req_stack_size_kernel <= Zmod.unsigned (Zmod.sub stack_hi stack_lo) / SeparationLogic.bytes_per_word ->
       Zmod.unsigned (Zmod.sub stack_hi stack_lo) mod SeparationLogic.bytes_per_word = 0 ->
       CtxCfg npn ctxs ->
-      @hw_ok 32 h0 ->
+      @hw_okM 32 h0 ->
       entry = trap_target h0 ->
       ZToReg (h_mscratch h0) = ctx_of cbase (W2N curp) ->
       nth (36 * W2N curp + 35) ctxs (bits.of_Z 32 0) = stack_hi ->
@@ -589,8 +589,8 @@ Lemma Snips_ext (mR m : mem32) xa : Snips m xa -> Snips (map.putmany mR m) xa.  
     set (h' := trap_hw_i h0 User (regToZ_unsigned (RiscvMachine.getPc ml)) cause info).
     assert (Hpcw: 0 <= regToZ_unsigned (RiscvMachine.getPc ml) < 2 ^ 32).
     { pose proof (bits.unsigned_range (RiscvMachine.getPc ml) ltac:(lia)) as R0. exact R0. }
-    assert (Hhw': @hw_ok 32 h').
-    { exact (hw_ok_trap_i_user (Hw := eq_refl) h0 _ cause info Hok0 Hpcw Hc Hi). }
+    assert (Hhw': @hw_okM 32 h').
+    { split; [exact (hw_ok_trap_i_user (Hw := eq_refl) h0 _ cause info (proj1 Hok0) Hpcw Hc Hi) | exact (proj2 Hok0)]. }
     assert (Hvl: ValidB mach').
     { pose proof (ValidB_BC _ _ _ Hvalid0 Hbc0) as V. unfold ValidB in *. rewrite Hmem', Hxa'. exact V. }
     assert (Hmok': machine_ok_in p_funcs stack_lo stack_hi instrs_kernel mH'

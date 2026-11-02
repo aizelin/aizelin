@@ -105,7 +105,7 @@ Section Loop.
     let 'mkParams pf shi slo cur cbase qbase tdom tsrc tdst ne cap doms srcs dsts npn nen capn R00 entry ie it lo := P in
     length ctxs = (36 * npn)%nat /\ length qs = nen /\ (W2N curp < npn)%nat /\
     (forall uf, In uf qs -> (length (fst uf) + length (snd uf) = capn)%nat) /\
-    @hw_ok 32 h0 /\ entry = trap_target h0 /\
+    @hw_okM 32 h0 /\ entry = trap_target h0 /\
     ZToReg (h_mscratch h0) = ctx_of cbase (W2N curp) /\
     (forall p, (p < npn)%nat -> nth (36 * p + 35) ctxs (bits.of_Z 32 0) = shi) /\
     (Separation.sep (Fk pf slo shi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it R00
@@ -288,7 +288,8 @@ Section Loop.
       + exact Hlq.
       + rewrite Hw2n. exact Hpn.
       + exact Hinv'.
-      + exact Hok1.
+      + split; [exact Hok1 |].   (* isa-conf2 lot C : mret vers U remet MPRV à 0 *)
+        cbv [mret_hw]. cbn [h_mprv]. cbv [mret_mprv]. rewrite h_mpp_hs_pmp. cbv [hs_mscratch hs_mepc]. cbn [h_mpp]. rewrite Hmpp. reflexivity.
       + unfold trap_target.
         change (h_mtvec (mret_hw (hs_pmp (hs_mscratch (hs_mepc (hs_mscratch (hs_mscratch h' 0) _) _) _) _))) with (h_mtvec h').
         rewrite Hbase, Hent. reflexivity.
@@ -374,7 +375,7 @@ Section Loop.
     destruct HD as (Hl1 & Hl2 & Hcur & Hinv & Hok0 & Hent & Hmscr & Hksp & HF0 & Hsub0 & Hregs0 & Hvalid0 & Hwr & HCfg & HPA & HCL & HLo).
     set (s0 := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
     pose proof (prot_of_range (Hw := eq_refl) (of_hw h0) lo _ Hwr (Hklt curp ctxs qs Hl1 Hl2 Hinv)) as Hprot.
-    pose proof (phase_of_UT (Hw := eq_refl) _ s0 h0 (fun t => t.(mpmode) = Machine /\ RT t PostU) Hok0 eq_refl eq_refl
+    pose proof (phase_of_UT (Hw := eq_refl) _ s0 h0 (fun t => t.(mpmode) = Machine /\ RT t PostU) (proj1 Hok0) eq_refl eq_refl
                   Hprot (fun t Ht => proj1 Ht) s0 HUT (PC_refl _ _) Hvalid0) as Hph.
     eapply Phase_mono; [| exact Hph].
     intros sl t HPC HTS HP.

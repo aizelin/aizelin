@@ -391,7 +391,7 @@ Section Step.
                                   TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t)).
     { refine (user_UTRV Hled (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0) (RiscvMachine.getMem m0)
                 (RiscvMachine.getXAddrs m0) (RiscvMachine.getLog m0) h0 HE0 Hpcc Hu s0 _).
-      refine (conj Hok0 (ex_intro _ m0 (ex_intro _ mc0 _))).
+      refine (conj (proj1 Hok0) (ex_intro _ m0 (ex_intro _ mc0 _))).
       refine (conj eq_refl (conj eq_refl (conj Hnpc (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))))). }
     pose proof (UT_RM s0 _ HUT) as HUT'.
     unfold UT in HUT' |- *. eapply runsToNonDet.runsTo_weaken; [exact HUT'|].
@@ -448,7 +448,7 @@ Require Import KImageHex KImageHex2 KReset processor.KernelBootRT.
 (** [KChain10.boot_good2L] avec ses témoins : le processus 0, au pc 0x2000, avec le journal de la machine de reset. *)
 Theorem boot_good2_w (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
   pr_lo P = 0x4000 -> pr_entry P = ZToReg 0x100 -> ZToReg 0x840 = ctx_of (pr_cbase P) (W2N curp) ->
-  @hw_ok 32 h -> DynBoot P curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) -> CtxAll (pr_npn P) ctxs ->
+  @hw_okM 32 h -> DynBoot P curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) -> CtxAll (pr_npn P) ctxs ->
   Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = 0x60 ->
   forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
                (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
@@ -478,7 +478,7 @@ Proof.
   split; [exact Hs|].
   refine (conj _ (conj _ (conj Hhi (conj _ (conj _ (conj Hctxall (conj _ (conj _ eq_refl)))))))).
   - cbv [Dyn].
-    refine (conj Hl1 (conj Hl2 (conj Hcur (conj Hinv (conj Hok1 (conj _ (conj _ (conj Hksp (conj HF0 (conj Hsub0
+    refine (conj Hl1 (conj Hl2 (conj Hcur (conj Hinv (conj (conj Hok1 (eq_refl : h_mprv (hfirst h) = 0)) (conj _ (conj _ (conj Hksp (conj HF0 (conj Hsub0
               (conj _ (conj Hvalid0 (conj _ _))))))))))))).
     + rewrite Hentry. exact (eq_sym Htt).
     + rewrite Hscr. exact Hctx.
@@ -498,7 +498,7 @@ Qed.
 
 (** L'état atteint à la fin de [boot.s] depuis une machine de journal vide est [GoodO 0] (état A de l'automate). *)
 Theorem boot_goodO (mb : RiscvMachine.RiscvMachine) (h : HW) :
-  @hw_ok 32 h -> DynBoot imgP (Wd 0) ctxs_img qs_img R_img mb -> UHi (RiscvMachine.getMem mb) ->
+  @hw_okM 32 h -> DynBoot imgP (Wd 0) ctxs_img qs_img R_img mb -> UHi (RiscvMachine.getMem mb) ->
   RiscvMachine.getLog mb = [] ->
   forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
                (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 -> GoodO 0 s0.
@@ -516,7 +516,7 @@ Qed.
 (** Depuis le reset (pc 0, mode M, CSR valides, registres définis, RAM = l'image, journal vide), toute exécution
     atteint [GoodO 0]. *)
 Theorem system_from_reset_O (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
-  @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
+  @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
   RTs (St (Wd 0) regs img_mem xs_img2 nil h) (GoodO 0).
 Proof.
   intros Hok Hregs.
