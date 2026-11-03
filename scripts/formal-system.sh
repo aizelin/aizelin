@@ -101,6 +101,9 @@ if [ -f "$GEN/mkTop.v" ] && [ -f "$BSC_LIB/FIFO2.v" ]; then
   # entrée en trap au retrait, inlinée dans mkTop.v (T3 : interruptions, désalignement, ecall/ebreak, mret, illégale)
   python3 "$root/scripts/formal-system.py" --mktop --trap-inline "$GEN/mkTop.v" mkTop_trap.v
   python3 "$root/scripts/formal-system.py" --mktop --trap-inline --mute-trap "$GEN/mkTop.v" mkTop_trap_mut.v
+  # PMP des données, inlinée dans mkTop.v (T3 : requête permise, faute de cause 5/7 ≡ PmpSpec.pmp_ok avec le mode effectif MPRV)
+  python3 "$root/scripts/formal-system.py" --mktop --pmpd-inline "$GEN/mkTop.v" mkTop_pmpd.v
+  python3 "$root/scripts/formal-system.py" --mktop --pmpd-inline --mute-pmpd "$GEN/mkTop.v" mkTop_pmpd_mut.v
   # instructions CSR au retrait, inlinées dans mkTop.v (T3 : lecture, écriture filtrée, permissions, carte des CSR)
   python3 "$root/scripts/formal-system.py" --mktop --csr-inline "$GEN/mkTop.v" mkTop_csr.v
   python3 "$root/scripts/formal-system.py" --mktop --csr-inline --mute-csr "$GEN/mkTop.v" mkTop_csr_mut.v
