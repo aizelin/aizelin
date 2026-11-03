@@ -340,7 +340,7 @@ Section Chain.
         (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] Rdata0)
         (RexecKx tramp_pc jal_imm ret_addr Rx) b0 ->
       CtxCfg npn ctxs ->
-      @hw_ok 32 h1 ->
+      @hw_okM 32 h1 ->
       Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
       RT (mkMPrivMachine b0 (of_hw h1) Machine) PostU ->
       exists b1 : RiscvMachine,

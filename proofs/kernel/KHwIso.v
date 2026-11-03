@@ -78,7 +78,7 @@ Proof.
 Qed.
 
 Theorem sysinvI_reset (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
-  @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
+  @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
   forall s, St (Wd 0) regs img_mem xs_img2 nil h s -> SysInvI s.
 Proof.
   intros Hok Hregs s Hs.
@@ -121,8 +121,8 @@ Proof.
   exists s_shadow. split; [ | split; [ | split ] ].
   - split; [ | split; [ reflexivity | split; reflexivity ] ].
     split; [ reflexivity | exact xs_img2_kami ].
-  - refine (sysinvI_reset h_reset riscvRegsInit hw_ok_reset regs_init_kami s_shadow _).
-    split; [ exact hw_ok_reset | ].
+  - refine (sysinvI_reset h_reset riscvRegsInit (conj hw_ok_reset (eq_refl : h_mprv h_reset = 0)) regs_init_kami s_shadow _).
+    split; [ exact (conj hw_ok_reset (eq_refl : h_mprv h_reset = 0)) | ].
     eexists _, _. split; [ reflexivity | ].
     cbn [getMachine withXAddrs m_reset RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs RiscvMachine.getMem
          RiscvMachine.getXAddrs RiscvMachine.getLog].

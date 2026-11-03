@@ -1,0 +1,22 @@
+diff --git a/src/riscv/Spec/ExecuteCSR.v b/src/riscv/Spec/ExecuteCSR.v
+--- a/src/riscv/Spec/ExecuteCSR.v
++++ b/src/riscv/Spec/ExecuteCSR.v
+@@ -118,6 +118,9 @@
+                 Bind (when (Spec.Machine.PrivMode_ltb priv Spec.Machine.Machine)
+                            (Machine.raiseException (ZToReg 0) (ZToReg 2))) (fun _ =>
+                         Bind (Spec.Machine.getCSRField Spec.CSRField.MPP) (fun mpp =>
++                          (* Aizelin (patches/riscv-coq/0006) : mret qui ne retourne pas en mode M remet MPRV à 0
++                             (ISA privilégiée §3.1.6.1 ; Sail fait de même). *)
++                          Bind (when (negb (Z.eqb mpp 3)) (Spec.Machine.setCSRField Spec.CSRField.MPRV 0)) (fun _ =>
+                                 Bind (Spec.Machine.setCSRField Spec.CSRField.MPP (Spec.Machine.encodePrivMode
+                                                                 Spec.Machine.User)) (fun _ =>
+                                         Bind (Spec.Machine.setPrivMode (Spec.Machine.decodePrivMode mpp)) (fun _ =>
+@@ -129,7 +132,7 @@
+                                                                               Spec.CSRField.MEPC) (fun mepc =>
+                                                                                 Spec.Machine.setPC
+                                                                                 ((ZToReg : Utility.Utility.MachineInt ->
+-                                                                                  t) mepc))))))))))
++                                                                                  t) mepc)))))))))))
+     (* Aizelin (patches/riscv-coq/0005) : ni mode S ni extension N : sret, uret et sfence.vma sont des
+        instructions illégales dans tous les modes (mtval 0, comme les autres traps de ce fichier). *)
+     | Spec.Decode.Sret => Machine.raiseException (ZToReg 0) (ZToReg 2)

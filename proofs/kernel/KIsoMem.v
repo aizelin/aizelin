@@ -187,7 +187,7 @@ Section IsoStep.
     assert (HUT : UT s0 (fun t => TrapAny (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) h0 t /\ TrapRam h0 (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) t)).
     { refine (user_UTR Hled (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0) (RiscvMachine.getMem m0)
                 (RiscvMachine.getXAddrs m0) (RiscvMachine.getLog m0) h0 HE0 Hpcc Hu s0 _).
-      refine (conj Hok0 (ex_intro _ m0 (ex_intro _ mc0 _))).
+      refine (conj (proj1 Hok0) (ex_intro _ m0 (ex_intro _ mc0 _))).
       refine (conj eq_refl (conj eq_refl (conj Hnpc (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))))). }
     pose proof (UT_RM s0 _ HUT) as HUT'.
     unfold UT in HUT' |- *. eapply runsToNonDet.runsTo_weaken; [exact HUT'|].

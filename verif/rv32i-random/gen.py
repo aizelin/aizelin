@@ -50,7 +50,7 @@ TRAP_ON = os.environ.get("GEN_TRAP", "0") == "1" or IRQ_ON
 CSR_ON = os.environ.get("GEN_CSR", "0") == "1" or TRAP_ON
 # scripts/sail-random.sh (GEN_SAIL=1) : rester dans le domaine où l'ISA et le cœur s'accordent, pour comparer le cœur
 # au modèle officiel Sail.  Sont exclus les écarts du cœur à l'ISA qui restent (docs/spec-sail.md) : mcycle et minstret
-# lus 0 (Sail compte), MPRV de mstatus figé ; et les choix laissés par l'ISA où Sail en fait un autre : mtval
+# lus 0 (Sail compte) ; et les choix laissés par l'ISA où Sail en fait un autre : mtval
 # d'un trap d'accès CSR et de sfence.vma, uret, sret (isa-conf2 : 0 pour le cœur, le mot pour Sail), code réservé
 # écrit dans mcause, bits de pmpaddr au-delà des 32 bits d'adresse physique.
 SAIL_ON = os.environ.get("GEN_SAIL", "0") == "1"
@@ -334,8 +334,9 @@ def gen(seed, n, cut=None, m_ext=True):
                 v0 = (DATA_BASE + rnd.randrange(-2048, 2048)) >> 2
                 v1 = v0 + rnd.randrange(0, 600)
                 writes = None
+                setmprv = rnd.random() < 0.3                    # isa-conf2 lot C : MPRV := 1 avant le mret vers U, qui doit l'effacer
                 if rnd.random() < 0.35:                         # C4b : frontière X dans le bloc : le fetch au-delà est refusé (cause 1)
-                    ustart = i + 3 * 4 + 6                      # indice (= mot) du premier mot du bloc U
+                    ustart = i + 3 * 4 + 6 + (2 if setmprv else 0)   # indice (= mot) du premier mot du bloc U
                     bnd = ustart + rnd.randrange(0, len(ublk) + 1)
                     if bnd < v0 and v0 != MASK:
                         cfg = (0x0D | (rnd.randrange(2) << 1)) | ((0x08 | rwx(4)) << 8) | ((0x08 | rwx(8)) << 16)
@@ -349,9 +350,14 @@ def gen(seed, n, cut=None, m_ext=True):
                     blk += [u_type(((v + 0x800) >> 12) & 0xFFFFF, r, OP_LUI),
                             i_type(sx(v & 0xFFF, 12), r, 0, r, OP_IMM),
                             i_type(csr_a, r, 1, 0, OP_SYSTEM)]  # csrrw x0, csr, r
+            else:
+                setmprv = False
             blk += [i_type(rnd.choice([0, 0x80]), 0, 0, r, OP_IMM),   # addi r, x0, MPIE
-                   i_type(0x300, r, 1, 0, OP_SYSTEM),               # csrrw x0, mstatus, r  (MIE := 0, MPP := U)
-                   u_type(0, r, OP_AUIPC),                          # auipc r, 0
+                   i_type(0x300, r, 1, 0, OP_SYSTEM)]               # csrrw x0, mstatus, r  (MIE := 0, MPP := U)
+            if setmprv:
+                blk += [u_type(0x20, r, OP_LUI),                    # lui r, 0x20 : bit 17
+                        i_type(0x300, r, 2, 0, OP_SYSTEM)]          # csrrs x0, mstatus, r : MPRV := 1 (aucun accès aux données avant le mret)
+            blk += [u_type(0, r, OP_AUIPC),                          # auipc r, 0
                    i_type(16, r, 0, r, OP_IMM),                     # addi r, r, 16 : adresse du premier mot du bloc U
                    i_type(0x341, r, 1, 0, OP_SYSTEM),               # csrrw x0, mepc, r
                    0x30200073]                                      # mret : passe en mode U
@@ -392,13 +398,14 @@ def gen(seed, n, cut=None, m_ext=True):
                 # GEN_SAIL : CSR en lecture seule seulement lues (pas de trap d'accès) ; menvcfg aussi (FIOM figé à 0
                 # par le cœur, permis sans mode S ; Sail le garde écrivable)
                 f3, rs1f = rnd.choice([2, 3]), 0
-            elif SAIL_ON and (addr in (0x300, 0x342) or addr in CSR_PMP):
-                # GEN_SAIL : valeur construite dans un registre, puis csrrw : mstatus (MPRV, figé par le cœur, à 0 ; MPP
-                # réservé exclu ; isa-conf2 : TW écrivable, sans effet ici puisque wfi n'est jamais émis en mode U),
-                # mcause (WLRL : codes existants), pmpaddr (30 bits : Sail n'en garde pas plus)
+            elif addr == 0x300 or (SAIL_ON and (addr == 0x342 or addr in CSR_PMP)):
+                # Valeur construite dans un registre, puis csrrw/csrrs/csrrc : mstatus (MPP réservé exclu ; isa-conf2 :
+                # TW écrivable, sans effet ici puisque wfi n'est jamais émis en mode U ; lot C : MPRV seulement avec
+                # GEN_TRAP, dont le gestionnaire reprend les fautes d'accès que MPRV = 1 et MPP = U provoquent en mode M),
+                # et pour GEN_SAIL : mcause (WLRL : codes existants), pmpaddr (30 bits : Sail n'en garde pas plus)
                 if addr == 0x300:
                     v = ((rnd.getrandbits(1) << 3) | (rnd.getrandbits(1) << 7) | (rnd.choice([0, 3]) << 11)
-                         | (rnd.getrandbits(1) << 21))
+                         | (rnd.getrandbits(1) << 21) | ((1 if TRAP_ON and rnd.random() < 0.3 else 0) << 17))
                 elif addr == 0x342:                   # mcause est WLRL : seulement des codes existants
                     v = rnd.choice([0, 1, 2, 3, 4, 5, 6, 7, 8, 11, 0x80000003, 0x80000007, 0x8000000B])
                 elif addr == 0x3A0:
@@ -482,6 +489,9 @@ def gen(seed, n, cut=None, m_ext=True):
         assert k <= len(prog) - 6 and (prog[k] & 0x7F) != OP_JALR
         prog = prog[:k] + [i_type(1, 1, 0, 1, OP_IMM)] * 6   # 6 NOP (addi x1,x1,1 : pas des NOP, mais ref identique)
     # 3. rangement des registres + marqueur + boucle
+    if TRAP_ON:                                        # isa-conf2 lot C : MPRV := 0 avant les rangements du mode M
+        prog.append(u_type(0x20, 31, OP_LUI))           # lui x31, 0x20 : bit 17
+        prog.append(i_type(0x300, 31, 3, 0, OP_SYSTEM)) # csrrc x0, mstatus, x31
     prog.append(u_type(RESULT_BASE >> 12, 31, OP_LUI))   # x31 := RESULT_BASE (perd la base de données)
     # (x31 avant l'écrasement est perdu : non observé ; on range x1..x30 puis un marqueur)
     for r in range(1, 31):
@@ -522,6 +532,7 @@ class Ref:
         # J3b/A3.0 : champs de mstatus, mie, mip (remise à zéro : MPP = U, tout à 0)
         self.mie = self.mpie = self.mpp = 0
         self.tw = 0                                    # isa-conf2 : mstatus.TW (bit 21), écrivable, wfi sans effet
+        self.mprv = 0                                  # isa-conf2 lot C : mstatus.MPRV (bit 17), écrivable et effectif
         self.mode = 3                                  # A3.1 : mode courant (3 = M, 0 = U) ; remise à zéro : M
         self.mtie = self.msie = self.meie = self.msip = 0
         self.replay = list(replay or [])              # A3.2 : pc des interruptions MTI prises par le matériel, dans l'ordre
@@ -532,7 +543,7 @@ class Ref:
         if a in self.pmp:
             return self.pmp[a]
         if a == 0x300:
-            return (self.tw << 21) | (self.mpp << 11) | (self.mpie << 7) | (self.mie << 3)
+            return (self.tw << 21) | (self.mprv << 17) | (self.mpp << 11) | (self.mpie << 7) | (self.mie << 3)
         if a == 0x304:
             return (self.meie << 11) | (self.mtie << 7) | (self.msie << 3)
         if a == 0x344:
@@ -548,7 +559,7 @@ class Ref:
         elif a in self.pmp:
             self.pmp[a] = pmp_legal(new) if a == 0x3A0 else new & MASK
         elif a == 0x300:
-            self.mie, self.mpie, self.tw = (new >> 3) & 1, (new >> 7) & 1, (new >> 21) & 1
+            self.mie, self.mpie, self.tw, self.mprv = (new >> 3) & 1, (new >> 7) & 1, (new >> 21) & 1, (new >> 17) & 1
             if (new >> 11) & 3 in (0, 3):             # MPP : WARL, seulement U (0) et M (3)
                 self.mpp = (new >> 11) & 3
         elif a == 0x304:
@@ -556,7 +567,9 @@ class Ref:
         # les autres (isa-conf : mip, dont MSIP en lecture seule, misa, CSR lues 0) : écriture ignorée
 
     def pmp_ok(self, store, addr, sz):
-        """A4.2 : règle PMP (TOR seulement, entrée de plus petit numéro, couverture totale, mode M sans verrou)."""
+        """A4.2 : règle PMP (TOR seulement, entrée de plus petit numéro, couverture totale, mode M sans verrou).
+        isa-conf2 lot C : les données du mode M avec MPRV = 1 sont vérifiées avec le mode MPP."""
+        mode = self.mpp if (self.mode == 3 and self.mprv) else self.mode
         cfg = self.pmp[0x3A0]
         a = [self.pmp[0x3B0 + j] for j in range(4)]
         w0, w1 = addr >> 2, (addr + sz - 1) >> 2
@@ -567,10 +580,10 @@ class Ref:
             lo, hi = (0 if j == 0 else a[j - 1]), a[j]
             if lo < hi and lo <= w1 and w0 < hi:
                 cont = lo <= w0 and w1 < hi
-                if self.mode == 3:
+                if mode == 3:
                     return cont
                 return cont and bool((c >> (1 if store else 0)) & 1)
-        return self.mode == 3
+        return mode == 3
 
     def fetch_ok(self):
         """C4b : accès instruction de 4 octets au pc.  En mode M (sans verrou) un fetch aligné n'échoue jamais ; en mode U
@@ -725,6 +738,8 @@ class Ref:
                 assert self.mode == 3                  # mret depuis U serait un trap : non généré
                 newmode = self.mpp
                 self.mie, self.mpie, self.mpp, self.mode = self.mpie, 1, 0, newmode
+                if newmode != 3:                       # isa-conf2 lot C : mret qui quitte le mode M remet MPRV à 0
+                    self.mprv = 0
                 npc = self.csr[0x341]
             else:                                      # ecall (cause 11), ebreak (cause 3), en mode M
                 self.trap((11 if self.mode == 3 else 8) if (inst >> 20) == 0 else 3)

@@ -56,7 +56,7 @@ Les programmes de `gen.py` exercent aussi des comportements où le cœur s'écar
 l'ISA permet autrement que Sail (§4). Le mode `GEN_SAIL=1` les exclut, et eux seuls : ni trap d'accès CSR (CSR
 inexistante ou écriture d'une CSR en lecture seule : le cœur met `mtval` à 0, Sail y met le mot), ni `mcycle`,
 `minstret` et leurs moitiés hautes (lus 0 par le cœur), ni `sfence.vma`, ni écriture de `menvcfg` (`FIOM` figé à 0
-par le cœur), et des valeurs légales pour `mstatus` (ni `MPRV` ni `TW`, `MPP` dans {U, M}), `mcause` (codes
+par le cœur), et des valeurs légales pour `mstatus` (`MPP` dans {U, M} ; `TW` et, avec `GEN_TRAP`, `MPRV` écrivables depuis `isa-conf2`), `mcause` (codes
 existants), `pmpcfg0` (ni verrou `L` ni `NA4`/`NAPOT`, absents du cœur) et `pmpaddr` (30 bits). Depuis `isa-conf`,
 il garde ce que les corrections ont fait entrer dans le domaine commun : `mtvec` quelconque (`MODE` légalisé),
 `pmpcfg0` avec W sans R (légalisé), écritures de `mip` (`MSIP` en lecture seule), CSR existantes sans registre (lues
@@ -105,7 +105,7 @@ L'utilisateur a demandé de les corriger dans le matériel et la spécification,
 | `uret` (extension N retirée de l'ISA) | instruction illégale | **corrigé** (`isa-conf2`) : instruction illégale, `mtval` 0 (avant : nop ; mis au jour par le cas 44 du catalogue) | idem ; `uret` devient un mot privilégié pour le cœur (`rv32PrivIs`) |
 | `sret` en mode M (pas de mode S) | instruction illégale | **corrigé** (`isa-conf2`) : instruction illégale, `mtval` 0, dans les deux modes ; avant, le cœur prenait déjà ce trap mais la spécification ne définissait pas l'instruction (riscv-coq, ne levant rien quand le mode est au moins S, lisait `SPP`, champ absent : cas 55) | `patches/riscv-coq/0005` |
 | `mstatus.TW` | écrivable (le mode U existe) | **corrigé** (`isa-conf2`, lot B) : écrivable, relu au bit 21 ; `wfi` reste sans effet, ce que l'ISA permet quand l'instruction se termine aussitôt (Sail choisit la limite de temps 0 et lève l'instruction illégale en mode U si TW = 1 : choix différent, permis) | `patches/kami/0017`, champ `h_tw`/`r_tw` |
-| `mstatus.MPRV` | écrivable et effectif (le mode U existe) | figé à 0 ; le champ est ajouté à l'état par le lot B | **en cours** (`isa-conf2`, lot C) |
+| `mstatus.MPRV` | écrivable et effectif (le mode U existe) | **corrigé** (`isa-conf2`, lot C, 2026-11-03) : écrivable, relu au bit 17 ; avec MPRV = 1, les données du mode M sont vérifiées par la PMP avec le mode `MPP` ; `mret` vers U l'efface (avant : figé à 0) | `patches/kami/0018`, `patches/riscv-coq/0006`, `PrivPlatform.data_mode` |
 | `mip.MTIP` | reflète le comparateur du CLINT | lu 0 | **déjà listé** (le fil du timer est un oracle) |
 
 Ne sont pas des écarts, l'ISA laissant le choix : `mtval` à 0 sur les traps d'accès CSR, CSR inexistantes comprises,

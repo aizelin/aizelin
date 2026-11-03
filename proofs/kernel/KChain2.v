@@ -185,7 +185,7 @@ Section Cycle.
          forall o, zone_p o -> forall i, (i < 4)%nat ->
            b <> Zmod.add (slot (ctx_of cbase (W2N curp)) o) (bits.of_Z 32 (Z.of_nat i))) ->
       CtxCfg npn ctxs ->
-      @hw_ok 32 h0 ->
+      @hw_okM 32 h0 ->
       Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
       RT (mkMPrivMachine b_in (of_hw h0) Machine) PostU ->
       exists b1 : RiscvMachine,
@@ -326,8 +326,8 @@ Section Cycle.
       - change (getNextPc m1 = Zmod.add (getPc m1) (bits.of_Z 32 4)). rewrite Hnp1, Hpc1. reflexivity. }
     assert (Hl1': length (entry_ctxs p regs0 h0 ctxs) = (36 * npn)%nat).
     { rewrite length_entry_ctxs by (rewrite Hl1; lia). exact Hl1. }
-    assert (Hhw': @hw_ok 32 (hs_mscratch h0 0)).
-    { exact (hw_ok_hs_mscratch h0 0 Hhw ltac:(split; [lia|reflexivity])). }
+    assert (Hhw': @hw_okM 32 (hs_mscratch h0 0)).
+    { split; [exact (hw_ok_hs_mscratch h0 0 (proj1 Hhw) ltac:(split; [lia|reflexivity])) | exact (proj2 Hhw)]. }
     assert (Hra': map.get (getRegs (mkMetricRiscvMachine m1 mc1)) RegisterNames.ra = Some (ret_of entry)).
     { replace (getRegs (mkMetricRiscvMachine m1 mc1)) with regs' by (symmetry; exact Hr1). exact Hmap1. }
     assert (HCfg': CtxCfg npn (entry_ctxs p regs0 h0 ctxs)).

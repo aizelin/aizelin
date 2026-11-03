@@ -194,7 +194,7 @@ Section End2End.
       LowerPipeline.machine_ok p_funcs stack_lo stack_hi instrs_kernel mH Rdata
         (Separation.sep (compiler.SeparationLogic.program RV32IM ret_addr exit_prog_a0) RsnipK) initial ->
       CtxCfg npn ctxs ->
-      @hw_ok 32 h1 ->
+      @hw_okM 32 h1 ->
       Zmod.unsigned cbase mod 4 = 0 -> Zmod.unsigned cbase + 144 * Z.of_nat npn <= 2 ^ 32 ->
       RT (mkMPrivMachine initial (of_hw h1) Machine) PostU ->
       RT (mkMPrivMachine initial (of_hw h1) Machine)

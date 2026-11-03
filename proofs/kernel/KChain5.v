@@ -92,7 +92,7 @@ Section BootPhase.
       Zmod.unsigned (Zmod.sub stack_hi stack_lo) mod SeparationLogic.bytes_per_word = 0 ->
       CtxCfg npn ctxs ->
       (* l'état de reset du processeur *)
-      @hw_ok 32 h ->
+      @hw_okM 32 h ->
       (* disposition de l'image : le code d'entrée est au vecteur de trap de boot.s (0x100), le contexte du
          processus courant à 0x840 (valeur de mscratch écrite par boot.s) *)
       entry = ZToReg 0x100 ->
@@ -150,13 +150,14 @@ Section BootPhase.
     destruct (boot_first h) as (Hscr & Htt & _ & Hmode & _ & _).
     assert (Hmode' : decodePrivMode (h_mpp (hboot h)) = User) by exact Hmode.
     rewrite Hmode' in Hs. subst s0.
+    assert (Hmprv1 : h_mprv (hfirst h) = 0) by reflexivity.
     pose proof (user_phase_cycle p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts
                   npn nen capn R stack_lo Rdata00
                   (RiscvMachine.mkRiscvMachine (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) p0 n0
                      (RiscvMachine.getMem mb) (RiscvMachine.getXAddrs mb) l0 t0)
                   mc (hfirst h) 0x4000 entry ie it
                   Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
-                  HCfg Hok1
+                  HCfg (conj Hok1 Hmprv1)
                   (eq_trans Hent (eq_sym Htt))
                   (eq_trans (f_equal ZToReg Hscr) Hmscr)
                   Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb

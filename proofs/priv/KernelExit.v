@@ -44,10 +44,12 @@ Section KernelExit.
   Proof.
     intros Hok.
     destruct Hok as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17 & A18 & A19 & A20).
-    cbv [hw_ok mret_hw u32] in *. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp
-      h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3].
+    cbv [hw_ok mret_hw mret_mprv u32] in *. cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp
+      h_mtie h_msie h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3 h_tw h_mprv].
     repeat match goal with H: _ /\ _ |- _ => destruct H end.
-    repeat split; try assumption; first [left; reflexivity | right; reflexivity].
+    (* isa-conf2 lot C : MPRV gardé si MPP = M, remis à 0 sinon *)
+    repeat split; try assumption; try (destruct (Z.eqb (h_mpp h) 3); [assumption | left; reflexivity]);
+      first [left; reflexivity | right; reflexivity].
   Qed.
 
   Lemma unsigned_int32ToReg z : 0 <= z < 2 ^ 32 ->
@@ -150,7 +152,7 @@ Section KernelExit.
     assert (T2: Trip 1 (St (Zmod.add ex 4) regs1 mem0 xa0 lg h0) (St (Zmod.add (Zmod.add ex 4) 4) regs1 mem0 xa0 lg h1)).
     { pose proof (Trip_csrrw (Hw := Hw) (Zmod.add ex 4) regs1 mem0 xa0 lg h0 0 5 833 eq_refl eq_refl) as T.
       rewrite Hv5 in T. apply T; [|exact (conj Hx2 (conj Hl2 Hv2))].
-      intros Hok. exact (hw_ok_mepc (Hw := Hw) h0 z128 Hok Hb128). }
+      intros Hok. split; [exact (hw_ok_mepc (Hw := Hw) h0 z128 (proj1 Hok) Hb128) | exact (proj2 Hok)]. }
     (* 3 : csrw mscratch, sp *)
     assert (Hr1: getReg regs1 2 = ctx) by (unfold regs1; rewrite getReg_setReg_diff by lia; exact Hr0).
     assert (Hrng: 0 <= Zmod.unsigned ctx < 2 ^ width)
@@ -160,7 +162,7 @@ Section KernelExit.
                  (St (Zmod.add (Zmod.add (Zmod.add ex 4) 4) 4) regs1 mem0 xa0 lg h2)).
     { pose proof (Trip_csrrw (Hw := Hw) (Zmod.add (Zmod.add ex 4) 4) regs1 mem0 xa0 lg h1 0 2 832 eq_refl eq_refl) as T.
       rewrite Hr1 in T. apply T; [|exact (conj Hx3 (conj Hl3 Hv3))].
-      intros Hok. exact (hw_ok_hs_mscratch h1 (Zmod.unsigned ctx) Hok Hrng). }
+      intros Hok. split; [exact (hw_ok_hs_mscratch h1 (Zmod.unsigned ctx) (proj1 Hok) Hrng) | exact (proj2 Hok)]. }
     (* 3b : lw t0, 0(sp) ; csrw pmpcfg0, t0 *)
     assert (Haddr0: Utility.add (getReg regs1 2) (ZToReg 0) = slot ctx 0) by (rewrite Hr1; reflexivity).
     assert (T3b: Trip 1 (St (Zmod.add (Zmod.add (Zmod.add ex 4) 4) 4) regs1 mem0 xa0 lg h2)
