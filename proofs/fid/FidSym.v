@@ -221,7 +221,7 @@ Fixpoint z_hex (fuel: nat) (z: Z) : string :=
   | O => ""
   | S f => if Z.ltb z 16 then z_hex_digit z else z_hex f (Z.div z 16) ++ z_hex_digit (Z.modulo z 16)
   end.
-Definition lit (w: nat) (z: Z) : string := nstr w ++ "'h" ++ z_hex 40 z.
+Definition lit (w: nat) (z: Z) : string := if Nat.eqb w 0 then "" else nstr w ++ "'h" ++ z_hex 40 z.
 
 (** Éléments d'un [Vec] dans l'ordre des indices (bit de poids faible de l'indice : moitié choisie). *)
 Fixpoint interleave {A} (l1 l2: list A) : list A :=
@@ -236,7 +236,7 @@ Fixpoint vec_elems {A n} (v: Vec A n) : list A :=
   end.
 
 Definition concat_rev (l: list string) : string :=
-  "{" ++ String.concat ", " (rev l) ++ "}".
+  "{" ++ String.concat ", " (filter (fun x => negb (String.eqb x "")) (rev l)) ++ "}".
 
 Fixpoint pconst {k} (c: ConstT k) : string :=
   match c with
@@ -244,11 +244,11 @@ Fixpoint pconst {k} (c: ConstT k) : string :=
   | @ConstBit n w => lit n (Z.of_N (wordToN w))
   | @ConstVector k' n v => concat_rev ((fix pv m (v: Vec (ConstT k') m) : list string := match v with | Vec0 c => [pconst c] | VecNext v1 v2 => interleave (pv _ v1) (pv _ v2) end) n v)
   | @ConstStruct n ls il =>
-    "{" ++ String.concat ", "
+    "{" ++ String.concat ", " (filter (fun x => negb (String.eqb x "")) 
            ((fix pi m (ats: Vector.t (Attribute Kind) m) (il: ilist (fun a => ConstT (attrType a)) ats) : list string :=
                match il with
                | @inil _ _ => nil
                | @icons _ _ _ _ _ x il' => pconst x :: pi _ _ il'
-               end) n ls il) ++ "}"
+               end) n ls il)) ++ "}"
   | @ConstArray k' n v => concat_rev ((fix pa m (v: Vector.t (ConstT k') m) : list string := match v with | Vector.nil _ => nil | Vector.cons _ c _ v' => pconst c :: pa _ v' end) n v)
   end.

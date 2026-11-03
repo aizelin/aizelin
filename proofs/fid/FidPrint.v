@@ -21,7 +21,13 @@ Record PS := mkPS { ps_n : nat; ps_decl : list string; ps_vars : list (string * 
 
 Definition wdecl (w: nat) : string := if Nat.leb w 1 then "" else "[" ++ nstr (w - 1) ++ ":0] ".
 
+(** Les valeurs de largeur nulle ([Bit 0], structure vide) n'ont pas de fil : leur nom est vide, et les
+    concaténations les omettent. *)
+Definition nonempty (l: list string) : list string := filter (fun x => negb (String.eqb x "")) l.
+Definition cat (l: list string) : string := "{" ++ String.concat ", " (nonempty l) ++ "}".
+
 Definition emit (w: nat) (rhs: string) (st: PS) : string * PS :=
+  if Nat.eqb w 0 then ("", st) else
   let nm := "t" ++ nstr (ps_n st) in
   (nm, mkPS (S (ps_n st)) (("  wire " ++ wdecl w ++ nm ++ " = " ++ rhs ++ ";") :: ps_decl st) (ps_vars st)).
 
@@ -77,7 +83,7 @@ Fixpoint pw {k} (e: SExp k) (st: PS) {struct e} : string * PS :=
     | Sll n m => emit n (x ++ " << " ++ y) st
     | Srl n m => emit n (x ++ " >> " ++ y) st
     | Sra n m => emit n ("$signed(" ++ x ++ ") >>> " ++ y) st
-    | Concat m1 m2 => emit (m2 + m1) ("{" ++ x ++ ", " ++ y ++ "}") st
+    | Concat m1 m2 => emit (m2 + m1) (cat [x; y]) st
     end
   | SBinBitBool o a b =>
     let '(x, st) := pw a st in let '(y, st) := pw b st in
@@ -88,7 +94,8 @@ Fixpoint pw {k} (e: SExp k) (st: PS) {struct e} : string * PS :=
   | @SITE k0 c a b =>
     let '(z, st) := pw c st in let '(x, st) := pw a st in let '(y, st) := pw b st in
     emit (kw k0) (z ++ " ? " ++ x ++ " : " ++ y) st
-  | SEq a b => let '(x, st) := pw a st in let '(y, st) := pw b st in emit 1 (x ++ " == " ++ y) st
+  | SEq a b => let '(x, st) := pw a st in let '(y, st) := pw b st in
+    emit 1 (if String.eqb x "" then "1'b1" else x ++ " == " ++ y) st
   | @SReadIndex i k0 idx v =>
     let '(x, st) := pw idx st in let '(y, st) := pw v st in
     emit (kw k0) (y ++ "[" ++ x ++ " * " ++ nstr (kw k0) ++ " +: " ++ nstr (kw k0) ++ "]") st
@@ -101,7 +108,7 @@ Fixpoint pw {k} (e: SExp k) (st: PS) {struct e} : string * PS :=
                        | Vec0 c => let '(x, st) := pw c st in ([x], st)
                        | VecNext v1 v2 => let '(l1, st) := pv _ v1 st in let '(l2, st) := pv _ v2 st in (interleave l1 l2, st)
                        end) k0 v st in
-    emit (Nat.pow 2 k0 * kw n) (concat_rev l) st
+    emit (Nat.pow 2 k0 * kw n) (cat (rev l)) st
   | @SBuildStruct n attrs il =>
     let '(l, st) := (fix pi m (ats: Vector.t (Attribute Kind) m)
                          (il: ilist (fun a => SExp (attrType a)) ats) (st: PS) {struct il} : list string * PS :=
@@ -109,7 +116,7 @@ Fixpoint pw {k} (e: SExp k) (st: PS) {struct e} : string * PS :=
                        | @inil _ _ => (nil, st)
                        | @icons _ _ _ _ _ x il' => let '(y, st) := pw x st in let '(r, st) := pi _ _ il' st in (y :: r, st)
                        end) n attrs il st in
-    emit (fields_w attrs) ("{" ++ String.concat ", " l ++ "}") st
+    emit (fields_w attrs) (cat l) st
   | @SUpdateVector i k0 v idx x0 =>
     let '(y, st) := pw v st in let '(z, st) := pw idx st in let '(x, st) := pw x0 st in
     emit (Nat.pow 2 i * kw k0) (upd (Nat.pow 2 i * kw k0) (kw k0) y z x) st
@@ -122,7 +129,7 @@ Fixpoint pw {k} (e: SExp k) (st: PS) {struct e} : string * PS :=
                        | Vector.nil _ => (nil, st)
                        | Vector.cons _ c _ v' => let '(x, st) := pw c st in let '(r, st) := pa _ v' st in (x :: r, st)
                        end) k0 v st in
-    emit (k0 * kw n) (concat_rev l) st
+    emit (k0 * kw n) (cat (rev l)) st
   | @SUpdateArray k0 sz i v idx x0 =>
     let '(y, st) := pw v st in let '(z, st) := pw idx st in let '(x, st) := pw x0 st in
     emit (S sz * kw k0) (upd (S sz * kw k0) (kw k0) y z x) st
@@ -168,7 +175,9 @@ Fixpoint p_calls (l: list (BExp * string * SignatureT * nat * { k : Kind & SE k 
   | (c, m, s, n, existT _ k v) :: l' =>
     let '(x, st) := pw c st in let '(y, st) := pw v st in
     let '(rest, st) := p_calls l' st in
-    (("  assign ce" ++ nstr n ++ "_" ++ m ++ " = " ++ x ++ ";" ++ nl ++ "  assign ca" ++ nstr n ++ "_" ++ m ++ " = " ++ y ++ ";") :: rest, st)
+    let nm := nstr n ++ "_" ++ sanit m in
+    (("  assign ce" ++ nm ++ " = " ++ x ++ ";"
+      ++ (if Nat.eqb (kw k) 0 then "" else nl ++ "  assign ca" ++ nm ++ " = " ++ y ++ ";")) :: rest, st)
   end.
 
 Definition decl_out (w: nat) (nm: string) : string := "  output wire " ++ wdecl w ++ nm.
@@ -178,7 +187,8 @@ Definition out_w (x: WEnt) : list string :=
   match x with (r, existT _ k _) => [decl_out 1 ("we_" ++ sanit r); decl_out (kw k) ("wv_" ++ sanit r)] end.
 Definition out_c (x: BExp * string * SignatureT * nat * { k : Kind & SE k }) : list string :=
   match x with (_, m, _, n, existT _ k _) =>
-    [decl_out 1 ("ce" ++ nstr n ++ "_" ++ m); decl_out (kw k) ("ca" ++ nstr n ++ "_" ++ m)] end.
+    decl_out 1 ("ce" ++ nstr n ++ "_" ++ sanit m)
+    :: (if Nat.eqb (kw k) 0 then nil else [decl_out (kw k) ("ca" ++ nstr n ++ "_" ++ sanit m)]) end.
 
 (** Module de référence d'une règle.  Entrées : variables libres (registres lus [r_*], réponses [c<n>_*],
     opérateurs coupés [cut*]).  Sorties : [guard], et pour chaque écriture [we_<r>]/[wv_<r>], pour chaque appel
