@@ -1,0 +1,34 @@
+# Vérification formelle de l'ordonnanceur de bsc (écart T3, docs/t3-ordonnanceur.md) : lancé par scripts/formal-sched.sh
+# dans son dossier de travail, où mkTop_ns.v et sched_miter.v sont engendrés par scripts/formal-sched.py (fonction d'état
+# suivant de mkTop.v et chaîne d'exécution une règle à la fois dans l'ordre logique de bsc), mkTop_ns_mut.v et
+# sched_miter_mut.v la contre-épreuve (la requête d'instruction lit le pc écrit le même cycle). Le miter est combinatoire :
+# un contrôle borné de profondeur 1 est exhaustif.
+[tasks]
+sched_prove
+sched_mut
+sched_abc
+
+[options]
+mode bmc
+depth 1
+sched_mut: expect fail
+
+[engines]
+sched_prove: smtbmc yices
+sched_mut: smtbmc yices
+sched_abc: abc bmc3
+
+[script]
+sched_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS fifo2_ns.v bram_ns.v mkTop_ns.v sched_miter.v
+sched_abc: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS fifo2_ns.v bram_ns.v mkTop_ns.v sched_miter.v
+sched_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS fifo2_ns.v bram_ns.v mkTop_ns_mut.v sched_miter_mut.v
+prep -flatten -top sched_miter
+opt -full
+
+[files]
+fifo2_ns.v
+bram_ns.v
+mkTop_ns.v
+sched_miter.v
+mkTop_ns_mut.v
+sched_miter_mut.v
