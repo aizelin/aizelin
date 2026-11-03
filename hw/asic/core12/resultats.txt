@@ -1,5 +1,3 @@
-/home/user/j9-work/asic/core12/runs/j9x/01-klayout-xor/state_out.json
-/home/user/j9-work/asic/core12/runs/j9x/02-checker-xor/state_out.json
 cellules (toutes, remplissage et puits compris) = 846072
 cellules standard = 100383
 macros = 8
