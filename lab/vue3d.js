@@ -972,12 +972,12 @@ const V3 = (() => {
   const liveIntro = (T) => LANG === "en" ? `<h3>Real time</h3><p class="one">Each block lights up when it works, cycle by cycle.</p>
     <p>${T && fullWin(T) ? "The pipeline is recorded over the whole simulation: at every cycle, you see all the rules of the processor and what each queue holds." :
       `Inside the pipeline window (≈ ${T && T.P.cyc.length ? nf(Math.round(T.P.cyc.length / 1000)) + ",000" : "8,000"} cycles recorded), you see all the rules of the processor and what each queue holds; elsewhere, the retirements, the bus accesses and the characters.`}
-    Each block writes what it handles: fetch address, instruction decoded or executed, value written, memory access, byte sent to the port. The register file shows its 32 registers: in blue those the decoder reads, in amber the one that receives a result; hover over a cell for its value.
+    Each block writes what it handles: fetch address, instruction decoded or executed, value written, memory access, byte sent to the port. The register file shows its 32 registers: in blue those the decoder reads, in magenta the one that receives a result; hover over a cell for its value.
     Click a block for its explanation, a queue to follow the instruction it holds. Below the scene, the code shows where each instruction in flight is.</p>
     <p class="small">${fid("m")} rules that fire, contents of the queues, retirements, bus accesses; ${fid("c")} register values and registers read; ${fid("i")} layout of the blocks and wires.</p>` : `<h3>Temps réel</h3><p class="one">Chaque bloc s'allume quand il travaille, cycle par cycle.</p>
     <p>${T && fullWin(T) ? "Le pipeline est enregistré sur toute la simulation : à chaque cycle, on voit toutes les règles du processeur et ce que contient chaque file." :
       `Dans la fenêtre du pipeline (≈ ${T && T.P.cyc.length ? nf(Math.round(T.P.cyc.length / 1000)) + " 000" : "8 000"} cycles enregistrés), on voit toutes les règles du processeur et ce que contient chaque file ; ailleurs, les retraits, les accès au bus et les caractères.`}
-    Chaque bloc écrit ce qu'il manipule : adresse lue, instruction décodée ou exécutée, valeur écrite, accès à la mémoire, octet envoyé au port. Le banc de registres montre ses 32 registres : en bleu ceux que le décodeur lit, en ambre celui qui reçoit un résultat ; survolez une case pour sa valeur.
+    Chaque bloc écrit ce qu'il manipule : adresse lue, instruction décodée ou exécutée, valeur écrite, accès à la mémoire, octet envoyé au port. Le banc de registres montre ses 32 registres : en bleu ceux que le décodeur lit, en magenta celui qui reçoit un résultat ; survolez une case pour sa valeur.
     Cliquez sur un bloc pour l'explication, sur une file pour suivre l'instruction qu'elle contient. Sous la scène, le code montre où se trouve chaque instruction en vol.</p>
     <p class="small">${fid("m")} règles qui tirent, contenu des files, retraits, accès au bus ; ${fid("c")} valeurs des registres et registres lus ; ${fid("i")} disposition des blocs et des fils.</p>`;
 
@@ -1229,7 +1229,7 @@ const V3 = (() => {
       g += `<rect class="sram${v ? " one" : ""}${sel ? " sel" : ""}" x="60" y="${y}" width="44" height="24"/><text class="mono" x="72" y="${y + 17}">${v}</text>` +
         `<text class="tiny" x="112" y="${y + 16}">bit ${b} · DCBA = ${b.toString(2).padStart(4, "0")}</text>`;
     }
-    // arbre de multiplexeurs : 8, 4, 2, 1 ; le chemin choisi par les entrées en vermillon
+    // arbre de multiplexeurs : 8, 4, 2, 1 ; le chemin choisi par les entrées en magenta
     let ys = Array.from({ length: 16 }, (_, b) => 92 + b * 31), x0 = 250;
     for (let lev = 0; lev < 4; lev++) {
       const nys = [], x = x0 + lev * 140, bitsel = inp[lev];
@@ -1386,7 +1386,7 @@ const V3 = (() => {
       const n = D ? D.plc.length : 0;
       h = `<h3>Le FPGA vu de dessus</h3><p class="one">Une grille de ${D ? D.rows : "?"} × ${D ? D.cols : "?"} tuiles. Chaque petit carré clair est une tuile logique utilisée par Aizelin (processeur et system.v) : ${n.toLocaleString("fr-FR")} tuiles.</p>` +
         `<h4>Ce que montre la vue</h4><p>${fid("r")} Placement réel : la configuration écrite par nextpnr, celle qui deviendrait le flux binaire chargé dans la puce${D && D.note ? ` (${escapeHtml(D.note)})` : ""}. Composant placé : ${D ? D.device : "?"}, la puce même de la carte ECP5-5G Evaluation Board.</p>` +
-        `<h4>Légende</h4><p>Carré clair : logique (plus il est opaque, plus ses 8 LUT sont utilisées) ; <span style="color:var(--bp-read)">bleu clair</span> : additionneurs à retenue ; <span style="color:#ffd34d">jaune</span> : RAM distribuée ; cadre vermillon : bloc RAM (DP16KD) ou multiplieur (MULT18X18D).</p>` +
+        `<h4>Légende</h4><p>Carré clair : logique (plus il est opaque, plus ses 8 LUT sont utilisées) ; <span style="color:var(--bp-read)">bleu clair</span> : additionneurs à retenue ; <span style="color:#ffd34d">jaune</span> : RAM distribuée ; cadre magenta : bloc RAM (DP16KD) ou multiplieur (MULT18X18D).</p>` +
         `<p>Cliquez sur une tuile pour voir ses tranches et ses LUT. <button type="button" data-lvl-go="die">Vue logique : le processeur</button></p>`;
     } else if (level === "tile") {
       h = `<h3>Une tuile : 4 tranches</h3><p class="one">Chaque tranche contient deux LUT (petites mémoires de 16 bits qui calculent n'importe quelle fonction de 4 entrées) et deux bascules (qui gardent un bit d'un cycle à l'autre).</p>` +
@@ -1418,7 +1418,7 @@ const V3 = (() => {
     const n = D ? D.plc.length : 0, wv = "<h4>What the view shows</h4>";
     if (level === "fpga") return `<h3>The FPGA seen from above</h3><p class="one">A grid of ${D ? D.rows : "?"} × ${D ? D.cols : "?"} tiles. Each small light square is a logic tile used by Aizelin (processor and system.v): ${nf(n)} tiles.</p>` +
       `${wv}<p>${fid("r")} Real placement: the configuration written by nextpnr, the one that would become the bitstream loaded into the chip${D && D.note ? ` (${escapeHtml(noteEn(D.note))})` : ""}. Device placed: ${D ? D.device : "?"}, the very chip of the ECP5-5G Evaluation Board.</p>` +
-      `<h4>Legend</h4><p>Light square: logic (the more opaque, the more of its 8 LUTs are used); <span style="color:var(--bp-read)">light blue</span>: carry adders; <span style="color:#ffd34d">yellow</span>: distributed RAM; vermilion frame: RAM block (DP16KD) or multiplier (MULT18X18D).</p>` +
+      `<h4>Legend</h4><p>Light square: logic (the more opaque, the more of its 8 LUTs are used); <span style="color:var(--bp-read)">light blue</span>: carry adders; <span style="color:#ffd34d">yellow</span>: distributed RAM; magenta frame: RAM block (DP16KD) or multiplier (MULT18X18D).</p>` +
       `<p>Click a tile to see its slices and LUTs. <button type="button" data-lvl-go="die">Logical view: the processor</button></p>`;
     if (level === "tile") return `<h3>A tile: 4 slices</h3><p class="one">Each slice holds two LUTs (small 16-bit memories that compute any function of 4 inputs) and two flip-flops (which keep a bit from one cycle to the next).</p>` +
       `${wv}<p>${fid("r")} Modes, truth tables (INIT) and flip-flops used: read in nextpnr's configuration. What a LUT computes for Aizelin (which signal of the processor) is not known here: the names disappear at synthesis.</p><p>Click a LUT to open it.</p>`;
