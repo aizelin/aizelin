@@ -13,7 +13,7 @@ SymbiYosys properties of the hand-written Verilog that plays the role of the pro
 - `fifo2_props.v` — `FIFO2.v` (`bsc`'s library, the `rqs`/`rss` queues of `Top.bsv`) is a two-slot in-order queue; guards assumed under `FIFO2_STANDALONE` only.
 - `top_props.v` — the generated Verilog `mkTop.v` respects `system.v`'s protocol: never an overflowed queue, initial loading made of RAM reads, one request in flight afterwards, `mtip`; `system.v` abstracted by three assumptions.
 - `top_compose.v` — replaces the assumptions about `system.v` of `top_props.v` by assertions for the composition of the real `system.v` with the real `mkTop.v` (`full_prove`); relates the "answer on its way" counter to the visible history; only hypothesis: empty queues at power-up.
-- `top.sby` — twenty-seven default tasks (thirty-three with `LONG=1`) on the generated Verilog `mkTop.v` and `bsc`'s library, taken from `hw/rtl/generated` and `~/bsc-src` when they exist, otherwise from the frozen copy `gen/`: four proofs including the composition, one cover, four counter-proofs, then the tasks of the inlined stages (T3, below).
+- `top.sby` — twenty-nine default tasks (thirty-five with `LONG=1`) on the generated Verilog `mkTop.v` and `bsc`'s library, taken from `hw/rtl/generated` and `~/bsc-src` when they exist, otherwise from the frozen copy `gen/`: four proofs including the composition, one cover, four counter-proofs, then the tasks of the inlined stages (T3, below).
 - `gen/` — frozen copy of `mkTop.v`, `mkBramInst.v` (output of `scripts/regen-verilog.sh`, `PROVENANCE.txt`) and of `FIFO2.v`, `RegFile.v` (`bsc`'s library, BSD-3): what the light CI verifies; `formal-system.sh` fails when it differs from the generated Verilog present ([gen/README.en.md](gen/README.en.md)).
 
 M extension (gap T3, `scripts/formal-m.sh`, [docs/t3-m-formel.en.md](../../docs/t3-m-formel.en.md)):
@@ -30,6 +30,7 @@ M extension (gap T3, `scripts/formal-m.sh`, [docs/t3-m-formel.en.md](../../docs/
 - `top_trap_props.v` — trap entry at retirement, against the privileged specification in Coq (`proofs/priv`): interrupts, misaligned target, `ecall`/`ebreak`, `mret`, illegal (`mepc`, `mcause`, `mtval`, `MIE`/`MPIE`/`MPP`, `mtvec`); tasks `top_trap_prove`/`top_trap_mut`.
 - `top_csr_props.v` — CSR instructions at retirement, against `CsrSpec`/`PmpSpec` and the map of existing CSRs: read, filtered write, permissions, pc + 4; tasks `top_csr_prove` (32 s)/`top_csr_mut`, and `top_csr_rf1..7` (ABC, `LONG=1`, one form per task) for "the other registers do not change".
 - `top_epoch_props.v` — epoch invariant by induction (with `top_props.v`): correction queue non-empty iff fEpoch ≠ eEpoch, f2d carries fEpoch, nothing during the loading; tasks `top_epoch_prove`/`top_epoch_mut`.
+- `top_pmpd_props.v` — inlined data PMP (`reqLd`/`reqSt`/`reqLdF`/`reqStF`) against `PmpSpec.pmp_ok`: request issued iff fetch and access allowed, fault of cause 1/5/7 with the specification's trap entry, effective MPRV mode (lot C); tasks `top_pmpd_prove`/`top_pmpd_mut` (MPRV ignored).
 - `m.sby` — six tasks: `m_prove`, `m_mut`, `m_divdef8`, `m_divdef12`, `m_patch8`, `m_patch12` (`LONG=1`).
 
 The blocks are under `` `ifdef FORMAL `` and inserted by `scripts/formal-system.py` before the `endmodule` of each module of the composed `system.v`; the RAM's `initial $readmemh` is removed (arbitrary initial contents).

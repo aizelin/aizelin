@@ -134,7 +134,7 @@ Section SystemCycle.
       req_stack_size_kernel <= Zmod.unsigned (Zmod.sub stack_hi stack_lo) / SeparationLogic.bytes_per_word ->
       Zmod.unsigned (Zmod.sub stack_hi stack_lo) mod SeparationLogic.bytes_per_word = 0 ->
       CtxCfg npn ctxs ->
-      @hw_ok 32 h0 ->
+      @hw_okM 32 h0 ->
       entry = trap_target h0 ->
       ZToReg (h_mscratch h0) = ctx_of cbase (W2N curp) ->
       nth (36 * W2N curp + 35) ctxs (bits.of_Z 32 0) = stack_hi ->
@@ -193,8 +193,8 @@ Section SystemCycle.
     set (h' := trap_hw_i h0 User (regToZ_unsigned (RiscvMachine.getPc ml)) cause info).
     assert (Hpcw: 0 <= regToZ_unsigned (RiscvMachine.getPc ml) < 2 ^ 32).
     { pose proof (bits.unsigned_range (RiscvMachine.getPc ml) ltac:(lia)) as R0. exact R0. }
-    assert (Hhw': @hw_ok 32 h').
-    { exact (hw_ok_trap_i_user (Hw := eq_refl) h0 _ cause info Hok0 Hpcw Hc Hi). }
+    assert (Hhw': @hw_okM 32 h').
+    { split; [exact (hw_ok_trap_i_user (Hw := eq_refl) h0 _ cause info (proj1 Hok0) Hpcw Hc Hi) | exact (proj2 Hok0)]. }
     assert (Hvl: ValidB mach').
     { pose proof (ValidB_BC _ _ _ Hvalid0 Hbc0) as V. unfold ValidB in *. rewrite Hmem', Hxa'. exact V. }
     assert (Hmok': machine_ok_in p_funcs stack_lo stack_hi instrs_kernel mH'
@@ -242,7 +242,7 @@ Section SystemCycle.
       req_stack_size_kernel <= Zmod.unsigned (Zmod.sub stack_hi stack_lo) / SeparationLogic.bytes_per_word ->
       Zmod.unsigned (Zmod.sub stack_hi stack_lo) mod SeparationLogic.bytes_per_word = 0 ->
       CtxCfg npn ctxs ->
-      @hw_ok 32 h0 ->
+      @hw_okM 32 h0 ->
       entry = trap_target h0 ->
       ZToReg (h_mscratch h0) = ctx_of cbase (W2N curp) ->
       nth (36 * W2N curp + 35) ctxs (bits.of_Z 32 0) = stack_hi ->
@@ -291,7 +291,7 @@ Section SystemCycle.
       HF0 Hsub0 Hregs0 Hvalid0 Hwr Hklt HUT.
     set (s0 := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
     pose proof (prot_of_range (Hw := eq_refl) (of_hw h0) lo _ Hwr Hklt) as Hprot.
-    pose proof (phase_of_UT (Hw := eq_refl) _ s0 h0 (fun t => t.(mpmode) = Machine /\ RT t PostU) Hok0 eq_refl eq_refl Hprot
+    pose proof (phase_of_UT (Hw := eq_refl) _ s0 h0 (fun t => t.(mpmode) = Machine /\ RT t PostU) (proj1 Hok0) eq_refl eq_refl Hprot
                   (fun t Ht => proj1 Ht) s0 HUT (PC_refl _ _) Hvalid0) as Hph.
     eapply Phase_mono; [| exact Hph].
     intros sl t HPC HTS HP.

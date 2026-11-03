@@ -1197,8 +1197,17 @@
     end.
 
   Lemma mem_gate_eq cs md regs i : ~ nonmem i ->
-    mem_gate cs md regs i = pmp_okR cs md (mem_at i) (regToZ_unsigned (mem_addr regs i)) (mem_sz i).
+    mem_gate cs md regs i = pmp_okR cs (data_mode cs md) (mem_at i) (regToZ_unsigned (mem_addr regs i)) (mem_sz i).
   Proof. destruct i; first [ (intros H; exfalso; exact (H I)) | reflexivity ]. Qed.
+
+  (** isa-conf2 lot C : le mode des données de la spécification est celui du matériel ([rv32PmpUm]). *)
+  Lemma data_mode_hw x3 h md : hw_rel x3 h md ->
+    data_mode (of_hw h) md = (if orb (hf9 x3) (andb (hf20 x3) (negb (hf8 x3))) then User else Machine).
+  Proof.
+    intros (_ & _ & _ & _ & _ & _ & _ & R8 & R9 & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & R20).
+    cbv [data_mode of_hw]. cbn [r_mprv r_mpp]. rewrite R9, R20, R8.
+    destruct (hf9 x3), (hf20 x3), (hf8 x3); reflexivity.
+  Qed.
 
   Lemma pmp_fault_final_hw h md pc addr cause :
     0 <= cause < 2 ^ 31 ->
@@ -1449,10 +1458,11 @@
     evalExpr (rv32MemFaultD nwidth type x3 a w) = negb (mem_gate (of_hw h) md regs i).
   Proof.
     intros Hrel Hm (Hat & Hsz & _) Ha.
-    rewrite ev_memFaultD, (mem_gate_eq _ _ _ _ Hm).
+    rewrite ev_memFaultD, (mem_gate_eq _ _ _ _ Hm), <- (data_mode_hw x3 h md Hrel).
+    generalize (data_mode (of_hw h) md); intros dm.
     destruct Hrel as (R1 & R2 & R3 & R4 & R5 & R6 & R7 & R8 & R9 & R10 & R11 & R12 & R13 & R14 & R15 & R16 & R17 & R18 & R19 & R20).
     cbv [pmp_okR of_hw]. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3].
-    rewrite R14, R15, R16, R17, R18, <- R9.
+    rewrite R14, R15, R16, R17, R18.
     rewrite Hat, Hsz, Ha. reflexivity.
   Qed.
   Lemma mem_addr_ld w i regs : mem_decode w i -> bitSlice w 0 7 = 3 -> mem_addr regs i = ld_addr regs w.

@@ -7,7 +7,7 @@
   //  - une adresse inexistante, une écriture sur une CSR en lecture seule (bits 11:10 à 11), ou tout accès depuis le mode U
   //    (toutes les CSR existantes sont de niveau M), lève l'instruction illégale
   //    (cause 2, mtval 0, entrée en trap de top_trap_props.v) ;
-  //  - sinon rd reçoit la valeur lue : les treize CSR mémorisées (mscratch, mtvec, mepc, mcause, mtval, mstatus = TW·MPP·MPIE·MIE (MPRV lu 0 jusqu'au lot C d'isa-conf2),
+  //  - sinon rd reçoit la valeur lue : les treize CSR mémorisées (mscratch, mtvec, mepc, mcause, mtval, mstatus = TW·MPRV·MPP·MPIE·MIE,
   //    mie = MSIE·MTIE·MEIE, mip = MSIP, pmpcfg0, pmpaddr0..3), misa = 0x40101100, les autres CSR existantes 0 ;
   //  - l'écriture a lieu pour csrrw/csrrwi, et pour les autres formes si rs1 ou l'immédiat n'est pas nul : la valeur
   //    écrite est rs1 (opérande capturé) ou l'immédiat, ou la lecture avec ces bits posés ou effacés ; elle n'a d'effet que
@@ -31,7 +31,7 @@
   wire [329:0] fs_pv = proc_m13_priv, fs_nv = proc_m13_priv$D_IN;
   wire fs_mie = fs_pv[169], fs_mpie = fs_pv[168], fs_mppm = fs_pv[167], fs_umode = fs_pv[166];
   wire fs_mtie = fs_pv[165], fs_msie = fs_pv[164], fs_meie = fs_pv[163], fs_msip = fs_pv[162];
-  wire fs_tw = fs_pv[1];   // isa-conf2 : mstatus.TW (bit 21), écrivable ; mprv = fs_pv[0], lu 0 et jamais écrit au lot B
+  wire fs_tw = fs_pv[1], fs_mprv = fs_pv[0];   // isa-conf2 : mstatus.TW (bit 21) et MPRV (bit 17), écrivables (lot C pour MPRV)
   wire fs_irq = ((fs_mtie && proc_m13_mtip) || (fs_msie && fs_msip)) && (fs_umode || fs_mie);
   // PMP du fetch (PmpSpec.pmp_ok, accès Instr de 4 octets au pc aligné : un seul mot w) : la première entrée TOR
   // (bit 3 de son octet de pmpcfg0) dont la région [pmpaddr(i-1), pmpaddr(i)) (pmpaddr(-1) = 0) touche w décide ;
@@ -65,7 +65,7 @@
   // en mode U, toute CSR existante est de niveau M (bit 8 de l'adresse) : accès interdit (CsrSpec.perm_trap, mode < minMode)
   wire fs_perm_trap = !fs_exists || (fs_c[11:10] == 2'b11 && fs_isw) || fs_umode;
   // lecture
-  wire [31:0] fs_mstatus = {10'd0, fs_tw, 8'd0, (fs_mppm ? 2'b11 : 2'b00), 3'd0, fs_mpie, 3'd0, fs_mie, 3'd0};   // CsrSpec.mstatus_word
+  wire [31:0] fs_mstatus = {10'd0, fs_tw, 3'd0, fs_mprv, 4'd0, (fs_mppm ? 2'b11 : 2'b00), 3'd0, fs_mpie, 3'd0, fs_mie, 3'd0};   // CsrSpec.mstatus_word
   wire [31:0] fs_mieW = {20'd0, fs_meie, 3'd0, fs_mtie, 3'd0, fs_msie, 3'd0};
   wire [31:0] fs_mip = {28'd0, fs_msip, 3'd0};
   reg  [31:0] fs_y;
@@ -103,7 +103,7 @@
       12'h341: fs_hn[265:234] = {fs_v[31:2], 2'b00};
       12'h342: fs_hn[233:202] = fs_v;
       12'h343: fs_hn[201:170] = fs_v;
-      12'h300: begin fs_hn[167] = fs_mpp_ok ? fs_v[12] : fs_mppm; fs_hn[168] = fs_v[7]; fs_hn[169] = fs_v[3]; fs_hn[1] = fs_v[21]; end   // + TW
+      12'h300: begin fs_hn[167] = fs_mpp_ok ? fs_v[12] : fs_mppm; fs_hn[168] = fs_v[7]; fs_hn[169] = fs_v[3]; fs_hn[1] = fs_v[21]; fs_hn[0] = fs_v[17]; end   // + TW, MPRV
       12'h304: begin fs_hn[164] = fs_v[3]; fs_hn[165] = fs_v[7]; fs_hn[163] = fs_v[11]; end
       12'h3a0: fs_hn[161:130] = fs_pmp_legal;
       12'h3b0: fs_hn[129:98] = fs_v;

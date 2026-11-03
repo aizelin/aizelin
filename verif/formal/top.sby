@@ -16,6 +16,7 @@
 # Contrôle du pipeline (T3) : mkTop_ctl.v = mkTop.v + verif/formal/top_ctl_props.v, mkTop_ctl_mut.v : garde d'execBypass.
 # Retrait sans trap (T3) : mkTop_wb.v = mkTop.v + verif/formal/top_wb_props.v, mkTop_wb_mut.v : rd non écrit.
 # Entrée en trap (T3) : mkTop_trap.v = mkTop.v + verif/formal/top_trap_props.v, mkTop_trap_mut.v : bloc privilégié non écrit.
+# PMP des données (T3) : mkTop_pmpd.v = mkTop.v + verif/formal/top_pmpd_props.v, mkTop_pmpd_mut.v : MPRV ignoré (mode des données = umode).
 # Époques (T3) : mkTop_epoch.v = mkTop.v + top_props.v + top_epoch_props.v (induction k = 3), mkTop_epoch_mut.v : la correction
 # ne bascule plus l'époque du fetch (induction en échec attendue). Instructions CSR (T3) : mkTop_csr.v = mkTop.v + verif/formal/top_csr_props.v, mkTop_csr_mut.v : misa faux ; top_csr_prove
 # laisse de côté « les autres registres ne changent pas » (CSR_SKIP_RD2), que yices ne conclut pas : top_csr_rf1..7 le
@@ -44,6 +45,8 @@ top_wb_prove
 top_wb_mut
 top_trap_prove
 top_trap_mut
+top_pmpd_prove
+top_pmpd_mut
 top_csr_prove
 top_csr_mut
 top_epoch_prove
@@ -113,6 +116,11 @@ top_trap_prove: depth 1
 top_trap_mut: mode bmc
 top_trap_mut: depth 1
 top_trap_mut: expect fail
+top_pmpd_prove: mode bmc
+top_pmpd_prove: depth 1
+top_pmpd_mut: mode bmc
+top_pmpd_mut: depth 1
+top_pmpd_mut: expect fail
 top_csr_prove: mode bmc
 top_csr_prove: depth 1
 top_csr_mut: mode bmc
@@ -201,6 +209,10 @@ top_trap_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile
 top_trap_prove: prep -top mkTop
 top_trap_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_trap_mut.v
 top_trap_mut: prep -top mkTop
+top_pmpd_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_pmpd.v
+top_pmpd_prove: prep -top mkTop
+top_pmpd_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2.v RegFile.v mkBramInst.v mkTop_pmpd_mut.v
+top_pmpd_mut: prep -top mkTop
 top_csr_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DCSR_SKIP_RD2 FIFO2.v RegFile.v mkBramInst.v mkTop_csr.v
 top_csr_prove: prep -top mkTop
 top_csr_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DCSR_SKIP_RD2 FIFO2.v RegFile.v mkBramInst.v mkTop_csr_mut.v
@@ -249,6 +261,8 @@ mkTop_wb.v
 mkTop_wb_mut.v
 mkTop_trap.v
 mkTop_trap_mut.v
+mkTop_pmpd.v
+mkTop_pmpd_mut.v
 mkTop_csr.v
 mkTop_csr_mut.v
 mkTop_epoch.v

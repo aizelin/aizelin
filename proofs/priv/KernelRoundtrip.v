@@ -70,7 +70,7 @@ Section KernelRoundtrip.
          getReg regs'' r = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z)).
 
   Theorem kernel_then_exit (ex ctx: word) (h1: HW) (b1: MetricRiscvMachine) (Pk: MetricRiscvMachine -> Prop) :
-    @hw_ok width h1 -> Zmod.unsigned ex mod 4 = 0 ->
+    @hw_okM width h1 -> Zmod.unsigned ex mod 4 = 0 ->
     Zmod.unsigned ctx mod 4 = 0 -> Zmod.unsigned ctx + 144 <= 2 ^ 32 ->
     runsToNonDet.runsTo (fun (b: MetricRiscvMachine) (mid: MetricRiscvMachine -> Prop) =>
                            free.interp interp_action (run1 RV32IM : M unit) b (fun _ => mid)) b1 Pk ->
@@ -120,7 +120,7 @@ Section KernelRoundtrip.
       (forall r, 0 < r < 32 -> exists v, map.get regs'' r = Some v).
 
   Theorem kernel_then_exit_a0 (ex ctx: word) (h1: HW) (b1: MetricRiscvMachine) (Pk: MetricRiscvMachine -> Prop) :
-    @hw_ok width h1 -> Zmod.unsigned ex mod 4 = 0 ->
+    @hw_okM width h1 -> Zmod.unsigned ex mod 4 = 0 ->
     Zmod.unsigned ctx mod 4 = 0 -> Zmod.unsigned ctx + 144 <= 2 ^ 32 ->
     runsToNonDet.runsTo (fun (b: MetricRiscvMachine) (mid: MetricRiscvMachine -> Prop) =>
                            free.interp interp_action (run1 RV32IM : M unit) b (fun _ => mid)) b1 Pk ->
