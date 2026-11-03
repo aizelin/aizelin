@@ -4,9 +4,9 @@
 #   FID=<dossier de travail, défaut ~/fid-dev> ; ENGINE=yices (défaut)
 r=$1
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-FID=${FID:-$HOME/fid-dev}; D=$FID/m_$r; rm -rf "$D"; mkdir -p "$D"; cd "$D"
+FID=${FID:-$HOME/fid-dev}; REF=${REF:-$FID/ref}; D=${OUTD:-$FID}/m_$r; rm -rf "$D"; mkdir -p "$D"; cd "$D"
 export PATH=$HOME/formal-tools/inst/bin:$PATH PYTHONINTMAXSTRDIGITS=0
-python3 "$ROOT/scripts/formal-fid.py" "$FID/ref/fid_$r.v" "$FID/ns/mkTop_ns.v" "$r" . || exit 1
+python3 "$ROOT/scripts/formal-fid.py" "$REF/fid_$r.v" "$FID/ns/mkTop_ns.v" "$r" . || exit 1
 cat > m.sby <<Y
 [options]
 mode bmc
@@ -20,7 +20,7 @@ read_verilog -formal -sv fid_miter_$r.v
 prep -flatten -top fid_miter_$r
 opt -full
 [files]
-$FID/ref/fid_$r.v
+$REF/fid_$r.v
 $FID/ns/mkTop_ns.v
 $FID/ns/fifo2_ns.v
 $FID/ns/bram_ns.v

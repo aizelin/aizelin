@@ -5,6 +5,8 @@
 Scoping of 2026-11-03, before any work: what "fidelity to `p4mm`" means, what is missing, a method, its cost and its
 limits. It complements the `bsc` scheduler work, done in parallel on branch `t3-sched`.
 
+**Status (2026-11-04)**: steps 1 and 2 are done (the 24 rules compared, §5); step 3 (Coq proof of the evaluator) is not done and its obstacle is described in §5.6.
+
 ## 1. The chain and its unproven links
 
 The processor Verilog (`mkTop.v`) is produced as follows (`scripts/regen-verilog.sh`):
@@ -84,3 +86,101 @@ Total: **4 to 6 days**. Risks: computing the flattened module in Coq can be heav
 with `kinline_compute`); the large rules (division, traps) may require per-register splitting or `abc`; a difference
 in form between Kami's bit operators (`ConstExtract`, `Trunc`) and Verilog's may require normalisation lemmas in the
 step 3 proof. Step 1 is enough to measure these risks: it will be done before any commitment to the rest.
+
+## 5. Results (2026-11-03 / 2026-11-04)
+
+**Each of the 24 rules of the `p4mm` processor has its `mkTop.v` rule compared with the reference computed from Kami:
+24 out of 24 accepted by SymbiYosys, with one refuted counter-test for each family of rules. The Coq proof of the
+evaluator against `SemAction` (step 3) is not done (§5.6).**
+
+### 5.1 Implementation
+
+| Piece | Role |
+|---|---|
+| `proofs/fid/FidSym.v` | symbolic terms `SExp`, embedding `joinE` of Kami expressions, rule evaluator `symA` (guard, conditional writes and calls, native registers) |
+| `proofs/fid/FidPrint.v` | SystemVerilog printing (one wire per node, writes merged per register, `Mul`/`Div`/`Rem` cut) |
+| `proofs/fid/FidRun.v`, `FidExtract.v`, `fid_main.ml` | Kami term, flattening by `inlineF`, OCaml extraction of the computation (the 24 references in 85 s, 89,224 lines) |
+| `proofs/fid/FidOps.v`, `FidOpsRun.v`, `scripts/fid-ops.sh` | check of the printing of each operator against `evalExpr` (§5.5) |
+| `scripts/formal-fid.py` | miter of one rule: Kami register ↔ `mkTop` register table, assertions |
+| `scripts/fid-gen.sh`, `fid-ns.sh`, `fid-miter.sh`, `fid-all.sh`, `fid-mut.sh` | generation of the references, `mkTop_ns.v`, one miter, the 24 miters (≈ 25 min), the counter-tests |
+
+`mkTop_ns.v` (next-state function of `mkTop.v`, registers as inputs, only one rule allowed to fire) comes from
+`scripts/formal-sched.py` of the scheduler work (`t3-sched`), which proves that a `mkTop.v` cycle is equivalent to
+executing the rules one by one in `bsc`'s order. The two results together: `mkTop.v` refines the `p4mm` processor, cycle
+by cycle, at the level of rules.
+
+### 5.2 The reference term is the processor part of `KamiProc.p4mm`
+
+`ProcMemCorrect.p4st` applied to the exact arguments of `KamiProc.p4mm` (`rv32Fetch` with `width_inst_valid`,
+`getBTBIndex`, `getBTBTag`, `procInit`, instruction memory of 2^10 words): 24 rules, `inlineF` accepts
+(`snd = true`). The references it gives are **identical file by file** to those of the `Extraction.v` term that the
+Bluespec printer receives (`diff -r`, 89,224 lines): the gap between the extracted term and the proven term (§3) is
+nil for the rules. The `processLd`/`processSt` rules of `mm` (the memory side of `system.v`, T6) are not compared here.
+
+### 5.3 What "equal" means, rule by rule
+
+For each rule, arbitrary state (`anyconst`), depth 1: (G) Kami's guard equals `bsc`'s decision when this rule alone
+is a candidate; (W) under the guard, each Kami register has, after the rule, the value of its slice in `mkTop`; the
+external calls (`enq_rqFromProc`, `deq_rsToProc`) enqueue or dequeue the same data in the `rqs`/`rss` queues of
+`Top.bsv`. Twenty-one rules are equal without reservation (`modifyPc`, `wrongEpoch`, `decodeLd`, `decodeSt`,
+`decodeNm`, `execBypass`, `execNm`, `reqLd`, `reqSt`, `reqLdF`, `reqStF`, `repLd`, `repLdZ`, `repSt`, `wbNm`, `wbNmZ`,
+`pgmInitRq`, `pgmInitRqEnd`, `instFetchRq`, `instFetchRs`, `instFetchRsIgnore`); the other two, `pgmInitRs` and
+`pgmInitRsEnd`, are equal up to one extra guard (§5.4), and `irqSample` is a refinement (§5.4). Miter conventions:
+
+- Kami's one-element queues (`full.X`/`elt.X`) correspond to `bsc`'s `pff_rv` registers: the element is compared only
+  if the queue is full after the rule; the environment calls a method of the `rqs`/`rss` queues only when it is ready;
+- `mtip` is compared only for `irqSample` (it is written every cycle by `setMtip`);
+- the `Mul`/`Div`/`Rem` operators are cut in both models (same operands compared; their value is that of
+  `formal-m.sh`);
+- **program memory** (`pgmInitRs`, `pgmInitRsEnd`, `instFetch*`): the native register `readVal.pgm`
+  (`option (Bit 32)`) is read in two cases, `Some` under the validity variable (`proc_m1_readRq`, payload = data
+  register of `mkBramInst`) and `None` under its negation; Kami's `bram.pgm` array (1,024 words) is `mkTop`'s `RegFile`
+  bank, outside `mkTop_ns`: combinational read at the requested address (assumption), write compared word by word
+  through an arbitrary index (never by copying the array). `RegFile.v` is not verified here.
+
+### 5.4 Two gaps from Verilog to Kami, found and bounded
+
+1. **`pgmInitRs`, `pgmInitRsEnd`: the Verilog is more restrictive than Kami.** Kami's Bluespec printer (`PP.ml`,
+   `ppBram`) guards the BRAM's `putRq` method with `when (!readRq, noAction)` for a write as well as for a read,
+   whereas `PrimBram.v` requires `readVal = None` only for a read. `mkTop`'s guard is therefore Kami's **and**
+   `!proc_m1_readRq` (this is what the miter asserts for these two rules; without it, it finds the counter-example
+   `readRq = 1`, `pinit = 0`). Refinement, not equality: every execution of `mkTop` is an execution of Kami. The
+   difference is exercised in no reachable state: `readRq` is only set in `instFetchRq`, which requires `pinit`,
+   whereas these two rules require `!pinit`.
+2. **`irqSample`** has no `WILL_FIRE` signal (absent from `mkTop.order`): `bsc` reduced it to the unconditional write
+   `mtip <= EN_setMtip && setMtip_v`. Kami reads a nondeterministic value and writes it into `mtip`; `mkTop` writes the
+   one the environment presents to `setMtip` (the CLINT of `system.v`, the oracle of `docs/tcb.md`). The miter leaves
+   `EN_setMtip` and `setMtip_v` free, ties Kami's read to `EN_setMtip && setMtip_v`, and asserts that `mtip` receives
+   this value with no other register modified: a refinement of Kami's rule.
+
+### 5.5 Counter-tests and check of the printing
+
+`scripts/fid-mut.sh` falsifies the reference of one rule of each family (`sbFlags` update, `mtip` value, program
+memory word read into `f2d`, `readVal` validity, `pinitRsOfs` step, word written into the program memory, `pinitRqOfs`
+step): all seven mutants are refuted, each on the expected assertion (`a_sbFlags`, `a_mtip`, `a_elt_f2d`,
+`a_readVal_v`, `a_pinitRsOfs`, `a_bram_wv`, `a_pinitRqOfs`).
+
+The risk the miter cannot see is a printing error shared by `PP.ml` and `pw`. `scripts/fid-ops.sh` covers it: for each
+Kami operator (booleans, `Inv`, `Neg`, extractions, extensions, `Add`, `Sub`, bitwise, shifts including amounts above
+the width, `Sra`, `Concat`, `Lt`, `Slt`, `ITE`, `Eq`, read and update of vectors, structs and arrays), terms with
+constant leaves are printed by `pw` and compared by Yosys with the value of Kami's `evalExpr` (54 assertions, all
+proved). The five extensions, whose Kami definitions rest on opaque proofs that `vm_compute` cannot go through, and
+vector equality are compared with a value read from their definition. One counter-test (`Sra` printed as a logical
+shift) is refuted. Not covered: `Mul`/`Div`/`Rem` (cut) and out-of-range array indices.
+
+### 5.6 What is not done: the proof of the evaluator (step 3)
+
+The symbolic evaluator `symA` and the embedding `joinE` are **not** proven to conform to `SemAction`. The scoping (§2)
+counted on an induction on the rule; it stumbles on the **parametricity** of Kami's PHOAS: a rule is a term
+`forall ty, ActionT ty Void`, `symA` evaluates it at `ty := SExp` and `SemAction` at `ty := type`, and nothing in Coq
+relates the two instantiations (`ActionEquiv` of `Wf.v` only relates the shapes of the actions, never the values of
+their expressions). The ways forward are: (a) a logical relation `ActionRel R` proved term by term by a tactic, as
+`kequiv` does for `ModPhoasWf`, on the normal forms of the 24 rules, then a general theorem by cases (guard, writes,
+calls, `IfElse` through map union); (b) a parametricity axiom, refused here. Neither is done. The native registers
+(`readVal.pgm`), whose type cannot be inspected, need separate handling in addition: `symA`'s `Some`/`None` choice goes
+through three `Obj.magic` accessors at extraction (`FidSym.v`).
+
+What therefore remains in the trusted base for T3, besides what was already listed (SymbiYosys, Yosys, the name
+table): the evaluator `symA`/`joinE` and the printer `pw`, checked together by their agreement with `bsc`'s Verilog (a
+misreading of Kami shared by `PP.ml` and `FidSym.v` would get through) and, for printing, by `fid-ops.sh`;
+`formal-sched.py`; the models of the BRAM (`RegFile`) and of the queues (`FIFO2`, proven in-order, T6).

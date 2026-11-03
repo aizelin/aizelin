@@ -17,6 +17,6 @@ for f in FidSym FidPrint FidRun FidExtract; do
 done
 [ "$1" = "--coq-seul" ] && exit 0
 ocamlfind ocamlopt -w -a -package str -linkpkg fid_gen.mli fid_gen.ml fid_main.ml -o fid_gen.exe
-ulimit -s unlimited; mkdir -p ref; rm -f ref/*.v
-/usr/bin/time -f "gen %e s %M ko" ./fid_gen.exe ref | tr '\n' ' '; echo
-wc -l ref/*.v | tail -1; grep -l "NON PRIS" ref/*.v || true
+REF=${REF:-ref}; ulimit -s unlimited; mkdir -p $REF; rm -f $REF/*.v
+/usr/bin/time -f "gen %e s %M ko" ./fid_gen.exe $REF | tr '\n' ' '; echo
+wc -l $REF/*.v | tail -1; grep -l "NON PRIS" $REF/*.v || true
