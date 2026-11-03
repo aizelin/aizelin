@@ -15,7 +15,7 @@
       (A3.0) les bits [MTIE], [MSIE], [MEIE] de [mie] et [MSIP] de [mip], tous lisibles et
       écrivables par les instructions CSR ; les champs S et U que [getCSR]/[setCSR] de riscv-coq
       touchent en lisant ou écrivant [mstatus], [mie], [mip], [sstatus], [sie], [sip], ainsi que
-      [TSR], [TW], [TVM], [MPRV], [MXR], [SUM], [MTIP] et [MEIP], sont **figés à 0** ([frozen_field] :
+      [TSR], [TVM], [MXR], [SUM], [MTIP] et [MEIP], sont **figés à 0** ([frozen_field] :
       lecture 0, écriture sans effet) ; tout autre champ est un **échec de plateforme** (exclu
       des théorèmes) ;
     - [MEPC] est WARL : les deux bits de poids faible sont forcés à 0 (IALIGN = 32), donc le pc
@@ -26,7 +26,8 @@
       ← 0, mode ← Machine.  Elle n'accepte que les causes que le matériel reflète exactement
       ([trap_ok]) ; les autres sont des échecs de plateforme.
 
-    - (A4.2) les accès aux données sont vérifiés par la PMP (voir [pmp_gate] plus bas).
+    - (A4.2) les accès aux données sont vérifiés par la PMP (voir [pmp_gate] plus bas) ; isa-conf2 lot C : avec
+      [MPRV] = 1, ceux du mode M le sont avec le mode [MPP] ([data_mode]).
 
     Lemme central ([mcomp_sat_embed]) : un calcul qui est sûr sur [MetricMinimalMMIO] (donc qui
     n'utilise ni CSR ni mode ni trap) l'est aussi sur la plateforme privilégiée, avec les mêmes
@@ -66,19 +67,20 @@ Record PrivRegs := mkPrivRegs {
      [pmp_legal]), les pmpaddr sont des mots entiers. *)
   r_pmpcfg0: Z; r_pmpaddr0: Z; r_pmpaddr1: Z; r_pmpaddr2: Z; r_pmpaddr3: Z;
   (* isa-conf2 : mstatus.TW (bit 21), écrivable (wfi reste sans effet, ce que l'ISA permet : il se termine aussitôt) ;
-     mstatus.MPRV (bit 17), ajouté à l'état mais figé à 0 jusqu'au lot C *)
+     mstatus.MPRV (bit 17), écrivable depuis le lot C : les accès aux données du mode M passent par la PMP avec le
+     mode [MPP] ([data_mode]), et [mret] vers le mode U le remet à 0 (patches/riscv-coq/0006) *)
   r_tw: Z; r_mprv: Z;
 }.
 
 (** Champs que le cœur (M + U, sans S) fige à 0 : lecture 0, écriture ignorée (décision D7 de
     docs/j3b-zicsr-traps.md §8.2) — champs de S et d'U que [getCSR]/[setCSR] de riscv-coq touchent
-    en lisant ou écrivant [mstatus], [mie], [mip], [sstatus], [sie], [sip] ; [TSR], [TW], [TVM],
-    [MPRV], [MXR], [SUM] ; [MTIP] et [MEIP] (lecture seule, sans source avant A3.2) ; isa-conf : les compteurs
+    en lisant ou écrivant [mstatus], [mie], [mip], [sstatus], [sie], [sip] ; [TSR], [TVM],
+    [MXR], [SUM] (isa-conf2 : [TW] et [MPRV] ne sont plus figés) ; [MTIP] et [MEIP] (lecture seule, sans source avant A3.2) ; isa-conf : les compteurs
     [mcycle] et [minstret] (lus 0, écart consigné dans docs/spec-sail.md) et les bits de [mcounteren] (aucun compteur
     de niveau U). *)
 Definition frozen_field (f: CSRField) : bool :=
   match f with
-  | TSR | TVM | MXR | SUM | MPRV | SPP | SPIE | SIE   (* isa-conf2 : TW n'est plus figé *)
+  | TSR | TVM | MXR | SUM | SPP | SPIE | SIE   (* isa-conf2 : TW et MPRV ne sont plus figés *)
   | MEIP | SEIP | UEIP | MTIP | STIP | UTIP | SSIP | USIP
   | SEIE | STIE | SSIE
   | MCycle | MInstRet | MHPM | MIR | MTM | MCY => true
@@ -114,6 +116,7 @@ Definition regs_get (r: PrivRegs) (f: CSRField) : option Z :=
   | PMPAddr2 => Some r.(r_pmpaddr2)
   | PMPAddr3 => Some r.(r_pmpaddr3)
   | TW => Some r.(r_tw)
+  | MPRV => Some r.(r_mprv)
   | _ => if frozen_field f then Some 0 else None
   end.
 
@@ -175,6 +178,8 @@ Definition set_pmpaddr3 (r: PrivRegs) (v: Z) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) v r.(r_tw) r.(r_mprv).
 Definition set_tw (r: PrivRegs) (v: Z) : PrivRegs :=
   mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3) v r.(r_mprv).
+Definition set_mprv (r: PrivRegs) (v: Z) : PrivRegs :=
+  mkPrivRegs r.(r_mscratch) r.(r_mepc) r.(r_mtval) r.(r_mtvb) r.(r_mtvm) r.(r_mcc) r.(r_mci) r.(r_mie) r.(r_mpie) r.(r_mpp) r.(r_mtie) r.(r_msie) r.(r_meie) r.(r_msip) r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3) r.(r_tw) v.
 
 Definition regs_set (r: PrivRegs) (f: CSRField) (v: Z) : option PrivRegs :=
   match f with
@@ -198,6 +203,7 @@ Definition regs_set (r: PrivRegs) (f: CSRField) (v: Z) : option PrivRegs :=
   | PMPAddr2 => Some (set_pmpaddr2 r v)
   | PMPAddr3 => Some (set_pmpaddr3 r v)
   | TW => Some (set_tw r v)
+  | MPRV => Some (set_mprv r v)
   | _ => if frozen_field f then Some r else None
   end.
 
@@ -228,9 +234,17 @@ Definition trap_final (md: PrivMode) (r: PrivRegs) : PrivRegs :=
 Definition pmp_okR (r: PrivRegs) (md: PrivMode) (at_: AccessType) (addr sz: Z) : bool :=
   pmp_ok r.(r_pmpcfg0) r.(r_pmpaddr0) r.(r_pmpaddr1) r.(r_pmpaddr2) r.(r_pmpaddr3) md at_ addr sz.
 
+(** isa-conf2 lot C : mode avec lequel la PMP vérifie un accès aux données ; en mode M avec [MPRV] = 1, c'est le
+    mode [MPP] (ISA privilégiée §3.1.6.3 ; [MPP] ne vaut que 0 ou 3, donc User ou Machine). *)
+Definition data_mode (r: PrivRegs) (md: PrivMode) : PrivMode :=
+  match md with
+  | Machine => if Z.eqb r.(r_mprv) 1 then decodePrivMode r.(r_mpp) else Machine
+  | _ => md
+  end.
+
 Definition pmp_gate (src: SourceType) (r: PrivRegs) (md: PrivMode) (at_: AccessType) (addr sz: Z) : bool :=
   match src with
-  | Execute => pmp_okR r md at_ addr sz
+  | Execute => pmp_okR r (data_mode r md) at_ addr sz
   | Fetch => match md with Machine => true | _ => pmp_okR r md at_ addr sz end
   | VirtualMemory => true
   end.
@@ -253,8 +267,14 @@ Definition pmp_fault_final (md: PrivMode) (pc addr cause: Z) (r: PrivRegs) : Pri
 
 (** PMP éteinte ([pmpcfg0] = 0) en mode M : tout accès est permis. *)
 Lemma pmp_gate_off src r at_ a n :
-  r.(r_pmpcfg0) = 0 -> pmp_gate src r Machine at_ a n = true.
-Proof. intros H. destruct src; cbv [pmp_gate pmp_okR]; rewrite ?H; reflexivity. Qed.
+  r.(r_pmpcfg0) = 0 -> r.(r_mprv) = 0 -> pmp_gate src r Machine at_ a n = true.
+Proof. intros H Hv. destruct src; cbv [pmp_gate pmp_okR data_mode]; rewrite ?H, ?Hv; reflexivity. Qed.
+
+(** Sans [MPRV] ou hors du mode M, le mode des données est le mode courant. *)
+Lemma data_mode_0 r md : r.(r_mprv) = 0 -> data_mode r md = md.
+Proof. intros Hv. destruct md; cbv [data_mode]; rewrite ?Hv; reflexivity. Qed.
+Lemma data_mode_U r : data_mode r User = User.
+Proof. reflexivity. Qed.
 
 (** * Interruptions (A3.1, docs/j3b-zicsr-traps.md §8.3)
 

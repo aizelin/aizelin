@@ -45,7 +45,7 @@ Local Notation word := (bits 32).
 
 (** Depuis l'état d'arrivée de [boot.s], pour une mémoire de démarrage qui satisfait [DynBoot]/[UHi]. *)
 Theorem system_runs_C (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
-  curp = Wd 0 -> ctxs = ctxs_img -> @hw_ok 32 h ->
+  curp = Wd 0 -> ctxs = ctxs_img -> @hw_okM 32 h ->
   DynBoot imgP curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) ->
   forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
                (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
@@ -61,7 +61,7 @@ Qed.
 
 (** Pour la mémoire réelle de l'image. *)
 Theorem system_runs_hex_C (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
-  @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
+  @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
   forall s0, StRet (fst (exec_list boot_head regs h)) img_mem xs_img2 nil (hboot h) s0 ->
   forall n, LiveC imgP n s0.
 Proof.
@@ -71,7 +71,7 @@ Qed.
 
 (** Depuis l'état de reset. *)
 Theorem system_from_reset_C (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
-  @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
+  @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
   RTs (St (Wd 0) regs img_mem xs_img2 nil h) (fun s0 => forall n, LiveC imgP n s0).
 Proof.
   intros Hok Hregs.

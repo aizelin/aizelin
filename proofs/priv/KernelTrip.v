@@ -31,6 +31,10 @@ Require Import processor.KernelRT.
 
 Local Open Scope Z_scope.
 
+(** isa-conf2 lot C : CSR valides et [MPRV] = 0, ce que le noyau garde partout (il n'écrit jamais le bit 17 de
+    [mstatus]) ; les accès aux données du mode M passent alors par la PMP avec le mode M ([data_mode_0]). *)
+Definition hw_okM {width: Z} (h: HW) : Prop := @hw_ok width h /\ h.(h_mprv) = 0.
+
 Section KernelTrip.
   Context {width: Z} {BW: Bitwidth width}.
   Local Notation word := (bits width).
@@ -61,17 +65,17 @@ Section KernelTrip.
 
   (** État exact : pc, registres, mémoire, xaddrs, CSR matériels, mode M. *)
   Definition St (pc: word) (regs: Registers) (mem: Mem) (xa: XAddrs) (lg: list LogItem) (h: HW) : MPrivMachine -> Prop :=
-    fun s => @hw_ok width h /\ exists m mc, s = sP m mc (of_hw h) Machine /\
+    fun s => @hw_okM width h /\ exists m mc, s = sP m mc (of_hw h) Machine /\
       m.(RiscvMachine.getPc) = pc /\ m.(RiscvMachine.getNextPc) = Zmod.add pc 4 /\
       m.(RiscvMachine.getRegs) = regs /\ m.(RiscvMachine.getMem) = mem /\ m.(RiscvMachine.getXAddrs) = xa /\
       m.(RiscvMachine.getLog) = lg.
 
   (** Garde PMP : en mode M tout accès de 4 octets aligné est permis. *)
   Lemma gate_machine h at_ (a: word) :
-    Zmod.unsigned a mod 4 = 0 ->
+    Zmod.unsigned a mod 4 = 0 -> h.(h_mprv) = 0 ->
     pmp_gate Execute (of_hw h) Machine at_ (regToZ_unsigned a) 4 = true.
   Proof.
-    intros Hal. cbv [pmp_gate pmp_okR of_hw].
+    intros Hal Hv0. cbv [pmp_gate]. rewrite (data_mode_0 (of_hw h) Machine Hv0). cbv [pmp_okR of_hw].
     cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3].
     apply pmp_ok_machine; [|lia|exact Hal].
     apply (bits.unsigned_range a). lia.
@@ -101,7 +105,7 @@ Section KernelTrip.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
       RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg; subst.
     destruct (runs_lw k ltac:(exact_m H) mc (of_hw h) Machine _ rd rs imm zv post Hx Hl
-               (decode_fetched _ _ Hv eq_refl) (gate_machine h Load _ Hal) Hlz eq_refl H) as (le & H').
+               (decode_fetched _ _ Hv eq_refl) (gate_machine h Load _ Hal (proj2 Hok)) Hlz eq_refl H) as (le & H').
     eexists. split; [|exact H'].
     split; [exact Hok|]. eexists _, _. split; [reflexivity|].
     cbn. repeat split; reflexivity.
@@ -121,7 +125,7 @@ Section KernelTrip.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
       RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg; subst.
     destruct (runs_sw k ltac:(exact_m H) mc (of_hw h) Machine _ rs1 rs2 imm mem' post Hx Hl
-               (decode_fetched _ _ Hv eq_refl) (gate_machine h Store _ Hal) Hs eq_refl H) as (le & H').
+               (decode_fetched _ _ Hv eq_refl) (gate_machine h Store _ Hal (proj2 Hok)) Hs eq_refl H) as (le & H').
     eexists. split; [|exact H'].
     split; [exact Hok|]. eexists _, _. split; [reflexivity|].
     cbn. repeat split; reflexivity.
@@ -155,7 +159,7 @@ Section KernelTrip.
     cbn [Nat.add] in H.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
       RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg; subst.
-    destruct (runs_csrr (Hw := Hw) k ltac:(exact_m H) mc h _ rd c12 post Hok Hp Hc Hx Hl
+    destruct (runs_csrr (Hw := Hw) k ltac:(exact_m H) mc h _ rd c12 post (proj1 Hok) Hp Hc Hx Hl
                (decode_fetched _ _ Hv eq_refl) H) as (le & H').
     eexists. split; [|exact H'].
     split; [exact Hok|]. eexists _, _. split; [reflexivity|].
@@ -173,11 +177,11 @@ Section KernelTrip.
     cbn [Nat.add] in H.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
       RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg; subst.
-    destruct (runs_csrrw_mscratch (Hw := Hw) k ltac:(exact_m H) mc h _ rd rs post Hok Hx Hl
+    destruct (runs_csrrw_mscratch (Hw := Hw) k ltac:(exact_m H) mc h _ rd rs post (proj1 Hok) Hx Hl
                (decode_fetched _ _ Hv eq_refl) H) as (le & H').
     eexists. split; [|exact H'].
     split.
-    { apply hw_ok_hs_mscratch; [exact Hok|]. subst width.
+    { split; [|exact (proj2 Hok)]. apply hw_ok_hs_mscratch; [exact (proj1 Hok)|]. subst width.
       apply (bits.unsigned_range (getReg regs rs)). lia. }
     eexists _, _. split; [reflexivity|].
     cbn. repeat split; reflexivity.
@@ -186,7 +190,7 @@ Section KernelTrip.
   Lemma TripE_csrrw pc regs mem xa lg h rd rs c12 :
     perm_trap Machine true c12 = false ->
     ccls_of (lookupCSR c12) = CFive ->
-    (@hw_ok width h -> @hw_ok width (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs)))) ->
+    (@hw_okM width h -> @hw_okM width (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs)))) ->
     fetchable pc mem xa (CSRInstruction (Csrrw rd rs c12)) ->
     TripE 1 (St pc regs mem xa lg h)
            (St (Zmod.add pc 4)
@@ -197,7 +201,7 @@ Section KernelTrip.
     cbn [Nat.add] in H.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
       RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg; subst.
-    destruct (runs_csrrw (Hw := Hw) k ltac:(exact_m H) mc h _ rd rs c12 post Hok Hp Hc Hx Hl
+    destruct (runs_csrrw (Hw := Hw) k ltac:(exact_m H) mc h _ rd rs c12 post (proj1 Hok) Hp Hc Hx Hl
                (decode_fetched _ _ Hv eq_refl) H) as (le & H').
     eexists. split; [|exact H'].
     split; [exact (Hok' Hok)|]. eexists _, _. split; [reflexivity|].
@@ -222,10 +226,10 @@ Section KernelTrip.
     cbn [Nat.add] in H.
     destruct m as [r0 p0 n0 m0 x0 l0 t0]; cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
       RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg; subst.
-    destruct (runs_mret (Hw := Hw) k ltac:(exact_m H) mc h _ post Hok Hx Hl
+    destruct (runs_mret (Hw := Hw) k ltac:(exact_m H) mc h _ post (proj1 Hok) Hx Hl
                (decode_fetched _ _ Hv eq_refl) H) as (le & H').
     eexists. split; [|exact H'].
-    split; [exact (Hok' Hok)|]. eexists _, _. split; [reflexivity|].
+    split; [exact (Hok' (proj1 Hok))|]. eexists _, _. split; [reflexivity|].
     cbn. repeat split; reflexivity.
   Qed.
 
@@ -314,7 +318,7 @@ Section KernelTrip.
   Lemma Trip_csrrw pc regs mem xa lg h rd rs c12 :
     perm_trap Machine true c12 = false ->
     ccls_of (lookupCSR c12) = CFive ->
-    (@hw_ok width h -> @hw_ok width (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs)))) ->
+    (@hw_okM width h -> @hw_okM width (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs)))) ->
     fetchable pc mem xa (CSRInstruction (Csrrw rd rs c12)) ->
     Trip 1 (St pc regs mem xa lg h)
            (St (Zmod.add pc 4)

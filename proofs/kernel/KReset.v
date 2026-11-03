@@ -144,7 +144,7 @@ Proof.
 Qed.
 
 Theorem system_runs_hex2 (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
-  @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
+  @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
   forall s0, StRet (fst (exec_list boot_head regs h)) img_mem xs_img2 nil (hboot h) s0 ->
   forall n, Live imgP n s0.
 Proof.
@@ -158,7 +158,7 @@ Qed.
     [RT s P] : toute exécution depuis [s] atteint un état qui satisfait [P] ; ici [P] = « le système exécute
     autant de phases complètes qu'on veut ». *)
 Theorem system_from_reset (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
-  @hw_ok 32 h -> compiler.regs_initialized.regs_initialized regs ->
+  @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
   RTs (St (Wd 0) regs img_mem xs_img2 nil h) (fun s0 => forall n, Live imgP n s0).
 Proof.
   intros Hok Hregs.

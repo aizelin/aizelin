@@ -8,7 +8,8 @@
   //     en U, MIE en M) — : mepc = pc, mcause = 2^31 + 3 (logicielle, prioritaire) ou + 7 (timer), mtval = 0 ;
   //  2. sinon, saut ou branchement pris à cible désalignée : cause 0, mtval = la cible (A2.2) ;
   //  3. sinon, ecall : cause 11 (mode M) ou 8 (mode U) ; ebreak : cause 3 ; mtval = 0 ;
-  //  4. sinon, mret : en mode M pas de trap — pc = mepc, MIE ← MPIE, MPIE ← 1, MPP ← 0, mode ← MPP — ; en mode U, illégale
+  //  4. sinon, mret : en mode M pas de trap — pc = mepc, MIE ← MPIE, MPIE ← 1, MPP ← 0, mode ← MPP, MPRV ← 0 si MPP ≠ M
+  //     (CsrSpec.mret_mprv, lot C d'isa-conf2) — ; en mode U, illégale
   //     (cause 2, mtval 0) ; wfi (0x10500073) : un nop — pc + 4, rien d'écrit (le matériel n'attend pas) ;
   //  5. sinon, instruction illégale hors système (opcode inconnu, funct3/funct7 interdits) : cause 2, mtval = le mot, ou ses
   //     16 bits bas quand ses deux bits bas ne valent pas 11 (codage d'une instruction de 16 bits ; DecodeValid.ill_tval).
@@ -18,7 +19,8 @@
   // quand une interruption est en attente (sat_step_irq). Les instructions CSR sont dans top_csr_props.v. Dispositions : e2w (`proc_m9_pff_rv`) = dst 233:229, val1 192:161, val2 160:129, rawInst 128:97,
   // curPc 96:65, nextPc 64:33 ; `proc_m13_priv` (330 bits depuis isa-conf2) = mscratch 329:298, mtvec 297:266, mepc 265:234,
   // mcause 233:202, mtval 201:170, mie 169, mpie 168, mppm 167, umode 166, mtie 165, msie 164, meie 163, msip 162, pmp 161:2,
-  // tw 1, mprv 0 (mstatus.TW et MPRV, en fin de structure ; conservés par le trap et par mret).
+  // tw 1, mprv 0 (mstatus.TW et MPRV, en fin de structure ; conservés par le trap ; mret conserve TW, et MPRV seulement s'il
+  // retourne en mode M).
   // États où la destination de la structure est le champ rd (ce que le décodage garantit) ; sinon tout état admis :
   // contrôle borné de profondeur 1 exhaustif.
 `ifdef FORMAL
@@ -114,7 +116,8 @@
     if (ft_mret) begin
       assert (proc_m13_priv$EN);
       assert (ft_nv[169] == ft_mpie && ft_nv[168] && !ft_nv[167] && ft_nv[166] == !ft_mppm);   // MIE ← MPIE, MPIE ← 1, MPP ← 0, mode ← MPP
-      assert (ft_nv[329:170] == ft_pv[329:170] && ft_nv[165:162] == ft_pv[165:162] && ft_nv[161:0] == ft_pv[161:0]);   // dont tw, mprv
+      assert (ft_nv[329:170] == ft_pv[329:170] && ft_nv[165:162] == ft_pv[165:162] && ft_nv[161:1] == ft_pv[161:1]);   // dont tw
+      assert (ft_nv[0] == (ft_mppm ? ft_pv[0] : 1'b0));                                            // MPRV ← 0 si retour en U
       assert (proc_m7_pff_rv$EN_port0__write == (ft_npc != ft_mepc));
       if (proc_m7_pff_rv$EN_port0__write) assert (proc_m7_pff_rv$port0__write_1 == {1'b1, ft_pc, ft_mepc});
       if (proc_m4_rf$EN) assert (proc_m4_rf$D_IN == proc_m4_rf);

@@ -96,7 +96,7 @@ Section UserCycle.
       Zmod.unsigned (Zmod.sub stack_hi stack_lo) mod SeparationLogic.bytes_per_word = 0 ->
       CtxCfg npn ctxs ->
       (* l'[ecall] exécuté en mode utilisateur, sûr jusqu'au retour en mode utilisateur *)
-      @hw_ok 32 h ->
+      @hw_okM 32 h ->
       pmp_fetchR (of_hw h) User (regToZ_unsigned (RiscvMachine.getPc m)) = true ->
       isXAddr4 (RiscvMachine.getPc m) (RiscvMachine.getXAddrs m) ->
       Memory.load_Z (RiscvMachine.getMem m) (RiscvMachine.getPc m) 4 = Some z ->
@@ -146,10 +146,10 @@ Section UserCycle.
       R mH stack_lo Rdata00 m mc h h0 z entry ie it HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
       HCfg Hok Hfg Hx Hl Hd Hsafe Hent Hh0 Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
       Hmok Hcodefar Hca Hcb.
-    destruct (step_ecall_user (Hw := eq_refl) m mc h z (fun s => RT s PostU) Hok Hfg Hx Hl Hd Hsafe) as (le & Hrt).
+    destruct (step_ecall_user (Hw := eq_refl) m mc h z (fun s => RT s PostU) (proj1 Hok) Hfg Hx Hl Hd Hsafe) as (le & Hrt).
     pose proof (bits.unsigned_range (RiscvMachine.getPc m) ltac:(lia)) as Hpc.
-    assert (Hhw : @hw_ok 32 h0).
-    { rewrite Hh0. exact (hw_ok_trap_user (Hw := eq_refl) h _ Hok Hpc). }
+    assert (Hhw : @hw_okM 32 h0).
+    { rewrite Hh0. split; [exact (hw_ok_trap_user (Hw := eq_refl) h _ (proj1 Hok) Hpc) | exact (proj2 Hok)]. }
     pose proof (machine_inv_in p_funcs stack_lo stack_hi instrs_kernel mH _ _ m mc h entry le
                   (Platform.MetricLogging.addMetricInstructions 1 (Platform.MetricLogging.addMetricJumps 1
                      (Platform.MetricLogging.addMetricLoads 1 mc))) Hmok Hea Hent) as Hmok'.

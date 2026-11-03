@@ -112,3 +112,28 @@ avec les droits du mode U.
 - **Coût estimé** : 1 à 2 jours, dont deux constructions complètes (environ 2 h chacune) et une vérification en clone
   neuf (environ 3 h). Après le lot C, le Verilog est stable : la session du Lab refait portes, `sim.wasm` et
   `fpga-data.js`, et le flux FPGA est relancé.
+
+## 7. Lot C : fait (2026-11-03)
+
+- **riscv-coq** n'effaçait pas MPRV sur `mret` : `patches/riscv-coq/0006-mret-efface-mprv.patch` (un `when`
+  après la lecture de `MPP`). Le champ existait déjà dans riscv-coq (`MPRV` de `CSRField`).
+- **Matériel** : `patches/kami/0018-mstatus-mprv-effectif.patch` — `rv32MprvBit`, `rv32NwB17`, `rv32NxMprv` (trap :
+  gardé ; `mret` : gardé si `MPP` = M, 0 sinon ; écriture de `mstatus` : bit 17), et `rv32PmpUm := umode || (mprv &&
+  !mppm)` dans `rv32PmpEntry` et le dernier cas de `rv32PmpOk` (le fetch garde `umode`).
+- **Spécification** : MPRV sort des champs figés de `PrivPlatform` ; `data_mode r md` donne le mode des données
+  (`MPP` en mode M avec MPRV = 1) et `pmp_gate Execute` l'utilise ; `CsrSpec` : `hs_mprv`, `mstatus_word` au bit 17,
+  `csr_set` de `mstatus`, `mret_mprv`. `Transfer.mem_gate` suit `data_mode`.
+- **Preuves** : `KamiCsr` (`ev_nx20`, lecture et écriture de `mstatus`, `hw_mret`, `pmp_off` et `ev_memFaultD` avec
+  le mode effectif) et `KamiPrivGlue` (`data_mode_hw`) ; noyau : l'invariant `hw_okM h := hw_ok h /\ h_mprv h = 0`
+  remplace `hw_ok` dans `St` (`KernelTrip`) et dans l'invariant du mode U (`Dyn` de `KChain6`) : MPRV reste 0 en mode
+  U (les CSR ne changent pas), à travers un trap (gardé) et le `mret` du noyau vers U (effacé) ; la seule écriture de
+  `mstatus` du noyau est `csrw mstatus, x0` (`boot.s`, `KernelPmpSnip.uni_ok`) ; au reset, MPRV vaut 0 comme
+  l'exige l'ISA (`h_reset`). `RT_embed_restricted` et `gate_img` prennent `h_mprv h = 0`.
+- **Piège** : le `Qed` de `KamiCsr.hw_ok_cwrite` dépassait 9 Go (des `try exact (bs1_01 v k)` essayés sur tous les
+  buts) ; deux lemmes explicites pour `mstatus` et `pmpcfg0` le ramènent à rien (`KamiRiscvStep.v` : 22 min,
+  4,6 Go).
+- **Bancs** : `gen.py` modélise MPRV (lecture, écriture, mode des données, effacement par `mret`) ; les écritures
+  aléatoires de `mstatus` ne posent MPRV qu'avec `GEN_TRAP`, et des blocs du mode U posent MPRV avant le `mret`, qui
+  doit l'effacer ; catalogue : cas 56 (chargement en mode M avec MPRV = 1 et `MPP` = U, aucune entrée PMP : faute,
+  `mtval` 0), 57 (avec `MPP` = M : permis), 58 (`mret` vers M : MPRV gardé).
+- **Vérification depuis un clone neuf** (`~/risc-v-fresh17`, commit `d138237`) : construction de base sans erreur (690 min, un seul fil), preuves du noyau sans erreur (57 min) ; `Print Assumptions` : les 3 axiomes standard seulement ; riscv-arch-test : 54 signatures = QEMU (seul écart : `misalign-jal-01`, déjà connu), Sail = matériel = spécification sur les 55 ; catalogue (58 cas) : matériel = spécification sur les 58, Sail différent sur 17 cas, les mêmes qu'au lot B moins le cas 15 ; graines 1 à 50 des cinq variantes : 250 / 250 sur Sail et sur le matériel avec `GEN_SAIL`, 250 / 250 sans, `GEN_TIMER` 50 / 50, spécification 60 / 60 ; Lab : 8 concordances sans écart, moniteur RVFI 69 / 69.

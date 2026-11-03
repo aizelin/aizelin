@@ -220,7 +220,7 @@ Section KernelSimple2.
     | IInstruction (Addi _ _ _) | IInstruction (Lui _ _) => True
     | CSRInstruction (Csrrw rd rs c12) =>
         perm_trap Machine true c12 = false /\ ccls_of (lookupCSR c12) = CFive /\
-        (@hw_ok width h -> @hw_ok width (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs))))
+        (@hw_okM width h -> @hw_okM width (csr_set h (lookupCSR c12) (regToZ_unsigned (getReg regs rs))))
     | _ => False
     end.
 
@@ -269,6 +269,36 @@ Section KernelSimple2.
     exact H.
   Qed.
 
+  (** isa-conf2 lot C : [mstatus] et [pmpcfg0] par une forme explicite ([change] vers le [mkHW], puis [conj]) ; une
+      recherche ([first], [assumption]) fait déplier [bitSlice v _ _] ou [pmp_legal v] par la conversion et sature la
+      mémoire, à la tactique comme au [Qed]. *)
+  Lemma hw_ok_mstatus_set h v : @hw_ok width h -> @hw_ok width (csr_set h riscv.Spec.CSR.MStatus v).
+  Proof.
+    intros (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17 & A18 & A19 & A20).
+    change (csr_set h riscv.Spec.CSR.MStatus v) with
+      (mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) (bitSlice v 3 4) (bitSlice v 7 8)
+            (mpp_filter h.(h_mpp) (bitSlice v 11 13)) h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
+            h.(h_pmpcfg0) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3) (bitSlice v 21 22) (bitSlice v 17 18)).
+    exact (conj A1 (conj A2 (conj A3 (conj A4 (conj A5 (conj A6 (conj (bit01 v 3 4 ltac:(lia) eq_refl)
+          (conj (bit01 v 7 8 ltac:(lia) eq_refl) (conj (mpp_filter_ok _ _ A9) (conj A10 (conj A11
+          (conj A12 (conj A13 (conj A14 (conj A15 (conj A16 (conj A17 (conj A18
+          (conj (bit01 v 21 22 ltac:(lia) eq_refl) (bit01 v 17 18 ltac:(lia) eq_refl)))))))))))))))))))).
+  Qed.
+
+  Lemma hw_ok_pmpcfg0_set h v : @hw_ok width h -> @hw_ok width (csr_set h riscv.Spec.CSR.PMPCfg0 v).
+  Proof.
+    intros (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17 & A18 & A19 & A20).
+    change (csr_set h riscv.Spec.CSR.PMPCfg0 v) with
+      (mkHW h.(h_mscratch) h.(h_mtvec) h.(h_mepc) h.(h_mcause) h.(h_mtval) h.(h_mie) h.(h_mpie) h.(h_mpp)
+            h.(h_mtie) h.(h_msie) h.(h_meie) h.(h_msip)
+            (pmp_legal v) h.(h_pmpaddr0) h.(h_pmpaddr1) h.(h_pmpaddr2) h.(h_pmpaddr3) h.(h_tw) h.(h_mprv)).
+    assert (P: @u32 width (pmp_legal v)).
+    { cbv [u32]. split; [exact (proj1 (pmp_legal_range v)) |].
+      rewrite Hw; change (2 ^ 32) with 4294967296; exact (proj2 (pmp_legal_range v)). }
+    exact (conj A1 (conj A2 (conj A3 (conj A4 (conj A5 (conj A6 (conj A7 (conj A8 (conj A9 (conj A10 (conj A11
+          (conj A12 (conj A13 (conj P (conj A15 (conj A16 (conj A17 (conj A18 (conj A19 A20))))))))))))))))))).
+  Qed.
+
   Lemma hw_ok_csr_set h c v :
     @hw_ok width h -> 0 <= v < 2 ^ width -> ccls_of c = CFive -> @hw_ok width (csr_set h c v).
   Proof.
@@ -277,12 +307,17 @@ Section KernelSimple2.
     assert (Hl: 0 <= v < 2 ^ 32) by (rewrite Hw in Hv; exact Hv).
     destruct Hok as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17 & A18 & A19 & A20).
     destruct c; cbn in Hc; try discriminate Hc; cbn [csr_set].
-    all: first
-      [ exact (hw_ok_hs_mscratch h v Hok0 Hv)
-      | exact (hw_ok_mepc (Hw := Hw) h v Hok0 Hl)
-      | exact (hw_ok_mtvec (Hw := Hw) h v Hok0 Hl)
-      | ( cbv [hw_ok hs_mtvec hs_mcause hs_mtval hs_mie hs_mpie hs_mpp hs_msie hs_mtie hs_meie hs_msip hs_pmpcfg0
-               hs_pmpaddr0 hs_pmpaddr1 hs_pmpaddr2 hs_pmpaddr3 hs_tw u32] in *;
+    (* isa-conf2 lot C : choisir l'alternative d'après le but ; un [exact] essayé sur le cas de [mstatus] fait déplier
+       [bitSlice v 17 18] par la conversion et sature la mémoire. *)
+    all: lazymatch goal with
+      | |- context [hs_mscratch] => exact (hw_ok_hs_mscratch h v Hok0 Hv)
+      | |- context [hs_mepc] => exact (hw_ok_mepc (Hw := Hw) h v Hok0 Hl)
+      | |- context [hs_mtvec] => exact (hw_ok_mtvec (Hw := Hw) h v Hok0 Hl)
+      | |- context [hs_mprv] => exact (hw_ok_mstatus_set h v Hok0)
+      | |- context [hs_pmpcfg0] => exact (hw_ok_pmpcfg0_set h v Hok0)
+      | |- _ =>
+        ( cbv [hw_ok hs_mtvec hs_mcause hs_mtval hs_mie hs_mpie hs_mpp hs_msie hs_mtie hs_meie hs_msip hs_pmpcfg0
+               hs_pmpaddr0 hs_pmpaddr1 hs_pmpaddr2 hs_pmpaddr3 hs_tw hs_mprv u32] in *;
           cbn [h_mscratch h_mtvec h_mepc h_mcause h_mtval h_mie h_mpie h_mpp h_mtie h_msie
                h_meie h_msip h_pmpcfg0 h_pmpaddr0 h_pmpaddr1 h_pmpaddr2 h_pmpaddr3 h_tw h_mprv] in *;
           repeat split;
@@ -294,7 +329,8 @@ Section KernelSimple2.
             | (apply Z.land_nonneg; right; lia)
             | exact (proj1 (pmp_legal_range v))
             | (rewrite Hw; change (2 ^ 32) with 4294967296; exact (proj2 (pmp_legal_range v)))
-            | lia ] ) ].
+            | lia ] )
+      end.
   Qed.
 
   (** ** Les registres et les CSR après [boot_head] *)
@@ -307,11 +343,24 @@ Section KernelSimple2.
   Lemma regToZ_ZToReg (z: Z) : 0 <= z < 2 ^ width -> regToZ_unsigned (ZToReg z : word) = z.
   Proof. intros H. exact (Zmod.unsigned_of_Z_small z H). Qed.
 
+  (** isa-conf2 lot C : [MPRV] reste à 0 après l'écriture d'une CSR autre que [mstatus], ou de [mstatus] avec 0 (la
+      seule écriture de [mstatus] du noyau est [csrw mstatus, x0] dans [boot.s]). *)
+  Definition is_mst (c: CSR) : bool := match c with riscv.Spec.CSR.MStatus => true | _ => false end.
+
+  Lemma csr_set_mprv0 h c v :
+    h.(h_mprv) = 0 -> (is_mst c = false \/ v = 0) -> (csr_set h c v).(h_mprv) = 0.
+  Proof.
+    intros H0 Hc. destruct (is_mst c) eqn:E.
+    - destruct c; try discriminate E. destruct Hc as [Hc | ->]; [discriminate Hc | reflexivity].
+    - destruct c; try discriminate E; cbv [csr_set]; exact H0.
+  Qed.
+
   (** Une instruction « uniformément simple » l'est quels que soient les registres et les CSR. *)
   Definition uni_ok (i: Instruction) : Prop :=
     match i with
     | IInstruction (Addi _ _ _) | IInstruction (Lui _ _) => True
-    | CSRInstruction (Csrrw _ _ c12) => perm_trap Machine true c12 = false /\ ccls_of (lookupCSR c12) = CFive
+    | CSRInstruction (Csrrw _ rs c12) => perm_trap Machine true c12 = false /\ ccls_of (lookupCSR c12) = CFive /\
+                                         orb (negb (is_mst (lookupCSR c12))) (Z.eqb rs 0) = true
     | _ => False
     end.
 
@@ -324,8 +373,12 @@ Section KernelSimple2.
       destruct i as [ii | ? | ? | ? | ? | ? | ? | ? | ci | ?]; cbn [uni_ok] in Hi; try contradiction Hi.
       + destruct ii; try contradiction Hi; exact I.
       + destruct ci; try contradiction Hi.
-        destruct Hi as (Hp & Hc). cbv [simple_ok]. refine (conj Hp (conj Hc _)).
-        intros Hok. exact (hw_ok_csr_set _ _ _ Hok (bits.unsigned_range _ Hpos) Hc).
+        destruct Hi as (Hp & Hc & Hm). cbv [simple_ok]. refine (conj Hp (conj Hc _)).
+        intros Hok. split; [exact (hw_ok_csr_set _ _ _ (proj1 Hok) (bits.unsigned_range _ Hpos) Hc) |].
+        apply csr_set_mprv0; [exact (proj2 Hok) |].
+        destruct (is_mst (lookupCSR _)) eqn:Em; [right | left; reflexivity].
+        cbn [negb orb] in Hm. apply Z.eqb_eq in Hm. subst. rewrite getReg_x0.
+        apply regToZ_ZToReg. split; [lia | rewrite Hw; reflexivity].
     - apply IH. intros j Hj. exact (Hu j (or_intror Hj)).
   Qed.
 
@@ -492,7 +545,7 @@ Section KernelSnip.
   Proof.
     apply (simple_all_uni (Hw := Hw)). intros i Hi. unfold snip_head in Hi.
     destruct (Z.eqb c cfgP0); cbv [snip_head0 snip_head1] in Hi; cbn in Hi;
-      repeat (destruct Hi as [<-|Hi]; [vm_compute; first [exact I | (split; reflexivity)] | ]); try contradiction Hi.
+      repeat (destruct Hi as [<-|Hi]; [vm_compute; first [exact I | (split; [reflexivity | split; reflexivity])] | ]); try contradiction Hi.
   Qed.
 
   Lemma snip_hw c regs h : (c = cfgP0 \/ c = cfgP1) -> snd (exec_list (snip_head c) regs h) = hs_pmp h c.
