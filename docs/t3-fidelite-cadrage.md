@@ -1,0 +1,190 @@
+# T3 : fidélité du Verilog engendré au module Kami — cadrage
+
+**Français** · [English](t3-fidelite-cadrage.en.md)
+
+Cadrage du 2026-11-03, avant tout travail : ce que « fidélité à `p4mm` » veut dire, ce qui manque, une méthode, son
+coût et ses limites. Il complète le chantier de l'ordonnanceur de `bsc`, mené en parallèle sur la branche `t3-sched`.
+
+**État (2026-11-04)** : les étapes 1 et 2 sont faites (les 24 règles comparées, §5), l'étape 3 (preuve Coq de l'évaluateur) n'est pas faite et son obstacle est décrit au §5.6.
+
+## 1. La chaîne et ses maillons non prouvés
+
+Le Verilog du processeur (`mkTop.v`) est produit ainsi (`scripts/regen-verilog.sh`) :
+
+1. `p4st`, le processeur à quatre étages de Kami instancié pour RV32 dans `Kami/Ext/Extraction.v`, est un terme Coq
+   de type `Modules`, de sémantique celle de Kami (`Semantics.v`) ; les théorèmes portent sur une instanciation
+   voisine, `KamiProc.p4mm` de bedrock2 (`p4st` composé avec la mémoire, §3), reliée à la spécification par
+   `KamiProc.proc_correct`, T-priv et T14.
+2. `getModuleS` (`Synthesize.v`, 116 lignes) le met sous une forme à variables numérotées : **aucun théorème**.
+3. `ModulesSToBModules` (`Ext/BSyntax.v`) le traduit en un sous-ensemble de Bluespec : **aucun théorème**.
+4. Extraction vers OCaml (`Target.ml`, 62 817 lignes), puis l'imprimeur `PP.ml` (1 073 lignes, patché par
+   `patches/kami/0002` et `0004`) écrit `Proc.bsv` : **non prouvé**.
+5. `bsc` compile `Proc.bsv` avec `Top.bsv`, `FRAM.bsv`, `MulDiv.bsv` (patché), `RegFileZero.bsv`, `SimpleBRAM.bsv` :
+   il aplatit les sous-modules, ordonnance les règles (plusieurs par cycle) et écrit `mkTop.v` : **non prouvé**.
+
+Les propriétés de `verif/formal/` (T3 atténué étage par étage, [t3-m-formel.md](t3-m-formel.md)) confrontent
+`mkTop.v` à l'ISA, à la spécification privilégiée en Coq et, pour quelques étages, à des règles de Kami recopiées à
+la main dans les propriétés : elles ne disent pas que `mkTop.v` fait ce que fait le processeur de `p4mm`. Le chantier `t3-sched`
+prouve qu'un cycle de `mkTop.v` équivaut à l'exécution une à une des règles qu'il fait tirer, dans l'ordre de
+`bsc`, chacune sous sa garde. Il reste donc à prouver que **chaque règle de `mkTop.v` est la règle de même nom du
+processeur de `p4mm`** : même garde, même mise à jour des registres, mêmes appels de méthodes externes avec les mêmes arguments.
+Les deux résultats ensemble font de `mkTop.v` un raffinement de ce processeur au niveau des règles, cycle par cycle.
+
+## 2. Méthode proposée : une référence par règle, calculée depuis le terme Kami lui-même
+
+L'idée est de ne passer par aucun des maillons 2 à 5 pour fabriquer la référence.
+
+- **Aplatir avec l'outil prouvé de Kami** : `inlineF` (`Inline.v`) rend un module plat dont les règles n'appellent
+  plus que des méthodes externes ; `InlineFacts.inlineF_refines` prouve qu'il raffine l'original. On part donc de
+  la partie processeur de `KamiProc.p4mm` aplatie par `inlineF` (les preuves de T14 calculent déjà ce terme), sans
+  `getModuleS` ni `BSyntax` (§3 pour l'écart avec le terme d'`Extraction.v`).
+- **Évaluateur symbolique en Coq** : une fonction qui, pour une règle plate, calcule des expressions symboliques
+  (arbres de bits sur les registres d'entrée et les réponses des méthodes externes) pour la garde, chaque registre
+  écrit et chaque argument d'appel externe. Kami étant en PHOAS, on instancie le type des variables par ces arbres.
+  Un théorème Coq dit que l'évaluation concrète de ces arbres donne exactement ce que `SemAction` permet pour cette
+  règle (mêmes écritures, mêmes appels). C'est la seule pièce nouvelle à prouver.
+- **Impression en SystemVerilog** : les arbres deviennent des expressions SystemVerilog combinatoires. Ce traducteur
+  est minuscule (opérateurs de bits de Kami vers ceux de Verilog), relu, et contrôlé par des mutants. Il reste dans
+  la base de confiance, avec SymbiYosys.
+- **Comparaison** : pour chaque règle, un circuit de comparaison (miter) combinatoire, de profondeur 1, entre la
+  référence et `mkTop.v` forcé à ne tirer que cette règle (le montage de `t3-sched` : registres en ports, décisions
+  `WILL_FIRE` coupées). La correspondance des noms de registres (Kami `pc` ↔ Verilog `proc_m…_pc`) est une table
+  écrite à la main, vérifiée syntaxiquement (chaque registre de l'un a son image unique dans l'autre).
+
+Ce qui en sort : chaque règle de `mkTop.v` égale la règle de même nom du processeur de `p4mm` aplati, donc de
+`p4mm`, pour tout état. Les maillons 2 à 5 (`getModuleS`, `BSyntax`, extraction, `PP.ml`, `bsc` hors ordonnancement) n'ont plus à être crus
+pour ce que fait chaque règle.
+
+## 3. Limites
+
+- Restent dans la base de confiance : le traducteur des arbres en SystemVerilog, la table des noms, SymbiYosys et
+  Yosys (lecture de `mkTop.v`).
+- Le terme extrait (`Extraction.v`) et le terme prouvé (`KamiProc.p4mm` de bedrock2) ne sont pas écrits pareil :
+  `p4mm` compose `p4st` avec le module mémoire `mm` (`memInit`) et l'interface MMIO, initialise `pc` et le banc de
+  registres à 0 explicitement (`procInit`) là où `Extraction.v` écrit `Default`, et justifie la largeur des adresses
+  d'instruction par `width_inst_valid` au lieu d'une hypothèse de section. La référence se calcule donc depuis la
+  partie processeur de `KamiProc.p4mm`, le terme que les théorèmes nomment, et non depuis `Extraction.v` : l'écart
+  entre les deux termes est alors couvert par la comparaison elle-même. Le module `mm` correspond au côté mémoire de
+  `system.v`, déjà vérifié à part (T6).
+- Les modules de bibliothèque écrits directement en Bluespec (`FRAM.bsv`, `RegFileZero.bsv`, `SimpleBRAM.bsv`,
+  `MulDiv.bsv`, `Top.bsv`) ne viennent pas de Kami : leur conformité aux modules Kami correspondants (banc de
+  registres, mémoire) se prouve à part, comme `MulDiv.bsv` l'a déjà été (`formal-m.sh`).
+- Le temps réel et l'horloge restent hors de portée ; la fidélité est au niveau des règles et des cycles.
+- Les registres et les appels qui n'existent que côté Verilog (fils `WILL_FIRE`, registres de réinitialisation de
+  `bsc`) doivent être neutres ; c'est à vérifier.
+
+## 4. Coût et risques
+
+| Étape | Contenu | Estimation |
+|---|---|---|
+| 1 | Évaluateur symbolique et traducteur, sans preuve ; référence de deux règles simples (`modifyPc`, `wrongEpoch`) comparée à `mkTop.v` | 1 jour |
+| 2 | Les 24 règles, découpées par registre si le solveur ne conclut pas (`execNm`, `wbNm` sont les plus grosses) | 1 à 2 jours |
+| 3 | Preuve Coq de l'évaluateur contre `SemAction` (expressions, structures, vecteurs, `IfElse`, appels) | 2 à 3 jours |
+| 4 | Docs bilingues, `docs/tcb.md`, vérification depuis un clone neuf, fusion | une demi-journée |
+
+Total : **4 à 6 jours**. Risques : le calcul du module aplati dans Coq peut être lourd (les preuves de T14 le font
+déjà, par `kinline_compute`) ; les grosses règles (division, traps) peuvent demander le découpage par registre ou
+`abc` ; une différence de forme entre les bits de Kami (`ConstExtract`, `Trunc`) et ceux de Verilog peut demander
+des lemmes de normalisation dans la preuve de l'étape 3. L'étape 1 suffit à mesurer ces risques : elle sera faite
+avant tout engagement sur la suite.
+
+## 5. Résultats (2026-11-03 / 2026-11-04)
+
+**Les 24 règles du processeur de `p4mm` ont chacune leur règle de `mkTop.v` comparée à la référence calculée depuis
+Kami : 24 sur 24 acceptées par SymbiYosys, avec une contre-épreuve réfutée pour chaque famille de règles. La preuve
+Coq de l'évaluateur contre `SemAction` (étape 3) n'est pas faite (§5.6).**
+
+### 5.1 Mise en œuvre
+
+| Pièce | Rôle |
+|---|---|
+| `proofs/fid/FidSym.v` | termes symboliques `SExp`, plongement `joinE` des expressions de Kami, évaluateur `symA` d'une règle (garde, écritures et appels conditionnels, registres natifs) |
+| `proofs/fid/FidPrint.v` | impression en SystemVerilog (un fil par nœud, écritures fusionnées par registre, `Mul`/`Div`/`Rem` coupés) |
+| `proofs/fid/FidRun.v`, `FidExtract.v`, `fid_main.ml` | terme de Kami, aplatissement par `inlineF`, extraction OCaml du calcul (les 24 références en 85 s, 89 224 lignes) |
+| `proofs/fid/FidOps.v`, `FidOpsRun.v`, `scripts/fid-ops.sh` | contrôle de l'impression de chaque opérateur contre `evalExpr` (§5.5) |
+| `scripts/formal-fid.py` | miter d'une règle : table registre de Kami ↔ registre de `mkTop`, assertions |
+| `scripts/fid-gen.sh`, `fid-ns.sh`, `fid-miter.sh`, `fid-all.sh`, `fid-mut.sh` | génération des références, `mkTop_ns.v`, un miter, les 24 miters (≈ 25 min), les contre-épreuves |
+
+`mkTop_ns.v` (fonction d'état suivant de `mkTop.v`, registres en entrées, une seule règle autorisée à tirer) vient de
+`scripts/formal-sched.py` du chantier de l'ordonnanceur (`t3-sched`), qui prouve qu'un cycle de `mkTop.v` équivaut à
+l'exécution une à une des règles dans l'ordre de `bsc`. Les deux résultats ensemble : `mkTop.v` raffine, cycle par
+cycle, le processeur de `p4mm` au niveau des règles.
+
+### 5.2 Le terme de référence est la partie processeur de `KamiProc.p4mm`
+
+`ProcMemCorrect.p4st` appliqué aux arguments exacts de `KamiProc.p4mm` (`rv32Fetch` avec `width_inst_valid`,
+`getBTBIndex`, `getBTBTag`, `procInit`, mémoire d'instructions de 2^10 mots) : 24 règles, `inlineF` accepte
+(`snd = true`). Les références qu'il donne sont **identiques fichier par fichier** à celles du terme d'`Extraction.v`
+que l'imprimeur Bluespec reçoit (`diff -r`, 89 224 lignes) : l'écart entre le terme extrait et le terme prouvé (§3)
+est nul pour les règles. Les règles `processLd`/`processSt` de `mm` (côté mémoire de `system.v`, T6) ne sont pas
+comparées ici.
+
+### 5.3 Ce que « égale » veut dire, règle par règle
+
+Pour chaque règle, état quelconque (`anyconst`), profondeur 1 : (G) la garde de Kami vaut la décision de `bsc` quand
+cette seule règle est candidate ; (W) sous la garde, chaque registre de Kami a, après la règle, la valeur de sa
+tranche dans `mkTop` ; les appels externes (`enq_rqFromProc`, `deq_rsToProc`) enfilent ou défilent la même donnée
+dans les files `rqs`/`rss` de `Top.bsv`. Vingt et une règles sont égales sans réserve (`modifyPc`, `wrongEpoch`,
+`decodeLd`, `decodeSt`, `decodeNm`, `execBypass`, `execNm`, `reqLd`, `reqSt`, `reqLdF`, `reqStF`, `repLd`, `repLdZ`,
+`repSt`, `wbNm`, `wbNmZ`, `pgmInitRq`, `pgmInitRqEnd`, `instFetchRq`, `instFetchRs`, `instFetchRsIgnore`) ; les deux
+autres, `pgmInitRs` et `pgmInitRsEnd`, le sont à une garde supplémentaire près (§5.4), et `irqSample` est un
+raffinement (§5.4). Conventions du miter :
+
+- les files à un élément de Kami (`full.X`/`elt.X`) correspondent aux registres `pff_rv` de `bsc` : l'élément n'est
+  comparé que si la file est pleine après la règle ; l'environnement n'appelle une méthode des files `rqs`/`rss` que
+  si elle est prête ;
+- `mtip` n'est comparé que pour `irqSample` (il est écrit à chaque cycle par `setMtip`) ;
+- les opérateurs `Mul`/`Div`/`Rem` sont coupés dans les deux modèles (mêmes opérandes comparés ; leur valeur est
+  celle de `formal-m.sh`) ;
+- **mémoire programme** (`pgmInitRs`, `pgmInitRsEnd`, `instFetch*`) : le registre natif `readVal.pgm`
+  (`option (Bit 32)`) se lit en deux cas, `Some` sous la variable de validité (`proc_m1_readRq`, charge = registre de
+  données de `mkBramInst`) et `None` sous sa négation ; le tableau `bram.pgm` de Kami (1 024 mots) est le banc
+  `RegFile` de `mkTop`, extérieur à `mkTop_ns` : lecture combinatoire à l'adresse demandée (hypothèse), écriture
+  comparée mot par mot par un indice quelconque (jamais par copie du tableau). `RegFile.v` n'est pas vérifié ici.
+
+### 5.4 Deux écarts du Verilog à Kami, constatés et bornés
+
+1. **`pgmInitRs`, `pgmInitRsEnd` : le Verilog est plus restrictif que Kami.** L'imprimeur Bluespec de Kami (`PP.ml`,
+   `ppBram`) garde la méthode `putRq` de la BRAM par `when (!readRq, noAction)` pour une écriture comme pour une
+   lecture, alors que `PrimBram.v` n'exige `readVal = None` que pour une lecture. La garde de `mkTop` est donc celle de
+   Kami **et** `!proc_m1_readRq` (c'est ce que le miter affirme pour ces deux règles ; sans cela il trouve le
+   contre-exemple `readRq = 1`, `pinit = 0`). Raffinement, pas égalité : toute exécution de `mkTop` est une exécution
+   de Kami. La différence ne s'exerce dans aucun état atteignable : `readRq` ne se pose que dans `instFetchRq`, qui
+   exige `pinit`, alors que ces deux règles exigent `!pinit`.
+2. **`irqSample`** n'a pas de signal `WILL_FIRE` (absente de `mkTop.order`) : `bsc` l'a réduite à l'écriture
+   inconditionnelle `mtip <= EN_setMtip && setMtip_v`. Kami lit une valeur non déterministe et l'écrit dans `mtip` ;
+   `mkTop` écrit celle que l'environnement présente à `setMtip` (le CLINT de `system.v`, oracle de `docs/tcb.md`). Le
+   miter laisse `EN_setMtip` et `setMtip_v` libres, relie la lecture de Kami à `EN_setMtip && setMtip_v`, et affirme
+   que `mtip` reçoit cette valeur sans autre registre modifié : raffinement de la règle de Kami.
+
+### 5.5 Contre-épreuves et contrôle de l'impression
+
+`scripts/fid-mut.sh` fausse la référence d'une règle de chaque famille (mise à jour de `sbFlags`, valeur de `mtip`,
+mot lu de la mémoire programme dans `f2d`, validité de `readVal`, pas de `pinitRsOfs`, mot écrit dans la mémoire
+programme, pas de `pinitRqOfs`) : les sept mutants sont réfutés, chacun sur l'assertion attendue (`a_sbFlags`, `a_mtip`, `a_elt_f2d`, `a_readVal_v`, `a_pinitRsOfs`, `a_bram_wv`, `a_pinitRqOfs`).
+
+Le risque que le miter ne voit pas est une erreur d'impression commune à `PP.ml` et à `pw`. `scripts/fid-ops.sh` la
+couvre : pour chaque opérateur de Kami (booléens, `Inv`, `Neg`, extractions, extensions, `Add`, `Sub`, bit à bit,
+décalages dont l'amplitude dépasse la largeur, `Sra`, `Concat`, `Lt`, `Slt`, `ITE`, `Eq`, lecture et mise à jour de
+vecteurs, de structures et de tableaux), des termes à feuilles constantes sont imprimés par `pw` et comparés par
+Yosys à la valeur de `evalExpr` de Kami (54 assertions, toutes prouvées). Les cinq extensions, dont les définitions
+de Kami reposent sur des preuves opaques que `vm_compute` ne traverse pas, et l'égalité de vecteurs sont comparées à
+une valeur lue dans leur définition. Une contre-épreuve (`Sra` imprimé comme décalage logique) est réfutée. Non
+couverts : `Mul`/`Div`/`Rem` (coupés) et l'indice de tableau hors bornes.
+
+### 5.6 Ce qui n'est pas fait : la preuve de l'évaluateur (étape 3)
+
+L'évaluateur symbolique `symA` et le plongement `joinE` ne sont **pas** démontrés conformes à `SemAction`. Le cadrage
+(§2) comptait une induction sur la règle ; elle bute sur la **paramétricité** du PHOAS de Kami : une règle est un
+terme `forall ty, ActionT ty Void`, `symA` l'évalue à `ty := SExp` et `SemAction` à `ty := type`, et rien ne relie ces
+deux instanciations dans Coq (`ActionEquiv` de `Wf.v` ne relie que les formes des actions, jamais les valeurs de leurs
+expressions). Les voies sont : (a) une relation logique `ActionRel R` démontrée terme à terme par une tactique, comme
+`kequiv` le fait pour `ModPhoasWf`, sur les formes normales des 24 règles, puis un théorème général par cas (garde,
+écritures, appels, `IfElse` par union de tables) ; (b) un axiome de paramétricité, refusé ici. Aucune n'est faite. Les
+registres natifs (`readVal.pgm`), dont le type n'est pas inspectable, demandent en plus un traitement à part : le choix
+`Some`/`None` de `symA` passe par trois accès `Obj.magic` à l'extraction (`FidSym.v`).
+
+Ce qui reste donc dans la base de confiance pour T3, outre ce qui était déjà listé (SymbiYosys, Yosys, la table des
+noms) : l'évaluateur `symA`/`joinE` et l'imprimeur `pw`, contrôlés ensemble par l'accord avec le Verilog de `bsc` (un
+défaut d'interprétation de Kami commun à `PP.ml` et à `FidSym.v` passerait) et, pour l'impression, par `fid-ops.sh` ;
+`formal-sched.py` ; les modèles de la BRAM (`RegFile`) et des files (`FIFO2`, prouvée en ordre, T6).
