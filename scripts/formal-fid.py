@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""T3, fidélité de mkTop.v au processeur de p4mm (docs/t3-fidelite-cadrage.md) : miter d'une règle.
+
+Pour la règle r, compare la référence fid_r.v (calculée en Coq depuis le processeur de Kami aplati,
+proofs/fid/FidRun.v) à mkTop_ns.v (fonction d'état suivant de mkTop.v, scripts/formal-sched.py de t3-sched) forcé
+à n'exécuter que r. L'état est quelconque (anyconst) ; le contrôle est combinatoire (profondeur 1).
+
+Assertions :
+  (G) la garde de Kami vaut la décision de bsc pour r quand r seule est candidate ;
+  (W) sous la garde, chaque registre de Kami a, après r, la même valeur que sa tranche dans mkTop ; pour les files à un
+      élément (full.X / elt.X de Kami, registre pff_rv de bsc), l'élément n'est comparé que si la file est pleine
+      après la règle (sinon il est sans signification des deux côtés).
+
+Usage : formal-fid.py <fid_r.v> <mkTop_ns.v> <règle> <dossier de sortie>
+"""
+import os
+import re
+import sys
+
+# registre de Kami -> (registre de mkTop, tranche ou None, file associée pour un élément)
+KMAP = {
+    "pc": ("proc_m10_pc", None, None), "fEpoch": ("proc_m10_fEpoch", None, None),
+    "pcUpdated": ("proc_m10_pcUpdated", None, None), "pinit": ("proc_m10_pinit", None, None),
+    "pinitRq": ("proc_m10_pinitRq", None, None), "pinitRqOfs": ("proc_m10_pinitRqOfs", None, None),
+    "pinitRsOfs": ("proc_m10_pinitRsOfs", None, None),
+    "btbValid": ("proc_m2_btbValid", None, None), "btbTags": ("proc_m2_btbTags", None, None),
+    "btbTargets": ("proc_m2_btbTargets", None, None),
+    "rf": ("proc_m4_rf", None, None), "sbFlags": ("proc_m5_sbFlags", None, None),
+    "eEpoch": ("proc_m8_eEpoch", None, None),
+    "priv": ("proc_m13_priv", None, None), "stall": ("proc_m13_stall", None, None),
+    "stalled": ("proc_m13_stalled", None, None), "mtip": ("proc_m13_mtip", None, None),
+    "lastPc": ("proc_m13_lastPc", None, None), "readRq": ("proc_m1_readRq", None, None),
+    "full_f2d": ("proc_m3_pff_rv", "97", None), "elt_f2d": ("proc_m3_pff_rv", "96:0", "full_f2d"),
+    "full_d2e": ("proc_m6_pff_rv", "204", None), "elt_d2e": ("proc_m6_pff_rv", "203:0", "full_d2e"),
+    "full_w2d": ("proc_m7_pff_rv", "64", None), "elt_w2d": ("proc_m7_pff_rv", "63:0", "full_w2d"),
+    "full_e2w": ("proc_m9_pff_rv", "236", None), "elt_e2w": ("proc_m9_pff_rv", "235:0", "full_e2w"),
+}
+
+
+# registres que mkTop écrit hors des règles : mtip suit la méthode setMtip à chaque cycle (fil du timer, oracle de
+# docs/tcb.md, ajouté par scripts/patch-top-bsv.py) ; il n'est pas comparé.
+SKIP = {"mtip"}
+
+
+def ports(text, module):
+    """(direction, largeur, nom) des ports d'un module écrit en style « input wire [w:0] nom » ou ANSI de bsc"""
+    m = re.search(r"module\s+" + re.escape(module) + r"\b(.*?)endmodule", text, re.S)
+    body = m.group(1)
+    out = []
+    for d, w, n in re.findall(r"\b(input|output)\s+(?:wire\s+)?(?:\[(\d+):0\]\s*)?([A-Za-z0-9_$]+)", body):
+        out.append((d, int(w) + 1 if w else 1, n))
+    return out
+
+
+def main():
+    ref_path, ns_path, rule, outdir = sys.argv[1:5]
+    ref = open(ref_path, encoding="utf-8").read()
+    ns = open(ns_path, encoding="utf-8").read()
+    rmod = "fid_" + rule
+    rports = ports(ref, rmod)
+    nsports = ports(ns, "mkTop_ns")
+    nsw = {n: w for d, w, n in nsports}
+    rules = sorted({n[len("WILL_FIRE_RL_"):-2] for d, w, n in nsports if n.startswith("WILL_FIRE_RL_") and n.endswith("$i")})
+    vrule = [r for r in rules if r.endswith("_" + rule)]
+    assert len(vrule) == 1, (rule, vrule)
+    vrule = vrule[0]
+    state = sorted({n for d, w, n in nsports if d == "input" and n + "$D_IN" in nsw})
+    L = ["`default_nettype none", "module fid_miter_%s(input wire CLK);" % rule]
+    for v in state:
+        L.append("  (* anyconst *) reg %s S_%s;" % ("[%d:0]" % (nsw[v] - 1) if nsw[v] > 1 else "", v.replace("$", "_")))
+        L.append("  wire %s %s$D_IN_h; wire %s$EN_h;" % ("[%d:0]" % (nsw[v] - 1) if nsw[v] > 1 else "", v, v))
+    # entrées libres restantes de mkTop_ns (files, BRAM, opérateurs coupés) : quelconques
+    others = [(w, n) for d, w, n in nsports if d == "input" and n not in state and not n.startswith("WILL_FIRE_RL_")
+              and n not in ("CLK", "RST_N", "EN_obtain_rq_get", "EN_send_rs_put", "EN_setMtip")]
+    for w, n in others:
+        L.append("  (* anyconst *) reg %s F_%s;" % ("[%d:0]" % (w - 1) if w > 1 else "", n.replace("$", "_")))
+    conns = [".CLK(CLK)", ".RST_N(1'b1)", ".EN_obtain_rq_get(1'b0)", ".EN_send_rs_put(1'b0)", ".EN_setMtip(1'b0)"]
+    for v in state:
+        conns += [".%s(S_%s)" % (v, v.replace("$", "_")), ".%s$D_IN(%s$D_IN_h)" % (v, v), ".%s$EN(%s$EN_h)" % (v, v)]
+    for r in rules:
+        conns.append(".WILL_FIRE_RL_%s$i(1'b%d)" % (r, 1 if r == vrule else 0))
+    L.append("  wire fire_h;")
+    conns.append(".WILL_FIRE_RL_%s$o(fire_h)" % vrule)
+    for w, n in others:
+        conns.append(".%s(F_%s)" % (n, n.replace("$", "_")))
+    L.append("  mkTop_ns h(" + ", ".join(conns) + ");")
+    # référence
+    rconns = []
+    kin = []
+    for d, w, n in rports:
+        if d == "input":
+            if n.startswith("r_"):
+                k = n[2:]
+                v, sl, _ = KMAP[k]
+                rconns.append(".%s(S_%s%s)" % (n, v, "[%s]" % sl if sl else ""))
+                kin.append(k)
+            else:
+                L.append("  (* anyconst *) reg %s X_%s;" % ("[%d:0]" % (w - 1) if w > 1 else "", n))
+                rconns.append(".%s(X_%s)" % (n, n))
+        else:
+            L.append("  wire %s R_%s;" % ("[%d:0]" % (w - 1) if w > 1 else "", n))
+            rconns.append(".%s(R_%s)" % (n, n))
+    L.append("  %s r(%s);" % (rmod, ", ".join(rconns)))
+    # état suivant de mkTop
+    for v in state:
+        L.append("  wire %s N_%s = %s$EN_h ? %s$D_IN_h : S_%s;" % ("[%d:0]" % (nsw[v] - 1) if nsw[v] > 1 else "", v, v, v, v))
+    written = {n[3:] for d, w, n in rports if d == "output" and n.startswith("we_")}
+    L.append("  always @* begin")
+    L.append("    a_guard: assert (R_guard == fire_h);")
+    L.append("    if (R_guard) begin")
+    for k, (v, sl, full) in sorted(KMAP.items()):
+        if v not in state or k in SKIP:
+            continue
+        nk = "(R_we_%s ? R_wv_%s : S_%s%s)" % (k, k, v, "[%s]" % sl if sl else "") if k in written else \
+             "S_%s%s" % (v, "[%s]" % sl if sl else "")
+        lhs = "N_%s%s" % (v, "[%s]" % sl if sl else "")
+        if full:
+            fv, fsl, _ = KMAP[full]
+            L.append("      if (N_%s[%s]) a_%s: assert (%s == %s);" % (fv, fsl, k, lhs, nk))
+        else:
+            L.append("      a_%s: assert (%s == %s);" % (k, lhs, nk))
+    L.append("    end")
+    L.append("  end")
+    L.append("endmodule")
+    os.makedirs(outdir, exist_ok=True)
+    open(os.path.join(outdir, "fid_miter_%s.v" % rule), "w").write("\n".join(L) + "\n")
+    print("fid_miter_%s.v : règle %s, %d registres d'état, %d entrées libres, %d registres écrits par Kami"
+          % (rule, vrule, len(state), len(others), len(written)))
+
+
+if __name__ == "__main__":
+    main()
