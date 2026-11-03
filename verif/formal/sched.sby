@@ -6,6 +6,7 @@
 [tasks]
 sched_prove
 sched_mut
+sched_abc
 
 [options]
 mode bmc
@@ -13,10 +14,13 @@ depth 1
 sched_mut: expect fail
 
 [engines]
-smtbmc yices
+sched_prove: smtbmc yices
+sched_mut: smtbmc yices
+sched_abc: abc bmc3
 
 [script]
 sched_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS fifo2_ns.v bram_ns.v mkTop_ns.v sched_miter.v
+sched_abc: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS fifo2_ns.v bram_ns.v mkTop_ns.v sched_miter.v
 sched_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS fifo2_ns.v bram_ns.v mkTop_ns_mut.v sched_miter_mut.v
 prep -flatten -top sched_miter
 opt -full
