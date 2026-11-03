@@ -62,7 +62,7 @@ This check corrected the first version of the wrapper: the OpenRAM model does no
 
 ## 5. Results
 
-Core `core12` (2^12-word instruction memory), Verilog of `main` at commit `a42c36f` (regenerated on 2026-10-30 at `25ecf6e`, same hardware; `mkTop.v` without comments `c330a467…`), LibreLane 3.0.16, sky130A `8afc834…`. The Verilog of `main` has changed since (`isa-conf2` batches, from `6d2311a` on): the figures below do not cover it.
+Core `core12` (2^12-word instruction memory), Verilog of `main` at commit `a42c36f` (regenerated on 2026-10-30 at `25ecf6e`, same hardware; `mkTop.v` without comments `c330a467…`), LibreLane 3.0.16, sky130A `8afc834…`. The Verilog of `main` has changed since (`isa-conf2` batches A and B, merged at `6d2311a` and `1cebd39`; batch C is still to come): the figures below do not cover it. These batches touch traps and CSRs, not the division; the order of magnitude should not move, but this is not measured.
 
 **Synthesis** (Yosys 0.62, ABC, `sky130_fd_sc_hd`): 40,095 cells, including 2,841 flip-flops (`dfxtp`) and 8 SRAM macros; 0.399 mm² of standard cells, of which 0.060 mm² of flip-flops.
 

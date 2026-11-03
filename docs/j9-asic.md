@@ -62,7 +62,7 @@ Ce contrôle a corrigé la première version de l'enveloppe : le modèle OpenRAM
 
 ## 5. Résultats
 
-Cœur `core12` (mémoire d'instructions de 2^12 mots), Verilog de `main` au commit `a42c36f` (régénéré le 2026-10-30 sur `25ecf6e`, même matériel ; `mkTop.v` sans commentaires `c330a467…`), LibreLane 3.0.16, sky130A `8afc834…`. Le Verilog de `main` a changé depuis (lots d'`isa-conf2`, à partir de `6d2311a`) : les chiffres ci-dessous ne le couvrent pas.
+Cœur `core12` (mémoire d'instructions de 2^12 mots), Verilog de `main` au commit `a42c36f` (régénéré le 2026-10-30 sur `25ecf6e`, même matériel ; `mkTop.v` sans commentaires `c330a467…`), LibreLane 3.0.16, sky130A `8afc834…`. Le Verilog de `main` a changé depuis (lots A et B d'`isa-conf2`, fusionnés en `6d2311a` et `1cebd39` ; le lot C est à venir) : les chiffres ci-dessous ne le couvrent pas. Ces lots touchent des traps et des CSR, pas la division ; l'ordre de grandeur ne devrait pas bouger, mais ce n'est pas mesuré.
 
 **Synthèse** (Yosys 0.62, ABC, `sky130_fd_sc_hd`) : 40 095 cellules, dont 2 841 bascules (`dfxtp`) et 8 macros SRAM ; 0,399 mm² de cellules standard, dont 0,060 mm² de bascules.
 
