@@ -18,8 +18,8 @@
 # ligne d'en-tête « # portes … », affichée par Aizelin Lab, juste après la ligne « # spec » s'il y en a une.
 # Ligne « #@ banc +mtimecmp=<hex> » d'un programme : passée aux deux simulateurs, dont le banc règle le comparateur du
 # CLINT juste après le reset, comme verif/lab/tb_lab.v (programme minuteur).
-# Mesure du 2026-10-28 (Verilog de main à 551e388) : les cinq programmes IDENTIQUES au RTL, sortie attendue comprise,
-# 76 à 402 s de simulation de la netlist par programme (docs/j2-synthese-ecp5.md §3 quinquies).
+# Mesure du 2026-11-03 (Verilog final d'isa-conf2, d138237) : les huit programmes IDENTIQUES au RTL, sortie attendue comprise,
+# 29 à 237 s de simulation de la netlist par programme (docs/j2-synthese-ecp5.md §3 quinquies).
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CLONE=${CLONE:-$HOME/risc-v}; GEN=${GEN:-$CLONE/hw/rtl/generated}
@@ -97,11 +97,21 @@ fi
 luts=$(awk '/design hierarchy/ { d = 1 } d' stat.txt 2>/dev/null | awk '$1 == "LUT4" { n = $2 } END { print n }' || true)
 export STAMP=${STAMP:-0} TRACEDIR=${TRACEDIR:-$root/lab/traces} LUTS=${luts:-?}
 status=0
+# taille de la mémoire programme de GEN (borne haute du RegFile de mkBramInst.v) et celle des traces du Lab
+words=$(( $(sed -n "s/.*\.hi([0-9]*'d\([0-9]*\)).*/\1/p" "$GEN/mkBramInst.v" | head -1) + 1 ))
+REFWORDS=${REFWORDS:-4096}
 for n in $names; do
   d=run-$n; rm -rf "$d"; mkdir -p "$d"; cp "$PROGOUT/$n"/program[0-3].hex "$d/"
   cycles=$(( $(sed -n 's/^#@ cycles //p' "$P/$n.s") + 600 ))
   banc=$(sed -n 's/^#@ banc //p' "$P/$n.s")
   [ -z "$banc" ] || [[ "$banc" =~ ^\+mtimecmp=[0-9a-fA-F]{1,16}$ ]] || { echo "$n.s : « #@ banc $banc » refusé"; exit 1; }
+  # Le comparateur d'un programme est calé sur les traces du Lab (mémoire programme de REFWORDS mots, recopiée depuis la
+  # RAM au démarrage, un mot par cycle) ; ici la mémoire n'a que $words mots : le programme démarre REFWORDS − words
+  # cycles plus tôt, d'où le même décalage du comparateur pour que l'interruption tombe sur la même instruction.
+  if [ -n "$banc" ] && [ "$((16#${banc#+mtimecmp=}))" -gt 0 ]; then
+    v=$(( 16#${banc#+mtimecmp=} - (REFWORDS - words) )); [ "$v" -gt 0 ] || v=0
+    banc=$(printf '+mtimecmp=%x' "$v"); echo "$n : comparateur décalé de $((REFWORDS - words)) cycles ($banc)"
+  fi
   ( cd "$d" && ../rtl/sim +cycles=$cycles $banc 2>&1 | grep -E '^(OUT|UART)' > rtl.log
     start=$(date +%s); ../gate/sim +cycles=$cycles $banc 2>&1 | grep -E '^(OUT|UART)' > gate.log
     echo $(( $(date +%s) - start )) > gate.secs )
