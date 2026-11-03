@@ -32,6 +32,9 @@ Usage : formal-system.py [--ancienne-ram | --clint-mute | --uart-mute] <system.v
         formal-system.py --mktop --fetch-inline [--mute-fetch] <mkTop.v engendré> <mkTop_fetch.v>
             (top_fetch_props.v inséré dans mkTop : l'étage de fetch inliné ≡ règles de Kami, T3 ; --mute-fetch : adresse
             de la requête d'instruction décalée)
+        formal-system.py --mktop --pmpd-inline [--mute-pmpd] <mkTop.v engendré> <mkTop_pmpd.v>
+            (top_pmpd_props.v inséré dans mkTop : la PMP des données inlinée ≡ PmpSpec.pmp_ok, T3 ; --mute-pmpd : MPRV
+            ignoré, le mode des données redevient umode seul)
         formal-system.py --mktop --mem-inline [--mute-mem] <mkTop.v engendré> <mkTop_mem.v>
             (top_mem_props.v inséré dans mkTop : l'étage mémoire inliné ≡ ISA, T3 ; --mute-mem : lb sans extension de signe)
         formal-system.py --mktop --dec-inline [--mute-dec] <mkTop.v engendré> <mkTop_dec.v>
@@ -168,6 +171,16 @@ def mktop(args):
         s = insert_props(s, "mkTop", props_file("top_mem_props.v"))
         open(dst, "w", encoding="utf-8", newline="\n").write(s)
         return print(f"{dst} : propriétés de l'étage mémoire insérées dans mkTop" + (" ; lb muté" if "--mute-mem" in args else ""))
+    if "--mute-pmpd" in args:
+        # le mode des données ignore MPRV : rv32PmpUm = umode || (mprv && !mppm) redevient umode (isa-conf2 lot C défait)
+        s2 = re.sub(r"\(!proc_m13_priv\[0\] \|\| proc_m13_priv\[167\]\)", "1'b1", s)
+        s2 = re.sub(r"proc_m13_priv\[0\] && !proc_m13_priv\[167\]", "1'b0", s2)
+        assert s2 != s, "mode des données (mprv && !mppm) introuvable"
+        s = s2
+    if "--pmpd-inline" in args:
+        s = insert_props(s, "mkTop", props_file("top_pmpd_props.v"))
+        open(dst, "w", encoding="utf-8", newline="\n").write(s)
+        return print(f"{dst} : propriétés de la PMP des données insérées dans mkTop" + (" ; MPRV ignoré" if "--mute-pmpd" in args else ""))
     if "--dec-inline" in args:
         s = insert_props(s, "mkTop", props_file("top_dec_props.v"))
         open(dst, "w", encoding="utf-8", newline="\n").write(s)
