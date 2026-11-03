@@ -29,7 +29,7 @@ KMAP = {
     "eEpoch": ("proc_m8_eEpoch", None, None),
     "priv": ("proc_m13_priv", None, None), "stall": ("proc_m13_stall", None, None),
     "stalled": ("proc_m13_stalled", None, None), "mtip": ("proc_m13_mtip", None, None),
-    "lastPc": ("proc_m13_lastPc", None, None), "readRq": ("proc_m1_readRq", None, None),
+    "lastPc": ("proc_m13_lastPc", None, None),
     "full_f2d": ("proc_m3_pff_rv", "97", None), "elt_f2d": ("proc_m3_pff_rv", "96:0", "full_f2d"),
     "full_d2e": ("proc_m6_pff_rv", "204", None), "elt_d2e": ("proc_m6_pff_rv", "203:0", "full_d2e"),
     "full_w2d": ("proc_m7_pff_rv", "64", None), "elt_w2d": ("proc_m7_pff_rv", "63:0", "full_w2d"),
@@ -39,7 +39,7 @@ KMAP = {
 
 # registres que mkTop écrit hors des règles : mtip suit la méthode setMtip à chaque cycle (fil du timer, oracle de
 # docs/tcb.md, ajouté par scripts/patch-top-bsv.py) ; il n'est pas comparé.
-SKIP = {"mtip"}
+SKIP = {"mtip"}  # sauf pour irqSample
 
 
 def ports(text, module):
@@ -66,8 +66,16 @@ def main():
     nsw = {n: w for d, w, n in nsports}
     rules = sorted({n[len("WILL_FIRE_RL_"):-2] for d, w, n in nsports if n.startswith("WILL_FIRE_RL_") and n.endswith("$i")})
     vrule = [r for r in rules if r.endswith("_" + rule)]
-    assert len(vrule) == 1, (rule, vrule)
-    vrule = vrule[0]
+    # irqSample (lecture non déterministe du fil du timer, écrite dans mtip) n'a pas de signal WILL_FIRE : bsc l'a
+    # réduite à une écriture inconditionnelle de mtip (EN = 1, D_IN = EN_setMtip && setMtip_v) ; elle est comparée
+    # sans aucune autre règle, la valeur lue par Kami étant celle que l'environnement présente à setMtip
+    irq = rule == "irqSample"
+    if irq:
+        assert not vrule, vrule
+        vrule = None
+    else:
+        assert len(vrule) == 1, (rule, vrule)
+        vrule = vrule[0]
     state = sorted({n for d, w, n in nsports if d == "input" and n + "$D_IN" in nsw})
     L = ["`default_nettype none", "module fid_miter_%s(input wire CLK);" % rule]
     for v in state:
@@ -78,13 +86,17 @@ def main():
               and n not in ("CLK", "RST_N", "EN_obtain_rq_get", "EN_send_rs_put", "EN_setMtip")]
     for w, n in others:
         L.append("  (* anyconst *) reg %s F_%s;" % ("[%d:0]" % (w - 1) if w > 1 else "", n.replace("$", "_")))
-    conns = [".CLK(CLK)", ".RST_N(1'b1)", ".EN_obtain_rq_get(1'b0)", ".EN_send_rs_put(1'b0)", ".EN_setMtip(1'b0)"]
+    conns = [".CLK(CLK)", ".RST_N(1'b1)", ".EN_obtain_rq_get(1'b0)", ".EN_send_rs_put(1'b0)", ".EN_setMtip(%s)" % ("F_EN_setMtip" if irq else "1'b0")]
     for v in state:
         conns += [".%s(S_%s)" % (v, v.replace("$", "_")), ".%s$D_IN(%s$D_IN_h)" % (v, v), ".%s$EN(%s$EN_h)" % (v, v)]
     for r in rules:
         conns.append(".WILL_FIRE_RL_%s$i(1'b%d)" % (r, 1 if r == vrule else 0))
-    L.append("  wire fire_h;")
-    conns.append(".WILL_FIRE_RL_%s$o(fire_h)" % vrule)
+    if irq:
+        L.append("  (* anyconst *) reg F_EN_setMtip;")
+        L.append("  wire fire_h = 1'b1;")
+    else:
+        L.append("  wire fire_h;")
+        conns.append(".WILL_FIRE_RL_%s$o(fire_h)" % vrule)
     for w, n in others:
         conns.append(".%s(F_%s)" % (n, n.replace("$", "_")))
     houts = [(w, n) for d, w, n in nsports if d == "output" and not n.endswith("$D_IN") and not n.endswith("$EN")
@@ -98,11 +110,19 @@ def main():
     kin = []
     for d, w, n in rports:
         if d == "input":
-            if n.startswith("r_"):
+            if n == "r_bram_pgm":
+                rconns.append(".r_bram_pgm(S_bram_pgm)")
+            elif n == "rvv_readVal_pgm":
+                rconns.append(".rvv_readVal_pgm(S_proc_m1_readRq)")
+            elif n == "rvd_readVal_pgm":
+                rconns.append(".rvd_readVal_pgm(F_bram_s_data)")
+            elif n.startswith("r_"):
                 k = n[2:]
                 v, sl, _ = KMAP[k]
                 rconns.append(".%s(S_%s%s)" % (n, v, "[%s]" % sl if sl else ""))
                 kin.append(k)
+            elif irq and n == "nd0":
+                rconns.append(".nd0(F_EN_setMtip && F_setMtip_v)")
             elif re.fullmatch(r"c\d+_deq_rsToProc", n):
                 rconns.append(".%s(F_rss_s_data0)" % n)
             else:
@@ -127,7 +147,19 @@ def main():
         gx += " && (!R_ce%s || F_rqs_s_full)" % c
     for c in deq:
         gx += " && (!R_ce%s || F_rss_s_empty)" % c
+    # garde supplémentaire de bsc : l'imprimeur Bluespec de Kami (PP.ml, ppBram) garde la méthode putRq de la BRAM par
+    # when (!readRq, noAction) pour une écriture comme pour une lecture, alors que PrimBram.v n'exige readVal = None que
+    # pour une lecture ; le Verilog est donc plus restrictif que Kami (jamais plus permissif) pour les règles qui écrivent
+    # la BRAM : docs/t3-fidelite-cadrage.md, résultats
+    if "bram_pgm" in written:
+        gx += " && !S_proc_m1_readRq"
     L.append("  wire G = %s;" % gx)
+    # mémoire programme : le tableau bram.pgm de Kami (1024 mots de 32 bits) est le banc RegFile de mkTop, extérieur à
+    # mkTop_ns (ports bram_rf_*) ; modèle de mémoire : lecture combinatoire à l'adresse demandée, écriture à l'adresse
+    # donnée, comparée mot par mot par un indice quelconque J (jamais par copie du tableau)
+    L.append("  (* anyconst *) reg [32767:0] S_bram_pgm;")
+    L.append("  (* anyconst *) reg [9:0] J_bram;")
+    L.append("  always @* assume (F_bram_rf_D_OUT_1 == S_bram_pgm[H_bram_rf_ADDR_1 * 32 +: 32]);")
     L.append("  always @* begin")
     L.append("    a_guard: assert (G == fire_h);")
     L.append("    if (G) begin")
@@ -144,7 +176,7 @@ def main():
     else:
         L.append("      a_nodeq: assert (%s);" % " && ".join("H_rss_n_%s == F_rss_s_%s" % (x, x) for x in rq))
     for k, (v, sl, full) in sorted(KMAP.items()):
-        if v not in state or k in SKIP:
+        if v not in state or (k in SKIP and not irq):
             continue
         nk = "(R_we_%s ? R_wv_%s : S_%s%s)" % (k, k, v, "[%s]" % sl if sl else "") if k in written else \
              "S_%s%s" % (v, "[%s]" % sl if sl else "")
@@ -160,6 +192,22 @@ def main():
             L.append("      if (N_%s[%s]) a_%s: assert (%s == %s);" % (fv, fsl, k, lhs, nk))
         else:
             L.append("      a_%s: assert (%s == %s);" % (k, lhs, nk))
+    # tableau bram.pgm : écriture de Kami (mot d'indice J) contre le port d'écriture du banc ; sans écriture de Kami,
+    # le banc n'est pas écrit
+    if "bram_pgm" in written:
+        L.append("      a_bram_we: assert (R_we_bram_pgm == H_bram_rf_WE);")
+        L.append("      a_bram_wv: assert ((R_we_bram_pgm ? R_wv_bram_pgm[J_bram * 32 +: 32] : S_bram_pgm[J_bram * 32 +: 32])"
+                 " == ((H_bram_rf_WE && H_bram_rf_ADDR_IN == J_bram) ? H_bram_rf_D_IN : S_bram_pgm[J_bram * 32 +: 32]));")
+    else:
+        L.append("      a_bram_nowe: assert (!H_bram_rf_WE);")
+    # registre natif readVal.pgm (option (Bit 32)) : validité = proc_m1_readRq, charge = registre de données du
+    # module mkBramInst (bram_s_data/bram_n_data) quand elle est valide
+    if "readVal_pgm" in written:
+        L.append("      a_readVal_v: assert (N_proc_m1_readRq == (R_we_readVal_pgm ? R_wvv_readVal_pgm : S_proc_m1_readRq));")
+        L.append("      if (R_we_readVal_pgm ? R_wvv_readVal_pgm : S_proc_m1_readRq) a_readVal_d: assert (H_bram_n_data == (R_we_readVal_pgm ? R_wvd_readVal_pgm : F_bram_s_data));")
+    else:
+        L.append("      a_readVal_v: assert (N_proc_m1_readRq == S_proc_m1_readRq);")
+        L.append("      if (S_proc_m1_readRq) a_readVal_d: assert (H_bram_n_data == F_bram_s_data);")
     L.append("    end")
     L.append("  end")
     i = L.index("  always @* begin")

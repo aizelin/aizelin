@@ -180,11 +180,42 @@ Fixpoint p_calls (l: list (BExp * string * SignatureT * nat * { k : Kind & SE k 
       ++ (if Nat.eqb (kw k) 0 then "" else nl ++ "  assign ca" ++ nm ++ " = " ++ y ++ ";")) :: rest, st)
   end.
 
+(** Écritures des registres natifs : même fusion que [merge_writes] ; la validité écrite est un booléen constant
+    par écriture, la charge un terme de 32 bits. *)
+Definition NEnt := (string * (BExp * BExp * SExp (Bit 32)))%type.
+
+Fixpoint merge_n_one (c: BExp) (r: string) (b: BExp) (p: SExp (Bit 32)) (acc: list NEnt) : list NEnt :=
+  match acc with
+  | nil => [(r, (c, b, p))]
+  | (r0, (c0, b0, p0)) :: acc' =>
+    if String.eqb r0 r then (r0, (eOr c c0, SITE c b b0, SITE c p p0)) :: acc'
+    else (r0, (c0, b0, p0)) :: merge_n_one c r b p acc'
+  end.
+
+Fixpoint merge_nwrites (l: list (BExp * string * bool * SExp (Bit 32))) (acc: list NEnt) : list NEnt :=
+  match l with
+  | nil => acc
+  | (c, r, b, p) :: l' => merge_nwrites l' (merge_n_one c r (SConst (ConstBool b)) p acc)
+  end.
+
+Fixpoint p_nwrites (l: list NEnt) (st: PS) : list string * PS :=
+  match l with
+  | nil => (nil, st)
+  | (r, (c, b, p)) :: l' =>
+    let '(x, st) := pw c st in let '(z, st) := pw b st in let '(y, st) := pw p st in
+    let '(rest, st) := p_nwrites l' st in
+    (("  assign we_" ++ sanit r ++ " = " ++ x ++ ";" ++ nl ++ "  assign wvv_" ++ sanit r ++ " = " ++ z ++ ";" ++ nl
+      ++ "  assign wvd_" ++ sanit r ++ " = " ++ y ++ ";") :: rest, st)
+  end.
+
 Definition decl_out (w: nat) (nm: string) : string := "  output wire " ++ wdecl w ++ nm.
 Definition decl_in (p: string * nat) : string := "  input wire " ++ wdecl (snd p) ++ fst p.
 
 Definition out_w (x: WEnt) : list string :=
   match x with (r, existT _ k _) => [decl_out 1 ("we_" ++ sanit r); decl_out (kw k) ("wv_" ++ sanit r)] end.
+Definition out_n (x: NEnt) : list string :=
+  match x with (r, _) =>
+    [decl_out 1 ("we_" ++ sanit r); decl_out 1 ("wvv_" ++ sanit r); decl_out 32 ("wvd_" ++ sanit r)] end.
 Definition out_c (x: BExp * string * SignatureT * nat * { k : Kind & SE k }) : list string :=
   match x with (_, m, _, n, existT _ k _) =>
     decl_out 1 ("ce" ++ nstr n ++ "_" ++ sanit m)
@@ -199,11 +230,13 @@ Definition sv_rule (name: string) (eff: Eff) : string :=
   let mw := rev (merge_writes (e_writes eff) nil) in
   let '(ws, st2) := p_writes mw st1 in
   let '(cs, st3) := p_calls (e_calls eff) st2 in
-  let outs := decl_out 1 "guard" :: flat_map out_w mw ++ flat_map out_c (e_calls eff) in
-  let ins := map decl_in (rev (ps_vars st3)) in
+  let mn := rev (merge_nwrites (e_nwrites eff) nil) in
+  let '(ns, st4) := p_nwrites mn st3 in
+  let outs := decl_out 1 "guard" :: flat_map out_w mw ++ flat_map out_c (e_calls eff) ++ flat_map out_n mn in
+  let ins := map decl_in (rev (ps_vars st4)) in
   "module fid_" ++ name ++ " (" ++ nl ++ String.concat ("," ++ nl) (ins ++ outs) ++ nl ++ ");" ++ nl
-  ++ String.concat nl (rev (ps_decl st3)) ++ nl
+  ++ String.concat nl (rev (ps_decl st4)) ++ nl
   ++ "  assign guard = " ++ g ++ ";" ++ nl
-  ++ String.concat nl (ws ++ cs) ++ nl
+  ++ String.concat nl (ws ++ cs ++ ns) ++ nl
   ++ (match e_fail eff with nil => "" | l => "  // NON PRIS EN CHARGE : " ++ String.concat ", " l ++ nl end)
   ++ "endmodule" ++ nl.

@@ -57,16 +57,17 @@ Arguments SUpdateArray {k sz i} _ _ _.
 
 Definition SE (k: Kind) : Type := SExp k.
 
-(** Image d'une expression de Kami dont les variables sont des termes : un terme pour un type syntaxique,
-    rien pour un type natif (non pris en charge). *)
-Definition JT (fk: FullKind) : Type := match fk with SyntaxKind k => SExp k | NativeKind _ => unit end.
+(** Image d'une expression de Kami dont les variables sont des termes : un terme pour un type syntaxique ; pour
+    un type natif, la valeur elle-même (une [Var] : les seuls registres natifs du processeur sont les
+    [readVal.*] des mémoires programme, de type [option (SExp (Bit 32))], et ne sont écrits que par des [Var]). *)
+Definition JT (fk: FullKind) : Type := match fk with SyntaxKind k => SExp k | @NativeKind T _ => T end.
 
 Fixpoint joinE {fk} (e: Expr SE fk) {struct e} : JT fk :=
   match e in Expr _ fk return JT fk with
   | @Var _ k x =>
     match k return fullType SE k -> JT k with
     | SyntaxKind k' => fun x => x
-    | NativeKind c => fun _ => tt
+    | NativeKind c => fun x => x
     end x
   | @Const _ k c => SConst c
   | @UniBool _ o a => SUniBool o (joinE a)
@@ -77,7 +78,7 @@ Fixpoint joinE {fk} (e: Expr SE fk) {struct e} : JT fk :=
   | @ITE _ fk0 c a b =>
     match fk0 return Expr SE fk0 -> Expr SE fk0 -> JT fk0 with
     | SyntaxKind k => fun a b => SITE (joinE c) (joinE a) (joinE b)
-    | NativeKind _ => fun _ _ => tt
+    | NativeKind _ => fun a _ => joinE a
     end a b
   | @Eq _ _ a b => SEq (joinE a) (joinE b)
   | @ReadIndex _ _ _ i v => SReadIndex (joinE i) (joinE v)
@@ -119,10 +120,23 @@ Record Eff := mkEff {
   e_guard : BExp;                                              (* conjonction des [Assert_] *)
   e_writes : list (BExp * string * { k : Kind & SE k });       (* condition, registre, valeur *)
   e_calls : list (BExp * string * SignatureT * nat * { k : Kind & SE k });  (* condition, méthode, signature, numéro, argument *)
-  e_fail : list string                                          (* constructions non prises en charge *)
+  e_fail : list string;                                         (* constructions non prises en charge *)
+  e_nwrites : list (BExp * string * bool * SExp (Bit 32))       (* écritures d'un registre natif [option (Bit 32)] :
+                                                                   condition, registre, [Some] ou [None], valeur *)
 }.
 
-Definition eff0 : Eff := mkEff eTrue nil nil nil.
+Definition eff0 : Eff := mkEff eTrue nil nil nil nil.
+
+Definition addFail (eff: Eff) (s: string) : Eff :=
+  mkEff (e_guard eff) (e_writes eff) (e_calls eff) (e_fail eff ++ [s]) (e_nwrites eff).
+
+(** Registres natifs [readVal.*] des mémoires programme (PrimBram.v) : [option (Bit 32)], initialement [None].
+    Le type natif est opaque pour l'évaluateur ; trois accès sont fournis à l'extraction OCaml
+    (fid_native.ml, [Obj.magic] sur [option]) : fabriquer [Some p], dire si une valeur est un [Some], en lire la
+    charge.  Ils ne sont appelés que pour un registre natif. *)
+Parameter natSome : forall t : Type, t -> SExp (Bit 32) -> t.   (* valeur par défaut, charge *)
+Parameter natIsSome : forall t : Type, t -> bool.
+Parameter natPayload : forall t : Type, t -> SExp (Bit 32) -> SExp (Bit 32).
 
 Fixpoint nat_str (fuel n: nat) : string :=
   match fuel with
@@ -141,32 +155,39 @@ Fixpoint symA {lret} (a: ActionT SE lret) (pc: BExp) (cnt: nat) (eff: Eff) {stru
   | @MCall _ _ meth s marg cont =>
     let v : SE (ret s) := SVar (ret s) ("c" ++ nstr cnt ++ "_" ++ meth) in
     let eff' := mkEff (e_guard eff) (e_writes eff)
-                      (e_calls eff ++ [(pc, meth, s, cnt, existT _ (Syntax.arg s) (joinE marg))]) (e_fail eff) in
+                      (e_calls eff ++ [(pc, meth, s, cnt, existT _ (Syntax.arg s) (joinE marg))]) (e_fail eff)
+                      (e_nwrites eff) in
     symA (cont v) pc (S cnt) eff'
   | @Let_ _ _ fk e cont =>
     match fk return Expr SE fk -> (fullType SE fk -> ActionT SE lret) -> SE lret * nat * Eff with
     | SyntaxKind k => fun e cont => symA (cont (joinE e)) pc cnt eff
-    | NativeKind c => fun _ cont =>
-        symA (cont c) pc cnt (mkEff (e_guard eff) (e_writes eff) (e_calls eff) (e_fail eff ++ ["Let natif"]))
+    | NativeKind c => fun e cont => symA (cont (joinE e)) pc cnt eff
     end e cont
   | @ReadNondet _ _ fk cont =>
     match fk return (fullType SE fk -> ActionT SE lret) -> SE lret * nat * Eff with
     | SyntaxKind k => fun cont => symA (cont (SVar k ("nd" ++ nstr cnt))) pc (S cnt) eff
-    | NativeKind c => fun cont =>
-        symA (cont c) pc cnt (mkEff (e_guard eff) (e_writes eff) (e_calls eff) (e_fail eff ++ ["ReadNondet natif"]))
+    | NativeKind c => fun cont => symA (cont c) pc cnt (addFail eff "ReadNondet natif")
     end cont
   | @ReadReg _ _ r fk cont =>
     match fk return (fullType SE fk -> ActionT SE lret) -> SE lret * nat * Eff with
     | SyntaxKind k => fun cont => symA (cont (SVar k ("r_" ++ r))) pc cnt eff
-    | NativeKind c => fun cont =>
-        symA (cont c) pc cnt (mkEff (e_guard eff) (e_writes eff) (e_calls eff) (e_fail eff ++ ["ReadReg natif " ++ r]))
+    | @NativeKind T c => fun cont =>
+        (* registre natif [option (Bit 32)] : deux évaluations de la suite, [Some] (charge [rvd_<r>]) sous la
+           variable de validité [rvv_<r>], et la valeur initiale [c] ([None]) sous sa négation *)
+        let v : BExp := SVar Bool ("rvv_" ++ r) in
+        let '(r1, cnt1, eff1) := symA (cont (natSome T c (SVar (Bit 32) ("rvd_" ++ r)))) (eAnd pc v) cnt eff in
+        let '(r0, cnt2, eff2) := symA (cont c) (eAnd pc (eNot v)) cnt1 eff1 in
+        (SITE v r1 r0, cnt2, eff2)
     end cont
   | @WriteReg _ _ r fk e cont =>
     match fk return Expr SE fk -> SE lret * nat * Eff with
     | SyntaxKind k => fun e =>
-        symA cont pc cnt (mkEff (e_guard eff) (e_writes eff ++ [(pc, r, existT _ k (joinE e))]) (e_calls eff) (e_fail eff))
-    | NativeKind c => fun _ =>
-        symA cont pc cnt (mkEff (e_guard eff) (e_writes eff) (e_calls eff) (e_fail eff ++ ["WriteReg natif " ++ r]))
+        symA cont pc cnt (mkEff (e_guard eff) (e_writes eff ++ [(pc, r, existT _ k (joinE e))]) (e_calls eff)
+                                (e_fail eff) (e_nwrites eff))
+    | @NativeKind T c => fun e =>
+        let x := joinE e in
+        symA cont pc cnt (mkEff (e_guard eff) (e_writes eff) (e_calls eff) (e_fail eff)
+                                (e_nwrites eff ++ [(pc, r, natIsSome T x, natPayload T x (SConst (ConstBit (natToWord 32 0))))]))
     end e
   | @IfElse _ _ c k ta fa cont =>
     let c' := joinE c in
@@ -174,7 +195,8 @@ Fixpoint symA {lret} (a: ActionT SE lret) (pc: BExp) (cnt: nat) (eff: Eff) {stru
     let '(rf, cnt2, eff2) := symA fa (eAnd pc (eNot c')) cnt1 eff1 in
     symA (cont (SITE c' rt rf)) pc cnt2 eff2
   | @Assert_ _ _ e cont =>
-    symA cont pc cnt (mkEff (eAnd (e_guard eff) (eOr (eNot pc) (joinE e))) (e_writes eff) (e_calls eff) (e_fail eff))
+    symA cont pc cnt (mkEff (eAnd (e_guard eff) (eOr (eNot pc) (joinE e))) (e_writes eff) (e_calls eff) (e_fail eff)
+                            (e_nwrites eff))
   | @Displ _ _ _ cont => symA cont pc cnt eff
   | @Return _ _ e => (joinE e, cnt, eff)
   end.

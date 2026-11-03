@@ -1,0 +1,29 @@
+#!/bin/bash
+# T3 fidélité : miter d'une règle, référence de Kami contre mkTop_ns forcé à cette règle (scripts/formal-fid.py),
+# SymbiYosys en BMC de profondeur 1.   Usage : scripts/fid-miter.sh <règle>   (T=<délai en s, défaut 1200>)
+#   FID=<dossier de travail, défaut ~/fid-dev> ; ENGINE=yices (défaut)
+r=$1
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+FID=${FID:-$HOME/fid-dev}; D=$FID/m_$r; rm -rf "$D"; mkdir -p "$D"; cd "$D"
+export PATH=$HOME/formal-tools/inst/bin:$PATH PYTHONINTMAXSTRDIGITS=0
+python3 "$ROOT/scripts/formal-fid.py" "$FID/ref/fid_$r.v" "$FID/ns/mkTop_ns.v" "$r" . || exit 1
+cat > m.sby <<Y
+[options]
+mode bmc
+depth 1
+[engines]
+smtbmc ${ENGINE:-yices}
+[script]
+read_verilog -formal -sv fid_$r.v
+read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS mkTop_ns.v fifo2_ns.v bram_ns.v
+read_verilog -formal -sv fid_miter_$r.v
+prep -flatten -top fid_miter_$r
+opt -full
+[files]
+$FID/ref/fid_$r.v
+$FID/ns/mkTop_ns.v
+$FID/ns/fifo2_ns.v
+$FID/ns/bram_ns.v
+fid_miter_$r.v
+Y
+timeout "${T:-1200}" sby -f m.sby > sby.log 2>&1; echo "sby rc=$?"; grep -E "DONE|Assert failed|summary:.*(failed|PASS)|ERROR" sby.log | head -12
