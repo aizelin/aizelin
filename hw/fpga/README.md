@@ -31,7 +31,10 @@ Relevé du 2026-10-30, sans carte : rien n'a encore été essayé sur le matéri
   **Flux complet** le même jour (`UART_PIN=C6 bash scripts/fpga-demo.sh`, Verilog du lot A d'`isa-conf2`, image
   vérifiée, 16 min) : simulation série à 13 cycles par bit = « Hello from CompCert » en boucle ; 42 840 cellules
   logiques sur 83 640 (51 %), 3 007 bascules, 24 blocs RAM DP16KD, 15 broches ; horloge divisée à 5,86 MHz ;
-  `ecppack` produit `system.bit` (890 Ko).
+  `ecppack` produit `system.bit` (890 Ko). **Refait sur le Verilog final** (2026-11-03, `isa-conf2` clos, clone neuf
+  `~/risc-v-fresh17` à `d138237`, 11 min) : même sortie série ; 41 307 cellules logiques (49 %), 3 009 bascules,
+  24 blocs RAM DP16KD, 15 broches ; horloge divisée à 5,86 MHz ; `system.bit` de 875 Ko. C'est le flux à charger sur la
+  carte.
 - **Sources** : liste des cartes d'openFPGALoader (`ecp5_evn`), définition de la carte dans LiteX (`litex_boards/platforms/lattice_ecp5_evn.py` : `clk12` sur A10, `serial`
   avec tx sur P3 et rx sur P2, message sur R22/R23/R34/R35 et l'EEPROM, connecteur PMOD), exemple `ecp5_evn` de
   Project Trellis (JP2), bancs des broches lus dans la base de Trellis (`iodb.json` du LFE5UM5G-85F) ; le manuel de la
