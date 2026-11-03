@@ -63,6 +63,11 @@ def main():
         print("\n".join(read_order(args[1])))
         return
     mute = "--mute-sched" in args
+    list_parts = "--list-parts" in args
+    only = None
+    for a in args:
+        if a.startswith("--only="):
+            only = a[len("--only="):]
     args = [a for a in args if not a.startswith("--")]
     src, sched, out = args
     text = open(src, encoding="utf-8").read().replace("\r\n", "\n")
@@ -249,14 +254,21 @@ def main():
     L.append("    // retrait d'une requête seulement si rqs n'est pas vide (EMPTY_N), dépôt d'une réponse seulement si rss n'est pas pleine (FULL_N)")
     L.append("    assume (!e_deq || S_rqs_s_empty);")
     L.append("    assume (!e_enq || S_rss_s_full);")
+    # --only ID : ne garder qu'une assertion (A:<règle>, B:<élément>, C, D) ; le cône d'influence de chaque tâche est alors petit
+    parts = []
+    def want(pid):
+        parts.append(pid)
+        return only is None or only == pid
     L.append("    // (A) la garde de chaque règle tirée par le matériel tient dans l'état que la chaîne lui présente")
     for i, (name, r) in enumerate(chain):
-        if r is not None:
+        if r is not None and want("A:" + r):
             L.append(f"    if (h_wf_{r}) assert (c{i}_wf_{r});")
     L.append("    // (B) l'état final de la chaîne est l'état suivant du matériel")
     fifo_names = [n for n, _ in fifos]
     for x, w in elems:
         n = x.split("_s_")[0]
+        if not want("B:" + x):
+            continue
         if n in fifo_names and x.endswith("_s_data0"):
             L.append(f"    if (N_{n}_s_empty) assert (F_{x} == N_{x});    // place de tête : observable si la file n'est pas vide (EMPTY_N)")
         elif n in fifo_names and x.endswith("_s_data1"):
@@ -264,16 +276,24 @@ def main():
         else:
             L.append(f"    assert (F_{x} == N_{x});")
     L.append("    // (C) mêmes appels au banc de la BRAM : au plus une lecture et une écriture, les mêmes")
-    L.append("    assert (ch_rf_WE_n <= 32'd1 && ch_rf_RD_n <= 32'd1);")
-    L.append("    assert (h_rf_WE == ch_rf_WE && h_rf_RD == ch_rf_RD);")
+    if want("C:compte"):
+        L.append("    assert (ch_rf_WE_n <= 32'd1 && ch_rf_RD_n <= 32'd1);")
+    if want("C:drapeaux"):
+        L.append("    assert (h_rf_WE == ch_rf_WE && h_rf_RD == ch_rf_RD);")
     for i, (name, r) in enumerate(chain):
-        L.append(f"    if (c{i}_fire && c{i}_rf_WE) assert (h_rf_WE && c{i}_rf_ADDR_IN == h_rf_ADDR_IN && c{i}_rf_D_IN == h_rf_D_IN);")
-        L.append(f"    if (c{i}_fire && c{i}_rf_RD) assert (h_rf_RD && c{i}_rf_ADDR_1 == h_rf_ADDR_1);")
+        if want(f"C:copie{i}"):
+            L.append(f"    if (c{i}_fire && c{i}_rf_WE) assert (h_rf_WE && c{i}_rf_ADDR_IN == h_rf_ADDR_IN && c{i}_rf_D_IN == h_rf_D_IN);")
+            L.append(f"    if (c{i}_fire && c{i}_rf_RD) assert (h_rf_RD && c{i}_rf_ADDR_1 == h_rf_ADDR_1);")
     L.append("    // (D) les opérandes des opérateurs coupés sont ceux du matériel dans la copie qui les emploie (execNm)")
     ex = [i for i, (_, r) in enumerate(chain) if r == "proc_m12_execNm"]
     assert ex, "execNm absent de l'ordre"
     for o in operands:
-        L.append(f"    if (h_wf_proc_m12_execNm) assert (c{ex[0]}_op_{o} == h_op_{o});")
+        if want("D:" + o):
+            L.append(f"    if (h_wf_proc_m12_execNm) assert (c{ex[0]}_op_{o} == h_op_{o});")
+    if list_parts:
+        print("\n".join(parts))
+        return
+    assert only is None or only in parts, "assertion inconnue : " + str(only)
     L.append("  end")
     L.append("`endif")
     L.append("endmodule")
