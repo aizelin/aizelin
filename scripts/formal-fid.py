@@ -47,8 +47,12 @@ def ports(text, module):
     m = re.search(r"module\s+" + re.escape(module) + r"\b(.*?)endmodule", text, re.S)
     body = m.group(1)
     out = []
-    for d, w, n in re.findall(r"\b(input|output)\s+(?:wire\s+)?(?:\[(\d+):0\]\s*)?([A-Za-z0-9_$]+)", body):
-        out.append((d, int(w) + 1 if w else 1, n))
+    pat = r"\b(input|output)\b\s*(?:wire\s+)?(?:\[\s*(\d+)\s*:\s*0\s*\]\s*)?(.*?)(?=\binput\b|\boutput\b|;|\)\s*;)"
+    for d, w, names in re.findall(pat, body, re.S):
+        for n in names.split(","):
+            n = n.strip()
+            if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_$]*", n):
+                out.append((d, int(w) + 1 if w else 1, n))
     return out
 
 
@@ -83,6 +87,11 @@ def main():
     conns.append(".WILL_FIRE_RL_%s$o(fire_h)" % vrule)
     for w, n in others:
         conns.append(".%s(F_%s)" % (n, n.replace("$", "_")))
+    houts = [(w, n) for d, w, n in nsports if d == "output" and not n.endswith("$D_IN") and not n.endswith("$EN")
+             and not n.startswith("WILL_FIRE_RL_")]
+    for w, n in houts:
+        L.append("  wire %s H_%s;" % ("[%d:0]" % (w - 1) if w > 1 else "", n.replace("$", "_")))
+        conns.append(".%s(H_%s)" % (n, n.replace("$", "_")))
     L.append("  mkTop_ns h(" + ", ".join(conns) + ");")
     # référence
     rconns = []
@@ -94,6 +103,8 @@ def main():
                 v, sl, _ = KMAP[k]
                 rconns.append(".%s(S_%s%s)" % (n, v, "[%s]" % sl if sl else ""))
                 kin.append(k)
+            elif re.fullmatch(r"c\d+_deq_rsToProc", n):
+                rconns.append(".%s(F_rss_s_data0)" % n)
             else:
                 L.append("  (* anyconst *) reg %s X_%s;" % ("[%d:0]" % (w - 1) if w > 1 else "", n))
                 rconns.append(".%s(X_%s)" % (n, n))
@@ -105,22 +116,54 @@ def main():
     for v in state:
         L.append("  wire %s N_%s = %s$EN_h ? %s$D_IN_h : S_%s;" % ("[%d:0]" % (nsw[v] - 1) if nsw[v] > 1 else "", v, v, v, v))
     written = {n[3:] for d, w, n in rports if d == "output" and n.startswith("we_")}
+    pre = []
+    # appels externes : enq_rqFromProc (file rqs de Top.bsv) et deq_rsToProc (file rss) ; la règle ne tire que si la
+    # file est prête (FULL_N = s_full, EMPTY_N = s_empty dans FIFO2) : ce sont les méthodes de l'environnement de Kami
+    calls = [n for d, w, n in rports if d == "output" and n.startswith("ce")]
+    enq = [n[2:] for n in calls if n.endswith("_enq_rqFromProc")]
+    deq = [n[2:] for n in calls if n.endswith("_deq_rsToProc")]
+    gx = "R_guard"
+    for c in enq:
+        gx += " && (!R_ce%s || F_rqs_s_full)" % c
+    for c in deq:
+        gx += " && (!R_ce%s || F_rss_s_empty)" % c
+    L.append("  wire G = %s;" % gx)
     L.append("  always @* begin")
-    L.append("    a_guard: assert (R_guard == fire_h);")
-    L.append("    if (R_guard) begin")
+    L.append("    a_guard: assert (G == fire_h);")
+    L.append("    if (G) begin")
+    rq = ["full", "empty", "data0", "data1"]
+    if enq:
+        c = enq[0]
+        L.append("      if (R_ce%s) a_enq: assert ((F_rqs_s_empty ? H_rqs_n_data1 : H_rqs_n_data0) == R_ca%s);" % (c, c))
+        L.append("      else a_noenq: assert (%s);" % " && ".join("H_rqs_n_%s == F_rqs_s_%s" % (x, x) for x in rq))
+    else:
+        L.append("      a_noenq: assert (%s);" % " && ".join("H_rqs_n_%s == F_rqs_s_%s" % (x, x) for x in rq))
+    if deq:
+        c = deq[0]
+        L.append("      if (!R_ce%s) a_nodeq: assert (%s);" % (c, " && ".join("H_rss_n_%s == F_rss_s_%s" % (x, x) for x in rq)))
+    else:
+        L.append("      a_nodeq: assert (%s);" % " && ".join("H_rss_n_%s == F_rss_s_%s" % (x, x) for x in rq))
     for k, (v, sl, full) in sorted(KMAP.items()):
         if v not in state or k in SKIP:
             continue
         nk = "(R_we_%s ? R_wv_%s : S_%s%s)" % (k, k, v, "[%s]" % sl if sl else "") if k in written else \
              "S_%s%s" % (v, "[%s]" % sl if sl else "")
         lhs = "N_%s%s" % (v, "[%s]" % sl if sl else "")
-        if full:
+        if full and k == "elt_e2w" and rule == "execNm":
+            fv, fsl, _ = KMAP[full]
+            ism = "(N_proc_m9_pff_rv[103:97] == 7'h33 && N_proc_m9_pff_rv[128:122] == 7'h01)"
+            pre.append("  wire [235:0] K_elt_e2w = %s;" % nk)
+            L.append("      if (N_%s[%s]) a_%s: assert (N_proc_m9_pff_rv[235:32] == K_elt_e2w[235:32] && (%s || N_proc_m9_pff_rv[31:0] == K_elt_e2w[31:0]));"
+                     % (fv, fsl, k, ism))
+        elif full:
             fv, fsl, _ = KMAP[full]
             L.append("      if (N_%s[%s]) a_%s: assert (%s == %s);" % (fv, fsl, k, lhs, nk))
         else:
             L.append("      a_%s: assert (%s == %s);" % (k, lhs, nk))
     L.append("    end")
     L.append("  end")
+    i = L.index("  always @* begin")
+    L[i:i] = pre
     L.append("endmodule")
     os.makedirs(outdir, exist_ok=True)
     open(os.path.join(outdir, "fid_miter_%s.v" % rule), "w").write("\n".join(L) + "\n")
