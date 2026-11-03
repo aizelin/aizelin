@@ -13,9 +13,9 @@ For **every state** of the generated processor (the twenty-three registers of `m
 - (C) **instruction memory**: the calls to the BRAM's register file (address read, write) are the same, at most one of each per cycle;
 - (D) the **operands** of the `*`, `/`, `%` operators of the M extension are the same in the hardware and in the sequential copy that uses them (`execNm`), which makes sharing their results as free values safe (§2).
 
-Only hypothesis: the environment calls a method only when it is ready — removal of a request when `rqs` is not empty, deposit of a response when `rss` is not full —, which Kami's guards impose and which `system.v` respects ([t6-system-formel.en.md](t6-system-formel.en.md) §1.6). Proven by SymbiYosys (`scripts/formal-sched.sh`, task `sched_prove`, [to be completed]), bounded check of depth 1 on a combinational miter: exhaustive. Counter-proof `sched_mut`: the instruction request (`instFetchRq`) addresses the memory with the pc written in the same cycle by `modifyPc` or `instFetchRs` (read after write, the logical order is violated): [to be completed].
+Only hypothesis: the environment calls a method only when it is ready — removal of a request when `rqs` is not empty, deposit of a response when `rss` is not full —, which Kami's guards impose and which `system.v` respects ([t6-system-formel.en.md](t6-system-formel.en.md) §1.6). **Proven**, one assertion per task (91: 23 guards (A), 32 state elements (B), 26 register-file checks (C), 10 operands (D)), by `scripts/formal-sched-parts.sh`: bounded check of depth 1 on a combinational miter, hence exhaustive; each task keeps only the cone of influence of its assertion. 84 tasks are closed by yices in 45 to 126 s. The 7 that touch the control flow — the guard of `modifyPc`, `pc`, the three BTB tables, the redirect queue (`proc_m7_pff_rv`) and `eEpoch` — finish neither under yices (more than 10 min) nor under ABC (`bmc3` refuses a stateless network): they are closed by Yosys's SAT (minisat), `sat -prove-asserts -set-assumes`, in 10 to 33 min. **Counter-proof** (`MUTE=1`): the instruction request (`instFetchRq`) addresses the memory with the pc written in the same cycle by `modifyPc` or `instFetchRs` (read after write, the logical order is violated); task `C:copie5`, the one of the `instFetchRq` copy, fails, the 25 other tasks checked pass.
 
-**State on 2026-11-03 (work in progress).** The generator and the miter are written; three counterexamples fixed the hypotheses above; the proof itself is **not concluded**: yices does not answer in more than forty minutes on the flattened miter (`prep -flatten`, `opt -full`, 4,907 cells), and ABC (`bmc3`) refuses a combinational network, even with a dummy register. Leads: split (B) per register or per rule into separate tasks, another SMT solver (bitwuzla, boolector), or first look for a real counterexample by random simulation of the miter.
+**History.** The whole miter (a single task, `sched_prove` of `verif/formal/sched.sby`) got no answer from yices in over two hours (4,907 cells after `prep -flatten` and `opt -full`) and ABC refuses the combinational network, even with a dummy register; hence the split per assertion. Three counterexamples fixed the hypotheses above (methods called only when ready, `FIFO2` slots compared only where observable).
 
 ## 2. Method
 
@@ -30,8 +30,9 @@ Says: on this processor, a `bsc` cycle is a sequence of Kami steps — the fired
 ## 4. Reproduction
 
 ```
-scripts/formal-sched.sh                      # GEN=<mkTop.v>, ORDER=<mkTop.sched or verif/formal/gen/mkTop.order>, OUT=<directory>
+scripts/formal-sched-parts.sh                 # GEN=<mkTop.v>, ORDER=<mkTop.sched or verif/formal/gen/mkTop.order>, OUT=<directory>, JOBS=3
+scripts/formal-sched.sh                       # the whole miter (not concluded: yices), kept for the record
 bsc -verilog -show-schedule -g mkTop -u Top.bsv ; scripts/formal-sched.py --order mkTop.sched > verif/formal/gen/mkTop.order
 ```
 
-Tools: SymbiYosys and yices (`~/formal-tools/inst`). After `scripts/regen-verilog.sh`, refresh `verif/formal/gen/mkTop.order` from the `mkTop.sched` of `bsc -show-schedule` (the Verilog differs only by the date in its header). [to be completed: measurements, fresh clone]
+Tools: SymbiYosys, yices and Yosys (`~/formal-tools/inst`). Full proof: `scripts/formal-sched-parts.sh` (`JOBS=3`, about one hour; `MUTE=1` for the counter-proof, `PARTS="B:proc_m10_pc …"` for one assertion; `--list-parts` of `formal-sched.py` lists them). After `scripts/regen-verilog.sh`, refresh `verif/formal/gen/mkTop.order` from the `mkTop.sched` of `bsc -show-schedule` (the Verilog differs only by the date in its header). [to be completed: fresh-clone measurements]
