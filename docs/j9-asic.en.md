@@ -1,0 +1,155 @@
+# J9: ASIC study of the core (sky130, open flow)
+
+[Français](j9-asic.md) · **English** — translation of the French document, which remains the reference.
+
+A study only: no fabrication, no purchase. Measured on 2026-10-30, branch `j9-asic`.
+
+## 1. Purpose and scope
+
+Milestone J9 of the plan called for "OpenLane 2, sky130 or gf180, gate-level simulation; output: a GDS that passes DRC/LVS". Without a foundry (item C5 of the end-of-project plan), it is reduced to a **study**: take Aizelin's core through an open RTL → GDS flow with an open PDK, measure cells, area, frequency, power and DRC/LVS status, and say what these figures imply for fabrication on a shuttle.
+
+**Input.** The Verilog that `bsc` generates from the Kami processor (`scripts/regen-verilog.sh`), the one used by the tests and the ECP5 synthesis: `mkTop.v` (the pipelined processor `p4mm` and the memory-interface FIFOs) and `mkBramInst.v` (instruction memory). Two instruction-memory sizes exist:
+
+- `IADDR=10` (2^10 words, 4 KiB), the default of `hw/rtl/generated`, used by the ECP5 synthesis (`scripts/pnr-ecp5.sh`, ≈ 49,700 LUT4, 5.8 MHz);
+- `IADDR=12` (2^12 words, 16 KiB), used by the demonstration and by the **final theorem** (`KHw.hw_system` is about `p4mm` with 2^12 instruction words and 2^15 bytes of RAM, `docs/tcb-full.en.md`, J8 entry of 2026-10-25).
+
+The study covers both: `IADDR=12` is the core of the proven system, `IADDR=10` is for the comparison with the ECP5. The logic is the same; only the index width and the memory size change.
+
+## 2. Tools
+
+| Tool | Version | Role |
+|---|---|---|
+| LibreLane | 3.0.16 (`01ddb25`) | RTL → GDS flow (successor of OpenLane 2, FOSSi Foundation) |
+| PDK | sky130A, open_pdks `8afc834…` (pinned by LibreLane, downloaded by ciel) | `sky130_fd_sc_hd` cells, `sky130_sram_macros` SRAM macros |
+| Yosys, OpenROAD, Magic, Netgen, KLayout | those of the Nix environment of LibreLane 3.0.16 (versions in §5) | synthesis, place and route, DRC, LVS |
+| nix-portable | v012 | Nix environment without administrator rights |
+
+**Why LibreLane rather than OpenROAD-flow-scripts.** Both chain Yosys and OpenROAD. LibreLane's "Classic" flow runs by default the end-of-flow checks that J9's "output" is about: DRC by Magic **and** by KLayout, LVS by Netgen, XOR comparison of the Magic and KLayout GDS, antenna checks, STA on nine corners. LibreLane also pins the PDK version it has qualified (`librelane/pdk_hashes.yaml`), downloads it with ciel, and integrates macros (LEF, GDS, `.lib` views, Verilog model) by configuration alone.
+
+**Why sky130.** The most widely used open PDK, with OpenRAM SRAM macros shipped in the PDK (`sky130_sram_macros`) and past and current shuttles (§8). GF180MCU (wafer.space shuttles) and IHP SG13G2 would have been possible; not measured, the study sticks to LibreLane's default PDK.
+
+**Installation without `sudo`** (`scripts/asic-setup.sh`): the WSL account has no password-less `sudo`, and Docker is not installed. nix-portable runs Nix in a user namespace (`bwrap`) with a store in `~/asic-tools/.nix-portable`; the binaries come from the FOSSi Foundation cache (public key in `scripts/asic-env.sh`). The nix-portable digest is pinned as recorded at the first download (the release page publishes none). Everything is under `~/asic-tools`, nothing under `/tmp` (`TMPDIR` is redirected there).
+
+## 3. Partition: what is counted
+
+The demonstration system (bedrock2's `system.v`, corrected by `scripts/fix-system-ram.py`) consists of `mkTop` (the core) and a bench: 2^15 bytes of RAM (32 KiB, four byte banks read by `$readmemh`), CLINT, serial transmitter, SPI and GPIO. The core itself contains two memories:
+
+| Memory | Where | Size | Treatment in the study |
+|---|---|---|---|
+| register file (32 × 32) | `mkTop`, 1,024-bit register `proc_m4_rf` | 128 bytes | **counted in the core**, as flip-flops (as on the ECP5) |
+| branch target buffer (BTB), stage registers, CSRs | `mkTop` | (flip-flops counted in §5) | **counted in the core**, as flip-flops |
+| instruction memory | `mkBramInst` (bsc `RegFile`, 2^IADDR × 32, synchronous read through the `bram_data` register; one read port used out of five) | 4 KiB (`IADDR=10`) or 16 KiB (`IADDR=12`) | **PDK SRAM macros placed in the core layout**: 2 or 8 × `sky130_sram_2kbyte_1rw1r_32x512_8` (OpenRAM, 683.1 × 416.54 µm each, i.e. 0.2845 mm²) |
+| system RAM | `system.v`, outside `mkTop` | 32 KiB | **not laid out**: area estimated only, 16 macros of 2 KiB (4.55 mm²); byte enables through `wmask0` |
+
+Why macros: as flip-flops, 16 KiB is 131,072 bits, about 131,000 sky130 `dfxtp` (≈ 20 µm² each, plus the read multiplexer): of the order of 3 to 4 mm² for the instruction memory alone, more than the core. Why the 2 KiB macro: it is the most used of the sky130 OpenRAM macros (Caravel shuttles), with two ports (one write, one read), which avoids any assumption on mutual exclusion between the initial-load write and the fetch read. The OpenRAM repository also offers a 16 KiB macro (`sky130_sram_16kbyte_1rw1r_32x4096_8`), outside the sizes it declares supported (1, 2 and 4 KiB): not used.
+
+The wrapper (`scripts/asic-bram.py`) keeps the interface of `mkBramInst`: writes through port 0 of the macro selected by the high-order index bits, reads through port 1; the bank read is remembered in `sel` (1 to 3 bits), the macro output is presented in the cycle after the read (`pend`) and then held in `hold` (32 bits), like `bram_data`: 34 to 36 flip-flops in the wrapper, against 32 (`bram_data`) in the generated `mkBramInst`. The rest of `mkTop.v` and `FIFO2.v` are taken **as `bsc` generates them**.
+
+## 4. Method
+
+**Partition check, before any flow** (`scripts/asic-sim.sh`, bench `hw/asic/sim/tb_bus.v`, Verilator 5.020). The demonstration system (corrected `system.v`, RAM loaded with the image `program0..3.hex`, identical to `proofs/kernel/KImageWords.v` according to `hex-to-coq.py --check`) is simulated twice, with the `mkBramInst` from `bsc` and then with the wrapper and the behavioural model of the macros shipped in the PDK. The bench prints every processor request on the bus (cycle, direction, address, mask, data) and every character of the output port. Over 3,000,000 cycles with `IADDR=12`: **509,274 requests (274,960 reads, 234,314 writes) and 703 characters ("Hello from CompCert" repeated), identical line by line**, whether the undefined values of the OpenRAM model (output outside its validity window) are simulated as 0 or as 1, with no warning of simultaneous read and write at the same address. Checking the check: with a naive wrapper that reads the macro output directly (without the `hold` register), the logs diverge from the first request after the 4,096 program words are loaded (cycle 4,193).
+
+This check corrected the first version of the wrapper: the OpenRAM model does not keep its output beyond the cycle after the read, whereas `bsc`'s `bram_data` register keeps it until the next read.
+
+**Flow** (`scripts/asic-flow.sh`, configuration `hw/asic/core12/config.json`): LibreLane's "Classic" flow, from the Verilator lint check to DRC, LVS and timing checks, with no step removed except the two named in §9. Configuration choices and what motivated them:
+
+- **Clock period of 120 ns** (8.33 MHz). Pre-placement STA gives a critical path of 100.5 ns at the typical corner (tt, 25 °C, 1.80 V), 211 ns at the slow corner (ss, 100 °C, 1.60 V) and 61 ns at the fast corner (ff, −40 °C, 1.95 V): the combinational division, as on the ECP5. LibreLane only stops on typical-corner violations (`TIMING_VIOLATION_CORNERS = *tt*` for sky130); 120 ns was meant to leave a typical-corner margin after routing. The other corners' slacks are reported as they are (§5).
+- **Resizing at the typical and fast corners only** (`RSZ_CORNERS`): with all nine corners, post-clock-tree timing optimisation tried to close the slow corner's ≈ 90 ns violation, impossible without changing the RTL, and ran endlessly. The fast corner stays in the list for hold repair.
+- **Floorplan**: two rows of four macros, at the bottom (orientation N) and at the top (orientation FS, flipped), read outputs facing a 900 µm-high central band where the standard cells go; die of 3.075 × 1.895 mm. Two earlier floorplans failed global routing (overflow after 50 iterations): two columns of four macros around a central channel of 500 then 700 µm (1.99 × 2.06 then 2.23 × 2.28 mm). A congestion map (OpenROAD global routing with `-allow_congestion`) showed about 11,000 overflowing GCells in the central band, on the wires of the flip-flop register file (`proc_m4_rf`, 1,024 bits and its read multiplexers); with the top and bottom rows only 222 remained, grouped in the gap between two macros.
+- **Placement density of 22%** (`PL_TARGET_DENSITY_PCT`): at 35%, with the global-routing capacity margin reduced to 15%, detailed routing still had 117,229 violations (shorts on met1 and met2) after its first optimisation iteration. The heavily connected logic needs spreading; the central band allows it. Global routing is allowed to finish with residual congestion (`GRT_ALLOW_CONGESTION`), detailed routing resolves it.
+- **No re-routing after antenna repair** (`DRT_ANTENNA_REPAIR_ITERS = 0`): the incremental re-route after diode insertion stalled on a single core for more than an hour. Antennas are repaired at global routing only; the remaining violations are counted (§5).
+- **Macro power**: `PDN_MACRO_CONNECTIONS = proc_m1_bram\.ram.* VPWR VGND vccd1 vssd1` (top-level nets, then the macro pins).
+
+## 5. Results
+
+Core `core12` (2^12-word instruction memory), Verilog of `main` at commit `a42c36f` (regenerated on 2026-10-30 at `25ecf6e`, same hardware; `mkTop.v` without comments `c330a467…`), LibreLane 3.0.16, sky130A `8afc834…`. The Verilog of `main` has changed since (`isa-conf2` batches A and B, merged at `6d2311a` and `1cebd39`; batch C is still to come): the figures below do not cover it. These batches touch traps and CSRs, not the division; the order of magnitude should not move, but this is not measured.
+
+**Synthesis** (Yosys 0.62, ABC, `sky130_fd_sc_hd`): 40,095 cells, including 2,841 flip-flops (`dfxtp`) and 8 SRAM macros; 0.399 mm² of standard cells, of which 0.060 mm² of flip-flops.
+
+**After place and route** (OpenROAD 2026-02-17):
+
+| Measure | Value |
+|---|---|
+| Die | 3.075 × 1.895 mm = **5.83 mm²** (core 5.73 mm²) |
+| SRAM macros (8 × 2 KiB) | 2.28 mm² (39% of the die) |
+| Logic cells (excluding fill, taps and diodes) | ≈ 52,900: 36,199 combinational, 2,841 flip-flops, 1,055 inverters, 12,040 timing-repair buffers, 725 clock-tree cells |
+| Standard-cell area | 0.580 mm², of which 0.058 mm² of tap cells (`tapvpwrvgnd`); utilisation 16.8% |
+| Physical cells added | 684,935 `decap`, 60,746 `fill`, 46,275 `tapvpwrvgnd`, 1,248 antenna diodes |
+| Routing | 5.30 m of wire, 487,516 vias; **0 violations** from the detailed router (13 iterations: 75,842 → 0) |
+| Antennas | 523 nets still violating after routing (repair at global routing only, §4) |
+| Electrical rules | 24,510 max-slew, 877 max-capacitance and 61 max-fanout violations (not repaired: resizing at the tt and ff corners only, long wires on a 3 mm die) |
+| Estimated power (typical corner, OpenROAD's default activity, 8.33 MHz) | **6.7 mW**: 5.4 mW internal, 1.1 mW switching, 0.15 mW leakage |
+| GDS | written by Magic (182 MB after removing the orphan sub-cells) and by KLayout; XOR comparison of the two: **0 differences** |
+| KLayout DRC (PDK deck `sky130A_mr.drc`, complete GDS, inside of the SRAM macros included) | **0 violations** (`scripts/asic-drc.sh`, 19 min, 1 GB); checking the check: a GDS of two met1 rectangles 0.05 µm apart gives one `m1.2` violation |
+| Magic DRC | **not done**: Magic exceeds 19 GB (memory and swap) before starting the check |
+| LVS (Netgen) | **not done**: Magic's extraction works on the same layout (writing the LEF alone exceeded 7.5 GB) |
+| Gate-level simulation of the routed netlist (`scripts/asic-gatesim.sh`) | **identical to the RTL** over 3,000,000 cycles: 509,274 requests and 703 characters, SRAM-model `x` at 0 or 1 |
+
+**Timing** (OpenSTA after RC extraction, requested period 120 ns, `nom_*` corners):
+
+| Corner | Critical path | Setup slack | Frequency reached | Hold slack |
+|---|---|---|---|---|
+| typical (tt, 25 °C, 1.80 V) | 140.4 ns | −17.2 ns | **7.3 MHz** | +0.16 ns |
+| slow (ss, 100 °C, 1.60 V) | 282.7 ns | −157.0 ns | 3.6 MHz | +0.44 ns |
+| fast (ff, −40 °C, 1.95 V) | 88.4 ns | +33.7 ns | 11.6 MHz | +0.01 ns |
+
+The frequency reached is the inverse of (period − slack). The critical path starts at a pipeline flip-flop and ends at another one through the combinational division; it grows from 100.5 ns before placement to 140.4 ns after routing, because of the wires (3 mm-wide die). With the `min_*` and `max_*` corners (parasitic spread), the worst typical corner gives −20.2 ns. Hold is violated only at the `max_ff` corner (−0.004 ns).
+
+## 6. Comparison with the ECP5
+
+| | ECP5 LFE5UM5G-85F ([j2-synthese-ecp5.en.md](j2-synthese-ecp5.en.md), [j3b-zicsr-traps.en.md](j3b-zicsr-traps.en.md)) | sky130, this study |
+|---|---|---|
+| Instruction memory | 2^10 words, in distributed RAM (2,560 `TRELLIS_DPR16X4`) or in block RAM depending on the synthesis | 2^12 words, 8 SRAM macros |
+| Core logic | 49,371 LUT4, 2,837 flip-flops, 10 `MULT18X18D` multipliers (`mkTop` alone) | 36,199 combinational cells and 2,841 flip-flops after routing (multiplier in cells); 0.40 mm² after synthesis |
+| Frequency | 5.8 MHz (complete system placed and routed) | 7.3 MHz at the typical corner, 3.6 MHz at the slow corner, 11.6 MHz at the fast corner |
+| Limiting factor | the combinational division | the combinational division, then the wires |
+
+The two targets compare only in order of magnitude: a LUT4 is not a standard cell, the ECP5 multiplier is a hard block, and the ECP5 frequency is nextpnr's at a single corner. What they share: the frequency is set by the one-cycle division (patch `kami/0005`, n-bit-wide divider), hence the "multi-cycle divider" item in `PLAN.en.md`. The flip-flops match exactly: 2,841 − 36 (wrapper: `sel`, `pend`, `hold`) = 2,805 = 2,837 − 32 (`bram_data`).
+
+## 7. Outside the proofs, and limits
+
+**Nothing in this milestone is covered by the theorems.** The final theorem (`KHw.hw_system` and its companions, `docs/tcb-full.en.md`) is about the Kami processor `p4mm`; between it and the GDS there are, as for the ECP5:
+
+- the Kami → Bluespec → Verilog extraction (gap **T3**), unchanged;
+- synthesis by Yosys (gap **T4**), here the one in LibreLane's environment, with the `sky130_fd_sc_hd` library and ABC;
+- placement, clock tree, routing and GDS generation by OpenROAD, Magic and KLayout: same nature as gap **T5** (nextpnr for the ECP5); none of these tools is verified;
+- the `mkBramInst` wrapper in SRAM macros (`scripts/asic-bram.py`), written here, and the OpenRAM macros themselves (layout, behavioural model, `.lib` timing): checked by simulation only (§4);
+- the end-of-flow checks (Magic and KLayout DRC, Netgen LVS, OpenSTA timing) are unproven verification tools too; a "clean" DRC or LVS is not a proof.
+
+**No gap in `docs/tcb.md` is closed or opened**: T4 and T5 already say "synthesis and place and route are not verified"; J9 adds a second, technology-level instance without changing what is assumed of the proven hardware.
+
+**Limits of the study.** The system around the core is not laid out: the 32 KiB RAM, CLINT, serial transmitter, SPI and GPIO of `system.v`, I/O pads, power ring and ESD protection (§3 gives only the area of the RAM as macros). Timing and power come from STA and OpenROAD's estimate on the PDK libraries, without electrical simulation or measured activity; the SRAM macro has a single timing library (TT, 1.8 V, 25 °C), reused for all corners. No silicon test, obviously.
+
+**J9's "output" is only partly reached.** The GDS passes the KLayout DRC and the XOR comparison, but **neither the Magic DRC nor LVS was done**: on this layout (850,000 instances, including 685,000 decap cells filling a die at 17% utilisation; 5.3 m of wire), Magic exceeds the machine's memory (13 GB plus 8 GB of swap, shared with two other sessions). Equivalence between the routed netlist and the RTL is established in simulation only (§5), on one program, as for the ECP5. There also remain 523 nets with antenna violations (repair at global routing only) and the slew and capacitance violations of §5: a layout for fabrication would need them repaired, and a positive timing margin at the typical corner (period of about 145 ns, or a multi-cycle divider).
+
+## 8. Fabrication
+
+Nothing was ordered. Orders of magnitude read on 2026-10-30 on the services' pages (public prices, subject to change; no quote was requested):
+
+| Service | Process | Area offered | Public price | Published schedule |
+|---|---|---|---|---|
+| [Tiny Tapeout](https://www.tinytapeout.com/specs/analog) | sky130A ("SKY 26a–c" shuttles); also IHP and GF180 | tile of about 160 × 100 µm ([FAQ](https://tinytapeout.com/faq/)), a few tiles per project | €70 per tile ("Analog specs" page); a single copy of the shared chip per project | depends on the shuttle |
+| [wafer.space, GF180MCU Run 3](https://www.crowdsupply.com/wafer-space/gf180mcu-run-3) | GF180MCU (180 nm, 5 metal layers) | full slot 3.93 × 5.12 mm (20.14 mm²), half 9.9 mm², quarter 1.94 × 2.53 mm (4.90 mm²); 1,000 bare dies per slot | full $7,000 (early bird, closed on 2026-09-30) then $8,000; quarter $2,000 then $3,000; COB packaging + $1,500 | GDS due by 2026-12-16, delivery announced for Q2 2027 |
+| chipIgnite (Efabless, Caravel) | sky130 | 10 mm² user area | $9,750 in 2021 (100 packaged chips) | Efabless closed in early 2025 ([eeNews Europe](https://www.eenewseurope.com/en/tiny-tapeout-sees-industrial-boost-as-it-recovers-from-efabless-closure/)); no equivalent offer checked here |
+
+Tiny Tapeout expects about half the density on GF180 compared with sky130 ([wafer.space](https://tinytapeout.com/news/wafer-space-partnership/)): a sky130 area roughly doubles on GF180, and the sky130 OpenRAM SRAM macros do not exist as such on GF180 (GF180MCU ones would be needed).
+
+**What the measured area implies.** The core alone is 5.83 mm² on sky130, of which 2.28 mm² of SRAM. The demonstration system also needs the 32 KiB RAM (16 macros of 2 KiB, 4.55 mm² without channels) and its peripherals: about 11 mm² without pads, more than Caravel's user area (10 mm²). For Tiny Tapeout, the core alone is some 360 tiles of 160 × 100 µm: outside the spirit of the service, made for projects of one to a few tiles. On GF180MCU, at half the density, the core and RAM would need of the order of 20 mm²: a full wafer.space slot (20.14 mm²) would be tight, provided GF180 SRAM macros are available and the floorplan is tighter than this one (17% standard-cell utilisation, chosen so that routing passes easily). Ways to shrink it: register file in latches or in multi-port SRAM, multi-cycle divider, better macro placement.
+
+## 9. Reproduction
+
+From Windows: `MSYS_NO_PATHCONV=1 wsl -d Ubuntu-24.04 -- bash <script>`; everything is built under `~` (ext4). Inputs outside the repository: the Verilog generated with `IADDR=12` (`GEN_OUT=hw/rtl/generated-iaddr12 IADDR=12 scripts/regen-verilog.sh`), a `program0..3.hex` image (`scripts/demo.sh`) and bedrock2's `system.v` (`deps/bedrock2/processor/integration/system.v`).
+
+```bash
+bash scripts/asic-setup.sh                                   # tools and PDK in ~/asic-tools (once)
+GEN=<Verilog> IMG=<image> SYSV=<system.v> bash scripts/asic-sim.sh        # partition: identical bus
+GEN=<Verilog> CFG=core12 TAG=j9 bash scripts/asic-flow.sh                 # flow up to XOR; writes hw/asic/core12/resultats.txt
+RUN=~/j9-work/asic/core12/runs/j9 bash scripts/asic-drc.sh                # KLayout DRC of the GDS
+NL=<routed netlist> GEN=<Verilog> IMG=<image> SYSV=<system.v> bash scripts/asic-gatesim.sh   # gate-level simulation
+```
+
+LibreLane steps skipped by `asic-flow.sh`: `KLayout.Render` (PNG thumbnail; fails on a GDS with several top cells), `Magic.WriteLEF` and `Odb.CheckDesignAntennaProperties` (abstract view of the core, useless here, more than 7.5 GB); the flow stops after `Checker.XOR`. Durations on this machine (6 threads, 13 GB shared, 3 threads for LibreLane): synthesis about 15 min, placement and clock tree about 35 min, global and detailed routing about 1 h, end of flow 15 min, KLayout DRC 19 min, gate-level simulation 10 min. The summary `hw/asic/core12/resultats.txt` contains neither dates nor paths: two identical runs give the same text.
+
+**Reference run.** It was done in pieces, as debugging went and as the shared memory forced stops: synthesis from run `j9`, placement and global routing from `j9v`, detailed routing and GDS from `j9w`, XOR from `j9x`, each piece restarting from the previous one's final state (`INIT` option of `asic-flow.sh`), with the final configuration. The fresh-clone verification redoes everything in one go.
+
+**Verified from a fresh clone** (2026-11-02/03: `git clone` of `j9-asic` from GitHub at commit `484e4b0`, in `~/j9-work/fresh`). `scripts/asic-sim.sh` gives the same bus log again (digest `cbe0105e…`); `scripts/asic-flow.sh` in one go from scratch (synthesis included, 3 threads) gives the same synthesis netlist (`f7a4d575…`), the same detailed-routing trajectory (75,842 → 0 violations), the **same routed netlist and the same DEF, byte for byte** (`8d2874c2…`, `a14eeb0a…`), a summary `hw/asic/core12/resultats.txt` **identical** line by line and an XOR without differences; `scripts/asic-drc.sh`: 0 violations. The two GDS files differ in their bytes (a GDS carries its write date). Duration: about 3 h of flow (interrupted by the PC going to sleep), 19 min of DRC.
