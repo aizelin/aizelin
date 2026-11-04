@@ -8,7 +8,7 @@
     est l'évaluation [evalExpr] de la seconde. *)
 
 From Coq Require Import String List ZArith Arith Btauto FunctionalExtensionality.
-Require Import Kami.Lib.Word Kami.Syntax Kami.Semantics Kami.Lib.Struct Kami.Lib.ilist Kami.Lib.VectorFacts.
+Require Import Kami.Lib.Word Kami.Lib.FMap Kami.Syntax Kami.Semantics Kami.Lib.Struct Kami.Lib.ilist Kami.Lib.VectorFacts.
 Require Import fid.FidSym.
 Import ListNotations.
 Local Open Scope string_scope.
@@ -422,3 +422,243 @@ Section Enabled.
     - cbn [symA]. apply OffFn_ret.
   Qed.
 End Enabled.
+
+(** * Existence d'un [SemAction] : les cas d'induction sur [AR] *)
+
+Section ArEx.
+  Variable rho : forall k, string -> type k.
+  Variable oldRegs : RegsT.
+  Variable decl : list (string * Kind).
+  Hypothesis Hold : forall r k, In (r, k) decl ->
+    M.find r oldRegs = Some (existT _ (SyntaxKind k) (rho k ("r_" ++ r))).
+
+  Fixpoint lkW (r: string) (l: list (string * { k : FullKind & fullType type k })) : option { k : FullKind & fullType type k } :=
+    match l with
+    | nil => None
+    | (r', v) :: t => if String.eqb r r' then Some v else lkW r t
+    end.
+
+  Lemma lkW_app r l1 l2 : lkW r (l1 ++ l2) = match lkW r l1 with Some v => Some v | None => lkW r l2 end.
+  Proof. induction l1 as [|[r' v] t IH]; cbn; auto. destruct (String.eqb r r'); auto. Qed.
+
+  Lemma lkW_in r l v : lkW r l = Some v -> In r (map fst l).
+  Proof.
+    induction l as [|[r' v'] t IH]; cbn; [discriminate|]. destruct (String.eqb r r') eqn:E.
+    - apply String.eqb_eq in E. subst. left. reflexivity.
+    - intro H. right. apply IH. exact H.
+  Qed.
+
+  Lemma lkW_notin r l : ~ In r (map fst l) -> lkW r l = None.
+  Proof.
+    induction l as [|[r' v'] t IH]; cbn; auto. intro H. destruct (String.eqb r r') eqn:E.
+    - apply String.eqb_eq in E. subst. exfalso. apply H. left. reflexivity.
+    - apply IH. intro H'. apply H. right. exact H'.
+  Qed.
+
+  Definition runE {l} (a: ActionT SE l) (pc: BExp) (cnt: nat) := snd (symA a pc cnt eff0).
+  Definition runV {l} (a: ActionT SE l) (pc: BExp) (cnt: nat) := fst (fst (symA a pc cnt eff0)).
+
+  Lemma Shift_en X D e : Shift X D e ->
+    enW rho (e_writes e) = enW rho (e_writes X) ++ enW rho (e_writes D) /\
+    enC rho (e_calls e) = enC rho (e_calls X) ++ enC rho (e_calls D) /\
+    den rho (e_guard e) = (den rho (e_guard X) && den rho (e_guard D))%bool.
+  Proof. intros (W & C & F & N & G). rewrite W, C, G, enW_app, enC_app. auto. Qed.
+
+  Lemma nodup_split {A} (l1 l2: list A) : NoDup (l1 ++ l2) -> NoDup l1 /\ NoDup l2.
+  Proof.
+    induction l1 as [|a l1 IH]; cbn; intro H.
+    - split; [constructor|exact H].
+    - inversion H as [|? ? Hn H']; subst. destruct (IH H') as [A1 A2].
+      split; [|exact A2]. constructor; [|exact A1]. intro Hi. apply Hn. apply in_or_app. left. exact Hi.
+  Qed.
+
+  Lemma nodup_app_disj {A} (l1 l2: list A) : NoDup (l1 ++ l2) -> forall x, In x l1 -> ~ In x l2.
+  Proof.
+    induction l1 as [|a l1 IH]; cbn.
+    - intros _ x Hx. destruct Hx.
+    - intros H x Hx. destruct Hx as [Hx|Hin].
+      + subst a. inversion H as [|? ? Hn _]; subst. intro H2. apply Hn. apply in_or_app. right. exact H2.
+      + inversion H as [|? ? _ Hn']; subst. exact (IH Hn' x Hin).
+  Qed.
+
+  Lemma combine lw1 lw2 (lc1 lc2: list (string * nat)) (upd1 upd2: UpdatesT) (calls1 calls2: MethsT) :
+    (forall r, M.find r upd1 = lkW r lw1) -> (forall r, M.find r upd2 = lkW r lw2) ->
+    (forall m, M.find m calls1 = None <-> ~ In m (map fst lc1)) ->
+    (forall m, M.find m calls2 = None <-> ~ In m (map fst lc2)) ->
+    NoDup (map fst (lw1 ++ lw2)) -> NoDup (map fst (lc1 ++ lc2)) ->
+    M.Disj upd1 upd2 /\ M.Disj calls1 calls2 /\
+    (forall r, M.find r (M.union upd1 upd2) = lkW r (lw1 ++ lw2)) /\
+    (forall m, M.find m (M.union calls1 calls2) = None <-> ~ In m (map fst (lc1 ++ lc2))).
+  Proof.
+    intros W1 W2 C1 C2 Nw Nc. rewrite map_app in Nw, Nc.
+    refine (conj _ (conj _ (conj _ _))).
+    - intro k. destruct (M.find k upd1) eqn:E1.
+      + right. intro HI. apply M.F.P.F.in_find_iff in HI. apply HI. rewrite W2.
+        apply lkW_notin. rewrite W1 in E1. apply lkW_in in E1. exact (nodup_app_disj _ _ Nw k E1).
+      + left. intro HI. apply M.F.P.F.in_find_iff in HI. congruence.
+    - intro k. destruct (in_dec String.string_dec k (map fst lc1)) as [Hi|Hi].
+      + right. intro HI. apply M.F.P.F.in_find_iff in HI. apply HI. apply C2. exact (nodup_app_disj _ _ Nc k Hi).
+      + left. intro HI. apply M.F.P.F.in_find_iff in HI. apply HI. apply C1. exact Hi.
+    - intro r. rewrite M.find_union, lkW_app, W1, W2. reflexivity.
+    - intro m. rewrite map_app, M.find_union, in_app_iff.
+      pose proof (C1 m) as hA. pose proof (C2 m) as hB.
+      destruct (M.find m calls1) as [u|] eqn:E1.
+      + split; [discriminate|]. intro H. exfalso. apply H. left.
+        destruct (in_dec String.string_dec m (map fst lc1)) as [Hi|Hn]; [exact Hi|].
+        pose proof (proj2 hA Hn) as Hc. discriminate Hc.
+      + pose proof (proj1 hA eq_refl) as Hna. rewrite hB.
+        split; intro H.
+        * intros [H1|H2]; [exact (Hna H1)|exact (H H2)].
+        * intro H2. apply H. right. exact H2.
+  Qed.
+
+  (** La conclusion de l'existence, pour l'action [a1] (symbolique) et [a2] (concrète). *)
+  Definition Concl {l} (a1: ActionT SE l) (a2: ActionT type l) (pc: BExp) (cnt: nat) : Prop :=
+    den rho pc = true -> den rho (e_guard (runE a1 pc cnt)) = true ->
+    NoDup (map fst (enW rho (e_writes (runE a1 pc cnt)))) ->
+    NoDup (map fst (enC rho (e_calls (runE a1 pc cnt)))) ->
+    exists upd calls, SemAction oldRegs a2 upd calls (den rho (runV a1 pc cnt)) /\
+      (forall r, M.find r upd = lkW r (enW rho (e_writes (runE a1 pc cnt)))) /\
+      (forall m, M.find m calls = None <-> ~ In m (map fst (enC rho (e_calls (runE a1 pc cnt))))).
+
+  Theorem ar_exists lret a1 a2 (H: AR rho decl lret a1 a2) : forall pc cnt, Concl a1 a2 pc cnt.
+  Proof.
+    induction H as [lret meth s m1 m2 c1 c2 E A IH | lret k e1 e2 c1 c2 E A IH | lret k c1 c2 A IH | lret r k c1 c2 Hin A IH
+                   | lret r k e1 e2 a1 a2 E A IH | lret p1 p2 k ta1 ta2 fa1 fa2 c1 c2 E Ata IHta Afa IHfa Ac IHc
+                   | lret p1 p2 a1 a2 E A IH | lret l1 l2 a1 a2 A IH | lret e1 e2 E];
+      intros pc cnt; unfold Concl, runE, runV.
+    - (* MCall *)
+      cbn [symA]. intros Hpc Hg Hnd Hnc.
+      destruct (symA_shift _ (c1 (SVar (ret s) ("c" ++ nstr cnt ++ "_" ++ meth)%string)) pc (S cnt)
+                  (mkEff (e_guard eff0) (e_writes eff0) (e_calls eff0 ++ [(pc, meth, s, cnt, existT _ (Syntax.arg s) (joinE m1))]) (e_fail eff0) (e_nwrites eff0))) as (Rv & Rc & Sh).
+      apply Shift_en in Sh. destruct Sh as (Wsh & Csh & Gsh).
+      pose proof (joinE_sound rho (fun T a b => a = b) _ _ _ E) as Hj. cbn in Hj.
+      rewrite Gsh in Hg. rewrite Wsh in Hnd. rewrite Csh in Hnc.
+      cbn [e_writes e_calls e_guard eff0 enW enC app] in Hg, Hnd, Hnc. rewrite Hpc in Hnc.
+      cbn [den eTrue evalConstT] in Hg. cbn [andb orb negb] in Hg.
+      cbn [map fst] in Hnc. inversion Hnc as [|? ? Hni Hnc']; subst.
+      destruct (IH (SVar (ret s) ("c" ++ nstr cnt ++ "_" ++ meth)%string) (rho (ret s) ("c" ++ nstr cnt ++ "_" ++ meth)%string) eq_refl pc (S cnt) Hpc Hg Hnd Hnc') as (upd & calls & S0 & W & C).
+      assert (Hnone: M.find meth calls = None) by (apply C; exact Hni).
+      exists upd, (M.add meth (existT _ s (evalExpr m2, rho (ret s) ("c" ++ nstr cnt ++ "_" ++ meth)%string)) calls). rewrite Rv.
+      refine (conj _ (conj _ _)).
+      + eapply SemMCall; [exact Hnone|reflexivity|exact S0].
+      + intro r'. rewrite W. rewrite Wsh. reflexivity.
+      + intro m. rewrite Csh. cbn [e_calls eff0 app enC]. rewrite Hpc. cbn [map fst In].
+        destruct (String.eqb m meth) eqn:Em.
+        * apply String.eqb_eq in Em. subst. rewrite M.find_add_1. split; [discriminate|]. intro H0. exfalso. apply H0. left. reflexivity.
+        * assert (Hn: m <> meth) by (intro; subst; rewrite String.eqb_refl in Em; discriminate).
+          rewrite M.find_add_2 by exact Hn. rewrite C. split; intros H0 H1; apply H0; [destruct H1 as [H1|H1]; [exfalso; apply Hn; symmetry; exact H1|exact H1]|right; exact H1].
+    - (* Let *)
+      cbn [symA]. intros Hpc Hg Hnd Hnc.
+      pose proof (joinE_sound rho (fun T a b => a = b) _ _ _ E) as Hj. cbn in Hj.
+      destruct (IH (joinE e1) (evalExpr e2) Hj pc cnt Hpc Hg Hnd Hnc) as (upd & calls & S & W & C).
+      exists upd, calls. split; [apply SemLet; exact S|auto].
+    - (* Nondet *)
+      cbn [symA]. intros Hpc Hg Hnd Hnc.
+      destruct (IH (SVar k ("nd" ++ nstr cnt)) (rho k ("nd" ++ nstr cnt)) eq_refl pc (S cnt) Hpc Hg Hnd Hnc) as (upd & calls & S & W & C).
+      exists upd, calls. split; [apply (SemReadNondet (SyntaxKind k) (rho k ("nd" ++ nstr cnt))); exact S|auto].
+    - (* ReadReg *)
+      cbn [symA]. intros Hpc Hg Hnd Hnc.
+      destruct (IH (SVar k ("r_" ++ r)) (rho k ("r_" ++ r)) eq_refl pc cnt Hpc Hg Hnd Hnc) as (upd & calls & S & W & C).
+      exists upd, calls. split; [eapply SemReadReg; [exact (Hold r k Hin)|exact S]|auto].
+    - (* WriteReg *)
+      cbn [symA]. intros Hpc Hg Hnd Hnc.
+      destruct (symA_shift _ a1 pc cnt (mkEff (e_guard eff0) (e_writes eff0 ++ [(pc, r, existT _ k (joinE e1))]) (e_calls eff0) (e_fail eff0) (e_nwrites eff0))) as (Rv & Rc & Sh).
+      apply Shift_en in Sh. destruct Sh as (Wsh & Csh & Gsh).
+      pose proof (joinE_sound rho (fun T a b => a = b) _ _ _ E) as Hj. cbn in Hj.
+      rewrite Gsh in Hg. rewrite Wsh in Hnd. rewrite Csh in Hnc.
+      cbn [e_writes e_calls e_guard eff0 enW enC app] in Hg, Hnd, Hnc. rewrite Hpc in Hnd.
+      cbn [den eTrue evalConstT] in Hg. cbn [andb orb negb] in Hg. 
+      cbn [map fst] in Hnd. inversion Hnd as [|? ? Hni Hnd']; subst.
+      destruct (IH pc cnt Hpc Hg Hnd' Hnc) as (upd & calls & S & W & C).
+      assert (Hnone: M.find r upd = None) by (rewrite W; apply lkW_notin; exact Hni).
+      exists (M.add r (existT _ (SyntaxKind k) (evalExpr e2)) upd), calls. rewrite Rv.
+      refine (conj _ (conj _ _)).
+      + eapply SemWriteReg; [exact Hnone|reflexivity|exact S].
+      + intro r'. rewrite Wsh. cbn [e_writes eff0 enW app]. rewrite Hpc. cbn [app lkW].
+        destruct (String.eqb r' r) eqn:Er.
+        * apply String.eqb_eq in Er. subst. rewrite M.find_add_1. rewrite Hj. reflexivity.
+        * assert (Hn: r' <> r) by (intro; subst; rewrite String.eqb_refl in Er; discriminate).
+          rewrite M.find_add_2 by exact Hn. rewrite W. reflexivity.
+      + intro m. rewrite Csh. cbn. apply C.
+    - (* IfElse *)
+      intros Hpc Hg Hnd Hnc.
+      pose proof (joinE_sound rho (fun T a b => a = b) _ _ _ E) as Hj. cbn in Hj.
+      cbn [symA] in Hg, Hnd, Hnc |- *. revert Hg Hnd Hnc.
+      destruct (symA ta1 (eAnd pc (joinE p1)) cnt eff0) as [[rt cnt1] d1] eqn:Eta.
+      destruct (symA fa1 (eAnd pc (eNot (joinE p1))) cnt1 d1) as [[rf cnt2] e2] eqn:Efa.
+      intros Hg Hnd Hnc.
+      cbn [fst snd] in Hg, Hnd, Hnc |- *.
+      destruct (symA_shift _ (c1 (SITE (joinE p1) rt rf)) pc cnt2 e2) as (Rv & Rc & Sh).
+      apply Shift_en in Sh. destruct Sh as (Wsh & Csh & Gsh).
+      rewrite Gsh in Hg. rewrite Wsh in Hnd. rewrite Csh in Hnc. rewrite Rv.
+      destruct (den rho (joinE p1)) eqn:Hc.
+      + (* branche then *)
+        assert (Hpc1: den rho (eAnd pc (joinE p1)) = true) by (cbn [den eAnd evalBinBool]; rewrite Hpc, Hc; reflexivity).
+        assert (Hoff: den rho (eAnd pc (eNot (joinE p1))) = false) by (cbn [den eAnd eNot evalBinBool evalUniBool]; rewrite Hpc, Hc; reflexivity).
+        pose proof (symA_off rho _ fa1 _ cnt1 Hoff d1) as Hse. rewrite Efa in Hse. cbn [snd] in Hse.
+        destruct Hse as (SE1 & SE2 & SE3 & SE4).
+        rewrite SE1 in Hnd. rewrite SE2 in Hnc. rewrite SE4 in Hg.
+        apply andb_prop in Hg as [Hgd Hgc].
+        pose proof (IHta (eAnd pc (joinE p1)) cnt) as IT. unfold Concl, runE, runV in IT. rewrite Eta in IT. cbn [fst snd] in IT.
+        pose proof (IHc (SITE (joinE p1) rt rf) (den rho rt) (ltac:(cbn [den]; rewrite Hc; reflexivity)) pc cnt2) as IC. unfold Concl, runE, runV in IC.
+        pose proof Hnd as Hnd0. pose proof Hnc as Hnc0.
+        rewrite map_app in Hnd, Hnc.
+        destruct (nodup_split _ _ Hnd) as [Nd1 Ndc]. destruct (nodup_split _ _ Hnc) as [Nc1 Ncc].
+        destruct (IT Hpc1 Hgd Nd1 Nc1) as (u1 & cs1 & S1 & W1 & C1).
+        destruct (IC Hpc Hgc Ndc Ncc) as (u2 & cs2 & S2 & W2 & C2).
+        destruct (combine _ _ _ _ u1 u2 cs1 cs2 W1 W2 C1 C2 Hnd0 Hnc0) as (HD1 & HD2 & W3 & C3).
+        exists (M.union u1 u2), (M.union cs1 cs2). refine (conj _ (conj _ _)).
+        * eapply SemIfElseTrue; [exact HD1|exact HD2|symmetry; exact Hj|exact S1|exact S2|reflexivity|reflexivity].
+        * intro r. rewrite Wsh, SE1. exact (W3 r).
+        * intro m. rewrite Csh, SE2. exact (C3 m).
+      + (* branche else *)
+        assert (Hoff: den rho (eAnd pc (joinE p1)) = false) by (cbn [den eAnd evalBinBool]; rewrite Hc; apply Bool.andb_false_r).
+        assert (Hpc2: den rho (eAnd pc (eNot (joinE p1))) = true) by (cbn [den eAnd eNot evalBinBool evalUniBool]; rewrite Hpc, Hc; reflexivity).
+        pose proof (symA_off rho _ ta1 _ cnt Hoff eff0) as Hse. rewrite Eta in Hse. cbn [snd] in Hse.
+        destruct Hse as (O1 & O2 & O3 & O4).
+        cbn [e_writes e_calls e_guard eff0 enW enC] in O1, O2, O4.
+        destruct (symA_shift _ fa1 (eAnd pc (eNot (joinE p1))) cnt1 d1) as (Rv2 & Rc2 & Sh2).
+        rewrite Efa in Rv2, Sh2. cbn [snd fst] in Rv2, Sh2.
+        apply Shift_en in Sh2. destruct Sh2 as (Wsh2 & Csh2 & Gsh2).
+        rewrite Wsh2, O1 in Hnd. rewrite Csh2, O2 in Hnc. rewrite Gsh2, O4 in Hg.
+        cbn [app] in Hnd, Hnc. cbn [den eTrue evalConstT] in Hg. cbn [andb orb negb] in Hg.
+        apply andb_prop in Hg as [Hgf Hgc].
+        pose proof (IHfa (eAnd pc (eNot (joinE p1))) cnt1) as IF. unfold Concl, runE, runV in IF.
+        pose proof (IHc (SITE (joinE p1) rt rf) (den rho rf) (ltac:(cbn [den]; rewrite Hc; reflexivity)) pc cnt2) as IC. unfold Concl, runE, runV in IC.
+        pose proof Hnd as Hnd0. pose proof Hnc as Hnc0.
+        rewrite map_app in Hnd, Hnc.
+        destruct (nodup_split _ _ Hnd) as [Nd1 Ndc]. destruct (nodup_split _ _ Hnc) as [Nc1 Ncc].
+        destruct (IF Hpc2 Hgf Nd1 Nc1) as (u1 & cs1 & S1 & W1 & C1).
+        destruct (IC Hpc Hgc Ndc Ncc) as (u2 & cs2 & S2 & W2 & C2).
+        destruct (combine _ _ _ _ u1 u2 cs1 cs2 W1 W2 C1 C2 Hnd0 Hnc0) as (HD1 & HD2 & W3 & C3).
+        exists (M.union u1 u2), (M.union cs1 cs2). refine (conj _ (conj _ _)).
+        * eapply SemIfElseFalse; [exact HD1|exact HD2|symmetry; exact Hj| |exact S2|reflexivity|reflexivity].
+          rewrite <- Rv2 in S1. exact S1.
+        * intro r. rewrite Wsh, Wsh2, O1. cbn [app]. exact (W3 r).
+        * intro m. rewrite Csh, Csh2, O2. cbn [app]. exact (C3 m).
+    - (* Assert *)
+      cbn [symA]. intros Hpc Hg Hnd Hnc.
+      destruct (symA_shift _ a1 pc cnt (mkEff (eAnd (e_guard eff0) (eOr (eNot pc) (joinE p1))) (e_writes eff0) (e_calls eff0) (e_fail eff0) (e_nwrites eff0))) as (Rv & Rc & Sh).
+      apply Shift_en in Sh. destruct Sh as (Wsh & Csh & Gsh).
+      pose proof (joinE_sound rho (fun T a b => a = b) _ _ _ E) as Hj. cbn in Hj.
+      rewrite Gsh in Hg. rewrite Wsh in Hnd. rewrite Csh in Hnc.
+      cbn [e_writes e_calls e_guard eff0 enW enC app] in Hg, Hnd, Hnc.
+      cbn [den eAnd eOr eNot eTrue evalBinBool evalUniBool evalConstT] in Hg. rewrite Hpc, Hj in Hg. cbn [andb orb negb] in Hg.
+      apply andb_prop in Hg as [Hp Hg].
+      destruct (IH pc cnt Hpc Hg Hnd Hnc) as (upd & calls & S & W & C).
+      exists upd, calls. rewrite Rv. split; [|split].
+      + apply SemAssertTrue; [exact Hp|exact S].
+      + intro r. rewrite W. rewrite Wsh. reflexivity.
+      + intro m. rewrite Csh. cbn. apply C.
+    - (* Displ *)
+      cbn [symA]. exact (fun Hpc Hg Hnd Hnc => match IH pc cnt Hpc Hg Hnd Hnc with ex_intro _ upd (ex_intro _ calls (conj Sm (conj W C))) => ex_intro _ upd (ex_intro _ calls (conj (SemDispl _ Sm) (conj W C))) end).
+    - (* Return *)
+      cbn [symA]. intros Hpc Hg Hnd Hnc.
+      pose proof (joinE_sound rho (fun T a b => a = b) _ _ _ E) as Hj. cbn in Hj.
+      exists (M.empty _), (M.empty _). refine (conj _ (conj _ _)).
+      + apply SemReturn; exact Hj.
+      + intro r. rewrite M.find_empty. reflexivity.
+      + intro m. rewrite M.find_empty. split; [intros _ HI; cbn in HI; exact HI|intros _; reflexivity].
+  Qed.
+End ArEx.
