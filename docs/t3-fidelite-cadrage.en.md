@@ -136,7 +136,7 @@ external calls (`enq_rqFromProc`, `deq_rsToProc`) enqueue or dequeue the same da
   (`option (Bit 32)`) is read in two cases, `Some` under the validity variable (`proc_m1_readRq`, payload = data
   register of `mkBramInst`) and `None` under its negation; Kami's `bram.pgm` array (1,024 words) is `mkTop`'s `RegFile`
   bank, outside `mkTop_ns`: combinational read at the requested address (assumption), write compared word by word
-  through an arbitrary index (never by copying the array). `RegFile.v` is not verified here.
+  through an arbitrary index (never by copying the array). `RegFile.v` is proven separately: a word memory (`scripts/formal-regfile.sh`, §5.7).
 
 ### 5.4 Two gaps from Verilog to Kami, found and bounded
 
@@ -183,4 +183,14 @@ through three `Obj.magic` accessors at extraction (`FidSym.v`).
 What therefore remains in the trusted base for T3, besides what was already listed (SymbiYosys, Yosys, the name
 table): the evaluator `symA`/`joinE` and the printer `pw`, checked together by their agreement with `bsc`'s Verilog (a
 misreading of Kami shared by `PP.ml` and `FidSym.v` would get through) and, for printing, by `fid-ops.sh`;
-`formal-sched.py`; the models of the BRAM (`RegFile`) and of the queues (`FIFO2`, proven in-order, T6).
+`formal-sched.py`; the model of the BRAM (`RegFile`, proven a word memory up to the data width, §5.7) and of the queues (`FIFO2`, proven in-order, T6).
+
+### 5.7 The `RegFile` bank is a word memory (2026-11-04)
+
+`scripts/formal-regfile.sh` (properties `verif/formal/regfile_props.v`, inserted into the `bsc` library module, frozen
+copy `verif/formal/gen/RegFile.v`): for any address J, a read at J returns the last word written at J on all five ports,
+whatever is written elsewhere; temporal induction by Yosys's SAT. Proven for the deployed address (10 bits, 1,024
+words) with 1-bit words, and for 16 words of 8 bits; a write ignoring address bit 0 is refuted in both. **Caveat**:
+32-bit words do not conclude (SAT beyond 100 s, no clear cause — 24 bits conclude, 16 do not; `yices` and `abc pdr`
+did not conclude either). The step to 32 bits rests on reading the source: `arr[ADDR_IN] <= D_IN` and
+`D_OUT = arr[ADDR]` copy whole words, the data bits are independent. Not in CI.
