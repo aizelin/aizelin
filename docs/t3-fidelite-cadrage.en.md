@@ -209,4 +209,4 @@ lemmas describe the accumulation of effects. **Not proven**: the existence theor
 `SemAction` with its write and call maps (disjointness of writes across `IfElse`), the native-register case, and the
 proof of `AR` for each of the 24 rules. The shifting of the accumulator by `symA` is proven (`symA_shift`: `ShiftFn`, `ShiftFn_pre`, `ShiftFn_bind`, all action
 constructors, native registers included; it also relies on the three parameters `natSome`, `natIsSome`, `natPayload` of
-`FidSym.v`, realized at extraction). The T3 gap stays mitigated.
+`FidSym.v`, realized at extraction). The effects "enabled" under a valuation (`enW`, `enC`, `enN`) and the lemma `symA_off` (a path whose condition is false adds no enabled effect and leaves the guard unchanged) are proven, a first brick of the existence theorem. Even completed, that theorem does not close T3: the printer from `SExp` to SystemVerilog (`FidPrint.v`) stays unproven, checked operator by operator and rule by rule by Yosys. The T3 gap stays mitigated.

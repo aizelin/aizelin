@@ -331,3 +331,94 @@ Proof.
   - cbn [symA]. apply IH.
   - cbn [symA]. apply ShiftFn_ret.
 Qed.
+
+(** * Effets activés sous une valuation [rho]
+
+    Les écritures, appels et écritures natives d'un [Eff] dont la condition vaut [true] sous [rho]. *)
+
+Section Enabled.
+  Variable rho : forall k, string -> type k.
+
+  Fixpoint enW (ws: list (BExp * string * { k : Kind & SE k })) : list (string * { k : FullKind & fullType type k }) :=
+    match ws with
+    | nil => nil
+    | (c, r, existT _ k v) :: t => if den rho c then (r, existT _ (SyntaxKind k) (den rho v)) :: enW t else enW t
+    end.
+
+  Fixpoint enC (cs: list (BExp * string * SignatureT * nat * { k : Kind & SE k })) : list (string * nat) :=
+    match cs with
+    | nil => nil
+    | (c, m, _, n, _) :: t => if den rho c then (m, n) :: enC t else enC t
+    end.
+
+  Fixpoint enN (ns: list (BExp * string * bool * SExp (Bit 32))) : list (string * bool * word 32) :=
+    match ns with
+    | nil => nil
+    | (c, r, b, v) :: t => if den rho c then (r, b, den rho v) :: enN t else enN t
+    end.
+
+  Lemma enW_app l1 l2 : enW (l1 ++ l2) = enW l1 ++ enW l2.
+  Proof. induction l1 as [|[[c r] [k v]] t IH]; cbn; auto. destruct (den rho c); cbn; now rewrite IH. Qed.
+  Lemma enC_app l1 l2 : enC (l1 ++ l2) = enC l1 ++ enC l2.
+  Proof. induction l1 as [|[[[[c m] s] n] x] t IH]; cbn; auto. destruct (den rho c); cbn; now rewrite IH. Qed.
+  Lemma enN_app l1 l2 : enN (l1 ++ l2) = enN l1 ++ enN l2.
+  Proof. induction l1 as [|[[[c r] b] v] t IH]; cbn; auto. destruct (den rho c); cbn; now rewrite IH. Qed.
+
+  Definition SameEn (e e': Eff) : Prop :=
+    enW (e_writes e') = enW (e_writes e) /\ enC (e_calls e') = enC (e_calls e) /\
+    enN (e_nwrites e') = enN (e_nwrites e) /\ den rho (e_guard e') = den rho (e_guard e).
+
+  Lemma SameEn_trans e1 e2 e3 : SameEn e1 e2 -> SameEn e2 e3 -> SameEn e1 e3.
+  Proof. unfold SameEn; intros (A & B & C & D) (A' & B' & C' & D'); rewrite A', B', C', D'; auto. Qed.
+
+  Definition OffFn {l} (F: Eff -> SE l * nat * Eff) : Prop := forall eff, SameEn eff (snd (F eff)).
+
+  Lemma OffFn_pre {l} (F: Eff -> SE l * nat * Eff) (st: Eff -> Eff) :
+    OffFn F -> (forall eff, SameEn eff (st eff)) -> OffFn (fun eff => F (st eff)).
+  Proof. intros HF Hs eff. exact (SameEn_trans _ _ _ (Hs eff) (HF (st eff))). Qed.
+
+  Lemma OffFn_bind {l1 l} (A: Eff -> SE l1 * nat * Eff) (K: SE l1 -> nat -> Eff -> SE l * nat * Eff) :
+    OffFn A -> (forall r c, OffFn (K r c)) -> OffFn (fun eff => let '(r, c, e) := A eff in K r c e).
+  Proof.
+    intros HA HK eff. cbv beta. destruct (A eff) as [[r c] e] eqn:E.
+    pose proof (HA eff) as H1. rewrite E in H1. cbn in H1.
+    exact (SameEn_trans _ _ _ H1 (HK r c e)).
+  Qed.
+
+  Lemma OffFn_ret {l} (v: SE l) (cnt: nat) : OffFn (fun eff => (v, cnt, eff)).
+  Proof. intro eff. cbn. unfold SameEn; auto. Qed.
+
+  Lemma symA_off lret (a: ActionT SE lret) : forall (pc: BExp) (cnt: nat), den rho pc = false -> OffFn (symA a pc cnt).
+  Proof.
+    induction a as [lr meth s marg cont IH | lr lt e cont IH | lr fk cont IH | lr r fk cont IH | lr r fk e a IH | lr c k ta IHta fa IHfa cont IHc | lr e a IH | lr l a IH | lr e]; intros pc cnt Hpc.
+    - cbn [symA]. eapply OffFn_pre; [apply IH; auto|].
+      intro eff. unfold SameEn; cbn. rewrite enC_app. cbn. rewrite Hpc. repeat split; auto using app_nil_r.
+    - destruct lt; cbn [symA]; apply IH; auto.
+    - destruct fk as [k|T c]; cbn [symA].
+      + apply IH; auto.
+      + eapply OffFn_pre; [apply IH; auto|]. intro eff. unfold SameEn, addFail; cbn. auto.
+    - destruct fk as [k|T c]; cbn [symA].
+      + apply IH; auto.
+      + refine (OffFn_bind (symA (cont (natSome T c (SVar (Bit 32) ("rvd_" ++ r)))) (eAnd pc (SVar Bool ("rvv_" ++ r))) cnt) (fun r1 cnt1 e1 => let '(r0, cnt2, e2) := symA (cont c) (eAnd pc (eNot (SVar Bool ("rvv_" ++ r)))) cnt1 e1 in (SITE (SVar Bool ("rvv_" ++ r)) r1 r0, cnt2, e2)) _ _).
+        * apply IH. cbn [den eAnd evalBinBool]. rewrite Hpc. reflexivity.
+        * intros r1 cnt1.
+          refine (OffFn_bind (symA (cont c) (eAnd pc (eNot (SVar Bool ("rvv_" ++ r)))) cnt1) (fun r0 cnt2 e2 => (SITE (SVar Bool ("rvv_" ++ r)) r1 r0, cnt2, e2)) _ _).
+          -- apply IH. cbn [den eAnd evalBinBool]. rewrite Hpc. reflexivity.
+          -- intros r0 cnt2. apply OffFn_ret.
+    - destruct fk as [k|T c]; cbn [symA].
+      + eapply OffFn_pre; [apply IH; auto|]. intro eff. unfold SameEn; cbn. rewrite enW_app. cbn. rewrite Hpc. repeat split; auto using app_nil_r.
+      + eapply OffFn_pre; [apply IH; auto|]. intro eff. unfold SameEn; cbn. rewrite enN_app. cbn. rewrite Hpc. repeat split; auto using app_nil_r.
+    - cbn [symA].
+      refine (OffFn_bind (symA ta (eAnd pc (joinE c)) cnt) (fun rt cnt1 e1 => let '(rf, cnt2, e2) := symA fa (eAnd pc (eNot (joinE c))) cnt1 e1 in symA (cont (SITE (joinE c) rt rf)) pc cnt2 e2) _ _).
+      + apply IHta. cbn [den eAnd evalBinBool]. rewrite Hpc. reflexivity.
+      + intros rt cnt1.
+        refine (OffFn_bind (symA fa (eAnd pc (eNot (joinE c))) cnt1) (fun rf cnt2 e2 => symA (cont (SITE (joinE c) rt rf)) pc cnt2 e2) _ _).
+        * apply IHfa. cbn [den eAnd evalBinBool]. rewrite Hpc. reflexivity.
+        * intros rf cnt2. apply IHc. auto.
+    - cbn [symA]. eapply OffFn_pre; [apply IH; auto|].
+      intro eff. unfold SameEn; cbn. cbn [den eAnd eOr eNot evalBinBool evalUniBool]. rewrite Hpc. cbn. repeat split; auto.
+      now rewrite Bool.andb_true_r.
+    - cbn [symA]. apply IH; auto.
+    - cbn [symA]. apply OffFn_ret.
+  Qed.
+End Enabled.
