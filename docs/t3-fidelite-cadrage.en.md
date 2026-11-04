@@ -201,10 +201,11 @@ did not conclude either). The step to 32 bits rests on reading the source: `arr[
 in the project's list) lays out route (a) of §5.6: `den` gives the value of a symbolic term; `ER` relates a Kami
 expression instantiated at `SE` with the same one instantiated at `type`; **`joinE_sound`** proves that the embedding
 `joinE` of related expressions has as value their evaluation by `evalExpr` (boolean and binary operators, `ITE`, `Eq`,
-index, field and array reads, vector and array updates, syntactic and native variables); `AR` relates two actions of the
+index, field and array reads, vector, struct and array constructors, updates, syntactic and native variables; the
+constructors go through mutual relations `VR`, `AVR`, `SR` and a combined induction scheme, structs through
+`functional_extensionality_dep`); `AR` relates two actions of the
 same shape (call, `Let_`, nondeterministic read, register read and write, `IfElse`, `Assert_`, `Return`); `Shift` and its
-lemmas describe the accumulation of effects. **Not proven**: the vector, struct and array constructors in `ER` (structs
-need dependent-type conversions on `ilist`), the existence theorem for a
+lemmas describe the accumulation of effects. **Not proven**: the existence theorem for a
 `SemAction` with its write and call maps (disjointness of writes across `IfElse`), the native-register case, and the
 proof of `AR` for each of the 24 rules. The shifting of the accumulator by `symA` is proven (`symA_shift`: `ShiftFn`, `ShiftFn_pre`, `ShiftFn_bind`, all action
 constructors, native registers included; it also relies on the three parameters `natSome`, `natIsSome`, `natPayload` of

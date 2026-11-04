@@ -7,7 +7,7 @@
     théorème [joinE_sound] dit que si deux expressions sont reliées, la valeur du plongement [joinE] de la première
     est l'évaluation [evalExpr] de la seconde. *)
 
-From Coq Require Import String List ZArith Arith Btauto.
+From Coq Require Import String List ZArith Arith Btauto FunctionalExtensionality.
 Require Import Kami.Lib.Word Kami.Syntax Kami.Semantics Kami.Lib.Struct Kami.Lib.ilist Kami.Lib.VectorFacts.
 Require Import fid.FidSym.
 Import ListNotations.
@@ -58,7 +58,57 @@ Section Den.
     end.
 End Den.
 
-Section Rel.
+(** Les images des constructeurs de vecteur et de tableau, écrites comme les fonctions locales de [joinE] et de [den]
+    (convertibles avec elles). *)
+Definition jvec n k (v: Vec (Expr SE (SyntaxKind n)) k) : Vec (SExp n) k :=
+  (fix jv m (v: Vec (Expr SE (SyntaxKind n)) m) : Vec (SExp n) m :=
+     match v with
+     | Vec0 a => Vec0 (joinE a)
+     | VecNext v1 v2 => VecNext (jv _ v1) (jv _ v2)
+     end) k v.
+
+Definition javec n k (v: Vector.t (Expr SE (SyntaxKind n)) k) : Vector.t (SExp n) k :=
+  (fix ja m (v: Vector.t (Expr SE (SyntaxKind n)) m) : Vector.t (SExp n) m :=
+     match v with
+     | Vector.nil _ => Vector.nil _
+     | Vector.cons _ a _ v' => Vector.cons _ (joinE a) _ (ja _ v')
+     end) k v.
+
+Definition denvec (rho : forall k, string -> type k) n k (v: Vec (SExp n) k) : Vec (type n) k :=
+  (fix mv m (v: Vec (SExp n) m) : Vec (type n) m :=
+     match v in Vec _ m return Vec (type n) m with
+     | Vec0 a => Vec0 (den rho a)
+     | VecNext v1 v2 => VecNext (mv _ v1) (mv _ v2)
+     end) k v.
+
+ Definition jstruct n (attrs: Vector.t (Attribute Kind) n)
+  (il: ilist (fun a => Expr SE (SyntaxKind (attrType a))) attrs) : ilist (fun a => SExp (attrType a)) attrs :=
+  (fix ji m (ats: Vector.t (Attribute Kind) m)
+       (il: ilist (fun a => Expr SE (SyntaxKind (attrType a))) ats)
+   : ilist (fun a => SExp (attrType a)) ats :=
+     match il in ilist _ ats return ilist (fun a => SExp (attrType a)) ats with
+     | @inil _ _ => inil _
+     | @icons _ _ a _ _ x il' => icons a (joinE x) (ji _ _ il')
+     end) n attrs il.
+
+Definition denstruct (rho : forall k, string -> type k) n (attrs: Vector.t (Attribute Kind) n)
+  (il: ilist (fun a => SExp (attrType a)) attrs)
+  : forall i : Fin.t n, Vector.nth (Vector.map (fun p => type (attrType p)) attrs) i :=
+  (fix ds m (ats: Vector.t (Attribute Kind) m) (il: ilist (fun a => SExp (attrType a)) ats)
+     : forall i : Fin.t m, Vector.nth (Vector.map (fun p => type (attrType p)) ats) i :=
+     match il in ilist _ ats return forall i : Fin.t _, Vector.nth (Vector.map (fun p => type (attrType p)) ats) i with
+     | @inil _ _ => fun i => Fin.case0 _ i
+     | @icons _ _ a _ _ x il' =>
+       fun i => match i in Fin.t (S m') return
+                      forall (vs: Vector.t (Attribute Kind) m'),
+                        (forall j : Fin.t m', Vector.nth (Vector.map (fun p => type (attrType p)) vs) j) ->
+                        Vector.nth (Vector.map (fun p => type (attrType p)) (Vector.cons _ a _ vs)) i with
+                | Fin.F1 => fun _ _ => den rho x
+                | Fin.FS j => fun _ f => f j
+                end _ (ds _ _ il')
+     end) n attrs il.
+
+ Section Rel.
   Variable rho : forall k, string -> type k.
   Variable Rn : forall T : Type, T -> T -> Prop.
 
@@ -85,7 +135,22 @@ Section Rel.
   | ERReadArrayIndex i k sz a a' b b' : ER _ a a' -> ER _ b b' ->
       ER _ (@ReadArrayIndex SE i k sz a b) (@ReadArrayIndex type i k sz a' b')
   | ERUpdateArray k sz i a a' b b' c c' : ER _ a a' -> ER _ b b' -> ER _ c c' ->
-      ER _ (@UpdateArray SE k sz i a b c) (@UpdateArray type k sz i a' b' c').
+      ER _ (@UpdateArray SE k sz i a b c) (@UpdateArray type k sz i a' b' c')
+  | ERBuildVector n k v v' : VR n k v v' -> ER (SyntaxKind (Vector n k)) (@BuildVector SE n k v) (@BuildVector type n k v')
+  | ERBuildArray n k v v' : AVR n k v v' -> ER (SyntaxKind (Array n k)) (@BuildArray SE n k v) (@BuildArray type n k v')
+  | ERBuildStruct n attrs il il' : SR n attrs il il' ->
+      ER (SyntaxKind (Struct attrs)) (@BuildStruct SE n attrs il) (@BuildStruct type n attrs il')
+  with VR : forall n k, Vec (Expr SE (SyntaxKind n)) k -> Vec (Expr type (SyntaxKind n)) k -> Prop :=
+  | VR0 n a a' : ER (SyntaxKind n) a a' -> VR n 0 (Vec0 a) (Vec0 a')
+  | VRN n k v1 v1' v2 v2' : VR n k v1 v1' -> VR n k v2 v2' -> VR n (S k) (VecNext v1 v2) (VecNext v1' v2')
+  with SR : forall n (attrs: Vector.t (Attribute Kind) n),
+      ilist (fun a => Expr SE (SyntaxKind (attrType a))) attrs -> ilist (fun a => Expr type (SyntaxKind (attrType a))) attrs -> Prop :=
+  | SR0 : SR 0 (Vector.nil _) (inil _) (inil _)
+  | SRC n a attrs x x' il il' : ER (SyntaxKind (attrType a)) x x' -> SR n attrs il il' ->
+      SR (S n) (Vector.cons _ a _ attrs) (icons a x il) (icons a x' il')
+  with AVR : forall n k, Vector.t (Expr SE (SyntaxKind n)) k -> Vector.t (Expr type (SyntaxKind n)) k -> Prop :=
+  | AVR0 n : AVR n 0 (Vector.nil _) (Vector.nil _)
+  | AVRS n k a a' v v' : ER (SyntaxKind n) a a' -> AVR n k v v' -> AVR n (S k) (Vector.cons _ a _ v) (Vector.cons _ a' _ v').
 
   Definition denJ {fk} : JT fk -> fullType type fk :=
     match fk return JT fk -> fullType type fk with
@@ -100,13 +165,36 @@ Section Rel.
     | @NativeKind T c => fun a b => Rn T a b
     end.
 
-  Theorem joinE_sound fk (e1: Expr SE fk) (e2: Expr type fk) (H: ER fk e1 e2) : OkJ (joinE e1) (evalExpr e2).
+  Scheme ER_mut := Induction for ER Sort Prop
+  with VR_mut := Induction for VR Sort Prop
+  with AVR_mut := Induction for AVR Sort Prop
+  with SR_mut := Induction for SR Sort Prop.
+  Combined Scheme ER_comb from ER_mut, VR_mut, AVR_mut, SR_mut.
+
+  Theorem joinE_sound_all :
+    (forall fk (e1: Expr SE fk) (e2: Expr type fk), ER fk e1 e2 -> OkJ (joinE e1) (evalExpr e2)) /\
+    (forall n k v v', VR n k v v' -> denvec rho n k (jvec n k v) = mapVec (@evalExpr _) v') /\
+    (forall n k v v', AVR n k v v' -> Vector.map (@den rho n) (javec n k v) = Vector.map (@evalExpr _) v') /\
+    (forall n attrs il il', SR n attrs il il' ->
+       denstruct rho n attrs (jstruct n attrs il) = ilist_to_fun_m _ _ (fun sk => SyntaxKind (attrType sk)) (fun fk => @evalExpr fk) il').
   Proof.
-    induction H.
-    all: try timeout 20 (cbn [joinE evalExpr OkJ den] in *;
+    apply (ER_comb (fun fk e1 e2 _ => OkJ (joinE e1) (evalExpr e2))
+                   (fun n k v v' _ => denvec rho n k (jvec n k v) = mapVec (@evalExpr _) v')
+                   (fun n k v v' _ => Vector.map (@den rho n) (javec n k v) = Vector.map (@evalExpr _) v')
+                   (fun n attrs il il' _ => denstruct rho n attrs (jstruct n attrs il) = ilist_to_fun_m _ _ (fun sk => SyntaxKind (attrType sk)) (fun fk => @evalExpr fk) il')).
+    all: intros.
+    all: try timeout 20 (cbn [joinE evalExpr OkJ den jvec javec denvec mapVec Vector.map] in *;
            repeat match goal with Hx: den _ (joinE _) = _ |- _ => rewrite Hx end; reflexivity).
-    all: try exact H.
+    all: try first [assumption
+               | exact (f_equal (@evalVec _ _) H)
+               | exact (f_equal (@evalArray _ _) H)].
+    all: try (change (VecNext (denvec rho n k (jvec n k v1)) (denvec rho n k (jvec n k v2)) = VecNext (mapVec (@evalExpr _) v1') (mapVec (@evalExpr _) v2')); rewrite H, H0; reflexivity).
+    all: try (change (Vector.cons _ (den rho (joinE a)) _ (Vector.map (@den rho n) (javec n k v)) = Vector.cons _ (evalExpr a') _ (Vector.map (@evalExpr _) v')); rewrite H0; change (den rho (joinE a) = evalExpr a') in H; rewrite H; reflexivity).
+    all: (apply functional_extensionality_dep; intro i; pattern i; refine (Fin.caseS' i _ _ _); [exact H | intro j; exact (equal_f_dep H0 j)]).
   Qed.
+
+  Theorem joinE_sound fk (e1: Expr SE fk) (e2: Expr type fk) (H: ER fk e1 e2) : OkJ (joinE e1) (evalExpr e2).
+  Proof. exact (proj1 joinE_sound_all fk e1 e2 H). Qed.
 End Rel.
 
 (** * Actions *)
