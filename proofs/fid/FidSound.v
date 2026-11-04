@@ -7,7 +7,7 @@
     théorème [joinE_sound] dit que si deux expressions sont reliées, la valeur du plongement [joinE] de la première
     est l'évaluation [evalExpr] de la seconde. *)
 
-From Coq Require Import String List ZArith Arith.
+From Coq Require Import String List ZArith Arith Btauto.
 Require Import Kami.Lib.Word Kami.Syntax Kami.Semantics Kami.Lib.Struct Kami.Lib.ilist Kami.Lib.VectorFacts.
 Require Import fid.FidSym.
 Import ListNotations.
@@ -108,3 +108,62 @@ Section Rel.
     all: try exact H.
   Qed.
 End Rel.
+
+(** * Actions *)
+
+Section ActRel.
+  Variable rho : forall k, string -> type k.
+  Variable oldRegs : RegsT.
+  Variable decl : list (string * Kind).     (* registres déclarés (syntaxiques) et leur type *)
+
+  (** Deux actions de Kami, à [ty := SE] et à [ty := type], de même forme ; sous un liant, la continuation est reliée
+      pour tout couple de variables reliées par [den rho]. *)
+  Inductive AR : forall lret, ActionT SE lret -> ActionT type lret -> Prop :=
+  | ARMCall lret meth s m1 m2 c1 c2 : ER rho (fun T a b => a = b) (SyntaxKind (arg s)) m1 m2 ->
+      (forall v1 v2, den rho v1 = v2 -> AR lret (c1 v1) (c2 v2)) ->
+      AR lret (MCall meth s m1 c1) (MCall meth s m2 c2)
+  | ARLet lret k e1 e2 c1 c2 : ER rho (fun T a b => a = b) (SyntaxKind k) e1 e2 ->
+      (forall v1 v2, den rho v1 = v2 -> AR lret (c1 v1) (c2 v2)) ->
+      AR lret (@Let_ SE lret (SyntaxKind k) e1 c1) (@Let_ type lret (SyntaxKind k) e2 c2)
+  | ARNondet lret k c1 c2 :
+      (forall v1 v2, den rho v1 = v2 -> AR lret (c1 v1) (c2 v2)) ->
+      AR lret (@ReadNondet SE lret (SyntaxKind k) c1) (@ReadNondet type lret (SyntaxKind k) c2)
+  | ARReadReg lret r k c1 c2 : In (r, k) decl ->
+      (forall v1 v2, den rho v1 = v2 -> AR lret (c1 v1) (c2 v2)) ->
+      AR lret (@ReadReg SE lret r (SyntaxKind k) c1) (@ReadReg type lret r (SyntaxKind k) c2)
+  | ARWriteReg lret r k e1 e2 a1 a2 : ER rho (fun T a b => a = b) (SyntaxKind k) e1 e2 -> AR lret a1 a2 ->
+      AR lret (@WriteReg SE lret r (SyntaxKind k) e1 a1) (@WriteReg type lret r (SyntaxKind k) e2 a2)
+  | ARIfElse lret p1 p2 k ta1 ta2 fa1 fa2 c1 c2 : ER rho (fun T a b => a = b) (SyntaxKind Bool) p1 p2 ->
+      AR k ta1 ta2 -> AR k fa1 fa2 ->
+      (forall v1 v2, den rho v1 = v2 -> AR lret (c1 v1) (c2 v2)) ->
+      AR lret (@IfElse SE lret p1 k ta1 fa1 c1) (@IfElse type lret p2 k ta2 fa2 c2)
+  | ARAssert lret p1 p2 a1 a2 : ER rho (fun T a b => a = b) (SyntaxKind Bool) p1 p2 -> AR lret a1 a2 ->
+      AR lret (Assert_ p1 a1) (Assert_ p2 a2)
+  | ARDispl lret l1 l2 a1 a2 : AR lret a1 a2 -> AR lret (Displ l1 a1) (Displ l2 a2)
+  | ARReturn lret e1 e2 : ER rho (fun T a b => a = b) (SyntaxKind lret) e1 e2 -> AR lret (Return e1) (Return e2).
+End ActRel.
+
+(** * L'accumulateur d'effets de [symA] se décale *)
+
+Local Open Scope list_scope.
+
+Definition Shift (eff d e': Eff) : Prop :=
+  e_writes e' = e_writes eff ++ e_writes d /\ e_calls e' = e_calls eff ++ e_calls d /\
+  e_fail e' = e_fail eff ++ e_fail d /\ e_nwrites e' = e_nwrites eff ++ e_nwrites d /\
+  forall rho, den rho (e_guard e') = (den rho (e_guard eff) && den rho (e_guard d))%bool.
+
+Lemma Shift_eff0 eff : Shift eff eff0 eff.
+Proof.
+  unfold Shift, eff0; cbn. repeat rewrite app_nil_r. repeat split; auto.
+  intro rho; now rewrite Bool.andb_true_r.
+Qed.
+
+Lemma Shift_trans eff d1 d2 e1 e2 d12 :
+  Shift eff d1 e1 -> Shift e1 d2 e2 -> Shift d1 d2 d12 -> Shift eff d12 e2.
+Proof.
+  intros (W1 & C1 & F1 & N1 & G1) (W2 & C2 & F2 & N2 & G2) (W3 & C3 & F3 & N3 & G3).
+  unfold Shift. rewrite W2, W1, W3, C2, C1, C3, F2, F1, F3, N2, N1, N3.
+  repeat rewrite app_assoc. repeat split; auto.
+  intro rho. rewrite G2, G1, G3. now rewrite Bool.andb_assoc.
+Qed.
+

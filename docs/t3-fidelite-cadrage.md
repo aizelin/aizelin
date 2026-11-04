@@ -199,3 +199,17 @@ le bit 0 de l'adresse est réfutée dans les deux. **Réserve** : les mots de 32
 100 s, sans cause claire — 24 bits concluent, 16 non ; `yices` et `abc pdr` n'ont pas conclu non plus). Le passage à 32
 bits repose sur la lecture du source : `arr[ADDR_IN] <= D_IN` et `D_OUT = arr[ADDR]` copient des mots entiers, les bits
 de donnée sont indépendants. Hors CI.
+
+### 5.8 Preuve de l'évaluateur : ce qui est démontré (2026-11-04)
+
+`proofs/fid/FidSound.v` (compilé par `scripts/fid-gen.sh`, sans `Admitted`, seul axiome `functional_extensionality_dep`,
+déjà dans la liste du projet) pose la voie (a) du §5.6 : `den` donne la valeur d'un terme symbolique ; `ER` relie une
+expression de Kami instanciée à `SE` et la même instanciée à `type` ; **`joinE_sound`** démontre que le plongement
+`joinE` d'expressions reliées a pour valeur leur évaluation par `evalExpr` (opérateurs booléens et binaires, `ITE`, `Eq`,
+lectures d'indices, de champs et de tableaux, mises à jour de vecteurs et de tableaux, variables syntaxiques et natives) ;
+`AR` relie deux actions de même forme (appel, `Let_`, lecture non déterministe, lecture et écriture de registre, `IfElse`,
+`Assert_`, `Return`) ; `Shift` et ses lemmes décrivent l'accumulation des effets. **Non démontré** : les constructeurs de
+vecteur, de structure et de tableau dans `ER` (la structure demande des conversions de types dépendants sur `ilist`),
+le décalage de l'accumulateur par `symA`, le théorème d'existence d'un `SemAction` avec ses cartes d'écritures et d'appels
+(disjonction des écritures par `IfElse`), le cas des registres natifs, et la preuve de `AR` pour chacune des 24 règles. Le
+brouillon du lemme de décalage n'est pas versé (inachevé). L'écart T3 reste atténué.

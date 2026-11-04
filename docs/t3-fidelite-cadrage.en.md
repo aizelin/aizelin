@@ -194,3 +194,17 @@ words) with 1-bit words, and for 16 words of 8 bits; a write ignoring address bi
 32-bit words do not conclude (SAT beyond 100 s, no clear cause — 24 bits conclude, 16 do not; `yices` and `abc pdr`
 did not conclude either). The step to 32 bits rests on reading the source: `arr[ADDR_IN] <= D_IN` and
 `D_OUT = arr[ADDR]` copy whole words, the data bits are independent. Not in CI.
+
+### 5.8 Proof of the evaluator: what is established (2026-11-04)
+
+`proofs/fid/FidSound.v` (built by `scripts/fid-gen.sh`, no `Admitted`, only axiom `functional_extensionality_dep`, already
+in the project's list) lays out route (a) of §5.6: `den` gives the value of a symbolic term; `ER` relates a Kami
+expression instantiated at `SE` with the same one instantiated at `type`; **`joinE_sound`** proves that the embedding
+`joinE` of related expressions has as value their evaluation by `evalExpr` (boolean and binary operators, `ITE`, `Eq`,
+index, field and array reads, vector and array updates, syntactic and native variables); `AR` relates two actions of the
+same shape (call, `Let_`, nondeterministic read, register read and write, `IfElse`, `Assert_`, `Return`); `Shift` and its
+lemmas describe the accumulation of effects. **Not proven**: the vector, struct and array constructors in `ER` (structs
+need dependent-type conversions on `ilist`), the shifting of the accumulator by `symA`, the existence theorem for a
+`SemAction` with its write and call maps (disjointness of writes across `IfElse`), the native-register case, and the
+proof of `AR` for each of the 24 rules. The draft of the shifting lemma is not included (unfinished). The T3 gap stays
+mitigated.
