@@ -167,3 +167,79 @@ Proof.
   intro rho. rewrite G2, G1, G3. now rewrite Bool.andb_assoc.
 Qed.
 
+
+(** Une fonction d'effets qui se décale : le résultat ne dépend pas de l'accumulateur de départ, et les effets
+    sont ceux de [eff] suivis de ceux qu'elle produit à partir de [eff0]. *)
+Definition ShiftFn {l} (F: Eff -> SE l * nat * Eff) : Prop :=
+  forall eff, fst (fst (F eff)) = fst (fst (F eff0)) /\ snd (fst (F eff)) = snd (fst (F eff0)) /\
+              Shift eff (snd (F eff0)) (snd (F eff)).
+
+Lemma ShiftFn_pre {l} (F: Eff -> SE l * nat * Eff) (st: Eff -> Eff) :
+  ShiftFn F -> (forall eff, Shift eff (st eff0) (st eff)) -> ShiftFn (fun eff => F (st eff)).
+Proof.
+  intros HF Hs eff. destruct (HF (st eff)) as (R1 & C1 & S1). destruct (HF (st eff0)) as (R2 & C2 & S2).
+  destruct (HF eff0) as (R0 & C0 & S0). cbv beta. split; [congruence|split; [congruence|]].
+  exact (Shift_trans eff (st eff0) _ (st eff) _ _ (Hs eff) S1 S2).
+Qed.
+
+Lemma ShiftFn_bind {l1 l} (A: Eff -> SE l1 * nat * Eff) (K: SE l1 -> nat -> Eff -> SE l * nat * Eff) :
+  ShiftFn A -> (forall r c, ShiftFn (K r c)) ->
+  ShiftFn (fun eff => let '(r, c, e) := A eff in K r c e).
+Proof.
+  intros HA HK eff. cbv beta.
+  destruct (A eff) as [[r c] e] eqn:E1. destruct (A eff0) as [[r0 c0] d] eqn:E0.
+  destruct (HA eff) as (R1 & C1 & S1). rewrite E1, E0 in R1, C1, S1. cbn in R1, C1, S1. subst r0 c0.
+  destruct (HK r c e) as (R2 & C2 & S2). destruct (HK r c d) as (R3 & C3 & S3). destruct (HK r c eff0) as (R0 & C0 & S0).
+  split; [congruence|split; [congruence|]].
+  exact (Shift_trans eff d _ e _ _ S1 S2 S3).
+Qed.
+
+Lemma ShiftFn_ret {l} (v: SE l) (cnt: nat) : ShiftFn (fun eff => (v, cnt, eff)).
+Proof. intro eff. cbn. repeat split; apply Shift_eff0. Qed.
+
+Ltac shtac := unfold Shift, eff0, addFail; cbn; repeat rewrite app_nil_r; repeat split; try reflexivity; try (rewrite app_assoc; reflexivity);
+  intro rho; cbn [den eAnd eOr eNot eTrue evalBinBool evalUniBool evalConstT]; repeat match goal with |- context [den ?r ?x] => destruct (den r x) end; reflexivity.
+
+Lemma symA_shift lret (a: ActionT SE lret) : forall pc cnt, ShiftFn (symA a pc cnt).
+Proof.
+  induction a as [lr meth s marg cont IH | lr lt e cont IH | lr fk cont IH | lr r fk cont IH | lr r fk e a IH | lr c k ta IHta fa IHfa cont IHc | lr e a IH | lr l a IH | lr e]; intros pc cnt.
+  - (* MCall *)
+    cbn [symA]. eapply ShiftFn_pre with (st := (fun eff => mkEff (e_guard eff) (e_writes eff) (e_calls eff ++ [(pc, meth, s, cnt, existT _ (Syntax.arg s) (joinE marg))]) (e_fail eff) (e_nwrites eff))); [apply IH|].
+    intro eff. shtac.
+  - (* Let *)
+    destruct lt; cbn [symA]; apply IH.
+  - (* ReadNondet *)
+    destruct fk as [k|T c]; cbn [symA].
+    + apply IH.
+    + eapply (ShiftFn_pre (symA _ pc cnt) (fun eff => addFail eff "ReadNondet natif")); [apply IH|].
+      intro eff. shtac.
+  - (* ReadReg *)
+    destruct fk as [k|T c]; cbn [symA].
+    + apply IH.
+    + refine (ShiftFn_bind (symA (cont (natSome T c (SVar (Bit 32) ("rvd_" ++ r)))) (eAnd pc (SVar Bool ("rvv_" ++ r))) cnt) (fun r1 cnt1 e1 => let '(r0, cnt2, e2) := symA (cont c) (eAnd pc (eNot (SVar Bool ("rvv_" ++ r)))) cnt1 e1 in (SITE (SVar Bool ("rvv_" ++ r)) r1 r0, cnt2, e2)) _ _).
+      * apply IH.
+      * intros r1 cnt1.
+        refine (ShiftFn_bind (symA (cont c) (eAnd pc (eNot (SVar Bool ("rvv_" ++ r)))) cnt1) (fun r0 cnt2 e2 => (SITE (SVar Bool ("rvv_" ++ r)) r1 r0, cnt2, e2)) _ _).
+        -- apply IH.
+        -- intros r0 cnt2. apply ShiftFn_ret.
+  - (* WriteReg *)
+    destruct fk as [k|T c]; cbn [symA].
+    + eapply (ShiftFn_pre (symA _ pc cnt) (fun eff => mkEff (e_guard eff) (e_writes eff ++ [(pc, r, existT _ k (joinE e))]) (e_calls eff) (e_fail eff) (e_nwrites eff))); [apply IH|].
+      intro eff. shtac.
+    + eapply (ShiftFn_pre (symA _ pc cnt) (fun eff => mkEff (e_guard eff) (e_writes eff) (e_calls eff) (e_fail eff) (e_nwrites eff ++ [(pc, r, natIsSome T (joinE e), natPayload T (joinE e) (SConst (ConstBit (natToWord 32 0))))]))); [apply IH|].
+      intro eff. shtac.
+  - (* IfElse *)
+    cbn [symA].
+    refine (ShiftFn_bind (symA ta (eAnd pc (joinE c)) cnt) (fun rt cnt1 e1 => let '(rf, cnt2, e2) := symA fa (eAnd pc (eNot (joinE c))) cnt1 e1 in symA (cont (SITE (joinE c) rt rf)) pc cnt2 e2) _ _).
+    + apply IHta.
+    + intros rt cnt1.
+      refine (ShiftFn_bind (symA fa (eAnd pc (eNot (joinE c))) cnt1) (fun rf cnt2 e2 => symA (cont (SITE (joinE c) rt rf)) pc cnt2 e2) _ _).
+      * apply IHfa.
+      * intros rf cnt2. apply IHc.
+  - (* Assert *)
+    cbn [symA].
+    eapply (ShiftFn_pre (symA _ pc cnt) (fun eff => mkEff (eAnd (e_guard eff) (eOr (eNot pc) (joinE e))) (e_writes eff) (e_calls eff) (e_fail eff) (e_nwrites eff))); [apply IH|].
+    intro eff. shtac.
+  - cbn [symA]. apply IH.
+  - cbn [symA]. apply ShiftFn_ret.
+Qed.

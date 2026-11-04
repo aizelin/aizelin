@@ -211,5 +211,6 @@ lectures d'indices, de champs et de tableaux, mises à jour de vecteurs et de ta
 `Assert_`, `Return`) ; `Shift` et ses lemmes décrivent l'accumulation des effets. **Non démontré** : les constructeurs de
 vecteur, de structure et de tableau dans `ER` (la structure demande des conversions de types dépendants sur `ilist`),
 le décalage de l'accumulateur par `symA`, le théorème d'existence d'un `SemAction` avec ses cartes d'écritures et d'appels
-(disjonction des écritures par `IfElse`), le cas des registres natifs, et la preuve de `AR` pour chacune des 24 règles. Le
-brouillon du lemme de décalage n'est pas versé (inachevé). L'écart T3 reste atténué.
+(disjonction des écritures par `IfElse`), le cas des registres natifs, et la preuve de `AR` pour chacune des 24 règles. Le décalage de l'accumulateur par `symA` est démontré (`symA_shift` : `ShiftFn`, `ShiftFn_pre`, `ShiftFn_bind`, tous les
+constructeurs d'action, registres natifs compris ; il s'appuie en plus sur les trois paramètres `natSome`, `natIsSome`,
+`natPayload` de `FidSym.v`, réalisés à l'extraction). L'écart T3 reste atténué.
