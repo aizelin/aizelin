@@ -204,7 +204,8 @@ expression instantiated at `SE` with the same one instantiated at `type`; **`joi
 index, field and array reads, vector and array updates, syntactic and native variables); `AR` relates two actions of the
 same shape (call, `Let_`, nondeterministic read, register read and write, `IfElse`, `Assert_`, `Return`); `Shift` and its
 lemmas describe the accumulation of effects. **Not proven**: the vector, struct and array constructors in `ER` (structs
-need dependent-type conversions on `ilist`), the shifting of the accumulator by `symA`, the existence theorem for a
+need dependent-type conversions on `ilist`), the existence theorem for a
 `SemAction` with its write and call maps (disjointness of writes across `IfElse`), the native-register case, and the
-proof of `AR` for each of the 24 rules. The draft of the shifting lemma is not included (unfinished). The T3 gap stays
-mitigated.
+proof of `AR` for each of the 24 rules. The shifting of the accumulator by `symA` is proven (`symA_shift`: `ShiftFn`, `ShiftFn_pre`, `ShiftFn_bind`, all action
+constructors, native registers included; it also relies on the three parameters `natSome`, `natIsSome`, `natPayload` of
+`FidSym.v`, realized at extraction). The T3 gap stays mitigated.
