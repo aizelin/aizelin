@@ -140,7 +140,7 @@ raffinement (§5.4). Conventions du miter :
   (`option (Bit 32)`) se lit en deux cas, `Some` sous la variable de validité (`proc_m1_readRq`, charge = registre de
   données de `mkBramInst`) et `None` sous sa négation ; le tableau `bram.pgm` de Kami (1 024 mots) est le banc
   `RegFile` de `mkTop`, extérieur à `mkTop_ns` : lecture combinatoire à l'adresse demandée (hypothèse), écriture
-  comparée mot par mot par un indice quelconque (jamais par copie du tableau). `RegFile.v` n'est pas vérifié ici.
+  comparée mot par mot par un indice quelconque (jamais par copie du tableau). `RegFile.v` est prouvé à part : mémoire de mots (`scripts/formal-regfile.sh`, §5.7).
 
 ### 5.4 Deux écarts du Verilog à Kami, constatés et bornés
 
@@ -187,4 +187,15 @@ registres natifs (`readVal.pgm`), dont le type n'est pas inspectable, demandent 
 Ce qui reste donc dans la base de confiance pour T3, outre ce qui était déjà listé (SymbiYosys, Yosys, la table des
 noms) : l'évaluateur `symA`/`joinE` et l'imprimeur `pw`, contrôlés ensemble par l'accord avec le Verilog de `bsc` (un
 défaut d'interprétation de Kami commun à `PP.ml` et à `FidSym.v` passerait) et, pour l'impression, par `fid-ops.sh` ;
-`formal-sched.py` ; les modèles de la BRAM (`RegFile`) et des files (`FIFO2`, prouvée en ordre, T6).
+`formal-sched.py` ; le modèle de la BRAM (`RegFile`, prouvé mémoire de mots à un bit de donnée près, §5.7) et des files (`FIFO2`, prouvée en ordre, T6).
+
+### 5.7 Le banc `RegFile` est une mémoire de mots (2026-11-04)
+
+`scripts/formal-regfile.sh` (propriétés `verif/formal/regfile_props.v`, insérées dans le module de la bibliothèque de
+`bsc`, copie figée `verif/formal/gen/RegFile.v`) : pour une adresse quelconque J, une lecture en J rend le dernier mot
+écrit en J sur les cinq ports, quelles que soient les écritures ailleurs ; induction temporelle du SAT de Yosys. Prouvé
+pour l'adresse déployée (10 bits, 1 024 mots) avec des mots d'un bit, et pour 16 mots de 8 bits ; l'écriture qui ignore
+le bit 0 de l'adresse est réfutée dans les deux. **Réserve** : les mots de 32 bits ne concluent pas (SAT au-delà de
+100 s, sans cause claire — 24 bits concluent, 16 non ; `yices` et `abc pdr` n'ont pas conclu non plus). Le passage à 32
+bits repose sur la lecture du source : `arr[ADDR_IN] <= D_IN` et `D_OUT = arr[ADDR]` copient des mots entiers, les bits
+de donnée sont indépendants. Hors CI.
