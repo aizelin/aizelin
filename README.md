@@ -2,8 +2,8 @@
 
 # Aizelin
 
-**Une pile informatique vérifiée, du transistor au programme.**
-Un processeur RISC-V prouvé conforme à sa spécification, un micronoyau prouvé, des programmes compilés par des compilateurs prouvés. Le tout sur FPGA.
+**Une pile informatique vérifiée par étapes, du processeur au programme.**
+Un processeur RISC-V prouvé conforme à sa spécification, un micronoyau prouvé, des programmes compilés par des compilateurs prouvés. Le tout visé sur FPGA (synthèse et placement-routage faits, pas encore d'essai sur carte) ; ce que la preuve ne couvre pas (extraction, synthèse, périphériques…) est listé dans [docs/tcb.md](docs/tcb.md).
 
 [github.com/aizelin](https://github.com/aizelin) · RISC-V RV32IM · Rocq / Kami · bedrock2 · CompCert · Yosys / nextpnr · ECP5
 
@@ -17,7 +17,7 @@ Un processeur RISC-V prouvé conforme à sa spécification, un micronoyau prouv�
 
 ## Sommaire
 
-[Le projet en un coup d'œil](#le-projet-en-un-coup-dœil) · [Pour qui ne connaît pas la technique](#pour-qui-ne-connaît-pas-la-technique) · [Les briques](#les-briques) · [État au 2026-10-29](#état-au-2026-10-29) · [Ce qui est fait](#ce-qui-est-fait) · [Ce qui reste](#ce-qui-reste) · [Choix structurants](#choix-structurants-et-pourquoi) · [Limites connues](#limites-connues-ce-que-la-preuve-ne-couvre-pas) · [Pistes d'amélioration](#pistes-damélioration) · [**More : Aizelin Lab**](#more--aizelin-lab-voir-le-processeur-travailler) · [Organisation du dossier](#organisation-du-dossier) · [Démarrer](#démarrer)
+[Le projet en un coup d'œil](#le-projet-en-un-coup-dœil) · [Pour qui ne connaît pas la technique](#pour-qui-ne-connaît-pas-la-technique) · [Les briques](#les-briques) · [État du projet](#état-du-projet-mis-à-jour-le-2026-11-05) · [Ce qui est fait](#ce-qui-est-fait) · [Ce qui reste](#ce-qui-reste) · [Choix structurants](#choix-structurants-et-pourquoi) · [Limites connues](#limites-connues-ce-que-la-preuve-ne-couvre-pas) · [Pistes d'amélioration](#pistes-damélioration) · [**More : Aizelin Lab**](#more--aizelin-lab-voir-le-processeur-travailler) · [Organisation du dossier](#organisation-du-dossier) · [Démarrer](#démarrer)
 
 ## Le projet en un coup d'œil
 
@@ -34,10 +34,10 @@ Chaque flèche est soit un théorème Rocq, soit un écart explicitement listé 
 | | |
 |---|---|
 | **Processeur** | RV32I + M + Zicsr, traps précis, interruption du timer, PMP à 4 entrées (données **et** fetch) |
-| **Preuves** | 3 axiomes standard pour le socle ; 2 pour le théorème final ; aucun lemme admis |
+| **Preuves** | 3 axiomes standard pour le socle (`end2end_lightbulb`) et pour le théorème final `KHw.hw_system` ; 2 pour la partie logicielle seule (`KFinalC.system_from_reset_C`) ; aucun lemme admis ni axiome non standard |
 | **Silicium** | ≈ 50 000 LUT4 sur ECP5-85k, 5,8 MHz, simulation aux portes identique au RTL |
 | **Logiciel** | micronoyau (processus, messages, tourniquet) + 2 programmes C en mode U |
-| **Tests** | riscv-arch-test 38/38, tests différentiels aléatoires contre une référence indépendante |
+| **Tests** | riscv-arch-test (I, M, `privilege`) : 55 tests, même signature que Sail sur les 55 et que QEMU sur 54 (le 55ᵉ ne diffère que par une adresse absolue) ; tests différentiels aléatoires contre une référence indépendante |
 | **Théorème final** | `KHw.hw_system` : toute exécution du processeur pipeliné Kami (celui extrait en Verilog) depuis la mise sous tension, avec l'image réelle en mémoire, est celle d'une machine dont toute exécution enchaîne autant de phases du système que l'on veut ; avec le lien abstrait de chaque phase (la même exécution `KIso.CRun` pour toutes les phases, isolation abstraite applicable) : `KHwL.hw_system_abs` ; avec l'isolation mémoire de chaque phase (aucun processus n'écrit dans la RAM de l'autre) : `KHwIso.hw_system_iso` ; ce que le système écrit sur son port de sortie (exactement un préfixe de « Hello from CompCert\n » répété, rien d'autre) : `KHwOut.hw_output` ; et qu'elle avance (sur la machine de spécification, pour tout `n`, toute exécution écrit `n` caractères) : `KLive.system_output_live`, et depuis tout point d'une trace du processeur la suite de la sortie est inévitable au niveau de la spécification : `KHwLive.hw_output_live` ; et le processeur pipeliné lui-même la produit : toute trace depuis la mise sous tension se prolonge en une trace qui écrit autant de caractères du message qu'on veut, et rien d'autre : `KHwProg.p4mm_output_progress`, `KHwProg.hw_output_progress` ; partie logicielle seule : `KFinalC.system_from_reset_C` |
 
 ## Pour qui ne connaît pas la technique
@@ -55,7 +55,7 @@ Le nom **Aizelin** désigne l'ensemble de la pile. Chaque couche porte un nom de
 | **Aizelin User** | les programmes utilisateur compilés par CompCert | `sw/user/` |
 | **Aizelin Lab** *(mode Laboratoire)* | l'interface qui montre le processeur et le noyau travailler : rejeu instruction par instruction d'une exécution simulée, chaque événement relié aux énoncés Rocq qui le couvrent ([lab/](lab/README.md)) | voir [More](#more--aizelin-lab-voir-le-processeur-travailler) |
 
-## État au 2026-10-29
+## État du projet (mis à jour le 2026-11-05)
 
 | Jalon | Sujet | État |
 |---|---|---|
@@ -78,7 +78,7 @@ Détail, dates et critères de sortie : [PLAN.md](PLAN.md). Journaux techniques 
 ## Ce qui est fait
 
 - **Socle réellement vérifié.** Le théorème de la démo bedrock2 (`end2end_lightbulb`) publié par l'amont dépendait d'un axiome « tricheur » et de 4 lemmes admis. On a réactivé 19 preuves désactivées, réparé 2 fichiers, démontré les 4 lemmes. Résultat : **3 axiomes standard de logique classique**, rien d'autre.
-- **Chaîne matérielle.** Kami → Bluespec → Verilog (identique en simulation au Verilog livré de 2020), synthèse Yosys, placement-routage nextpnr (ECP5-85k), simulation aux portes, équivalence RTL↔netlist bornée à 12 cycles. Environ 50 000 LUT4, 5,8 MHz.
+- **Chaîne matérielle.** Kami → Bluespec → Verilog (identique en simulation au Verilog livré de 2020), synthèse Yosys, placement-routage nextpnr (ECP5-85k), simulation aux portes, équivalence RTL↔netlist seulement bornée (12 cycles sans M, 140 cycles depuis le reset avec M, mémoire programme coupée ; aucune équivalence non bornée, T4). Environ 50 000 LUT4, 5,8 MHz.
 - **Processeur privilégié.** Extension M, Zicsr, traps précis, interruption du timer (`mip.MSIP` en lecture seule depuis `isa-conf`), PMP à quatre entrées. Deux théorèmes coexistent : **T-user** (la démo, inchangée) et **T-priv** (un pas du matériel correspond à un pas de la spécification privilégiée). Tests différentiels aléatoires contre une référence indépendante ; riscv-arch-test (I, M, `privilege`) : 54 tests sur 55 identiques à QEMU, le dernier ne différant que par une adresse absolue. `misa` se lit `0x40101100` (RV32, I, M, mode U).
 - **Noyau.** Un micronoyau (processus, files de messages, ordonnanceur en tourniquet) écrit en bedrock2, prouvé contre une spécification abstraite, compilé par `compiler_correct`, avec les stubs d'entrée/sortie de trap et `boot.s` prouvés au niveau ISA. La conformité du code compilé, du cycle d'une trap (`trap_cycle`) et du confinement du mode utilisateur par la PMP (`user_phase_cycle`) est démontrée, avec 2 axiomes standard.
 - **Programmes utilisateur.** Un producteur et un consommateur écrits en C, compilés par CompCert, tournent en mode U sous PMP et échangent « Hello from CompCert » caractère par caractère ; la démo s'exécute sur le RTL. Un **validateur de traduction** (décodeur de riscv-coq) vérifie que les binaires contiennent exactement les instructions des `.s`.
