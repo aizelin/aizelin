@@ -12,6 +12,7 @@ Local Open Scope string_scope.
 Section ActRelN.
   Variable rho : forall k, string -> type k.
   Variable decl : list (string * Kind).
+  Variable ndecl : list string.
 
   Inductive RnO : option (SExp (Bit 32)) -> option (type (Bit 32)) -> Prop :=
   | RnNone : RnO None None
@@ -30,7 +31,7 @@ Section ActRelN.
   | ANReadReg lret r k c1 c2 : In (r, k) decl ->
       (forall v1 v2, den rho v1 = v2 -> ARN lret (c1 v1) (c2 v2)) ->
       ARN lret (@ReadReg SE lret r (SyntaxKind k) c1) (@ReadReg type lret r (SyntaxKind k) c2)
-  | ANReadRegN lret r c1 c2 :
+  | ANReadRegN lret r c1 c2 : In r ndecl ->
       (forall v1 v2, RnO v1 v2 -> ARN lret (c1 v1) (c2 v2)) ->
       ARN lret (@ReadReg SE lret r (@NativeKind (option (SExp (Bit 32))) None) c1)
                (@ReadReg type lret r (@NativeKind (option (type (Bit 32))) None) c2)
@@ -52,9 +53,11 @@ Section ActRelN.
   | ANReturn lret e1 e2 : ER rho (fun T a b => a = b) (SyntaxKind lret) e1 e2 -> ARN lret (Return e1) (Return e2).
 End ActRelN.
 
+Definition ndecl : list string := "readVal.pgm" :: nil.
+
 Definition ARNrule (nm: string) := forall rho,
   match rule_of nm with
-  | Some r => ARN rho decl Void (Kami.Lib.Struct.attrType r SE) (Kami.Lib.Struct.attrType r type)
+  | Some r => ARN rho decl ndecl Void (Kami.Lib.Struct.attrType r SE) (Kami.Lib.Struct.attrType r type)
   | None => True
   end.
 
@@ -88,7 +91,7 @@ Ltac arn_tac :=
     | apply ANDispl
     | apply ANMCall; [ern_tac|intros ? ? ?]
     | apply ANIfElse; [ern_tac| | |intros ? ? ?]
-    | apply ANReadRegN; intros ? ? ?; match goal with H: RnO _ _ _ |- _ => destruct H end
+    | apply ANReadRegN; [vm_compute; tauto|]; intros ? ? ?; match goal with H: RnO _ _ _ |- _ => destruct H end
     | eapply ANReadReg; [vm_compute; tauto|intros ? ? ?] ].
 Ltac prove_rulen := intro rho; vm_compute; arn_tac.
 

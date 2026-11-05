@@ -84,6 +84,7 @@ Section ConvN.
   Variable rho : forall k, string -> type k.
   Variable oldRegs : RegsT.
   Variable decl : list (string * Kind).
+  Variable ndecl : list string.
   Hypothesis Hold : forall r k, In (r, k) decl ->
     M.find r oldRegs = Some (existT _ (SyntaxKind k) (rho k ("r_" ++ r))).
   Hypothesis HoldN : forall r x,
@@ -106,10 +107,10 @@ Section ConvN.
       (forall r e, M.find r upd = Some e <-> InAll rho (runE a1 pc cnt) r e) /\
       (forall m, M.find m calls = None <-> ~ In m (map fst (enC rho (e_calls (runE a1 pc cnt))))).
 
-  Theorem ar_convN lret a1 a2 (H: ARN rho decl lret a1 a2) : forall pc cnt, ConclN a1 a2 pc cnt.
+  Theorem ar_convN lret a1 a2 (H: ARN rho decl ndecl lret a1 a2) : forall pc cnt, ConclN a1 a2 pc cnt.
   Proof.
     induction H as [lret meth s m1 m2 c1 c2 E A IH | lret k e1 e2 c1 c2 E A IH | lret k c1 c2 A IH | lret r k c1 c2 Hin A IH
-                   | lret r c1 c2 A IH | lret r k e1 e2 a1 a2 E A IH | lret r a1 a2 A IH | lret r x1 x2 a1 a2 Hx A IH
+                   | lret r c1 c2 Hnin A IH | lret r k e1 e2 a1 a2 E A IH | lret r a1 a2 A IH | lret r x1 x2 a1 a2 Hx A IH
                    | lret p1 p2 k ta1 ta2 fa1 fa2 c1 c2 E Ata IHta Afa IHfa Ac IHc
                    | lret p1 p2 a1 a2 E A IH | lret l1 l2 a1 a2 A IH | lret e1 e2 E];
       intros pc cnt; unfold ConclN, runE, runV; intros Hnd0 upd calls rv Sm Hcc Hpc.
