@@ -140,6 +140,16 @@ Fixpoint tosv {k} (e: SExp k) {struct e} : option sv :=
             | Some l1, Some l2 => Some (interleave l1 l2)
             | _, _ => None end
           end) k0 v)
+  | @SBuildArray n k0 t =>
+    option_map (sv_pack (kw n))
+      ((fix ta m (t: Vector.t (SExp n) m) {struct t} : option (list sv) :=
+          match t with
+          | Vector.nil _ => Some nil
+          | Vector.cons _ c _ t' =>
+            match tosv c, ta _ t' with
+            | Some x, Some l => Some (x :: l)
+            | _, _ => None end
+          end) k0 t)
   | @SBuildStruct n attrs il =>
     (fix ti m (ats: Vector.t (Attribute Kind) m) (il: ilist (fun a => SExp (attrType a)) ats) {struct il} : option sv :=
        match il with
@@ -169,6 +179,17 @@ Proof.
   intros [Hl Hn]. rewrite evs_pack, Hl.
   change (den rho (SBuildVector v)) with (evalVec (denvec rho n k0 v)).
   cbn [encK]. apply packN_ext. intros j Hj. rewrite (Hn j Hj). reflexivity.
+Qed.
+
+Lemma arr_concl rho env n k0 (t: Vector.t (SExp n) k0) (l: list sv) :
+  (length l = k0 /\ forall j (H: (j < k0)%nat),
+     evs env (nth j l (VLit 0 0)) = encK n (evalArray (Vector.map (den rho) t) (Fin.of_nat_lt H))) ->
+  evs env (sv_pack (kw n) l) = encK (Array n k0) (den rho (SBuildArray t)).
+Proof.
+  intros [Hl Hn]. rewrite evs_pack, Hl.
+  change (den rho (SBuildArray t)) with (evalArray (Vector.map (den rho) t)).
+  cbn [encK]. apply packN_ext. intros j Hj.
+  destruct (Compare_dec.lt_dec j k0) as [H|H]; [|lia]. apply Hn.
 Qed.
 
 Section Sound.
@@ -310,7 +331,24 @@ Section Sound.
       pose proof (tosv_sound _ x u Ex) as Hu. cbn [encK] in Hz.
       cbn [evs den]. rewrite Hy, Hz, Hu. symmetry. apply vec_update_ok.
     - discriminate Hv.
-    - discriminate Hv.
+    - (* SBuildArray *)
+      clear Hv0.
+      match type of Hv with option_map _ (?F _ _) = _ => set (TAF := F) in Hv end.
+      destruct (TAF k t) as [l|] eqn:Etv; [|discriminate]. cbn in Hv. injection Hv as <-.
+      refine (arr_concl rho env n k t l _).
+      revert l Etv.
+      refine ((fix go m (t0: Vector.t (SExp n) m) {struct t0} : forall l, TAF m t0 = Some l ->
+                 length l = m /\ forall j (H: (j < m)%nat),
+                   evs env (nth j l (VLit 0 0)) = encK n (evalArray (Vector.map (den rho) t0) (Fin.of_nat_lt H)) := _) k t).
+      intros l Etv. destruct t0 as [|c m' t'].
+      + unfold TAF in Etv. cbn in Etv. injection Etv as <-. split; [reflexivity|]. intros j H. lia.
+      + unfold TAF in Etv. cbn in Etv. fold TAF in Etv.
+        destruct (tosv c) as [x|] eqn:Ec; [|discriminate]. destruct (TAF _ t') as [l'|] eqn:El; [|discriminate].
+        injection Etv as <-. destruct (go _ t' l' El) as [L1 P1].
+        split; [cbn [length]; rewrite L1; reflexivity|].
+        intros j H. destruct j as [|j'].
+        * cbn [nth]. cbn [Vector.map evalArray Fin.of_nat_lt]. exact (tosv_sound _ c x Ec).
+        * cbn [nth]. cbn [Vector.map evalArray Fin.of_nat_lt]. apply P1.
     - discriminate Hv.
   Qed.
 End Sound.
