@@ -140,7 +140,7 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 - [x] ~~OpenLane 2~~ LibreLane 3.0.16 (son successeur), sky130 — **étude faite (2026-11-02)**, [docs/j9-asic.md](docs/j9-asic.md) : cœur (`mkTop`, mémoire d'instructions de 16 Kio en 8 macros SRAM) placé-routé, 5,83 mm², 7,3 MHz au coin typique
 - [x] Simulation gate-level : netlist routée identique au RTL sur 3 000 000 de cycles (bus et sortie de la démonstration)
 
-**Sortie** : GDS qui passe DRC/LVS. **Atteinte en partie** : DRC KLayout et XOR sans erreur ; pas de DRC Magic (Magic dépasse la mémoire de la machine) ; LVS KLayout allégé (2026-11-05) : les netlists correspondent, macros SRAM en boîtes noires ; pas de fabrication.
+**Sortie** : GDS qui passe DRC/LVS. **Atteinte en partie** : DRC KLayout et XOR sans erreur ; DRC Magic seulement par tuiles (2026-11-05 : 360 violations `li.6`, toutes dues à l’allègement du GDS ; macros SRAM exclues ; le dessin complet dépasse la mémoire de la machine) ; LVS KLayout allégé (2026-11-05) : les netlists correspondent, macros SRAM en boîtes noires ; pas de fabrication.
 
 ## Bilan au 2026-10-21
 

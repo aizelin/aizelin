@@ -140,7 +140,7 @@ In order, each with its refinement proof:
 - [x] ~~OpenLane 2~~ LibreLane 3.0.16 (its successor), sky130 — **study done (2026-11-02)**, [docs/j9-asic.en.md](docs/j9-asic.en.md): core (`mkTop`, 16 KiB instruction memory in 8 SRAM macros) placed and routed, 5.83 mm², 7.3 MHz at the typical corner
 - [x] Gate-level simulation: routed netlist identical to the RTL over 3,000,000 cycles (bus and output of the demonstration)
 
-**Exit**: a GDS that passes DRC/LVS. **Partly reached**: KLayout DRC and XOR without errors; no Magic DRC (Magic exceeds the machine's memory); lightened KLayout LVS (2026-11-05): the netlists match, SRAM macros as black boxes; no fabrication.
+**Exit**: a GDS that passes DRC/LVS. **Partly reached**: KLayout DRC and XOR without errors; Magic DRC only by tiles (2026-11-05: 360 `li.6` violations, all due to the GDS lightening; SRAM macros excluded; the full layout exceeds the machine’s memory); lightened KLayout LVS (2026-11-05): the netlists match, SRAM macros as black boxes; no fabrication.
 
 ## Assessment on 2026-10-21
 
