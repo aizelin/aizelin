@@ -116,3 +116,33 @@ Proof.
     assert (Hd: fields_w ats' = (off + w + (fields_w ats' - (off + w)))%nat) by lia.
     rewrite Hd at 1. rewrite slice_hi. reflexivity.
 Qed.
+
+Lemma packN_slice w cnt (f: nat -> Z) j :
+  (j < cnt)%nat -> (forall j, (j < cnt)%nat -> 0 <= f j < 2 ^ Z.of_nat w) ->
+  (packN w cnt f / 2 ^ Z.of_nat (j * w)) mod 2 ^ Z.of_nat w = f j.
+Proof.
+  revert f j. induction cnt as [|c IH]; intros f j Hj H; [lia|]. cbn [packN].
+  assert (Hc: 0 < 2 ^ Z.of_nat w) by (apply Z.pow_pos_nonneg; lia).
+  assert (H0: 0 <= f O < 2 ^ Z.of_nat w) by (apply H; lia).
+  destruct j as [|j'].
+  - cbn [Nat.mul Z.of_nat]. rewrite Z.pow_0_r, Z.div_1_r.
+    rewrite (Z.mul_comm (2 ^ Z.of_nat w)), Z.mod_add by lia. apply Z.mod_small. lia.
+  - assert (E: Z.of_nat (S j' * w) = Z.of_nat w + Z.of_nat (j' * w)) by (rewrite <- Nat2Z.inj_add; f_equal; lia).
+    rewrite E, Z.pow_add_r by lia.
+    assert (Hq: 0 < 2 ^ Z.of_nat (j' * w)) by (apply Z.pow_pos_nonneg; lia).
+    rewrite <- Z.div_div by lia.
+    rewrite (Z.mul_comm (2 ^ Z.of_nat w)), Z.add_comm, Z.div_add_l by lia. rewrite (Z.div_small (f O)) by lia. rewrite Z.add_0_r.
+    apply (IH (fun j => f (S j)) j'); [lia|]. intros j0 Hj0. apply H. lia.
+Qed.
+
+Lemma vec_index_ok k i (v: word i -> type k) (x: word i) :
+  encK k (v x) = (encK (Vector k i) v / 2 ^ (Zmod.unsigned x * Z.of_nat (kw k))) mod 2 ^ Z.of_nat (kw k).
+Proof.
+  assert (Hj: (wordToNat x < Nat.pow 2 i)%nat).
+  { apply Nat2Z.inj_lt. rewrite Z_of_nat_wordToNat, Nat2Z.inj_pow. change (Z.of_nat 2) with 2.
+    exact (proj2 (Word.unsigned_range x)). }
+  pose proof (packN_slice (kw k) (Nat.pow 2 i) (fun j => encK k (v (natToWord i j))) (wordToNat x) Hj
+                (fun j _ => encK_range k (v (natToWord i j)))) as E.
+  cbn beta in E. rewrite natToWord_wordToNat in E. rewrite Nat2Z.inj_mul, Z_of_nat_wordToNat in E.
+  cbn [encK]. exact (eq_sym E).
+Qed.

@@ -19,6 +19,7 @@ Inductive sv : Type :=
 | VSll (w: nat) (a b: sv) | VSrl (a b: sv) | VSra (w: nat) (a b: sv)
 | VConcat (w2: nat) (a b: sv) | VSlice (w lo: nat) (a: sv)
 | VZext (w: nat) (a: sv) | VSext (w1 w2: nat) (a: sv)
+| VIndex (w: nat) (a x: sv)
 | VMux (c a b: sv) | VEq (a b: sv) | VLt (a b: sv) | VSlt (w: nat) (a b: sv).
 
 Fixpoint evs (env: string -> Z) (e: sv) : Z :=
@@ -42,6 +43,7 @@ Fixpoint evs (env: string -> Z) (e: sv) : Z :=
   | VSlice w lo a => sv_slice w lo (evs env a)
   | VZext w a => sv_zext w (evs env a)
   | VSext w1 w2 a => sv_sext w1 w2 (evs env a)
+  | VIndex w a x => sv_index w (evs env a) (evs env x)
   | VMux c a b => if Z.eqb (evs env c) 0 then evs env b else evs env a
   | VEq a b => Z.b2z (Z.eqb (evs env a) (evs env b))
   | VLt a b => Z.b2z (sv_lt (evs env a) (evs env b))
@@ -105,6 +107,10 @@ Fixpoint tosv {k} (e: SExp k) {struct e} : option sv :=
       | Some x, Some y => Some (VEq x y)
       | _, _ => None end
     | _ => None end
+  | @SReadIndex i k0 idx vec =>
+    match tosv idx, tosv vec with
+    | Some x, Some y => Some (VIndex (kw k0) y x)
+    | _, _ => None end
   | @SReadField n ls i s0 => option_map (VSlice (kw (FieldKind ls i)) (field_off ls i)) (tosv s0)
   | _ => None
   end.
@@ -180,7 +186,12 @@ Section Sound.
       + destruct (tosv a) as [x|] eqn:Ea; [|discriminate]. destruct (tosv b) as [y|] eqn:Eb; [|discriminate].
         pose proof (IHa x eq_refl) as Hx. pose proof (IHb y eq_refl) as Hy. injection Hv as <-.
         cbn [evs den encK] in *. rewrite Hx, Hy. symmetry. apply sv_eq_bit_ok.
-    - discriminate Hv.
+    - (* SReadIndex *)
+      destruct (tosv idx) as [x|] eqn:Ei; [|discriminate]. destruct (tosv vec) as [y|] eqn:Ev; [|discriminate].
+      injection Hv as <-. pose proof (IHi x eq_refl) as Hx. pose proof (IHv y eq_refl) as Hy. cbn [encK] in Hx.
+      cbn [evs den]. rewrite Hx, Hy. unfold sv_index, tz, pw2. rewrite Z.shiftr_div_pow2.
+      * symmetry. apply vec_index_ok.
+      * pose proof (Word.unsigned_range (den rho idx)). lia.
     - (* SReadField *)
       destruct (tosv s) as [x|] eqn:Es; cbn in Hv; [|discriminate]. injection Hv as <-.
       pose proof (IHs x eq_refl) as Hx. cbn [evs den]. rewrite Hx. unfold sv_slice, tz, pw2.

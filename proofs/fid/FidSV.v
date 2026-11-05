@@ -26,6 +26,7 @@ Definition sv_slt w a b := Z.ltb (sv_signed w a) (sv_signed w b).
 Definition sv_lt (a b: Z) := Z.ltb a b.
 Definition sv_concat (w2: nat) (a b: Z) := a * pw2 w2 + b.
 Definition sv_slice (w lo: nat) (a: Z) := tz w (Z.shiftr a (Z.of_nat lo)).
+Definition sv_index (w: nat) (a x: Z) := tz w (Z.shiftr a (x * Z.of_nat w)).
 Definition sv_zext (w: nat) (a: Z) := tz w a.
 Definition sv_sext (w1 w2: nat) (a: Z) := tz w2 (sv_signed w1 a).
 
