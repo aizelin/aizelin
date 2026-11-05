@@ -130,3 +130,65 @@ Section Layout.
     split; [apply Z.div_pos; lia|]. apply Z.div_lt_upper_bound; lia.
   Qed.
 End Layout.
+
+Section Ext.
+  Lemma unsigned_cast n n' (w: word n) (H: n = n') :
+    @Zmod.unsigned (2 ^ Z.of_nat n') (match H in _ = m return word m with eq_refl => w end) = Zmod.unsigned w.
+  Proof. destruct H. reflexivity. Qed.
+
+  Lemma unsigned_eq_rec' n n' (w: word n) (H: n = n') :
+    @Zmod.unsigned (2 ^ Z.of_nat n') (eq_rec n (fun n2 : nat => word n2) w n' H) = Zmod.unsigned w.
+  Proof. destruct H. reflexivity. Qed.
+
+  Lemma pow2_mono a b : (a <= b)%nat -> 2 ^ Z.of_nat a <= 2 ^ Z.of_nat b.
+  Proof. intro H. apply Z.pow_le_mono_r; lia. Qed.
+
+  Lemma sv_zext_ok m1 m2 (w: word m1) :
+    @Zmod.unsigned (2 ^ Z.of_nat m2) (evalUniBit (ZeroExtendTrunc m1 m2) w) = sv_zext m2 (Zmod.unsigned w).
+  Proof.
+    cbn [evalUniBit]. unfold evalZeroExtendTrunc. unfold sv_zext, tz, pw2.
+    destruct (Compare_dec.lt_dec m1 m2) as [Hlt|Hge].
+    - refine (eq_trans (unsigned_eq_rec' _ _ _ _) _). rewrite unsigned_zext. symmetry. apply Z.mod_small.
+      pose proof (unsigned_range w). pose proof (pow2_mono m1 m2 ltac:(lia)). lia.
+    - rewrite unsigned_split1. f_equal. refine (unsigned_eq_rec' _ _ _ _).
+  Qed.
+
+  Lemma sv_sext_ok m1 m2 (w: word m1) :
+    @Zmod.unsigned (2 ^ Z.of_nat m2) (evalUniBit (SignExtendTrunc m1 m2) w) =
+    if Nat.leb m2 m1 then sv_slice m2 0 (Zmod.unsigned w) else sv_sext m1 m2 (Zmod.unsigned w).
+  Proof.
+    cbn [evalUniBit]. unfold evalSignExtendTrunc.
+    destruct (Compare_dec.lt_dec m1 m2) as [Hlt|Hge].
+    - assert (Hb: Nat.leb m2 m1 = false) by (apply Nat.leb_gt; lia). rewrite Hb.
+      refine (eq_trans (unsigned_eq_rec' _ _ _ _) _). rewrite unsigned_sext.
+      unfold sv_sext, tz, pw2. rewrite (signed_ok m1 w).
+      assert (E: (m1 + (m2 - m1) = m2)%nat) by lia. rewrite E. reflexivity.
+    - assert (Hb: Nat.leb m2 m1 = true) by (apply Nat.leb_le; lia). rewrite Hb.
+      rewrite unsigned_split1. unfold sv_slice, tz, pw2. cbn [Z.of_nat]. rewrite Z.shiftr_0_r.
+      f_equal. refine (unsigned_eq_rec' _ _ _ _).
+  Qed.
+End Ext.
+
+Definition sv_notb (a: Z) := 1 - a.
+Definition sv_andb (a b: Z) := Z.land a b.
+Definition sv_orb (a b: Z) := Z.lor a b.
+
+Lemma sv_notb_ok (b: bool) : Z.b2z (evalUniBool NegB b) = sv_notb (Z.b2z b).
+Proof. destruct b; reflexivity. Qed.
+Lemma sv_andb_ok (a b: bool) : Z.b2z (evalBinBool AndB a b) = sv_andb (Z.b2z a) (Z.b2z b).
+Proof. destruct a, b; reflexivity. Qed.
+Lemma sv_orb_ok (a b: bool) : Z.b2z (evalBinBool OrB a b) = sv_orb (Z.b2z a) (Z.b2z b).
+Proof. destruct a, b; reflexivity. Qed.
+
+Lemma sv_eq_bit_ok n (x y: word n) :
+  Z.b2z (if isEq (Bit n) x y then true else false) = Z.b2z (Z.eqb (Zmod.unsigned x) (Zmod.unsigned y)).
+Proof.
+  change (isEq (Bit n) x y) with (weq x y). destruct (weq x y) as [E|N].
+  - subst. rewrite Z.eqb_refl. reflexivity.
+  - assert (Hne: Zmod.unsigned x <> Zmod.unsigned y) by (intro H; apply N; apply Zmod.unsigned_inj; exact H).
+    apply Z.eqb_neq in Hne. rewrite Hne. reflexivity.
+Qed.
+
+Lemma sv_eq_bool_ok (x y: bool) :
+  Z.b2z (if isEq Bool x y then true else false) = Z.b2z (Z.eqb (Z.b2z x) (Z.b2z y)).
+Proof. change (isEq Bool x y) with (Bool.bool_dec x y). destruct x, y; reflexivity. Qed.
