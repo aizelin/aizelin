@@ -70,10 +70,7 @@ Qed.
 Fixpoint tosv {k} (e: SExp k) {struct e} : option sv :=
   match e with
   | SVar k0 x => Some (VVar x (kw k0))
-  | @SConst k0 c => match c with
-                    | ConstBool b => Some (VLit 1 (Z.b2z b))
-                    | @ConstBit n w => Some (VLit n (Zmod.unsigned w))
-                    | _ => None end
+  | @SConst k0 c => Some (VLit (kw k0) (encK k0 (evalConstT c)))
   | SUniBool _ a => option_map VNotB (tosv a)
   | SBinBool o a b =>
     match tosv a, tosv b with
@@ -192,7 +189,7 @@ Section Sound.
     - (* SVar *)
       injection Hv as <-. apply Henv.
     - (* SConst *)
-      destruct c; try discriminate; injection Hv as <-; reflexivity.
+      injection Hv as <-. reflexivity.
     - (* SUniBool *)
       destruct (tosv a) as [x|] eqn:Ea; cbn in Hv; [|discriminate]. injection Hv as <-.
       pose proof (tosv_sound _ a x Ea) as Hx. cbn [encK] in Hx. destruct u. fin sv_notb_ok.
