@@ -2,8 +2,8 @@
 
 # Aizelin
 
-**A verified computing stack, from the transistor to the program.**
-A RISC-V processor proved to conform to its specification, a proved microkernel, programs compiled by proved compilers. All of it on an FPGA.
+**A computing stack verified step by step, from the processor to the program.**
+A RISC-V processor proved to conform to its specification, a proved microkernel, programs compiled by proved compilers. All of it aimed at an FPGA (synthesis and place and route done, no board test yet); what the proof does not cover (extraction, synthesis, peripherals…) is listed in [docs/tcb.md](docs/tcb-full.en.md).
 
 [github.com/aizelin](https://github.com/aizelin) · RISC-V RV32IM · Rocq / Kami · bedrock2 · CompCert · Yosys / nextpnr · ECP5
 
@@ -19,7 +19,7 @@ This English version follows the French [README.md](README.md), which remains th
 
 ## Contents
 
-[The project at a glance](#the-project-at-a-glance) · [For non-specialists](#for-non-specialists) · [The building blocks](#the-building-blocks) · [Status on 2026-10-29](#status-on-2026-10-29) · [What is done](#what-is-done) · [What remains](#what-remains) · [Structuring choices](#structuring-choices-and-why) · [Known limits](#known-limits-what-the-proof-does-not-cover) · [Possible improvements](#possible-improvements) · [**More: Aizelin Lab**](#more-aizelin-lab-watching-the-processor-work) · [Repository layout](#repository-layout) · [Getting started](#getting-started)
+[The project at a glance](#the-project-at-a-glance) · [For non-specialists](#for-non-specialists) · [The building blocks](#the-building-blocks) · [Project status](#project-status-updated-2026-11-05) · [What is done](#what-is-done) · [What remains](#what-remains) · [Structuring choices](#structuring-choices-and-why) · [Known limits](#known-limits-what-the-proof-does-not-cover) · [Possible improvements](#possible-improvements) · [**More: Aizelin Lab**](#more-aizelin-lab-watching-the-processor-work) · [Repository layout](#repository-layout) · [Getting started](#getting-started)
 
 ## The project at a glance
 
@@ -36,10 +36,10 @@ Every arrow is either a Rocq theorem or a gap explicitly listed in [docs/tcb.md]
 | | |
 |---|---|
 | **Processor** | RV32I + M + Zicsr, precise traps, timer interrupt, 4-entry PMP (data **and** fetch) |
-| **Proofs** | 3 standard axioms for the foundation; 2 for the final theorem; no admitted lemma |
+| **Proofs** | 3 standard axioms for the foundation (`end2end_lightbulb`) and for the final theorem `KHw.hw_system`; 2 for the software part alone (`KFinalC.system_from_reset_C`); no admitted lemma, no non-standard axiom |
 | **Silicon** | ≈ 50,000 LUT4 on an ECP5-85k, 5.8 MHz, gate-level simulation identical to the RTL |
 | **Software** | microkernel (processes, messages, round robin) + 2 C programs in U mode |
-| **Tests** | riscv-arch-test 38/38, random differential tests against an independent reference |
+| **Tests** | riscv-arch-test (I, M, `privilege`): 55 tests, same signature as Sail on all 55 and as QEMU on 54 (the 55th only differs by an absolute address); random differential tests against an independent reference |
 | **Final theorem** | `KHw.hw_system`: every execution of the pipelined Kami processor (the one extracted to Verilog) from power-on, with the real image in memory, is that of a machine every execution of which chains as many phases of the system as one wants; with the abstract link of every phase (the same execution `KIso.CRun` for all phases, abstract isolation applicable): `KHwL.hw_system_abs`; with the memory isolation of every phase (no process writes into the other's RAM): `KHwIso.hw_system_iso`; what the system writes on its output port (exactly a prefix of “Hello from CompCert\n” repeated, nothing else): `KHwOut.hw_output`; and that it moves forward (on the specification machine, for every `n`, every execution writes `n` characters): `KLive.system_output_live`, and from any point of a processor trace the rest of the output is unavoidable at the specification level: `KHwLive.hw_output_live`; and the pipelined processor itself produces it: every trace from power-on extends to a trace that writes as many characters of the message as one wants, and nothing else: `KHwProg.p4mm_output_progress`, `KHwProg.hw_output_progress`; software part alone: `KFinalC.system_from_reset_C` |
 
 ## For non-specialists
@@ -57,7 +57,7 @@ The name **Aizelin** refers to the whole stack. Each layer has a working name, t
 | **Aizelin User** | the user programs compiled by CompCert | `sw/user/` |
 | **Aizelin Lab** *(Laboratory mode)* | the interface that shows the processor and the kernel at work: instruction-by-instruction replay of a simulated execution, every event linked to the Rocq statements that cover it ([lab/](lab/README.en.md)) | see [More](#more-aizelin-lab-watching-the-processor-work) |
 
-## Status on 2026-10-29
+## Project status (updated 2026-11-05)
 
 | Milestone | Subject | Status |
 |---|---|---|
@@ -80,7 +80,7 @@ Details, dates and exit criteria: [PLAN.md](PLAN.en.md). Technical logs: [docs/j
 ## What is done
 
 - **A foundation that is really verified.** The theorem of the bedrock2 demo (`end2end_lightbulb`) published upstream depended on a “cheating” axiom and 4 admitted lemmas. We re-enabled 19 disabled proofs, repaired 2 files, proved the 4 lemmas. Result: **3 standard axioms of classical logic**, nothing else.
-- **Hardware chain.** Kami → Bluespec → Verilog (identical in simulation to the Verilog shipped in 2020), Yosys synthesis, nextpnr place and route (ECP5-85k), gate-level simulation, RTL↔netlist equivalence bounded to 12 cycles. About 50,000 LUT4, 5.8 MHz.
+- **Hardware chain.** Kami → Bluespec → Verilog (identical in simulation to the Verilog shipped in 2020), Yosys synthesis, nextpnr place and route (ECP5-85k), gate-level simulation, RTL↔netlist equivalence only bounded (12 cycles without M, 140 cycles from reset with M, program memory cut; no unbounded equivalence, T4). About 50,000 LUT4, 5.8 MHz.
 - **Privileged processor.** M extension, Zicsr, precise traps, timer interrupt (`mip.MSIP` read-only since `isa-conf`), four-entry PMP. Two theorems coexist: **T-user** (the demo, unchanged) and **T-priv** (a step of the hardware corresponds to a step of the privileged specification). Random differential tests against an independent reference; riscv-arch-test (I, M, `privilege`): 54 tests out of 55 identical to QEMU, the last one only differing by an absolute address. `misa` reads `0x40101100` (RV32, I, M, U mode).
 - **Kernel.** A microkernel (processes, message queues, round-robin scheduler) written in bedrock2, proved against an abstract specification, compiled by `compiler_correct`, with the trap entry/exit stubs and `boot.s` proved at ISA level. The conformance of the compiled code, of the cycle of a trap (`trap_cycle`) and of the confinement of user mode by the PMP (`user_phase_cycle`) is proved, with 2 standard axioms.
 - **User programs.** A producer and a consumer written in C, compiled by CompCert, run in U mode under PMP and exchange “Hello from CompCert” character by character; the demo runs on the RTL. A **translation validator** (riscv-coq's decoder) checks that the binaries contain exactly the instructions of the `.s` files.
