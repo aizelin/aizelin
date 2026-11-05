@@ -96,7 +96,7 @@ The hypotheses `hw_ok h` and `regs_initialized regs` (reset state) are proved fr
 
 ## 5. What is not proved
 
-The reference list is [tcb.md](tcb.md) (English versions: [summary](tcb.en.md), [full](tcb-full.en.md)). A gap only leaves this list when closed by a proof or an independent check, with a reference.
+The reference list is the French `tcb.md` (English versions: [summary](tcb.en.md), [full](tcb-full.en.md)). A gap only leaves this list when closed by a proof or an independent check, with a reference.
 
 | # | Gap | State (per `tcb.md`) |
 |---|---|---|
