@@ -5,7 +5,7 @@
 From Coq Require Import String List ZArith Arith Lia.
 Require Import Kami.Lib.Word Kami.Syntax Kami.Semantics.
 Require Import Kami.Lib.Struct Kami.Lib.VectorFacts Kami.Lib.ilist.
-Require Import fid.FidSym fid.FidSound fid.FidSV fid.FidSVK fid.FidSVV.
+Require Import fid.FidSym fid.FidSound fid.FidSV fid.FidSVK fid.FidSVV fid.FidSVU fid.FidSVUp.
 Import ListNotations.
 Local Open Scope Z_scope.
 Local Open Scope string_scope.
@@ -21,6 +21,7 @@ Inductive sv : Type :=
 | VConcat (w2: nat) (a b: sv) | VSlice (w lo: nat) (a: sv)
 | VZext (w: nat) (a: sv) | VSext (w1 w2: nat) (a: sv)
 | VIndex (w: nat) (a x: sv)
+| VUpdV (w: nat) (y z x: sv)
 | VMux (c a b: sv) | VEq (a b: sv) | VLt (a b: sv) | VSlt (w: nat) (a b: sv).
 
 Fixpoint evs (env: string -> Z) (e: sv) : Z :=
@@ -45,6 +46,7 @@ Fixpoint evs (env: string -> Z) (e: sv) : Z :=
   | VZext w a => sv_zext w (evs env a)
   | VSext w1 w2 a => sv_sext w1 w2 (evs env a)
   | VIndex w a x => sv_index w (evs env a) (evs env x)
+  | VUpdV w y z x => sv_updv w (evs env y) (evs env z) (evs env x)
   | VMux c a b => if Z.eqb (evs env c) 0 then evs env b else evs env a
   | VEq a b => Z.b2z (Z.eqb (evs env a) (evs env b))
   | VLt a b => Z.b2z (sv_lt (evs env a) (evs env b))
@@ -68,10 +70,7 @@ Qed.
 Fixpoint tosv {k} (e: SExp k) {struct e} : option sv :=
   match e with
   | SVar k0 x => Some (VVar x (kw k0))
-  | @SConst k0 c => match c with
-                    | ConstBool b => Some (VLit 1 (Z.b2z b))
-                    | @ConstBit n w => Some (VLit n (Zmod.unsigned w))
-                    | _ => None end
+  | @SConst k0 c => Some (VLit (kw k0) (encK k0 (evalConstT c)))
   | SUniBool _ a => option_map VNotB (tosv a)
   | SBinBool o a b =>
     match tosv a, tosv b with
@@ -126,6 +125,10 @@ Fixpoint tosv {k} (e: SExp k) {struct e} : option sv :=
     match tosv idx, tosv vec with
     | Some x, Some y => Some (VIndex (kw k0) y x)
     | _, _ => None end
+  | @SUpdateVector i k0 fn idx x0 =>
+    match tosv fn, tosv idx, tosv x0 with
+    | Some y, Some z, Some x => Some (VUpdV (kw k0) y z x)
+    | _, _, _ => None end
   | @SReadField n ls i s0 => option_map (VSlice (kw (FieldKind ls i)) (field_off ls i)) (tosv s0)
   | @SBuildVector n k0 v =>
     option_map (sv_pack (kw n))
@@ -186,7 +189,7 @@ Section Sound.
     - (* SVar *)
       injection Hv as <-. apply Henv.
     - (* SConst *)
-      destruct c; try discriminate; injection Hv as <-; reflexivity.
+      injection Hv as <-. reflexivity.
     - (* SUniBool *)
       destruct (tosv a) as [x|] eqn:Ea; cbn in Hv; [|discriminate]. injection Hv as <-.
       pose proof (tosv_sound _ a x Ea) as Hx. cbn [encK] in Hx. destruct u. fin sv_notb_ok.
@@ -299,7 +302,13 @@ Section Sound.
         change (encK (Struct (Vector.cons _ a m' ats')) (den rho (SBuildStruct (icons a x il'))) =
                 encK (attrType a) (den rho x) * 2 ^ Z.of_nat (fields_w ats') + encK (Struct ats') (den rho (SBuildStruct il'))).
         reflexivity.
-    - discriminate Hv.
+    - (* SUpdateVector *)
+      clear Hv0.
+      destruct (tosv fn) as [y|] eqn:Ef; [|discriminate]. destruct (tosv idx) as [z|] eqn:Ei; [|discriminate].
+      destruct (tosv x) as [u|] eqn:Ex; [|discriminate]. injection Hv as <-.
+      pose proof (tosv_sound _ fn y Ef) as Hy. pose proof (tosv_sound _ idx z Ei) as Hz.
+      pose proof (tosv_sound _ x u Ex) as Hu. cbn [encK] in Hz.
+      cbn [evs den]. rewrite Hy, Hz, Hu. symmetry. apply vec_update_ok.
     - discriminate Hv.
     - discriminate Hv.
     - discriminate Hv.
