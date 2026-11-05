@@ -5,7 +5,7 @@
 From Coq Require Import String Ascii List Arith.
 Require Import Kami.Lib.Word Kami.Lib.FMap Kami.Syntax Kami.Semantics.
 Require Kami.Lib.Struct.
-Require Import fid.FidSym fid.FidSound fid.FidRun fid.FidAR fid.FidKind fid.FidConv fid.FidRho fid.FidGlue fid.FidARN fid.FidConvN.
+Require Import fid.FidSym fid.FidSound fid.FidRun fid.FidAR fid.FidKind fid.FidConv fid.FidRho fid.FidGlue fid.FidARN fid.FidConvN fid.FidExN.
 Local Open Scope string_scope.
 
 Definition nat_name (n: string) : option (bool * string) :=
@@ -96,9 +96,9 @@ Theorem rule_convN nm r (Hr: rule_of nm = Some r) (HAR: ARNrule nm) (HN: NoNDrul
 Proof.
   intro rho. destruct (rho_existsN oldRegs calls decl xs HB WFN) as (Hold & HoldN & Hcc).
   unfold NoNDrule in HN. rewrite Hr in HN.
-  assert (HA: forall rho0, ARN rho0 decl Void (Kami.Lib.Struct.attrType r SE) (Kami.Lib.Struct.attrType r type)).
+  assert (HA: forall rho0, ARN rho0 decl ndecl Void (Kami.Lib.Struct.attrType r SE) (Kami.Lib.Struct.attrType r type)).
   { intro rho0. pose proof (HAR rho0) as H. rewrite Hr in H. exact H. }
-  exact (ar_convN rho oldRegs decl Hold HoldN Hn_some Hn_isT Hn_isF Hn_payS Void _ _ (HA rho) pc cnt HN upd calls rv Sm Hcc Hpc).
+  exact (ar_convN rho oldRegs decl ndecl Hold HoldN Hn_some Hn_isT Hn_isF Hn_payS Void _ _ (HA rho) pc cnt HN upd calls rv Sm Hcc Hpc).
 Qed.
 
 Lemma nond_instFetchRsIgnore : NoNDrule "instFetchRsIgnore". Proof. unfold NoNDrule. nond_tac. Qed.
@@ -106,3 +106,25 @@ Lemma nond_instFetchRq : NoNDrule "instFetchRq". Proof. unfold NoNDrule. nond_ta
 Lemma nond_instFetchRs : NoNDrule "instFetchRs". Proof. unfold NoNDrule. nond_tac. Qed.
 Lemma nond_pgmInitRs : NoNDrule "pgmInitRs". Proof. unfold NoNDrule. nond_tac. Qed.
 Lemma nond_pgmInitRsEnd : NoNDrule "pgmInitRsEnd". Proof. unfold NoNDrule. nond_tac. Qed.
+
+(** Existence pour une règle à registre natif : sous la même hypothèse de contrat, si le chemin est actif, la garde
+    vraie et les clés d'écriture et d'appel sans doublon, il existe une trace de la règle concrète dont les écritures
+    et les appels sont exactement les effets activés (FidExN.v). *)
+Theorem rule_existsN nm r (Hr: rule_of nm = Some r) (HAR: ARNrule nm) rho oldRegs
+  (Hold : forall r0 k, In (r0, k) decl ->
+    M.find r0 oldRegs = Some (existT _ (SyntaxKind k) (rho k ("r_" ++ r0))))
+  (HoldN : forall r0, In r0 ndecl -> exists x,
+    M.find r0 oldRegs = Some (existT _ (@NativeKind (option (type (Bit 32))) None) x) /\
+    den rho (SVar Bool ("rvv_" ++ r0)) = (match x with Some _ => true | None => false end) /\
+    (forall w, x = Some w -> rho (Bit 32) ("rvd_" ++ r0) = w))
+  (Hn_some : forall e, natSome (option (SExp (Bit 32))) None e = Some e)
+  (Hn_isT : forall e, natIsSome (option (SExp (Bit 32))) (Some e) = true)
+  (Hn_isF : natIsSome (option (SExp (Bit 32))) None = false)
+  (Hn_payS : forall e d, natPayload (option (SExp (Bit 32))) (Some e) d = e)
+  (pc: BExp) (cnt: nat) :
+  ConclEN rho oldRegs (Kami.Lib.Struct.attrType r SE) (Kami.Lib.Struct.attrType r type) pc cnt.
+Proof.
+  assert (HA: forall rho0, ARN rho0 decl ndecl Void (Kami.Lib.Struct.attrType r SE) (Kami.Lib.Struct.attrType r type)).
+  { intro rho0. pose proof (HAR rho0) as H. rewrite Hr in H. exact H. }
+  exact (ar_existsN rho oldRegs decl ndecl Hold HoldN Hn_some Hn_isT Hn_isF Hn_payS Void _ _ (HA rho) pc cnt).
+Qed.
