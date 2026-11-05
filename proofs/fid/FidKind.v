@@ -1,4 +1,4 @@
-(** Égalité décidable sur les [Kind] de Kami (absente de la bibliothèque), nécessaire pour construire la valuation
+(** Égalité décidable sur les [Kind] de Kami (Kami fournit aussi [decKind] dans Syntax.v ; cette version a été écrite avant de le repérer), nécessaire pour construire la valuation
     d'une trace (FidConv.v) sans axiome classique. *)
 
 From Coq Require Import String List Arith PeanoNat.
