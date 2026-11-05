@@ -5,7 +5,7 @@
 From Coq Require Import String List ZArith Arith Lia.
 Require Import Kami.Lib.Word Kami.Syntax Kami.Semantics.
 Require Import Kami.Lib.Struct Kami.Lib.VectorFacts Kami.Lib.ilist.
-Require Import fid.FidSym fid.FidSound fid.FidSV fid.FidSVK fid.FidSVV fid.FidSVU fid.FidSVUp.
+Require Import fid.FidSym fid.FidSound fid.FidSV fid.FidSVK fid.FidSVV fid.FidSVU fid.FidSVUp fid.FidSVA.
 Import ListNotations.
 Local Open Scope Z_scope.
 Local Open Scope string_scope.
@@ -22,6 +22,8 @@ Inductive sv : Type :=
 | VZext (w: nat) (a: sv) | VSext (w1 w2: nat) (a: sv)
 | VIndex (w: nat) (a x: sv)
 | VUpdV (w: nat) (y z x: sv)
+| VIndexC (w sz: nat) (y z: sv)
+| VUpdC (w sz: nat) (y z x: sv)
 | VMux (c a b: sv) | VEq (a b: sv) | VLt (a b: sv) | VSlt (w: nat) (a b: sv).
 
 Fixpoint evs (env: string -> Z) (e: sv) : Z :=
@@ -47,6 +49,8 @@ Fixpoint evs (env: string -> Z) (e: sv) : Z :=
   | VSext w1 w2 a => sv_sext w1 w2 (evs env a)
   | VIndex w a x => sv_index w (evs env a) (evs env x)
   | VUpdV w y z x => sv_updv w (evs env y) (evs env z) (evs env x)
+  | VIndexC w sz y z => sv_index w (evs env y) (Z.min (evs env z) (Z.of_nat sz))
+  | VUpdC w sz y z x => sv_updv w (evs env y) (Z.min (evs env z) (Z.of_nat sz)) (evs env x)
   | VMux c a b => if Z.eqb (evs env c) 0 then evs env b else evs env a
   | VEq a b => Z.b2z (Z.eqb (evs env a) (evs env b))
   | VLt a b => Z.b2z (sv_lt (evs env a) (evs env b))
@@ -129,6 +133,14 @@ Fixpoint tosv {k} (e: SExp k) {struct e} : option sv :=
     match tosv fn, tosv idx, tosv x0 with
     | Some y, Some z, Some x => Some (VUpdV (kw k0) y z x)
     | _, _, _ => None end
+  | @SReadArrayIndex i k0 sz idx arr =>
+    match tosv idx, tosv arr with
+    | Some z, Some y => Some (VIndexC (kw k0) sz y z)
+    | _, _ => None end
+  | @SUpdateArray k0 sz i arr idx x0 =>
+    match tosv arr, tosv idx, tosv x0 with
+    | Some y, Some z, Some x => Some (VUpdC (kw k0) sz y z x)
+    | _, _, _ => None end
   | @SReadField n ls i s0 => option_map (VSlice (kw (FieldKind ls i)) (field_off ls i)) (tosv s0)
   | @SBuildVector n k0 v =>
     option_map (sv_pack (kw n))
@@ -159,7 +171,6 @@ Fixpoint tosv {k} (e: SExp k) {struct e} : option sv :=
          | Some y, Some r => Some (VConcat (fields_w ats') y r)
          | _, _ => None end
        end) n attrs il
-  | _ => None
   end.
 
 Fixpoint tvec n m (v: Vec (SExp n) m) {struct v} : option (list sv) :=
@@ -330,7 +341,16 @@ Section Sound.
       pose proof (tosv_sound _ fn y Ef) as Hy. pose proof (tosv_sound _ idx z Ei) as Hz.
       pose proof (tosv_sound _ x u Ex) as Hu. cbn [encK] in Hz.
       cbn [evs den]. rewrite Hy, Hz, Hu. symmetry. apply vec_update_ok.
-    - discriminate Hv.
+    - (* SReadArrayIndex *)
+      clear Hv0.
+      destruct (tosv idx) as [z|] eqn:Ei; [|discriminate]. destruct (tosv vec) as [y|] eqn:Ev; [|discriminate].
+      injection Hv as <-.
+      pose proof (tosv_sound _ idx z Ei) as Hz. pose proof (tosv_sound _ vec y Ev) as Hy. cbn [encK] in Hz.
+      cbn [evs den]. rewrite Hz, Hy. rewrite (natToFin_min sz (wordToNat (den rho idx))).
+      assert (Hj: Z.min (@Zmod.unsigned (2 ^ Z.of_nat i) (den rho idx)) (Z.of_nat sz) = Z.of_nat (Nat.min (wordToNat (den rho idx)) sz))
+        by (rewrite Nat2Z.inj_min, Z_of_nat_wordToNat; reflexivity).
+      rewrite Hj. unfold sv_index, tz, pw2. rewrite Z.shiftr_div_pow2 by (apply Z.mul_nonneg_nonneg; lia).
+      symmetry. apply arr_index_ok. lia.
     - (* SBuildArray *)
       clear Hv0.
       match type of Hv with option_map _ (?F _ _) = _ => set (TAF := F) in Hv end.
@@ -349,6 +369,15 @@ Section Sound.
         intros j H. destruct j as [|j'].
         * cbn [nth]. cbn [Vector.map evalArray Fin.of_nat_lt]. exact (tosv_sound _ c x Ec).
         * cbn [nth]. cbn [Vector.map evalArray Fin.of_nat_lt]. apply P1.
-    - discriminate Hv.
+    - (* SUpdateArray *)
+      clear Hv0.
+      destruct (tosv arr) as [y|] eqn:Ea; [|discriminate]. destruct (tosv idx) as [z|] eqn:Ei; [|discriminate].
+      destruct (tosv x) as [u|] eqn:Ex; [|discriminate]. injection Hv as <-.
+      pose proof (tosv_sound _ arr y Ea) as Hy. pose proof (tosv_sound _ idx z Ei) as Hz.
+      pose proof (tosv_sound _ x u Ex) as Hu. cbn [encK] in Hz.
+      cbn [evs den]. rewrite Hy, Hz, Hu. rewrite (natToFin_min sz (wordToNat (den rho idx))).
+      assert (Hj: Z.min (@Zmod.unsigned (2 ^ Z.of_nat i) (den rho idx)) (Z.of_nat sz) = Z.of_nat (Nat.min (wordToNat (den rho idx)) sz))
+        by (rewrite Nat2Z.inj_min, Z_of_nat_wordToNat; reflexivity).
+      rewrite Hj. symmetry. apply arr_update_ok. lia.
   Qed.
 End Sound.
