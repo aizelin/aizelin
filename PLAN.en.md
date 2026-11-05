@@ -132,7 +132,7 @@ In order, each with its refinement proof:
 
 ### J8 — End-to-end theorem
 - [ ] Composition: kernel isolation + CompCert + CPU refinement (done since: `KHw.hw_system` and its variants, see “End-of-project plan” A5 and [docs/j8-theoreme-final.en.md](docs/j8-theoreme-final.en.md))
-- [ ] `Print Assumptions` without an unexpected axiom (done: the 3 standard axioms)
+- [ ] `Print Assumptions` without an unexpected axiom (done: the 3 standard axioms for `KHw.hw_system`)
 
 **Exit**: `proofs/system/` compiles.
 

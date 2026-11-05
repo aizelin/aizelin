@@ -132,7 +132,7 @@ Dans l'ordre, chacune avec sa preuve de raffinement :
 
 ### J8 — Théorème de bout en bout
 - [ ] Composition : isolation du noyau + CompCert + raffinement du CPU (fait depuis : `KHw.hw_system` et ses variantes, voir « Plan de fin de projet » A5 et [docs/j8-theoreme-final.md](docs/j8-theoreme-final.md))
-- [ ] `Print Assumptions` sans axiome inattendu (fait : les 3 axiomes standard)
+- [ ] `Print Assumptions` sans axiome inattendu (fait : les 3 axiomes standard pour `KHw.hw_system`)
 
 **Sortie** : `proofs/system/` compile.
 
