@@ -1,0 +1,14 @@
+# J9 : jeu de règles LVS sky130 du PDK (libs.tech/klayout/lvs/sky130.lvs) avec des cellules traitées en boîtes noires.
+# Le fichier du PDK est lu et exécuté tel quel, seule la ligne `compare` est précédée de `blank_circuit(...)` pour chaque
+# cellule de la liste $blank (séparée par des virgules) : leur contenu, dans le dessin comme dans le schéma, n'est pas
+# comparé, mais leurs broches et leurs branchements dans le reste du circuit le sont. Variables passées par `-rd` :
+# celles de run_lvs.py du PDK, plus deck=<chemin de sky130.lvs> et blank=<cellules>.
+deck = File.read($deck)
+marker = "#=== COMPARE ===\ncompare"
+raise "marqueur COMPARE introuvable dans #{$deck}" unless deck.include?(marker)
+# le lecteur SPICE met les noms de sous-circuits en majuscules : le schéma ne se vide que sous son nom en majuscules
+blank = ($blank || "").split(",").flat_map { |c| [c.strip, c.strip.upcase] }.map { |c| "blank_circuit(\"#{c}\")" }.join("\n")
+# le comparateur de KLayout départage les structures symétriques (chaînes de tampons identiques) par un retour arrière borné
+# (profondeur 8, complexité de branchement 500 par défaut) : au-delà il déclare des écarts qui n'en sont pas
+limits = "max_depth(#{($max_depth || 64).to_i})\nmax_branch_complexity(#{($max_branch || 100000).to_i})"
+eval(deck.sub(marker, "#=== BOITES NOIRES ===\n" + blank + "\n" + limits + "\n" + marker))
