@@ -146,3 +146,10 @@ Proof.
   cbn beta in E. rewrite natToWord_wordToNat in E. rewrite Nat2Z.inj_mul, Z_of_nat_wordToNat in E.
   cbn [encK]. exact (eq_sym E).
 Qed.
+
+Lemma packN_ext w cnt (f g: nat -> Z) :
+  (forall j, (j < cnt)%nat -> f j = g j) -> packN w cnt f = packN w cnt g.
+Proof.
+  revert f g. induction cnt as [|c IH]; intros f g H; cbn [packN]; [reflexivity|].
+  rewrite (H O ltac:(lia)). f_equal. f_equal. apply IH. intros j Hj. apply H. lia.
+Qed.
