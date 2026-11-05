@@ -18,6 +18,9 @@ Proof.
   - exfalso. apply N. reflexivity.
 Qed.
 
+Lemma castK_refl_some k (v: type k) : match castK (k2 := k) v with Some x => x | None => getDefaultConstNative k end = v.
+Proof. rewrite castK_refl. reflexivity. Qed.
+
 Definition isDigit (c: ascii) : bool := andb (Nat.leb 48 (nat_of_ascii c)) (Nat.leb (nat_of_ascii c) 57).
 
 Fixpoint skipdig (n: string) : string :=
