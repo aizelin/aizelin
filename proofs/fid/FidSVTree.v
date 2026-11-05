@@ -4,7 +4,8 @@
 
 From Coq Require Import String List ZArith Arith Lia.
 Require Import Kami.Lib.Word Kami.Syntax Kami.Semantics.
-Require Import fid.FidSym fid.FidSound fid.FidSV.
+Require Import Kami.Lib.Struct Kami.Lib.VectorFacts.
+Require Import fid.FidSym fid.FidSound fid.FidSV fid.FidSVK.
 Local Open Scope Z_scope.
 Local Open Scope string_scope.
 
@@ -47,18 +48,9 @@ Fixpoint evs (env: string -> Z) (e: sv) : Z :=
   | VSlt w a b => Z.b2z (sv_slt w (evs env a) (evs env b))
   end.
 
-Definition enc (k: Kind) : type k -> Z :=
-  match k return type k -> Z with
-  | Bool => Z.b2z
-  | Bit n => @Zmod.unsigned (2 ^ Z.of_nat n)
-  | _ => fun _ => 0
-  end.
-
-Definition scalar (k: Kind) : Prop := match k with Bool => True | Bit _ => True | _ => False end.
-
 Fixpoint tosv {k} (e: SExp k) {struct e} : option sv :=
   match e with
-  | SVar k0 x => match k0 with Bool => Some (VVar x 1) | Bit n => Some (VVar x n) | _ => None end
+  | SVar k0 x => Some (VVar x (kw k0))
   | @SConst k0 c => match c with
                     | ConstBool b => Some (VLit 1 (Z.b2z b))
                     | @ConstBit n w => Some (VLit n (Zmod.unsigned w))
@@ -106,54 +98,58 @@ Fixpoint tosv {k} (e: SExp k) {struct e} : option sv :=
     match tosv c, tosv a, tosv b with
     | Some z, Some x, Some y => Some (VMux z x y)
     | _, _, _ => None end
-  | SEq a b =>
-    match tosv a, tosv b with
-    | Some x, Some y => Some (VEq x y)
-    | _, _ => None end
+  | @SEq k0 a b =>
+    match k0 with
+    | Bool | Bit _ =>
+      match tosv a, tosv b with
+      | Some x, Some y => Some (VEq x y)
+      | _, _ => None end
+    | _ => None end
+  | @SReadField n ls i s0 => option_map (VSlice (kw (FieldKind ls i)) (field_off ls i)) (tosv s0)
   | _ => None
   end.
 
 Section Sound.
   Variable rho : forall k, string -> type k.
   Variable env : string -> Z.
-  Hypothesis Henv : forall k0 x, scalar k0 -> env x = enc k0 (rho k0 x).
+  Hypothesis Henv : forall k0 x, env x = encK k0 (rho k0 x).
 
   Ltac fin lem :=
-    split; [exact I|]; cbn [evs den enc];
+    cbn [evs den encK];
     repeat match goal with H: evs _ _ = _ |- _ => rewrite H; clear H end; symmetry; apply lem.
 
-  Theorem tosv_sound k (e: SExp k) : forall vv, tosv e = Some vv -> scalar k /\ evs env vv = enc k (den rho e).
+  Theorem tosv_sound k (e: SExp k) : forall vv, tosv e = Some vv -> evs env vv = encK k (den rho e).
   Proof.
     induction e as [k x | k c | u a IHa | o a IHa b IHb | n1 n2 u a IHa | n1 n2 n3 o a IHa b IHb | n1 n2 o a IHa b IHb
                    | k c IHc a IHa b IHb | k a IHa b IHb | i k idx IHi vec IHv | n ls i s IHs | n k v | n attrs il
                    | i k fn IHfn idx IHi x IHx | i k sz idx IHi vec IHv | n k t | k sz i arr IHarr idx IHi x IHx];
       intros vv Hv; cbn [tosv] in Hv.
     - (* SVar *)
-      destruct k as [|n| | |]; try discriminate; injection Hv as <-; (split; [exact I| apply Henv; exact I]).
+      injection Hv as <-. apply Henv.
     - (* SConst *)
-      destruct c; try discriminate; injection Hv as <-; (split; [exact I|reflexivity]).
+      destruct c; try discriminate; injection Hv as <-; reflexivity.
     - (* SUniBool *)
       destruct (tosv a) as [x|] eqn:Ea; cbn in Hv; [|discriminate]. injection Hv as <-.
-      destruct (IHa x eq_refl) as [_ Hx]. cbn [enc] in Hx. destruct u. fin sv_notb_ok.
+      pose proof (IHa x eq_refl) as Hx. cbn [encK] in Hx. destruct u. fin sv_notb_ok.
     - (* SBinBool *)
       destruct (tosv a) as [x|] eqn:Ea; [|discriminate]. destruct (tosv b) as [y|] eqn:Eb; [|discriminate].
-      destruct (IHa x eq_refl) as [_ Hx]. destruct (IHb y eq_refl) as [_ Hy]. cbn [enc] in Hx, Hy.
+      pose proof (IHa x eq_refl) as Hx. pose proof (IHb y eq_refl) as Hy. cbn [encK] in Hx, Hy.
       destruct o; injection Hv as <-; [fin sv_andb_ok|fin sv_orb_ok].
     - (* SUniBit *)
       destruct (tosv a) as [x|] eqn:Ea; cbn in Hv; [|discriminate].
-      destruct (IHa x eq_refl) as [_ Hx]. cbn [enc] in Hx.
+      pose proof (IHa x eq_refl) as Hx. cbn [encK] in Hx.
       destruct u; injection Hv as <-.
       + fin sv_inv_ok.
       + fin sv_neg_ok.
       + fin sv_slice_extract_ok.
       + fin sv_trunc_ok.
       + fin sv_zext_ok.
-      + split; [exact I|]. destruct (Nat.leb n2 n1) eqn:Hl; cbn [evs den enc]; rewrite Hx; symmetry;
+      + destruct (Nat.leb n2 n1) eqn:Hl; cbn [evs den encK]; rewrite Hx; symmetry;
           rewrite sv_sext_ok; rewrite Hl; reflexivity.
       + fin sv_trunclsb_ok.
     - (* SBinBit *)
       destruct (tosv a) as [x|] eqn:Ea; [|discriminate]. destruct (tosv b) as [y|] eqn:Eb; [|discriminate].
-      destruct (IHa x eq_refl) as [_ Hx]. destruct (IHb y eq_refl) as [_ Hy]. cbn [enc] in Hx, Hy.
+      pose proof (IHa x eq_refl) as Hx. pose proof (IHb y eq_refl) as Hy. cbn [encK] in Hx, Hy.
       destruct o; try discriminate; injection Hv as <-.
       + fin sv_add_ok.
       + fin sv_sub_ok.
@@ -166,24 +162,29 @@ Section Sound.
       + fin sv_concat_ok.
     - (* SBinBitBool *)
       destruct (tosv a) as [x|] eqn:Ea; [|discriminate]. destruct (tosv b) as [y|] eqn:Eb; [|discriminate].
-      destruct (IHa x eq_refl) as [_ Hx]. destruct (IHb y eq_refl) as [_ Hy]. cbn [enc] in Hx, Hy.
-      destruct o; injection Hv as <-; (split; [exact I|]); cbn [evs den enc]; rewrite Hx, Hy.
+      pose proof (IHa x eq_refl) as Hx. pose proof (IHb y eq_refl) as Hy. cbn [encK] in Hx, Hy.
+      destruct o; injection Hv as <-; cbn [evs den encK]; rewrite Hx, Hy.
       + rewrite sv_lt_ok. reflexivity.
       + rewrite sv_slt_ok. reflexivity.
     - (* SITE *)
       destruct (tosv c) as [z|] eqn:Ec; [|discriminate]. destruct (tosv a) as [x|] eqn:Ea; [|discriminate].
       destruct (tosv b) as [y|] eqn:Eb; [|discriminate].
-      destruct (IHc z eq_refl) as [_ Hz]. destruct (IHa x eq_refl) as [Hs Hx]. destruct (IHb y eq_refl) as [_ Hy].
-      injection Hv as <-. cbn [enc] in Hz. split; [exact Hs|]. cbn [evs den]. rewrite Hz.
+      pose proof (IHc z eq_refl) as Hz. pose proof (IHa x eq_refl) as Hx. pose proof (IHb y eq_refl) as Hy.
+      injection Hv as <-. cbn [encK] in Hz. cbn [evs den]. rewrite Hz.
       destruct (den rho c); cbn; [exact Hx|exact Hy].
     - (* SEq *)
-      destruct (tosv a) as [x|] eqn:Ea; [|discriminate]. destruct (tosv b) as [y|] eqn:Eb; [|discriminate].
-      destruct (IHa x eq_refl) as [Hs Hx]. destruct (IHb y eq_refl) as [_ Hy]. injection Hv as <-.
-      split; [exact I|]. cbn [evs den enc]. destruct k as [|n| | |]; try (exfalso; exact Hs).
-      + cbn [enc] in Hx, Hy. rewrite Hx, Hy. symmetry. apply sv_eq_bool_ok.
-      + cbn [enc] in Hx, Hy. rewrite Hx, Hy. symmetry. apply sv_eq_bit_ok.
+      destruct k as [|n| | |]; try discriminate.
+      + destruct (tosv a) as [x|] eqn:Ea; [|discriminate]. destruct (tosv b) as [y|] eqn:Eb; [|discriminate].
+        pose proof (IHa x eq_refl) as Hx. pose proof (IHb y eq_refl) as Hy. injection Hv as <-.
+        cbn [evs den encK] in *. rewrite Hx, Hy. symmetry. apply sv_eq_bool_ok.
+      + destruct (tosv a) as [x|] eqn:Ea; [|discriminate]. destruct (tosv b) as [y|] eqn:Eb; [|discriminate].
+        pose proof (IHa x eq_refl) as Hx. pose proof (IHb y eq_refl) as Hy. injection Hv as <-.
+        cbn [evs den encK] in *. rewrite Hx, Hy. symmetry. apply sv_eq_bit_ok.
     - discriminate Hv.
-    - discriminate Hv.
+    - (* SReadField *)
+      destruct (tosv s) as [x|] eqn:Es; cbn in Hv; [|discriminate]. injection Hv as <-.
+      pose proof (IHs x eq_refl) as Hx. cbn [evs den]. rewrite Hx. unfold sv_slice, tz, pw2.
+      rewrite Z.shiftr_div_pow2 by lia. symmetry. apply field_ok.
     - discriminate Hv.
     - discriminate Hv.
     - discriminate Hv.
