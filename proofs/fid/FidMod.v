@@ -7,7 +7,7 @@
 
 From Coq Require Import String List ZArith Arith Lia.
 Require Import Kami.Lib.Word Kami.Syntax Kami.Semantics Kami.Lib.Struct.
-Require Import fid.FidSym fid.FidSound fid.FidSV fid.FidSVK fid.FidSVTree fid.FidFlat fid.FidPrint fid.FidMerge.
+Require Import fid.FidSym fid.FidSound fid.FidSV fid.FidSVK fid.FidSVTree fid.FidFlat fid.FidPrint fid.FidMerge fid.FidMergeN.
 Import ListNotations.
 Local Open Scope list_scope.
 
@@ -134,5 +134,53 @@ Section Mod.
     apply ents_sem_of.
     - intros r k c v Hin. destruct (Hs1 r k c v Hin) as (A & B & _). exact (conj A B).
     - exact (mk_mod_sound _ _ _ Hm Hfr).
+  Qed.
+  (** Même assemblage pour les écritures de registres natifs : trois sorties par registre (écriture, validité,
+      charge). *)
+  Definition EntSemN (M: sv -> Z) (l: list NItem) (r: string) (rc rb rp: sv) : Prop :=
+    (M rc = 1%Z <-> exists c' b' p', In (c', r, b', p') l /\ den rho c' = true) /\
+    (M rc = 1%Z -> exists c' b' p', In (c', r, b', p') l /\ den rho c' = true /\
+       M rb = encK Bool (den rho b') /\ M rp = encK (Bit 32) (den rho p')).
+
+  Fixpoint ents_sem_n (M: sv -> Z) (l: list NItem) (mw: list NEnt) (rs: list sv) : Prop :=
+    match mw, rs with
+    | nil, nil => True
+    | (r, (c, b, p)) :: mr, rc :: rb :: rp :: rest => EntSemN M l r rc rb rp /\ ents_sem_n M l mr rest
+    | _, _ => False
+    end.
+
+  Definition nw_outs (mw: list NEnt) : list OutE :=
+    flat_map (fun e => match e with (r, (c, b, p)) => [existT _ Bool c; existT _ Bool b; existT _ (Bit 32) p] end) mw.
+
+  Lemma ents_sem_n_of (M: sv -> Z) (l: list NItem) (mw: list NEnt) : forall rs,
+    (forall e, In e mw -> EntOk rho l e) ->
+    Forall2 (fun r (o: OutE) => M r = encK (projT1 o) (den rho (projT2 o))) rs (nw_outs mw) ->
+    ents_sem_n M l mw rs.
+  Proof.
+    induction mw as [|[r [[c b] p]] mr IH]; intros rs Hs F; cbn [nw_outs flat_map] in F; cbn [ents_sem_n].
+    - inversion F; subst. exact I.
+    - inversion F as [|rc ? ? ? Hc F1]; subst. inversion F1 as [|rb ? ? ? Hb F2]; subst.
+      inversion F2 as [|rp ? ? ? Hp F3]; subst.
+      cbn [projT1 projT2] in Hc, Hb, Hp. cbn [encK] in Hc, Hb.
+      destruct (Hs _ (or_introl eq_refl)) as [A [B _]].
+      split.
+      + unfold EntSemN. split.
+        * rewrite Hc. split; intro H.
+          -- apply A. destruct (den rho c); [reflexivity|discriminate H].
+          -- apply A in H. rewrite H. reflexivity.
+        * intro H. rewrite Hc in H. assert (Hd: den rho c = true) by (destruct (den rho c); [reflexivity|discriminate H]).
+          destruct (B Hd) as (c' & b' & p' & Hi & Hc' & Hb' & Hp'). exists c', b', p'. repeat split; try assumption.
+          -- rewrite Hb, Hb'. reflexivity.
+          -- rewrite Hp, Hp'. reflexivity.
+      + apply IH; [|exact F3]. intros e Hin. apply Hs. right. exact Hin.
+  Qed.
+
+  Theorem asm_nwrites_sound (ln: list (BExp * string * bool * SExp (Bit 32))) rs ws :
+    mk_mod (nw_outs (rev (merge_nwrites ln nil))) = Some (rs, ws) ->
+    (forall vs, tosv_list (nw_outs (rev (merge_nwrites ln nil))) = Some vs -> Forall fresh vs) ->
+    ents_sem_n (fun r => evs (env_total env (evprog env ws)) r) (map nconv ln) (rev (merge_nwrites ln nil)) rs.
+  Proof.
+    intros Hm Hfr. pose proof (SpecN_rev rho _ _ (merge_nwrites_sound rho ln)) as (_ & Hs1 & _).
+    apply ents_sem_n_of; [exact Hs1|exact (mk_mod_sound _ _ _ Hm Hfr)].
   Qed.
 End Mod.
