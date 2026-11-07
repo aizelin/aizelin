@@ -78,6 +78,17 @@ Definition pnode (base k w: nat) (n: sv) (st: PS) : PS :=
   | VSlt _ a b =>
     let '(x, st) := pref base a st in let '(y, st) := pref base b st in
     fin ("$signed(" ++ x ++ ") < $signed(" ++ y ++ ")") st
+  (* Opérateurs M : [tosv] (sans M) ne les produit jamais, l'afficheur coupe [Mul]/[Div]/[Rem] (repli [pw]).  Cas écrits
+     pour l'exhaustivité du filtrage ; texte jamais engendré. *)
+  | VMul _ a b => let '(x, st) := pref base a st in let '(y, st) := pref base b st in fin (x ++ " * " ++ y) st
+  | VUdiv _ a b => let '(x, st) := pref base a st in let '(y, st) := pref base b st in fin (x ++ " / " ++ y) st
+  | VUmod a b => let '(x, st) := pref base a st in let '(y, st) := pref base b st in fin (x ++ " % " ++ y) st
+  | VSquot _ a b =>
+    let '(x, st) := pref base a st in let '(y, st) := pref base b st in
+    fin ("$signed(" ++ x ++ ") / $signed(" ++ y ++ ")") st
+  | VSrem _ a b =>
+    let '(x, st) := pref base a st in let '(y, st) := pref base b st in
+    fin ("$signed(" ++ x ++ ") % $signed(" ++ y ++ ")") st
   end.
 
 Fixpoint pprog (base k: nat) (ws: list (nat * sv)) (st: PS) : PS :=

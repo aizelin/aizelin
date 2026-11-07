@@ -46,6 +46,11 @@ Fixpoint fresh_b (v: sv) : bool :=
   | VEq a b => fresh_b a && fresh_b b
   | VLt a b => fresh_b a && fresh_b b
   | VSlt w a b => fresh_b a && fresh_b b
+  | VMul w a b => fresh_b a && fresh_b b
+  | VUdiv w a b => fresh_b a && fresh_b b
+  | VUmod a b => fresh_b a && fresh_b b
+  | VSquot w a b => fresh_b a && fresh_b b
+  | VSrem w a b => fresh_b a && fresh_b b
   end.
 
 Lemma fresh_b_sound (v: sv) : fresh_b v = true -> fresh v.
@@ -96,6 +101,17 @@ Definition rule_ok (r: Attribute (Action Void)) : bool :=
 
 Definition rule_translated (r: Attribute (Action Void)) : bool :=
   match tosv_list (rule_outs (symRule r)) with Some _ => true | None => false end.
+
+(** Palier 10 : [tosv_g true] traduit aussi [Mul]/[Div]/[Rem] ; [rule_full] ajoute à [rule_ok] que toutes les sorties de la
+    règle sont traduites, donc que [mk_mod] réussit. *)
+Definition rule_full (r: Attribute (Action Void)) : bool := rule_ok r && rule_translated r.
+
+Lemma rule_translated_mk_mod (r: Attribute (Action Void)) : rule_translated r = true ->
+  exists (rs: list sv) (ws: list (nat * sv)), mk_mod (rule_outs (symRule r)) = Some (rs, ws).
+Proof.
+  unfold rule_translated, mk_mod. destruct (tosv_list (rule_outs (symRule r))) as [vs|]; [|discriminate].
+  intros _. destruct (flat_all vs nil) as [a b]. exists a, b. reflexivity.
+Qed.
 
 Theorem rule_ok_hyps (r: Attribute (Action Void)) : rule_ok r = true ->
   Hkind (e_writes (symRule r)) /\

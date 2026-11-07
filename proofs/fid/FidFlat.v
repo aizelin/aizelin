@@ -174,6 +174,11 @@ Fixpoint svw (v: sv) : nat :=
   | VEq a b => 1
   | VLt a b => 1
   | VSlt w a b => 1
+  | VMul w a b => w
+  | VUdiv w a b => w
+  | VUmod a b => svw a
+  | VSquot w a b => w
+  | VSrem w a b => w
   end.
 
 Fixpoint fresh (v: sv) : Prop :=
@@ -204,6 +209,11 @@ Fixpoint fresh (v: sv) : Prop :=
   | VEq a b => fresh a /\ fresh b
   | VLt a b => fresh a /\ fresh b
   | VSlt w a b => fresh a /\ fresh b
+  | VMul w a b => fresh a /\ fresh b
+  | VUdiv w a b => fresh a /\ fresh b
+  | VUmod a b => fresh a /\ fresh b
+  | VSquot w a b => fresh a /\ fresh b
+  | VSrem w a b => fresh a /\ fresh b
   end.
 
 Fixpoint flat (v: sv) (ws: list (nat * sv)) : sv * list (nat * sv) :=
@@ -234,11 +244,16 @@ Fixpoint flat (v: sv) (ws: list (nat * sv)) : sv * list (nat * sv) :=
   | VEq a b => let '(ra, s1) := flat a ws in let '(rb, s2) := flat b s1 in emit (svw (VEq a b)) (VEq ra rb) s2
   | VLt a b => let '(ra, s1) := flat a ws in let '(rb, s2) := flat b s1 in emit (svw (VLt a b)) (VLt ra rb) s2
   | VSlt w a b => let '(ra, s1) := flat a ws in let '(rb, s2) := flat b s1 in emit (svw (VSlt w a b)) (VSlt w ra rb) s2
+  | VMul w a b => let '(ra, s1) := flat a ws in let '(rb, s2) := flat b s1 in emit (svw (VMul w a b)) (VMul w ra rb) s2
+  | VUdiv w a b => let '(ra, s1) := flat a ws in let '(rb, s2) := flat b s1 in emit (svw (VUdiv w a b)) (VUdiv w ra rb) s2
+  | VUmod a b => let '(ra, s1) := flat a ws in let '(rb, s2) := flat b s1 in emit (svw (VUmod a b)) (VUmod ra rb) s2
+  | VSquot w a b => let '(ra, s1) := flat a ws in let '(rb, s2) := flat b s1 in emit (svw (VSquot w a b)) (VSquot w ra rb) s2
+  | VSrem w a b => let '(ra, s1) := flat a ws in let '(rb, s2) := flat b s1 in emit (svw (VSrem w a b)) (VSrem w ra rb) s2
   end.
 
 Theorem flat_sound env (v: sv) : forall ws, fresh v -> post env v ws (fst (flat v ws)) (snd (flat v ws)).
 Proof.
-  induction v as [x w | w z | a IHa | a IHa b IHb | a IHa b IHb | w a IHa | w a IHa | w a IHa b IHb | w a IHa b IHb | a IHa b IHb | a IHa b IHb | a IHa b IHb | w a IHa b IHb | a IHa b IHb | w a IHa b IHb | w2 a IHa b IHb | w lo a IHa | w a IHa | w1 w2 a IHa | w a IHa b IHb | w a IHa b IHb c IHc | w sz a IHa b IHb | w sz a IHa b IHb c IHc | a IHa b IHb c IHc | a IHa b IHb | a IHa b IHb | w a IHa b IHb]; intros ws Hfr; cbn [flat].
+  induction v as [x w | w z | a IHa | a IHa b IHb | a IHa b IHb | w a IHa | w a IHa | w a IHa b IHb | w a IHa b IHb | a IHa b IHb | a IHa b IHb | a IHa b IHb | w a IHa b IHb | a IHa b IHb | w a IHa b IHb | w2 a IHa b IHb | w lo a IHa | w a IHa | w1 w2 a IHa | w a IHa b IHb | w a IHa b IHb c IHc | w sz a IHa b IHb | w sz a IHa b IHb c IHc | a IHa b IHb c IHc | a IHa b IHb | a IHa b IHb | w a IHa b IHb | w a IHa b IHb | w a IHa b IHb | a IHa b IHb | w a IHa b IHb | w a IHa b IHb]; intros ws Hfr; cbn [flat].
   - cbn [fresh] in Hfr. refine (conj (ex_intro _ [] (eq_sym (app_nil_r ws))) (conj _ _)).
     + cbn [fst snd ref_ok]. rewrite Hfr. exact I.
     + cbn [fst snd evs]. unfold env_total. rewrite Hfr. reflexivity.
@@ -437,4 +452,44 @@ Proof.
     pose proof (IHa ws Fra) as P1. rewrite E1 in P1. cbn [fst snd] in P1.
     pose proof (IHb s1 Frb) as P2. rewrite E2 in P2. cbn [fst snd] in P2.
     exact (bin_ok env (fun q0 q1 => VSlt w q0 q1) ((fun x y => Z.b2z (sv_slt w x y))) (VSlt w a b) a b ws ra rb s1 s2 _ ltac:(intros e r1 r2; reflexivity) eq_refl P1 P2).
+  - (* VMul *)
+    cbn [fresh] in Hfr.
+    destruct Hfr as [Fra Frb].
+    destruct (flat a ws) as [ra s1] eqn:E1.
+    destruct (flat b s1) as [rb s2] eqn:E2.
+    pose proof (IHa ws Fra) as P1. rewrite E1 in P1. cbn [fst snd] in P1.
+    pose proof (IHb s1 Frb) as P2. rewrite E2 in P2. cbn [fst snd] in P2.
+    exact (bin_ok env (fun q0 q1 => VMul w q0 q1) (fun x y => sv_mul w x y) (VMul w a b) a b ws ra rb s1 s2 _ ltac:(intros e r1 r2; reflexivity) eq_refl P1 P2).
+  - (* VUdiv *)
+    cbn [fresh] in Hfr.
+    destruct Hfr as [Fra Frb].
+    destruct (flat a ws) as [ra s1] eqn:E1.
+    destruct (flat b s1) as [rb s2] eqn:E2.
+    pose proof (IHa ws Fra) as P1. rewrite E1 in P1. cbn [fst snd] in P1.
+    pose proof (IHb s1 Frb) as P2. rewrite E2 in P2. cbn [fst snd] in P2.
+    exact (bin_ok env (fun q0 q1 => VUdiv w q0 q1) (fun x y => sv_udiv w x y) (VUdiv w a b) a b ws ra rb s1 s2 _ ltac:(intros e r1 r2; reflexivity) eq_refl P1 P2).
+  - (* VUmod *)
+    cbn [fresh] in Hfr.
+    destruct Hfr as [Fra Frb].
+    destruct (flat a ws) as [ra s1] eqn:E1.
+    destruct (flat b s1) as [rb s2] eqn:E2.
+    pose proof (IHa ws Fra) as P1. rewrite E1 in P1. cbn [fst snd] in P1.
+    pose proof (IHb s1 Frb) as P2. rewrite E2 in P2. cbn [fst snd] in P2.
+    exact (bin_ok env (fun q0 q1 => VUmod q0 q1) (fun x y => sv_umod x y) (VUmod a b) a b ws ra rb s1 s2 _ ltac:(intros e r1 r2; reflexivity) eq_refl P1 P2).
+  - (* VSquot *)
+    cbn [fresh] in Hfr.
+    destruct Hfr as [Fra Frb].
+    destruct (flat a ws) as [ra s1] eqn:E1.
+    destruct (flat b s1) as [rb s2] eqn:E2.
+    pose proof (IHa ws Fra) as P1. rewrite E1 in P1. cbn [fst snd] in P1.
+    pose proof (IHb s1 Frb) as P2. rewrite E2 in P2. cbn [fst snd] in P2.
+    exact (bin_ok env (fun q0 q1 => VSquot w q0 q1) (fun x y => sv_squot w x y) (VSquot w a b) a b ws ra rb s1 s2 _ ltac:(intros e r1 r2; reflexivity) eq_refl P1 P2).
+  - (* VSrem *)
+    cbn [fresh] in Hfr.
+    destruct Hfr as [Fra Frb].
+    destruct (flat a ws) as [ra s1] eqn:E1.
+    destruct (flat b s1) as [rb s2] eqn:E2.
+    pose proof (IHa ws Fra) as P1. rewrite E1 in P1. cbn [fst snd] in P1.
+    pose proof (IHb s1 Frb) as P2. rewrite E2 in P2. cbn [fst snd] in P2.
+    exact (bin_ok env (fun q0 q1 => VSrem w q0 q1) (fun x y => sv_srem w x y) (VSrem w a b) a b ws ra rb s1 s2 _ ltac:(intros e r1 r2; reflexivity) eq_refl P1 P2).
 Qed.

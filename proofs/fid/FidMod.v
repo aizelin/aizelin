@@ -46,7 +46,7 @@ Definition OutE := { k : Kind & SExp k }.
 Fixpoint tosv_list (l: list OutE) : option (list sv) :=
   match l with
   | nil => Some nil
-  | o :: r => match tosv (projT2 o), tosv_list r with Some v, Some vs => Some (v :: vs) | _, _ => None end
+  | o :: r => match tosv_g true (projT2 o), tosv_list r with Some v, Some vs => Some (v :: vs) | _, _ => None end
   end.
 
 Lemma f2_comp {A B C} (P: A -> B -> Prop) (Q: B -> C -> Prop) (R: A -> C -> Prop) la lb lc :
@@ -65,9 +65,9 @@ Section Mod.
   Proof.
     induction l as [|o r IH]; intros vs H; cbn [tosv_list] in H.
     - injection H as <-. constructor.
-    - destruct (tosv (projT2 o)) as [v|] eqn:E1; [|discriminate].
+    - destruct (tosv_g true (projT2 o)) as [v|] eqn:E1; [|discriminate].
       destruct (tosv_list r) as [vs'|] eqn:E2; [|discriminate]. injection H as <-.
-      constructor; [exact (tosv_sound rho env Henv _ _ _ E1)|exact (IH _ eq_refl)].
+      constructor; [exact (tosv_sound true rho env Henv _ _ _ E1)|exact (IH _ eq_refl)].
   Qed.
 
   Definition mk_mod (l: list OutE) : option (list sv * list (nat * sv)) :=

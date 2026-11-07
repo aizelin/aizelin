@@ -8,8 +8,8 @@ let check () =
       incr n; if translated then incr tr;
       if not ok then incr bad;
       Printf.printf "%-22s rule_ok=%b traduite=%b\n%!" (s nm) ok translated) Fid_gen.chk_rules;
-  Printf.printf "fid_check: %d règles, %d traduites par tosv, %d échec(s) de rule_ok\n%!" !n !tr !bad;
-  exit (if !bad = 0 then 0 else 1)
+  Printf.printf "fid_check: %d règles, %d traduites par tosv_g true, %d échec(s) de rule_ok\n%!" !n !tr !bad;
+  exit (if !bad = 0 && !tr = !n then 0 else 1)
 let () =
   if Sys.getenv_opt "FID_CHECK" = Some "1" then check ();
   let dir = if Array.length Sys.argv > 1 then Sys.argv.(1) else "." in

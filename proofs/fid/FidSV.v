@@ -13,6 +13,10 @@ Definition tz (w: nat) (z: Z) : Z := z mod pw2 w.
 Definition sv_add w a b := tz w (a + b).
 Definition sv_sub w a b := tz w (a - b).
 Definition sv_neg w a := tz w (- a).
+(** Opérateurs M (palier 10) : définis comme [Zmod] (division par 0 comprise), pas comme le SystemVerilog imprimé, qui coupe ces opérateurs en entrées libres. *)
+Definition sv_mul w a b := tz w (a * b).
+Definition sv_udiv w a b := if Z.eqb b 0 then tz w (-1) else tz w (a / b).
+Definition sv_umod (a b: Z) := Z.modulo a b.
 Definition sv_inv w a := Z.ones (Z.of_nat w) - a.
 Definition sv_and (a b: Z) := Z.land a b.
 Definition sv_or (a b: Z) := Z.lor a b.
@@ -84,6 +88,43 @@ Section Shifts.
     unfold sv_sra, tz. rewrite (signed_ok n x). reflexivity.
   Qed.
 End Shifts.
+
+Definition sv_squot w a b := tz w (if Z.eqb (sv_signed w b) 0 then -1 else Z.quot (sv_signed w a) (sv_signed w b)).
+Definition sv_srem w a b := tz w (Z.rem (sv_signed w a) (sv_signed w b)).
+
+Section MulDiv.
+  Variable n : nat.
+  Lemma sv_mul_ok s (x y: word n) :
+    @Zmod.unsigned (pw2 n) (evalBinBit (Mul n s) x y) = sv_mul n (Zmod.unsigned x) (Zmod.unsigned y).
+  Proof. cbn [evalBinBit]. apply Zmod.unsigned_mul. Qed.
+
+  Lemma sv_udiv_ok (x y: word n) :
+    @Zmod.unsigned (pw2 n) (evalBinBit (Div n false) x y) = sv_udiv n (Zmod.unsigned x) (Zmod.unsigned y).
+  Proof.
+    cbn [evalBinBit]. unfold sv_udiv. destruct (Z.eqb_spec (Zmod.unsigned y) 0) as [H0|Hn].
+    - unfold Zmod.udiv. destruct (Z.eq_dec 0 (Zmod.unsigned y)) as [_|Hc]; [|congruence].
+      rewrite <- Zmod.of_Z_m1. rewrite Zmod.unsigned_of_Z. reflexivity.
+    - rewrite Zmod.unsigned_udiv by exact Hn. reflexivity.
+  Qed.
+
+  Lemma sv_umod_ok (x y: word n) :
+    @Zmod.unsigned (pw2 n) (evalBinBit (Rem n false) x y) = sv_umod (Zmod.unsigned x) (Zmod.unsigned y).
+  Proof. cbn [evalBinBit]. apply Zmod.unsigned_umod. Qed.
+
+  Lemma sv_squot_ok (x y: word n) :
+    @Zmod.unsigned (pw2 n) (evalBinBit (Div n true) x y) = sv_squot n (Zmod.unsigned x) (Zmod.unsigned y).
+  Proof.
+    cbn [evalBinBit]. unfold Zmod.squot, sv_squot. rewrite Zmod.unsigned_of_Z.
+    rewrite (signed_ok n x), (signed_ok n y). reflexivity.
+  Qed.
+
+  Lemma sv_srem_ok (x y: word n) :
+    @Zmod.unsigned (pw2 n) (evalBinBit (Rem n true) x y) = sv_srem n (Zmod.unsigned x) (Zmod.unsigned y).
+  Proof.
+    cbn [evalBinBit]. unfold Zmod.srem, sv_srem. rewrite Zmod.unsigned_of_Z.
+    rewrite (signed_ok n x), (signed_ok n y). reflexivity.
+  Qed.
+End MulDiv.
 
 Lemma sv_lt_ok n (x y: word n) : evalBinBitBool (Lt n) x y = sv_lt (Zmod.unsigned x) (Zmod.unsigned y).
 Proof. reflexivity. Qed.
