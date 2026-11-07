@@ -1,4 +1,5 @@
 (* Écrit fid_<règle>.v pour chaque règle du processeur aplati (chaînes Coq extraites en listes de caractères).
+   FID_SV=1 : imprimeur FidPrint2 ; FID_SV=3 : imprimeur FidPrint3 (module de mk_mod) ; sinon FidPrint.
    FID_CHECK=1 : ne fait que le contrôle de palier 9 (FidFresh : [rule_ok], [rule_translated] pour chaque règle) ;
    code de sortie 1 si une règle échoue. *)
 let s l = String.of_seq (List.to_seq l)
@@ -15,5 +16,9 @@ let () =
   let dir = if Array.length Sys.argv > 1 then Sys.argv.(1) else "." in
   List.iter (fun nm ->
       let oc = open_out (Filename.concat dir ("fid_" ^ s nm ^ ".v")) in
-      output_string oc (s ((if Sys.getenv_opt "FID_SV" = Some "1" then Fid_gen.out2 else Fid_gen.out) nm)); close_out oc;
+      let pr = match Sys.getenv_opt "FID_SV" with
+        | Some "1" -> Fid_gen.out2   (* FidPrint2 : une expression à la fois *)
+        | Some "3" -> Fid_gen.out3   (* FidPrint3 : le module structuré de mk_mod (palier 17) *)
+        | _ -> Fid_gen.out in
+      output_string oc (s (pr nm)); close_out oc;
       Printf.printf "%s\n%!" (s nm)) Fid_gen.rule_names
