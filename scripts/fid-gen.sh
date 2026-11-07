@@ -3,7 +3,7 @@
 # processeur de Kami aplati, $FID/ref/fid_<règle>.v.
 #   FID=<dossier de travail, défaut ~/fid-dev>   R=<clone construit de bedrock2, défaut ~/risc-v-fresh17>
 #   OPAM=<clone dont env/versions.env donne le switch opam, défaut ~/risc-v-mf>
-# Usage : scripts/fid-gen.sh [--coq-seul | --controle]
+# Usage : scripts/fid-gen.sh [--coq-seul | --controle | --retraits]   (--retraits : + FidARwb et FidComposeWb)
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 FID=${FID:-$HOME/fid-dev}; R=${R:-$HOME/risc-v-fresh17}; OPAM=${OPAM:-$HOME/risc-v-mf}
@@ -11,11 +11,19 @@ B=$R/deps/bedrock2
 mkdir -p "$FID"; for f in "$ROOT"/proofs/fid/*.v "$ROOT"/proofs/fid/*.ml; do tr -d '\r' < "$f" > "$FID/$(basename "$f")"; done
 cd "$OPAM"; source env/versions.env; eval "$(opam env --switch="${OPAM_SWITCH}")"; cd "$FID"
 flags="-Q $B/deps/coqutil/src/coqutil coqutil -Q $B/deps/riscv-coq/src/riscv riscv -Q $B/processor/src/processor processor -Q $B/deps/kami/Kami Kami -Q . fid"
-for f in FidSym FidSound FidPrint FidRun FidAR FidKind FidConv FidRho FidGlue FidGlueWb FidIrq FidARN FidConvN FidExN FidGlueN FidSV FidSVK FidSVV FidSVU FidSVUp FidSVA FidSVTree FidFlat FidMerge FidMergeN FidNames FidPrint2 FidNamesCheck FidMod FidModAll FidFresh FidFreshAll FidCompose FidComposeN FidExtract; do
+for f in FidSym FidSound FidPrint FidRun FidAR FidKind FidConv FidRho FidGlue FidGlueWb FidIrq FidARN FidConvN FidExN FidGlueN FidSV FidSVK FidSVV FidSVU FidSVUp FidSVA FidSVTree FidFlat FidMerge FidMergeN FidNames FidPrint2 FidNamesCheck FidMod FidModAll FidFresh FidFreshAll FidCompose FidComposeN FidArgs FidComposeA FidComposeI FidArgsN FidComposeAN FidExtract; do
   /usr/bin/time -f "$f %e s %M ko" rocq c $flags $f.v > "$f.log" 2>&1 || { grep -n -B2 -A12 "^Error" "$f.log" | head -60; exit 1; }
   tail -1 "$f.log"
 done
 [ "$1" = "--coq-seul" ] && exit 0
+# Paliers 15-16 : AR des deux retraits (FidARwb, ~80 min, 8 Go) et leur composition (FidComposeWb), hors du défaut.
+if [ "$1" = "--retraits" ]; then
+  for f in FidARwb FidComposeWb; do
+    /usr/bin/time -f "$f %e s %M ko" rocq c $flags $f.v > "$f.log" 2>&1 || { grep -n -B2 -A12 "^Error" "$f.log" | head -60; exit 1; }
+    tail -1 "$f.log"
+  done
+  exit 0
+fi
 ocamlfind ocamlopt -w -a -package str -linkpkg fid_gen.mli fid_gen.ml fid_main.ml -o fid_gen.exe
 # Palier 9 : contrôle de Hkind et fresh (rule_ok, FidFresh.v) sur le code extrait ; échoue si une règle est refusée.
 if [ "$1" = "--controle" ]; then ulimit -s unlimited; FID_CHECK=1 ./fid_gen.exe; exit $?; fi
