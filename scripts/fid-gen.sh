@@ -3,7 +3,7 @@
 # processeur de Kami aplati, $FID/ref/fid_<règle>.v.
 #   FID=<dossier de travail, défaut ~/fid-dev>   R=<clone construit de bedrock2, défaut ~/risc-v-fresh17>
 #   OPAM=<clone dont env/versions.env donne le switch opam, défaut ~/risc-v-mf>
-# Usage : scripts/fid-gen.sh [--coq-seul]
+# Usage : scripts/fid-gen.sh [--coq-seul | --controle]
 set -e
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 FID=${FID:-$HOME/fid-dev}; R=${R:-$HOME/risc-v-fresh17}; OPAM=${OPAM:-$HOME/risc-v-mf}
@@ -17,6 +17,8 @@ for f in FidSym FidSound FidPrint FidRun FidAR FidKind FidConv FidRho FidGlue Fi
 done
 [ "$1" = "--coq-seul" ] && exit 0
 ocamlfind ocamlopt -w -a -package str -linkpkg fid_gen.mli fid_gen.ml fid_main.ml -o fid_gen.exe
+# Palier 9 : contrôle de Hkind et fresh (rule_ok, FidFresh.v) sur le code extrait ; échoue si une règle est refusée.
+if [ "$1" = "--controle" ]; then ulimit -s unlimited; FID_CHECK=1 ./fid_gen.exe; exit $?; fi
 REF=${REF:-ref}; ulimit -s unlimited; mkdir -p $REF; rm -f $REF/*.v
 /usr/bin/time -f "gen %e s %M ko" ./fid_gen.exe $REF | tr '\n' ' '; echo
 wc -l $REF/*.v | tail -1; grep -l "NON PRIS" $REF/*.v || true
