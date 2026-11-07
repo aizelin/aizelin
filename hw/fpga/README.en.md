@@ -4,6 +4,10 @@
 place and route on LFE5UM5G-85F/CABGA381 complete, the divided clock network reaches 5.90 MHz for a requirement of 3.125 MHz,
 `ecppack` produces `system.bit`. `nextpnr` reports an unplaced `uart_tx` pin as long as `UART_PIN` is not provided.
 
+**Simulation of the placed-and-routed netlist (2026-11-07)**: the netlist written by `nextpnr` (`--write`, `UART_PIN=C6`), simulated with the corrected Yosys cell
+models, gives the same output as the RTL byte for byte over 12,000,000 cycles; this is not a board trial (pin assignment, clock, physical UART remain to be
+tested): [docs/fpga-postpnr-sim.en.md](../../docs/fpga-postpnr-sim.en.md).
+
 ## Board: ECP5-5G Evaluation Board (LFE5UM5G-85F-EVN)
 
 Survey of 2026-10-30, without a board: nothing has been tried on the hardware yet.

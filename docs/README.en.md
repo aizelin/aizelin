@@ -22,6 +22,7 @@ Every document exists in French, which is the reference, and in English. Back to
 | J1 | [j1-demo-ampoule.en.md](j1-demo-ampoule.en.md) — reproducing the bedrock2 demo and the shipped Verilog |
 | J1 | [gap-analysis.en.md](gap-analysis.en.md) — gap audit by reading the code |
 | J2 | [j2-synthese-ecp5.en.md](j2-synthese-ecp5.en.md) — from RTL to gates on ECP5 |
+| J2 bis | [fpga-postpnr-sim.en.md](fpga-postpnr-sim.en.md) — simulation of the placed-and-routed board netlist |
 | J3 | [j3a-extension-m.en.md](j3a-extension-m.en.md) — M extension · [j3b-zicsr-traps.en.md](j3b-zicsr-traps.en.md) — Zicsr, traps, timer, U mode, PMP |
 | J4 | [j4-modele-noyau.en.md](j4-modele-noyau.en.md) — kernel execution model |
 | J5 | [j5-micronoyau.en.md](j5-micronoyau.en.md) — bedrock2 microkernel |

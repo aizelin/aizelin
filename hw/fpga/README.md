@@ -4,6 +4,10 @@
 placement-routage sur LFE5UM5G-85F/CABGA381 terminent, le réseau d'horloge divisée atteint 5,90 MHz pour une exigence de 3,125 MHz,
 `ecppack` produit `system.bit`. `nextpnr` signale une broche `uart_tx` non placée tant que `UART_PIN` n'est pas fourni.
 
+**Simulation de la netlist placée-routée (2026-11-07)** : la netlist écrite par `nextpnr` (`--write`, `UART_PIN=C6`) donne, une fois simulée avec les modèles de
+cellules de Yosys corrigés, la même sortie que le RTL octet pour octet sur 12 000 000 cycles ; ce n'est pas un essai sur carte (brochage, horloge, UART physique
+restent à tester) : [docs/fpga-postpnr-sim.md](../../docs/fpga-postpnr-sim.md).
+
 ## Carte : ECP5-5G Evaluation Board (LFE5UM5G-85F-EVN)
 
 Relevé du 2026-10-30, sans carte : rien n'a encore été essayé sur le matériel.
