@@ -1,0 +1,48 @@
+(** T3, palier 9 (suite) : application de [FidFresh] aux règles du processeur aplati [FidRun.flat].
+
+    Le contrôle [rule_ok] des 24 règles n'est PAS exécuté dans le noyau de Rocq : les termes de [symRule] portent des
+    transports d'égalité sur des preuves opaques (par exemple [KamiProc.width_inst_valid], conversion
+    [Bit 32] ↔ [Bit H]) et [vm_compute] y reste bloqué (constaté le 2026-11-07).  Comme pour les références
+    SystemVerilog, il est exécuté sur le code extrait en OCaml (FidExtract.v, [chk_rules], [fid_main.ml] avec
+    [FID_CHECK=1], [scripts/fid-gen.sh]).  Les théorèmes ci-dessous disent exactement ce que ce contrôle établit :
+    si [forallb rule_ok (getRules flat)] vaut [true] sur la règle, [asm_rule_sound] s'applique sans les hypothèses [Hkind] et [fresh]. *)
+From Coq Require Import String List Bool ZArith.
+Require Import Kami.Syntax Kami.Lib.Struct.
+Require Import Kami.Lib.Word Kami.Semantics.
+Require Import fid.FidSym fid.FidSound fid.FidSV fid.FidSVK fid.FidSVTree fid.FidFlat fid.FidPrint fid.FidMerge
+  fid.FidMergeN fid.FidMod fid.FidModAll fid.FidRun fid.FidFresh.
+Import ListNotations.
+Local Open Scope list_scope.
+
+(** Hypothèse unique des théorèmes : [forallb rule_ok (getRules flat) = true] (écrite telle quelle, sans définition
+    intermédiaire : le noyau, pour comparer une constante à sa définition, risquerait d'évaluer [symRule] sur les règles). *)
+
+Theorem all_rules_hyps_gen (l: list (Attribute (Action Void))) (Hchk: forallb rule_ok l = true)
+  (r: Attribute (Action Void)) : In r l ->
+  Hkind (e_writes (symRule r)) /\
+  (forall vs, tosv_list (rule_outs (symRule r)) = Some vs -> Forall fresh vs).
+Proof.
+  intro Hin. apply rule_ok_hyps.
+  rewrite forallb_forall in Hchk. exact (Hchk _ Hin).
+Qed.
+
+(** Le théorème d'assemblage de FidModAll, sans les hypothèses [Hkind] et [fresh], sous le contrôle exécuté. *)
+Theorem asm_rule_sound_checked (Hchk: forallb rule_ok (getRules flat) = true)
+  (rho : forall k, string -> type k) (env : string -> Z)
+  (Henv : forall k0 x, env x = encK k0 (rho k0 x))
+  (r: Attribute (Action Void)) rs ws :
+  In r (getRules flat) ->
+  mk_mod (rule_outs (symRule r)) = Some (rs, ws) ->
+  exists rg rw rc rn, rs = rg :: (rw ++ (rc ++ rn)) /\
+    (let eff := symRule r in
+     let M := fun r0 => evs (env_total env (evprog env ws)) r0 in
+     M rg = encK Bool (den rho (e_guard eff)) /\
+     ents_sem rho M (e_writes eff) (rev (merge_writes (e_writes eff) nil)) rw /\
+     calls_sem rho M (e_calls eff) rc /\
+     ents_sem_n rho M (map nconv (e_nwrites eff)) (rev (merge_nwrites (e_nwrites eff) nil)) rn).
+Proof.
+  intros Hin Hm. destruct (all_rules_hyps_gen _ Hchk r Hin) as [HK Hfr].
+  exact (asm_rule_sound rho env Henv (symRule r) rs ws HK Hm Hfr).
+Qed.
+
+Print Assumptions asm_rule_sound_checked.
