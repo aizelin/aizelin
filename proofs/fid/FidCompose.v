@@ -106,6 +106,68 @@ Proof.
     + exact (IH _ H').
 Qed.
 
+(** * Appels : les sorties de condition reflètent les méthodes appelées par la trace *)
+
+Fixpoint call_pairs (l: list CallItem) (rs: list sv) : list (string * sv) :=
+  match l, rs with
+  | (_, m, _, _, _) :: l', rc :: _ :: rest => (m, rc) :: call_pairs l' rest
+  | _, _ => nil
+  end.
+
+Lemma enC_fst rho (l: list CallItem) m : In m (map fst (enC rho l)) <->
+  exists c sg n a, In (c, m, sg, n, a) l /\ den rho c = true.
+Proof.
+  induction l as [|[[[[c m'] sg] n'] a] t IH]; cbn [enC].
+  - split; [intro H0; destruct H0|intros (c & sg & n & a & H & _); destruct H].
+  - destruct (den rho c) eqn:Hc; cbn [map fst In]; split.
+    + intros [H|H].
+      * subst m'. exists c, sg, n', a. split; [left; reflexivity|exact Hc].
+      * apply IH in H. destruct H as (c1 & sg1 & n1 & a1 & H1 & H2). exists c1, sg1, n1, a1. split; [right; exact H1|exact H2].
+    + intros (c1 & sg1 & n1 & a1 & H1 & H2). destruct H1 as [H1|H1].
+      * injection H1 as <- <- _ _ _. left. reflexivity.
+      * right. apply IH. exists c1, sg1, n1, a1. split; assumption.
+    + intro H. apply IH in H. destruct H as (c1 & sg1 & n1 & a1 & H1 & H2). exists c1, sg1, n1, a1. split; [right; exact H1|exact H2].
+    + intros (c1 & sg1 & n1 & a1 & H1 & H2). destruct H1 as [H1|H1].
+      * injection H1 as <- <- _ _ _. rewrite Hc in H2. discriminate.
+      * apply IH. exists c1, sg1, n1, a1. split; assumption.
+Qed.
+
+Lemma call_pairs_sem rho (M: sv -> Z) (l: list CallItem) : forall rs, calls_sem rho M l rs ->
+  (forall m rc, In (m, rc) (call_pairs l rs) -> exists c sg n a, In (c, m, sg, n, a) l /\ M rc = encK Bool (den rho c)) /\
+  (forall c m sg n a, In (c, m, sg, n, a) l -> exists rc, In (m, rc) (call_pairs l rs) /\ M rc = encK Bool (den rho c)).
+Proof.
+  induction l as [|[[[[c m'] sg] n'] a] t IH]; intros rs H.
+  - destruct rs; [|destruct H]. split; [intros m rc H0; destruct H0|intros c m sg n a H0; destruct H0].
+  - destruct a as [k v]. destruct rs as [|rc [|ra rest]]; try (destruct H; fail).
+    cbn [calls_sem] in H. destruct H as (Hc & Ha & H'). destruct (IH _ H') as [P1 P2].
+    cbn [call_pairs]. split.
+    + intros m rc0 [Hi|Hi].
+      * injection Hi as <- <-. exists c, sg, n', (existT _ k v). split; [left; reflexivity|exact Hc].
+      * destruct (P1 _ _ Hi) as (c1 & sg1 & n1 & a1 & H1 & H2). exists c1, sg1, n1, a1. split; [right; exact H1|exact H2].
+    + intros c1 m sg1 n1 a1 Hi. destruct Hi as [Hi|Hi].
+      * injection Hi as <- <- _ _ _. exists rc. split; [left; reflexivity|exact Hc].
+      * destruct (P2 _ _ _ _ _ Hi) as (rc1 & H1 & H2). exists rc1. split; [right; exact H1|exact H2].
+Qed.
+
+Definition calls_trace (M: sv -> Z) (calls: MethsT) (pairs: list (string * sv)) : Prop :=
+  (forall m rc, In (m, rc) pairs -> M rc = 1 -> M.find m calls <> None) /\
+  (forall m, M.find m calls <> None -> exists rc, In (m, rc) pairs /\ M rc = 1).
+
+Lemma calls_trace_of rho (M: sv -> Z) (calls: MethsT) (l: list CallItem) rs (Hcs: calls_sem rho M l rs)
+  (Cl: forall m, M.find m calls = None <-> ~ In m (map fst (enC rho l))) :
+  calls_trace M calls (call_pairs l rs).
+Proof.
+  destruct (call_pairs_sem rho M l rs Hcs) as [P1 P2]. split.
+  - intros m rc Hin Hm1. destruct (P1 _ _ Hin) as (c & sg & n & a & Hl & Hc). cbn [encK] in Hc.
+    intro Hnone. apply Cl in Hnone. apply Hnone. apply enC_fst. exists c, sg, n, a. split; [exact Hl|].
+    destruct (den rho c); [reflexivity|]. rewrite Hm1 in Hc. cbn in Hc. discriminate.
+  - intros m Hne. destruct (in_dec String.string_dec m (map fst (enC rho l))) as [Hi|Hn].
+    + apply enC_fst in Hi. destruct Hi as (c & sg & n & a & Hl & Hc).
+      destruct (P2 _ _ _ _ _ Hl) as (rc & Hr & Hm). exists rc. split; [exact Hr|].
+      rewrite Hm, Hc. reflexivity.
+    + exfalso. apply Hne. apply Cl. exact Hn.
+Qed.
+
 Lemma symRule_runE (r: Kami.Lib.Struct.Attribute (Action Void)) :
   symRule r = runE (Kami.Lib.Struct.attrType r SE) eTrue 0.
 Proof.
@@ -125,7 +187,8 @@ Theorem rule_fidelity nm r (Hr: rule_of nm = Some r) (HAR: ARrule nm) (HN: NoNDr
     mk_mod (kd_rule (symRule r)) (rule_outs (symRule r)) = Some (rs, ws) /\
     rs = rg :: (rw ++ (rc ++ rn)) /\
     (let M := fun r0 => evs (env_total env (evprog env ws)) r0 in
-     M rg = 1 /\ ents_upd M upd (rev (merge_writes (e_writes (symRule r)) nil)) rw).
+     M rg = 1 /\ ents_upd M upd (rev (merge_writes (e_writes (symRule r)) nil)) rw /\
+     calls_trace M calls (call_pairs (e_calls (symRule r)) rc)).
 Proof.
   assert (Hin: In r (getRules flat)).
   { unfold rule_of in Hr. apply find_some in Hr as [Hr _]. rewrite <- rl_eq. exact Hr. }
@@ -138,10 +201,11 @@ Proof.
     as (rg & rw & rc & rn & Hrs & Hg & Hw & Hc & Hn).
   cbn zeta in Hg, Hw.
   pose proof (rule_conv nm r Hr HAR HN oldRegs HB eTrue 0 upd calls rv Sm eq_refl) as (G & ND & NDc & Rv & Upd & Cl).
-  cbn zeta in G, ND, Upd. rewrite <- symRule_runE in G, ND, Upd.
-  exists env, rs, ws, rg, rw, rc, rn. split; [exact Hm|]. split; [exact Hrs|]. cbn zeta. split.
+  cbn zeta in G, ND, Upd, Cl. rewrite <- symRule_runE in G, ND, Upd, Cl.
+  exists env, rs, ws, rg, rw, rc, rn. split; [exact Hm|]. split; [exact Hrs|]. cbn zeta. split; [|split].
   - rewrite Hg, G. reflexivity.
   - exact (ents_upd_of (rho_of oldRegs calls) _ (e_writes (symRule r)) upd Upd ND _ _ Hw).
+  - exact (calls_trace_of (rho_of oldRegs calls) _ calls (e_calls (symRule r)) rc Hc Cl).
 Qed.
 
 Print Assumptions rule_fidelity.
