@@ -11,7 +11,7 @@
 
 From Coq Require Import String List Bool ZArith.
 Require Import Kami.Syntax Kami.Lib.Struct.
-Require Import fid.FidSym fid.FidSVTree fid.FidFlat fid.FidMerge fid.FidMod fid.FidModAll fid.FidRun.
+Require Import fid.FidSym fid.FidSVTree fid.FidFlat fid.FidMerge fid.FidMod fid.FidModAll fid.FidRun fid.FidAR fid.FidARN fid.FidPrint.
 Import ListNotations.
 Local Open Scope list_scope.
 
@@ -94,28 +94,51 @@ Qed.
 
 (** * Contrôle d'une règle *)
 
+(** Palier 11 : genre des variables d'une règle.  Les noms viennent de [symA] : ["r_" ++ registre] (genre de [decl]),
+    ["rvv_"]/["rvd_"] (registres natifs, [Bool] et [Bit 32]), ["c<n>_<méthode>"] (retour d'un appel, genre de la
+    signature), ["nd<n>"] (lecture non déterministe).  [tosv_g] refuse une variable dont le genre ne concorde pas avec
+    cette table : la table est donc validée par le contrôle lui-même, et les théorèmes d'assemblage ne supposent la
+    cohérence de [env] qu'aux noms de la table (une hypothèse « pour tout genre » forcerait [env] à 0, le genre
+    [Bit 0] n'ayant qu'une valeur : [FidKind.henv_forces_zero]). *)
+Local Open Scope string_scope.
+
+Fixpoint assoc_kind (x: string) (l: list (string * Kind)) : option Kind :=
+  match l with
+  | nil => None
+  | (y, k) :: r => if String.eqb x y then Some k else assoc_kind x r
+  end.
+
+Definition kd_table (eff: Eff) : list (string * Kind) :=
+  map (fun p => ("r_" ++ fst p, snd p)) decl ++
+  flat_map (fun r => ("rvv_" ++ r, Bool) :: ("rvd_" ++ r, Bit 32) :: nil) ndecl ++
+  map (fun c => let '(_, meth, sg, cnt, _) := c in ("c" ++ nstr cnt ++ "_" ++ meth, ret sg)) (e_calls eff) ++
+  ("nd0"%string, Bool) :: nil.
+
+Definition kd_rule (eff: Eff) : string -> option Kind := fun x => assoc_kind x (kd_table eff).
+
 Definition rule_ok (r: Attribute (Action Void)) : bool :=
   let eff := symRule r in
   hkind_b (e_writes eff) &&
-  match tosv_list (rule_outs eff) with Some vs => forallb fresh_b vs | None => true end.
+  match tosv_list (kd_rule eff) (rule_outs eff) with Some vs => forallb fresh_b vs | None => true end.
 
 Definition rule_translated (r: Attribute (Action Void)) : bool :=
-  match tosv_list (rule_outs (symRule r)) with Some _ => true | None => false end.
+  let eff := symRule r in
+  match tosv_list (kd_rule eff) (rule_outs eff) with Some _ => true | None => false end.
 
 (** Palier 10 : [tosv_g true] traduit aussi [Mul]/[Div]/[Rem] ; [rule_full] ajoute à [rule_ok] que toutes les sorties de la
     règle sont traduites, donc que [mk_mod] réussit. *)
 Definition rule_full (r: Attribute (Action Void)) : bool := rule_ok r && rule_translated r.
 
 Lemma rule_translated_mk_mod (r: Attribute (Action Void)) : rule_translated r = true ->
-  exists (rs: list sv) (ws: list (nat * sv)), mk_mod (rule_outs (symRule r)) = Some (rs, ws).
+  exists (rs: list sv) (ws: list (nat * sv)), mk_mod (kd_rule (symRule r)) (rule_outs (symRule r)) = Some (rs, ws).
 Proof.
-  unfold rule_translated, mk_mod. destruct (tosv_list (rule_outs (symRule r))) as [vs|]; [|discriminate].
+  unfold rule_translated, mk_mod. destruct (tosv_list (kd_rule (symRule r)) (rule_outs (symRule r))) as [vs|]; [|discriminate].
   intros _. destruct (flat_all vs nil) as [a b]. exists a, b. reflexivity.
 Qed.
 
 Theorem rule_ok_hyps (r: Attribute (Action Void)) : rule_ok r = true ->
   Hkind (e_writes (symRule r)) /\
-  (forall vs, tosv_list (rule_outs (symRule r)) = Some vs -> Forall fresh vs).
+  (forall vs, tosv_list (kd_rule (symRule r)) (rule_outs (symRule r)) = Some vs -> Forall fresh vs).
 Proof.
   unfold rule_ok. intro H. apply andb_true_iff in H. destruct H as [H1 H2].
   refine (conj (hkind_b_sound _ H1) _). intros vs Hvs. rewrite Hvs in H2.

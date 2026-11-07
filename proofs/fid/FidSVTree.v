@@ -78,17 +78,23 @@ Proof.
   - rewrite IH. unfold sv_concat, pw2. cbn [nth]. ring.
 Qed.
 
-Fixpoint tosv_g (mf: bool) {k} (e: SExp k) {struct e} : option sv :=
+Fixpoint tosv_g (mf: bool) (kd: option (string -> option Kind)) {k} (e: SExp k) {struct e} : option sv :=
   match e with
-  | SVar k0 x => Some (VVar x (kw k0))
+  | SVar k0 x =>
+    match kd with
+    | None => Some (VVar x (kw k0))
+    | Some f => match f x with
+                | Some k1 => match decKind k0 k1 with left _ => Some (VVar x (kw k0)) | right _ => None end
+                | None => None end
+    end
   | @SConst k0 c => Some (VLit (kw k0) (encK k0 (evalConstT c)))
-  | SUniBool _ a => option_map VNotB (tosv_g mf a)
+  | SUniBool _ a => option_map VNotB (tosv_g mf kd a)
   | SBinBool o a b =>
-    match tosv_g mf a, tosv_g mf b with
+    match tosv_g mf kd a, tosv_g mf kd b with
     | Some x, Some y => Some (match o with AndB => VAndB x y | OrB => VOrB x y end)
     | _, _ => None end
   | SUniBit o a =>
-    match tosv_g mf a with
+    match tosv_g mf kd a with
     | None => None
     | Some x => Some (match o with
                       | Inv n => VInv n x
@@ -100,7 +106,7 @@ Fixpoint tosv_g (mf: bool) {k} (e: SExp k) {struct e} : option sv :=
                       | SignExtendTrunc m1 m2 => if Nat.leb m2 m1 then VSlice m2 0 x else VSext m1 m2 x
                       end) end
   | SBinBit o a b =>
-    match tosv_g mf a, tosv_g mf b with
+    match tosv_g mf kd a, tosv_g mf kd b with
     | Some x, Some y =>
       match o with
       | Add n => Some (VAdd n x y)
@@ -118,42 +124,42 @@ Fixpoint tosv_g (mf: bool) {k} (e: SExp k) {struct e} : option sv :=
       end
     | _, _ => None end
   | SBinBitBool o a b =>
-    match tosv_g mf a, tosv_g mf b with
+    match tosv_g mf kd a, tosv_g mf kd b with
     | Some x, Some y => Some (match o with Lt _ => VLt x y | Slt n => VSlt n x y end)
     | _, _ => None end
   | SITE c a b =>
-    match tosv_g mf c, tosv_g mf a, tosv_g mf b with
+    match tosv_g mf kd c, tosv_g mf kd a, tosv_g mf kd b with
     | Some z, Some x, Some y => Some (VMux z x y)
     | _, _, _ => None end
   | @SEq k0 a b =>
     match k0 with
     | Bool | Bit _ =>
-      match tosv_g mf a, tosv_g mf b with
+      match tosv_g mf kd a, tosv_g mf kd b with
       | Some x, Some y => Some (VEq x y)
       | _, _ => None end
     | _ => None end
   | @SReadIndex i k0 idx vec =>
-    match tosv_g mf idx, tosv_g mf vec with
+    match tosv_g mf kd idx, tosv_g mf kd vec with
     | Some x, Some y => Some (VIndex (kw k0) y x)
     | _, _ => None end
   | @SUpdateVector i k0 fn idx x0 =>
-    match tosv_g mf fn, tosv_g mf idx, tosv_g mf x0 with
+    match tosv_g mf kd fn, tosv_g mf kd idx, tosv_g mf kd x0 with
     | Some y, Some z, Some x => Some (VUpdV (kw k0) y z x)
     | _, _, _ => None end
   | @SReadArrayIndex i k0 sz idx arr =>
-    match tosv_g mf idx, tosv_g mf arr with
+    match tosv_g mf kd idx, tosv_g mf kd arr with
     | Some z, Some y => Some (VIndexC (kw k0) sz y z)
     | _, _ => None end
   | @SUpdateArray k0 sz i arr idx x0 =>
-    match tosv_g mf arr, tosv_g mf idx, tosv_g mf x0 with
+    match tosv_g mf kd arr, tosv_g mf kd idx, tosv_g mf kd x0 with
     | Some y, Some z, Some x => Some (VUpdC (kw k0) sz y z x)
     | _, _, _ => None end
-  | @SReadField n ls i s0 => option_map (VSlice (kw (FieldKind ls i)) (field_off ls i)) (tosv_g mf s0)
+  | @SReadField n ls i s0 => option_map (VSlice (kw (FieldKind ls i)) (field_off ls i)) (tosv_g mf kd s0)
   | @SBuildVector n k0 v =>
     option_map (sv_pack (kw n))
       ((fix tv m (v: Vec (SExp n) m) {struct v} : option (list sv) :=
           match v with
-          | Vec0 c => option_map (fun x => x :: nil) (tosv_g mf c)
+          | Vec0 c => option_map (fun x => x :: nil) (tosv_g mf kd c)
           | VecNext v1 v2 =>
             match tv _ v1, tv _ v2 with
             | Some l1, Some l2 => Some (interleave l1 l2)
@@ -165,7 +171,7 @@ Fixpoint tosv_g (mf: bool) {k} (e: SExp k) {struct e} : option sv :=
           match t with
           | Vector.nil _ => Some nil
           | Vector.cons _ c _ t' =>
-            match tosv_g mf c, ta _ t' with
+            match tosv_g mf kd c, ta _ t' with
             | Some x, Some l => Some (x :: l)
             | _, _ => None end
           end) k0 t)
@@ -174,19 +180,10 @@ Fixpoint tosv_g (mf: bool) {k} (e: SExp k) {struct e} : option sv :=
        match il with
        | @inil _ _ => Some (VLit 0 0)
        | @icons _ _ a m' ats' x il' =>
-         match tosv_g mf x, ti _ _ il' with
+         match tosv_g mf kd x, ti _ _ il' with
          | Some y, Some r => Some (VConcat (fields_w ats') y r)
          | _, _ => None end
        end) n attrs il
-  end.
-
-Fixpoint tvec (mf: bool) n m (v: Vec (SExp n) m) {struct v} : option (list sv) :=
-  match v with
-  | Vec0 c => option_map (fun x => x :: nil) (tosv_g mf c)
-  | VecNext v1 v2 =>
-    match tvec mf n _ v1, tvec mf n _ v2 with
-    | Some l1, Some l2 => Some (interleave l1 l2)
-    | _, _ => None end
   end.
 
 Lemma vec_concl rho env n k0 (v: Vec (SExp n) k0) (l: list sv) :
@@ -215,33 +212,36 @@ Proof. destruct mf; [intro H; injection H as <-; reflexivity|discriminate]. Qed.
 
 Section Sound.
   Variable mf : bool.
+  Variable kdf : string -> option Kind.
   Variable rho : forall k, string -> type k.
   Variable env : string -> Z.
-  Hypothesis Henv : forall k0 x, env x = encK k0 (rho k0 x).
+  (** Cohérence aux noms que [kdf] connaît (palier 11) : une hypothèse « pour tout genre » forcerait [env] à 0, le genre [Bit 0] n'ayant qu'une valeur. *)
+  Hypothesis Henv : forall x k0, kdf x = Some k0 -> env x = encK k0 (rho k0 x).
 
   Ltac fin lem :=
     cbn [evs den encK];
     repeat match goal with H: evs _ _ = _ |- _ => rewrite H; clear H end; symmetry; apply lem.
 
-  Fixpoint tosv_sound (k: Kind) (e: SExp k) {struct e} : forall vv, tosv_g mf e = Some vv -> evs env vv = encK k (den rho e).
+  Fixpoint tosv_sound (k: Kind) (e: SExp k) {struct e} : forall vv, tosv_g mf (Some kdf) e = Some vv -> evs env vv = encK k (den rho e).
   Proof.
     destruct e as [k x | k c | u a | o a b | n1 n2 u a | n1 n2 n3 o a b | n1 n2 o a b
                    | k c a b | k a b | i k idx vec | n ls i s | n k v | n attrs il
                    | i k fn idx x | i k sz idx vec | n k t | k sz i arr idx x];
       intros vv Hv; pose proof Hv as Hv0; cbn [tosv_g] in Hv.
     - (* SVar *)
-      injection Hv as <-. apply Henv.
+      destruct (kdf x) as [k1|] eqn:Ek; [|discriminate]. destruct (decKind k k1) as [E|]; [|discriminate].
+      subst k1. injection Hv as <-. cbn [evs den]. apply Henv. exact Ek.
     - (* SConst *)
       injection Hv as <-. reflexivity.
     - (* SUniBool *)
-      destruct (tosv_g mf a) as [x|] eqn:Ea; cbn in Hv; [|discriminate]. injection Hv as <-.
+      destruct (tosv_g mf (Some kdf) a) as [x|] eqn:Ea; cbn in Hv; [|discriminate]. injection Hv as <-.
       pose proof (tosv_sound _ a x Ea) as Hx. cbn [encK] in Hx. destruct u. fin sv_notb_ok.
     - (* SBinBool *)
-      destruct (tosv_g mf a) as [x|] eqn:Ea; [|discriminate]. destruct (tosv_g mf b) as [y|] eqn:Eb; [|discriminate].
+      destruct (tosv_g mf (Some kdf) a) as [x|] eqn:Ea; [|discriminate]. destruct (tosv_g mf (Some kdf) b) as [y|] eqn:Eb; [|discriminate].
       pose proof (tosv_sound _ a x Ea) as Hx. pose proof (tosv_sound _ b y Eb) as Hy. cbn [encK] in Hx, Hy.
       destruct o; injection Hv as <-; [fin sv_andb_ok|fin sv_orb_ok].
     - (* SUniBit *)
-      destruct (tosv_g mf a) as [x|] eqn:Ea; cbn in Hv; [|discriminate].
+      destruct (tosv_g mf (Some kdf) a) as [x|] eqn:Ea; cbn in Hv; [|discriminate].
       pose proof (tosv_sound _ a x Ea) as Hx. cbn [encK] in Hx.
       destruct u; injection Hv as <-.
       + fin sv_inv_ok.
@@ -253,7 +253,7 @@ Section Sound.
           rewrite sv_sext_ok; rewrite Hl; reflexivity.
       + fin sv_trunclsb_ok.
     - (* SBinBit *)
-      destruct (tosv_g mf a) as [x|] eqn:Ea; [|discriminate]. destruct (tosv_g mf b) as [y|] eqn:Eb; [|discriminate].
+      destruct (tosv_g mf (Some kdf) a) as [x|] eqn:Ea; [|discriminate]. destruct (tosv_g mf (Some kdf) b) as [y|] eqn:Eb; [|discriminate].
       pose proof (tosv_sound _ a x Ea) as Hx. pose proof (tosv_sound _ b y Eb) as Hy. cbn [encK] in Hx, Hy.
       destruct o as [n0|n0|n0 sg1|n0 sg2|n0 sg3|n0|n0|n0|n0 m0|n0 m0|n0 m0|n0 m0].
       + injection Hv as <-. fin sv_add_ok.
@@ -269,33 +269,33 @@ Section Sound.
       + injection Hv as <-. fin sv_sra_ok.
       + injection Hv as <-. fin sv_concat_ok.
     - (* SBinBitBool *)
-      destruct (tosv_g mf a) as [x|] eqn:Ea; [|discriminate]. destruct (tosv_g mf b) as [y|] eqn:Eb; [|discriminate].
+      destruct (tosv_g mf (Some kdf) a) as [x|] eqn:Ea; [|discriminate]. destruct (tosv_g mf (Some kdf) b) as [y|] eqn:Eb; [|discriminate].
       pose proof (tosv_sound _ a x Ea) as Hx. pose proof (tosv_sound _ b y Eb) as Hy. cbn [encK] in Hx, Hy.
       destruct o; injection Hv as <-; cbn [evs den encK]; rewrite Hx, Hy.
       + rewrite sv_lt_ok. reflexivity.
       + rewrite sv_slt_ok. reflexivity.
     - (* SITE *)
-      destruct (tosv_g mf c) as [z|] eqn:Ec; [|discriminate]. destruct (tosv_g mf a) as [x|] eqn:Ea; [|discriminate].
-      destruct (tosv_g mf b) as [y|] eqn:Eb; [|discriminate].
+      destruct (tosv_g mf (Some kdf) c) as [z|] eqn:Ec; [|discriminate]. destruct (tosv_g mf (Some kdf) a) as [x|] eqn:Ea; [|discriminate].
+      destruct (tosv_g mf (Some kdf) b) as [y|] eqn:Eb; [|discriminate].
       pose proof (tosv_sound _ c z Ec) as Hz. pose proof (tosv_sound _ a x Ea) as Hx. pose proof (tosv_sound _ b y Eb) as Hy.
       injection Hv as <-. cbn [encK] in Hz. cbn [evs den]. rewrite Hz.
       destruct (den rho c); cbn; [exact Hx|exact Hy].
     - (* SEq *)
       destruct k as [|n| | |]; try discriminate.
-      + destruct (tosv_g mf a) as [x|] eqn:Ea; [|discriminate]. destruct (tosv_g mf b) as [y|] eqn:Eb; [|discriminate].
+      + destruct (tosv_g mf (Some kdf) a) as [x|] eqn:Ea; [|discriminate]. destruct (tosv_g mf (Some kdf) b) as [y|] eqn:Eb; [|discriminate].
         pose proof (tosv_sound _ a x Ea) as Hx. pose proof (tosv_sound _ b y Eb) as Hy. injection Hv as <-.
         cbn [evs den encK] in *. rewrite Hx, Hy. symmetry. apply sv_eq_bool_ok.
-      + destruct (tosv_g mf a) as [x|] eqn:Ea; [|discriminate]. destruct (tosv_g mf b) as [y|] eqn:Eb; [|discriminate].
+      + destruct (tosv_g mf (Some kdf) a) as [x|] eqn:Ea; [|discriminate]. destruct (tosv_g mf (Some kdf) b) as [y|] eqn:Eb; [|discriminate].
         pose proof (tosv_sound _ a x Ea) as Hx. pose proof (tosv_sound _ b y Eb) as Hy. injection Hv as <-.
         cbn [evs den encK] in *. rewrite Hx, Hy. symmetry. apply sv_eq_bit_ok.
     - (* SReadIndex *)
-      destruct (tosv_g mf idx) as [x|] eqn:Ei; [|discriminate]. destruct (tosv_g mf vec) as [y|] eqn:Ev; [|discriminate].
+      destruct (tosv_g mf (Some kdf) idx) as [x|] eqn:Ei; [|discriminate]. destruct (tosv_g mf (Some kdf) vec) as [y|] eqn:Ev; [|discriminate].
       injection Hv as <-. pose proof (tosv_sound _ idx x Ei) as Hx. pose proof (tosv_sound _ vec y Ev) as Hy. cbn [encK] in Hx.
       cbn [evs den]. rewrite Hx, Hy. unfold sv_index, tz, pw2. rewrite Z.shiftr_div_pow2.
       * symmetry. apply vec_index_ok.
       * pose proof (Word.unsigned_range (den rho idx)). lia.
     - (* SReadField *)
-      destruct (tosv_g mf s) as [x|] eqn:Es; cbn in Hv; [|discriminate]. injection Hv as <-.
+      destruct (tosv_g mf (Some kdf) s) as [x|] eqn:Es; cbn in Hv; [|discriminate]. injection Hv as <-.
       pose proof (tosv_sound _ s x Es) as Hx. cbn [evs den]. rewrite Hx. unfold sv_slice, tz, pw2.
       rewrite Z.shiftr_div_pow2 by lia. symmetry. apply field_ok.
     - (* SBuildVector *)
@@ -308,7 +308,7 @@ Section Sound.
                  length l = Nat.pow 2 m /\ forall j, (j < Nat.pow 2 m)%nat ->
                    evs env (nth j l (VLit 0 0)) = encK n (evalVec (denvec rho n m v0) (natToWord m j)) := _) k v).
       intros l Etv. destruct v0 as [c|m' v1 v2].
-      + unfold TVF in Etv. cbn in Etv. destruct (tosv_g mf c) as [x|] eqn:Ec; cbn in Etv; [|discriminate]. injection Etv as <-.
+      + unfold TVF in Etv. cbn in Etv. destruct (tosv_g mf (Some kdf) c) as [x|] eqn:Ec; cbn in Etv; [|discriminate]. injection Etv as <-.
         split; [reflexivity|]. intros j Hj. cbn [Nat.pow] in Hj. assert (Hj0: j = 0%nat) by lia. subst j.
         cbn [nth evalVec denvec]. exact (tosv_sound _ c x Ec).
       + unfold TVF in Etv. cbn in Etv. fold TVF in Etv.
@@ -332,16 +332,16 @@ Section Sound.
     - (* SBuildStruct *)
       clear Hv0. revert vv Hv.
       refine ((fix go m (ats: Vector.t (Attribute Kind) m) (il: ilist (fun a => SExp (attrType a)) ats) {struct il} :
-                 forall vv, tosv_g mf (@SBuildStruct m ats il) = Some vv ->
+                 forall vv, tosv_g mf (Some kdf) (@SBuildStruct m ats il) = Some vv ->
                    evs env vv = encK (Struct ats) (den rho (@SBuildStruct m ats il)) := _) n attrs il).
       intros vv Hv. destruct il as [|a m' ats' x il'].
       + cbn [tosv_g] in Hv. injection Hv as <-. cbn [evs encK]. reflexivity.
       + cbn [tosv_g] in Hv.
-        assert (Hv': match tosv_g mf x, tosv_g mf (@SBuildStruct m' ats' il') with
+        assert (Hv': match tosv_g mf (Some kdf) x, tosv_g mf (Some kdf) (@SBuildStruct m' ats' il') with
                      | Some y, Some r => Some (VConcat (fields_w ats') y r)
                      | _, _ => None end = Some vv) by exact Hv.
-        destruct (tosv_g mf x) as [y|] eqn:Ey; [|discriminate].
-        destruct (tosv_g mf (@SBuildStruct m' ats' il')) as [r|] eqn:Er; [|discriminate].
+        destruct (tosv_g mf (Some kdf) x) as [y|] eqn:Ey; [|discriminate].
+        destruct (tosv_g mf (Some kdf) (@SBuildStruct m' ats' il')) as [r|] eqn:Er; [|discriminate].
         injection Hv' as <-.
         pose proof (tosv_sound _ x y Ey) as Hx. pose proof (go m' ats' il' r Er) as Hr.
         cbn [evs]. rewrite Hx, Hr. unfold sv_concat, pw2.
@@ -350,14 +350,14 @@ Section Sound.
         reflexivity.
     - (* SUpdateVector *)
       clear Hv0.
-      destruct (tosv_g mf fn) as [y|] eqn:Ef; [|discriminate]. destruct (tosv_g mf idx) as [z|] eqn:Ei; [|discriminate].
-      destruct (tosv_g mf x) as [u|] eqn:Ex; [|discriminate]. injection Hv as <-.
+      destruct (tosv_g mf (Some kdf) fn) as [y|] eqn:Ef; [|discriminate]. destruct (tosv_g mf (Some kdf) idx) as [z|] eqn:Ei; [|discriminate].
+      destruct (tosv_g mf (Some kdf) x) as [u|] eqn:Ex; [|discriminate]. injection Hv as <-.
       pose proof (tosv_sound _ fn y Ef) as Hy. pose proof (tosv_sound _ idx z Ei) as Hz.
       pose proof (tosv_sound _ x u Ex) as Hu. cbn [encK] in Hz.
       cbn [evs den]. rewrite Hy, Hz, Hu. symmetry. apply vec_update_ok.
     - (* SReadArrayIndex *)
       clear Hv0.
-      destruct (tosv_g mf idx) as [z|] eqn:Ei; [|discriminate]. destruct (tosv_g mf vec) as [y|] eqn:Ev; [|discriminate].
+      destruct (tosv_g mf (Some kdf) idx) as [z|] eqn:Ei; [|discriminate]. destruct (tosv_g mf (Some kdf) vec) as [y|] eqn:Ev; [|discriminate].
       injection Hv as <-.
       pose proof (tosv_sound _ idx z Ei) as Hz. pose proof (tosv_sound _ vec y Ev) as Hy. cbn [encK] in Hz.
       cbn [evs den]. rewrite Hz, Hy. rewrite (natToFin_min sz (wordToNat (den rho idx))).
@@ -377,7 +377,7 @@ Section Sound.
       intros l Etv. destruct t0 as [|c m' t'].
       + unfold TAF in Etv. cbn in Etv. injection Etv as <-. split; [reflexivity|]. intros j H. lia.
       + unfold TAF in Etv. cbn in Etv. fold TAF in Etv.
-        destruct (tosv_g mf c) as [x|] eqn:Ec; [|discriminate]. destruct (TAF _ t') as [l'|] eqn:El; [|discriminate].
+        destruct (tosv_g mf (Some kdf) c) as [x|] eqn:Ec; [|discriminate]. destruct (TAF _ t') as [l'|] eqn:El; [|discriminate].
         injection Etv as <-. destruct (go _ t' l' El) as [L1 P1].
         split; [cbn [length]; rewrite L1; reflexivity|].
         intros j H. destruct j as [|j'].
@@ -385,8 +385,8 @@ Section Sound.
         * cbn [nth]. cbn [Vector.map evalArray Fin.of_nat_lt]. apply P1.
     - (* SUpdateArray *)
       clear Hv0.
-      destruct (tosv_g mf arr) as [y|] eqn:Ea; [|discriminate]. destruct (tosv_g mf idx) as [z|] eqn:Ei; [|discriminate].
-      destruct (tosv_g mf x) as [u|] eqn:Ex; [|discriminate]. injection Hv as <-.
+      destruct (tosv_g mf (Some kdf) arr) as [y|] eqn:Ea; [|discriminate]. destruct (tosv_g mf (Some kdf) idx) as [z|] eqn:Ei; [|discriminate].
+      destruct (tosv_g mf (Some kdf) x) as [u|] eqn:Ex; [|discriminate]. injection Hv as <-.
       pose proof (tosv_sound _ arr y Ea) as Hy. pose proof (tosv_sound _ idx z Ei) as Hz.
       pose proof (tosv_sound _ x u Ex) as Hu. cbn [encK] in Hz.
       cbn [evs den]. rewrite Hy, Hz, Hu. rewrite (natToFin_min sz (wordToNat (den rho idx))).
@@ -397,4 +397,39 @@ Section Sound.
 End Sound.
 
 (** Traduction sans les opérateurs M (le chemin de l'afficheur : [Mul]/[Div]/[Rem] sont coupés en entrées libres). *)
-Definition tosv {k} (e: SExp k) : option sv := tosv_g false e.
+Definition tosv {k} (e: SExp k) : option sv := tosv_g false None e.
+
+(** * Palier 11 : pourquoi l'hypothèse de cohérence est indexée par une table de genres
+
+    Avant le palier 11, les théorèmes de cohérence ([tosv_sound], [mk_mod_sound], [asm_rule_sound]…) supposaient
+    [forall k0 x, env x = encK k0 (rho k0 x)] : l'environnement SystemVerilog coïncide avec la valuation de Kami à
+    TOUS les genres.  Or [encK (Bit 0)] ne prend que la valeur 0 : l'hypothèse forçait [env] à 0 partout, et les
+    théorèmes ne disaient quelque chose que pour la valuation nulle ([henv_forces_zero]).  Elle est remplacée par la
+    cohérence aux seuls noms de la table [kd] (satisfaisable pour toute valuation : [henv_kd_sat]), et [tosv_g]
+    refuse (résultat [None]) une variable dont le genre ne concorde pas avec la table. *)
+
+Theorem henv_forces_zero (rho: forall k, string -> type k) (env: string -> Z)
+  (Henv: forall k0 x, env x = encK k0 (rho k0 x)) x : env x = 0.
+Proof.
+  rewrite (Henv (Bit 0) x). cbn [encK].
+  pose proof (@Zmod.unsigned_pos_bound (2 ^ Z.of_nat 0) (rho (Bit 0) x)) as H.
+  cbn in H |- *. specialize (H ltac:(lia)). lia.
+Qed.
+
+Theorem henv_kd_sat (rho: forall k, string -> type k) (kd: string -> option Kind) :
+  exists env : string -> Z, forall x k0, kd x = Some k0 -> env x = encK k0 (rho k0 x).
+Proof.
+  exists (fun x => match kd x with Some k => encK k (rho k x) | None => 0 end).
+  intros x k0 H. rewrite H. reflexivity.
+Qed.
+
+Example kd_refuse_mauvais_genre :
+  tosv_g false (Some (fun _ => Some Bool)) (SVar (Bit 3) "x"%string) = None.
+Proof. reflexivity. Qed.
+
+Example kd_accepte_bon_genre :
+  tosv_g false (Some (fun _ => Some (Bit 3))) (SVar (Bit 3) "x"%string) = Some (VVar "x"%string 3).
+Proof. reflexivity. Qed.
+
+Print Assumptions henv_forces_zero.
+Print Assumptions tosv_sound.

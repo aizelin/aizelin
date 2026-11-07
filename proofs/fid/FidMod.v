@@ -43,10 +43,10 @@ Qed.
 
 Definition OutE := { k : Kind & SExp k }.
 
-Fixpoint tosv_list (l: list OutE) : option (list sv) :=
+Fixpoint tosv_list (kd: string -> option Kind) (l: list OutE) : option (list sv) :=
   match l with
   | nil => Some nil
-  | o :: r => match tosv_g true (projT2 o), tosv_list r with Some v, Some vs => Some (v :: vs) | _, _ => None end
+  | o :: r => match tosv_g true (Some kd) (projT2 o), tosv_list kd r with Some v, Some vs => Some (v :: vs) | _, _ => None end
   end.
 
 Lemma f2_comp {A B C} (P: A -> B -> Prop) (Q: B -> C -> Prop) (R: A -> C -> Prop) la lb lc :
@@ -56,29 +56,31 @@ Proof.
 Qed.
 
 Section Mod.
+  Variable kd : string -> option Kind.
   Variable rho : forall k, string -> type k.
   Variable env : string -> Z.
-  Hypothesis Henv : forall k0 x, env x = encK k0 (rho k0 x).
+  (** Palier 11 : cohérence aux seuls noms que [kd] connaît (voir [FidSVTree.Henv]). *)
+  Hypothesis Henv : forall x k0, kd x = Some k0 -> env x = encK k0 (rho k0 x).
 
-  Lemma tosv_list_sound l : forall vs, tosv_list l = Some vs ->
+  Lemma tosv_list_sound l : forall vs, tosv_list kd l = Some vs ->
     Forall2 (fun v (o: OutE) => evs env v = encK (projT1 o) (den rho (projT2 o))) vs l.
   Proof.
     induction l as [|o r IH]; intros vs H; cbn [tosv_list] in H.
     - injection H as <-. constructor.
-    - destruct (tosv_g true (projT2 o)) as [v|] eqn:E1; [|discriminate].
-      destruct (tosv_list r) as [vs'|] eqn:E2; [|discriminate]. injection H as <-.
-      constructor; [exact (tosv_sound true rho env Henv _ _ _ E1)|exact (IH _ eq_refl)].
+    - destruct (tosv_g true (Some kd) (projT2 o)) as [v|] eqn:E1; [|discriminate].
+      destruct (tosv_list kd r) as [vs'|] eqn:E2; [|discriminate]. injection H as <-.
+      constructor; [exact (tosv_sound true kd rho env Henv _ _ _ E1)|exact (IH _ eq_refl)].
   Qed.
 
   Definition mk_mod (l: list OutE) : option (list sv * list (nat * sv)) :=
-    match tosv_list l with Some vs => Some (flat_all vs nil) | None => None end.
+    match tosv_list kd l with Some vs => Some (flat_all vs nil) | None => None end.
 
   (** Les sorties d'un module assemblé valent la valeur (codée) des expressions de Kami. *)
   Theorem mk_mod_sound l rs ws : mk_mod l = Some (rs, ws) ->
-    (forall vs, tosv_list l = Some vs -> Forall fresh vs) ->
+    (forall vs, tosv_list kd l = Some vs -> Forall fresh vs) ->
     Forall2 (fun r (o: OutE) => evs (env_total env (evprog env ws)) r = encK (projT1 o) (den rho (projT2 o))) rs l.
   Proof.
-    intros H Hfr. unfold mk_mod in H. destruct (tosv_list l) as [vs|] eqn:E; [|discriminate].
+    intros H Hfr. unfold mk_mod in H. destruct (tosv_list kd l) as [vs|] eqn:E; [|discriminate].
     injection H as Hr. pose proof (flat_all_sound env vs nil (Hfr vs eq_refl)) as (_ & _ & F).
     rewrite Hr in F. cbn [fst snd] in F.
     refine (f2_comp _ _ _ _ _ _ _ F (tosv_list_sound l vs E)).
@@ -126,7 +128,7 @@ Section Mod.
   (** Théorème d'assemblage : les fusions de l'imprimeur, assemblées en module, donnent les sorties voulues. *)
   Theorem asm_writes_sound (l: list Item) rs ws :
     Hkind l -> mk_mod (mw_outs (rev (merge_writes l nil))) = Some (rs, ws) ->
-    (forall vs, tosv_list (mw_outs (rev (merge_writes l nil))) = Some vs -> Forall fresh vs) ->
+    (forall vs, tosv_list kd (mw_outs (rev (merge_writes l nil))) = Some vs -> Forall fresh vs) ->
     ents_sem (fun r => evs (env_total env (evprog env ws)) r) l (rev (merge_writes l nil)) rs.
   Proof.
     intros HK Hm Hfr. pose proof (merge_writes_sound rho l HK) as Hsp.
@@ -177,7 +179,7 @@ Section Mod.
 
   Theorem asm_nwrites_sound (ln: list (BExp * string * bool * SExp (Bit 32))) rs ws :
     mk_mod (nw_outs (rev (merge_nwrites ln nil))) = Some (rs, ws) ->
-    (forall vs, tosv_list (nw_outs (rev (merge_nwrites ln nil))) = Some vs -> Forall fresh vs) ->
+    (forall vs, tosv_list kd (nw_outs (rev (merge_nwrites ln nil))) = Some vs -> Forall fresh vs) ->
     ents_sem_n (fun r => evs (env_total env (evprog env ws)) r) (map nconv ln) (rev (merge_nwrites ln nil)) rs.
   Proof.
     intros Hm Hfr. pose proof (SpecN_rev rho _ _ (merge_nwrites_sound rho ln)) as (_ & Hs1 & _).

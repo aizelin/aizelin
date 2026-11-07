@@ -43,9 +43,10 @@ Proof.
 Qed.
 
 Section Rule.
+  Variable kd : string -> option Kind.
   Variable rho : forall k, string -> type k.
   Variable env : string -> Z.
-  Hypothesis Henv : forall k0 x, env x = encK k0 (rho k0 x).
+  Hypothesis Henv : forall x k0, kd x = Some k0 -> env x = encK k0 (rho k0 x).
 
   (** Sémantique des sorties d'appels : une paire (condition, argument) par appel. *)
   Fixpoint calls_sem (M: sv -> Z) (l: list CallItem) (rs: list sv) : Prop :=
@@ -90,8 +91,8 @@ Section Rule.
       découpent en garde, écritures, appels, écritures natives, et chaque famille a la sémantique voulue. *)
   Theorem asm_rule_sound (eff: Eff) rs ws :
     Hkind (e_writes eff) ->
-    mk_mod (rule_outs eff) = Some (rs, ws) ->
-    (forall vs, tosv_list (rule_outs eff) = Some vs -> Forall fresh vs) ->
+    mk_mod kd (rule_outs eff) = Some (rs, ws) ->
+    (forall vs, tosv_list kd (rule_outs eff) = Some vs -> Forall fresh vs) ->
     exists rg rw rc rn, rs = rg :: (rw ++ (rc ++ rn)) /\
       (let M := fun r => evs (env_total env (evprog env ws)) r in
        M rg = encK Bool (den rho (e_guard eff)) /\
@@ -99,7 +100,7 @@ Section Rule.
        calls_sem M (e_calls eff) rc /\
        ents_sem_n rho M (map nconv (e_nwrites eff)) (rev (merge_nwrites (e_nwrites eff) nil)) rn).
   Proof.
-    intros HK Hm Hfr. pose proof (mk_mod_sound rho env Henv _ _ _ Hm Hfr) as F.
+    intros HK Hm Hfr. pose proof (mk_mod_sound kd rho env Henv _ _ _ Hm Hfr) as F.
     unfold rule_outs in F. inversion F as [|rg ? ? ? Hg F1]; subst.
     destruct (Forall2_app_split _ _ _ _ F1) as (rw & r2 & -> & Fw & F2).
     destruct (Forall2_app_split _ _ _ _ F2) as (rc & rn & -> & Fc & Fn).
@@ -118,5 +119,5 @@ Print Assumptions asm_rule_sound.
 (** Non-vacuité : le module de la règle triviale (garde constante vraie, aucun effet) s'assemble, avec exactement
     une sortie ; les hypothèses de [asm_rule_sound] ne sont donc pas contradictoires pour ce cas. *)
 Example rule_triv_assembles :
-  exists rs ws, mk_mod (rule_outs (mkEff (SConst (ConstBool true)) nil nil nil nil)) = Some (rs, ws) /\ length rs = 1.
+  exists rs ws, mk_mod (fun _ => None) (rule_outs (mkEff (SConst (ConstBool true)) nil nil nil nil)) = Some (rs, ws) /\ length rs = 1.
 Proof. eexists _, _. split; [vm_compute; reflexivity|vm_compute; reflexivity]. Qed.

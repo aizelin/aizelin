@@ -20,7 +20,7 @@ Local Open Scope list_scope.
 Theorem all_rules_hyps_gen (l: list (Attribute (Action Void))) (Hchk: forallb rule_ok l = true)
   (r: Attribute (Action Void)) : In r l ->
   Hkind (e_writes (symRule r)) /\
-  (forall vs, tosv_list (rule_outs (symRule r)) = Some vs -> Forall fresh vs).
+  (forall vs, tosv_list (kd_rule (symRule r)) (rule_outs (symRule r)) = Some vs -> Forall fresh vs).
 Proof.
   intro Hin. apply rule_ok_hyps.
   rewrite forallb_forall in Hchk. exact (Hchk _ Hin).
@@ -29,10 +29,10 @@ Qed.
 (** Le théorème d'assemblage de FidModAll, sans les hypothèses [Hkind] et [fresh], sous le contrôle exécuté. *)
 Theorem asm_rule_sound_checked (Hchk: forallb rule_ok (getRules flat) = true)
   (rho : forall k, string -> type k) (env : string -> Z)
-  (Henv : forall k0 x, env x = encK k0 (rho k0 x))
-  (r: Attribute (Action Void)) rs ws :
+  (r: Attribute (Action Void))
+  (Henv : forall x k0, kd_rule (symRule r) x = Some k0 -> env x = encK k0 (rho k0 x)) rs ws :
   In r (getRules flat) ->
-  mk_mod (rule_outs (symRule r)) = Some (rs, ws) ->
+  mk_mod (kd_rule (symRule r)) (rule_outs (symRule r)) = Some (rs, ws) ->
   exists rg rw rc rn, rs = rg :: (rw ++ (rc ++ rn)) /\
     (let eff := symRule r in
      let M := fun r0 => evs (env_total env (evprog env ws)) r0 in
@@ -42,17 +42,17 @@ Theorem asm_rule_sound_checked (Hchk: forallb rule_ok (getRules flat) = true)
      ents_sem_n rho M (map nconv (e_nwrites eff)) (rev (merge_nwrites (e_nwrites eff) nil)) rn).
 Proof.
   intros Hin Hm. destruct (all_rules_hyps_gen _ Hchk r Hin) as [HK Hfr].
-  exact (asm_rule_sound rho env Henv (symRule r) rs ws HK Hm Hfr).
+  exact (asm_rule_sound (kd_rule (symRule r)) rho env Henv (symRule r) rs ws HK Hm Hfr).
 Qed.
 
 (** Palier 10 : sous [forallb rule_full (getRules flat) = true] (écrit tel quel), les 24 règles sont assemblées
     ([mk_mod] réussit, [execNm] comprise) et la conclusion de [asm_rule_sound] tient pour chacune. *)
 Theorem asm_rule_complete (Hchk: forallb rule_full (getRules flat) = true)
   (rho : forall k, string -> type k) (env : string -> Z)
-  (Henv : forall k0 x, env x = encK k0 (rho k0 x))
-  (r: Attribute (Action Void)) :
+  (r: Attribute (Action Void))
+  (Henv : forall x k0, kd_rule (symRule r) x = Some k0 -> env x = encK k0 (rho k0 x)) :
   In r (getRules flat) ->
-  exists (rs: list sv) (ws: list (nat * sv)), mk_mod (rule_outs (symRule r)) = Some (rs, ws) /\
+  exists (rs: list sv) (ws: list (nat * sv)), mk_mod (kd_rule (symRule r)) (rule_outs (symRule r)) = Some (rs, ws) /\
   exists rg rw rc rn, rs = rg :: (rw ++ (rc ++ rn)) /\
     (let eff := symRule r in
      let M := fun r0 => evs (env_total env (evprog env ws)) r0 in
@@ -67,7 +67,7 @@ Proof.
   exists rs, ws. split; [exact Hm|].
   destruct (all_rules_hyps_gen (getRules flat) ltac:(rewrite forallb_forall; intros x Hx; rewrite forallb_forall in Hchk;
       specialize (Hchk _ Hx); unfold rule_full in Hchk; apply andb_true_iff in Hchk as [H1 _]; exact H1) r Hin) as [HK Hfr].
-  exact (asm_rule_sound rho env Henv (symRule r) rs ws HK Hm Hfr).
+  exact (asm_rule_sound (kd_rule (symRule r)) rho env Henv (symRule r) rs ws HK Hm Hfr).
 Qed.
 
 Print Assumptions asm_rule_sound_checked.
