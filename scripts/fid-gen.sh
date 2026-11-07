@@ -11,7 +11,7 @@ B=$R/deps/bedrock2
 mkdir -p "$FID"; for f in "$ROOT"/proofs/fid/*.v "$ROOT"/proofs/fid/*.ml; do tr -d '\r' < "$f" > "$FID/$(basename "$f")"; done
 cd "$OPAM"; source env/versions.env; eval "$(opam env --switch="${OPAM_SWITCH}")"; cd "$FID"
 flags="-Q $B/deps/coqutil/src/coqutil coqutil -Q $B/deps/riscv-coq/src/riscv riscv -Q $B/processor/src/processor processor -Q $B/deps/kami/Kami Kami -Q . fid"
-for f in FidSym FidSound FidPrint FidRun FidAR FidKind FidConv FidRho FidGlue FidGlueWb FidIrq FidARN FidConvN FidExN FidGlueN FidSV FidSVK FidSVV FidSVU FidSVUp FidSVA FidSVTree FidFlat FidMerge FidMergeN FidNames FidPrint2 FidNamesCheck FidMod FidModAll FidFresh FidFreshAll FidCompose FidExtract; do
+for f in FidSym FidSound FidPrint FidRun FidAR FidKind FidConv FidRho FidGlue FidGlueWb FidIrq FidARN FidConvN FidExN FidGlueN FidSV FidSVK FidSVV FidSVU FidSVUp FidSVA FidSVTree FidFlat FidMerge FidMergeN FidNames FidPrint2 FidNamesCheck FidMod FidModAll FidFresh FidFreshAll FidCompose FidComposeN FidExtract; do
   /usr/bin/time -f "$f %e s %M ko" rocq c $flags $f.v > "$f.log" 2>&1 || { grep -n -B2 -A12 "^Error" "$f.log" | head -60; exit 1; }
   tail -1 "$f.log"
 done
