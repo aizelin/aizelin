@@ -7,8 +7,11 @@
     = Some (i, args)] pour chaque modèle de la table : le texte détermine le modèle et ses arguments.
 
     La CORRESPONDANCE entre un modèle et l'opérateur SystemVerilog qu'il note (par exemple « x + y » = addition modulaire de
-    même largeur) n'est pas démontrée : c'est la table [names] ci-dessous, relue à la main ; la lecture du texte par Yosys
-    reste dans la base de confiance. *)
+    même largeur) n'est pas démontrée : ce sont les commentaires des entrées de [tbl] ci-dessous, relus à la main (permuter
+    de façon cohérente deux textes d'opérateur dans [pnode], [rhs_text] et [tbl] laisserait toutes les preuves intactes) ;
+    la lecture du texte par Yosys reste dans la base de confiance.  Le lecteur [read] est seulement un inverse à gauche de
+    [fill] : il accepte des textes que l'afficheur n'écrit jamais (il n'impose pas l'égalité des trous répétés des formes 18
+    et 20) et ne doit pas servir d'analyseur du texte de Yosys sans ce contrôle. *)
 
 From Coq Require Import String Ascii List Arith Bool Lia.
 Require Import fid.FidSym fid.FidPrint fid.FidRead.

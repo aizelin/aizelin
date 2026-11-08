@@ -57,7 +57,7 @@ flowchart TB
 | Image et amorçage | **prouvé** | sur les octets réels de `program0..3.hex` (`KImageHex2`) | la transcription `.hex` → Rocq, contrôlée par script |
 | Spécification de l'ISA | supposée, **recoupée** | riscv-coq et spécification privilégiée écrite ici ; mêmes résultats que le modèle officiel Sail sur 55 tests et 1 000 programmes | T2 ; `mcycle`/`minstret` lus 0 |
 | Processeur Kami | **prouvé** | raffinement du pipeline à 4 étages, T-priv (traps, CSR, PMP), progression (T14) | le noyau de Rocq (T1) |
-| Verilog engendré | **atténué** | les 24 règles de `mkTop.v` confrontées une à une à Kami (SymbiYosys) sur des références dont la structure est démontrée en Rocq ; ordonnanceur de `bsc` vérifié ; chaque étage confronté à l'ISA | `bsc`, Yosys, la sémantique SystemVerilog du texte imprimé (T3) |
+| Verilog engendré | **atténué** | les 24 règles de `mkTop.v` confrontées une à une à Kami (SymbiYosys) sur des références dont la structure est démontrée en Rocq ; ordonnanceur de `bsc` vérifié ; chaque étage confronté à l'ISA | `bsc`, Yosys, la sémantique SystemVerilog du texte imprimé, l'impression des lignes `assign`, des ports et des constantes (T3) |
 | Périphériques | **atténué** | `system.v` (RAM, CLINT, UART, décodage) vérifié par SymbiYosys, composé avec `mkTop.v` | les modules `iom`/`mm` de Kami ne sont pas extraits (T6) |
 | Netlist de portes | **atténué** | même comportement que le RTL en simulation ; équivalence bornée à 140 cycles | Yosys : pas d'équivalence non bornée (T4) |
 | FPGA, silicium | supposé | placement-routage et flux binaire faits | nextpnr, le flux binaire, la puce, l'horloge (T5, T10) ; aucun essai sur carte |

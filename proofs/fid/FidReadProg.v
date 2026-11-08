@@ -1,14 +1,20 @@
-(** T3, afficheur (palier 18), partie 6 : le programme de fils imprimé par [FidPrint3.pprog3].
+(** T3, afficheur (palier 18), partie 6 : le programme de fils imprimé par [FidPrint3.pprog3], puis le module de [print_mod].
 
-    [check_prog] est un calcul booléen sur le programme de fils [ws] rendu par [FidMod.mk_mod] (même état initial que
-    [FidPrint3.print_mod]) : pour chaque nœud de largeur non nulle qui n'est pas un opérateur de l'extension M, les
-    arguments de la forme d'expression sont des identifiants.  Il est exécuté sur le code extrait pour les 24 règles du
-    processeur ([FidExtract.chk_lines], [scripts/fid-gen.sh --controle]).
+    [check_prog] est un calcul booléen sur le programme de fils [ws] rendu par [FidMod.mk_mod] : pour chaque nœud de largeur
+    non nulle qui n'est pas un opérateur de l'extension M, les arguments de la forme d'expression sont des identifiants.
+    [check_mod eff] le lance sur le [ws] de [mk_mod (kd_rule eff) (rule_outs eff)], avec l'état initial de [print_mod]
+    ([init_ps]).  Il est exécuté sur le code extrait pour les 24 règles du processeur ([FidExtract.chk_lines],
+    [scripts/fid-gen.sh --controle]).
 
-    Si [check_prog] vaut vrai, [prog_line] démontre que la ligne imprimée pour chaque nœud de ce type est une ligne du
-    texte du module et que le lecteur de FidReadTable.v la relit comme (classe de largeur, nom, forme, arguments) : le texte
-    détermine la structure.  [cut_line] fait de même (sans contrôle) pour les opérateurs M, imprimés comme des entrées
-    libres [cut<n>_…]. *)
+    Si [check_prog] vaut vrai, [prog_line] démontre que la ligne imprimée pour chaque nœud de ce type est une ligne de
+    [ps_decl (pprog3 …)], que le lecteur de FidReadTable.v la relit comme (classe de largeur, nom, forme, arguments) et que
+    ces arguments sont les opérandes imprimés du nœud ([prefs 0 (operands n) …]).  [cut_line] fait de même (sans contrôle)
+    pour les opérateurs M, imprimés comme des entrées libres [cut<n>_…] (le nom est [cut_name]).  [mod_line] passe au texte du
+    module : [sv_rule3] l'imprime comme [print_mod], dont le bloc des déclarations est [String.concat nl (mod_decls …)], et la
+    ligne de chaque nœud est dans [mod_decls].
+
+    Ce que cela ne dit pas : que le texte détermine le constructeur du nœud (voir [FidReadPrint.form_of]), ni rien des
+    lignes [assign], des ports et de l'ordre de ces blocs (hors [mod_decls]). *)
 
 From Coq Require Import String Ascii List Arith Bool Lia.
 Require Import Kami.Lib.Word Kami.Syntax Kami.Lib.Struct Kami.Lib.ilist.
@@ -93,12 +99,25 @@ Proof.
     rewrite E in R. exact R.
 Qed.
 
+(** Le nom de l'entrée libre qui remplace un opérateur de l'extension M.  [VUdiv] et [VSquot] s'impriment tous deux [div],
+    [VUmod] et [VSrem] tous deux [rem] : le texte ne distingue pas ces constructeurs. *)
+Definition cut_op (n: sv) : string :=
+  match n with
+  | VMul _ _ _ => "mul"
+  | VUdiv _ _ _ | VSquot _ _ _ => "div"
+  | VUmod _ _ | VSrem _ _ _ => "rem"
+  | _ => ""
+  end.
+Definition cut_name (n: sv) (k: nat) : string := "cut" ++ nstr k ++ "_" ++ cut_op n.
+
 Theorem cut_line k w n st : is_cut n = true -> w <> 0 ->
-  exists nm, ps_decl (pnode3 k w n st) = dline (tnm 0 k) w nm :: ps_decl st /\
-    read dtbl (lex (dline (tnm 0 k) w nm)) = Some (lidx w 31, app (hdr w (tnm 0 k)) [nm]).
+  ps_decl (pnode3 k w n st) = dline (tnm 0 k) w (cut_name n k) :: ps_decl st /\
+  read dtbl (lex (dline (tnm 0 k) w (cut_name n k))) =
+    Some (lidx w 31, app (hdr w (tnm 0 k)) [cut_name n k]).
 Proof.
   intros Hc Hw. unfold pnode3. destruct n; cbn [is_cut] in Hc; try discriminate; cbv zeta beta iota;
-    match goal with |- context [addvar ?nm _ _] => exists nm; apply (copy_line k w nm st Hw); apply ident_cut; reflexivity end.
+    match goal with |- context [cut_name ?m k] =>
+      apply (copy_line k w (cut_name m k) st Hw); apply ident_cut; reflexivity end.
 Qed.
 
 (** * Le théorème de programme *)
@@ -106,7 +125,8 @@ Qed.
 Theorem prog_line k pre w n post st :
   check_prog k (app pre ((w, n) :: post)) st = true ->
   w <> 0 -> operands n <> nil -> is_cut n = false ->
-  exists xs i args,
+  exists xs i args st',
+    prefs 0 (operands n) (pprog3 k pre st) = (xs, st') /\
     form_of n xs = Some (i, args) /\
     In (dline (tnm 0 (k + length pre)) w (fill (nth i tbl nil) args))
        (ps_decl (pprog3 k (app pre ((w, n) :: post)) st)) /\
@@ -118,11 +138,74 @@ Proof.
   unfold check_node3 in Hn. destruct (Nat.eqb w 0) eqn:E0; [apply Nat.eqb_eq in E0; contradiction|].
   rewrite Hnc in Hn.
   destruct (node_line (k + length pre) w n (pprog3 k pre st) Hw Hop Hn) as (xs & st' & i & args & Hp & Hf & Hg & Hd & Hr).
-  exists xs, i, args. split; [exact Hf|]. split; [|exact Hr].
+  exists xs, i, args, st'. split; [exact Hp|]. split; [exact Hf|]. split; [|exact Hr].
   rewrite pprog3_app. cbn [pprog3]. rewrite (pnode3_eq _ _ _ _ Hnc).
   destruct (grows_pprog3 post (S (k + length pre)) (pnode 0 (k + length pre) w n (pprog3 k pre st))) as [l Hl].
   rewrite Hl, Hd. apply in_or_app. right. left. reflexivity.
 Qed.
 
+(** * Le module imprimé *)
+
+Definition init_ps (ws: list (nat * sv)) : PS := mkPS (List.length ws) nil nil.
+
+Definition check_mod (eff: Eff) : bool :=
+  match mk_mod (kd_rule eff) (rule_outs eff) with
+  | Some (_, ws) => check_prog 0 ws (init_ps ws)
+  | None => false
+  end.
+
+Lemma grows_p_outs : forall ns rs st, grows st (snd (p_outs ns rs st)).
+Proof.
+  induction ns as [|[nm w] ns IH]; intros rs st; destruct rs as [|r rs]; cbn [p_outs]; try apply grows_refl.
+  pose proof (grows_pref 0 r st) as G1.
+  destruct (pref 0 r st) as [x st1]; cbn [snd] in G1.
+  pose proof (IH rs st1) as G2.
+  destruct (p_outs ns rs st1) as [[ds asg] st2]; cbn [snd] in G2.
+  destruct (Nat.eqb w 0); cbn [snd]; exact (grows_trans _ _ _ G1 G2).
+Qed.
+
+(** Les lignes de déclaration que [print_mod] écrit (dans l'ordre du texte) : celles de l'état final, renversées. *)
+Definition mod_decls (eff: Eff) (rs: list sv) (ws: list (nat * sv)) : list string :=
+  rev (ps_decl (snd (p_outs (out_names eff) rs (pprog3 0 ws (init_ps ws))))).
+
+Lemma print_mod_decls name eff rs ws :
+  exists pre post, print_mod name eff rs ws = pre ++ (String.concat nl (mod_decls eff rs ws) ++ post).
+Proof.
+  unfold print_mod, mod_decls, init_ps.
+  destruct (p_outs (out_names eff) rs (pprog3 0 ws (mkPS (List.length ws) nil nil))) as [[outs asg] st2].
+  cbn [snd].
+  exists ("module fid_" ++ name ++ " (" ++ nl ++ String.concat ("," ++ nl) (app (map decl_in (rev (ps_vars st2))) outs)
+          ++ nl ++ ");" ++ nl).
+  exists (nl ++ String.concat nl asg ++ nl
+          ++ (match e_fail eff with nil => "" | l => "  // NON PRIS EN CHARGE : " ++ String.concat ", " l ++ nl end)
+          ++ "endmodule" ++ nl).
+  repeat rewrite ?sassoc. reflexivity.
+Qed.
+
+Theorem mod_line name eff s : sv_rule3 name eff = Some s -> check_mod eff = true ->
+  exists rs ws, mk_mod (kd_rule eff) (rule_outs eff) = Some (rs, ws) /\ s = print_mod name eff rs ws /\
+    (exists pre post, s = pre ++ (String.concat nl (mod_decls eff rs ws) ++ post)) /\
+    forall pre0 w n post0, ws = app pre0 ((w, n) :: post0) -> w <> 0 -> operands n <> nil -> is_cut n = false ->
+      exists xs st' i args,
+        prefs 0 (operands n) (pprog3 0 pre0 (init_ps ws)) = (xs, st') /\ form_of n xs = Some (i, args) /\
+        In (dline (tnm 0 (length pre0)) w (fill (nth i tbl nil) args)) (mod_decls eff rs ws) /\
+        read dtbl (lex (dline (tnm 0 (length pre0)) w (fill (nth i tbl nil) args))) =
+          Some (lidx w i, app (hdr w (tnm 0 (length pre0))) args).
+Proof.
+  intros Hs Hc. destruct (sv_rule3_of_mk_mod name eff s Hs) as (rs & ws & Hmk & Hsm).
+  exists rs, ws. split; [exact Hmk|]. split; [exact Hsm|]. split.
+  - rewrite Hsm. apply print_mod_decls.
+  - intros pre0 w n post0 Hws Hw Hop Hnc. subst ws.
+    unfold check_mod in Hc. rewrite Hmk in Hc.
+    destruct (prog_line 0 pre0 w n post0 (init_ps (app pre0 ((w, n) :: post0))) Hc Hw Hop Hnc)
+      as (xs & i & args & st' & Hp & Hf & Hin & Hr).
+    exists xs, st', i, args. split; [exact Hp|]. split; [exact Hf|]. split; [|exact Hr].
+    unfold mod_decls. apply (proj1 (in_rev _ _)).
+    destruct (grows_p_outs (out_names eff) rs (pprog3 0 (app pre0 ((w, n) :: post0)) (init_ps (app pre0 ((w, n) :: post0)))))
+      as [l Hl].
+    rewrite Hl. apply in_or_app. right. exact Hin.
+Qed.
+
 Print Assumptions cut_line.
 Print Assumptions prog_line.
+Print Assumptions mod_line.

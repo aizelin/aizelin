@@ -8,7 +8,9 @@
     code extrait.
 
     Ce que cela ne dit pas : que Yosys lit « [x + y] » comme une addition modulaire ; la table est une relecture du
-    texte, pas une sémantique de SystemVerilog. *)
+    texte, pas une sémantique de SystemVerilog.  Ni que le texte détermine le constructeur de [sv] (tranche, extensions
+    tronquantes, éléments de vecteur et de tableau, mises à jour : voir [form_of]), ni la taille [sz] des tableaux, qui n'est
+    pas imprimée. *)
 
 From Coq Require Import String Ascii List Arith Bool Lia.
 Require Import Kami.Lib.Word Kami.Syntax Kami.Lib.Struct Kami.Lib.ilist.
@@ -158,6 +160,23 @@ Proof.
       repeat constructor; try exact Hnm; apply ident_nstr.
 Qed.
 
+(** Injectivité de l'impression des lignes de nœud : deux lignes égales ont la même classe de largeur, la même forme, le même
+    nom de fil et les mêmes arguments (et, pour une largeur > 1, la même chaîne [nstr (w-1)]).  Ce n'est PAS l'injectivité de
+    l'impression des nœuds [sv] : plusieurs constructeurs s'impriment de la même façon (voir [form_of]). *)
+Theorem line_injective w1 nm1 i1 a1 w2 nm2 i2 a2 :
+  w1 <> 0 -> w2 <> 0 -> i1 < 32 -> i2 < 32 ->
+  length a1 = nholes (nth i1 rtbl nil) -> length a2 = nholes (nth i2 rtbl nil) ->
+  ident_b nm1 = true -> ident_b nm2 = true ->
+  Forall (fun a => ident_b a = true) a1 -> Forall (fun a => ident_b a = true) a2 ->
+  dline nm1 w1 (fill (nth i1 rtbl nil) a1) = dline nm2 w2 (fill (nth i2 rtbl nil) a2) ->
+  lidx w1 i1 = lidx w2 i2 /\ app (hdr w1 nm1) a1 = app (hdr w2 nm2) a2.
+Proof.
+  intros Hw1 Hw2 Hi1 Hi2 Hl1 Hl2 Hn1 Hn2 Hf1 Hf2 E.
+  pose proof (line_read w1 nm1 i1 a1 Hw1 Hi1 Hl1 Hn1 Hf1) as R1.
+  pose proof (line_read w2 nm2 i2 a2 Hw2 Hi2 Hl2 Hn2 Hf2) as R2.
+  rewrite E in R1. rewrite R1 in R2. injection R2 as <- <-. split; reflexivity.
+Qed.
+
 (** * Le lien avec [pnode] *)
 
 Theorem form_of_ok n xs i args : form_of n xs = Some (i, args) ->
@@ -186,4 +205,5 @@ Proof.
 Qed.
 
 Print Assumptions line_read.
+Print Assumptions line_injective.
 Print Assumptions pnode_line.

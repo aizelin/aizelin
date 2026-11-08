@@ -1,7 +1,7 @@
 (** T3, afficheur (palier 18), partie 5 : lignes de littéral, croissance de la liste des déclarations, contrôle d'un nœud.
 
-    - [emit_lit_line] : la ligne « [  wire tN = <w>'h<hex>;] » écrite par [emit] pour une constante est relue (largeur,
-      nom, valeur) sans aucune hypothèse sur le programme.
+    - [emit_lit_line] : la ligne « [  wire tN = <w>'h<hex>;] » écrite par [emit] pour une constante est relue (classe de
+      largeur, nom, largeur et valeur en chaînes) sous la seule hypothèse [w <> 0] (aucune ligne pour [w = 0]).
     - [grows] : [pref], [prefs] et [pnode] n'ajoutent des déclarations qu'en tête de [ps_decl] ; les lignes d'un nœud
       restent donc dans le texte final.
     - [check_node] : calcul booléen (exécutable sur le code extrait) de l'hypothèse de [pnode_line] pour un nœud. *)
@@ -181,6 +181,15 @@ Proof.
   - pose proof (grows_prefs 0 (operands n) st) as G. rewrite Hp in G. exact G.
   - exact (pnode_line 0 k w n st xs st' i args Hw Hop Hp Hf Hid).
 Qed.
+
+(** Le contrôle peut échouer : un nom libre avec un espace n'est pas un identifiant, « a_b » en est un. *)
+Example check_node_pos : check_node (VAdd 8 (VVar "a_b" 8) (VVar "c" 8)) (mkPS 0 nil nil) = true.
+Proof. vm_compute. reflexivity. Qed.
+Example check_node_neg : check_node (VAdd 8 (VVar "a b" 8) (VVar "c" 8)) (mkPS 0 nil nil) = false.
+Proof. vm_compute. reflexivity. Qed.
+(** Un opérande de largeur nulle (nom vide) hors concaténation et égalité n'est pas un identifiant. *)
+Example check_node_vide : check_node (VAdd 8 (VVar "#" 0) (VVar "c" 8)) (mkPS 0 nil nil) = false.
+Proof. vm_compute. reflexivity. Qed.
 
 Print Assumptions emit_lit_line.
 Print Assumptions node_line.

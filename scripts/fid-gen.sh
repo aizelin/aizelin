@@ -15,6 +15,14 @@ for f in FidSym FidSound FidPrint FidRun FidAR FidKind FidConv FidRho FidGlue Fi
   /usr/bin/time -f "$f %e s %M ko" rocq c $flags $f.v > "$f.log" 2>&1 || { grep -n -B2 -A12 "^Error" "$f.log" | head -60; exit 1; }
   tail -1 "$f.log"
 done
+# Palier 18 : les théorèmes de l'afficheur ne dépendent d'aucun axiome (Print Assumptions en fin de fichier), sauf mod_line
+# (FidReadProg) qui hérite de eq_rect_eq par mk_mod, déjà présent dans la chaîne.
+for f in FidReadTable FidReadDecl FidReadLine FidReadProg; do
+  ok="^$"; [ "$f" = FidReadProg ] && ok="^Eqdep.Eq_rect_eq.eq_rect_eq :"
+  if grep -E "^[A-Za-z_.0-9']+ :" "$f.log" | grep -Ev "$ok" | grep -q .; then
+    echo "axiome inattendu dans $f :"; grep -A6 "^Axioms:" "$f.log"; exit 1; fi
+  grep -q "Closed under the global context" "$f.log" || { echo "$f : pas de « Closed under the global context »"; exit 1; }
+done
 [ "$1" = "--coq-seul" ] && exit 0
 # Paliers 15-16 : AR des deux retraits (FidARwb, ~80 min, 8 Go) et leur composition (FidComposeWb), hors du défaut.
 if [ "$1" = "--retraits" ]; then

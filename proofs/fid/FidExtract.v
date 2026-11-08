@@ -44,15 +44,11 @@ Definition out3 (nm: string) : string :=
 Definition chk_rules : list (string * (bool * bool)) :=
   map (fun r => (attrName r, (rule_ok r, rule_translated r))) (getRules flat).
 
-(** Palier 18 (afficheur, FidReadProg.v) : pour la règle [nm], le programme de fils de [mk_mod] vérifie [check_prog] (les
-    arguments des formes d'expression sont des identifiants), même état initial que [print_mod]. *)
+(** Palier 18 (afficheur, FidReadProg.v) : pour la règle [nm], [check_mod] (les arguments des formes d'expression du
+    programme de fils de [mk_mod] sont des identifiants, avec l'état initial de [print_mod]). *)
 Definition chk_lines (nm: string) : bool :=
   match FidRun.findRule nm with
-  | Some r =>
-    match mk_mod (kd_rule (symRule r)) (rule_outs (symRule r)) with
-    | Some (_, ws) => check_prog 0 ws (FidPrint.mkPS (List.length ws) nil nil)
-    | None => false
-    end
+  | Some r => check_mod (symRule r)
   | None => false
   end.
 

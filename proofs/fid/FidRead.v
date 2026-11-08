@@ -1,27 +1,31 @@
 (** T3, afficheur (palier 18), partie 1 : un lexeur du texte SystemVerilog imprimé et ses lemmes d'aller-retour.
 
-    But : montrer que le texte engendré par l'afficheur (FidPrint2.v) détermine la structure qu'il imprime (constructeur,
-    opérandes, paramètres numériques), c'est-à-dire que l'impression est injective.  Cela ne dit PAS que Yosys lit ce texte
-    comme la table des formes de FidReadTable.v : cette correspondance texte -> opérateur SystemVerilog reste dans la base de
-    confiance.
+    But : montrer que le texte d'une ligne imprimée par l'afficheur (FidPrint2.v) se relit sans ambiguïté : il détermine la
+    classe de largeur, le nom du fil, la FORME de l'expression (une entrée de la table de FidReadTable.v) et les noms
+    d'opérande imprimés.  Cela ne dit PAS que le texte détermine le constructeur de l'arbre [sv] : plusieurs constructeurs
+    s'impriment de la même façon (voir FidReadPrint.form_of : tranche, extension tronquante ; élément de vecteur et de
+    tableau ; mise à jour), et certains paramètres ne sont pas imprimés (la taille [sz] des tableaux).  Cela ne dit pas non
+    plus que Yosys lit ce texte comme l'opérateur que la table note : cette correspondance texte -> opérateur SystemVerilog
+    reste dans la base de confiance.
 
-    Le texte est coupé en jetons : une suite maximale de caractères d'identifiant (tout caractère sauf les caractères de
-    structure listés dans [punct_chars]) est un jeton [TId], tout autre caractère un jeton [TSym]. *)
+    Le texte est coupé en jetons : une suite maximale de caractères d'identifiant (liste blanche [is_wl] : lettres, chiffres,
+    « _ » et « $ ») est un jeton [TId], tout autre caractère (espace, signes, point, dièse, retour à la ligne, tabulation…)
+    un jeton [TSym]. *)
 
 From Coq Require Import String Ascii List Arith Bool.
 Import ListNotations.
 Local Open Scope string_scope.
 
-(** Caractères de structure de la grammaire imprimée.  Le point-virgule et l'apostrophe en font partie (« 1'b1 », fin de ligne). *)
-Definition punct_chars : string := " []{}(),:?!&|^~+-<>=*/%;'".
+(** Caractères d'identifiant, par liste blanche : [0-9], [A-Z], [a-z], « _ » (95) et « $ » (36).  Le point-virgule, l'apostrophe
+    (« 1'b1 ») et tous les autres caractères sont des caractères de structure. *)
+Definition is_wl (c: ascii) : bool :=
+  let n := Ascii.nat_of_ascii c in
+  orb (andb (Nat.leb 48 n) (Nat.leb n 57))
+    (orb (andb (Nat.leb 65 n) (Nat.leb n 90))
+      (orb (andb (Nat.leb 97 n) (Nat.leb n 122))
+        (orb (Nat.eqb n 95) (Nat.eqb n 36)))).
 
-Fixpoint mem_char (c: ascii) (s: string) : bool :=
-  match s with
-  | EmptyString => false
-  | String d r => orb (Ascii.eqb c d) (mem_char c r)
-  end.
-
-Definition is_punct (c: ascii) : bool := mem_char c punct_chars.
+Definition is_punct (c: ascii) : bool := negb (is_wl c).
 Definition is_idc (c: ascii) : bool := negb (is_punct c).
 
 Fixpoint all_idc (s: string) : bool :=

@@ -17,7 +17,7 @@ let check () =
       if not ok then incr bad2;
       Printf.printf "%-22s lignes_lisibles=%b\n%!" (s nm) ok) Fid_gen.rule_names;
   Printf.printf "fid_check_lignes: %d règles, %d échec(s) de check_prog\n%!" !n2 !bad2;
-  exit (if !bad = 0 && !tr = !n && !bad2 = 0 then 0 else 1)
+  exit (if !bad = 0 && !tr = !n && !bad2 = 0 && !n2 = !n && !n > 0 then 0 else 1)
 let () =
   if Sys.getenv_opt "FID_CHECK" = Some "1" then check ();
   let dir = if Array.length Sys.argv > 1 then Sys.argv.(1) else "." in
