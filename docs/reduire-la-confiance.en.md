@@ -10,7 +10,7 @@ Branch `trust-reduce`. For each assumed link of [tcb.en.md](tcb.en.md): what can
 |---|---|---|
 | Logic function of sky130 cells: Liberty ≡ SPICE transistors | `python3 -I scripts/pdk-cell-check.py <sky130_fd_sc_hd.spice> <tt.lib> <ss.lib> <ff.lib> --cells <mkTop.pnl.v>` | **123 combinational cells of the ASIC core × 3 corners = 369 agreements, 0 mismatches** ([pdk-check.txt](trust-reduce/pdk-check.txt)). Ignored, listed: `dfxtp_2/4` (sequential), `decap_3`, `conb_1`, `tapvpwrvgnd_1`. `--mutant` control: 2,136 nfet↔pfet flips rejected out of 2,152, at least one per cell ([pdk-mutant.txt](trust-reduce/pdk-mutant.txt)); the 16 accepted are series transistors with no effect (e.g. `clkinvlp_4`). |
 | Characterise C3's RTL/netlist flip-flop gap | `python3 -I scripts/t4-regmap.py verif/formal/gen/mkTop.v <bsc>/lib/Verilog <dir>` (3 min 30 s) | RTL 2,989 register bits, netlist 2,835; **no netlist bit is missing from the RTL** (names are preserved); 154 RTL bits vanish, all in three registers: `proc_m13_stalled` (101), `proc_m4_rf` (32), `proc_m13_priv` (21) ([regmap-classes.txt](trust-reduce/regmap-classes.txt)). 35 vanish at Yosys `opt -full`, **119 only at ECP5 synthesis**. |
-| Second checker for the Coq kernel: `rocqchk` on `KHw` (finished tree `final-main`) | `rocqchk -silent -o -m -Q … KHw` | **not finished at writing time** (over 11 min, 1.2–2.4 GB, no error). See last section. |
+| Second checker for the Coq kernel: `rocqchk` on `KHw` (finished tree `final-main`) | `rocqchk -silent -o -m -Q … KHw` | **accepted, exit code 0**: the whole context loaded by `KHw` (coqutil, riscv-coq, bedrock2, compiler, Kami, processor, `proofs/kernel`) re-checked in 21 min 51 s, 3.6 GB; no type-in-type, no unsafe fixpoint, no assumed positivity ([rocqchk-KHw.txt](trust-reduce/rocqchk-KHw.txt)). See the last section for how to read the axiom list. |
 
 The count above (154) differs from C3's "268": C3 counted after flattening FIFOs and `RegFile`; this script counts `mkTop`'s own register bits. They are not comparable.
 
@@ -28,9 +28,9 @@ The count above (154) differs from C3's "268": C3 counted after flattening FIFOs
 
 **Rocq kernel: partially reducible.** `rocqchk` re-checks the `.vo` files with separate kernel code derived from the same one (same team, language and design; no elaboration, no tactics). It removes tactic and elaboration bugs, not a kernel bug. A truly independent second kernel (MetaRocq, whose compatibility with Rocq 9.2 was not checked; Dedukti export, abandoned after 8.x) remains to be evaluated: ≈ 1 week for a miniature version, more for the whole bedrock2 stack. Irreducible: OCaml and extraction (T1 stays out of scope).
 
-## State of `rocqchk`
+## Reading `rocqchk`
 
-At hand-over: still computing, no verdict. A final output, when it exists, is in `~/trust-rocqchk/chk-KHw.out` under WSL (assumption list via `-o`); compare it with the list in [tcb.en.md](tcb.en.md) (`propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`). Until read, **conclude nothing**.
+`rocqchk -o` lists the axioms of the **whole loaded context**, not those `KHw` depends on: the list therefore contains axioms present in loaded files but not used by the final theorem (`Kami.Lib.CommonTactics.cheat`, `compiler.SpillingMapGoals.map__putmany_spec` and `map__split_spec`, `MetricMinimalSatisfiesMetricPrimitives`, `proof_irrelevance`, the kernel's Int63 primitives) besides `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`. What `rocqchk` establishes: the `.vo` files are accepted by the second kernel code. What it does not establish: the list of axioms **used** by `KHw.hw_system`, which remains that of `Print Assumptions` ([tcb.en.md](tcb.en.md)); checking that `cheat` and the other three are not part of it is a separate check (`rocqchk` on a module importing only the used dependencies, or reading `Print Assumptions`). One run, no fresh clone.
 
 ## Gaps
 

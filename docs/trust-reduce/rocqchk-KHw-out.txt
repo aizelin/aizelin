@@ -1,0 +1,3 @@
+total heap size = 1602356 kbytes
+
+rc=0
