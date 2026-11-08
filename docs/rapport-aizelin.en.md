@@ -108,7 +108,7 @@ The reference list is the French `tcb.md` (English versions: [summary](tcb.en.md
 | T6 | Models of the peripherals (UART, timer) and of the memory: the Kami modules `iom` and `mm` of the theorem are not extracted, their hardware counterparts are hand-written | open, mitigated by formal verification (§ 6) |
 | T7 | CompCert: C parser, assembly printing, assembler and linker | partial; per-program translation validator: the binaries contain exactly the instructions of the `.s` files; the theorems are about the image's bytes, not the C code |
 | T8 | CompCert's `Asm` semantics is not linked to riscv-coq | open; scope “binary of the two programs” |
-| T9 | Calling convention (CompCert's ILP32D vs what the kernel assumes) | open; integer programs only (the processor has no F/D) |
+| T9 | Calling convention (CompCert's ILP32D vs what the kernel assumes) | partial (2026-11-08): register footprint of the system calls checked in Rocq and compared with CompCert, hypothesis of no theorem; CompCert's half is T8; integer programs only |
 | T10 | Clock, power supply, physical hazards | accepted, outside the model |
 | T11, T12, T13, T14 | Kami proofs disabled in the published tree; four admitted lemmas; `system.v`'s RAM differing from Kami's memory for some partial writes; processor progress | **closed** (2026-10-10, 2026-10-10, 2026-10-25, 2026-10-27); T14 only at the level of Kami's semantics |
 

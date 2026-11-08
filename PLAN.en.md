@@ -233,7 +233,7 @@ See [docs/tcb.md](docs/tcb-full.en.md) ([English summary](docs/tcb.en.md)). In s
 | Drift of Rocq/Coq versions (Kami is old) | Versions pinned in `env/versions.env`, never `opam upgrade`; Kami only used through bedrock2's vendored copy |
 | Long builds, 15.7 GB of RAM | `.wslconfig` 11 GB for WSL, `make -j6` (`JOBS=` adjustable) |
 | Precise traps in a Kami pipeline | **Lifted** (A1 to A4.2 done, 2026-10-14 to 2026-10-19): traps, interrupts, timer and PMP access faults |
-| CompCert assumes RV IMFD + hard-float ABI (ILP32D), the CPU has no F/D | Integer programs only; ABI checked in J6 |
+| CompCert assumes RV IMFD + hard-float ABI (ILP32D), the CPU has no F/D | Integer programs only; ABI: register footprint of the system calls checked in Rocq and compared with CompCert, hardened build guards (T9, [docs/t9-abi.en.md](docs/t9-abi.en.md)) |
 | Disk (C: 155 GB free, single SSD) | WSL distro on C:, regular purging of build artefacts |
 | CompCert licence (non-commercial for the free version) | Research/educational use; to review before any commercial distribution |
 | Chip area (≈ 60 % of the ECP5-85k) and frequency (≈ 6 MHz) | Measure at every step; reduce before the PMP; multi-cycle divider |

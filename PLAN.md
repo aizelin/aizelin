@@ -233,7 +233,7 @@ Voir [docs/tcb.md](docs/tcb.md). En résumé : outils non prouvés (Rocq, Bluesp
 | Dérive des versions Rocq/Coq (Kami est ancien) | Versions épinglées dans `env/versions.env`, jamais `opam upgrade` ; Kami utilisé uniquement via la copie vendorée de bedrock2 |
 | Builds longs, 15,7 Go de RAM | `.wslconfig` 11 Go pour WSL, `make -j6` (`JOBS=` réglable) |
 | Traps précis dans un pipeline Kami | **Levé** (A1 à A4.2 faits, 2026-10-14 à 2026-10-19) : traps, interruptions, timer et fautes d'accès PMP |
-| CompCert suppose RV IMFD + ABI hard-float (ILP32D), le CPU n'a pas F/D | Programmes entiers uniquement ; ABI vérifiée en J6 |
+| CompCert suppose RV IMFD + ABI hard-float (ILP32D), le CPU n'a pas F/D | Programmes entiers uniquement ; ABI : empreinte des appels système vérifiée en Rocq et comparée à CompCert, garde-fous de build durcis (T9, [docs/t9-abi.md](docs/t9-abi.md)) |
 | Disque (C: 155 Go libres, SSD unique) | Distro WSL sur C:, purge régulière des artefacts de build |
 | Licence CompCert (non commercial pour la version libre) | Usage recherche/éducatif ; à revoir avant toute diffusion commerciale |
 | Surface de la puce (≈ 60 % de l'ECP5-85k) et fréquence (≈ 6 MHz) | Mesurer à chaque palier ; réduire avant la PMP ; diviseur multi-cycle |

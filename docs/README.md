@@ -26,7 +26,7 @@ Chaque document existe en français, qui fait référence, et en anglais. Retour
 | J3 | [j3a-extension-m.md](j3a-extension-m.md) — extension M · [j3b-zicsr-traps.md](j3b-zicsr-traps.md) — Zicsr, traps, timer, mode U, PMP |
 | J4 | [j4-modele-noyau.md](j4-modele-noyau.md) — modèle d'exécution du noyau |
 | J5 | [j5-micronoyau.md](j5-micronoyau.md) — micronoyau bedrock2 |
-| J6 | [j6-programmes-utilisateur.md](j6-programmes-utilisateur.md) — programmes CompCert |
+| J6 | [j6-programmes-utilisateur.md](j6-programmes-utilisateur.md) — programmes CompCert · [t9-abi.md](t9-abi.md) — convention d'appel entre CompCert et le noyau (T9) |
 | J8 | [j8-theoreme-final.md](j8-theoreme-final.md) — théorème de bout en bout |
 | J9 | [j9-asic.md](j9-asic.md) — étude ASIC sky130 |
 

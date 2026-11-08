@@ -108,7 +108,7 @@ La liste de référence est [tcb.md](tcb.md) (versions anglaises : [résumé](tc
 | T6 | Modèles des périphériques (UART, timer) et de la mémoire : les modules Kami `iom` et `mm` du théorème ne sont pas extraits, leurs homologues matériels sont écrits à la main | ouvert, atténué par vérification formelle (§ 6) |
 | T7 | CompCert : parseur C, impression de l'assembleur, assembleur et éditeur de liens | partiel ; validateur de traduction par programme : les binaires contiennent exactement les instructions des `.s` ; les théorèmes portent sur les octets de l'image, non sur le code C |
 | T8 | La sémantique `Asm` de CompCert n'est pas reliée à riscv-coq | ouvert ; périmètre « binaire des deux programmes » |
-| T9 | Convention d'appel (ILP32D de CompCert contre ce que suppose le noyau) | ouvert ; programmes entiers seulement (le processeur n'a pas F/D) |
+| T9 | Convention d'appel (ILP32D de CompCert contre ce que suppose le noyau) | partiel (2026-11-08) : empreinte en registres des appels système vérifiée en Rocq et comparée à CompCert, n'est l'hypothèse d'aucun théorème ; la moitié CompCert est T8 ; programmes entiers seulement |
 | T10 | Horloge, alimentation, aléas physiques | accepté, hors modèle |
 | T11, T12, T13, T14 | Preuves de Kami désactivées dans l'arbre publié ; quatre lemmes admis ; RAM de `system.v` différente de la mémoire de Kami pour certaines écritures partielles ; progression du processeur | **fermés** (2026-10-10, 2026-10-10, 2026-10-25, 2026-10-27) ; T14 seulement au niveau de la sémantique de Kami |
 
