@@ -11,7 +11,7 @@ B=$R/deps/bedrock2
 mkdir -p "$FID"; for f in "$ROOT"/proofs/fid/*.v "$ROOT"/proofs/fid/*.ml; do tr -d '\r' < "$f" > "$FID/$(basename "$f")"; done
 cd "$OPAM"; source env/versions.env; eval "$(opam env --switch="${OPAM_SWITCH}")"; cd "$FID"
 flags="-Q $B/deps/coqutil/src/coqutil coqutil -Q $B/deps/riscv-coq/src/riscv riscv -Q $B/processor/src/processor processor -Q $B/deps/kami/Kami Kami -Q . fid"
-for f in FidSym FidSound FidPrint FidRun FidAR FidKind FidConv FidRho FidGlue FidGlueWb FidIrq FidARN FidConvN FidExN FidGlueN FidSV FidSVK FidSVV FidSVU FidSVUp FidSVA FidSVTree FidFlat FidMerge FidMergeN FidNames FidPrint2 FidNamesCheck FidMod FidModAll FidFresh FidFreshAll FidPrint3 FidCompose FidComposeN FidArgs FidComposeA FidComposeI FidArgsN FidComposeAN FidExtract; do
+for f in FidSym FidSound FidPrint FidRun FidAR FidKind FidConv FidRho FidGlue FidGlueWb FidIrq FidARN FidConvN FidExN FidGlueN FidSV FidSVK FidSVV FidSVU FidSVUp FidSVA FidSVTree FidFlat FidMerge FidMergeN FidNames FidPrint2 FidNamesCheck FidMod FidModAll FidFresh FidFreshAll FidPrint3 FidCompose FidComposeN FidArgs FidComposeA FidComposeI FidArgsN FidComposeAN FidRead FidReadTable FidReadPrint FidReadDecl FidReadLine FidReadProg FidExtract; do
   /usr/bin/time -f "$f %e s %M ko" rocq c $flags $f.v > "$f.log" 2>&1 || { grep -n -B2 -A12 "^Error" "$f.log" | head -60; exit 1; }
   tail -1 "$f.log"
 done
@@ -26,6 +26,7 @@ if [ "$1" = "--retraits" ]; then
 fi
 ocamlfind ocamlopt -w -a -package str -linkpkg fid_gen.mli fid_gen.ml fid_main.ml -o fid_gen.exe
 # Palier 9 : contrôle de Hkind et fresh (rule_ok, FidFresh.v) sur le code extrait ; échoue si une règle est refusée.
+# Palier 18 : et contrôle que les lignes de fils de chaque règle sont lisibles (check_prog, FidReadProg.v).
 if [ "$1" = "--controle" ]; then ulimit -s unlimited; FID_CHECK=1 ./fid_gen.exe; exit $?; fi
 REF=${REF:-ref}; ulimit -s unlimited; mkdir -p $REF; rm -f $REF/*.v
 /usr/bin/time -f "gen %e s %M ko" ./fid_gen.exe $REF | tr '\n' ' '; echo

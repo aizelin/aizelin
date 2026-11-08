@@ -57,7 +57,7 @@ flowchart TB
 | Image and boot | **proven** | on the real bytes of `program0..3.hex` (`KImageHex2`) | the `.hex` → Rocq transcription, checked by a script |
 | ISA specification | assumed, **cross-checked** | riscv-coq and a privileged specification written here; same results as the official Sail model on 55 tests and 1,000 programs | T2; `mcycle`/`minstret` read as 0 |
 | Kami processor | **proven** | refinement of the 4-stage pipeline, T-priv (traps, CSRs, PMP), progress (T14) | Rocq's kernel (T1) |
-| Generated Verilog | **mitigated** | the 24 rules of `mkTop.v` checked one by one against Kami (SymbiYosys) on references whose structure is proven in Rocq; `bsc`'s scheduler verified; every stage checked against the ISA | `bsc`, Yosys, SystemVerilog semantics, the text pretty-printer (T3) |
+| Generated Verilog | **mitigated** | the 24 rules of `mkTop.v` checked one by one against Kami (SymbiYosys) on references whose structure is proven in Rocq; `bsc`'s scheduler verified; every stage checked against the ISA | `bsc`, Yosys, the SystemVerilog semantics of the printed text (T3) |
 | Peripherals | **mitigated** | `system.v` (RAM, CLINT, UART, decoding) verified with SymbiYosys, composed with `mkTop.v` | Kami's `iom`/`mm` modules are not extracted (T6) |
 | Gate netlist | **mitigated** | same behaviour as the RTL in simulation; equivalence bounded at 140 cycles | Yosys: no unbounded equivalence (T4) |
 | FPGA, silicon | assumed | place and route and bitstream done | nextpnr, the bitstream, the chip, the clock (T5, T10); no board test |
