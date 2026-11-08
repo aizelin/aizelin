@@ -14,7 +14,7 @@ What remains therefore sits **at both ends**: below the Kami processor (its tran
 
 | Layer | Gap | Today | What would close it | Estimated effort |
 |---|---|---|---|---|
-| Physics: clock, power, faults | T10 | accepted | nothing formal; nextpnr's timing margin and a **board test** | days (board to be received) |
+| Physics: clock, power, faults | T10 | accepted | nothing formal; nextpnr's timing margin and a **board test** | days (purchase postponed on 2026-11-08; cheapest board: [hw/fpga/README.en.md](../hw/fpga/README.en.md)) |
 | FPGA chip, bitstream, place and route | T5 | assumed, never tried | read the bitstream back (Project Trellis) into a netlist and prove it equivalent to Yosys's netlist; or, for an ASIC, a full LVS and DRC | weeks |
 | RTL → gates synthesis | T4 | mitigated: identical simulation, equivalence bounded at 140 cycles | unbounded equivalence by partitioning (stage by stage, M unit apart as in `formal-m.sh`); eqy, ABC and rIC3 did not conclude on the whole design | weeks, uncertain outcome |
 | Kami → Bluespec → `bsc` → Verilog | T3 | mitigated: 24 rules checked against Kami on references whose structure is proven in Rocq, `bsc`'s scheduler verified, every stage checked against the ISA | a proven circuit compiler (in the spirit of Kôika), or a formal SystemVerilog semantics in Rocq and a translation validation of `mkTop.v` | months; rewriting the processor in the first case |
