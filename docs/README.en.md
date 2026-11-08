@@ -10,6 +10,7 @@ Every document exists in French, which is the reference, and in English. Back to
 |---|---|
 | [rapport-aizelin.en.md](rapport-aizelin.en.md) | technical report for an outside reader: problem, architecture, what is proven, what is not |
 | [tcb-full.en.md](tcb-full.en.md) | the trusted base: every unproven gap in the chain, its status and history ([summary](tcb.en.md)) |
+| [chaine-de-confiance.en.md](chaine-de-confiance.en.md) | the chain from program to silicon, link by link: proved, tested, assumed |
 | [j8-theoreme-final.en.md](j8-theoreme-final.en.md) | the final theorem: chain, invariants, assumptions, reproduction |
 | [silicium-logiciel.en.md](silicium-logiciel.en.md) | what is missing for a chain verified from silicon to software, layer by layer |
 | [architecture.en.md](architecture.en.md) | the layers of the stack and their interfaces |
