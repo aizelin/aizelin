@@ -1,6 +1,6 @@
 #!/bin/bash
 # Auto-test des gardes de scripts/build-user.sh (T9) sur des lignes au format `objdump -d`, sans CompCert ni binutils RISC-V :
-# garde par mnémonique, garde par encodage (scripts/guard-fp-enc.awk), garde gp/tp.  Chaque garde doit signaler toutes les
+# garde par mnémonique (guard-fp-mn.awk), par encodage (guard-fp-enc.awk), gp/tp (guard-gptp.awk) : les MÊMES fichiers que le build.  Chaque garde doit signaler toutes les
 # lignes « mauvaises » et aucune ligne « bonne ».  Sortie 0 si tout est conforme.
 set -e
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -44,9 +44,9 @@ line() { printf '    %s:%s%s%s%s%s%s\n' "$1" "$tab" "$2" "$tab" "$3" "$tab" "$4"
 # gp / tp
 { line 2000 00018513 mv a0,gp; line 2004 00020193 mv gp,tp; line 2008 00352023 sw gp,0\(a0\); } > "$T/gptp.txt"
 
-mn() { awk '$1 ~ /^[0-9a-f]+:$/ && $3 ~ /^f/ && $3 !~ /^fence(\.i|\.tso)?$/ {print}' "$1"; }
+mn() { awk -f "$root/scripts/guard-fp-mn.awk" "$1"; }
 en() { awk -f "$root/scripts/guard-fp-enc.awk" "$1"; }
-gt() { awk '$1 ~ /^[0-9a-f]+:$/ && $4 ~ /(^|[,(])(gp|tp)([,)]|$)/ {print}' "$1"; }
+gt() { awk -f "$root/scripts/guard-gptp.awk" "$1"; }
 n() { grep -c . || true; }
 fail=0
 chk() { # nom attendu obtenu

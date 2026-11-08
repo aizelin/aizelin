@@ -28,4 +28,4 @@
 
 ## Addendum (2026-11-08)
 
-La conséquence « deux conventions d'appel à réconcilier (T9) » est sans objet : les deux conventions ne se rencontrent jamais par un appel de fonction. Le noyau (bedrock2) n'est appelé que par `ecall`, protocole défini par les trois fonctions de `sw/user/sys.s`. T9 se réduit au contrat de ces fonctions avec l'ABI de CompCert, vérifié en Rocq, et au lien C → binaire (T8) ; voir [t9-abi.md](../t9-abi.md). Le corps de cette décision (acceptée le 2026-10-09) n'est pas modifié.
+La conséquence « deux conventions d'appel à réconcilier (T9) » est sans objet : les deux conventions ne se rencontrent jamais par un appel de fonction. Le noyau (bedrock2) n'est appelé que par `ecall`, protocole défini par les trois fonctions de `sw/user/sys.s`. T9 se réduit au contrat de ces fonctions avec l'ABI de CompCert, vérifié en Rocq côté registres, et au lien C → binaire (T8) ; voir [t9-abi.md](../t9-abi.md). Le corps de cette décision (acceptée le 2026-10-09) n'est pas modifié.

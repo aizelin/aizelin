@@ -20,12 +20,11 @@ for p in producer consumer; do
   $P-ld -m elf32lriscv -T $p.ld -o $p.elf crt0.o $p.o sys.o
   $P-objcopy -O binary $p.elf $p.bin
   $P-objdump -d $p.elf > $p.dis
-  # Lignes d'instruction : premier champ = adresse hexadécimale suivie de « : » (l'en-tête « file format » n'en est pas une).
-  if awk '$1 ~ /^[0-9a-f]+:$/ && $3 ~ /^f/ && $3 !~ /^fence(\.i|\.tso)?$/ {bad=1} END {exit !bad}' $p.dis \
-     || awk -f "$root/scripts/guard-fp-enc.awk" $p.dis | grep -q .; then
+  # Gardes : les mêmes fichiers awk sont rejoués par scripts/test-guards-fp.sh (auto-test sans CompCert).
+  if { awk -f "$root/scripts/guard-fp-mn.awk" $p.dis; awk -f "$root/scripts/guard-fp-enc.awk" $p.dis; } | grep -q .; then
     echo "instruction flottante dans $p" >&2; exit 1
   fi
-  if awk '$1 ~ /^[0-9a-f]+:$/ && $4 ~ /(^|[,(])(gp|tp)([,)]|$)/ {bad=1} END {exit !bad}' $p.dis; then
+  if awk -f "$root/scripts/guard-gptp.awk" $p.dis | grep -q .; then
     echo "gp ou tp utilisé dans $p" >&2; exit 1
   fi
   if ! $P-readelf -h $p.elf | grep -Eq 'Flags: +0x0$'; then echo "fanions ELF non nuls dans $p" >&2; exit 1; fi

@@ -12,9 +12,9 @@ The two user programs (`sw/user/producer.c`, `consumer.c`) are compiled by CompC
 
 | Gap | What it is | Where |
 |---|---|---|
-| T7 | the unverified toolchain between CompCert's theorem and the bytes: `Asmexpand.ml` (stack frames, aggregate copies), assembly printing (`TargetPrinter.ml`), GNU `as` and `ld` | checked by `Validate.v`, `check-progs.sh`, `KImageHex` |
+| T7 | the unverified toolchain between CompCert's theorem and the bytes: `Asmexpand.ml` (stack frames, aggregate copies), assembly printing (`TargetPrinter.ml`), GNU `as` and `ld` | checked for `as` and `ld` only (`Validate.v`, `check-progs.sh`, `KImageHex`); `TargetPrinter.ml` and `Asmexpand.ml` are not verified |
 | T8 | CompCert's `Asm` semantics is not linked to riscv-coq: block memory vs flat RAM, instance of `external_functions_sem`, events, floating-point registers, MMIO write through an integer-to-pointer cast | scope “binary of the two programs” (J7) |
-| **T9** | the interface contract at the external-call boundary, registers and stack side | this document |
+| **T9** | the interface contract at the external-call boundary, registers side (the stack is the process's own, see §3) | this document |
 
 Rule of thumb: a statement that cites `Asm.v`, `external_functions_sem` or `Mem` is T8; a statement about `sys.s`, `crt0.s` or the words of `prod_prog`/`cons_prog` is T9; a statement about `as`, `ld`, `Asmexpand` or `TargetPrinter` is T7.
 
@@ -23,22 +23,26 @@ Rule of thumb: a statement that cites `Asm.v`, `external_functions_sem` or `Mem`
 | CompCert requirement | What establishes it | Nature |
 |---|---|---|
 | Arguments in `a0`, `a1`…, result in `a0` | `AbiCompCert.compcert_arguments`: CompCert's `loc_arguments`/`loc_result` for the three signatures are `[a0; a1]`, `[a0]`, `[]` and `a0`; `result_register_a0`: only `sys_recv` writes `a0` | Coq (depends on `Archi.ptr64`, a CompCert `Parameter`, `false` for rv32-linux) |
-| `sp` and `s0`–`s11` preserved by the call | user-code side: `AbiCompCert.stubs_avoid_preserved` (the three calls write neither `sp` nor any register CompCert's `is_callee_save` declares saved; the list is COMPUTED from CompCert, `callee_saved_is_compcert`); kernel side: `trap_entry_correct`, `trap_exit_correct`, `Kernel.ctxs_trap` (the stub saves and restores `x1`, `x3..x31` and `sp`; only `a1` and the stored `pc` change) | Coq, no axiom |
+| `sp` and `s0`–`s11` preserved by the call | user-code side: `AbiCompCert.stubs_avoid_preserved` (the three calls write neither `sp` nor any register CompCert's `is_callee_save` declares saved; the list is COMPUTED from CompCert, `callee_saved_is_compcert`); CompCert's own external-call model is checked: `undef_keeps_sp_and_saved` (its `undef_caller_save_regs` keeps `sp` and these registers), `undef_destroys_stub_registers` (it makes `x1`, `x3`, `x4`, `x10`, `x11`, `x17`, `x31` undefined), `preg_of_names` (`Rn` is `IR Xn`); kernel side: `trap_entry_correct`, `trap_exit_correct`, `Kernel.ctxs_trap` (the stub saves and restores `x1`, `x3..x31` and `sp`; only `a1` and the stored `pc` change) | Coq (statements that name `Asm` or `loc_arguments` depend on `Archi.ptr64`, a CompCert `Parameter`) |
 | Registers written = registers destroyed by the call | `AbiCompCert.stubs_write_destroyed`: everything the calls write (`a0`, `a1`, `a7`) is in `destroyed_at_call` | Coq |
+| Return `PC <- RA` | every call ends with `ret` (`KernelAbi.stubs_end_in_ret`) and does not write `ra` (`stubs_keep_saved`) | Coq, no axiom |
+| No memory access by the calls | `KernelAbi.stubs_no_mem`; the kernel's memory isolation of the processes is C4 (`KHwIso`) | Coq, no axiom |
 | Code footprint | `KernelAbi.stubs_write_only`, `prod_abi`, `cons_abi`, `abi_contract`: the stubs are pinned by their exact content; they write only `a0`, `a1`, `a7`; `gp`/`tp` never read or written; `sp` written only by `crt0` and `main`'s prologue; producer: only `s0` among the saved registers, consumer: none; `main` has no `jalr` | Coq, no axiom |
 | Independence from the other registers | `KernelUSys.user_UT`: true for any content of the registers other than `ra` and `s0` | Coq (existing) |
-| No floating-point instruction | `KernelAbi`: any instruction outside the 11-form fragment makes the check fail; `decode RV32IM` returns “invalid” for an F/D word; `build-user.sh`: `-fno-fpu` and guards by mnemonic AND by encoding | Coq + build check |
-| Same code under `ilp32` and `ilp32d` | `scripts/check-abi-ident.sh`: `producer.bin` and `consumer.bin` identical | replayable check |
-| More than 8 arguments, `long long`, structures | `scripts/t9-sondes.sh`: ten integer arguments and `long long` like gcc `-mabi=ilp32` (registers and stack stores); structures by value refused by CompCert (with `-fstruct-passing` it passes them by pointer, which its source marks “Wrong”: `cparser/Machine.ml`, target `rv32`) | observations on CompCert 3.17, not proofs |
+| No floating-point instruction | `KernelAbi`: any instruction outside the 11-form fragment makes the check fail; `decode RV32IM` returns “invalid” for an F/D word (`DecodeValid.v`); `build-user.sh`: `-fno-fpu` and guards by mnemonic AND by encoding | Coq + build check |
+| Same code under `ilp32` and `ilp32d` | `scripts/check-abi-ident.sh`: `producer.bin` and `consumer.bin` identical; and `-fno-fpu` does not change CompCert's assembly | replayable check |
+| More than 8 arguments, `long long`, structures | `scripts/t9-sondes.sh`: ten integer arguments (the 9th and 10th, of values 9 and 10, stored at `0(sp)` and `4(sp)`) and `long long` like gcc `-mabi=ilp32`; structures by value refused by CompCert (with `-fstruct-passing` it passes them by pointer, which its source marks “Wrong”: `cparser/Machine.ml`, target `rv32`) | observations on CompCert 3.17, not proofs |
 
 The proof path is therefore: bytes of the binary → `prod_words` (`scripts/check-progs.sh`) → `prod_prog` (`prod_encodes`, Coq) → footprint (`KernelAbi`) → comparison with CompCert (`AbiCompCert`).
 
 ## 3. What is not established
 
 - **CompCert's half is T8.** Closing T9 “in CompCert's sense” requires instantiating `Events.external_functions_sem` for the three calls, linking the `exec_step_external` contract to the `ecall` stack plus kernel, and bringing CompCert's block memory model closer to the flat RAM: several months, see `docs/silicium-logiciel.md`.
-- **The footprint is syntactic.** `rw` reads the destination register from the fields of each instruction (eleven forms); it is a transcription of the execution semantics, cross-checked by the `KernelUT.UT_*` lemmas (next state `setReg rd v regs`), not proved against `Execute.execute` in general.
-- **`main` never returns** for these two binaries: the restoration of callee-saved registers is not established, it is vacuous. The contract is “`sp` and `s1`–`s11` never modified by the system calls”.
-- **The preservation of `sp` across a complete `ecall`** (process p, then the other process, then resumption of p) has no dedicated statement: the pieces exist (`trap_entry_correct`, `trap_exit_correct`, `ctxs_trap`) but their composition over a round is not a named theorem. Estimated at 6–14 days (it would reopen `KChain6`/`8`/`9`, a `kernel-build` of about 1 h 05 per attempt), it changes no theorem: not done.
+- **The footprint is syntactic.** `rw` reads the destination register from the fields of each instruction (eleven forms); it is a transcription of the execution semantics, cross-checked by the `KernelUT.UT_*` lemmas (next state `setReg rd v regs`), not proved against `Execute.execute` in general. `Ecall` is given there as the kernel's contract (it reads `a7`, `a0`, `a1` and writes `a1`), a hypothesis taken from `Kernel.ctxs_trap`, not a property proved here.
+- **`main` never returns** for these two binaries: the restoration of callee-saved registers is not established, it is vacuous. The contract is “the system calls modify neither `sp` nor `s0`–`s11`”; the producer's `main` modifies `s0` but never returns.
+- **The preservation of `sp` across a complete `ecall`** (process p, then the other process, then resumption of p) has no dedicated statement (for `ra` and `s0` the composition over a round exists: `KChain8.CtxAll`, needed by `user_UT`): the pieces exist (`trap_entry_correct`, `trap_exit_correct`, `ctxs_trap`) but their composition over a round is not a named theorem. Estimated at 6–14 days (it would reopen `KChain6`/`8`/`9`, a `kernel-build` of about 1 h 05 per attempt), it changes no theorem: not done.
+- **The link with the kernel's argument registers is by number**: `Kernel.decode` reads `a7`, `a0`, `a1` (indices 17, 10, 11), CompCert gives `R10`, `R11`; no single statement links the two, and the signatures in `AbiCompCert` are transcribed from `syscall.h`.
+- **The stack is not established**: the calls do not access memory (`stubs_no_mem`), `main`'s stack is in the process's partition (C4 isolation), but its frames are CompCert's (`Asmexpand.ml`, T7 and T8).
 - **Each new program needs its own check**: no general ABI is proved.
 - The version announced by `ccomp` is 3.17 while `setup-compcert.sh` pins tag v3.18. The assembler, the linker and `Asmexpand.ml` are T7. CompCert's license remains non-commercial in its free version.
 
@@ -47,7 +51,7 @@ The proof path is therefore: bytes of the binary → `prod_words` (`scripts/chec
 ```bash
 scripts/build-user.sh            # CompCert -fno-fpu, F/D guards, gp/tp, ELF flags
 scripts/test-guards-fp.sh        # guard self-test, without CompCert (also in the light CI)
-scripts/check-abi-ident.sh       # same binaries under ilp32 and ilp32d
+scripts/check-abi-ident.sh       # same binaries under ilp32 and ilp32d, same assembly with -fno-fpu
 scripts/t9-sondes.sh             # CompCert observations against gcc ilp32
 scripts/check-progs.sh           # Coq words = binary
 scripts/abi-compcert.sh          # AbiCompCert.v against CompCert's definitions

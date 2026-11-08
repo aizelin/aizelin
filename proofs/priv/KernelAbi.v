@@ -28,7 +28,10 @@ Local Open Scope Z_scope.
 (** * Registres lus et écrits (fragment des deux binaires) *)
 
 (** [Some (lus, écrits)] ; [None] pour toute instruction hors du fragment (donc, en particulier, toute instruction
-    flottante, atomique ou de CSR autre que [ecall] : le contrôle échoue). *)
+    flottante, atomique ou de CSR autre que [ecall] : le contrôle échoue).
+    [Ecall] n'écrit aucun registre par lui-même : on y met le CONTRAT DU NOYAU, qui lit [a7] (numéro), [a0] (endpoint) et
+    [a1] (valeur) et ne modifie que [a1] (et le [pc] rangé) à la reprise ([Kernel.ctxs_trap], [Kernel.decode]).  C'est une
+    hypothèse prise au noyau, pas une propriété de ce fichier ; elle empêche de sous-estimer l'écriture d'un appel. *)
 Definition rw (i: Instruction) : option (list Z * list Z) :=
   match i with
   | IInstruction ii =>
@@ -39,7 +42,7 @@ Definition rw (i: Instruction) : option (list Z * list Z) :=
     | Sw rs1 rs2 _ | Beq rs1 rs2 _ => Some ([rs1; rs2], [])
     | _ => None
     end
-  | CSRInstruction Ecall => Some ([], [])
+  | CSRInstruction Ecall => Some ([17; 10; 11], [11])
   | _ => None
   end.
 
@@ -63,6 +66,7 @@ Definition writers (r: Z) (p: list Instruction) : list nat :=
 Definition is_jalr (i: Instruction) : bool := match i with IInstruction (Jalr _ _ _) => true | _ => false end.
 Definition is_ret (i: Instruction) : bool := match i with IInstruction (Jalr 0 1 0) => true | _ => false end.
 Definition is_ecall (i: Instruction) : bool := match i with CSRInstruction Ecall => true | _ => false end.
+Definition is_mem (i: Instruction) : bool := match i with IInstruction (Lbu _ _ _) | IInstruction (Sw _ _ _) => true | _ => false end.
 Definition positions (f: Instruction -> bool) (p: list Instruction) : list nat :=
   map fst (filter (fun '(_, i) => f i) (combine (seq 0 (length p)) p)).
 
@@ -108,8 +112,14 @@ Proof. vm_compute. reflexivity. Qed.
 Theorem stubs_keep_saved : avoids (ra :: 3 :: 4 :: saved_and_sp) (Wr stubs) = true.
 Proof. vm_compute. reflexivity. Qed.
 
-(** Individuellement : [sys_send] et [sys_yield] n'écrivent que [a7] ; [sys_recv] écrit [a1], [a7] puis [a0]. *)
-Lemma send_yield_write_a7 : within [a7] (Wr (stub_send ++ stub_yield)) = true.
+(** Individuellement : [sys_send] et [sys_yield] n'écrivent que [a7] par leurs instructions ([li a7, n]) ; à l'[ecall], le
+    noyau y ajoute au plus [a1] (contrat, voir [rw]) ; [sys_recv] écrit [a1], [a7] puis [a0]. *)
+Lemma send_yield_write_a1_a7 : within [a1; a7] (Wr (stub_send ++ stub_yield)) = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** Les trois appels n'accèdent pas à la mémoire (ni [lbu] ni [sw]) : rien à dire de leur pile.  Celle du programme est dans
+    sa partition, que la PMP isole (C4, [KHwIso]) ; les cadres de pile de [main] relèvent de CompCert (T7, T8). *)
+Lemma stubs_no_mem : forallb (fun i => negb (is_mem i)) stubs = true.
 Proof. vm_compute. reflexivity. Qed.
 
 (** Chaque appel se termine par [ret] : le retour se fait par [ra], que les appels ne modifient pas. *)
@@ -145,8 +155,9 @@ Theorem cons_no_saved : avoids callee_saved (Wr cons_prog) = true. Proof. vm_com
 Theorem prod_writers_s0 : writers 8 prod_prog = [11; 23; 25]%nat. Proof. vm_compute. reflexivity. Qed.
 
 (** [main] ne revient jamais : ni [ret], ni aucun [jalr] dans son corps (ses sorties sont des [jal] vers les appels
-    système et la boucle).  Donc la restauration de [s0] et de [sp] par un épilogue n'existe pas : le contrat est
-    « [sp] et [s1]–[s11] jamais modifiés par les appels système », pas « restaurés au retour de [main] ». *)
+    système et la boucle).  Donc la restauration de [s0] et de [sp] par un épilogue n'existe pas : le contrat est « les appels
+    système ne modifient ni [sp] ni [s0]–[s11] » ; [main] du producteur modifie [s0] mais ne revient jamais, rien n'est « restauré
+    au retour de [main] ». *)
 Theorem prod_main_no_jalr : forallb (fun i => negb (is_jalr i)) (sl 6 28 prod_prog) = true.
 Proof. vm_compute. reflexivity. Qed.
 Theorem cons_main_no_jalr : forallb (fun i => negb (is_jalr i)) (sl 6 20 cons_prog) = true.

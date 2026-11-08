@@ -28,4 +28,4 @@
 
 ## Addendum (2026-11-08)
 
-The consequence “two calling conventions to reconcile (T9)” is moot: the two conventions never meet through a function call. The kernel (bedrock2) is only entered by `ecall`, a protocol defined by the three functions of `sw/user/sys.s`. T9 reduces to the contract of those functions with CompCert's ABI, checked in Rocq, and to the C → binary link (T8); see [t9-abi.en.md](../t9-abi.en.md). The body of this decision (accepted on 2026-10-09) is unchanged.
+The consequence “two calling conventions to reconcile (T9)” is moot: the two conventions never meet through a function call. The kernel (bedrock2) is only entered by `ecall`, a protocol defined by the three functions of `sw/user/sys.s`. T9 reduces to the contract of those functions with CompCert's ABI, checked in Rocq on the registers side, and to the C → binary link (T8); see [t9-abi.en.md](../t9-abi.en.md). The body of this decision (accepted on 2026-10-09) is unchanged.

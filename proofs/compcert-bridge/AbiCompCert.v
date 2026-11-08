@@ -7,7 +7,7 @@
     modèle si, en plus de rendre le résultat au bon endroit, il n'écrit ni [SP] ni aucun registre sauvegardé par l'appelé.
 
     Ce fichier calcule ces ensembles À PARTIR DES DÉFINITIONS DE COMPCERT (il les charge : [Machregs], [Conventions1],
-    [Locations]) et les compare à l'empreinte de [KernelAbi.stubs], les trois appels système de [sw/user/sys.s].
+    [Locations], et [Asm] pour [undef_caller_save_regs]) et les compare à l'empreinte de [KernelAbi.stubs], les trois appels système de [sw/user/sys.s].
 
     CE QUE C'EST : le côté « registres » du cas « appel externe » de la simulation de CompCert.
     CE QUE CE N'EST PAS : la sémantique de [external_call] (paramètre [Events.external_functions_sem], non instancié :
@@ -23,8 +23,8 @@
 From Coq Require Import ZArith List Bool.
 Require Import riscv.Spec.Decode.
 Require processor.KernelAbi.
-Require Import compcert.lib.Coqlib compcert.common.AST compcert.riscV.Machregs compcert.backend.Locations
-  compcert.riscV.Conventions1.
+Require Import compcert.lib.Coqlib compcert.common.AST compcert.common.Values compcert.riscV.Machregs
+  compcert.backend.Locations compcert.riscV.Conventions1 compcert.riscV.Asm.
 Import ListNotations.
 
 Local Open Scope Z_scope.
@@ -43,7 +43,9 @@ Definition xnum (m: mreg) : option Z :=
 Definition ints_of (l: list mreg) : list Z :=
   flat_map (fun m => match xnum m with Some n => [n] | None => [] end) l.
 
-(** Registres entiers que CompCert garde à travers un appel externe, et ceux qu'il peut y rendre indéfinis. *)
+(** Registres entiers que CompCert garde à travers un appel externe, et ceux qu'il peut y rendre indéfinis parmi les [mreg]
+    (sous-ensemble allouable : [x1], [x3], [x4] et [x31] ne sont pas des [mreg] mais sont aussi rendus indéfinis, voir
+    [undef_destroys_stub_registers]). *)
 Definition callee_save_xs : list Z := ints_of (List.filter is_callee_save all_mregs).
 Definition destroyed_xs : list Z := ints_of destroyed_at_call.
 
@@ -65,6 +67,32 @@ Proof. vm_compute. reflexivity. Qed.
 Theorem stubs_write_destroyed :
   KernelAbi.within destroyed_xs (KernelAbi.Wr KernelAbi.stubs) = true.
 Proof. vm_compute. reflexivity. Qed.
+
+(** Le modèle d'appel externe de CompCert lui-même (riscV/Asm.v, [undef_caller_save_regs], utilisé par [exec_step_external]) :
+    il conserve [SP] et les sauvegardés [x8], [x9], [x18]–[x27], et rend INDÉFINIS [x1] (ra), [x3] (gp), [x4] (tp), [x31] et
+    les registres que les appels écrivent, [x10] (a0), [x11] (a1), [x17] (a7).  Les noms [Xn] sont ceux de CompCert, et [preg_of]
+    associe bien chaque registre machine [Rn] à [IR Xn] : la correspondance numéro/nom de [xnum] est donc celle de CompCert. *)
+Theorem preg_of_names :
+  map preg_of [R5; R6; R7; R8; R9; R10; R11; R12; R13; R14; R15; R16; R17; R18; R19; R20; R21; R22; R23; R24; R25; R26; R27; R28; R29; R30]
+  = [IR X5; IR X6; IR X7; IR X8; IR X9; IR X10; IR X11; IR X12; IR X13; IR X14; IR X15; IR X16; IR X17; IR X18; IR X19; IR X20;
+     IR X21; IR X22; IR X23; IR X24; IR X25; IR X26; IR X27; IR X28; IR X29; IR X30].
+Proof. vm_compute. reflexivity. Qed.
+
+Theorem undef_keeps_sp_and_saved : forall rs,
+  undef_caller_save_regs rs (IR X2) = rs (IR X2) /\
+  Forall (fun r => undef_caller_save_regs rs (IR r) = rs (IR r))
+    [X8; X9; X18; X19; X20; X21; X22; X23; X24; X25; X26; X27].
+Proof.
+  intros rs. unfold undef_caller_save_regs. split.
+  - vm_compute. reflexivity.
+  - repeat constructor; vm_compute; reflexivity.
+Qed.
+
+Theorem undef_destroys_stub_registers : forall rs,
+  Forall (fun r => undef_caller_save_regs rs (IR r) = Vundef) [X1; X3; X4; X10; X11; X17; X31].
+Proof.
+  intros rs. unfold undef_caller_save_regs. repeat constructor; vm_compute; reflexivity.
+Qed.
 
 (** Arguments et résultat des trois signatures (entiers seulement, convention par défaut). *)
 Definition sg_send : signature := mksignature (Xint :: Xint :: nil) Xvoid cc_default.
@@ -103,6 +131,9 @@ Example a2_destroyed_by_compcert :
 Proof. vm_compute. reflexivity. Qed.
 
 Print Assumptions callee_saved_is_compcert.
+Print Assumptions preg_of_names.
+Print Assumptions undef_keeps_sp_and_saved.
+Print Assumptions undef_destroys_stub_registers.
 Print Assumptions stubs_avoid_preserved.
 Print Assumptions stubs_write_destroyed.
 Print Assumptions compcert_arguments.
