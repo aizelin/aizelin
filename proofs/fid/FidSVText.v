@@ -128,7 +128,7 @@ Fixpoint slex_go (fuel: nat) (s: string) (acc: list stok) : option (list stok) :
   | O => None
   | S f =>
     match s with
-    | EmptyString => Some (rev acc)
+    | EmptyString => Some (rev' acc)
     | String c r =>
       if is_ws c then slex_go f r acc
       else if is_idst c then
@@ -396,7 +396,7 @@ Fixpoint p_ports (f: nat) (ts: list stok) (acc: list (bool * nat * string)) : op
     match p_port ts with
     | Some (d, w, x, t :: ts1) =>
       if is_op t "," then p_ports g ts1 ((d, w, x) :: acc)
-      else if is_op t ")" then Some (rev ((d, w, x) :: acc), ts1)
+      else if is_op t ")" then Some (rev' ((d, w, x) :: acc), ts1)
       else None
     | _ => None
     end
@@ -407,7 +407,7 @@ Fixpoint p_items (f: nat) (fe: nat) (ts: list stok) (acc: list item) : option (l
   | O => None
   | S g =>
     match ts with
-    | t :: nil => if is_kwd t "endmodule" then Some (rev acc) else None
+    | t :: nil => if is_kwd t "endmodule" then Some (rev' acc) else None
     | t :: ts1 =>
       if is_kwd t "wire" then
         match p_range ts1 with

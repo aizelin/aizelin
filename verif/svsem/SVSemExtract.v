@@ -28,7 +28,7 @@ Definition mod_ports (txt: string) : list (bool * nat * string) :=
 Definition run (txt: string) (ins: list (string * string)) : option (list (string * string)) :=
   match read_mod txt with
   | Some m =>
-    let iota := fun nm => match find (fun p => String.eqb (fst p) nm) ins with Some (_, h) => of_hex h | None => 0 end in
+    let iota := fun nm => match find (fun p => String.eqb (fst p) nm) ins with Some (_, h) => of_hex h | None => 0%Z end in
     match mod_eval m iota with
     | Some d => Some (map (fun p => (fst p, to_hex (snd p))) d)
     | None => None
