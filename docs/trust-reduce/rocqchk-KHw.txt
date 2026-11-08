@@ -1,0 +1,104 @@
+
+CONTEXT SUMMARY
+===============
+
+* Theory: Set is predicative
+  
+* Theory: Rewrite rules are not allowed
+  
+* Axioms:
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.tail0_spec
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.leb_spec
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.head0_spec
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.diveucl_21
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.mulc_spec
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.diveucl_def_spec
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.add_spec
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.eqb_correct
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lxor_spec
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.eqb_refl
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.addmuldiv
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.ltb_spec
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lsr_spec
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lsl_spec
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.addcarryc
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.subcarryc_def_spec
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.compare_def_spec
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.div_spec
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.mul_spec
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.of_to_Z
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.sub_spec
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.tail0
+    compiler.SpillingMapGoals.map__putmany_spec
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.head0
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.land_spec
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.subc
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.mulc
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.mods
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.lxor
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.ltsb
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.lesb
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.land
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.divs
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.addc
+    Stdlib.Logic.ProofIrrelevance.proof_irrelevance
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.sub
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.mul
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.mod
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.ltb
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.lsr
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.lsl
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.lor
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.leb
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.int
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.eqb
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.div
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.asr
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.add
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.lor_spec
+    Kami.Lib.CommonTactics.cheat
+    Stdlib.Logic.FunctionalExtensionality.functional_extensionality_dep
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.subcarryc
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.diveucl_21_spec
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.addc_def_spec
+    compiler.SpillingMapGoals.map__split_spec
+    riscv.Platform.MetricMinimal.MetricMinimalSatisfiesMetricPrimitives
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.mod_spec
+    Stdlib.Logic.PropExtensionality.propositional_extensionality
+    Stdlib.Logic.Eqdep.Eq_rect_eq.eq_rect_eq
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.addcarryc_def_spec
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.subc_def_spec
+    Corelib.Numbers.Cyclic.Int63.Uint63Axioms.addmuldiv_def_spec
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.diveucl
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.compare
+    Corelib.Numbers.Cyclic.Int63.PrimInt63.compares
+  
+* Constants/Inductives relying on type-in-type: <none>
+  
+* Constants/Inductives relying on unsafe (co)fixpoints: <none>
+  
+* Inductives whose positivity is assumed: <none>
+  
+	Command being timed: "rocqchk -silent -o -m -Q /home/user/final-main/deps/bedrock2/deps/coqutil/src/coqutil coqutil -Q /home/user/final-main/deps/bedrock2/deps/riscv-coq/src/riscv riscv -Q /home/user/final-main/deps/bedrock2/bedrock2/src/bedrock2 bedrock2 -Q /home/user/final-main/deps/bedrock2/bedrock2/src/bedrock2Examples bedrock2Examples -Q /home/user/final-main/deps/bedrock2/compiler/src/compiler compiler -Q /home/user/final-main/deps/bedrock2/LiveVerif/src/LiveVerif LiveVerif -Q /home/user/final-main/deps/bedrock2/processor/src/processor processor -Q /home/user/final-main/deps/bedrock2/deps/kami/Kami Kami -Q .  KHw"
+	User time (seconds): 1283.68
+	System time (seconds): 27.83
+	Percent of CPU this job got: 100%
+	Elapsed (wall clock) time (h:mm:ss or m:ss): 21:51.40
+	Average shared text size (kbytes): 0
+	Average unshared data size (kbytes): 0
+	Average stack size (kbytes): 0
+	Average total size (kbytes): 0
+	Maximum resident set size (kbytes): 3567528
+	Average resident set size (kbytes): 0
+	Major (requiring I/O) page faults: 0
+	Minor (reclaiming a frame) page faults: 952544
+	Voluntary context switches: 448
+	Involuntary context switches: 3626
+	Swaps: 0
+	File system inputs: 0
+	File system outputs: 0
+	Socket messages sent: 0
+	Socket messages received: 0
+	Signals delivered: 0
+	Page size (bytes): 4096
+	Exit status: 0

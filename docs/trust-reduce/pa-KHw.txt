@@ -1,0 +1,2 @@
+Print Assumptions KHw.hw_system (final-main, 2026-11-08) :
+propositional_extensionality, functional_extensionality_dep, Eqdep.Eq_rect_eq.eq_rect_eq
