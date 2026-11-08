@@ -8,6 +8,32 @@ placement-routage sur LFE5UM5G-85F/CABGA381 terminent, le réseau d'horloge divi
 cellules de Yosys corrigés, la même sortie que le RTL octet pour octet sur 12 000 000 cycles ; ce n'est pas un essai sur carte (brochage, horloge, UART physique
 restent à tester) : [docs/fpga-postpnr-sim.md](../../docs/fpga-postpnr-sim.md).
 
+## Écart ouvert : aucun essai sur carte (achat reporté le 2026-11-08)
+
+L'utilisateur a reporté l'achat de la carte (« je l'achèterai un jour »). **Rien d'Aizelin n'a donc tourné sur une vraie
+puce.** La simulation de la netlist routée et la preuve en cours de T5 ne couvrent que la logique, en supposant justes les
+modèles de cellules (tirés de la base Trellis, reconstruite par rétro-ingénierie) ; restent non exercés : la lecture du
+flux binaire par la puce, la tenue temporelle réelle, l'horloge, le reset à la mise sous tension, les broches et l'UART
+physiques (écarts T5 et T10 de [docs/tcb.md](../../docs/tcb.md), C1/C2 de [PLAN.md](../../PLAN.md)).
+
+**Carte la moins chère qui fait tourner tout Aizelin** (recherche du 2026-11-08, prix TTC livrés en France, à relire
+avant de commander) :
+
+| Carte | Puce | Prix | Portage | Remarques |
+|---|---|---|---|---|
+| **Colorlight i9 v7.2 + Ext Board** (Muse Lab, AliExpress) | LFE5U-45F-6BG381C | **≈ 75 €** (65,69 € + 5,90 € de port + 3 € de droit UE) | `.lpf` de l'i9, `--45k`, `CLK_HZ=3125000` | la moins chère ; sonde DAPLink de l'Ext Board = JTAG (`openFPGALoader -b colorlight-i9`) et port série USB (tx J17) ; quartz 25 MHz (P3) ; **marge très faible** (voir ci-dessous) ; une seule LED ; ne pas confondre avec l'« i9+ » (Xilinx) |
+| ECP5-5G Evaluation Board (Lattice, Farnell, DigiKey) | LFE5UM5G-85F-8BG381 | ≈ 160 à 175 € + adaptateur USB-série 3,3 V (≈ 3 €) | aucun | la carte choisie le 2026-10-30, flux `system.bit` déjà prêt ; rupture chez DigiKey France le 2026-11-08 (réassort annoncé au 21/12) |
+| OrangeCrab 85F, ECPIX-5 85F, ULX3S 85F, ButterStick | 85F | ≈ 185 à 290 € | oui | obsolètes, en rupture ou plus chères |
+
+Les puces 12F et 25F (24 288 LUT4) sont trop petites. **Aizelin dans un 45F** : essai du 2026-11-08 (`nextpnr-ecp5
+--45k --package CABGA381 --speed 6`, router1, sur le `system.json` actuel, brochage de l'EVN) : 41 307 cellules sur 43 848
+(94 %), 24 DP16KD sur 108, routage terminé en 70 min (6 min sur la 85F ; router2 reste bloqué sur un fil), horloge divisée
+à 3,56 MHz pour 3,125 MHz exigés (quartz de 25 MHz divisé par 8). À refaire avec le brochage de l'i9 avant d'acheter. Pour
+plus de marge sans toucher au Verilog ni aux preuves, la synthèse avec `-nowidelut` réduirait la division combinatoire
+(≈ 46 % des LUT) : ≈ 32 000 LUT estimés (73 %), extrapolés de modules isolés, non mesurés. Changer de carte demande de
+refaire la simulation série, la simulation après routage (banc figé pour 12 MHz : `UART_DIV`, `DIV` de `tb_top.v`), T5 et
+l'aller-retour du flux binaire.
+
 ## Carte : ECP5-5G Evaluation Board (LFE5UM5G-85F-EVN)
 
 Relevé du 2026-10-30, sans carte : rien n'a encore été essayé sur le matériel.

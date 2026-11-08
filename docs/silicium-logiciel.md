@@ -14,7 +14,7 @@ Ce qui reste se situe donc **aux deux extrémités** : en dessous du processeur 
 
 | Couche | Écart | Aujourd'hui | Ce qui le fermerait | Effort estimé |
 |---|---|---|---|---|
-| Physique : horloge, alimentation, aléas | T10 | accepté | rien de formel ; marge temporelle de nextpnr et **essai sur carte** | jours (carte à recevoir) |
+| Physique : horloge, alimentation, aléas | T10 | accepté | rien de formel ; marge temporelle de nextpnr et **essai sur carte** | jours (achat reporté le 2026-11-08 ; carte la moins chère : [hw/fpga/README.md](../hw/fpga/README.md)) |
 | Puce FPGA, flux binaire, placement-routage | T5 | supposé, aucun essai | relire le flux binaire (Project Trellis) en netlist et prouver son équivalence avec la netlist de Yosys ; ou, en ASIC, un LVS et un DRC complets | semaines |
 | Synthèse RTL → portes | T4 | atténué : simulation identique, équivalence bornée à 140 cycles | équivalence non bornée par partition (étage par étage, unité M à part comme dans `formal-m.sh`) ; eqy, ABC et rIC3 n'ont pas conclu sur le dessin entier | semaines, issue incertaine |
 | Kami → Bluespec → `bsc` → Verilog | T3 | atténué : 24 règles confrontées à Kami sur des références dont la structure est démontrée en Rocq, ordonnanceur de `bsc` vérifié, chaque étage confronté à l'ISA | un compilateur de circuits prouvé (dans l'esprit de Kôika), ou une sémantique formelle de SystemVerilog en Rocq et une validation de traduction de `mkTop.v` | mois ; réécriture du processeur dans le premier cas |

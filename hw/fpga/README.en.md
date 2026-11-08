@@ -8,6 +8,32 @@ place and route on LFE5UM5G-85F/CABGA381 complete, the divided clock network rea
 models, gives the same output as the RTL byte for byte over 12,000,000 cycles; this is not a board trial (pin assignment, clock, physical UART remain to be
 tested): [docs/fpga-postpnr-sim.en.md](../../docs/fpga-postpnr-sim.en.md).
 
+## Open gap: no board trial (purchase postponed on 2026-11-08)
+
+The user has postponed buying the board (“I will buy it one day”). **Nothing of Aizelin has therefore run on a real
+chip.** The simulation of the routed netlist and the ongoing T5 proof only cover the logic, assuming the cell models are
+right (taken from the Trellis database, rebuilt by reverse engineering); not exercised: the chip reading the bitstream,
+the real timing, the clock, power-on reset, the physical pins and UART (gaps T5 and T10 of
+[docs/tcb.md](../../docs/tcb-full.en.md), C1/C2 of [PLAN.md](../../PLAN.en.md)).
+
+**Cheapest board that runs all of Aizelin** (survey of 2026-11-08, prices including VAT delivered to France, to be
+re-read before ordering):
+
+| Board | Chip | Price | Port | Notes |
+|---|---|---|---|---|
+| **Colorlight i9 v7.2 + Ext Board** (Muse Lab, AliExpress) | LFE5U-45F-6BG381C | **≈ €75** (€65.69 + €5.90 shipping + €3 EU duty) | i9 `.lpf`, `--45k`, `CLK_HZ=3125000` | the cheapest; the Ext Board's DAPLink probe = JTAG (`openFPGALoader -b colorlight-i9`) and USB serial port (tx J17); 25 MHz crystal (P3); **very small margin** (see below); a single LED; not to be confused with the “i9+” (Xilinx) |
+| ECP5-5G Evaluation Board (Lattice, Farnell, DigiKey) | LFE5UM5G-85F-8BG381 | ≈ €160 to €175 + 3.3 V USB-serial adapter (≈ €3) | none | the board chosen on 2026-10-30, `system.bit` bitstream already ready; out of stock at DigiKey France on 2026-11-08 (restock announced for 21/12) |
+| OrangeCrab 85F, ECPIX-5 85F, ULX3S 85F, ButterStick | 85F | ≈ €185 to €290 | yes | obsolete, out of stock or more expensive |
+
+The 12F and 25F chips (24,288 LUT4) are too small. **Aizelin in a 45F**: trial of 2026-11-08 (`nextpnr-ecp5 --45k
+--package CABGA381 --speed 6`, router1, on the current `system.json`, EVN pinout): 41,307 cells out of 43,848 (94%), 24
+DP16KD out of 108, routing completed in 70 min (6 min on the 85F; router2 stays stuck on one wire), divided clock at
+3.56 MHz for 3.125 MHz required (25 MHz crystal divided by 8). To be redone with the i9 pinout before buying. For more
+margin without touching the Verilog or the proofs, synthesis with `-nowidelut` would shrink the combinational division
+(≈ 46% of the LUTs): ≈ 32,000 LUTs estimated (73%), extrapolated from isolated modules, not measured. Changing board
+requires redoing the serial simulation, the post-route simulation (testbench fixed for 12 MHz: `UART_DIV`, `DIV` in
+`tb_top.v`), T5 and the bitstream round trip.
+
 ## Board: ECP5-5G Evaluation Board (LFE5UM5G-85F-EVN)
 
 Survey of 2026-10-30, without a board: nothing has been tried on the hardware yet.
