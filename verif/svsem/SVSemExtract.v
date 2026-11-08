@@ -19,7 +19,8 @@ Fixpoint zhex (fuel: nat) (z: Z) (acc: string) : string :=
            else zhex f (Z.div z 16) (String (hexd (Z.modulo z 16)) acc)
   end.
 
-Definition to_hex (z: Z) : string := zhex 4096 z "".
+(** 65 536 chiffres, soit 262 144 bits : au-delà de la plus large sortie des références (32 768 bits). *)
+Definition to_hex (z: Z) : string := zhex 65536 z "".
 Definition of_hex (s: string) : Z := match digits_val 16 s with Some v => v | None => 0 end.
 
 Definition mod_ports (txt: string) : list (bool * nat * string) :=

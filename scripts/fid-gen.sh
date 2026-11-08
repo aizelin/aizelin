@@ -16,8 +16,9 @@ for f in FidSym FidSound FidPrint FidRun FidAR FidKind FidConv FidRho FidGlue Fi
   tail -1 "$f.log"
 done
 # Palier 18 : les théorèmes de l'afficheur ne dépendent d'aucun axiome (Print Assumptions en fin de fichier), sauf mod_line
-# (FidReadProg) qui hérite de eq_rect_eq par mk_mod, déjà présent dans la chaîne.
-for f in FidReadTable FidReadDecl FidReadLine FidReadProg; do
+# (FidReadProg) qui hérite de eq_rect_eq par mk_mod, déjà présent dans la chaîne. Palier 19 : expect_sound et validate_sound
+# (FidSVCheck) non plus.
+for f in FidReadTable FidReadDecl FidReadLine FidReadProg FidSVCheck; do
   ok="^$"; [ "$f" = FidReadProg ] && ok="^Eqdep.Eq_rect_eq.eq_rect_eq :"
   if grep -E "^[A-Za-z_.0-9']+ :" "$f.log" | grep -Ev "$ok" | grep -q .; then
     echo "axiome inattendu dans $f :"; grep -A6 "^Axioms:" "$f.log"; exit 1; fi

@@ -47,12 +47,20 @@ def main():
         log = subprocess.run(['yosys', '-s', ys], capture_output=True, text=True, check=False).stdout
     finally:
         os.unlink(ys)
-    res = re.findall(r"^Eval result: \\(\S+) = (\d+)'([01xz]+)\.$", log, re.M)
+    # Yosys écrit une valeur soit en binaire dimensionné (« 8'00101010 »), soit, pour certaines largeurs, en décimal.
+    res = []
+    for mt in re.finditer(r"^Eval result: \\(\S+) = (?:(\d+)'([01xz]+)|(\d+))\.$", log, re.M):
+        if mt.group(4) is not None:
+            res.append((mt.group(1), 'dec', bin(int(mt.group(4)))[2:]))
+        else:
+            res.append((mt.group(1), mt.group(2), mt.group(3)))
     want = [(nm, val) for v in vecs for nm, val in v['out']]
     if len(res) != len(want):
         print(f'{vfile}: {len(res)} résultats Yosys pour {len(want)} sorties attendues')
-        tail = '\n'.join(log.splitlines()[-15:])
-        print(tail)
+        odd = [l for l in log.splitlines()
+               if ('Eval' in l or 'arning' in l or 'rror' in l or 'ailed' in l)
+               and not re.match(r"^Eval result: \\\S+ = (\d+'[01xz]+|\d+)\.$", l) and 'Executing EVAL' not in l]
+        print('\n'.join(odd[:20]))
         return 1
     bad = 0
     for (nm, val), (ynm, w, bits) in zip(want, res):
