@@ -17,7 +17,16 @@ let check () =
       if not ok then incr bad2;
       Printf.printf "%-22s lignes_lisibles=%b\n%!" (s nm) ok) Fid_gen.rule_names;
   Printf.printf "fid_check_lignes: %d règles, %d échec(s) de check_prog\n%!" !n2 !bad2;
-  exit (if !bad = 0 && !tr = !n && !bad2 = 0 && !n2 = !n && !n > 0 then 0 else 1)
+  (* Palier 19 : le texte relu par la spécification de FidSVText.v passe la validation de FidSVCheck.v. *)
+  let bad3 = ref 0 and n3 = ref 0 in
+  List.iter (fun nm ->
+      incr n3; let t0 = Unix.gettimeofday () in let ok = Fid_gen.chk_text nm in
+      let dt = Unix.gettimeofday () -. t0 in
+      if not ok then incr bad3;
+      Printf.printf "%-22s texte_valide=%b etape=%d items=%d (%.1f s)\n%!" (s nm) ok
+        (if ok then 0 else Fid_gen.text_stage nm) (Fid_gen.text_items nm) dt) Fid_gen.rule_names;
+  Printf.printf "fid_check_texte: %d règles, %d échec(s) de validate\n%!" !n3 !bad3;
+  exit (if !bad = 0 && !tr = !n && !bad2 = 0 && !n2 = !n && !bad3 = 0 && !n3 = !n && !n > 0 then 0 else 1)
 let () =
   if Sys.getenv_opt "FID_CHECK" = Some "1" then check ();
   let dir = if Array.length Sys.argv > 1 then Sys.argv.(1) else "." in
