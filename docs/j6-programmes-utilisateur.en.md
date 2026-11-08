@@ -5,8 +5,8 @@
 ## Done: compilation chain
 
 - **CompCert**: pinned revision (`env/versions.env`), target `rv32-linux`, built by `scripts/setup-compcert.sh` (≈ 25 min). Three pitfalls: `menhir` must be installed (added to the project's opam switch, without updating any other package); there is no `rv32` cross-compiler at hand, we use `riscv64-unknown-elf-gcc`, which requires `-march=rv32…` with `-mabi=ilp32d` (hence a `sed` on `configure`, applied by the script); `ccomp --version` announces **3.17** whereas the pinned tag is called `v3.18` (the repository's `VERSION` file was not bumped: it is indeed the tag's code).
-- **Programs** (`sw/user/`): `producer.c` (sends the characters of a message on endpoint 0, one per turn) and `consumer.c` (receives on endpoint 0 and writes to the UART). Compiled by `ccomp -O1 -S`, assembled (`as -march=rv32im -mabi=ilp32`) and linked (`ld`, one script per partition) by `scripts/build-user.sh`: 228 and 160 bytes.
-- **Check**: the script fails if the disassembly contains a floating-point instruction (the processor has no F/D; CompCert only emits them for `float`/`double` code). The objects are assembled as `ilp32` (integers only), which avoids `ccomp`'s ILP32D divergence.
+- **Programs** (`sw/user/`): `producer.c` (sends the characters of a message on endpoint 0, one per turn) and `consumer.c` (receives on endpoint 0 and writes to the UART). Compiled by `ccomp -O1 -S`, assembled (`as -march=rv32im -mabi=ilp32`) and linked (`ld`, one script per partition) by `scripts/build-user.sh`: 228 and 168 bytes.
+- **Check**: `scripts/build-user.sh` compiles with `ccomp -fno-fpu` (by default, `-ffpu`, CompCert copies 8-byte-aligned aggregates with `fld`/`fsd`, even in integer C; the `rv32im` assembler would then reject the file, which protects only by accident) and fails (i) if the disassembly contains a floating-point instruction, by mnemonic and by encoding (`scripts/guard-fp-enc.awk`: a raw word or an access to `fflags`/`frm`/`fcsr` has no floating-point mnemonic), (ii) if `gp` or `tp` is used, (iii) if the ELF flags are non-zero. The guards are tested without CompCert (`scripts/test-guards-fp.sh`, light CI). The objects are assembled as `ilp32` (integers only); `scripts/check-abi-ident.sh` checks that the binaries are identical under `ilp32d`.
 
 ## System call convention (kernel ↔ user interface)
 
@@ -49,7 +49,7 @@ Pitfalls met: `(_ :: _ as r)` reads `_ :: (_ as r)` in Coq (one needs `((_ :: _)
 | `0x0000` | initialisation in M mode (`sw/boot/boot.s`, 23 words) | assembler; **proved** (`boot_correct`, see “`boot.s`” below) |
 | `0x0100` | `trap_entry` (42 words, `mtvec`) | Coq: `entry_prog`, `trap_entry_correct` |
 | `0x01A8` | `trap_exit` (37 words) | Coq: `exit_prog_a0`, `trap_exit_a0_correct` |
-| `0x0240` | trampoline: eight `lw a0..a7` from `sp` then `j kernel_trap` | Coq (encoded) but **not proved** (proved since: `tramp_correct`, below) |
+| `0x0240` | trampoline: eight `lw a0..a7` from `sp` then `j kernel_trap` | Coq (encoded) but **not proved** at the time of the demo (proved since: `tramp_correct`, below; at `0x0250` in the final image, `TRAMP` of `KImage.v`, since `trap_exit` grew) |
 | `0x0280` | compiled kernel, 295 words, `kernel_trap` at `0x05D0` | `compiler_correct_wp`, `kernel_roundtrip` |
 | `0x0800` | `{cur = 0, np = 2}`; `0x0840` contexts (2 × 144 B); `0x0A00` queues (2 × 5 words); `0x0A40/50/60` tables `dom`, `src`, `dst` | initial data from `scripts/mk-image.py` |
 | `0x1000–0x1800` | kernel stack (`stack_lo`/`stack_hi`); `0x1800`: the 8 arguments of `kernel_trap` | same |

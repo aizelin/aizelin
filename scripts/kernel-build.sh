@@ -35,5 +35,8 @@ Print Assumptions KHwProg.hw_output_progress.
 Require KSpecRun.
 Print Assumptions KSpecRun.spec_run_inv.
 Print Assumptions KSpecRun.spec_run_output.
+Require processor.KernelAbi.
+Print Assumptions processor.KernelAbi.abi_contract.
+Print Assumptions processor.KernelAbi.stubs_write_only.
 ' > pa.v
 eval rocq c $flags pa.v 2>&1 | grep -v "^Warning\|deprecated" | tail -3000

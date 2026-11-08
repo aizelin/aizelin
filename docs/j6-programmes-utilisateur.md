@@ -5,8 +5,8 @@
 ## Fait : chaîne de compilation
 
 - **CompCert** : révision épinglée (`env/versions.env`), cible `rv32-linux`, construite par `scripts/setup-compcert.sh` (≈ 25 min). Trois pièges : `menhir` doit être installé (ajouté au switch opam du projet, sans mise à jour d'autre paquet) ; il n'y a pas de cross-compilateur `rv32` sous la main, on utilise `riscv64-unknown-elf-gcc` qui exige `-march=rv32…` avec `-mabi=ilp32d` (d'où un `sed` sur `configure`, appliqué par le script) ; `ccomp --version` annonce **3.17** alors que le tag épinglé s'appelle `v3.18` (le fichier `VERSION` du dépôt n'a pas été relevé : c'est bien le code du tag).
-- **Programmes** (`sw/user/`) : `producer.c` (envoie les caractères d'un message sur l'endpoint 0, un par tour) et `consumer.c` (reçoit sur l'endpoint 0 et écrit sur l'UART). Compilés par `ccomp -O1 -S`, assemblés (`as -march=rv32im -mabi=ilp32`) et liés (`ld`, un script par partition) par `scripts/build-user.sh` : 228 et 160 octets.
-- **Contrôle** : le script échoue si le désassemblage contient une instruction flottante (le processeur n'a pas F/D ; CompCert n'en émet que pour du code `float`/`double`). Les objets sont assemblés en `ilp32` (entiers seulement), ce qui évite la divergence ILP32D du `ccomp`.
+- **Programmes** (`sw/user/`) : `producer.c` (envoie les caractères d'un message sur l'endpoint 0, un par tour) et `consumer.c` (reçoit sur l'endpoint 0 et écrit sur l'UART). Compilés par `ccomp -O1 -S`, assemblés (`as -march=rv32im -mabi=ilp32`) et liés (`ld`, un script par partition) par `scripts/build-user.sh` : 228 et 168 octets.
+- **Contrôle** : `scripts/build-user.sh` compile avec `ccomp -fno-fpu` (par défaut, `-ffpu`, CompCert copie les agrégats alignés sur 8 par `fld`/`fsd`, même en C entier ; l'assembleur en `rv32im` refuserait alors le fichier, ce qui ne protège que par accident) et échoue (i) si le désassemblage contient une instruction flottante, par mnémonique et par encodage (`scripts/guard-fp-enc.awk` : un mot brut ou un accès à `fflags`/`frm`/`fcsr` n'a pas de mnémonique flottant), (ii) si `gp` ou `tp` est utilisé, (iii) si les fanions ELF ne sont pas nuls. Les gardes sont testées sans CompCert (`scripts/test-guards-fp.sh`, CI légère). Les objets sont assemblés en `ilp32` (entiers seulement) ; `scripts/check-abi-ident.sh` vérifie que les binaires sont identiques en `ilp32d`.
 
 ## Convention d'appel système (interface noyau ↔ utilisateur)
 
@@ -22,7 +22,7 @@ Correspond mot pour mot au noyau prouvé (`syscall` : `a7` = indice 17, `a0` = 1
 
 ## Plan mémoire provisoire
 
-RAM à partir de `0x0` (comme `verif/arch-test/link_hw.ld`) ; partitions de 16 Kio : producteur `0x4000–0x8000`, consommateur `0x8000–0xC000`, pile au sommet de chaque partition. L'adresse de l'UART (`0x10013000`) est **provisoire** (valeur FE310) et doit être confirmée avec le matériel/le contrôleur UART du système. Les entrées PMP qui confinent chaque processus à sa partition (et donnent l'UART au consommateur) sont à écrire dans l'initialisation du noyau.
+RAM à partir de `0x0` (comme `verif/arch-test/link_hw.ld`) ; partitions de 16 Kio : producteur `0x4000–0x8000`, consommateur `0x8000–0xC000`, pile au sommet de chaque partition. L'adresse de l'UART (`0x10013000`) est **provisoire** (valeur FE310) et doit être confirmée avec le matériel/le contrôleur UART du système. Les entrées PMP qui confinent chaque processus à sa partition (et donnent l'UART au consommateur) sont à écrire dans l'initialisation du noyau. (Remplacé par la carte finale ci-dessous.)
 
 
 ## Fait : validateur de traduction (2026-10-20)
@@ -50,7 +50,7 @@ Pièges rencontrés : `(_ :: _ as r)` se lit `_ :: (_ as r)` en Coq (il faut `((
 | `0x0000` | initialisation en mode M (`sw/boot/boot.s`, 23 mots) | assembleur ; **prouvé** (`boot_correct`, voir « `boot.s` » plus bas) |
 | `0x0100` | `trap_entry` (42 mots, `mtvec`) | Coq : `entry_prog`, `trap_entry_correct` |
 | `0x01A8` | `trap_exit` (37 mots) | Coq : `exit_prog_a0`, `trap_exit_a0_correct` |
-| `0x0240` | tremplin : huit `lw a0..a7` depuis `sp` puis `j kernel_trap` | Coq (encodé) mais **non prouvé** |
+| `0x0240` | tremplin : huit `lw a0..a7` depuis `sp` puis `j kernel_trap` | Coq (encodé) mais **non prouvé** au moment de la démo (prouvé depuis : `tramp_correct`, plus bas ; à `0x0250` dans l'image finale, `TRAMP` de `KImage.v`, depuis l'allongement de `trap_exit`) |
 | `0x0280` | noyau compilé, 295 mots, `kernel_trap` à `0x05D0` | `compiler_correct_wp`, `kernel_roundtrip` |
 | `0x0800` | `{cur = 0, np = 2}` ; `0x0840` contextes (2 × 144 o) ; `0x0A00` files (2 × 5 mots) ; `0x0A40/50/60` tables `dom`, `src`, `dst` | données initiales de `scripts/mk-image.py` |
 | `0x1000–0x1800` | pile du noyau (`stack_lo`/`stack_hi`) ; `0x1800` : les 8 arguments de `kernel_trap` | idem |
