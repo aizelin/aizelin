@@ -11,13 +11,14 @@ B=$R/deps/bedrock2
 mkdir -p "$FID"; for f in "$ROOT"/proofs/fid/*.v "$ROOT"/proofs/fid/*.ml; do tr -d '\r' < "$f" > "$FID/$(basename "$f")"; done
 cd "$OPAM"; source env/versions.env; eval "$(opam env --switch="${OPAM_SWITCH}")"; cd "$FID"
 flags="-Q $B/deps/coqutil/src/coqutil coqutil -Q $B/deps/riscv-coq/src/riscv riscv -Q $B/processor/src/processor processor -Q $B/deps/kami/Kami Kami -Q . fid"
-for f in FidSym FidSound FidPrint FidRun FidAR FidKind FidConv FidRho FidGlue FidGlueWb FidIrq FidARN FidConvN FidExN FidGlueN FidSV FidSVK FidSVV FidSVU FidSVUp FidSVA FidSVTree FidFlat FidMerge FidMergeN FidNames FidPrint2 FidNamesCheck FidMod FidModAll FidFresh FidFreshAll FidPrint3 FidCompose FidComposeN FidArgs FidComposeA FidComposeI FidArgsN FidComposeAN FidRead FidReadTable FidReadPrint FidReadDecl FidReadLine FidReadProg FidExtract; do
+for f in FidSym FidSound FidPrint FidRun FidAR FidKind FidConv FidRho FidGlue FidGlueWb FidIrq FidARN FidConvN FidExN FidGlueN FidSV FidSVK FidSVV FidSVU FidSVUp FidSVA FidSVTree FidFlat FidMerge FidMergeN FidNames FidPrint2 FidNamesCheck FidMod FidModAll FidFresh FidFreshAll FidPrint3 FidCompose FidComposeN FidArgs FidComposeA FidComposeI FidArgsN FidComposeAN FidRead FidReadTable FidReadPrint FidReadDecl FidReadLine FidReadProg FidSVText FidSVCheck FidSVRun FidSVFinal FidExtract; do
   /usr/bin/time -f "$f %e s %M ko" rocq c $flags $f.v > "$f.log" 2>&1 || { grep -n -B2 -A12 "^Error" "$f.log" | head -60; exit 1; }
   tail -1 "$f.log"
 done
 # Palier 18 : les théorèmes de l'afficheur ne dépendent d'aucun axiome (Print Assumptions en fin de fichier), sauf mod_line
-# (FidReadProg) qui hérite de eq_rect_eq par mk_mod, déjà présent dans la chaîne.
-for f in FidReadTable FidReadDecl FidReadLine FidReadProg; do
+# (FidReadProg) qui hérite de eq_rect_eq par mk_mod, déjà présent dans la chaîne. Palier 19 : expect_sound et validate_sound
+# (FidSVCheck) non plus.
+for f in FidReadTable FidReadDecl FidReadLine FidReadProg FidSVCheck; do
   ok="^$"; [ "$f" = FidReadProg ] && ok="^Eqdep.Eq_rect_eq.eq_rect_eq :"
   if grep -E "^[A-Za-z_.0-9']+ :" "$f.log" | grep -Ev "$ok" | grep -q .; then
     echo "axiome inattendu dans $f :"; grep -A6 "^Axioms:" "$f.log"; exit 1; fi
@@ -32,7 +33,7 @@ if [ "$1" = "--retraits" ]; then
   done
   exit 0
 fi
-ocamlfind ocamlopt -w -a -package str -linkpkg fid_gen.mli fid_gen.ml fid_main.ml -o fid_gen.exe
+ocamlfind ocamlopt -w -a -package str,unix -linkpkg fid_gen.mli fid_gen.ml fid_main.ml -o fid_gen.exe
 # Palier 9 : contrôle de Hkind et fresh (rule_ok, FidFresh.v) sur le code extrait ; échoue si une règle est refusée.
 # Palier 18 : et contrôle que les lignes de fils de chaque règle sont lisibles (check_prog, FidReadProg.v).
 if [ "$1" = "--controle" ]; then ulimit -s unlimited; FID_CHECK=1 ./fid_gen.exe; exit $?; fi

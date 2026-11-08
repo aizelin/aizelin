@@ -6,6 +6,7 @@ Require Import Kami.Syntax Kami.Lib.Struct.
 From Coq Require Import ExtrOcamlBasic ExtrOcamlNatInt ExtrOcamlString.
 Require Import fid.FidSym fid.FidRun fid.FidPrint2 fid.FidFresh fid.FidPrint3 fid.FidMod fid.FidModAll fid.FidReadProg.
 Require fid.FidFlat.
+Require fid.FidSVRun.
 Extraction Language OCaml.
 
 (* Registres natifs [readVal.*] ([option (Bit 32)], PrimBram.v) : voir FidSym.v. *)
@@ -52,4 +53,10 @@ Definition chk_lines (nm: string) : bool :=
   | None => false
   end.
 
-Extraction "fid_gen.ml" rule_names out out2 out3 chk_rules chk_lines.
+(** Palier 19 (FidSVRun.v) : le texte imprimé pour la règle [nm], relu par la spécification de FidSVText.v, passe la
+    validation de FidSVCheck.v ; [text_stage] donne l'étape d'un échec, [text_items] le nombre d'items relus. *)
+Definition chk_text := FidSVRun.chk_text.
+Definition text_stage := FidSVRun.text_stage.
+Definition text_items := FidSVRun.text_items.
+
+Extraction "fid_gen.ml" rule_names out out2 out3 chk_rules chk_lines chk_text text_stage text_items.
