@@ -23,6 +23,12 @@ A test shows that a bug was not found; a proof shows that it does not exist, wit
 
 What is not proven (tools, hand-written specifications, physics) is listed in the **trusted base**, [docs/tcb-full.en.md](docs/tcb-full.en.md). That is the project's rule: a gap stays listed as long as it is not closed, and "verified end to end" is never written without citing its axioms.
 
+## Who is it for?
+
+- **Verification researchers and students**: a complete stack, from Verilog to a C program, with readable statements, one `Print Assumptions` per result and a trusted base that says what is missing. Starting point: [docs/rapport-aizelin.en.md](docs/rapport-aizelin.en.md).
+- **Hardware designers**: a pipelined RISC-V core whose Verilog replays in simulation, at gate level and on FPGA, and whose fidelity to the proof is checked rule by rule.
+- **The curious**: [Aizelin Lab](#aizelin-lab) shows the processor at work, with nothing to install.
+
 ## The theorem
 
 > **From power-on, with the real image in memory, every execution of the pipelined processor is that of a safe system: no process writes into the other's memory, the output port only receives a prefix of "Hello from CompCert" repeated, and every execution extends to one that writes as many characters as desired.**
@@ -135,9 +141,13 @@ deps/      bedrock2 and CompCert as submodules; env/ reproducible setup
 Every planned milestone is done, from J0 (environment) to J9 (ASIC study); the details, step by step, are in [PLAN.en.md](PLAN.en.md) and [docs/tcb-full.en.md](docs/tcb-full.en.md). Left, beyond what the code can do on its own:
 
 - **the board test**: the ECP5-5G Evaluation Board is chosen, the bitstream is ready ([hw/fpga/README.en.md](hw/fpga/README.en.md));
-- **the move** to the `aizelin` organization on GitHub.
+- **the move** to `github.com/aizelin/aizelin`, planned once the running workstreams are done.
 
 What a chain **verified from silicon to software**, with no trusted tool in between, would take, layer by layer and with the estimated effort: [docs/silicium-logiciel.en.md](docs/silicium-logiciel.en.md). In short: synthesis and place and route validated by equivalence, a proven Kami → Verilog compiler or a complete translation validation, CompCert related to riscv-coq, and the ISA specification proven equivalent to the official Sail model.
+
+## Contributing and citing
+
+The rules (no added axiom, gaps written down, bilingual documentation, verification in a fresh clone) are in [CONTRIBUTING.en.md](CONTRIBUTING.en.md); a proof or hardware flaw is reported as described in [SECURITY.en.md](SECURITY.en.md). To cite the project, see [CITATION.cff](CITATION.cff) (GitHub's "Cite this repository" button). No licence has been chosen yet: all rights reserved until one is; CompCert, a dependency, restricts commercial use.
 
 ## Acknowledgements
 

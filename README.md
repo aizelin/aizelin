@@ -23,6 +23,12 @@ Un test montre qu'un bug n'a pas été trouvé ; une preuve montre qu'il n'exist
 
 Ce qui n'est pas prouvé (outils, spécifications écrites à la main, physique) est listé dans la **base de confiance**, [docs/tcb.md](docs/tcb.md). C'est la règle du projet : un écart y figure tant qu'il n'est pas fermé, et l'on n'écrit jamais « vérifié de bout en bout » sans citer ses axiomes.
 
+## Pour qui ?
+
+- **Chercheurs et étudiants en vérification** : une pile complète, du Verilog au programme C, avec des énoncés lisibles, un `Print Assumptions` par résultat et une base de confiance qui dit ce qui manque. Point de départ : [docs/rapport-aizelin.md](docs/rapport-aizelin.md).
+- **Concepteurs de matériel** : un cœur RISC-V pipeliné dont le Verilog se rejoue en simulation, aux portes et sur FPGA, et dont la fidélité à la preuve est contrôlée règle par règle.
+- **Curieux** : [Aizelin Lab](#aizelin-lab) montre le processeur travailler, sans rien installer.
+
 ## Le théorème
 
 > **Depuis la mise sous tension, avec l'image réelle en mémoire, toute exécution du processeur pipeliné est celle d'un système sûr : aucun processus n'écrit dans la mémoire de l'autre, le port de sortie ne reçoit qu'un préfixe de « Hello from CompCert » répété, et toute exécution se prolonge en une exécution qui en écrit autant de caractères qu'on veut.**
@@ -135,9 +141,13 @@ deps/      bedrock2 et CompCert en sous-modules ; env/ installation reproductibl
 Tous les jalons prévus sont faits, de J0 (environnement) à J9 (étude ASIC) ; le détail, palier par palier, est dans [PLAN.md](PLAN.md) et [docs/tcb.md](docs/tcb.md). Restent, hors de ce que le code peut faire seul :
 
 - **l'essai sur carte** : l'ECP5-5G Evaluation Board est choisie, le flux binaire est prêt ([hw/fpga/README.md](hw/fpga/README.md)) ;
-- **la migration** vers l'organisation `aizelin` sur GitHub.
+- **la migration** vers `github.com/aizelin/aizelin`, prévue une fois les chantiers en cours terminés.
 
 Ce qu'il faudrait pour une chaîne **vérifiée du silicium au logiciel**, sans outil de confiance entre les deux, couche par couche et avec l'effort estimé : [docs/silicium-logiciel.md](docs/silicium-logiciel.md). En bref : synthèse et placement-routage validés par équivalence, un compilateur Kami → Verilog prouvé ou une validation de traduction complète, CompCert relié à riscv-coq, et la spécification de l'ISA démontrée équivalente au modèle officiel Sail.
+
+## Contribuer et citer
+
+Les règles (aucun axiome ajouté, écarts écrits, documentation bilingue, vérification en clone neuf) sont dans [CONTRIBUTING.md](CONTRIBUTING.md) ; une faille de preuve ou de matériel se signale selon [SECURITY.md](SECURITY.md). Pour citer le projet, voir [CITATION.cff](CITATION.cff) (bouton « Cite this repository » de GitHub). Aucune licence n'est encore choisie : tous droits réservés tant qu'elle ne l'est pas ; CompCert, dépendance, limite l'usage commercial.
 
 ## Remerciements
 
