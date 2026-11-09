@@ -2,7 +2,7 @@
 # T3 fidélité : miter d'une règle, référence de Kami contre mkTop_ns forcé à cette règle (scripts/formal-fid.py),
 # SymbiYosys en BMC de profondeur 1.   Usage : scripts/fid-miter.sh <règle>   (T=<délai en s, défaut 1200>)
 #   FID=<dossier de travail, défaut ~/fid-dev> ; ENGINE=yices (défaut)
-#   FID_COVER=1 : mode cover (palier 20, non-vacuité, scripts/fid-cover.sh) ; FID_MUT=<m> : contre-épreuve du branchement
+#   FID_COVER=1 : mode cover, non-vacuité (palier 20, scripts/fid-cover.sh) ; FID_MUT=<m> : contre-épreuve du branchement
 #   (scripts/fid-mut-miter.sh) ; les deux sont lues par formal-fid.py
 r=$1
 ROOT=$(cd "$(dirname "$0")/.." && pwd)

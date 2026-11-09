@@ -3,7 +3,8 @@
 # fausse le miter, pas la référence : correspondance registre de Kami <-> registre de mkTop (bit de présence d'une file
 # pris en bas, deux registres de même largeur échangés), hypothèse de lecture de la mémoire programme, garde
 # supplémentaire de la BRAM, conventions de comparaison (élément d'une file vide, mtip, résultat M de execNm). Chaque
-# mutant doit être réfuté : une assertion échoue.
+# mutant doit être réfuté : une assertion échoue. La règle choisie doit lire ce que le mutant fausse (execNm ne lit ni
+# eEpoch ni stall ; seul instFetchRq lit le port de lecture de la BRAM, instFetchRs lit le registre de réponse).
 #   FID=<dossier de travail, défaut ~/fid-dev>  REF=<références, défaut $FID/ref3>  T=<délai par miter>
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 FID=${FID:-$HOME/fid-dev}; export REF=${REF:-$FID/ref3}
@@ -21,12 +22,17 @@ mut fullbas:d2e decodeNm
 mut fullbas:w2d wbNm
 mut fullbas:e2w execNm
 mut permute:fEpoch:pcUpdated modifyPc
-mut permute:eEpoch:stall execNm
+mut permute:eEpoch:stall wrongEpoch
 mut permute:pinitRqOfs:pinitRsOfs pgmInitRq
 mut permute:full_f2d:full_d2e decodeNm
 mut sansgarde pgmInitRs
-mut bramdecal instFetchRs
+mut bramdecal instFetchRq
 mut eltsansfull decodeNm
 mut mtip modifyPc
 mut sansism execNm
+# contre-épreuve de la non-vacuité (scripts/fid-cover.sh) : garde du miter rendue trop forte (f2d supposée vide) ;
+# fid-cover.sh doit la signaler (cas atteints chez Kami, pas dans le miter)
+o=$(FID_MUT=vide:f2d OUTD=$FID/mutm/vide_f2d RULES=decodeNm T=${T:-1200} bash "$ROOT/scripts/fid-cover.sh"); c=$?
+echo "== vide:f2d (decodeNm, non-vacuité) : $(echo "$o" | grep -o 'ATTEINT CHEZ KAMI' | wc -l) cas signalés, rc=$c"
+[ "$c" = 1 ] && echo "$o" | grep -q 'ATTEINT CHEZ KAMI' || rc=1
 exit $rc
