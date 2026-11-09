@@ -12,6 +12,16 @@ Assertions :
       après la règle (sinon il est sans signification des deux côtés).
 
 Usage : formal-fid.py <fid_r.v> <mkTop_ns.v> <règle> <dossier de sortie>
+
+Palier 20 (contrôle du branchement : scripts/fid-miter-audit.py, fid-cover.sh, fid-mut-miter.sh) ; sans ces variables,
+le miter écrit est inchangé :
+  FID_COVER=1    ajoute des « cover » : la garde, chaque branche conditionnelle et chaque écriture de Kami doivent être
+                 atteignables (non-vacuité) ;
+  FID_MUT=<m>    fausse volontairement le branchement (contre-épreuve, le miter doit échouer) : fullbas:<file> (bit de
+                 présence pris en bas de pff_rv), permute:<a>:<b> (deux registres de Kami échangés), sansgarde (garde
+                 supplémentaire de la BRAM retirée), bramdecal (lecture de la mémoire programme à l'adresse suivante),
+                 eltsansfull (élément comparé même file vide), mtip (mtip comparé hors irqSample), sansism (résultat M
+                 de execNm comparé).
 """
 import os
 import re
@@ -40,6 +50,22 @@ KMAP = {
 # registres que mkTop écrit hors des règles : mtip suit la méthode setMtip à chaque cycle (fil du timer, oracle de
 # docs/tcb.md, ajouté par scripts/patch-top-bsv.py) ; il n'est pas comparé.
 SKIP = {"mtip"}  # sauf pour irqSample
+
+COVER = os.environ.get("FID_COVER") == "1"
+MUT = os.environ.get("FID_MUT", "")
+if MUT.startswith("fullbas:"):
+    _q = MUT.split(":")[1]
+    _v, _top, _ = KMAP["full_" + _q]
+    _ev, _esl, _ef = KMAP["elt_" + _q]
+    KMAP["full_" + _q] = (_v, "0", None)
+    KMAP["elt_" + _q] = (_ev, "%s:1" % _top, _ef)
+elif MUT.startswith("permute:"):
+    _a, _b = MUT.split(":")[1:3]
+    KMAP[_a], KMAP[_b] = KMAP[_b], KMAP[_a]
+elif MUT == "mtip":
+    SKIP = set()
+elif MUT and MUT not in ("sansgarde", "bramdecal", "eltsansfull", "sansism"):
+    sys.exit("FID_MUT inconnu : " + MUT)
 
 
 def ports(text, module):
@@ -151,7 +177,7 @@ def main():
     # when (!readRq, noAction) pour une écriture comme pour une lecture, alors que PrimBram.v n'exige readVal = None que
     # pour une lecture ; le Verilog est donc plus restrictif que Kami (jamais plus permissif) pour les règles qui écrivent
     # la BRAM : docs/t3-fidelite-cadrage.md, résultats
-    if "bram_pgm" in written:
+    if "bram_pgm" in written and MUT != "sansgarde":
         gx += " && !S_proc_m1_readRq"
     L.append("  wire G = %s;" % gx)
     # mémoire programme : le tableau bram.pgm de Kami (1024 mots de 32 bits) est le banc RegFile de mkTop, extérieur à
@@ -159,20 +185,29 @@ def main():
     # donnée, comparée mot par mot par un indice quelconque J (jamais par copie du tableau)
     L.append("  (* anyconst *) reg [32767:0] S_bram_pgm;")
     L.append("  (* anyconst *) reg [9:0] J_bram;")
-    L.append("  always @* assume (F_bram_rf_D_OUT_1 == S_bram_pgm[H_bram_rf_ADDR_1 * 32 +: 32]);")
+    L.append("  always @* assume (F_bram_rf_D_OUT_1 == S_bram_pgm[%s * 32 +: 32]);"
+             % ("(H_bram_rf_ADDR_1 + 10'd1)" if MUT == "bramdecal" else "H_bram_rf_ADDR_1"))
     L.append("  always @* begin")
     L.append("    a_guard: assert (G == fire_h);")
+    if COVER:
+        L.append("    c_guard: cover (G);")
     L.append("    if (G) begin")
     rq = ["full", "empty", "data0", "data1"]
     if enq:
         c = enq[0]
         L.append("      if (R_ce%s) a_enq: assert ((F_rqs_s_empty ? H_rqs_n_data1 : H_rqs_n_data0) == R_ca%s);" % (c, c))
+        if COVER:
+            L.append("      c_enq: cover (R_ce%s);" % c)
+            L.append("      c_noenq: cover (!R_ce%s);" % c)
         L.append("      else a_noenq: assert (%s);" % " && ".join("H_rqs_n_%s == F_rqs_s_%s" % (x, x) for x in rq))
     else:
         L.append("      a_noenq: assert (%s);" % " && ".join("H_rqs_n_%s == F_rqs_s_%s" % (x, x) for x in rq))
     if deq:
         c = deq[0]
         L.append("      if (!R_ce%s) a_nodeq: assert (%s);" % (c, " && ".join("H_rss_n_%s == F_rss_s_%s" % (x, x) for x in rq)))
+        if COVER:
+            L.append("      c_deq: cover (R_ce%s);" % c)
+            L.append("      c_nodeq: cover (!R_ce%s);" % c)
     else:
         L.append("      a_nodeq: assert (%s);" % " && ".join("H_rss_n_%s == F_rss_s_%s" % (x, x) for x in rq))
     for k, (v, sl, full) in sorted(KMAP.items()):
@@ -181,21 +216,27 @@ def main():
         nk = "(R_we_%s ? R_wv_%s : S_%s%s)" % (k, k, v, "[%s]" % sl if sl else "") if k in written else \
              "S_%s%s" % (v, "[%s]" % sl if sl else "")
         lhs = "N_%s%s" % (v, "[%s]" % sl if sl else "")
-        if full and k == "elt_e2w" and rule == "execNm":
+        if COVER and k in written:
+            L.append("      c_we_%s: cover (R_we_%s);" % (k, k))
+        if full and k == "elt_e2w" and rule == "execNm" and MUT != "sansism":
             fv, fsl, _ = KMAP[full]
             ism = "(N_proc_m9_pff_rv[103:97] == 7'h33 && N_proc_m9_pff_rv[128:122] == 7'h01)"
             pre.append("  wire [235:0] K_elt_e2w = %s;" % nk)
             L.append("      if (N_%s[%s]) a_%s: assert (N_proc_m9_pff_rv[235:32] == K_elt_e2w[235:32] && (%s || N_proc_m9_pff_rv[31:0] == K_elt_e2w[31:0]));"
                      % (fv, fsl, k, ism))
-        elif full:
+        elif full and MUT != "eltsansfull":
             fv, fsl, _ = KMAP[full]
             L.append("      if (N_%s[%s]) a_%s: assert (%s == %s);" % (fv, fsl, k, lhs, nk))
+            if COVER:
+                L.append("      c_%s: cover (N_%s[%s]);" % (k, fv, fsl))
         else:
             L.append("      a_%s: assert (%s == %s);" % (k, lhs, nk))
     # tableau bram.pgm : écriture de Kami (mot d'indice J) contre le port d'écriture du banc ; sans écriture de Kami,
     # le banc n'est pas écrit
     if "bram_pgm" in written:
         L.append("      a_bram_we: assert (R_we_bram_pgm == H_bram_rf_WE);")
+        if COVER:
+            L.append("      c_we_bram_pgm: cover (R_we_bram_pgm);")
         L.append("      a_bram_wv: assert ((R_we_bram_pgm ? R_wv_bram_pgm[J_bram * 32 +: 32] : S_bram_pgm[J_bram * 32 +: 32])"
                  " == ((H_bram_rf_WE && H_bram_rf_ADDR_IN == J_bram) ? H_bram_rf_D_IN : S_bram_pgm[J_bram * 32 +: 32]));")
     else:
@@ -204,9 +245,13 @@ def main():
     # module mkBramInst (bram_s_data/bram_n_data) quand elle est valide
     if "readVal_pgm" in written:
         L.append("      a_readVal_v: assert (N_proc_m1_readRq == (R_we_readVal_pgm ? R_wvv_readVal_pgm : S_proc_m1_readRq));")
+        if COVER:
+            L.append("      c_readVal_d: cover (R_we_readVal_pgm ? R_wvv_readVal_pgm : S_proc_m1_readRq);")
         L.append("      if (R_we_readVal_pgm ? R_wvv_readVal_pgm : S_proc_m1_readRq) a_readVal_d: assert (H_bram_n_data == (R_we_readVal_pgm ? R_wvd_readVal_pgm : F_bram_s_data));")
     else:
         L.append("      a_readVal_v: assert (N_proc_m1_readRq == S_proc_m1_readRq);")
+        if COVER:
+            L.append("      c_readVal_d: cover (S_proc_m1_readRq);")
         L.append("      if (S_proc_m1_readRq) a_readVal_d: assert (H_bram_n_data == F_bram_s_data);")
     L.append("    end")
     L.append("  end")
