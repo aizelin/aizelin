@@ -1,0 +1,22 @@
+eq_trans :
+forall [A : Type@{Logic_lemmas.equality.u0}] [x y z : A],
+x = y -> y = z -> x = z
+
+eq_trans is not universe polymorphic
+Arguments eq_trans [A]%_type_scope [x y z] _ _
+eq_trans is transparent
+Expands to: Constant Corelib.Init.Logic.eq_trans
+Declared in library Corelib.Init.Logic, line 433, characters 12-20
+f_equal :
+forall [A : Type@{Logic_lemmas.equality.u0}]
+  [B : Type@{Logic_lemmas.equality.u1}] (f : A -> B) 
+  [x y : A],
+x = y -> f x = f y
+
+f_equal is not universe polymorphic
+Arguments f_equal [A B]%_type_scope f%_function_scope [x y] _
+f_equal is transparent
+Expands to: Constant Corelib.Init.Logic.f_equal
+Declared in library Corelib.Init.Logic, line 445, characters 12-19
+List.length not a defined object.
+Z.add_comm not a defined object.

@@ -1,0 +1,14 @@
+== n=20000
+File "./n_20000.v", line 3, characters 0-47:
+Warning: To avoid stack overflow, large numbers in nat are interpreted as
+applications of Init.Nat.of_num_uint. [abstract-large-number,numbers,default]
+Environment is well-formed and Const(n_20000.t,[]) has type: App(App(App(Ind(Corelib.Init.Logic.eq,0,[]),Ind(Corelib.Numbers.BinNums.Z,0,[])),App(App(Const(Corelib.BinNums.IntDef.Z.mul,[]),App(Const(C
+
+real	2m40.023s
+== n=100000
+File "./n_100000.v", line 3, characters 0-49:
+Warning: To avoid stack overflow, large numbers in nat are interpreted as
+applications of Init.Nat.of_num_uint. [abstract-large-number,numbers,default]
+
+real	4m52.237s
+user	4m0.442s

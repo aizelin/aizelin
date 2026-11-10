@@ -1,0 +1,114 @@
+=== a_def.v
+Environment is well-formed and Const(a_def.d,[]) has type: Prod(n,Ind(Corelib.Init.Datatypes.nat,0,[]),Ind(Corelib.Init.Datatypes.nat,0,[]))
+
+real	0m4.248s
+user	0m1.283s
+sys	0m3.123s
+=== b_nat.v
+Environment is well-formed and Ind(Corelib.Init.Datatypes.nat,0,[]) has type: Sort(Type([Set]))
+Environment is well-formed and Const(Corelib.Init.Nat.add,[]) has type: Prod(n,Ind(Corelib.Init.Datatypes.nat,0,[]),Prod(m,Ind(Corelib.Init.Datatypes.nat,0,[]),Ind(Corelib.Init.Datatypes.nat,0,[])))
+
+real	0m6.486s
+user	0m1.580s
+sys	0m5.149s
+=== c_eqtrans.v
+File "./c_eqtrans.v", line 8, characters 0-28:
+Error:
+Type error: Types are not convertible:
+Type([Corelib.Init.Logic.39])
+and:
+Type([Corelib.Init.Logic.19])
+after reduction:
+Type([Corelib.Init.Logic.39])
+and:
+Type([Corelib.Init.Logic.19])
+error:
+Terms
+Type([Corelib.Init.Logic.39])
+and
+Type([Corelib.Init.Logic.19])
+do not have the same head when comparing for cumulativity and context: 
+(A : Type([Corelib.Init.Logic.39])) (x : A) (y : A) (z : A), while checking Corelib.Init.Logic.eq_trans
+
+
+real	0m4.890s
+user	0m2.366s
+sys	0m2.685s
+=== d_indlemma.v
+File "./d_indlemma.v", line 9, characters 0-22:
+Error:
+Type error: Types are not convertible:
+Type([Corelib.Init.Logic.39])
+and:
+Type([Corelib.Init.Logic.19])
+after reduction:
+Type([Corelib.Init.Logic.39])
+and:
+Type([Corelib.Init.Logic.19])
+error:
+Terms
+Type([Corelib.Init.Logic.39])
+and
+Type([Corelib.Init.Logic.19])
+do not have the same head when comparing for cumulativity and context: 
+(A : Type([Corelib.Init.Logic.39])) (B : Type([Corelib.Init.Logic.40])) (f : ∀ H : A, B) (x : A) (y : A), while checking Corelib.Init.Logic.f_equal
+
+
+real	0m2.861s
+user	0m1.332s
+sys	0m1.622s
+=== e_vm.v
+Environment is well-formed and Const(e_vm.t2,[]) has type: App(App(App(Ind(Corelib.Init.Logic.eq,0,[]),Ind(Corelib.Numbers.BinNums.Z,0,[])),App(App(Const(Corelib.BinNums.IntDef.Z.mul,[]),App(Const(Corelib.BinNums.IntDef.Z.of_nat,[]),App(Construct(Corelib.Init.Datatypes.nat,0,1,[]),App(Construct(Core
+
+real	0m6.437s
+user	0m4.350s
+sys	0m1.068s
+=== f_int63.v
+File "./f_int63.v", line 9, characters 0-22:
+Warning: Quoting primitive add into an axiom. [primitive-turned-into-axiom,metarocq,default]
+File "./f_int63.v", line 9, characters 0-22:
+Error:
+Type error: Types are not convertible:
+eq Corelib.Numbers.Cyclic.Int63.PrimInt63.int ((int: 3000000)) ((int: 3000000))
+and:
+eq Corelib.Numbers.Cyclic.Int63.PrimInt63.int (Corelib.Numbers.Cyclic.Int63.PrimInt63.add ((int: 1000000)) ((int: 2000000))) ((int: 3000000))
+after reduction:
+eq Corelib.Numbers.Cyclic.Int63.PrimInt63.int ((int: 3000000)) ((int: 3000000))
+and:
+eq Corelib.Numbers.Cyclic.Int63.PrimInt63.int (Corelib.Numbers.Cyclic.Int63.PrimInt63.add ((int: 1000000)) ((int: 2000000))) ((int: 3000000))
+error:
+TODO stacktailerror
+TODO stackheaderror
+Terms
+(int: 3000000)
+and
+Corelib.Numbers.Cyclic.Int63.PrimInt63.add
+do not have the same head when comparing for conversion and context: 
+, while checking f_int63.t3
+
+
+real	0m1.537s
+user	0m1.244s
+=== g_coqutil.v
+File "./g_coqutil.v", line 8, characters 0-44:
+Error:
+Type error: Types are not convertible:
+Type([coqutil.Datatypes.List.52])
+and:
+Type([Corelib.Init.Datatypes.34])
+after reduction:
+Type([coqutil.Datatypes.List.52])
+and:
+Type([Corelib.Init.Datatypes.34])
+error:
+Terms
+Type([coqutil.Datatypes.List.52])
+and
+Type([Corelib.Init.Datatypes.34])
+do not have the same head when comparing for cumulativity and context: 
+(A : Type([coqutil.Datatypes.List.52])), while checking coqutil.Datatypes.List.option_all
+
+
+real	0m1.459s
+user	0m1.127s
+sys	0m0.387s

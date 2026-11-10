@@ -1,0 +1,30 @@
+=== i_mono
+File "./i_mono.v", line 5, characters 0-28:
+Error:
+Type error: Types are not convertible:
+Type([i_mono.21])
+and:
+Type([Corelib.Init.Logic.19])
+after reduction:
+Type([i_mono.21])
+and:
+Type([Corelib.Init.Logic.19])
+error:
+Terms
+=== j_poly
+Environment is well-formed and Const(j_poly.my_id,[j_poly.22]) has type: Prod(A,Sort(Type([j_poly.22])),Prod(a,Rel(0),Rel(1)))
+=== k_mono_def
+Environment is well-formed and Const(k_mono_def.my_id2,[]) has type: Prod(A,Sort(Type([k_mono_def.21])),Prod(a,Rel(0),Rel(1)))
+=== l_stdlib
+File "./l_stdlib.v", line 5, characters 0-23:
+Error:
+Type error: Types are not convertible:
+Type([l_stdlib.21])
+and:
+Type([Corelib.Init.Datatypes.190])
+after reduction:
+Type([l_stdlib.21])
+and:
+Type([Corelib.Init.Datatypes.190])
+error:
+Terms

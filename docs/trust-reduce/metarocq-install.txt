@@ -1,0 +1,20 @@
++ date
+Tue Nov 10 09:28:31 CET 2026
+∗ installed rocq-runtime.9.2.0
+∗ installed rocq-core.9.2.0
+∗ installed rocq-stdlib.9.2.0
+The Rocq Prover, version 9.2
++ date
+Tue Nov 10 09:58:02 CET 2026
+∗ installed rocq-equations.1.3.2+9.2
+∗ installed rocq-metarocq-utils.1.5.1+9.2
+∗ installed rocq-metarocq-common.1.5.1+9.2
+∗ installed rocq-metarocq-template.1.5.1+9.2
+∗ installed rocq-metarocq-pcuic.1.5.1+9.2
+∗ installed rocq-metarocq-template-pcuic.1.5.1+9.2
+∗ installed rocq-metarocq-safechecker.1.5.1+9.2
+∗ installed rocq-metarocq-safechecker-plugin.1.5.1+9.2
+∗ installed rocq-metarocq-erasure.1.5.1+9.2
+real	5m14.095s
+user	2m20.865s
+2.9G	/home/user/opam-mr
