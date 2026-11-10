@@ -21,6 +21,10 @@
 # ne bascule plus l'époque du fetch (induction en échec attendue). Instructions CSR (T3) : mkTop_csr.v = mkTop.v + verif/formal/top_csr_props.v, mkTop_csr_mut.v : misa faux ; top_csr_prove
 # laisse de côté « les autres registres ne changent pas » (CSR_SKIP_RD2), que yices ne conclut pas : top_csr_rf1..7 le
 # prouvent forme par forme (CSR_F3), par ABC (bmc3), tâches longues lancées avec LONG=1.
+# Borne en cycles entre deux retraits (T14) : mkTop_gap.v = mkTop.v + top_props.v + top_epoch_props.v + top_gap_props.v
+# (induction k = 10 : au plus 8 cycles sans retrait après le chargement) ; top_gap_mut : la même avec 7, induction en
+# échec attendue ; full_gap_prove : la même borne avec le vrai system.v (mkTop_gap_full.v, sommet `system`), tant
+# qu'aucune requête ne vise une adresse non servie.
 [tasks]
 fifo2_prove
 fifo2_prove32
@@ -51,6 +55,9 @@ top_csr_prove
 top_csr_mut
 top_epoch_prove
 top_epoch_mut
+top_gap_prove
+top_gap_mut
+full_gap_prove
 top_csr_rf1
 top_csr_rf2
 top_csr_rf3
@@ -131,6 +138,13 @@ top_epoch_prove: depth 3
 top_epoch_mut: mode prove
 top_epoch_mut: depth 3
 top_epoch_mut: expect unknown
+top_gap_prove: mode prove
+top_gap_prove: depth 10
+top_gap_mut: mode prove
+top_gap_mut: depth 9
+top_gap_mut: expect unknown
+full_gap_prove: mode prove
+full_gap_prove: depth 10
 top_csr_rf1: mode bmc
 top_csr_rf1: depth 1
 top_csr_rf1: timeout 3600
@@ -221,6 +235,12 @@ top_epoch_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2_formal.v
 top_epoch_prove: prep -top mkTop
 top_epoch_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2_formal.v RegFile.v mkBramInst.v mkTop_epoch_mut.v
 top_epoch_mut: prep -top mkTop
+top_gap_prove: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS FIFO2_formal.v RegFile.v mkBramInst.v mkTop_gap.v
+top_gap_prove: prep -top mkTop
+top_gap_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DGAP_N=8'd7 FIFO2_formal.v RegFile.v mkBramInst.v mkTop_gap.v
+top_gap_mut: prep -top mkTop
+full_gap_prove: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS -DGAP_COMPOSE system_full.v FIFO2_formal.v RegFile.v mkBramInst.v mkTop_gap_full.v
+full_gap_prove: prep -top system
 top_csr_rf1: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DCSR_F3=3'd1 -DCSR_SKIP_TRAP -DCSR_SKIP_PRIV -DCSR_SKIP_PC -DCSR_SKIP_RD1 FIFO2.v RegFile.v mkBramInst.v mkTop_csr.v
 top_csr_rf1: prep -top mkTop
 top_csr_rf2: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DCSR_F3=3'd2 -DCSR_SKIP_TRAP -DCSR_SKIP_PRIV -DCSR_SKIP_PC -DCSR_SKIP_RD1 FIFO2.v RegFile.v mkBramInst.v mkTop_csr.v
@@ -267,3 +287,5 @@ mkTop_csr.v
 mkTop_csr_mut.v
 mkTop_epoch.v
 mkTop_epoch_mut.v
+mkTop_gap.v
+mkTop_gap_full.v

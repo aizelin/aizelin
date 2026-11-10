@@ -110,6 +110,9 @@ if [ -f "$GEN/mkTop.v" ] && [ -f "$BSC_LIB/FIFO2.v" ]; then
   # invariant des époques, par induction (T3)
   python3 "$root/scripts/formal-system.py" --mktop --epoch-inline "$GEN/mkTop.v" mkTop_epoch.v
   python3 "$root/scripts/formal-system.py" --mktop --epoch-inline --mute-epoch "$GEN/mkTop.v" mkTop_epoch_mut.v
+  # borne en cycles entre deux retraits, par induction (T14), seule puis avec le vrai system.v
+  python3 "$root/scripts/formal-system.py" --mktop --gap-inline "$GEN/mkTop.v" mkTop_gap.v
+  python3 "$root/scripts/formal-system.py" --mktop --gap-inline --compose "$GEN/mkTop.v" mkTop_gap_full.v
   cp "$BSC_LIB/FIFO2.v" FIFO2.v
   cp "$BSC_LIB/RegFile.v" "$GEN/mkBramInst.v" "$root/verif/formal/top.sby" .
   run_sby top.sby

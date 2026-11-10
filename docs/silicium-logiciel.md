@@ -22,7 +22,7 @@ Ce qui reste est donc **aux deux extrémités** : sous le processeur Kami (Veril
 | Spécification de l'ISA | T2 | recoupée : mêmes résultats que Sail sur 55 tests et 1 000 programmes | la démontrer équivalente au modèle Sail traduit en Rocq | mois |
 | C → code machine | T7, T8, T9 | les binaires sont prouvés sûrs sur leur code machine, sans passer par CompCert | relier la sémantique `Asm` de CompCert à riscv-coq (T8), un assembleur vérifié (T7) ; [t9-abi.md](t9-abi.md) | mois, recherche |
 | Outils de preuve | T1 | `rocqchk` accepte tout le contexte du théorème | un second noyau indépendant : MetaRocq ne vérifie pas la pile en l'état ([second-noyau.md](second-noyau.md)) | non faisable aujourd'hui |
-| Temps réel | T14 | progression prouvée en pas de Kami ; en simulation, jamais plus de 8 cycles sans retrait | formaliser la politique de tir de `bsc` et en tirer une borne en cycles | semaines |
+| Temps réel | T14 | progression prouvée en pas de Kami ; sur le Verilog engendré, jamais plus de 8 cycles sans retrait (induction, `top_gap_prove`) | une borne en instructions sur le logiciel, pour borner en cycles la sortie du système | semaines |
 | ASIC | – | étude du cœur seul ; cellules du PDK recoupées avec leurs transistors (fonction logique ; temps de 10 cellules, [pdk-temps.md](pdk-temps.md)) | système complet, plots, LVS et DRC complets, fabrication | mois, et un budget |
 
 ## Ce qu'il faut retenir

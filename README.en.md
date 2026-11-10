@@ -86,7 +86,7 @@ Even with all of this done, physics and the reference specification would remain
 - It holds for **this image**: this kernel and these two programs. Another program needs its own proof.
 - The isolation proved in the execution is about **writes**. Confinement of reads and of fetch is proved locally, not in the final theorem.
 - The image **disables interrupts**: no preemption, processes yield to each other.
-- Progress is proved in **Kami steps**, not clock cycles: no real-time bound.
+- Progress is proved in **Kami steps**. In clock cycles, only the generated Verilog is bounded (one instruction retired at least every 9 cycles): no bound on the system's response time.
 
 **Of the processor**
 - RV32IM, Zicsr, M and U modes. No S mode, no virtual memory, no F/D, no compressed instructions, single core.
@@ -111,7 +111,7 @@ By increasing cost. Nothing here needs a new idea before the "research" line.
 | Test on an ECP5 board (bitstream ready, [hw/fpga/README.en.md](hw/fpga/README.en.md)) | first contact with silicon (T5, T10) | a board, a few days |
 | sky130 cell timing: the other cells and the flip-flops (10 cells done, at the three corners) | PDK consistency beyond 10 cells | hours of computation |
 | A second reader for `system.v`, `RegFile.v` and the `* / %` operators (Icarus does not synthesise them) | the rest of Yosys, for this design (T4) | weeks |
-| Latency bound in cycles | real time (T14) | weeks |
+| A bound in instructions on the software, to multiply by the hardware's 9 cycles per instruction | the system's response time (T14) | weeks |
 | Relate `system.v` to the `iom`/`mm` modules in Rocq | T6 | weeks |
 | Multi-cycle divider | frequency and area | weeks, proofs to redo |
 | Specification proved equivalent to Sail | T2 | months |

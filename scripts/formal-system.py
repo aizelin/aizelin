@@ -20,6 +20,8 @@ Usage : formal-system.py [--ancienne-ram | --clint-mute | --uart-mute] <system.v
         formal-system.py --m <mkMCheck.v compilé par bsc> <mkMCheck_formal.v>     (m_props.v inséré dans mkMCheck, T3)
         formal-system.py --mktop --epoch-inline [--mute-epoch] <mkTop.v engendré> <mkTop_epoch.v>
             (top_props.v + top_epoch_props.v : invariant des époques par induction, T3)
+        formal-system.py --mktop --gap-inline [--compose] <mkTop.v engendré> <mkTop_gap.v>
+            (top_props.v + top_epoch_props.v + top_gap_props.v : borne en cycles entre deux retraits, T14)
         formal-system.py --mktop --csr-inline [--mute-csr] <mkTop.v engendré> <mkTop_csr.v>
             (top_csr_props.v inséré dans mkTop : instructions CSR ≡ spécification privilégiée, T3 ; --mute-csr : misa faux)
         formal-system.py --mktop --trap-inline [--mute-trap] <mkTop.v engendré> <mkTop_trap.v>
@@ -69,6 +71,18 @@ def insert_props(s, module, props):
 def props_file(name):
     here = os.path.dirname(os.path.abspath(__file__))
     return open(os.path.join(here, "..", "verif", "formal", name), encoding="utf-8").read()
+
+
+def compose_props(props):
+    """Les hypothèses de top_props.v sur system.v, remplacées par le branchement de la composition."""
+    old = """  always @(*) begin
+    assume (EN_obtain_rq_get == RDY_obtain_rq_get);
+    assume (!EN_send_rs_put || f_pend != 2'd0 || rqs$DEQ);
+    assume (f_pend == 2'd0 || EN_send_rs_put);
+  end
+"""
+    assert props.count(old) == 1, "hypothèses sur system.v introuvables dans top_props.v"
+    return props.replace(old, props_file("top_compose.v"))
 
 
 def fifo2(args):
@@ -122,6 +136,16 @@ def mktop(args):
         s = insert_props(s, "mkTop", props_file("top_props.v") + "\n" + props_file("top_epoch_props.v"))
         open(dst, "w", encoding="utf-8", newline="\n").write(s)
         return print(f"{dst} : propriétés du protocole et des époques insérées dans mkTop")
+    if "--gap-inline" in args:
+        # borne en cycles entre deux retraits (T14) : protocole + époques + top_gap_props.v ; avec --compose, les
+        # hypothèses sur system.v deviennent des assertions (le sommet est alors le vrai system.v)
+        props = props_file("top_props.v")
+        if "--compose" in args:
+            props = compose_props(props)
+        s = insert_props(s, "mkTop", props + "\n" + props_file("top_epoch_props.v") + "\n" + props_file("top_gap_props.v"))
+        open(dst, "w", encoding="utf-8", newline="\n").write(s)
+        return print(f"{dst} : propriétés du protocole, des époques et de la borne entre retraits insérées dans mkTop"
+                     + (" (composition)" if "--compose" in args else ""))
     if "--csr-inline" in args:
         s = insert_props(s, "mkTop", props_file("top_csr_props.v"))
         open(dst, "w", encoding="utf-8", newline="\n").write(s)
@@ -192,14 +216,7 @@ def mktop(args):
         return print(f"{dst} : propriétés de l'étage d'exécution insérées dans mkTop" + (" ; % muté" if "--mute-exec" in args else ""))
     props = props_file("top_props.v")
     if "--compose" in args:
-        old = """  always @(*) begin
-    assume (EN_obtain_rq_get == RDY_obtain_rq_get);
-    assume (!EN_send_rs_put || f_pend != 2'd0 || rqs$DEQ);
-    assume (f_pend == 2'd0 || EN_send_rs_put);
-  end
-"""
-        assert props.count(old) == 1, "hypothèses sur system.v introuvables dans top_props.v"
-        props = props.replace(old, props_file("top_compose.v"))
+        props = compose_props(props)
     if cover:
         # les assertions du chargement initial deviennent des `cover` ; celles de l'exécution (après `end else begin`)
         # sont hors de portée d'un parcours borné (le chargement dure plus de 1 024 cycles) et sont retirées

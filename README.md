@@ -86,7 +86,7 @@ Même tout cela fait, il resterait la physique et la spécification de référen
 - Il vaut pour **cette image** : ce noyau et ces deux programmes. Un autre programme demande sa propre preuve.
 - L'isolation démontrée dans l'exécution porte sur les **écritures**. Le confinement des lectures et du fetch est démontré localement, pas dans le théorème final.
 - L'image **désactive les interruptions** : pas de préemption, les processus se passent la main.
-- La progression est prouvée en **pas de Kami**, pas en cycles d'horloge : aucune borne de temps réel.
+- La progression est prouvée en **pas de Kami**. En cycles d'horloge, seul le Verilog engendré est borné (une instruction retirée au moins tous les 9 cycles) : aucune borne sur le temps de réponse du système.
 
 **Du processeur**
 - RV32IM, Zicsr, modes M et U. Pas de mode S, pas de mémoire virtuelle, pas de F/D, pas d'instructions compressées, un seul cœur.
@@ -111,7 +111,7 @@ Par coût croissant. Rien ici ne demande d'idée nouvelle avant la ligne « rech
 | Essai sur une carte ECP5 (flux binaire prêt, [hw/fpga/README.md](hw/fpga/README.md)) | premier contact avec le silicium (T5, T10) | une carte, quelques jours |
 | Temps des cellules sky130 : les autres cellules et les bascules (10 cellules faites, aux trois coins) | cohérence du PDK au-delà de 10 cellules | heures de calcul |
 | Second lecteur pour `system.v`, `RegFile.v` et les opérateurs `* / %` (Icarus ne les synthétise pas) | le reste de Yosys, pour ce dessin (T4) | semaines |
-| Borne de latence en cycles | le temps réel (T14) | semaines |
+| Borne en instructions sur le logiciel, à multiplier par les 9 cycles par instruction du matériel | le temps de réponse du système (T14) | semaines |
 | Relier `system.v` aux modules `iom`/`mm` en Rocq | T6 | semaines |
 | Diviseur multi-cycle | fréquence et surface | semaines, preuves à reprendre |
 | Spécification démontrée équivalente à Sail | T2 | mois |

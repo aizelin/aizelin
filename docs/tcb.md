@@ -23,7 +23,7 @@ Ce document liste tout ce que le théorème final **suppose sans le démontrer**
 | T11 | Preuves du pipeline Kami désactivées en amont | fermé (2026-10-10) | réactivées et réparées |
 | T12 | Quatre lemmes admis en amont | fermé (2026-10-10) | démontrés |
 | T13 | RAM de `system.v` ≠ mémoire de Kami | fermé (2026-10-25) | corrigée à la source |
-| T14 | Progression du processeur | fermé au niveau de Kami (2026-10-27) | prouvée en pas de Kami, pas en cycles |
+| T14 | Progression du processeur | fermé au niveau de Kami (2026-10-27) | prouvée en pas de Kami ; sur le Verilog engendré, un retrait au moins tous les 9 cycles (induction) ; aucune borne en cycles sur la sortie du système |
 
 ## Axiomes Rocq
 

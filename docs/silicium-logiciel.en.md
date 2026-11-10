@@ -22,7 +22,7 @@ What remains therefore sits **at both ends**: below the Kami processor (Verilog,
 | ISA specification | T2 | cross-checked: same results as Sail on 55 tests and 1,000 programs | prove it equivalent to the Sail model translated into Rocq | months |
 | C → machine code | T7, T8, T9 | the binaries are proven safe on their machine code, without going through CompCert | relate CompCert's `Asm` semantics to riscv-coq (T8), a verified assembler (T7); [t9-abi.en.md](t9-abi.en.md) | months, research |
 | Proof tools | T1 | `rocqchk` accepts the whole context of the theorem | an independent second kernel: MetaRocq does not check the stack as it stands ([second-noyau.en.md](second-noyau.en.md)) | not feasible today |
-| Real time | T14 | progress proven in Kami steps; in simulation, never more than 8 cycles without a retirement | formalize `bsc`'s firing policy and derive a bound in cycles | weeks |
+| Real time | T14 | progress proven in Kami steps; on the generated Verilog, never more than 8 cycles without a retirement (induction, `top_gap_prove`) | a bound in instructions on the software, to bound the system's output in cycles | weeks |
 | ASIC | – | study of the core alone; PDK cells cross-checked against their transistors (logic function; timing of 10 cells, [pdk-temps.en.md](pdk-temps.en.md)) | full system, pads, complete LVS and DRC, fabrication | months, and a budget |
 
 ## Take-aways
