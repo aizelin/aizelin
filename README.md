@@ -46,7 +46,7 @@ flowchart TB
   IMG["Image RV32IM"] -->|"prouvée octet par octet"| SPEC
   SPEC["Spécification de l'ISA"] -.->|"raffinement prouvé"| CPU
   CPU["Processeur Kami p4mm"] -->|"bsc · vérifié règle par règle"| RTL
-  RTL["Verilog"] -->|"Yosys · à moitié vérifié"| NET
+  RTL["Verilog"] -->|"Yosys · vérifié étape par étape"| NET
   NET["Netlist ECP5"] -->|"nextpnr · sortie comparée à l'entrée"| FPGA["FPGA · jamais essayé sur carte"]
 ```
 
@@ -59,7 +59,7 @@ flowchart TB
 | Processeur Kami | **prouvé** : raffinement du pipeline, traps, CSR, PMP, progression | le noyau de Rocq (T1) |
 | Verilog engendré | **vérifié formellement**, pas prouvé de bout en bout : 24 règles sur 24 égales à celles de Kami, ordonnanceur de `bsc`, chaque étage contre l'ISA | `bsc`, la lecture du Verilog par Yosys, la sémantique SystemVerilog écrite ici (T3) |
 | Périphériques | **vérifié formellement** : RAM, CLINT, UART, décodage, composition avec le processeur | le lien avec les modules `iom`/`mm` du théorème (T6) |
-| Netlist de portes | **à moitié vérifié** : la traduction en portes est prouvée équivalente ; avant elle, simulation identique au RTL et équivalence bornée à 140 cycles | la première moitié de Yosys : optimisations larges, mémoires, multiplieurs (T4) |
+| Netlist de portes | **vérifié** pour ce dessin : chaque étape de la synthèse est démontrée, du circuit lu par Yosys à la netlist finale | la lecture du Verilog par Yosys, le découpage du multiplieur, le modèle des blocs RAM (T4) |
 | FPGA | **vérifié** pour ce dessin : netlist placée-routée équivalente à celle de Yosys, bascule par bascule ; simulée sur 12 millions de cycles | la sémantique des cellules ECP5, le flux binaire, la puce (T5, T10) |
 
 Détail maillon par maillon, avec les commandes : [docs/chaine-de-confiance.md](docs/chaine-de-confiance.md).
@@ -72,7 +72,7 @@ Non. Le théorème porte sur deux objets mathématiques : la **sémantique de Ka
 |---|---|---|
 | C → code machine | la sémantique `Asm` de CompCert et celle de riscv-coq sont deux modèles distincts que rien ne relie ; l'assembleur et l'éditeur de liens ne sont pas vérifiés | la preuve porte directement sur le binaire, sans CompCert |
 | Kami → Verilog | `bsc`, le compilateur Bluespec, n'est pas vérifié | sa sortie est comparée à Kami règle par règle, pour tout état |
-| Verilog → portes | Yosys n'est pas vérifié, et l'équivalence du dessin entier ne conclut pas (eqy, ABC, rIC3) | la seconde moitié de la synthèse est prouvée équivalente ; la première est simulée et bornée |
+| Verilog → portes | Yosys n'est pas vérifié | sa sortie est démontrée équivalente à son entrée, étape par étape ; restent la lecture du Verilog et le découpage du multiplieur |
 | Portes → puce | nextpnr n'est pas vérifié ; le format du flux binaire vient d'une rétro-ingénierie | la sortie de nextpnr est comparée à son entrée, bascule par bascule ; le flux binaire est relu |
 | Puce → physique | horloge, alimentation, fabrication : hors de tout modèle formel | rien ; aucun essai sur carte |
 
@@ -110,7 +110,7 @@ Par coût croissant. Rien ici ne demande d'idée nouvelle avant la ligne « rech
 |---|---|---|
 | Essai sur une carte ECP5 (flux binaire prêt, [hw/fpga/README.md](hw/fpga/README.md)) | premier contact avec le silicium (T5, T10) | une carte, quelques jours |
 | Temps des cellules sky130 : les autres cellules, les bascules, les coins lent et rapide | cohérence du PDK au-delà de 10 cellules | heures de calcul |
-| Première moitié de la synthèse : mémoires, multiplieur, registres supprimés | le reste de Yosys, pour ce dessin (T4) | semaines, issue incertaine |
+| Découpage du multiplieur de 64 bits ; lecture du Verilog par un second outil | le reste de Yosys, pour ce dessin (T4) | semaines |
 | Borne de latence en cycles | le temps réel (T14) | semaines |
 | Relier `system.v` aux modules `iom`/`mm` en Rocq | T6 | semaines |
 | Diviseur multi-cycle | fréquence et surface | semaines, preuves à reprendre |
