@@ -10,6 +10,8 @@ tested): [docs/fpga-postpnr-sim.en.md](../../docs/fpga-postpnr-sim.en.md).
 
 **Bitstream round trip**: `scripts/bit-roundtrip.sh system.bit system.config` reads the bitstream back (`ecpunpack`), re-encodes it (`ecppack`) and gets the same bytes; a configuration with one arc removed gives a different bitstream. The meaning of the bits comes from the Trellis database and remains assumed.
 
+**Routed netlist ≡ Yosys netlist**: `python3 scripts/t5-struct.py system.json routed.json` (the latter written by `nextpnr --write`) compares the two netlists at the 3,009 flip-flops, the RAM blocks, the multipliers and the outputs: 0 discrepancy, under the cell semantics described at the top of the script.
+
 ## Open gap: no board trial
 
 **Nothing of Aizelin has run on a real chip.** The simulation of the routed netlist only covers the logic, assuming the

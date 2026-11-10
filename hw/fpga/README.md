@@ -10,6 +10,8 @@ restent à tester) : [docs/fpga-postpnr-sim.md](../../docs/fpga-postpnr-sim.md).
 
 **Aller-retour du flux binaire** : `scripts/bit-roundtrip.sh system.bit system.config` relit le flux (`ecpunpack`), le réencode (`ecppack`) et retrouve les mêmes octets ; une configuration privée d'un arc donne un autre flux. La signification des bits vient de la base Trellis et reste admise.
 
+**Netlist routée ≡ netlist de Yosys** : `python3 scripts/t5-struct.py system.json routed.json` (la seconde écrite par `nextpnr --write`) compare les deux netlists aux 3 009 bascules, aux blocs RAM, aux multiplieurs et aux sorties : 0 écart, sous la sémantique des cellules décrite en tête du script.
+
 ## Écart ouvert : aucun essai sur carte
 
 **Rien d'Aizelin n'a tourné sur une vraie puce.** La simulation de la netlist routée ne couvre que la logique, en
