@@ -1,0 +1,55 @@
+=== .lib faussé : toutes les valeurs x 1,5 (tolérance 25 % / 10 ps, mêmes simulations que pdk-timing.txt) ===
+MUTANT sky130_fd_sc_hd__clkdlybuf4s25_1 facteur 1.50 : 24 points refusés sur 24
+MUTANT sky130_fd_sc_hd__or2_2           facteur 1.50 : 44 points refusés sur 48
+MUTANT sky130_fd_sc_hd__nand2_2         facteur 1.50 : 40 points refusés sur 48
+MUTANT sky130_fd_sc_hd__nor2_2          facteur 1.50 : 38 points refusés sur 48
+MUTANT sky130_fd_sc_hd__a22o_2          facteur 1.50 : 95 points refusés sur 96
+MUTANT sky130_fd_sc_hd__buf_4           facteur 1.50 : 20 points refusés sur 24
+MUTANT sky130_fd_sc_hd__o211a_2         facteur 1.50 : 93 points refusés sur 96
+MUTANT sky130_fd_sc_hd__xnor2_2         facteur 1.50 : 90 points refusés sur 96
+MUTANT sky130_fd_sc_hd__clkbuf_4        facteur 1.50 : 23 points refusés sur 24
+MUTANT sky130_fd_sc_hd__a221o_2         facteur 1.50 : 119 points refusés sur 120
+RESUME MUTANT : 10 cellules faussées sur 10 refusées
+exit 0
+
+=== .lib faussé : toutes les valeurs x 1,3 (tolérance 25 % / 10 ps, mêmes simulations que pdk-timing.txt) ===
+MUTANT sky130_fd_sc_hd__clkdlybuf4s25_1 facteur 1.30 : 16 points refusés sur 24
+MUTANT sky130_fd_sc_hd__or2_2           facteur 1.30 : 30 points refusés sur 48
+MUTANT sky130_fd_sc_hd__nand2_2         facteur 1.30 : 15 points refusés sur 48
+MUTANT sky130_fd_sc_hd__nor2_2          facteur 1.30 : 16 points refusés sur 48
+MUTANT sky130_fd_sc_hd__a22o_2          facteur 1.30 : 32 points refusés sur 96
+MUTANT sky130_fd_sc_hd__buf_4           facteur 1.30 : 11 points refusés sur 24
+MUTANT sky130_fd_sc_hd__o211a_2         facteur 1.30 : 62 points refusés sur 96
+MUTANT sky130_fd_sc_hd__xnor2_2         facteur 1.30 : 40 points refusés sur 96
+MUTANT sky130_fd_sc_hd__clkbuf_4        facteur 1.30 : 16 points refusés sur 24
+MUTANT sky130_fd_sc_hd__a221o_2         facteur 1.30 : 38 points refusés sur 120
+RESUME MUTANT : 10 cellules faussées sur 10 refusées
+exit 0
+
+=== .lib faussé : toutes les valeurs x 0,77 (tolérance 25 % / 10 ps, mêmes simulations que pdk-timing.txt) ===
+MUTANT sky130_fd_sc_hd__clkdlybuf4s25_1 facteur 0.77 : 9 points refusés sur 24
+MUTANT sky130_fd_sc_hd__or2_2           facteur 0.77 : 21 points refusés sur 48
+MUTANT sky130_fd_sc_hd__nand2_2         facteur 0.77 : 27 points refusés sur 48
+MUTANT sky130_fd_sc_hd__nor2_2          facteur 0.77 : 29 points refusés sur 48
+MUTANT sky130_fd_sc_hd__a22o_2          facteur 0.77 : 19 points refusés sur 96
+MUTANT sky130_fd_sc_hd__buf_4           facteur 0.77 : 10 points refusés sur 24
+MUTANT sky130_fd_sc_hd__o211a_2         facteur 0.77 : 23 points refusés sur 96
+MUTANT sky130_fd_sc_hd__xnor2_2         facteur 0.77 : 50 points refusés sur 96
+MUTANT sky130_fd_sc_hd__clkbuf_4        facteur 0.77 : 8 points refusés sur 24
+MUTANT sky130_fd_sc_hd__a221o_2         facteur 0.77 : 25 points refusés sur 120
+RESUME MUTANT : 10 cellules faussées sur 10 refusées
+exit 0
+
+=== .lib faussé : toutes les valeurs x 0,6 (tolérance 25 % / 10 ps, mêmes simulations que pdk-timing.txt) ===
+MUTANT sky130_fd_sc_hd__clkdlybuf4s25_1 facteur 0.60 : 24 points refusés sur 24
+MUTANT sky130_fd_sc_hd__or2_2           facteur 0.60 : 48 points refusés sur 48
+MUTANT sky130_fd_sc_hd__nand2_2         facteur 0.60 : 48 points refusés sur 48
+MUTANT sky130_fd_sc_hd__nor2_2          facteur 0.60 : 43 points refusés sur 48
+MUTANT sky130_fd_sc_hd__a22o_2          facteur 0.60 : 93 points refusés sur 96
+MUTANT sky130_fd_sc_hd__buf_4           facteur 0.60 : 24 points refusés sur 24
+MUTANT sky130_fd_sc_hd__o211a_2         facteur 0.60 : 93 points refusés sur 96
+MUTANT sky130_fd_sc_hd__xnor2_2         facteur 0.60 : 96 points refusés sur 96
+MUTANT sky130_fd_sc_hd__clkbuf_4        facteur 0.60 : 24 points refusés sur 24
+MUTANT sky130_fd_sc_hd__a221o_2         facteur 0.60 : 114 points refusés sur 120
+RESUME MUTANT : 10 cellules faussées sur 10 refusées
+exit 0
