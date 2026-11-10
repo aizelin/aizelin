@@ -109,7 +109,7 @@ By increasing cost. Nothing here needs a new idea before the "research" line.
 | Improvement | Closes | Cost |
 |---|---|---|
 | Test on an ECP5 board (bitstream ready, [hw/fpga/README.en.md](hw/fpga/README.en.md)) | first contact with silicon (T5, T10) | a board, a few days |
-| sky130 cell timing: the other cells, flip-flops, slow and fast corners | PDK consistency beyond 10 cells | hours of computation |
+| sky130 cell timing: the other cells and the flip-flops (10 cells done, at the three corners) | PDK consistency beyond 10 cells | hours of computation |
 | Decomposition of the 64-bit multiplier; reading the Verilog with a second tool | the rest of Yosys, for this design (T4) | weeks |
 | Latency bound in cycles | real time (T14) | weeks |
 | Relate `system.v` to the `iom`/`mm` modules in Rocq | T6 | weeks |

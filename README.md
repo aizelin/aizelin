@@ -109,7 +109,7 @@ Par coût croissant. Rien ici ne demande d'idée nouvelle avant la ligne « rech
 | Amélioration | Ferme | Coût |
 |---|---|---|
 | Essai sur une carte ECP5 (flux binaire prêt, [hw/fpga/README.md](hw/fpga/README.md)) | premier contact avec le silicium (T5, T10) | une carte, quelques jours |
-| Temps des cellules sky130 : les autres cellules, les bascules, les coins lent et rapide | cohérence du PDK au-delà de 10 cellules | heures de calcul |
+| Temps des cellules sky130 : les autres cellules et les bascules (10 cellules faites, aux trois coins) | cohérence du PDK au-delà de 10 cellules | heures de calcul |
 | Découpage du multiplieur de 64 bits ; lecture du Verilog par un second outil | le reste de Yosys, pour ce dessin (T4) | semaines |
 | Borne de latence en cycles | le temps réel (T14) | semaines |
 | Relier `system.v` aux modules `iom`/`mm` en Rocq | T6 | semaines |

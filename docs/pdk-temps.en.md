@@ -37,6 +37,17 @@ The same check, same points, against three SPICE descriptions of the same cell:
 
 The PDK's schematic SPICE (the one LVS uses) has no diffusion or wiring: it runs 26 % faster than the `.lib` at the median. It is therefore not the right reference for timing, which is what the experiment shows: the `.lib` was characterized on a layout extracted with resistances. The ten extracted `.spice` files are in [trust-reduce/pdk-timing-pex/](trust-reduce/pdk-timing-pex/) so the check can be replayed without Magic.
 
+### The `ss` and `ff` corners against their own models
+
+Same check, same cells and points, with `--corner ss --temp 100 --vdd 1.6` against `sky130_fd_sc_hd__ss_100C_1v60.lib` and `--corner ff --temp -40 --vdd 1.95` against `ff_n40C_1v95.lib` (the extracted layout is the same):
+
+| Corner | Points | Max error | Median error | Signed bias (median) | Out of tolerance | File |
+|---|---:|---:|---:|---:|---:|---|
+| `ss_100C_1v60` | 624 | 22.9 % (337.7 ps) | 2.8 % | 0.0 % | 0 | [pdk-timing-coin-ss.txt](trust-reduce/pdk-timing-coin-ss.txt) |
+| `ff_n40C_1v95` | 624 | 23.4 % (99.4 ps) | 4.9 % | −4.9 % (`.lib` faster) | 0 | [pdk-timing-coin-ff.txt](trust-reduce/pdk-timing-coin-ff.txt) |
+
+Three of the nine corners of J9's STA are therefore checked (`tt_025C_1v80`, `ss_100C_1v60`, `ff_n40C_1v95`); the other six (`ss_n40C_1v76`, `ff_100C_1v95`, `tt_100C_1v80`…) are not.
+
 ## What ran
 
 In WSL, ngspice 42 (installed without administrator rights in `~/ext/ngspice`), `sky130.lib.spice` models at corner `tt`, `.temp 25`, 1.8 V, `scale=1e-6`; half an hour for ten cells with three ngspice processes in parallel (1.5 GB each).
@@ -79,12 +90,12 @@ A 30 % error over the whole `.lib` is therefore seen cell by cell. An isolated e
 
 ## What this establishes and what it does not
 
-**Establishes.** For 55 % of the combinational cells of the core, the timing of the tt `.lib` (delay and output slew, over the slew and load range of the table: input slews 0.02 to 0.65 ns, loads 1 fF to 0.3 pF depending on the cell) is not arbitrary numbers: an independent simulation of the transistors, with the BSIM4 models the PDK ships and the cell layout, gives the same values to within 25 % (2 % at the median). With the logic function ([reduire-la-confiance.en.md](reduire-la-confiance.en.md)), the consistency `.lib` ↔ PDK models is therefore checked for these cells at this corner.
+**Establishes.** For 55 % of the combinational cells of the core, the timing of the `.lib` at the tt, ss and ff corners cited (the text below details tt; ss and ff give 22.9 % and 23.4 % at most) (delay and output slew, over the slew and load range of the table: input slews 0.02 to 0.65 ns, loads 1 fF to 0.3 pF depending on the cell) is not arbitrary numbers: an independent simulation of the transistors, with the BSIM4 models the PDK ships and the cell layout, gives the same values to within 25 % (2 % at the median). With the logic function ([reduire-la-confiance.en.md](reduire-la-confiance.en.md)), the consistency `.lib` ↔ PDK models is therefore checked for these cells at this corner.
 
 **Does not establish.**
 - That the BSIM4 models describe the fabricated transistors (nor that the layout is manufacturable): irreducible, see "Foundry" in [reduire-la-confiance.en.md](reduire-la-confiance.en.md). Agreement `.lib` ↔ models says nothing about a models ↔ silicon gap.
 - The other 112 combinational cell types (44.7 % of the instances), the **flip-flops** (`dfxtp_2/4`, 2,843 instances: clock-to-output, setup and hold not checked) and the special clock cells.
-- Other corners and conditions: only `tt`, 25 °C, 1.8 V is compared with a SPICE. The `ss` and `ff` `.lib` files are only used in the counter-tests; checking them against the `ss`/`ff` model corners (with 100 °C/1.6 V and −40 °C/1.95 V) is the direct follow-up (the script fixes 1.8 V and 25 °C, two parameters to add; about 1 h of compute per corner). J9's STA targets nine corners.
+- Other corners and conditions: only `tt_025C_1v80`, `ss_100C_1v60` and `ff_n40C_1v95` are compared with a SPICE of the same corner; the other `.lib` files of J9's STA (nine corners) are not (about 30 min of compute per corner).
 - The wiring between cells (interconnect resistance and capacitance are added by the STA tool, not by the `.lib`) nor real waveforms (linear ramp here, purely capacitive load).
 - That Magic's extraction is the one used to characterize the `.lib`: it resembles it much better than the schematic (median error from 26 % to 2.2 %), but the original tool and its settings are not known here. The 24 % maxima on the rising slews of `nand2_2`/`nor2_2`/`or2_2` may come from that or from the ngspice version versus the original tool: not separated.
 - An isolated error (one arc, one point) below 25 %, nor the state-by-state comparison when the `.lib` has no `when` condition (envelope only).
@@ -92,5 +103,5 @@ A 30 % error over the whole `.lib` is therefore seen cell by cell. An isolated e
 ## Files
 
 - `scripts/pdk-timing-check.py` (run with `python3 -I`, standard library only); `scripts/pdk-timing-pex.sh` (R+C extraction with Magic).
-- [trust-reduce/pdk-timing.txt](trust-reduce/pdk-timing.txt): raw output of the reference (R+C), 624 points, cell ranking at the top. [pdk-timing-capa.txt](trust-reduce/pdk-timing-capa.txt), [pdk-timing-schema.txt](trust-reduce/pdk-timing-schema.txt): same experiments, other SPICE descriptions. [pdk-timing-mutants.txt](trust-reduce/pdk-timing-mutants.txt), [pdk-timing-coins.txt](trust-reduce/pdk-timing-coins.txt): counter-tests. [trust-reduce/pdk-timing-pex/](trust-reduce/pdk-timing-pex/): the ten extracted cells.
+- [trust-reduce/pdk-timing.txt](trust-reduce/pdk-timing.txt): raw output of the reference (R+C), 624 points, cell ranking at the top. [pdk-timing-capa.txt](trust-reduce/pdk-timing-capa.txt), [pdk-timing-schema.txt](trust-reduce/pdk-timing-schema.txt): same experiments, other SPICE descriptions. [pdk-timing-mutants.txt](trust-reduce/pdk-timing-mutants.txt), [pdk-timing-coins.txt](trust-reduce/pdk-timing-coins.txt): counter-tests; [pdk-timing-coin-ss.txt](trust-reduce/pdk-timing-coin-ss.txt), [pdk-timing-coin-ff.txt](trust-reduce/pdk-timing-coin-ff.txt): ss and ff corners against their own models. [trust-reduce/pdk-timing-pex/](trust-reduce/pdk-timing-pex/): the ten extracted cells.
 - Pitfalls: Magic needs `PDK_ROOT` = the ciel version folder and `PDK=sky130B`, otherwise `sky130B.tech` is not found. The schematic SPICE writes `w`/`l` as `1e+06u`: `.option scale=1.0e-6` is required. Extracted `.subckt` headers do not list their ports in the schematic SPICE order: the script connects them by name. ngspice 42 takes about thirty seconds to load the models: one deck per cell, one copy of the cell per experiment.

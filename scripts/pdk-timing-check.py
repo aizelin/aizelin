@@ -41,6 +41,7 @@ import subprocess
 import sys
 
 VDD = 1.8
+TEMP = 25
 
 
 # --- Liberty : analyseur générique de groupes -----------------------------------------------------------------
@@ -340,7 +341,7 @@ def deck(cellname, pins, sub, jobs, info, models, corner, spice):
     out = [info_line for info_line in ["* pdk-timing-check : %s" % cellname]]
     out.append(".lib %s %s" % (models, corner))
     out.append(".option scale=1.0e-6")
-    out.append(".temp 25")
+    out.append(".temp %g" % TEMP)
     out.append("Vdd vpwr 0 %g" % VDD)
     outpin = [p for p in pins if info["pins"].get(p, {}).get("dir") == "output"][0]
     for k, j in enumerate(jobs):
@@ -488,7 +489,11 @@ def main():
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--mutant", type=float, default=None)
     ap.add_argument("--reuse", action="store_true", help="ne pas relancer ngspice si wave.txt existe (re-analyse)")
+    ap.add_argument("--vdd", type=float, default=1.8, help="tension d'alimentation (V) du coin simulé")
+    ap.add_argument("--temp", type=float, default=25, help="température (C) du coin simulé")
     args = ap.parse_args()
+    global VDD, TEMP
+    VDD, TEMP = args.vdd, args.temp
 
     libtext = open(args.plan_lib or args.lib, encoding="utf-8", errors="replace").read()
     testtext = open(args.lib, encoding="utf-8", errors="replace").read()
