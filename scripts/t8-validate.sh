@@ -26,18 +26,22 @@ gen() { # gen NOM ASM ELF BIN OUT.v
 cp "$root/proofs/compcert-bridge/T8Validate.v" "$R"/
 (cd "$R" && rocq c "${flags[@]}" T8Validate.v > T8Validate.log 2>&1) || { grep -v "^Warning" "$R/T8Validate.log" | head -30; exit 1; }
 cp "$root/proofs/compcert-bridge/T8Sim.v" "$R"/
-(cd "$R" && rocq c "${flags[@]}" T8Sim.v > T8Sim.log 2>&1) || { grep -v "^Warning" "$R/T8Sim.log" | head -30; echo "ÉCHEC : T8Sim" >&2; exit 1; }
+for f in T8Sim T8Link; do
+  [ $f = T8Link ] && cp "$root/proofs/compcert-bridge/T8Link.v" "$R"/
+  (cd "$R" && rocq c "${flags[@]}" $f.v > $f.log 2>&1) || { grep -v "^Warning" "$R/$f.log" | head -30; echo "ÉCHEC : $f" >&2; exit 1; }
+done
 gen Producer "$U/producer.s" "$U/producer.elf" "$U/producer.bin" "$R/T8Producer.v"
 gen Consumer "$U/consumer.s" "$U/consumer.elf" "$U/consumer.bin" "$R/T8Consumer.v"
 for f in T8Producer T8Consumer; do
   (cd "$R" && rocq c "${flags[@]}" $f.v > $f.log 2>&1) || { grep -v "^Warning" "$R/$f.log" | head -30; echo "ÉCHEC : $f" >&2; exit 1; }
 done
 # Axiomes de chaque théorème (attendu : aucun).
-{ echo "From t8 Require Import T8Producer T8Consumer T8Sim."
+{ echo "From t8 Require Import T8Producer T8Consumer T8Sim T8Link."
   for f in Producer Consumer; do
     grep -E "^Theorem " "$R/T8$f.v" | sed -E 's/^Theorem ([A-Za-z0-9_]+) .*/\1/' | while read -r t; do echo "Print Assumptions $t."; done
   done; } > "$R/T8Assump.v"
 for t in sim_addi sim_mv sim_add sim_lui sim_slli expand_lui sim_j sim_beq sim_call sim_lla expand_beq expand_j expand_call expand_lla; do echo "Print Assumptions T8Sim.$t." >> "$R/T8Assump.v"; done
+for t in layout_label expand_code_at sim_instr; do echo "Print Assumptions T8Link.$t." >> "$R/T8Assump.v"; done
 (cd "$R" && rocq c "${flags[@]}" T8Assump.v > T8Assump.log 2>&1) || { cat "$R/T8Assump.log" | head; exit 1; }
 OKAX="^(Archi\.ptr64 : bool|Asm\.(high|low)_half|FunctionalExtensionality\.functional_extensionality_dep|Classical_Prop\.classic|ClassicalDedekindReals\.(sig_not_dec|sig_forall_dec)|PropExtensionality\.propositional_extensionality|Eqdep\.Eq_rect_eq\.eq_rect_eq)"
 # Axiomes admis : Parameters de CompCert (Archi.ptr64, cité dans l'hypothèse Archi.ptr64 = false des énoncés ; Asm.high_half/low_half

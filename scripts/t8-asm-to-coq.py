@@ -153,7 +153,7 @@ o = []
 o.append("(* Engendré par scripts/t8-asm-to-coq.py à partir de %s et %s : ne pas éditer. *)" % (asm_path.split("/")[-1], elf_path.split("/")[-1]))
 o.append("From Coq Require Import ZArith List Bool.")
 o.append("Require Import compcert.lib.Integers compcert.common.AST compcert.riscV.Asm.")
-o.append("Require Import t8.T8Validate.")
+o.append("Require Import t8.T8Validate t8.T8Sim t8.T8Link.")
 o.append("Import ListNotations.")
 o.append("Local Open Scope Z_scope.\n")
 o.append("Section %s." % name)
@@ -172,6 +172,11 @@ for fname, code in funcs:
     nreal += sum(1 for t in code if t.startswith("Ploadsymbol"))
     o.append("Theorem %s_%s_validated : validated img base symtab addr_%s code_%s.\n"
              "Proof. apply validated_sound. vm_compute. reflexivity. Qed." % (name, fname, fname, fname))
+    o.append("Theorem %s_%s_link_hyps : exists ls L, layout addr_%s code_%s = Some ls /\\\n"
+             "  expand_code (mkenv (assoc symtab) (assoc ls)) addr_%s code_%s = Some L /\\\n"
+             "  addr_%s mod 4 = 0 /\\ Z.of_nat (length code_%s) < M32 /\\ (forall i, 0 <= iaddr addr_%s code_%s i < M32).\n"
+             "Proof. apply link_ok_sound. vm_compute. reflexivity. Qed."
+             % ((name, fname) + (fname, fname) * 4))
     o.append("Theorem %s_%s_flips_rejected : forall kb, In kb (all_flips (addr_%s - base) %d) ->\n"
              "  ~ validated (flip img (fst kb) (snd kb)) base symtab addr_%s code_%s.\n"
              "Proof. apply flips_rejected_sound. vm_compute. reflexivity. Qed."
