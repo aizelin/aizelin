@@ -88,6 +88,15 @@ class Aig:
     def XOR(self, a, b):
         return self.OR(self.AND(a, b ^ 1), self.AND(a ^ 1, b))
 
+    def ADDV(self, xs, ys):
+        """somme de deux vecteurs de même largeur, retenue finale perdue"""
+        c, out = 0, []
+        for a, b in zip(xs, ys):
+            h = self.XOR(a, b)
+            out.append(self.XOR(h, c))
+            c = self.OR(self.AND(a, b), self.AND(c, h))
+        return out
+
     def EQV(self, xs, ys):
         r = 1
         for a, b in zip(xs, ys):
@@ -473,6 +482,10 @@ def mutate(mod, name):
         if name == "porte" and c["type"] == "$_AND_" and c["connections"]["Y"][0] in dbits:
             c["type"] = "$_OR_"
             return n
+        # deux bits de sortie d'un bloc multiplieur échangés
+        if name == "mult" and c["type"] == "MULT18X18D" and c["connections"].get("P0") and c["connections"].get("P1")                 and c["connections"]["P0"] != c["connections"]["P1"]:
+            c["connections"]["P0"], c["connections"]["P1"] = c["connections"]["P1"], c["connections"]["P0"]
+            return n
         if name == "lut" and c["type"] == "LUT4":
             v = pval(c["parameters"]["INIT"])
             c["parameters"]["INIT"] = v[:-1] + ("1" if v[-1] == "0" else "0")
@@ -657,6 +670,7 @@ def main():
             modeled[cn] = {"mem": mn, "par": par, "ports": ports, "j": int(cn.rsplit(".", 1)[1]),
                            "d": int(cn.rsplit(".", 2)[1])}
     # blocs appariés par nom
+    bbout = {}
     for cn in sorted((set(G.bbs) | set(T.bbs)) - set(modeled)):
         gc, tc = G.bbs.get(cn), T.bbs.get(cn)
         ref = gc or tc
@@ -673,6 +687,7 @@ def main():
             n = max(len((x or {"connections": {}})["connections"].get(p) or []) for x in (gc, tc))
             for i in range(n):
                 lit = newpi("bloc %s.%s[%d]" % (cn, p, i))
+                bbout[(cn, p, i)] = lit
                 for s, c in ((G, gc), (T, tc)):
                     bits = (c["connections"].get(p) or []) if c else []
                     if i < len(bits) and isinstance(bits[i], int):
@@ -784,6 +799,115 @@ def main():
                     same = g.OR(same, g.AND(g.EQV(a1, b2), g.EQV(b1, a2)))
                 cons = g.AND(cons, g.OR(same ^ 1, g.EQV(lst[i][2], lst[j][2])))
                 nuf += 1
+    # découpage d'une multiplication en blocs 18 x 18 (--mul-lemma).
+    # Lemme (arithmétique, non signé) : si A et B sont découpés sans trou ni recouvrement en tranches
+    # A_i (décalage s_i) et B_j (décalage t_j), alors
+    #     A * B  =  somme des A_i * B_j * 2^(s_i + t_j)     modulo 2^MULK,
+    # où il suffit de garder les couples de décalage s_i + t_j < MULK (les autres sont nuls modulo 2^MULK).
+    # Avec le modèle du bloc MULT18X18D (P = A * B non signé, combinatoire), la somme des sorties P décalées des
+    # blocs de gate est donc le produit des deux opérandes reconstitués en recollant leurs tranches. On ajoute
+    # la contrainte : si ces opérandes reconstitués égalent ceux de la multiplication de gold, son résultat est
+    # cette somme. Les décalages sont devinés (littéraux communs avec gold, puis largeur des trous) ; une
+    # mauvaise hypothèse rend la contrainte sans effet et la comparaison échoue : elle ne peut rien faire accepter
+    # à tort.
+    if "--mul-lemma" in a:
+        gmul = [(cn, res) for s, cn, res in apps.get(("$mul", MULK), []) if s is G]
+        blocks = [cn for cn, c in sorted(T.bbs.items()) if c["type"] == "MULT18X18D" and cn not in G.bbs]
+        if len(gmul) != 1 or not blocks:
+            err("--mul-lemma : il faut une multiplication chez gold et des blocs chez gate")
+        else:
+            mcn, res = gmul[0]
+            A64, B64 = operands(G, mcn, ("$mul", MULK))
+            refs = {"A": A64, "B": B64}
+
+            def opnd(cn, port):
+                c = T.cells[cn]
+                for k in ("SIGNEDA", "SIGNEDB", "SOURCEA", "SOURCEB"):
+                    if T.get(g, T.pin(cn, k)) != 0:
+                        err("bloc %s : %s n'est pas la constante 0" % (cn, k))
+                if any(k.startswith("REG_") and pval(v) not in ("NONE", "DISABLED", "0") for k, v in c.get("parameters", {}).items()):
+                    err("bloc %s : registres internes non prévus" % cn)
+                op = [T.get(g, T.pin(cn, "%s%d" % (port, i))) for i in range(18)]
+                w = 18
+                while w and op[w - 1] == 0:
+                    w -= 1
+                return tuple(op[:w])
+
+            def guess(op, ref):
+                """décalage suggéré par les littéraux communs (None : aucun indice ; -1 : indices contradictoires)"""
+                found = {ref.index(l) - i for i, l in enumerate(op) if l > 1 and l in ref}
+                return None if not found else (found.pop() if len(found) == 1 else -1)
+            # rôle de chaque opérande de chaque bloc : tranche de A ou de B
+            pairs_ = {}
+            for cn in blocks:
+                x, y = opnd(cn, "A"), opnd(cn, "B")
+                sc = {(n, r): guess(o, refs[r]) for n, o in (("x", x), ("y", y)) for r in "AB"}
+                direct = sum(1 for k in (("x", "A"), ("y", "B")) if sc[k] is not None and sc[k] >= 0)
+                swapped = sum(1 for k in (("x", "B"), ("y", "A")) if sc[k] is not None and sc[k] >= 0)
+                if direct == swapped:
+                    err("bloc %s : rôle des opérandes indéterminé" % cn[-28:])
+                    continue
+                pairs_[cn] = (x, y) if direct > swapped else (y, x)
+            if len(pairs_) == len(blocks):
+                offs = {}
+                for nm, idx in (("A", 0), ("B", 1)):
+                    chunks = sorted({v[idx] for v in pairs_.values()}, key=lambda o: -len(o))
+                    known = {}
+                    for o in chunks:
+                        s_ = guess(o, refs[nm])
+                        if s_ is not None and s_ >= 0:
+                            known[o] = s_
+                    used = sorted((s_, s_ + len(o)) for o, s_ in known.items())
+                    gaps, pos = [], 0
+                    for lo, hi in used + [(MULK, MULK)]:
+                        if lo > pos:
+                            gaps.append((pos, lo - pos))
+                        pos = max(pos, hi)
+                    for o in chunks:
+                        if o in known:
+                            continue
+                        # tranches sans indice : rangées par largeur décroissante dans les trous, du bas vers le haut
+                        # (la tranche étroite est la dernière)
+                        fit = [gp for gp in gaps if gp[1] >= len(o)]
+                        if not fit:
+                            err("--mul-lemma : tranche de %s de largeur %d sans place (%s)" % (nm, len(o), gaps))
+                            continue
+                        known[o] = fit[0][0]
+                        k_ = gaps.index(fit[0])
+                        gaps[k_] = (fit[0][0] + len(o), fit[0][1] - len(o))
+                    cover = sorted((s_, s_ + len(o)) for o, s_ in known.items())
+                    pos = 0
+                    for lo, hi in cover:
+                        if lo != pos:
+                            err("--mul-lemma : tranches de %s non contiguës (%s)" % (nm, cover))
+                        pos = hi
+                    if pos != MULK:
+                        err("--mul-lemma : tranches de %s ne couvrant pas %d bits (%s)" % (nm, MULK, cover))
+                    offs[nm] = known
+                if not errors:
+                    At, Bt = [0] * MULK, [0] * MULK
+                    for o, s_ in offs["A"].items():
+                        At[s_:s_ + len(o)] = list(o)
+                    for o, s_ in offs["B"].items():
+                        Bt[s_:s_ + len(o)] = list(o)
+                    have = {}
+                    for cn, (xa, xb) in pairs_.items():
+                        k = (offs["A"][xa], offs["B"][xb])
+                        if k in have:
+                            err("--mul-lemma : deux blocs pour le même couple de tranches")
+                        have[k] = cn
+                    for sa in offs["A"].values():
+                        for sb in offs["B"].values():
+                            if sa + sb < MULK and (sa, sb) not in have:
+                                err("--mul-lemma : couple de tranches (%d, %d) sans bloc" % (sa, sb))
+                    total = [0] * MULK
+                    for (sa, sb), cn in sorted(have.items()):
+                        P = [bbout.get((cn, "P%d" % i, 0), 0) for i in range(36)]
+                        total = g.ADDV(total, ([0] * (sa + sb) + P + [0] * MULK)[:MULK])
+                    same = g.OR(g.AND(g.EQV(A64, At), g.EQV(B64, Bt)), g.AND(g.EQV(A64, Bt), g.EQV(B64, At)))
+                    cons = g.AND(cons, g.OR(same ^ 1, g.EQV(res, total)))
+                    print("découpage de la multiplication : %d blocs ; tranches de A aux décalages %s, de B %s"
+                          % (len(have), sorted(offs["A"].values()), sorted(offs["B"].values())))
     if apps:
         print("opérateurs non interprétés : %s ; contraintes de cohérence : %d"
               % (", ".join("%s %d" % (f[0], len(l)) for f, l in sorted(apps.items())), nuf))

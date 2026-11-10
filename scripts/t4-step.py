@@ -19,12 +19,13 @@ import sys
 here = os.path.dirname(os.path.abspath(__file__))
 gold, gate, d = sys.argv[1:4]
 tmo = int(sys.argv[sys.argv.index("--timeout") + 1]) if "--timeout" in sys.argv else 3600
+PASS = [x for x in sys.argv[4:] if x == "--mul-lemma"]
 os.makedirs(d, exist_ok=True)
 xsel_path = os.path.join(d, "xsel.txt")
 
 
 def prep(extra=()):
-    r = subprocess.run([sys.executable, "-I", os.path.join(here, "t4-miter.py"), gold, gate, d] + list(extra),
+    r = subprocess.run([sys.executable, "-I", os.path.join(here, "t4-miter.py"), gold, gate, d] + PASS + list(extra),
                        capture_output=True, text=True)
     return r.returncode, r.stdout
 

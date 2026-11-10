@@ -5,7 +5,8 @@
 #   p0  après proc, flatten, tribuf, deminout          (le circuit lu, sans aucune optimisation)
 #   p1  après opt, fsm, wreduce, peepopt               (optimisations larges ; 35 bascules supprimées)
 #   p2  après share                                    (4 multiplications, 2 divisions, 2 restes mis en commun)
-#   p3  après cmp2lut, mul2dsp                         (multiplication découpée en blocs 18 x 18)
+#   p2m p2 où mul2dsp seul est rejoué                  (multiplication de 64 bits découpée en 10 blocs 18 x 18)
+#   p3  après cmp2lut, opt_expr, mul2dsp               (comparé à p2m)
 #   p4  après alumacc, opt, memory -nomap              (registres de lecture absorbés par les mémoires)
 #   p5  après memory_libmap, brams_map, memory_map     (mémoires devenues blocs RAM DP16KD)
 # puis la netlist finale s2 (synth_ecp5 d'un bloc, avant autoname), dont la suite redonne system.json.
@@ -13,7 +14,8 @@
 #
 # RESTE ADMIS (voir docs/tcb.md, T4) :
 #   - la lecture du Verilog par Yosys (read_verilog, proc, flatten) : p0 est déjà une netlist de Yosys ;
-#   - mul2dsp sur la multiplication de 64 bits : l'étape p2 -> p3 compare p3 à p2 où la même passe a été rejouée ;
+#   - pour mul2dsp : le lemme de distributivité écrit dans scripts/t4-miter.py (--mul-lemma) et le modèle du bloc
+#     MULT18X18D (produit non signé, combinatoire) ;
 #   - techmap, simplemap, dffunmap, memory_collect, qui traduisent chaque instantané en portes pour le comparer ;
 #   - autoname (renommage final) ; le modèle du bloc DP16KD et des cellules ECP5 (scripts/t4-miter.py).
 #
@@ -101,15 +103,16 @@ for f in p0 p1 p2 p2m p3 p4 p5; do
   yosys -q -l $f-u.log -p "read_rtlil $f.il; memory_collect; dffunmap; techmap * $K; techmap * $K; techmap * $K; dffunmap; simplemap; opt_clean; blackbox =A:whitebox; write_json ${f}u.json" > /dev/null 2>&1 || { echo "ÉCHEC : $f"; rc=1; }
 done
 yosys -q -l p5-g.log -p "read_rtlil p5.il; dffunmap; techmap; dffunmap; simplemap; opt_clean; blackbox =A:whitebox; write_json p5g.json" > /dev/null 2>&1 || rc=1
-step() {  # $1 nom, $2 gold, $3 gate
+step() {  # $1 nom, $2 gold, $3 gate, $4 contre-épreuve, $5 option de t4-miter.py
   echo "==> étape $1"
-  python3 -u -I "$root/scripts/t4-step.py" "$2" "$3" "st-$1" --timeout "$tmo" > "st-$1.log" 2>&1
+  python3 -u -I "$root/scripts/t4-step.py" "$2" "$3" "st-$1" --timeout "$tmo" ${5:-} > "st-$1.log" 2>&1
   local r=$?
-  grep -E "^(bascules du seul|blocs RAM|opérateurs|entrées|note|ABC|ÉCART|ERREUR|   )" "st-$1.log" | sort -u | cut -c1-260
+  grep -E "^(bascules du seul|blocs RAM|opérateurs|découpage|entrées|note|ABC|ÉCART|ERREUR|   )" "st-$1.log" | sort -u | cut -c1-260
   if [ $r -ne 0 ]; then echo "    ÉCHEC de l'étape $1"; rc=1; return; fi
-  # contre-épreuve : une porte ET de l'arrivée devient OU ; la comparaison doit échouer
+  # contre-épreuve : l'arrivée est faussée (une porte ET devient OU, deux sorties d'un bloc multiplieur sont
+  # échangées, une table de LUT change) ; la comparaison doit échouer
   mkdir -p "mut-$1"; cp "st-$1/xsel.txt" "mut-$1/" 2>/dev/null
-  python3 -I "$root/scripts/t4-miter.py" "$2" "$3" "mut-$1" --mutant "$4" > "mut-$1.log" 2>&1
+  python3 -I "$root/scripts/t4-miter.py" "$2" "$3" "mut-$1" --mutant "$4" ${5:-} > "mut-$1.log" 2>&1
   yosys-abc -c "cec mut-$1/miter.aig mut-$1/zero.aig" > "mut-$1/abc.txt" 2>&1
   if grep -q "NOT EQUIVALENT" "mut-$1/abc.txt"; then
     echo "    contre-épreuve : refusée"
@@ -117,6 +120,12 @@ step() {  # $1 nom, $2 gold, $3 gate
 }
 step p0-p1 p0u.json p1u.json porte
 step p1-p2 p1u.json p2u.json porte
+step p2-p2m p2u.json p2mu.json mult --mul-lemma
+# sans le lemme, la même comparaison doit échouer (le lemme n'est pas décoratif)
+mkdir -p nolem; python3 -I "$root/scripts/t4-miter.py" p2u.json p2mu.json nolem > nolem.log 2>&1
+yosys-abc -c "cec nolem/miter.aig nolem/zero.aig" > nolem/abc.txt 2>&1
+if grep -q "NOT EQUIVALENT" nolem/abc.txt; then echo "    sans le lemme du multiplieur : refusée, comme attendu"
+else echo "    sans le lemme du multiplieur : ACCEPTÉE"; rc=1; fi
 step p2m-p3 p2mu.json p3u.json porte
 step p3-p4 p3u.json p4u.json porte
 step p4-p5 p4u.json p5u.json porte
