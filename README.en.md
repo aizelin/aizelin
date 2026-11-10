@@ -47,7 +47,7 @@ flowchart TB
   SPEC["ISA specification"] -.->|"proved refinement"| CPU
   CPU["Kami processor p4mm"] -->|"bsc · checked rule by rule"| RTL
   RTL["Verilog"] -->|"Yosys · simulated, bounded"| NET
-  NET["ECP5 netlist"] -->|"nextpnr · simulated"| FPGA["FPGA · never run on a board"]
+  NET["ECP5 netlist"] -->|"nextpnr · output compared with input"| FPGA["FPGA · never run on a board"]
 ```
 
 | Layer | Guarantee | What remains assumed |
@@ -60,7 +60,7 @@ flowchart TB
 | Generated Verilog | **formally checked**, not proved end to end: 24 rules out of 24 equal to Kami's, `bsc`'s scheduler, each stage against the ISA | `bsc`, Yosys reading the Verilog, the SystemVerilog semantics written here (T3) |
 | Peripherals | **formally checked**: RAM, CLINT, UART, decoding, composition with the processor | the link to the `iom`/`mm` modules of the theorem (T6) |
 | Gate netlist | **tested**: simulation identical to the RTL, equivalence bounded to 140 cycles | Yosys (T4) |
-| FPGA | **tested**: placed-and-routed netlist simulated over 12 million cycles | nextpnr, the bitstream, the chip (T5, T10) |
+| FPGA | **checked** for this design: placed-and-routed netlist equivalent to Yosys's, flip-flop by flip-flop; simulated over 12 million cycles | the semantics of the ECP5 cells, the bitstream, the chip (T5, T10) |
 
 Link by link, with the commands: [docs/chaine-de-confiance.en.md](docs/chaine-de-confiance.en.md).
 
@@ -73,7 +73,7 @@ No. The theorem is about two mathematical objects: the **Kami semantics** (the m
 | C → machine code | CompCert's `Asm` semantics and riscv-coq's are two distinct models that nothing relates; the assembler and linker are not verified | the proof is done directly on the binary, without CompCert |
 | Kami → Verilog | `bsc`, the Bluespec compiler, is not verified | its output is compared with Kami rule by rule, for every state |
 | Verilog → gates | Yosys is not verified, and unbounded equivalence does not conclude on this design (eqy, ABC, rIC3) | gate-level simulation, bounded check |
-| Gates → chip | nextpnr and the bitstream format (reverse-engineered) are not verified | simulation of the routed netlist |
+| Gates → chip | nextpnr is not verified; the bitstream format is reverse-engineered | nextpnr's output is compared with its input, flip-flop by flip-flop; the bitstream is read back |
 | Chip → physics | clock, power, fabrication: outside any formal model | nothing; no test on a board |
 
 Two background assumptions add to these: the **ISA specification** is hand-written (cross-checked against the official model, not proved equivalent) and the **Rocq kernel** is trusted.
@@ -110,7 +110,6 @@ By increasing cost. Nothing here needs a new idea before the "research" line.
 |---|---|---|
 | Test on an ECP5 board (bitstream ready, [hw/fpga/README.en.md](hw/fpga/README.en.md)) | first contact with silicon (T5, T10) | a board, a few days |
 | sky130 cell timing: the other cells, flip-flops, slow and fast corners | PDK consistency beyond 10 cells | hours of computation |
-| Routed netlist ↔ Yosys netlist equivalence | nextpnr, for this design (T5) | days |
 | Unbounded RTL ↔ netlist equivalence, register by register | Yosys, for this design (T4) | days to weeks, uncertain outcome |
 | Latency bound in cycles | real time (T14) | weeks |
 | Relate `system.v` to the `iom`/`mm` modules in Rocq | T6 | weeks |
