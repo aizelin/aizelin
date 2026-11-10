@@ -96,7 +96,7 @@ Les hypothèses `hw_ok h` et `regs_initialized regs` (état de reset) sont démo
 
 ## 5. Ce qui ne l'est pas
 
-La liste de référence est [tcb.md](tcb.md) (versions anglaises : [résumé](tcb.en.md), [intégrale](tcb-full.en.md)). Un écart ne disparaît de cette liste que lorsqu'il est fermé par une preuve ou un contrôle indépendant, avec référence.
+La liste de référence est [tcb.md](tcb.md) (versions anglaises : [résumé](tcb.en.md), [intégrale](tcb.en.md)). Un écart ne disparaît de cette liste que lorsqu'il est fermé par une preuve ou un contrôle indépendant, avec référence.
 
 | # | Écart | État (selon `tcb.md`) |
 |---|---|---|

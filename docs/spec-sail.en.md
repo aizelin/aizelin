@@ -2,7 +2,7 @@
 
 [Français](spec-sail.md) · **English** — translation of the French document, which remains the reference.
 
-2026-10-28, branch `spec-sail`. Gap targeted: **T2** of [tcb.md](tcb-full.en.md) ([English summary](tcb.en.md)), the faithfulness of the specification to the RISC-V ISA. The privileged specification is written in this repository (`proofs/priv/`) on top of riscv-coq, itself patched; it had only been cross-checked by QEMU and by interpreters written here. Sail is the reference model of RISC-V International ([sail-riscv](https://github.com/riscv/sail-riscv)): comparing it with the hardware and with the specification of the theorems answers the first objection a reviewer would raise ([etat-de-l-art.en.md](etat-de-l-art.en.md)).
+2026-10-28, branch `spec-sail`. Gap targeted: **T2** of [tcb.md](tcb.en.md) ([English summary](tcb.en.md)), the faithfulness of the specification to the RISC-V ISA. The privileged specification is written in this repository (`proofs/priv/`) on top of riscv-coq, itself patched; it had only been cross-checked by QEMU and by interpreters written here. Sail is the reference model of RISC-V International ([sail-riscv](https://github.com/riscv/sail-riscv)): comparing it with the hardware and with the specification of the theorems answers the first objection a reviewer would raise ([etat-de-l-art.en.md](etat-de-l-art.en.md)).
 
 ## 1. The tool
 

@@ -6,7 +6,7 @@ Aizelin is a research project with no "production" release. Please still report,
 
 - a **flaw in a proof**: a counterexample to a statement, an unlisted axiom or admitted lemma, a gap between what a document says and what the code proves;
 - a **flaw in the generated hardware**: Verilog behaving differently from the specification;
-- an **error in the trusted base** ([docs/tcb-full.en.md](docs/tcb-full.en.md)): an assumption forgotten or understated.
+- an **error in the trusted base** ([docs/tcb.en.md](docs/tcb.en.md)): an assumption forgotten or understated.
 
 ## How
 

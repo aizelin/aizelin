@@ -2,16 +2,15 @@
 """Contrôle de la documentation bilingue (règle de CLAUDE.md, depuis le 2026-10-29).
 
 Pour chaque document suivi par git (`*.md`, hors `deps/` et `CLAUDE.md`) :
-  - le document français `X.md` a sa traduction `X.en.md` (pour `docs/tcb.md` : `tcb.en.md`, résumé, et
-    `tcb-full.en.md`, traduction complète), et toute version anglaise a son document français ;
+  - le document français `X.md` a sa traduction `X.en.md` (ou `X-full.en.md` s'il en existe une), et toute
+    version anglaise a son document français ;
   - lien de langue dans les 12 premières lignes : « **Français** · [English](X.en.md) » côté français,
     « [Français](X.md) · **English** » côté anglais ;
   - aucun lien relatif cassé (fichier absent), aucun lien d'un document anglais vers lui-même ;
-  - un document anglais qui cite un autre document renvoie à sa version anglaise (`Y.en.md`, pour `tcb.md` :
-    `tcb-full.en.md` ou `tcb.en.md`), sauf dans l'en-tête de langue ou quand le texte qui précède le lien dit
+  - un document anglais qui cite un autre document renvoie à sa version anglaise (`Y.en.md`), sauf dans l'en-tête de langue ou quand le texte qui précède le lien dit
     « French » (renvoi voulu à l'original).
 Avec `--depuis REV` : de plus, tout document français modifié entre REV et l'arbre de travail doit avoir sa
-version anglaise modifiée aussi (pour `tcb.md` : `tcb-full.en.md`).
+version anglaise modifiée aussi.
 Usage : scripts/check-docs.py [--depuis REV]      (depuis la racine du dépôt ; code 0 si tout est conforme)
 """
 import os

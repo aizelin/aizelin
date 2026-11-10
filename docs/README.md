@@ -9,7 +9,7 @@ Chaque document existe en français, qui fait référence, et en anglais. Retour
 | Document | Contenu |
 |---|---|
 | [rapport-aizelin.md](rapport-aizelin.md) | rapport technique pour un lecteur extérieur : problème, architecture, ce qui est prouvé, ce qui ne l'est pas |
-| [tcb.md](tcb.md) | la base de confiance : chaque écart non prouvé de la chaîne, son état et son historique |
+| [tcb.md](tcb.md) | la base de confiance : chaque écart non prouvé de la chaîne et son état, en une page ; détail daté dans [tcb-journal.md](tcb-journal.md) |
 | [chaine-de-confiance.md](chaine-de-confiance.md) | la chaîne du programme au silicium, maillon par maillon : prouvé, testé, admis |
 | [j8-theoreme-final.md](j8-theoreme-final.md) | le théorème final : chaîne, invariants, hypothèses, reproduction |
 | [silicium-logiciel.md](silicium-logiciel.md) | ce qui manque pour une chaîne vérifiée du silicium au logiciel, couche par couche |

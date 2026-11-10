@@ -2,7 +2,7 @@
 
 [Français](silicium-logiciel.md) · **English**
 
-Status as of 2026-11-10. What would it take for Aizelin to be verified **from silicon to software**, with no trusted tool or model between the text of the programs and the chip? This document proves nothing: it sorts the gaps of [tcb-full.en.md](tcb-full.en.md) (T1 to T14) by layer, says what would close them and at what cost.
+Status as of 2026-11-10. What would it take for Aizelin to be verified **from silicon to software**, with no trusted tool or model between the text of the programs and the chip? This document proves nothing: it sorts the gaps of [tcb.en.md](tcb.en.md) (T1 to T14) by layer, says what would close them and at what cost.
 
 ## What is proven
 

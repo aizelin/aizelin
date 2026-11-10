@@ -2,7 +2,7 @@
 
 [Français](j8-theoreme-final.md) · **English** — translation of the French document, which remains the reference.
 
-Status on 2026-11-10. This document gathers what milestones J4 to J8 established, where it lives in `proofs/`, under which assumptions, and what remains. The trust gaps are kept up to date in [tcb.md](tcb-full.en.md); the logs of each step are [j4-modele-noyau.md](j4-modele-noyau.en.md), [j5-micronoyau.md](j5-micronoyau.en.md), [j6-programmes-utilisateur.md](j6-programmes-utilisateur.en.md) and [c4-isolation-memoire.md](c4-isolation-memoire.en.md) (in French).
+Status on 2026-11-10. This document gathers what milestones J4 to J8 established, where it lives in `proofs/`, under which assumptions, and what remains. The trust gaps are kept up to date in [tcb.md](tcb.en.md); the logs of each step are [j4-modele-noyau.md](j4-modele-noyau.en.md), [j5-micronoyau.md](j5-micronoyau.en.md), [j6-programmes-utilisateur.md](j6-programmes-utilisateur.en.md) and [c4-isolation-memoire.md](c4-isolation-memoire.en.md) (in French).
 
 ## 0. The hardware theorem
 
@@ -53,7 +53,7 @@ forall t mFinal, Behavior (p4mm 12 15 _ _ img_vec) mFinal t ->
     forall n, runsTo XS s (fun u => exists k, n <= k /\ getLog u = outlog k)
 ```
 
-For every trace of the processor from power-on: the log is a prefix of the message (C6) and, whatever point the hardware is at, every execution of the specification from that point writes at least `n` characters, for every `n`. Axioms: the three of `hw_system`. That the processor actually executes instructions (T14 of [tcb.md](tcb-full.en.md), closed) is the next statement; the hardware gaps of § 4 remain.
+For every trace of the processor from power-on: the log is a prefix of the message (C6) and, whatever point the hardware is at, every execution of the specification from that point writes at least `n` characters, for every `n`. Axioms: the three of `hw_system`. That the processor actually executes instructions (T14 of [tcb.md](tcb.en.md), closed) is the next statement; the hardware gaps of § 4 remain.
 
 On the pipelined processor itself, `KHwProg.p4mm_output_progress` (`proofs/kernel/KHwProg.v`, T14.5, 2026-10-27):
 
@@ -136,7 +136,7 @@ Assumptions of the final theorem, and what they are worth:
 | `Hled` | **proved** (`Hled_img`): 0x1001200c is in the GPIO0 range of the FE310 platform |
 | `Stat2 imgP`, `KSafe imgP`, `DynBoot`, `UHi`, `CtxAll` | **proved** for the image |
 
-Above this layer, the hardware assumptions of [tcb.md](tcb-full.en.md) remain: T-priv links Kami to this privileged machine under its own conditions; T2 to T6 (faithfulness of the specification, extraction, synthesis, place and route, peripherals); the U-mode fetch checked by the PMP is the subject of C4b.
+Above this layer, the hardware assumptions of [tcb.md](tcb.en.md) remain: T-priv links Kami to this privileged machine under its own conditions; T2 to T6 (faithfulness of the specification, extraction, synthesis, place and route, peripherals); the U-mode fetch checked by the PMP is the subject of C4b.
 
 ## 5. Reproducing
 
@@ -148,9 +148,9 @@ python3 scripts/hex-to-coq.py FOLDER --check proofs/kernel/KImageWords.v
 
 If the image changes (new kernel, new program, new layout), regenerate `KImageWords.v` (`hex-to-coq.py FOLDER proofs/kernel/KImageWords.v`), then adapt `img_segs`/`pieces` in `KImageHex.v` and `KImageHex2.v` (the bounds of the segments) and the constants of `KImageStat.v`/`KImageBoot.v`.
 
-Proof pitfalls met on the image (details in entry A2 of [tcb.md](tcb-full.en.md)): never leave a list of 32,768 bytes in a goal (`vm_compute` on a boolean only); never compare `img_mem` or `instrs_kernel` with anything else in a unification (`Opaque` is not enough); no setoid rewriting inside a deep `sep`.
+Proof pitfalls met on the image (details in entry A2 of [tcb.md](tcb.en.md)): never leave a list of 32,768 bytes in a goal (`vm_compute` on a boolean only); never compare `img_mem` or `instrs_kernel` with anything else in a unification (`Opaque` is not enough); no setoid rewriting inside a deep `sep`.
 
 ## 6. What remains
 
-- **Done on 2026-10-25 (A5)**: the link between the Kami processor and the reset machine, `KHw.hw_system` (§ 0). The hardware trust assumptions remain (privileged specification, extraction, synthesis, external memory and its initialisation, timer wire: [tcb.md](tcb-full.en.md)); `hw_system` is about execution prefixes (safety); the progress of the processor is `KHwProg.p4mm_output_progress` (T14, 2026-10-27, § 0 ter). The abstract link of every phase, composed with the processor, is `KHwL.hw_system_abs` (done the same day); the modelling assumption of `KIso` remains (tcb.md, A4: `CUser`, an abstract user step only changes the context of the current process).
+- **Done on 2026-10-25 (A5)**: the link between the Kami processor and the reset machine, `KHw.hw_system` (§ 0). The hardware trust assumptions remain (privileged specification, extraction, synthesis, external memory and its initialisation, timer wire: [tcb.md](tcb.en.md)); `hw_system` is about execution prefixes (safety); the progress of the processor is `KHwProg.p4mm_output_progress` (T14, 2026-10-27, § 0 ter). The abstract link of every phase, composed with the processor, is `KHwL.hw_system_abs` (done the same day); the modelling assumption of `KIso` remains (tcb.md, A4: `CUser`, an abstract user step only changes the context of the current process).
 - The limits of the isolation between processes: since C4c (2026-10-25) the code of each process is no longer readable nor executable by the other (per-process PMP, addresses included); the confinement of reads and of fetch remains a local lemma about the PMP, see [c4-isolation-memoire.md](c4-isolation-memoire.en.md) §12.

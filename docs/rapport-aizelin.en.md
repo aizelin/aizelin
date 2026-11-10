@@ -79,7 +79,7 @@ Complements, all on the same processor and from power-on ([j8-theoreme-final.en.
 
 On the pure software side, `KFinalC.system_from_reset_C`: from any reset state of the privileged machine (any defined registers, any valid CSRs, RAM equal to the real bytes of the image), every execution goes through `boot.s`, reaches a good state, then chains as many complete phases (U-mode execution up to an `ecall`, then a cycle of the compiled kernel) as wanted, each phase being tied to the execution. That link was corrected on 2026-10-24: an earlier statement (`system_from_reset` with `Live`) only tied the first phase to the execution, as [j8-theoreme-final.en.md](j8-theoreme-final.en.md) § 1 documents.
 
-**Axioms** ([tcb-full.en.md](tcb-full.en.md), “Rocq axioms”; [tcb.en.md](tcb.en.md) for the summary):
+**Axioms** ([tcb.en.md](tcb.en.md), “Rocq axioms”; [tcb.en.md](tcb.en.md) for the summary):
 
 | Statements | Axioms |
 |---|---|
@@ -96,7 +96,7 @@ The hypotheses `hw_ok h` and `regs_initialized regs` (reset state) are proved fr
 
 ## 5. What is not proved
 
-The reference list is the French `tcb.md` (English versions: [summary](tcb.en.md), [full](tcb-full.en.md)). A gap only leaves this list when closed by a proof or an independent check, with a reference.
+The reference list is the French `tcb.md` (English versions: [summary](tcb.en.md), [full](tcb.en.md)). A gap only leaves this list when closed by a proof or an independent check, with a reference.
 
 | # | Gap | State (per `tcb.md`) |
 |---|---|---|

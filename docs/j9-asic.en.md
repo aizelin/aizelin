@@ -11,7 +11,7 @@ Milestone J9 of the plan called for "OpenLane 2, sky130 or gf180, gate-level sim
 **Input.** The Verilog that `bsc` generates from the Kami processor (`scripts/regen-verilog.sh`), the one used by the tests and the ECP5 synthesis: `mkTop.v` (the pipelined processor `p4mm` and the memory-interface FIFOs) and `mkBramInst.v` (instruction memory). Two instruction-memory sizes exist:
 
 - `IADDR=10` (2^10 words, 4 KiB), the default of `hw/rtl/generated`, used by the ECP5 synthesis (`scripts/pnr-ecp5.sh`, ≈ 49,700 LUT4, 5.8 MHz);
-- `IADDR=12` (2^12 words, 16 KiB), used by the demonstration and by the **final theorem** (`KHw.hw_system` is about `p4mm` with 2^12 instruction words and 2^15 bytes of RAM, `docs/tcb-full.en.md`, J8 entry of 2026-10-25).
+- `IADDR=12` (2^12 words, 16 KiB), used by the demonstration and by the **final theorem** (`KHw.hw_system` is about `p4mm` with 2^12 instruction words and 2^15 bytes of RAM, `docs/tcb.en.md`, J8 entry of 2026-10-25).
 
 The study covers both: `IADDR=12` is the core of the proven system, `IADDR=10` is for the comparison with the ECP5. The logic is the same; only the index width and the memory size change.
 
@@ -109,7 +109,7 @@ The two targets compare only in order of magnitude: a LUT4 is not a standard cel
 
 ## 7. Outside the proofs, and limits
 
-**Nothing in this milestone is covered by the theorems.** The final theorem (`KHw.hw_system` and its companions, `docs/tcb-full.en.md`) is about the Kami processor `p4mm`; between it and the GDS there are, as for the ECP5:
+**Nothing in this milestone is covered by the theorems.** The final theorem (`KHw.hw_system` and its companions, `docs/tcb.en.md`) is about the Kami processor `p4mm`; between it and the GDS there are, as for the ECP5:
 
 - the Kami → Bluespec → Verilog extraction (gap **T3**), unchanged;
 - synthesis by Yosys (gap **T4**), here the one in LibreLane's environment, with the `sky130_fd_sc_hd` library and ABC;

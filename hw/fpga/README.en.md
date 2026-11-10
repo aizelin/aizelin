@@ -17,7 +17,7 @@ tested): [docs/fpga-postpnr-sim.en.md](../../docs/fpga-postpnr-sim.en.md).
 **Nothing of Aizelin has run on a real chip.** The simulation of the routed netlist only covers the logic, assuming the
 cell models are right (taken from the Trellis database, rebuilt by reverse engineering). Not exercised: the chip reading
 the bitstream, the real timing, the clock, power-on reset, the physical pins and UART (gaps T5 and T10 of
-[docs/tcb.md](../../docs/tcb-full.en.md)).
+[docs/tcb.md](../../docs/tcb.en.md)).
 
 **Cheapest board that runs all of Aizelin** (prices of 2026-11-08, including VAT, delivered to France):
 

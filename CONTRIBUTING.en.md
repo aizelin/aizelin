@@ -2,7 +2,7 @@
 
 [Français](CONTRIBUTING.md) · **English**
 
-Thanks for your interest. Aizelin is a verification project: a contribution is judged by how honest it leaves the **trusted base** ([docs/tcb-full.en.md](docs/tcb-full.en.md)).
+Thanks for your interest. Aizelin is a verification project: a contribution is judged by how honest it leaves the **trusted base** ([docs/tcb.en.md](docs/tcb.en.md)).
 
 ## The four rules
 

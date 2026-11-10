@@ -1,31 +1,10 @@
-# Trusted base (TCB) and known gaps — full translation
+# Trusted base: detailed log
 
-[Français](tcb.md) · [English (summary)](tcb.en.md) · **English (full)** — complete translation of the French document [tcb.md](tcb.md), which remains the reference, with its full dated log. The [summary](tcb.en.md) gives the current state in a few pages.
+[Français](tcb-journal.md) · **English**
+
+Dated detail of every gap of [tcb.en.md](tcb.en.md), which gives its status in one line: measurements, commands, commits, fresh-clone verifications. A line only disappears when it is closed by a proof or an independent check, with the reference.
 
 **Since 2026-10-14** the processor refines `run1 RV32IM` (M extension, [j3a-extension-m.en.md](j3a-extension-m.en.md)); the measurements of J2 (bounded equivalence, gate-level simulation, place and route at 35.88 MHz) were made **before** M; they were redone afterwards for the hardware with M, traps and PMP (synthesis 50,196 LUT4 at 5.80 MHz, bounded check of 140 cycles from reset, gate-level simulation of the Lab programs and of the random programs: rows T4/T5 and entries J3a–J3b below); the figures “12 cycles” and “35.88 MHz” only hold for the version without M.
-
-This document lists everything the final theorem **assumes without proving it**. A line only disappears when it is closed by a proof or an independent check, with the reference.
-
-## In short
-
-Status on 2026-11-10. One line per gap; the dated detail, with commands and measurements, is in the next table.
-
-| # | Gap | Status | In one sentence |
-|---|---|---|---|
-| T1 | Rocq's kernel, extraction | assumed | `rocqchk` accepts the whole context of the theorem; no independent second kernel |
-| T2 | Is the ISA specification the official ISA? | open, mitigated | cross-checked against QEMU and Sail (55 tests, 1,000 programs); `mcycle`/`minstret` read 0 |
-| T3 | Kami → Bluespec → `bsc` → Verilog | open, mitigated | 24 rules out of 24 equal to Kami's, text read back by a SystemVerilog semantics in Rocq; that semantics, the wiring of the comparisons, `bsc`, Yosys and the extracted OCaml code remain |
-| T4 | Yosys, RTL → gates | open, mitigated | synthesis proved step by step, from the circuit read by Yosys to the final netlist; still assumed: the reading of the Verilog, the decomposition of the multiplier (`mul2dsp`) and the model of the RAM blocks |
-| T5 | nextpnr, bitstream, FPGA | open, point of attention | placed-and-routed netlist equivalent to Yosys's (flip-flop by flip-flop, under a cell semantics written here) and simulated over 12,000,000 cycles, bitstream read back and re-encoded identically; no board trial |
-| T6 | Peripherals | open, mitigated | `system.v` verified with SymbiYosys and composed with `mkTop.v`; the theorem's `iom`/`mm` modules are not extracted |
-| T7 | CompCert outside its proof, assembler, linker | partial | validator on the two binaries |
-| T8 | CompCert's `Asm` semantics not related to riscv-coq | open | bypassed: the proof is about the machine code |
-| T9 | CompCert ↔ kernel calling convention | partial | register footprint proved and compared with CompCert; the rest is T8 |
-| T10 | Clock, power, physical faults | assumed | outside the model |
-| T11 | Kami pipeline proofs disabled upstream | closed (2026-10-10) | re-enabled and repaired |
-| T12 | Four lemmas admitted upstream | closed (2026-10-10) | proved |
-| T13 | `system.v` RAM ≠ Kami's memory | closed (2026-10-25) | fixed at the source |
-| T14 | Progress of the processor | closed at the Kami level (2026-10-27) | proved in Kami steps, not cycles |
 
 ## Gaps
 

@@ -2,7 +2,7 @@
 
 [Français](t3-m-formel.md) · **English**
 
-**Starting point.** Gap **T3** of [tcb-full.en.md](tcb-full.en.md) — the Kami → Bluespec → Verilog extraction is not proven — carries two changes made here and covered by tests only: the Bluespec printer extended for the M instructions (`patches/kami/0004`) and the dividers of `MulDiv.bsv`, Kami's library, brought from width 2n back to width n (`patches/kami/0005`, without which the 64-bit divider did not fit on the ECP5); the check was the random differential test of the eight M instructions against an independent interpreter (`scripts/rv32i-random.sh`). This document describes the formal verification of the M datapath **as `bsc` compiles it**: `scripts/formal-m.sh`, files in `verif/formal/`.
+**Starting point.** Gap **T3** of [tcb.en.md](tcb.en.md) — the Kami → Bluespec → Verilog extraction is not proven — carries two changes made here and covered by tests only: the Bluespec printer extended for the M instructions (`patches/kami/0004`) and the dividers of `MulDiv.bsv`, Kami's library, brought from width 2n back to width n (`patches/kami/0005`, without which the 64-bit divider did not fit on the ECP5); the check was the random differential test of the eight M instructions against an independent interpreter (`scripts/rv32i-random.sh`). This document describes the formal verification of the M datapath **as `bsc` compiles it**: `scripts/formal-m.sh`, files in `verif/formal/`.
 
 ## 1. What is verified
 
