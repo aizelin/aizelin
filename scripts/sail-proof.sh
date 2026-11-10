@@ -1,0 +1,110 @@
+#!/usr/bin/env bash
+# Rejoue l'équivalence « modèle Sail officiel = spécification des théorèmes » pour les instructions de calcul de
+# RV32IM (docs/spec-sail-preuve.md).  Étapes, chacune sautée si son résultat existe (FORCE=1 pour tout refaire) :
+#   1. sail-riscv 0.16 (commit épinglé) dans $WORK/sail-riscv, patch patches/sail-riscv/0001, configuration cmake ;
+#   2. sortie Rocq de Sail 0.20.3 (switch opam « sail »), retouches scripts/sail-rocq-fix.py ;
+#   3. stdpp + SailStdpp + modèle, compilés avec le Rocq du projet (switch riscv-verified) dans $WORK ;
+#   4. proofs/sail/*.v, contre les dépendances construites de bedrock2 ($BED : make processor/end2end et
+#      scripts/mk-priv-bridge.sh faits, SpecExec.vo présent) ;
+#   5. contre-épreuve : un modèle faussé (ADD calcule SUB dans execute_RTYPE) doit être refusé (MUTANT=0 pour sauter).
+# Usage : scripts/sail-proof.sh        Variables : WORK (défaut ~/sail-proof-work), BED, FORCE, MUTANT.
+# Mémoire : la sortie Rocq de Sail et la compilation du modèle prennent chacune quelques minutes et ~2 Go.
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$root/env/versions.env"
+WORK="${WORK:-$HOME/sail-proof-work}"
+BED="${BED:-$root/deps/bedrock2}"
+FORCE="${FORCE:-0}"; MUTANT="${MUTANT:-1}"
+mkdir -p "$WORK"
+
+die() { echo "ERREUR : $*" >&2; exit 1; }
+test -f "$BED/processor/src/processor/SpecExec.vo" || die "SpecExec.vo absent de $BED (construire d'abord bedrock2 et scripts/mk-priv-bridge.sh)"
+command -v cmake >/dev/null || die "cmake manquant"
+test -d "$HOME/.opam/$SAIL_OPAM_SWITCH" || die "switch opam « $SAIL_OPAM_SWITCH » absent (compilateur Sail $SAIL_COMPILER_VERSION, rocq-sail-stdpp) : scripts/sail-setup.sh"
+
+# --- 1. sources du modèle ------------------------------------------------------------------------------------
+src="$WORK/sail-riscv"
+if [ "$FORCE" = 1 ] || [ ! -f "$src/.patched" ]; then
+  rm -rf "$src"
+  git clone -q --depth 1 --branch "$SAIL_RISCV_ROCQ_TAG" https://github.com/riscv/sail-riscv.git "$src"
+  test "$(git -C "$src" rev-parse HEAD)" = "$SAIL_RISCV_ROCQ_REV" || die "le tag $SAIL_RISCV_ROCQ_TAG ne pointe plus sur $SAIL_RISCV_ROCQ_REV"
+  git -C "$src" apply "$root/patches/sail-riscv/0001-sortie-rocq.patch"
+  touch "$src/.patched"
+fi
+cfg="$src/build/config/rv32d_v256_e32.json"
+if [ ! -f "$cfg" ]; then
+  cmake -S "$src" -B "$src/build" -DCMAKE_BUILD_TYPE=Release -DDOWNLOAD_GMP=FALSE -DDOWNLOAD_JSONCONS=FALSE \
+        -DDOWNLOAD_CLI11=FALSE -DDOWNLOAD_ASIO=FALSE >"$WORK/cmake.log" 2>&1 || { tail "$WORK/cmake.log"; die "cmake"; }
+fi
+
+# --- 2. sortie Rocq de Sail ----------------------------------------------------------------------------------
+gen="$WORK/gen"
+if [ "$FORCE" = 1 ] || [ ! -f "$gen/rv32d.v" ]; then
+  echo "== Sail $SAIL_COMPILER_VERSION -> Rocq (quelques minutes)"
+  rm -rf "$gen"; mkdir -p "$gen"
+  ( eval "$(opam env --switch="$SAIL_OPAM_SWITCH" --set-switch)"
+    cd "$src/model"
+    sail --strict-var --strict-bitvector --strict-exponentials --require-version "$SAIL_COMPILER_VERSION" \
+         --memo-z3-path "$src/build/model/sail_smt_cache" --drocq-undef-axioms --rocq --rocq-lib riscv_extras \
+         --rocq-output-dir "$gen" -o rv32d --config "$cfg" --all-modules riscv.sail_project ) >"$WORK/sail.log" 2>&1 \
+    || { grep -A6 "Error" "$WORK/sail.log" | head -20; die "sail"; }
+  cp "$src/handwritten_support/riscv_extras.v" "$gen/"
+  python3 "$root/scripts/sail-rocq-fix.py" "$gen/rv32d.v"
+fi
+
+# --- 3. bibliothèques et modèle, avec le Rocq du projet -----------------------------------------------------
+eval "$(opam env --switch="$OPAM_SWITCH" --set-switch)"
+lib="$WORK/lib"
+S="$HOME/.opam/$SAIL_OPAM_SWITCH/lib/coq/user-contrib"
+if [ "$FORCE" = 1 ] || [ ! -f "$lib/SailStdpp/Base.vo" ]; then
+  echo "== stdpp + SailStdpp"
+  rm -rf "$lib"; mkdir -p "$lib"
+  ( cd "$S" && find stdpp SailStdpp -name '*.v' -exec cp --parents {} "$lib/" \; )
+  ( cd "$lib" && { echo "-R stdpp stdpp"; echo "-R SailStdpp SailStdpp"; echo "-arg -w -arg -deprecated,-notation-overridden";
+                   find stdpp SailStdpp -name '*.v' | sort; } >_CoqProject
+    rocq makefile -f _CoqProject -o Makefile >/dev/null 2>&1 && make -j"$(nproc)" >"$WORK/lib.log" 2>&1 ) \
+    || { tail "$WORK/lib.log"; die "compilation de stdpp/SailStdpp"; }
+fi
+mdl="$WORK/model"
+if [ "$FORCE" = 1 ] || [ ! -f "$mdl/rv32d.vo" ]; then
+  echo "== modèle Sail (quelques minutes)"
+  rm -rf "$mdl"; mkdir -p "$mdl"; cp "$gen"/rv32d.v "$gen"/rv32d_types.v "$gen"/riscv_extras.v "$mdl/"
+  F="-R $lib/stdpp stdpp -R $lib/SailStdpp SailStdpp -R $mdl Riscv -w -deprecated,-notation-overridden,-closed-notation-not-level-0"
+  ( cd "$mdl" && rocq c $F -o riscv_extras.vo riscv_extras.v && rocq c $F rv32d_types.v && rocq c $F rv32d.v ) \
+    >"$WORK/model.log" 2>&1 || { grep -A8 "^Error" "$WORK/model.log" | head -20; die "compilation du modèle"; }
+fi
+
+# --- 4. preuves ---------------------------------------------------------------------------------------------
+base="-Q $BED/deps/coqutil/src/coqutil coqutil -Q $BED/deps/riscv-coq/src/riscv riscv -Q $BED/deps/kami/Kami Kami -Q $BED/processor/src/processor processor -R $lib/stdpp stdpp -R $lib/SailStdpp SailStdpp"
+echo "== preuves proofs/sail"
+cd "$root"
+for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant; do
+  echo "   $f"
+  rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "proofs/sail/$f.v" >"$WORK/$f.log" 2>&1 \
+    || { grep -A12 "^Error" "$WORK/$f.log" | head -30; die "$f.v"; }
+done
+# Axiomes : functional_extensionality_dep seulement (celui de exec_free, voir docs/spec-executable.md).
+n="$(grep -c '^Axioms:' "$WORK/SailEquiv.log")"
+test "$n" -eq 7 || die "7 théorèmes attendus, $n impressions d'axiomes"
+bad="$(grep -A1 '^Axioms:' "$WORK/SailEquiv.log" | grep -v '^Axioms:' | grep -v '^--' | grep -v functional_extensionality_dep || true)"
+test -z "$bad" || die "axiome inattendu : $bad"
+echo "OK : 7 théorèmes d'équivalence, axiome unique functional_extensionality_dep"
+
+# --- 5. contre-épreuve : le modèle faussé doit être refusé ----------------------------------------------------
+if [ "$MUTANT" = 1 ]; then
+  echo "== contre-épreuve (modèle faussé : ADD calcule SUB)"
+  mut="$WORK/mutant"; rm -rf "$mut"; mkdir -p "$mut/proofs"
+  cp "$mdl"/*.v "$mdl"/*.vo "$mut/"
+  python3 "$root/scripts/sail-mutant.py" "$mut/rv32d.v"
+  F="-R $lib/stdpp stdpp -R $lib/SailStdpp SailStdpp -R $mut Riscv -w -deprecated,-notation-overridden,-closed-notation-not-level-0"
+  ( cd "$mut" && rocq c $F rv32d.v ) >"$WORK/mutant-model.log" 2>&1 || die "compilation du modèle faussé"
+  cp "$root"/proofs/sail/SailRun.v "$root"/proofs/sail/SailRegs.v "$root"/proofs/sail/SailExec.v "$mut/proofs/"
+  ( cd "$mut/proofs"
+    for f in SailRun SailRegs; do
+      rocq c $base -R "$mut" Riscv -R . Aizelin.Sail $f.v >/dev/null 2>&1 || die "$f.v du mutant"
+    done
+    if rocq c $base -R "$mut" Riscv -R . Aizelin.Sail SailExec.v >"$WORK/mutant-exec.log" 2>&1; then
+      die "le modèle faussé a été ACCEPTÉ par SailExec.v"
+    fi )
+  echo "OK : le modèle faussé est refusé :"; grep -m1 -A4 "^Error" "$WORK/mutant-exec.log" | head -6
+fi
