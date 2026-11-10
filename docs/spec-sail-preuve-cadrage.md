@@ -1,0 +1,107 @@
+# Le modèle Sail officiel en Rocq : cadrage et premier palier
+
+**Français** · [English](spec-sail-preuve-cadrage.en.md)
+
+2026-11-10, branche `sail-preuve`. Écart visé : **T1/T2** de [tcb.md](tcb.md). La spécification des théorèmes
+n'était recoupée avec le modèle officiel Sail que par des tests ([spec-sail.md](spec-sail.md)) ; ce chantier la
+compare au modèle par preuve. Premier palier fait : les instructions de calcul de RV32IM (§3).
+
+## 1. Les voies
+
+Faits relevés le 2026-11-10 sur la machine de travail (WSL2, Ubuntu 24.04).
+
+| Voie | Disponible ici | Ce qu'elle démontrerait | Ce qui resterait admis |
+|---|---|---|---|
+| **(a) Sortie Rocq de Sail** (`sail --rocq`) et preuve d'équivalence dans Rocq | Oui. sail-riscv 0.16 a une cible `build_rocq_rv32d` ; il exige Sail 0.20.3 (`cmake/sail_required_version.txt`), installable par opam (switch `sail`, OCaml 4.14.2) avec `rocq-sail-stdpp` 0.20.3, stdpp 1.13.0, Rocq 9.2.0, la version épinglée dans `env/versions.env` | Pour chaque instruction couverte, quels que soient les registres : l'exécution du modèle Sail et celle de `exec_free` (spécification des théorèmes) donnent la même valeur de registre destination, et ne changent rien d'autre | Le traducteur Sail → Rocq ; `riscv_extras.v` (fonctions écrites à la main, lues et non supposées, §3) ; stdpp ; que le modèle Sail est l'ISA ; tout ce que le palier ne couvre pas |
+| **(b) Solveur SMT** (Sail → SMT, isla) | Partiellement. `sail_smt_backend` 0.20.3 est installé mais ne vérifie que des propriétés écrites en Sail (`$property`) ; isla n'est pas dans opam et il n'y a pas de chaîne Rust (`cargo` absent) ; z3 4.8.12 est là | Une équivalence par instruction sur tous les opérandes, mais entre deux formules SMT | Un traducteur de la spécification de Rocq vers SMT, à écrire et hors du noyau : il ajouterait à la base de confiance ce que (a) évite. Non tentée |
+| **(c) Recoupement exhaustif par classe** | Oui | Les opérations de deux registres de 32 bits ont 2^64 entrées : l'exhaustivité est hors de portée ; une grille de valeurs limites s'ajoute aux 1 000 programmes aléatoires sans rien démontrer de plus | Tout ce qui n'est pas dans la grille |
+
+**Choix : (a).** Les deux spécifications et la preuve vivent dans le même noyau (T1 inchangé), sans traducteur
+intermédiaire à ajouter.
+
+Obstacles rencontrés, levés dans [`patches/sail-riscv/0001-sortie-rocq.patch`](../patches/sail-riscv/0001-sortie-rocq.patch)
+et [`scripts/sail-rocq-fix.py`](../scripts/sail-rocq-fix.py) : la cible Rocq officielle de 0.16 échoue avec Sail
+0.20.3, par ordre d'apparition.
+- Deux registres de comptabilité de type `option((index, énumération))` (`written_event_index` des compteurs HPM,
+  `written_trigger_index` de Sdtrig) : « Unsupported register type ». Remplacés par deux registres de types simples.
+- `tdiv_int` et `tmod_int` absents de `rocq-sail-stdpp` : le modèle les déclare `rocq: "Z.quot"` / `"Z.rem"`, clé
+  que Sail 0.20.3 ignore. Définis dans `riscv_extras.v`.
+- Quatre `autocast` sans argument implicite résolu (`least_significant_one`, etc.) ; le `let` global
+  `trig_reset_val`, monadique parce que dépendant de la configuration (devenu un `Parameter`) ; la fonction
+  `run_hart_active` (pas complet, déclencheurs) que cette sortie ne type pas : la sortie est tronquée juste avant.
+  Aucune n'intervient dans les instructions du §3 (`Print Assumptions` : aucun axiome du modèle).
+
+Sortie : `rv32d.v` de 106 507 lignes (la fin du modèle étant retranchée), compilée en environ 4 minutes.
+
+## 2. Méthode
+
+- [`SailRun.v`](../proofs/sail/SailRun.v) : interprète de la monade libre de Sail pour les registres de 32 bits
+  (`PC`, `nextPC`, `x1`..`x31`). Tout autre effet (mémoire, autre registre, échec) fait échouer l'interprète :
+  un théorème sur `run` établit donc aussi que l'instruction n'a pas d'autre effet.
+- [`SailExec.v`](../proofs/sail/SailExec.v) : `run (execute_X …)` calculé pour chaque famille ; le répartiteur
+  `execute` du modèle envoie chaque constructeur sur sa clause.
+- [`SailSpec.v`](../proofs/sail/SailSpec.v) : `exec_free (Execute.execute …)` calculé pour les mêmes instructions.
+  Chaque lemme se démontre par conversion avec le texte de riscv-coq : une transcription fausse ne se compile pas.
+- [`SailArith.v`](../proofs/sail/SailArith.v), [`SailArithMD.v`](../proofs/sail/SailArithMD.v) : ponts entre les
+  vecteurs de bits de stdpp (Sail) et `Zmod (2^32)` (riscv-coq), opération par opération ; cas limites de la
+  division et du reste compris (`-2^31 / -1`, division par 0).
+- [`SailEquiv.v`](../proofs/sail/SailEquiv.v) : relation d'états `rel` (mêmes valeurs de `x1`..`x31` et du pc) et
+  sept théorèmes `equiv_*`.
+
+## 3. Ce que le premier palier démontre
+
+Pour tout état `st` de Sail et tout état `s` de la plateforme privilégiée tels que `rel st s`, et toute valeur des
+champs de l'instruction : `run (execute_X …) st` réussit (`RETIRE_SUCCESS`), `exec_free` rend une issue normale,
+et les états finaux sont encore en relation. Chaque instruction n'écrit que son registre destination.
+
+| Théorème | Instructions |
+|---|---|
+| `equiv_RTYPE` | ADD, SUB, SLL, SLT, SLTU, XOR, SRL, SRA, OR, AND |
+| `equiv_ITYPE` | ADDI, SLTI, SLTIU, XORI, ORI, ANDI (immédiat de 12 bits lu signé) |
+| `equiv_SHIFTIOP` | SLLI, SRLI, SRAI, pour un champ de 6 bits inférieur à 32 |
+| `equiv_UTYPE` | LUI, AUIPC |
+| `equiv_MUL` | MUL, MULH, MULHSU, MULHU |
+| `equiv_DIV`, `equiv_REM` | DIV, DIVU, REM, REMU |
+
+Axiome : `functional_extensionality_dep`, celui de `exec_free` ([spec-executable.md](spec-executable.md)).
+`Print Assumptions` des sept théorèmes l'imprime.
+
+**Contre-épreuve.** `scripts/sail-proof.sh` fausse la sortie Rocq du modèle (le cas ADD de `execute_RTYPE` calcule
+une soustraction) et vérifie que `SailExec.v` la refuse ; [`SailMutant.v`](../proofs/sail/SailMutant.v) réfute au
+niveau de l'énoncé une spécification où ADD soustrait et une où SLT compare sans signe.
+
+**Reproduire** (dépendances de bedrock2 construites, switch opam `sail`) :
+
+```bash
+scripts/sail-proof.sh
+```
+
+## 4. Ce que le palier ne couvre pas
+
+- Le **décodage** : le lien entre un mot de 32 bits et l'instruction (`decode` de riscv-coq, `encdec` de Sail) ; les
+  fonctions `spec_*` de `SailEquiv.v` disent quelle instruction de riscv-coq correspond à quelle instruction de
+  Sail (mêmes registres, même immédiat entier signé), sans que le décodeur y soit pour quelque chose.
+- Les instructions à effet autre que les registres : sauts et branchements, chargements et rangements, `fence`,
+  CSR et instructions privilégiées (`ecall`, `mret`, `wfi`…), traps, PMP, extraction d'instruction, interruptions,
+  et le pas complet (`step`, hors de la sortie compilée).
+- L'état de Sail hors des registres de 32 bits : l'interprète refuse tout autre accès, il ne le modélise pas.
+- L'extension du champ de décalage : riscv-coq prend le champ de 6 bits entier, Sail seulement ses cinq bits bas ;
+  l'équivalence n'est affirmée que pour un champ inférieur à 32, que le décodeur de riscv-coq impose aussi
+  (`shamtHiTest` dans `Decode.v`, lu, non démontré ici).
+- La fidélité de Sail à l'ISA et celle du traducteur Sail → Rocq (voie (a)), et `riscv_extras.v` : les décalages
+  (`shiftl`, `shiftr`, `arith_shiftr`) y sont définis à la main ; les ponts les déplient et les comparent à `Zmod`.
+
+## 5. Ce qui reste
+
+Coûts estimés en jours de travail, pour la même méthode.
+
+| Reste | Estimation |
+|---|---|
+| Décodage RV32IM (mot de 32 bits ↔ instruction, par classe de codage) | 1 à 2 semaines |
+| Sauts et branchements, avec trap d'adresse mal alignée (étend l'état de Sail à `mtvec`, `mepc`, `mcause`, `mstatus` de 64 bits…) | 1 à 2 semaines |
+| Chargements et rangements (effets `MemRead`/`MemWrite`, plan mémoire et PMA de Sail contre `MinimalMMIO`) | 2 à 3 semaines |
+| Zicsr, instructions privilégiées, traps et PMP (les fonctions de lecture/écriture de CSR de Sail, la légalisation des champs) | 4 à 8 semaines |
+| Pas complet : fetch, interruptions (le `step` de la sortie Rocq est à rendre typable) | 2 à 3 semaines |
+
+L'ensemble : de l'ordre de trois mois. Le point d'arrêt utile est le décodage (RV32IM complet, hors accès
+mémoire et CSR), qui rend le palier 1 applicable à un mot de 32 bits.

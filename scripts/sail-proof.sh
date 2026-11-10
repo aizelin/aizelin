@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rejoue l'équivalence « modèle Sail officiel = spécification des théorèmes » pour les instructions de calcul de
-# RV32IM (docs/spec-sail-preuve.md).  Étapes, chacune sautée si son résultat existe (FORCE=1 pour tout refaire) :
+# RV32IM (docs/spec-sail-preuve-cadrage.md).  Étapes, chacune sautée si son résultat existe (FORCE=1 pour tout refaire) :
 #   1. sail-riscv 0.16 (commit épinglé) dans $WORK/sail-riscv, patch patches/sail-riscv/0001, configuration cmake ;
 #   2. sortie Rocq de Sail 0.20.3 (switch opam « sail »), retouches scripts/sail-rocq-fix.py ;
 #   3. stdpp + SailStdpp + modèle, compilés avec le Rocq du projet (switch riscv-verified) dans $WORK ;
@@ -12,6 +12,7 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$root/env/versions.env"
+SAIL_OPAM_SWITCH="${SWITCH:-$SAIL_OPAM_SWITCH}"
 WORK="${WORK:-$HOME/sail-proof-work}"
 BED="${BED:-$root/deps/bedrock2}"
 FORCE="${FORCE:-0}"; MUTANT="${MUTANT:-1}"

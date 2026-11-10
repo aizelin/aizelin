@@ -7,7 +7,8 @@ RISC-V. La spécification privilégiée est écrite dans ce dépôt (`proofs/pri
 patché ; elle n'avait été recoupée que par QEMU et par des interpréteurs écrits ici. Sail est le modèle de référence
 de RISC-V International ([sail-riscv](https://github.com/riscv/sail-riscv)) : le comparer au matériel et à la
 spécification des théorèmes répond à la première objection qu'un relecteur ferait
-([etat-de-l-art.md](etat-de-l-art.md)).
+([etat-de-l-art.md](etat-de-l-art.md)). Ces recoupements sont des tests ; une preuve d'équivalence avec la sortie
+Rocq du même modèle est commencée (2026-11-10, instructions de calcul) : [spec-sail-preuve-cadrage.md](spec-sail-preuve-cadrage.md).
 
 ## 1. L'outil
 
