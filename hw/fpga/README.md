@@ -8,6 +8,8 @@ placement-routage sur LFE5UM5G-85F/CABGA381 terminent, le réseau d'horloge divi
 cellules de Yosys corrigés, la même sortie que le RTL octet pour octet sur 12 000 000 cycles ; ce n'est pas un essai sur carte (brochage, horloge, UART physique
 restent à tester) : [docs/fpga-postpnr-sim.md](../../docs/fpga-postpnr-sim.md).
 
+**Aller-retour du flux binaire** : `scripts/bit-roundtrip.sh system.bit system.config` relit le flux (`ecpunpack`), le réencode (`ecppack`) et retrouve les mêmes octets ; une configuration privée d'un arc donne un autre flux. La signification des bits vient de la base Trellis et reste admise.
+
 ## Écart ouvert : aucun essai sur carte
 
 **Rien d'Aizelin n'a tourné sur une vraie puce.** La simulation de la netlist routée ne couvre que la logique, en
