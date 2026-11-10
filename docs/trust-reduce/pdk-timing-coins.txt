@@ -1,0 +1,37 @@
+=== coin ss_100C_1v60 testé contre le SPICE tt ===
+RESUME : 624 points (cellules : 10) ; écart relatif max 127.7 %, médian 66.0 %, moyen 68.1 % ; écart absolu max 756.0 ps
+  delai : 312 points, max 127.7 %, médian 69.6 %
+  pente : 312 points, max 119.4 %, médian 61.4 %
+  points noeud       : 312, max 127.7 %, médian 66.4 %
+  points hors-grille : 312, max 125.5 %, médian 65.4 %
+  sky130_fd_sc_hd__clkdlybuf4s25_1     max  89.2 %  médian  74.3 %  hors tolérance 24/24
+  sky130_fd_sc_hd__or2_2               max 127.7 %  médian  71.7 %  hors tolérance 48/48
+  sky130_fd_sc_hd__nand2_2             max 115.2 %  médian  59.8 %  hors tolérance 45/48
+  sky130_fd_sc_hd__nor2_2              max  65.7 %  médian  46.6 %  hors tolérance 45/48
+  sky130_fd_sc_hd__a22o_2              max 113.8 %  médian  64.0 %  hors tolérance 96/96
+  sky130_fd_sc_hd__buf_4               max  84.8 %  médian  59.0 %  hors tolérance 24/24
+  sky130_fd_sc_hd__o211a_2             max 126.6 %  médian  75.6 %  hors tolérance 96/96
+  sky130_fd_sc_hd__xnor2_2             max 119.4 %  médian  70.8 %  hors tolérance 96/96
+  sky130_fd_sc_hd__clkbuf_4            max  82.0 %  médian  61.8 %  hors tolérance 24/24
+  sky130_fd_sc_hd__a221o_2             max 109.2 %  médian  68.9 %  hors tolérance 120/120
+tolérance : écart <= max(25 % x spice, 10 ps)
+exit 1
+
+=== coin ff_n40C_1v95 testé contre le SPICE tt ===
+RESUME : 624 points (cellules : 10) ; écart relatif max 50.9 %, médian 32.8 %, moyen 32.8 % ; écart absolu max 333.6 ps
+  delai : 312 points, max 50.9 %, médian 35.1 %
+  pente : 312 points, max 45.0 %, médian 30.9 %
+  points noeud       : 312, max 50.9 %, médian 33.1 %
+  points hors-grille : 312, max 43.9 %, médian 32.7 %
+  sky130_fd_sc_hd__clkdlybuf4s25_1     max  38.2 %  médian  32.6 %  hors tolérance 24/24
+  sky130_fd_sc_hd__or2_2               max  42.7 %  médian  32.9 %  hors tolérance 48/48
+  sky130_fd_sc_hd__nand2_2             max  45.0 %  médian  30.8 %  hors tolérance 32/48
+  sky130_fd_sc_hd__nor2_2              max  48.6 %  médian  31.0 %  hors tolérance 32/48
+  sky130_fd_sc_hd__a22o_2              max  41.9 %  médian  34.4 %  hors tolérance 96/96
+  sky130_fd_sc_hd__buf_4               max  38.5 %  médian  30.6 %  hors tolérance 20/24
+  sky130_fd_sc_hd__o211a_2             max  40.6 %  médian  30.4 %  hors tolérance 87/96
+  sky130_fd_sc_hd__xnor2_2             max  50.9 %  médian  32.8 %  hors tolérance 84/96
+  sky130_fd_sc_hd__clkbuf_4            max  36.3 %  médian  29.3 %  hors tolérance 19/24
+  sky130_fd_sc_hd__a221o_2             max  44.2 %  médian  35.4 %  hors tolérance 119/120
+tolérance : écart <= max(25 % x spice, 10 ps)
+exit 1
