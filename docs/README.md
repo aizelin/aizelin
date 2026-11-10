@@ -41,6 +41,7 @@ Chaque document existe en français, qui fait référence, et en anglais. Retour
 | Périphériques (T6) | [t6-system-formel.md](t6-system-formel.md) |
 | Spécification | [spec-executable.md](spec-executable.md) — spécification extraite et rejouée · [spec-sail.md](spec-sail.md) — confrontation à Sail · [misa-fence-cadrage.md](misa-fence-cadrage.md) · [isa-conf2-cadrage.md](isa-conf2-cadrage.md) |
 | Équivalence RTL ↔ netlist (T4) | [c3-eqy/references.md](c3-eqy/references.md) · [c3-eqy/rvfi-evaluation.md](c3-eqy/rvfi-evaluation.md) |
+| Réduire ce qui est admis | [reduire-la-confiance.md](reduire-la-confiance.md) — verdict par outil · [second-noyau.md](second-noyau.md) — second noyau de preuve (T1) · [pdk-temps.md](pdk-temps.md) — temps des cellules sky130 contre SPICE |
 
 ## Décisions
 

@@ -2,7 +2,7 @@
 
 [Français](fpga-postpnr-sim.md) · **English**
 
-A step taken in place of part of the board trial (ECP5-5G Evaluation Board, not received yet). It answers the question: does the circuit `nextpnr`
+A step taken in place of part of the board trial (none has taken place). It answers the question: does the circuit `nextpnr`
 produces for the LFE5UM5G-85F, once placed and routed, do what the RTL does? **Yes, in simulation** (2026-11-07): same output-pin transitions (LEDs,
 serial port, SPI, light bulb) over the first 300,000 cycles, and **the same complete output, byte for byte (2,798 bytes, “Hello from CompCert” in a
 loop), over 12,000,000 cycles of the 12 MHz clock**.

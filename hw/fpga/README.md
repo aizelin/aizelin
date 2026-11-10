@@ -8,16 +8,14 @@ placement-routage sur LFE5UM5G-85F/CABGA381 terminent, le réseau d'horloge divi
 cellules de Yosys corrigés, la même sortie que le RTL octet pour octet sur 12 000 000 cycles ; ce n'est pas un essai sur carte (brochage, horloge, UART physique
 restent à tester) : [docs/fpga-postpnr-sim.md](../../docs/fpga-postpnr-sim.md).
 
-## Écart ouvert : aucun essai sur carte (achat reporté le 2026-11-08)
+## Écart ouvert : aucun essai sur carte
 
-L'utilisateur a reporté l'achat de la carte (« je l'achèterai un jour »). **Rien d'Aizelin n'a donc tourné sur une vraie
-puce.** La simulation de la netlist routée et la preuve en cours de T5 ne couvrent que la logique, en supposant justes les
-modèles de cellules (tirés de la base Trellis, reconstruite par rétro-ingénierie) ; restent non exercés : la lecture du
-flux binaire par la puce, la tenue temporelle réelle, l'horloge, le reset à la mise sous tension, les broches et l'UART
-physiques (écarts T5 et T10 de [docs/tcb.md](../../docs/tcb.md), C1/C2 de [PLAN.md](../../PLAN.md)).
+**Rien d'Aizelin n'a tourné sur une vraie puce.** La simulation de la netlist routée ne couvre que la logique, en
+supposant justes les modèles de cellules (tirés de la base Trellis, reconstruite par rétro-ingénierie). Restent non
+exercés : la lecture du flux binaire par la puce, la tenue temporelle réelle, l'horloge, le reset à la mise sous tension,
+les broches et l'UART physiques (écarts T5 et T10 de [docs/tcb.md](../../docs/tcb.md)).
 
-**Carte la moins chère qui fait tourner tout Aizelin** (recherche du 2026-11-08, prix TTC livrés en France, à relire
-avant de commander) :
+**Carte la moins chère qui fait tourner tout Aizelin** (prix du 2026-11-08, TTC livrés en France) :
 
 | Carte | Puce | Prix | Portage | Remarques |
 |---|---|---|---|---|
@@ -70,9 +68,9 @@ Relevé du 2026-10-30, sans carte : rien n'a encore été essayé sur le matéri
   Project Trellis (JP2), bancs des broches lus dans la base de Trellis (`iodb.json` du LFE5UM5G-85F) ; le manuel de la
   carte (Lattice FPGA-EB-02017) n'a pas pu être lu : à confirmer avant de modifier la carte.
 
-## À la réception de la carte
+## Essai sur carte : marche à suivre
 
-Marche prévue, rien n'a encore été fait sur le matériel ; aucun de ces outils n'est installé ici (à demander avant).
+Jamais exécutée sur le matériel.
 
 1. Cavalier JP2 fermé (horloge de 12 MHz sur A10), bloc 12 V sur la prise J37, câble mini-USB (J2) vers le PC.
 2. Flux binaire : `UART_PIN=C6 bash scripts/fpga-demo.sh` (ou `P3`), qui produit `$OUT/fpga/system.bit`

@@ -1,53 +1,57 @@
 # Architecture of the stack
 
-[Français](architecture.md) · **English** — translation of the French document, which remains the reference. It describes the architecture as planned at the start of the project; what has been done since, and what remains outside the proofs, is in [README.en.md](../README.en.md) and [tcb.en.md](tcb.en.md).
+[Français](architecture.md) · **English**
 
-## Layers and the theorems that link them
+The layers, where they live in the repository, and what links them. The unproved gaps (T1 to T14) are in [tcb.en.md](tcb.en.md); the link-by-link detail is in [chaine-de-confiance.en.md](chaine-de-confiance.en.md).
+
+## Layers
 
 ```
-(7) User programs (freestanding C)
-        │  CompCert: C semantics  ⇒  RISC-V Asm               [proved by CompCert]
-        │  bridge CompCert Asm ⇒ riscv-coq binary             [J6: validator; J7: theorem]
-(6) Microkernel (bedrock2) + asm trap stubs
-        │  compiler.Pipeline.compiler_correct                 [existing in bedrock2]
-        │  stubs: direct proof on riscv-coq                   [J4]
-(5) RV32 binary executed on the riscv-coq machine (ISA spec)
-        │  refinement processor ⇒ ISA spec                    [existing for p4mm, to extend in J3]
-(4) Kami processor (p4mm: 4 stages, MMIO)
-        │  extraction OCaml → Bluespec → bsc                  [NOT proved; reduced by riscv-formal in J2]
-(3) Verilog RTL
-        │  Yosys                                              [NOT proved; closed by formal equivalence in J2]
-(2) Gate netlist (ECP5 cells, then sky130/gf180)
-        │  nextpnr / OpenLane                                 [NOT proved]
-(1) Silicon: ECP5 FPGA (ECP5-5G Evaluation Board, chosen on 2026-10-30; first planned: ULX3S), then ASIC
+C programs: producer, consumer
+    │  CompCert, as, ld: not linked to the proof; the proof is about the machine code
+bedrock2 microkernel, assembly trap stubs, boot.s
+    │  proved bedrock2 compiler; stubs and boot.s proved on the ISA
+RV32IM image (program0..3.hex)
+    │  transcribed into Rocq, proved from reset
+Specification: riscv-coq + privileged specification
+    │  proved refinement (kamiStep_priv_sound)
+Kami processor p4mm
+    │  Bluespec printer, bsc: checked rule by rule, not proved end to end
+Verilog: mkTop.v (processor), system.v (RAM, CLINT, UART)
+    │  Yosys: simulations and a bounded check
+ECP5 netlist
+    │  nextpnr: simulation
+ECP5 FPGA (never run on a board)             sky130 ASIC: study with LibreLane
 ```
 
-The theorem names marked “existing” come from the bedrock2 repository: `compiler.Pipeline.compiler_correct` (compiler), `end2end_lightbulb` in `end2end/src/end2end/End2EndLightbulb.v` (lightbulb demo, processor `p4mm`), `processor/` (Kami ↔ riscv-coq equivalence). The names of the theorems to be written were to be fixed along the milestones.
+The final theorem, `KHw.hw_system`, covers everything above the Kami processor, processor included: every trace of `p4mm` from reset, with the image in memory, is that of a safe system. Variants: `KHwIso.hw_system_iso` (isolation of writes), `KHwOut.hw_output` (output), `KHwProg.p4mm_output_progress` (progress), `KFinalC.system_from_reset_C` (software part). Three standard axioms, no admitted lemma. Statement: [j8-theoreme-final.en.md](j8-theoreme-final.en.md).
 
-## What the foundation already proves, and what it does not
+| Layer | Where in the repository | Guarantee |
+|---|---|---|
+| User programs | `sw/user/` (`producer.c`, `consumer.c`, `sys.s`, `crt0.s`); `proofs/user/`, `proofs/compcert-bridge/` | proved on the machine code (`KernelUSys.user_UT`); CompCert's `Asm` semantics is not linked to riscv-coq |
+| Microkernel | `proofs/kernel/Kernel.v`, `AbsKernel.v`; stubs: `proofs/priv/KernelEntry.v`, `KernelExit.v`, `KernelTramp.v` | proved against `AbsKernel.step`, compiled by `compiler_correct_wp`; stubs proved on the ISA |
+| Boot and image | `sw/boot/`; `proofs/priv/KernelBoot.v`; `proofs/kernel/KImage*.v` | proved on the bytes of the image; the `.hex` → Rocq transcription is checked by a script |
+| Final theorem | `proofs/kernel/KHw*.v`, `KFinalC.v` | proved, three standard axioms |
+| Specification | riscv-coq (submodule of bedrock2); `proofs/priv/` (`CsrSpec.v`, `PmpSpec.v`, `SpecExec.v`) | assumed; cross-checked against Sail and QEMU by tests |
+| Kami processor | submodule `deps/bedrock2`, modified by `patches/`; proofs in `proofs/priv/Kami*.v` | proved refinement (`KamiPrivGlue.kamiStep_priv_sound`) |
+| Generated Verilog | produced by `scripts/regen-verilog.sh`; frozen copy `verif/formal/gen/mkTop.v`; `proofs/fid/`, `verif/formal/` | formally checked, rule by rule and stage by stage; `bsc` not verified |
+| Peripherals | `system.v` (bedrock2), `hw/rtl/clint.v`, `hw/rtl/uart_tx.v`; `verif/formal/` | checked with SymbiYosys |
+| Netlist, FPGA | `hw/rtl/ecp5_top.v`, `scripts/synth-ecp5.sh`, [hw/fpga/README.en.md](../hw/fpga/README.en.md) | simulated; Yosys and nextpnr not proved; never run on a board |
+| ASIC | `hw/asic/`, [j9-asic.en.md](j9-asic.en.md) | study of the core alone, sky130, LibreLane |
 
-Proved (bedrock2, lightbulb demo): a single bedrock2 program, compiled to position-independent RISC-V, run on the Kami processor, only produces I/O traces allowed by the specification.
+## Processor
 
-Not covered, hence to be built for a microkernel:
-- interrupts, exceptions, CSRs, `mret`;
-- user mode and memory isolation (PMP);
-- several programs coexisting, some produced by another compiler (CompCert).
+Kami `p4mm`: 4-stage pipeline, RV32IM + Zicsr, M and U modes, 4-entry PMP on data and fetch, precise traps, timer interrupt. Kami is only used through the copy that bedrock2 pins.
 
-## Design decisions
+## Kernel and processes
 
-1. **Non-preemptible kernel.** Interrupts are masked while in the kernel. An entry into the kernel is atomic from the user's point of view, so the bedrock2 compiler's theorem applies as is between two events.
-2. **Static kernel.** 2 to 4 processes, fixed memory partitions (PMP), no dynamic allocation, round-robin scheduler on the timer.
-3. **System calls.** `yield`, `send`/`recv` (fixed endpoints), `uart_write`, `exit`.
-4. **Trap stubs in assembly** (~50 instructions), proved at ISA level on riscv-coq, exposed to bedrock2 as specified external calls.
-5. **On the CompCert side**, system calls are external functions with an event trace.
-6. **A CPU extension = its refinement proof**, in the same milestone.
+Static kernel, two processes, no allocation. Three system calls: `sys_send`, `sys_recv`, `sys_yield`. No preemption: the image disables interrupts, and the processes hand over with `sys_yield`. On every kernel exit, the exit stub sets the PMP for the process that resumes.
 
-## Interfaces between sub-projects
+## Interfaces between layers
 
-| Interface | Producer | Consumer | Where |
-|---|---|---|---|
-| ISA spec (states, `run1`) | riscv-coq | CPU proof, stub proof, compiler | `deps/` |
-| Hardware spec (Kami modules) | `hw/kami/` | refinement proof | `proofs/processor/` |
-| Abstract kernel spec | `proofs/kernel/` | proof of the code, system proof | `proofs/kernel/` |
-| System call convention | `sw/boot/`, `sw/user/` | kernel, CompCert | `docs/` (to write in J5/J6) |
-| Memory map (partitions) | `sw/boot/` | kernel, PMP, linker scripts | `sw/boot/` |
+- **System call.** `ecall` from U mode; number in `a7`, endpoint in `a0`, value in `a1` (`sw/user/sys.s`). Convention and what is established about it: [t9-abi.en.md](t9-abi.en.md).
+- **Memory map.** Boot code, stubs, kernel and its data below `0x2000`; producer code at `0x2000`, consumer code at `0x3000`; stacks with tops at `0x6000` and `0x8000`. Fixed by `sw/boot/boot.s` and the linker scripts in `sw/user/`.
+- **Output.** The consumer writes to the MMIO port `0x1001200c`; `KHwOut.hw_output` is about the log of that port.
+- **Kernel ↔ abstract specification.** `AbsKernel.step` is the reference for the kernel; every pass through the kernel is linked to it.
+- **Software ↔ hardware.** The specification (riscv-coq + `proofs/priv/`) is the only interface: the software is proved against it, the Kami processor refines it.
+- **Kami ↔ Verilog.** The 24 rules of `p4mm` are compared one by one with those of `mkTop.v` ([t3-fidelite-cadrage.en.md](t3-fidelite-cadrage.en.md)); `mkTop.v` and `system.v` are checked together ([t6-system-formel.en.md](t6-system-formel.en.md)).

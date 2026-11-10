@@ -1,4 +1,4 @@
-# State of the art: where Aizelin stands (2026-10-25, updated on 2026-10-28)
+# State of the art: where Aizelin stands (search of 2026-10-25, status on 2026-11-10)
 
 [Français](etat-de-l-art.md) · **English** — translation of the French document, which remains the reference.
 
@@ -51,13 +51,13 @@ These points are new **to our knowledge**: the search is limited to the sources 
 
 - **Tiny software**: two programs and a 20-character message, compared with xv6 or seL4.
 - **Privileged specification written here** ([tcb.md](tcb-full.en.md), T2): xv6 and CHERIoT-Ibex rely on the official Sail model. It is the first point a reviewer would attack. Mitigated on 2026-10-28: executed, it agrees with QEMU on 54 architecture tests out of 55 (the last one only differs by an absolute address) and with the hardware on 1,100 random programs; `fence` and reading `misa`, first outside its domain, entered it the same day ([misa-fence-cadrage.md](misa-fence-cadrage.en.md) §5). Checked against Sail the same day ([spec-sail.en.md](spec-sail.en.md)): agreement on the 55 architecture tests and on 1,000 random programs of the common domain; outside that domain, seven deviations from the ISA not listed until then, in the specification and therefore in the hardware, now are (non-existent CSRs without a trap, writable `mip.MSIP`, `fence` with reserved fields refused by riscv-coq's decoder…), none exercised by the system. They are fixed on 2026-10-29 in the hardware and the specification, proofs redone (`isa-conf`), except `mcycle`/`minstret`, read as 0 (no counters). The comparison remains a test: nothing ties the specification to Sail by a proof.
-- **The bottom of the stack is not proved**: Verisoft went down to the gates; Aizelin stops at the Kami model (extraction, synthesis, FPGA: T3, T4, T5; T3 mitigated by the co-simulation against the executable specification, T4 by gate-level simulations, the latest of which runs five programs identically on the current processor synthesised for the ECP5). The progress of the pipeline is proved in Kami steps (T14, closed on 2026-10-27), without a real-time bound.
+- **The bottom of the stack is not proved**: Verisoft went down to the gates; Aizelin stops at the Kami model (extraction, synthesis, FPGA: T3, T4, T5, details in [tcb.md](tcb-full.en.md); T3 mitigated: the 24 rules of the generated Verilog are proved equal to Kami's, `bsc` and Yosys remaining outside the proof; T4: no unbounded equivalence, eight bare programs and 180 random programs identical at gate level; T5: no board test). The progress of the pipeline is proved in Kami steps (T14), without a real-time bound.
 - **Neither peer-reviewed nor public.**
 
 ## What would most strengthen its value
 
 1. Tie the privileged specification to the official Sail model by a proof (would reduce T2). The systematic comparison is done since 2026-10-28 (`docs/spec-sail.md`, `scripts/arch-test.sh` with `SAIL`, `scripts/sail-random.sh`), and the deviations from the ISA it found are fixed since 2026-10-29 (`isa-conf`), except the counters `mcycle`/`minstret`.
-2. Write a technical report or a short paper (CPP, ITP, CoqPL), clearly separating what comes from MIT from what is added, and citing the works above.
+2. Write a short paper (CPP, ITP, CoqPL), clearly separating what comes from MIT from what is added; the technical report exists ([rapport-aizelin.en.md](rapport-aizelin.en.md)).
 3. Present the work to the MIT PLV team (Adam Chlipala), since it is built on their stack.
 
 ## Sources

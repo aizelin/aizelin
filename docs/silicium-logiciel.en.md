@@ -2,33 +2,34 @@
 
 [Français](silicium-logiciel.md) · **English**
 
-Status as of 2026-11-07. This document answers one question: what would it take for Aizelin to be verified **from silicon to software**, that is, with no trusted tool or model between the text of the programs and the chip that runs them? It proves nothing; it sorts the gaps of the trusted base ([tcb-full.en.md](tcb-full.en.md)) by layer, says what would close them and what that would cost. The identifiers T1 to T14 are those of `tcb.md`.
+Status as of 2026-11-10. What would it take for Aizelin to be verified **from silicon to software**, with no trusted tool or model between the text of the programs and the chip? This document proves nothing: it sorts the gaps of [tcb-full.en.md](tcb-full.en.md) (T1 to T14) by layer, says what would close them and at what cost.
 
-## What is already proven
+## What is proven
 
-The central part of the chain is proven in Rocq, with the three standard axioms (`propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`) and no admitted lemma: from power-on, with the real image in memory, every execution of the pipelined Kami processor `p4mm` is that of a safe, isolated system whose output is the expected message and keeps progressing (`KHw.hw_system`, `KHwIso.hw_system_iso`, `KHwOut.hw_output`, `KHwProg.p4mm_output_progress`). This covers the programs' **machine code**, the compiled **microkernel**, the **image** byte by byte and the **processor as described in Kami**.
+In Rocq, with the three standard axioms and no admitted lemma: from power-on, with the real image in memory, every execution of the Kami processor `p4mm` is that of a safe, isolated system whose output is the expected message and keeps progressing (`KHw.hw_system`, `KHwIso.hw_system_iso`, `KHwOut.hw_output`, `KHwProg.p4mm_output_progress`). This covers the programs' machine code, the microkernel, the image and the processor as described in Kami.
 
-What remains therefore sits **at both ends**: below the Kami processor (its translation into Verilog, gates, a chip) and above the machine code (the meaning of the C, the ISA specification itself), plus the proof tools.
+What remains therefore sits **at both ends**: below the Kami processor (Verilog, gates, chip) and above the machine code (the meaning of the C, the ISA specification), plus the proof tools.
 
 ## Layer by layer
 
-| Layer | Gap | Today | What would close it | Estimated effort |
+| Layer | Gap | Today | What would close it | Effort |
 |---|---|---|---|---|
-| Physics: clock, power, faults | T10 | accepted | nothing formal; nextpnr's timing margin and a **board test** | days (purchase postponed on 2026-11-08; cheapest board: [hw/fpga/README.en.md](../hw/fpga/README.en.md)) |
-| FPGA chip, bitstream, place and route | T5 | assumed, never tried | read the bitstream back (Project Trellis) into a netlist and prove it equivalent to Yosys's netlist; or, for an ASIC, a full LVS and DRC | weeks |
-| RTL → gates synthesis | T4 | mitigated: identical simulation, equivalence bounded at 140 cycles | unbounded equivalence by partitioning (stage by stage, M unit apart as in `formal-m.sh`); eqy, ABC and rIC3 did not conclude on the whole design | weeks, uncertain outcome |
-| Kami → Bluespec → `bsc` → Verilog | T3 | mitigated: 24 rules checked against Kami on references whose structure is proven in Rocq, `bsc`'s scheduler verified, every stage checked against the ISA | a proven circuit compiler (in the spirit of Kôika), or a formal SystemVerilog semantics in Rocq and a translation validation of `mkTop.v` | months; rewriting the processor in the first case |
-| Peripherals (`system.v`) | T6 | mitigated: RAM, CLINT, UART, decoding verified with SymbiYosys and composed with `mkTop.v` | relate the theorem's `iom`/`mm` Kami modules to `system.v` in Rocq, or extract them | weeks |
-| ISA specification | T2 | assumed, cross-checked: same results as Sail on 55 tests and 1,000 programs | prove riscv-coq and the privileged specification equivalent to the Sail model translated into Rocq (Sail has a Rocq back end) | months |
-| C → machine code | T7, T8, T9 | the two binaries are proven safe **on their machine code**; their link to the C goes through CompCert, not related to riscv-coq, and the GNU assembler and linker | relate CompCert's RISC-V `Asm` semantics to riscv-coq (T8), a verified assembler (T7); T9 (ABI) is reduced to that link, see [t9-abi.en.md](t9-abi.en.md) | months, research (T7, T8) |
-| Proof tools | T1 | accepted | recheck the terms with an independent checker (Rocq's standalone checker, MetaCoq's) | days to weeks |
-| Real time | T14 (closed in steps) | progress is proven in Kami steps, not cycles; measured in simulation (never more than 8 cycles without a retirement) | formalize `bsc`'s firing policy (every enabled rule fires) and derive a bound in cycles | weeks |
+| Physics: clock, power, faults | T10 | assumed | nothing formal; a board test | a board, a few days |
+| Place and route, bitstream, chip | T5 | tested: routed netlist simulated, identical to the RTL over 12 million cycles | routed netlist ↔ Yosys netlist equivalence; reading the bitstream back. The meaning of the bits (Project Trellis database, reverse-engineered) would remain assumed | days to weeks |
+| RTL → gates synthesis | T4 | tested: identical simulation, equivalence bounded at 140 cycles | unbounded equivalence register by register; the diagnosis is done (154 register bits with no counterpart, in 3 registers; [reduire-la-confiance.en.md](reduire-la-confiance.en.md)) | days to weeks, uncertain outcome |
+| Kami → Bluespec → `bsc` → Verilog | T3 | checked rule by rule: the 24 rules of the Verilog equal Kami's, the text is read back by a SystemVerilog semantics written in Rocq, `bsc`'s scheduler is verified | a proven circuit compiler (in the spirit of Kôika), which means rewriting the processor; or having the SystemVerilog semantics reviewed by third parties and proving the wiring of the comparisons | months |
+| Peripherals (`system.v`) | T6 | verified with SymbiYosys against a specification written here | relate the theorem's `iom`/`mm` modules to `system.v` in Rocq | weeks |
+| ISA specification | T2 | cross-checked: same results as Sail on 55 tests and 1,000 programs | prove it equivalent to the Sail model translated into Rocq | months |
+| C → machine code | T7, T8, T9 | the binaries are proven safe on their machine code, without going through CompCert | relate CompCert's `Asm` semantics to riscv-coq (T8), a verified assembler (T7); [t9-abi.en.md](t9-abi.en.md) | months, research |
+| Proof tools | T1 | `rocqchk` accepts the whole context of the theorem | an independent second kernel: MetaRocq does not check the stack as it stands ([second-noyau.en.md](second-noyau.en.md)) | not feasible today |
+| Real time | T14 | progress proven in Kami steps; in simulation, never more than 8 cycles without a retirement | formalize `bsc`'s firing policy and derive a bound in cycles | weeks |
+| ASIC | – | study of the core alone; PDK cells cross-checked against their transistors (logic function; timing of 10 cells, [pdk-temps.en.md](pdk-temps.en.md)) | full system, pads, complete LVS and DRC, fabrication | months, and a budget |
 
 ## Take-aways
 
-1. **The cheapest step is physical**: the test on the ECP5 board. It proves nothing, but it is the only thing that can still reveal a defect neither the proof nor the simulation sees (pin, clock, bitstream).
-2. **The two deepest holes are tools**: `bsc` and Yosys (T3, T4), and nextpnr (T5). None of them is verified, and replacing them with proven tools, where those exist, means rewriting part of the stack. The realistic way is **translation validation**: let the tool work, then prove, for this very design, that its output is equivalent to its input. T3 does this at the level of rules; T4 and T5 are at the stage of simulation and bounded checking.
-3. **At the top, the boundary is sharp**: what is proven is the machine code. To speak of the **C program**, CompCert would have to be related to riscv-coq, a research project of its own. For these two programs, the final theorem does not need it.
-4. **The ISA specification remains an assumption** (T2), made credible by comparing it with the official model. An equivalence proof with Sail in Rocq would move it from "cross-checked" to "proven equivalent to the reference model".
+1. **The cheapest step is physical**: the board test. It proves nothing, but it alone can reveal a defect neither the proof nor the simulation sees (pin, clock, bitstream).
+2. **The deepest holes are tools**: `bsc`, Yosys, nextpnr. None is verified. The realistic way is **translation validation**: let the tool work, then prove, for this design, that its output is equivalent to its input. T3 does this rule by rule; T4 and T5 are at the stage of simulation and bounded checking.
+3. **At the top, the boundary is sharp**: what is proven is the machine code. Speaking of the C program requires relating CompCert to riscv-coq, a research project of its own.
+4. **The ISA specification remains an assumption**, made credible by comparison with the official model.
 
-Even with all of these steps done, Rocq's kernel, the physics of the chip and the reference specification itself would remain: a chain "verified from silicon to software" always means **verified relative to an explicit, small trusted base**, never without assumptions.
+With all of this done, Rocq's kernel, the physics of the chip and the reference specification would remain: "verified from silicon to software" always means **relative to an explicit, small trusted base**.

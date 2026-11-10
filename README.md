@@ -13,21 +13,15 @@
 ![FPGA ECP5](https://img.shields.io/badge/FPGA-ECP5--85k-555555)
 ![ASIC sky130 (étude)](https://img.shields.io/badge/ASIC-sky130%20(%C3%A9tude)-555555)
 
-[Le théorème](#le-théorème) · [La chaîne](#la-chaîne-couche-par-couche) · [Chiffres](#en-chiffres) · [Démarrer](#démarrer) · [Aizelin Lab](#aizelin-lab) · [Documentation](#documentation) · [État](#état-et-suite)
+[Le théorème](#le-théorème) · [La chaîne](#la-chaîne) · [Du silicium au logiciel ?](#du-silicium-au-logiciel-) · [Limites](#limites) · [À améliorer](#ce-qui-peut-encore-être-amélioré) · [Démarrer](#démarrer) · [Documentation](#documentation)
 
 </div>
 
 ---
 
-Un test montre qu'un bug n'a pas été trouvé ; une preuve montre qu'il n'existe pas, dans le cadre de ses hypothèses. Aizelin pousse cette idée sur toute une pile : un **processeur RISC-V pipeliné** décrit en Kami et prouvé conforme à la spécification de l'ISA, un **micronoyau** écrit en bedrock2 et prouvé contre une spécification abstraite, **deux programmes C** compilés par CompCert dont le code machine est prouvé sûr, et l'**image réelle** qui les assemble, prouvée octet par octet depuis la mise sous tension. Le processeur est ensuite extrait en Verilog, synthétisé pour un FPGA ECP5 et étudié en ASIC sky130.
+Aizelin est une pile complète : un **processeur RISC-V pipeliné** décrit en Kami et prouvé conforme à l'ISA, un **micronoyau** bedrock2 prouvé contre sa spécification, **deux programmes C** compilés par CompCert dont le code machine est prouvé sûr, et l'**image réelle** qui les assemble, prouvée octet par octet depuis la mise sous tension. Le processeur est extrait en Verilog, synthétisé pour un FPGA ECP5 et étudié en ASIC sky130.
 
-Ce qui n'est pas prouvé (outils, spécifications écrites à la main, physique) est listé dans la **base de confiance**, [docs/tcb.md](docs/tcb.md). C'est la règle du projet : un écart y figure tant qu'il n'est pas fermé, et l'on n'écrit jamais « vérifié de bout en bout » sans citer ses axiomes.
-
-## Pour qui ?
-
-- **Chercheurs et étudiants en vérification** : une pile complète, du Verilog au programme C, avec des énoncés lisibles, un `Print Assumptions` par résultat et une base de confiance qui dit ce qui manque. Point de départ : [docs/rapport-aizelin.md](docs/rapport-aizelin.md).
-- **Concepteurs de matériel** : un cœur RISC-V pipeliné dont le Verilog se rejoue en simulation, aux portes et sur FPGA, et dont la fidélité à la preuve est contrôlée règle par règle.
-- **Curieux** : [Aizelin Lab](#aizelin-lab) montre le processeur travailler, sans rien installer.
+La preuve s'arrête quelque part, et ce README dit où. La liste de référence de ce qui est supposé sans être démontré est [docs/tcb.md](docs/tcb.md).
 
 ## Le théorème
 
@@ -41,70 +35,122 @@ Ce qui n'est pas prouvé (outils, spécifications écrites à la main, physique)
 | `KHwProg.p4mm_output_progress` | toute trace se prolonge en une trace qui écrit au moins `n` caractères, pour tout `n` |
 | `KFinalC.system_from_reset_C` | partie logicielle : depuis le reset, toute exécution traverse `boot.s` et enchaîne autant de phases complètes qu'on veut |
 
-**Axiomes** : `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`, les trois axiomes standard de Rocq ; aucun lemme admis. Énoncé complet, invariants et hypothèses : [docs/j8-theoreme-final.md](docs/j8-theoreme-final.md).
+**Axiomes** : `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq` ; aucun lemme admis. Énoncé complet et hypothèses : [docs/j8-theoreme-final.md](docs/j8-theoreme-final.md).
 
-## La chaîne, couche par couche
+## La chaîne
 
 ```mermaid
 flowchart TB
-  U["Programmes C<br/>producteur · consommateur"] -->|"CompCert, code machine prouvé sûr"| IMG
-  K["Micronoyau<br/>bedrock2"] -->|"compilateur bedrock2 prouvé"| IMG
-  IMG["Image RV32IM<br/>boot.s · noyau · programmes"] -->|"prouvée octet par octet"| SPEC
-  SPEC["Spécification<br/>riscv-coq + privilégiée"] -.->|"raffinement prouvé"| CPU
-  CPU["Processeur pipeliné<br/>Kami p4mm"] -->|"extraction · bsc (T3, atténué)"| RTL
-  RTL["Verilog<br/>mkTop.v · system.v"] -->|"Yosys (T4, atténué)"| NET
-  NET["Netlist ECP5<br/>≈ 50 000 LUT4"] -->|"nextpnr (T5)"| FPGA["FPGA ECP5<br/>carte à recevoir"]
+  U["Programmes C"] -->|"CompCert · code machine prouvé sûr"| IMG
+  K["Micronoyau bedrock2"] -->|"compilateur prouvé"| IMG
+  IMG["Image RV32IM"] -->|"prouvée octet par octet"| SPEC
+  SPEC["Spécification de l'ISA"] -.->|"raffinement prouvé"| CPU
+  CPU["Processeur Kami p4mm"] -->|"bsc · vérifié règle par règle"| RTL
+  RTL["Verilog"] -->|"Yosys · simulé, borné"| NET
+  NET["Netlist ECP5"] -->|"nextpnr · simulé"| FPGA["FPGA · jamais essayé sur carte"]
 ```
 
-| Couche | Garantie | Comment | Ce qui reste supposé |
-|---|---|---|---|
-| Programmes utilisateur | **prouvé** sur le code machine | `user_UT` : toute exécution en mode U finit par l'un des quatre `ecall`, registres et mémoire attendus | le sens du C : la sémantique de CompCert n'est pas reliée à riscv-coq (T7–T9) |
-| Micronoyau | **prouvé** | bedrock2 contre `AbsKernel.step`, `compiler_correct`, sûreté `KSafe`, isolation | la spécification abstraite elle-même |
-| Image et amorçage | **prouvé** | sur les octets réels de `program0..3.hex` (`KImageHex2`) | la transcription `.hex` → Rocq, contrôlée par script |
-| Spécification de l'ISA | supposée, **recoupée** | riscv-coq et spécification privilégiée écrite ici ; mêmes résultats que le modèle officiel Sail sur 55 tests et 1 000 programmes | T2 ; `mcycle`/`minstret` lus 0 |
-| Processeur Kami | **prouvé** | raffinement du pipeline à 4 étages, T-priv (traps, CSR, PMP), progression (T14) | le noyau de Rocq (T1) |
-| Verilog engendré | **atténué** | les 24 règles de `mkTop.v` confrontées une à une à Kami (SymbiYosys) sur des références dont la structure est démontrée en Rocq ; ordonnanceur de `bsc` vérifié ; chaque étage confronté à l'ISA | `bsc`, Yosys, la sémantique SystemVerilog du texte imprimé, l'impression des lignes `assign`, des ports et des constantes (T3) |
-| Périphériques | **atténué** | `system.v` (RAM, CLINT, UART, décodage) vérifié par SymbiYosys, composé avec `mkTop.v` | les modules `iom`/`mm` de Kami ne sont pas extraits (T6) |
-| Netlist de portes | **atténué** | même comportement que le RTL en simulation ; équivalence bornée à 140 cycles | Yosys : pas d'équivalence non bornée (T4) |
-| FPGA, silicium | supposé | placement-routage et flux binaire faits | nextpnr, le flux binaire, la puce, l'horloge (T5, T10) ; aucun essai sur carte |
+| Couche | Garantie | Ce qui reste supposé |
+|---|---|---|
+| Programmes utilisateur | **prouvé** sur le code machine (`user_UT`) | le sens du C : CompCert n'est pas relié à riscv-coq (T7, T8) |
+| Micronoyau | **prouvé** contre `AbsKernel.step`, compilé par un compilateur prouvé | sa spécification abstraite |
+| Image et amorçage | **prouvé** sur les octets de `program0..3.hex` | la transcription `.hex` → Rocq (script) |
+| Spécification de l'ISA | supposée, **recoupée** avec Sail (55 tests, 1 000 programmes) | sa fidélité à l'ISA officielle (T2) |
+| Processeur Kami | **prouvé** : raffinement du pipeline, traps, CSR, PMP, progression | le noyau de Rocq (T1) |
+| Verilog engendré | **vérifié formellement**, pas prouvé de bout en bout : 24 règles sur 24 égales à celles de Kami, ordonnanceur de `bsc`, chaque étage contre l'ISA | `bsc`, la lecture du Verilog par Yosys, la sémantique SystemVerilog écrite ici (T3) |
+| Périphériques | **vérifié formellement** : RAM, CLINT, UART, décodage, composition avec le processeur | le lien avec les modules `iom`/`mm` du théorème (T6) |
+| Netlist de portes | **testé** : simulation identique au RTL, équivalence bornée à 140 cycles | Yosys (T4) |
+| FPGA | **testé** : netlist placée-routée simulée sur 12 millions de cycles | nextpnr, le flux binaire, la puce (T5, T10) |
+
+Détail maillon par maillon, avec les commandes : [docs/chaine-de-confiance.md](docs/chaine-de-confiance.md).
+
+## Du silicium au logiciel ?
+
+Non. Le théorème porte sur deux objets mathématiques : la **sémantique de Kami** (le modèle du processeur) et les **octets** des programmes. Pour qu'il parle d'une puce et d'un programme C, il faudrait prouver chaque traduction qui les relie au monde réel. Cinq ne le sont pas :
+
+| Traduction | Pourquoi elle n'est pas prouvée | Ce qui est fait à la place |
+|---|---|---|
+| C → code machine | la sémantique `Asm` de CompCert et celle de riscv-coq sont deux modèles distincts que rien ne relie ; l'assembleur et l'éditeur de liens ne sont pas vérifiés | la preuve porte directement sur le binaire, sans CompCert |
+| Kami → Verilog | `bsc`, le compilateur Bluespec, n'est pas vérifié | sa sortie est comparée à Kami règle par règle, pour tout état |
+| Verilog → portes | Yosys n'est pas vérifié, et l'équivalence non bornée ne conclut pas sur ce dessin (eqy, ABC, rIC3) | simulation aux portes, contrôle borné |
+| Portes → puce | nextpnr et le format du flux binaire (rétro-ingénierie) ne sont pas vérifiés | simulation de la netlist routée |
+| Puce → physique | horloge, alimentation, fabrication : hors de tout modèle formel | rien ; aucun essai sur carte |
+
+S'y ajoutent deux hypothèses de fond : la **spécification de l'ISA** est écrite à la main (recoupée avec le modèle officiel, pas démontrée équivalente) et le **noyau de Rocq** est cru correct.
+
+Même tout cela fait, il resterait la physique et la spécification de référence : « vérifié du silicium au logiciel » veut toujours dire *relativement à une base de confiance explicite*. Ce qui fermerait chaque écart et à quel coût : [docs/silicium-logiciel.md](docs/silicium-logiciel.md).
+
+## Limites
+
+**Du théorème**
+- Il vaut pour **cette image** : ce noyau et ces deux programmes. Un autre programme demande sa propre preuve.
+- L'isolation démontrée dans l'exécution porte sur les **écritures**. Le confinement des lectures et du fetch est démontré localement, pas dans le théorème final.
+- L'image **désactive les interruptions** : pas de préemption, les processus se passent la main.
+- La progression est prouvée en **pas de Kami**, pas en cycles d'horloge : aucune borne de temps réel.
+
+**Du processeur**
+- RV32IM, Zicsr, modes M et U. Pas de mode S, pas de mémoire virtuelle, pas de F/D, pas d'instructions compressées, un seul cœur.
+- PMP à 4 entrées. `mcycle` et `minstret` se lisent 0.
+- Lent et gros : 5,8 MHz, ≈ 50 000 LUT4 (60 % d'un ECP5-85k), à cause du diviseur combinatoire.
+
+**Du matériel**
+- **Jamais exécuté sur une vraie puce.** Tout ce qui est en dessous du Verilog est simulé.
+- L'ASIC est une étude du cœur seul : pas de plots, pas de système autour, pas de fabrication.
+- Le timer est un oracle dans la preuve ; les périphériques sont vérifiés contre une spécification écrite ici.
+
+**Du projet**
+- Reproduire les preuves demande Linux ou WSL2, ≈ 3 h et 11 Go de mémoire.
+- Pas de licence choisie : tous droits réservés. CompCert, dépendance, est limité aux usages non commerciaux.
+
+## Ce qui peut encore être amélioré
+
+Par coût croissant. Rien ici ne demande d'idée nouvelle avant la ligne « recherche ».
+
+| Amélioration | Ferme | Coût |
+|---|---|---|
+| Essai sur une carte ECP5 (flux binaire prêt, [hw/fpga/README.md](hw/fpga/README.md)) | premier contact avec le silicium (T5, T10) | une carte, quelques jours |
+| Temps des cellules sky130 : les autres cellules, les bascules, les coins lent et rapide | cohérence du PDK au-delà de 10 cellules | heures de calcul |
+| Équivalence netlist routée ↔ netlist de Yosys | nextpnr, pour ce dessin (T5) | jours |
+| Équivalence non bornée RTL ↔ netlist, registre par registre | Yosys, pour ce dessin (T4) | jours à semaines, issue incertaine |
+| Borne de latence en cycles | le temps réel (T14) | semaines |
+| Relier `system.v` aux modules `iom`/`mm` en Rocq | T6 | semaines |
+| Diviseur multi-cycle | fréquence et surface | semaines, preuves à reprendre |
+| Spécification démontrée équivalente à Sail | T2 | mois |
+| CompCert relié à riscv-coq, assembleur vérifié | T7, T8 | mois, recherche |
+| Second noyau de preuve indépendant | T1 | non faisable aujourd'hui ([docs/second-noyau.md](docs/second-noyau.md)) |
+
+Irréductible : la fonderie, la physique de la puce, et le fait qu'une spécification de référence ne se prouve pas.
 
 ## En chiffres
 
 | | |
 |---|---|
-| Processeur | RV32I + M + Zicsr, pipeline à 4 étages, modes M et U, traps précis, interruption du timer, PMP à 4 entrées (données et fetch) |
-| FPGA ECP5-85k | ≈ 50 000 LUT4 (≈ 60 %), 5,8 MHz ; simulation aux portes identique au RTL |
-| ASIC sky130 (étude) | 5,83 mm², 7,3 MHz au coin typique, DRC KLayout sans erreur, LVS allégé concordant |
-| Conformité | riscv-arch-test (I, M, `privilege`) : 55/55 identiques à Sail, 54/55 à QEMU (le 55ᵉ ne diffère que par une adresse absolue) |
-| Co-simulation | 1 100 programmes aléatoires (CSR, traps, interruptions, mode U, PMP) rejoués sans écart contre la spécification extraite des théorèmes |
-| Logiciel | micronoyau (processus, files de messages, tourniquet) et deux programmes C en mode U sous PMP |
-| Reproduction | depuis zéro, bedrock2 compris : 2 h 53 sur 6 cœurs (2026-11-07) ; chaque palier vérifié depuis un clone neuf |
+| Processeur | RV32IM + Zicsr, pipeline à 4 étages, traps précis, interruption du timer, PMP sur les données et le fetch |
+| FPGA ECP5-85k | ≈ 50 000 LUT4, 5,8 MHz |
+| ASIC sky130 (étude) | 5,83 mm², 7,3 MHz au coin typique, DRC KLayout sans erreur |
+| Conformité | riscv-arch-test : 55/55 identiques à Sail |
+| Co-simulation | 1 100 programmes aléatoires rejoués sans écart contre la spécification extraite des théorèmes |
+| Reproduction | depuis zéro : 2 h 53 sur 6 cœurs |
 
 ## Démarrer
 
-**Voir le processeur travailler, sans rien construire** (Python 3 seulement) :
+**Voir le processeur travailler** (Python 3 seulement) :
 
 ```bash
 python3 -m http.server 8765 --directory lab
 ```
 
-puis ouvrir `http://localhost:8765` ([Aizelin Lab](lab/README.md)).
+puis ouvrir `http://localhost:8765`. [Aizelin Lab](lab/README.md) rejoue une exécution réelle du Verilog : la carte en 3D, le pipeline cycle par cycle, et pour chaque événement les énoncés Rocq qui le couvrent.
 
-**Rejouer les preuves** (Linux ou WSL2, Ubuntu 24.04, environ 3 h la première fois) :
+**Rejouer les preuves** (Linux ou WSL2, Ubuntu 24.04) :
 
 ```bash
-bash env/setup-ubuntu.sh            # OCaml, Rocq 9.2 et outils, versions de env/versions.env
-bash scripts/j0-build.sh            # patchs, bedrock2, Kami, processeur ; affiche les axiomes du socle
-bash scripts/kernel-build.sh        # noyau, image, théorème final ; un Print Assumptions par résultat
+bash env/setup-ubuntu.sh       # OCaml, Rocq 9.2, outils
+bash scripts/j0-build.sh       # bedrock2, Kami, processeur
+bash scripts/kernel-build.sh   # noyau, image, théorème final, avec les axiomes de chaque résultat
 ```
 
-Cloner sous l'ext4 de WSL, pas sous `/mnt/c` (beaucoup trop lent) : [docs/setup-wsl.md](docs/setup-wsl.md).
-
-**Matériel et tests** : `scripts/regen-verilog.sh` (Verilog), `scripts/demo.sh` (image, contrôles, simulation de la démo), `scripts/rv32i-random.sh` (tests différentiels), `scripts/arch-test.sh` (riscv-arch-test), `scripts/formal-system.sh` (preuves SymbiYosys de `system.v` et `mkTop.v`), `scripts/spec-check.sh` (rejeu contre la spécification extraite).
-
-## Aizelin Lab
-
-Une page web locale, en français et en anglais, qui rejoue une exécution réelle du Verilog : une carte ECP5 en 3D dont chaque composant s'explique, le processeur dont les blocs s'allument cycle par cycle, une instruction suivie de la mémoire jusqu'au terminal, et une descente jusqu'au silicium sur le placement réel du FPGA. En mode détaillé : pipeline, registres, mémoire, appels système du noyau, mode sécurité où la PMP refuse un accès, et pour chaque événement les énoncés Rocq qui le couvrent. On choisit l'image vérifiée, l'un de huit programmes nus, ou le sien, assemblé et simulé dans le navigateur (Verilog compilé en WebAssembly). Toutes les traces fournies sont rejouées sans écart contre la spécification et contre Sail. → [lab/README.md](lab/README.md)
+Cloner sous l'ext4 de WSL, pas sous `/mnt/c` : [docs/setup-wsl.md](docs/setup-wsl.md).
 
 ## Documentation
 
@@ -112,42 +158,25 @@ Une page web locale, en français et en anglais, qui rejoue une exécution réel
 |---|---|
 | comprendre le projet en vingt minutes | [docs/rapport-aizelin.md](docs/rapport-aizelin.md) |
 | savoir exactement ce qui est supposé | [docs/tcb.md](docs/tcb.md) |
-| le théorème final, ses invariants et sa reproduction | [docs/j8-theoreme-final.md](docs/j8-theoreme-final.md) |
-| l'architecture de la pile | [docs/architecture.md](docs/architecture.md) |
-| la feuille de route, les écarts au plan et le bilan | [PLAN.md](PLAN.md) |
-| les décisions structurantes | [docs/decisions/](docs/decisions/) |
-| la situation par rapport aux travaux existants | [docs/etat-de-l-art.md](docs/etat-de-l-art.md) |
+| suivre la chaîne maillon par maillon | [docs/chaine-de-confiance.md](docs/chaine-de-confiance.md) |
+| le théorème final | [docs/j8-theoreme-final.md](docs/j8-theoreme-final.md) |
 | tout le reste, classé par thème | [docs/README.md](docs/README.md) |
 
-## Organisation du dépôt
-
 ```
-proofs/    preuves Rocq ajoutées par le projet
-  priv/      spécification privilégiée, T-priv, progression du pipeline (insérées dans bedrock2)
-  kernel/    noyau, image, amorçage, théorème final
-  fid/       fidélité du Verilog engendré aux règles de Kami (T3)
-patches/   modifications versionnées de Kami, bedrock2 et riscv-coq
-hw/        Verilog écrit à la main (CLINT, UART, haut de l'ECP5), flux FPGA et ASIC
-sw/        micronoyau bedrock2, stubs assembleur, programmes C, amorçage
-verif/     propriétés formelles (SymbiYosys), générateur de tests, traces du Lab, rejeu de la spécification
-scripts/   construction, régénération, synthèse, tests, vérifications, contrôle de la doc
+proofs/    preuves Rocq : priv/ (spécification privilégiée, processeur), kernel/ (noyau, image, théorème final), fid/ (fidélité du Verilog)
+patches/   modifications de Kami, bedrock2 et riscv-coq
+hw/        Verilog écrit à la main, flux FPGA et ASIC
+sw/        micronoyau, stubs assembleur, programmes C
+verif/     propriétés formelles, générateur de tests, traces
+scripts/   construction, synthèse, tests, vérifications
 lab/       Aizelin Lab
-docs/      base de confiance, journaux de palier, décisions, rapport
-deps/      bedrock2 et CompCert en sous-modules ; env/ installation reproductible
+docs/      documentation
 ```
 
-## État et suite
+## Contribuer, citer
 
-Tous les jalons prévus sont faits, de J0 (environnement) à J9 (étude ASIC) ; le détail, palier par palier, est dans [PLAN.md](PLAN.md) et [docs/tcb.md](docs/tcb.md). Reste, hors de ce que le code peut faire seul, **l'essai sur carte** : l'ECP5-5G Evaluation Board est choisie, le flux binaire est prêt ([hw/fpga/README.md](hw/fpga/README.md)). Le dépôt est `github.com/aizelin/aizelin` (transféré depuis `kovarci/RISC-V` le 2026-11-10).
+Règles de contribution : [CONTRIBUTING.md](CONTRIBUTING.md). Signaler une faille de preuve ou de matériel : [SECURITY.md](SECURITY.md). Citer : [CITATION.cff](CITATION.cff).
 
-Ce qu'il faudrait pour une chaîne **vérifiée du silicium au logiciel**, sans outil de confiance entre les deux, couche par couche et avec l'effort estimé : [docs/silicium-logiciel.md](docs/silicium-logiciel.md). En bref : synthèse et placement-routage validés par équivalence, un compilateur Kami → Verilog prouvé ou une validation de traduction complète, CompCert relié à riscv-coq, et la spécification de l'ISA démontrée équivalente au modèle officiel Sail.
-
-## Contribuer et citer
-
-Les règles (aucun axiome ajouté, écarts écrits, documentation bilingue, vérification en clone neuf) sont dans [CONTRIBUTING.md](CONTRIBUTING.md) ; une faille de preuve ou de matériel se signale selon [SECURITY.md](SECURITY.md). Pour citer le projet, voir [CITATION.cff](CITATION.cff) (bouton « Cite this repository » de GitHub). Aucune licence n'est encore choisie : tous droits réservés tant qu'elle ne l'est pas ; CompCert, dépendance, limite l'usage commercial.
-
-## Remerciements
-
-Aizelin s'appuie sur le travail de l'équipe MIT PLV ([bedrock2](https://github.com/mit-plv/bedrock2), Kami, riscv-coq), sur [CompCert](https://compcert.org) (INRIA, AbsInt), sur le modèle [Sail](https://github.com/riscv/sail-riscv) de RISC-V International, et sur Yosys, nextpnr, SymbiYosys, Verilator, LibreLane et le PDK sky130. Références : [docs/references.md](docs/references.md).
+Aizelin s'appuie sur [bedrock2](https://github.com/mit-plv/bedrock2), Kami et riscv-coq (MIT PLV), [CompCert](https://compcert.org) (INRIA, AbsInt), le modèle [Sail](https://github.com/riscv/sail-riscv) de RISC-V International, Yosys, nextpnr, SymbiYosys, Verilator, LibreLane et le PDK sky130. Références : [docs/references.md](docs/references.md).
 
 <sub>*Aizelin* rend hommage au sculpteur Eugène-Antoine Aizelin (1821-1902), sans lien avec lui ni ses ayants droit.</sub>
