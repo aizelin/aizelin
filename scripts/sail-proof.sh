@@ -33,8 +33,9 @@ if [ "$FORCE" = 1 ] || [ ! -f "$src/.patched" ]; then
 fi
 cfg="$src/build/config/rv32d_v256_e32.json"
 if [ ! -f "$cfg" ]; then
-  cmake -S "$src" -B "$src/build" -DCMAKE_BUILD_TYPE=Release -DDOWNLOAD_GMP=FALSE -DDOWNLOAD_JSONCONS=FALSE \
-        -DDOWNLOAD_CLI11=FALSE -DDOWNLOAD_ASIO=FALSE >"$WORK/cmake.log" 2>&1 || { tail "$WORK/cmake.log"; die "cmake"; }
+  ( eval "$(opam env --switch="$SAIL_OPAM_SWITCH" --set-switch)"   # cmake exige « sail » dans le PATH
+    cmake -S "$src" -B "$src/build" -DCMAKE_BUILD_TYPE=Release -DDOWNLOAD_GMP=FALSE -DDOWNLOAD_JSONCONS=FALSE \
+          -DDOWNLOAD_CLI11=FALSE -DDOWNLOAD_ASIO=FALSE ) >"$WORK/cmake.log" 2>&1 || { tail "$WORK/cmake.log"; die "cmake"; }
 fi
 
 # --- 2. sortie Rocq de Sail ----------------------------------------------------------------------------------
