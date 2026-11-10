@@ -2,7 +2,7 @@
 
 [Français](j8-theoreme-final.md) · **English** — translation of the French document, which remains the reference.
 
-Status on 2026-10-25 (branch `a5-hw`), with the additions of C6, C7 and T14 up to 2026-10-27. This document gathers what milestones J4 to J8 established, where it lives in `proofs/`, under which assumptions, and what remains. The trust gaps are kept up to date in [tcb.md](tcb-full.en.md); the logs of each step are [j4-modele-noyau.md](j4-modele-noyau.en.md), [j5-micronoyau.md](j5-micronoyau.en.md), [j6-programmes-utilisateur.md](j6-programmes-utilisateur.en.md) and [c4-isolation-memoire.md](c4-isolation-memoire.en.md) (in French).
+Status on 2026-11-10. This document gathers what milestones J4 to J8 established, where it lives in `proofs/`, under which assumptions, and what remains. The trust gaps are kept up to date in [tcb.md](tcb-full.en.md); the logs of each step are [j4-modele-noyau.md](j4-modele-noyau.en.md), [j5-micronoyau.md](j5-micronoyau.en.md), [j6-programmes-utilisateur.md](j6-programmes-utilisateur.en.md) and [c4-isolation-memoire.md](c4-isolation-memoire.en.md) (in French).
 
 ## 0. The hardware theorem
 
@@ -43,7 +43,7 @@ forall s, St (Wd 0) regs img_mem xs_img2 nil h s ->
   SysInvO s /\ (forall n, runsTo XS s (fun s' => logOf s' = outlog n))
 ```
 
-From every reset state (empty log), the output invariant holds (in every state reached, the log is an `outlog j`) and, for every `n`, every execution of the specification machine reaches a state where `n` characters have been written. Measure: `KOut.mu`, at most four phases per character. Axioms: `propositional_extensionality`, `functional_extensionality_dep`. Limit: no progress of the Kami processor is proved here (its semantics imposes no fairness); details [c7-vivacite.en.md](c7-vivacite.en.md).
+From every reset state (empty log), the output invariant holds (in every state reached, the log is an `outlog j`) and, for every `n`, every execution of the specification machine reaches a state where `n` characters have been written. Measure: `KOut.mu`, at most four phases per character. Axioms: `propositional_extensionality`, `functional_extensionality_dep`. Limit: the statement is about the specification; the progress of the Kami processor is `p4mm_output_progress`, below; details [c7-vivacite.en.md](c7-vivacite.en.md).
 
 Seen from the processor, `KHwLive.hw_output_live` (`proofs/kernel/KHwLive.v`):
 
@@ -53,7 +53,7 @@ forall t mFinal, Behavior (p4mm 12 15 _ _ img_vec) mFinal t ->
     forall n, runsTo XS s (fun u => exists k, n <= k /\ getLog u = outlog k)
 ```
 
-For every trace of the processor from power-on: the log is a prefix of the message (C6) and, whatever point the hardware is at, every execution of the specification from that point writes at least `n` characters, for every `n`. Axioms: the three of `hw_system`. What remained outside the proof, and only that: that the processor actually executes instructions (gap T14 of [tcb.md](tcb-full.en.md)).
+For every trace of the processor from power-on: the log is a prefix of the message (C6) and, whatever point the hardware is at, every execution of the specification from that point writes at least `n` characters, for every `n`. Axioms: the three of `hw_system`. That the processor actually executes instructions (T14 of [tcb.md](tcb-full.en.md), closed) is the next statement; the hardware gaps of § 4 remain.
 
 On the pipelined processor itself, `KHwProg.p4mm_output_progress` (`proofs/kernel/KHwProg.v`, T14.5, 2026-10-27):
 
@@ -123,7 +123,7 @@ What this software statement does **not** say on its own: nothing about the Kami
 
 ## 4. Assumptions and axioms
 
-Rocq axioms (`scripts/kernel-build.sh` prints them): `system_runs*`, `live_all2`, `boot_live2`, `ksafe_img`, `system_from_reset` depend on `propositional_extensionality` and `functional_extensionality_dep`, which come from the bedrock2 compiler; the image lemmas (`img_bytes_segs`, `img_mem_boot`, `dynboot_hex`, `img_CodeAt`) have no axiom; `boot_RT` only has `functional_extensionality_dep`.
+Rocq axioms (`scripts/kernel-build.sh` prints them): `system_runs*`, `live_all2`, `boot_live2`, `ksafe_img`, `system_from_reset`, `system_from_reset_C` depend on `propositional_extensionality` and `functional_extensionality_dep`, which come from the bedrock2 compiler; the image lemmas (`img_bytes_segs`, `img_mem_boot`, `dynboot_hex`, `img_CodeAt`) have no axiom; `boot_RT` only has `functional_extensionality_dep`.
 
 Assumptions of the final theorem, and what they are worth:
 

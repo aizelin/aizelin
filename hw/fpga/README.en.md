@@ -8,16 +8,14 @@ place and route on LFE5UM5G-85F/CABGA381 complete, the divided clock network rea
 models, gives the same output as the RTL byte for byte over 12,000,000 cycles; this is not a board trial (pin assignment, clock, physical UART remain to be
 tested): [docs/fpga-postpnr-sim.en.md](../../docs/fpga-postpnr-sim.en.md).
 
-## Open gap: no board trial (purchase postponed on 2026-11-08)
+## Open gap: no board trial
 
-The user has postponed buying the board (“I will buy it one day”). **Nothing of Aizelin has therefore run on a real
-chip.** The simulation of the routed netlist and the ongoing T5 proof only cover the logic, assuming the cell models are
-right (taken from the Trellis database, rebuilt by reverse engineering); not exercised: the chip reading the bitstream,
-the real timing, the clock, power-on reset, the physical pins and UART (gaps T5 and T10 of
-[docs/tcb.md](../../docs/tcb-full.en.md), C1/C2 of [PLAN.md](../../PLAN.en.md)).
+**Nothing of Aizelin has run on a real chip.** The simulation of the routed netlist only covers the logic, assuming the
+cell models are right (taken from the Trellis database, rebuilt by reverse engineering). Not exercised: the chip reading
+the bitstream, the real timing, the clock, power-on reset, the physical pins and UART (gaps T5 and T10 of
+[docs/tcb.md](../../docs/tcb-full.en.md)).
 
-**Cheapest board that runs all of Aizelin** (survey of 2026-11-08, prices including VAT delivered to France, to be
-re-read before ordering):
+**Cheapest board that runs all of Aizelin** (prices of 2026-11-08, including VAT, delivered to France):
 
 | Board | Chip | Price | Port | Notes |
 |---|---|---|---|---|
@@ -69,9 +67,9 @@ Survey of 2026-10-30, without a board: nothing has been tried on the hardware ye
   Project Trellis (JP2), banks of the balls read in Trellis's database (`iodb.json` of the LFE5UM5G-85F); the board's
   manual (Lattice FPGA-EB-02017) could not be read: to be confirmed before modifying the board.
 
-## When the board arrives
+## Board trial: procedure
 
-Planned steps, nothing has been done on the hardware yet; none of these tools is installed here (to be asked first).
+Never run on hardware.
 
 1. Jumper JP2 closed (12 MHz clock on A10), 12 V adapter on socket J37, mini-USB cable (J2) to the PC.
 2. Bitstream: `UART_PIN=C6 bash scripts/fpga-demo.sh` (or `P3`), which produces `$OUT/fpga/system.bit`

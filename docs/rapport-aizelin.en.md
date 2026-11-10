@@ -2,7 +2,7 @@
 
 [Français](rapport-aizelin.md) · **English**
 
-Summary report for a reader outside the project. Status on 2026-11-05 (branch `rapport-aizelin`). This document proves nothing: it summarises, with references, what the repository's documents establish. If they diverge, the source documents are the reference ([tcb.en.md](tcb.en.md), [j8-theoreme-final.en.md](j8-theoreme-final.en.md), [j9-asic.en.md](j9-asic.en.md)); no figure below was measured again for this report.
+Summary report for a reader outside the project. Status on 2026-11-10. This document proves nothing: it summarises, with references, what the repository's documents establish. If they diverge, the source documents are the reference ([tcb.en.md](tcb.en.md), [j8-theoreme-final.en.md](j8-theoreme-final.en.md), [j9-asic.en.md](j9-asic.en.md)); no figure below was measured again for this report.
 
 > **A warning about words.** “Verified” here means Rocq theorems whose list of axioms is given in § 4.1 (`propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`, depending on the statement), and only those. Several links in the chain are not proved (§ 5). The project is neither peer-reviewed nor public at this date ([etat-de-l-art.en.md](etat-de-l-art.en.md)).
 
@@ -42,7 +42,7 @@ Overview: [architecture.en.md](architecture.en.md); full description of the soft
 | Microkernel | bedrock2 (sends and receives between two processes, round robin) and assembly stubs `trap_entry` / `trap_exit` / trampoline / `boot.s` | proved against an abstract specification `AbsKernel.step`; compiled with `compiler_correct_wp`; stubs proved at the ISA level |
 | Privileged specification | `proofs/priv/`: traps, CSRs, PMP, written in this project | **hand-written** (T2), cross-checked by tests (§ 6) |
 | Processor | Kami `p4mm` (4-stage pipeline), with M, Zicsr, traps, MTIP interrupt, four-entry TOR PMP on data and fetch | refinement to the privileged specification proved (`kamiStep_priv_sound`) |
-| RTL | extraction Kami → Bluespec → Verilog `mkTop.v` (by `bsc`), `system.v` (RAM, CLINT, UART, decoding) | **not proved**, mitigated (T3, T6) |
+| RTL | extraction Kami → Bluespec → Verilog `mkTop.v` (by `bsc`), `system.v` (RAM, CLINT, UART, decoding) | **formally verified** rule by rule, not proved end to end (T3, T6) |
 | Gates, FPGA, ASIC | Yosys, nextpnr (ECP5), LibreLane (sky130) | **not proved** (T4, T5) |
 
 Design choices ([architecture.en.md](architecture.en.md)): non-preemptible kernel (interrupts are disabled during the kernel, so a kernel entry is atomic from the user's point of view), static two-process kernel, fixed memory partitions through the PMP, round-robin scheduler, assembly trap stubs proved on riscv-coq. Kami is only used through bedrock2's vendored copy, at the commit bedrock2 pins; the base needed fixes (`patches/`), including repairing proofs disabled or admitted in the published tree (T11, T12, § 5).
@@ -100,17 +100,17 @@ The reference list is the French `tcb.md` (English versions: [summary](tcb.en.md
 
 | # | Gap | State (per `tcb.md`) |
 |---|---|---|
-| T1 | Rocq's kernel and extraction | accepted |
+| T1 | Rocq's kernel and extraction | accepted; `rocqchk` accepts the whole context of `KHw`; an independent second kernel (MetaRocq) is not feasible as things stand ([reduire-la-confiance.en.md](reduire-la-confiance.en.md)) |
 | T2 | Faithfulness of riscv-coq and of the privileged specification written here to the official RISC-V specification | open, mitigated (§ 6) |
-| T3 | Extraction Kami → Bluespec then `bsc` → Verilog; two unproved changes to the Bluespec printer and library for the M extension; ported printer `PP.ml` | open, mitigated (§ 6) |
-| T4 | Yosys synthesis RTL → gates | open, mitigated: no unbounded equivalence (bounded check of 140 cycles from reset), gate-level simulations identical to the RTL |
-| T5 | nextpnr, bitstream, FPGA | **open, attention point**: no board test (board chosen, not received); the netlist is equivalent to the RTL only in simulation, with a `DP16KD` model written in the repository |
+| T3 | Extraction Kami → Bluespec then `bsc` → Verilog; two unproved changes to the Bluespec printer and library for the M extension; ported printer `PP.ml` | open, mitigated: 24 rules out of 24 of `mkTop.v` proved equal to Kami's, SystemVerilog text validated in Rocq; `bsc`, Yosys and the SystemVerilog semantics written here remain outside the proof (§ 6) |
+| T4 | Yosys synthesis RTL → gates | open, mitigated: no unbounded equivalence (bounded check of 140 cycles from reset); at gate level, 8 bare programs and 180 random programs out of 180 identical to the RTL; 154 register bits of the RTL absent from the netlist, in 3 registers |
+| T5 | nextpnr, bitstream, FPGA | **open, attention point**: no board test; the placed-and-routed netlist is identical to the RTL in simulation over 12,000,000 cycles, with cell models written or corrected in the repository ([fpga-postpnr-sim.en.md](fpga-postpnr-sim.en.md)) |
 | T6 | Models of the peripherals (UART, timer) and of the memory: the Kami modules `iom` and `mm` of the theorem are not extracted, their hardware counterparts are hand-written | open, mitigated by formal verification (§ 6) |
 | T7 | CompCert: C parser, assembly printing, assembler and linker | partial; per-program translation validator: the binaries contain exactly the instructions of the `.s` files; the theorems are about the image's bytes, not the C code |
 | T8 | CompCert's `Asm` semantics is not linked to riscv-coq | open; scope “binary of the two programs” |
-| T9 | Calling convention (CompCert's ILP32D vs what the kernel assumes) | partial (2026-11-08): register footprint of the system calls checked in Rocq and compared with CompCert, hypothesis of no theorem; CompCert's half is T8; integer programs only |
+| T9 | Calling convention (CompCert's ILP32D vs what the kernel assumes) | partial: register footprint of the system calls checked in Rocq and compared with CompCert, hypothesis of no theorem; CompCert's half is T8; integer programs only |
 | T10 | Clock, power supply, physical hazards | accepted, outside the model |
-| T11, T12, T13, T14 | Kami proofs disabled in the published tree; four admitted lemmas; `system.v`'s RAM differing from Kami's memory for some partial writes; processor progress | **closed** (2026-10-10, 2026-10-10, 2026-10-25, 2026-10-27); T14 only at the level of Kami's semantics |
+| T11, T12, T13, T14 | Kami proofs disabled in the published tree; four admitted lemmas; `system.v`'s RAM differing from Kami's memory for some partial writes; processor progress | **closed**; T14 only at the level of Kami's semantics |
 
 Outside this table, other assumptions are noted in `tcb.md`: the timer wire is an oracle; isolation of reads and fetch between processes is a local lemma about the PMP, not a statement about the execution; the abstract model `KIso` assumes an abstract user step only changes the current process's context; the implementation deliberately deviates from the ISA (no S mode, no NA4/NAPOT PMP modes nor lock bit, `mcycle` and `minstret` read as 0).
 
@@ -122,7 +122,7 @@ These works **mitigate** gaps; they do not close them, unless stated.
 
 **`system.v` (T6).** With SymbiYosys (`scripts/formal-system.sh`, [t6-system-formel.en.md](t6-system-formel.en.md)): the RAM is equivalent to Kami's byte memory for every request (by induction, at the deployed size); the CLINT, the address decoding (RAM window and ten known MMIO registers, no answer elsewhere) and the 8N1 serial frame follow their explicit specifications; the RAM from before the T13 fix is refuted in 6 cycles (check of the check).
 
-**`mkTop.v` (T3, T6).** The `FIFO2` queues of `Top.bsv` are proved in-order queues; `mkTop.v` respects the protocol `system.v` assumes; the composition of the real `system.v` and the real `mkTop.v` is proved as one block, the only hypothesis being empty queues at power-up. Stage by stage, the M branch (multiplication and division), execution, decoding, memory stage, fetch, pipeline control, trap-free retirement, trap entry, CSR instructions (U mode included), data PMP and `bsc`'s scheduler (a cycle equals the fired rules one at a time, 91 assertions) are verified against the ISA or the privileged specification in Coq ([t3-m-formel.en.md](t3-m-formel.en.md), [t3-ordonnanceur.en.md](t3-ordonnanceur.en.md), [tcb.en.md](tcb.en.md)). The fidelity of the 24 rules of `mkTop.v` to those of `p4mm` was verified rule by rule on 2026-11-04 ([t3-fidelite-cadrage.en.md](t3-fidelite-cadrage.en.md) § 5): 24 accepted out of 24, two rules equal up to an extra guard and one refined. **Still open**: the Coq proof of the symbolic evaluator used, blocked by the parametricity of Kami's PHOAS.
+**`mkTop.v` (T3, T6).** The `FIFO2` queues of `Top.bsv` are proved in-order queues; `mkTop.v` respects the protocol `system.v` assumes; the composition of the real `system.v` and the real `mkTop.v` is proved as one block, the only hypothesis being empty queues at power-up. Stage by stage, the M branch (multiplication and division), execution, decoding, memory stage, fetch, pipeline control, trap-free retirement, trap entry, CSR instructions (U mode included), data PMP and `bsc`'s scheduler (a cycle equals the fired rules one at a time, 91 assertions) are verified against the ISA or the privileged specification in Coq ([t3-m-formel.en.md](t3-m-formel.en.md), [t3-ordonnanceur.en.md](t3-ordonnanceur.en.md), [tcb.en.md](tcb.en.md)). The fidelity of the 24 rules of `mkTop.v` to those of `p4mm` is verified rule by rule ([t3-fidelite-cadrage.en.md](t3-fidelite-cadrage.en.md) § 5: 24 out of 24, two equal up to an extra guard, one refined), and the whole SystemVerilog text is validated by a semantics written in Rocq (`FidSVCheck.validate_sound`, no axiom, cross-checked on Yosys). **Still outside the proof**: that semantics, the wiring of the miters (checked), `bsc`, Yosys, the execution of the extracted OCaml code ([tcb.en.md](tcb.en.md), T3).
 
 **Executable specification (T2, T3).** The privileged specification is extracted from Coq to an OCaml program (`SpecExec.exec_step`, proved conforming to `sat_step_irq`) and replayed against traces of the simulated Verilog ([spec-executable.en.md](spec-executable.en.md)): the demo and the security image agree, 1,100 random programs in five variants (stores compared at the bus, interrupts and faults included), no discrepancy. It runs 55 riscv-arch-test tests, 54 with the same signatures as QEMU (the 55th only differs by an absolute address).
 
@@ -134,7 +134,7 @@ These works **mitigate** gaps; they do not close them, unless stated.
 
 ## 7. ASIC study (J9)
 
-A study only ([j9-asic.en.md](j9-asic.en.md)): nothing fabricated, nothing bought. The `mkTop` core (2^12-word instruction memory, the theorem's, in 8 OpenRAM sky130 SRAM macros) goes through the open LibreLane 3.0.16 flow (sky130A PDK).
+A study only ([j9-asic.en.md](j9-asic.en.md)): nothing fabricated. The `mkTop` core (2^12-word instruction memory, the theorem's, in 8 OpenRAM sky130 SRAM macros) goes through the open LibreLane 3.0.16 flow (sky130A PDK).
 
 | Measure (2026-10-30 survey, `core12`) | Value |
 |---|---|
@@ -145,9 +145,9 @@ A study only ([j9-asic.en.md](j9-asic.en.md)): nothing fabricated, nothing bough
 | KLayout DRC (full GDS) | 0 violations; Magic/KLayout XOR: 0 differences |
 | Gate-level simulation of the routed netlist | identical to the RTL over 3,000,000 cycles (509,274 bus requests, 703 characters) |
 
-Reproducibility: redone in one go from a fresh clone (2026-11-02/03), same routed netlist and same summary byte for byte.
+Reproducibility: redone in one go from a fresh clone (2026-11-02/03), same routed netlist and same summary byte for byte. PDK ([reduire-la-confiance.en.md](reduire-la-confiance.en.md), [pdk-temps.en.md](pdk-temps.en.md)): the Liberty logic function equals the SPICE one for the core's 123 combinational cells at the 3 corners (0 discrepancies), and the `.lib` timings agree with ngspice on 10 cells at the typical corner (624 points, maximum deviation 24.0 %, median 2.2 %).
 
-What is **not** established: at the document's survey (2026-11-05), Magic's DRC could only be run per tile, on a lightened GDS and without the inside of the SRAM macros (360 `li.6` violations, all due to the lightening; the full design exceeds the machine's memory), and LVS was only done with KLayout, in a lightened variant (the netlists match, but the SRAM macros are black boxes and the decoupling, fill, tie and diode cells are not compared); 523 nets remain in antenna violation; the equivalence between routed netlist and RTL is only established in simulation. The system around the core (32 KiB RAM, peripherals, pads) is not drawn. There is no fabrication measurement: everything comes from design tools. The area (5.83 mm² for the core alone, about 11 mm² with the demo's RAM, per the document) exceeds the spirit of the small-tile shuttle offers surveyed in the document; no offer was requested. **No gap of `tcb.md` is closed or opened by J9**: it is a second, technological instance of gaps T4 and T5.
+What is **not** established: Magic's DRC could only be run per tile, on a lightened GDS and without the inside of the SRAM macros (360 `li.6` violations, all due to the lightening; the full design exceeds the machine's memory), and LVS was only done with KLayout, in a lightened variant (the netlists match, but the SRAM macros are black boxes and the decoupling, fill, tie and diode cells are not compared); 523 nets remain in antenna violation; the equivalence between routed netlist and RTL is only established in simulation. The system around the core (32 KiB RAM, peripherals, pads) is not drawn. There is no fabrication measurement: everything comes from design tools. The area (5.83 mm² for the core alone, about 11 mm² with the demo's RAM, per the document) exceeds the spirit of the small-tile shuttle offers surveyed in the document. **No gap of `tcb.md` is closed or opened by J9**: it is a second, technological instance of gaps T4 and T5.
 
 ## 8. Limits and threats to validity
 
@@ -175,7 +175,7 @@ The comparisons below are those of [etat-de-l-art.en.md](etat-de-l-art.en.md) (s
 
 ## 10. Reproduction
 
-Everything builds under WSL2 / Ubuntu 24.04 (or Linux), in a clone on ext4, not under `/mnt/c`; tool versions are in `env/versions.env`. Getting started: [setup-wsl.en.md](setup-wsl.en.md). The commands below are those of the repository's documentation; they take several hours and several gigabytes of memory for the Rocq builds.
+Everything builds under WSL2 / Ubuntu 24.04 (or Linux), in a clone on ext4, not under `/mnt/c`; tool versions are in `env/versions.env`. Getting started: [setup-wsl.en.md](setup-wsl.en.md). The commands below are those of the repository's documentation; the complete rebuild of the Rocq proofs from a fresh clone takes 2 h 53 on 6 cores ([tcb.en.md](tcb.en.md)).
 
 ```bash
 bash scripts/j0-build.sh           # builds the base (Kami, bedrock2) and applies patches/
@@ -184,4 +184,4 @@ bash scripts/demo.sh               # image, checks and Verilator simulation
 python3 scripts/check-docs.py      # check of the bilingual documentation
 ```
 
-Formal verification of `system.v` and `mkTop.v`: `scripts/formal-system.sh` (and `scripts/formal-m.sh`, `scripts/formal-sched-parts.sh`, [t6-system-formel.en.md](t6-system-formel.en.md)). The executable specification: `scripts/spec-check.sh`, `scripts/spec-random.sh` ([spec-executable.en.md](spec-executable.en.md)). Sail: [spec-sail.en.md](spec-sail.en.md). The ASIC study: § 9 of [j9-asic.en.md](j9-asic.en.md). The repository is `github.com/aizelin/aizelin` (moved from `kovarci/RISC-V` on 2026-11-10).
+Formal verification of `system.v` and `mkTop.v`: `scripts/formal-system.sh` (and `scripts/formal-m.sh`, `scripts/formal-sched-parts.sh`, [t6-system-formel.en.md](t6-system-formel.en.md)). The executable specification: `scripts/spec-check.sh`, `scripts/spec-random.sh` ([spec-executable.en.md](spec-executable.en.md)). Sail: [spec-sail.en.md](spec-sail.en.md). The ASIC study: § 9 of [j9-asic.en.md](j9-asic.en.md). The repository is `github.com/aizelin/aizelin`.

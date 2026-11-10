@@ -2,53 +2,56 @@
 
 **Français** · [English](architecture.en.md)
 
-## Couches et théorèmes qui les relient
+Les couches, où elles sont dans le dépôt, et ce qui les relie. Les écarts non prouvés (T1 à T14) sont dans [tcb.md](tcb.md) ; le détail maillon par maillon dans [chaine-de-confiance.md](chaine-de-confiance.md).
+
+## Couches
 
 ```
-(7) Programmes utilisateur (C freestanding)
-        │  CompCert : sémantique C  ⇒  Asm RISC-V            [prouvé par CompCert]
-        │  pont Asm CompCert ⇒ binaire riscv-coq              [J6 : validateur ; J7 : théorème]
-(6) Micronoyau (bedrock2) + stubs asm de trap
-        │  compiler.Pipeline.compiler_correct                 [existant dans bedrock2]
-        │  stubs : preuve directe sur riscv-coq               [J4]
-(5) Binaire RV32 exécuté sur la machine riscv-coq (spec ISA)
-        │  raffinement processeur ⇒ spec ISA                  [existant pour p4mm, à étendre en J3]
-(4) Processeur Kami (p4mm : 4 étages, MMIO)
-        │  extraction OCaml → Bluespec → bsc                  [NON prouvé ; réduit par riscv-formal en J2]
-(3) RTL Verilog
-        │  Yosys                                              [NON prouvé ; fermé par équivalence formelle en J2]
-(2) Netlist de portes (cellules ECP5, puis sky130/gf180)
-        │  nextpnr / OpenLane                                 [NON prouvé]
-(1) Silicium : FPGA ECP5 (ECP5-5G Evaluation Board, choisie le 2026-10-30 ; d'abord prévu : ULX3S), puis ASIC
+Programmes C : producteur, consommateur
+    │  CompCert, as, ld : non reliés à la preuve ; la preuve porte sur le code machine
+Micronoyau bedrock2, stubs de trap en assembleur, boot.s
+    │  compilateur bedrock2 prouvé ; stubs et boot.s prouvés sur l'ISA
+Image RV32IM (program0..3.hex)
+    │  transcrite en Rocq, prouvée depuis le reset
+Spécification : riscv-coq + spécification privilégiée
+    │  raffinement prouvé (kamiStep_priv_sound)
+Processeur Kami p4mm
+    │  imprimeur Bluespec, bsc : vérifié règle par règle, pas prouvé de bout en bout
+Verilog : mkTop.v (processeur), system.v (RAM, CLINT, UART)
+    │  Yosys : simulations et contrôle borné
+Netlist ECP5
+    │  nextpnr : simulation
+FPGA ECP5 (jamais essayé sur carte)          ASIC sky130 : étude avec LibreLane
 ```
 
-Les noms de théorèmes marqués « existant » viennent du dépôt bedrock2 :
-`compiler.Pipeline.compiler_correct` (compilateur), `end2end_lightbulb` dans `end2end/src/end2end/End2EndLightbulb.v` (démo ampoule, processeur `p4mm`), `processor/` (équivalence Kami ↔ riscv-coq). Les noms des théorèmes à écrire sont à fixer au fil des jalons.
+Le théorème final, `KHw.hw_system`, couvre tout ce qui est au-dessus du processeur Kami, processeur compris : toute trace de `p4mm` depuis le reset, avec l'image en mémoire, est celle d'un système sûr. Variantes : `KHwIso.hw_system_iso` (isolation des écritures), `KHwOut.hw_output` (sortie), `KHwProg.p4mm_output_progress` (progression), `KFinalC.system_from_reset_C` (partie logicielle). Trois axiomes standard, aucun lemme admis. Énoncé : [j8-theoreme-final.md](j8-theoreme-final.md).
 
-## Ce que le socle prouve déjà, et ce qu'il ne prouve pas
+| Couche | Où dans le dépôt | Garantie |
+|---|---|---|
+| Programmes utilisateur | `sw/user/` (`producer.c`, `consumer.c`, `sys.s`, `crt0.s`) ; `proofs/user/`, `proofs/compcert-bridge/` | prouvé sur le code machine (`KernelUSys.user_UT`) ; la sémantique `Asm` de CompCert n'est pas reliée à riscv-coq |
+| Micronoyau | `proofs/kernel/Kernel.v`, `AbsKernel.v` ; stubs : `proofs/priv/KernelEntry.v`, `KernelExit.v`, `KernelTramp.v` | prouvé contre `AbsKernel.step`, compilé par `compiler_correct_wp` ; stubs prouvés sur l'ISA |
+| Amorçage et image | `sw/boot/` ; `proofs/priv/KernelBoot.v` ; `proofs/kernel/KImage*.v` | prouvé sur les octets de l'image ; la transcription `.hex` → Rocq est contrôlée par script |
+| Théorème final | `proofs/kernel/KHw*.v`, `KFinalC.v` | prouvé, trois axiomes standard |
+| Spécification | riscv-coq (sous-module de bedrock2) ; `proofs/priv/` (`CsrSpec.v`, `PmpSpec.v`, `SpecExec.v`) | supposée ; recoupée avec Sail et QEMU par tests |
+| Processeur Kami | sous-module `deps/bedrock2`, modifié par `patches/` ; preuves dans `proofs/priv/Kami*.v` | raffinement prouvé (`KamiPrivGlue.kamiStep_priv_sound`) |
+| Verilog engendré | produit par `scripts/regen-verilog.sh` ; copie figée `verif/formal/gen/mkTop.v` ; `proofs/fid/`, `verif/formal/` | vérifié formellement, règle par règle et étage par étage ; `bsc` non vérifié |
+| Périphériques | `system.v` (bedrock2), `hw/rtl/clint.v`, `hw/rtl/uart_tx.v` ; `verif/formal/` | vérifié par SymbiYosys |
+| Netlist, FPGA | `hw/rtl/ecp5_top.v`, `scripts/synth-ecp5.sh`, [hw/fpga/README.md](../hw/fpga/README.md) | simulé ; Yosys et nextpnr non prouvés ; jamais essayé sur carte |
+| ASIC | `hw/asic/`, [j9-asic.md](j9-asic.md) | étude du cœur seul, sky130, LibreLane |
 
-Prouvé (bedrock2, démo ampoule) : un programme bedrock2 unique, compilé vers du RISC-V position-indépendant, exécuté sur le processeur Kami, ne produit que des traces d'E/S autorisées par la spec.
+## Processeur
 
-Pas couvert, donc à construire pour un micronoyau :
-- interruptions, exceptions, CSR, `mret` ;
-- mode utilisateur et isolation mémoire (PMP) ;
-- plusieurs programmes qui coexistent, dont certains produits par un autre compilateur (CompCert).
+Kami `p4mm` : pipeline à 4 étages, RV32IM + Zicsr, modes M et U, PMP à 4 entrées sur les données et le fetch, traps précis, interruption du timer. Kami n'est utilisé que par la copie que bedrock2 épingle.
 
-## Décisions de conception
+## Noyau et processus
 
-1. **Noyau non préemptible.** Les interruptions sont masquées pendant le noyau. Une entrée dans le noyau est atomique du point de vue de l'utilisateur, donc le théorème du compilateur bedrock2 s'applique tel quel entre deux événements.
-2. **Noyau statique.** 2 à 4 processus, partitions mémoire fixes (PMP), pas d'allocation dynamique, ordonnanceur round-robin sur timer.
-3. **Appels système.** `yield`, `send`/`recv` (endpoints fixes), `uart_write`, `exit`.
-4. **Stubs de trap en assembleur** (~50 instructions), prouvés au niveau ISA sur riscv-coq, exposés à bedrock2 comme appels externes spécifiés.
-5. **Côté CompCert**, les appels système sont des fonctions externes à trace d'événements.
-6. **Une extension du CPU = sa preuve de raffinement**, dans le même jalon.
+Noyau statique, deux processus, pas d'allocation. Trois appels système : `sys_send`, `sys_recv`, `sys_yield`. Pas de préemption : l'image désactive les interruptions, les processus se passent la main par `sys_yield`. À chaque sortie du noyau, le stub de sortie règle la PMP pour le processus qui reprend.
 
-## Interfaces entre sous-projets
+## Interfaces entre couches
 
-| Interface | Producteur | Consommateur | Où |
-|---|---|---|---|
-| Spec ISA (états, `run1`) | riscv-coq | preuve du CPU, preuve des stubs, compilateur | `deps/` |
-| Spec matérielle (modules Kami) | `hw/kami/` | preuve de raffinement | `proofs/processor/` |
-| Spec abstraite du noyau | `proofs/kernel/` | preuve du code, preuve système | `proofs/kernel/` |
-| Convention d'appel système | `sw/boot/`, `sw/user/` | noyau, CompCert | `docs/` (à écrire en J5/J6) |
-| Plan mémoire (partitions) | `sw/boot/` | noyau, PMP, linker scripts | `sw/boot/` |
+- **Appel système.** `ecall` depuis le mode U ; numéro dans `a7`, endpoint dans `a0`, valeur dans `a1` (`sw/user/sys.s`). Convention et ce qui en est établi : [t9-abi.md](t9-abi.md).
+- **Plan mémoire.** Amorçage, stubs, noyau et ses données sous `0x2000` ; code du producteur à `0x2000`, du consommateur à `0x3000` ; piles de sommets `0x6000` et `0x8000`. Fixé par `sw/boot/boot.s` et les scripts d'édition de liens de `sw/user/`.
+- **Sortie.** Le consommateur écrit sur le port MMIO `0x1001200c` ; `KHwOut.hw_output` porte sur le journal de ce port.
+- **Noyau ↔ spécification abstraite.** `AbsKernel.step` est la référence du noyau ; chaque passage dans le noyau y est relié.
+- **Logiciel ↔ matériel.** La spécification (riscv-coq + `proofs/priv/`) est la seule interface : le logiciel est prouvé contre elle, le processeur Kami la raffine.
+- **Kami ↔ Verilog.** Les 24 règles de `p4mm` sont comparées une à une à celles de `mkTop.v` ([t3-fidelite-cadrage.md](t3-fidelite-cadrage.md)) ; `mkTop.v` et `system.v` sont vérifiés ensemble ([t6-system-formel.md](t6-system-formel.md)).

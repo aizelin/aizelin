@@ -2,7 +2,7 @@
 
 **Français** · [English](fpga-postpnr-sim.en.md)
 
-Étape prise à la place d'une partie de l'essai sur carte (ECP5-5G Evaluation Board, pas encore reçue). Elle répond à la question : le circuit que
+Étape prise à la place d'une partie de l'essai sur carte (aucun n'a eu lieu). Elle répond à la question : le circuit que
 `nextpnr` produit pour la LFE5UM5G-85F, une fois placé et routé, fait-il ce que fait le RTL ? **Oui, en simulation** (2026-11-07) : mêmes
 transitions des broches de sortie (LED, port série, SPI, ampoule) pendant les 300 000 premiers cycles, et **même sortie complète, octet pour octet
 (2 798 octets, « Hello from CompCert » en boucle), sur 12 000 000 cycles de l'horloge de 12 MHz**.

@@ -41,6 +41,7 @@ Every document exists in French, which is the reference, and in English. Back to
 | Peripherals (T6) | [t6-system-formel.en.md](t6-system-formel.en.md) |
 | Specification | [spec-executable.en.md](spec-executable.en.md) — extracted specification, replayed · [spec-sail.en.md](spec-sail.en.md) — comparison with Sail · [misa-fence-cadrage.en.md](misa-fence-cadrage.en.md) · [isa-conf2-cadrage.en.md](isa-conf2-cadrage.en.md) |
 | RTL ↔ netlist equivalence (T4) | [c3-eqy/references.en.md](c3-eqy/references.en.md) · [c3-eqy/rvfi-evaluation.en.md](c3-eqy/rvfi-evaluation.en.md) |
+| Reducing what is assumed | [reduire-la-confiance.en.md](reduire-la-confiance.en.md) — verdict per tool · [second-noyau.en.md](second-noyau.en.md) — second proof kernel (T1) · [pdk-temps.en.md](pdk-temps.en.md) — sky130 cell timing against SPICE |
 
 ## Decisions
 

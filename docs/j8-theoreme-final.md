@@ -2,7 +2,7 @@
 
 **Français** · [English](j8-theoreme-final.en.md)
 
-État au 2026-10-25 (branche `a5-hw`). Ce document rassemble ce que les jalons J4 à J8 ont établi côté logiciel, où
+État au 2026-11-10. Ce document rassemble ce que les jalons J4 à J8 ont établi côté logiciel, où
 cela vit dans `proofs/`, sous quelles hypothèses, et ce qui reste. Les écarts de confiance sont tenus à jour dans
 [tcb.md](tcb.md) ; les journaux de chaque palier sont [j4-modele-noyau.md](j4-modele-noyau.md),
 [j5-micronoyau.md](j5-micronoyau.md), [j6-programmes-utilisateur.md](j6-programmes-utilisateur.md) et
@@ -80,8 +80,8 @@ forall s, St (Wd 0) regs img_mem xs_img2 nil h s ->
 Depuis tout état de reset (journal vide), l'invariant de sortie tient (en tout état atteint, le journal est un
 `outlog j`) et, pour tout `n`, toute exécution de la machine de spécification atteint un état où `n` caractères ont
 été écrits. Mesure : `KOut.mu`, au plus quatre phases par caractère. Axiomes : `propositional_extensionality`,
-`functional_extensionality_dep`. Limite : aucune progression du processeur Kami n'est démontrée (sa sémantique
-n'impose aucune équité) ; détail [c7-vivacite.md](c7-vivacite.md).
+`functional_extensionality_dep`. Limite : l'énoncé porte sur la spécification ; la progression du processeur Kami
+est `p4mm_output_progress`, plus bas ; détail [c7-vivacite.md](c7-vivacite.md).
 
 Vu du processeur, `KHwLive.hw_output_live` (`proofs/kernel/KHwLive.v`) :
 
@@ -93,8 +93,8 @@ forall t mFinal, Behavior (p4mm 12 15 _ _ img_vec) mFinal t ->
 
 Pour toute trace du processeur depuis la mise sous tension : le journal est un préfixe du message (C6) et, quel que
 soit le point où le matériel en est, toute exécution de la spécification depuis ce point écrit au moins `n`
-caractères, pour tout `n`. Axiomes : les trois de `hw_system`. Ce qui restait hors de la preuve, et seulement cela :
-que le processeur exécute effectivement des instructions (écart T14 de [tcb.md](tcb.md)).
+caractères, pour tout `n`. Axiomes : les trois de `hw_system`. Que le processeur exécute effectivement des
+instructions (T14 de [tcb.md](tcb.md), fermé) est l'énoncé suivant ; restent les écarts matériels du § 4.
 
 Sur le processeur pipeliné lui-même, `KHwProg.p4mm_output_progress` (`proofs/kernel/KHwProg.v`, T14.5, 2026-10-27) :
 
@@ -193,7 +193,7 @@ que les programmes calculent au-delà de leur sûreté (`UT`) et du message éch
 ## 4. Hypothèses et axiomes
 
 Axiomes Rocq (`scripts/kernel-build.sh` les imprime) : `system_runs*`, `live_all2`, `boot_live2`, `ksafe_img`,
-`system_from_reset` dépendent de `propositional_extensionality` et `functional_extensionality_dep`, qui viennent du
+`system_from_reset`, `system_from_reset_C` dépendent de `propositional_extensionality` et `functional_extensionality_dep`, qui viennent du
 compilateur bedrock2 ; les lemmes d'image (`img_bytes_segs`, `img_mem_boot`, `dynboot_hex`, `img_CodeAt`) n'ont
 aucun axiome ; `boot_RT` n'a que `functional_extensionality_dep`.
 
