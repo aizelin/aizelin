@@ -13,7 +13,8 @@
 # Chaque étape est démontrée par scripts/t4-step.py (scripts/t4-miter.py + ABC cec), avec une contre-épreuve.
 #
 # RESTE ADMIS (voir docs/tcb.md, T4) :
-#   - la lecture du Verilog par Yosys (read_verilog, proc, flatten) : p0 est déjà une netlist de Yosys ;
+#   - la lecture du Verilog par Yosys (read_verilog, proc, flatten) : p0 est déjà une netlist de Yosys ; celle du
+#     processeur est recoupée par un second lecteur (scripts/t4-lecteur.sh), pas celle de system.v ni de RegFile.v ;
 #   - pour mul2dsp : le lemme de distributivité écrit dans scripts/t4-miter.py (--mul-lemma) et le modèle du bloc
 #     MULT18X18D (produit non signé, combinatoire) ;
 #   - techmap, simplemap, dffunmap, memory_collect, qui traduisent chaque instantané en portes pour le comparer ;

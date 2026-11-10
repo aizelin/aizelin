@@ -253,13 +253,16 @@ class Side:
         self.driver = {}
         self.names = collections.defaultdict(list)
         self.anames = collections.defaultdict(list)       # tous les noms, cachés compris
+        # « / » (séparateur de hiérarchie d'Icarus Verilog) et « . » (celui de Yosys) sont confondus
         for n, v in mod["netnames"].items():
+            n = n.replace("/", ".")
             for i, b in enumerate(v["bits"]):
                 if isinstance(b, int):
                     self.anames[b].append(n if len(v["bits"]) == 1 else "%s[%d]" % (n, i))
         for n, v in mod["netnames"].items():
             if v.get("hide_name"):
                 continue
+            n = n.replace("/", ".")
             w = len(v["bits"])
             for i, b in enumerate(v["bits"]):
                 if isinstance(b, int):
@@ -481,6 +484,10 @@ def mutate(mod, name):
         # une porte ET qui pilote directement l'entrée d'une bascule devient une porte OU
         if name == "porte" and c["type"] == "$_AND_" and c["connections"]["Y"][0] in dbits:
             c["type"] = "$_OR_"
+            return n
+        # la même contre-épreuve pour une netlist sans porte ET (tables de vérité en somme de produits)
+        if name == "ou" and c["type"] == "$_OR_" and c["connections"]["Y"][0] in dbits:
+            c["type"] = "$_AND_"
             return n
         # deux bits de sortie d'un bloc multiplieur échangés
         if name == "mult" and c["type"] == "MULT18X18D" and c["connections"].get("P0") and c["connections"].get("P1")                 and c["connections"]["P0"] != c["connections"]["P1"]:
