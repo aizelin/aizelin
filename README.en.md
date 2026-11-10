@@ -138,10 +138,7 @@ deps/      bedrock2 and CompCert as submodules; env/ reproducible setup
 
 ## Status and next steps
 
-Every planned milestone is done, from J0 (environment) to J9 (ASIC study); the details, step by step, are in [PLAN.en.md](PLAN.en.md) and [docs/tcb-full.en.md](docs/tcb-full.en.md). Left, beyond what the code can do on its own:
-
-- **the board test**: the ECP5-5G Evaluation Board is chosen, the bitstream is ready ([hw/fpga/README.en.md](hw/fpga/README.en.md));
-- **the move** to `github.com/aizelin/aizelin`, planned once the running workstreams are done.
+Every planned milestone is done, from J0 (environment) to J9 (ASIC study); the details, step by step, are in [PLAN.en.md](PLAN.en.md) and [docs/tcb-full.en.md](docs/tcb-full.en.md). Left, beyond what the code can do on its own: **the board test**: the ECP5-5G Evaluation Board is chosen, the bitstream is ready ([hw/fpga/README.en.md](hw/fpga/README.en.md)). The repository is `github.com/aizelin/aizelin` (moved from `kovarci/RISC-V` on 2026-11-10).
 
 What a chain **verified from silicon to software**, with no trusted tool in between, would take, layer by layer and with the estimated effort: [docs/silicium-logiciel.en.md](docs/silicium-logiciel.en.md). In short: synthesis and place and route validated by equivalence, a proven Kami → Verilog compiler or a complete translation validation, CompCert related to riscv-coq, and the ISA specification proven equivalent to the official Sail model.
 

@@ -138,10 +138,7 @@ deps/      bedrock2 et CompCert en sous-modules ; env/ installation reproductibl
 
 ## État et suite
 
-Tous les jalons prévus sont faits, de J0 (environnement) à J9 (étude ASIC) ; le détail, palier par palier, est dans [PLAN.md](PLAN.md) et [docs/tcb.md](docs/tcb.md). Restent, hors de ce que le code peut faire seul :
-
-- **l'essai sur carte** : l'ECP5-5G Evaluation Board est choisie, le flux binaire est prêt ([hw/fpga/README.md](hw/fpga/README.md)) ;
-- **la migration** vers `github.com/aizelin/aizelin`, prévue une fois les chantiers en cours terminés.
+Tous les jalons prévus sont faits, de J0 (environnement) à J9 (étude ASIC) ; le détail, palier par palier, est dans [PLAN.md](PLAN.md) et [docs/tcb.md](docs/tcb.md). Reste, hors de ce que le code peut faire seul, **l'essai sur carte** : l'ECP5-5G Evaluation Board est choisie, le flux binaire est prêt ([hw/fpga/README.md](hw/fpga/README.md)). Le dépôt est `github.com/aizelin/aizelin` (transféré depuis `kovarci/RISC-V` le 2026-11-10).
 
 Ce qu'il faudrait pour une chaîne **vérifiée du silicium au logiciel**, sans outil de confiance entre les deux, couche par couche et avec l'effort estimé : [docs/silicium-logiciel.md](docs/silicium-logiciel.md). En bref : synthèse et placement-routage validés par équivalence, un compilateur Kami → Verilog prouvé ou une validation de traduction complète, CompCert relié à riscv-coq, et la spécification de l'ISA démontrée équivalente au modèle officiel Sail.
 
