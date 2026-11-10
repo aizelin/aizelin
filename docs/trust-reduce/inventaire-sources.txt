@@ -1,0 +1,17 @@
+SProp                                    0 fichiers / 0 occurrences
+Polymorphic/#[universes(polymorphic      23 fichiers / 23 occurrences
+Cumulative                               0 fichiers / 0 occurrences
+vm_compute (tactique)                    93 fichiers / 685 occurrences
+native_compute                           0 fichiers / 0 occurrences
+vm_cast_no_check|native_cast_no_check    1 fichiers / 2 occurrences
+Eval vm_compute                          12 fichiers / 23 occurrences
+PArray/Float/PrimString                  0 fichiers / 0 occurrences
+Uint63/Int63                             17 fichiers / 745 occurrences
+Declare ML/Plugin                        8 fichiers / 10 occurrences
+Unset Guard|Unset Positivity|Unset Universe Checking 0 fichiers / 0 occurrences
+Set Primitive Projections                1 fichiers / 1 occurrences
+rewrite rules                            7 fichiers / 22 occurrences
+Axiom|Parameter|Admitted                 18 fichiers / 30 occurrences
+
+883
+259537
