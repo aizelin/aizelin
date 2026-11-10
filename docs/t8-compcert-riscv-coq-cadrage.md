@@ -50,7 +50,7 @@ Un lemme de simulation entre les deux demande donc une relation d'états qui pla
 
 ## 4. Premier palier réalisé : validation de traduction `Asm` → binaire
 
-Voie (b) du cadrage, choisie parce qu'elle donne un énoncé complet sur les deux binaires réels sans la partie mémoire/événements.
+Voie (b) du cadrage, choisie parce qu'elle donne un énoncé complet sur les deux binaires réels sans la partie mémoire/événements. Le dépôt avait déjà un validateur de J6 (`proofs/user/Validate.v`, `scripts/validate-user.sh`) qui confronte chaque ligne du `.s`, lue comme du texte, au mot décodé de l'image entière (`crt0.s` et `sys.s` compris). Celui-ci ajoute une seule chose : les instructions sont des valeurs du type `Asm.instruction` de CompCert, celui sur lequel porte sa preuve, et l'expansion est une fonction de ce type.
 
 Ce qui est établi (Rocq, `proofs/compcert-bridge/T8Validate.v`, fichiers engendrés `T8Producer.v`, `T8Consumer.v`) :
 

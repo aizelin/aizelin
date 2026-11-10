@@ -4,7 +4,7 @@ confronte (proofs/compcert-bridge/T8Validate.v).
 
 Le texte .s est ce que TargetPrinter.ml imprime à partir des Asm.instruction internes (après Asmexpand) ; ce script en
 est la lecture inverse, STRICTE : toute ligne hors de la liste blanche ci-dessous fait échouer le script (aucune
-instruction n'est ignorée en silence).  Il n'est pas vérifié : c'est une confiance du contrôle (docs/t8-validation-asm.md).
+instruction n'est ignorée en silence).  Il n'est pas vérifié : c'est une confiance du contrôle (docs/t8-compcert-riscv-coq-cadrage.md).
 
 Usage : t8-asm-to-coq.py NOM PROG.s PROG.elf PROG.bin SORTIE.v
 Sortie : un fichier Rocq qui, pour chaque fonction du .s, énonce validated_b = true (et le rejet de toutes les altérations

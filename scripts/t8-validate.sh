@@ -1,6 +1,6 @@
 #!/bin/bash
 # T8 : validation de traduction « assembleur de CompCert -> binaire lu par riscv-coq » pour les deux programmes utilisateur
-# (docs/t8-validation-asm.md).  Étapes :
+# (docs/t8-compcert-riscv-coq-cadrage.md).  Étapes :
 #  1. construit producer/consumer avec scripts/build-user.sh (CompCert -fno-fpu, as, ld) dans $OUT/user ;
 #  2. relit l'assembleur .s de CompCert (scripts/t8-asm-to-coq.py, lecture stricte) et le binaire, engendre T8Producer.v / T8Consumer.v ;
 #  3. compile proofs/compcert-bridge/T8Validate.v puis ces fichiers : pour chaque fonction, les mots du binaire décodés par
@@ -30,7 +30,7 @@ gen Consumer "$U/consumer.s" "$U/consumer.elf" "$U/consumer.bin" "$R/T8Consumer.
 for f in T8Producer T8Consumer; do
   (cd "$R" && rocq c "${flags[@]}" $f.v > $f.log 2>&1) || { grep -v "^Warning" "$R/$f.log" | head -30; echo "ÉCHEC : $f" >&2; exit 1; }
 done
-# Axiomes de chaque théorème (attendu : aucun).
+# Axiomes de chaque théorème (attendu : Archi.ptr64 seul).
 { echo "From t8 Require Import T8Producer T8Consumer."
   for f in Producer Consumer; do
     grep -E "^Theorem " "$R/T8$f.v" | sed -E 's/^Theorem ([A-Za-z0-9_]+) .*/\1/' | while read -r t; do echo "Print Assumptions $t."; done
@@ -68,4 +68,4 @@ neg "octet de donnée du producteur modifié"
 cp "$U/consumer.bin" "$R/consumer.mut.bin"; printf '\x13' | dd of="$R/consumer.mut.bin" bs=1 seek=$((0x3038 - 0x3000)) conv=notrunc 2>/dev/null
 gen Consumer "$U/consumer.s" "$U/consumer.elf" "$R/consumer.mut.bin" "$R/T8Neg.v" > /dev/null
 neg "octet du code du consommateur modifié"
-echo "T8 : validation de traduction OK (hors confiance : voir docs/t8-validation-asm.md)"
+echo "T8 : validation de traduction OK (hors confiance : voir docs/t8-compcert-riscv-coq-cadrage.md)"

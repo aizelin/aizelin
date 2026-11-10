@@ -17,7 +17,7 @@ Ce document liste tout ce que le théorème final **suppose sans le démontrer**
 | T5 | nextpnr, flux binaire, FPGA | ouvert, point d'attention | netlist placée-routée équivalente à celle de Yosys (bascule par bascule, sous une sémantique des cellules écrite ici) et simulée sur 12 000 000 cycles, flux binaire relu et réencodé à l'identique ; aucun essai sur carte |
 | T6 | Périphériques | ouvert, atténué | `system.v` vérifié par SymbiYosys et composé avec `mkTop.v` ; les modules `iom`/`mm` du théorème ne sont pas extraits |
 | T7 | CompCert hors de sa preuve, assembleur, éditeur de liens | partiel | validateur sur les deux binaires |
-| T8 | Sémantique `Asm` de CompCert non reliée à riscv-coq | ouvert, atténué | contourné : la preuve porte sur le code machine ; l'Asm émis par CompCert pour `main` des deux programmes est contrôlé égal aux octets décodés par riscv-coq ([t8-compcert-riscv-coq-cadrage.md](t8-compcert-riscv-coq-cadrage.md)) ; la sémantique de l'Asm n'est toujours pas reliée |
+| T8 | Sémantique `Asm` de CompCert non reliée à riscv-coq | ouvert | contourné : la preuve porte sur le code machine ; l'Asm émis par CompCert pour `main` des deux programmes est contrôlé égal aux octets décodés par riscv-coq ([t8-compcert-riscv-coq-cadrage.md](t8-compcert-riscv-coq-cadrage.md)) ; la sémantique de l'Asm n'est toujours pas reliée |
 | T9 | Convention d'appel CompCert ↔ noyau | partiel | empreinte en registres prouvée et comparée à CompCert ; le reste est T8 |
 | T10 | Horloge, alimentation, aléas physiques | admis | hors modèle |
 | T11 | Preuves du pipeline Kami désactivées en amont | fermé (2026-10-10) | réactivées et réparées |
