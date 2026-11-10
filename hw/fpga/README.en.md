@@ -8,6 +8,8 @@ place and route on LFE5UM5G-85F/CABGA381 complete, the divided clock network rea
 models, gives the same output as the RTL byte for byte over 12,000,000 cycles; this is not a board trial (pin assignment, clock, physical UART remain to be
 tested): [docs/fpga-postpnr-sim.en.md](../../docs/fpga-postpnr-sim.en.md).
 
+**Bitstream round trip**: `scripts/bit-roundtrip.sh system.bit system.config` reads the bitstream back (`ecpunpack`), re-encodes it (`ecppack`) and gets the same bytes; a configuration with one arc removed gives a different bitstream. The meaning of the bits comes from the Trellis database and remains assumed.
+
 ## Open gap: no board trial
 
 **Nothing of Aizelin has run on a real chip.** The simulation of the routed netlist only covers the logic, assuming the
