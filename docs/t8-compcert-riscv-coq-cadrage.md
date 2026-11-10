@@ -61,9 +61,15 @@ Ce qui est établi (Rocq, `proofs/compcert-bridge/T8Validate.v`, fichiers engend
 
 Rejouer : `scripts/t8-validate.sh [racine-bedrock2]` (construit les programmes, engendre, compile, relève les axiomes, joue les contre-épreuves ; environ 30 s une fois bedrock2 et CompCert construits).
 
+### Simulation par instruction (`proofs/compcert-bridge/T8Sim.v`)
+
+Pour cinq des onze formes (`Pmv`, `Paddiw`, `Paddw`, `Pluiw`, `Pslliw`, soit toutes les formes de registres des deux programmes), un pas de `Asm.exec_instr` sur des registres qui contiennent des `Vint` et l'exécution par riscv-coq de l'instruction que `expand` leur associe (`ExecuteI.execute`, le programme monadique du dépôt, interprété par `run` sur une machine réduite aux registres et au pc) donnent des registres en relation : le registre de CompCert qui contient `Vint n` correspond au mot `ZToReg (Int.unsigned n)`. Les lemmes `expand_*` montrent que ce sont les instructions que le validateur attend. Axiomes relevés : `Archi.ptr64`, `Asm.high_half`/`low_half` (Parameters de CompCert), axiomes classiques de la bibliothèque (`functional_extensionality_dep`, `classic`).
+
+Non simulés : `lbu`, `sw` (mémoire à blocs), `beq`, `j`, `call`, `lla` (le `PC` est une valeur de bloc côté CompCert), `ecall`. La relation ignore `PC` et la mémoire, et ne couvre pas les valeurs autres que `Vint`. L'interprétation `ia` n'est pas celle de MinimalMMIO/PrivPlatform utilisée par `KHw` : leurs actions de registres coïncident par lecture, sans lemme.
+
 ## 5. Ce que ce palier ne donne pas
 
-- **T8 n'est pas fermé.** Aucun lien entre `Asm.exec_instr` et `Execute` : mémoire à blocs, `Vundef`, appels externes, MMIO restent sans relation. Le palier ne montre que « le binaire est la traduction attendue de l'Asm de CompCert » ; la sémantique de cet Asm reste celle de CompCert.
+- **T8 n'est pas fermé.** Le lien entre `Asm.exec_instr` et `Execute` n'existe que pour cinq formes de registres, sans `PC` ni mémoire : mémoire à blocs, `PC`, `Vundef`, appels externes, MMIO restent sans relation. Le palier ne montre que « le binaire est la traduction attendue de l'Asm de CompCert » ; la sémantique de cet Asm reste celle de CompCert.
 - **`expand` est écrite à la main** (onze formes) : c'est la spécification de `as`/`ld` que le contrôle confronte aux octets, pas un théorème sur ces outils. Elle est exacte sur ces deux binaires ; une erreur de ma part qui coïnciderait avec une erreur de l'assembleur passerait.
 - **Le texte `.s` n'est pas l'`Asm.program` interne.** `scripts/t8-asm-to-coq.py` relit le texte imprimé par `TargetPrinter.ml` (lecture stricte : toute ligne inconnue fait échouer) ; une erreur de l'imprimeur n'est pas détectée (T7). Aucun accès à l'AST interne : `-sdump` est vide.
 - Seul `main` est validé ; `_start`/`_halt` (`crt0.s`) et les trois appels (`sys.s`) sont pinglés par `KernelAbi`, pas par ce contrôle.
@@ -74,7 +80,7 @@ Rejouer : `scripts/t8-validate.sh [racine-bedrock2]` (construit les programmes, 
 
 | Étape | Contenu | Estimation |
 |---|---|---|
-| a. Simulation par instruction | pour les 11 formes, un pas `Asm.exec_instr` (état `regset`/`mem`) contre l'exécution de leur expansion dans riscv-coq, sous une relation d'états explicite (`Vint n` ↔ mot ; un bloc de code ↔ adresses) | 2 à 3 semaines |
+| a. Simulation par instruction | faite pour les 5 formes de registres ; reste `beq`, `j`, `call`, `lla` (relation sur `PC` : bloc de code ↔ adresses) et, avec b, `lbu`/`sw`, puis le passage à l'interprétation de MinimalMMIO/PrivPlatform | 1 à 2 semaines |
 | b. Mémoire | relation bloc ↔ octets plats pour les accès `lbu`/`sw` de `main` et le graphe de symboles (`msg` en `.rodata`, pile) | 3 à 5 semaines |
 | c. Appel externe et MMIO | instancier `external_functions_sem` pour `sys_send`/`sys_recv`/`sys_yield` et l'écriture du port, relier à la pile `ecall` + noyau (voir T9) | 4 à 8 semaines |
 | d. Imprimeur | relier `TargetPrinter.ml` à l'AST : un validateur extrait de l'AST (patch de CompCert) ou la vérification de l'assembleur par la voie de CompCertELF/APLAS 2023 | 2 à 4 semaines pour un validateur, davantage pour une preuve |

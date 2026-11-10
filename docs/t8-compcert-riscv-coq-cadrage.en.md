@@ -61,9 +61,15 @@ Established (Rocq, `proofs/compcert-bridge/T8Validate.v`, generated files `T8Pro
 
 Replay: `scripts/t8-validate.sh [bedrock2-root]` (builds the programs, generates, compiles, lists axioms, runs the counter-tests; about 30 s once bedrock2 and CompCert are built).
 
+### Per-instruction simulation (`proofs/compcert-bridge/T8Sim.v`)
+
+For five of the eleven forms (`Pmv`, `Paddiw`, `Paddw`, `Pluiw`, `Pslliw`, i.e. every register-only form of the two programs), one step of `Asm.exec_instr` on registers holding `Vint` values and the execution by riscv-coq of the instruction `expand` associates with them (`ExecuteI.execute`, the repository's monadic program, interpreted by `run` on a machine reduced to registers and pc) give related registers: the CompCert register holding `Vint n` corresponds to the word `ZToReg (Int.unsigned n)`. The `expand_*` lemmas show these are the instructions the validator expects. Axioms listed: `Archi.ptr64`, `Asm.high_half`/`low_half` (CompCert Parameters), the library's classical axioms (`functional_extensionality_dep`, `classic`).
+
+Not simulated: `lbu`, `sw` (block memory), `beq`, `j`, `call`, `lla` (`PC` is a block value on the CompCert side), `ecall`. The relation ignores `PC` and memory, and does not cover values other than `Vint`. The interpretation `ia` is not the MinimalMMIO/PrivPlatform one used by `KHw`: their register actions coincide by reading, with no lemma.
+
 ## 5. What this step does not give
 
-- **T8 is not closed.** No link between `Asm.exec_instr` and `Execute`: block memory, `Vundef`, external calls, MMIO remain unrelated. The step only shows "the binary is the expected translation of CompCert's Asm"; the semantics of that Asm remains CompCert's.
+- **T8 is not closed.** The link between `Asm.exec_instr` and `Execute` exists only for five register forms, without `PC` or memory: block memory, `PC`, `Vundef`, external calls, MMIO remain unrelated. The step only shows "the binary is the expected translation of CompCert's Asm"; the semantics of that Asm remains CompCert's.
 - **`expand` is hand-written** (eleven forms): it is the specification of `as`/`ld` that the check confronts with the bytes, not a theorem about those tools. It is exact on these two binaries; a mistake of mine coinciding with an assembler mistake would pass.
 - **The `.s` text is not the internal `Asm.program`.** `scripts/t8-asm-to-coq.py` re-reads the text printed by `TargetPrinter.ml` (strict reading: any unknown line fails); an error of the printer is not detected (T7). No access to the internal AST: `-sdump` is empty.
 - Only `main` is validated; `_start`/`_halt` (`crt0.s`) and the three calls (`sys.s`) are pinned by `KernelAbi`, not by this check.
@@ -74,7 +80,7 @@ Replay: `scripts/t8-validate.sh [bedrock2-root]` (builds the programs, generates
 
 | Step | Content | Estimate |
 |---|---|---|
-| a. Per-instruction simulation | for the 11 forms, one `Asm.exec_instr` step (`regset`/`mem` state) against the execution of their expansion in riscv-coq, under an explicit state relation (`Vint n` ↔ word; a code block ↔ addresses) | 2–3 weeks |
+| a. Per-instruction simulation | done for the 5 register forms; remaining `beq`, `j`, `call`, `lla` (relation on `PC`: code block ↔ addresses) and, with b, `lbu`/`sw`, then moving to the MinimalMMIO/PrivPlatform interpretation | 1–2 weeks |
 | b. Memory | block ↔ flat-bytes relation for `main`'s `lbu`/`sw` accesses and the symbol graph (`msg` in `.rodata`, stack) | 3–5 weeks |
 | c. External call and MMIO | instantiate `external_functions_sem` for `sys_send`/`sys_recv`/`sys_yield` and the port write, relate to the `ecall` + kernel stack (see T9) | 4–8 weeks |
 | d. Printer | relate `TargetPrinter.ml` to the AST: a validator extracted from the AST (CompCert patch) or verifying the assembler via the CompCertELF / APLAS 2023 route | 2–4 weeks for a validator, more for a proof |

@@ -1,6 +1,6 @@
 #!/bin/bash
 # T8 : validation de traduction « assembleur de CompCert -> binaire lu par riscv-coq » pour les deux programmes utilisateur
-# (docs/t8-validation-asm.md).  Étapes :
+# (docs/t8-compcert-riscv-coq-cadrage.md).  Étapes :
 #  1. construit producer/consumer avec scripts/build-user.sh (CompCert -fno-fpu, as, ld) dans $OUT/user ;
 #  2. relit l'assembleur .s de CompCert (scripts/t8-asm-to-coq.py, lecture stricte) et le binaire, engendre T8Producer.v / T8Consumer.v ;
 #  3. compile proofs/compcert-bridge/T8Validate.v puis ces fichiers : pour chaque fonction, les mots du binaire décodés par
@@ -25,25 +25,30 @@ gen() { # gen NOM ASM ELF BIN OUT.v
 }
 cp "$root/proofs/compcert-bridge/T8Validate.v" "$R"/
 (cd "$R" && rocq c "${flags[@]}" T8Validate.v > T8Validate.log 2>&1) || { grep -v "^Warning" "$R/T8Validate.log" | head -30; exit 1; }
+cp "$root/proofs/compcert-bridge/T8Sim.v" "$R"/
+(cd "$R" && rocq c "${flags[@]}" T8Sim.v > T8Sim.log 2>&1) || { grep -v "^Warning" "$R/T8Sim.log" | head -30; echo "ÉCHEC : T8Sim" >&2; exit 1; }
 gen Producer "$U/producer.s" "$U/producer.elf" "$U/producer.bin" "$R/T8Producer.v"
 gen Consumer "$U/consumer.s" "$U/consumer.elf" "$U/consumer.bin" "$R/T8Consumer.v"
 for f in T8Producer T8Consumer; do
   (cd "$R" && rocq c "${flags[@]}" $f.v > $f.log 2>&1) || { grep -v "^Warning" "$R/$f.log" | head -30; echo "ÉCHEC : $f" >&2; exit 1; }
 done
 # Axiomes de chaque théorème (attendu : aucun).
-{ echo "From t8 Require Import T8Producer T8Consumer."
+{ echo "From t8 Require Import T8Producer T8Consumer T8Sim."
   for f in Producer Consumer; do
     grep -E "^Theorem " "$R/T8$f.v" | sed -E 's/^Theorem ([A-Za-z0-9_]+) .*/\1/' | while read -r t; do echo "Print Assumptions $t."; done
   done; } > "$R/T8Assump.v"
+for t in sim_addi sim_mv sim_add sim_lui sim_slli expand_lui; do echo "Print Assumptions T8Sim.$t." >> "$R/T8Assump.v"; done
 (cd "$R" && rocq c "${flags[@]}" T8Assump.v > T8Assump.log 2>&1) || { cat "$R/T8Assump.log" | head; exit 1; }
-# Seul axiome admis : Archi.ptr64 (Parameter de CompCert, cité dans l'hypothèse Archi.ptr64 = false des énoncés).
+OKAX="^(Archi\.ptr64 : bool|Asm\.(high|low)_half|FunctionalExtensionality\.functional_extensionality_dep|Classical_Prop\.classic|ClassicalDedekindReals\.(sig_not_dec|sig_forall_dec)|PropExtensionality\.propositional_extensionality|Eqdep\.Eq_rect_eq\.eq_rect_eq)"
+# Axiomes admis : Parameters de CompCert (Archi.ptr64, cité dans l'hypothèse Archi.ptr64 = false des énoncés ; Asm.high_half/low_half
+# via exec_instr) et axiomes classiques de la bibliothèque (riscv-coq, Zmod). Les théorèmes de validation n'ont que Archi.ptr64.
 t=$(grep -c "^Print Assumptions" "$R/T8Assump.v" || true)
 n=$(grep -c "^Closed under the global context\|^Axioms:" "$R/T8Assump.log" || true)
 if [ "$n" != "$t" ]; then echo "relevé des axiomes incomplet ($n sur $t)" >&2; exit 1; fi
-if grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump.log" | grep -Ev "^Archi\.ptr64 : bool" | grep -q .; then
-  echo "axiome inattendu :" >&2; grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump.log" | grep -Ev "^Archi\.ptr64 : bool" >&2; exit 1
+if grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump.log" | grep -Ev "$OKAX" | grep -q .; then
+  echo "axiome inattendu :" >&2; grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump.log" | grep -Ev "$OKAX" >&2; exit 1
 fi
-echo "T8 : $t théorèmes (fonctions, données, rejets de toutes les altérations d'un bit), seul axiome Archi.ptr64 (Parameter de CompCert)"
+echo "T8 : $t théorèmes (fonctions, données, rejets de toutes les altérations d'un bit, simulations par instruction), axiomes : Parameters de CompCert (Archi.ptr64, Asm.high_half/low_half) et axiomes classiques de la bibliothèque"
 echo "   producer : $(grep -c '^Theorem' "$R/T8Producer.v") théorèmes ; consumer : $(grep -c '^Theorem' "$R/T8Consumer.v")"
 
 # ---- contre-épreuves au niveau du script : l'altération DOIT être refusée ----
@@ -68,4 +73,4 @@ neg "octet de donnée du producteur modifié"
 cp "$U/consumer.bin" "$R/consumer.mut.bin"; printf '\x13' | dd of="$R/consumer.mut.bin" bs=1 seek=$((0x3038 - 0x3000)) conv=notrunc 2>/dev/null
 gen Consumer "$U/consumer.s" "$U/consumer.elf" "$R/consumer.mut.bin" "$R/T8Neg.v" > /dev/null
 neg "octet du code du consommateur modifié"
-echo "T8 : validation de traduction OK (hors confiance : voir docs/t8-validation-asm.md)"
+echo "T8 : validation de traduction OK (hors confiance : voir docs/t8-compcert-riscv-coq-cadrage.md)"
