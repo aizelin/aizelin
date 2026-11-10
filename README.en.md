@@ -46,7 +46,7 @@ flowchart TB
   IMG["RV32IM image"] -->|"proved byte by byte"| SPEC
   SPEC["ISA specification"] -.->|"proved refinement"| CPU
   CPU["Kami processor p4mm"] -->|"bsc · checked rule by rule"| RTL
-  RTL["Verilog"] -->|"Yosys · half verified"| NET
+  RTL["Verilog"] -->|"Yosys · checked step by step"| NET
   NET["ECP5 netlist"] -->|"nextpnr · output compared with input"| FPGA["FPGA · never run on a board"]
 ```
 
@@ -59,7 +59,7 @@ flowchart TB
 | Kami processor | **proved**: pipeline refinement, traps, CSRs, PMP, progress | the Rocq kernel (T1) |
 | Generated Verilog | **formally checked**, not proved end to end: 24 rules out of 24 equal to Kami's, `bsc`'s scheduler, each stage against the ISA | `bsc`, Yosys reading the Verilog, the SystemVerilog semantics written here (T3) |
 | Peripherals | **formally checked**: RAM, CLINT, UART, decoding, composition with the processor | the link to the `iom`/`mm` modules of the theorem (T6) |
-| Gate netlist | **half verified**: the translation to gates is proved equivalent; before it, simulation identical to the RTL and equivalence bounded to 140 cycles | the first half of Yosys: coarse optimisations, memories, multipliers (T4) |
+| Gate netlist | **checked** for this design: every step of synthesis is proved, from the circuit read by Yosys to the final netlist | Yosys reading the Verilog, the decomposition of the multiplier, the model of the RAM blocks (T4) |
 | FPGA | **checked** for this design: placed-and-routed netlist equivalent to Yosys's, flip-flop by flip-flop; simulated over 12 million cycles | the semantics of the ECP5 cells, the bitstream, the chip (T5, T10) |
 
 Link by link, with the commands: [docs/chaine-de-confiance.en.md](docs/chaine-de-confiance.en.md).
@@ -72,7 +72,7 @@ No. The theorem is about two mathematical objects: the **Kami semantics** (the m
 |---|---|---|
 | C → machine code | CompCert's `Asm` semantics and riscv-coq's are two distinct models that nothing relates; the assembler and linker are not verified | the proof is done directly on the binary, without CompCert |
 | Kami → Verilog | `bsc`, the Bluespec compiler, is not verified | its output is compared with Kami rule by rule, for every state |
-| Verilog → gates | Yosys is not verified, and equivalence of the whole design does not conclude (eqy, ABC, rIC3) | the second half of synthesis is proved equivalent; the first is simulated and bounded |
+| Verilog → gates | Yosys is not verified | its output is proved equivalent to its input, step by step; the reading of the Verilog and the decomposition of the multiplier remain |
 | Gates → chip | nextpnr is not verified; the bitstream format is reverse-engineered | nextpnr's output is compared with its input, flip-flop by flip-flop; the bitstream is read back |
 | Chip → physics | clock, power, fabrication: outside any formal model | nothing; no test on a board |
 
@@ -110,7 +110,7 @@ By increasing cost. Nothing here needs a new idea before the "research" line.
 |---|---|---|
 | Test on an ECP5 board (bitstream ready, [hw/fpga/README.en.md](hw/fpga/README.en.md)) | first contact with silicon (T5, T10) | a board, a few days |
 | sky130 cell timing: the other cells, flip-flops, slow and fast corners | PDK consistency beyond 10 cells | hours of computation |
-| First half of synthesis: memories, multiplier, removed registers | the rest of Yosys, for this design (T4) | weeks, uncertain outcome |
+| Decomposition of the 64-bit multiplier; reading the Verilog with a second tool | the rest of Yosys, for this design (T4) | weeks |
 | Latency bound in cycles | real time (T14) | weeks |
 | Relate `system.v` to the `iom`/`mm` modules in Rocq | T6 | weeks |
 | Multi-cycle divider | frequency and area | weeks, proofs to redo |
