@@ -15,7 +15,7 @@ Status on 2026-11-10. One line per gap; the dated detail, with commands and meas
 | T3 | Kami → Bluespec → `bsc` → Verilog | open, mitigated | 24 rules out of 24 equal to Kami's, text read back by a SystemVerilog semantics in Rocq; that semantics, the wiring of the comparisons, `bsc`, Yosys and the extracted OCaml code remain |
 | T4 | Yosys, RTL → gates | open, mitigated | synthesis proved step by step, from the circuit read by Yosys to the final netlist; decomposition of the multiplier included; reading of the processor's Verilog cross-checked by Icarus Verilog; still assumed: the reading of `system.v` and `RegFile.v` and the models of the RAM and multiplier blocks |
 | T5 | nextpnr, bitstream, FPGA | open, point of attention | placed-and-routed netlist equivalent to Yosys's (flip-flop by flip-flop, under a cell semantics written here) and simulated over 12,000,000 cycles, bitstream read back and re-encoded identically; no board trial |
-| T6 | Peripherals | open, mitigated | `system.v` verified with SymbiYosys and composed with `mkTop.v`; the theorem's `iom`/`mm` modules are not extracted |
+| T6 | Peripherals | open, mitigated | `system.v` verified with SymbiYosys and composed with `mkTop.v`; in Rocq, a Kami model of the memory system (two-slot queues, RAM, ten registers) refines `iom ++ mm` and `hw_system_sys` carries the theorem over; the link between this model and `system.v` is not mechanised |
 | T7 | CompCert outside its proof, assembler, linker | partial | validator on the two binaries |
 | T8 | CompCert's `Asm` semantics not related to riscv-coq | open | bypassed: the proof is about the machine code |
 | T9 | CompCert ↔ kernel calling convention | partial | register footprint proved and compared with CompCert; the rest is T8 |
