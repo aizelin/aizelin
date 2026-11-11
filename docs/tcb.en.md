@@ -17,7 +17,7 @@ Status on 2026-11-10. One line per gap; the dated detail, with commands and meas
 | T5 | nextpnr, bitstream, FPGA | open, point of attention | placed-and-routed netlist equivalent to Yosys's (flip-flop by flip-flop, under a cell semantics written here) and simulated over 12,000,000 cycles, bitstream read back and re-encoded identically; no board trial |
 | T6 | Peripherals | open, mitigated | `system.v` verified with SymbiYosys and composed with `mkTop.v`; the theorem's `iom`/`mm` modules are not extracted |
 | T7 | CompCert outside its proof, assembler, linker | partial | validator on the two binaries |
-| T8 | CompCert's `Asm` semantics not related to riscv-coq | open, mitigated | bypassed: the proof is about the machine code; the Asm CompCert emitted for the two programs' `main` is checked equal to the bytes decoded by riscv-coq ([t8-compcert-riscv-coq-cadrage.en.md](t8-compcert-riscv-coq-cadrage.en.md)); the Asm semantics is still not linked |
+| T8 | CompCert's `Asm` semantics not related to riscv-coq | open, mitigated | bypassed: the proof is about the machine code; CompCert's internal Asm for the two programs' `main` (AST dumped by `ccomp -sdump`, Aizelin patch; the printer's text is cross-checked: identical) is checked equal to the bytes decoded by riscv-coq ([t8-compcert-riscv-coq-cadrage.en.md](t8-compcert-riscv-coq-cadrage.en.md)); the Asm semantics is still not linked |
 | T9 | CompCert ↔ kernel calling convention | partial | register footprint proved and compared with CompCert; the rest is T8 |
 | T10 | Clock, power, physical faults | assumed | outside the model |
 | T11 | Kami pipeline proofs disabled upstream | closed (2026-10-10) | re-enabled and repaired |
