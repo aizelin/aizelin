@@ -30,6 +30,22 @@ for f in T8Sim T8Link T8Mem T8Step T8Run T8Ext; do
   [ $f != T8Sim ] && cp "$root/proofs/compcert-bridge/$f.v" "$R"/
   (cd "$R" && rocq c "${flags[@]}" $f.v > $f.log 2>&1) || { grep -v "^Warning" "$R/$f.log" | head -30; echo "ÉCHEC : $f" >&2; exit 1; }
 done
+# L3 (T8Real : ia contre MinimalMMIO / PrivPlatform) et L2 (T8Kernel : aller-retour du noyau -> ecall_contract).
+# Demandent le dossier processor de bedrock2 construit (PrivPlatform) ; T8Kernel demande en plus les .vo du noyau (KB, produits
+# par scripts/kernel-build.sh, dans le MÊME univers de .vo que $B : même riscv-coq, même processor).
+KB=${KB:-$HOME/kernel-build}
+pflags=("${flags[@]}" -Q "$B/processor/src/processor" processor -Q "$B/deps/kami/Kami" Kami -Q "$B/bedrock2/src/bedrock2" bedrock2
+        -Q "$B/compiler/src/compiler" compiler -Q "$B/LiveVerif/src/LiveVerif" LiveVerif)
+cp "$root/proofs/compcert-bridge/T8Real.v" "$R"/
+(cd "$R" && rocq c "${pflags[@]}" T8Real.v > T8Real.log 2>&1) || { grep -v "^Warning" "$R/T8Real.log" | head -30; echo "ÉCHEC : T8Real" >&2; exit 1; }
+KERNEL=0
+if [ -f "$KB/KChain9.vo" ] && [ -f "$B/processor/src/processor/PrivPlatform.vo" ]; then
+  cp "$root/proofs/compcert-bridge/T8Kernel.v" "$R"/
+  (cd "$R" && rocq c "${pflags[@]}" -Q "$KB" '' T8Kernel.v > T8Kernel.log 2>&1) || { grep -v "^Warning" "$R/T8Kernel.log" | head -30; echo "ÉCHEC : T8Kernel" >&2; exit 1; }
+  KERNEL=1
+else
+  echo "T8Kernel NON compilé : pas de .vo du noyau dans KB=$KB (KChain9.vo)" >&2
+fi
 gen Producer "$U/producer.s" "$U/producer.elf" "$U/producer.bin" "$R/T8Producer.v"
 gen Consumer "$U/consumer.s" "$U/consumer.elf" "$U/consumer.bin" "$R/T8Consumer.v"
 for f in T8Producer T8Consumer; do
@@ -56,6 +72,20 @@ if [ "$n" != "$t" ]; then echo "relevé des axiomes incomplet ($n sur $t)" >&2; 
 if grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump.log" | grep -Ev "$OKAX" | grep -q .; then
   echo "axiome inattendu :" >&2; grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump.log" | grep -Ev "$OKAX" >&2; exit 1
 fi
+# Axiomes des théorèmes de T8Real (L3) et T8Kernel (L2) : les mêmes classiques/Parameters que ci-dessus, rien d'autre.
+{ echo "From t8 Require Import T8Real."; [ $KERNEL = 1 ] && echo "From t8 Require Import T8Kernel."
+  for th in ia_restriction run_restriction run_restriction_priv translate_is_return cycle_restriction iaG_ia stepG_step; do echo "Print Assumptions T8Real.$th."; done
+  if [ $KERNEL = 1 ]; then for th in ecall_contract_from_roundtrip reduce_Rm ctxs_roundtrip roundtrip_regs ecall_contract_from_kernel; do echo "Print Assumptions T8Kernel.$th."; done; fi
+} > "$R/T8Assump2.v"
+kf=(); [ $KERNEL = 1 ] && kf=(-Q "$KB" '')
+(cd "$R" && rocq c "${pflags[@]}" "${kf[@]}" T8Assump2.v > T8Assump2.log 2>&1) || { head -30 "$R/T8Assump2.log"; exit 1; }
+t2=$(grep -c "^Print Assumptions" "$R/T8Assump2.v" || true)
+n2=$(grep -c "^Closed under the global context\|^Axioms:" "$R/T8Assump2.log" || true)
+if [ "$n2" != "$t2" ]; then echo "relevé des axiomes de T8Real/T8Kernel incomplet ($n2 sur $t2)" >&2; exit 1; fi
+if grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump2.log" | grep -Ev "$OKAX" | grep -q .; then
+  echo "axiome inattendu (T8Real/T8Kernel) :" >&2; grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump2.log" | grep -Ev "$OKAX" >&2; exit 1
+fi
+echo "T8Real : ia_restriction, run_restriction(_priv), cycle_restriction ; T8Kernel : $( [ $KERNEL = 1 ] && echo 'ecall_contract_from_kernel (hypothèses Hsp et Hmem explicites)' || echo 'non compilé' ) : $t2 relevés d'axiomes"
 echo "T8 : $t théorèmes (fonctions, données, rejets de toutes les altérations d'un bit, simulations par instruction), axiomes : Parameters de CompCert (Archi.ptr64, Asm.high_half/low_half) et axiomes classiques de la bibliothèque"
 echo "   producer : $(grep -c '^Theorem' "$R/T8Producer.v") théorèmes ; consumer : $(grep -c '^Theorem' "$R/T8Consumer.v")"
 
