@@ -42,7 +42,10 @@ Definition memops_ok (addr: block -> Z -> Z) (m: Memory.Mem.mem) (rs: regset) (i
       (forall b1 o1 b2 o2, Mem.valid_pointer m b1 o1 = true -> Mem.valid_pointer m b2 o2 = true ->
          (b1, o1) <> (b2, o2) -> addr b1 o1 mod 4294967296 <> addr b2 o2 mod 4294967296) /\
       ((exists v m', rs (IR rsrc) = Vint v /\ Mem.store Mint32 m b (Ptrofs.unsigned (Ptrofs.add o n)) (Vint v) = Some m') \/
-       (exists bv ov m', rs (IR rsrc) = Vptr bv ov /\ Mem.store Mint32 m b (Ptrofs.unsigned (Ptrofs.add o n)) (Vptr bv ov) = Some m'))
+       (exists bv ov m', rs (IR rsrc) = Vptr bv ov /\ Mem.store Mint32 m b (Ptrofs.unsigned (Ptrofs.add o n)) (Vptr bv ov) = Some m') \/
+       (exists m', rs (IR rsrc) = Vundef /\ Mem.store Mint32 m b (Ptrofs.unsigned (Ptrofs.add o n)) Vundef = Some m'))
+  | Paddw _ a c => exists bb o n, rs##a = Vptr bb o /\ rs##c = Vint n /\
+      (forall z, (ZToReg (addr bb z) : W) = ZToReg (addr bb 0 + z))
   | Pallocframe sz pos => exists bsp osp m1 stk m2, rs (IR X2) = Vptr bsp osp /\
       Mem.alloc m 0 sz = (m1, stk) /\
       Mem.store Mint32 m1 stk (Ptrofs.unsigned (Ptrofs.add Ptrofs.zero pos)) (Vptr bsp osp) = Some m2 /\
@@ -81,6 +84,16 @@ Proof.
   - destruct (nextaddr f bf a0 symaddr Hlen o ins Hi) as [Hn1 Hn2].
     pose proof S as S0.
     destruct ins; simpl in Hops; try (exfalso; exact Hops).
+    + (* Paddw : pointeur + entier *)
+      destruct Hops as (b & o1 & k & Hr1 & Hr2 & Hlin).
+      rewrite expand_add in Hl. inversion Hl. subst l.
+      assert (H4: forall b0 o0, rs PC = Vptr b0 o0 -> addr b0 (Ptrofs.unsigned o0 + 1) = addr b0 (Ptrofs.unsigned o0) + 4 /\ Ptrofs.unsigned o0 + 1 < M32).
+      { intros b0 o0 H. rewrite HPC in H. inversion H. subst. split; [|exact Hn2]. rewrite Hn1. unfold sz. simpl. lia. }
+      destruct (sim_add_ptr addr Hp ge f m rs s rd rs1 rs2 b o1 k S0 Hr1 Hr2 Hlin H4) as (Hex & Hst & Hs).
+      exists (nextinstr (rs#(IR rd) <- (Vptr b (Ptrofs.add o1 (Ptrofs.of_int k))))), m,
+        (adv (setr s (rnum rd) (ZToReg (addr b (Ptrofs.unsigned (Ptrofs.add o1 (Ptrofs.of_int k))))))).
+      split; [exact Hex | split; [intros Q; rewrite steps_one; apply Hst | split; [exact Hs |]]].
+      apply mrel_adv. apply mrel_setr; [pose proof (rnum_small rd); unfold MB; lia | exact M].
     + (* Plbu *)
       destruct ofs as [n|? ?]; [|exfalso; exact Hops].
       destruct Hops as (b & o1 & k & Hra & Hld & Hlin).
@@ -94,7 +107,7 @@ Proof.
       apply mrel_adv. apply mrel_setr; [pose proof (rnum_small rd); unfold MB; lia | exact M].
     + (* Psw *)
       destruct ofs as [n|? ?]; [|exfalso; exact Hops].
-      destruct Hops as (b & o1 & Hra & Hlin & Hrng & Hsep & [(v & m' & Hv & Hst) | (bv & ov & m' & Hv & Hst)]).
+      destruct Hops as (b & o1 & Hra & Hlin & Hrng & Hsep & [(v & m' & Hv & Hst) | [(bv & ov & m' & Hv & Hst) | (m' & Hv & Hst)]]).
       all: cbn [expand ofs_val bind] in Hl; inversion Hl; subst l.
       all: assert (H4: forall b0 o0, rs PC = Vptr b0 o0 -> addr b0 (Ptrofs.unsigned o0 + 1) = addr b0 (Ptrofs.unsigned o0) + 4 /\ Ptrofs.unsigned o0 + 1 < M32)
         by (intros b0 o0 H; rewrite HPC in H; inversion H; subst; split; [|exact Hn2]; rewrite Hn1; unfold sz; simpl; lia).
@@ -103,6 +116,10 @@ Proof.
         exists (nextinstr rs), m'. eexists.
         split; [exact Hex | split; [intros Q; rewrite steps_one; apply Hst' | split; [exact Hs | exact Hm]]].
       * destruct (sim_sw_ptr addr Hp ge f m m' rs s ra rs0 n b o1 bv ov S0 M Hra Hv Hst Hrng Hlin Hsep H4) as (Hex & Hst' & Hs & Hm).
+        rewrite (signed_s32 Hp n) in Hst'.
+        exists (nextinstr rs), m'. eexists.
+        split; [exact Hex | split; [intros Q; rewrite steps_one; apply Hst' | split; [exact Hs | exact Hm]]].
+      * destruct (sim_sw_undef addr Hp ge f m m' rs s ra rs0 n b o1 S0 M Hra Hv Hst Hrng Hlin Hsep H4) as (Hex & Hst' & Hs & Hm).
         rewrite (signed_s32 Hp n) in Hst'.
         exists (nextinstr rs), m'. eexists.
         split; [exact Hex | split; [intros Q; rewrite steps_one; apply Hst' | split; [exact Hs | exact Hm]]].
