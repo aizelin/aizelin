@@ -127,9 +127,10 @@ Theorem sim_ext_void (addr: block -> Z -> Z) (k: Z) rs m s rp bs bf o1 w
   (S: srel addr rs s) (M: mrel addr m s)
   (HPC: rs PC = Vptr bs Ptrofs.zero) (HRA: rs (IR X1) = Vptr bf o1)
   (Hrng: 0 <= addr bf (Ptrofs.unsigned o1) < M32) (Hal: addr bf (Ptrofs.unsigned o1) mod 4 = 0) :
-  stepsE addr w [IInstruction (Addi 17 0 k); CSRInstruction Ecall; IInstruction (Jalr 0 1 0)] s
-    (fun s2 => srel addr ((set_pair rp Vundef (undef_caller_save_regs rs)) # PC <- (rs (IR X1))) s2 /\ mrel addr m s2).
+  forall P, (forall s2, srel addr ((set_pair rp Vundef (undef_caller_save_regs rs)) # PC <- (rs (IR X1))) s2 -> mrel addr m s2 -> P s2) ->
+  stepsE addr w [IInstruction (Addi 17 0 k); CSRInstruction Ecall; IInstruction (Jalr 0 1 0)] s P.
 Proof.
+  intros P HP.
   pose proof S as S0. destruct S as (R & RP & Pr).
   cbn [stepsE]. rewrite step_addi. cbv beta.
   intros s2 (C1 & C2 & C3 & C4).
@@ -154,7 +155,7 @@ Proof.
     change (regs s1 (rnum r)) with (if rnum r =? 17 then (Utility.add (getr s 0) (ZToReg k)) else regs s (rnum r)).
     destruct (rnum r =? 17) eqn:E17; [|reflexivity].
     apply Z.eqb_eq in E17. exfalso. apply N17. apply rnum_inj. exact E17. }
-  split.
+  apply HP.
   - split; [|split].
     + intros r n H. destruct (ext_void_inv rs rp (rs (IR X1)) r (Vint n) ltac:(discriminate) H) as (HU & N10 & N11 & N17).
       rewrite getr_pc_indep. rewrite (Gk r N11 N17). apply R. exact (kept_val rs r (Vint n) ltac:(discriminate) HU).
@@ -184,10 +185,11 @@ Theorem sim_ext_recv (addr: block -> Z -> Z) rs m s n bs bf o1 w
   (HPC: rs PC = Vptr bs Ptrofs.zero) (HRA: rs (IR X1) = Vptr bf o1)
   (Hw: w = ZToReg (Int.unsigned n))
   (Hrng: 0 <= addr bf (Ptrofs.unsigned o1) < M32) (Hal: addr bf (Ptrofs.unsigned o1) mod 4 = 0) :
+  forall P, (forall s2, srel addr ((set_pair (One (IR X10)) (Vint n) (undef_caller_save_regs rs)) # PC <- (rs (IR X1))) s2 -> mrel addr m s2 -> P s2) ->
   stepsE addr w [IInstruction (Addi 11 0 (-1)); IInstruction (Addi 17 0 2); CSRInstruction Ecall;
-                 IInstruction (Addi 10 11 0); IInstruction (Jalr 0 1 0)] s
-    (fun s2 => srel addr ((set_pair (One (IR X10)) (Vint n) (undef_caller_save_regs rs)) # PC <- (rs (IR X1))) s2 /\ mrel addr m s2).
+                 IInstruction (Addi 10 11 0); IInstruction (Jalr 0 1 0)] s P.
 Proof.
+  intros P HP.
   pose proof S as S0. destruct S as (R & RP & Pr).
   cbn [stepsE]. rewrite step_addi. cbv beta. rewrite step_addi. cbv beta.
   intros s2 (C1 & C2 & C3 & C4).
@@ -228,7 +230,7 @@ Proof.
     apply G2; [pose proof (rnum_small r); unfold MB; lia | intro E; apply N11; apply rnum_inj; exact E | intro E; apply N17; apply rnum_inj; exact E]. }
   assert (G10: getr s3 (rnum X10) = w).
   { unfold s3. rewrite getr_adv. change (getr (setr s2 10 w) (rnum X10)) with (getr (setr s2 (rnum X10) w) (rnum X10)). apply setr_get_same. }
-  split.
+  apply HP.
   - split; [|split].
     + intros r n0 H. destruct (ext_res_inv rs n (rs (IR X1)) r (Vint n0) ltac:(discriminate) H) as [(E1 & E2)|(HU & N10 & N11 & N17)].
       * subst r. injection E2 as E2. subst n0. rewrite getr_pc_indep, G10, Hw. reflexivity.

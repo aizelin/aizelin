@@ -8,7 +8,7 @@ State: [t8-compcert-riscv-coq-cadrage.en.md](t8-compcert-riscv-coq-cadrage.en.md
 
 | WP | Content | Depends on | Branch | Done when | Estimate |
 |---|---|---|---|---|---|
-| L1 | external step in `run_ok`; instantiate `sim_run` on a concrete execution of the producer (genv, `.rodata`, initial `sp`), from start-up to after the first call | — | `t8-compcert-riscv-coq` | theorem `producer_run_sim` with no hypothesis on operands | 2–3 weeks |
+| L1 | external step in `run_ok` (done: `T8Run2.v`, `sim_runx`); instantiate `sim_run` on a concrete execution of the producer (genv, `.rodata`, initial `sp`), from start-up to after the first call | — | `t8-compcert-riscv-coq` | theorem `producer_run_sim` with no hypothesis on operands | 2–3 weeks |
 | L2 | `ecall_contract` from the kernel theorems (`KernelUSys`, `ctxs_trap`, C4 isolation) | L3 | `t8-kernel-link` | theorem `ecall_contract_from_kernel`, or the exact list of missing hypotheses | 4–8 weeks |
 | L3 | the reduced interpretation (`ia`, `step`) is a restriction of MinimalMMIO / PrivPlatform's (`run1`) for registers, `pc`, memory and `translate` | — | `t8-kernel-link` | lemma `ia_restriction` | 2–4 weeks |
 | L4 | CompCert's AST instead of the `.s` text: `-sdump` (`AsmToJSON.ml` is empty) made real by a patch applied by `scripts/setup-compcert.sh`; the generator reads the AST | CompCert built | `t8-ast-dump` | `t8-asm-to-coq.py` without text reading, `t8-validate.sh` green, mutations rejected | 2–3 weeks |

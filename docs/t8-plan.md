@@ -8,7 +8,7 @@
 
 | Lot | Contenu | Dépend de | Branche | Fini quand | Estimation |
 |---|---|---|---|---|---|
-| L1 | étape externe dans `run_ok` ; instancier `sim_run` sur une exécution concrète du producteur (genv, `.rodata`, `sp` initial), du démarrage jusqu'après le premier appel | — | `t8-compcert-riscv-coq` | théorème `producer_run_sim` sans hypothèse sur les opérandes | 2 à 3 semaines |
+| L1 | étape externe dans `run_ok` (fait : `T8Run2.v`, `sim_runx`) ; instancier `sim_run` sur une exécution concrète du producteur (genv, `.rodata`, `sp` initial), du démarrage jusqu'après le premier appel | — | `t8-compcert-riscv-coq` | théorème `producer_run_sim` sans hypothèse sur les opérandes | 2 à 3 semaines |
 | L2 | `ecall_contract` depuis les théorèmes du noyau (`KernelUSys`, `ctxs_trap`, isolation C4) | L3 | `t8-kernel-link` | théorème `ecall_contract_from_kernel`, ou liste exacte des hypothèses qui manquent | 4 à 8 semaines |
 | L3 | l'interprétation réduite (`ia`, `step`) est une restriction de celle de MinimalMMIO / PrivPlatform (`run1`) pour les registres, le `pc`, la mémoire et `translate` | — | `t8-kernel-link` | lemme `ia_restriction` | 2 à 4 semaines |
 | L4 | AST de CompCert au lieu du texte `.s` : `-sdump` (`AsmToJSON.ml` est vide) rendu réel par un patch appliqué par `scripts/setup-compcert.sh` ; le générateur lit l'AST | CompCert construit | `t8-ast-dump` | `t8-asm-to-coq.py` sans lecture de texte, `t8-validate.sh` vert, mutations refusées | 2 à 3 semaines |

@@ -91,6 +91,8 @@ CompCert exécute `call sys_send` par `exec_step_external` : registres indéfini
 
 Exigences sur l'instance de `external_functions_sem` (un `Parameter` de CompCert, fourni à l'extraction seulement) : la mémoire n'est pas modifiée par les trois appels, et le résultat de `sys_recv` est `Vint n` avec `n` la valeur que le noyau dépose dans `a1`. Elles figurent comme hypothèses des énoncés (`Hw`, mémoire inchangée), non démontrées. Hors périmètre : la preuve que le noyau vérifie `ecall_contract` (dans ses propres preuves, avec leurs hypothèses), la correspondance entre les événements de CompCert et les messages du noyau.
 
+`T8Run2.v` : `runx_ok` étend `run_ok` par les deux formes d'étape externe (sans résultat ; résultat entier dans `a0`) avec les prémisses de `exec_step_external` (bloc externe, `extcall_arguments`, `external_call` à mémoire inchangée) ; `sim_runx` compose les pas ordinaires et les appels externes en une suite de segments d'instructions de riscv-coq, indépendante de l'état de riscv-coq, valable pour tout comportement de l'`ecall` permis par `ecall_contract`. Les axiomes relevés pour `sim_runx` incluent les deux `Parameter` de CompCert `external_functions_sem` et `inline_assembly_sem` : l'énoncé est relatif à leur instance.
+
 Non simulés : `Pfreeframe` (jamais exécuté : `main` ne rend pas la main), l'écriture vers le port de sortie (sans sens dans CompCert). Les accès mémoire sont dans `T8Mem.v` ; la relation ne couvre pas les valeurs autres que `Vint` et `Vptr`. L'interprétation `ia` n'est pas celle de MinimalMMIO/PrivPlatform utilisée par `KHw` : leurs actions de registres et de `pc` coïncident par lecture, sans lemme.
 
 ## 5. Ce que ce palier ne donne pas

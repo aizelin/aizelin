@@ -91,6 +91,8 @@ CompCert executes `call sys_send` by `exec_step_external`: registers undefined e
 
 Requirements on the instance of `external_functions_sem` (a CompCert `Parameter`, supplied at extraction only): memory is not modified by the three calls, and `sys_recv`'s result is `Vint n` with `n` the value the kernel deposits in `a1`. They appear as hypotheses of the statements (`Hw`, unchanged memory), not proved. Out of scope: the proof that the kernel satisfies `ecall_contract` (in its own proofs, with their hypotheses), and the correspondence between CompCert events and kernel messages.
 
+`T8Run2.v`: `runx_ok` extends `run_ok` with the two forms of external step (no result; integer result in `a0`) with the premises of `exec_step_external` (external block, `extcall_arguments`, `external_call` with unchanged memory); `sim_runx` composes ordinary steps and external calls into a sequence of riscv-coq instruction segments, independent of the riscv-coq state, valid for every `ecall` behaviour allowed by `ecall_contract`. The axioms listed for `sim_runx` include CompCert's two `Parameter`s `external_functions_sem` and `inline_assembly_sem`: the statement is relative to their instance.
+
 Not simulated: `Pfreeframe` (never executed: `main` does not return), the write to the output port (meaningless in CompCert). Memory accesses are in `T8Mem.v`; the relation does not cover values other than `Vint` and `Vptr`. The interpretation `ia` is not the MinimalMMIO/PrivPlatform one used by `KHw`: their register and `pc` actions coincide by reading, with no lemma.
 
 ## 5. What this step does not give
