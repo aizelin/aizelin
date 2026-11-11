@@ -458,6 +458,161 @@ Proof.
   exists Ls. exact (HLs s0 srel0 mrel0).
 Qed.
 
+(** * Les tours suivants du consommateur (chemin « aucun message ») : un tour est un invariant ([PC] à l'étiquette 9) *)
+
+Definition C5 (R: regset) : regset := nextinstr (R # (IR X10) <- (Val.add (R ## X0) (Vint (Int.repr 0)))).
+Definition C6 (R: regset) : regset :=
+  ((C5 R) # PC <- (Genv.symbol_address ge 1%positive Ptrofs.zero)) # (IR X1) <- (Val.offset_ptr ((C5 R) PC) Ptrofs.one).
+Definition C7 (R: regset) : regset :=
+  (set_pair (loc_external_result (ef_sig ef_recv)) (Vint Int.mone) (undef_caller_save_regs (C6 R))) # PC <- ((C6 R) (IR X1)).
+Definition C8 (R: regset) : regset := nextinstr ((C7 R) # (IR X31) <- (Val.add ((C7 R) ## X0) (Vint (Int.repr (-1))))).
+Definition C9 (R: regset) : regset := (C8 R) # PC <- (Vptr bmain (Ptrofs.repr 13)).
+Definition C10 (R: regset) : regset :=
+  ((C9 R) # PC <- (Genv.symbol_address ge 2%positive Ptrofs.zero)) # (IR X1) <- (Val.offset_ptr ((C9 R) PC) Ptrofs.one).
+Definition C11 (R: regset) : regset :=
+  (set_pair (loc_external_result (ef_sig ef_yield)) Vundef (undef_caller_save_regs (C10 R))) # PC <- ((C10 R) (IR X1)).
+Definition C12 (R: regset) : regset := (C11 R) # PC <- (Vptr bmain (Ptrofs.repr 4)).
+
+Section CTour.
+Variable R : regset.
+Hypothesis HR : R PC = Vptr bmain (Ptrofs.repr 4).
+
+Lemma CPC5 : C5 R PC = Vptr bmain (Ptrofs.repr 5). Proof. unfold C5. pcstep HR. Qed.
+Lemma CX10_5 : C6 R (IR X10) = Vint n0. Proof. reflexivity. Qed.
+Lemma CPC6 : C6 R PC = Vptr brecv Ptrofs.zero.
+Proof. unfold C6. rewrite Pregmap.gso by discriminate. rewrite Pregmap.gss. exact symaddr_recv. Qed.
+Lemma CX1_6 : C6 R (IR X1) = Vptr bmain (Ptrofs.repr 6).
+Proof. unfold C6. rewrite Pregmap.gss. rewrite CPC5. simpl. f_equal. rewrite (padd1 5) by lia. reflexivity. Qed.
+Lemma CPC7 : C7 R PC = Vptr bmain (Ptrofs.repr 6). Proof. unfold C7. rewrite Pregmap.gss. exact CX1_6. Qed.
+Lemma CPC8 : C8 R PC = Vptr bmain (Ptrofs.repr 7). Proof. unfold C8. pcstep CPC7. Qed.
+Lemma CX10_7 : C7 R (IR X10) = Vint Int.mone.
+Proof. unfold C7. rewrite Pregmap.gso by discriminate. rewrite res_recv. cbn [set_pair]. rewrite Pregmap.gss. reflexivity. Qed.
+Lemma CX10_8 : C8 R (IR X10) = Vint Int.mone.
+Proof. unfold C8, nextinstr. rewrite Pregmap.gso by discriminate. rewrite Pregmap.gso by discriminate. exact CX10_7. Qed.
+Lemma CX31_8 : C8 R (IR X31) = Vint nm1. Proof. reflexivity. Qed.
+Lemma CPC9 : C9 R PC = Vptr bmain (Ptrofs.repr 13). Proof. unfold C9. rewrite Pregmap.gss. reflexivity. Qed.
+Lemma CPC10 : C10 R PC = Vptr byield Ptrofs.zero.
+Proof. unfold C10. rewrite Pregmap.gso by discriminate. rewrite Pregmap.gss. exact symaddr_yield. Qed.
+Lemma CX1_10 : C10 R (IR X1) = Vptr bmain (Ptrofs.repr 14).
+Proof. unfold C10. rewrite Pregmap.gss. rewrite CPC9. simpl. f_equal. rewrite (padd1 13) by lia. reflexivity. Qed.
+Lemma CPC11 : C11 R PC = Vptr bmain (Ptrofs.repr 14). Proof. unfold C11. rewrite Pregmap.gss. exact CX1_10. Qed.
+Lemma CPC12 : C12 R PC = Vptr bmain (Ptrofs.repr 4). Proof. unfold C12. rewrite Pregmap.gss. reflexivity. Qed.
+
+Lemma cs4 : exec_instr ge fmain (Paddiw X10 X0 (Int.repr 0)) R mC = Next (C5 R) mC. Proof. reflexivity. Qed.
+Lemma ch4 : ops_ok ge addrf symtab R (Paddiw X10 X0 (Int.repr 0)). Proof. cbn [ops_ok]. exists Int.zero. reflexivity. Qed.
+Lemma ch5 : ops_ok ge addrf symtab (C5 R) (Pjal_s 1%positive signature_main).
+Proof.
+  cbn [ops_ok]. exists brecv, 12380. split; [exact sym_recv|]. split; [reflexivity|].
+  split. { rewrite laddr_other by (unfold brecv, bmain; discriminate). unfold symaddr, base, brecv. simpl. reflexivity. }
+  split; [unfold M32; lia | reflexivity].
+Qed.
+Lemma cs5 : exec_instr ge fmain (Pjal_s 1%positive signature_main) (C5 R) mC = Next (C6 R) mC. Proof. reflexivity. Qed.
+Lemma cargs_recv : extcall_arguments (C6 R) mC (ef_sig ef_recv) [Vint n0].
+Proof.
+  unfold extcall_arguments.
+  assert (E: loc_arguments (ef_sig ef_recv) = [One (Locations.R R10)]) by (vm_compute; reflexivity).
+  rewrite E. constructor; [constructor; exact (extcall_arg_reg (C6 R) mC R10) |]. constructor.
+Qed.
+Lemma ch6 : ops_ok ge addrf symtab (C7 R) (Paddiw X31 X0 (Int.repr (-1))). Proof. cbn [ops_ok]. exists Int.zero. reflexivity. Qed.
+Lemma cs6 : exec_instr ge fmain (Paddiw X31 X0 (Int.repr (-1))) (C7 R) mC = Next (C8 R) mC. Proof. reflexivity. Qed.
+Lemma ch7 : ops_ok ge addrf symtab (C8 R) (Pbeqw (X X10) (X X31) 2%positive).
+Proof. cbn [ops_ok]. split; [exists Int.mone; exact CX10_8 | exists nm1; exact CX31_8]. Qed.
+Lemma cs7 : exec_instr ge fmain (Pbeqw (X X10) (X X31) 2%positive) (C8 R) mC = Next (C9 R) mC.
+Proof.
+  cbn [exec_instr]. change ((C8 R) ## (X X10)) with (C8 R (IR X10)). change ((C8 R) ## (X X31)) with (C8 R (IR X31)).
+  rewrite CX10_8, CX31_8.
+  assert (E: Val.cmpu_bool (Mem.valid_pointer mC) Ceq (Vint Int.mone) (Vint nm1) = Some true) by (vm_compute; reflexivity).
+  rewrite E. unfold eval_branch, goto_label.
+  assert (E2: label_pos 2%positive 0 (fn_code fmain) = Some 13) by (vm_compute; reflexivity).
+  rewrite E2. rewrite CPC8. reflexivity.
+Qed.
+Lemma ch13 : ops_ok ge addrf symtab (C9 R) (Pjal_s 2%positive signature_main).
+Proof.
+  cbn [ops_ok]. exists byield, 12400. split; [exact sym_yield|]. split; [reflexivity|].
+  split. { rewrite laddr_other by (unfold byield, bmain; discriminate). unfold symaddr, base, byield, brecv. simpl. reflexivity. }
+  split; [unfold M32; lia | reflexivity].
+Qed.
+Lemma cs13 : exec_instr ge fmain (Pjal_s 2%positive signature_main) (C9 R) mC = Next (C10 R) mC. Proof. reflexivity. Qed.
+Lemma cargs_yield : extcall_arguments (C10 R) mC (ef_sig ef_yield) [].
+Proof.
+  unfold extcall_arguments.
+  assert (E: loc_arguments (ef_sig ef_yield) = []) by (vm_compute; reflexivity).
+  rewrite E. constructor.
+Qed.
+Lemma ch14 : ops_ok ge addrf symtab (C11 R) (Pj_l 9%positive). Proof. cbn [ops_ok]. exact I. Qed.
+Lemma cs14 : exec_instr ge fmain (Pj_l 9%positive) (C11 R) mC = Next (C12 R) mC.
+Proof.
+  cbn [exec_instr]. unfold goto_label. rewrite CPC11.
+  assert (E: label_pos 9%positive 0 (fn_code fmain) = Some 4) by (vm_compute; reflexivity).
+  rewrite E. reflexivity.
+Qed.
+
+Lemma ctour t1 t2 (w: W)
+  (Hext1 : external_call ef_recv ge [Vint n0] mC t1 (Vint Int.mone) mC)
+  (Hext2 : external_call ef_yield ge [] mC t2 Vundef mC) n rs2 m2
+  (K: runx_ok ge fmain bmain 12312 symtab symaddr stubv stubr (C12 R) mC n rs2 m2) :
+  runx_ok ge fmain bmain 12312 symtab symaddr stubv stubr R mC (8 + n)%nat rs2 m2.
+Proof.
+  refine (xos 4 R mC _ (C5 R) mC (7+n)%nat rs2 m2 HR ltac:(lia) eq_refl (or_introl ch4) cs4 _).
+  refine (xos 5 (C5 R) mC _ (C6 R) mC (6+n)%nat rs2 m2 CPC5 ltac:(lia) eq_refl (or_introl ch5) cs5 _).
+  refine (XOR ge fmain bmain 12312 symtab symaddr stubv stubr (C6 R) mC ef_recv [Vint n0] t1 brecv (Ptrofs.repr 6) Int.mone (5+n)%nat rs2 m2
+            CPC6 fun_recv cargs_recv res_recv Hext1 (conj eq_refl stub_recv_ok) CX1_6 _ _ _).
+  - rewrite (ptrofs_uns_repr Hp 6) by (unfold M32; lia). change (laddr bmain 12312 (fn_code fmain) symaddr bmain 6) with (addrf bmain 6). rewrite addr_main6. unfold M32. lia.
+  - rewrite (ptrofs_uns_repr Hp 6) by (unfold M32; lia). change (laddr bmain 12312 (fn_code fmain) symaddr bmain 6) with (addrf bmain 6). rewrite addr_main6. reflexivity.
+  - refine (xos 6 (C7 R) mC _ (C8 R) mC (4+n)%nat rs2 m2 CPC7 ltac:(lia) eq_refl (or_introl ch6) cs6 _).
+    refine (xos 7 (C8 R) mC _ (C9 R) mC (3+n)%nat rs2 m2 CPC8 ltac:(lia) eq_refl (or_introl ch7) cs7 _).
+    refine (xos 13 (C9 R) mC _ (C10 R) mC (2+n)%nat rs2 m2 CPC9 ltac:(lia) eq_refl (or_introl ch13) cs13 _).
+    refine (XOV ge fmain bmain 12312 symtab symaddr stubv stubr (C10 R) mC ef_yield [] t2 byield (Ptrofs.repr 14) 0 w (1+n)%nat rs2 m2
+            CPC10 fun_yield cargs_yield Hext2 (conj eq_refl (conj eq_refl stub_yield_ok)) CX1_10 _ _ _).
+    + rewrite (ptrofs_uns_repr Hp 14) by (unfold M32; lia). change (laddr bmain 12312 (fn_code fmain) symaddr bmain 14) with (addrf bmain 14). rewrite addr_main14. unfold M32. lia.
+    + rewrite (ptrofs_uns_repr Hp 14) by (unfold M32; lia). change (laddr bmain 12312 (fn_code fmain) symaddr bmain 14) with (addrf bmain 14). rewrite addr_main14. reflexivity.
+    + refine (xos 14 (C11 R) mC _ (C12 R) mC n rs2 m2 CPC11 ltac:(lia) eq_refl (or_introl ch14) cs14 _).
+      exact K.
+Qed.
+End CTour.
+
+Lemma cprelude n rs2 m2 (K: runx_ok ge fmain bmain 12312 symtab symaddr stubv stubr Q4 mC n rs2 m2) :
+  runx_ok ge fmain bmain 12312 symtab symaddr stubv stubr rs0 m0 (4 + n)%nat rs2 m2.
+Proof.
+  refine (xos 0 Q0 m0 (Pallocframe 16 p0) Q1 mB (3+n)%nat rs2 m2 PC0 ltac:(lia) eq_refl (or_intror h0) step0 _).
+  refine (xos 1 Q1 mB (Psw X1 X2 (Ofsimm p4)) Q2 mC (2+n)%nat rs2 m2 PC1 ltac:(lia) eq_refl (or_intror h1) step1 _).
+  refine (xos 2 Q2 mC (Pcfi_rel_offset (Int.repr 4)) Q3 mC (1+n)%nat rs2 m2 PC2 ltac:(lia) eq_refl (or_introl I) step2 _).
+  refine (xos 3 Q3 mC (Plabel 9%positive) Q4 mC n rs2 m2 PC3 ltac:(lia) eq_refl (or_introl I) step3 _).
+  exact K.
+Qed.
+
+Lemma ctours (wf: nat -> W)
+  (Hr : exists t, external_call ef_recv ge [Vint n0] mC t (Vint Int.mone) mC)
+  (Hy : exists t, external_call ef_yield ge [] mC t Vundef mC) :
+  forall (k c: nat) (R: regset), R PC = Vptr bmain (Ptrofs.repr 4) ->
+   exists R', R' PC = Vptr bmain (Ptrofs.repr 4) /\ forall n rs2 m2,
+     runx_ok ge fmain bmain 12312 symtab symaddr stubv stubr R' mC n rs2 m2 ->
+     runx_ok ge fmain bmain 12312 symtab symaddr stubv stubr R mC (k * 8 + n)%nat rs2 m2.
+Proof.
+  destruct Hr as [t1 Hr]. destruct Hy as [t2 Hy].
+  induction k as [|k IH]; intros c R HR.
+  - exists R. split; [exact HR|]. intros n rs2 m2 K. exact K.
+  - destruct (IH (Datatypes.S (Datatypes.S c)) (C12 R) (CPC12 R)) as (R2 & H2 & K2).
+    exists R2. split; [exact H2|]. intros n rs2 m2 K.
+    exact (ctour R HR t1 t2 (wf c) Hr Hy (k * 8 + n)%nat rs2 m2 (K2 n rs2 m2 K)).
+Qed.
+
+(** Nombre quelconque de tours du chemin « aucun message » : après le démarrage (4 pas) et [k] tours de 8 pas, l'état de CompCert est
+    à l'étiquette 9 et le calcul de riscv-coq est en relation avec lui.  Le chemin avec message (écriture vers 0x1001200c) est exclu. *)
+Theorem consumer_run_loop (wf: nat -> W)
+  (Hr : exists t, external_call ef_recv ge [Vint n0] mC t (Vint Int.mone) mC)
+  (Hy : exists t, external_call ef_yield ge [] mC t Vundef mC) (k: nat) :
+  exists (R': regset) (Ls: list seg), R' PC = Vptr bmain (Ptrofs.repr 4) /\
+    stepsSegs addrf Ls s0 (fun s2 => srel addrf R' s2 /\ mrel addrf mC s2).
+Proof.
+  destruct (ctours wf Hr Hy k 0%nat Q4 PC4) as (R' & HR & K).
+  assert (Rn := cprelude (k * 8 + 0)%nat R' mC (K 0%nat R' mC (XO0 ge fmain bmain 12312 symtab symaddr stubv stubr R' mC))).
+  destruct (Consumer_main_link_hyps Hp) as (ls & L & Hlay & Hexp & Ha0 & Hlen & Hrange).
+  destruct (sim_runx ge fmain bmain addr_main symtab ls L symaddr Hp big_endian_false Hlay Hexp Ha0 Hrange Hlen stubv stubr
+              (4 + (k * 8 + 0)) rs0 m0 R' mC Rn) as [Ls HLs].
+  exists R', Ls. split; [exact HR | exact (HLs s0 srel0 mrel0)].
+Qed.
+
 End Mem0.
 
 Theorem consumer_init_mem : exists m0, Genv.init_mem prog = Some m0.
