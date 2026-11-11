@@ -103,7 +103,7 @@ Measured gap between `ia` and riscv-coq, all carried by the guards (hypotheses o
 - `translate`: neither a primitive nor an alignment check in the instance (a misaligned access goes through without a trap on both sides);
 - PrivPlatform: the PMP is added; in U mode the guard `pmp_gate` is a real hypothesis on each access of `main`, not proved here; CSRs and mode are touched by none of the six primitives.
 
-Not done: instruction fetch (`run1`: `getPC`, `leakEvent`, `loadWord Fetch`, decoding, `leakage_of_instr`; `cycle_restriction` starts from the decoded instruction); the converse `T8Sim.step i s P` ⇒ `stepG Dom i s P`: done for `Addi`, `Add`, `Lui`, `Slli`, `Auipc`, `Lbu`, `Sw` (`stepG_addi`…), `Jal`, `Beq`, `Jalr` remain (alignment); MetricMinimalMMIO and the metric PrivPlatform separately (same actions plus the metrics update); accesses of other sizes.
+Not done: instruction fetch (`run1`: `getPC`, `leakEvent`, `loadWord Fetch`, decoding, `leakage_of_instr`; `cycle_restriction` starts from the decoded instruction); the converse `T8Sim.step i s P` ⇒ `stepG Dom i s P`: done for `Addi`, `Add`, `Lui`, `Slli`, `Auipc`, `Lbu`, `Sw`, `Jal`, `Jalr`, `Beq` (`stepG_addi`…), i.e. every form of T8Step.v; MetricMinimalMMIO and the metric PrivPlatform separately (same actions plus the metrics update); accesses of other sizes.
 
 ### From the kernel round trip to `ecall_contract` (`proofs/compcert-bridge/T8Kernel.v`, lot L2)
 
@@ -130,7 +130,7 @@ To reproduce: `scripts/t8-validate.sh <bedrock2>` with `KB` = the directory of k
 
 | Step | Content | Estimate |
 |---|---|---|
-| a. Per-instruction simulation and composition | done: every form of the two programs (`sim_instr_all`), their composition over a sequence of steps (`sim_run`) and the three external calls against `ecall` (`sim_ext_void`, `sim_ext_recv`); remaining: integrate the external step into `run_ok`, instantiate on a concrete execution of `main` (CompCert initial states: genv, `.rodata` memory, `sp`), then move to the MinimalMMIO/PrivPlatform interpretation (done for the six primitives and the cycle, L3; remaining: instruction fetch and the converse `step` ⇒ `stepG` form by form) | 2–4 weeks |
+| a. Per-instruction simulation and composition | done: every form of the two programs (`sim_instr_all`), their composition over a sequence of steps (`sim_run`) and the three external calls against `ecall` (`sim_ext_void`, `sim_ext_recv`); remaining: integrate the external step into `run_ok`, instantiate on a concrete execution of `main` (CompCert initial states: genv, `.rodata` memory, `sp`), then move to the MinimalMMIO/PrivPlatform interpretation (done for the six primitives and the cycle, L3; remaining: instruction fetch) | 2–4 weeks |
 | b. Memory | block ↔ flat-bytes relation for `main`'s `lbu`/`sw` accesses and the symbol graph (`msg` in `.rodata`, stack) | 3–5 weeks |
 | c. External call and MMIO | done on the routine side (`T8Ext.v`); `ecall_contract` is proved from `NextW` and `TrapState` up to two hypotheses (`Hsp`, `Hmem`: L2, above); remaining: prove them and chain the phases in `runsTo`, relate CompCert events to kernel messages, and the output port (meaningless in CompCert: requires changing the source program or excluding it from the scope) | 4–8 weeks |
 | d. Printer | relate `TargetPrinter.ml` to the AST: a validator extracted from the AST (CompCert patch) or verifying the assembler via the CompCertELF / APLAS 2023 route | 2–4 weeks for a validator, more for a proof |

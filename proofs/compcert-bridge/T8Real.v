@@ -25,7 +25,7 @@
     CE QUI NE L'EST PAS.
     - la lecture de l'instruction ([run1] : [getPC], [leakEvent], [loadWord Fetch], décodage, [leakage_of_instr]) n'est pas
       reliée : [cycle_restriction] part de l'instruction décodée ;
-    - la réciproque [T8Sim.step i s P] ⇒ [stepG Dom i s P] sous les gardes n est faite que pour [Addi], [Add], [Lui], [Slli], [Auipc], [Lbu], [Sw] ([stepG_addi]…) ; restent [Jal], [Beq], [Jalr] : il faut
+    - la réciproque [T8Sim.step i s P] ⇒ [stepG Dom i s P] sous les gardes est faite pour [Addi], [Add], [Lui], [Slli], [Auipc], [Lbu], [Sw], [Jal], [Jalr], [Beq] ([stepG_addi]…), soit les dix formes de T8Step.v ; avant, il faut
       l établir avec les hypothèses d alignement de T8Sim.v ;
     - MetricMinimalMMIO (mêmes actions plus la mise à jour des métriques) et [PrivPlatform] à métriques ne sont pas traités
       séparément ;
@@ -431,5 +431,42 @@ Section Real.
   Proof.
     intros H1 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
     rewrite interp_getpc. unfold iaG. split; [exact I|]. cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma interp_setpc1 (G: forall a, st -> (primitive_result a -> st -> Prop) -> Prop) v s P :
+    free.interp G (setPC v : M unit) s P = G (SetPC v) s (fun x s1 => P x s1).
+  Proof. reflexivity. Qed.
+  Lemma stepG_jal Dom rd imm s P : 0 <= rd < 32 -> T8Sim.step (Jal rd imm) s P -> stepG Dom (Jal rd imm) s P.
+  Proof.
+    intros H1 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_getpc. unfold iaG. split; [exact I|]. cbn [ia]. 
+    rewrite interp_getpc in H. cbn [ia] in H. cbn [pc start] in H |- *; cbv zeta beta in H |- *.
+    match type of H with context [if ?c then _ else _] => destruct c eqn:E2 end.
+    - exfalso. cbv in H. exact H.
+    - destruct (negb (reg_eqb (remu (add (pc s) (ZToReg imm)) (ZToReg 4)) (ZToReg 0))) eqn:E3; [exfalso; congruence|].
+      rewrite interp_set. unfold iaG. split; [exact H1|]. cbn [ia]. rewrite interp_setpc1. unfold iaG. split; [exact I|].
+      exact H.
+  Qed.
+  Lemma stepG_jalr Dom rd a imm s P : 0 <= rd < 32 -> 0 <= a < 32 -> T8Sim.step (Jalr rd a imm) s P -> stepG Dom (Jalr rd a imm) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_getpc. unfold iaG. split; [exact I|]. cbn [ia].
+    rewrite interp_get in H. cbn [ia] in H. rewrite interp_getpc in H. cbn [ia] in H. cbn [pc start] in H |- *; cbv zeta beta in H |- *.
+    match type of H with context [if ?c then _ else _] => destruct c eqn:E2 end.
+    - exfalso. cbv in H. exact H.
+    - rewrite interp_set. unfold iaG. split; [exact H1|]. cbn [ia]. rewrite interp_setpc1. unfold iaG. split; [exact I|].
+      exact H.
+  Qed.
+  Lemma stepG_beq Dom a b imm s P : 0 <= a < 32 -> 0 <= b < 32 -> T8Sim.step (Beq a b imm) s P -> stepG Dom (Beq a b imm) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H1|]. cbn [ia]. rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_getpc. unfold iaG. split; [exact I|]. cbn [ia].
+    rewrite interp_get in H. cbn [ia] in H. rewrite interp_get in H. cbn [ia] in H. rewrite interp_getpc in H. cbn [ia] in H.
+    cbn [pc start] in H |- *; cbv zeta beta in H |- *.
+    unfold when in H |- *.
+    destruct (reg_eqb (getr (start s) a) (getr (start s) b)) eqn:E1.
+    - destruct (negb (reg_eqb (remu (add (pc s) (ZToReg imm)) (ZToReg 4)) (ZToReg 0))) eqn:E2.
+      + exfalso. cbv in H. exact H.
+      + rewrite interp_setpc1. unfold iaG. split; [exact I|]. exact H.
+    - exact H.
   Qed.
 End Real.
