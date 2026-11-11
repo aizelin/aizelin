@@ -22,11 +22,13 @@
     - [cycle_restriction] : un cycle ([execute i] puis [endCycleNormal]) ; [Rc] (début de cycle : [npc = pc + 4]) ; le
       résultat est [Rc] sur l'état d'arrivée.  [stepG_step] : [stepG] implique [T8Sim.step].
 
+    - [run1_restriction] : le cycle complet de [run1] ([getPC], [leakEvent], [loadWord Fetch], décodage, [leakage_of_instr],
+      [execute], [endCycleNormal]) pour [IInstruction i] de mot [w] lu au [pc] (octets en mémoire, adresse exécutable), sous
+      [stepG] et sous l hypothèse que le programme de fuite ne lit que des registres.
+    - la réciproque [T8Sim.step i s P] ⇒ [stepG Dom i s P] sous les gardes, pour [Addi], [Add], [Lui], [Slli], [Auipc], [Lbu],
+      [Sw], [Jal], [Jalr], [Beq] ([stepG_addi]…), soit les dix formes de T8Step.v.
+
     CE QUI NE L'EST PAS.
-    - la lecture de l'instruction ([run1] : [getPC], [leakEvent], [loadWord Fetch], décodage, [leakage_of_instr]) n'est pas
-      reliée : [cycle_restriction] part de l'instruction décodée ;
-    - la réciproque [T8Sim.step i s P] ⇒ [stepG Dom i s P] sous les gardes est faite pour [Addi], [Add], [Lui], [Slli], [Auipc], [Lbu], [Sw], [Jal], [Jalr], [Beq] ([stepG_addi]…), soit les dix formes de T8Step.v ; avant, il faut
-      l établir avec les hypothèses d alignement de T8Sim.v ;
     - MetricMinimalMMIO (mêmes actions plus la mise à jour des métriques) et [PrivPlatform] à métriques ne sont pas traités
       séparément ;
     - les accès de tailles autres que l'octet lu et le mot écrit, les CSR, le mode, l'[ecall].
@@ -38,7 +40,7 @@ Require Import coqutil.Word.LittleEndianList coqutil.Word.Bitwidth coqutil.Byte.
 Require Import riscv.Utility.Utility riscv.Utility.Monads riscv.Utility.FreeMonad.
 Require Import riscv.Utility.Words32Naive riscv.Utility.MkMachineWidth.
 Require Import riscv.Spec.Decode riscv.Spec.Machine riscv.Spec.ExecuteI riscv.Spec.Primitives.
-Require Import riscv.Spec.VirtualMemory.
+Require Import riscv.Spec.VirtualMemory riscv.Spec.LeakageOfInstr riscv.Platform.Run.
 Require Import riscv.Platform.MaterializeRiscvProgram riscv.Platform.RiscvMachine riscv.Platform.MinimalMMIO riscv.Platform.Memory.
 Require Import processor.PrivPlatform processor.PmpSpec riscv.Spec.CSRField.
 Require Import t8.T8Validate t8.T8Sim t8.T8Mem.
@@ -468,5 +470,35 @@ Section Real.
       + exfalso. cbv in H. exact H.
       + rewrite interp_setpc1. unfold iaG. split; [exact I|]. exact H.
     - exact H.
+  Qed.
+  (** * Un cycle complet, lecture de l'instruction comprise ([run1]) *)
+  Lemma Rm_leak Dom s (b: RM) e : Rm Dom s b -> Rm Dom s (withLeakageEvent e b).
+  Proof. destruct b. intros H. exact H. Qed.
+
+  Theorem run1_restriction Dom i (w: W) s (b: RM) P :
+    Rc Dom s b ->
+    decode RV32IM (Zmod.unsigned w) = IInstruction i ->
+    coqutil.Map.Memory.load_Z (getMem b) (getPc b) 4 = Some (Zmod.unsigned w) ->
+    isXAddr4 (getPc b) (getXAddrs b) ->
+    free.interp (iaG Dom) (leakage_of_instr (Machine.getRegister : Z -> M W) (IInstruction i)) (start s) (fun _ s1 => s1 = start s) ->
+    stepG Dom i s P ->
+    free.interpret interpret_action (riscv.Platform.Run.run1 RV32IM : M unit) b
+      (fun _ b' => exists s', Rc Dom s' b' /\ P s') (fun _ => False).
+  Proof.
+    intros R Hdec HL HX Hleak Hstep.
+    pose proof R as R0.
+    destruct b as [bregs bpc bnpc bmem bxa blog btr].
+    unfold riscv.Platform.Run.run1. cbn [free.interpret free.interpret_fix free.interpret_body interpret_action].
+    cbn [getPc getXAddrs getMem withLeakageEvent] in *.
+    split; [intros _; exact HX|].
+    match goal with |- context [load_Z ?m ?a 4] => assert (E: load_Z m a 4 = Some (Zmod.unsigned w)) by exact HL; rewrite E end.
+    rewrite Zmod.of_Z_unsigned. cbn [free.bind]. rewrite Hdec.
+    apply (proj2 (free.interpret_bind interpret_action interpret_action_weaken_post _ _ _ _ _)).
+    eapply (free.interpret_weaken_post interpret_action interpret_action_weaken_post _ _
+              (fun v b1 => exists s1, Rm Dom s1 b1 /\ s1 = start s) _ (fun _ => False) (fun _ => False));
+      [ | intros; assumption | exact (run_restriction Dom _ _ (start s) _ _ (Rm_leak Dom (start s) _ _ R0) Hleak) ].
+    intros ev b1 (s1 & R1 & ->).
+    cbn [free.interpret free.interpret_fix free.interpret_body interpret_action].
+    exact (cycle_restriction Dom i s _ P (Rm_leak Dom (start s) b1 ev R1) Hstep).
   Qed.
 End Real.
