@@ -592,27 +592,33 @@ Qed.
 
 (** * L'exécution de CompCert : de l'entrée de main au retour du premier [sys_send] (12 pas : 11 instructions et l'étape externe) *)
 
-Theorem producer_runx (t: trace) (w: W)
-  (Hext : external_call ef_send ge [Vint n0; Vint kmsg] mD t Vundef mD) :
-  runx_ok ge fmain bmain 8216 symtab symaddr stubv stubr rs0 m0 12 Qend mD.
+Theorem producer_runx_k (t: trace) (w: W)
+  (Hext : external_call ef_send ge [Vint n0; Vint kmsg] mD t Vundef mD)
+  (n: nat) rs2 m2 (K: runx_ok ge fmain bmain 8216 symtab symaddr stubv stubr Qend mD n rs2 m2) :
+  runx_ok ge fmain bmain 8216 symtab symaddr stubv stubr rs0 m0 (12 + n)%nat rs2 m2.
 Proof.
-  refine (xos 0 Q0 m0 (Pallocframe 16 p0) Q1 mB 11%nat Qend mD PC0 ltac:(lia) eq_refl (or_intror h0) step0 _).
-  refine (xos 1 Q1 mB (Psw X1 X2 (Ofsimm p4)) Q2 mC 10%nat Qend mD PC1 ltac:(lia) eq_refl (or_intror h1) step1 _).
-  refine (xos 2 Q2 mC (Pcfi_rel_offset (Int.repr 4)) Q3 mC 9%nat Qend mD PC2 ltac:(lia) eq_refl (or_introl I) step2 _).
-  refine (xos 3 Q3 mC (Psw X8 X2 (Ofsimm p8)) Q4 mD 8%nat Qend mD PC3 ltac:(lia) eq_refl (or_intror h3) step3 _).
-  refine (xos 4 Q4 mD (Paddiw X8 X0 (Int.repr 0)) Q5 mD 7%nat Qend mD PC4 ltac:(lia) eq_refl (or_introl h4) step4 _).
-  refine (xos 5 Q5 mD (Plabel 14%positive) Q6 mD 6%nat Qend mD PC5 ltac:(lia) eq_refl (or_introl I) step5 _).
-  refine (xos 6 Q6 mD (Paddiw X10 X0 (Int.repr 0)) Q7 mD 5%nat Qend mD PC6 ltac:(lia) eq_refl (or_introl h6) step6 _).
-  refine (xos 7 Q7 mD (Ploadsymbol X11 1%positive p0) Q8 mD 4%nat Qend mD PC7 ltac:(lia) eq_refl (or_introl h7) step7 _).
-  refine (xos 8 Q8 mD (Paddw X13 (X X11) (X X8)) Q9 mD 3%nat Qend mD PC8 ltac:(lia) eq_refl (or_intror h8) step8 _).
-  refine (xos 9 Q9 mD (Plbu X11 X13 (Ofsimm p0)) Q10 mD 2%nat Qend mD PC9 ltac:(lia) eq_refl (or_intror h9) step9 _).
-  refine (xos 10 Q10 mD (Pjal_s 2%positive signature_main) Q11 mD 1%nat Qend mD PC10 ltac:(lia) eq_refl (or_introl h10) step10 _).
-  refine (XOV ge fmain bmain 8216 symtab symaddr stubv stubr Q11 mD ef_send [Vint n0; Vint kmsg] t bsend (Ptrofs.repr 11) 1 w 0%nat Qend mD
+  refine (xos 0 Q0 m0 (Pallocframe 16 p0) Q1 mB (11+n)%nat rs2 m2 PC0 ltac:(lia) eq_refl (or_intror h0) step0 _).
+  refine (xos 1 Q1 mB (Psw X1 X2 (Ofsimm p4)) Q2 mC (10+n)%nat rs2 m2 PC1 ltac:(lia) eq_refl (or_intror h1) step1 _).
+  refine (xos 2 Q2 mC (Pcfi_rel_offset (Int.repr 4)) Q3 mC (9+n)%nat rs2 m2 PC2 ltac:(lia) eq_refl (or_introl I) step2 _).
+  refine (xos 3 Q3 mC (Psw X8 X2 (Ofsimm p8)) Q4 mD (8+n)%nat rs2 m2 PC3 ltac:(lia) eq_refl (or_intror h3) step3 _).
+  refine (xos 4 Q4 mD (Paddiw X8 X0 (Int.repr 0)) Q5 mD (7+n)%nat rs2 m2 PC4 ltac:(lia) eq_refl (or_introl h4) step4 _).
+  refine (xos 5 Q5 mD (Plabel 14%positive) Q6 mD (6+n)%nat rs2 m2 PC5 ltac:(lia) eq_refl (or_introl I) step5 _).
+  refine (xos 6 Q6 mD (Paddiw X10 X0 (Int.repr 0)) Q7 mD (5+n)%nat rs2 m2 PC6 ltac:(lia) eq_refl (or_introl h6) step6 _).
+  refine (xos 7 Q7 mD (Ploadsymbol X11 1%positive p0) Q8 mD (4+n)%nat rs2 m2 PC7 ltac:(lia) eq_refl (or_introl h7) step7 _).
+  refine (xos 8 Q8 mD (Paddw X13 (X X11) (X X8)) Q9 mD (3+n)%nat rs2 m2 PC8 ltac:(lia) eq_refl (or_intror h8) step8 _).
+  refine (xos 9 Q9 mD (Plbu X11 X13 (Ofsimm p0)) Q10 mD (2+n)%nat rs2 m2 PC9 ltac:(lia) eq_refl (or_intror h9) step9 _).
+  refine (xos 10 Q10 mD (Pjal_s 2%positive signature_main) Q11 mD (1+n)%nat rs2 m2 PC10 ltac:(lia) eq_refl (or_introl h10) step10 _).
+  refine (XOV ge fmain bmain 8216 symtab symaddr stubv stubr Q11 mD ef_send [Vint n0; Vint kmsg] t bsend (Ptrofs.repr 11) 1 w n rs2 m2
             R11_PC fun_send args_send Hext (or_introl (conj eq_refl eq_refl)) R11_X1 _ _ _).
   - rewrite (ptrofs_uns_repr Hp 11) by (unfold M32; lia). change (laddr bmain 8216 (fn_code fmain) symaddr bmain 11) with (addrf bmain 11). rewrite addr_main11. unfold M32. lia.
   - rewrite (ptrofs_uns_repr Hp 11) by (unfold M32; lia). change (laddr bmain 8216 (fn_code fmain) symaddr bmain 11) with (addrf bmain 11). rewrite addr_main11. reflexivity.
-  - exact (XO0 ge fmain bmain 8216 symtab symaddr stubv stubr Qend mD).
+  - exact K.
 Qed.
+
+Theorem producer_runx (t: trace) (w: W)
+  (Hext : external_call ef_send ge [Vint n0; Vint kmsg] mD t Vundef mD) :
+  runx_ok ge fmain bmain 8216 symtab symaddr stubv stubr rs0 m0 12 Qend mD.
+Proof. exact (producer_runx_k t w Hext 0%nat Qend mD (XO0 ge fmain bmain 8216 symtab symaddr stubv stubr Qend mD)). Qed.
 
 (** État d'arrivée de CompCert : retour dans main à l'instruction suivant l'appel, [sp] = le cadre de main, [x8] = 0. *)
 Lemma Qend_PC : Qend PC = Vptr bmain (Ptrofs.repr 11).
@@ -635,6 +641,157 @@ Proof.
   intros w. destruct (Producer_main_link_hyps Hp) as (ls & L & Hlay & Hexp & Ha0 & Hlen & Hrange).
   destruct (sim_runx ge fmain bmain addr_main symtab ls L symaddr Hp big_endian_false Hlay Hexp Ha0 Hrange Hlen stubv stubr 12
               rs0 m0 Qend mD (producer_runx t w Hext)) as [Ls HLs].
+  exists Ls. exact (HLs s0 srel0 mrel0).
+Qed.
+
+(** * Suite : premier tour de la boucle, jusqu'au retour de [sys_yield] (étiquette 14 non encore reprise) *)
+
+Definition p1 : ptrofs := pofs Hp 1 eq_refl.
+Definition kmsg1 : int := Int.zero_ext 8 (Int.repr 101).
+
+Definition Q12 : regset := nextinstr (Qend # (IR X12) <- (Genv.symbol_address ge 1%positive p0)).
+Definition Q13 : regset := nextinstr (Q12 # (IR X15) <- (Val.add (Q12 ## (X X12)) (Q12 ## (X X8)))).
+Definition Q14 : regset := nextinstr (Q13 # (IR X14) <- (Vint kmsg1)).
+Definition Q15 : regset := nextinstr Q14.
+Definition Q16 : regset := nextinstr (Q15 # (IR X8) <- (Val.add (Q15 ## (X X8)) (Vint (Int.repr 1)))).
+Definition Q17 : regset := Q16 # PC <- (Vptr bmain (Ptrofs.repr 20)).
+Definition Q18 : regset := (Q17 # PC <- (Genv.symbol_address ge 3%positive Ptrofs.zero)) # (IR X1) <- (Val.offset_ptr (Q17 PC) Ptrofs.one).
+Definition Qend2 : regset :=
+  (set_pair (loc_external_result (ef_sig ef_yield)) Vundef (undef_caller_save_regs Q18)) # PC <- (Q18 (IR X1)).
+
+Lemma PC12 : Q12 PC = Vptr bmain (Ptrofs.repr 12). Proof. unfold Q12. pcstep Qend_PC. Qed.
+Lemma PC13 : Q13 PC = Vptr bmain (Ptrofs.repr 13). Proof. unfold Q13. pcstep PC12. Qed.
+Lemma PC14 : Q14 PC = Vptr bmain (Ptrofs.repr 14). Proof. unfold Q14. pcstep PC13. Qed.
+Lemma PC15 : Q15 PC = Vptr bmain (Ptrofs.repr 15). Proof. unfold Q15. pcstep PC14. Qed.
+Lemma PC16 : Q16 PC = Vptr bmain (Ptrofs.repr 16). Proof. unfold Q16. pcstep PC15. Qed.
+
+Lemma h11 : ops_ok ge addrf symtab Qend (Ploadsymbol X12 1%positive p0).
+Proof.
+  cbn [ops_ok]. exists bmsg, 8352. split; [exact sym_msg|]. split; [reflexivity|].
+  split. { intros z. rewrite laddr_other by exact msg_ne. unfold symaddr, base, bmsg. simpl. reflexivity. }
+  split; [reflexivity|]. change (Ptrofs.unsigned p0) with 0. lia.
+Qed.
+Lemma step11 : exec_instr ge fmain (Ploadsymbol X12 1%positive p0) Qend mD = Next Q12 mD. Proof. reflexivity. Qed.
+
+Lemma Q12_X12 : Q12 (IR X12) = Vptr bmsg p0.
+Proof. unfold Q12, nextinstr. rewrite Pregmap.gso by discriminate. rewrite Pregmap.gss. exact symaddr_msg. Qed.
+Lemma Q12_X8 : Q12 (IR X8) = Vint n0. Proof. reflexivity. Qed.
+Lemma h12 : memops_ok addrf mD Q12 (Paddw X15 (X X12) (X X8)).
+Proof.
+  cbn [memops_ok]. exists bmsg, p0, n0. split; [exact Q12_X12|]. split; [exact Q12_X8|].
+  apply lin. exact msg_ne.
+Qed.
+Lemma step12 : exec_instr ge fmain (Paddw X15 (X X12) (X X8)) Q12 mD = Next Q13 mD. Proof. reflexivity. Qed.
+
+Lemma Q13_X15 : Q13 (IR X15) = Vptr bmsg (Ptrofs.add p0 (Ptrofs.of_int n0)).
+Proof.
+  unfold Q13, nextinstr. rewrite Pregmap.gso by discriminate. rewrite Pregmap.gss.
+  change (Q12 ## (X X12)) with (Q12 (IR X12)). change (Q12 ## (X X8)) with (Q12 (IR X8)).
+  rewrite Q12_X12, Q12_X8. simpl. rewrite Hp. reflexivity.
+Qed.
+
+Lemma addr13 : Ptrofs.unsigned (Ptrofs.add (Ptrofs.add p0 (Ptrofs.of_int n0)) p1) = 1.
+Proof.
+  assert (E1: Ptrofs.unsigned (Ptrofs.of_int n0) = 0) by reflexivity.
+  assert (E0: Ptrofs.unsigned p0 = 0) by reflexivity.
+  assert (E2: Ptrofs.unsigned p1 = 1) by reflexivity.
+  assert (Ei: Ptrofs.unsigned (Ptrofs.add p0 (Ptrofs.of_int n0)) = 0).
+  { rewrite pua; [|rewrite E1, E0; unfold M32; lia]. rewrite E1, E0. reflexivity. }
+  rewrite pua; [|rewrite Ei, E2; unfold M32; lia]. rewrite Ei, E2. reflexivity.
+Qed.
+
+Lemma load_msg1 : Mem.load Mint8unsigned mD bmsg 1 = Some (Vint kmsg1).
+Proof.
+  rewrite load_mD.
+  pose proof (Genv.init_mem_characterization prog bmsg var_msg Hm0) as (_ & _ & L & _).
+  pose proof (L eq_refl) as L1. change (gvar_init _) with msg_init in L1. unfold msg_init in L1.
+  pose proof (lsid_bytes ge m0 bmsg bytes_msg 0 L1 1 ltac:(rewrite bytes_msg_len; simpl; lia)) as L2.
+  rewrite Z.add_0_l in L2. rewrite L2. reflexivity.
+Qed.
+
+Lemma h13 : memops_ok addrf mD Q13 (Plbu X14 X15 (Ofsimm p1)).
+Proof.
+  cbn [memops_ok]. exists bmsg, (Ptrofs.add p0 (Ptrofs.of_int n0)), kmsg1.
+  split; [exact Q13_X15|]. split; [rewrite addr13; exact load_msg1|]. apply lin. exact msg_ne.
+Qed.
+Lemma step13 : exec_instr ge fmain (Plbu X14 X15 (Ofsimm p1)) Q13 mD = Next Q14 mD.
+Proof.
+  cbn [exec_instr]. unfold exec_load. cbn [eval_offset]. change (Q13 X15) with (Q13 (IR X15)). rewrite Q13_X15.
+  cbn [Val.offset_ptr Mem.loadv]. rewrite addr13. rewrite load_msg1.
+  destruct (zle (1 + size_chunk Mint8unsigned) Ptrofs.modulus) as [_|C]; [|exfalso; rewrite (ptrofs_modulus32 Hp) in C; simpl in C; lia].
+  reflexivity.
+Qed.
+
+Lemma h14 : ops_ok ge addrf symtab Q14 (Pbeqw (X X14) X0 4%positive).
+Proof. cbn [ops_ok]. split; [exists kmsg1; reflexivity | exists Int.zero; reflexivity]. Qed.
+Lemma step14 : exec_instr ge fmain (Pbeqw (X X14) X0 4%positive) Q14 mD = Next Q15 mD. Proof. reflexivity. Qed.
+
+Lemma h15 : ops_ok ge addrf symtab Q15 (Paddiw X8 (X X8) (Int.repr 1)).
+Proof. cbn [ops_ok]. exists n0. reflexivity. Qed.
+Lemma step15 : exec_instr ge fmain (Paddiw X8 (X X8) (Int.repr 1)) Q15 mD = Next Q16 mD. Proof. reflexivity. Qed.
+
+Lemma h16 : ops_ok ge addrf symtab Q16 (Pj_l 2%positive). Proof. cbn [ops_ok]. exact I. Qed.
+Lemma step16 : exec_instr ge fmain (Pj_l 2%positive) Q16 mD = Next Q17 mD.
+Proof.
+  cbn [exec_instr]. unfold goto_label. rewrite PC16.
+  assert (E: label_pos 2%positive 0 (fn_code fmain) = Some 20) by (vm_compute; reflexivity).
+  rewrite E. reflexivity.
+Qed.
+
+Lemma PC17 : Q17 PC = Vptr bmain (Ptrofs.repr 20). Proof. unfold Q17. rewrite Pregmap.gss. reflexivity. Qed.
+
+Lemma h17 : ops_ok ge addrf symtab Q17 (Pjal_s 3%positive signature_main).
+Proof.
+  cbn [ops_ok]. exists byield, 8336. split; [exact sym_yield|]. split; [reflexivity|].
+  split. { rewrite laddr_other by (unfold byield, bmain; discriminate). unfold symaddr, base, byield, bmsg, bsend. simpl. reflexivity. }
+  split; [unfold M32; lia | reflexivity].
+Qed.
+Lemma step17 : exec_instr ge fmain (Pjal_s 3%positive signature_main) Q17 mD = Next Q18 mD. Proof. reflexivity. Qed.
+
+Lemma symaddr_yield : Genv.symbol_address ge 3%positive Ptrofs.zero = Vptr byield Ptrofs.zero.
+Proof. unfold Genv.symbol_address. rewrite sym_yield. reflexivity. Qed.
+Lemma Q18_PC : Q18 PC = Vptr byield Ptrofs.zero.
+Proof. unfold Q18. rewrite Pregmap.gso by discriminate. rewrite Pregmap.gss. exact symaddr_yield. Qed.
+Lemma Q18_X1 : Q18 (IR X1) = Vptr bmain (Ptrofs.repr 21).
+Proof. unfold Q18. rewrite Pregmap.gss. rewrite PC17. simpl. f_equal. rewrite (padd1 20) by lia. reflexivity. Qed.
+Lemma addr_main21 : addrf bmain 21 = 8300.
+Proof. unfold laddr. destruct (eq_block bmain bmain) as [_|C]; [|congruence]. vm_compute. reflexivity. Qed.
+Lemma args_yield : extcall_arguments Q18 mD (ef_sig ef_yield) [].
+Proof.
+  unfold extcall_arguments.
+  assert (E: loc_arguments (ef_sig ef_yield) = []) by (vm_compute; reflexivity).
+  rewrite E. constructor.
+Qed.
+
+Theorem producer_runx2 (t1 t2: trace) (w1 w2: W)
+  (Hext1 : external_call ef_send ge [Vint n0; Vint kmsg] mD t1 Vundef mD)
+  (Hext2 : external_call ef_yield ge [] mD t2 Vundef mD) :
+  runx_ok ge fmain bmain 8216 symtab symaddr stubv stubr rs0 m0 20 Qend2 mD.
+Proof.
+  eapply (producer_runx_k t1 w1 Hext1 8%nat Qend2 mD).
+  refine (xos 11 Qend mD (Ploadsymbol X12 1%positive p0) Q12 mD 7%nat Qend2 mD Qend_PC ltac:(lia) eq_refl (or_introl h11) step11 _).
+  refine (xos 12 Q12 mD (Paddw X15 (X X12) (X X8)) Q13 mD 6%nat Qend2 mD PC12 ltac:(lia) eq_refl (or_intror h12) step12 _).
+  refine (xos 13 Q13 mD (Plbu X14 X15 (Ofsimm p1)) Q14 mD 5%nat Qend2 mD PC13 ltac:(lia) eq_refl (or_intror h13) step13 _).
+  refine (xos 14 Q14 mD (Pbeqw (X X14) X0 4%positive) Q15 mD 4%nat Qend2 mD PC14 ltac:(lia) eq_refl (or_introl h14) step14 _).
+  refine (xos 15 Q15 mD (Paddiw X8 (X X8) (Int.repr 1)) Q16 mD 3%nat Qend2 mD PC15 ltac:(lia) eq_refl (or_introl h15) step15 _).
+  refine (xos 16 Q16 mD (Pj_l 2%positive) Q17 mD 2%nat Qend2 mD PC16 ltac:(lia) eq_refl (or_introl h16) step16 _).
+  refine (xos 20 Q17 mD (Pjal_s 3%positive signature_main) Q18 mD 1%nat Qend2 mD PC17 ltac:(lia) eq_refl (or_introl h17) step17 _).
+  refine (XOV ge fmain bmain 8216 symtab symaddr stubv stubr Q18 mD ef_yield [] t2 byield (Ptrofs.repr 21) 0 w2 0%nat Qend2 mD
+            Q18_PC fun_yield args_yield Hext2 (or_intror (conj eq_refl eq_refl)) Q18_X1 _ _ _).
+  - rewrite (ptrofs_uns_repr Hp 21) by (unfold M32; lia). change (laddr bmain 8216 (fn_code fmain) symaddr bmain 21) with (addrf bmain 21). rewrite addr_main21. unfold M32. lia.
+  - rewrite (ptrofs_uns_repr Hp 21) by (unfold M32; lia). change (laddr bmain 8216 (fn_code fmain) symaddr bmain 21) with (addrf bmain 21). rewrite addr_main21. reflexivity.
+  - exact (XO0 ge fmain bmain 8216 symtab symaddr stubv stubr Qend2 mD).
+Qed.
+
+Theorem producer_run_sim2 (t1 t2: trace)
+  (Hext1 : external_call ef_send ge [Vint n0; Vint kmsg] mD t1 Vundef mD)
+  (Hext2 : external_call ef_yield ge [] mD t2 Vundef mD) :
+  forall w1 w2 : W, exists Ls : list seg,
+    stepsSegs addrf Ls s0 (fun s2 => srel addrf Qend2 s2 /\ mrel addrf mD s2).
+Proof.
+  intros w1 w2. destruct (Producer_main_link_hyps Hp) as (ls & L & Hlay & Hexp & Ha0 & Hlen & Hrange).
+  destruct (sim_runx ge fmain bmain addr_main symtab ls L symaddr Hp big_endian_false Hlay Hexp Ha0 Hrange Hlen stubv stubr 20
+              rs0 m0 Qend2 mD (producer_runx2 t1 t2 w1 w2 Hext1 Hext2)) as [Ls HLs].
   exists Ls. exact (HLs s0 srel0 mrel0).
 Qed.
 
