@@ -26,7 +26,7 @@ gen() { # gen NOM ASM ELF BIN OUT.v
 cp "$root/proofs/compcert-bridge/T8Validate.v" "$R"/
 (cd "$R" && rocq c "${flags[@]}" T8Validate.v > T8Validate.log 2>&1) || { grep -v "^Warning" "$R/T8Validate.log" | head -30; exit 1; }
 cp "$root/proofs/compcert-bridge/T8Sim.v" "$R"/
-for f in T8Sim T8Link T8Mem; do
+for f in T8Sim T8Link T8Mem T8Step T8Run; do
   [ $f != T8Sim ] && cp "$root/proofs/compcert-bridge/$f.v" "$R"/
   (cd "$R" && rocq c "${flags[@]}" $f.v > $f.log 2>&1) || { grep -v "^Warning" "$R/$f.log" | head -30; echo "ÉCHEC : $f" >&2; exit 1; }
 done
@@ -36,12 +36,14 @@ for f in T8Producer T8Consumer; do
   (cd "$R" && rocq c "${flags[@]}" $f.v > $f.log 2>&1) || { grep -v "^Warning" "$R/$f.log" | head -30; echo "ÉCHEC : $f" >&2; exit 1; }
 done
 # Axiomes de chaque théorème (attendu : aucun).
-{ echo "From t8 Require Import T8Producer T8Consumer T8Sim T8Link T8Mem."
+{ echo "From t8 Require Import T8Producer T8Consumer T8Sim T8Link T8Mem T8Step T8Run."
   for f in Producer Consumer; do
     grep -E "^Theorem " "$R/T8$f.v" | sed -E 's/^Theorem ([A-Za-z0-9_]+) .*/\1/' | while read -r t; do echo "Print Assumptions $t."; done
   done; } > "$R/T8Assump.v"
 for t in sim_addi sim_mv sim_add sim_lui sim_slli expand_lui sim_j sim_beq sim_call sim_lla expand_beq expand_j expand_call expand_lla; do echo "Print Assumptions T8Sim.$t." >> "$R/T8Assump.v"; done
 for t in layout_label expand_code_at sim_instr; do echo "Print Assumptions T8Link.$t." >> "$R/T8Assump.v"; done
+for t in sim_run steps_app; do echo "Print Assumptions T8Run.$t." >> "$R/T8Assump.v"; done
+for t in sim_instr_all; do echo "Print Assumptions T8Step.$t." >> "$R/T8Assump.v"; done
 for t in sim_lbu sim_sw sim_sw_ptr sim_allocframe rdb_storew_in rdb_storew_out load_store_in; do echo "Print Assumptions T8Mem.$t." >> "$R/T8Assump.v"; done
 (cd "$R" && rocq c "${flags[@]}" T8Assump.v > T8Assump.log 2>&1) || { cat "$R/T8Assump.log" | head; exit 1; }
 OKAX="^(Archi\.ptr64 : bool|Asm\.(high|low)_half|FunctionalExtensionality\.functional_extensionality_dep|Classical_Prop\.classic|ClassicalDedekindReals\.(sig_not_dec|sig_forall_dec)|PropExtensionality\.propositional_extensionality|Eqdep\.Eq_rect_eq\.eq_rect_eq)"
@@ -68,8 +70,11 @@ neg "bit du binaire du producteur modifié"
 # (b) une constante de l'assembleur : addi x2, x2, -16 -> -32
 sed 's/addi\tx2, x2, -16/addi\tx2, x2, -32/' "$U/producer.s" > "$R/producer.mut.s"
 cmp -s "$U/producer.s" "$R/producer.mut.s" && { echo "mutation (b) sans effet" >&2; exit 1; }
-gen Producer "$R/producer.mut.s" "$U/producer.elf" "$U/producer.bin" "$R/T8Neg.v" > /dev/null
-neg "constante de l'assembleur du producteur modifiée"
+if gen Producer "$R/producer.mut.s" "$U/producer.elf" "$U/producer.bin" "$R/T8Neg.v" > /dev/null 2>&1; then
+  neg "constante de l'assembleur du producteur modifiée"
+else
+  echo "refusé comme attendu (préambule incohérent, lecture du .s) : constante de l'assembleur du producteur modifiée"
+fi
 # (c) un octet de donnée (« Hello » -> « Hellp »)
 cp "$U/producer.bin" "$R/producer.mut.bin"; printf 'p' | dd of="$R/producer.mut.bin" bs=1 seek=$((0x20a4 - 0x2000)) conv=notrunc 2>/dev/null
 gen Producer "$U/producer.s" "$U/producer.elf" "$R/producer.mut.bin" "$R/T8Neg.v" > /dev/null

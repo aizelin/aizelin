@@ -81,7 +81,11 @@ Findings on the real code, which bound what CompCert guarantees:
 
 `sim_allocframe` ties the block allocated by `Mem.alloc` to the RAM range just below the old `sp` (hypothesis `addr stk 0 = addr old_sp − sz` modulo 2^32, plus linearity and separation on the memory after allocation); `mrel` is preserved by the allocation (the new block's contents are never readable as bytes) and by the write of the old `sp`. This is the level CompCert's theorem covers (`Pallocframe`, before `Asmexpand.ml`'s expansion): the binary's four instructions are its image, checked here by the simulation and by `T8Validate` for the bytes.
 
-Not simulated: `Pfreeframe` (never executed: `main` does not return), folding the `mv/addi/sw` prologue of the `.s` text into `Pallocframe` in the generator and in `sim_instr`, the write to the output port (meaningless in CompCert), `ecall` (external call). Memory accesses are in `T8Mem.v`; the relation does not cover values other than `Vint` and `Vptr`. The interpretation `ia` is not the MinimalMMIO/PrivPlatform one used by `KHw`: their register and `pc` actions coincide by reading, with no lemma.
+### Unification and composition (`T8Step.v`, `T8Run.v`)
+
+The generator folds the `.s` text's prologue `mv x30, x2; addi x2, x2, -N; .cfi_adjust_cfa_offset N; sw x30, ofs(x2)` into `Pallocframe N ofs` (any mismatch between `N` and the directive makes the reading fail); `expand` gives the three real instructions and `isize` 3. `sim_instr_all` unifies `sim_instr` with the memory cases: for any instruction of a validated function whose operands are in the fragment (`ops_ok` or `memops_ok`), CompCert's step and the execution of the expansion give related states, registers, program counter and memory. `sim_run` composes: for a CompCert execution `run_ok` (a sequence of steps each with operands in the fragment), if the start state is related to a riscv-coq state, there is a sequence of instructions (the concatenation of the expansions) that, executed cycle by cycle, reaches a state related to the arrival state. Hypotheses of `run_ok` to supply for a concrete execution: each step's operands (`Vint`/`Vptr` values, successful memory accesses) and the `addr` layout (linearity, separation, frame below the old `sp`).
+
+Not simulated: `Pfreeframe` (never executed: `main` does not return), the write to the output port (meaningless in CompCert), `ecall` (external call); hence no execution of the whole `main`: the first `call sys_send` enters a routine that does an `ecall`. Memory accesses are in `T8Mem.v`; the relation does not cover values other than `Vint` and `Vptr`. The interpretation `ia` is not the MinimalMMIO/PrivPlatform one used by `KHw`: their register and `pc` actions coincide by reading, with no lemma.
 
 ## 5. What this step does not give
 
@@ -96,7 +100,7 @@ Not simulated: `Pfreeframe` (never executed: `main` does not return), folding th
 
 | Step | Content | Estimate |
 |---|---|---|
-| a. Per-instruction simulation | done for every form of the two programs (9 in `sim_instr`, `lbu`/`sw`/`Pallocframe` in `T8Mem.v`); remaining: unify them in one statement (folding the prologue in the generator), compose over a whole execution of `main` (induction on steps), then move to the MinimalMMIO/PrivPlatform interpretation | 2–4 weeks |
+| a. Per-instruction simulation and composition | done: every form of the two programs (`sim_instr_all`) and their composition over a sequence of steps (`sim_run`); remaining: instantiate on a concrete execution of `main` up to the first call (CompCert initial states: genv, `.rodata` memory, `sp`), then move to the MinimalMMIO/PrivPlatform interpretation | 1–3 weeks |
 | b. Memory | block ↔ flat-bytes relation for `main`'s `lbu`/`sw` accesses and the symbol graph (`msg` in `.rodata`, stack) | 3–5 weeks |
 | c. External call and MMIO | instantiate `external_functions_sem` for `sys_send`/`sys_recv`/`sys_yield` and the port write, relate to the `ecall` + kernel stack (see T9) | 4–8 weeks |
 | d. Printer | relate `TargetPrinter.ml` to the AST: a validator extracted from the AST (CompCert patch) or verifying the assembler via the CompCertELF / APLAS 2023 route | 2–4 weeks for a validator, more for a proof |

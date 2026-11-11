@@ -237,16 +237,12 @@ Proof.
   eapply Mem.perm_implies; [apply RP; lia | constructor].
 Qed.
 
-Lemma rnum_small r : 0 <= rnum r < 32.
-Proof. destruct r; simpl; lia. Qed.
 
 (** * [Psw] contre [Sw] *)
 
 Lemma regToInt32_id (x: W) : @Utility.regToInt32 W _ x = x.
 Proof. unfold Utility.regToInt32. simpl. change (Z.pow_pos 2 32) with (2^32). apply Zmod.of_Z_unsigned. Qed.
 
-Lemma rdb_adv x w : rdb (adv x) w = rdb x w.
-Proof. reflexivity. Qed.
 
 Lemma addr_cong (addr: block -> Z -> Z) b A0 j
   (Hlin: forall z, (ZToReg (addr b z) : W) = ZToReg (addr b 0 + z)) :
@@ -416,14 +412,7 @@ Qed.
 
 (** * Cadre de pile : [Pallocframe] contre [mv x30,x2 ; addi x2,x2,-sz ; sw x30,pos(x2)] *)
 
-Lemma rdb_setr s r v w : 0 <= r < MB -> rdb (setr s r v) w = rdb s w.
-Proof.
-  intros Hr. unfold rdb, setr. destruct (r =? 0); [reflexivity|].
-  cbn [regs].
-  assert (E: (MB + Zmod.unsigned w =? r) = false).
-  { apply Z.eqb_neq. pose proof (Zmod.unsigned_range w). lia. }
-  rewrite E. reflexivity.
-Qed.
+
 
 Lemma mrel_setr addr m s r v : 0 <= r < MB -> mrel addr m s -> mrel addr m (setr s r v).
 Proof. intros Hr H b o k Hl. rewrite rdb_setr by exact Hr. apply H. exact Hl. Qed.

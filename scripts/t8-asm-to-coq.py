@@ -135,6 +135,15 @@ for raw in open(asm_path, encoding="utf8").read().splitlines():
     elif op == "lbu" and len(rest) == 2:
         o, r = memop(rest[1]); t = "Plbu %s %s %s" % (ireg(rest[0]), r, o)
     elif op == "sw" and len(rest) == 2:
+        mm = re.fullmatch(r"(-?\d+)\((x\d+)\)", rest[1])
+        if mm and rest[0] == "x30" and mm.group(2) == "x2" and len(cur) >= 3 and cur[-3] == "Pmv X30 X2" \
+           and cur[-2].startswith("Paddiw X2 (X X2) (Int.repr (-") and cur[-1].startswith("Pcfi_adjust"):
+            nn = -imm(re.search(r"\(-(\d+)\)", cur[-2]).group(0).strip("()"))
+            if cur[-1] != "Pcfi_adjust %s" % zint(nn):
+                sys.exit("preambule de cadre incoherent : " + cur[-1])
+            del cur[-3:]
+            cur.append("Pallocframe %d %s" % (nn, ptrofs(imm(mm.group(1)))))
+            continue
         o, r = memop(rest[1]); t = "Psw %s %s %s" % (ireg(rest[0]), r, o)
     elif op == "beq" and len(rest) == 3:
         t = "Pbeqw %s %s %s" % (ireg0(rest[0]), ireg0(rest[1]), label(rest[2]))

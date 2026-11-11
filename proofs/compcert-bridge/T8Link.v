@@ -336,7 +336,8 @@ Lemma sim_instr rs s o ins l
   (Hi: nth_error (fn_code f) (Z.to_nat (Ptrofs.unsigned o)) = Some ins)
   (Hl: expand env (addr bf (Ptrofs.unsigned o)) ins = Some l)
   (Hops: ops_ok ge addr symtab rs ins) :
-  exists rs' s', exec_instr ge f ins rs m = Next rs' m /\ (forall Q, steps l s Q = Q s') /\ srel addr rs' s'.
+  exists rs' s', exec_instr ge f ins rs m = Next rs' m /\ (forall Q, steps l s Q = Q s') /\ srel addr rs' s' /\
+    (forall w, rdb s' w = rdb s w).
 Proof.
   destruct (nextaddr o ins Hi) as [Hn1 Hn2].
   pose proof S as S0. destruct S as (R & RP & Pr).
@@ -350,39 +351,44 @@ Proof.
   - (* Pmv *)
     destruct Hops as [n Hn]. inversion Hl. subst l.
     exists (nextinstr (rs#(IR rd) <- (Vint n))), (adv (setr s (rnum rd) (ZToReg (Int.unsigned n)))).
-    split; [|split].
+    split; [|split; [|split]].
     + simpl. rewrite Hn. reflexivity.
     + intros Q. rewrite steps_one, step_addi, (R _ n Hn), val_mv. reflexivity.
     + apply lift_alu; [exact Hp | exact S0 | apply H4g; reflexivity].
+    + intros w. rewrite rdb_adv, rdb_setr; [reflexivity | pose proof (rnum_small rd); unfold MB; lia].
   - (* Paddiw *)
     destruct Hops as [n Hn]. inversion Hl. subst l.
     exists (nextinstr (rs#(IR rd) <- (Vint (Int.add n imm)))), (adv (setr s (rnum rd) (ZToReg (Int.unsigned (Int.add n imm))))).
-    split; [|split].
+    split; [|split; [|split]].
     + simpl. rewrite Hn. reflexivity.
     + intros Q. rewrite steps_one, step_addi, (rel_get0 rs s R _ n Hn), val_addi. reflexivity.
     + apply lift_alu; [exact Hp | exact S0 | apply H4g; reflexivity].
+    + intros w. rewrite rdb_adv, rdb_setr; [reflexivity | pose proof (rnum_small rd); unfold MB; lia].
   - (* Pslliw *)
     destruct Hops as [[n Hn] Hlt]. inversion Hl. subst l.
     exists (nextinstr (rs#(IR rd) <- (Vint (Int.shl n imm)))), (adv (setr s (rnum rd) (ZToReg (Int.unsigned (Int.shl n imm))))).
-    split; [|split].
+    split; [|split; [|split]].
     + simpl. rewrite Hn. simpl. rewrite Hlt. reflexivity.
     + intros Q. rewrite steps_one, step_slli, (rel_get0 rs s R _ n Hn), val_slli by exact Hlt. reflexivity.
     + apply lift_alu; [exact Hp | exact S0 | apply H4g; reflexivity].
+    + intros w. rewrite rdb_adv, rdb_setr; [reflexivity | pose proof (rnum_small rd); unfold MB; lia].
   - (* Pluiw *)
     inversion Hl. subst l.
     destruct (expand_lui env (addr bf (Ptrofs.unsigned o)) rd imm) as [_ Hm].
     exists (nextinstr (rs#(IR rd) <- (Vint (Int.shl imm (Int.repr 12))))), (adv (setr s (rnum rd) (ZToReg (Int.unsigned (Int.shl imm (Int.repr 12)))))).
-    split; [|split].
+    split; [|split; [|split]].
     + simpl. reflexivity.
     + intros Q. rewrite steps_one, step_lui, (val_lui imm _ Hm). reflexivity.
     + apply lift_alu; [exact Hp | exact S0 | apply H4g; reflexivity].
+    + intros w. rewrite rdb_adv, rdb_setr; [reflexivity | pose proof (rnum_small rd); unfold MB; lia].
   - (* Paddw *)
     destruct Hops as [[n1 H1] [n2 H2]]. inversion Hl. subst l.
     exists (nextinstr (rs#(IR rd) <- (Vint (Int.add n1 n2)))), (adv (setr s (rnum rd) (ZToReg (Int.unsigned (Int.add n1 n2))))).
-    split; [|split].
+    split; [|split; [|split]].
     + simpl. rewrite H1, H2. reflexivity.
     + intros Q. rewrite steps_one, step_add, (rel_get0 rs s R _ n1 H1), (rel_get0 rs s R _ n2 H2), val_add. reflexivity.
     + apply lift_alu; [exact Hp | exact S0 | apply H4g; reflexivity].
+    + intros w. rewrite rdb_adv, rdb_setr; [reflexivity | pose proof (rnum_small rd); unfold MB; lia].
   - (* Pj_l *)
     lazymatch goal with |- context [Pj_l ?x] => remember x as lbl end.
     cbn in Hl. destruct (assoc ls lbl) as [t|] eqn:Et; [|discriminate]. cbn [bind] in Hl. inversion Hl. subst l.
@@ -394,7 +400,8 @@ Proof.
     assert (Hal: iaddr a0 (fn_code f) (Z.to_nat (q - 0)) mod 4 = 0) by (apply iaddr_mod4; exact Ha0).
     destruct (sim_j addr bf Hp ge f m rs s lbl q o _ S0 HPC Hq ltac:(lia) HT HT0 Hal) as (Hex & Hst & Hs).
     exists (rs#PC <- (Vptr bf (Ptrofs.repr q))), (mkst (regs s) (ZToReg (iaddr a0 (fn_code f) (Z.to_nat (q - 0)))) (ZToReg (iaddr a0 (fn_code f) (Z.to_nat (q - 0))))).
-    split; [exact Hex | split; [intros Q; rewrite steps_one; apply Hst | exact Hs]].  - (* Pjal_s *)
+    split; [exact Hex | split; [intros Q; rewrite steps_one; apply Hst | split; [exact Hs | intros w; reflexivity]]].
+  - (* Pjal_s *)
     lazymatch goal with |- context [Pjal_s ?x ?y] => remember x as sy_; remember y as sg_ end.
     destruct Hops as (bs & a & Hsym & Hsa & Haddr & Hr & Hal).
     cbn in Hl. rewrite Hsa in Hl. cbn [bind] in Hl. inversion Hl. subst l.
@@ -402,7 +409,7 @@ Proof.
     assert (Hal': addr bs 0 mod 4 = 0) by (rewrite Haddr; exact Hal).
     destruct (sim_call addr Hp ge f m rs s sy_ sg_ o bf bs S0 HPC Hsym HT0 Hal' (H4g eq_refl bf o HPC)) as (Hex & Hst & Hs).
     rewrite Haddr in Hst.
-    eexists _, _. split; [exact Hex | split; [intros Q; rewrite steps_one; apply Hst | rewrite Haddr in Hs; exact Hs]].  - (* Pbeqw *)
+    eexists _, _. split; [exact Hex | split; [intros Q; rewrite steps_one; apply Hst | split; [rewrite Haddr in Hs; exact Hs | intros w; rewrite rdb_mkst, rdb_setr; [reflexivity | pose proof (rnum_small X1); unfold MB; lia]]]].  - (* Pbeqw *)
     lazymatch goal with |- context [Pbeqw ?x ?y ?z] => remember x as ra; remember y as rb; remember z as lbl end.
     destruct Hops as [[n1 H1] [n2 H2]].
     cbn in Hl. destruct (assoc ls lbl) as [t|] eqn:Et; [|discriminate]. cbn [bind] in Hl. inversion Hl. subst l.
@@ -413,13 +420,14 @@ Proof.
     assert (HT0 := Hrange (Z.to_nat (q - 0))).
     assert (Hal: iaddr a0 (fn_code f) (Z.to_nat (q - 0)) mod 4 = 0) by (apply iaddr_mod4; exact Ha0).
     destruct (sim_beq addr bf Hp ge f m rs s ra rb lbl q o n1 n2 _ S0 HPC H1 H2 Hq ltac:(lia) HT HT0 (fun _ => Hal)
-      (H4g eq_refl bf o HPC)) as (rs' & s' & Hex & Hst & Hs).
-    exists rs', s'. split; [exact Hex | split; [intros Q; rewrite steps_one; apply Hst | exact Hs]].
+      (H4g eq_refl bf o HPC)) as (rs' & s' & Hex & Hst & Hs & Hr).
+    exists rs', s'. split; [exact Hex | split; [intros Q; rewrite steps_one; apply Hst | split; [exact Hs | exact Hr]]].
   - (* Plabel *)
-    inversion Hl. subst l. exists (nextinstr rs), s. split; [|split].
+    inversion Hl. subst l. exists (nextinstr rs), s. split; [|split; [|split]].
     + simpl. reflexivity.
     + intros Q. reflexivity.
     + apply lift_nop; [exact S0 | apply H0g; reflexivity | exact Hp].
+    + intros w. reflexivity.
   - (* Ploadsymbol *)
     lazymatch goal with |- context [Ploadsymbol ?x ?y ?z] => remember x as rd_; remember y as sy_; remember z as of_ end.
     destruct Hops as (bs & a & Hsym & Hsa & Hdata & Hint & Hlt).
@@ -433,11 +441,12 @@ Proof.
     { pose proof (Ptrofs.unsigned_range of_) as Hr0. rewrite (Hdata (Ptrofs.unsigned of_)). subst d. rewrite Hint, s32_small by lia. lia. }
     destruct (sim_lla addr Hp ge f m rs s rd_ sy_ of_ o bf bs hi (d - hi) S0 HPC Hsym Htarget H8)
       as (Hex & Hst & Hs).
-    eexists _, _. split; [exact Hex | split; [intros Q; cbn [steps]; exact (Hst Q) | exact Hs]].  - (* Pcfi_rel_offset *)
-    inversion Hl. subst l. exists (nextinstr rs), s. split; [|split].
+    eexists _, _. split; [exact Hex | split; [intros Q; cbn [steps]; exact (Hst Q) | split; [exact Hs | intros w; unfold lla_s; rewrite rdb_adv; rewrite rdb_setr by (pose proof (rnum_small rd_); unfold MB; lia); rewrite rdb_adv; rewrite rdb_setr by (pose proof (rnum_small rd_); unfold MB; lia); reflexivity]]].  - (* Pcfi_rel_offset *)
+    inversion Hl. subst l. exists (nextinstr rs), s. split; [|split; [|split]].
     + simpl. reflexivity.
     + intros Q. reflexivity.
     + apply lift_nop; [exact S0 | apply H0g; reflexivity | exact Hp].
+    + intros w. reflexivity.
 Qed.
 
 End Link.

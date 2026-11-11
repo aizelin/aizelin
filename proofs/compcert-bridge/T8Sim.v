@@ -325,6 +325,24 @@ Qed.
 Definition adv (s: st) : st :=
   mkst (regs s) (Utility.add (pc s) (ZToReg 4)) (Utility.add (pc s) (ZToReg 4)).
 
+Lemma rdb_adv x w : rdb (adv x) w = rdb x w.
+Proof. reflexivity. Qed.
+
+Lemma rdb_mkst x a b w : rdb (mkst (regs x) a b) w = rdb x w.
+Proof. reflexivity. Qed.
+
+Lemma rnum_small r : 0 <= rnum r < 32.
+Proof. destruct r; simpl; lia. Qed.
+
+Lemma rdb_setr s r v w : 0 <= r < MB -> rdb (setr s r v) w = rdb s w.
+Proof.
+  intros Hr. unfold rdb, setr. destruct (r =? 0); [reflexivity|].
+  cbn [regs].
+  assert (E: (MB + Zmod.unsigned w =? r) = false).
+  { apply Z.eqb_neq. pose proof (Zmod.unsigned_range w). lia. }
+  rewrite E. reflexivity.
+Qed.
+
 Lemma step_beq s a b imm P
   (Hal: Utility.reg_eqb (getr s a) (getr s b) = true ->
         Zmod.unsigned (Utility.add (pc s) (ZToReg imm)) mod 4 = 0) :
@@ -382,7 +400,7 @@ Lemma sim_beq addr bf (Hp: Archi.ptr64 = false) ge f m rs s s1 s2 l pos o a b T
   (H4: addr bf (Ptrofs.unsigned o + 1) = addr bf (Ptrofs.unsigned o) + 4 /\ Ptrofs.unsigned o + 1 < M32) :
   exists rs' s', exec_instr ge f (Pbeqw s1 s2 l) rs m = Next rs' m /\
     (forall Q, step (Beq (r0num s1) (r0num s2) (T - addr bf (Ptrofs.unsigned o))) s Q = Q s') /\
-    srel addr rs' s'.
+    srel addr rs' s' /\ (forall w, rdb s' w = rdb s w).
 Proof.
   pose proof S as S0. destruct S as (R & RP & b' & o' & HPC' & Hpcs).
   rewrite HPC in HPC'. inversion HPC'. subst b' o'. clear HPC'.
@@ -390,7 +408,7 @@ Proof.
   { rewrite (rel_get0 rs s R s1 a H1), (rel_get0 rs s R s2 b H2). apply eqb_int. }
   destruct (Int.eq a b) eqn:Eab.
   - exists (rs#PC <- (Vptr bf (Ptrofs.repr pos))), (mkst (regs s) (ZToReg T) (ZToReg T)).
-    split; [|split].
+    split; [|split; [|split]].
     + simpl. rewrite H1, H2. simpl. unfold Val.cmpu_bool. simpl. unfold Int.cmpu. rewrite Eab.
       unfold eval_branch, goto_label. rewrite Hl, HPC. reflexivity.
     + intros Q.
@@ -409,7 +427,8 @@ Proof.
       * intros r b0 o0 H. rewrite Pregmap.gso in H by discriminate. apply RP. exact H.
       * exists bf, (Ptrofs.repr pos). rewrite Pregmap.gss. split; [reflexivity|]. simpl.
         rewrite (ptrofs_uns_repr Hp pos Hpos). rewrite HT. reflexivity.
-  - exists (nextinstr rs), (adv s). split; [|split].
+    + intros w. reflexivity.
+  - exists (nextinstr rs), (adv s). split; [|split; [|split]].
     + simpl. rewrite H1, H2. simpl. unfold Val.cmpu_bool. simpl. unfold Int.cmpu. rewrite Eab. reflexivity.
     + intros Q. rewrite step_beq.
       * rewrite G. reflexivity.
@@ -417,6 +436,7 @@ Proof.
     + apply (next_srel addr Hp rs rs s s); try assumption; try reflexivity.
       * destruct S0 as (_ & _ & Pr). exact Pr.
       * intros b1 o1 H1'. rewrite HPC in H1'. inversion H1'. subst. exact H4.
+    + intros w. apply rdb_adv.
 Qed.
 (** * [Pjal_s] contre [Jal ra] *)
 

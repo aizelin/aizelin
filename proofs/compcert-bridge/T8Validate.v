@@ -89,6 +89,8 @@ Definition expand (e: env) (pc: Z) (i: instruction) : option (list Instruction) 
         let d := a + s32 (Ptrofs.intval o) - pc in
         let hi := ((d + 2048) / 4096) * 4096 in
         Some [IInstruction (Auipc (rnum rd) hi); IInstruction (Addi (rnum rd) (rnum rd) (d - hi))])
+  | Pallocframe sz pos =>
+      Some [IInstruction (Addi 30 2 0); IInstruction (Addi 2 2 (- sz)); IInstruction (Sw 2 30 (s32 (Ptrofs.intval pos)))]
   | Plabel _ | Pcfi_adjust _ | Pcfi_rel_offset _ => Some []
   | _ => None
   end.
@@ -99,6 +101,7 @@ Definition isize (i: instruction) : option nat :=
   | Pmv _ _ | Paddiw _ _ _ | Pslliw _ _ _ | Pluiw _ _ | Paddw _ _ _ | Plbu _ _ _ | Psw _ _ _
   | Pbeqw _ _ _ | Pj_l _ | Pjal_s _ _ => Some 1%nat
   | Ploadsymbol _ _ _ => Some 2%nat
+  | Pallocframe _ _ => Some 3%nat
   | Plabel _ | Pcfi_adjust _ | Pcfi_rel_offset _ => Some 0%nat
   | _ => None
   end.
