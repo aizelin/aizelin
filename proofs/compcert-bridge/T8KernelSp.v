@@ -22,6 +22,10 @@
     - [UEnv_code_same], [CodeReg], [CodeReg_low] : le code et le rodata des deux programmes (0x2000–0x4000, sous [pr_lo P], hors
       de [HighSame]) ont les mêmes octets en deux états [UEnv] ; avec [RamOnly] (phase utilisateur) cela donne le dernier
       conjoint d'[ExecOut], donc la région [URc P c1] = [URof P c1] ∪ [CodeReg].
+    - [dyn_cfg], [own_disjoint], [ExecOut] (dernier conjoint) : la configuration PMP de [p] et celle de l autre processus
+      viennent des cases de configuration des contextes (conservées par [ctxs_trap]) ; si les snippets des deux contextes
+      diffèrent ([Hdiff], hypothèse sur l état de départ), leurs piles sont disjointes ; [Hread] (les octets lus par
+      CompCert sont dans la pile de [p] ou dans le code et le rodata) donne alors [Hcov].
     NON DÉMONTRÉ : plus de deux processus ; que [c1] diffère de la configuration de [p] (celle de [p] donne ses octets hors
     de [OwnSt c1], ce que [Hcov] suppose) ;
     le lien entre la valeur [w] de [a1] à la reprise et le message envoyé par l'autre processus (T8Ext.v l'exige pour
@@ -407,7 +411,7 @@ Section PhaseS.
 End PhaseS.
 
 (** * L'aller-retour d'un [ecall] sur l'exécution : deux phases, deux cycles du noyau *)
-Require Import KHwInv KImageHex2 t8.T8Kernel.
+Require Import KHwInv KImageHex2 t8.T8Kernel processor.KernelPmpProc processor.KernelPmpSnip.
 
 Lemma dyn_len (P : Params) curp ctxs qs R m mc h :
   Dyn P curp ctxs qs R m mc h -> length ctxs = (36 * pr_npn P)%nat /\ (W2N curp < pr_npn P)%nat.
@@ -417,7 +421,33 @@ Proof.
   destruct HD as (Hl1 & Hl2 & Hcur & _). exact (conj Hl1 Hcur).
 Qed.
 
-Definition ExecOut (P : Params) (m : RiscvMachine.RiscvMachine) (s2 : MPrivMachine) (c1 : Z) : Prop :=
+Lemma dyn_cfg (P : Params) curp ctxs qs R m mc h :
+  Dyn P curp ctxs qs R m mc h -> h_pmpcfg0 h = cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0))).
+Proof.
+  intros HD. destruct P as [pf shi slo cur cbase qbase tdom tsrc tdst ne cap doms srcs dsts npn nen capn R00 entry ie it lo].
+  cbv [Dyn] in HD.
+  destruct HD as (Hl1 & Hl2 & Hcur & Hinv & Hok0 & Hent & Hmscr & Hksp & HF0 & Hsub0 & Hregs0 & Hvalid0 & Hwr & HCfg & HPA & HCL & HLo).
+  exact HCL.
+Qed.
+
+Lemma cfg_of_snip_in a : cfg_of_snip a = cfgP0 \/ cfg_of_snip a = cfgP1.
+Proof. unfold cfg_of_snip. destruct (Z.eqb a 0x60); [left|right]; reflexivity. Qed.
+
+Lemma pmpany_cfg h : PmpAny h -> h_pmpcfg0 h = cfgP0 \/ h_pmpcfg0 h = cfgP1.
+Proof. intros [(E & _) | (E & _)]; [left|right]; exact E. Qed.
+
+Lemma own_disjoint c0 c1 : (c0 = cfgP0 \/ c0 = cfgP1) -> (c1 = cfgP0 \/ c1 = cfgP1) -> c0 <> c1 ->
+  forall x, OwnSt c0 x -> ~ OwnSt c1 x.
+Proof.
+  intros Hc0 Hc1 Hne x H0 H1.
+  assert (Hn01 : cfgP0 <> cfgP1) by (unfold cfgP0, cfgP1; discriminate).
+  unfold OwnSt in H0, H1.
+  destruct Hc0 as [-> | ->]; destruct Hc1 as [-> | ->];
+    destruct H0 as [(E0 & A) | (E0 & A)]; destruct H1 as [(E1 & B) | (E1 & B)];
+    first [ lia | (exfalso; apply Hn01; congruence) | (exfalso; apply Hne; reflexivity) ].
+Qed.
+
+Definition ExecOut (P : Params) (c0 : Z) (m : RiscvMachine.RiscvMachine) (s2 : MPrivMachine) (c1 : Z) : Prop :=
   exists m2 mc2 h22,
     s2 = mkMPrivMachine (mkMetricRiscvMachine m2 mc2) (of_hw h22) User /\
     (forall r, In r save_regs -> r <> 11 -> getReg (RiscvMachine.getRegs m2) r = getReg (RiscvMachine.getRegs m) r) /\
@@ -425,7 +455,8 @@ Definition ExecOut (P : Params) (m : RiscvMachine.RiscvMachine) (s2 : MPrivMachi
     RiscvMachine.getPc m2 = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4) /\
     (forall x, pr_lo P <= Zmod.unsigned x -> ~ OwnSt c1 x ->
        map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x) /\
-    (forall x, CodeReg x -> map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x).
+    (forall x, CodeReg x -> map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x) /\
+    (forall x, OwnSt c0 x -> ~ OwnSt c1 x).
 
 Section ChainS.
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
@@ -435,9 +466,10 @@ Section ChainS.
     (HD : Dyn P curp ctxs qs R m0 mc0 h0) (Hpmp : PmpAny h0) (Hhi : UHi (RiscvMachine.getMem m0))
     (Hnpc : RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4))
     (Hu : USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8))
-    (Hctx : CtxAll (pr_npn P) ctxs) (Hpcc : PmpPc (RiscvMachine.getPc m0) h0) (Habs : AbsRun P cs (cs_of curp ctxs qs)) :
+    (Hctx : CtxAll (pr_npn P) ctxs) (Hpcc : PmpPc (RiscvMachine.getPc m0) h0) (Habs : AbsRun P cs (cs_of curp ctxs qs))
+    (Hdiff : cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0))) <> cfg_of_snip (Zmod.unsigned (nth (36 * ((W2N curp + 1) mod pr_npn P)) ctxs (bits.of_Z 32 0)))) :
     runsToNonDet.runsTo XS (G0 m0 mc0 h0)
-      (fun s2 => exists m c1 pcE, RiscvMachine.getPc m = pcZ pcE /\ TrapSite pcE (RiscvMachine.getRegs m) /\ ExecOut P m s2 c1).
+      (fun s2 => exists m c1 pcE, RiscvMachine.getPc m = pcZ pcE /\ TrapSite pcE (RiscvMachine.getRegs m) /\ ExecOut P (h_pmpcfg0 h0) m s2 c1).
   Proof.
     pose proof (dyn_len P curp ctxs qs R m0 mc0 h0 HD) as (Hlen & Hcurlt).
     pose proof (phaseS Hled P HS2 HK cs curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc Habs) as U1.
@@ -471,7 +503,7 @@ Section ChainS.
         rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); split; reflexivity || lia. }
     assert (Hmepc : h_mepc h1' = Zmod.unsigned (RiscvMachine.getPc m)).
     { pose proof (f_equal r_mepc Hcs) as E. cbn in E. cbv [trap_hw_i] in E. cbn [h_mepc] in E.
-      unfold regToZ_unsigned in E. rewrite <- E. apply land_m4. exact (proj1 Hal). }
+      unfold regToZ_unsigned in E. rewrite <- E. apply t8.T8Kernel.land_m4. exact (proj1 Hal). }
     rewrite HnP in Hcur1, Hcur2, Hcurlt.
     assert (Hall : (W2N curp1 < 2)%nat /\ W2N curp <> W2N curp1 /\ W2N curp2 = W2N curp).
     { assert (Hp01 : W2N curp = 0%nat \/ W2N curp = 1%nat) by lia.
@@ -480,7 +512,7 @@ Section ChainS.
     rewrite HnP in Hlen. cbn in Hlen.
     pose proof (ctxs_roundtrip (W2N curp) (W2N curp1) 2 (RiscvMachine.getRegs mach') h1' ctxs ctxs1 (getRegs b_in2) h2' ctxs2
                   Hpq Hcurlt Hq Hlen Htrap1 Htrap2) as (RR & RP).
-    refine (conj _ (conj _ (conj _ (conj _ _)))).
+    refine (conj _ (conj _ (conj _ (conj _ (conj _ _))))).
     - intros r Hr N11. rewrite (Hregs2 r Hr), Hp2.
       exact (eq_trans (RR r Hr N11) (f_equal (fun rr => MinimalMMIO.getReg rr r) Hregs')).
     - rewrite Hs2 in HSP2. unfold SpResume in HSP2. cbn [mpbase getMachine] in HSP2.
@@ -510,6 +542,23 @@ Section ChainS.
         cbn in E. rewrite Hmem' in E. rewrite E. exact Hmb. }
       rewrite Hc, HmemEq.
       exact (eq_sym (proj1 (proj2 HRam1) x (CodeReg_low x Hx))).
+    - (* les piles des deux processus sont disjointes *)
+      rewrite HnP in Hdiff.
+      destruct Htrap1 as (Htl & Htu & Htp).
+      assert (Hbound : (36 * W2N curp + 35 <= Datatypes.length ctxs)%nat) by (apply (Nat.le_trans _ 72); [lia | exact (Nat.eq_le_incl _ _ (eq_sym Hlen))]).
+      assert (Hle : length (entry_ctxs (W2N curp) (RiscvMachine.getRegs mach') h1' ctxs) = length ctxs) by (apply length_entry_ctxs; exact Hbound).
+      assert (Hq0 : nth (36 * W2N curp1 + 0) ctxs1 (bits.of_Z 32 0) = nth (36 * W2N curp1 + 0) ctxs (bits.of_Z 32 0)).
+      { rewrite (Htu (36 * W2N curp1 + 0)%nat).
+        - rewrite (nth_entry_other (W2N curp) (W2N curp1) 0 _ h1' ctxs); try reflexivity; lia.
+        - assert (Hb2 : (72 <= Datatypes.length ctxs)%nat) by exact (Nat.eq_le_incl _ _ (eq_sym Hlen)).
+          refine (Nat.lt_le_trans _ (Datatypes.length ctxs) _ _ (Nat.eq_le_incl _ _ (eq_sym Hle))); lia.
+        - rewrite mod36 by lia. discriminate.
+        - lia. }
+      pose proof (dyn_cfg P curp ctxs qs R m0 mc0 h0 HD) as C0.
+      pose proof (dyn_cfg P curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1) as C1.
+      apply (own_disjoint (h_pmpcfg0 h0) (h_pmpcfg0 h21) (pmpany_cfg h0 Hpmp) (pmpany_cfg h21 Hpa1)).
+      rewrite C0, C1. rewrite Nat.add_0_r in Hq0. rewrite Hq0.
+      rewrite Hcur1. exact Hdiff.
   Qed.
 End ChainS.
 
@@ -517,10 +566,11 @@ Theorem ecall_exec_img : forall cs curp ctxs qs R m0 mc0 h0, Dyn imgP curp ctxs 
   RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4) ->
   USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8) ->
   CtxAll (pr_npn imgP) ctxs -> PmpPc (RiscvMachine.getPc m0) h0 -> AbsRun imgP cs (cs_of curp ctxs qs) ->
+  cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0))) <> cfg_of_snip (Zmod.unsigned (nth (36 * ((W2N curp + 1) mod pr_npn imgP)) ctxs (bits.of_Z 32 0))) ->
   runsToNonDet.runsTo XS (G0 m0 mc0 h0)
-    (fun s2 => exists m c1 pcE, RiscvMachine.getPc m = pcZ pcE /\ TrapSite pcE (RiscvMachine.getRegs m) /\ ExecOut imgP m s2 c1).
+    (fun s2 => exists m c1 pcE, RiscvMachine.getPc m = pcZ pcE /\ TrapSite pcE (RiscvMachine.getRegs m) /\ ExecOut imgP (h_pmpcfg0 h0) m s2 c1).
 Proof.
-  intros. refine (ecall_exec Hled_img imgP (stat2_img E_pcode_ex) ksafeGWS_img _ cs curp ctxs qs R m0 mc0 h0 H H0 H1 H2 H3 H4 H5 H6).
+  intros. refine (ecall_exec Hled_img imgP (stat2_img E_pcode_ex) ksafeGWS_img _ cs curp ctxs qs R m0 mc0 h0 H H0 H1 H2 H3 H4 H5 H6 H7).
   vm_compute. reflexivity.
 Qed.
 
@@ -533,40 +583,52 @@ Definition URof (P : Params) (c1 : Z) : word -> Prop := fun a => pr_lo P <= Zmod
 (** La région préservée : au-dessus de [pr_lo P] hors pile de l'autre processus, plus le code et le rodata des programmes. *)
 Definition URc (P : Params) (c1 : Z) : word -> Prop := fun a => URof P c1 a \/ CodeReg a.
 
-Theorem ecall_contract_exec (P : Params) m m2 c1
+(** Les octets que CompCert lit sont dans la pile de [p] ou dans le code et le rodata : c'est la seule hypothèse sur le
+    programme ([Hread]) ; elle donne [Hcov]. *)
+Theorem ecall_contract_exec (P : Params) (Hlo : pr_lo P <= 0x4000) m m2 c0 c1
   (Hr : forall r, In r save_regs -> r <> 11 -> getReg (RiscvMachine.getRegs m2) r = getReg (RiscvMachine.getRegs m) r)
   (Hsp : getReg (RiscvMachine.getRegs m2) 2 = getReg (RiscvMachine.getRegs m) 2)
   (Hpc : RiscvMachine.getPc m2 = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4))
   (Hmem : forall x, pr_lo P <= Zmod.unsigned x -> ~ OwnSt c1 x -> map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x)
   (Hcode : forall x, CodeReg x -> map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x)
+  (Hdisj : forall x, OwnSt c0 x -> ~ OwnSt c1 x)
   {mmio_spec : MMIOSpec}
   (Dom : word -> Prop) (addr : compcert.common.Values.block -> Z -> Z) (s s' : st)
   (Rs : Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) Dom s m)
   (Rs' : Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) Dom s' m2)
   (Z0 : Rz s) (Z1 : Rz s')
   (Hdom : forall a, URc P c1 a -> Dom a)
-  (Hcov : forall mm, mrel addr mm s -> forall blk o n,
+  (Hread : forall mm, mrel addr mm s -> forall blk o n,
       compcert.common.Memory.Mem.load compcert.common.AST.Mint8unsigned mm blk o = Some (compcert.common.Values.Vint n) ->
-      URc P c1 (ZToReg (addr blk o))) :
+      OwnSt c0 (ZToReg (addr blk o)) \/ CodeReg (ZToReg (addr blk o))) :
   ecall_contract addr s (getReg (RiscvMachine.getRegs m2) 11) s'.
 Proof.
-  refine (ecall_contract_from_roundtrip (MP := KCompile.mem32) (Regs := KCompile.localsL32) Dom (URc P c1) addr s s' m m2 _ Rs Rs' Z0 Z1 _ Hdom Hcov).
-  refine (conj _ (conj eq_refl (conj Hpc _))).
-  - intros r Hr0 N11.
-    destruct (Z.eq_dec r 0) as [->|N0]; [reflexivity|].
-    destruct (Z.eq_dec r 2) as [->|N2]; [exact Hsp|].
-    exact (Hr r (in_save_regs r ltac:(lia) N2) N11).
-  - intros a [ (Ha1 & Ha2) | Hc ]; [exact (Hmem a Ha1 Ha2) | exact (Hcode a Hc)].
+  refine (ecall_contract_from_roundtrip (MP := KCompile.mem32) (Regs := KCompile.localsL32) Dom (URc P c1) addr s s' m m2 _ Rs Rs' Z0 Z1 _ Hdom _).
+  - refine (conj _ (conj eq_refl (conj Hpc _))).
+    + intros r Hr0 N11.
+      destruct (Z.eq_dec r 0) as [->|N0]; [reflexivity|].
+      destruct (Z.eq_dec r 2) as [->|N2]; [exact Hsp|].
+      exact (Hr r (in_save_regs r ltac:(lia) N2) N11).
+    + intros a [ (Ha1 & Ha2) | Hc ]; [exact (Hmem a Ha1 Ha2) | exact (Hcode a Hc)].
+  - intros mm M blk o n Hl. destruct (Hread mm M blk o n Hl) as [Ho | Hc].
+    + left. split.
+      * destruct Ho as [(_ & A) | (_ & A)]; [exact (Z.le_trans _ _ _ Hlo (proj1 A)) | exact (Z.le_trans _ _ _ Hlo (Z.le_trans _ _ _ (ltac:(lia) : (0x4000 <= 0x6000)%Z) (proj1 A)))].
+      * exact (Hdisj _ Ho).
+    + right. exact Hc.
 Qed.
 
 (** Le théorème : depuis un bon état de l'image, toute exécution atteint un état de reprise [s2] du même processus, et
     pour la machine [m] de son [ecall] : [ecall_contract] tient entre tout état réduit en relation avec [m] et tout état
-    réduit en relation avec la machine de reprise, à la couverture de la région près ([Hdom], [Hcov]). *)
+    réduit en relation avec la machine de reprise, si les octets que CompCert lit sont dans la pile de [p] (configuration
+    [h_pmpcfg0 h0]) ou dans le code et le rodata ([Hread]) et si [Dom] contient la région préservée ([Hdom]).
+    Hypothèse sur l'état de départ : les snippets PMP des deux contextes diffèrent ([Hdiff]). *)
 Theorem ecall_contract_img {mmio_spec : MMIOSpec} cs curp ctxs qs R m0 mc0 h0
   (HD : Dyn imgP curp ctxs qs R m0 mc0 h0) (Hpmp : PmpAny h0) (Hhi : UHi (RiscvMachine.getMem m0))
   (Hnpc : RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4))
   (Hu : USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8))
-  (Hctx : CtxAll (pr_npn imgP) ctxs) (Hpcc : PmpPc (RiscvMachine.getPc m0) h0) (Habs : AbsRun imgP cs (cs_of curp ctxs qs)) :
+  (Hctx : CtxAll (pr_npn imgP) ctxs) (Hpcc : PmpPc (RiscvMachine.getPc m0) h0) (Habs : AbsRun imgP cs (cs_of curp ctxs qs))
+  (Hdiff : cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0))) <>
+           cfg_of_snip (Zmod.unsigned (nth (36 * ((W2N curp + 1) mod pr_npn imgP)) ctxs (bits.of_Z 32 0)))) :
   runsToNonDet.runsTo XS (G0 m0 mc0 h0)
     (fun s2 => exists m2 mc2 h22 m c1,
        s2 = mkMPrivMachine (mkMetricRiscvMachine m2 mc2) (of_hw h22) User /\
@@ -576,13 +638,13 @@ Theorem ecall_contract_img {mmio_spec : MMIOSpec} cs curp ctxs qs R m0 mc0 h0
          (forall a, URc imgP c1 a -> Dom a) ->
          (forall mm, mrel addr mm s -> forall blk o n,
             compcert.common.Memory.Mem.load compcert.common.AST.Mint8unsigned mm blk o = Some (compcert.common.Values.Vint n) ->
-            URc imgP c1 (ZToReg (addr blk o))) ->
+            OwnSt (h_pmpcfg0 h0) (ZToReg (addr blk o)) \/ CodeReg (ZToReg (addr blk o))) ->
          ecall_contract addr s (getReg (RiscvMachine.getRegs m2) 11) s').
 Proof.
-  eapply runsToNonDet.runsTo_weaken; [exact (ecall_exec_img cs curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc Habs)|].
-  intros s2 (m & c1 & pcE & _ & _ & (m2 & mc2 & h22 & Hs2 & Hr & Hsp & Hpc & Hmem & Hcode)).
+  eapply runsToNonDet.runsTo_weaken; [exact (ecall_exec_img cs curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc Habs Hdiff)|].
+  intros s2 (m & c1 & pcE & _ & _ & (m2 & mc2 & h22 & Hs2 & Hr & Hsp & Hpc & Hmem & Hcode & Hdisj)).
   exists m2, mc2, h22, m, c1. refine (conj Hs2 _).
-  intros Dom addr s s' Rs Rs' Z0 Z1 Hdom Hcov.
-  exact (ecall_contract_exec imgP m m2 c1 Hr Hsp Hpc Hmem Hcode Dom addr s s' Rs Rs' Z0 Z1 Hdom Hcov).
+  intros Dom addr s s' Rs Rs' Z0 Z1 Hdom Hread.
+  exact (ecall_contract_exec imgP (proj1 (proj2 (stat2_img E_pcode_ex))) m m2 (h_pmpcfg0 h0) c1 Hr Hsp Hpc Hmem Hcode Hdisj Dom addr s s' Rs Rs' Z0 Z1 Hdom Hread).
 Qed.
 
