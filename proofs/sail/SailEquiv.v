@@ -84,13 +84,13 @@ Section Equiv.
       + unfold MinimalMMIO.setReg. cbn. apply Hr. exact Hi.
       + rewrite getReg_setReg by lia.
         destruct (Z.eqb_spec i rd) as [->|Hne].
-        * apply supd_same.
+        * exact (supd_same st (R_bitvector_32 (xreg rd)) (to_mw v)).
         * rewrite supd_other; [apply Hr; exact Hi|].
-          intros E. apply Hne. rewrite <- (regnum_xreg i Hi), <- (regnum_xreg rd ltac:(lia)). rewrite E. reflexivity.
+          intros E. injection E as E. apply Hne. rewrite <- (regnum_xreg i Hi), <- (regnum_xreg rd ltac:(lia)). rewrite E. reflexivity.
     - unfold sset. destruct (Z.eqb_spec rd 0) as [->|Hrd0].
       + exact Hp.
       + rewrite supd_other; [exact Hp|].
-        intros E. pose proof (regnum_xreg rd ltac:(lia)) as R. rewrite E in R. cbn in R. lia.
+        intros E. injection E as E. pose proof (regnum_xreg rd ltac:(lia)) as R. rewrite E in R. cbn in R. lia.
   Qed.
 
   Local Notation EXF i s := (exec_free (Execute.execute i) s).

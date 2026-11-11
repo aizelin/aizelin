@@ -32,12 +32,15 @@ if [ "$FORCE" = 1 ] || [ ! -f "$src/.patched" ]; then
   git -C "$src" apply "$root/patches/sail-riscv/0001-sortie-rocq.patch"
   touch "$src/.patched"
 fi
-cfg="$src/build/config/rv32d_v256_e32.json"
-if [ ! -f "$cfg" ]; then
+cfg0="$src/build/config/rv32d_v256_e32.json"
+cfg="$WORK/config-coeur.json"
+if [ ! -f "$cfg0" ]; then
   ( eval "$(opam env --switch="$SAIL_OPAM_SWITCH" --set-switch)"   # cmake exige « sail » dans le PATH
     cmake -S "$src" -B "$src/build" -DCMAKE_BUILD_TYPE=Release -DDOWNLOAD_GMP=FALSE -DDOWNLOAD_JSONCONS=FALSE \
           -DDOWNLOAD_CLI11=FALSE -DDOWNLOAD_ASIO=FALSE ) >"$WORK/cmake.log" 2>&1 || { tail "$WORK/cmake.log"; die "cmake"; }
 fi
+# Configuration du cœur (I, M, Zicsr, Zifencei, modes M et U : docs/spec-sail.md §1), comme pour le simulateur.
+python3 "$root/scripts/sail-config.py" "$cfg0" "$cfg" >/dev/null
 
 # --- 2. sortie Rocq de Sail ----------------------------------------------------------------------------------
 gen="$WORK/gen"
@@ -80,7 +83,7 @@ fi
 base="-Q $BED/deps/coqutil/src/coqutil coqutil -Q $BED/deps/riscv-coq/src/riscv riscv -Q $BED/deps/kami/Kami Kami -Q $BED/processor/src/processor processor -R $lib/stdpp stdpp -R $lib/SailStdpp SailStdpp"
 echo "== preuves proofs/sail"
 cd "$root"
-for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant; do
+for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant SailBits SailBitsZ SailDecode; do
   echo "   $f"
   rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "proofs/sail/$f.v" >"$WORK/$f.log" 2>&1 \
     || { grep -A12 "^Error" "$WORK/$f.log" | head -30; die "$f.v"; }

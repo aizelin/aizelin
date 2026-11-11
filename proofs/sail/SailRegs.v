@@ -23,10 +23,10 @@ Definition xreg (n: Z) : register_bitvector_32 :=
   if Z.eqb n 29 then x29 else if Z.eqb n 30 then x30 else if Z.eqb n 31 then x31 else PC.
 
 Definition sget (st: sstate) (n: Z) : mword 32 :=
-  if Z.eqb n 0 then zeros' 32 else st (xreg n).
+  if Z.eqb n 0 then zeros' 32 else st (R_bitvector_32 (xreg n)).
 
 Definition sset (st: sstate) (n: Z) (v: mword 32) : sstate :=
-  if Z.eqb n 0 then st else supd st (xreg n) v.
+  if Z.eqb n 0 then st else supd st (R_bitvector_32 (xreg n)) v.
 
 Lemma regno_cases (n: Z) : 0 <= n < 32 ->
   n = 0 \/ n = 1 \/ n = 2 \/ n = 3 \/ n = 4 \/ n = 5 \/ n = 6 \/ n = 7 \/ n = 8 \/ n = 9 \/ n = 10 \/ n = 11 \/

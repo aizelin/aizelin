@@ -35,9 +35,12 @@ Output: a 106,507-line `rv32d.v` (the end of the model being cut), compiled in a
 
 ## 2. Method
 
-- [`SailRun.v`](../proofs/sail/SailRun.v): interpreter of Sail's free monad for the 32-bit registers (`PC`,
-  `nextPC`, `x1`..`x31`). Any other effect (memory, another register, failure) makes the interpreter fail: a
-  theorem about `run` therefore also establishes that the instruction has no other effect.
+- [`SailRun.v`](../proofs/sail/SailRun.v): interpreter of Sail's free monad over a state of all the registers of
+  the model (read, write). Any other effect (memory, failure) makes the interpreter fail: a theorem about `run`
+  therefore also establishes that the instruction has no other effect.
+- The model is generated with the core's configuration (`scripts/sail-config.py`: I, M, Zicsr, Zifencei, M and U
+  modes, as for the simulator of [spec-sail.en.md](spec-sail.en.md)): absent extensions are constants of the model
+  equal to false.
 - [`SailExec.v`](../proofs/sail/SailExec.v): `run (execute_X …)` computed for each family; the model's `execute`
   dispatcher sends each constructor to its clause.
 - [`SailSpec.v`](../proofs/sail/SailSpec.v): `exec_free (Execute.execute …)` computed for the same instructions.
@@ -85,13 +88,39 @@ scripts/sail-proof.sh
 - Instructions with effects other than registers: jumps and branches, loads and stores, `fence`, CSRs and privileged
   instructions (`ecall`, `mret`, `wfi`…), traps, PMP, instruction fetch, interrupts, and the full step (`step`,
   outside the compiled output).
-- The Sail state outside the 32-bit registers: the interpreter refuses any other access, it does not model it.
+- Effects other than register reads and writes: the interpreter refuses them, it does not model them.
 - The width of the shift field: riscv-coq takes the whole 6-bit field, Sail only its low five bits; equivalence is
   claimed only for a field below 32, which the riscv-coq decoder also enforces (`shamtHiTest` in `Decode.v`, read,
   not proved here).
 - The faithfulness of Sail to the ISA and that of the Sail → Rocq translator (route (a)), and `riscv_extras.v`:
   shifts (`shiftl`, `shiftr`, `arith_shiftr`) are defined by hand there; the bridges unfold them and compare them
   to `Zmod`.
+
+## 4 bis. Decoding: attempt and measured obstacle
+
+Sail's decoder (`encdec_backwards`) is a cascade of about 700 guards tested in order, some of them monadic
+(`currentlyEnabled`). What is done and checked:
+- [`SailBits.v`](../proofs/sail/SailBits.v), [`SailBitsZ.v`](../proofs/sail/SailBitsZ.v): a word is known through a
+  mask and a value; a guard `eq_vec (subrange_vec_dec w hi lo) K` (Sail) or `Z.eqb (bitSlice inst lo hi) K`
+  (riscv-coq) is decided false if a known bit contradicts `K`, true if all its bits are known and equal.
+- [`SailDecode.v`](../proofs/sail/SailDecode.v): skipping a clause (`skip_block`), taking a clause (`take_block`),
+  absent extensions reduced to `returnM false`, `encdec_reg_backwards x = returnM (Regidx x)`.
+- With these tools, walking the cascade for a SUB word (words known by `0xFE00707F`/`0x40000033`) reaches the
+  wanted clause in a few seconds. On eleven classes examined (ADD, SUB, SLL, SLT, SRL, MUL, ADDI, ORI, SLLI, LUI,
+  AUIPC), two overlaps: the `NTL` pseudo-instruction (`add x0, x0, x2..x5`) over ADD and Zicbop's `PREFETCH`
+  (`ori` with `rd = x0`) over ORI. They decode as something other than ADD or ORI only if Zihintntl or Zicbop is
+  present; the core's configuration excludes them, Sail's default configuration does not.
+
+**Obstacle.** The proof term obtained by rewriting inside the whole cascade (one rewrite per clause, on a
+20,000-line term) does not fit in memory: compiling `dec_SUB` ran for more than 25 minutes and then the process
+vanished (12 GB of shared memory), without a result. One lemma per instruction is therefore out of reach with this
+method; no decoding theorem is delivered.
+
+**Leads**, by increasing cost: (1) reflection: a Rocq function computes, from a mask and a value, the cascade
+clause that applies, proved correct once for the generated decoder; (2) a script (OCaml or Python) that reads
+`rv32d.v`, extracts the table `(mask, value) → constructor` of the clauses in scope and has Rocq re-read it;
+(3) enumerating the register fields (32^3 words per opcode class) with `vm_compute`: 18 R-type classes make 590,000
+evaluations of 0.2 s, too many for the classes with an immediate.
 
 ## 5. What remains
 

@@ -35,9 +35,12 @@ Sortie : `rv32d.v` de 106 507 lignes (la fin du modèle étant retranchée), com
 
 ## 2. Méthode
 
-- [`SailRun.v`](../proofs/sail/SailRun.v) : interprète de la monade libre de Sail pour les registres de 32 bits
-  (`PC`, `nextPC`, `x1`..`x31`). Tout autre effet (mémoire, autre registre, échec) fait échouer l'interprète :
-  un théorème sur `run` établit donc aussi que l'instruction n'a pas d'autre effet.
+- [`SailRun.v`](../proofs/sail/SailRun.v) : interprète de la monade libre de Sail sur un état de tous les
+  registres du modèle (lecture, écriture). Tout autre effet (mémoire, échec) fait échouer l'interprète : un
+  théorème sur `run` établit donc aussi que l'instruction n'a pas d'autre effet.
+- Le modèle est engendré avec la configuration du cœur (`scripts/sail-config.py` : I, M, Zicsr, Zifencei, modes M
+  et U, comme pour le simulateur de [spec-sail.md](spec-sail.md)) : les extensions absentes sont des constantes
+  fausses du modèle.
 - [`SailExec.v`](../proofs/sail/SailExec.v) : `run (execute_X …)` calculé pour chaque famille ; le répartiteur
   `execute` du modèle envoie chaque constructeur sur sa clause.
 - [`SailSpec.v`](../proofs/sail/SailSpec.v) : `exec_free (Execute.execute …)` calculé pour les mêmes instructions.
@@ -84,12 +87,38 @@ scripts/sail-proof.sh
 - Les instructions à effet autre que les registres : sauts et branchements, chargements et rangements, `fence`,
   CSR et instructions privilégiées (`ecall`, `mret`, `wfi`…), traps, PMP, extraction d'instruction, interruptions,
   et le pas complet (`step`, hors de la sortie compilée).
-- L'état de Sail hors des registres de 32 bits : l'interprète refuse tout autre accès, il ne le modélise pas.
+- Les effets autres que la lecture et l'écriture de registres : l'interprète les refuse, il ne les modélise pas.
 - L'extension du champ de décalage : riscv-coq prend le champ de 6 bits entier, Sail seulement ses cinq bits bas ;
   l'équivalence n'est affirmée que pour un champ inférieur à 32, que le décodeur de riscv-coq impose aussi
   (`shamtHiTest` dans `Decode.v`, lu, non démontré ici).
 - La fidélité de Sail à l'ISA et celle du traducteur Sail → Rocq (voie (a)), et `riscv_extras.v` : les décalages
   (`shiftl`, `shiftr`, `arith_shiftr`) y sont définis à la main ; les ponts les déplient et les comparent à `Zmod`.
+
+## 4 bis. Le décodage : essai et obstacle mesuré
+
+Le décodeur de Sail (`encdec_backwards`) est une cascade d'environ 700 gardes testées dans l'ordre, certaines
+monadiques (`currentlyEnabled`). Ce qui est fait et vérifié :
+- [`SailBits.v`](../proofs/sail/SailBits.v), [`SailBitsZ.v`](../proofs/sail/SailBitsZ.v) : un mot est connu par un
+  masque et une valeur ; une garde `eq_vec (subrange_vec_dec w hi lo) K` (Sail) ou `Z.eqb (bitSlice inst lo hi) K`
+  (riscv-coq) est décidée fausse si un bit connu contredit `K`, vraie si tous ses bits sont connus et égaux.
+- [`SailDecode.v`](../proofs/sail/SailDecode.v) : saut d'une clause (`skip_block`), prise d'une clause
+  (`take_block`), extensions absentes réduites à `returnM false`, `encdec_reg_backwards x = returnM (Regidx x)`.
+- Avec ces outils, le parcours de la cascade pour un mot SUB (mots connus par `0xFE00707F`/`0x40000033`) atteint la
+  clause voulue en quelques secondes. Sur onze classes examinées (ADD, SUB, SLL, SLT, SRL, MUL, ADDI, ORI, SLLI,
+  LUI, AUIPC), deux recouvrements : la pseudo-instruction `NTL` (`add x0, x0, x2..x5`) sur ADD et le `PREFETCH` de
+  Zicbop (`ori` avec `rd = x0`) sur ORI. Ils ne décodent comme autre chose qu'ADD ou ORI que si Zihintntl ou Zicbop
+  est présente ; la configuration du cœur les exclut, la configuration par défaut de Sail non.
+
+**Obstacle.** Le terme de preuve obtenu par réécriture dans la cascade entière (une réécriture par clause, sur un
+terme de 20 000 lignes) ne tient pas en mémoire : la compilation de `dec_SUB` a duré plus de 25 minutes puis le
+processus a disparu (mémoire de 12 Go partagée), sans résultat. Un lemme par instruction est donc hors de portée de
+cette méthode ; aucun théorème de décodage n'est livré.
+
+**Pistes**, par coût croissant : (1) réflexion : une fonction Rocq calcule, depuis un masque et une valeur, la clause
+de la cascade qui s'applique, prouvée correcte une fois pour le décodeur engendré ; (2) un script (OCaml ou Python)
+qui lit `rv32d.v`, en tire la table `(masque, valeur) → constructeur` des clauses du périmètre et la fait relire par
+Rocq ; (3) énumérer les champs de registres (32^3 mots par classe d'opcode) avec `vm_compute` : 18 classes de type
+R font 590 000 évaluations de 0,2 s, trop pour les classes à immédiat.
 
 ## 5. Ce qui reste
 
