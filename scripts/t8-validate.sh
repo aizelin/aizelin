@@ -2,7 +2,9 @@
 # T8 : validation de traduction « assembleur de CompCert -> binaire lu par riscv-coq » pour les deux programmes utilisateur
 # (docs/t8-compcert-riscv-coq-cadrage.md).  Étapes :
 #  1. construit producer/consumer avec scripts/build-user.sh (CompCert -fno-fpu, as, ld) dans $OUT/user ;
-#  2. relit l'assembleur .s de CompCert (scripts/t8-asm-to-coq.py, lecture stricte) et le binaire, engendre T8Producer.v / T8Consumer.v ;
+#  2. lit l'AST de l'Asm dumpé par `ccomp -sdump` (patch patches/compcert/0001-riscv-asmtojson.patch ; scripts/t8-asm-to-coq.py,
+#     lecture stricte, aucun texte) et le binaire, engendre T8Producer.v / T8Consumer.v ; recoupe cet AST avec le texte .s de
+#     l'imprimeur (TargetPrinter.ml) : toute différence fait échouer (contrôle de l'imprimeur, lot L4) ;
 #  3. compile proofs/compcert-bridge/T8Validate.v puis ces fichiers : pour chaque fonction, les mots du binaire décodés par
 #     `decode RV32IM` sont l'expansion de l'Asm de CompCert ; chaque altération d'un bit du code, des octets de données
 #     est refusée ; les axiomes sont relevés ;
@@ -20,16 +22,23 @@ U="$OUT/user"; R="$OUT/rocq"
 flags=(-Q "$B/deps/coqutil/src/coqutil" coqutil -Q "$B/deps/riscv-coq/src/riscv" riscv
        -Q "$CC/lib" compcert.lib -Q "$CC/common" compcert.common -Q "$CC/riscV" compcert.riscV
        -Q "$CC/backend" compcert.backend -Q "$CC/flocq" Flocq -Q "$R" t8)
-gen() { # gen NOM ASM ELF BIN OUT.v
+gen() { # gen NOM JSON ELF BIN OUT.v [--s PROG.s]   (JSON = ccomp -sdump ; --s = recoupement avec le texte de l'imprimeur)
   python3 -I "$root/scripts/t8-asm-to-coq.py" "$@"
 }
 cp "$root/proofs/compcert-bridge/T8Validate.v" "$R"/
 (cd "$R" && rocq c "${flags[@]}" T8Validate.v > T8Validate.log 2>&1) || { grep -v "^Warning" "$R/T8Validate.log" | head -30; exit 1; }
 cp "$root/proofs/compcert-bridge/T8Sim.v" "$R"/
-for f in T8Sim T8Link T8Mem T8Step T8Run T8Ext; do
+for f in T8Sim T8Link T8Mem T8Step T8Run T8Ext T8Run2; do
   [ $f != T8Sim ] && cp "$root/proofs/compcert-bridge/$f.v" "$R"/
   (cd "$R" && rocq c "${flags[@]}" $f.v > $f.log 2>&1) || { grep -v "^Warning" "$R/$f.log" | head -30; echo "ÉCHEC : $f" >&2; exit 1; }
 done
+gen Producer "$U/producer.json" "$U/producer.elf" "$U/producer.bin" "$R/T8Producer.v"
+gen Consumer "$U/consumer.json" "$U/consumer.elf" "$U/consumer.bin" "$R/T8Consumer.v"
+# Recoupement de l'imprimeur (TargetPrinter.ml) : le texte .s doit dire la même chose que l'AST ; sortie identique.
+gen Producer "$U/producer.json" "$U/producer.elf" "$U/producer.bin" "$R/T8Cross.v" --s "$U/producer.s"
+cmp "$R/T8Producer.v" "$R/T8Cross.v"
+gen Consumer "$U/consumer.json" "$U/consumer.elf" "$U/consumer.bin" "$R/T8Cross.v" --s "$U/consumer.s"
+cmp "$R/T8Consumer.v" "$R/T8Cross.v"
 # L3 (T8Real : ia contre MinimalMMIO / PrivPlatform) et L2 (T8Kernel : aller-retour du noyau -> ecall_contract).
 # Demandent le dossier processor de bedrock2 construit (PrivPlatform) ; T8Kernel demande en plus les .vo du noyau (KB, produits
 # par scripts/kernel-build.sh, dans le MÊME univers de .vo que $B : même riscv-coq, même processor).
@@ -46,26 +55,25 @@ if [ -f "$KB/KChain9.vo" ] && [ -f "$B/processor/src/processor/PrivPlatform.vo" 
 else
   echo "T8Kernel NON compilé : pas de .vo du noyau dans KB=$KB (KChain9.vo)" >&2
 fi
-gen Producer "$U/producer.s" "$U/producer.elf" "$U/producer.bin" "$R/T8Producer.v"
-gen Consumer "$U/consumer.s" "$U/consumer.elf" "$U/consumer.bin" "$R/T8Consumer.v"
 for f in T8Producer T8Consumer; do
   (cd "$R" && rocq c "${flags[@]}" $f.v > $f.log 2>&1) || { grep -v "^Warning" "$R/$f.log" | head -30; echo "ÉCHEC : $f" >&2; exit 1; }
 done
 # Axiomes de chaque théorème (attendu : aucun).
-{ echo "From t8 Require Import T8Producer T8Consumer T8Sim T8Link T8Mem T8Step T8Run T8Ext."
+{ echo "From t8 Require Import T8Producer T8Consumer T8Sim T8Link T8Mem T8Step T8Run T8Ext T8Run2."
   for f in Producer Consumer; do
     grep -E "^Theorem " "$R/T8$f.v" | sed -E 's/^Theorem ([A-Za-z0-9_]+) .*/\1/' | while read -r t; do echo "Print Assumptions $t."; done
   done; } > "$R/T8Assump.v"
 for t in sim_addi sim_mv sim_add sim_lui sim_slli expand_lui sim_j sim_beq sim_call sim_lla expand_beq expand_j expand_call expand_lla; do echo "Print Assumptions T8Sim.$t." >> "$R/T8Assump.v"; done
 for t in layout_label expand_code_at sim_instr; do echo "Print Assumptions T8Link.$t." >> "$R/T8Assump.v"; done
+for t in sim_runx; do echo "Print Assumptions T8Run2.$t." >> "$R/T8Assump.v"; done
 for t in sim_ext_void sim_ext_recv step_jalr0 and_lnot1; do echo "Print Assumptions T8Ext.$t." >> "$R/T8Assump.v"; done
 for t in sim_run steps_app; do echo "Print Assumptions T8Run.$t." >> "$R/T8Assump.v"; done
 for t in sim_instr_all; do echo "Print Assumptions T8Step.$t." >> "$R/T8Assump.v"; done
 for t in sim_lbu sim_sw sim_sw_ptr sim_allocframe rdb_storew_in rdb_storew_out load_store_in; do echo "Print Assumptions T8Mem.$t." >> "$R/T8Assump.v"; done
 (cd "$R" && rocq c "${flags[@]}" T8Assump.v > T8Assump.log 2>&1) || { cat "$R/T8Assump.log" | head; exit 1; }
-OKAX="^(Archi\.ptr64 : bool|Asm\.(high|low)_half|FunctionalExtensionality\.functional_extensionality_dep|Classical_Prop\.classic|ClassicalDedekindReals\.(sig_not_dec|sig_forall_dec)|PropExtensionality\.propositional_extensionality|Eqdep\.Eq_rect_eq\.eq_rect_eq)"
+OKAX="^(Archi\.ptr64 : bool|Asm\.(high|low)_half|Events\.(external_functions_sem|inline_assembly_sem)|FunctionalExtensionality\.functional_extensionality_dep|Classical_Prop\.classic|ClassicalDedekindReals\.(sig_not_dec|sig_forall_dec)|PropExtensionality\.propositional_extensionality|Eqdep\.Eq_rect_eq\.eq_rect_eq)"
 # Axiomes admis : Parameters de CompCert (Archi.ptr64, cité dans l'hypothèse Archi.ptr64 = false des énoncés ; Asm.high_half/low_half
-# via exec_instr) et axiomes classiques de la bibliothèque (riscv-coq, Zmod). Les théorèmes de validation n'ont que Archi.ptr64.
+# via exec_instr ; Events.external_functions_sem et inline_assembly_sem via external_call dans sim_runx : l'énoncé est relatif à leur instance) et axiomes classiques de la bibliothèque (riscv-coq, Zmod). Les théorèmes de validation n'ont que Archi.ptr64.
 t=$(grep -c "^Print Assumptions" "$R/T8Assump.v" || true)
 n=$(grep -c "^Closed under the global context\|^Axioms:" "$R/T8Assump.log" || true)
 if [ "$n" != "$t" ]; then echo "relevé des axiomes incomplet ($n sur $t)" >&2; exit 1; fi
@@ -96,22 +104,43 @@ neg() { # neg DESCRIPTION  (le fichier courant est $R/T8Neg.v)
 }
 # (a) un bit du binaire du producteur (octet 0x1c de main : l'immédiat de addi sp, sp, -16)
 cp "$U/producer.bin" "$R/producer.mut.bin"; printf '\x00' | dd of="$R/producer.mut.bin" bs=1 seek=$((0x201e - 0x2000)) conv=notrunc 2>/dev/null
-gen Producer "$U/producer.s" "$U/producer.elf" "$R/producer.mut.bin" "$R/T8Neg.v" > /dev/null
+gen Producer "$U/producer.json" "$U/producer.elf" "$R/producer.mut.bin" "$R/T8Neg.v" > /dev/null
 neg "bit du binaire du producteur modifié"
-# (b) une constante de l'assembleur : addi x2, x2, -16 -> -32
+# (b) une constante du texte .s imprimé : addi x2, x2, -16 -> -32 ; le recoupement AST / .s DOIT la refuser (contrôle de l'imprimeur)
 sed 's/addi\tx2, x2, -16/addi\tx2, x2, -32/' "$U/producer.s" > "$R/producer.mut.s"
 cmp -s "$U/producer.s" "$R/producer.mut.s" && { echo "mutation (b) sans effet" >&2; exit 1; }
-if gen Producer "$R/producer.mut.s" "$U/producer.elf" "$U/producer.bin" "$R/T8Neg.v" > /dev/null 2>&1; then
-  neg "constante de l'assembleur du producteur modifiée"
-else
-  echo "refusé comme attendu (préambule incohérent, lecture du .s) : constante de l'assembleur du producteur modifiée"
+if gen Producer "$U/producer.json" "$U/producer.elf" "$U/producer.bin" "$R/T8Neg.v" --s "$R/producer.mut.s" > "$R/T8Neg.out" 2>&1; then
+  echo "ÉCHEC DE LA CONTRE-ÉPREUVE : texte .s modifié accepté par le recoupement" >&2; exit 1
 fi
+grep -q "^DIFF" "$R/T8Neg.out" || { echo "ÉCHEC : refus sans DIFF" >&2; cat "$R/T8Neg.out" >&2; exit 1; }
+echo "refusé comme attendu (recoupement AST / .s) : constante du texte imprimé du producteur modifiée"
 # (c) un octet de donnée (« Hello » -> « Hellp »)
 cp "$U/producer.bin" "$R/producer.mut.bin"; printf 'p' | dd of="$R/producer.mut.bin" bs=1 seek=$((0x20a4 - 0x2000)) conv=notrunc 2>/dev/null
-gen Producer "$U/producer.s" "$U/producer.elf" "$R/producer.mut.bin" "$R/T8Neg.v" > /dev/null
+gen Producer "$U/producer.json" "$U/producer.elf" "$R/producer.mut.bin" "$R/T8Neg.v" > /dev/null
 neg "octet de donnée du producteur modifié"
 # (d) le consommateur : un octet du code
 cp "$U/consumer.bin" "$R/consumer.mut.bin"; printf '\x13' | dd of="$R/consumer.mut.bin" bs=1 seek=$((0x3038 - 0x3000)) conv=notrunc 2>/dev/null
-gen Consumer "$U/consumer.s" "$U/consumer.elf" "$R/consumer.mut.bin" "$R/T8Neg.v" > /dev/null
+gen Consumer "$U/consumer.json" "$U/consumer.elf" "$R/consumer.mut.bin" "$R/T8Neg.v" > /dev/null
 neg "octet du code du consommateur modifié"
+# (e) une constante de l'AST dumpé : le premier `addi x8, x8, 1` du producteur devient `addi x8, x8, 2` ;
+#     la compilation Rocq DOIT échouer (le binaire dit 1), et le recoupement avec le .s DOIT donner un DIFF.
+python3 -I - "$U/producer.json" "$R/producer.mut.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))
+n = 0
+for f in d["Asm Ast"]["Functions"]:
+    for i in f["Fun Code"]:
+        a = i["Args"]
+        if n == 0 and i["Mnemonic"] == "Paddiw" and a[0] == a[1] == {"Register": "x8"} and a[2] == {"Integer": 1}:
+            a[2] = {"Integer": 2}; n += 1
+if n != 1: sys.exit("mutation (e) sans effet")
+json.dump(d, open(sys.argv[2], "w"))
+PY
+gen Producer "$R/producer.mut.json" "$U/producer.elf" "$U/producer.bin" "$R/T8Neg.v" > /dev/null
+neg "constante de l'AST du producteur modifiée (compilation Rocq)"
+if gen Producer "$R/producer.mut.json" "$U/producer.elf" "$U/producer.bin" "$R/T8Neg2.v" --s "$U/producer.s" > "$R/T8Neg.out" 2>&1; then
+  echo "ÉCHEC DE LA CONTRE-ÉPREUVE : AST modifié accepté par le recoupement" >&2; exit 1
+fi
+grep -q "^DIFF" "$R/T8Neg.out" || { echo "ÉCHEC : refus sans DIFF" >&2; exit 1; }
+echo "refusé comme attendu (recoupement AST / .s) : constante de l'AST du producteur modifiée"
 echo "T8 : validation de traduction OK (hors confiance : voir docs/t8-compcert-riscv-coq-cadrage.md)"

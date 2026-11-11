@@ -15,7 +15,8 @@ mkdir -p "$OUT"; cp "$root"/sw/user/* "$OUT"/; cd "$OUT"
 AS="$P-as -march=rv32im -mabi=ilp32"
 $AS -o sys.o sys.s; $AS -o crt0.o crt0.s
 for p in producer consumer; do
-  "$CCDIR/ccomp" -O1 -S -fno-fpu -o $p.s $p.c
+  # -sdump : AST de l'Asm en JSON ($p.json, patch patches/compcert/0001-riscv-asmtojson.patch ; sans le patch, aucun fichier n'est écrit)
+  "$CCDIR/ccomp" -O1 -S -fno-fpu -sdump -o $p.s $p.c
   $AS -o $p.o $p.s
   $P-ld -m elf32lriscv -T $p.ld -o $p.elf crt0.o $p.o sys.o
   $P-objcopy -O binary $p.elf $p.bin
