@@ -83,7 +83,7 @@ fi
 base="-Q $BED/deps/coqutil/src/coqutil coqutil -Q $BED/deps/riscv-coq/src/riscv riscv -Q $BED/deps/kami/Kami Kami -Q $BED/processor/src/processor processor -R $lib/stdpp stdpp -R $lib/SailStdpp SailStdpp"
 echo "== preuves proofs/sail"
 cd "$root"
-for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant SailBits SailBitsZ SailDecode; do
+for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant SailBits SailBitsZ SailDecode SailDecodeZ SailDecodeZLemmas SailDecodeBridge; do
   echo "   $f"
   rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "proofs/sail/$f.v" >"$WORK/$f.log" 2>&1 \
     || { grep -A12 "^Error" "$WORK/$f.log" | head -30; die "$f.v"; }

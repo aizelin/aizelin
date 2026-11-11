@@ -109,16 +109,15 @@ monadiques (`currentlyEnabled`). Ce qui est fait et vérifié :
   Zicbop (`ori` avec `rd = x0`) sur ORI. Ils ne décodent comme autre chose qu'ADD ou ORI que si Zihintntl ou Zicbop
   est présente ; la configuration du cœur les exclut, la configuration par défaut de Sail non.
 
-**Obstacle.** Le terme de preuve obtenu par réécriture dans la cascade entière (une réécriture par clause, sur un
-terme de 20 000 lignes) ne tient pas en mémoire : la compilation de `dec_SUB` a duré plus de 25 minutes puis le
-processus a disparu (mémoire de 12 Go partagée), sans résultat. Un lemme par instruction est donc hors de portée de
-cette méthode ; aucun théorème de décodage n'est livré.
-
-**Pistes**, par coût croissant : (1) réflexion : une fonction Rocq calcule, depuis un masque et une valeur, la clause
-de la cascade qui s'applique, prouvée correcte une fois pour le décodeur engendré ; (2) un script (OCaml ou Python)
-qui lit `rv32d.v`, en tire la table `(masque, valeur) → constructeur` des clauses du périmètre et la fait relire par
-Rocq ; (3) énumérer les champs de registres (32^3 mots par classe d'opcode) avec `vm_compute` : 18 classes de type
-R font 590 000 évaluations de 0,2 s, trop pour les classes à immédiat.
+**Mesures.** Le cas SUB complet (parcours de la cascade, prise de la clause, `Qed`) se compile en 94 s et 2,7 Go.
+Un premier essai avait échoué (variable existentielle non résolue dans `take_block`), puis des compilations ont été
+tuées en silence quand d'autres compilations du dépôt saturaient les 12 Go de la machine : la taille du terme de
+preuve n'est pas en cause. Du côté riscv-coq, les 28 lemmes `rdec_*` (`SailDecodeZLemmas.v`, engendré par
+`scripts/sail-gen-decode-z.py`) sont vérifiés : pour tout entier connu par un masque et une valeur, `decode RV32IM`
+rend l'instruction attendue (13 min). Du côté Sail, `scripts/sail-gen-decode.py` engendre les 28 lemmes `dec_*` et
+`scripts/sail-gen-full.py` les 28 théorèmes qui enchaînent décodage, exécution et `rel` ; ils n'ont pas été
+compilés (mémoire de la machine occupée par d'autres compilations) et ne sont pas dans le dépôt. Les ponts de
+champs (`SailDecodeBridge.v`) sont vérifiés.
 
 ## 5. Ce qui reste
 

@@ -68,7 +68,7 @@ Ltac bret :=
 Lemma bind_retm {A B} (a: A) (f: A -> M B) : returnm a >>= f = f a.
 Proof. reflexivity. Qed.
 
-Ltac pre := unfold encdec_backwards; ce_off; unfold and_boolM; bret; cbv iota beta; repeat rewrite bind_retm; cbv iota beta.
+Ltac pre := unfold encdec_backwards; ce_off; unfold and_boolM, or_boolM; bret; cbv iota beta; repeat rewrite bind_retm; cbv iota beta.
 
 (** Prédicats [..._matches] sur une tranche entièrement connue : on remplace la tranche par sa constante et on
     évalue. *)
@@ -93,11 +93,18 @@ Ltac trueeq Hk :=
       rewrite (slice_true w _ _ hi lo K Hk ltac:(lia) ltac:(lia) ltac:(vm_compute; reflexivity))
   end.
 
+
+
+
+(** [misa] du cœur : lecture seule, 0x40101100 (MXL = 1, I, M, U). *)
+Definition misa_coeur : mword 32 := mword_of_int 1074008320.
+
+Lemma ce_M_run (st: sstate) : st misa = misa_coeur -> run (currentlyEnabled Ext_M) st = Some (true, st).
+Proof. intros H. unfold misa_coeur in H. cbv. rewrite H. cbv. reflexivity. Qed.
+
 Ltac prove_some Hk :=
-  repeat rewrite reg_matches; trueeq Hk; simpb2; cbv iota beta; repeat rewrite reg_bw; repeat rewrite bind_retm; cbv iota beta; reflexivity.
+  repeat rewrite reg_matches; trueeq Hk; simpb2; cbv iota beta; repeat rewrite reg_bw; repeat rewrite bind_retm; cbv iota beta;
+  try (killmatch Hk; simpb2);
+  repeat rewrite run_bind; try (rewrite ce_M_run by assumption); cbv iota beta; try reflexivity.
 
-Ltac dec Hk := pre; repeat (rewrite skip_block; [|prove_none Hk]); rewrite take_block; [reflexivity|prove_some Hk].
-
-(* Essai : la preuve complète de [encdec_backwards w] pour un mot connu par masque (cas SUB) avec ces tactiques
-   atteint la clause voulue en quelques secondes mais le terme de preuve ne tient pas en mémoire (processus tué, 12 Go
-   partagés) : voir docs/spec-sail-preuve-cadrage.md §4 bis. *)
+Ltac dec Hk := pre; repeat (rewrite skip_block; [|prove_none Hk]); erewrite take_block; [|prove_some Hk]; reflexivity.

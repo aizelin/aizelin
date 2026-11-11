@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Engendre proofs/sail/SailDecodeLemmas.v : pour chacune des 28 instructions de calcul de RV32IM, le décodeur
+encdec_backwards du modèle Sail rend l'instruction attendue sur tout mot connu par (masque, valeur).
+Usage : sail-gen-decode.py > proofs/sail/SailDecodeLemmas.v"""
+
+R = "Regidx (subrange_vec_dec w %d %d)"
+rs2, rs1, rd = R % (24, 20), R % (19, 15), R % (11, 7)
+
+# (nom, masque, valeur, instruction Sail, utilise misa)
+instrs = []
+for n, v in [("ADD", 0x00000033), ("SUB", 0x40000033), ("SLL", 0x00001033), ("SLT", 0x00002033), ("SLTU", 0x00003033),
+             ("XOR", 0x00004033), ("SRL", 0x00005033), ("SRA", 0x40005033), ("OR", 0x00006033), ("AND", 0x00007033)]:
+    instrs.append((n, 0xFE00707F, v, "RTYPE (%s, %s, %s, %s)" % (rs2, rs1, rd, n), False))
+for n, v in [("ADDI", 0x00000013), ("SLTI", 0x00002013), ("SLTIU", 0x00003013), ("XORI", 0x00004013),
+             ("ORI", 0x00006013), ("ANDI", 0x00007013)]:
+    instrs.append((n, 0x0000707F, v, "ITYPE (subrange_vec_dec w 31 20, %s, %s, %s)" % (rs1, rd, n), False))
+for n, v in [("SLLI", 0x00001013), ("SRLI", 0x00005013), ("SRAI", 0x40005013)]:
+    instrs.append((n, 0xFE00707F, v, "SHIFTIOP (subrange_vec_dec w 25 20, %s, %s, %s)" % (rs1, rd, n), False))
+for n, v in [("LUI", 0x00000037), ("AUIPC", 0x00000017)]:
+    instrs.append((n, 0x0000007F, v, "UTYPE (subrange_vec_dec w 31 12, %s, %s)" % (rd, n), False))
+mo = {"MUL": "Low Signed Signed", "MULH": "High Signed Signed", "MULHSU": "High Signed Unsigned",
+      "MULHU": "High Unsigned Unsigned"}
+for i, n in enumerate(["MUL", "MULH", "MULHSU", "MULHU"]):
+    instrs.append((n, 0xFE00707F, 0x02000033 | (i << 12),
+                   "MUL (%s, %s, %s, Build_mul_op %s)" % (rs2, rs1, rd, mo[n]), True))
+for n, v, u in [("DIV", 4, "false"), ("DIVU", 5, "true")]:
+    instrs.append((n, 0xFE00707F, 0x02000033 | (v << 12), "DIV (%s, %s, %s, %s)" % (rs2, rs1, rd, u), True))
+for n, v, u in [("REM", 6, "false"), ("REMU", 7, "true")]:
+    instrs.append((n, 0xFE00707F, 0x02000033 | (v << 12), "REM (%s, %s, %s, %s)" % (rs2, rs1, rd, u), True))
+
+print("""(** * Décodage de Sail : les 28 instructions de calcul (engendré par scripts/sail-gen-decode.py)
+
+    Pour chaque instruction, sur tout mot [w] connu par un masque et une valeur, [encdec_backwards] du modèle Sail
+    rend l'instruction (champs de registres et d'immédiat = tranches de [w]), et ne change pas l'état.  Les
+    instructions de M supposent que [misa] vaut la valeur du cœur.
+
+    Axiomes : aucun. *)
+
+From Stdlib Require Import ZArith Lia.
+From stdpp Require Import bitvector.
+From SailStdpp Require Import Base.
+Require Import Riscv.rv32d_types Riscv.rv32d.
+Require Import Aizelin.Sail.SailRun Aizelin.Sail.SailBits Aizelin.Sail.SailDecode.
+Import Defs.
+Local Open Scope Z_scope.
+""")
+for n, m, v, ast, usem in instrs:
+    hyp = "st misa = misa_coeur -> " if usem else ""
+    intro = "intros Hk Hm." if usem else "intros Hk."
+    print("""Lemma dec_%s (w: mword 32) (st: sstate) : known w 0x%X 0x%X -> %srun (encdec_backwards w) st = Some (%s, st).
+Proof. %s dec Hk. Qed.
+""" % (n, m, v, hyp, ast, intro))

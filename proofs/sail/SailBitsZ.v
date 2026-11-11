@@ -44,7 +44,7 @@ Proof.
   assert (2 ^ n <= 2 ^ i) by (apply Z.pow_le_mono_r; lia). lia.
 Qed.
 
-Lemma eqbz_true x M V s e K : knownz x M V -> 0 <= s -> s <= e -> 0 <= K < 2 ^ (e - s) ->
+Lemma eqbz_true x M V s e K : knownz x M V -> 0 <= s -> s <= e -> (Z.leb 0 K && Z.ltb K (2 ^ (e - s)))%bool = true ->
   good_from (Z.to_nat (e - s)) s s K M V = true -> Z.eqb (bitSlice x s e) K = true.
 Proof.
   intros Hk Hs He RK Hg. apply Z.eqb_eq. apply Z.bits_inj'. intros i Hi.
