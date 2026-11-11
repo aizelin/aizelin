@@ -39,12 +39,31 @@ Definition setr (s: st) (r: Z) (v: W) : st :=
 
 Definition getr (s: st) (r: Z) : W := if r =? 0 then (ZToReg 0 : W) else regs s r.
 
+(** Memoire plate d'octets, rangee dans la meme fonction que les registres, aux indices [MB + adresse] (les registres
+    n'occupent que les indices 0..31 : [setr] et [getr] ne touchent pas a la memoire). *)
+Definition MB : Z := 1099511627776.
+
+Definition rdb (s: st) (a: W) : Z := Zmod.unsigned (regs s (MB + Zmod.unsigned a)).
+
+Definition wrb (s: st) (idx v: Z) : st :=
+  mkst (fun x => if x =? idx then (ZToReg v : W) else regs s x) (pc s) (npc s).
+
+Definition baddr (A k: Z) : Z := MB + (A + k) mod 4294967296.
+
+(** Ecriture d'un mot de 32 bits, petit-boutiste. *)
+Definition storew (s: st) (a v: W) : st :=
+  let A := Zmod.unsigned a in let V := Zmod.unsigned v in
+  wrb (wrb (wrb (wrb s (baddr A 0) (V mod 256)) (baddr A 1) (V / 256 mod 256))
+           (baddr A 2) (V / 65536 mod 256)) (baddr A 3) (V / 16777216 mod 256).
+
 Definition ia (a: @riscv_primitive 32 _) : st -> (@primitive_result 32 _ a -> st -> Prop) -> Prop :=
   match a as a0 return st -> (@primitive_result 32 _ a0 -> st -> Prop) -> Prop with
   | GetRegister r => fun s P => P (getr s r) s
   | SetRegister r v => fun s P => P tt (setr s r v)
   | GetPC => fun s P => P (pc s) s
   | SetPC v => fun s P => P tt (mkst (regs s) (pc s) v)
+  | LoadByte _ a => fun s P => P (Zmod.of_Z (2^8) (rdb s a)) s
+  | StoreWord _ a v => fun s P => P tt (storew s a v)
   | _ => fun _ _ => False
   end.
 
