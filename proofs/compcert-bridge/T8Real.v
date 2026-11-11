@@ -22,11 +22,13 @@
     - [cycle_restriction] : un cycle ([execute i] puis [endCycleNormal]) ; [Rc] (début de cycle : [npc = pc + 4]) ; le
       résultat est [Rc] sur l'état d'arrivée.  [stepG_step] : [stepG] implique [T8Sim.step].
 
+    - [run1_restriction] : le cycle complet de [run1] ([getPC], [leakEvent], [loadWord Fetch], décodage, [leakage_of_instr],
+      [execute], [endCycleNormal]) pour [IInstruction i] de mot [w] lu au [pc] (octets en mémoire, adresse exécutable), sous
+      [stepG] et [LeakOK] (le programme de fuite ne lit que des registres), établi pour les dix formes ([leak_addi]…).
+    - la réciproque [T8Sim.step i s P] ⇒ [stepG Dom i s P] sous les gardes, pour [Addi], [Add], [Lui], [Slli], [Auipc], [Lbu],
+      [Sw], [Jal], [Jalr], [Beq] ([stepG_addi]…), soit les dix formes de T8Step.v.
+
     CE QUI NE L'EST PAS.
-    - la lecture de l'instruction ([run1] : [getPC], [leakEvent], [loadWord Fetch], décodage, [leakage_of_instr]) n'est pas
-      reliée : [cycle_restriction] part de l'instruction décodée ;
-    - la réciproque instruction par instruction ([T8Sim.step i s P] implique [stepG Dom i s P] sous les gardes) : il faut
-      l'établir pour chacune des formes de T8Step.v ;
     - MetricMinimalMMIO (mêmes actions plus la mise à jour des métriques) et [PrivPlatform] à métriques ne sont pas traités
       séparément ;
     - les accès de tailles autres que l'octet lu et le mot écrit, les CSR, le mode, l'[ecall].
@@ -38,6 +40,7 @@ Require Import coqutil.Word.LittleEndianList coqutil.Word.Bitwidth coqutil.Byte.
 Require Import riscv.Utility.Utility riscv.Utility.Monads riscv.Utility.FreeMonad.
 Require Import riscv.Utility.Words32Naive riscv.Utility.MkMachineWidth.
 Require Import riscv.Spec.Decode riscv.Spec.Machine riscv.Spec.ExecuteI riscv.Spec.Primitives.
+Require Import riscv.Spec.VirtualMemory riscv.Spec.LeakageOfInstr riscv.Platform.Run.
 Require Import riscv.Platform.MaterializeRiscvProgram riscv.Platform.RiscvMachine riscv.Platform.MinimalMMIO riscv.Platform.Memory.
 Require Import processor.PrivPlatform processor.PmpSpec riscv.Spec.CSRField.
 Require Import t8.T8Validate t8.T8Sim t8.T8Mem.
@@ -359,4 +362,157 @@ Section Real.
     - intros a. exact (R4 a).
     - exact R5.
   Qed.
+
+  (** * Réciproque de [stepG_step], forme par forme : sous les gardes, [T8Sim.step] implique [stepG]. *)
+  Lemma interp_get (G: forall a, st -> (primitive_result a -> st -> Prop) -> Prop) T r (k: W -> M T) s P :
+    free.interp G (Bind (getRegister r) k) s P = G (GetRegister r) s (fun x s1 => free.interp G (k x) s1 P).
+  Proof. reflexivity. Qed.
+  Lemma interp_set (G: forall a, st -> (primitive_result a -> st -> Prop) -> Prop) T r v (k: unit -> M T) s P :
+    free.interp G (Bind (setRegister r v) k) s P = G (SetRegister r v) s (fun x s1 => free.interp G (k x) s1 P).
+  Proof. reflexivity. Qed.
+  Lemma interp_ret' (G: forall a, st -> (primitive_result a -> st -> Prop) -> Prop) T (x:T) s P :
+    free.interp G (Return x : M T) s P = P x s.
+  Proof. reflexivity. Qed.
+  Lemma interp_set1 (G: forall a, st -> (primitive_result a -> st -> Prop) -> Prop) r v s P :
+    free.interp G (setRegister r v : M unit) s P = G (SetRegister r v) s (fun x s1 => P x s1).
+  Proof. reflexivity. Qed.
+  Lemma stepG_addi Dom rd rs imm s P : 0 <= rd < 32 -> 0 <= rs < 32 -> T8Sim.step (Addi rd rs imm) s P -> stepG Dom (Addi rd rs imm) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H.
+    cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get in H |- *.
+    unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|].
+    exact H.
+  Qed.
+  Lemma interp_getpc (G: forall a, st -> (primitive_result a -> st -> Prop) -> Prop) T (k: W -> M T) s P :
+    free.interp G (Bind getPC k) s P = G GetPC s (fun x s1 => free.interp G (k x) s1 P).
+  Proof. reflexivity. Qed.
+  Lemma interp_loadb (G: forall a, st -> (primitive_result a -> st -> Prop) -> Prop) T c x (k: _ -> M T) s P :
+    free.interp G (Bind (Machine.loadByte c x) k) s P = G (LoadByte c x) s (fun y s1 => free.interp G (k y) s1 P).
+  Proof. reflexivity. Qed.
+  Lemma interp_storew (G: forall a, st -> (primitive_result a -> st -> Prop) -> Prop) c x v s P :
+    free.interp G (Machine.storeWord c x v : M unit) s P = G (StoreWord c x v) s (fun y s1 => P y s1).
+  Proof. reflexivity. Qed.
+
+  Lemma stepG_add Dom rd a b s P : 0 <= rd < 32 -> 0 <= a < 32 -> 0 <= b < 32 -> T8Sim.step (Decode.Add rd a b) s P -> stepG Dom (Decode.Add rd a b) s P.
+  Proof.
+    intros H1 H2 H3 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_get. unfold iaG. split; [exact H3|].
+    cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_lui Dom rd imm s P : 0 <= rd < 32 -> T8Sim.step (Lui rd imm) s P -> stepG Dom (Lui rd imm) s P.
+  Proof.
+    intros H1 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_slli Dom rd a sh s P : 0 <= rd < 32 -> 0 <= a < 32 -> T8Sim.step (Slli rd a sh) s P -> stepG Dom (Slli rd a sh) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma interp_tr (G: forall a, st -> (primitive_result a -> st -> Prop) -> Prop) T k al a (f: W -> M T) s P :
+    free.interp G (Bind (Spec.VirtualMemory.translate k al a) f) s P = free.interp G (f a) s P.
+  Proof. reflexivity. Qed.
+  Lemma stepG_lbu Dom rd a imm s P : 0 <= rd < 32 -> 0 <= a < 32 ->
+    Dom (Utility.add (getr (start s) a) (ZToReg imm)) ->
+    T8Sim.step (Lbu rd a imm) s P -> stepG Dom (Lbu rd a imm) s P.
+  Proof.
+    intros H1 H2 H3 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_tr, interp_loadb. unfold iaG. split; [exact (conj eq_refl H3)|].
+    cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_sw Dom a b imm s P : 0 <= a < 32 -> 0 <= b < 32 ->
+    (forall i, (i < 4)%nat -> Dom (Zmod.add (Utility.add (getr (start s) a) (ZToReg imm)) (bits.of_Z 32 (Z.of_nat i)))) ->
+    T8Sim.step (Sw a b imm) s P -> stepG Dom (Sw a b imm) s P.
+  Proof.
+    intros H1 H2 H3 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H1|]. cbn [ia]. rewrite interp_tr, interp_get. unfold iaG. split; [exact H2|].
+    cbn [ia]. rewrite interp_storew. unfold iaG. split; [exact (conj eq_refl H3)|]. exact H.
+  Qed.
+  Lemma stepG_auipc Dom rd imm s P : 0 <= rd < 32 -> T8Sim.step (Auipc rd imm) s P -> stepG Dom (Auipc rd imm) s P.
+  Proof.
+    intros H1 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_getpc. unfold iaG. split; [exact I|]. cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma interp_setpc1 (G: forall a, st -> (primitive_result a -> st -> Prop) -> Prop) v s P :
+    free.interp G (setPC v : M unit) s P = G (SetPC v) s (fun x s1 => P x s1).
+  Proof. reflexivity. Qed.
+  Lemma stepG_jal Dom rd imm s P : 0 <= rd < 32 -> T8Sim.step (Jal rd imm) s P -> stepG Dom (Jal rd imm) s P.
+  Proof.
+    intros H1 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_getpc. unfold iaG. split; [exact I|]. cbn [ia]. 
+    rewrite interp_getpc in H. cbn [ia] in H. cbn [pc start] in H |- *; cbv zeta beta in H |- *.
+    match type of H with context [if ?c then _ else _] => destruct c eqn:E2 end.
+    - exfalso. cbv in H. exact H.
+    - destruct (negb (reg_eqb (remu (add (pc s) (ZToReg imm)) (ZToReg 4)) (ZToReg 0))) eqn:E3; [exfalso; congruence|].
+      rewrite interp_set. unfold iaG. split; [exact H1|]. cbn [ia]. rewrite interp_setpc1. unfold iaG. split; [exact I|].
+      exact H.
+  Qed.
+  Lemma stepG_jalr Dom rd a imm s P : 0 <= rd < 32 -> 0 <= a < 32 -> T8Sim.step (Jalr rd a imm) s P -> stepG Dom (Jalr rd a imm) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_getpc. unfold iaG. split; [exact I|]. cbn [ia].
+    rewrite interp_get in H. cbn [ia] in H. rewrite interp_getpc in H. cbn [ia] in H. cbn [pc start] in H |- *; cbv zeta beta in H |- *.
+    match type of H with context [if ?c then _ else _] => destruct c eqn:E2 end.
+    - exfalso. cbv in H. exact H.
+    - rewrite interp_set. unfold iaG. split; [exact H1|]. cbn [ia]. rewrite interp_setpc1. unfold iaG. split; [exact I|].
+      exact H.
+  Qed.
+  Lemma stepG_beq Dom a b imm s P : 0 <= a < 32 -> 0 <= b < 32 -> T8Sim.step (Beq a b imm) s P -> stepG Dom (Beq a b imm) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H1|]. cbn [ia]. rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_getpc. unfold iaG. split; [exact I|]. cbn [ia].
+    rewrite interp_get in H. cbn [ia] in H. rewrite interp_get in H. cbn [ia] in H. rewrite interp_getpc in H. cbn [ia] in H.
+    cbn [pc start] in H |- *; cbv zeta beta in H |- *.
+    unfold when in H |- *.
+    destruct (reg_eqb (getr (start s) a) (getr (start s) b)) eqn:E1.
+    - destruct (negb (reg_eqb (remu (add (pc s) (ZToReg imm)) (ZToReg 4)) (ZToReg 0))) eqn:E2.
+      + exfalso. cbv in H. exact H.
+      + rewrite interp_setpc1. unfold iaG. split; [exact I|]. exact H.
+    - exact H.
+  Qed.
+  (** * Un cycle complet, lecture de l'instruction comprise ([run1]) *)
+  Lemma Rm_leak Dom s (b: RM) e : Rm Dom s b -> Rm Dom s (withLeakageEvent e b).
+  Proof. destruct b. intros H. exact H. Qed.
+
+  Theorem run1_restriction Dom i (w: W) s (b: RM) P :
+    Rc Dom s b ->
+    decode RV32IM (Zmod.unsigned w) = IInstruction i ->
+    coqutil.Map.Memory.load_Z (getMem b) (getPc b) 4 = Some (Zmod.unsigned w) ->
+    isXAddr4 (getPc b) (getXAddrs b) ->
+    free.interp (iaG Dom) (leakage_of_instr (Machine.getRegister : Z -> M W) (IInstruction i)) (start s) (fun _ s1 => s1 = start s) ->
+    stepG Dom i s P ->
+    free.interpret interpret_action (riscv.Platform.Run.run1 RV32IM : M unit) b
+      (fun _ b' => exists s', Rc Dom s' b' /\ P s') (fun _ => False).
+  Proof.
+    intros R Hdec HL HX Hleak Hstep.
+    pose proof R as R0.
+    destruct b as [bregs bpc bnpc bmem bxa blog btr].
+    unfold riscv.Platform.Run.run1. cbn [free.interpret free.interpret_fix free.interpret_body interpret_action].
+    cbn [getPc getXAddrs getMem withLeakageEvent] in *.
+    split; [intros _; exact HX|].
+    match goal with |- context [load_Z ?m ?a 4] => assert (E: load_Z m a 4 = Some (Zmod.unsigned w)) by exact HL; rewrite E end.
+    rewrite Zmod.of_Z_unsigned. cbn [free.bind]. rewrite Hdec.
+    apply (proj2 (free.interpret_bind interpret_action interpret_action_weaken_post _ _ _ _ _)).
+    eapply (free.interpret_weaken_post interpret_action interpret_action_weaken_post _ _
+              (fun v b1 => exists s1, Rm Dom s1 b1 /\ s1 = start s) _ (fun _ => False) (fun _ => False));
+      [ | intros; assumption | exact (run_restriction Dom _ _ (start s) _ _ (Rm_leak Dom (start s) _ _ R0) Hleak) ].
+    intros ev b1 (s1 & R1 & ->).
+    cbn [free.interpret free.interpret_fix free.interpret_body interpret_action].
+    exact (cycle_restriction Dom i s _ P (Rm_leak Dom (start s) b1 ev R1) Hstep).
+  Qed.
+  (** * Le programme de fuite de chaque forme ne lit que des registres : hypothèse [Hleak] de [run1_restriction] *)
+  Definition LeakOK Dom (i : InstructionI) (s : st) : Prop :=
+    free.interp (iaG Dom) (leakage_of_instr (Machine.getRegister : Z -> M W) (IInstruction i)) s (fun _ s1 => s1 = s).
+  Ltac lk := unfold LeakOK, leakage_of_instr; cbn; first [ reflexivity | (split; [assumption|]; cbn; first [reflexivity | (split; [assumption|]; reflexivity)]) ].
+  Lemma leak_addi Dom rd rs imm s : LeakOK Dom (Addi rd rs imm) s. Proof. lk. Qed.
+  Lemma leak_add Dom rd a b s : LeakOK Dom (Decode.Add rd a b) s. Proof. lk. Qed.
+  Lemma leak_lui Dom rd imm s : LeakOK Dom (Lui rd imm) s. Proof. lk. Qed.
+  Lemma leak_slli Dom rd a sh s : LeakOK Dom (Slli rd a sh) s. Proof. lk. Qed.
+  Lemma leak_auipc Dom rd imm s : LeakOK Dom (Auipc rd imm) s. Proof. lk. Qed.
+  Lemma leak_jal Dom rd imm s : LeakOK Dom (Jal rd imm) s. Proof. lk. Qed.
+  Lemma leak_lbu Dom rd a imm s : 0 <= a < 32 -> LeakOK Dom (Lbu rd a imm) s. Proof. intros; lk. Qed.
+  Lemma leak_sw Dom a b imm s : 0 <= a < 32 -> LeakOK Dom (Sw a b imm) s. Proof. intros; lk. Qed.
+  Lemma leak_jalr Dom rd a imm s : 0 <= a < 32 -> LeakOK Dom (Jalr rd a imm) s. Proof. intros; lk. Qed.
+  Lemma leak_beq Dom a b imm s : 0 <= a < 32 -> 0 <= b < 32 -> LeakOK Dom (Beq a b imm) s. Proof. intros; lk. Qed.
 End Real.
