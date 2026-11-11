@@ -105,7 +105,7 @@ Non simulés : `Pfreeframe` (jamais exécuté : `main` ne rend pas la main), l'�
 - `translate` : ni primitive ni contrôle d'alignement dans l'instance (un accès non aligné passe sans trappe des deux côtés) ;
 - PrivPlatform : la PMP s'ajoute ; en mode U la garde `pmp_gate` est une vraie hypothèse sur chaque accès de `main`, non démontrée ici ; les CSR et le mode ne sont touchés par aucune des six primitives.
 
-Fait aussi : `run1_restriction` (le cycle complet de `run1`, lecture de l instruction comprise : mot lu au `pc` en mémoire, adresse exécutable, programme de fuite qui ne lit que des registres, en hypothèses). Non fait : la réciproque `T8Sim.step i s P` ⇒ `stepG Dom i s P` : faite pour `Addi`, `Add`, `Lui`, `Slli`, `Auipc`, `Lbu`, `Sw`, `Jal`, `Jalr`, `Beq` (`stepG_addi`…), c.-à-d. toutes les formes de T8Step.v ; MetricMinimalMMIO et le PrivPlatform à métriques séparément (mêmes actions plus la mise à jour des métriques) ; les accès d'autres tailles.
+Fait aussi : `run1_restriction` (le cycle complet de `run1`, lecture de l instruction comprise : mot lu au `pc` en mémoire, adresse exécutable, programme de fuite qui ne lit que des registres, établi pour les dix formes : `leak_addi`…). Non fait : la réciproque `T8Sim.step i s P` ⇒ `stepG Dom i s P` : faite pour `Addi`, `Add`, `Lui`, `Slli`, `Auipc`, `Lbu`, `Sw`, `Jal`, `Jalr`, `Beq` (`stepG_addi`…), c.-à-d. toutes les formes de T8Step.v ; MetricMinimalMMIO et le PrivPlatform à métriques séparément (mêmes actions plus la mise à jour des métriques) ; les accès d'autres tailles.
 
 ### De l'aller-retour du noyau à `ecall_contract` (`proofs/compcert-bridge/T8Kernel.v`, lot L2)
 

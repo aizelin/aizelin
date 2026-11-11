@@ -24,7 +24,7 @@
 
     - [run1_restriction] : le cycle complet de [run1] ([getPC], [leakEvent], [loadWord Fetch], décodage, [leakage_of_instr],
       [execute], [endCycleNormal]) pour [IInstruction i] de mot [w] lu au [pc] (octets en mémoire, adresse exécutable), sous
-      [stepG] et sous l hypothèse que le programme de fuite ne lit que des registres.
+      [stepG] et [LeakOK] (le programme de fuite ne lit que des registres), établi pour les dix formes ([leak_addi]…).
     - la réciproque [T8Sim.step i s P] ⇒ [stepG Dom i s P] sous les gardes, pour [Addi], [Add], [Lui], [Slli], [Auipc], [Lbu],
       [Sw], [Jal], [Jalr], [Beq] ([stepG_addi]…), soit les dix formes de T8Step.v.
 
@@ -501,4 +501,18 @@ Section Real.
     cbn [free.interpret free.interpret_fix free.interpret_body interpret_action].
     exact (cycle_restriction Dom i s _ P (Rm_leak Dom (start s) b1 ev R1) Hstep).
   Qed.
+  (** * Le programme de fuite de chaque forme ne lit que des registres : hypothèse [Hleak] de [run1_restriction] *)
+  Definition LeakOK Dom (i : InstructionI) (s : st) : Prop :=
+    free.interp (iaG Dom) (leakage_of_instr (Machine.getRegister : Z -> M W) (IInstruction i)) s (fun _ s1 => s1 = s).
+  Ltac lk := unfold LeakOK, leakage_of_instr; cbn; first [ reflexivity | (split; [assumption|]; cbn; first [reflexivity | (split; [assumption|]; reflexivity)]) ].
+  Lemma leak_addi Dom rd rs imm s : LeakOK Dom (Addi rd rs imm) s. Proof. lk. Qed.
+  Lemma leak_add Dom rd a b s : LeakOK Dom (Decode.Add rd a b) s. Proof. lk. Qed.
+  Lemma leak_lui Dom rd imm s : LeakOK Dom (Lui rd imm) s. Proof. lk. Qed.
+  Lemma leak_slli Dom rd a sh s : LeakOK Dom (Slli rd a sh) s. Proof. lk. Qed.
+  Lemma leak_auipc Dom rd imm s : LeakOK Dom (Auipc rd imm) s. Proof. lk. Qed.
+  Lemma leak_jal Dom rd imm s : LeakOK Dom (Jal rd imm) s. Proof. lk. Qed.
+  Lemma leak_lbu Dom rd a imm s : 0 <= a < 32 -> LeakOK Dom (Lbu rd a imm) s. Proof. intros; lk. Qed.
+  Lemma leak_sw Dom a b imm s : 0 <= a < 32 -> LeakOK Dom (Sw a b imm) s. Proof. intros; lk. Qed.
+  Lemma leak_jalr Dom rd a imm s : 0 <= a < 32 -> LeakOK Dom (Jalr rd a imm) s. Proof. intros; lk. Qed.
+  Lemma leak_beq Dom a b imm s : 0 <= a < 32 -> 0 <= b < 32 -> LeakOK Dom (Beq a b imm) s. Proof. intros; lk. Qed.
 End Real.
