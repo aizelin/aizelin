@@ -103,7 +103,7 @@ Measured gap between `ia` and riscv-coq, all carried by the guards (hypotheses o
 - `translate`: neither a primitive nor an alignment check in the instance (a misaligned access goes through without a trap on both sides);
 - PrivPlatform: the PMP is added; in U mode the guard `pmp_gate` is a real hypothesis on each access of `main`, not proved here; CSRs and mode are touched by none of the six primitives.
 
-Not done: instruction fetch (`run1`: `getPC`, `leakEvent`, `loadWord Fetch`, decoding, `leakage_of_instr`; `cycle_restriction` starts from the decoded instruction); the converse `T8Sim.step i s P` ⇒ `stepG Dom i s P` form by form (`stepG_step` goes the other way); MetricMinimalMMIO and the metric PrivPlatform separately (same actions plus the metrics update); accesses of other sizes.
+Not done: instruction fetch (`run1`: `getPC`, `leakEvent`, `loadWord Fetch`, decoding, `leakage_of_instr`; `cycle_restriction` starts from the decoded instruction); the converse `T8Sim.step i s P` ⇒ `stepG Dom i s P`: done for `Addi`, `Add`, `Lui`, `Slli`, `Auipc`, `Lbu`, `Sw` (`stepG_addi`…), `Jal`, `Beq`, `Jalr` remain (alignment); MetricMinimalMMIO and the metric PrivPlatform separately (same actions plus the metrics update); accesses of other sizes.
 
 ### From the kernel round trip to `ecall_contract` (`proofs/compcert-bridge/T8Kernel.v`, lot L2)
 

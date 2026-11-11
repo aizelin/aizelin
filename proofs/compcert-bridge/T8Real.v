@@ -25,8 +25,8 @@
     CE QUI NE L'EST PAS.
     - la lecture de l'instruction ([run1] : [getPC], [leakEvent], [loadWord Fetch], décodage, [leakage_of_instr]) n'est pas
       reliée : [cycle_restriction] part de l'instruction décodée ;
-    - la réciproque instruction par instruction ([T8Sim.step i s P] implique [stepG Dom i s P] sous les gardes) : il faut
-      l'établir pour chacune des formes de T8Step.v ;
+    - la réciproque [T8Sim.step i s P] ⇒ [stepG Dom i s P] sous les gardes n est faite que pour [Addi], [Add], [Lui], [Slli], [Auipc], [Lbu], [Sw] ([stepG_addi]…) ; restent [Jal], [Beq], [Jalr] : il faut
+      l établir avec les hypothèses d alignement de T8Sim.v ;
     - MetricMinimalMMIO (mêmes actions plus la mise à jour des métriques) et [PrivPlatform] à métriques ne sont pas traités
       séparément ;
     - les accès de tailles autres que l'octet lu et le mot écrit, les CSR, le mode, l'[ecall].
@@ -38,6 +38,7 @@ Require Import coqutil.Word.LittleEndianList coqutil.Word.Bitwidth coqutil.Byte.
 Require Import riscv.Utility.Utility riscv.Utility.Monads riscv.Utility.FreeMonad.
 Require Import riscv.Utility.Words32Naive riscv.Utility.MkMachineWidth.
 Require Import riscv.Spec.Decode riscv.Spec.Machine riscv.Spec.ExecuteI riscv.Spec.Primitives.
+Require Import riscv.Spec.VirtualMemory.
 Require Import riscv.Platform.MaterializeRiscvProgram riscv.Platform.RiscvMachine riscv.Platform.MinimalMMIO riscv.Platform.Memory.
 Require Import processor.PrivPlatform processor.PmpSpec riscv.Spec.CSRField.
 Require Import t8.T8Validate t8.T8Sim t8.T8Mem.
@@ -358,5 +359,77 @@ Section Real.
     - rewrite R3. reflexivity.
     - intros a. exact (R4 a).
     - exact R5.
+  Qed.
+
+  (** * Réciproque de [stepG_step], forme par forme : sous les gardes, [T8Sim.step] implique [stepG]. *)
+  Lemma interp_get (G: forall a, st -> (primitive_result a -> st -> Prop) -> Prop) T r (k: W -> M T) s P :
+    free.interp G (Bind (getRegister r) k) s P = G (GetRegister r) s (fun x s1 => free.interp G (k x) s1 P).
+  Proof. reflexivity. Qed.
+  Lemma interp_set (G: forall a, st -> (primitive_result a -> st -> Prop) -> Prop) T r v (k: unit -> M T) s P :
+    free.interp G (Bind (setRegister r v) k) s P = G (SetRegister r v) s (fun x s1 => free.interp G (k x) s1 P).
+  Proof. reflexivity. Qed.
+  Lemma interp_ret' (G: forall a, st -> (primitive_result a -> st -> Prop) -> Prop) T (x:T) s P :
+    free.interp G (Return x : M T) s P = P x s.
+  Proof. reflexivity. Qed.
+  Lemma interp_set1 (G: forall a, st -> (primitive_result a -> st -> Prop) -> Prop) r v s P :
+    free.interp G (setRegister r v : M unit) s P = G (SetRegister r v) s (fun x s1 => P x s1).
+  Proof. reflexivity. Qed.
+  Lemma stepG_addi Dom rd rs imm s P : 0 <= rd < 32 -> 0 <= rs < 32 -> T8Sim.step (Addi rd rs imm) s P -> stepG Dom (Addi rd rs imm) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H.
+    cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get in H |- *.
+    unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|].
+    exact H.
+  Qed.
+  Lemma interp_getpc (G: forall a, st -> (primitive_result a -> st -> Prop) -> Prop) T (k: W -> M T) s P :
+    free.interp G (Bind getPC k) s P = G GetPC s (fun x s1 => free.interp G (k x) s1 P).
+  Proof. reflexivity. Qed.
+  Lemma interp_loadb (G: forall a, st -> (primitive_result a -> st -> Prop) -> Prop) T c x (k: _ -> M T) s P :
+    free.interp G (Bind (Machine.loadByte c x) k) s P = G (LoadByte c x) s (fun y s1 => free.interp G (k y) s1 P).
+  Proof. reflexivity. Qed.
+  Lemma interp_storew (G: forall a, st -> (primitive_result a -> st -> Prop) -> Prop) c x v s P :
+    free.interp G (Machine.storeWord c x v : M unit) s P = G (StoreWord c x v) s (fun y s1 => P y s1).
+  Proof. reflexivity. Qed.
+
+  Lemma stepG_add Dom rd a b s P : 0 <= rd < 32 -> 0 <= a < 32 -> 0 <= b < 32 -> T8Sim.step (Decode.Add rd a b) s P -> stepG Dom (Decode.Add rd a b) s P.
+  Proof.
+    intros H1 H2 H3 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_get. unfold iaG. split; [exact H3|].
+    cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_lui Dom rd imm s P : 0 <= rd < 32 -> T8Sim.step (Lui rd imm) s P -> stepG Dom (Lui rd imm) s P.
+  Proof.
+    intros H1 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_slli Dom rd a sh s P : 0 <= rd < 32 -> 0 <= a < 32 -> T8Sim.step (Slli rd a sh) s P -> stepG Dom (Slli rd a sh) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma interp_tr (G: forall a, st -> (primitive_result a -> st -> Prop) -> Prop) T k al a (f: W -> M T) s P :
+    free.interp G (Bind (Spec.VirtualMemory.translate k al a) f) s P = free.interp G (f a) s P.
+  Proof. reflexivity. Qed.
+  Lemma stepG_lbu Dom rd a imm s P : 0 <= rd < 32 -> 0 <= a < 32 ->
+    Dom (Utility.add (getr (start s) a) (ZToReg imm)) ->
+    T8Sim.step (Lbu rd a imm) s P -> stepG Dom (Lbu rd a imm) s P.
+  Proof.
+    intros H1 H2 H3 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_tr, interp_loadb. unfold iaG. split; [exact (conj eq_refl H3)|].
+    cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_sw Dom a b imm s P : 0 <= a < 32 -> 0 <= b < 32 ->
+    (forall i, (i < 4)%nat -> Dom (Zmod.add (Utility.add (getr (start s) a) (ZToReg imm)) (bits.of_Z 32 (Z.of_nat i)))) ->
+    T8Sim.step (Sw a b imm) s P -> stepG Dom (Sw a b imm) s P.
+  Proof.
+    intros H1 H2 H3 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H1|]. cbn [ia]. rewrite interp_tr, interp_get. unfold iaG. split; [exact H2|].
+    cbn [ia]. rewrite interp_storew. unfold iaG. split; [exact (conj eq_refl H3)|]. exact H.
+  Qed.
+  Lemma stepG_auipc Dom rd imm s P : 0 <= rd < 32 -> T8Sim.step (Auipc rd imm) s P -> stepG Dom (Auipc rd imm) s P.
+  Proof.
+    intros H1 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_getpc. unfold iaG. split; [exact I|]. cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
   Qed.
 End Real.
