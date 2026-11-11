@@ -128,6 +128,9 @@ Proved: `ecall_contract_from_roundtrip` (if `s` and `s'` are related to the mach
 
 Remaining, on the program and not on the kernel: `Hdom` (the region `URof P c1`, i.e. above `pr_lo P` and outside the other process's stack, is inside the real memory's domain) and `Hcov` (it covers every byte CompCert can read: `p`'s stack and data above `pr_lo P`, outside `OwnSt c1`, where `c1` is the other process's PMP configuration; that `c1` differs from `p`'s is not proved). More than two processes; the link between the value `w` of `a1` at the resumption and the message sent by the other process (T8Ext.v: `Hw` of `sim_ext_recv`); the alignment of the `ecall` `pc` is taken from `TrapSite`.
 
+
+Finding on `Hcov` (2026-11-11): the region `URof P c1` is "above `pr_lo P`", and `pr_lo imgP = 0x4000` (`KImageStat.v`; `Low x` is `x < 0x4000` in `KernelUSysR.v`). The stacks (0x4000–0x8000) are in it; the code and `.rodata` of both programs (0x2000–0x4000, including the producer's `msg` near 0x20a4) are not, so `Hcov` is false for any byte read from `.rodata`. The kernel does not establish, in `HighSame` or `PhaseIso`, that this zone is unchanged: `S_img` (the domain `Fk_dom_img` bounds) contains 0x2000–0x2800 and 0x3000–0x3100, because the footprint `Fk` carries the user-code predicate (`RexE`, `RuserCode`). The likely route: that predicate carries the exact code bytes, so they are the same before and after any cycle; it must be extracted from `Dyn` at both ends and chained with `RamOnly` (`Low x` unchanged during the user phase). Not done: the extraction requires unfolding `Fk`/`RexE`.
+
 To reproduce: `scripts/t8-validate.sh <bedrock2>` with `KB` = the directory of kernel `.vo` built in the same `.vo` universe as `<bedrock2>` (`scripts/kernel-build.sh`); without `KB`, `T8Kernel.v` is not compiled and the script says so.
 
 ## 5. What this step does not give

@@ -128,6 +128,9 @@ Démontré : `ecall_contract_from_roundtrip` (si `s` et `s'` sont en relation av
 
 Restent, sur le programme et non sur le noyau : `Hdom` (la région `URof P c1`, c.-à-d. au-dessus de `pr_lo P` et hors de la pile de l'autre processus, est dans le domaine de la mémoire réelle) et `Hcov` (elle couvre tout octet que CompCert peut lire : pile et données de `p` au-dessus de `pr_lo P`, hors `OwnSt c1`, où `c1` est la configuration PMP de l'autre processus ; que `c1` diffère de celle de `p` n'est pas démontré). Plus de deux processus ; le lien entre la valeur `w` de `a1` à la reprise et le message envoyé par l'autre processus (T8Ext.v : `Hw` de `sim_ext_recv`) ; l'alignement du `pc` de l'`ecall` est tiré de `TrapSite`.
 
+
+Constat sur `Hcov` (2026-11-11) : la région `URof P c1` est « au-dessus de `pr_lo P` », et `pr_lo imgP = 0x4000` (`KImageStat.v`, `Low x` = `x < 0x4000` dans `KernelUSysR.v`). Les piles (0x4000–0x8000) y sont ; le code et le `.rodata` des deux programmes (0x2000–0x4000, dont `msg` du producteur vers 0x20a4) n'y sont pas, donc `Hcov` est fausse pour tout octet lu dans `.rodata`. Le noyau n'établit pas, dans `HighSame` ni `PhaseIso`, que cette zone est inchangée : `S_img` (le domaine que `Fk_dom_img` borne) contient 0x2000–0x2800 et 0x3000–0x3100, car l'empreinte `Fk` porte le prédicat du code utilisateur (`RexE`, `RuserCode`). La voie probable : ce prédicat porte les octets exacts du code, donc ils sont les mêmes avant et après tout cycle ; il faut l'extraire de `Dyn` aux deux extrémités et l'enchaîner avec `RamOnly` (`Low x` inchangé pendant la phase utilisateur). Non fait : l'extraction demande de déplier `Fk`/`RexE`.
+
 Pour reproduire : `scripts/t8-validate.sh <bedrock2> ` avec `KB` = dossier des `.vo` du noyau construits dans le même univers de `.vo` que `<bedrock2>` (`scripts/kernel-build.sh`) ; sans `KB`, `T8Kernel.v` n'est pas compilé et le script le dit.
 
 ## 5. Ce que ce palier ne donne pas
