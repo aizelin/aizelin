@@ -89,7 +89,7 @@ fi
 # Axiomes des théorèmes de T8Real (L3) et T8Kernel (L2) : les mêmes classiques/Parameters que ci-dessus, rien d'autre.
 { echo "From t8 Require Import T8Real."; [ $KERNEL = 1 ] && echo "From t8 Require Import T8Kernel T8KernelSp."
   for th in ia_restriction run_restriction run_restriction_priv translate_is_return cycle_restriction iaG_ia stepG_step stepG_addi stepG_add stepG_lui stepG_slli stepG_auipc stepG_lbu stepG_sw stepG_jal stepG_jalr stepG_beq run1_restriction leak_addi leak_add leak_lui leak_slli leak_auipc leak_jal leak_lbu leak_sw leak_jalr leak_beq; do echo "Print Assumptions T8Real.$th."; done
-  if [ $KERNEL = 1 ]; then for th in ecall_contract_from_roundtrip reduce_Rm ctxs_roundtrip roundtrip_regs ecall_contract_from_kernel; do echo "Print Assumptions T8Kernel.$th."; done; for th in ksafeGWS_img phaseS ecall_exec ecall_exec_img ecall_contract_exec ecall_contract_img; do echo "Print Assumptions T8KernelSp.$th."; done; fi
+  if [ $KERNEL = 1 ]; then for th in ecall_contract_from_roundtrip reduce_Rm ctxs_roundtrip roundtrip_regs ecall_contract_from_kernel; do echo "Print Assumptions T8Kernel.$th."; done; for th in ksafeGWS_img phaseS ecall_exec ecall_exec_img ecall_contract_exec ecall_contract_img UEnv_code_same CodeReg_low; do echo "Print Assumptions T8KernelSp.$th."; done; fi
 } > "$R/T8Assump2.v"
 kf=(); [ $KERNEL = 1 ] && kf=(-Q "$KB" '')
 (cd "$R" && rocq c "${pflags[@]}" "${kf[@]}" T8Assump2.v > T8Assump2.log 2>&1) || { head -30 "$R/T8Assump2.log"; exit 1; }
