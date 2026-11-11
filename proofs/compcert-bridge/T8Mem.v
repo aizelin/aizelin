@@ -1,14 +1,17 @@
 (** * T8 : acces memoire entre la memoire a blocs de CompCert et la memoire plate d'octets de riscv-coq.
 
-    Formes : [Plbu] contre [Lbu] (octet lu) et [Psw] contre [Sw] (mot ecrit, petit-boutiste), plus les lemmes de memoire
+    Formes : [Plbu] contre [Lbu] (octet lu), [Psw] contre [Sw] (mot entier ou pointeur ecrit, petit-boutiste),
+    [Pallocframe] contre [mv x30,x2 ; addi x2,x2,-sz ; sw x30,pos(x2)] (cadre de pile : bloc alloue ↔ plage sous l'ancien sp), plus les lemmes de memoire
     plate ([storew], [rdb_storew_in], [rdb_storew_out]).  La memoire plate est rangee dans la fonction des registres aux
     indices [MB + adresse] (T8Sim.v) ; [mrel] dit que tout octet que CompCert peut lire (Mem.load Mint8unsigned) est le
     meme dans la memoire plate a l'adresse [addr b o].  Hypotheses explicites sur la disposition [addr] :
     - [Hlin] : l'adresse d'un bloc est lineaire modulo 2^32 ;
     - [Hsep] : deux pointeurs valides distincts ont des adresses distinctes modulo 2^32 (separation) ;
     - [Hrng] : le mot ecrit ne depasse pas 2^32 ; [Archi.big_endian = false] pour l'ordre des octets de [Mem.store].
-    CE QUE C'EST PAS : la composition de ces pas sur une execution, le cadre de pile ([Pallocframe]), les autres tailles
+    CE QUE C'EST PAS : la composition de ces pas sur une execution, [Pfreeframe] (jamais execute par les deux programmes), les autres tailles
     d'acces, les acces aux peripheriques (volatile : sans semantique dans CompCert), [ecall]. *)
+
+(** * T8 : accès mémoire (octet lu, mot écrit) entre la mémoire à blocs de CompCert et la mémoire plate de riscv-coq. *)
 
 (** * T8 : accès mémoire (octet lu, mot écrit) entre la mémoire à blocs de CompCert et la mémoire plate de riscv-coq. *)
 
@@ -261,6 +264,113 @@ Proof.
   rewrite H1, H2. rewrite Z.add_mod_idemp_l by lia. f_equal. lia.
 Qed.
 
+
+(** Octets de CompCert apres l'ecriture d'un POINTEUR (fragments, pas des octets) : aucune lecture d'octet ne renvoie un [Vint]. *)
+Lemma load_store_ptr_in (Hp: Archi.ptr64 = false) m m' b A0 bv ov j k :
+  Mem.store Mint32 m b A0 (Vptr bv ov) = Some m' -> 0 <= j < 4 ->
+  Mem.load Mint8unsigned m' b (A0 + j) = Some (Vint k) -> False.
+Proof.
+  intros Hs Hj Hl.
+  pose proof (Mem.load_result _ _ _ _ _ Hl) as E.
+  rewrite (Mem.store_mem_contents _ _ _ _ _ _ Hs) in E. rewrite Maps.PMap.gss in E.
+  set (c := Maps.PMap.get b (Mem.mem_contents m)) in *.
+  assert (Hev: encode_val Mint32 (Vptr bv ov) = [Fragment (Vptr bv ov) Q32 3; Fragment (Vptr bv ov) Q32 2;
+    Fragment (Vptr bv ov) Q32 1; Fragment (Vptr bv ov) Q32 0]).
+  { unfold encode_val. rewrite Hp. reflexivity. }
+  pose proof (Mem.getN_setN_same (encode_val Mint32 (Vptr bv ov)) A0 c) as Hg.
+  remember (Mem.setN (encode_val Mint32 (Vptr bv ov)) A0 c) as C eqn:HC.
+  rewrite Hev in Hg. cbn [length] in Hg. cbn [Mem.getN] in Hg.
+  injection Hg as G0 G1 G2 G3.
+  change (size_chunk_nat Mint8unsigned) with 1%nat in E. cbn [Mem.getN] in E.
+  assert (Hj4: j = 0 \/ j = 1 \/ j = 2 \/ j = 3) by lia.
+  destruct Hj4 as [-> | [-> | [-> | ->]]].
+  - replace (A0 + 0) with A0 in E by lia. rewrite G0 in E. unfold decode_val in E. simpl in E. discriminate.
+  - rewrite G1 in E. unfold decode_val in E. simpl in E. discriminate.
+  - replace (A0 + 2) with (A0 + 1 + 1) in E by lia. rewrite G2 in E. unfold decode_val in E. simpl in E. discriminate.
+  - replace (A0 + 3) with (A0 + 1 + 1 + 1) in E by lia. rewrite G3 in E. unfold decode_val in E. simpl in E. discriminate.
+Qed.
+
+(** Conservation de [mrel] par l'ecriture d'un mot, sur un etat quelconque. *)
+Lemma mrel_store32 (addr: block -> Z -> Z) m m' s b A0 vv Wv
+  (M: mrel addr m s)
+  (Hst: Mem.store Mint32 m b A0 vv = Some m')
+  (Hlin: forall z, (ZToReg (addr b z) : W) = ZToReg (addr b 0 + z))
+  (Hsep: forall b1 o1 b2 o2, Mem.valid_pointer m b1 o1 = true -> Mem.valid_pointer m b2 o2 = true ->
+     (b1, o1) <> (b2, o2) -> addr b1 o1 mod 4294967296 <> addr b2 o2 mod 4294967296)
+  (Hbytes: forall j k, 0 <= j < 4 -> Mem.load Mint8unsigned m' b (A0 + j) = Some (Vint k) ->
+     Int.unsigned k = Zmod.unsigned Wv / 256 ^ j mod 256) :
+  mrel addr m' (storew s (ZToReg (addr b A0) : W) Wv).
+Proof.
+  set (EA := (ZToReg (addr b A0) : W)).
+  intros b' o' k Hl.
+  assert (Hrdb_out: forall (Hout: b' <> b \/ o' + 1 <= A0 \/ A0 + 4 <= o'),
+    rdb (storew s EA Wv) (ZToReg (addr b' o')) = Int.unsigned k).
+  { intros Hout. rewrite Mem.load_store_other with (1 := Hst) (chunk' := Mint8unsigned) in Hl by (simpl; exact Hout).
+    rewrite rdb_storew_out.
+    - apply M. exact Hl.
+    - intros j Hj Heq. rewrite unsigned_zreg in Heq.
+      unfold EA in Heq. rewrite (addr_cong addr b A0 j Hlin) in Heq.
+      apply (Hsep b' o' b (A0 + j)).
+      + eapply valid_ptr_of_load; exact Hl.
+      + eapply valid_ptr_of_store; [exact Hst | simpl; lia].
+      + intros Hp'. injection Hp' as E1 E2. subst b'. lia.
+      + exact Heq. }
+  destruct (eq_block b' b) as [Eb|Nb].
+  - subst b'. destruct (zle A0 o') as [Hge|Hlt]; [destruct (zlt o' (A0 + 4)) as [Hlt|Hge4]|].
+    + set (j := o' - A0).
+      assert (Hj: 0 <= j < 4) by (subst j; lia).
+      assert (Hl': Mem.load Mint8unsigned m' b (A0 + j) = Some (Vint k)) by (replace (A0 + j) with o' by (subst j; lia); exact Hl).
+      pose proof (Hbytes j k Hj Hl') as Hk.
+      assert (Hw: (ZToReg (addr b o') : W) = ZToReg (Zmod.unsigned EA + j)).
+      { apply zreg_inj. unfold M32. unfold EA. rewrite (addr_cong addr b A0 j Hlin).
+        replace (A0 + j) with o' by (subst j; lia). reflexivity. }
+      rewrite Hw. rewrite rdb_storew_in by exact Hj. symmetry. exact Hk.
+    + apply Hrdb_out. right. right. lia.
+    + apply Hrdb_out. right. left. lia.
+  - apply Hrdb_out. left. exact Nb.
+Qed.
+
+Lemma mrel_adv addr m x : mrel addr m x -> mrel addr m (adv x).
+Proof. intros H b o k Hl. rewrite rdb_adv. apply H. exact Hl. Qed.
+
+(** * Ecriture d'un mot de 32 bits, valeur quelconque (entier ou pointeur) *)
+
+Lemma sim_store32 (addr: block -> Z -> Z) (Hp: Archi.ptr64 = false)
+  ge f m m' rs s ra rsrc n b o vv Wv
+  (S: srel addr rs s) (M: mrel addr m s) (Hra: rs (IR ra) = Vptr b o) (Hv: rs (IR rsrc) = vv)
+  (Hflat: getr s (rnum rsrc) = Wv)
+  (Hst: Mem.store Mint32 m b (Ptrofs.unsigned (Ptrofs.add o n)) vv = Some m')
+  (Hrng: Ptrofs.unsigned (Ptrofs.add o n) + 4 <= 4294967296)
+  (Hlin: forall z, (ZToReg (addr b z) : W) = ZToReg (addr b 0 + z))
+  (Hsep: forall b1 o1 b2 o2, Mem.valid_pointer m b1 o1 = true -> Mem.valid_pointer m b2 o2 = true ->
+     (b1, o1) <> (b2, o2) -> addr b1 o1 mod 4294967296 <> addr b2 o2 mod 4294967296)
+  (H4: forall b0 o0, rs PC = Vptr b0 o0 -> addr b0 (Ptrofs.unsigned o0 + 1) = addr b0 (Ptrofs.unsigned o0) + 4 /\ Ptrofs.unsigned o0 + 1 < M32)
+  (Hbytes: forall j k, 0 <= j < 4 -> Mem.load Mint8unsigned m' b (Ptrofs.unsigned (Ptrofs.add o n) + j) = Some (Vint k) ->
+     Int.unsigned k = Zmod.unsigned Wv / 256 ^ j mod 256) :
+  let EA := (ZToReg (addr b (Ptrofs.unsigned (Ptrofs.add o n))) : W) in
+  exec_instr ge f (Psw rsrc ra (Ofsimm n)) rs m = Next (nextinstr rs) m' /\
+  (forall Q, T8Sim.step (Sw (rnum ra) (rnum rsrc) (Ptrofs.signed n)) s Q = Q (adv (storew s EA Wv))) /\
+  srel addr (nextinstr rs) (adv (storew s EA Wv)) /\
+  mrel addr m' (adv (storew s EA Wv)).
+Proof.
+  intros EA.
+  pose proof S as S0. destruct S as (R & RP & Pr).
+  split; [|split; [|split]].
+  - cbn [exec_instr]. unfold exec_store. cbn [eval_offset]. rewrite Hra, Hv. cbn [Val.offset_ptr Mem.storev].
+    rewrite Hst. destruct (zle (Ptrofs.unsigned (Ptrofs.add o n) + size_chunk Mint32) Ptrofs.modulus) as [_|C];
+      [reflexivity | exfalso; rewrite (ptrofs_modulus32 Hp) in C; simpl in C; lia].
+  - intros Q. rewrite step_sw. rewrite (RP ra b o Hra), (eff_addr addr Hp b o n Hlin), Hflat.
+    f_equal. f_equal. f_equal. apply regToInt32_id.
+  - apply (next_srel addr Hp rs rs s (storew s EA Wv)).
+    + reflexivity.
+    + apply pc_storew.
+    + intros r n0 H. rewrite getr_storew by (pose proof (rnum_small r); unfold MB; lia). apply R. exact H.
+    + intros r b0 o0 H. rewrite getr_storew by (pose proof (rnum_small r); unfold MB; lia). apply RP. exact H.
+    + exact Pr.
+    + exact H4.
+  - apply mrel_adv. apply (mrel_store32 addr m m' s b (Ptrofs.unsigned (Ptrofs.add o n)) vv Wv M Hst Hlin Hsep Hbytes).
+Qed.
+
 Lemma sim_sw (addr: block -> Z -> Z) (Hp: Archi.ptr64 = false) (Hbe: Archi.big_endian = false)
   ge f m m' rs s ra rsrc n b o v
   (S: srel addr rs s) (M: mrel addr m s) (Hra: rs (IR ra) = Vptr b o) (Hv: rs (IR rsrc) = Vint v)
@@ -276,50 +386,160 @@ Lemma sim_sw (addr: block -> Z -> Z) (Hp: Archi.ptr64 = false) (Hbe: Archi.big_e
   srel addr (nextinstr rs) (adv (storew s EA (ZToReg (Int.unsigned v)))) /\
   mrel addr m' (adv (storew s EA (ZToReg (Int.unsigned v)))).
 Proof.
-  intros EA.
+  pose proof S as S1. destruct S1 as (R & RP & Pr).
+  refine (sim_store32 addr Hp ge f m m' rs s ra rsrc n b o (Vint v) (ZToReg (Int.unsigned v)) S M Hra Hv (R _ _ Hv) Hst Hrng Hlin Hsep H4 _).
+  - intros j k Hj Hl. rewrite unsigned_zreg. pose proof (Int.unsigned_range v). change Int.modulus with 4294967296 in H.
+    rewrite (Z.mod_small (Int.unsigned v) 4294967296) by lia.
+    exact (load_store_in Hbe m m' b _ v k j Hst Hj Hl).
+Qed.
+
+(** Meme chose quand le registre source contient un POINTEUR : le mot ecrit est l'adresse plate du pointeur. *)
+Lemma sim_sw_ptr (addr: block -> Z -> Z) (Hp: Archi.ptr64 = false)
+  ge f m m' rs s ra rsrc n b o bv ov
+  (S: srel addr rs s) (M: mrel addr m s) (Hra: rs (IR ra) = Vptr b o) (Hv: rs (IR rsrc) = Vptr bv ov)
+  (Hst: Mem.store Mint32 m b (Ptrofs.unsigned (Ptrofs.add o n)) (Vptr bv ov) = Some m')
+  (Hrng: Ptrofs.unsigned (Ptrofs.add o n) + 4 <= 4294967296)
+  (Hlin: forall z, (ZToReg (addr b z) : W) = ZToReg (addr b 0 + z))
+  (Hsep: forall b1 o1 b2 o2, Mem.valid_pointer m b1 o1 = true -> Mem.valid_pointer m b2 o2 = true ->
+     (b1, o1) <> (b2, o2) -> addr b1 o1 mod 4294967296 <> addr b2 o2 mod 4294967296)
+  (H4: forall b0 o0, rs PC = Vptr b0 o0 -> addr b0 (Ptrofs.unsigned o0 + 1) = addr b0 (Ptrofs.unsigned o0) + 4 /\ Ptrofs.unsigned o0 + 1 < M32) :
+  let EA := (ZToReg (addr b (Ptrofs.unsigned (Ptrofs.add o n))) : W) in
+  exec_instr ge f (Psw rsrc ra (Ofsimm n)) rs m = Next (nextinstr rs) m' /\
+  (forall Q, T8Sim.step (Sw (rnum ra) (rnum rsrc) (Ptrofs.signed n)) s Q = Q (adv (storew s EA (ZToReg (addr bv (Ptrofs.unsigned ov)))))) /\
+  srel addr (nextinstr rs) (adv (storew s EA (ZToReg (addr bv (Ptrofs.unsigned ov))))) /\
+  mrel addr m' (adv (storew s EA (ZToReg (addr bv (Ptrofs.unsigned ov))))).
+Proof.
+  pose proof S as S1. destruct S1 as (R & RP & Pr).
+  refine (sim_store32 addr Hp ge f m m' rs s ra rsrc n b o (Vptr bv ov) (ZToReg (addr bv (Ptrofs.unsigned ov))) S M Hra Hv (RP _ _ _ Hv) Hst Hrng Hlin Hsep H4 _).
+  - intros j k Hj Hl. exfalso. exact (load_store_ptr_in Hp m m' b _ bv ov j k Hst Hj Hl).
+Qed.
+
+(** * Cadre de pile : [Pallocframe] contre [mv x30,x2 ; addi x2,x2,-sz ; sw x30,pos(x2)] *)
+
+Lemma rdb_setr s r v w : 0 <= r < MB -> rdb (setr s r v) w = rdb s w.
+Proof.
+  intros Hr. unfold rdb, setr. destruct (r =? 0); [reflexivity|].
+  cbn [regs].
+  assert (E: (MB + Zmod.unsigned w =? r) = false).
+  { apply Z.eqb_neq. pose proof (Zmod.unsigned_range w). lia. }
+  rewrite E. reflexivity.
+Qed.
+
+Lemma mrel_setr addr m s r v : 0 <= r < MB -> mrel addr m s -> mrel addr m (setr s r v).
+Proof. intros Hr H b o k Hl. rewrite rdb_setr by exact Hr. apply H. exact Hl. Qed.
+
+Lemma mrel_alloc addr m m1 s lo hi stk : mrel addr m s -> Mem.alloc m lo hi = (m1, stk) -> mrel addr m1 s.
+Proof.
+  intros H Ha b o k Hl.
+  destruct (eq_block b stk) as [->|Nb].
+  - exfalso. pose proof (Mem.load_alloc_same _ _ _ _ _ Ha _ _ _ Hl) as E. discriminate E.
+  - assert (Hv: Mem.valid_block m1 b).
+    { apply Mem.load_valid_access in Hl. apply Mem.valid_access_valid_block with (chunk := Mint8unsigned) (ofs := o).
+      eapply Mem.valid_access_implies; [exact Hl | constructor]. }
+    destruct (Mem.valid_block_alloc_inv _ _ _ _ _ Ha b Hv) as [E|Hv']; [congruence|].
+    rewrite (Mem.load_alloc_unchanged _ _ _ _ _ Ha _ _ _ Hv') in Hl.
+    apply H. exact Hl.
+Qed.
+
+
+Lemma pc_adv x : pc (adv x) = Utility.add (pc x) (ZToReg 4).
+Proof. reflexivity. Qed.
+
+Lemma getr_adv_setr_other s (r r': ireg) v : r <> r' -> getr (adv (setr s (rnum r) v)) (rnum r') = getr s (rnum r').
+Proof. intros N. rewrite getr_adv. apply setr_get_other. exact N. Qed.
+
+Lemma add_zero_r (x: W) : Utility.add x (ZToReg 0) = x.
+Proof.
+  unfold Utility.add. simpl. change (ZToReg 0) with (Zmod.of_Z (2^32) 0).
+  rewrite <- (Zmod.of_Z_unsigned x) at 1. rewrite <- Zmod.of_Z_add. rewrite Z.add_0_r. apply Zmod.of_Z_unsigned.
+Qed.
+
+Lemma sim_allocframe (addr: block -> Z -> Z) (Hp: Archi.ptr64 = false)
+  ge f m m1 m2 rs s (sz: Z) (pos: ptrofs) (bf: block) (o: ptrofs) (bsp: block) (osp: ptrofs) (stk: block)
+  (S: srel addr rs s) (M: mrel addr m s)
+  (HPC: rs PC = Vptr bf o) (Hsp: rs (IR X2) = Vptr bsp osp)
+  (Halloc: Mem.alloc m 0 sz = (m1, stk))
+  (Hst: Mem.store Mint32 m1 stk (Ptrofs.unsigned (Ptrofs.add Ptrofs.zero pos)) (Vptr bsp osp) = Some m2)
+  (Hrng: Ptrofs.unsigned (Ptrofs.add Ptrofs.zero pos) + 4 <= 4294967296)
+  (HstkA: (ZToReg (addr stk 0) : W) = Utility.add (ZToReg (addr bsp (Ptrofs.unsigned osp))) (ZToReg (- sz)))
+  (Hlin: forall z, (ZToReg (addr stk z) : W) = ZToReg (addr stk 0 + z))
+  (Hsep: forall b1 o1 b2 o2, Mem.valid_pointer m1 b1 o1 = true -> Mem.valid_pointer m1 b2 o2 = true ->
+     (b1, o1) <> (b2, o2) -> addr b1 o1 mod 4294967296 <> addr b2 o2 mod 4294967296)
+  (H12: addr bf (Ptrofs.unsigned o + 1) = addr bf (Ptrofs.unsigned o) + 12 /\ Ptrofs.unsigned o + 1 < M32) :
+  let SPw := (ZToReg (addr bsp (Ptrofs.unsigned osp)) : W) in
+  let S1 := adv (setr s (rnum X30) SPw) in
+  let S2 := adv (setr S1 (rnum X2) (ZToReg (addr stk 0))) in
+  let S3 := adv (storew S2 (ZToReg (addr stk (Ptrofs.unsigned (Ptrofs.add Ptrofs.zero pos))) : W) SPw) in
+  exec_instr ge f (Pallocframe sz pos) rs m =
+    Next (nextinstr (rs # (IR X30) <- (Vptr bsp osp) # (IR X2) <- (Vptr stk Ptrofs.zero) # (IR X31) <- Vundef)) m2 /\
+  (forall Q, steps [IInstruction (Addi (rnum X30) (rnum X2) 0); IInstruction (Addi (rnum X2) (rnum X2) (- sz));
+                    IInstruction (Sw (rnum X2) (rnum X30) (Ptrofs.signed pos))] s Q = Q S3) /\
+  srel addr (nextinstr (rs # (IR X30) <- (Vptr bsp osp) # (IR X2) <- (Vptr stk Ptrofs.zero) # (IR X31) <- Vundef)) S3 /\
+  mrel addr m2 S3.
+Proof.
+  intros SPw S1 S2 S3.
   pose proof S as S0. destruct S as (R & RP & Pr).
+  assert (HSP: getr s (rnum X2) = SPw) by exact (RP X2 bsp osp Hsp).
   split; [|split; [|split]].
-  - cbn [exec_instr]. unfold exec_store. cbn [eval_offset]. rewrite Hra, Hv. cbn [Val.offset_ptr Mem.storev].
-    rewrite Hst. destruct (zle (Ptrofs.unsigned (Ptrofs.add o n) + size_chunk Mint32) Ptrofs.modulus) as [_|C];
-      [reflexivity | exfalso; rewrite (ptrofs_modulus32 Hp) in C; simpl in C; lia].
-  - intros Q. rewrite step_sw. rewrite (RP ra b o Hra), (eff_addr addr Hp b o n Hlin), (R _ v Hv).
-    f_equal. f_equal. f_equal. apply regToInt32_id.
-  - apply (next_srel addr Hp rs rs s (storew s EA (ZToReg (Int.unsigned v)))).
-    + reflexivity.
-    + apply pc_storew.
-    + intros r n0 H. rewrite getr_storew by (pose proof (rnum_small r); unfold MB; lia). apply R. exact H.
-    + intros r b0 o0 H. rewrite getr_storew by (pose proof (rnum_small r); unfold MB; lia). apply RP. exact H.
-    + exact Pr.
-    + exact H4.
-  - intros b' o' k Hl.
-    set (A0 := Ptrofs.unsigned (Ptrofs.add o n)) in *.
-    assert (Hrdb_out: forall (Hout: b' <> b \/ o' + 1 <= A0 \/ A0 + 4 <= o'),
-      rdb (adv (storew s EA (ZToReg (Int.unsigned v)))) (ZToReg (addr b' o')) = Int.unsigned k).
-    { intros Hout. rewrite Mem.load_store_other with (1 := Hst) (chunk' := Mint8unsigned) in Hl by (simpl; exact Hout).
-      rewrite rdb_adv. rewrite rdb_storew_out.
-      - apply M. exact Hl.
-      - intros j Hj Heq. rewrite unsigned_zreg in Heq.
-        unfold EA in Heq. rewrite (addr_cong addr b A0 j Hlin) in Heq.
-        apply (Hsep b' o' b (A0 + j)).
-        + eapply valid_ptr_of_load; exact Hl.
-        + eapply valid_ptr_of_store; [exact Hst | simpl; lia].
-        + intros Hp'. injection Hp' as E1 E2. subst b'. lia.
-        + exact Heq. }
-    destruct (eq_block b' b) as [Eb|Nb].
-    + subst b'. destruct (zle A0 o') as [Hge|Hlt]; [destruct (zlt o' (A0 + 4)) as [Hlt|Hge4]|].
-      * (* dans le mot ecrit *)
-        set (j := o' - A0).
-        assert (Hj: 0 <= j < 4) by (subst j; lia).
-        assert (Hl': Mem.load Mint8unsigned m' b (A0 + j) = Some (Vint k)) by (replace (A0 + j) with o' by (subst j; lia); exact Hl).
-        pose proof (load_store_in Hbe m m' b A0 v k j Hst Hj Hl') as Hk.
-        rewrite rdb_adv.
-        assert (Hw: (ZToReg (addr b o') : W) = ZToReg (Zmod.unsigned EA + j)).
-        { apply zreg_inj. unfold M32. unfold EA. rewrite (addr_cong addr b A0 j Hlin).
-          replace (A0 + j) with o' by (subst j; lia). reflexivity. }
-        rewrite Hw. rewrite rdb_storew_in by exact Hj.
-        rewrite unsigned_zreg. pose proof (Int.unsigned_range v). change Int.modulus with 4294967296 in H.
-        rewrite (Z.mod_small (Int.unsigned v) 4294967296) by lia. symmetry. exact Hk.
-      * apply Hrdb_out. right. right. lia.
-      * apply Hrdb_out. right. left. lia.
-    + apply Hrdb_out. left. exact Nb.
+  - cbn [exec_instr]. rewrite Halloc. cbn [Val.offset_ptr].
+    unfold Mptr. rewrite Hp. cbn [Mem.storev]. rewrite Hsp.
+    destruct (zle (Ptrofs.unsigned (Ptrofs.add Ptrofs.zero pos) + size_chunk Mint32) Ptrofs.modulus) as [_|C];
+      [rewrite Hst; reflexivity | exfalso; rewrite (ptrofs_modulus32 Hp) in C; simpl in C; lia].
+  - intros Q. cbn [steps]. rewrite step_addi. cbv beta. rewrite HSP, add_zero_r.
+    change (adv (setr s (rnum X30) SPw)) with S1.
+    rewrite step_addi. cbv beta.
+    assert (HS1: getr S1 (rnum X2) = SPw) by (unfold S1; rewrite getr_adv_setr_other by discriminate; exact HSP).
+    rewrite HS1. change (ZToReg (addr bsp (Ptrofs.unsigned osp)) : W) with SPw in HstkA. rewrite <- HstkA.
+    change (adv (setr S1 (rnum X2) (ZToReg (addr stk 0)))) with S2.
+    rewrite step_sw.
+    assert (HS2a: getr S2 (rnum X2) = ZToReg (addr stk 0)) by (unfold S2; rewrite getr_adv, setr_get_same; reflexivity).
+    assert (HS2b: getr S2 (rnum X30) = SPw).
+    { unfold S2. rewrite getr_adv_setr_other by discriminate. unfold S1. rewrite getr_adv, setr_get_same. reflexivity. }
+    rewrite HS2a, HS2b.
+    pose proof (eff_addr addr Hp stk Ptrofs.zero pos Hlin) as EA. rewrite Ptrofs.unsigned_zero in EA. rewrite EA.
+    rewrite regToInt32_id. reflexivity.
+  - assert (G30: getr S3 (rnum X30) = SPw).
+    { unfold S3. rewrite getr_adv, getr_storew by (pose proof (rnum_small X30); unfold MB; lia).
+      unfold S2. rewrite getr_adv_setr_other by discriminate. unfold S1. rewrite getr_adv, setr_get_same. reflexivity. }
+    assert (G2: getr S3 (rnum X2) = ZToReg (addr stk (Ptrofs.unsigned Ptrofs.zero))).
+    { unfold S3. rewrite getr_adv, getr_storew by (pose proof (rnum_small X2); unfold MB; lia).
+      unfold S2. rewrite getr_adv, setr_get_same. rewrite Ptrofs.unsigned_zero. reflexivity. }
+    assert (Go: forall r, r <> X30 -> r <> X2 -> getr S3 (rnum r) = getr s (rnum r)).
+    { intros r N1 N2. unfold S3. rewrite getr_adv, getr_storew by (pose proof (rnum_small r); unfold MB; lia).
+      unfold S2. rewrite getr_adv, setr_get_other by (intro E; apply N2; symmetry; exact E).
+      unfold S1. rewrite getr_adv, setr_get_other by (intro E; apply N1; symmetry; exact E). reflexivity. }
+    split; [|split].
+    + intros r n0 H. unfold nextinstr in H. rewrite Pregmap.gso in H by discriminate.
+      destruct (ireg_eq r X31) as [->|N31]; [rewrite Pregmap.gss in H; discriminate|].
+      rewrite Pregmap.gso in H by congruence.
+      destruct (ireg_eq r X2) as [->|N2]; [rewrite Pregmap.gss in H; discriminate|].
+      rewrite Pregmap.gso in H by congruence.
+      destruct (ireg_eq r X30) as [->|N30]; [rewrite Pregmap.gss in H; discriminate|].
+      rewrite Pregmap.gso in H by congruence.
+      rewrite (Go r N30 N2). exact (R _ _ H).
+    + intros r b0 o0 H. unfold nextinstr in H. rewrite Pregmap.gso in H by discriminate.
+      destruct (ireg_eq r X31) as [->|N31]; [rewrite Pregmap.gss in H; discriminate|].
+      rewrite Pregmap.gso in H by congruence.
+      destruct (ireg_eq r X2) as [->|N2]; [rewrite Pregmap.gss in H; inversion H; subst; exact G2|].
+      rewrite Pregmap.gso in H by congruence.
+      destruct (ireg_eq r X30) as [->|N30]; [rewrite Pregmap.gss in H; inversion H; subst; exact G30|].
+      rewrite Pregmap.gso in H by congruence.
+      rewrite (Go r N30 N2). exact (RP _ _ _ H).
+    + destruct Pr as (b1 & o1 & HPC1 & Hpcv). rewrite HPC in HPC1. inversion HPC1. subst b1 o1.
+      destruct H12 as [Ha Hb].
+      exists bf, (Ptrofs.add o Ptrofs.one). unfold nextinstr.
+      rewrite Pregmap.gss. rewrite !Pregmap.gso by discriminate. rewrite HPC. simpl. split; [reflexivity|].
+      rewrite (ptrofs_next_gen Hp o Hb), Ha.
+      assert (HP3: pc S3 = Utility.add (Utility.add (Utility.add (pc s) (ZToReg 4)) (ZToReg 4)) (ZToReg 4)).
+      { unfold S3, S2, S1. repeat (rewrite pc_adv || rewrite pc_storew || rewrite pc_setr). reflexivity. }
+      rewrite Hpcv.
+      change (ZToReg (addr bf (Ptrofs.unsigned o))) with (Zmod.of_Z (2^32) (addr bf (Ptrofs.unsigned o))).
+      rewrite (Zmod.of_Z_add (addr bf (Ptrofs.unsigned o)) 12). rewrite <- !Zmod.add_assoc. f_equal.
+  - assert (M1: mrel addr m1 s) by (eapply mrel_alloc; eauto).
+    assert (M2: mrel addr m1 S2).
+    { unfold S2. apply mrel_adv. apply mrel_setr; [pose proof (rnum_small X2); unfold MB; lia|].
+      unfold S1. apply mrel_adv. apply mrel_setr; [pose proof (rnum_small X30); unfold MB; lia|]. exact M1. }
+    unfold S3. apply mrel_adv.
+    apply (mrel_store32 addr m1 m2 S2 stk (Ptrofs.unsigned (Ptrofs.add Ptrofs.zero pos)) (Vptr bsp osp) SPw M2 Hst Hlin Hsep).
+    intros j k Hj Hl. exfalso. exact (load_store_ptr_in Hp m1 m2 stk _ bsp osp j k Hst Hj Hl).
 Qed.
