@@ -1,0 +1,25 @@
+# T8 — plan de fin (2026-11-11)
+
+**Français** · [English](t8-plan.en.md)
+
+État : [t8-compcert-riscv-coq-cadrage.md](t8-compcert-riscv-coq-cadrage.md) (validation de traduction, simulation de toutes les formes d'instruction des deux programmes, composition `sim_run`, appels externes contre l'`ecall` relativement à `ecall_contract`). Branche `t8-compcert-riscv-coq`, rejeu : `scripts/t8-validate.sh`.
+
+## Lots
+
+| Lot | Contenu | Dépend de | Branche | Fini quand | Estimation |
+|---|---|---|---|---|---|
+| L1 | étape externe dans `run_ok` ; instancier `sim_run` sur une exécution concrète du producteur (genv, `.rodata`, `sp` initial), du démarrage jusqu'après le premier appel | — | `t8-compcert-riscv-coq` | théorème `producer_run_sim` sans hypothèse sur les opérandes | 2 à 3 semaines |
+| L2 | `ecall_contract` depuis les théorèmes du noyau (`KernelUSys`, `ctxs_trap`, isolation C4) | L3 | `t8-kernel-link` | théorème `ecall_contract_from_kernel`, ou liste exacte des hypothèses qui manquent | 4 à 8 semaines |
+| L3 | l'interprétation réduite (`ia`, `step`) est une restriction de celle de MinimalMMIO / PrivPlatform (`run1`) pour les registres, le `pc`, la mémoire et `translate` | — | `t8-kernel-link` | lemme `ia_restriction` | 2 à 4 semaines |
+| L4 | AST de CompCert au lieu du texte `.s` : `-sdump` (`AsmToJSON.ml` est vide) rendu réel par un patch appliqué par `scripts/setup-compcert.sh` ; le générateur lit l'AST | CompCert construit | `t8-ast-dump` | `t8-asm-to-coq.py` sans lecture de texte, `t8-validate.sh` vert, mutations refusées | 2 à 3 semaines |
+| L5 | port de sortie `0x1001200c` (sans sens dans CompCert) : exclure du périmètre ou le déclarer comme symbole volatile | accord | — | décision écrite ; l'option « symbole volatile » change le binaire du consommateur (`KernelUCons`, `KImageWords`, `kernel-build`) | 1 jour pour décider |
+| L6 | clôture : fusion des branches, `tcb.md` et README, rejeu en clone neuf | L1 à L4 | `t8-compcert-riscv-coq` | `Print Assumptions` relevés, `check-docs.py` vert, tag | 2 à 3 jours |
+
+## Organisation
+
+- Session « noyau » : L3 puis L2 (même construction du noyau, une seule à la fois sur la mémoire de WSL).
+- Session « AST » : L4 (construction de CompCert seulement).
+- Session principale : L1, L5 (décision), L6.
+- Chaque session travaille dans son propre clone WSL (`~/risc-v-t8-<lot>`), sur sa branche issue de `t8-compcert-riscv-coq`, ne modifie pas les clones des autres sessions (`~/risc-v-fresh*` en lecture seule), pousse sa branche seulement. Les fichiers partagés (`T8Sim.v`, `T8Ext.v`, `scripts/t8-validate.sh`) ne changent que par ajout, signalé dans le message de commit ; la fusion est faite par la session principale.
+- `scripts/t8-validate.sh` reste vert à chaque commit ; chaque lot met à jour `tcb-journal.md` (et sa version anglaise) pour ce qu'il établit et ce qu'il laisse.
+- Notes de passation : un fichier par lot dans le dossier de notes partagé.
