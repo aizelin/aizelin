@@ -532,3 +532,95 @@ Proof.
     apply (mrel_store32 addr m1 m2 S2 stk (Ptrofs.unsigned (Ptrofs.add Ptrofs.zero pos)) (Vptr bsp osp) SPw M2 Hst Hlin Hsep).
     intros j k Hj Hl. exfalso. exact (load_store_ptr_in Hp m1 m2 stk _ bsp osp j k Hst Hj Hl).
 Qed.
+
+(** * Ajouts du lot L1 (exécution concrète du producteur, T8Prod.v) *)
+
+(** Octets de CompCert après l'écriture de [Vundef] sur 32 bits : quatre [Undef], jamais relus comme [Vint]. *)
+Lemma load_store_undef_in m m' b A0 j k :
+  Mem.store Mint32 m b A0 Vundef = Some m' -> 0 <= j < 4 ->
+  Mem.load Mint8unsigned m' b (A0 + j) = Some (Vint k) -> False.
+Proof.
+  intros Hs Hj Hl.
+  pose proof (Mem.load_result _ _ _ _ _ Hl) as E.
+  rewrite (Mem.store_mem_contents _ _ _ _ _ _ Hs) in E. rewrite Maps.PMap.gss in E.
+  set (c := Maps.PMap.get b (Mem.mem_contents m)) in *.
+  assert (Hev: encode_val Mint32 Vundef = [Undef; Undef; Undef; Undef]) by reflexivity.
+  pose proof (Mem.getN_setN_same (encode_val Mint32 Vundef) A0 c) as Hg.
+  remember (Mem.setN (encode_val Mint32 Vundef) A0 c) as C eqn:HC.
+  rewrite Hev in Hg. cbn [length] in Hg. cbn [Mem.getN] in Hg.
+  injection Hg as G0 G1 G2 G3.
+  change (size_chunk_nat Mint8unsigned) with 1%nat in E. cbn [Mem.getN] in E.
+  assert (Hj4: j = 0 \/ j = 1 \/ j = 2 \/ j = 3) by lia.
+  destruct Hj4 as [-> | [-> | [-> | ->]]].
+  - replace (A0 + 0) with A0 in E by lia. rewrite G0 in E. unfold decode_val in E. simpl in E. discriminate.
+  - rewrite G1 in E. unfold decode_val in E. simpl in E. discriminate.
+  - replace (A0 + 2) with (A0 + 1 + 1) in E by lia. rewrite G2 in E. unfold decode_val in E. simpl in E. discriminate.
+  - replace (A0 + 3) with (A0 + 1 + 1 + 1) in E by lia. rewrite G3 in E. unfold decode_val in E. simpl in E. discriminate.
+Qed.
+
+(** [Psw] d'un registre indéfini (par exemple la sauvegarde d'un registre à sauver avant sa première écriture) : le mot plat
+    écrit est la valeur quelconque du registre riscv-coq, et aucun octet de CompCert à cet endroit ne se relit comme [Vint]. *)
+Lemma sim_sw_undef (addr: block -> Z -> Z) (Hp: Archi.ptr64 = false)
+  ge f m m' rs s ra rsrc n b o
+  (S: srel addr rs s) (M: mrel addr m s) (Hra: rs (IR ra) = Vptr b o) (Hv: rs (IR rsrc) = Vundef)
+  (Hst: Mem.store Mint32 m b (Ptrofs.unsigned (Ptrofs.add o n)) Vundef = Some m')
+  (Hrng: Ptrofs.unsigned (Ptrofs.add o n) + 4 <= 4294967296)
+  (Hlin: forall z, (ZToReg (addr b z) : W) = ZToReg (addr b 0 + z))
+  (Hsep: forall b1 o1 b2 o2, Mem.valid_pointer m b1 o1 = true -> Mem.valid_pointer m b2 o2 = true ->
+     (b1, o1) <> (b2, o2) -> addr b1 o1 mod 4294967296 <> addr b2 o2 mod 4294967296)
+  (H4: forall b0 o0, rs PC = Vptr b0 o0 -> addr b0 (Ptrofs.unsigned o0 + 1) = addr b0 (Ptrofs.unsigned o0) + 4 /\ Ptrofs.unsigned o0 + 1 < M32) :
+  let EA := (ZToReg (addr b (Ptrofs.unsigned (Ptrofs.add o n))) : W) in
+  exec_instr ge f (Psw rsrc ra (Ofsimm n)) rs m = Next (nextinstr rs) m' /\
+  (forall Q, T8Sim.step (Sw (rnum ra) (rnum rsrc) (Ptrofs.signed n)) s Q = Q (adv (storew s EA (getr s (rnum rsrc))))) /\
+  srel addr (nextinstr rs) (adv (storew s EA (getr s (rnum rsrc)))) /\
+  mrel addr m' (adv (storew s EA (getr s (rnum rsrc)))).
+Proof.
+  refine (sim_store32 addr Hp ge f m m' rs s ra rsrc n b o Vundef (getr s (rnum rsrc)) S M Hra Hv eq_refl Hst Hrng Hlin Hsep H4 _).
+  intros j k Hj Hl. exfalso. exact (load_store_undef_in m m' b _ j k Hst Hj Hl).
+Qed.
+
+(** [Paddw] d'un pointeur et d'un entier : [Val.add (Vptr b o) (Vint n) = Vptr b (o + n)] ; le mot plat est la somme des deux
+    mots, qui est l'adresse plate du pointeur déplacé (linéarité du bloc, [Hlin]). *)
+Lemma sim_add_ptr (addr: block -> Z -> Z) (Hp: Archi.ptr64 = false)
+  ge f m rs s rd r1 r2 b o n
+  (S: srel addr rs s) (H1: rs##r1 = Vptr b o) (H2: rs##r2 = Vint n)
+  (Hlin: forall z, (ZToReg (addr b z) : W) = ZToReg (addr b 0 + z))
+  (H4: forall b0 o0, rs PC = Vptr b0 o0 -> addr b0 (Ptrofs.unsigned o0 + 1) = addr b0 (Ptrofs.unsigned o0) + 4 /\ Ptrofs.unsigned o0 + 1 < M32) :
+  let o' := Ptrofs.add o (Ptrofs.of_int n) in
+  exec_instr ge f (Paddw rd r1 r2) rs m = Next (nextinstr (rs#(IR rd) <- (Vptr b o'))) m /\
+  (forall Q, T8Sim.step (Decode.Add (rnum rd) (r0num r1) (r0num r2)) s Q =
+     Q (adv (setr s (rnum rd) (ZToReg (addr b (Ptrofs.unsigned o')))))) /\
+  srel addr (nextinstr (rs#(IR rd) <- (Vptr b o'))) (adv (setr s (rnum rd) (ZToReg (addr b (Ptrofs.unsigned o'))))).
+Proof.
+  intros o'.
+  pose proof S as S0. destruct S as (R & RP & Pr).
+  assert (G2: getr s (r0num r2) = ZToReg (Int.unsigned n)) by exact (rel_get0 rs s R r2 n H2).
+  assert (G1: getr s (r0num r1) = ZToReg (addr b (Ptrofs.unsigned o))).
+  { destruct r1 as [|x]; simpl in H1 |- *; [discriminate|]. exact (RP x b o H1). }
+  assert (Hv: Utility.add (getr s (r0num r1)) (getr s (r0num r2)) = ZToReg (addr b (Ptrofs.unsigned o'))).
+  { rewrite G1, G2.
+    pose proof (eff_addr addr Hp b o (Ptrofs.of_int n) Hlin) as EA. unfold o'. rewrite <- EA. f_equal.
+    apply zreg_inj.
+    assert (Hm: Ptrofs.modulus = 4294967296) by (apply ptrofs_modulus32; exact Hp).
+    pose proof (Ptrofs.eqm_signed_unsigned (Ptrofs.of_int n)) as E1. unfold Ptrofs.eqm in E1. rewrite Hm in E1.
+    unfold Zbits.eqmod in E1. destruct E1 as [k Hk].
+    unfold M32.
+    assert (Hu: Ptrofs.unsigned (Ptrofs.of_int n) = Int.unsigned n).
+    { unfold Ptrofs.of_int. rewrite Ptrofs.unsigned_repr_eq, Hm. pose proof (Int.unsigned_range n). change Int.modulus with 4294967296 in H.
+      apply Z.mod_small. exact H. }
+    rewrite Hu in Hk. rewrite Hk. replace (k * 4294967296 + Int.unsigned n) with (Int.unsigned n + k * 4294967296) by lia. rewrite Z.mod_add by lia. reflexivity. }
+  split; [|split].
+  - cbn [exec_instr]. rewrite H1, H2. simpl. rewrite Hp. reflexivity.
+  - intros Q. rewrite step_add, Hv. reflexivity.
+  - apply (next_srel addr Hp rs (rs#(IR rd) <- (Vptr b o')) s (setr s (rnum rd) (ZToReg (addr b (Ptrofs.unsigned o'))))).
+    + rewrite Pregmap.gso by discriminate. reflexivity.
+    + apply pc_setr.
+    + intros r n0 H. destruct (ireg_eq r rd) as [->|Ne].
+      * rewrite Pregmap.gss in H. discriminate.
+      * rewrite Pregmap.gso in H by congruence. rewrite setr_get_other by congruence. apply R. exact H.
+    + intros r b0 o0 H. destruct (ireg_eq r rd) as [->|Ne].
+      * rewrite Pregmap.gss in H. inversion H. subst. apply setr_get_same.
+      * rewrite Pregmap.gso in H by congruence. rewrite setr_get_other by congruence. apply RP. exact H.
+    + exact Pr.
+    + exact H4.
+Qed.
