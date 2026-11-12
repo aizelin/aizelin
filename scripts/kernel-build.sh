@@ -39,6 +39,8 @@ Require KBoundDischarge.
 Print Assumptions KBoundDischarge.kernelbound_of_ksafe.
 Print Assumptions KBoundDischarge.output_char_cycles_final.
 Print Assumptions processor.KernelCount.runsToN_of_metric.
+Print Assumptions KCost.cost_call.
+Print Assumptions KKernelCost.kernel_trap_compiled_cost.
 Require processor.KernelCountRun processor.KernelCountGate KKernelCostLog KRTEmbedQN.
 Print Assumptions processor.KernelCount.runsToN_of_metric_inv.
 Print Assumptions processor.KernelCountRun.run1_cnt.
