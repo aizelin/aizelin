@@ -423,6 +423,255 @@ Proof.
   exists ls, L. split; [reflexivity|]. split; [exact E2|]. split; [exact H1|]. split; [exact H2|]. apply hrange_of. exact H3.
 Qed.
 
+Definition cw_bne (x y: W) : bool := negb (Zmod.eqb x y).
+
+Lemma step_bne s a b imm P
+  (Hal: cw_bne (getr s a) (getr s b) = true -> Zmod.unsigned (Utility.add (pc s) (ZToReg imm)) mod 4 = 0) :
+  T8Sim.step (Bne a b imm) s P =
+  if cw_bne (getr s a) (getr s b)
+  then P (mkst (regs s) (Utility.add (pc s) (ZToReg imm)) (Utility.add (pc s) (ZToReg imm)))
+  else P (adv s).
+Proof.
+  unfold T8Sim.step, run. simpl.
+  assert (E4: Zmod.unsigned (4 : Zmod (Z.pow_pos 2 32)) = 4) by reflexivity.
+  unfold cw_bne in *.
+  change (getr (start s) a) with (getr s a). change (getr (start s) b) with (getr s b).
+  unfold when.
+  destruct (negb (Zmod.eqb (getr s a) (getr s b))) eqn:E.
+  - assert (Hal' := Hal). unfold Utility.add in Hal'. simpl in Hal'.
+    specialize (Hal' eq_refl). simpl in E. rewrite E. rewrite E4, Hal'. simpl. reflexivity.
+  - simpl in E. rewrite E. simpl. reflexivity.
+Qed.
+
+Lemma hg_bne (a b: int) : cw_bne (ZToReg (Int.unsigned a) : W) (ZToReg (Int.unsigned b)) = Int.cmpu Cne a b.
+Proof. unfold cw_bne. rewrite eqb_int. reflexivity. Qed.
+
+Definition cw_blt (x y: W) : bool := Zmod.signed x <? Zmod.signed y.
+
+Lemma step_blt s a b imm P
+  (Hal: cw_blt (getr s a) (getr s b) = true -> Zmod.unsigned (Utility.add (pc s) (ZToReg imm)) mod 4 = 0) :
+  T8Sim.step (Blt a b imm) s P =
+  if cw_blt (getr s a) (getr s b)
+  then P (mkst (regs s) (Utility.add (pc s) (ZToReg imm)) (Utility.add (pc s) (ZToReg imm)))
+  else P (adv s).
+Proof.
+  unfold T8Sim.step, run. simpl.
+  assert (E4: Zmod.unsigned (4 : Zmod (Z.pow_pos 2 32)) = 4) by reflexivity.
+  unfold cw_blt in *.
+  change (getr (start s) a) with (getr s a). change (getr (start s) b) with (getr s b).
+  unfold when.
+  destruct (Zmod.signed (getr s a) <? Zmod.signed (getr s b)) eqn:E.
+  - assert (Hal' := Hal). unfold Utility.add in Hal'. simpl in Hal'.
+    specialize (Hal' eq_refl). simpl in E. rewrite E. rewrite E4, Hal'. simpl. reflexivity.
+  - simpl in E. rewrite E. simpl. reflexivity.
+Qed.
+
+Lemma hg_blt (a b: int) : cw_blt (ZToReg (Int.unsigned a) : W) (ZToReg (Int.unsigned b)) = Int.cmp Clt a b.
+Proof. unfold cw_blt. simpl. rewrite !signed_val. unfold Int.lt. destruct (zlt (Int.signed a) (Int.signed b)) as [L|L]; [apply Z.ltb_lt in L; rewrite L | apply Z.ltb_nlt in L; rewrite L]; reflexivity. Qed.
+
+Definition cw_bge (x y: W) : bool := negb (Zmod.signed x <? Zmod.signed y).
+
+Lemma step_bge s a b imm P
+  (Hal: cw_bge (getr s a) (getr s b) = true -> Zmod.unsigned (Utility.add (pc s) (ZToReg imm)) mod 4 = 0) :
+  T8Sim.step (Bge a b imm) s P =
+  if cw_bge (getr s a) (getr s b)
+  then P (mkst (regs s) (Utility.add (pc s) (ZToReg imm)) (Utility.add (pc s) (ZToReg imm)))
+  else P (adv s).
+Proof.
+  unfold T8Sim.step, run. simpl.
+  assert (E4: Zmod.unsigned (4 : Zmod (Z.pow_pos 2 32)) = 4) by reflexivity.
+  unfold cw_bge in *.
+  change (getr (start s) a) with (getr s a). change (getr (start s) b) with (getr s b).
+  unfold when.
+  destruct (negb (Zmod.signed (getr s a) <? Zmod.signed (getr s b))) eqn:E.
+  - assert (Hal' := Hal). unfold Utility.add in Hal'. simpl in Hal'.
+    specialize (Hal' eq_refl). simpl in E. rewrite E. rewrite E4, Hal'. simpl. reflexivity.
+  - simpl in E. rewrite E. simpl. reflexivity.
+Qed.
+
+Lemma hg_bge (a b: int) : cw_bge (ZToReg (Int.unsigned a) : W) (ZToReg (Int.unsigned b)) = Int.cmp Cge a b.
+Proof. unfold cw_bge. simpl. rewrite !signed_val. unfold Int.lt. destruct (zlt (Int.signed a) (Int.signed b)) as [L|L]; [apply Z.ltb_lt in L; rewrite L | apply Z.ltb_nlt in L; rewrite L]; reflexivity. Qed.
+
+Definition cw_bltu (x y: W) : bool := Zmod.unsigned x <? Zmod.unsigned y.
+
+Lemma step_bltu s a b imm P
+  (Hal: cw_bltu (getr s a) (getr s b) = true -> Zmod.unsigned (Utility.add (pc s) (ZToReg imm)) mod 4 = 0) :
+  T8Sim.step (Bltu a b imm) s P =
+  if cw_bltu (getr s a) (getr s b)
+  then P (mkst (regs s) (Utility.add (pc s) (ZToReg imm)) (Utility.add (pc s) (ZToReg imm)))
+  else P (adv s).
+Proof.
+  unfold T8Sim.step, run. simpl.
+  assert (E4: Zmod.unsigned (4 : Zmod (Z.pow_pos 2 32)) = 4) by reflexivity.
+  unfold cw_bltu in *.
+  change (getr (start s) a) with (getr s a). change (getr (start s) b) with (getr s b).
+  unfold when.
+  destruct (Zmod.unsigned (getr s a) <? Zmod.unsigned (getr s b)) eqn:E.
+  - assert (Hal' := Hal). unfold Utility.add in Hal'. simpl in Hal'.
+    specialize (Hal' eq_refl). simpl in E. rewrite E. rewrite E4, Hal'. simpl. reflexivity.
+  - simpl in E. rewrite E. simpl. reflexivity.
+Qed.
+
+Lemma hg_bltu (a b: int) : cw_bltu (ZToReg (Int.unsigned a) : W) (ZToReg (Int.unsigned b)) = Int.cmpu Clt a b.
+Proof. unfold cw_bltu. simpl. rewrite !Zmod.unsigned_of_Z. pose proof (Int.unsigned_range a) as H1. pose proof (Int.unsigned_range b) as H2. change Int.modulus with (Z.pow_pos 2 32) in H1, H2. change (Z.pow_pos 2 32) with 4294967296 in *. rewrite (Z.mod_small (Int.unsigned a)) by lia. rewrite (Z.mod_small (Int.unsigned b)) by lia. unfold Int.ltu. destruct (zlt (Int.unsigned a) (Int.unsigned b)) as [L|L]; [apply Z.ltb_lt in L; rewrite L | apply Z.ltb_nlt in L; rewrite L]; reflexivity. Qed.
+
+Definition cw_bgeu (x y: W) : bool := negb (Zmod.unsigned x <? Zmod.unsigned y).
+
+Lemma step_bgeu s a b imm P
+  (Hal: cw_bgeu (getr s a) (getr s b) = true -> Zmod.unsigned (Utility.add (pc s) (ZToReg imm)) mod 4 = 0) :
+  T8Sim.step (Bgeu a b imm) s P =
+  if cw_bgeu (getr s a) (getr s b)
+  then P (mkst (regs s) (Utility.add (pc s) (ZToReg imm)) (Utility.add (pc s) (ZToReg imm)))
+  else P (adv s).
+Proof.
+  unfold T8Sim.step, run. simpl.
+  assert (E4: Zmod.unsigned (4 : Zmod (Z.pow_pos 2 32)) = 4) by reflexivity.
+  unfold cw_bgeu in *.
+  change (getr (start s) a) with (getr s a). change (getr (start s) b) with (getr s b).
+  unfold when.
+  destruct (negb (Zmod.unsigned (getr s a) <? Zmod.unsigned (getr s b))) eqn:E.
+  - assert (Hal' := Hal). unfold Utility.add in Hal'. simpl in Hal'.
+    specialize (Hal' eq_refl). simpl in E. rewrite E. rewrite E4, Hal'. simpl. reflexivity.
+  - simpl in E. rewrite E. simpl. reflexivity.
+Qed.
+
+Lemma hg_bgeu (a b: int) : cw_bgeu (ZToReg (Int.unsigned a) : W) (ZToReg (Int.unsigned b)) = Int.cmpu Cge a b.
+Proof. unfold cw_bgeu. simpl. rewrite !Zmod.unsigned_of_Z. pose proof (Int.unsigned_range a) as H1. pose proof (Int.unsigned_range b) as H2. change Int.modulus with (Z.pow_pos 2 32) in H1, H2. change (Z.pow_pos 2 32) with 4294967296 in *. rewrite (Z.mod_small (Int.unsigned a)) by lia. rewrite (Z.mod_small (Int.unsigned b)) by lia. unfold Int.ltu. destruct (zlt (Int.unsigned a) (Int.unsigned b)) as [L|L]; [apply Z.ltb_lt in L; rewrite L | apply Z.ltb_nlt in L; rewrite L]; reflexivity. Qed.
+
+Section Branch.
+Variables (mk: Z -> Z -> Z -> InstructionI) (cwb: W -> W -> bool) (ci: int -> int -> bool) (ins: ireg0 -> ireg0 -> label -> instruction).
+Hypothesis Hstep : forall s a b imm P,
+  (cwb (getr s a) (getr s b) = true -> Zmod.unsigned (Utility.add (pc s) (ZToReg imm)) mod 4 = 0) ->
+  T8Sim.step (mk a b imm) s P =
+  (if cwb (getr s a) (getr s b)
+   then P (mkst (regs s) (Utility.add (pc s) (ZToReg imm)) (Utility.add (pc s) (ZToReg imm)))
+   else P (adv s)).
+Hypothesis HG : forall a b, cwb (ZToReg (Int.unsigned a) : W) (ZToReg (Int.unsigned b)) = ci a b.
+Hypothesis Hex : forall ge f rs m a b l n1 n2, rs##a = Vint n1 -> rs##b = Vint n2 ->
+  exec_instr ge f (ins a b l) rs m = eval_branch f l rs m (Some (ci n1 n2)).
+
+Lemma sim_branch addr bf (Hp: Archi.ptr64 = false) ge f m rs s s1 s2 l pos o a b T
+  (S: srel addr rs s) (HPC: rs PC = Vptr bf o) (H1: rs##s1 = Vint a) (H2: rs##s2 = Vint b)
+  (Hl: label_pos l 0 (fn_code f) = Some pos) (Hpos: 0 <= pos < M32) (HT: addr bf pos = T) (HT0: 0 <= T < M32)
+  (Hal: ci a b = true -> T mod 4 = 0)
+  (H4: addr bf (Ptrofs.unsigned o + 1) = addr bf (Ptrofs.unsigned o) + 4 /\ Ptrofs.unsigned o + 1 < M32) :
+  exists rs' s', exec_instr ge f (ins s1 s2 l) rs m = Next rs' m /\
+    (forall Q, T8Sim.step (mk (r0num s1) (r0num s2) (T - addr bf (Ptrofs.unsigned o))) s Q = Q s') /\
+    srel addr rs' s' /\ (forall w, rdb s' w = rdb s w).
+Proof.
+  pose proof S as S0. destruct S as (R & RP & b' & o' & HPC' & Hpcs).
+  rewrite HPC in HPC'. inversion HPC'. subst b' o'. clear HPC'.
+  assert (G: cwb (getr s (r0num s1)) (getr s (r0num s2)) = ci a b).
+  { rewrite (rel_get0 rs s R s1 a H1), (rel_get0 rs s R s2 b H2). apply HG. }
+  destruct (ci a b) eqn:Eab.
+  - exists (rs#PC <- (Vptr bf (Ptrofs.repr pos))), (mkst (regs s) (ZToReg T) (ZToReg T)).
+    split; [|split; [|split]].
+    + rewrite (Hex ge f rs m s1 s2 l a b H1 H2), Eab.
+      unfold eval_branch, goto_label. rewrite Hl, HPC. reflexivity.
+    + intros Q.
+      assert (E: Utility.add (pc s) (ZToReg (T - addr bf (Ptrofs.unsigned o))) = ZToReg T).
+      { rewrite Hpcs. unfold Utility.add. simpl.
+        change (ZToReg _) with (Zmod.of_Z (2^32) (addr bf (Ptrofs.unsigned o))).
+        change (ZToReg (T - _)) with (Zmod.of_Z (2^32) (T - addr bf (Ptrofs.unsigned o))).
+        rewrite <- Zmod.of_Z_add. f_equal. lia. }
+      rewrite Hstep.
+      * rewrite G, E. reflexivity.
+      * intros _. rewrite E. change (ZToReg T) with (Zmod.of_Z (2^32) T). rewrite Zmod.unsigned_of_Z.
+        rewrite (Z.mod_small T (2^32)) by (unfold M32 in HT0; change (2^32) with 4294967296; lia).
+        exact (Hal eq_refl).
+    + split; [|split].
+      * intros r n H. rewrite Pregmap.gso in H by discriminate. apply R. exact H.
+      * intros r b0 o0 H. rewrite Pregmap.gso in H by discriminate. apply RP. exact H.
+      * exists bf, (Ptrofs.repr pos). rewrite Pregmap.gss. split; [reflexivity|]. simpl.
+        rewrite (ptrofs_uns_repr Hp pos Hpos). rewrite HT. reflexivity.
+    + intros w. reflexivity.
+  - exists (nextinstr rs), (adv s). split; [|split; [|split]].
+    + rewrite (Hex ge f rs m s1 s2 l a b H1 H2), Eab. reflexivity.
+    + intros Q. rewrite Hstep.
+      * rewrite G. reflexivity.
+      * intros Hc. rewrite G in Hc. discriminate.
+    + apply (next_srel addr Hp rs rs s s); try assumption; try reflexivity.
+      * destruct S0 as (_ & _ & Pr). exact Pr.
+      * intros b1 o1 H1'. rewrite HPC in H1'. inversion H1'. subst. exact H4.
+    + intros w. apply rdb_adv.
+Qed.
+End Branch.
+
+Lemma sim_bne addr bf (Hp: Archi.ptr64 = false) ge f m rs s s1 s2 l pos o a b T
+  (S: srel addr rs s) (HPC: rs PC = Vptr bf o) (H1: rs##s1 = Vint a) (H2: rs##s2 = Vint b)
+  (Hl: label_pos l 0 (fn_code f) = Some pos) (Hpos: 0 <= pos < M32) (HT: addr bf pos = T) (HT0: 0 <= T < M32)
+  (Hal: Int.cmpu Cne a b = true -> T mod 4 = 0)
+  (H4: addr bf (Ptrofs.unsigned o + 1) = addr bf (Ptrofs.unsigned o) + 4 /\ Ptrofs.unsigned o + 1 < M32) :
+  exists rs' s', exec_instr ge f (Pbnew s1 s2 l) rs m = Next rs' m /\
+    (forall Q, T8Sim.step (Bne (r0num s1) (r0num s2) (T - addr bf (Ptrofs.unsigned o))) s Q = Q s') /\
+    srel addr rs' s' /\ (forall w, rdb s' w = rdb s w).
+Proof.
+  assert (HexX: forall ge f rs m a b l n1 n2, rs##a = Vint n1 -> rs##b = Vint n2 ->
+    exec_instr ge f (Pbnew a b l) rs m = eval_branch f l rs m (Some (Int.cmpu Cne n1 n2))).
+  { intros ge0 f0 rs0 m0 a0 b0 l0 n1 n2 E1 E2. simpl. rewrite E1, E2. reflexivity. }
+  exact (sim_branch Bne cw_bne (Int.cmpu Cne) Pbnew step_bne hg_bne HexX addr bf Hp ge f m rs s s1 s2 l pos o a b T S HPC H1 H2 Hl Hpos HT HT0 Hal H4).
+Qed.
+
+Lemma sim_blt addr bf (Hp: Archi.ptr64 = false) ge f m rs s s1 s2 l pos o a b T
+  (S: srel addr rs s) (HPC: rs PC = Vptr bf o) (H1: rs##s1 = Vint a) (H2: rs##s2 = Vint b)
+  (Hl: label_pos l 0 (fn_code f) = Some pos) (Hpos: 0 <= pos < M32) (HT: addr bf pos = T) (HT0: 0 <= T < M32)
+  (Hal: Int.cmp Clt a b = true -> T mod 4 = 0)
+  (H4: addr bf (Ptrofs.unsigned o + 1) = addr bf (Ptrofs.unsigned o) + 4 /\ Ptrofs.unsigned o + 1 < M32) :
+  exists rs' s', exec_instr ge f (Pbltw s1 s2 l) rs m = Next rs' m /\
+    (forall Q, T8Sim.step (Blt (r0num s1) (r0num s2) (T - addr bf (Ptrofs.unsigned o))) s Q = Q s') /\
+    srel addr rs' s' /\ (forall w, rdb s' w = rdb s w).
+Proof.
+  assert (HexX: forall ge f rs m a b l n1 n2, rs##a = Vint n1 -> rs##b = Vint n2 ->
+    exec_instr ge f (Pbltw a b l) rs m = eval_branch f l rs m (Some (Int.cmp Clt n1 n2))).
+  { intros ge0 f0 rs0 m0 a0 b0 l0 n1 n2 E1 E2. simpl. rewrite E1, E2. reflexivity. }
+  exact (sim_branch Blt cw_blt (Int.cmp Clt) Pbltw step_blt hg_blt HexX addr bf Hp ge f m rs s s1 s2 l pos o a b T S HPC H1 H2 Hl Hpos HT HT0 Hal H4).
+Qed.
+
+Lemma sim_bge addr bf (Hp: Archi.ptr64 = false) ge f m rs s s1 s2 l pos o a b T
+  (S: srel addr rs s) (HPC: rs PC = Vptr bf o) (H1: rs##s1 = Vint a) (H2: rs##s2 = Vint b)
+  (Hl: label_pos l 0 (fn_code f) = Some pos) (Hpos: 0 <= pos < M32) (HT: addr bf pos = T) (HT0: 0 <= T < M32)
+  (Hal: Int.cmp Cge a b = true -> T mod 4 = 0)
+  (H4: addr bf (Ptrofs.unsigned o + 1) = addr bf (Ptrofs.unsigned o) + 4 /\ Ptrofs.unsigned o + 1 < M32) :
+  exists rs' s', exec_instr ge f (Pbgew s1 s2 l) rs m = Next rs' m /\
+    (forall Q, T8Sim.step (Bge (r0num s1) (r0num s2) (T - addr bf (Ptrofs.unsigned o))) s Q = Q s') /\
+    srel addr rs' s' /\ (forall w, rdb s' w = rdb s w).
+Proof.
+  assert (HexX: forall ge f rs m a b l n1 n2, rs##a = Vint n1 -> rs##b = Vint n2 ->
+    exec_instr ge f (Pbgew a b l) rs m = eval_branch f l rs m (Some (Int.cmp Cge n1 n2))).
+  { intros ge0 f0 rs0 m0 a0 b0 l0 n1 n2 E1 E2. simpl. rewrite E1, E2. reflexivity. }
+  exact (sim_branch Bge cw_bge (Int.cmp Cge) Pbgew step_bge hg_bge HexX addr bf Hp ge f m rs s s1 s2 l pos o a b T S HPC H1 H2 Hl Hpos HT HT0 Hal H4).
+Qed.
+
+Lemma sim_bltu addr bf (Hp: Archi.ptr64 = false) ge f m rs s s1 s2 l pos o a b T
+  (S: srel addr rs s) (HPC: rs PC = Vptr bf o) (H1: rs##s1 = Vint a) (H2: rs##s2 = Vint b)
+  (Hl: label_pos l 0 (fn_code f) = Some pos) (Hpos: 0 <= pos < M32) (HT: addr bf pos = T) (HT0: 0 <= T < M32)
+  (Hal: Int.cmpu Clt a b = true -> T mod 4 = 0)
+  (H4: addr bf (Ptrofs.unsigned o + 1) = addr bf (Ptrofs.unsigned o) + 4 /\ Ptrofs.unsigned o + 1 < M32) :
+  exists rs' s', exec_instr ge f (Pbltuw s1 s2 l) rs m = Next rs' m /\
+    (forall Q, T8Sim.step (Bltu (r0num s1) (r0num s2) (T - addr bf (Ptrofs.unsigned o))) s Q = Q s') /\
+    srel addr rs' s' /\ (forall w, rdb s' w = rdb s w).
+Proof.
+  assert (HexX: forall ge f rs m a b l n1 n2, rs##a = Vint n1 -> rs##b = Vint n2 ->
+    exec_instr ge f (Pbltuw a b l) rs m = eval_branch f l rs m (Some (Int.cmpu Clt n1 n2))).
+  { intros ge0 f0 rs0 m0 a0 b0 l0 n1 n2 E1 E2. simpl. rewrite E1, E2. reflexivity. }
+  exact (sim_branch Bltu cw_bltu (Int.cmpu Clt) Pbltuw step_bltu hg_bltu HexX addr bf Hp ge f m rs s s1 s2 l pos o a b T S HPC H1 H2 Hl Hpos HT HT0 Hal H4).
+Qed.
+
+Lemma sim_bgeu addr bf (Hp: Archi.ptr64 = false) ge f m rs s s1 s2 l pos o a b T
+  (S: srel addr rs s) (HPC: rs PC = Vptr bf o) (H1: rs##s1 = Vint a) (H2: rs##s2 = Vint b)
+  (Hl: label_pos l 0 (fn_code f) = Some pos) (Hpos: 0 <= pos < M32) (HT: addr bf pos = T) (HT0: 0 <= T < M32)
+  (Hal: Int.cmpu Cge a b = true -> T mod 4 = 0)
+  (H4: addr bf (Ptrofs.unsigned o + 1) = addr bf (Ptrofs.unsigned o) + 4 /\ Ptrofs.unsigned o + 1 < M32) :
+  exists rs' s', exec_instr ge f (Pbgeuw s1 s2 l) rs m = Next rs' m /\
+    (forall Q, T8Sim.step (Bgeu (r0num s1) (r0num s2) (T - addr bf (Ptrofs.unsigned o))) s Q = Q s') /\
+    srel addr rs' s' /\ (forall w, rdb s' w = rdb s w).
+Proof.
+  assert (HexX: forall ge f rs m a b l n1 n2, rs##a = Vint n1 -> rs##b = Vint n2 ->
+    exec_instr ge f (Pbgeuw a b l) rs m = eval_branch f l rs m (Some (Int.cmpu Cge n1 n2))).
+  { intros ge0 f0 rs0 m0 a0 b0 l0 n1 n2 E1 E2. simpl. rewrite E1, E2. reflexivity. }
+  exact (sim_branch Bgeu cw_bgeu (Int.cmpu Cge) Pbgeuw step_bgeu hg_bgeu HexX addr bf Hp ge f m rs s s1 s2 l pos o a b T S HPC H1 H2 Hl Hpos HT HT0 Hal H4).
+Qed.
+
 (** * Répartition par instruction *)
 
 (** Adresse plate d'un décalage [i] du bloc [b] : pour le bloc de code [bf], [iaddr] ; pour les autres blocs, [symaddr]
@@ -441,7 +690,7 @@ Definition ops_ok (ge: genv) (addr: block -> Z -> Z) (symtab: list (positive * Z
   | Pandiw _ s1 _ | Poriw _ s1 _ | Pxoriw _ s1 _ | Psltiw _ s1 _ | Psltiuw _ s1 _ => exists n, rs##s1 = Vint n
   | Psubw _ a b | Pandw _ a b | Porw _ a b | Pxorw _ a b | Psltw _ a b | Psltuw _ a b => (exists n, rs##a = Vint n) /\ (exists n, rs##b = Vint n)
   | Pluiw _ _ => True
-  | Pbeqw a b _ => (exists n, rs##a = Vint n) /\ (exists n, rs##b = Vint n)
+  | Pbeqw a b _ | Pbnew a b _ | Pbltw a b _ | Pbgew a b _ | Pbltuw a b _ | Pbgeuw a b _ => (exists n, rs##a = Vint n) /\ (exists n, rs##b = Vint n)
   | Pj_l _ => True
   | Pjal_s sy _ => exists bs a, Genv.find_symbol ge sy = Some bs /\ assoc symtab sy = Some a /\ addr bs 0 = a /\ 0 <= a < M32 /\ a mod 4 = 0
   | Ploadsymbol _ sy o => exists bs a, Genv.find_symbol ge sy = Some bs /\ assoc symtab sy = Some a /\
@@ -760,6 +1009,71 @@ Proof.
     assert (HT0 := Hrange (Z.to_nat (q - 0))).
     assert (Hal: iaddr a0 (fn_code f) (Z.to_nat (q - 0)) mod 4 = 0) by (apply iaddr_mod4; exact Ha0).
     destruct (sim_beq addr bf Hp ge f m rs s ra rb lbl q o n1 n2 _ S0 HPC H1 H2 Hq ltac:(lia) HT HT0 (fun _ => Hal)
+      (H4g eq_refl bf o HPC)) as (rs' & s' & Hex & Hst & Hs & Hr).
+    exists rs', s'. split; [exact Hex | split; [intros Q; rewrite steps_one; apply Hst | split; [exact Hs | exact Hr]]].
+  - (* Pbnew *)
+    lazymatch goal with |- context [Pbnew ?x ?y ?z] => remember x as ra; remember y as rb; remember z as lbl end.
+    destruct Hops as [[n1 H1] [n2 H2]].
+    cbn in Hl. destruct (assoc ls lbl) as [t|] eqn:Et; [|discriminate]. cbn [bind] in Hl. inversion Hl. subst l.
+    destruct (assoc_label_pos _ _ _ 0 _ _ Hlay Et) as [q Hq].
+    pose proof (layout_label _ _ _ 0 _ _ Hlay Hq) as Ht. rewrite Et in Ht. inversion Ht. subst t. clear Ht.
+    pose proof (label_pos_gt _ _ _ _ Hq) as Hq0. pose proof (label_pos_le _ _ _ _ Hq) as Hq1.
+    assert (HT: addr bf q = iaddr a0 (fn_code f) (Z.to_nat (q - 0))) by (rewrite (addr_bf q ltac:(lia)); f_equal; f_equal; lia).
+    assert (HT0 := Hrange (Z.to_nat (q - 0))).
+    assert (Hal: iaddr a0 (fn_code f) (Z.to_nat (q - 0)) mod 4 = 0) by (apply iaddr_mod4; exact Ha0).
+    destruct (sim_bne addr bf Hp ge f m rs s ra rb lbl q o n1 n2 _ S0 HPC H1 H2 Hq ltac:(lia) HT HT0 (fun _ => Hal)
+      (H4g eq_refl bf o HPC)) as (rs' & s' & Hex & Hst & Hs & Hr).
+    exists rs', s'. split; [exact Hex | split; [intros Q; rewrite steps_one; apply Hst | split; [exact Hs | exact Hr]]].
+  - (* Pbltw *)
+    lazymatch goal with |- context [Pbltw ?x ?y ?z] => remember x as ra; remember y as rb; remember z as lbl end.
+    destruct Hops as [[n1 H1] [n2 H2]].
+    cbn in Hl. destruct (assoc ls lbl) as [t|] eqn:Et; [|discriminate]. cbn [bind] in Hl. inversion Hl. subst l.
+    destruct (assoc_label_pos _ _ _ 0 _ _ Hlay Et) as [q Hq].
+    pose proof (layout_label _ _ _ 0 _ _ Hlay Hq) as Ht. rewrite Et in Ht. inversion Ht. subst t. clear Ht.
+    pose proof (label_pos_gt _ _ _ _ Hq) as Hq0. pose proof (label_pos_le _ _ _ _ Hq) as Hq1.
+    assert (HT: addr bf q = iaddr a0 (fn_code f) (Z.to_nat (q - 0))) by (rewrite (addr_bf q ltac:(lia)); f_equal; f_equal; lia).
+    assert (HT0 := Hrange (Z.to_nat (q - 0))).
+    assert (Hal: iaddr a0 (fn_code f) (Z.to_nat (q - 0)) mod 4 = 0) by (apply iaddr_mod4; exact Ha0).
+    destruct (sim_blt addr bf Hp ge f m rs s ra rb lbl q o n1 n2 _ S0 HPC H1 H2 Hq ltac:(lia) HT HT0 (fun _ => Hal)
+      (H4g eq_refl bf o HPC)) as (rs' & s' & Hex & Hst & Hs & Hr).
+    exists rs', s'. split; [exact Hex | split; [intros Q; rewrite steps_one; apply Hst | split; [exact Hs | exact Hr]]].
+  - (* Pbltuw *)
+    lazymatch goal with |- context [Pbltuw ?x ?y ?z] => remember x as ra; remember y as rb; remember z as lbl end.
+    destruct Hops as [[n1 H1] [n2 H2]].
+    cbn in Hl. destruct (assoc ls lbl) as [t|] eqn:Et; [|discriminate]. cbn [bind] in Hl. inversion Hl. subst l.
+    destruct (assoc_label_pos _ _ _ 0 _ _ Hlay Et) as [q Hq].
+    pose proof (layout_label _ _ _ 0 _ _ Hlay Hq) as Ht. rewrite Et in Ht. inversion Ht. subst t. clear Ht.
+    pose proof (label_pos_gt _ _ _ _ Hq) as Hq0. pose proof (label_pos_le _ _ _ _ Hq) as Hq1.
+    assert (HT: addr bf q = iaddr a0 (fn_code f) (Z.to_nat (q - 0))) by (rewrite (addr_bf q ltac:(lia)); f_equal; f_equal; lia).
+    assert (HT0 := Hrange (Z.to_nat (q - 0))).
+    assert (Hal: iaddr a0 (fn_code f) (Z.to_nat (q - 0)) mod 4 = 0) by (apply iaddr_mod4; exact Ha0).
+    destruct (sim_bltu addr bf Hp ge f m rs s ra rb lbl q o n1 n2 _ S0 HPC H1 H2 Hq ltac:(lia) HT HT0 (fun _ => Hal)
+      (H4g eq_refl bf o HPC)) as (rs' & s' & Hex & Hst & Hs & Hr).
+    exists rs', s'. split; [exact Hex | split; [intros Q; rewrite steps_one; apply Hst | split; [exact Hs | exact Hr]]].
+  - (* Pbgew *)
+    lazymatch goal with |- context [Pbgew ?x ?y ?z] => remember x as ra; remember y as rb; remember z as lbl end.
+    destruct Hops as [[n1 H1] [n2 H2]].
+    cbn in Hl. destruct (assoc ls lbl) as [t|] eqn:Et; [|discriminate]. cbn [bind] in Hl. inversion Hl. subst l.
+    destruct (assoc_label_pos _ _ _ 0 _ _ Hlay Et) as [q Hq].
+    pose proof (layout_label _ _ _ 0 _ _ Hlay Hq) as Ht. rewrite Et in Ht. inversion Ht. subst t. clear Ht.
+    pose proof (label_pos_gt _ _ _ _ Hq) as Hq0. pose proof (label_pos_le _ _ _ _ Hq) as Hq1.
+    assert (HT: addr bf q = iaddr a0 (fn_code f) (Z.to_nat (q - 0))) by (rewrite (addr_bf q ltac:(lia)); f_equal; f_equal; lia).
+    assert (HT0 := Hrange (Z.to_nat (q - 0))).
+    assert (Hal: iaddr a0 (fn_code f) (Z.to_nat (q - 0)) mod 4 = 0) by (apply iaddr_mod4; exact Ha0).
+    destruct (sim_bge addr bf Hp ge f m rs s ra rb lbl q o n1 n2 _ S0 HPC H1 H2 Hq ltac:(lia) HT HT0 (fun _ => Hal)
+      (H4g eq_refl bf o HPC)) as (rs' & s' & Hex & Hst & Hs & Hr).
+    exists rs', s'. split; [exact Hex | split; [intros Q; rewrite steps_one; apply Hst | split; [exact Hs | exact Hr]]].
+  - (* Pbgeuw *)
+    lazymatch goal with |- context [Pbgeuw ?x ?y ?z] => remember x as ra; remember y as rb; remember z as lbl end.
+    destruct Hops as [[n1 H1] [n2 H2]].
+    cbn in Hl. destruct (assoc ls lbl) as [t|] eqn:Et; [|discriminate]. cbn [bind] in Hl. inversion Hl. subst l.
+    destruct (assoc_label_pos _ _ _ 0 _ _ Hlay Et) as [q Hq].
+    pose proof (layout_label _ _ _ 0 _ _ Hlay Hq) as Ht. rewrite Et in Ht. inversion Ht. subst t. clear Ht.
+    pose proof (label_pos_gt _ _ _ _ Hq) as Hq0. pose proof (label_pos_le _ _ _ _ Hq) as Hq1.
+    assert (HT: addr bf q = iaddr a0 (fn_code f) (Z.to_nat (q - 0))) by (rewrite (addr_bf q ltac:(lia)); f_equal; f_equal; lia).
+    assert (HT0 := Hrange (Z.to_nat (q - 0))).
+    assert (Hal: iaddr a0 (fn_code f) (Z.to_nat (q - 0)) mod 4 = 0) by (apply iaddr_mod4; exact Ha0).
+    destruct (sim_bgeu addr bf Hp ge f m rs s ra rb lbl q o n1 n2 _ S0 HPC H1 H2 Hq ltac:(lia) HT HT0 (fun _ => Hal)
       (H4g eq_refl bf o HPC)) as (rs' & s' & Hex & Hst & Hs & Hr).
     exists rs', s'. split; [exact Hex | split; [intros Q; rewrite steps_one; apply Hst | split; [exact Hs | exact Hr]]].
   - (* Plabel *)

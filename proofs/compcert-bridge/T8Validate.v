@@ -95,6 +95,11 @@ Definition expand (e: env) (pc: Z) (i: instruction) : option (list Instruction) 
   | Psllw rd rs1 rs2 => Some [IInstruction (Decode.Sll (rnum rd) (r0num rs1) (r0num rs2))]
   | Psrlw rd rs1 rs2 => Some [IInstruction (Decode.Srl (rnum rd) (r0num rs1) (r0num rs2))]
   | Psraw rd rs1 rs2 => Some [IInstruction (Decode.Sra (rnum rd) (r0num rs1) (r0num rs2))]
+  | Pbnew a b l => bind (labs e l) (fun t => Some [IInstruction (Decode.Bne (r0num a) (r0num b) (t - pc))])
+  | Pbltw a b l => bind (labs e l) (fun t => Some [IInstruction (Decode.Blt (r0num a) (r0num b) (t - pc))])
+  | Pbgew a b l => bind (labs e l) (fun t => Some [IInstruction (Decode.Bge (r0num a) (r0num b) (t - pc))])
+  | Pbltuw a b l => bind (labs e l) (fun t => Some [IInstruction (Decode.Bltu (r0num a) (r0num b) (t - pc))])
+  | Pbgeuw a b l => bind (labs e l) (fun t => Some [IInstruction (Decode.Bgeu (r0num a) (r0num b) (t - pc))])
   | Plbu rd ra o => bind (ofs_val o) (fun v => Some [IInstruction (Lbu (rnum rd) (rnum ra) v)])
   | Psw rs ra o => bind (ofs_val o) (fun v => Some [IInstruction (Sw (rnum ra) (rnum rs) v)])
   | Pbeqw a b l => bind (labs e l) (fun t => Some [IInstruction (Beq (r0num a) (r0num b) (t - pc))])
@@ -119,6 +124,7 @@ Definition isize (i: instruction) : option nat :=
   | Psltw _ _ _ | Psltuw _ _ _ | Psltiw _ _ _ | Psltiuw _ _ _ | Psrliw _ _ _ | Psraiw _ _ _
   | Psllw _ _ _ | Psrlw _ _ _ | Psraw _ _ _
   | Pbeqw _ _ _ | Pj_l _ | Pjal_s _ _ => Some 1%nat
+  | Pbnew _ _ _ | Pbltw _ _ _ | Pbgew _ _ _ | Pbltuw _ _ _ | Pbgeuw _ _ _ => Some 1%nat
   | Ploadsymbol _ _ _ => Some 2%nat
   | Pallocframe _ _ => Some 3%nat
   | Plabel _ | Pcfi_adjust _ | Pcfi_rel_offset _ => Some 0%nat

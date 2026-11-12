@@ -130,9 +130,9 @@ Les hypothèses de T8Prod/T8Cons deviennent des lemmes pour cette instance : sou
 
 ### Formes d'instruction couvertes (état de l'élargissement)
 
-Simulées contre riscv-coq sous `srel`/`mrel` (`T8Link.sim_instr`, `T8Step.sim_instr_all`), opérandes `Vint` sauf mention : `mv`, `addi`, `add`, `sub`, `and`, `or`, `xor`, `andi`, `ori`, `xori`, `slt`, `sltu`, `slti`, `sltiu`, `slli`, `srli`, `srai`, `sll`, `srl`, `sra` (décalage dans [0, 32) exigé), `lui`, `lla`, `beq`, `j`, `call`, `lbu`, `sw` (entier, pointeur, `Vundef`), `Pallocframe`, `add` pointeur + entier.
+Simulées contre riscv-coq sous `srel`/`mrel` (`T8Link.sim_instr`, `T8Step.sim_instr_all`), opérandes `Vint` sauf mention : `mv`, `addi`, `add`, `sub`, `and`, `or`, `xor`, `andi`, `ori`, `xori`, `slt`, `sltu`, `slti`, `sltiu`, `slli`, `srli`, `srai`, `sll`, `srl`, `sra` (décalage dans [0, 32) exigé), `lui`, `lla`, `beq`, `bne`, `blt`, `bge`, `bltu`, `bgeu`, `j`, `call`, `lbu`, `sw` (entier, pointeur, `Vundef`), `Pallocframe`, `add` pointeur + entier.
 
-Restent, sans simulation : `bne`, `blt`, `bge`, `bltu`, `bgeu` (même schéma que `beq`, à factoriser), `mul`, `mulh*`, `div*`, `rem*` (extension M, cas limites de la division), `lb`, `lh`, `lhu`, `lw`, `sb`, `sh` (relation mémoire à blocs ↔ octets plats), `jalr`, `Pfreeframe`. Une fonction qui en contient une n'entre pas dans la validation de traduction (`expand` rend `None`).
+Restent, sans simulation : `mul`, `mulh*`, `div*`, `rem*` (extension M, cas limites de la division), `lb`, `lh`, `lhu`, `lw`, `sb`, `sh` (relation mémoire à blocs ↔ octets plats), `jalr`, `Pfreeframe`. Une fonction qui en contient une n'entre pas dans la validation de traduction (`expand` rend `None`).
 
 ### Restriction de `ia` à l'interprétation de riscv-coq (`proofs/compcert-bridge/T8Real.v`, lot L3, branche `t8-kernel-link`)
 

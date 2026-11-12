@@ -169,6 +169,11 @@ def read_text(path):
         elif op == "sw" and len(rest) == 2:
             r, o = memop(rest[1]); t = ("Psw", [R(rest[0]), r, o])
         elif op == "beq" and len(rest) == 3: t = ("Pbeqw", [R(rest[0]), R(rest[1]), lab(rest[2])])
+        elif op == "bne" and len(rest) == 3: t = ("Pbnew", [R(rest[0]), R(rest[1]), lab(rest[2])])
+        elif op == "blt" and len(rest) == 3: t = ("Pbltw", [R(rest[0]), R(rest[1]), lab(rest[2])])
+        elif op == "bge" and len(rest) == 3: t = ("Pbgew", [R(rest[0]), R(rest[1]), lab(rest[2])])
+        elif op == "bltu" and len(rest) == 3: t = ("Pbltuw", [R(rest[0]), R(rest[1]), lab(rest[2])])
+        elif op == "bgeu" and len(rest) == 3: t = ("Pbgeuw", [R(rest[0]), R(rest[1]), lab(rest[2])])
         elif op == "j" and len(rest) == 1: t = ("Pj_l", [lab(rest[0])])
         elif op == "call" and len(rest) == 1: t = ("Pjal_s", [("A", rest[0].replace("@plt", ""))])
         elif op == "lla" and len(rest) == 2: t = ("Ploadsymbol", [R(rest[0]), ("S", rest[1], 0)])
@@ -271,6 +276,7 @@ def emit(code):
                 continue
             t = "Psw %s %s (Ofsimm %s)" % (ireg(a[0]), ireg(a[1]), ptrofs(a[2][1]))
         elif op == "Pbeqw" and n == 3: t = "Pbeqw %s %s %s" % (ireg0(a[0]), ireg0(a[1]), lbl(a[2]))
+        elif op in ("Pbnew", "Pbltw", "Pbgew", "Pbltuw", "Pbgeuw") and n == 3: t = "%s %s %s %s" % (op, ireg0(a[0]), ireg0(a[1]), lbl(a[2]))
         elif op == "Pj_l" and n == 1: t = "Pj_l %s" % lbl(a[0])
         elif op == "Pjal_s" and n == 1: t = "Pjal_s %s signature_main" % atom(a[0])
         elif op == "Ploadsymbol" and n == 2:

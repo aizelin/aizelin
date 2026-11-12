@@ -130,9 +130,9 @@ The hypotheses of T8Prod/T8Cons become lemmas for this instance: under `Hinst : 
 
 ### Covered instruction forms (state of the widening)
 
-Simulated against riscv-coq under `srel`/`mrel` (`T8Link.sim_instr`, `T8Step.sim_instr_all`), `Vint` operands unless noted: `mv`, `addi`, `add`, `sub`, `and`, `or`, `xor`, `andi`, `ori`, `xori`, `slt`, `sltu`, `slti`, `sltiu`, `slli`, `srli`, `srai`, `sll`, `srl`, `sra` (shift amount in [0, 32) required), `lui`, `lla`, `beq`, `j`, `call`, `lbu`, `sw` (integer, pointer, `Vundef`), `Pallocframe`, pointer + integer `add`.
+Simulated against riscv-coq under `srel`/`mrel` (`T8Link.sim_instr`, `T8Step.sim_instr_all`), `Vint` operands unless noted: `mv`, `addi`, `add`, `sub`, `and`, `or`, `xor`, `andi`, `ori`, `xori`, `slt`, `sltu`, `slti`, `sltiu`, `slli`, `srli`, `srai`, `sll`, `srl`, `sra` (shift amount in [0, 32) required), `lui`, `lla`, `beq`, `bne`, `blt`, `bge`, `bltu`, `bgeu`, `j`, `call`, `lbu`, `sw` (integer, pointer, `Vundef`), `Pallocframe`, pointer + integer `add`.
 
-Remaining, without simulation: `bne`, `blt`, `bge`, `bltu`, `bgeu` (same scheme as `beq`, to be factored), `mul`, `mulh*`, `div*`, `rem*` (M extension, division corner cases), `lb`, `lh`, `lhu`, `lw`, `sb`, `sh` (block memory ↔ flat bytes relation), `jalr`, `Pfreeframe`. A function containing one of them does not enter the translation validation (`expand` returns `None`).
+Remaining, without simulation: `mul`, `mulh*`, `div*`, `rem*` (M extension, division corner cases), `lb`, `lh`, `lhu`, `lw`, `sb`, `sh` (block memory ↔ flat bytes relation), `jalr`, `Pfreeframe`. A function containing one of them does not enter the translation validation (`expand` returns `None`).
 
 ### Restriction of `ia` to the riscv-coq interpretation (`proofs/compcert-bridge/T8Real.v`, lot L3, branch `t8-kernel-link`)
 
