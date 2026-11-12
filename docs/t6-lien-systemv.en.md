@@ -20,11 +20,11 @@ What this closes: the gap "the `sysMem` model is written by hand next to the Ver
 
 ```
 KSysMem.sysMem --KSysExtr.sysMemX--> Rocq extraction --Kami's PP.ml (patches 0002, 0004)--> SysMem.bsv   (scripts/t6-gen.sh)
-SysMem.bsv --t6-bsv-glue.py--> SysMemG.bsv --bsc --> mkG.v --t6-ns.py--> mkG_ns.v                         (scripts/formal-t6.sh)
+SysMem_<lg>.bsv --t6-bsv-glue.py--> SysMemG.bsv --bsc --> mkG.v --t6-ns.py--> mkG_ns.v                         (scripts/formal-t6.sh)
 mkG_ns.v x3 + system.v + FIFO2.v + t6_top.v --formal-t6.py--> system_t6.v --SymbiYosys--> t6_prove
 ```
 
-- `SysMem.bsv` (frozen copy `verif/formal/gen-t6/`, checked by `t6-gen.sh`) is the printer's output: two two-slot `simpleFifo`, `mmWin` (memory, window, `mmioExec` call), the two relay rules.
+- `SysMem_<lg>.bsv` (frozen copies `verif/formal/gen-t6/`, checked by `t6-gen.sh`) is the printer's output: two two-slot `simpleFifo`, `mmWin` (memory, window, `mmioExec` call), the two relay rules.
 - `t6-bsv-glue.py` only touches presentation: it drops the zero-width type of loads, names the byte extractions, gives the memory indices an explicit width, and turns the two relay rules into methods (so that `bsc` does not schedule them against the queue methods: the miter fixes the order of steps). `bsc` runs with `-aggressive-conditions`: without it, it demands the RAM branch's guard (`Assert`) even for a register.
 - `t6-ns.py` derives the next-state function from `mkG.v` (registers become inputs and outputs; the logic is `bsc`'s, word for word).
 - `formal-t6.py` inserts into `system` (the real composed `system.v`, with the RAM exposing its bytes) the core `t6_top.v` and the miter `t6_link_props.v`.
@@ -41,7 +41,7 @@ Outside the miter, as in [t6-system-formel.en.md](t6-system-formel.en.md) §1.7:
 
 ## 4. Counter-proofs
 
-The verified file also carries the own properties of the RAM, the CLINT, the serial transmitter and the decoding (`ram_props.v`, `clint_props.v`, `uart_props.v`, `system_props.v`): a mutant of any of them is refused by the same file. Nineteen mutants, each refuted (`expect fail`, `t6_mut.sby`):
+The verified file also carries the own properties of the RAM, the CLINT, the serial transmitter and the decoding (`ram_props.v`, `clint_props.v`, `uart_props.v`, `system_props.v`): a mutant of any of them is refused by the same file. Seventeen mutants, each refuted (`expect fail`, `t6_mut.sby`):
 
 - the pre-T13 RAM (`t6_ram_old`), a misaligned RAM read lane (`t6_lane`);
 - the `FIFO2` whose second slot no longer slides (`t6_fifo`);
@@ -64,8 +64,8 @@ The SPI's internal behaviour (shift register, clock) has no specification in the
 ## 6. Reproduction
 
 ```
-scripts/t6-gen.sh               # built clone: reprints the model and compares it with verif/formal/gen-t6/SysMem.bsv
-scripts/formal-t6.sh            # bsc, miter, proof, cover and nineteen mutants, two RAM sizes (SIZES, MUT=0)
+scripts/t6-gen.sh               # built clone: reprints the model and compares it with verif/formal/gen-t6/SysMem_<lg>.bsv
+scripts/formal-t6.sh            # bsc, miter, proof, cover and seventeen mutants, two RAM sizes (SIZES, MUT=0)
 OUT=<dir> TASKS="full_prove" scripts/formal-system.sh   # the assumptions of §3 on the real mkTop.v
 ```
 

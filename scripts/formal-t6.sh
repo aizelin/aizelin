@@ -15,7 +15,7 @@
 #   B=<arbre bedrock2>  OUT=<dossier de travail>  BSC=<bsc>  BSC_LIB=<Verilog de la bibliothèque bsc>
 #   GEN=<dossier de mkTop.v> (contrôle du câblage des files ; défaut hw/rtl/generated, sinon verif/formal/gen)
 #   SIZES="8 9" : tailles de mémoire (2^lg octets) ; preuve et couverture à chacune, contre-épreuves à la première
-#   MUT=0 : sans les contre-épreuves (dix-sept tâches, de quelques secondes à dix minutes chacune)
+#   MUT=0 : sans les contre-épreuves (vingt et une tâches, de quelques secondes à dix minutes chacune)
 #   JOBS=3 : tâches SymbiYosys en parallèle (mémoire : environ 1,5 Go par tâche)
 set -e
 set -o pipefail

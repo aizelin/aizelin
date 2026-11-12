@@ -38,5 +38,5 @@ The blocks are under `` `ifdef FORMAL `` and inserted by `scripts/formal-system.
 
 Link to the Kami model `sysMem` (`scripts/formal-t6.sh`, [docs/t6-lien-systemv.en.md](../../docs/t6-lien-systemv.en.md)):
 
-- `t6_top.v` — free core holding the two `FIFO2` wired as in `mkTop.v`; `t6_link_props.v` — the miter, inserted into `system` by `scripts/formal-t6.py` with three chained copies of the next-state function of the Kami model (`gen-t6/SysMem.bsv` printed by `scripts/t6-gen.sh`, compiled by `bsc`, `scripts/t6-bsv-glue.py`, `scripts/t6-ns.py`); `t6.sby` — seven tasks (induction, cover, five mutants).
+- `t6_top.v` — free core holding the two `FIFO2` wired as in `mkTop.v`; `t6_link_props.v` — the miter, inserted into `system` by `scripts/formal-t6.py` with three chained copies of the next-state function of the Kami model (`gen-t6/SysMem_<lg>.bsv` printed by `scripts/t6-gen.sh`, compiled by `bsc`, `scripts/t6-bsv-glue.py`, `scripts/t6-ns.py`); `t6.sby`, `t6_mut.sby` — two tasks (induction, cover) and seventeen mutants.
 - `top_compose.v` also carries the miter's two assumptions on the core, proved on the real `mkTop.v` (`full_prove`).
