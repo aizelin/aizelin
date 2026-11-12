@@ -13,6 +13,9 @@
 # Ce que cela ne couvre pas : l'équivalence entre ces portes génériques et les blocs MULT18X18D de la netlist finale est
 # démontrée par scripts/t4-chain.sh (étape p2 → p2m, lemme de distributivité), pas ici.
 #
+# Prérequis : le Verilog de production (GEN, défaut $CLONE/hw/rtl/generated-iaddr12) n'est pas dans le dépôt : il est
+# engendré par scripts/regen-verilog.sh dans un clone construit (CLONE) ; sans lui le script échoue.
+#
 # Usage : scripts/t4-ops.sh [dossier de travail]     Variables : GEN, CLONE, N1, N2 (nombres de vecteurs)
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
