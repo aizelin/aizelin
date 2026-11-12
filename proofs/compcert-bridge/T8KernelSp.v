@@ -29,6 +29,10 @@
     - [DomU], [UEnv_code_mapped], dernier conjoint d'[ExecOut] : la RAM utilisateur [0x4000, 0x8000), le code et le rodata sont
       en mémoire dans la machine de l'[ecall] et dans celle de la reprise ; [Rm DomU] est donc réalisable ([reduce_Rm]) et
       [ecall_contract_img] n'a plus d'hypothèse [Hdom] (la région [URof] est bornée à 0x8000).
+    - [Wspec], [abs_local_wspec], [step_other_locals], [decode_actor], dernier conjoint d'[ExecOut] : la valeur [w] de [a1] à la
+      reprise est [Wspec P p qs a1 a7 a0] : pour une réception (a7 = 2, endpoint a0 < nen, domaine récepteur de [p]) la tête de la
+      file de l'endpoint à la trappe (celle de [qs]), sinon [a1] inchangé.  C'est le contenu du noyau abstrait ([AbsKernel.step],
+      [decode], [agree_abs] de [NextW] aux deux cycles : l'action de l'autre processus ne change pas le local de [p]).
     NON DÉMONTRÉ : plus de deux processus ; que [c1] diffère de la configuration de [p] (celle de [p] donne ses octets hors
     de [OwnSt c1], ce que [Hcov] suppose) ;
     le lien entre la valeur [w] de [a1] à la reprise et le message envoyé par l'autre processus (T8Ext.v l'exige pour
@@ -379,6 +383,50 @@ Qed.
 
 Definition DomU (x : word) : Prop := (0x4000 <= Zmod.unsigned x < 0x8000) \/ CodeReg x.
 
+(** * La valeur [w] de [a1] à la reprise : la tête de la file de l'endpoint (réception), sinon [a1] inchangé *)
+Open Scope Z_scope.
+
+Lemma step_other_locals (dom es ed : nat -> nat) (cap : nat) (s : @AbsKernel.State word) (a : AbsKernel.Action) p :
+  AbsKernel.actor a <> p -> AbsKernel.locals (AbsKernel.step dom es ed cap s a) p = AbsKernel.locals s p.
+Proof.
+  intros Hne. destruct a as [q op]. cbn [AbsKernel.actor] in Hne.
+  destruct op as [f | e | e]; cbn [AbsKernel.step].
+  - cbn [AbsKernel.locals]. unfold AbsKernel.upd. destruct (Nat.eqb_spec p q); [congruence | reflexivity].
+  - destruct (Nat.eqb (es e) (dom q)); [|reflexivity]. destruct (Nat.ltb (length (AbsKernel.mbox s e)) cap); reflexivity.
+  - destruct (Nat.eqb (ed e) (dom q)); [|reflexivity]. destruct (AbsKernel.mbox s e) as [|m r]; [reflexivity|].
+    cbn [AbsKernel.locals]. unfold AbsKernel.upd. destruct (Nat.eqb_spec p q); [congruence | reflexivity].
+Qed.
+
+Definition Wspec (P : Params) (p : nat) (qs : list (list word * list word)) (a1 sysno ep : word) : word :=
+  let e := W2N ep in
+  if andb (Z.eqb (Zmod.unsigned sysno) 2) (Nat.ltb e (pr_nen P)) then
+    (if Nat.eqb (W2N (nth e (pr_dsts P) (bits.of_Z 32 0))) (W2N (nth p (pr_doms P) (bits.of_Z 32 0))) then
+       (match fst (nth e qs ([], [])) with m :: _ => m | [] => a1 end)
+     else a1)
+  else a1.
+
+Lemma abs_local_wspec (P : Params) (E : list word) qs p :
+  AbsKernel.locals (AbsKernel.step (fun p => W2N (nth p (pr_doms P) (bits.of_Z 32 0))) (fun e => W2N (nth e (pr_srcs P) (bits.of_Z 32 0)))
+      (fun e => W2N (nth e (pr_dsts P) (bits.of_Z 32 0))) (pr_capn P) (absOf E qs) (decode E p (pr_nen P))) p
+  = Wspec P p qs (nth (36 * p + 11) E (bits.of_Z 32 0)) (nth (36 * p + 17) E (bits.of_Z 32 0)) (nth (36 * p + 10) E (bits.of_Z 32 0)).
+Proof.
+  unfold decode, Wspec. cbv zeta.
+  generalize (Zmod.unsigned (nth (36 * p + 17) E (bits.of_Z 32 0))) as sys.
+  generalize (W2N (nth (36 * p + 10) E (bits.of_Z 32 0))) as e. intros e sys.
+  destruct (Z.eqb sys 1) eqn:S1.
+  - apply Z.eqb_eq in S1. subst sys.
+    destruct (Nat.ltb e (pr_nen P)) eqn:L; cbn [Z.eqb Pos.eqb andb];
+      cbn [AbsKernel.step AbsKernel.locals AbsKernel.mbox absOf]; unfold AbsKernel.upd;
+      [destruct (Nat.eqb (W2N (nth e (pr_srcs P) (bits.of_Z 32 0))) (W2N (nth p (pr_doms P) (bits.of_Z 32 0)))); [destruct (Nat.ltb (length (fst (nth e qs ([], [])))) (pr_capn P)); reflexivity | reflexivity] | rewrite Nat.eqb_refl; reflexivity].
+  - destruct (Z.eqb sys 2) eqn:S2; cbn [andb].
+    + destruct (Nat.ltb e (pr_nen P)) eqn:L; cbn [andb].
+      * cbn [AbsKernel.step AbsKernel.locals AbsKernel.mbox absOf]; unfold AbsKernel.upd.
+        destruct (Nat.eqb _ _); [|reflexivity].
+        destruct (fst (nth e qs ([], []))); [reflexivity|]. cbn [AbsKernel.locals]. rewrite Nat.eqb_refl. reflexivity.
+      * cbn [AbsKernel.step AbsKernel.locals absOf]; unfold AbsKernel.upd. rewrite Nat.eqb_refl. reflexivity.
+    + cbn [AbsKernel.step AbsKernel.locals absOf]; unfold AbsKernel.upd. rewrite Nat.eqb_refl. reflexivity.
+Qed.
+
 (** * Une phase complète, avec les faits de [NextW], [SpResume] et [HighSame] sur la même exécution *)
 Section PhaseS.
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
@@ -481,7 +529,10 @@ Proof.
     first [ lia | (exfalso; apply Hn01; congruence) | (exfalso; apply Hne; reflexivity) ].
 Qed.
 
-Definition ExecOut (P : Params) (c0 : Z) (m : RiscvMachine.RiscvMachine) (s2 : MPrivMachine) (c1 : Z) : Prop :=
+Lemma decode_actor E q ne : AbsKernel.actor (decode E q ne) = q.
+Proof. unfold decode. cbv zeta. destruct (andb _ _); [reflexivity|]. destruct (andb _ _); reflexivity. Qed.
+
+Definition ExecOut (P : Params) (c0 : Z) (p : nat) (qs : list (list word * list word)) (m : RiscvMachine.RiscvMachine) (s2 : MPrivMachine) (c1 : Z) : Prop :=
   exists m2 mc2 h22,
     s2 = mkMPrivMachine (mkMetricRiscvMachine m2 mc2) (of_hw h22) User /\
     (forall r, In r save_regs -> r <> 11 -> getReg (RiscvMachine.getRegs m2) r = getReg (RiscvMachine.getRegs m) r) /\
@@ -491,7 +542,9 @@ Definition ExecOut (P : Params) (c0 : Z) (m : RiscvMachine.RiscvMachine) (s2 : M
        map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x) /\
     (forall x, CodeReg x -> map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x) /\
     (forall x, OwnSt c0 x -> ~ OwnSt c1 x) /\
-    (forall x, DomU x -> map.get (RiscvMachine.getMem m) x <> None /\ map.get (RiscvMachine.getMem m2) x <> None).
+    (forall x, DomU x -> map.get (RiscvMachine.getMem m) x <> None /\ map.get (RiscvMachine.getMem m2) x <> None) /\
+    getReg (RiscvMachine.getRegs m2) 11 =
+      Wspec P p qs (getReg (RiscvMachine.getRegs m) 11) (getReg (RiscvMachine.getRegs m) 17) (getReg (RiscvMachine.getRegs m) 10).
 
 Section ChainS.
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
@@ -504,7 +557,7 @@ Section ChainS.
     (Hctx : CtxAll (pr_npn P) ctxs) (Hpcc : PmpPc (RiscvMachine.getPc m0) h0) (Habs : AbsRun P cs (cs_of curp ctxs qs))
     (Hdiff : cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0))) <> cfg_of_snip (Zmod.unsigned (nth (36 * ((W2N curp + 1) mod pr_npn P)) ctxs (bits.of_Z 32 0)))) :
     runsToNonDet.runsTo XS (G0 m0 mc0 h0)
-      (fun s2 => exists m c1 pcE, RiscvMachine.getPc m = pcZ pcE /\ TrapSite pcE (RiscvMachine.getRegs m) /\ ExecOut P (h_pmpcfg0 h0) m s2 c1).
+      (fun s2 => exists m c1 pcE, RiscvMachine.getPc m = pcZ pcE /\ TrapSite pcE (RiscvMachine.getRegs m) /\ ExecOut P (h_pmpcfg0 h0) (W2N curp) qs m s2 c1).
   Proof.
     pose proof (dyn_len P curp ctxs qs R m0 mc0 h0 HD) as (Hlen & Hcurlt).
     pose proof (phaseS Hled P HS2 HK cs curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc Habs) as U1.
@@ -513,7 +566,7 @@ Section ChainS.
     refine (RT_XS _ _ _ HRT1 _).
     intros s1 (HG1 & HNW1 & HSP1 & HHI1 & HISO1).
     pose proof HNW1 as HNW1c.
-    destruct HNW1c as (b_in1 & h1' & curp1 & ctxs1 & qs1 & R1 & m1 & mc1 & h21 & Ht1 & (Hs1 & HD1 & Hpa1 & Huh1 & Hnn1 & Hus1 & Hca1 & Hpp1 & Hab1) & Hcur1 & _ & Htrap1 & _).
+    destruct HNW1c as (b_in1 & h1' & curp1 & ctxs1 & qs1 & R1 & m1 & mc1 & h21 & Ht1 & (Hs1 & HD1 & Hpa1 & Huh1 & Hnn1 & Hus1 & Hca1 & Hpp1 & Hab1) & Hcur1 & (Hlq1 & Hag1) & Htrap1 & _).
     pose proof (phaseS Hled P HS2 HK cs curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1 Hpa1 Huh1 Hnn1 Hus1 Hca1 Hpp1 (AbsRun_trans _ _ _ _ Habs Hab1)) as U2.
     rewrite Hs1.
     refine (UT_XS _ _ _ U2 _).
@@ -521,7 +574,7 @@ Section ChainS.
     refine (RT_XS _ _ _ HRT2 _).
     intros s2 (_ & HNW2 & HSP2 & HHI2 & HISO2).
     apply runsToNonDet.runsToDone.
-    destruct HNW2 as (b_in2 & h2' & curp2 & ctxs2 & qs2 & R2 & m2 & mc2 & h22 & Ht2 & (Hs2 & HD2 & Hpa2 & Huh2 & _) & Hcur2 & _ & Htrap2 & Hpc2 & Hregs2).
+    destruct HNW2 as (b_in2 & h2' & curp2 & ctxs2 & qs2 & R2 & m2 & mc2 & h22 & Ht2 & (Hs2 & HD2 & Hpa2 & Huh2 & _) & Hcur2 & (Hlq2 & Hag2) & Htrap2 & Hpc2 & Hregs2).
     destruct HTA1 as (m & mc & HTS1 & pcE & Hpcm & Hsite & _).
     exists m, (h_pmpcfg0 h21), pcE. refine (conj Hpcm (conj Hsite _)).
     exists m2, mc2, h22. refine (conj Hs2 _).
@@ -547,7 +600,7 @@ Section ChainS.
     rewrite HnP in Hlen. cbn in Hlen.
     pose proof (ctxs_roundtrip (W2N curp) (W2N curp1) 2 (RiscvMachine.getRegs mach') h1' ctxs ctxs1 (getRegs b_in2) h2' ctxs2
                   Hpq Hcurlt Hq Hlen Htrap1 Htrap2) as (RR & RP).
-    refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _)))))).
+    refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _))))))).
     - intros r Hr N11. rewrite (Hregs2 r Hr), Hp2.
       exact (eq_trans (RR r Hr N11) (f_equal (fun rr => MinimalMMIO.getReg rr r) Hregs')).
     - rewrite Hs2 in HSP2. unfold SpResume in HSP2. cbn [mpbase getMachine] in HSP2.
@@ -616,6 +669,29 @@ Section ChainS.
           rewrite (proj1 (proj2 HRam1) x (CodeReg_low x Hcode)).
           exact (UEnv_code_mapped _ _ _ _ E0 x Hcode).
         * exact (UEnv_code_mapped _ _ _ _ E2 x Hcode).
+    - (* la valeur reprise dans a1 : tête de la file de l'endpoint pour une réception *)
+      assert (Hnpn : (W2N curp < pr_npn P)%nat) by (rewrite HnP; exact Hcurlt).
+      assert (Hbound : (36 * W2N curp + 35 <= Datatypes.length ctxs)%nat) by (apply (Nat.le_trans _ 72); [lia | exact (Nat.eq_le_incl _ _ (eq_sym Hlen))]).
+      destruct (dyn_len P curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1) as (Hlen1 & _).
+      rewrite HnP in Hlen1.
+      assert (Hbound1 : (36 * W2N curp1 + 35 <= Datatypes.length ctxs1)%nat) by (apply (Nat.le_trans _ 72); [lia | exact (Nat.eq_le_incl _ _ (eq_sym Hlen1))]).
+      assert (In11 : In 11 save_regs) by exact (in_save_regs 11 ltac:(lia) ltac:(discriminate)).
+      assert (In17 : In 17 save_regs) by exact (in_save_regs 17 ltac:(lia) ltac:(discriminate)).
+      assert (In10 : In 10 save_regs) by exact (in_save_regs 10 ltac:(lia) ltac:(discriminate)).
+      pose proof (proj1 Hag2 (W2N curp) Hnpn) as A2.
+      pose proof (proj1 Hag1 (W2N curp) Hnpn) as A1.
+      rewrite (Hregs2 11 In11), Hp2. change (Z.to_nat 11) with 11%nat.
+      transitivity (AbsKernel.locals (absOf ctxs1 qs1) (W2N curp)).
+      + change (nth (36 * W2N curp + 11) ctxs2 (bits.of_Z 32 0)) with (AbsKernel.locals (absOf ctxs2 qs2) (W2N curp)).
+        rewrite A2.
+        rewrite (step_other_locals _ _ _ _ _ _ _ (ltac:(rewrite decode_actor; intro E; apply Hpq; symmetry; exact E))).
+        cbn [absOf AbsKernel.locals].
+        exact (nth_entry_other (W2N curp1) (W2N curp) 11 (getRegs b_in2) h2' ctxs1 Hbound1 (not_eq_sym Hpq) ltac:(lia)).
+      + rewrite A1, abs_local_wspec.
+        rewrite (nth_entry_saved (W2N curp) _ h1' ctxs 11 Hbound In11), (nth_entry_saved (W2N curp) _ h1' ctxs 17 Hbound In17),
+                (nth_entry_saved (W2N curp) _ h1' ctxs 10 Hbound In10).
+        cbn [RiscvMachine.getRegs MetricRiscvMachine.getMachine].
+        rewrite Hregs'. reflexivity.
   Qed.
 End ChainS.
 
@@ -625,7 +701,7 @@ Theorem ecall_exec_img : forall cs curp ctxs qs R m0 mc0 h0, Dyn imgP curp ctxs 
   CtxAll (pr_npn imgP) ctxs -> PmpPc (RiscvMachine.getPc m0) h0 -> AbsRun imgP cs (cs_of curp ctxs qs) ->
   cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0))) <> cfg_of_snip (Zmod.unsigned (nth (36 * ((W2N curp + 1) mod pr_npn imgP)) ctxs (bits.of_Z 32 0))) ->
   runsToNonDet.runsTo XS (G0 m0 mc0 h0)
-    (fun s2 => exists m c1 pcE, RiscvMachine.getPc m = pcZ pcE /\ TrapSite pcE (RiscvMachine.getRegs m) /\ ExecOut imgP (h_pmpcfg0 h0) m s2 c1).
+    (fun s2 => exists m c1 pcE, RiscvMachine.getPc m = pcZ pcE /\ TrapSite pcE (RiscvMachine.getRegs m) /\ ExecOut imgP (h_pmpcfg0 h0) (W2N curp) qs m s2 c1).
 Proof.
   intros. refine (ecall_exec Hled_img imgP (stat2_img E_pcode_ex) ksafeGWS_img _ cs curp ctxs qs R m0 mc0 h0 H H0 H1 H2 H3 H4 H5 H6 H7).
   vm_compute. reflexivity.
@@ -683,6 +759,8 @@ Theorem ecall_contract_img {mmio_spec : MMIOSpec} cs curp ctxs qs R m0 mc0 h0
     (fun s2 => exists m2 mc2 h22 m,
        s2 = mkMPrivMachine (mkMetricRiscvMachine m2 mc2) (of_hw h22) User /\
        (forall x, DomU x -> map.get (RiscvMachine.getMem m) x <> None /\ map.get (RiscvMachine.getMem m2) x <> None) /\
+       getReg (RiscvMachine.getRegs m2) 11 =
+         Wspec imgP (W2N curp) qs (getReg (RiscvMachine.getRegs m) 11) (getReg (RiscvMachine.getRegs m) 17) (getReg (RiscvMachine.getRegs m) 10) /\
        forall (addr : compcert.common.Values.block -> Z -> Z) (s s' : st),
          Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU s m ->
          Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU s' m2 -> Rz s -> Rz s' ->
@@ -692,8 +770,8 @@ Theorem ecall_contract_img {mmio_spec : MMIOSpec} cs curp ctxs qs R m0 mc0 h0
          ecall_contract addr s (getReg (RiscvMachine.getRegs m2) 11) s').
 Proof.
   eapply runsToNonDet.runsTo_weaken; [exact (ecall_exec_img cs curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc Habs Hdiff)|].
-  intros s2 (m & c1 & pcE & _ & _ & (m2 & mc2 & h22 & Hs2 & Hr & Hsp & Hpc & Hmem & Hcode & Hdisj & Hdom)).
-  exists m2, mc2, h22, m. refine (conj Hs2 (conj Hdom _)).
+  intros s2 (m & c1 & pcE & _ & _ & (m2 & mc2 & h22 & Hs2 & Hr & Hsp & Hpc & Hmem & Hcode & Hdisj & Hdom & Hw)).
+  exists m2, mc2, h22, m. refine (conj Hs2 (conj Hdom (conj Hw _))).
   intros addr s s' Rs Rs' Z0 Z1 Hread.
   exact (ecall_contract_exec imgP (proj1 (proj2 (stat2_img E_pcode_ex))) (ltac:(vm_compute; discriminate) : 0x4000 <= pr_lo imgP) m m2 (h_pmpcfg0 h0) c1 Hr Hsp Hpc Hmem Hcode Hdisj addr s s' Rs Rs' Z0 Z1 Hread).
 Qed.
