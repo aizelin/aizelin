@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Engendre proofs/sail/SailFull.v : pour chacune des 29 instructions de calcul de RV32IM, sur tout mot [w] connu
+"""Engendre proofs/sail/SailFull_<NOM>.v : pour chacune des 29 instructions de calcul de RV32IM, sur tout mot [w] connu
 par (masque, valeur), le décodage et l'exécution du modèle Sail (encdec_backwards puis execute) et le décodage et
 l'exécution de la spécification des théorèmes (decode RV32IM puis exec_free) réussissent et laissent des états en
-relation.  Usage : sail-gen-full.py > proofs/sail/SailFull.v"""
+relation.  Usage : sail-gen-full.py            liste des noms
+        sail-gen-full.py NOM        > proofs/sail/SailFull_NOM.v (un fichier par instruction)"""
 
 # (nom, masque, valeur, famille, argument de famille, utilise misa)
 rows = []
@@ -26,7 +27,8 @@ for n, v, u in [("REM", 6, "false"), ("REMU", 7, "true")]:
 R = "Regidx (subrange_vec_dec w %d %d)"
 rs2, rs1, rd = R % (24, 20), R % (19, 15), R % (11, 7)
 
-print("""(** * Décodage puis exécution : modèle Sail et spécification (engendré par scripts/sail-gen-full.py)
+import sys
+HEADER = """(** * Décodage puis exécution : modèle Sail et spécification (engendré par scripts/sail-gen-full.py)
 
     Pour chacune des 29 instructions de calcul de RV32IM et tout mot [w] dont les bits fixes valent ceux de
     l'instruction : [encdec_backwards] puis [execute] du modèle Sail, et [decode RV32IM] puis [exec_free] de la
@@ -46,47 +48,55 @@ Require Import processor.PrivPlatform processor.SpecExec.
 Require Import Riscv.rv32d_types Riscv.rv32d.
 Require Import Aizelin.Sail.SailRun Aizelin.Sail.SailBits Aizelin.Sail.SailBitsZ Aizelin.Sail.SailExec
   Aizelin.Sail.SailArith Aizelin.Sail.SailSpec Aizelin.Sail.SailEquiv Aizelin.Sail.SailDecode
-  Aizelin.Sail.SailDecodeLemmas Aizelin.Sail.SailDecodeZLemmas Aizelin.Sail.SailDecodeBridge.
+  Aizelin.Sail.SailDec_%s Aizelin.Sail.SailDecodeZLemmas Aizelin.Sail.SailDecodeBridge.
 Import Defs.
 Local Open Scope Z_scope.
 
 Section Full.
   Context {Mem: map.map W Init.Byte.byte} {Registers: map.map Register W}.
   Context {Regs_ok: map.ok Registers}.
-""")
+"""
+
+if len(sys.argv) == 1:
+    print(" ".join(r[0] for r in rows))
+    sys.exit(0)
 for n, m, v, fam, arg, usem in rows:
-    hyp = "st misa = misa_coeur -> " if usem else ""
-    intro = "intros Hk Hm Hrel." if usem else "intros Hk Hrel."
-    decargs = "Hk Hm" if usem else "Hk"
-    if fam == "RTYPE":
-        eq = "equiv_RTYPE st s _ _ _ %s Hrel" % arg
-        post = "cbn [spec_rtype] in E; cbn [ridx] in E; rewrite !(uint_slice w _ _ ltac:(lia) ltac:(lia)) in E; exact E."
-    elif fam == "ITYPE":
-        eq = "equiv_ITYPE st s _ _ _ %s Hrel" % arg
-        post = "cbn [spec_itype] in E; cbn [ridx] in E; rewrite sint_slice12, !(uint_slice w _ _ ltac:(lia) ltac:(lia)) in E; exact E."
-    elif fam == "SHIFTIOP":
-        eq = "equiv_SHIFTIOP st s _ _ _ %s Hrel (shamt_lt w _ _ Hk ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity))" % arg
-        post = "cbn [spec_stype] in E; cbn [ridx] in E; rewrite !(uint_slice w _ _ ltac:(lia) ltac:(lia)) in E; exact E."
-    elif fam == "UTYPE":
-        eq = "equiv_UTYPE st s _ _ %s Hrel" % arg
-        post = "cbn [spec_utype] in E; cbn [ridx] in E; unfold uimm in E; rewrite sint_uimm, !(uint_slice w _ _ ltac:(lia) ltac:(lia)) in E; exact E."
-    elif fam == "MUL":
-        eq = "equiv_MUL st s _ _ _ %s Hrel" % arg
-        post = "cbn [spec_mul] in E; cbn [ridx] in E; rewrite !(uint_slice w _ _ ltac:(lia) ltac:(lia)) in E; exact E."
-    elif fam == "DIV":
-        eq = "equiv_DIV st s _ _ _ %s Hrel" % arg
-        post = "cbn [spec_div_i] in E; cbn [ridx] in E; rewrite !(uint_slice w _ _ ltac:(lia) ltac:(lia)) in E; exact E."
-    else:
-        eq = "equiv_REM st s _ _ _ %s Hrel" % arg
-        post = "cbn [spec_rem_i] in E; cbn [ridx] in E; rewrite !(uint_slice w _ _ ltac:(lia) ltac:(lia)) in E; exact E."
-    print("""  Theorem full_%s (w: mword 32) (st: sstate) (s: MPrivMachine) : known w 0x%X 0x%X -> %srel st s ->
-    exists st' s', run (encdec_backwards w >>= fun i => execute i) st = Some (RETIRE_SUCCESS, st')
-      /\\ exec_free (Execute.execute (decode RV32IM (uint w))) s = ONormal tt s' /\\ rel st' s'.
-  Proof.
-    %s rewrite run_bind, (dec_%s w st %s). cbv iota beta.
-    first [rewrite execute_%s_dispatch | fail "dispatch"].
-    destruct (%s) as (st' & s' & R & E & Rel). exists st', s'. rewrite R. split; [reflexivity|]. split; [|exact Rel].
-    rewrite (rdec_%s (uint w) Hk). %s
-  Qed.
-""" % (n, m, v, hyp, intro, n, decargs, fam, eq, n, post))
-print("End Full.")
+    if n != sys.argv[1]:
+        continue
+    print(HEADER % n)
+    if True:
+        hyp = "st misa = misa_coeur -> " if usem else ""
+        intro = "intros Hk Hm Hrel." if usem else "intros Hk Hrel."
+        decargs = "Hk Hm" if usem else "Hk"
+        if fam == "RTYPE":
+            eq = "equiv_RTYPE st s (%s) (%s) (%s) %s Hrel" % (rs2, rs1, rd, arg)
+            post = "cbv beta iota delta [spec_rtype ridx] in E; repeat (first [rewrite <- f_rd | rewrite <- f_rs1 | rewrite <- f_rs2 | rewrite <- f_sh]); exact E."
+        elif fam == "ITYPE":
+            eq = "equiv_ITYPE st s (subrange_vec_dec w 31 20) (%s) (%s) %s Hrel" % (rs1, rd, arg)
+            post = "cbv beta iota delta [spec_itype ridx] in E; rewrite <- sint_slice12; repeat (first [rewrite <- f_rd | rewrite <- f_rs1 | rewrite <- f_rs2 | rewrite <- f_sh]); exact E."
+        elif fam == "SHIFTIOP":
+            eq = "equiv_SHIFTIOP st s (subrange_vec_dec w 25 20) (%s) (%s) %s Hrel (shamt_lt w _ _ Hk ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity))" % (rs1, rd, arg)
+            post = "cbv beta iota delta [spec_stype ridx] in E; repeat (first [rewrite <- f_rd | rewrite <- f_rs1 | rewrite <- f_rs2 | rewrite <- f_sh]); exact E."
+        elif fam == "UTYPE":
+            eq = "equiv_UTYPE st s (subrange_vec_dec w 31 12) (%s) %s Hrel" % (rd, arg)
+            post = "cbv beta iota delta [spec_utype ridx] in E; unfold uimm in E; rewrite <- sint_uimm; repeat (first [rewrite <- f_rd | rewrite <- f_rs1 | rewrite <- f_rs2 | rewrite <- f_sh]); exact E."
+        elif fam == "MUL":
+            eq = "equiv_MUL st s (%s) (%s) (%s) %s Hrel" % (rs2, rs1, rd, arg)
+            post = "cbv beta iota delta [spec_mul ridx] in E; repeat (first [rewrite <- f_rd | rewrite <- f_rs1 | rewrite <- f_rs2 | rewrite <- f_sh]); exact E."
+        elif fam == "DIV":
+            eq = "equiv_DIV st s (%s) (%s) (%s) %s Hrel" % (rs2, rs1, rd, arg)
+            post = "cbv beta iota delta [spec_div_i ridx] in E; repeat (first [rewrite <- f_rd | rewrite <- f_rs1 | rewrite <- f_rs2 | rewrite <- f_sh]); exact E."
+        else:
+            eq = "equiv_REM st s (%s) (%s) (%s) %s Hrel" % (rs2, rs1, rd, arg)
+            post = "cbv beta iota delta [spec_rem_i ridx] in E; repeat (first [rewrite <- f_rd | rewrite <- f_rs1 | rewrite <- f_rs2 | rewrite <- f_sh]); exact E."
+        print("""  Theorem full_%s (w: mword 32) (st: sstate) (s: MPrivMachine) : known w 0x%X 0x%X -> %srel st s ->
+        exists st' s', run (encdec_backwards w >>= fun i => execute i) st = Some (RETIRE_SUCCESS, st')
+          /\\ exec_free (Execute.execute (decode RV32IM (uint w))) s = ONormal tt s' /\\ rel st' s'.
+      Proof.
+        %s rewrite run_bind, (dec_%s w st %s). cbv iota beta.
+        first [rewrite execute_%s_dispatch | fail "dispatch"].
+        destruct (%s) as (st' & s' & R & E & Rel). exists st', s'. split; [exact R|]. split; [|exact Rel].
+        rewrite (rdec_%s (uint w) Hk). %s
+      Qed.
+    """ % (n, m, v, hyp, intro, n, decargs, fam, eq, n, post))
+    print("End Full.")

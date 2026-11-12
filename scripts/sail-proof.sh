@@ -91,11 +91,24 @@ for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv Sail
   rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "proofs/sail/$f.v" >"$WORK/$f.log" 2>&1 \
     || { grep -A12 "^Error" "$WORK/$f.log" | head -30; die "$f.v"; }
 done
+# Décodage de Sail puis enchaînement décodage-exécution, un fichier par instruction (engendrés par
+# scripts/sail-gen-decode.py et scripts/sail-gen-full.py ; le dépôt doit contenir exactement leur sortie).
+for n in $(python3 "$root/scripts/sail-gen-decode.py"); do
+  python3 "$root/scripts/sail-gen-decode.py" "$n" | diff -q - "proofs/sail/SailDec_$n.v" >/dev/null || die "SailDec_$n.v n'est plus la sortie de sail-gen-decode.py"
+  python3 "$root/scripts/sail-gen-full.py" "$n" | diff -q - "proofs/sail/SailFull_$n.v" >/dev/null || die "SailFull_$n.v n'est plus la sortie de sail-gen-full.py"
+done
+for n in $(python3 "$root/scripts/sail-gen-decode.py"); do
+  for f in SailDec_$n SailFull_$n; do
+    echo "   $f"
+    rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "proofs/sail/$f.v" >"$WORK/$f.log" 2>&1 \
+      || { grep -A12 "^Error" "$WORK/$f.log" | head -30; die "$f.v"; }
+  done
+done
 # Axiomes : functional_extensionality_dep seulement (celui de exec_free, voir docs/spec-executable.md).
 n="$(grep -c '^Axioms:' "$WORK/SailEquiv.log")"
 test "$n" -eq 7 || die "7 théorèmes attendus, $n impressions d'axiomes"
 # Toutes les lignes d'axiomes (une par axiome ; le type peut s'étendre sur les lignes indentées suivantes).
-bad="$(grep -E '^[A-Za-z_][A-Za-z0-9_.]* *:' "$WORK/SailEquiv.log" | grep -vE '^(Axioms|Warning|Error|File)' | grep -v '^functional_extensionality_dep' || true)"
+bad="$(grep -E '^[A-Za-z_][A-Za-z0-9_.]* *:' "$WORK/SailEquiv.log" | grep -vE '^(Axioms|Warning|Error|File)' | grep -v 'functional_extensionality_dep' || true)"
 test -z "$bad" || die "axiome inattendu : $bad"
 echo "OK : 7 théorèmes d'équivalence, axiome unique functional_extensionality_dep"
 # Fichiers de décodage et de ponts (sans le modèle) : « Axiomes : aucun » est contrôlé.
@@ -107,6 +120,14 @@ rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/Assump.v
 nclosed="$(grep -c '^Closed under the global context' "$WORK/Assump.log")"; nprints="$(grep -c '^Print Assumptions' "$WORK/Assump.v")"
 test "$nclosed" -eq "$nprints" || die "décodage/ponts : $nclosed termes clos sur $nprints"
 echo "OK : $nprints lemmes de décodage et de ponts clos sous le contexte global"
+{ for n in $(python3 "$root/scripts/sail-gen-decode.py"); do echo "Require Import Aizelin.Sail.SailDec_$n Aizelin.Sail.SailFull_$n."; done
+  for n in $(python3 "$root/scripts/sail-gen-decode.py"); do echo "Print Assumptions SailDec_$n.dec_$n."; echo "Print Assumptions SailFull_$n.full_$n."; done; } > "$WORK/AssumpFull.v"
+rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/AssumpFull.v" >"$WORK/AssumpFull.log" 2>&1 || die "AssumpFull.v"
+# Les théorèmes citent `execute`, dont les autres branches (flottants, mémoire) mentionnent les fonctions non interprétées
+# du modèle (rv32d.*, 68 relevées) : elles figurent dans la liste, la preuve ne s'en sert pas (dispatch par conversion).
+badf="$(grep -E '^[A-Za-z_][A-Za-z0-9_.]* *:' "$WORK/AssumpFull.log" | grep -vE '^(Axioms|Warning|Error|File|rv32d\.)' | grep -v 'functional_extensionality_dep' || true)"
+test -z "$badf" || die "axiome inattendu dans les théorèmes de décodage : $badf"
+echo "OK : $(python3 "$root/scripts/sail-gen-decode.py" | wc -w) théorèmes full_* ; hors fonctions du modèle rv32d.*, axiome unique functional_extensionality_dep"
 
 # --- 5. contre-épreuve : le modèle faussé doit être refusé ----------------------------------------------------
 if [ "$MUTANT" = 1 ]; then

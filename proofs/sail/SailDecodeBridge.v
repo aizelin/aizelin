@@ -64,3 +64,13 @@ Proof.
   rewrite Z.mod_pow2_bits_low in T by lia. rewrite Z.shiftr_spec in T by lia.
   replace (5 + 20) with 25 in T by lia. rewrite <- B in T. discriminate.
 Qed.
+
+(** Les champs de registre et de décalage, sous la forme où la spécification les lit. *)
+Lemma f_rd (w: mword 32) : uint (subrange_vec_dec w 11 7) = bitSlice (uint w) 7 12.
+Proof. rewrite uint_slice by lia. reflexivity. Qed.
+Lemma f_rs1 (w: mword 32) : uint (subrange_vec_dec w 19 15) = bitSlice (uint w) 15 20.
+Proof. rewrite uint_slice by lia. reflexivity. Qed.
+Lemma f_rs2 (w: mword 32) : uint (subrange_vec_dec w 24 20) = bitSlice (uint w) 20 25.
+Proof. rewrite uint_slice by lia. reflexivity. Qed.
+Lemma f_sh (w: mword 32) : uint (subrange_vec_dec w 25 20) = bitSlice (uint w) 20 26.
+Proof. rewrite uint_slice by lia. reflexivity. Qed.

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Engendre proofs/sail/SailDecodeLemmas.v : pour chacune des 29 instructions de calcul de RV32IM, le décodeur
+"""Engendre proofs/sail/SailDec_<NOM>.v : pour chacune des 29 instructions de calcul de RV32IM, le décodeur
 encdec_backwards du modèle Sail rend l'instruction attendue sur tout mot connu par (masque, valeur).
-Usage : sail-gen-decode.py > proofs/sail/SailDecodeLemmas.v"""
+Usage : sail-gen-decode.py          liste des noms
+        sail-gen-decode.py NOM      > proofs/sail/SailDec_NOM.v (un fichier par instruction)"""
 
 R = "Regidx (subrange_vec_dec w %d %d)"
 rs2, rs1, rd = R % (24, 20), R % (19, 15), R % (11, 7)
@@ -28,11 +29,13 @@ for n, v, u in [("DIV", 4, "false"), ("DIVU", 5, "true")]:
 for n, v, u in [("REM", 6, "false"), ("REMU", 7, "true")]:
     instrs.append((n, 0xFE00707F, 0x02000033 | (v << 12), "REM (%s, %s, %s, %s)" % (rs2, rs1, rd, u), True))
 
-print("""(** * Décodage de Sail : les 29 instructions de calcul (engendré par scripts/sail-gen-decode.py)
+import sys
 
-    Pour chaque instruction, sur tout mot [w] connu par un masque et une valeur, [encdec_backwards] du modèle Sail
-    rend l'instruction (champs de registres et d'immédiat = tranches de [w]), et ne change pas l'état.  Les
-    instructions de M supposent que [misa] vaut la valeur du cœur.
+HEADER = """(** * Décodage de Sail : %s (engendré par scripts/sail-gen-decode.py)
+
+    Sur tout mot [w] connu par un masque et une valeur, [encdec_backwards] du modèle Sail rend l'instruction
+    (champs de registres et d'immédiat = tranches de [w]), et ne change pas l'état.  Les instructions de M
+    supposent que [misa] vaut la valeur du cœur.
 
     Axiomes : aucun. *)
 
@@ -43,10 +46,17 @@ Require Import Riscv.rv32d_types Riscv.rv32d.
 Require Import Aizelin.Sail.SailRun Aizelin.Sail.SailBits Aizelin.Sail.SailDecode.
 Import Defs.
 Local Open Scope Z_scope.
-""")
+"""
+
+if len(sys.argv) == 1:
+    print(" ".join(r[0] for r in instrs))
+    sys.exit(0)
 for n, m, v, ast, usem in instrs:
+    if n != sys.argv[1]:
+        continue
     hyp = "st misa = misa_coeur -> " if usem else ""
     intro = "intros Hk Hm." if usem else "intros Hk."
+    print(HEADER % ("l'instruction " + n))
     print("""Lemma dec_%s (w: mword 32) (st: sstate) : known w 0x%X 0x%X -> %srun (encdec_backwards w) st = Some (%s, st).
 Proof. %s dec Hk. Qed.
 """ % (n, m, v, hyp, ast, intro))

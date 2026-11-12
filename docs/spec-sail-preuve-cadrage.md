@@ -72,6 +72,19 @@ et les états finaux sont encore en relation. Chaque instruction n'écrit que so
 Axiome : `functional_extensionality_dep`, celui de `exec_free` ([spec-executable.md](spec-executable.md)).
 `Print Assumptions` des sept théorèmes l'imprime.
 
+**Décodage puis exécution.** Pour chacune des 29 instructions, `SailFull_<X>.v` démontre `full_<X>` : pour tout mot `w`
+de 32 bits dont les bits fixes sont ceux de l'instruction (un masque et une valeur) et tous états en relation,
+`encdec_backwards` puis `execute` (modèle Sail) et `decode RV32IM` puis `exec_free` (spécification) réussissent et
+laissent des états en relation ; les instructions de M supposent que `misa` vaut la valeur du cœur. Le décodage de
+Sail est démontré par `SailDec_<X>.v` (`dec_<X>` : `encdec_backwards w` rend l'instruction et ne change pas l'état),
+celui de riscv-coq par `SailDecodeZLemmas.v` (`rdec_<X>`), les ponts de champs par `SailDecodeBridge.v`. Les fichiers
+`SailDec_*.v` et `SailFull_*.v` sont engendrés par `scripts/sail-gen-decode.py` et `scripts/sail-gen-full.py` ;
+`sail-proof.sh` vérifie que le dépôt contient exactement leur sortie. `Print Assumptions` des `full_*` : les 68
+fonctions non interprétées du modèle (`rv32d.*` : flottants, mémoire), que les autres branches de `execute`
+mentionnent sans que la preuve s'en serve, et `functional_extensionality_dep`. Les clauses `NTL` (Zihintntl) et
+`PREFETCH` (Zicbop), qui recouvrent ADD et ORI, sont écartées parce que ces extensions sont absentes de la
+configuration du cœur.
+
 **Contre-épreuve.** `scripts/sail-proof.sh` fausse la sortie Rocq du modèle (le cas ADD de `execute_RTYPE` calcule
 une soustraction) et vérifie que `SailExec.v` la refuse ; [`SailMutant.v`](../proofs/sail/SailMutant.v) réfute au
 niveau de l'énoncé une spécification où ADD soustrait et une où SLT compare sans signe.
@@ -84,9 +97,9 @@ scripts/sail-proof.sh
 
 ## 4. Ce que le palier ne couvre pas
 
-- Le **décodage** : le lien entre un mot de 32 bits et l'instruction (`decode` de riscv-coq, `encdec` de Sail) ; les
-  fonctions `spec_*` de `SailEquiv.v` disent quelle instruction de riscv-coq correspond à quelle instruction de
-  Sail (mêmes registres, même immédiat entier signé), sans que le décodeur y soit pour quelque chose.
+- Le **décodage** des autres mots : instructions illégales, mots comprimés, extensions absentes, autres encodages.
+  Il n'est démontré que pour les 29 instructions de calcul, sur les mots dont les bits fixes sont ceux de
+  l'instruction.
 - Les instructions à effet autre que les registres : sauts et branchements, chargements et rangements, `fence`,
   CSR et instructions privilégiées (`ecall`, `mret`, `wfi`…), traps, PMP, extraction d'instruction, interruptions,
   et le pas complet (`step`, hors de la sortie compilée).
@@ -97,30 +110,28 @@ scripts/sail-proof.sh
 - La fidélité de Sail à l'ISA et celle du traducteur Sail → Rocq (voie (a)), et `riscv_extras.v` : les décalages
   (`shiftl`, `shiftr`, `arith_shiftr`) y sont définis à la main ; les ponts les déplient et les comparent à `Zmod`.
 
-## 4 bis. Le décodage : essai et obstacle mesuré
+## 4 bis. Le décodage : méthode et mesures
 
 Le décodeur de Sail (`encdec_backwards`) est une cascade d'environ 700 gardes testées dans l'ordre, certaines
-monadiques (`currentlyEnabled`). Ce qui est fait et vérifié :
+monadiques (`currentlyEnabled`).
 - [`SailBits.v`](../proofs/sail/SailBits.v), [`SailBitsZ.v`](../proofs/sail/SailBitsZ.v) : un mot est connu par un
   masque et une valeur ; une garde `eq_vec (subrange_vec_dec w hi lo) K` (Sail) ou `Z.eqb (bitSlice inst lo hi) K`
   (riscv-coq) est décidée fausse si un bit connu contredit `K`, vraie si tous ses bits sont connus et égaux.
 - [`SailDecode.v`](../proofs/sail/SailDecode.v) : saut d'une clause (`skip_block`), prise d'une clause
   (`take_block`), extensions absentes réduites à `returnM false`, `encdec_reg_backwards x = returnM (Regidx x)`.
-- Avec ces outils, le parcours de la cascade pour un mot SUB (mots connus par `0xFE00707F`/`0x40000033`) atteint la
-  clause voulue en quelques secondes. Sur onze classes examinées (ADD, SUB, SLL, SLT, SRL, MUL, ADDI, ORI, SLLI,
-  LUI, AUIPC), deux recouvrements : la pseudo-instruction `NTL` (`add x0, x0, x2..x5`) sur ADD et le `PREFETCH` de
+  Trois cas demandent un traitement propre : les clauses `NTL` et `PREFETCH` (gardes indécidées quand les registres
+  sont inconnus, valeur `None` parce que l'extension est absente), l'activation de M et l'opération de
+  multiplication, le bit 25 du champ de décalage (garde de SLLI, SRLI, SRAI en RV32).
+- Deux recouvrements réels : la pseudo-instruction `NTL` (`add x0, x0, x2..x5`) sur ADD et le `PREFETCH` de
   Zicbop (`ori` avec `rd = x0`) sur ORI. Ils ne décodent comme autre chose qu'ADD ou ORI que si Zihintntl ou Zicbop
   est présente ; la configuration du cœur les exclut, la configuration par défaut de Sail non.
 
-**Mesures.** Le cas SUB complet (parcours de la cascade, prise de la clause, `Qed`) se compile en 94 s et 2,7 Go.
-Un premier essai avait échoué (variable existentielle non résolue dans `take_block`), puis des compilations ont été
-tuées en silence quand d'autres compilations du dépôt saturaient les 12 Go de la machine : la taille du terme de
-preuve n'est pas en cause. Du côté riscv-coq, les 29 lemmes `rdec_*` (`SailDecodeZLemmas.v`, engendré par
-`scripts/sail-gen-decode-z.py`) sont vérifiés : pour tout entier connu par un masque et une valeur, `decode RV32IM`
-rend l'instruction attendue (13 min). Du côté Sail, `scripts/sail-gen-decode.py` engendre les 29 lemmes `dec_*` et
-`scripts/sail-gen-full.py` les 29 théorèmes qui enchaînent décodage, exécution et `rel` ; ils n'ont pas été
-compilés (mémoire de la machine occupée par d'autres compilations) et ne sont pas dans le dépôt. Les ponts de
-champs (`SailDecodeBridge.v`) sont vérifiés.
+**Mesures.** Un lemme `dec_<X>` se compile en 2 à 5 minutes selon la charge de la machine (cascade de 20 à 40
+gardes, 2,7 Go), les 29 en un peu plus d'une heure, un fichier par instruction ; les 29 `full_<X>` en quelques
+secondes chacun. Les lemmes `rdec_*` de riscv-coq : 13 minutes en tout. Deux fausses pistes avaient fait croire à
+une taille de terme prohibitive : une variable existentielle non résolue dans `take_block`, puis des compilations
+tuées en silence quand d'autres compilations du dépôt saturaient les 12 Go de la machine. Un seul fichier de 29
+lemmes ne se termine pas dans un temps raisonnable (plus de 90 minutes) : d'où un fichier par instruction.
 
 ## 5. Ce qui reste
 
@@ -128,11 +139,10 @@ Coûts estimés en jours de travail, pour la même méthode.
 
 | Reste | Estimation |
 |---|---|
-| Décodage RV32IM (mot de 32 bits ↔ instruction, par classe de codage) | 1 à 2 semaines |
-| Sauts et branchements, avec trap d'adresse mal alignée (étend l'état de Sail à `mtvec`, `mepc`, `mcause`, `mstatus` de 64 bits…) | 1 à 2 semaines |
+| Sauts et branchements, avec trap d'adresse mal alignée (étend l'état de Sail à `nextPC`, `mtvec`, `mepc`, `mcause`, `mstatus` de 64 bits…) | 1 à 2 semaines |
 | Chargements et rangements (effets `MemRead`/`MemWrite`, plan mémoire et PMA de Sail contre `MinimalMMIO`) | 2 à 3 semaines |
 | Zicsr, instructions privilégiées, traps et PMP (les fonctions de lecture/écriture de CSR de Sail, la légalisation des champs) | 4 à 8 semaines |
 | Pas complet : fetch, interruptions (le `step` de la sortie Rocq est à rendre typable) | 2 à 3 semaines |
 
-L'ensemble : de l'ordre de trois mois. Le point d'arrêt utile est le décodage (RV32IM complet, hors accès
-mémoire et CSR), qui rend le palier 1 applicable à un mot de 32 bits.
+L'ensemble : de l'ordre de deux mois et demi. Le décodage des 29 instructions de calcul est fait ; le point d'arrêt
+suivant est celui des sauts et des branchements.
