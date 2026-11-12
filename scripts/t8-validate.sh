@@ -76,7 +76,7 @@ for t in sim_runx; do echo "Print Assumptions T8Run2.$t." >> "$R/T8Assump.v"; do
 for t in sim_ext_void sim_ext_recv step_jalr0 and_lnot1; do echo "Print Assumptions T8Ext.$t." >> "$R/T8Assump.v"; done
 for t in sim_run steps_app; do echo "Print Assumptions T8Run.$t." >> "$R/T8Assump.v"; done
 for t in sim_instr_all; do echo "Print Assumptions T8Step.$t." >> "$R/T8Assump.v"; done
-for t in sim_lbu sim_sw sim_sw_ptr sim_sw_undef sim_add_ptr sim_allocframe rdb_storew_in rdb_storew_out load_store_in; do echo "Print Assumptions T8Mem.$t." >> "$R/T8Assump.v"; done
+for t in psw_a_of_psw exec_psw_a mrel_many32 many32_to_int32 load_store_many32_in sim_lbu sim_sw sim_sw_ptr sim_sw_undef sim_add_ptr sim_allocframe rdb_storew_in rdb_storew_out load_store_in; do echo "Print Assumptions T8Mem.$t." >> "$R/T8Assump.v"; done
 for t in producer_run_sim producer_run_sim2 producer_run_loop producer_runx producer_runx2 producer_init_mem srel0 mrel0 sep_of load0; do echo "Print Assumptions T8Prod.$t." >> "$R/T8Assump.v"; done
 for t in consumer_run_sim consumer_run_loop consumer_runx consumer_init_mem srel0 mrel0 sep_of load0; do echo "Print Assumptions T8Cons.$t." >> "$R/T8Assump.v"; done
 (cd "$R" && rocq c "${flags[@]}" T8Assump.v > T8Assump.log 2>&1) || { cat "$R/T8Assump.log" | head; exit 1; }

@@ -81,6 +81,7 @@ Definition expand (e: env) (pc: Z) (i: instruction) : option (list Instruction) 
   | Paddw rd rs1 rs2 => Some [IInstruction (Decode.Add (rnum rd) (r0num rs1) (r0num rs2))]
   | Plbu rd ra o => bind (ofs_val o) (fun v => Some [IInstruction (Lbu (rnum rd) (rnum ra) v)])
   | Psw rs ra o => bind (ofs_val o) (fun v => Some [IInstruction (Sw (rnum ra) (rnum rs) v)])
+  | Psw_a rs ra o => bind (ofs_val o) (fun v => Some [IInstruction (Sw (rnum ra) (rnum rs) v)])
   | Pbeqw a b l => bind (labs e l) (fun t => Some [IInstruction (Beq (r0num a) (r0num b) (t - pc))])
   | Pj_l l => bind (labs e l) (fun t => Some [IInstruction (Jal 0 (t - pc))])
   | Pjal_s s _ => bind (syms e s) (fun t => Some [IInstruction (Jal 1 (t - pc))])
@@ -98,7 +99,7 @@ Definition expand (e: env) (pc: Z) (i: instruction) : option (list Instruction) 
 (** Nombre d'instructions réelles de l'expansion (ne dépend ni des symboles ni des étiquettes). *)
 Definition isize (i: instruction) : option nat :=
   match i with
-  | Pmv _ _ | Paddiw _ _ _ | Pslliw _ _ _ | Pluiw _ _ | Paddw _ _ _ | Plbu _ _ _ | Psw _ _ _
+  | Pmv _ _ | Paddiw _ _ _ | Pslliw _ _ _ | Pluiw _ _ | Paddw _ _ _ | Plbu _ _ _ | Psw _ _ _ | Psw_a _ _ _
   | Pbeqw _ _ _ | Pj_l _ | Pjal_s _ _ => Some 1%nat
   | Ploadsymbol _ _ _ => Some 2%nat
   | Pallocframe _ _ => Some 3%nat

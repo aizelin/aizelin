@@ -100,6 +100,9 @@ def emit(code):
                 cur.append("Pallocframe %d %s" % (nn, ptrofs(a[2][1])))
                 continue
             t = "Psw %s %s (Ofsimm %s)" % (ireg(a[0]), ireg(a[1]), ptrofs(a[2][1]))
+        elif op == "Psw_a" and n == 3:
+            if a[2][0] != "I": sys.exit("décalage Ofsimm attendu : %r" % (a[2],))
+            t = "Psw_a %s %s (Ofsimm %s)" % (ireg(a[0]), ireg(a[1]), ptrofs(a[2][1]))
         elif op == "Pbeqw" and n == 3: t = "Pbeqw %s %s %s" % (ireg0(a[0]), ireg0(a[1]), lbl(a[2]))
         elif op == "Pj_l" and n == 1: t = "Pj_l %s" % lbl(a[0])
         elif op == "Pjal_s" and n == 1: t = "Pjal_s %s signature_main" % atom(a[0])
@@ -115,7 +118,7 @@ def emit(code):
         cur.append(t)
     return cur
 
-funcs_raw, datas = read_ast(json_path, fold_any=True)
+funcs_raw, datas = read_ast(json_path)
 if text_path:
     diffs = cross_check((funcs_raw, datas), read_text(text_path))
     for d in diffs:

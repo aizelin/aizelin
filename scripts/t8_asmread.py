@@ -29,8 +29,7 @@ TXT_ST = {"sb": "Psb", "sh": "Psh", "sw": "Psw"}
 NORMALISE = {"Plw_a": "Plw", "Psw_a": "Psw"}
 
 # ---------- lecture de l'AST (JSON de ccomp -sdump) ----------
-def read_ast(path, with_data=True, fold_any=False):
-    """fold_any : identifie Plw_a/Psw_a à Plw/Psw (le générateur : les simulations de T8Mem et T8Prod sont écrites pour Mint32)."""
+def read_ast(path, with_data=True):
     try:
         d = json.load(open(path, encoding="utf8"))
     except FileNotFoundError:
@@ -50,17 +49,9 @@ def read_ast(path, with_data=True, fold_any=False):
         if k == "Ofslow": return ("O", v["Name"], int(v["Offset"]))
         sys.exit("argument non géré : %r" % (a,))
     funcs, datas = [], []
-    nfolded = {}
     for f in prog["Functions"]:
         code = [(i["Mnemonic"], [conv(a) for a in i["Args"]]) for i in f["Fun Code"]]
-        if fold_any:
-            for k, (op, a) in enumerate(code):
-                if op in NORMALISE:
-                    code[k] = (NORMALISE[op], a); nfolded[op] = nfolded.get(op, 0) + 1
         funcs.append((f["Fun Name"], code))
-    if nfolded:
-        print("NOTE : %s replié(s) en Plw/Psw (accès Many32 sur un registre entier ; l'équivalence avec Mint32 n'est pas démontrée)" %
-              ", ".join("%s x%d" % kv for kv in sorted(nfolded.items())))
     if with_data:
         for v in prog["Global Variables"]:
             if v["Var Section"].get("Section Name") != "Const" or not v["Var Readonly"] or v["Var Volatile"]:
