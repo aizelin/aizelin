@@ -71,6 +71,8 @@ cp "$root/proofs/compcert-bridge/T8Cons.v" "$R"/
 if [ $KERNEL = 1 ]; then
   cp "$root/proofs/compcert-bridge/T8Rz.v" "$R"/
   (cd "$R" && rocq c "${pflags[@]}" -Q "$KB" '' T8Rz.v > T8Rz.log 2>&1) || { grep -v "^Warning" "$R/T8Rz.log" | head -30; echo "ÉCHEC : T8Rz" >&2; exit 1; }
+  cp "$root/proofs/compcert-bridge/T8RzStep.v" "$R"/
+  (cd "$R" && rocq c "${pflags[@]}" -Q "$KB" '' T8RzStep.v > T8RzStep.log 2>&1) || { grep -v "^Warning" "$R/T8RzStep.log" | head -30; echo "ÉCHEC : T8RzStep" >&2; exit 1; }
 fi
 cp "$root/proofs/compcert-bridge/T8Sem.v" "$R"/
 (cd "$R" && rocq c "${flags[@]}" T8Sem.v > T8Sem.log 2>&1) || { grep -v "^Warning" "$R/T8Sem.log" | head -30; echo "ÉCHEC : T8Sem" >&2; exit 1; }
@@ -99,9 +101,9 @@ if grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump.log" | grep -Ev "$OKAX" | grep -q .
   echo "axiome inattendu :" >&2; grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump.log" | grep -Ev "$OKAX" >&2; exit 1
 fi
 # Axiomes des théorèmes de T8Real (L3) et T8Kernel (L2) : les mêmes classiques/Parameters que ci-dessus, rien d'autre.
-{ echo "From t8 Require Import T8Real."; [ $KERNEL = 1 ] && echo "From t8 Require Import T8Kernel T8KernelSp T8End T8Rz."
+{ echo "From t8 Require Import T8Real."; [ $KERNEL = 1 ] && echo "From t8 Require Import T8Kernel T8KernelSp T8End T8Rz T8RzStep."
   for th in ia_restriction run_restriction run_restriction_priv translate_is_return cycle_restriction iaG_ia stepG_step stepG_addi stepG_add stepG_lui stepG_slli stepG_auipc stepG_lbu stepG_sw stepG_jal stepG_jalr stepG_beq run1_restriction run_restriction_metric run_restriction_priv_metric leak_addi leak_add leak_lui leak_slli leak_auipc leak_jal leak_lbu leak_sw leak_jalr leak_beq; do echo "Print Assumptions T8Real.$th."; done
-  if [ $KERNEL = 1 ]; then for th in ecall_contract_from_roundtrip ecall_contract_conf_weaken ecall_contract_conf_from_roundtrip reduce_Rm ctxs_roundtrip roundtrip_regs ecall_contract_from_kernel; do echo "Print Assumptions T8Kernel.$th."; done; for th in Wspec ksafeGWS_img phaseS ecall_exec ecall_exec_img ecall_contract_exec ecall_contract_img UEnv_code_same CodeReg_low own_disjoint dyn_cfg UEnv_code_mapped step_other_locals decode_actor abs_local_wspec diff_inv_hdiff trap_cell0 diff_step diff_inv_img ecall_exec_img_di ecall_exec_boot ecall_contract_conf_mono ecall_contract_conf_exec ecall_contract_conf_img; do echo "Print Assumptions T8KernelSp.$th."; done; for th in Rz_s0_prod Rz_s0_cons Rz_setr Rz_wrb Rz_storew; do echo "Print Assumptions T8Rz.$th."; done; for th in stepsE_ecall_plug w_of_event ecall_contract_img_event wspec_recv_empty wspec_recv_head ecall_end_to_end_conf; do echo "Print Assumptions T8End.$th."; done; fi
+  if [ $KERNEL = 1 ]; then for th in ecall_contract_from_roundtrip ecall_contract_conf_weaken ecall_contract_conf_from_roundtrip reduce_Rm ctxs_roundtrip roundtrip_regs ecall_contract_from_kernel; do echo "Print Assumptions T8Kernel.$th."; done; for th in Wspec ksafeGWS_img phaseS ecall_exec ecall_exec_img ecall_contract_exec ecall_contract_img UEnv_code_same CodeReg_low own_disjoint dyn_cfg UEnv_code_mapped step_other_locals decode_actor abs_local_wspec diff_inv_hdiff trap_cell0 diff_step diff_inv_img ecall_exec_img_di ecall_exec_boot ecall_contract_conf_mono ecall_contract_conf_exec ecall_contract_conf_img; do echo "Print Assumptions T8KernelSp.$th."; done; for th in Rz_s0_prod Rz_s0_cons Rz_setr Rz_wrb Rz_storew; do echo "Print Assumptions T8Rz.$th."; done; for th in Rz_step_addi Rz_step_add Rz_step_lbu Rz_step_sw Rz_step_jal Rz_step_jalr0; do echo "Print Assumptions T8RzStep.$th."; done; for th in stepsE_ecall_plug w_of_event ecall_contract_img_event wspec_recv_empty wspec_recv_head ecall_end_to_end_conf; do echo "Print Assumptions T8End.$th."; done; fi
 } > "$R/T8Assump2.v"
 kf=(); [ $KERNEL = 1 ] && kf=(-Q "$KB" '')
 (cd "$R" && rocq c "${pflags[@]}" "${kf[@]}" T8Assump2.v > T8Assump2.log 2>&1) || { head -30 "$R/T8Assump2.log"; exit 1; }
