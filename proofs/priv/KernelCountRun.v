@@ -230,4 +230,17 @@ Section CountRun.
         intros r b' Hb' Hd'. exists b'. split; [reflexivity | split; [exact Hb' | exact Hd']].
       + intros s' (b' & -> & Hb' & Hd'). exact (IH b' Hb' HP Hd').
   Qed.
+
+  (** Forme utilisée par l'assemblage : un [runsTo] de [compiler_correct_wp] dont les fins ont au plus
+      [B] instructions de plus que le départ est un [runsToN] de [B] pas. *)
+  Theorem runsTo_bound_N (b0: MetricRiscvMachine) (R: MetricRiscvMachine -> Prop) (B: Z) :
+    valid_machine b0 ->
+    runsToNonDet.runsTo cstep b0 (fun t => R t /\ instr (getMetrics t) <= instr (getMetrics b0) + B) ->
+    runsToN cstep (Z.to_nat B) b0 R.
+  Proof.
+    intros V H.
+    pose proof (cstep_counted b0 _ (instr (getMetrics b0) + B) V (fun t Ht => proj2 Ht) H) as K.
+    replace (instr (getMetrics b0) + B - instr (getMetrics b0)) with B in K by lia.
+    eapply runsToN_weaken; [exact K | intros t Ht; exact (proj1 Ht)].
+  Qed.
 End CountRun.

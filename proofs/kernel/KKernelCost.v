@@ -28,6 +28,7 @@ Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.Instru
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
 Require Import KCost KSend KRecv Kernel KCompile.
+Require processor.KernelCountRun processor.KernelCount.
 
 Open Scope Z_scope. Open Scope string_scope. Open Scope ilist_scope.
 
@@ -149,5 +150,61 @@ Section Compiled3.
     - destruct Hle as (Hle1 & _).
       cbv [metricLeq metricsSub metricsOp metricSub] in Hle1.
       cbn in Hle1. unfold KERNEL_COST_B. cbn in Hle1. nia.
+  Qed.
+
+  Theorem kernel_trap_compiled_N :
+    forall p_funcs stack_hi ret_addr (kL : list LeakageEvent),
+    exists f : LeakageSemantics.leakage -> list LeakageEvent,
+    forall (cur cbase qbase tdom tsrc tdst ne cap curp : word) (ctxs : list word)
+           (qs : list (list word * list word)) (doms srcs dsts : list word) (npn nen capn : nat)
+           (R : mem32 -> Prop) (mH : mem32) stack_lo Rdata Rexec (initial : RiscvMachine),
+      (Separation.sep (Separation.sep (Separation.sep (Scalars.scalar32 cur curp)
+          (Scalars.scalar32 (cur + bits.of_Z 32 4)%Zmod (N2W npn)))
+          (KArrs cbase qbase tdom tsrc tdst capn ctxs qs doms srcs dsts)) R) mH ->
+      ne = N2W nen -> cap = N2W capn ->
+      (0 < npn)%nat -> length ctxs = (36 * npn)%nat -> length qs = nen ->
+      length doms = npn -> length srcs = nen -> length dsts = nen ->
+      (W2N curp < npn)%nat ->
+      (forall uf, In uf qs -> (length (fst uf) + length (snd uf) = capn)%nat) ->
+      Z.of_nat (npn + nen + capn)%nat < 2 ^ 20 ->
+      req_stack_size_kernel <= Zmod.unsigned (Zmod.sub stack_hi stack_lo) / SeparationLogic.bytes_per_word ->
+      Zmod.unsigned (Zmod.sub stack_hi stack_lo) mod SeparationLogic.bytes_per_word = 0 ->
+      getPc initial = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) ->
+      initial.(getTrace) = Some kL ->
+      map.get (getRegs initial) RegisterNames.ra = Some ret_addr ->
+      Zmod.unsigned ret_addr mod 4 = 0 ->
+      LowerPipeline.arg_regs_contain (getRegs initial) [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] ->
+      LowerPipeline.machine_ok p_funcs stack_lo stack_hi instrs_kernel mH Rdata Rexec initial ->
+      processor.KernelCount.runsToN KernelCountRun.cstep (Z.to_nat (KERNEL_COST_B capn)) initial
+        (fun final : RiscvMachine =>
+           (exists mH' kH' nextctx ctxs' qs',
+             LowerPipeline.arg_regs_contain (getRegs final) [nextctx] /\
+             getLog final = getLog initial /\
+             final.(getTrace) = Some (f kH') /\
+             map.only_differ (getRegs initial) reg_class.caller_saved (getRegs final) /\
+             getPc final = ret_addr /\
+             (Separation.sep (Separation.sep (Separation.sep
+                (Scalars.scalar32 cur (N2W ((W2N curp + 1) mod npn)%nat))
+                (Scalars.scalar32 (cur + bits.of_Z 32 4)%Zmod (N2W npn)))
+                (KArrs cbase qbase tdom tsrc tdst capn ctxs' qs' doms srcs dsts)) R) mH' /\
+             nextctx = Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)) /\
+             ctxs_trap (W2N curp) ctxs ctxs' /\ length qs' = nen /\
+             (forall uf, In uf qs' -> (length (fst uf) + length (snd uf) = capn)%nat) /\
+             agree_abs npn nen (absOf ctxs' qs')
+                    (AbsKernel.step (fun p => W2N (nth p doms (bits.of_Z 32 0)))
+                          (fun e => W2N (nth e srcs (bits.of_Z 32 0)))
+                          (fun e => W2N (nth e dsts (bits.of_Z 32 0))) capn
+                          (absOf ctxs qs) (decode ctxs (W2N curp) nen)) /\
+             LowerPipeline.machine_ok p_funcs stack_lo stack_hi instrs_kernel mH' Rdata Rexec final)).
+  Proof.
+    intros p_funcs stack_hi ret_addr kL.
+    destruct (kernel_trap_compiled_cost p_funcs stack_hi ret_addr kL) as [f Hc]. exists f.
+    intros cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn R mH stack_lo Rdata Rexec initial.
+    intros HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpc Htr Hra Hra4 Hargs Hmok.
+    pose proof (Hc cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn R mH stack_lo Rdata Rexec initial
+                  HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpc Htr Hra Hra4 Hargs Hmok) as H.
+    destruct Hmok as (_ & _ & _ & _ & _ & _ & Hvalid).
+    eapply (KernelCountRun.runsTo_bound_N (Hw := eq_refl) (Mem_ok := mem32_ok) initial _ (KERNEL_COST_B capn) Hvalid).
+    exact H.
   Qed.
 End Compiled3.

@@ -11,7 +11,7 @@ source "$HOME/final-main3/env/versions.env" 2>/dev/null || true
 eval "$(opam env --switch=riscv-verified)"
 mkdir -p "$W"
 for dep in AbsKernel KArr; do cp -n "$KB/$dep.vo" "$KB/$dep.glob" "$W"/ 2>/dev/null || true; cp "$KB/$dep.v" "$W"/; done
-flags="-Q $BED/deps/coqutil/src/coqutil coqutil -Q $BED/deps/riscv-coq/src/riscv riscv -Q $BED/bedrock2/src/bedrock2 bedrock2 -Q $BED/bedrock2/src/bedrock2Examples bedrock2Examples -Q $BED/compiler/src/compiler compiler -Q $BED/LiveVerif/src/LiveVerif LiveVerif -Q $BED/processor/src/processor processor -Q $BED/deps/kami/Kami Kami -Q $W ''"
+flags="-Q $BED/deps/coqutil/src/coqutil coqutil -Q $BED/deps/riscv-coq/src/riscv riscv -Q $BED/bedrock2/src/bedrock2 bedrock2 -Q $BED/bedrock2/src/bedrock2Examples bedrock2Examples -Q $BED/compiler/src/compiler compiler -Q $BED/LiveVerif/src/LiveVerif LiveVerif -Q $BED/processor/src/processor processor -Q $BED/deps/kami/Kami Kami -Q $W '' -Q ${WP:-$HOME/t14p} processor"
 cd "$W"
 for f in "$@"; do
   cp "$SRC/$f.v" "$W/$f.v"
