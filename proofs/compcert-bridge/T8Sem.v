@@ -197,6 +197,8 @@ Qed.
 Theorem producer_run_loop_sys (Hp: Archi.ptr64 = false) (m0: Memory.Mem.mem) (Hm0: Genv.init_mem (T8Prod.prog Hp) = Some m0)
   (wf: nat -> T8Sim.W) (k: nat) :
   exists (S': Asm.regset) (Ls: list T8Run2.seg), T8Prod.Inv (Z.of_nat k mod 20) S' /\
+    T8Run2.runx_ok (T8Prod.ge Hp) (T8Prod.fmain Hp) T8Prod.bmain 8216 T8Producer.symtab T8Prod.symaddr T8Prod.stubv T8Prod.stubr
+      T8Prod.rs0 m0 (6 + (k * 15 + 0)) S' (T8Prod.mD m0) /\
     T8Run2.stepsSegs (T8Link.laddr T8Prod.bmain 8216 (T8Producer.code_main Hp) T8Prod.symaddr) Ls T8Prod.s0
       (fun s2 => T8Sim.srel (T8Link.laddr T8Prod.bmain 8216 (T8Producer.code_main Hp) T8Prod.symaddr) S' s2 /\
                  T8Mem.mrel (T8Link.laddr T8Prod.bmain 8216 (T8Producer.code_main Hp) T8Prod.symaddr) (T8Prod.mD m0) s2).
@@ -211,6 +213,8 @@ Qed.
 Theorem consumer_run_loop_sys (Hp: Archi.ptr64 = false) (m0: Memory.Mem.mem) (Hm0: Genv.init_mem (T8Cons.prog Hp) = Some m0)
   (wf: nat -> T8Sim.W) (k: nat) :
   exists (R': Asm.regset) (Ls: list T8Run2.seg), R' Asm.PC = Values.Vptr T8Cons.bmain (Integers.Ptrofs.repr 4) /\
+    T8Run2.runx_ok (T8Cons.ge Hp) (T8Cons.fmain Hp) T8Cons.bmain 12312 T8Consumer.symtab T8Cons.symaddr T8Cons.stubv T8Cons.stubr
+      T8Cons.rs0 m0 (4 + (k * 8 + 0)) R' (T8Cons.mC m0) /\
     T8Run2.stepsSegs (T8Link.laddr T8Cons.bmain 12312 (T8Consumer.code_main Hp) T8Cons.symaddr) Ls T8Cons.s0
       (fun s2 => T8Sim.srel (T8Link.laddr T8Cons.bmain 12312 (T8Consumer.code_main Hp) T8Cons.symaddr) R' s2 /\
                  T8Mem.mrel (T8Link.laddr T8Cons.bmain 12312 (T8Consumer.code_main Hp) T8Cons.symaddr) (T8Cons.mC m0) s2).

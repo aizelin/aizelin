@@ -9,8 +9,8 @@
     de l'état de riscv-coq, telle que, pour tout état en relation au départ ([srel], [mrel]) et pour tout comportement de
     l'[ecall] permis par [ecall_contract] (valeur [w] fixée par segment), l'exécution mène à un état en relation avec l'état
     d'arrivée de CompCert.
-    CE QUE CE N'EST PAS : une exécution concrète (états initiaux de CompCert, [genv], mémoire du [.rodata]) ni la preuve de
-    [ecall_contract] (lots L1 seconde moitié et L2 de docs/t8-plan.md). *)
+    CE QUE CE N'EST PAS : une exécution concrète (celle-ci est faite dans T8Prod.v et T8Cons.v : états initiaux de CompCert,
+    [genv], mémoire de [Genv.init_mem]) ni la preuve de [ecall_contract] (lot L2 de docs/t8-plan.md). *)
 
 From Coq Require Import ZArith List Lia FunctionalExtensionality.
 Require Import riscv.Utility.Utility riscv.Utility.Monads riscv.Utility.FreeMonad.

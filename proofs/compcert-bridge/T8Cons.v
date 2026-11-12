@@ -9,7 +9,8 @@
     de [sys_yield].  L'autre branche (un message reçu) se termine sur cette écriture : elle est la BORNE de l'exécution, pas un
     théorème (le [sw] vers une adresse entière est bloquant dans [Asm.exec_instr]).
 
-    CE QUE C'EST : [consumer_run_sim]. CE QUE CE N'EST PAS : la branche avec message, le tour suivant de la boucle. *)
+    CE QUE C'EST : [consumer_run_sim] ; [consumer_run_loop] conclut aussi [runx_ok ... rs0 m0 n R' mC] (R' est l'état d'arrivée
+    d'une exécution de CompCert). CE QUE CE N'EST PAS : la branche avec message, le tour suivant de la boucle. *)
 
 From Coq Require Import ZArith List Lia Bool String.
 Require Import riscv.Utility.Utility riscv.Utility.Monads riscv.Utility.FreeMonad.
@@ -603,6 +604,7 @@ Theorem consumer_run_loop (wf: nat -> W)
   (Hr : exists t, external_call ef_recv ge [Vint n0] mC t (Vint Int.mone) mC)
   (Hy : exists t, external_call ef_yield ge [] mC t Vundef mC) (k: nat) :
   exists (R': regset) (Ls: list seg), R' PC = Vptr bmain (Ptrofs.repr 4) /\
+    runx_ok ge fmain bmain 12312 symtab symaddr stubv stubr rs0 m0 (4 + (k * 8 + 0)) R' mC /\
     stepsSegs addrf Ls s0 (fun s2 => srel addrf R' s2 /\ mrel addrf mC s2).
 Proof.
   destruct (ctours wf Hr Hy k 0%nat Q4 PC4) as (R' & HR & K).
@@ -610,7 +612,7 @@ Proof.
   destruct (Consumer_main_link_hyps Hp) as (ls & L & Hlay & Hexp & Ha0 & Hlen & Hrange).
   destruct (sim_runx ge fmain bmain addr_main symtab ls L symaddr Hp big_endian_false Hlay Hexp Ha0 Hrange Hlen stubv stubr
               (4 + (k * 8 + 0)) rs0 m0 R' mC Rn) as [Ls HLs].
-  exists R', Ls. split; [exact HR | exact (HLs s0 srel0 mrel0)].
+  exists R', Ls. split; [exact HR | split; [exact Rn | exact (HLs s0 srel0 mrel0)]].
 Qed.
 
 End Mem0.
