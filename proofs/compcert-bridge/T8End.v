@@ -33,7 +33,7 @@
     8. [npn = 2] : plus de deux processus non traité.
 
     NON ÉTABLI, explicitement : (a) [Dyn] (le bon état de départ : mémoire de l'image, contextes, CSR) n'est établi pour aucun
-    des états de départ des deux programmes ; (b) [Hdiff], [Hread] et [Rz] ne sont pas déchargées pour les deux programmes ;
+    des états de départ des deux programmes ; (b) [Hdiff] est réduite à [DiffInv] (vrai pour [ctxs_img], conservé par [NextRound], non relié à l état de départ des deux programmes) ; [Hread] et [Rz] ne sont pas déchargées ;
     (c) la composition L1 ∘ L2 ∘ L3 (exécution concrète de CompCert, contrat du noyau, restriction à riscv-coq) n'est pas
     énoncée : ce fichier n'énonce que deux briques de l'interface.  [ecall_contract_img] est conditionnel à ces hypothèses. *)
 Require Import Coq.Lists.List.
