@@ -1,6 +1,6 @@
 #!/bin/bash
-# T6 : imprime en Bluespec le modèle Kami `sysMem` (proofs/kernel/KSysMem.v, KSysExtr.sysMemX/Y/Z : mémoire de 2^8,
-# 2^9 et 2^15 octets) avec l'imprimeur de Kami (le même, patché, que scripts/regen-verilog.sh pour le processeur) :
+# T6 : imprime en Bluespec le modèle Kami `sysMem` (proofs/kernel/KSysMem.v, KSysExtr.sysMemX/Y/W/Z : mémoire de 2^8,
+# 2^9, 2^10 et 2^15 octets) avec l'imprimeur de Kami (le même, patché, que scripts/regen-verilog.sh pour le processeur) :
 # Rocq (extraction) -> Target.ml -> PP.ml -> SysMem_<lg>.bsv. Les résultats sont comparés aux copies figées
 # verif/formal/gen-t6/SysMem_<lg>.bsv, que scripts/formal-t6.sh compile ensuite (bsc) sans Rocq ; enfin
 # scripts/t6-param.py contrôle que les trois tailles ne diffèrent que par leurs constantes de taille.
@@ -31,7 +31,7 @@ patch -p1 < "$root/patches/kami/0004-imprimeur-bluespec-extensions-typees.patch"
 cp Kami/Ext/Ocaml/PP.ml PP.ml
 sed -i 's/(match targetB iAddrSize with/(match targetB with/' Main.ml
 rc=0
-for pair in sysMemX:8 sysMemY:9 sysMemZ:15; do
+for pair in sysMemX:8 sysMemY:9 sysMemW:10 sysMemZ:15; do
   name=${pair%%:*}; lg=${pair##*:}
   echo "== extraction et impression de $name (mémoire de 2^$lg octets)"
   d="$out/ex$lg"; mkdir -p "$d"

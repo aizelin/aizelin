@@ -43,9 +43,9 @@ for l in "assign obtain_rq_get = rqs\$D_OUT ;" "assign RDY_obtain_rq_get = rqs\$
   grep -qF -- "$l" "$GEN/mkTop.v" || { echo "ERREUR : câblage de la file introuvable dans $GEN/mkTop.v : $l" >&2; exit 3; }
 done
 echo "== câblage des files rqs/rss de $GEN/mkTop.v conforme à t6_top.v"
-compile_model() { # $1 dossier  $2 SysMem.bsv ; produit $1/mkG_ns.v
+compile_model() { # $1 dossier  $2 SysMem.bsv  [$3 option du glue : --shift] ; produit $1/mkG_ns.v
   mkdir -p "$1"
-  python3 "$root/scripts/t6-bsv-glue.py" "$2" "$1/SysMemG.bsv"
+  python3 "$root/scripts/t6-bsv-glue.py" "$2" "$1/SysMemG.bsv" ${3-}
   ( cd "$1" && "$BSC" -verilog -aggressive-conditions +RTS -K100M -RTS -steps 2000000000 -g mkG -u SysMemG.bsv > bsc.log 2>&1 ) || { grep -i error -A6 "$1/bsc.log" >&2; return 3; }
   python3 "$root/scripts/t6-ns.py" "$1/mkG.v" "$1/mkG_ns.v"
 }
@@ -60,11 +60,17 @@ for lg in $SIZES; do
     # contre-épreuve côté modèle : le registre SPI de sélection de puce n'est plus un périphérique du modèle
     sed "s/32'h10024018/32'h10024019/" "$frozen/SysMem_$lg.bsv" > SysMem_mut.bsv
     cmp -s SysMem_mut.bsv "$frozen/SysMem_$lg.bsv" && { echo "mutation du modèle non appliquée" >&2; exit 3; }
-    compile_model "$d/m_mut" SysMem_mut.bsv & p2=$!
+    compile_model "$d/m_mut" SysMem_mut.bsv --shift & p2=$!
   fi
-  compile_model "$d/m_ok" "$frozen/SysMem_$lg.bsv" || exit 3
+  compile_model "$d/m_ok" "$frozen/SysMem_$lg.bsv" --shift || exit 3
   [ -z "${p2-}" ] || wait $p2 || exit 3
   cp m_ok/mkG_ns.v mkG_ns.v
+  if [ $first = 1 ] && [ "${EQUIV-1}" != 0 ]; then
+    # la forme « décalage » égale la forme d'origine du glue (accès au vecteur par update/indice), pour tout état et toute entrée
+    compile_model "$d/m_orig" "$frozen/SysMem_$lg.bsv" || exit 3
+    echo "== équivalence forme d'origine / forme décalage à 2^$lg octets $(date +%T)"
+    bash "$root/scripts/t6-equiv.sh" m_orig/mkG_ns.v m_ok/mkG_ns.v m_mut/mkG_ns.v "$d/equiv" || rc=1
+  fi
   python3 "$root/scripts/formal-t6.py" --fifo2 "$BSC_LIB/FIFO2.v" FIFO2_t6.v
   python3 "$root/scripts/formal-t6.py" --system ../system.v mkG_ns.v system_t6.v
   cp "$root/verif/formal/t6_top.v" .

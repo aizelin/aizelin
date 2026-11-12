@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """T6 : le Bluespec imprimé de `sysMem` ne dépend de la taille de la mémoire que par trois constantes.
 
-Usage : t6-param.py <dossier de SysMem_8.bsv SysMem_9.bsv SysMem_15.bsv>
+Usage : t6-param.py <dossier de SysMem_8.bsv SysMem_9.bsv SysMem_10.bsv SysMem_15.bsv>
 
-Compare les trois impressions (mémoire de 2^8, 2^9 et 2^15 octets) après avoir remplacé : la taille du vecteur
+Compare les trois impressions (mémoire de 2^8, 2^9, 2^10 et 2^15 octets) après avoir remplacé : la taille du vecteur
 mémoire, son initialisation à zéro, et la borne de la fenêtre RAM (`x < 2^lg`). Si le reste est identique mot pour
 mot, la construction du modèle ne dépend pas de la taille, et le miter de `scripts/formal-t6.sh` (256 et 512 octets)
 porte sur la même logique que la taille déployée (32 Kio), que `bsc` ne compile pas en un temps raisonnable.
@@ -26,10 +26,10 @@ def norm(lg):
 
 ref = norm(8)
 ok = True
-for lg in (9, 15):
+for lg in (9, 10, 15):
     if norm(lg) != ref:
         print("ERREUR : SysMem_%d.bsv diffère de SysMem_8.bsv au-delà des constantes de taille" % lg)
         ok = False
 if ok:
-    print("SysMem_8, SysMem_9 et SysMem_15 : identiques aux constantes de taille près (vecteur, zéros, fenêtre)")
+    print("SysMem_8, 9, 10 et 15 : identiques aux constantes de taille près (vecteur, zéros, fenêtre)")
 sys.exit(0 if ok else 1)

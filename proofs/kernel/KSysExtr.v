@@ -34,3 +34,6 @@ Definition sysMemX : Modules := sysMemL 8 8 Default.
     que par les trois constantes de taille. *)
 Definition sysMemY : Modules := sysMemL 9 9 Default.
 Definition sysMemZ : Modules := sysMemL 15 15 Default.
+
+(** 1 Kio : troisième point de contrôle du miter (la forme « décalage » du glue le compile en quelques minutes). *)
+Definition sysMemW : Modules := sysMemL 10 10 Default.
