@@ -155,7 +155,7 @@ Valeur de `a1` à la reprise (`Wspec`, 2026-11-12) : `ecall_contract_img` donne 
 
 Mise au point sur la portée : `ecall_contract_img` est conditionnel à `Dyn` (le bon état de départ), `Hdiff`, `Hread` et `Rz`, qui ne sont déchargées pour aucun des deux programmes ; la composition L1 ∘ L2 ∘ L3 (exécution concrète de CompCert, contrat du noyau, restriction à riscv-coq) n'est pas énoncée.
 
-`Hdiff` se réduit à `DiffInv ctxs` (`T8KernelSp.v` : `diff_inv_hdiff`) : `DiffInv ctxs_img` est démontré (`diff_inv_img`), `DiffInv` se conserve d un tour à l autre (`trap_cell0`, `diff_step`) et `ecall_exec_img_di` exporte l état du tour suivant (`NextRound` : `Dyn`, garde-fous et `DiffInv`). Non établi : que l état de départ des deux programmes ait pour `ctxs` celui de `ctxs_img` (c est `DynBoot` qui le dit, non relié ici à `ecall_exec`). `Dyn`, `Hread` et `Rz` restent non déchargées.
+`Hdiff` se réduit à `DiffInv ctxs` (`T8KernelSp.v` : `diff_inv_hdiff`) ; `DiffInv ctxs_img` est démontré (`diff_inv_img`), se conserve d un tour à l autre (`trap_cell0`, `diff_step`) et `ecall_exec_img_di` exporte l état du tour suivant (`NextRound` : `Dyn`, garde-fous, `DiffInv`). `ecall_exec_boot` décharge `Dyn` et `Hdiff` pour le premier état utilisateur de l image après `boot.s` (depuis `DynBoot`, par `KOut.boot_good2_w`). Non établi : que les binaires de cette image soient ceux compilés par CompCert pour `T8Prod`/`T8Cons` ; `Hread` et `Rz` restent non déchargées.
 
 ### Bout en bout (`proofs/compcert-bridge/T8End.v`)
 

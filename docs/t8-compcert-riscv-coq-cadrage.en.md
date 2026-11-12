@@ -155,7 +155,7 @@ Value of `a1` at the resumption (`Wspec`, 2026-11-12): `ecall_contract_img` give
 
 Scope note: `ecall_contract_img` is conditional on `Dyn` (the good starting state), `Hdiff`, `Hread` and `Rz`, none of which is discharged for either program; the composition L1 ∘ L2 ∘ L3 (CompCert concrete execution, kernel contract, restriction to riscv-coq) is not stated.
 
-`Hdiff` reduces to `DiffInv ctxs` (`T8KernelSp.v`: `diff_inv_hdiff`): `DiffInv ctxs_img` is proved (`diff_inv_img`), `DiffInv` is preserved from one round to the next (`trap_cell0`, `diff_step`) and `ecall_exec_img_di` exports the next-round state (`NextRound`: `Dyn`, guards and `DiffInv`). Not established: that the starting state of the two programs has the `ctxs` of `ctxs_img` (`DynBoot` says so, not linked here to `ecall_exec`). `Dyn`, `Hread` and `Rz` remain undischarged.
+`Hdiff` reduces to `DiffInv ctxs` (`T8KernelSp.v`: `diff_inv_hdiff`); `DiffInv ctxs_img` is proved (`diff_inv_img`), preserved from round to round (`trap_cell0`, `diff_step`), and `ecall_exec_img_di` exports the next-round state (`NextRound`: `Dyn`, guards, `DiffInv`). `ecall_exec_boot` discharges `Dyn` and `Hdiff` for the first user state of the image after `boot.s` (from `DynBoot`, via `KOut.boot_good2_w`). Not established: that the binaries of that image are the ones CompCert compiled for `T8Prod`/`T8Cons`; `Hread` and `Rz` remain undischarged.
 
 ### End to end (`proofs/compcert-bridge/T8End.v`)
 

@@ -789,6 +789,31 @@ Proof.
   exact (diff_inv_hdiff _ curp ctxs eq_refl ltac:(vm_compute in Hc; exact Hc) HDI).
 Qed.
 
+(** Dyn, PmpAny, UHi, ..., Hdiff déchargées pour le premier état utilisateur de l'image, après [boot.s] : le noyau
+    ([KOut.boot_good2_w]) donne l'état de départ de [ecall_exec_img_di], [diff_inv_img] donne [DiffInv]. *)
+Require KOut KImageHex.
+Theorem ecall_exec_boot (mb : RiscvMachine.RiscvMachine) (h : HW) :
+  @hw_okM 32 h -> DynBoot imgP (Wd 0) ctxs_img qs_img KImageHex.R_img mb -> UHi (RiscvMachine.getMem mb) ->
+  forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+               (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
+  exists m mc h2, s0 = G0 m mc h2 /\ Dyn imgP (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 /\
+    runsToNonDet.runsTo XS s0
+      (fun s2 => (exists m' c1 pcE, RiscvMachine.getPc m' = pcZ pcE /\ TrapSite pcE (RiscvMachine.getRegs m') /\
+                    ExecOut imgP (h_pmpcfg0 h2) 0%nat qs_img m' s2 c1) /\
+                 NextRound imgP (cs_of (Wd 0) ctxs_img qs_img) (Wd 0) ctxs_img s2).
+Proof.
+  intros Hok DB Hhi s0 Hs0.
+  assert (Hc : ZToReg 0x840 = ctx_of (pr_cbase imgP) (W2N (Wd 0))) by (vm_compute; reflexivity).
+  destruct (KOut.boot_good2_w imgP mb h (Wd 0) ctxs_img qs_img KImageHex.R_img eq_refl eq_refl Hc Hok DB Hhi ctxs_img_all ctxs_img_cfg0 s0 Hs0)
+    as (m & mc & h2 & Hs & HD & Hpa & Hhi2 & Hnpc & Hu & Hca & Hpp & _ & _).
+  exists m, mc, h2. refine (conj Hs (conj HD _)).
+  rewrite Hs.
+  change 0%nat with (W2N (Wd 0)).
+  refine (ecall_exec_img_di (cs_of (Wd 0) ctxs_img qs_img) (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 HD Hpa Hhi2 Hnpc Hu Hca Hpp _ diff_inv_img).
+  exists []. apply CRnil.
+Qed.
+
+Print Assumptions ecall_exec_boot.
 Print Assumptions diff_inv_img.
 Print Assumptions ecall_exec_img_di.
 
