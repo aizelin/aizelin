@@ -32,7 +32,7 @@ Total estimé : 2 à 4 semaines (au-delà d'une semaine), le risque étant dans 
 | Lot | Contenu | Estimation |
 |---|---|---|
 | **1** | Cadrage (ce document) ; notion de pas comptés `runsToN` (ou postcondition sur `getMetrics`) et lemme de transport de `UT`/`RT` vers une version comptée ; énoncé du théorème conditionnel (§3) avec `B` paramètre | 2 à 3 jours |
-| 2 | Bornes en instructions des règles `UT_*` et du consommateur/producteur CompCert (boucles de `main` : lire les binaires) | 1 semaine |
+| **2** | Bornes en instructions des règles `UT_*` et des phases des deux programmes : `KernelUTN`, `KernelUProdN`, `KernelUConsN`, `KernelUSysN` (engendrés par `scripts/mk-utn.py`), `user_UTN` : **au plus 17 instructions entre deux `ecall`**, **fait** (le code de chaque phase est sans boucle : toute boucle de `main` passe par un `ecall`) | 1 semaine (réel : une journée) |
 | 3 | Borne du noyau compilé (métriques de `compiler_correct_wp`) et des stubs `trap_entry`/`trap_exit` | 1 à 2 semaines |
 | 4 | Assemblage : `B` explicite par caractère, théorème (L), puis conditionnel (§3) ; `Print Assumptions`, clone neuf | 3 à 5 jours |
 

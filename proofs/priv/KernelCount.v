@@ -1,0 +1,45 @@
+(** * Pas comptés : [runsToN step n s P] — toute exécution depuis [s] atteint [P] en au plus [n] pas.
+    Monotonie, affaiblissement, transitivité (comptes additionnés), oubli vers [runsTo].  Aucun axiome. *)
+
+Require Import Coq.Arith.Arith Coq.micromega.Lia.
+Require Import riscv.Utility.runsToNonDet.
+
+Section Counted.
+  Context {State : Type}.
+  Variable step : State -> (State -> Prop) -> Prop.
+
+  Inductive runsToN : nat -> State -> (State -> Prop) -> Prop :=
+    | rtnDone : forall n s P, P s -> runsToN n s P
+    | rtnStep : forall n s P mid, step s mid ->
+        (forall s', mid s' -> runsToN n s' P) -> runsToN (S n) s P.
+
+  Lemma runsToN_mono n m s P : n <= m -> runsToN n s P -> runsToN m s P.
+  Proof.
+    intros Hnm H. revert m Hnm. induction H as [n s P HP | n s P mid Hs Hmid IH]; intros m Hnm.
+    - exact (rtnDone _ _ _ HP).
+    - destruct m as [|m]; [lia|].
+      exact (rtnStep m s P mid Hs (fun s' H' => IH s' H' m ltac:(lia))).
+  Qed.
+
+  Lemma runsToN_weaken n s P Q : runsToN n s P -> (forall t, P t -> Q t) -> runsToN n s Q.
+  Proof.
+    intros H HPQ. induction H as [n s P HP | n s P mid Hs Hmid IH].
+    - exact (rtnDone _ _ _ (HPQ _ HP)).
+    - exact (rtnStep n s Q mid Hs (fun s' h => IH s' h HPQ)).
+  Qed.
+
+  Lemma runsToN_trans n m s P Q :
+    runsToN n s P -> (forall t, P t -> runsToN m t Q) -> runsToN (n + m) s Q.
+  Proof.
+    intros H HPQ. induction H as [n s P HP | n s P mid Hs Hmid IH].
+    - exact (runsToN_mono m (n + m) s Q ltac:(lia) (HPQ _ HP)).
+    - exact (rtnStep (n + m) s Q mid Hs (fun s' h => IH s' h HPQ)).
+  Qed.
+
+  Lemma runsToN_runsTo n s P : runsToN n s P -> runsToNonDet.runsTo step s P.
+  Proof.
+    intros H. induction H as [n s P HP | n s P mid Hs Hmid IH].
+    - exact (runsToDone _ _ _ HP).
+    - exact (runsToStep _ _ _ _ Hs IH).
+  Qed.
+End Counted.

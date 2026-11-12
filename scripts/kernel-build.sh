@@ -28,6 +28,10 @@ Require processor.KamiHwProg KHwProg.
 Print Assumptions processor.KamiHwProg.proc_step_class.
 Print Assumptions processor.KamiHwProg.spec_step.
 Print Assumptions processor.KamiHwProg.p4mm_spec_progress.
+Require processor.KernelUSysN KBound.
+Print Assumptions processor.KernelUSysN.user_UTN.
+Print Assumptions processor.KernelCount.runsToN_trans.
+Print Assumptions KBound.gap_deadline.
 Print Assumptions KHwProg.liveI_ev.
 Print Assumptions KHwProg.hinvO_ev.
 Print Assumptions KHwProg.p4mm_output_progress.
