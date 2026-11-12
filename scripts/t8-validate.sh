@@ -63,8 +63,10 @@ done
 # L1 seconde moitié : exécution concrète du producteur (Genv.init_mem, mémoire plate = image du binaire, 12 pas dont l'appel externe).
 cp "$root/proofs/compcert-bridge/T8Prod.v" "$R"/
 (cd "$R" && rocq c "${flags[@]}" T8Prod.v > T8Prod.log 2>&1) || { grep -v "^Warning" "$R/T8Prod.log" | head -30; echo "ÉCHEC : T8Prod" >&2; exit 1; }
+cp "$root/proofs/compcert-bridge/T8Cons.v" "$R"/
+(cd "$R" && rocq c "${flags[@]}" T8Cons.v > T8Cons.log 2>&1) || { grep -v "^Warning" "$R/T8Cons.log" | head -30; echo "ÉCHEC : T8Cons" >&2; exit 1; }
 # Axiomes de chaque théorème (attendu : aucun).
-{ echo "From t8 Require Import T8Producer T8Consumer T8Sim T8Link T8Mem T8Step T8Run T8Ext T8Run2 T8Prod."
+{ echo "From t8 Require Import T8Producer T8Consumer T8Sim T8Link T8Mem T8Step T8Run T8Ext T8Run2 T8Prod T8Cons."
   for f in Producer Consumer; do
     grep -E "^Theorem " "$R/T8$f.v" | sed -E 's/^Theorem ([A-Za-z0-9_]+) .*/\1/' | while read -r t; do echo "Print Assumptions $t."; done
   done; } > "$R/T8Assump.v"
@@ -75,7 +77,8 @@ for t in sim_ext_void sim_ext_recv step_jalr0 and_lnot1; do echo "Print Assumpti
 for t in sim_run steps_app; do echo "Print Assumptions T8Run.$t." >> "$R/T8Assump.v"; done
 for t in sim_instr_all; do echo "Print Assumptions T8Step.$t." >> "$R/T8Assump.v"; done
 for t in sim_lbu sim_sw sim_sw_ptr sim_sw_undef sim_add_ptr sim_allocframe rdb_storew_in rdb_storew_out load_store_in; do echo "Print Assumptions T8Mem.$t." >> "$R/T8Assump.v"; done
-for t in producer_run_sim producer_run_sim2 producer_runx producer_runx2 producer_init_mem srel0 mrel0 sep_of load0; do echo "Print Assumptions T8Prod.$t." >> "$R/T8Assump.v"; done
+for t in producer_run_sim producer_run_sim2 producer_run_loop producer_runx producer_runx2 producer_init_mem srel0 mrel0 sep_of load0; do echo "Print Assumptions T8Prod.$t." >> "$R/T8Assump.v"; done
+for t in consumer_run_sim consumer_run_loop consumer_runx consumer_init_mem srel0 mrel0 sep_of load0; do echo "Print Assumptions T8Cons.$t." >> "$R/T8Assump.v"; done
 (cd "$R" && rocq c "${flags[@]}" T8Assump.v > T8Assump.log 2>&1) || { cat "$R/T8Assump.log" | head; exit 1; }
 OKAX="^(Archi\.ptr64 : bool|Asm\.(high|low)_half|Events\.(external_functions_sem|inline_assembly_sem)|FunctionalExtensionality\.functional_extensionality_dep|Classical_Prop\.classic|ClassicalDedekindReals\.(sig_not_dec|sig_forall_dec)|PropExtensionality\.propositional_extensionality|Eqdep\.Eq_rect_eq\.eq_rect_eq)"
 # Axiomes admis : Parameters de CompCert (Archi.ptr64, cité dans l'hypothèse Archi.ptr64 = false des énoncés ; Asm.high_half/low_half
@@ -89,7 +92,7 @@ fi
 # Axiomes des théorèmes de T8Real (L3) et T8Kernel (L2) : les mêmes classiques/Parameters que ci-dessus, rien d'autre.
 { echo "From t8 Require Import T8Real."; [ $KERNEL = 1 ] && echo "From t8 Require Import T8Kernel T8KernelSp."
   for th in ia_restriction run_restriction run_restriction_priv translate_is_return cycle_restriction iaG_ia stepG_step stepG_addi stepG_add stepG_lui stepG_slli stepG_auipc stepG_lbu stepG_sw stepG_jal stepG_jalr stepG_beq run1_restriction leak_addi leak_add leak_lui leak_slli leak_auipc leak_jal leak_lbu leak_sw leak_jalr leak_beq; do echo "Print Assumptions T8Real.$th."; done
-  if [ $KERNEL = 1 ]; then for th in ecall_contract_from_roundtrip reduce_Rm ctxs_roundtrip roundtrip_regs ecall_contract_from_kernel; do echo "Print Assumptions T8Kernel.$th."; done; for th in ksafeGWS_img phaseS ecall_exec ecall_exec_img ecall_contract_exec ecall_contract_img; do echo "Print Assumptions T8KernelSp.$th."; done; fi
+  if [ $KERNEL = 1 ]; then for th in ecall_contract_from_roundtrip reduce_Rm ctxs_roundtrip roundtrip_regs ecall_contract_from_kernel; do echo "Print Assumptions T8Kernel.$th."; done; for th in ksafeGWS_img phaseS ecall_exec ecall_exec_img ecall_contract_exec ecall_contract_img UEnv_code_same CodeReg_low own_disjoint dyn_cfg; do echo "Print Assumptions T8KernelSp.$th."; done; fi
 } > "$R/T8Assump2.v"
 kf=(); [ $KERNEL = 1 ] && kf=(-Q "$KB" '')
 (cd "$R" && rocq c "${pflags[@]}" "${kf[@]}" T8Assump2.v > T8Assump2.log 2>&1) || { head -30 "$R/T8Assump2.log"; exit 1; }
@@ -99,7 +102,7 @@ if [ "$n2" != "$t2" ]; then echo "relevé des axiomes de T8Real/T8Kernel incompl
 if grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump2.log" | grep -Ev "$OKAX" | grep -q .; then
   echo "axiome inattendu (T8Real/T8Kernel) :" >&2; grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump2.log" | grep -Ev "$OKAX" >&2; exit 1
 fi
-echo "T8Real : ia_restriction, run_restriction(_priv), cycle_restriction ; T8Kernel : $( [ $KERNEL = 1 ] && echo 'ecall_contract_img (sans Hsp ni Hmem ; Hdom, Hcov sur le programme)' || echo 'non compilé' ) : $t2 relevés d'axiomes"
+echo "T8Real : ia_restriction, run_restriction(_priv), cycle_restriction ; T8Kernel : $( [ $KERNEL = 1 ] && echo 'ecall_contract_img (sans Hsp ni Hmem ; Hread, Hdom, Hdiff sur le programme)' || echo 'non compilé' ) : $t2 relevés d'axiomes"
 echo "T8 : $t théorèmes (fonctions, données, rejets de toutes les altérations d'un bit, simulations par instruction), axiomes : Parameters de CompCert (Archi.ptr64, Asm.high_half/low_half) et axiomes classiques de la bibliothèque"
 echo "   producer : $(grep -c '^Theorem' "$R/T8Producer.v") théorèmes ; consumer : $(grep -c '^Theorem' "$R/T8Consumer.v")"
 
