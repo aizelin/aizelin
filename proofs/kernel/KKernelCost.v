@@ -34,12 +34,12 @@ Open Scope Z_scope. Open Scope string_scope. Open Scope ilist_scope.
 
 Local Existing Instance coqutil.Map.SortedListString.map.
 Local Existing Instance coqutil.Map.SortedListString.ok.
-Local Instance mem32 : map.map (bits 32) Init.Byte.byte := SortedListWord.map 32 byte.
-Local Instance mem32_ok : map.ok mem32 := SortedListWord.ok 32 byte.
-Local Instance localsL32 : map.map Z (bits 32) := SortedListZ.map (bits 32).
-Local Instance localsL32_ok : map.ok localsL32 := SortedListZ.ok _.
+Existing Instance KCompile.mem32.
+Existing Instance KCompile.mem32_ok.
+Existing Instance KCompile.localsL32.
+Existing Instance KCompile.localsL32_ok.
 Local Instance localsH32: map.map string (bits 32) := SortedListString.map (bits 32).
-Local Instance localsH32_ok : map.ok localsH32 := SortedListString.ok _.
+Existing Instance KCompile.localsH32_ok.
 Local Instance RV32I_bitwidth: FlatToRiscvCommon.bitwidth_iset 32 RV32IM := eq_refl.
 
 (** Bornes syntaxiques de [kernel_trap] : calculées. *)
