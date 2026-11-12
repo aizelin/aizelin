@@ -32,7 +32,7 @@ Require Import processor.KernelMT processor.KernelMT2 processor.KernelEmbedS pro
 Require Import processor.KernelPmpProc.
 Require Import KRTEmbed KRTEmbedQ.
 Require Import KChain9 KSafeImg KImageLayout KImageStat KImageBoot KImageEx.
-Require Import processor.KernelUSysR KHwInv KHwOut KOut KBound KBoundSys KBoundDischarge KCycleN KRTEmbedQN2 KKernelCost.
+Require Import processor.KernelUSysR KHwInv KHwOut KOut KLive KImageHex2 KBound KBoundSys KBoundDischarge KCycleN KRTEmbedQN2 KKernelCost processor.KernelHwSim.
 Require Import processor.KernelMTN processor.KernelMT2N processor.KernelCount.
 
 Open Scope Z_scope.
@@ -264,6 +264,25 @@ Theorem output_char_cycles_img (ret : nat -> Prop) :
     forall c, exists d, Retire ret c (4 * (17 + Bk_img)) d /\ d <= c + 9 * (4 * (17 + Bk_img)).
 Proof.
   intros Hgap k s Hg. exact (output_char_cycles_final Bk_img ret ksafeGWN_img_final Hgap k s Hg).
+Qed.
+
+(** L'énoncé « en pas », sans aucune hypothèse matérielle : un théorème sur la machine de spécification seule. *)
+Theorem output_char_steps_img : forall k s, GoodO k s -> runsToN XS (4 * (17 + Bk_img)) s (GoodO (S k)).
+Proof.
+  intros k s Hg. exact (goodO_reach_cnt Bk_img (kernelbound_of_ksafe Hled_img Bk_img ksafeGWN_img_final) k s Hg).
+Qed.
+
+(** Le dernier maillon rendu explicite : si l'exécution matérielle se projette sur la spécification par cycles
+    ([HwSim XS exec ret], lot 5.1) et fait un pas toutes les 9 cycles, un caractère de plus est écrit avant
+    [c + 9 · 12 480] cycles. *)
+Theorem output_char_cycles_sim (exec : nat -> MPrivMachine) (ret : nat -> bool) :
+  HwSim XS exec ret ->
+  (forall i, exists j, i <= j /\ j <= i + 8 /\ ret j = true) ->
+  forall k c, GoodO k (exec c) ->
+    exists d, c <= d /\ d <= c + 9 * (4 * (17 + Bk_img)) /\ GoodO (S k) (exec d).
+Proof.
+  intros Hs Hgap k c Hg.
+  exact (cycles_bound XS exec ret (GoodO (S k)) Hs Hgap _ c (output_char_steps_img k _ Hg)).
 Qed.
 
 Eval vm_compute in Bk_img.

@@ -39,6 +39,9 @@ Require KBoundDischarge KSafeN.
 Print Assumptions KBoundDischarge.kernelbound_of_ksafe.
 Print Assumptions KSafeN.ksafeGWN_img_final.
 Print Assumptions KSafeN.output_char_cycles_img.
+Print Assumptions KSafeN.output_char_steps_img.
+Print Assumptions KSafeN.output_char_cycles_sim.
+Print Assumptions processor.KernelHwSim.cycles_bound.
 Print Assumptions processor.KernelCount.runsToN_of_metric.
 Require processor.KernelCountRun processor.KernelCountGate KKernelCostLog KRTEmbedQN.
 Print Assumptions processor.KernelCount.runsToN_of_metric_inv.
