@@ -28,9 +28,12 @@
     - la réciproque [T8Sim.step i s P] ⇒ [stepG Dom i s P] sous les gardes, pour [Addi], [Add], [Lui], [Slli], [Auipc], [Lbu],
       [Sw], [Jal], [Jalr], [Beq] ([stepG_addi]…), soit les dix formes de T8Step.v.
 
+    - [run_restriction_metric], [run_restriction_priv_metric] : mêmes énoncés pour MetricMinimalMMIO et pour PrivPlatform à
+      métriques ([MPrivMachine], celle des preuves du noyau, [Rpm]).
+
     CE QUI NE L'EST PAS.
-    - MetricMinimalMMIO (mêmes actions plus la mise à jour des métriques) et [PrivPlatform] à métriques ne sont pas traités
-      séparément ;
+    - les lemmes par forme ([stepG_*], [leak_*], [cycle_restriction], [run1_restriction]) pour la monade à métriques :
+      ses programmes sont ceux de la monade sans métriques à la mise à jour des métriques près ; à refaire par calcul ;
     - les accès de tailles autres que l'octet lu et le mot écrit, les CSR, le mode, l'[ecall].
     Les gardes sont des hypothèses sur la trace, pas des conséquences de [ia]. *)
 From Coq Require Import ZArith List Lia Bool.
@@ -41,6 +44,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Monads riscv.Utility.FreeMona
 Require Import riscv.Utility.Words32Naive riscv.Utility.MkMachineWidth.
 Require Import riscv.Spec.Decode riscv.Spec.Machine riscv.Spec.ExecuteI riscv.Spec.Primitives.
 Require Import riscv.Spec.VirtualMemory riscv.Spec.LeakageOfInstr riscv.Platform.Run.
+Require Import riscv.Platform.MetricRiscvMachine riscv.Platform.MetricMinimalMMIO riscv.Platform.MetricMaterializeRiscvProgram.
 Require Import riscv.Platform.MaterializeRiscvProgram riscv.Platform.RiscvMachine riscv.Platform.MinimalMMIO riscv.Platform.Memory.
 Require Import processor.PrivPlatform processor.PmpSpec riscv.Spec.CSRField.
 Require Import t8.T8Validate t8.T8Sim t8.T8Mem.
@@ -515,4 +519,42 @@ Section Real.
   Lemma leak_sw Dom a b imm s : 0 <= a < 32 -> LeakOK Dom (Sw a b imm) s. Proof. intros; lk. Qed.
   Lemma leak_jalr Dom rd a imm s : 0 <= a < 32 -> LeakOK Dom (Jalr rd a imm) s. Proof. intros; lk. Qed.
   Lemma leak_beq Dom a b imm s : 0 <= a < 32 -> 0 <= b < 32 -> LeakOK Dom (Beq a b imm) s. Proof. intros; lk. Qed.
+  (** * Variantes à métriques : MetricMinimalMMIO et PrivPlatform à métriques (celle des preuves du noyau) *)
+  Local Notation MM := (@MetricRiscvMachine 32 _ Regs Mem).
+  Local Notation Mt := (free.free (@action 32 _) (@result 32 _)).
+
+  Theorem run_restriction_metric Dom T (m: Mt T) :
+    forall s (mm: MM) P, Rm Dom s (getMachine mm) ->
+    free.interp (fun a s0 P0 => iaG Dom (snd a) s0 P0) m s P ->
+    free.interp MetricMinimalMMIO.interp_action m mm (fun v mm' => exists s', Rm Dom s' (getMachine mm') /\ P v s').
+  Proof.
+    induction m as [a k IH | x]; intros s mm P R Hi.
+    - rewrite free.interp_act in Hi. destruct Hi as (G & H).
+      rewrite free.interp_act. cbv [MetricMinimalMMIO.interp_action].
+      eapply interpret_action_weaken_post; [| | eapply ia_restriction; [exact R | exact G | exact H]].
+      + intros r b' (s' & R' & Hp). eapply (IH r s' (mkMetricRiscvMachine b' (fst a (getMetrics mm))) P); [exact R' | exact Hp].
+      + intros b' [].
+    - rewrite free.interp_ret in Hi. rewrite free.interp_ret. exists s. split; [exact R | exact Hi].
+  Qed.
+
+  Definition Rpm (Dom: W -> Prop) (cs: PrivRegs) (md: PrivMode) (s: st) (mp: MPrivMachine) : Prop :=
+    Rm Dom s (getMachine (mpbase mp)) /\ mpcsrs mp = cs /\ mpmode mp = md.
+
+  Theorem run_restriction_priv_metric Dom cs md T (m: Mt T) :
+    forall s (mp: MPrivMachine) P, Rpm Dom cs md s mp ->
+    free.interp (fun a s0 P0 => iaG Dom (snd a) s0 P0 /\ GrdP cs md (snd a)) m s P ->
+    free.interpret interp_action_priv m mp (fun v mp' => exists s', Rpm Dom cs md s' mp' /\ P v s') (fun _ => False).
+  Proof.
+    induction m as [a k IH | x]; intros s mp P R Hi.
+    - rewrite free.interp_act in Hi. destruct Hi as ((G & H) & GP).
+      rewrite free.interpret_act. cbv [interp_action_priv].
+      destruct R as (R & Hcs & Hmd).
+      eapply interpret_priv_weaken_post; [| |
+        eapply (ia_restriction_priv Dom cs md (snd a) s (mkPrivMachine (getMachine (mpbase mp)) (mpcsrs mp) (mpmode mp)) _
+                  (conj R (conj Hcs Hmd)) G GP H)].
+      + intros r p' (s' & (R' & Hc' & Hm') & Hp). eapply (IH r s' (rewrap a mp p') P); [|exact Hp].
+        cbv [rewrap Rpm]. cbn. exact (conj R' (conj Hc' Hm')).
+      + intros p' [].
+    - rewrite free.interp_ret in Hi. rewrite free.interpret_ret. exists s. split; [exact R | exact Hi].
+  Qed.
 End Real.
