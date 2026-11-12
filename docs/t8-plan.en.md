@@ -33,3 +33,21 @@ Checked: `git clone -b t8-concrete-run`, then `CCDIR=~/compcert-ast OUT=~/t8-run
 - bedrock2 built by `scripts/j0-build.sh` (`deps/coqutil`, `deps/riscv-coq`, `processor`, `compiler`, `LiveVerif`, `deps/kami`), directory passed as argument (here `~/final-main3/deps/bedrock2`);
 - for T8Kernel: the kernel `.vo` files built by `scripts/kernel-build.sh` in the SAME universe as that bedrock2 (`KB`, here `~/final-main3-kb`, must contain `KChain9.vo`); without `KB`, T8Kernel is not compiled and the script says so;
 - `riscv64-unknown-elf` binutils, `python3`, WSL with at least 8 GB free (T8Prod and T8Cons compile quickly, the kernel build does not).
+
+## L1, second half: concrete execution of the two programs — status (branch `t8-concrete-run`, 2026-11-12)
+
+**Proved** (`T8Prod.v`, `T8Cons.v`, `T8Sem.v`, `T8Cons.sw_vint_stuck`):
+- producer: from the entry of `main`, for any number `k` of loop turns, `producer_run_loop` concludes a `runx_ok` execution of `Asm.exec_instr` (final state `S'`, memory `mD`) and the riscv-coq simulation under `srel`/`mrel`; `producer_run_sim` and `producer_run_sim2` are its first two stages (12 and 20 steps);
+- consumer: `consumer_run_loop`, same statement for the "no message" path (`sys_recv` returns `0xFFFFFFFF`, the branch is taken), for any `k`; `consumer_run_sim` is its first turn (11 steps);
+- bytes of the `sys_*` routines decoded against `void_code` / `recv_code`; `sys_sem` satisfies `extcall_properties`; under `external_functions_sem = sys_sem`, `producer_run_loop_sys` and `consumer_run_loop_sys` have no `external_call` hypothesis left;
+- the `sw` of the "message received" path (integer address to port `0x1001200c`) is stuck in `Asm.exec_instr`: `sw_vint_stuck`.
+
+**Remaining hypotheses** (stated, not proved in these files):
+- the start state is "`main` called by a caller" (`sp` and `ra` chosen in caller blocks), not `Asm.initial_state`; `Archi.ptr64 = false`;
+- `external_functions_sem = sys_sem` (CompCert `Parameter`, instantiated at extraction);
+- the behaviour of riscv-coq's `ecall` (`wf`) is given per segment and related to `ecall_contract` by lot L2 (`t8-kernel-link`), not here;
+- the trace of `sys_send` is empty and CompCert events are not related to kernel messages.
+
+**Out of scope, owner's decision (option A of L5)**: the consumer's "message received" branch (write to the port) has no CompCert execution; option B (volatile port, modified consumer binary) is not done.
+
+**Replay prerequisite**: `scripts/t8-validate.sh` requires a CompCert built with the extended dumper patch (`patches/compcert/`, constructors `Psw_a`, `Plw`…); a CompCert built with the old patch yields a different AST and makes `T8Prod.v` fail.
