@@ -44,14 +44,15 @@ Section Counted.
   Qed.
 End Counted.
 
-(** Du compte à partir d'une métrique : si chaque pas de [step] ajoute exactement 1 à [mu] et a une issue, et si
-    toute fin [P] vérifie [mu <= b], alors [runsTo step s P] donne [mu s <= b] et [runsToN (b - mu s)] (c'est le
-    nombre de pas restants avant la borne : le compteur d'instructions de la machine joue le rôle de [mu]). *)
+(** Du compte à partir d'une métrique : si chaque pas de [step] peut se restreindre à des issues qui ajoutent
+    exactement 1 à [mu] (hypothèse [Hinc] : [mid] n'est qu'un majorant des issues, il peut contenir d'autres états)
+    et a une issue, et si toute fin [P] vérifie [mu <= b], alors [runsTo step s P] donne [mu s <= b] et
+    [runsToN (b - mu s)] (le compteur d'instructions de la machine joue le rôle de [mu]). *)
 Section FromMetric.
   Context {State : Type}.
   Variable step : State -> (State -> Prop) -> Prop.
   Variable mu : State -> nat.
-  Hypothesis Hinc : forall s mid, step s mid -> forall s', mid s' -> mu s' = S (mu s).
+  Hypothesis Hinc : forall s mid, step s mid -> step s (fun s' => mid s' /\ mu s' = S (mu s)).
   Hypothesis Hne : forall s mid, step s mid -> exists s', mid s'.
 
   Theorem runsToN_of_metric (b : nat) (P : State -> Prop) :
@@ -60,14 +61,14 @@ Section FromMetric.
   Proof.
     intros HP s H. induction H as [s P' HP' | s P' mid Hs Hmid IH].
     - split; [exact (HP _ HP')|]. exact (rtnDone _ _ _ _ HP').
-    - destruct (Hne _ _ Hs) as (s0 & Hs0).
-      pose proof (Hinc _ _ Hs _ Hs0) as E0. pose proof (IH _ Hs0 HP) as IH0. destruct IH0 as [B0 _].
+    - pose proof (Hinc _ _ Hs) as Hs'.
+      destruct (Hne _ _ Hs') as (s0 & Hs0 & E0). destruct (IH _ Hs0 HP) as (B0 & _).
       assert (Hb : mu s <= b) by lia.
       refine (conj Hb _).
       assert (Hk : b - mu s = S (b - mu s0)) by lia.
       rewrite Hk.
-      refine (rtnStep _ _ _ _ mid Hs _). intros s' Hs'.
-      pose proof (Hinc _ _ Hs _ Hs') as E1. destruct (IH _ Hs' HP) as (B1 & R1).
+      refine (rtnStep _ _ _ _ _ Hs' _). intros s' (Hm' & E1).
+      destruct (IH _ Hm' HP) as (B1 & R1).
       replace (b - mu s0) with (b - mu s') by lia. exact R1.
   Qed.
 End FromMetric.
