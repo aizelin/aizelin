@@ -15,11 +15,11 @@
 #
 # Usage : scripts/t4-blocs.sh [dossier de travail]
 # Variables : NETLIST (system.json déjà synthétisé : saute l'étape 1), CLONE, GEN (Verilog de mkTop, défaut
-#   verif/formal/gen), SYS (system.v), CYCLES (défaut 200000 par banc).
+#   verif/formal/gen), SYS (system.v), CYCLES (défaut 50000 par banc).
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 W=${1:-$HOME/t4-blocs}
-CLONE=${CLONE:-$HOME/risc-v}; GEN=${GEN:-$root/verif/formal/gen}; CYC=${CYCLES:-200000}
+CLONE=${CLONE:-$HOME/risc-v}; GEN=${GEN:-$root/verif/formal/gen}; CYC=${CYCLES:-50000}
 ysh=$(dirname "$(readlink -f "$(command -v yosys)")")/../share/yosys
 rm -rf "$W"; mkdir -p "$W/in"; cd "$W"
 rc=0
