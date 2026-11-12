@@ -15,11 +15,11 @@
 #
 # Usage : scripts/t4-blocs.sh [dossier de travail]
 # Variables : NETLIST (system.json déjà synthétisé : saute l'étape 1), CLONE, GEN (Verilog de mkTop, défaut
-#   verif/formal/gen), SYS (system.v), CYCLES (défaut 50000 par banc).
+#   $CLONE/hw/rtl/generated-iaddr12), SYS (system.v), CYCLES (défaut 50000 par banc).
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 W=${1:-$HOME/t4-blocs}
-CLONE=${CLONE:-$HOME/risc-v}; GEN=${GEN:-$root/verif/formal/gen}; CYC=${CYCLES:-50000}
+CLONE=${CLONE:-$HOME/risc-v}; GEN=${GEN:-$CLONE/hw/rtl/generated-iaddr12}; BSC_HOME="${BSC_HOME:-$HOME/bsc-src/inst}"; lib="$BSC_HOME/lib/Verilog"; CYC=${CYCLES:-50000}
 ysh=$(dirname "$(readlink -f "$(command -v yosys)")")/../share/yosys
 rm -rf "$W"; mkdir -p "$W/in"; cd "$W"
 rc=0
@@ -39,7 +39,7 @@ for k in range(4):
             f.write("%02x\n" % (s & 255))
 PY
   echo "==> synthèse du sommet de carte"
-  yosys -q -l synth.log -p "read_verilog -sv system.v $root/hw/rtl/ecp5_top.v $GEN/mkTop.v $GEN/mkBramInst.v $GEN/FIFO2.v $GEN/RegFile.v; synth_ecp5 -top top -json system.json" > /dev/null 2>&1 \
+  yosys -q -l synth.log -p "read_verilog -sv system.v $root/hw/rtl/ecp5_top.v $GEN/mkTop.v $GEN/mkBramInst.v $lib/FIFO2.v $lib/RegFile.v; synth_ecp5 -top top -json system.json" > /dev/null 2>&1 \
     || { echo "ÉCHEC de la synthèse"; tail -3 synth.log; exit 1; }
 fi
 { echo "t4-blocs le $(date -u +%Y-%m-%dT%H:%MZ), $(yosys -V), $(iverilog -V 2>/dev/null | head -1)"

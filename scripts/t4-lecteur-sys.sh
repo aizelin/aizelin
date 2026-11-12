@@ -9,21 +9,21 @@
 # (scripts/t4-lecteur-sim.sh : ram, RegFile, valeurs initiales, système entier).
 #
 # Usage : scripts/t4-lecteur-sys.sh [dossier de travail]
-# Variables : GEN (défaut verif/formal/gen du dépôt : le Verilog de mkTop en vigueur), SYS (system.v de la démo,
+# Variables : GEN (défaut $CLONE/hw/rtl/generated-iaddr12, le Verilog de production ; FIFO2 vient de la bibliothèque de bsc, BSC_HOME), SYS (system.v de la démo,
 #   défaut $W/in/system.v fabriqué par fix-system-ram.py depuis $CLONE/deps/bedrock2), CLONE, TMO.
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 W=${1:-$HOME/t4-lecteur-sys}
-GEN=${GEN:-$root/verif/formal/gen}; CLONE=${CLONE:-$HOME/risc-v}; tmo=${TMO:-3600}
+CLONE=${CLONE:-$HOME/risc-v}; GEN=${GEN:-$CLONE/hw/rtl/generated-iaddr12}; BSC_HOME="${BSC_HOME:-$HOME/bsc-src/inst}"; lib="$BSC_HOME/lib/Verilog"; tmo=${TMO:-3600}
 rm -rf "$W"; mkdir -p "$W"; cd "$W"
 if [ -z "${SYS:-}" ]; then
   mkdir -p in
   UART=1 UART_DIV=13 python3 -I "$root/scripts/fix-system-ram.py" "$CLONE/deps/bedrock2/processor/integration/system.v" in/system.v > /dev/null || exit 1
   SYS=$W/in/system.v
 fi
-python3 -I "$root/scripts/t4-lecteur-prep.py" --ram src "$SYS" "$root/hw/rtl/ecp5_top.v" "$GEN/mkTop.v" "$GEN/mkBramInst.v" "$GEN/FIFO2.v" || exit 1
+python3 -I "$root/scripts/t4-lecteur-prep.py" --ram src "$SYS" "$root/hw/rtl/ecp5_top.v" "$GEN/mkTop.v" "$GEN/mkBramInst.v" "$lib/FIFO2.v" || exit 1
 { echo "t4-lecteur-sys le $(date -u +%Y-%m-%dT%H:%MZ), $(yosys -V), $(iverilog -V 2>/dev/null | head -1)"
-  sha256sum "$SYS" "$root/hw/rtl/ecp5_top.v" "$GEN/mkTop.v" "$GEN/mkBramInst.v" "$GEN/FIFO2.v" src/*.v; } > PROVENANCE.txt
+  sha256sum "$SYS" "$root/hw/rtl/ecp5_top.v" "$GEN/mkTop.v" "$GEN/mkBramInst.v" "$lib/FIFO2.v" src/*.v; } > PROVENANCE.txt
 rc=0
 echo "==> Icarus Verilog : synthèse vers BLIF"
 iverilog -g2012 -S -tblif -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS -s top -o icarus.blif src/*.v > icarus.log 2>&1

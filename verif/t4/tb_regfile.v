@@ -4,7 +4,8 @@
 // les écritures. Comparaison à chaque cycle des cinq sorties, puis des 1 024 mots.
 `timescale 1ns/1ps
 module tb;
-  localparam AW = 10, DW = 32;
+  parameter AW = 10;
+  localparam DW = 32;
   reg clk = 0, we = 0;
   reg [AW-1:0] ai, a1, a2, a3, a4, a5;
   reg [DW-1:0] di;
