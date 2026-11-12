@@ -13,7 +13,7 @@
 | L3 | l'interprétation réduite (`ia`, `step`) est une restriction de celle de MinimalMMIO / PrivPlatform (`run1`) pour les registres, le `pc`, la mémoire et `translate` — **fait** (`T8Real.v`, sans axiome) ; réciproque `step` ⇒ `stepG` faite pour les dix formes ; reste à refaire par calcul, pour la monade à métriques, les lemmes par forme (`stepG_*`, `leak_*`, 1 jour) ; le programme de fuite ne lisant que des registres est prouvé pour les dix formes ; `run1_restriction` (cycle complet) est fait | — | `t8-compcert-riscv-coq` | `step` ⇔ `run1` forme par forme | 1 à 2 semaines |
 | L4 | AST de CompCert au lieu du texte `.s` : `-sdump` (`AsmToJSON.ml` est vide) rendu réel par un patch appliqué par `scripts/setup-compcert.sh` ; le générateur lit l'AST — **fait** (aucune différence avec l'imprimeur sur les deux programmes) ; le dumper reste non vérifié | CompCert construit | `t8-compcert-riscv-coq` | — | fait |
 | L5 | port de sortie `0x1001200c` (sans sens dans CompCert) — **décidé le 2026-11-12 (propriétaire du projet) : option A, le port reste hors du périmètre de T8**, écart consigné dans `tcb.md`. Analyse des deux options conservée dans [t8-l5-port-de-sortie.md](t8-l5-port-de-sortie.md) (B = symbole volatile : change le binaire du consommateur, non retenue) ; piste notée pour plus tard, non lancée : lire l'Asm avant `Asmexpand` (`Pbuiltin EF_vstore`) pour couvrir l'écriture volatile ; `sw_vint_stuck` (`T8Cons.v`) démontre que l'écriture par adresse entière est bloquée dans `Asm.exec_instr` | — | — | décision écrite | fait |
-| L6 | clôture : fusion des branches, `tcb.md` et README, rejeu en clone neuf | L1 à L4 | `t8-compcert-riscv-coq` | `Print Assumptions` relevés, `check-docs.py` vert, tag | 2 à 3 jours |
+| L6 | clôture : fusion des branches, `tcb.md` et README, rejeu en clone neuf | L1 à L4 | `t8-compcert-riscv-coq` | `Print Assumptions` relevés, `check-docs.py` vert, tag | fait sur d7e24fc (voir ci-dessous) ; reste à rejouer la tête finale après les derniers lots |
 
 ## Organisation
 
@@ -51,3 +51,9 @@ Vérifié : `git clone -b t8-concrete-run`, puis `CCDIR=~/compcert-ast OUT=~/t8-
 **Hors périmètre, décision du propriétaire (option A de L5)** : la branche « message reçu » du consommateur (écriture vers le port) n'a pas d'exécution CompCert ; l'option B (port déclaré volatile, binaire du consommateur modifié) n'est pas faite.
 
 **Prérequis de rejeu** : `scripts/t8-validate.sh` exige un CompCert construit avec le patch du dumper étendu (`patches/compcert/`, constructeurs `Psw_a`, `Plw`…) ; un CompCert construit avec l'ancien patch donne un AST différent et fait échouer `T8Prod.v`.
+
+## Rejeu en clone neuf de la tête fusionnée (d7e24fc, 2026-11-12)
+
+`B=~/final-main3/deps/bedrock2 KB=~/final-main3-kb CCDIR=~/compcert-dump scripts/t8-rejeu-neuf.sh t8-compcert-riscv-coq` : code 0, 23 min, 423 théorèmes, 6 contre-épreuves refusées, couverture du dumper et programmes de test compris ; journaux dans `rejeu.log`, `axiomes.txt`, `resume.md` du dossier de travail. Axiomes distincts relevés : `Archi.ptr64`, `Asm.high_half`/`low_half`, `Events.external_functions_sem`, `inline_assembly_sem` (Parameters de CompCert), `classic`, `sig_not_dec`, `sig_forall_dec`, `functional_extensionality_dep`, `propositional_extensionality` ; aucun `Admitted`.
+
+Prérequis ajouté : `CCDIR` doit être construit avec `patches/compcert/0001-riscv-asmtojson.patch` de la révision rejouée. Un CompCert construit avec un patch plus ancien (un seul `Psw_a` dans `AsmToJSON.ml`) produit `Psw` au lieu de `Psw_a` et `T8Prod.v` échoue.

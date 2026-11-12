@@ -13,7 +13,7 @@ State: [t8-compcert-riscv-coq-cadrage.en.md](t8-compcert-riscv-coq-cadrage.en.md
 | L3 | the reduced interpretation (`ia`, `step`) is a restriction of MinimalMMIO / PrivPlatform's (`run1`) for registers, `pc`, memory and `translate` — **done** (`T8Real.v`, no axiom); converse `step` ⇒ `stepG` done for the ten forms; remaining: redoing the per-form lemmas (`stepG_*`, `leak_*`) for the metric monad by computation (1 day); that the leakage program only reads registers is proved for the ten forms; `run1_restriction` (full cycle) is done | — | `t8-compcert-riscv-coq` | `step` ⇔ `run1` form by form | 1–2 weeks |
 | L4 | CompCert's AST instead of the `.s` text: `-sdump` (`AsmToJSON.ml` is empty) made real by a patch applied by `scripts/setup-compcert.sh`; the generator reads the AST — **done** (no difference with the printer on the two programs); the dumper remains unverified | CompCert built | `t8-compcert-riscv-coq` | — | done |
 | L5 | output port `0x1001200c` (meaningless in CompCert) — **decided 2026-11-12 (project owner): option A, the port stays outside T8's scope**, gap recorded in `tcb.md`. Analysis of the two options kept in [t8-l5-port-de-sortie.en.md](t8-l5-port-de-sortie.en.md) (B = volatile symbol: changes the consumer binary, not pursued); idea noted for later, not started: read the Asm before `Asmexpand` (`Pbuiltin EF_vstore`) to cover the volatile write ; `sw_vint_stuck` (`T8Cons.v`) proves the write through an integer address is stuck in `Asm.exec_instr` | — | — | written decision | done |
-| L6 | closing: merge branches, `tcb.md` and README, replay in a fresh clone | L1–L4 | `t8-compcert-riscv-coq` | `Print Assumptions` listed, `check-docs.py` green, tag | 2–3 days |
+| L6 | closing: merge branches, `tcb.md` and README, replay in a fresh clone | L1–L4 | `t8-compcert-riscv-coq` | `Print Assumptions` listed, `check-docs.py` green, tag | done on d7e24fc (see below); the final head is to be replayed after the last lots |
 
 ## Organisation
 
@@ -51,3 +51,9 @@ Checked: `git clone -b t8-concrete-run`, then `CCDIR=~/compcert-ast OUT=~/t8-run
 **Out of scope, owner's decision (option A of L5)**: the consumer's "message received" branch (write to the port) has no CompCert execution; option B (volatile port, modified consumer binary) is not done.
 
 **Replay prerequisite**: `scripts/t8-validate.sh` requires a CompCert built with the extended dumper patch (`patches/compcert/`, constructors `Psw_a`, `Plw`…); a CompCert built with the old patch yields a different AST and makes `T8Prod.v` fail.
+
+## Fresh-clone replay of the merged head (d7e24fc, 2026-11-12)
+
+`B=~/final-main3/deps/bedrock2 KB=~/final-main3-kb CCDIR=~/compcert-dump scripts/t8-rejeu-neuf.sh t8-compcert-riscv-coq`: exit 0, 23 min, 423 theorems, 6 counter-tests refused, dumper coverage and test programs included; logs in `rejeu.log`, `axiomes.txt`, `resume.md` of the work directory. Distinct axioms reported: `Archi.ptr64`, `Asm.high_half`/`low_half`, `Events.external_functions_sem`, `inline_assembly_sem` (CompCert Parameters), `classic`, `sig_not_dec`, `sig_forall_dec`, `functional_extensionality_dep`, `propositional_extensionality`; no `Admitted`.
+
+Added prerequisite: `CCDIR` must be built with `patches/compcert/0001-riscv-asmtojson.patch` of the replayed revision. A CompCert built with an older patch (a single `Psw_a` in `AsmToJSON.ml`) prints `Psw` instead of `Psw_a`, and `T8Prod.v` fails.
