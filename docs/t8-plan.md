@@ -23,3 +23,13 @@
 - Chaque session travaille dans son propre clone WSL (`~/risc-v-t8-<lot>`), sur sa branche issue de `t8-compcert-riscv-coq`, ne modifie pas les clones des autres sessions (`~/risc-v-fresh*` en lecture seule), pousse sa branche seulement. Les fichiers partagés (`T8Sim.v`, `T8Ext.v`, `scripts/t8-validate.sh`) ne changent que par ajout, signalé dans le message de commit ; la fusion est faite par la session principale.
 - `scripts/t8-validate.sh` reste vert à chaque commit ; chaque lot met à jour `tcb-journal.md` (et sa version anglaise) pour ce qu'il établit et ce qu'il laisse.
 - Notes de passation : un fichier par lot dans le dossier de notes partagé.
+
+## Rejeu depuis un clone neuf (branche `t8-concrete-run`, 0f9ccd8, 2026-11-12)
+
+Vérifié : `git clone -b t8-concrete-run`, puis `CCDIR=~/compcert-ast OUT=~/t8-run-fresh-out KB=~/final-main3-kb bash scripts/t8-validate.sh ~/final-main3/deps/bedrock2` → code 0, aucun axiome inattendu (T8Prod, T8Cons, T8Sem compris). Prérequis exacts :
+
+- switch opam `riscv-verified` (`env/versions.env`, Rocq 9.2) ;
+- CompCert 3.17 construit avec le patch de l'AST (`scripts/setup-compcert.sh`, `patches/compcert/0001-riscv-asmtojson.patch`), dossier donné par `CCDIR` (ici `~/compcert-ast`, qui contient `lib`, `common`, `riscV`, `backend`, `flocq` compilés) ;
+- bedrock2 construit par `scripts/j0-build.sh` (`deps/coqutil`, `deps/riscv-coq`, `processor`, `compiler`, `LiveVerif`, `deps/kami`), dossier passé en argument (ici `~/final-main3/deps/bedrock2`) ;
+- pour T8Kernel : les `.vo` du noyau construits par `scripts/kernel-build.sh` dans le MÊME univers que ce bedrock2 (`KB`, ici `~/final-main3-kb`, doit contenir `KChain9.vo`) ; sans `KB`, T8Kernel n'est pas compilé et le script le dit ;
+- binutils `riscv64-unknown-elf`, `python3`, WSL avec au moins 8 Go libres (les compilations de T8Prod et T8Cons sont brèves, celles du noyau non).

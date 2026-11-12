@@ -23,3 +23,13 @@ State: [t8-compcert-riscv-coq-cadrage.en.md](t8-compcert-riscv-coq-cadrage.en.md
 - Each session works in its own WSL clone (`~/risc-v-t8-<wp>`), on its branch cut from `t8-compcert-riscv-coq`, does not touch other sessions' clones (`~/risc-v-fresh*` read-only), pushes its branch only. Shared files (`T8Sim.v`, `T8Ext.v`, `scripts/t8-validate.sh`) change only by additions, noted in the commit message; the main session merges.
 - `scripts/t8-validate.sh` stays green at each commit; each WP updates `tcb-journal.md` (and its English version) for what it establishes and leaves.
 - Hand-over notes: one file per WP in the shared notes folder.
+
+## Replay from a fresh clone (branch `t8-concrete-run`, 0f9ccd8, 2026-11-12)
+
+Checked: `git clone -b t8-concrete-run`, then `CCDIR=~/compcert-ast OUT=~/t8-run-fresh-out KB=~/final-main3-kb bash scripts/t8-validate.sh ~/final-main3/deps/bedrock2` → exit code 0, no unexpected axiom (T8Prod, T8Cons, T8Sem included). Exact prerequisites:
+
+- opam switch `riscv-verified` (`env/versions.env`, Rocq 9.2);
+- CompCert 3.17 built with the AST patch (`scripts/setup-compcert.sh`, `patches/compcert/0001-riscv-asmtojson.patch`), directory given by `CCDIR` (here `~/compcert-ast`, holding compiled `lib`, `common`, `riscV`, `backend`, `flocq`);
+- bedrock2 built by `scripts/j0-build.sh` (`deps/coqutil`, `deps/riscv-coq`, `processor`, `compiler`, `LiveVerif`, `deps/kami`), directory passed as argument (here `~/final-main3/deps/bedrock2`);
+- for T8Kernel: the kernel `.vo` files built by `scripts/kernel-build.sh` in the SAME universe as that bedrock2 (`KB`, here `~/final-main3-kb`, must contain `KChain9.vo`); without `KB`, T8Kernel is not compiled and the script says so;
+- `riscv64-unknown-elf` binutils, `python3`, WSL with at least 8 GB free (T8Prod and T8Cons compile quickly, the kernel build does not).
