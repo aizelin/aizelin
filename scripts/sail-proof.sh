@@ -127,7 +127,12 @@ rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/AssumpFu
 # du modèle (rv32d.*, 68 relevées) : elles figurent dans la liste, la preuve ne s'en sert pas (dispatch par conversion).
 badf="$(grep -E '^[A-Za-z_][A-Za-z0-9_.]* *:' "$WORK/AssumpFull.log" | grep -vE '^(Axioms|Warning|Error|File|rv32d\.)' | grep -v 'functional_extensionality_dep' || true)"
 test -z "$badf" || die "axiome inattendu dans les théorèmes de décodage : $badf"
-echo "OK : $(python3 "$root/scripts/sail-gen-decode.py" | wc -w) théorèmes full_* ; hors fonctions du modèle rv32d.*, axiome unique functional_extensionality_dep"
+# Liste exacte des fonctions du modèle citées (noms et nombre) : un nouvel axiome du modèle, devenu nécessaire à une
+# instruction, ferait échouer cette comparaison.
+grep -E '^rv32d\.[A-Za-z0-9_.]* *:' "$WORK/AssumpFull.log" | sed 's/ *:.*//' | sort -u > "$WORK/axiomes-modele.vu.txt"
+diff -u "$root/proofs/sail/axiomes-modele.txt" "$WORK/axiomes-modele.vu.txt" >&2 \
+  || die "les axiomes du modèle cités par les full_* ne sont plus ceux de proofs/sail/axiomes-modele.txt"
+echo "OK : $(python3 "$root/scripts/sail-gen-decode.py" | wc -w) théorèmes full_* ; axiomes : functional_extensionality_dep et les $(wc -l < "$root/proofs/sail/axiomes-modele.txt") fonctions de proofs/sail/axiomes-modele.txt (rv32d.*, non utilisées)"
 
 # --- 5. contre-épreuve : le modèle faussé doit être refusé ----------------------------------------------------
 if [ "$MUTANT" = 1 ]; then

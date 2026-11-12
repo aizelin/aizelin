@@ -35,7 +35,9 @@ HEADER = """(** * Décodage puis exécution : modèle Sail et spécification (en
     spécification des théorèmes, réussissent, avec des états finaux en relation ([rel]).  Les instructions de M
     supposent que [misa] vaut la valeur du cœur.
 
-    Axiomes : [functional_extensionality_dep] (celui d'[exec_free]). *)
+    Axiomes : [functional_extensionality_dep] (celui d'[exec_free]) et les 68 fonctions non interprétées du modèle
+    ([rv32d.*], liste exacte dans [proofs/sail/axiomes-modele.txt]) que les autres branches de [execute] mentionnent
+    sans que la preuve s'en serve. *)
 
 From Stdlib Require Import ZArith Lia List.
 From stdpp Require Import bitvector.

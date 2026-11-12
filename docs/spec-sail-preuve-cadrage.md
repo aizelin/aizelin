@@ -80,7 +80,7 @@ Sail est démontré par `SailDec_<X>.v` (`dec_<X>` : `encdec_backwards w` rend l
 celui de riscv-coq par `SailDecodeZLemmas.v` (`rdec_<X>`), les ponts de champs par `SailDecodeBridge.v`. Les fichiers
 `SailDec_*.v` et `SailFull_*.v` sont engendrés par `scripts/sail-gen-decode.py` et `scripts/sail-gen-full.py` ;
 `sail-proof.sh` vérifie que le dépôt contient exactement leur sortie. `Print Assumptions` des `full_*` : les 68
-fonctions non interprétées du modèle (`rv32d.*` : flottants, mémoire), que les autres branches de `execute`
+fonctions non interprétées du modèle (`rv32d.*` : flottants, mémoire ; liste exacte dans `proofs/sail/axiomes-modele.txt`, comparée par `sail-proof.sh`), que les autres branches de `execute`
 mentionnent sans que la preuve s'en serve, et `functional_extensionality_dep`. Les clauses `NTL` (Zihintntl) et
 `PREFETCH` (Zicbop), qui recouvrent ADD et ORI, sont écartées parce que ces extensions sont absentes de la
 configuration du cœur.
