@@ -1,0 +1,43 @@
+# T14 — borne en cycles sur la sortie : cadrage
+
+**Français** · [English](t14-borne-cycles.en.md)
+
+## 1. Énoncé visé
+
+Pour tout `n`, le délai (en cycles d'horloge) entre la mise sous tension et l'écriture du `n`-ième caractère sur le port 0x1001200c, puis entre deux écritures, est au plus `9·B`, où `B` est une borne explicite en instructions retirées. Deux moitiés :
+
+- **(L) logiciel** : depuis un état `GoodO k` de la machine de spécification, au plus `B` instructions (pas de `run1`, traps comprises) séparent l'état de l'écriture suivante, quelle que soit l'exécution.
+- **(M) matériel** : sur le Verilog engendré, au moins un retrait tous les 9 cycles (`top_gap_props.v`, `GAP_N = 8`).
+
+## 2. Ce qui existe
+
+- **Matériel** : (M) est une propriété SymbiYosys (induction sur `mkTop.v`, `full_gap_prove` avec le vrai `system.v`), valable après le chargement et tant qu'aucune requête ne vise une adresse non servie par `system.v` (`f_lost`).
+- **Logiciel** : `KOut.mu` donne une mesure (1 à 4 phases avant l'écriture suivante, `goodO_step_m`) ; `KLive.goodO_reach_m` récurre dessus. Mais chaque phase est un `UT` ou un `RT`, c'est-à-dire un `runsTo` inductif **sans compte de pas** : la preuve donne « fini », pas « au plus `B` ». Le nombre de phases (≤ 4 par caractère) est explicite, la longueur d'une phase ne l'est pas.
+- **Compteur disponible** : la machine porte des métriques (`addMetricInstructions 1` dans les règles `UT_*` de `KernelUT.v`), et `compiler_correct_wp` de bedrock2 raisonne sur les métriques du noyau compilé. La borne en instructions est donc exprimable comme postcondition sur ce compteur ; elle n'est pas énoncée aujourd'hui.
+- **Le port ne bloque pas** : `uart_tx.v` perd l'octet si une trame est en cours (pas de statut à interroger). Le nombre d'instructions entre deux écritures ne dépend donc pas du débit série ni d'un oracle de lecture ; l'intervalle mesuré (4 255 à 4 258 cycles, `t14-progres-pipeline.md` §3) est celui du programme.
+- **Timer = oracle** : la machine ombre de `HInvO` a les interruptions désactivées (`IrqOff`) ; la borne (L) vaut donc pour toute valeur du fil de timer. Hors de cette machine (code qui réactiverait les interruptions), rien n'est dit.
+
+## 3. Où se fait la composition
+
+Aucune des deux moitiés ne vit dans le même outil : (M) est un résultat de SymbiYosys sur du Verilog, (L) sera un théorème Rocq sur la spécification. Le pont « un retrait du Verilog = un pas de la spécification » est la fidélité T3 (Verilog engendré ≡ `p4mm`, par morceaux et hors preuve pour `bsc`/Yosys) plus T14.3/T14.4 (un retrait de `p4mm` se lit comme un pas de `proc`, donc `run1`), et T6 pour `system.v`. Le théorème visé est donc un **énoncé Rocq conditionnel** :
+
+> si le Verilog retire au moins une instruction tous les 9 cycles (hypothèse `Hgap`, résultat d'outil), et si chaque retrait est un pas de la spécification (hypothèse `Hret`, T3), alors le délai en cycles avant le caractère `n` est ≤ `9·B·n` (+ chargement).
+
+`Hgap` et `Hret` restent des hypothèses nommées, pas des théorèmes ; le produit n'est pas un résultat d'un seul outil. Réserves à dire : les instructions de mauvais chemin ne comptent pas comme retraits (`wrongEpoch`) mais n'ont pas de pas de spécification, donc `Hgap` borne bien les pas ; une interruption prise est un retrait de `wbNm` (inexistante sur la machine ombre).
+
+## 4. Coût et plan en lots
+
+Total estimé : 2 à 4 semaines (au-delà d'une semaine), le risque étant dans (L).
+
+| Lot | Contenu | Estimation |
+|---|---|---|
+| **1** | Cadrage (ce document) ; notion de pas comptés `runsToN` (ou postcondition sur `getMetrics`) et lemme de transport de `UT`/`RT` vers une version comptée ; énoncé du théorème conditionnel (§3) avec `B` paramètre | 2 à 3 jours |
+| 2 | Bornes en instructions des règles `UT_*` et du consommateur/producteur CompCert (boucles de `main` : lire les binaires) | 1 semaine |
+| 3 | Borne du noyau compilé (métriques de `compiler_correct_wp`) et des stubs `trap_entry`/`trap_exit` | 1 à 2 semaines |
+| 4 | Assemblage : `B` explicite par caractère, théorème (L), puis conditionnel (§3) ; `Print Assumptions`, clone neuf | 3 à 5 jours |
+
+Pièges attendus : `vm_compute` sur 32 768 mots, saturation par `kinv_action_dest` (non utilisé ici : tout est côté spécification), `Opaque instrs_kernel`.
+
+## 5. Ce que le lot 1 ne fait pas
+
+Aucune borne explicite : tant que les lots 2 et 3 manquent, l'écart T14 garde « aucune borne en cycles sur la sortie du système ».

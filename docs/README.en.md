@@ -37,6 +37,7 @@ Every document exists in French, which is the reference, and in English. Back to
 |---|---|
 | Isolation and output | [c4-isolation-memoire.en.md](c4-isolation-memoire.en.md) · [c6-sortie.en.md](c6-sortie.en.md) · [c7-vivacite.en.md](c7-vivacite.en.md) |
 | Pipeline progress | [t14-progres-pipeline.en.md](t14-progres-pipeline.en.md) |
+| Cycle bound on the output (T14, scoping) | [t14-borne-cycles.en.md](t14-borne-cycles.en.md) |
 | Generated Verilog (T3) | [t3-m-formel.en.md](t3-m-formel.en.md) — stages against the ISA · [t3-ordonnanceur.en.md](t3-ordonnanceur.en.md) — `bsc`'s scheduler · [t3-fidelite-cadrage.en.md](t3-fidelite-cadrage.en.md) — fidelity of the 24 rules, Rocq proof |
 | Peripherals (T6) | [t6-system-formel.en.md](t6-system-formel.en.md) |
 | Specification | [spec-executable.en.md](spec-executable.en.md) — extracted specification, replayed · [spec-sail.en.md](spec-sail.en.md) — comparison with Sail · [misa-fence-cadrage.en.md](misa-fence-cadrage.en.md) · [isa-conf2-cadrage.en.md](isa-conf2-cadrage.en.md) |
