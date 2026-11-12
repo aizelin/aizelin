@@ -56,6 +56,7 @@ if [ -f "$KB/KChain9.vo" ] && [ -f "$B/processor/src/processor/PrivPlatform.vo" 
   KERNEL=1
 else
   echo "T8Kernel NON compilé : pas de .vo du noyau dans KB=$KB (KChain9.vo)" >&2
+  [ "${ALLOW_NO_KERNEL:-0}" = 1 ] || { echo "ÉCHEC : rejeu amputé (définir KB, ou ALLOW_NO_KERNEL=1 pour l'accepter)" >&2; exit 1; }
 fi
 for f in T8Producer T8Consumer; do
   (cd "$R" && rocq c "${flags[@]}" $f.v > $f.log 2>&1) || { grep -v "^Warning" "$R/$f.log" | head -30; echo "ÉCHEC : $f" >&2; exit 1; }
