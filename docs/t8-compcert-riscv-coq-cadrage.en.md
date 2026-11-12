@@ -134,6 +134,10 @@ Simulated against riscv-coq under `srel`/`mrel` (`T8Link.sim_instr`, `T8Step.sim
 
 Remaining, without simulation: `mul`, `mulh*`, `div*`, `rem*` (M extension, division corner cases), `lb`, `lh`, `lhu`, `lw`, `sb`, `sh` (block memory ↔ flat bytes relation), `jalr`, `Pfreeframe`. A function containing one of them does not enter the translation validation (`expand` returns `None`).
 
+### Census on test programs
+
+`tests/t8/gcd.c`, `bits.c`, `cmp.c` (integer-only C leaves, `ccomp -O1 -fno-fpu`) and `scripts/t8-forms-census.sh`: on these three programs the only uncovered forms are `lw` (reload of `ra` at each function exit, 9 occurrences) and `jr` (return, 9 occurrences). None of these programs therefore enters the translation validation yet. `lw` requires extending `T8Sim.ia` (word load) and hence `T8Real` (lot L3); not done.
+
 ### Restriction of `ia` to the riscv-coq interpretation (`proofs/compcert-bridge/T8Real.v`, lot L3, branch `t8-kernel-link`)
 
 `Rm Dom s b` relates the reduced state `s` to a real machine `b` (`RiscvMachine`): registers 0..31 are those `MinimalMMIO.getReg` reads, `pc` and `npc` coincide, every byte of the map memory `getMem` is the one in `s`'s flat memory, and the domain `Dom` (addresses the computation may touch) is inside the domain of `getMem`. Proved, no axiom: `ia_restriction` (for `GetRegister`, `SetRegister`, `GetPC`, `SetPC`, `LoadByte`, `StoreWord`, if `Rm` and the guard `Grd` hold and `ia` satisfies `P`, `MinimalMMIO.interpret_action` satisfies the same postcondition on a related final state); `run_restriction` (every free-monad computation, hence every `execute i`, that succeeds in `ia` with its guards at each step succeeds in MinimalMMIO); `ia_restriction_priv`, `run_restriction_priv` (same statement for `PrivPlatform.interpret_priv`, the one `KHw` uses, with the PMP guard `pmp_gate = true` on the access, in the current mode and CSRs, which the reduced primitives do not change); `translate_is_return` (`translate` is `Return` in the repository's instance); `cycle_restriction` (one cycle: `execute i` then `endCycleNormal`, from `Rc` to `Rc`, where `Rc` is `Rm` on `start s`).
