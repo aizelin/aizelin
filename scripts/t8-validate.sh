@@ -68,10 +68,13 @@ cp "$root/proofs/compcert-bridge/T8Prod.v" "$R"/
 (cd "$R" && rocq c "${flags[@]}" T8Prod.v > T8Prod.log 2>&1) || { grep -v "^Warning" "$R/T8Prod.log" | head -30; echo "ÉCHEC : T8Prod" >&2; exit 1; }
 cp "$root/proofs/compcert-bridge/T8Cons.v" "$R"/
 (cd "$R" && rocq c "${flags[@]}" T8Cons.v > T8Cons.log 2>&1) || { grep -v "^Warning" "$R/T8Cons.log" | head -30; echo "ÉCHEC : T8Cons" >&2; exit 1; }
+# Formes entières hors des deux programmes : sauts jr/jalr/tail (T8Forms) ; les calculs et branchements sont dans T8Link.
+cp "$root/proofs/compcert-bridge/T8Forms.v" "$R"/
+(cd "$R" && rocq c "${flags[@]}" T8Forms.v > T8Forms.log 2>&1) || { grep -v "^Warning" "$R/T8Forms.log" | head -30; echo "ÉCHEC : T8Forms" >&2; exit 1; }
 cp "$root/proofs/compcert-bridge/T8Sem.v" "$R"/
 (cd "$R" && rocq c "${flags[@]}" T8Sem.v > T8Sem.log 2>&1) || { grep -v "^Warning" "$R/T8Sem.log" | head -30; echo "ÉCHEC : T8Sem" >&2; exit 1; }
 # Axiomes de chaque théorème (attendu : aucun).
-{ echo "From t8 Require Import T8Producer T8Consumer T8Sim T8Link T8Mem T8Step T8Run T8Ext T8Run2 T8Prod T8Cons T8Sem."
+{ echo "From t8 Require Import T8Producer T8Consumer T8Sim T8Link T8Mem T8Step T8Run T8Ext T8Run2 T8Prod T8Cons T8Sem T8Forms."
   for f in Producer Consumer; do
     grep -E "^Theorem " "$R/T8$f.v" | sed -E 's/^Theorem ([A-Za-z0-9_]+) .*/\1/' | while read -r t; do echo "Print Assumptions $t."; done
   done; } > "$R/T8Assump.v"
@@ -81,7 +84,8 @@ for t in sim_runx; do echo "Print Assumptions T8Run2.$t." >> "$R/T8Assump.v"; do
 for t in sim_ext_void sim_ext_recv step_jalr0 and_lnot1; do echo "Print Assumptions T8Ext.$t." >> "$R/T8Assump.v"; done
 for t in sim_run steps_app; do echo "Print Assumptions T8Run.$t." >> "$R/T8Assump.v"; done
 for t in sim_instr_all; do echo "Print Assumptions T8Step.$t." >> "$R/T8Assump.v"; done
-for t in sim_lbu sim_sw sim_sw_ptr sim_sw_undef sim_add_ptr sim_allocframe rdb_storew_in rdb_storew_out load_store_in; do echo "Print Assumptions T8Mem.$t." >> "$R/T8Assump.v"; done
+for t in sim_instr_forms sim_jr sim_jalr sim_tail exec_fence_stuck; do echo "Print Assumptions T8Forms.$t." >> "$R/T8Assump.v"; done
+for t in psw_a_of_psw exec_psw_a mrel_many32 many32_to_int32 load_store_many32_in sim_lbu sim_sw sim_sw_ptr sim_sw_undef sim_add_ptr sim_allocframe rdb_storew_in rdb_storew_out load_store_in; do echo "Print Assumptions T8Mem.$t." >> "$R/T8Assump.v"; done
 # Relevé généré depuis les Theorem/Lemma/Corollary des fichiers (rien à tenir à la main) : T8Prod, T8Cons, T8Sem.
 for f in Prod Cons Sem; do grep -E "^(Theorem|Lemma|Corollary) " "$root/proofs/compcert-bridge/T8$f.v" | sed -E "s/^[A-Za-z]+ ([^ :(]+).*/\1/" | while read -r t; do echo "Print Assumptions T8$f.$t." >> "$R/T8Assump.v"; done; done
 (cd "$R" && rocq c "${flags[@]}" T8Assump.v > T8Assump.log 2>&1) || { cat "$R/T8Assump.log" | head; exit 1; }
@@ -157,4 +161,8 @@ if gen Producer "$R/producer.mut.json" "$U/producer.elf" "$U/producer.bin" "$R/T
 fi
 grep -q "^DIFF" "$R/T8Neg.out" || { echo "ÉCHEC : refus sans DIFF" >&2; exit 1; }
 echo "refusé comme attendu (recoupement AST / .s) : constante de l'AST du producteur modifiée"
+# Validation de traduction des programmes de test (449 théorèmes, ~10 min) : VALIDATE_TESTS=1.
+if [ "${VALIDATE_TESTS:-0}" = 1 ]; then CCDIR="$CC" OUT="$OUT/tests" bash "$root/scripts/t8-validate-tests.sh" "$B" | tail -1; fi
+# Couverture du dumper : tous les constructeurs entiers RV32IM émis, AST contre texte (36 compilations, ~1 min).
+if [ "${DUMP_COVERAGE:-1}" = 1 ]; then CCDIR="$CC" OUT="$OUT/dump-coverage" bash "$root/scripts/t8-dump-coverage.sh" | tail -1; fi
 echo "T8 : validation de traduction OK (hors confiance : voir docs/t8-compcert-riscv-coq-cadrage.md)"

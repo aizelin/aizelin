@@ -68,6 +68,17 @@ Record env := mkenv { syms : positive -> option Z; labs : positive -> option Z }
 
 Definition bind {A B} (o: option A) (f: A -> option B) : option B := match o with Some a => f a | None => None end.
 
+(** Décalage d'un accès mémoire.  [Ofslow id p] est le [%pcrel_lo] de l'[auipc] qui précède immédiatement l'instruction
+    ([Ploadsymbol_high], à [pc - 4]) : [lo = d - hi] avec [d = adresse(id) + p - (pc - 4)] et [hi] l'arrondi à 4096. *)
+Definition ofs_val_e (e: env) (pc: Z) (o: offset) : option Z :=
+  match o with
+  | Ofsimm p => Some (s32 (Ptrofs.intval p))
+  | Ofslow id p => bind (syms e id) (fun a =>
+      let d := a + s32 (Ptrofs.intval p) - (pc - 4) in
+      let hi := ((d + 2048) / 4096) * 4096 in
+      Some (d - hi))
+  end.
+
 (** Ce que GNU [as] et [ld] font de chaque instruction de CompCert.  [mv] = [addi rd, rs, 0] ; [j l] = [jal x0, l] ;
     [call f@plt] relâché par l'éditeur de liens en [jal ra, f] ; [lla rd, s] = [auipc rd, hi ; addi rd, rd, lo] avec
     [hi + lo = s - pc] et [lo] sur 12 bits signés.  Les directives sans code ([Plabel], [Pcfi_*]) donnent la liste vide.
@@ -79,29 +90,53 @@ Definition expand (e: env) (pc: Z) (i: instruction) : option (list Instruction) 
   | Pslliw rd rs imm => Some [IInstruction (Slli (rnum rd) (r0num rs) (Int.unsigned imm))]
   | Pluiw rd imm => Some [IInstruction (Lui (rnum rd) (s32 (Int.unsigned imm * 4096)))]
   | Paddw rd rs1 rs2 => Some [IInstruction (Decode.Add (rnum rd) (r0num rs1) (r0num rs2))]
-  | Psubw rd rs1 rs2 => Some [IInstruction (Decode.Sub (rnum rd) (r0num rs1) (r0num rs2))]
-  | Pandw rd rs1 rs2 => Some [IInstruction (Decode.And (rnum rd) (r0num rs1) (r0num rs2))]
-  | Porw rd rs1 rs2 => Some [IInstruction (Decode.Or (rnum rd) (r0num rs1) (r0num rs2))]
-  | Pxorw rd rs1 rs2 => Some [IInstruction (Decode.Xor (rnum rd) (r0num rs1) (r0num rs2))]
-  | Pandiw rd rs imm => Some [IInstruction (Decode.Andi (rnum rd) (r0num rs) (Int.signed imm))]
-  | Poriw rd rs imm => Some [IInstruction (Decode.Ori (rnum rd) (r0num rs) (Int.signed imm))]
-  | Pxoriw rd rs imm => Some [IInstruction (Decode.Xori (rnum rd) (r0num rs) (Int.signed imm))]
-  | Psltw rd rs1 rs2 => Some [IInstruction (Decode.Slt (rnum rd) (r0num rs1) (r0num rs2))]
-  | Psltuw rd rs1 rs2 => Some [IInstruction (Decode.Sltu (rnum rd) (r0num rs1) (r0num rs2))]
-  | Psltiw rd rs imm => Some [IInstruction (Decode.Slti (rnum rd) (r0num rs) (Int.signed imm))]
-  | Psltiuw rd rs imm => Some [IInstruction (Decode.Sltiu (rnum rd) (r0num rs) (Int.signed imm))]
+  | Plbu rd ra o => bind (ofs_val_e e pc o) (fun v => Some [IInstruction (Lbu (rnum rd) (rnum ra) v)])
+  | Psw rs ra o => bind (ofs_val_e e pc o) (fun v => Some [IInstruction (Sw (rnum ra) (rnum rs) v)])
+  | Psw_a rs ra o => bind (ofs_val_e e pc o) (fun v => Some [IInstruction (Sw (rnum ra) (rnum rs) v)])
+  | Psubw rd rs1 rs2 => Some [IInstruction (Sub (rnum rd) (r0num rs1) (r0num rs2))]
+  | Pmulw rd rs1 rs2 => Some [MInstruction (Mul (rnum rd) (r0num rs1) (r0num rs2))]
+  | Pmulhw rd rs1 rs2 => Some [MInstruction (Mulh (rnum rd) (r0num rs1) (r0num rs2))]
+  | Pmulhuw rd rs1 rs2 => Some [MInstruction (Mulhu (rnum rd) (r0num rs1) (r0num rs2))]
+  | Pdivw rd rs1 rs2 => Some [MInstruction (Div (rnum rd) (r0num rs1) (r0num rs2))]
+  | Pdivuw rd rs1 rs2 => Some [MInstruction (Divu (rnum rd) (r0num rs1) (r0num rs2))]
+  | Premw rd rs1 rs2 => Some [MInstruction (Rem (rnum rd) (r0num rs1) (r0num rs2))]
+  | Premuw rd rs1 rs2 => Some [MInstruction (Remu (rnum rd) (r0num rs1) (r0num rs2))]
+  | Psltw rd rs1 rs2 => Some [IInstruction (Slt (rnum rd) (r0num rs1) (r0num rs2))]
+  | Psltuw rd rs1 rs2 => Some [IInstruction (Sltu (rnum rd) (r0num rs1) (r0num rs2))]
+  | Pandw rd rs1 rs2 => Some [IInstruction (And (rnum rd) (r0num rs1) (r0num rs2))]
+  | Porw rd rs1 rs2 => Some [IInstruction (Or (rnum rd) (r0num rs1) (r0num rs2))]
+  | Pxorw rd rs1 rs2 => Some [IInstruction (Xor (rnum rd) (r0num rs1) (r0num rs2))]
+  | Psllw rd rs1 rs2 => Some [IInstruction (Sll (rnum rd) (r0num rs1) (r0num rs2))]
+  | Psrlw rd rs1 rs2 => Some [IInstruction (Srl (rnum rd) (r0num rs1) (r0num rs2))]
+  | Psraw rd rs1 rs2 => Some [IInstruction (Sra (rnum rd) (r0num rs1) (r0num rs2))]
+  | Psltiw rd rs imm => Some [IInstruction (Slti (rnum rd) (r0num rs) (Int.signed imm))]
+  | Psltiuw rd rs imm => Some [IInstruction (Sltiu (rnum rd) (r0num rs) (Int.signed imm))]
+  | Pandiw rd rs imm => Some [IInstruction (Andi (rnum rd) (r0num rs) (Int.signed imm))]
+  | Poriw rd rs imm => Some [IInstruction (Ori (rnum rd) (r0num rs) (Int.signed imm))]
+  | Pxoriw rd rs imm => Some [IInstruction (Xori (rnum rd) (r0num rs) (Int.signed imm))]
   | Psrliw rd rs imm => Some [IInstruction (Srli (rnum rd) (r0num rs) (Int.unsigned imm))]
   | Psraiw rd rs imm => Some [IInstruction (Srai (rnum rd) (r0num rs) (Int.unsigned imm))]
-  | Psllw rd rs1 rs2 => Some [IInstruction (Decode.Sll (rnum rd) (r0num rs1) (r0num rs2))]
-  | Psrlw rd rs1 rs2 => Some [IInstruction (Decode.Srl (rnum rd) (r0num rs1) (r0num rs2))]
-  | Psraw rd rs1 rs2 => Some [IInstruction (Decode.Sra (rnum rd) (r0num rs1) (r0num rs2))]
-  | Pbnew a b l => bind (labs e l) (fun t => Some [IInstruction (Decode.Bne (r0num a) (r0num b) (t - pc))])
-  | Pbltw a b l => bind (labs e l) (fun t => Some [IInstruction (Decode.Blt (r0num a) (r0num b) (t - pc))])
-  | Pbgew a b l => bind (labs e l) (fun t => Some [IInstruction (Decode.Bge (r0num a) (r0num b) (t - pc))])
-  | Pbltuw a b l => bind (labs e l) (fun t => Some [IInstruction (Decode.Bltu (r0num a) (r0num b) (t - pc))])
-  | Pbgeuw a b l => bind (labs e l) (fun t => Some [IInstruction (Decode.Bgeu (r0num a) (r0num b) (t - pc))])
-  | Plbu rd ra o => bind (ofs_val o) (fun v => Some [IInstruction (Lbu (rnum rd) (rnum ra) v)])
-  | Psw rs ra o => bind (ofs_val o) (fun v => Some [IInstruction (Sw (rnum ra) (rnum rs) v)])
+  | Pbnew a b l => bind (labs e l) (fun t => Some [IInstruction (Bne (r0num a) (r0num b) (t - pc))])
+  | Pbltw a b l => bind (labs e l) (fun t => Some [IInstruction (Blt (r0num a) (r0num b) (t - pc))])
+  | Pbltuw a b l => bind (labs e l) (fun t => Some [IInstruction (Bltu (r0num a) (r0num b) (t - pc))])
+  | Pbgew a b l => bind (labs e l) (fun t => Some [IInstruction (Bge (r0num a) (r0num b) (t - pc))])
+  | Pbgeuw a b l => bind (labs e l) (fun t => Some [IInstruction (Bgeu (r0num a) (r0num b) (t - pc))])
+  | Plb rd ra o => bind (ofs_val_e e pc o) (fun v => Some [IInstruction (Lb (rnum rd) (rnum ra) v)])
+  | Plh rd ra o => bind (ofs_val_e e pc o) (fun v => Some [IInstruction (Lh (rnum rd) (rnum ra) v)])
+  | Plhu rd ra o => bind (ofs_val_e e pc o) (fun v => Some [IInstruction (Lhu (rnum rd) (rnum ra) v)])
+  | Plw rd ra o => bind (ofs_val_e e pc o) (fun v => Some [IInstruction (Lw (rnum rd) (rnum ra) v)])
+  | Plw_a rd ra o => bind (ofs_val_e e pc o) (fun v => Some [IInstruction (Lw (rnum rd) (rnum ra) v)])
+  | Psb rs ra o => bind (ofs_val_e e pc o) (fun v => Some [IInstruction (Sb (rnum ra) (rnum rs) v)])
+  | Psh rs ra o => bind (ofs_val_e e pc o) (fun v => Some [IInstruction (Sh (rnum ra) (rnum rs) v)])
+  | Pj_r r _ => Some [IInstruction (Jalr 0 (rnum r) 0)]
+  | Pjal_r r _ => Some [IInstruction (Jalr 1 (rnum r) 0)]
+  | Pj_s s _ => bind (syms e s) (fun t => Some [IInstruction (Jal 0 (t - pc))])
+  | Pfence => Some [IInstruction (Fence 15 15)]
+  | Pnop => Some [IInstruction (Addi 0 0 0)]
+  | Ploadsymbol_high rd s o =>
+      bind (syms e s) (fun a =>
+        let d := a + s32 (Ptrofs.intval o) - pc in
+        Some [IInstruction (Auipc (rnum rd) (((d + 2048) / 4096) * 4096))])
   | Pbeqw a b l => bind (labs e l) (fun t => Some [IInstruction (Beq (r0num a) (r0num b) (t - pc))])
   | Pj_l l => bind (labs e l) (fun t => Some [IInstruction (Jal 0 (t - pc))])
   | Pjal_s s _ => bind (syms e s) (fun t => Some [IInstruction (Jal 1 (t - pc))])
@@ -119,12 +154,49 @@ Definition expand (e: env) (pc: Z) (i: instruction) : option (list Instruction) 
 (** Nombre d'instructions réelles de l'expansion (ne dépend ni des symboles ni des étiquettes). *)
 Definition isize (i: instruction) : option nat :=
   match i with
-  | Pmv _ _ | Paddiw _ _ _ | Pslliw _ _ _ | Pluiw _ _ | Paddw _ _ _ | Plbu _ _ _ | Psw _ _ _
-  | Psubw _ _ _ | Pandw _ _ _ | Porw _ _ _ | Pxorw _ _ _ | Pandiw _ _ _ | Poriw _ _ _ | Pxoriw _ _ _
-  | Psltw _ _ _ | Psltuw _ _ _ | Psltiw _ _ _ | Psltiuw _ _ _ | Psrliw _ _ _ | Psraiw _ _ _
-  | Psllw _ _ _ | Psrlw _ _ _ | Psraw _ _ _
-  | Pbeqw _ _ _ | Pj_l _ | Pjal_s _ _ => Some 1%nat
-  | Pbnew _ _ _ | Pbltw _ _ _ | Pbgew _ _ _ | Pbltuw _ _ _ | Pbgeuw _ _ _ => Some 1%nat
+  | Pmv _ _ | Paddiw _ _ _ | Pslliw _ _ _ | Pluiw _ _ | Paddw _ _ _ | Plbu _ _ _ | Psw _ _ _ | Psw_a _ _ _
+  | Pbeqw _ _ _ | Pj_l _ | Pjal_s _ _
+  | Psubw _ _ _
+  | Pmulw _ _ _
+  | Pmulhw _ _ _
+  | Pmulhuw _ _ _
+  | Pdivw _ _ _
+  | Pdivuw _ _ _
+  | Premw _ _ _
+  | Premuw _ _ _
+  | Psltw _ _ _
+  | Psltuw _ _ _
+  | Pandw _ _ _
+  | Porw _ _ _
+  | Pxorw _ _ _
+  | Psllw _ _ _
+  | Psrlw _ _ _
+  | Psraw _ _ _
+  | Psltiw _ _ _
+  | Psltiuw _ _ _
+  | Pandiw _ _ _
+  | Poriw _ _ _
+  | Pxoriw _ _ _
+  | Psrliw _ _ _
+  | Psraiw _ _ _
+  | Pbnew _ _ _
+  | Pbltw _ _ _
+  | Pbltuw _ _ _
+  | Pbgew _ _ _
+  | Pbgeuw _ _ _
+  | Plb _ _ _
+  | Plh _ _ _
+  | Plhu _ _ _
+  | Plw _ _ _
+  | Plw_a _ _ _
+  | Psb _ _ _
+  | Psh _ _ _
+  | Pj_r _ _
+  | Pjal_r _ _
+  | Pj_s _ _
+  | Pfence
+  | Pnop
+  | Ploadsymbol_high _ _ _ => Some 1%nat
   | Ploadsymbol _ _ _ => Some 2%nat
   | Pallocframe _ _ => Some 3%nat
   | Plabel _ | Pcfi_adjust _ | Pcfi_rel_offset _ => Some 0%nat

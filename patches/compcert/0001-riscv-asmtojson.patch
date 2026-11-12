@@ -1,6 +1,8 @@
+diff --git a/riscV/AsmToJSON.ml b/riscV/AsmToJSON.ml
+index 8a6a97a7..15bfa119 100644
 --- a/riscV/AsmToJSON.ml
 +++ b/riscV/AsmToJSON.ml
-@@ -10,14 +10,157 @@
+@@ -10,14 +10,165 @@
  (*                                                                     *)
  (* *********************************************************************)
  
@@ -30,8 +32,9 @@
 +    "Psltuw"; "Pandw"; "Porw"; "Pxorw"; "Psllw"; "Psrlw"; "Psraw";
 +    "Pj_l"; "Pj_s"; "Pj_r"; "Pjal_s"; "Pjal_r";
 +    "Pbeqw"; "Pbnew"; "Pbltw"; "Pbltuw"; "Pbgew"; "Pbgeuw";
-+    "Plb"; "Plbu"; "Plh"; "Plhu"; "Plw"; "Psb"; "Psh"; "Psw";
-+    "Pfence"; "Plabel"; "Ploadsymbol"; "Pnop";
++    "Plb"; "Plbu"; "Plh"; "Plhu"; "Plw"; "Plw_a"; "Psb"; "Psh"; "Psw"; "Psw_a";
++    "Pcsel"; "Pseqw"; "Psnew";
++    "Pfence"; "Plabel"; "Ploadsymbol"; "Ploadsymbol_high"; "Pbtbl"; "Pnop";
 +    "Pcfi_adjust"; "Pcfi_rel_offset"; "Unsupported" ]
 +
 +type instruction_arg =
@@ -134,10 +137,17 @@
 +    | Plbu (rd, ra, o) -> instruction pp "Plbu" [Ireg rd; Ireg ra; Ofs o]
 +    | Plh (rd, ra, o) -> instruction pp "Plh" [Ireg rd; Ireg ra; Ofs o]
 +    | Plhu (rd, ra, o) -> instruction pp "Plhu" [Ireg rd; Ireg ra; Ofs o]
-+    | Plw (rd, ra, o) | Plw_a (rd, ra, o) -> instruction pp "Plw" [Ireg rd; Ireg ra; Ofs o]
++    | Plw (rd, ra, o) -> instruction pp "Plw" [Ireg rd; Ireg ra; Ofs o]
++    | Plw_a (rd, ra, o) -> instruction pp "Plw_a" [Ireg rd; Ireg ra; Ofs o]
 +    | Psb (rd, ra, o) -> instruction pp "Psb" [Ireg rd; Ireg ra; Ofs o]
 +    | Psh (rd, ra, o) -> instruction pp "Psh" [Ireg rd; Ireg ra; Ofs o]
-+    | Psw (rd, ra, o) | Psw_a (rd, ra, o) -> instruction pp "Psw" [Ireg rd; Ireg ra; Ofs o]
++    | Psw (rd, ra, o) -> instruction pp "Psw" [Ireg rd; Ireg ra; Ofs o]
++    | Psw_a (rd, ra, o) -> instruction pp "Psw_a" [Ireg rd; Ireg ra; Ofs o]
++    | Pcsel (rd, c, a, b) -> instruction pp "Pcsel" [Ireg rd; Ireg c; Ireg a; Ireg b]
++    | Pseqw (rd, a, b) -> instruction pp "Pseqw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Psnew (rd, a, b) -> instruction pp "Psnew" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Ploadsymbol_high (rd, id, ofs) -> instruction pp "Ploadsymbol_high" [Ireg rd; Symbol (id, ofs)]
++    | Pbtbl (r, tbl) -> instruction pp "Pbtbl" (Ireg r :: List.map (fun l -> ALabel l) tbl)
 +    | Pfence -> instruction pp "Pfence" []
 +    | Plabel l -> instruction pp "Plabel" [ALabel l]
 +    | Ploadsymbol (rd, id, ofs) -> instruction pp "Ploadsymbol" [Ireg rd; Symbol (id, ofs)]
