@@ -6,7 +6,8 @@
     [sp = Vptr bstk 0] (bloc de pile de l'appelant, vide, adresse plate [__stack_top = 0x6000]) et [ra = Vptr bcrt 0]
     (adresse plate de [_halt], 0x200c), comme au démarrage du matériel (crt0.s).
 
-    CE QUE C'EST : [producer_run_sim] ; ops_ok / memops_ok démontrés sur les valeurs réelles (aucune hypothèse de forme).
+    CE QUE C'EST : [producer_run_sim] ; les théorèmes de boucle ([producer_run_loop]) concluent aussi [runx_ok ... rs0 m0 n S' mD], donc S' est
+    l'état d'arrivée d'une exécution de CompCert, et non un état quelconque ; ops_ok / memops_ok démontrés sur les valeurs réelles (aucune hypothèse de forme).
     CE QUE CE N'EST PAS : voir docs/t8-plan.md (la suite de l'exécution, l'instance de [external_functions_sem]). *)
 
 From Coq Require Import ZArith List Lia Bool String.
@@ -1234,6 +1235,7 @@ Theorem producer_run_loop (wf: nat -> W)
   (Hs : forall i, 0 <= i <= 19 -> exists t, external_call ef_send ge [Vint n0; Vint (kb i)] mD t Vundef mD)
   (Hy : exists t, external_call ef_yield ge [] mD t Vundef mD) (k: nat) :
   exists S' (Ls: list seg), Inv (Z.of_nat k mod 20) S' /\
+    runx_ok ge fmain bmain 8216 symtab symaddr stubv stubr rs0 m0 (6 + (k * 15 + 0)) S' mD /\
     stepsSegs addrf Ls s0 (fun s2 => srel addrf S' s2 /\ mrel addrf mD s2).
 Proof.
   destruct (tours wf Hs Hy k 0%nat 0 Q6 ltac:(lia) Inv_Q6) as (S' & HI & K).
@@ -1241,8 +1243,9 @@ Proof.
   destruct (Producer_main_link_hyps Hp) as (ls & L & Hlay & Hexp & Ha0 & Hlen & Hrange).
   destruct (sim_runx ge fmain bmain addr_main symtab ls L symaddr Hp big_endian_false Hlay Hexp Ha0 Hrange Hlen stubv stubr
               (6 + (k * 15 + 0)) rs0 m0 S' mD R) as [Ls HLs].
-  exists S', Ls. split.
+  exists S', Ls. split; [|split].
   - rewrite Z.add_0_l in HI. exact HI.
+  - exact R.
   - exact (HLs s0 srel0 mrel0).
 Qed.
 
