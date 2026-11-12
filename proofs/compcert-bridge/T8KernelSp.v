@@ -886,3 +886,71 @@ Proof.
   exact (ecall_contract_exec imgP (proj1 (proj2 (stat2_img E_pcode_ex))) (ltac:(vm_compute; discriminate) : 0x4000 <= pr_lo imgP) m m2 (h_pmpcfg0 h0) c1 Hr Hsp Hpc Hmem Hcode Hdisj addr s s' Rs Rs' Z0 Z1 Hread).
 Qed.
 
+
+(** * Sans [Hread] : le contrat restreint aux mémoires confinées
+
+    [Hread] (« tout octet que CompCert peut lire est dans la pile de [p] ou le code ») ne peut pas être déchargée telle
+    quelle : [mrel addr mm s] ne contraint pas les blocs de [mm], donc [mm] peut avoir un bloc placé par [addr] sur la
+    mémoire du noyau.  La conclusion [ecall_contract] est alors fausse pour cette [mm].  Ici le contrat est énoncé
+    pour les mémoires [Confined] (tout octet lisible est dans la pile de [p] ou le code) : [Hread] disparaît des
+    hypothèses et devient la propriété « la mémoire de CompCert du programme est confinée », qui ne dépend que du
+    programme et de [addr]. *)
+Lemma ecall_contract_conf_mono (C1 C2 : compcert.common.Memory.Mem.mem -> Prop) addr s w s' :
+  (forall mm, C2 mm -> C1 mm) -> ecall_contract_conf C1 addr s w s' -> ecall_contract_conf C2 addr s w s'.
+Proof. intros H (A & B & C & D). exact (conj A (conj B (conj C (fun m Hm M => D m (H m Hm) M)))). Qed.
+
+Theorem ecall_contract_conf_exec (P : Params) (Hlo : pr_lo P <= 0x4000) (Hlo4 : 0x4000 <= pr_lo P) m m2 c0 c1
+  (Hr : forall r, In r save_regs -> r <> 11 -> getReg (RiscvMachine.getRegs m2) r = getReg (RiscvMachine.getRegs m) r)
+  (Hsp : getReg (RiscvMachine.getRegs m2) 2 = getReg (RiscvMachine.getRegs m) 2)
+  (Hpc : RiscvMachine.getPc m2 = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4))
+  (Hmem : forall x, pr_lo P <= Zmod.unsigned x -> ~ OwnSt c1 x -> map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x)
+  (Hcode : forall x, CodeReg x -> map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x)
+  (Hdisj : forall x, OwnSt c0 x -> ~ OwnSt c1 x)
+  {mmio_spec : MMIOSpec} (addr : compcert.common.Values.block -> Z -> Z) (s s' : st)
+  (Rs : Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU s m)
+  (Rs' : Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU s' m2)
+  (Z0 : Rz s) (Z1 : Rz s') :
+  ecall_contract_conf (Confined (fun a => OwnSt c0 a \/ CodeReg a) addr) addr s (getReg (RiscvMachine.getRegs m2) 11) s'.
+Proof.
+  refine (ecall_contract_conf_mono (Confined (URc P c1) addr) _ addr s _ s' _ _).
+  - intros mm CF blk o n Hl. destruct (CF blk o n Hl) as [Ho | Hc].
+    + left. refine (conj _ (conj _ (Hdisj _ Ho))).
+      * destruct Ho as [(_ & A) | (_ & A)]; [exact (Z.le_trans _ _ _ Hlo (proj1 A)) | exact (Z.le_trans _ _ _ Hlo (Z.le_trans _ _ _ (ltac:(lia) : (0x4000 <= 0x6000)%Z) (proj1 A)))].
+      * destruct Ho as [(_ & A) | (_ & A)]; [exact (Z.lt_trans _ _ _ (proj2 A) (ltac:(lia) : (0x6000 < 0x8000)%Z)) | exact (proj2 A)].
+    + right. exact Hc.
+  - refine (ecall_contract_conf_from_roundtrip (MP := KCompile.mem32) (Regs := KCompile.localsL32) DomU (URc P c1) addr s s' m m2 _ Rs Rs' Z0 Z1 _ _).
+    + refine (conj _ (conj eq_refl (conj Hpc _))).
+      * intros r Hr0 N11.
+        destruct (Z.eq_dec r 0) as [->|N0]; [reflexivity|].
+        destruct (Z.eq_dec r 2) as [->|N2]; [exact Hsp|].
+        exact (Hr r (in_save_regs r ltac:(lia) N2) N11).
+      * intros a [ (Ha1 & _ & Ha2) | Hc ]; [exact (Hmem a Ha1 Ha2) | exact (Hcode a Hc)].
+    + intros a [ (Ha1 & Ha2 & _) | Hc ]; [left; split; [lia | exact Ha2] | right; exact Hc].
+Qed.
+
+Theorem ecall_contract_conf_img {mmio_spec : MMIOSpec} cs curp ctxs qs R m0 mc0 h0
+  (HD : Dyn imgP curp ctxs qs R m0 mc0 h0) (Hpmp : PmpAny h0) (Hhi : UHi (RiscvMachine.getMem m0))
+  (Hnpc : RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4))
+  (Hu : USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8))
+  (Hctx : CtxAll (pr_npn imgP) ctxs) (Hpcc : PmpPc (RiscvMachine.getPc m0) h0) (Habs : AbsRun imgP cs (cs_of curp ctxs qs))
+  (Hdiff : cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0))) <>
+           cfg_of_snip (Zmod.unsigned (nth (36 * ((W2N curp + 1) mod pr_npn imgP)) ctxs (bits.of_Z 32 0)))) :
+  runsToNonDet.runsTo XS (G0 m0 mc0 h0)
+    (fun s2 => exists m2 mc2 h22 m,
+       s2 = mkMPrivMachine (mkMetricRiscvMachine m2 mc2) (of_hw h22) User /\
+       (forall x, DomU x -> map.get (RiscvMachine.getMem m) x <> None /\ map.get (RiscvMachine.getMem m2) x <> None) /\
+       getReg (RiscvMachine.getRegs m2) 11 =
+         Wspec imgP (W2N curp) qs (getReg (RiscvMachine.getRegs m) 11) (getReg (RiscvMachine.getRegs m) 17) (getReg (RiscvMachine.getRegs m) 10) /\
+       forall (addr : compcert.common.Values.block -> Z -> Z) (s s' : st),
+         Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU s m ->
+         Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU s' m2 -> Rz s -> Rz s' ->
+         ecall_contract_conf (Confined (fun a => OwnSt (h_pmpcfg0 h0) a \/ CodeReg a) addr) addr s (getReg (RiscvMachine.getRegs m2) 11) s').
+Proof.
+  eapply runsToNonDet.runsTo_weaken; [exact (ecall_exec_img cs curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc Habs Hdiff)|].
+  intros s2 ((m & c1 & pcE & _ & _ & (m2 & mc2 & h22 & Hs2 & Hr & Hsp & Hpc & Hmem & Hcode & Hdisj & Hdom & Hw)) & _).
+  exists m2, mc2, h22, m. refine (conj Hs2 (conj Hdom (conj Hw _))).
+  intros addr s s' Rs Rs' Z0 Z1.
+  exact (ecall_contract_conf_exec imgP (proj1 (proj2 (stat2_img E_pcode_ex))) (ltac:(vm_compute; discriminate) : 0x4000 <= pr_lo imgP) m m2 (h_pmpcfg0 h0) c1 Hr Hsp Hpc Hmem Hcode Hdisj addr s s' Rs Rs' Z0 Z1).
+Qed.
+
+Print Assumptions ecall_contract_conf_img.
