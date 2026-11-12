@@ -65,8 +65,11 @@ cp "$root/proofs/compcert-bridge/T8Prod.v" "$R"/
 (cd "$R" && rocq c "${flags[@]}" T8Prod.v > T8Prod.log 2>&1) || { grep -v "^Warning" "$R/T8Prod.log" | head -30; echo "ÉCHEC : T8Prod" >&2; exit 1; }
 cp "$root/proofs/compcert-bridge/T8Cons.v" "$R"/
 (cd "$R" && rocq c "${flags[@]}" T8Cons.v > T8Cons.log 2>&1) || { grep -v "^Warning" "$R/T8Cons.log" | head -30; echo "ÉCHEC : T8Cons" >&2; exit 1; }
+# Formes entières RV32IM hors des deux programmes (opérations, comparaisons, décalages) : simulation contre riscv-coq.
+cp "$root/proofs/compcert-bridge/T8Forms.v" "$R"/
+(cd "$R" && rocq c "${flags[@]}" T8Forms.v > T8Forms.log 2>&1) || { grep -v "^Warning" "$R/T8Forms.log" | head -30; echo "ÉCHEC : T8Forms" >&2; exit 1; }
 # Axiomes de chaque théorème (attendu : aucun).
-{ echo "From t8 Require Import T8Producer T8Consumer T8Sim T8Link T8Mem T8Step T8Run T8Ext T8Run2 T8Prod T8Cons."
+{ echo "From t8 Require Import T8Producer T8Consumer T8Sim T8Link T8Mem T8Step T8Run T8Ext T8Run2 T8Prod T8Cons T8Forms."
   for f in Producer Consumer; do
     grep -E "^Theorem " "$R/T8$f.v" | sed -E 's/^Theorem ([A-Za-z0-9_]+) .*/\1/' | while read -r t; do echo "Print Assumptions $t."; done
   done; } > "$R/T8Assump.v"
@@ -76,6 +79,7 @@ for t in sim_runx; do echo "Print Assumptions T8Run2.$t." >> "$R/T8Assump.v"; do
 for t in sim_ext_void sim_ext_recv step_jalr0 and_lnot1; do echo "Print Assumptions T8Ext.$t." >> "$R/T8Assump.v"; done
 for t in sim_run steps_app; do echo "Print Assumptions T8Run.$t." >> "$R/T8Assump.v"; done
 for t in sim_instr_all; do echo "Print Assumptions T8Step.$t." >> "$R/T8Assump.v"; done
+for t in sim_instr_forms sim_subw sim_andw sim_orw sim_xorw sim_andiw sim_oriw sim_xoriw sim_slt sim_sltu sim_sltiw sim_sltiuw sim_sllw sim_srlw sim_sraw sim_srliw sim_sraiw; do echo "Print Assumptions T8Forms.$t." >> "$R/T8Assump.v"; done
 for t in psw_a_of_psw exec_psw_a mrel_many32 many32_to_int32 load_store_many32_in sim_lbu sim_sw sim_sw_ptr sim_sw_undef sim_add_ptr sim_allocframe rdb_storew_in rdb_storew_out load_store_in; do echo "Print Assumptions T8Mem.$t." >> "$R/T8Assump.v"; done
 for t in producer_run_sim producer_run_sim2 producer_run_loop producer_runx producer_runx2 producer_init_mem srel0 mrel0 sep_of load0; do echo "Print Assumptions T8Prod.$t." >> "$R/T8Assump.v"; done
 for t in consumer_run_sim consumer_run_loop consumer_runx consumer_init_mem srel0 mrel0 sep_of load0; do echo "Print Assumptions T8Cons.$t." >> "$R/T8Assump.v"; done
