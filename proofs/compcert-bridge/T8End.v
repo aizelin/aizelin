@@ -30,7 +30,12 @@
     7. Plusieurs ecall d'une exécution : [ecall_contract_img] part d'un bon état à chaque fois ; l'enchaînement de rondes
        (retour d'un bon état à la reprise, [Good2L] de [phaseS]) donne l'état de départ de la suivante, mais [Hdiff] et les
        files [qs] doivent être suivis ; non fait.
-    8. [npn = 2] : plus de deux processus non traité. *)
+    8. [npn = 2] : plus de deux processus non traité.
+
+    NON ÉTABLI, explicitement : (a) [Dyn] (le bon état de départ : mémoire de l'image, contextes, CSR) n'est établi pour aucun
+    des états de départ des deux programmes ; (b) [Hdiff], [Hread] et [Rz] ne sont pas déchargées pour les deux programmes ;
+    (c) la composition L1 ∘ L2 ∘ L3 (exécution concrète de CompCert, contrat du noyau, restriction à riscv-coq) n'est pas
+    énoncée : ce fichier n'énonce que deux briques de l'interface.  [ecall_contract_img] est conditionnel à ces hypothèses. *)
 Require Import Coq.Lists.List.
 Import ListNotations.
 Require Import coqutil.Decidable.
