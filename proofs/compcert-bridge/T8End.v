@@ -32,8 +32,10 @@
        files [qs] doivent être suivis ; non fait.
     8. [npn = 2] : plus de deux processus non traité.
 
-    NON ÉTABLI, explicitement : (a) [Dyn] (le bon état de départ : mémoire de l'image, contextes, CSR) n'est établi pour aucun
-    des états de départ des deux programmes ; (b) [Dyn] et [Hdiff] sont déchargées au premier état utilisateur de l image ([ecall_exec_boot]) sans lien établi avec les binaires CompCert de T8Prod/T8Cons ; [Hread] et [Rz] ne sont pas déchargées ;
+    NON ÉTABLI, explicitement : (a) [Dyn] (le bon état de départ : mémoire de l'image, contextes, CSR) et [Hdiff] ne sont
+    déchargées qu'au premier état utilisateur de l'image ([ecall_exec_boot]), et sans lien établi avec les binaires CompCert
+    de T8Prod/T8Cons ; elles ne le sont pour aucun autre état de départ des deux programmes ; [Hread] et [Rz] ne sont pas
+    déchargées ;
     (c) la composition L1 ∘ L2 ∘ L3 (exécution concrète de CompCert, contrat du noyau, restriction à riscv-coq) n'est pas
     énoncée : ce fichier n'énonce que deux briques de l'interface.  [ecall_contract_img] est conditionnel à ces hypothèses. *)
 Require Import Coq.Lists.List.
