@@ -23,7 +23,7 @@ Ce document liste tout ce que le théorème final **suppose sans le démontrer**
 | T11 | Preuves du pipeline Kami désactivées en amont | fermé (2026-10-10) | réactivées et réparées |
 | T12 | Quatre lemmes admis en amont | fermé (2026-10-10) | démontrés |
 | T13 | RAM de `system.v` ≠ mémoire de Kami | fermé (2026-10-25) | corrigée à la source |
-| T14 | Progression du processeur | fermé au niveau de Kami (2026-10-27) | prouvée en pas de Kami ; sur le Verilog engendré, un retrait au moins tous les 9 cycles (induction) ; aucune borne en cycles sur la sortie du système (**ouvert** : [t14-borne-cycles.md](t14-borne-cycles.md) ; la borne en cycles par caractère `KBoundSys.output_char_cycles` n'est démontrée que **sous l'hypothèse** `KernelBound Bk` — le cycle du noyau fait au plus `Bk` pas, non démontrée — et sous la propriété des 9 cycles, qui est un résultat de SymbiYosys et non de Rocq ; phase utilisateur ≤ 17 instructions démontrée) |
+| T14 | Progression du processeur | fermé au niveau de Kami (2026-10-27) | prouvée en pas de Kami ; sur le Verilog engendré, un retrait au moins tous les 9 cycles (induction) ; aucune borne en cycles sur la sortie du système (**ouvert** : [t14-borne-cycles.md](t14-borne-cycles.md) ; la borne en cycles par caractère `KBoundSys.output_char_cycles` n'est démontrée que **sous l'hypothèse** `KernelBound Bk` — le cycle du noyau fait au plus `Bk` pas, non démontrée — et sous la propriété des 9 cycles, qui est un résultat de SymbiYosys et non de Rocq ; phase utilisateur ≤ 17 instructions démontrée ; lot 3a : `KKernelCost.kernel_trap_compiled_cost` borne les instructions du noyau compilé par `2466 + 133 · capn` sur le compteur du compilateur, pas encore en pas de `RTstep` ni pour les stubs) |
 
 ## Axiomes Rocq
 

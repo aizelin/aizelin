@@ -58,7 +58,7 @@ From coqutil.Tactics Require Import Tactics letexists eabstract.
 Require Import bedrock2.LeakageProgramLogic bedrock2.Scalars bedrock2.Array.
 Require Import coqutil.Word.Bitwidth coqutil.Word.Properties.
 From Stdlib Require Import Zmod.Bits.
-Require Import KSend KRecv KArr AbsKernel.
+Require Import KSend KRecv KCost KArr AbsKernel.
 From Stdlib Require Import List ZArith Lia.
 Import ListNotations.
 
@@ -132,7 +132,7 @@ Section WithParameters.
         (forall uf, In uf qs -> (length (fst uf) + length (snd uf) = capn)%nat) /\
         Z.of_nat (npn + nen + capn)%nat < 2 ^ 20;
       ensures K T M :=
-        T = t /\ (exists k', K = k' ++ k) /\
+        T = t /\ (exists k', K = k' ++ k /\ (nb k' <= 8 + capn)%nat) /\
         exists ctxs' qs',
           M =* KArrs cbase qbase tdom tsrc tdst capn ctxs' qs' doms srcs dsts * R /\
           ctxs_rel pn ctxs ctxs' /\ length qs' = nen /\
@@ -365,9 +365,9 @@ Section WithParameters.
     | ?l ++ ?r => let p := pfx r k in constr:(l ++ p)
     end.
   Local Ltac close_trace :=
-    eexists; lazymatch goal with
+    eexists; split; [lazymatch goal with
     | |- ?X = ?kp ++ ?k => let p := pfx X k in unify kp p; repeat (first [progress cbn [app] | progress rewrite List.app_nil_r | progress rewrite <-List.app_assoc]); reflexivity
-    end.
+    end | solve_nb].
 
   Lemma W2N_inj (a b : word) : W2N a = W2N b -> a = b.
   Proof.
@@ -584,7 +584,7 @@ Section WithParameters.
             { ecancel_assumption. }
             { unfold cap, N2W. rewrite Hcap. reflexivity. }
             { rewrite Hcap. lia. } }
-          intros (ret & Hret & Ht & (k' & Hk) & Hmatch).
+          intros (ret & Hret & Ht & (k' & Hk & Hnbk) & Hmatch).
           assert (Hdec: decode ctxs pn nen = Act pn (Send (W2N v0))) by (apply decode_send; [exact Hs1|exact Hel]).
           assert (Hperm: Nat.eqb (W2N v2) (W2N d) = true) by (rewrite Hv3; apply Nat.eqb_refl).
           subst a2. destruct free as [|f0 rest]; destruct Hmatch as [Hr Hq1].
@@ -682,7 +682,7 @@ Section WithParameters.
             { refine (conj _ _).
               { ecancel_assumption. }
               { rewrite Hcap. lia. } }
-            intros (ok & msg & Hrets & Ht & (k' & Hk) & Hmatch).
+            intros (ok & msg & Hrets & Ht & (k' & Hk & Hnbk) & Hmatch).
             assert (Hdec: decode ctxs pn nen = Act pn (Recv (W2N v0))) by (apply decode_recv; [exact Hs2|exact Hel]).
             assert (Hperm: Nat.eqb (W2N v2) (W2N d) = true) by (rewrite Hv4; apply Nat.eqb_refl).
             subst a2. destruct used as [|x rest].
@@ -779,7 +779,7 @@ Section WithParameters.
         (forall uf, In uf qs -> (length (fst uf) + length (snd uf) = capn)%nat) /\
         Z.of_nat (npn + nen + capn)%nat < 2 ^ 20;
       ensures K T M :=
-        T = t /\ (exists k', K = k' ++ k) /\
+        T = t /\ (exists k', K = k' ++ k /\ (nb k' <= 9 + capn)%nat) /\
         exists ctxs' qs',
           M =* scalar32 cur (N2W ((W2N curp + 1) mod npn)%nat) * scalar32 (cur + bits.of_Z 32 4) (N2W npn) *
                KArrs cbase qbase tdom tsrc tdst capn ctxs' qs' doms srcs dsts * R /\
@@ -816,7 +816,7 @@ Section WithParameters.
     straightline_call.
     { refine (conj _ (conj Hcp (conj eq_refl (conj eq_refl (conj H9 (conj Hl1 (conj H5 (conj H6 (conj H7 (conj H8 (conj H10 H11))))))))))).
       unfold KArrs. pose proof (Hb1 _ _ H1) as H1'. ecancel_assumption. }
-    intros (Hr0 & Ht & (k' & Hk) & ctxs2 & qs2 & Hm2 & Hlen2 & Hqlen2 & Hinv2 & Hagree).
+    intros (Hr0 & Ht & (k' & Hk & Hnbk) & ctxs2 & qs2 & Hm2 & Hlen2 & Hqlen2 & Hinv2 & Hagree).
     subst a3 a1.
     eexists; split; [reflexivity|].
     repeat straightline.
