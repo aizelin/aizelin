@@ -6,7 +6,7 @@ Le théorème de sûreté vaut pour `p4st ++ sysMem` (`KHwSys.hw_system_sys`, [t
 
 ## 1. Ce qui est établi
 
-Pour une mémoire de 256 octets (`LGSZW = 6` dans `system.v`, fenêtre RAM `[0, 256)` dans le modèle), toute exécution du matériel — `system.v` réel (RAM, décodage, CLINT, émetteur série, GPIO/SPI), deux `FIFO2` réelles câblées comme dans `mkTop.v`, cœur quelconque qui respecte les gardes de `bsc` et les hypothèses du §3 — se décompose, cycle par cycle, en pas de `sysMem` :
+Pour une mémoire de 256 ou de 512 octets (`LGSZW = 6` ou `7` dans `system.v`, fenêtre RAM de même taille dans le modèle), toute exécution du matériel — `system.v` réel (RAM, décodage, CLINT, émetteur série, GPIO/SPI), deux `FIFO2` réelles câblées comme dans `mkTop.v`, cœur quelconque qui respecte les gardes de `bsc` et les hypothèses du §3 — se décompose, cycle par cycle, en pas de `sysMem` :
 
 1. si le cœur retire une réponse de `rss` : `deq_rsToProc` ;
 2. si `system.v` retire la requête de tête de `rqs` : `processLd` ou `processSt` (retrait de la requête, `memOp`, dépôt de la réponse) ;
@@ -53,10 +53,11 @@ Le comportement interne du SPI (registre à décalage, horloge) n'a aucune spéc
 
 ## 5. Ce qui reste admis
 
-- **Taille.** Le miter porte sur 256 octets, non sur les 32 Kio déployés : `bsc` ne compile pas en dix minutes le Bluespec d'une mémoire de 32 768 octets. La fenêtre et la mémoire sont des paramètres de `sysMem` et de sa preuve ; `system.v` est paramétré par `LGSZW` et `ram_prove13` établit la RAM à la taille déployée. La généralisation de 256 octets à 32 Kio n'est pas mécanisée.
+- **Taille.** Le miter est prouvé à 256 et à 512 octets de RAM (`LGSZW` 6 et 7), non aux 32 Kio déployés : `bsc` compile le modèle en 1,5 min à 256 octets, 16 min (2,9 Go) à 512 octets, et le coût est multiplié par plus de dix à chaque doublement, la taille déployée est hors de portée. Ce qui tient lieu de preuve à la taille déployée : (a) le Bluespec imprimé par Kami pour 32 Kio (`SysMem_15.bsv`) est identique à celui de 256 et 512 octets aux trois constantes de taille près (taille du vecteur, son initialisation à zéro, borne de la fenêtre) : contrôle mécanique `scripts/t6-param.py`, exécuté par `t6-gen.sh` ; (b) `system.v` est un seul texte où la taille entre par le paramètre `LGSZW` (largeur d'adresse des quatre tableaux d'octets, borne `rq_addr_is_bram`), et la RAM est prouvée à `LGSZW = 13` (`ram_prove13`, [t6-system-formel.md](t6-system-formel.md)) ; (c) le miter n'a aucune constante de taille : l'octet `B`, les vecteurs et les largeurs sont déduits de `LGSZW` et du modèle. L'argument « une preuve aux tailles 2^8 et 2^9 vaut pour 2^15 » est écrit ici, non mécanisé.
 - **Réponses aux rangements.** La RAM répond à un rangement avec le dernier mot lu, `sysMem` avec 0 ; le miter exclut ces données de la comparaison. Le cœur les ignore : `repSt` de `mkTop.v` ne lit pas `rss$D_OUT` (lu dans le Verilog, non prouvé).
 - **Périphériques.** `mmioExec` reste un appel externe : le miter compare l'appel (existence, argument), non la valeur rendue par les registres (prouvée par `system_props.v`, `clint_props.v`, `uart_props.v`).
 - **Vivacité.** Rien sur le temps de réponse : le modèle relaie au cycle du retrait, le matériel répond au même cycle (registre) ou au suivant (RAM) ; l'ordre et le contenu sont comparés, non la latence au-delà de ce que `top_gap_props.v` borne.
+- **Nature des preuves.** `t6_prove` est une induction non bornée (k = 3, base de profondeur 3 depuis la remise à zéro) ; `t6_cover` et les contre-épreuves sont des contrôles bornés (profondeur 10 et 12) par nature. Le cœur est libre : seul ce que le §3 lui impose est supposé.
 - **Outils.** L'imprimeur de Kami (patches 0002/0004), `bsc`, Yosys et SymbiYosys ne sont pas vérifiés ; la présentation de `t6-bsv-glue.py` non plus.
 - **`p4st`.** Le lien porte sur l'interface avec la mémoire ; le fait que le Verilog du cœur soit `p4st` reste T3.
 

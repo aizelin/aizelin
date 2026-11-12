@@ -6,7 +6,7 @@ The safety theorem holds for `p4st ++ sysMem` (`KHwSys.hw_system_sys`, [tcb.en.m
 
 ## 1. What is established
 
-For a 256-byte memory (`LGSZW = 6` in `system.v`, RAM window `[0, 256)` in the model), every execution of the hardware — the real `system.v` (RAM, decoding, CLINT, serial transmitter, GPIO/SPI), two real `FIFO2` wired as in `mkTop.v`, any core that obeys `bsc`'s guards and the assumptions of §3 — decomposes, cycle by cycle, into steps of `sysMem`:
+For a 256- or 512-byte memory (`LGSZW = 6` or `7` in `system.v`, RAM window of the same size in the model), every execution of the hardware — the real `system.v` (RAM, decoding, CLINT, serial transmitter, GPIO/SPI), two real `FIFO2` wired as in `mkTop.v`, any core that obeys `bsc`'s guards and the assumptions of §3 — decomposes, cycle by cycle, into steps of `sysMem`:
 
 1. if the core takes a response out of `rss`: `deq_rsToProc`;
 2. if `system.v` takes the head request out of `rqs`: `processLd` or `processSt` (take the request, `memOp`, put the response);
@@ -53,10 +53,11 @@ The SPI's internal behaviour (shift register, clock) has no specification in the
 
 ## 5. What remains assumed
 
-- **Size.** The miter covers 256 bytes, not the deployed 32 KiB: `bsc` does not compile the Bluespec of a 32,768-byte memory in ten minutes. The window and the memory are parameters of `sysMem` and of its proof; `system.v` is parameterised by `LGSZW` and `ram_prove13` establishes the RAM at the deployed size. The generalisation from 256 bytes to 32 KiB is not mechanised.
+- **Size.** The miter is proved at 256 and 512 bytes of RAM (`LGSZW` 6 and 7), not at the deployed 32 KiB: `bsc` compiles the model in 1.5 min at 256 bytes, 16 min (2.9 GB) at 512 bytes, and the cost grows more than tenfold per doubling, so the deployed size is out of reach. What stands in for a proof at the deployed size: (a) the Bluespec Kami prints for 32 KiB (`SysMem_15.bsv`) is identical to that of 256 and 512 bytes up to the three size constants (vector size, its zero initialisation, window bound): mechanical check `scripts/t6-param.py`, run by `t6-gen.sh`; (b) `system.v` is a single text where the size enters through the parameter `LGSZW` (address width of the four byte arrays, the `rq_addr_is_bram` bound), and the RAM is proved at `LGSZW = 13` (`ram_prove13`, [t6-system-formel.en.md](t6-system-formel.en.md)); (c) the miter has no size constant: the byte `B`, the vectors and the widths are derived from `LGSZW` and the model. The argument "a proof at sizes 2^8 and 2^9 holds for 2^15" is written here, not mechanised.
 - **Responses to stores.** The RAM answers a store with the last word read, `sysMem` with 0; the miter leaves this data out of the comparison. The core ignores it: `repSt` in `mkTop.v` does not read `rss$D_OUT` (read in the Verilog, not proved).
 - **Peripherals.** `mmioExec` stays an external call: the miter compares the call (existence, argument), not the value the registers return (proved by `system_props.v`, `clint_props.v`, `uart_props.v`).
 - **Liveness.** Nothing on response time: the model relays in the retiring cycle, the hardware answers in the same cycle (register) or the next (RAM); order and content are compared, not latency beyond what `top_gap_props.v` bounds.
+- **Nature of the proofs.** `t6_prove` is an unbounded induction (k = 3, base case of depth 3 from reset); `t6_cover` and the mutants are bounded checks (depth 10 and 12) by nature. The core is free: only what §3 imposes on it is assumed.
 - **Tools.** Kami's printer (patches 0002/0004), `bsc`, Yosys and SymbiYosys are not verified; neither is the presentation of `t6-bsv-glue.py`.
 - **`p4st`.** The link concerns the memory interface; that the core's Verilog is `p4st` remains T3.
 
