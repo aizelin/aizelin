@@ -139,7 +139,7 @@ Costs in working days, same method.
 
 | Remaining | Estimate |
 |---|---|
-| Jumps and branches, with the misaligned-target trap (extends the Sail state to `nextPC`, `mtvec`, `mepc`, `mcause`, 64-bit `mstatus`…) | 1 to 2 weeks |
+| Jumps and branches: Sail side done for an aligned target ([`SailJump.v`](../proofs/sail/SailJump.v): `jump_to`, six branches, JAL, JALR); remaining: the state relation extended to `nextPC`, the effect of `setPC` on the specification side, then the misaligned-target trap (extends the Sail state to `mtvec`, `mepc`, `mcause`, 64-bit `mstatus`…) | 1 to 2 weeks |
 | Loads and stores (`MemRead`/`MemWrite` effects, Sail's memory map and PMA against `MinimalMMIO`) | 2 to 3 weeks |
 | Zicsr, privileged instructions, traps and PMP (Sail's CSR read/write functions, field legalisation) | 4 to 8 weeks |
 | Full step: fetch, interrupts (the `step` of the Rocq output has to be made typable) | 2 to 3 weeks |

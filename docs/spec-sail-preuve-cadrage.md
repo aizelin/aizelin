@@ -139,7 +139,7 @@ Coûts estimés en jours de travail, pour la même méthode.
 
 | Reste | Estimation |
 |---|---|
-| Sauts et branchements, avec trap d'adresse mal alignée (étend l'état de Sail à `nextPC`, `mtvec`, `mepc`, `mcause`, `mstatus` de 64 bits…) | 1 à 2 semaines |
+| Sauts et branchements : côté Sail fait pour une cible alignée ([`SailJump.v`](../proofs/sail/SailJump.v) : `jump_to`, six branchements, JAL, JALR) ; reste la relation d'état étendue à `nextPC`, l'effet de `setPC` côté spécification, puis le trap d'adresse mal alignée (étend l'état de Sail à `mtvec`, `mepc`, `mcause`, `mstatus` de 64 bits…) | 1 à 2 semaines |
 | Chargements et rangements (effets `MemRead`/`MemWrite`, plan mémoire et PMA de Sail contre `MinimalMMIO`) | 2 à 3 semaines |
 | Zicsr, instructions privilégiées, traps et PMP (les fonctions de lecture/écriture de CSR de Sail, la légalisation des champs) | 4 à 8 semaines |
 | Pas complet : fetch, interruptions (le `step` de la sortie Rocq est à rendre typable) | 2 à 3 semaines |
