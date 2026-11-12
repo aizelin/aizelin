@@ -45,6 +45,8 @@ Print Assumptions KCost.cost_call.
 Print Assumptions KKernelCost.kernel_trap_compiled_cost.
 Print Assumptions KKernelCostLog.kernel_trap_compiled_log_N.
 Print Assumptions KRTEmbedQN.kernel_exit_RTN_Q.
+Require KRTEmbedQN2.
+Print Assumptions KRTEmbedQN2.kernel_exit_RT_QN.
 Print Assumptions KHwProg.liveI_ev.
 Print Assumptions KHwProg.hinvO_ev.
 Print Assumptions KHwProg.p4mm_output_progress.
