@@ -618,4 +618,13 @@ End Mem0.
 Theorem consumer_init_mem : exists m0, Genv.init_mem prog = Some m0.
 Proof. exact init_mem_ex. Qed.
 
+(** Borne L5 (option A, écrite) : un [sw] dont le registre d adresse contient un entier est BLOQUANT dans [Asm.exec_instr] (Stuck).
+    C est le cas de l écriture vers le port de sortie 0x1001200c du consommateur (adresse formée par [lui], valeur [Vint]) : la
+    branche « message reçu » n a donc pas d exécution CompCert et n est pas un théorème de T8 ; elle reste hors périmètre. *)
+Lemma sw_vint_stuck (ge: genv) (f: function) (rs: regset) (m: mem) (s: ireg) (a: ireg) (ofs: offset) (n: int) :
+  rs a = Vint n -> exec_instr ge f (Psw s a ofs) rs m = Stuck.
+Proof.
+  intro H. cbn [exec_instr]. unfold exec_store. rewrite H. cbn. reflexivity.
+Qed.
+
 End Cons.
