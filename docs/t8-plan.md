@@ -51,3 +51,13 @@ Vérifié : `git clone -b t8-concrete-run`, puis `CCDIR=~/compcert-ast OUT=~/t8-
 **Hors périmètre, décision du propriétaire (option A de L5)** : la branche « message reçu » du consommateur (écriture vers le port) n'a pas d'exécution CompCert ; l'option B (port déclaré volatile, binaire du consommateur modifié) n'est pas faite.
 
 **Prérequis de rejeu** : `scripts/t8-validate.sh` exige un CompCert construit avec le patch du dumper étendu (`patches/compcert/`, constructeurs `Psw_a`, `Plw`…) ; un CompCert construit avec l'ancien patch donne un AST différent et fait échouer `T8Prod.v`.
+
+## Suite de L1 : chargements de mot (`lw`) et sous-mot — plan (2026-11-12)
+
+Les fonctions compilées par `ccomp -O1` rechargent `ra` par `lw` : tant que `lw` n'est pas simulé, aucun programme réel hors les deux programmes utilisateur n'entre dans la validation (`scripts/t8-forms-census.sh`). Étapes, dans l'ordre :
+1. `mrel` : ajouter la clause des mots 32 bits qui sont des pointeurs (`Mem.load Mint32 m b o = Some (Vptr bv ov)` ⇒ le mot plat à `addr b o` vaut `addr bv ov`) ; la redémontrer dans `sim_sw`, `sim_sw_ptr`, `sim_sw_undef`, `sim_allocframe`, `sim_add_ptr` et dans les preuves de `T8Prod.v` / `T8Cons.v` qui construisent `mrel0` et `mrel` après chaque rangement ;
+2. `T8Sim.ia` : cas `LoadWord` (quatre octets plats, petit-boutiste) ; `T8Real.v` : `Grd`, `prim_loadword` (sur le modèle de `prim_storeword`), garde PMP de taille 4, `stepG_lw`, `leak_lw` ;
+3. `T8Mem.sim_lw` (résultat `Vint` par les octets de `mrel`, résultat `Vptr` par la nouvelle clause), `memops_ok`, `sim_instr_all` ; `lh`, `lhu`, `lb` puis `sb`, `sh` sur le même schéma ;
+4. extension M (`mul`, `mulh*`, `div*`, `rem*`) ;
+5. mettre un des programmes de `tests/t8/` dans la validation, avec ses contre-épreuves (retournement de chaque bit du code).
+Rien de ceci n'est fait ; `expand`, `isize` et le générateur de ces formes viennent de la branche `t8-dumper`.
