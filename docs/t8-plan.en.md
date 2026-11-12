@@ -57,3 +57,13 @@ Checked: `git clone -b t8-concrete-run`, then `CCDIR=~/compcert-ast OUT=~/t8-run
 `B=~/final-main3/deps/bedrock2 KB=~/final-main3-kb CCDIR=~/compcert-dump scripts/t8-rejeu-neuf.sh t8-compcert-riscv-coq`: exit 0, 23 min, 423 theorems, 6 counter-tests refused, dumper coverage and test programs included; logs in `rejeu.log`, `axiomes.txt`, `resume.md` of the work directory. Distinct axioms reported: `Archi.ptr64`, `Asm.high_half`/`low_half`, `Events.external_functions_sem`, `inline_assembly_sem` (CompCert Parameters), `classic`, `sig_not_dec`, `sig_forall_dec`, `functional_extensionality_dep`, `propositional_extensionality`; no `Admitted`.
 
 Added prerequisite: `CCDIR` must be built with `patches/compcert/0001-riscv-asmtojson.patch` of the replayed revision. A CompCert built with an older patch (a single `Psw_a` in `AsmToJSON.ml`) prints `Psw` instead of `Psw_a`, and `T8Prod.v` fails.
+
+## Continuation of L1: word (`lw`) and sub-word loads — plan (2026-11-12)
+
+Functions compiled by `ccomp -O1` reload `ra` with `lw`: until `lw` is simulated, no real program other than the two user programs enters the validation (`scripts/t8-forms-census.sh`). Steps, in order:
+1. `mrel`: add the clause for 32-bit words that are pointers (`Mem.load Mint32 m b o = Some (Vptr bv ov)` ⇒ the flat word at `addr b o` equals `addr bv ov`); re-prove it in `sim_sw`, `sim_sw_ptr`, `sim_sw_undef`, `sim_allocframe`, `sim_add_ptr` and in the proofs of `T8Prod.v` / `T8Cons.v` that build `mrel0` and `mrel` after each store;
+2. `T8Sim.ia`: `LoadWord` case (four flat bytes, little-endian); `T8Real.v`: `Grd`, `prim_loadword` (modelled on `prim_storeword`), size-4 PMP guard, `stepG_lw`, `leak_lw`;
+3. `T8Mem.sim_lw` (`Vint` result through `mrel`'s bytes, `Vptr` result through the new clause), `memops_ok`, `sim_instr_all`; `lh`, `lhu`, `lb` then `sb`, `sh` on the same scheme;
+4. M extension (`mul`, `mulh*`, `div*`, `rem*`);
+5. put one of the `tests/t8/` programs into the validation, with its counter-tests (flip of each code bit).
+None of this is done; `expand`, `isize` and the generator for these forms come from branch `t8-dumper`.

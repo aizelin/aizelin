@@ -57,3 +57,13 @@ Vérifié : `git clone -b t8-concrete-run`, puis `CCDIR=~/compcert-ast OUT=~/t8-
 `B=~/final-main3/deps/bedrock2 KB=~/final-main3-kb CCDIR=~/compcert-dump scripts/t8-rejeu-neuf.sh t8-compcert-riscv-coq` : code 0, 23 min, 423 théorèmes, 6 contre-épreuves refusées, couverture du dumper et programmes de test compris ; journaux dans `rejeu.log`, `axiomes.txt`, `resume.md` du dossier de travail. Axiomes distincts relevés : `Archi.ptr64`, `Asm.high_half`/`low_half`, `Events.external_functions_sem`, `inline_assembly_sem` (Parameters de CompCert), `classic`, `sig_not_dec`, `sig_forall_dec`, `functional_extensionality_dep`, `propositional_extensionality` ; aucun `Admitted`.
 
 Prérequis ajouté : `CCDIR` doit être construit avec `patches/compcert/0001-riscv-asmtojson.patch` de la révision rejouée. Un CompCert construit avec un patch plus ancien (un seul `Psw_a` dans `AsmToJSON.ml`) produit `Psw` au lieu de `Psw_a` et `T8Prod.v` échoue.
+
+## Suite de L1 : chargements de mot (`lw`) et sous-mot — plan (2026-11-12)
+
+Les fonctions compilées par `ccomp -O1` rechargent `ra` par `lw` : tant que `lw` n'est pas simulé, aucun programme réel hors les deux programmes utilisateur n'entre dans la validation (`scripts/t8-forms-census.sh`). Étapes, dans l'ordre :
+1. `mrel` : ajouter la clause des mots 32 bits qui sont des pointeurs (`Mem.load Mint32 m b o = Some (Vptr bv ov)` ⇒ le mot plat à `addr b o` vaut `addr bv ov`) ; la redémontrer dans `sim_sw`, `sim_sw_ptr`, `sim_sw_undef`, `sim_allocframe`, `sim_add_ptr` et dans les preuves de `T8Prod.v` / `T8Cons.v` qui construisent `mrel0` et `mrel` après chaque rangement ;
+2. `T8Sim.ia` : cas `LoadWord` (quatre octets plats, petit-boutiste) ; `T8Real.v` : `Grd`, `prim_loadword` (sur le modèle de `prim_storeword`), garde PMP de taille 4, `stepG_lw`, `leak_lw` ;
+3. `T8Mem.sim_lw` (résultat `Vint` par les octets de `mrel`, résultat `Vptr` par la nouvelle clause), `memops_ok`, `sim_instr_all` ; `lh`, `lhu`, `lb` puis `sb`, `sh` sur le même schéma ;
+4. extension M (`mul`, `mulh*`, `div*`, `rem*`) ;
+5. mettre un des programmes de `tests/t8/` dans la validation, avec ses contre-épreuves (retournement de chaque bit du code).
+Rien de ceci n'est fait ; `expand`, `isize` et le générateur de ces formes viennent de la branche `t8-dumper`.
