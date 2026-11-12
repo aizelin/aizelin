@@ -35,3 +35,8 @@ M extension (gap T3, `scripts/formal-m.sh`, [docs/t3-m-formel.en.md](../../docs/
 - `m.sby` — six tasks: `m_prove`, `m_mut`, `m_divdef8`, `m_divdef12`, `m_patch8`, `m_patch12` (`LONG=1`).
 
 The blocks are under `` `ifdef FORMAL `` and inserted by `scripts/formal-system.py` before the `endmodule` of each module of the composed `system.v`; the RAM's `initial $readmemh` is removed (arbitrary initial contents).
+
+Link to the Kami model `sysMem` (`scripts/formal-t6.sh`, [docs/t6-lien-systemv.en.md](../../docs/t6-lien-systemv.en.md)):
+
+- `t6_top.v` — free core holding the two `FIFO2` wired as in `mkTop.v`; `t6_link_props.v` — the miter, inserted into `system` by `scripts/formal-t6.py` with three chained copies of the next-state function of the Kami model (`gen-t6/SysMem.bsv` printed by `scripts/t6-gen.sh`, compiled by `bsc`, `scripts/t6-bsv-glue.py`, `scripts/t6-ns.py`); `t6.sby` — seven tasks (induction, cover, five mutants).
+- `top_compose.v` also carries the miter's two assumptions on the core, proved on the real `mkTop.v` (`full_prove`).

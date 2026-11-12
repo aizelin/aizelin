@@ -1,0 +1,63 @@
+# T6 — lien mécanique entre `system.v` et le modèle Kami `sysMem`
+
+**Français** · [English](t6-lien-systemv.en.md)
+
+Le théorème de sûreté vaut pour `p4st ++ sysMem` (`KHwSys.hw_system_sys`, [tcb.md](tcb.md) T6) ; `sysMem` est un modèle Kami de ce qui remplace `iom ++ mm` dans le matériel. Ce document décrit ce qui le relie au Verilog : le modèle est imprimé en Bluespec par l'imprimeur de Kami, compilé par `bsc`, et un miter SymbiYosys le compare à `system.v` et aux deux `FIFO2` de `Top.bsv`. [t6-system-formel.md](t6-system-formel.md) décrit les propriétés du Verilog elles-mêmes (RAM, CLINT, décodage, UART, files).
+
+## 1. Ce qui est établi
+
+Pour une mémoire de 256 octets (`LGSZW = 6` dans `system.v`, fenêtre RAM `[0, 256)` dans le modèle), toute exécution du matériel — `system.v` réel (RAM, décodage, CLINT, émetteur série, GPIO/SPI), deux `FIFO2` réelles câblées comme dans `mkTop.v`, cœur quelconque qui respecte les gardes de `bsc` et les hypothèses du §3 — se décompose, cycle par cycle, en pas de `sysMem` :
+
+1. si le cœur retire une réponse de `rss` : `deq_rsToProc` ;
+2. si `system.v` retire la requête de tête de `rqs` : `processLd` ou `processSt` (retrait de la requête, `memOp`, dépôt de la réponse) ;
+3. si le cœur dépose une requête : `enq_rqFromProc` ;
+
+et l'état du modèle après ces pas est l'état du matériel : mêmes contenus de files (dont la réponse de la RAM encore en route, que le modèle a déjà déposée), même mémoire (par un octet quelconque `B`, comme `ram_props.v`), même appel externe `mmioExec` (exactement pour les dix registres connus, avec la requête pour argument), même refus des adresses hors fenêtre et hors registres (le modèle ne peut pas relayer, le matériel ne répond pas). Les gardes du modèle (file non vide, non pleine, fenêtre) sont vraies chaque fois que le matériel agit. C'est une simulation pas à pas, prouvée par induction (k = 3) : `t6_prove`.
+
+Ce que cela ferme : l'écart « le modèle `sysMem` est écrit à la main en regard du Verilog ». Le Bluespec du modèle sort de `KSysMem.sysMem` sans retouche d'expression (§2) ; sa fidélité au matériel est vérifiée, pas supposée. Les décisions d'une seule exécution du modèle (ordre des trois pas, relais au cycle de retrait) sont celles du miter ; le modèle est non déterministe, le matériel en réalise une.
+
+## 2. Chaîne
+
+```
+KSysMem.sysMem --KSysExtr.sysMemX--> extraction Rocq --PP.ml de Kami (patches 0002, 0004)--> SysMem.bsv   (scripts/t6-gen.sh)
+SysMem.bsv --t6-bsv-glue.py--> SysMemG.bsv --bsc --> mkG.v --t6-ns.py--> mkG_ns.v                         (scripts/formal-t6.sh)
+mkG_ns.v x3 + system.v + FIFO2.v + t6_top.v --formal-t6.py--> system_t6.v --SymbiYosys--> t6_prove
+```
+
+- `SysMem.bsv` (copie figée `verif/formal/gen-t6/`, contrôlée par `t6-gen.sh`) est la sortie de l'imprimeur : deux files `simpleFifo` de deux places, `mmWin` (mémoire, fenêtre, appel `mmioExec`), les deux règles du relais.
+- `t6-bsv-glue.py` ne touche que la présentation : retire le type de largeur nulle des chargements, nomme les extractions d'octets, donne une largeur explicite aux index de la mémoire, et transforme les deux règles du relais en méthodes (pour que `bsc` ne les ordonnance pas avec les méthodes des files : le miter fixe l'ordre des pas). `bsc` est lancé avec `-aggressive-conditions` : sans cette option, il exige la garde de la branche RAM (`Assert`) même pour un registre.
+- `t6-ns.py` tire de `mkG.v` la fonction d'état suivant (les registres deviennent entrées et sorties ; la logique est celle de `bsc`, mot pour mot).
+- `formal-t6.py` insère dans `system` (le vrai `system.v` composé, RAM exposant ses octets) le cœur `t6_top.v` et le miter `t6_link_props.v`.
+
+## 3. Hypothèses
+
+Sur le cœur, toutes prouvées du vrai `mkTop.v` par `full_prove` (`top_compose.v`) :
+
+- à chaque retrait d'une requête par `system.v`, les réponses du modèle moins le retrait du cycle laissent au plus un élément (de la place pour la réponse) ;
+- après une requête perdue (hors fenêtre et hors registres), plus aucun dépôt ni retrait ;
+- pas de requête de registre pendant qu'une réponse de la RAM est en route (déjà dans `system_props.v` ; un seul port de réponse).
+
+Hors miter, comme dans [t6-system-formel.md](t6-system-formel.md) §1.7 : files vides à la mise sous tension. Le câblage des deux files de `t6_top.v` est celui de `mkTop.v` : `formal-t6.sh` en contrôle les lignes dans le Verilog engendré.
+
+## 4. Contre-épreuves
+
+Cinq mutants, chacun réfuté (`expect fail`) : la RAM d'avant T13 (`t6_ram_old`), une voie de lecture de la RAM mal alignée (`t6_lane`), un registre SPI absent de la liste de `system.v` (`t6_dec`), la `FIFO2` dont la deuxième place ne glisse plus (`t6_fifo`), un registre SPI déplacé dans le modèle (`t6_model`). `t6_cover` atteint les sept cas comparés.
+
+## 5. Ce qui reste admis
+
+- **Taille.** Le miter porte sur 256 octets, non sur les 32 Kio déployés : `bsc` ne compile pas en dix minutes le Bluespec d'une mémoire de 32 768 octets. La fenêtre et la mémoire sont des paramètres de `sysMem` et de sa preuve ; `system.v` est paramétré par `LGSZW` et `ram_prove13` établit la RAM à la taille déployée. La généralisation de 256 octets à 32 Kio n'est pas mécanisée.
+- **Réponses aux rangements.** La RAM répond à un rangement avec le dernier mot lu, `sysMem` avec 0 ; le miter exclut ces données de la comparaison. Le cœur les ignore : `repSt` de `mkTop.v` ne lit pas `rss$D_OUT` (lu dans le Verilog, non prouvé).
+- **Périphériques.** `mmioExec` reste un appel externe : le miter compare l'appel (existence, argument), non la valeur rendue par les registres (prouvée par `system_props.v`, `clint_props.v`, `uart_props.v`).
+- **Vivacité.** Rien sur le temps de réponse : le modèle relaie au cycle du retrait, le matériel répond au même cycle (registre) ou au suivant (RAM) ; l'ordre et le contenu sont comparés, non la latence au-delà de ce que `top_gap_props.v` borne.
+- **Outils.** L'imprimeur de Kami (patches 0002/0004), `bsc`, Yosys et SymbiYosys ne sont pas vérifiés ; la présentation de `t6-bsv-glue.py` non plus.
+- **`p4st`.** Le lien porte sur l'interface avec la mémoire ; le fait que le Verilog du cœur soit `p4st` reste T3.
+
+## 6. Reproduction
+
+```
+scripts/t6-gen.sh               # clone construit : réimprime le modèle et le compare à verif/formal/gen-t6/SysMem.bsv
+scripts/formal-t6.sh            # bsc, miter, sept tâches (TASKS="t6_prove ..." pour un sous-ensemble)
+OUT=<dossier> TASKS="full_prove" scripts/formal-system.sh   # les hypothèses du §3 sur le vrai mkTop.v
+```
+
+Outils : `~/formal-tools/inst` (SymbiYosys, yices, Yosys 0.33), `bsc` (`~/bsc-src/inst`), pour `t6-gen.sh` l'arbre Rocq construit.

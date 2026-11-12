@@ -1,0 +1,63 @@
+# T6 — mechanised link between `system.v` and the Kami model `sysMem`
+
+[Français](t6-lien-systemv.md) · **English**
+
+The safety theorem holds for `p4st ++ sysMem` (`KHwSys.hw_system_sys`, [tcb.en.md](tcb.en.md) T6); `sysMem` is a Kami model of what replaces `iom ++ mm` in the hardware. This document describes what ties it to the Verilog: the model is printed to Bluespec by Kami's printer, compiled by `bsc`, and a SymbiYosys miter compares it with `system.v` and the two `FIFO2` of `Top.bsv`. [t6-system-formel.en.md](t6-system-formel.en.md) describes the properties of the Verilog itself (RAM, CLINT, decoding, UART, queues).
+
+## 1. What is established
+
+For a 256-byte memory (`LGSZW = 6` in `system.v`, RAM window `[0, 256)` in the model), every execution of the hardware — the real `system.v` (RAM, decoding, CLINT, serial transmitter, GPIO/SPI), two real `FIFO2` wired as in `mkTop.v`, any core that obeys `bsc`'s guards and the assumptions of §3 — decomposes, cycle by cycle, into steps of `sysMem`:
+
+1. if the core takes a response out of `rss`: `deq_rsToProc`;
+2. if `system.v` takes the head request out of `rqs`: `processLd` or `processSt` (take the request, `memOp`, put the response);
+3. if the core puts a request: `enq_rqFromProc`;
+
+and the model state after these steps is the hardware state: same queue contents (including the RAM response still on its way, which the model has already put), same memory (through an arbitrary byte `B`, as in `ram_props.v`), same external call `mmioExec` (exactly for the ten known registers, with the request as argument), same refusal of addresses outside the window and the registers (the model cannot relay, the hardware does not answer). The model's guards (queue not empty, not full, window) hold whenever the hardware acts. This is a step-by-step simulation, proved by induction (k = 3): `t6_prove`.
+
+What this closes: the gap "the `sysMem` model is written by hand next to the Verilog". The model's Bluespec comes out of `KSysMem.sysMem` with no change to any expression (§2); its fidelity to the hardware is checked, not assumed. The choices of a single execution of the model (order of the three steps, relay in the retiring cycle) are the miter's; the model is nondeterministic, the hardware realises one execution.
+
+## 2. Chain
+
+```
+KSysMem.sysMem --KSysExtr.sysMemX--> Rocq extraction --Kami's PP.ml (patches 0002, 0004)--> SysMem.bsv   (scripts/t6-gen.sh)
+SysMem.bsv --t6-bsv-glue.py--> SysMemG.bsv --bsc --> mkG.v --t6-ns.py--> mkG_ns.v                         (scripts/formal-t6.sh)
+mkG_ns.v x3 + system.v + FIFO2.v + t6_top.v --formal-t6.py--> system_t6.v --SymbiYosys--> t6_prove
+```
+
+- `SysMem.bsv` (frozen copy `verif/formal/gen-t6/`, checked by `t6-gen.sh`) is the printer's output: two two-slot `simpleFifo`, `mmWin` (memory, window, `mmioExec` call), the two relay rules.
+- `t6-bsv-glue.py` only touches presentation: it drops the zero-width type of loads, names the byte extractions, gives the memory indices an explicit width, and turns the two relay rules into methods (so that `bsc` does not schedule them against the queue methods: the miter fixes the order of steps). `bsc` runs with `-aggressive-conditions`: without it, it demands the RAM branch's guard (`Assert`) even for a register.
+- `t6-ns.py` derives the next-state function from `mkG.v` (registers become inputs and outputs; the logic is `bsc`'s, word for word).
+- `formal-t6.py` inserts into `system` (the real composed `system.v`, with the RAM exposing its bytes) the core `t6_top.v` and the miter `t6_link_props.v`.
+
+## 3. Assumptions
+
+On the core, all proved on the real `mkTop.v` by `full_prove` (`top_compose.v`):
+
+- whenever `system.v` takes a request out, the model's responses minus the cycle's removal leave at most one element (room for the response);
+- after a lost request (outside the window and the registers), no more puts or removals;
+- no register request while a RAM response is on its way (already in `system_props.v`; one response port only).
+
+Outside the miter, as in [t6-system-formel.en.md](t6-system-formel.en.md) §1.7: queues empty at power-up. The wiring of the two queues in `t6_top.v` is that of `mkTop.v`: `formal-t6.sh` checks its lines in the generated Verilog.
+
+## 4. Counter-proofs
+
+Five mutants, each refuted (`expect fail`): the pre-T13 RAM (`t6_ram_old`), a misaligned RAM read lane (`t6_lane`), an SPI register missing from `system.v`'s list (`t6_dec`), the `FIFO2` whose second slot no longer slides (`t6_fifo`), an SPI register moved in the model (`t6_model`). `t6_cover` reaches the seven compared cases.
+
+## 5. What remains assumed
+
+- **Size.** The miter covers 256 bytes, not the deployed 32 KiB: `bsc` does not compile the Bluespec of a 32,768-byte memory in ten minutes. The window and the memory are parameters of `sysMem` and of its proof; `system.v` is parameterised by `LGSZW` and `ram_prove13` establishes the RAM at the deployed size. The generalisation from 256 bytes to 32 KiB is not mechanised.
+- **Responses to stores.** The RAM answers a store with the last word read, `sysMem` with 0; the miter leaves this data out of the comparison. The core ignores it: `repSt` in `mkTop.v` does not read `rss$D_OUT` (read in the Verilog, not proved).
+- **Peripherals.** `mmioExec` stays an external call: the miter compares the call (existence, argument), not the value the registers return (proved by `system_props.v`, `clint_props.v`, `uart_props.v`).
+- **Liveness.** Nothing on response time: the model relays in the retiring cycle, the hardware answers in the same cycle (register) or the next (RAM); order and content are compared, not latency beyond what `top_gap_props.v` bounds.
+- **Tools.** Kami's printer (patches 0002/0004), `bsc`, Yosys and SymbiYosys are not verified; neither is the presentation of `t6-bsv-glue.py`.
+- **`p4st`.** The link concerns the memory interface; that the core's Verilog is `p4st` remains T3.
+
+## 6. Reproduction
+
+```
+scripts/t6-gen.sh               # built clone: reprints the model and compares it with verif/formal/gen-t6/SysMem.bsv
+scripts/formal-t6.sh            # bsc, miter, seven tasks (TASKS="t6_prove ..." for a subset)
+OUT=<dir> TASKS="full_prove" scripts/formal-system.sh   # the assumptions of §3 on the real mkTop.v
+```
+
+Tools: `~/formal-tools/inst` (SymbiYosys, yices, Yosys 0.33), `bsc` (`~/bsc-src/inst`), and for `t6-gen.sh` the built Rocq tree.

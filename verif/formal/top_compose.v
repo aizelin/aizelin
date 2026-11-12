@@ -31,3 +31,11 @@
   // sont sous translate_off et ignorés par Yosys, c'est la mise sous tension à zéro des bascules de l'ECP5 qui le donne ;
   // sans cette hypothèse le premier cycle présenterait une requête fantôme que la RAM de system.v servirait)
   always @(*) if (!f_init) assume (!rqs$EMPTY_N && !rss$EMPTY_N);
+  // ---- Hypothèses du lien system.v <-> sysMem (t6_link_props.v) sur le cœur, prouvées du vrai mkTop.v ----
+  // À chaque retrait d'une requête par system.v, de la place pour sa réponse dans le modèle : réponses déjà dans rss,
+  // plus la réponse de la RAM en route, moins le retrait du cycle, au plus une ; aucun dépôt de requête ni retrait de
+  // réponse après une requête perdue.
+  always @(*) if (f_init) begin
+    if (rqs$DEQ) assert ({1'b0, f_rs_occ} + {2'b0, f_ram_deq_prev} - {2'b0, rss$DEQ} <= 3'd1);
+    if (f_lost) assert (!rqs$ENQ && !rss$DEQ);
+  end
