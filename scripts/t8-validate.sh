@@ -53,6 +53,8 @@ if [ -f "$KB/KChain9.vo" ] && [ -f "$B/processor/src/processor/PrivPlatform.vo" 
   (cd "$R" && rocq c "${pflags[@]}" -Q "$KB" '' T8Kernel.v > T8Kernel.log 2>&1) || { grep -v "^Warning" "$R/T8Kernel.log" | head -30; echo "ÉCHEC : T8Kernel" >&2; exit 1; }
   cp "$root/proofs/compcert-bridge/T8KernelSp.v" "$R"/
   (cd "$R" && rocq c "${pflags[@]}" -Q "$KB" '' T8KernelSp.v > T8KernelSp.log 2>&1) || { grep -v "^Warning" "$R/T8KernelSp.log" | head -30; echo "ÉCHEC : T8KernelSp" >&2; exit 1; }
+  cp "$root/proofs/compcert-bridge/T8End.v" "$R"/
+  (cd "$R" && rocq c "${pflags[@]}" -Q "$KB" '' T8End.v > T8End.log 2>&1) || { grep -v "^Warning" "$R/T8End.log" | head -30; echo "ÉCHEC : T8End" >&2; exit 1; }
   KERNEL=1
 else
   echo "T8Kernel NON compilé : pas de .vo du noyau dans KB=$KB (KChain9.vo)" >&2
@@ -95,9 +97,9 @@ if grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump.log" | grep -Ev "$OKAX" | grep -q .
   echo "axiome inattendu :" >&2; grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump.log" | grep -Ev "$OKAX" >&2; exit 1
 fi
 # Axiomes des théorèmes de T8Real (L3) et T8Kernel (L2) : les mêmes classiques/Parameters que ci-dessus, rien d'autre.
-{ echo "From t8 Require Import T8Real."; [ $KERNEL = 1 ] && echo "From t8 Require Import T8Kernel T8KernelSp."
-  for th in ia_restriction run_restriction run_restriction_priv translate_is_return cycle_restriction iaG_ia stepG_step stepG_addi stepG_add stepG_lui stepG_slli stepG_auipc stepG_lbu stepG_sw stepG_jal stepG_jalr stepG_beq run1_restriction leak_addi leak_add leak_lui leak_slli leak_auipc leak_jal leak_lbu leak_sw leak_jalr leak_beq; do echo "Print Assumptions T8Real.$th."; done
-  if [ $KERNEL = 1 ]; then for th in ecall_contract_from_roundtrip reduce_Rm ctxs_roundtrip roundtrip_regs ecall_contract_from_kernel; do echo "Print Assumptions T8Kernel.$th."; done; for th in ksafeGWS_img phaseS ecall_exec ecall_exec_img ecall_contract_exec ecall_contract_img UEnv_code_same CodeReg_low own_disjoint dyn_cfg UEnv_code_mapped step_other_locals decode_actor abs_local_wspec; do echo "Print Assumptions T8KernelSp.$th."; done; fi
+{ echo "From t8 Require Import T8Real."; [ $KERNEL = 1 ] && echo "From t8 Require Import T8Kernel T8KernelSp T8End."
+  for th in ia_restriction run_restriction run_restriction_priv translate_is_return cycle_restriction iaG_ia stepG_step stepG_addi stepG_add stepG_lui stepG_slli stepG_auipc stepG_lbu stepG_sw stepG_jal stepG_jalr stepG_beq run1_restriction run_restriction_metric run_restriction_priv_metric leak_addi leak_add leak_lui leak_slli leak_auipc leak_jal leak_lbu leak_sw leak_jalr leak_beq; do echo "Print Assumptions T8Real.$th."; done
+  if [ $KERNEL = 1 ]; then for th in ecall_contract_from_roundtrip reduce_Rm ctxs_roundtrip roundtrip_regs ecall_contract_from_kernel; do echo "Print Assumptions T8Kernel.$th."; done; for th in Wspec ksafeGWS_img phaseS ecall_exec ecall_exec_img ecall_contract_exec ecall_contract_img UEnv_code_same CodeReg_low own_disjoint dyn_cfg UEnv_code_mapped step_other_locals decode_actor abs_local_wspec diff_inv_hdiff trap_cell0 diff_step diff_inv_img ecall_exec_img_di ecall_exec_boot; do echo "Print Assumptions T8KernelSp.$th."; done; for th in stepsE_ecall_plug w_of_event ecall_contract_img_event; do echo "Print Assumptions T8End.$th."; done; fi
 } > "$R/T8Assump2.v"
 kf=(); [ $KERNEL = 1 ] && kf=(-Q "$KB" '')
 (cd "$R" && rocq c "${pflags[@]}" "${kf[@]}" T8Assump2.v > T8Assump2.log 2>&1) || { head -30 "$R/T8Assump2.log"; exit 1; }
@@ -107,7 +109,7 @@ if [ "$n2" != "$t2" ]; then echo "relevé des axiomes de T8Real/T8Kernel incompl
 if grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump2.log" | grep -Ev "$OKAX" | grep -q .; then
   echo "axiome inattendu (T8Real/T8Kernel) :" >&2; grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump2.log" | grep -Ev "$OKAX" >&2; exit 1
 fi
-echo "T8Real : ia_restriction, run_restriction(_priv), cycle_restriction ; T8Kernel : $( [ $KERNEL = 1 ] && echo 'ecall_contract_img (sans Hsp, Hmem ni Hdom ; Hread, Hdiff sur le programme)' || echo 'non compilé' ) : $t2 relevés d'axiomes"
+echo "T8Real : ia_restriction, run_restriction(_priv), cycle_restriction ; T8Kernel : $( [ $KERNEL = 1 ] && echo 'ecall_contract_img (hypothèses : Dyn de l état de départ, Hdiff, Hread, Rz ; Dyn et Hdiff déchargées au premier état utilisateur de l image après boot.s (ecall_exec_boot) et conservées par NextRound ; que l image contienne les binaires CompCert de T8Prod/T8Cons n est pas établi ; Hread, Rz non déchargées ; L1∘L2∘L3 non énoncée)' || echo 'non compilé' ) : $t2 relevés d'axiomes"
 echo "T8 : $t théorèmes (fonctions, données, rejets de toutes les altérations d'un bit, simulations par instruction), axiomes : Parameters de CompCert (Archi.ptr64, Asm.high_half/low_half) et axiomes classiques de la bibliothèque"
 echo "   producer : $(grep -c '^Theorem' "$R/T8Producer.v") théorèmes ; consumer : $(grep -c '^Theorem' "$R/T8Consumer.v")"
 

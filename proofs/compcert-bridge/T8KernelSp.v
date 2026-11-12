@@ -532,6 +532,56 @@ Qed.
 Lemma decode_actor E q ne : AbsKernel.actor (decode E q ne) = q.
 Proof. unfold decode. cbv zeta. destruct (andb _ _); [reflexivity|]. destruct (andb _ _); reflexivity. Qed.
 
+(** Invariant : les champs 0 (adresse du snippet PMP) des deux contextes donnent deux configurations distinctes. *)
+Definition DiffInv (ctxs : list word) : Prop :=
+  cfg_of_snip (Zmod.unsigned (nth 0 ctxs (bits.of_Z 32 0))) <> cfg_of_snip (Zmod.unsigned (nth 36 ctxs (bits.of_Z 32 0))).
+
+Lemma diff_inv_hdiff npn curp ctxs : npn = 2%nat -> (W2N curp < 2)%nat -> DiffInv ctxs ->
+  cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0))) <>
+  cfg_of_snip (Zmod.unsigned (nth (36 * ((W2N curp + 1) mod npn)) ctxs (bits.of_Z 32 0))).
+Proof.
+  intros -> H D. assert (E : W2N curp = 0%nat \/ W2N curp = 1%nat) by lia.
+  destruct E as [E|E]; rewrite E.
+  - change (36 * 0)%nat with 0%nat. change (36 * ((0 + 1) mod 2))%nat with 36%nat. exact D.
+  - change (36 * 1)%nat with 36%nat. change (36 * ((1 + 1) mod 2))%nat with 0%nat. exact (fun e => D (eq_sym e)).
+Qed.
+
+Lemma trap_cell0 p j (regs : regsT) h ctxs ctxs' :
+  (p < 2)%nat -> (j < 2)%nat -> length ctxs = 72%nat ->
+  ctxs_trap p (entry_ctxs p regs h ctxs) ctxs' ->
+  nth (36 * j) ctxs' (bits.of_Z 32 0) = nth (36 * j) ctxs (bits.of_Z 32 0).
+Proof.
+  intros Hp Hj Hl (Htl & Htu & _).
+  assert (Hle : length (entry_ctxs p regs h ctxs) = length ctxs) by (apply length_entry_ctxs; lia).
+  rewrite (Htu (36 * j)%nat).
+  - exact (nth_entry_ctxs_zero p regs h ctxs 2 j Hp Hj Hl).
+  - rewrite Hle; lia.
+  - rewrite Nat.mul_comm, Nat.Div0.mod_mul. discriminate.
+  - assert (Hp01 : p = 0%nat \/ p = 1%nat) by lia.
+    assert (Hj01 : j = 0%nat \/ j = 1%nat) by lia.
+    destruct Hp01 as [-> | ->]; destruct Hj01 as [-> | ->]; discriminate.
+Qed.
+
+Lemma diff_step p (regs : regsT) h ctxs ctxs' :
+  (p < 2)%nat -> length ctxs = 72%nat -> ctxs_trap p (entry_ctxs p regs h ctxs) ctxs' -> DiffInv ctxs -> DiffInv ctxs'.
+Proof.
+  intros Hp Hl Ht D. unfold DiffInv in *.
+  pose proof (trap_cell0 p 0 regs h ctxs ctxs' Hp ltac:(lia) Hl Ht) as E0.
+  pose proof (trap_cell0 p 1 regs h ctxs ctxs' Hp ltac:(lia) Hl Ht) as E1.
+  change (36 * 0)%nat with 0%nat in E0. change (36 * 1)%nat with 36%nat in E1.
+  rewrite E0, E1. exact D.
+Qed.
+
+(** L'état du tour suivant : tout ce que demande [ecall_exec] au départ, plus la conservation de [DiffInv]. *)
+Definition NextRound (P : Params) (cs : CS) (curp : word) (ctxs : list word) (s2 : MPrivMachine) : Prop :=
+  exists curp2 ctxs2 qs2 R2 m2 mc2 h22,
+    s2 = mkMPrivMachine (mkMetricRiscvMachine m2 mc2) (of_hw h22) User /\
+    Dyn P curp2 ctxs2 qs2 R2 m2 mc2 h22 /\ PmpAny h22 /\ UHi (RiscvMachine.getMem m2) /\
+    RiscvMachine.getNextPc m2 = Zmod.add (RiscvMachine.getPc m2) (bits.of_Z 32 4) /\
+    USt3 (RiscvMachine.getPc m2) (getReg (RiscvMachine.getRegs m2) 1) (getReg (RiscvMachine.getRegs m2) 8) /\
+    CtxAll (pr_npn P) ctxs2 /\ PmpPc (RiscvMachine.getPc m2) h22 /\ AbsRun P cs (cs_of curp2 ctxs2 qs2) /\
+    W2N curp2 = W2N curp /\ (DiffInv ctxs -> DiffInv ctxs2).
+
 Definition ExecOut (P : Params) (c0 : Z) (p : nat) (qs : list (list word * list word)) (m : RiscvMachine.RiscvMachine) (s2 : MPrivMachine) (c1 : Z) : Prop :=
   exists m2 mc2 h22,
     s2 = mkMPrivMachine (mkMetricRiscvMachine m2 mc2) (of_hw h22) User /\
@@ -557,7 +607,8 @@ Section ChainS.
     (Hctx : CtxAll (pr_npn P) ctxs) (Hpcc : PmpPc (RiscvMachine.getPc m0) h0) (Habs : AbsRun P cs (cs_of curp ctxs qs))
     (Hdiff : cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0))) <> cfg_of_snip (Zmod.unsigned (nth (36 * ((W2N curp + 1) mod pr_npn P)) ctxs (bits.of_Z 32 0)))) :
     runsToNonDet.runsTo XS (G0 m0 mc0 h0)
-      (fun s2 => exists m c1 pcE, RiscvMachine.getPc m = pcZ pcE /\ TrapSite pcE (RiscvMachine.getRegs m) /\ ExecOut P (h_pmpcfg0 h0) (W2N curp) qs m s2 c1).
+      (fun s2 => (exists m c1 pcE, RiscvMachine.getPc m = pcZ pcE /\ TrapSite pcE (RiscvMachine.getRegs m) /\ ExecOut P (h_pmpcfg0 h0) (W2N curp) qs m s2 c1) /\
+                 NextRound P cs curp ctxs s2).
   Proof.
     pose proof (dyn_len P curp ctxs qs R m0 mc0 h0 HD) as (Hlen & Hcurlt).
     pose proof (phaseS Hled P HS2 HK cs curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc Habs) as U1.
@@ -574,8 +625,20 @@ Section ChainS.
     refine (RT_XS _ _ _ HRT2 _).
     intros s2 (_ & HNW2 & HSP2 & HHI2 & HISO2).
     apply runsToNonDet.runsToDone.
-    destruct HNW2 as (b_in2 & h2' & curp2 & ctxs2 & qs2 & R2 & m2 & mc2 & h22 & Ht2 & (Hs2 & HD2 & Hpa2 & Huh2 & _) & Hcur2 & (Hlq2 & Hag2) & Htrap2 & Hpc2 & Hregs2).
+    destruct HNW2 as (b_in2 & h2' & curp2 & ctxs2 & qs2 & R2 & m2 & mc2 & h22 & Ht2 & (Hs2 & HD2 & Hpa2 & Huh2 & Hnn2 & Hus2 & Hca2 & Hpp2 & Hab2) & Hcur2 & (Hlq2 & Hag2) & Htrap2 & Hpc2 & Hregs2).
     destruct HTA1 as (m & mc & HTS1 & pcE & Hpcm & Hsite & _).
+    refine (conj _ _).
+    2: { (* l'état du tour suivant *)
+      pose proof (dyn_len P curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1) as (Hlen1 & Hc1lt).
+      rewrite HnP in Hlen, Hlen1, Hcurlt, Hc1lt, Hcur1, Hcur2. cbn in Hlen, Hlen1.
+      assert (Hp2 : W2N curp2 = W2N curp).
+      { assert (Hp01 : W2N curp = 0%nat \/ W2N curp = 1%nat) by lia.
+        destruct Hp01 as [E|E]; rewrite E in Hcur1; cbn in Hcur1; rewrite Hcur1 in Hcur2; cbn in Hcur2; lia. }
+      exists curp2, ctxs2, qs2, R2, m2, mc2, h22.
+      refine (conj Hs2 (conj HD2 (conj Hpa2 (conj Huh2 (conj Hnn2 (conj Hus2 (conj Hca2 (conj Hpp2 (conj _ (conj Hp2 _)))))))))).
+      - exact (AbsRun_trans _ _ _ _ (AbsRun_trans _ _ _ _ Habs Hab1) Hab2).
+      - intro D. refine (diff_step (W2N curp1) _ _ ctxs1 ctxs2 Hc1lt Hlen1 Htrap2 _).
+        exact (diff_step (W2N curp) _ _ ctxs ctxs1 Hcurlt Hlen Htrap1 D). }
     exists m, (h_pmpcfg0 h21), pcE. refine (conj Hpcm (conj Hsite _)).
     exists m2, mc2, h22. refine (conj Hs2 _).
     (* le trap du premier cycle *)
@@ -701,11 +764,58 @@ Theorem ecall_exec_img : forall cs curp ctxs qs R m0 mc0 h0, Dyn imgP curp ctxs 
   CtxAll (pr_npn imgP) ctxs -> PmpPc (RiscvMachine.getPc m0) h0 -> AbsRun imgP cs (cs_of curp ctxs qs) ->
   cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0))) <> cfg_of_snip (Zmod.unsigned (nth (36 * ((W2N curp + 1) mod pr_npn imgP)) ctxs (bits.of_Z 32 0))) ->
   runsToNonDet.runsTo XS (G0 m0 mc0 h0)
-    (fun s2 => exists m c1 pcE, RiscvMachine.getPc m = pcZ pcE /\ TrapSite pcE (RiscvMachine.getRegs m) /\ ExecOut imgP (h_pmpcfg0 h0) (W2N curp) qs m s2 c1).
+    (fun s2 => (exists m c1 pcE, RiscvMachine.getPc m = pcZ pcE /\ TrapSite pcE (RiscvMachine.getRegs m) /\ ExecOut imgP (h_pmpcfg0 h0) (W2N curp) qs m s2 c1) /\
+               NextRound imgP cs curp ctxs s2).
 Proof.
   intros. refine (ecall_exec Hled_img imgP (stat2_img E_pcode_ex) ksafeGWS_img _ cs curp ctxs qs R m0 mc0 h0 H H0 H1 H2 H3 H4 H5 H6 H7).
   vm_compute. reflexivity.
 Qed.
+
+(** [Hdiff] déchargée : vraie au départ de l'image, conservée tour après tour. *)
+Lemma diff_inv_img : DiffInv ctxs_img.
+Proof. unfold DiffInv. vm_compute. intro E. discriminate E. Qed.
+
+Theorem ecall_exec_img_di : forall cs curp ctxs qs R m0 mc0 h0, Dyn imgP curp ctxs qs R m0 mc0 h0 -> PmpAny h0 -> UHi (RiscvMachine.getMem m0) ->
+  RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4) ->
+  USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8) ->
+  CtxAll (pr_npn imgP) ctxs -> PmpPc (RiscvMachine.getPc m0) h0 -> AbsRun imgP cs (cs_of curp ctxs qs) -> DiffInv ctxs ->
+  runsToNonDet.runsTo XS (G0 m0 mc0 h0)
+    (fun s2 => (exists m c1 pcE, RiscvMachine.getPc m = pcZ pcE /\ TrapSite pcE (RiscvMachine.getRegs m) /\ ExecOut imgP (h_pmpcfg0 h0) (W2N curp) qs m s2 c1) /\
+               NextRound imgP cs curp ctxs s2).
+Proof.
+  intros cs curp ctxs qs R m0 mc0 h0 HD H0 H1 H2 H3 H4 H5 H6 HDI.
+  pose proof (dyn_len imgP curp ctxs qs R m0 mc0 h0 HD) as (_ & Hc).
+  refine (ecall_exec_img cs curp ctxs qs R m0 mc0 h0 HD H0 H1 H2 H3 H4 H5 H6 _).
+  exact (diff_inv_hdiff _ curp ctxs eq_refl ltac:(vm_compute in Hc; exact Hc) HDI).
+Qed.
+
+(** Dyn, PmpAny, UHi, ..., Hdiff déchargées pour le premier état utilisateur de l'image, après [boot.s] : le noyau
+    ([KOut.boot_good2_w]) donne l'état de départ de [ecall_exec_img_di], [diff_inv_img] donne [DiffInv]. *)
+Require KOut KImageHex.
+Theorem ecall_exec_boot (mb : RiscvMachine.RiscvMachine) (h : HW) :
+  @hw_okM 32 h -> DynBoot imgP (Wd 0) ctxs_img qs_img KImageHex.R_img mb -> UHi (RiscvMachine.getMem mb) ->
+  forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+               (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
+  exists m mc h2, s0 = G0 m mc h2 /\ Dyn imgP (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 /\
+    runsToNonDet.runsTo XS s0
+      (fun s2 => (exists m' c1 pcE, RiscvMachine.getPc m' = pcZ pcE /\ TrapSite pcE (RiscvMachine.getRegs m') /\
+                    ExecOut imgP (h_pmpcfg0 h2) 0%nat qs_img m' s2 c1) /\
+                 NextRound imgP (cs_of (Wd 0) ctxs_img qs_img) (Wd 0) ctxs_img s2).
+Proof.
+  intros Hok DB Hhi s0 Hs0.
+  assert (Hc : ZToReg 0x840 = ctx_of (pr_cbase imgP) (W2N (Wd 0))) by (vm_compute; reflexivity).
+  destruct (KOut.boot_good2_w imgP mb h (Wd 0) ctxs_img qs_img KImageHex.R_img eq_refl eq_refl Hc Hok DB Hhi ctxs_img_all ctxs_img_cfg0 s0 Hs0)
+    as (m & mc & h2 & Hs & HD & Hpa & Hhi2 & Hnpc & Hu & Hca & Hpp & _ & _).
+  exists m, mc, h2. refine (conj Hs (conj HD _)).
+  rewrite Hs.
+  change 0%nat with (W2N (Wd 0)).
+  refine (ecall_exec_img_di (cs_of (Wd 0) ctxs_img qs_img) (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 HD Hpa Hhi2 Hnpc Hu Hca Hpp _ diff_inv_img).
+  exists []. apply CRnil.
+Qed.
+
+Print Assumptions ecall_exec_boot.
+Print Assumptions diff_inv_img.
+Print Assumptions ecall_exec_img_di.
 
 (** * De l'exécution à [ecall_contract] *)
 Require compcert.common.Memory compcert.common.Values compcert.common.AST compcert.lib.Integers.
@@ -770,7 +880,7 @@ Theorem ecall_contract_img {mmio_spec : MMIOSpec} cs curp ctxs qs R m0 mc0 h0
          ecall_contract addr s (getReg (RiscvMachine.getRegs m2) 11) s').
 Proof.
   eapply runsToNonDet.runsTo_weaken; [exact (ecall_exec_img cs curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc Habs Hdiff)|].
-  intros s2 (m & c1 & pcE & _ & _ & (m2 & mc2 & h22 & Hs2 & Hr & Hsp & Hpc & Hmem & Hcode & Hdisj & Hdom & Hw)).
+  intros s2 ((m & c1 & pcE & _ & _ & (m2 & mc2 & h22 & Hs2 & Hr & Hsp & Hpc & Hmem & Hcode & Hdisj & Hdom & Hw)) & _).
   exists m2, mc2, h22, m. refine (conj Hs2 (conj Hdom (conj Hw _))).
   intros addr s s' Rs Rs' Z0 Z1 Hread.
   exact (ecall_contract_exec imgP (proj1 (proj2 (stat2_img E_pcode_ex))) (ltac:(vm_compute; discriminate) : 0x4000 <= pr_lo imgP) m m2 (h_pmpcfg0 h0) c1 Hr Hsp Hpc Hmem Hcode Hdisj addr s s' Rs Rs' Z0 Z1 Hread).
