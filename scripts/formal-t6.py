@@ -57,8 +57,26 @@ def state_regs(ns):
     return regs
 
 
+REGS = ["10012008", "1001200c", "10012038", "10024018", "10024048", "1002404c", "02004000", "02004004", "0200BFF8", "0200BFFC"]
+
+
+def drop_register(n, s):
+    """Mutant : le registre n (0..9, ordre de REGS) n'est plus reconnu par le décodage matériel."""
+    if n < 6:
+        m = re.search(r"assign instant_rs_en = .*?;\n", s, re.S)
+        assert m, "assign instant_rs_en introuvable"
+        old = "mem_rq_addr == 32'h%s" % REGS[n]
+        assert m.group(0).count(old) == 1, ("adresse absente de instant_rs_en", REGS[n])
+        return s.replace(m.group(0), m.group(0).replace(old, "1'b0"))
+    names = {6: "sel_cmp_lo", 7: "sel_cmp_hi", 8: "sel_time_lo", 9: "sel_time_hi"}
+    old = "wire %s = (addr == 32'h%s);" % (names[n], REGS[n])
+    assert s.count(old) == 1, ("sélection du CLINT introuvable", old)
+    return s.replace(old, "wire %s = (addr == 32'h%s);" % (names[n], REGS[n][:-1] + "9"))   # adresse voisine, non alignée
+
+
 def system(args):
-    mutants = [a for a in args if a in ("--ancienne-ram", "--mute-dec", "--mute-lane")]
+    mutants = [a for a in args if a in ("--ancienne-ram", "--mute-dec", "--mute-lane", "--clint-mute", "--uart-mute", "--gpio-mute")
+               or a.startswith("--drop=")]
     src, nsf, dst = [a for a in args if not a.startswith("--")]
     s = rd(src)
     ns = rd(nsf)
@@ -77,6 +95,23 @@ def system(args):
         old = " || mem_rq_addr == 32'h10024018 || mem_rq_addr == 32'h10024048"
         assert s.count(old) == 1, "motif de la liste des registres introuvable"
         s = s.replace(old, " || mem_rq_addr == 32'h10024048")
+    for a in mutants:
+        if a.startswith("--drop="):
+            s = drop_register(int(a.split("=")[1]), s)
+    if "--clint-mute" in mutants:
+        old = "      else                        mtime <= mtime + 64'h1;"
+        assert s.count(old) == 1, "motif du tick du CLINT introuvable"
+        s = s.replace(old, "      else                        mtime <= mtime + 64'h2;")
+    if "--uart-mute" in mutants:
+        old = "if (wr) begin sh <= {1'b1, data, 1'b0}; n <= 4'd10; c <= DIV - 1; end"
+        assert s.count(old) == 1, "motif de la trame de l'UART introuvable"
+        s = s.replace(old, "if (wr) begin sh <= {1'b0, data, 1'b1}; n <= 4'd10; c <= DIV - 1; end")
+        assert s.count("uart_tx #(.DIV(27)) uart(") == 1
+        s = s.replace("uart_tx #(.DIV(27)) uart(", "uart_tx #(.DIV(3)) uart(")   # trame de 30 cycles : à portée du contrôle borné
+    if "--gpio-mute" in mutants:
+        old = "lightbulb <= mem_rq_data[23];"
+        assert s.count(old) == 1, "motif de la lampe introuvable"
+        s = s.replace(old, "lightbulb <= mem_rq_data[22];")
     if "--mute-lane" in mutants:
         # la lecture de la RAM aligne mal une voie (rotation d'un octet de trop pour l'alignement 2)
         old = "2'h2: read = {read_[1], read_[0], read_[3], read_[2]};"
@@ -162,8 +197,14 @@ def system(args):
     upd += "    end\n  end\n"
     pre.append(upd)
     props = rd(os.path.join(FDIR, "t6_link_props.v"))
-    props = props.replace("@MEMW@", str(memw)).replace("@LGSZW_MINUS_BYTES@", "")
+    pre.append(rd(os.path.join(FDIR, "system_props.v")))   # décodage, port de sortie, lampe (mêmes propriétés que system.sby)
     pre.append(props)
+    # propriétés propres des périphériques et de la RAM, dans le même fichier : un mutant de l'un d'eux est refusé ici
+    for module, fname in (("ram", "ram_props.v"), ("clint", "clint_props.v"), ("uart_tx", "uart_props.v")):
+        mm = re.search(r"^module %s\b" % module, s, re.M)
+        assert mm, module
+        ee = s.index("\nendmodule", mm.start())
+        s = s[:ee] + "\n" + rd(os.path.join(FDIR, fname)).rstrip("\n") + "\n" + s[ee:]
     block = "\n".join(pre) + "\n"
     m = re.search(r"^module system\b", s, re.M)
     e = s.index("\nendmodule", m.start())

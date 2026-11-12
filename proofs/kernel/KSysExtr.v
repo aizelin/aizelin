@@ -28,3 +28,9 @@ Proof. reflexivity. Qed.
 (** La copie de travail : 256 octets, fenêtre de 256 octets, mémoire initiale nulle (toute image est traitée par le
     miter : sa mémoire est celle de la RAM du matériel). *)
 Definition sysMemX : Modules := sysMemL 8 8 Default.
+
+(** Deux autres tailles : 512 octets (second point de contrôle du miter) et la taille déployée (32 Kio), imprimée
+    mais non compilée par [bsc] : [scripts/t6-gen.sh] contrôle que son Bluespec ne diffère de celui de 256 octets
+    que par les trois constantes de taille. *)
+Definition sysMemY : Modules := sysMemL 9 9 Default.
+Definition sysMemZ : Modules := sysMemL 15 15 Default.

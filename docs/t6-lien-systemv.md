@@ -41,7 +41,15 @@ Hors miter, comme dans [t6-system-formel.md](t6-system-formel.md) §1.7 : files 
 
 ## 4. Contre-épreuves
 
-Cinq mutants, chacun réfuté (`expect fail`) : la RAM d'avant T13 (`t6_ram_old`), une voie de lecture de la RAM mal alignée (`t6_lane`), un registre SPI absent de la liste de `system.v` (`t6_dec`), la `FIFO2` dont la deuxième place ne glisse plus (`t6_fifo`), un registre SPI déplacé dans le modèle (`t6_model`). `t6_cover` atteint les sept cas comparés.
+Le fichier vérifié contient aussi les propriétés propres de la RAM, du CLINT, de l'émetteur série et du décodage (`ram_props.v`, `clint_props.v`, `uart_props.v`, `system_props.v`) : un mutant de l'un d'eux est refusé par le même fichier. Dix-neuf mutants, chacun réfuté (`expect fail`, `t6_mut.sby`) :
+
+- la RAM d'avant T13 (`t6_ram_old`), une voie de lecture de la RAM mal alignée (`t6_lane`) ;
+- la `FIFO2` dont la deuxième place ne glisse plus (`t6_fifo`) ;
+- pour **chacun des dix registres de périphériques** (trois GPIO, trois SPI, quatre CLINT) : le décodage matériel ne le reconnaît plus (`t6_drop0` à `t6_drop9`) ; le modèle y répond par un appel `mmioExec`, le matériel par rien : le miter échoue ;
+- un registre déplacé dans le modèle (`t6_model`) ;
+- le CLINT qui compte par deux (`t6_clint`), la trame série inversée (`t6_uart`, `DIV` 3 pour rester à portée du contrôle borné), la lampe écrite avec le mauvais bit (`t6_gpio`).
+
+Le comportement interne du SPI (registre à décalage, horloge) n'a aucune spécification dans le dépôt : seuls son décodage et ses appels sont comparés. `t6_cover` atteint les sept cas comparés.
 
 ## 5. Ce qui reste admis
 
@@ -56,7 +64,7 @@ Cinq mutants, chacun réfuté (`expect fail`) : la RAM d'avant T13 (`t6_ram_old`
 
 ```
 scripts/t6-gen.sh               # clone construit : réimprime le modèle et le compare à verif/formal/gen-t6/SysMem.bsv
-scripts/formal-t6.sh            # bsc, miter, sept tâches (TASKS="t6_prove ..." pour un sous-ensemble)
+scripts/formal-t6.sh            # bsc, miter, preuve, couverture et dix-neuf contre-épreuves, deux tailles de RAM (SIZES, MUT=0)
 OUT=<dossier> TASKS="full_prove" scripts/formal-system.sh   # les hypothèses du §3 sur le vrai mkTop.v
 ```
 

@@ -41,7 +41,15 @@ Outside the miter, as in [t6-system-formel.en.md](t6-system-formel.en.md) §1.7:
 
 ## 4. Counter-proofs
 
-Five mutants, each refuted (`expect fail`): the pre-T13 RAM (`t6_ram_old`), a misaligned RAM read lane (`t6_lane`), an SPI register missing from `system.v`'s list (`t6_dec`), the `FIFO2` whose second slot no longer slides (`t6_fifo`), an SPI register moved in the model (`t6_model`). `t6_cover` reaches the seven compared cases.
+The verified file also carries the own properties of the RAM, the CLINT, the serial transmitter and the decoding (`ram_props.v`, `clint_props.v`, `uart_props.v`, `system_props.v`): a mutant of any of them is refused by the same file. Nineteen mutants, each refuted (`expect fail`, `t6_mut.sby`):
+
+- the pre-T13 RAM (`t6_ram_old`), a misaligned RAM read lane (`t6_lane`);
+- the `FIFO2` whose second slot no longer slides (`t6_fifo`);
+- for **each of the ten peripheral registers** (three GPIO, three SPI, four CLINT): the hardware decoding no longer recognises it (`t6_drop0` to `t6_drop9`); the model answers with a `mmioExec` call, the hardware with nothing: the miter fails;
+- a register moved in the model (`t6_model`);
+- the CLINT counting by two (`t6_clint`), the serial frame inverted (`t6_uart`, `DIV` 3 to stay within the bounded check), the lamp written with the wrong bit (`t6_gpio`).
+
+The SPI's internal behaviour (shift register, clock) has no specification in the repository: only its decoding and its calls are compared. `t6_cover` reaches the seven compared cases.
 
 ## 5. What remains assumed
 
@@ -56,7 +64,7 @@ Five mutants, each refuted (`expect fail`): the pre-T13 RAM (`t6_ram_old`), a mi
 
 ```
 scripts/t6-gen.sh               # built clone: reprints the model and compares it with verif/formal/gen-t6/SysMem.bsv
-scripts/formal-t6.sh            # bsc, miter, seven tasks (TASKS="t6_prove ..." for a subset)
+scripts/formal-t6.sh            # bsc, miter, proof, cover and nineteen mutants, two RAM sizes (SIZES, MUT=0)
 OUT=<dir> TASKS="full_prove" scripts/formal-system.sh   # the assumptions of §3 on the real mkTop.v
 ```
 
