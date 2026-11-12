@@ -10,7 +10,7 @@ source "$ROOT/env/versions.env"; eval "$(opam env --switch="${OPAM_SWITCH}")"
 mkdir -p "$OUT"; cp "$(dirname "$0")"/../proofs/kernel/*.v "$OUT"/
 cd "$OUT"
 flags="-Q $B/deps/coqutil/src/coqutil coqutil -Q $B/deps/riscv-coq/src/riscv riscv -Q $B/bedrock2/src/bedrock2 bedrock2 -Q $B/bedrock2/src/bedrock2Examples bedrock2Examples -Q $B/compiler/src/compiler compiler -Q $B/LiveVerif/src/LiveVerif LiveVerif -Q $B/processor/src/processor processor -Q $B/deps/kami/Kami Kami -Q . ''"
-for f in AbsKernel KArr KCost KSend KRecv Kernel KIso KCompile KKernelCost KLink KEnd KChain KKernelCostLog KStore KDom KChain2 KChain3 KConf KChain4 KChain5 KChain6 KChain7 KChain8 KLayout KImageLayout KImageStat KExist KImageMem KImageBoot KImageEx KImageWords KImageHex KImageHex2 KRTEmbed KSafeImg KRTEmbedQ KRTEmbedQN KChain9 KFinal KReset KFinalC KHwInv KHwMem KHwIrq KHw KChain10 KHwL KIsoMem KHwIso KOut KHwOut KLive KHwLive KHwProg KSpecRun KSysMem KSysProc KSysDev KHwSys KHwSysOut KBound KBoundSys KCycleN; do
+for f in AbsKernel KArr KCost KSend KRecv Kernel KIso KCompile KKernelCost KLink KEnd KChain KKernelCostLog KStore KDom KChain2 KChain3 KConf KChain4 KChain5 KChain6 KChain7 KChain8 KLayout KImageLayout KImageStat KExist KImageMem KImageBoot KImageEx KImageWords KImageHex KImageHex2 KRTEmbed KSafeImg KRTEmbedQ KRTEmbedQN KChain9 KFinal KReset KFinalC KHwInv KHwMem KHwIrq KHw KChain10 KHwL KIsoMem KHwIso KOut KHwOut KLive KHwLive KHwProg KSpecRun KSysMem KSysProc KSysDev KHwSys KHwSysOut KBound KBoundSys KCycleN KRTEmbedQN2; do
   echo "== $f"; eval rocq c $flags $f.v 2>&1 | grep -v "^Warning\|deprecated\|^\[\|^$\|tolerat\|higher level\|level at\|custom:\|^File.*characters" || true
   test -f $f.vo
 done
