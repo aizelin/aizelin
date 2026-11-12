@@ -43,3 +43,31 @@ Section Counted.
     - exact (runsToStep _ _ _ _ Hs IH).
   Qed.
 End Counted.
+
+(** Du compte à partir d'une métrique : si chaque pas de [step] ajoute exactement 1 à [mu] et a une issue, et si
+    toute fin [P] vérifie [mu <= b], alors [runsTo step s P] donne [mu s <= b] et [runsToN (b - mu s)] (c'est le
+    nombre de pas restants avant la borne : le compteur d'instructions de la machine joue le rôle de [mu]). *)
+Section FromMetric.
+  Context {State : Type}.
+  Variable step : State -> (State -> Prop) -> Prop.
+  Variable mu : State -> nat.
+  Hypothesis Hinc : forall s mid, step s mid -> forall s', mid s' -> mu s' = S (mu s).
+  Hypothesis Hne : forall s mid, step s mid -> exists s', mid s'.
+
+  Theorem runsToN_of_metric (b : nat) (P : State -> Prop) :
+    (forall t, P t -> mu t <= b) ->
+    forall s, runsToNonDet.runsTo step s P -> mu s <= b /\ runsToN step (b - mu s) s P.
+  Proof.
+    intros HP s H. induction H as [s P' HP' | s P' mid Hs Hmid IH].
+    - split; [exact (HP _ HP')|]. exact (rtnDone _ _ _ _ HP').
+    - destruct (Hne _ _ Hs) as (s0 & Hs0).
+      pose proof (Hinc _ _ Hs _ Hs0) as E0. pose proof (IH _ Hs0 HP) as IH0. destruct IH0 as [B0 _].
+      assert (Hb : mu s <= b) by lia.
+      refine (conj Hb _).
+      assert (Hk : b - mu s = S (b - mu s0)) by lia.
+      rewrite Hk.
+      refine (rtnStep _ _ _ _ mid Hs _). intros s' Hs'.
+      pose proof (Hinc _ _ Hs _ Hs') as E1. destruct (IH _ Hs' HP) as (B1 & R1).
+      replace (b - mu s0) with (b - mu s') by lia. exact R1.
+  Qed.
+End FromMetric.

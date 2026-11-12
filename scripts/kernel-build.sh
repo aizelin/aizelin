@@ -32,6 +32,7 @@ Require processor.KernelUSysN KBound.
 Print Assumptions processor.KernelUSysN.user_UTN.
 Print Assumptions processor.KernelCount.runsToN_trans.
 Print Assumptions KBound.gap_deadline.
+Print Assumptions processor.KernelCount.runsToN_of_metric.
 Print Assumptions KHwProg.liveI_ev.
 Print Assumptions KHwProg.hinvO_ev.
 Print Assumptions KHwProg.p4mm_output_progress.
