@@ -13,7 +13,7 @@
 | L3 | l'interprétation réduite (`ia`, `step`) est une restriction de celle de MinimalMMIO / PrivPlatform (`run1`) pour les registres, le `pc`, la mémoire et `translate` — **fait** (`T8Real.v`, sans axiome) ; réciproque `step` ⇒ `stepG` faite pour les dix formes ; reste à refaire par calcul, pour la monade à métriques, les lemmes par forme (`stepG_*`, `leak_*`, 1 jour) ; le programme de fuite ne lisant que des registres est prouvé pour les dix formes ; `run1_restriction` (cycle complet) est fait | — | `t8-compcert-riscv-coq` | `step` ⇔ `run1` forme par forme | 1 à 2 semaines |
 | L4 | AST de CompCert au lieu du texte `.s` : `-sdump` (`AsmToJSON.ml` est vide) rendu réel par un patch appliqué par `scripts/setup-compcert.sh` ; le générateur lit l'AST — **fait** (aucune différence avec l'imprimeur sur les deux programmes) ; le dumper reste non vérifié | CompCert construit | `t8-compcert-riscv-coq` | — | fait |
 | L5 | port de sortie `0x1001200c` (sans sens dans CompCert) — **décidé le 2026-11-12 (propriétaire du projet) : option A, le port reste hors du périmètre de T8**, écart consigné dans `tcb.md`. Analyse des deux options conservée dans [t8-l5-port-de-sortie.md](t8-l5-port-de-sortie.md) (B = symbole volatile : change le binaire du consommateur, non retenue) ; piste notée pour plus tard, non lancée : lire l'Asm avant `Asmexpand` (`Pbuiltin EF_vstore`) pour couvrir l'écriture volatile ; `sw_vint_stuck` (`T8Cons.v`) démontre que l'écriture par adresse entière est bloquée dans `Asm.exec_instr` | — | — | décision écrite | fait |
-| L6 | clôture : fusion des branches, `tcb.md` et README, rejeu en clone neuf | L1 à L4 | `t8-compcert-riscv-coq` | `Print Assumptions` relevés, `check-docs.py` vert, tag | 2 à 3 jours |
+| L6 | clôture : fusion des branches, `tcb.md` et README, rejeu en clone neuf | L1 à L4 | `t8-compcert-riscv-coq` | `Print Assumptions` relevés, `check-docs.py` vert, tag | fait sur d7e24fc (voir ci-dessous) ; reste à rejouer la tête finale après les derniers lots |
 
 ## Organisation
 
@@ -33,3 +33,27 @@ Vérifié : `git clone -b t8-concrete-run`, puis `CCDIR=~/compcert-ast OUT=~/t8-
 - bedrock2 construit par `scripts/j0-build.sh` (`deps/coqutil`, `deps/riscv-coq`, `processor`, `compiler`, `LiveVerif`, `deps/kami`), dossier passé en argument (ici `~/final-main3/deps/bedrock2`) ;
 - pour T8Kernel : les `.vo` du noyau construits par `scripts/kernel-build.sh` dans le MÊME univers que ce bedrock2 (`KB`, ici `~/final-main3-kb`, doit contenir `KChain9.vo`) ; sans `KB`, T8Kernel n'est pas compilé et le script le dit ;
 - binutils `riscv64-unknown-elf`, `python3`, WSL avec au moins 8 Go libres (les compilations de T8Prod et T8Cons sont brèves, celles du noyau non).
+
+## L1, seconde moitié : exécution concrète des deux programmes — état (branche `t8-concrete-run`, 2026-11-12)
+
+**Prouvé** (`T8Prod.v`, `T8Cons.v`, `T8Sem.v`, `T8Cons.sw_vint_stuck`) :
+- producteur : depuis l'entrée de `main`, pour tout nombre `k` de tours de boucle, `producer_run_loop` conclut une exécution `runx_ok` de `Asm.exec_instr` (état d'arrivée `S'`, mémoire `mD`) et la simulation de riscv-coq sous `srel`/`mrel` ; `producer_run_sim` et `producer_run_sim2` en sont les deux premières étapes (12 et 20 pas) ;
+- consommateur : `consumer_run_loop`, même énoncé pour le chemin « aucun message » (`sys_recv` rend `0xFFFFFFFF`, le branchement est pris), pour tout `k` ; `consumer_run_sim` en est le premier tour (11 pas) ;
+- octets des routines `sys_*` décodés contre `void_code` / `recv_code` ; `sys_sem` satisfait `extcall_properties` ; sous `external_functions_sem = sys_sem`, `producer_run_loop_sys` et `consumer_run_loop_sys` n'ont plus d'hypothèse `external_call` ;
+- le `sw` du chemin « message reçu » (adresse entière vers le port `0x1001200c`) est bloquant dans `Asm.exec_instr` : `sw_vint_stuck`.
+
+**Hypothèses restantes** (énoncées, non démontrées dans ces fichiers) :
+- l'état de départ est « `main` appelée par un appelant » (`sp` et `ra` choisis dans des blocs de l'appelant), pas `Asm.initial_state` ; `Archi.ptr64 = false` ;
+- `external_functions_sem = sys_sem` (`Parameter` de CompCert, instanciation à l'extraction) ;
+- le comportement de l'`ecall` de riscv-coq (`wf`) est donné par segment et relié à `ecall_contract` par le lot L2 (`t8-kernel-link`), pas ici ;
+- la trace de `sys_send` est vide et les événements de CompCert ne sont pas reliés aux messages du noyau.
+
+**Hors périmètre, décision du propriétaire (option A de L5)** : la branche « message reçu » du consommateur (écriture vers le port) n'a pas d'exécution CompCert ; l'option B (port déclaré volatile, binaire du consommateur modifié) n'est pas faite.
+
+**Prérequis de rejeu** : `scripts/t8-validate.sh` exige un CompCert construit avec le patch du dumper étendu (`patches/compcert/`, constructeurs `Psw_a`, `Plw`…) ; un CompCert construit avec l'ancien patch donne un AST différent et fait échouer `T8Prod.v`.
+
+## Rejeu en clone neuf de la tête fusionnée (d7e24fc, 2026-11-12)
+
+`B=~/final-main3/deps/bedrock2 KB=~/final-main3-kb CCDIR=~/compcert-dump scripts/t8-rejeu-neuf.sh t8-compcert-riscv-coq` : code 0, 23 min, 423 théorèmes, 6 contre-épreuves refusées, couverture du dumper et programmes de test compris ; journaux dans `rejeu.log`, `axiomes.txt`, `resume.md` du dossier de travail. Axiomes distincts relevés : `Archi.ptr64`, `Asm.high_half`/`low_half`, `Events.external_functions_sem`, `inline_assembly_sem` (Parameters de CompCert), `classic`, `sig_not_dec`, `sig_forall_dec`, `functional_extensionality_dep`, `propositional_extensionality` ; aucun `Admitted`.
+
+Prérequis ajouté : `CCDIR` doit être construit avec `patches/compcert/0001-riscv-asmtojson.patch` de la révision rejouée. Un CompCert construit avec un patch plus ancien (un seul `Psw_a` dans `AsmToJSON.ml`) produit `Psw` au lieu de `Psw_a` et `T8Prod.v` échoue.

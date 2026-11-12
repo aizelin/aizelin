@@ -475,6 +475,166 @@ Section Real.
       + rewrite interp_setpc1. unfold iaG. split; [exact I|]. exact H.
     - exact H.
   Qed.
+  (** Formes ajoutées par l'élargissement (tranches 1 à 5) : même schéma que [stepG_add], [stepG_slli], [stepG_beq]. *)
+  Lemma stepG_sub Dom rd a b s P : 0 <= rd < 32 -> 0 <= a < 32 -> 0 <= b < 32 -> T8Sim.step (Decode.Sub rd a b) s P -> stepG Dom (Decode.Sub rd a b) s P.
+  Proof.
+    intros H1 H2 H3 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_get. unfold iaG. split; [exact H3|].
+    cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_and Dom rd a b s P : 0 <= rd < 32 -> 0 <= a < 32 -> 0 <= b < 32 -> T8Sim.step (Decode.And rd a b) s P -> stepG Dom (Decode.And rd a b) s P.
+  Proof.
+    intros H1 H2 H3 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_get. unfold iaG. split; [exact H3|].
+    cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_or Dom rd a b s P : 0 <= rd < 32 -> 0 <= a < 32 -> 0 <= b < 32 -> T8Sim.step (Decode.Or rd a b) s P -> stepG Dom (Decode.Or rd a b) s P.
+  Proof.
+    intros H1 H2 H3 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_get. unfold iaG. split; [exact H3|].
+    cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_xor Dom rd a b s P : 0 <= rd < 32 -> 0 <= a < 32 -> 0 <= b < 32 -> T8Sim.step (Decode.Xor rd a b) s P -> stepG Dom (Decode.Xor rd a b) s P.
+  Proof.
+    intros H1 H2 H3 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_get. unfold iaG. split; [exact H3|].
+    cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_slt Dom rd a b s P : 0 <= rd < 32 -> 0 <= a < 32 -> 0 <= b < 32 -> T8Sim.step (Decode.Slt rd a b) s P -> stepG Dom (Decode.Slt rd a b) s P.
+  Proof.
+    intros H1 H2 H3 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_get. unfold iaG. split; [exact H3|].
+    cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_sltu Dom rd a b s P : 0 <= rd < 32 -> 0 <= a < 32 -> 0 <= b < 32 -> T8Sim.step (Decode.Sltu rd a b) s P -> stepG Dom (Decode.Sltu rd a b) s P.
+  Proof.
+    intros H1 H2 H3 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_get. unfold iaG. split; [exact H3|].
+    cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_sll Dom rd a b s P : 0 <= rd < 32 -> 0 <= a < 32 -> 0 <= b < 32 -> T8Sim.step (Decode.Sll rd a b) s P -> stepG Dom (Decode.Sll rd a b) s P.
+  Proof.
+    intros H1 H2 H3 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_get. unfold iaG. split; [exact H3|].
+    cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_srl Dom rd a b s P : 0 <= rd < 32 -> 0 <= a < 32 -> 0 <= b < 32 -> T8Sim.step (Decode.Srl rd a b) s P -> stepG Dom (Decode.Srl rd a b) s P.
+  Proof.
+    intros H1 H2 H3 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_get. unfold iaG. split; [exact H3|].
+    cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_sra Dom rd a b s P : 0 <= rd < 32 -> 0 <= a < 32 -> 0 <= b < 32 -> T8Sim.step (Decode.Sra rd a b) s P -> stepG Dom (Decode.Sra rd a b) s P.
+  Proof.
+    intros H1 H2 H3 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_get. unfold iaG. split; [exact H3|].
+    cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_andi Dom rd a imm s P : 0 <= rd < 32 -> 0 <= a < 32 -> T8Sim.step (Andi rd a imm) s P -> stepG Dom (Andi rd a imm) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_ori Dom rd a imm s P : 0 <= rd < 32 -> 0 <= a < 32 -> T8Sim.step (Ori rd a imm) s P -> stepG Dom (Ori rd a imm) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_xori Dom rd a imm s P : 0 <= rd < 32 -> 0 <= a < 32 -> T8Sim.step (Xori rd a imm) s P -> stepG Dom (Xori rd a imm) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_slti Dom rd a imm s P : 0 <= rd < 32 -> 0 <= a < 32 -> T8Sim.step (Slti rd a imm) s P -> stepG Dom (Slti rd a imm) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_sltiu Dom rd a imm s P : 0 <= rd < 32 -> 0 <= a < 32 -> T8Sim.step (Sltiu rd a imm) s P -> stepG Dom (Sltiu rd a imm) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_srli Dom rd a imm s P : 0 <= rd < 32 -> 0 <= a < 32 -> T8Sim.step (Srli rd a imm) s P -> stepG Dom (Srli rd a imm) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_srai Dom rd a imm s P : 0 <= rd < 32 -> 0 <= a < 32 -> T8Sim.step (Srai rd a imm) s P -> stepG Dom (Srai rd a imm) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_set1. unfold iaG. split; [exact H1|]. exact H.
+  Qed.
+  Lemma stepG_bne Dom a b imm s P : 0 <= a < 32 -> 0 <= b < 32 -> T8Sim.step (Bne a b imm) s P -> stepG Dom (Bne a b imm) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H1|]. cbn [ia]. rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_getpc. unfold iaG. split; [exact I|]. cbn [ia].
+    rewrite interp_get in H. cbn [ia] in H. rewrite interp_get in H. cbn [ia] in H. rewrite interp_getpc in H. cbn [ia] in H.
+    cbn [pc start] in H |- *; cbv zeta beta in H |- *.
+    unfold when in H |- *.
+    revert H.
+    lazymatch goal with |- context [if ?c then _ else _] => destruct c eqn:E1 end.
+    - intros H. destruct (negb (reg_eqb (remu (add (pc s) (ZToReg imm)) (ZToReg 4)) (ZToReg 0))) eqn:E2.
+      + exfalso. cbv in H. exact H.
+      + rewrite interp_setpc1. unfold iaG. split; [exact I|]. exact H.
+    - intros H. exact H.
+  Qed.
+  Lemma stepG_blt Dom a b imm s P : 0 <= a < 32 -> 0 <= b < 32 -> T8Sim.step (Blt a b imm) s P -> stepG Dom (Blt a b imm) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H1|]. cbn [ia]. rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_getpc. unfold iaG. split; [exact I|]. cbn [ia].
+    rewrite interp_get in H. cbn [ia] in H. rewrite interp_get in H. cbn [ia] in H. rewrite interp_getpc in H. cbn [ia] in H.
+    cbn [pc start] in H |- *; cbv zeta beta in H |- *.
+    unfold when in H |- *.
+    revert H.
+    lazymatch goal with |- context [if ?c then _ else _] => destruct c eqn:E1 end.
+    - intros H. destruct (negb (reg_eqb (remu (add (pc s) (ZToReg imm)) (ZToReg 4)) (ZToReg 0))) eqn:E2.
+      + exfalso. cbv in H. exact H.
+      + rewrite interp_setpc1. unfold iaG. split; [exact I|]. exact H.
+    - intros H. exact H.
+  Qed.
+  Lemma stepG_bge Dom a b imm s P : 0 <= a < 32 -> 0 <= b < 32 -> T8Sim.step (Bge a b imm) s P -> stepG Dom (Bge a b imm) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H1|]. cbn [ia]. rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_getpc. unfold iaG. split; [exact I|]. cbn [ia].
+    rewrite interp_get in H. cbn [ia] in H. rewrite interp_get in H. cbn [ia] in H. rewrite interp_getpc in H. cbn [ia] in H.
+    cbn [pc start] in H |- *; cbv zeta beta in H |- *.
+    unfold when in H |- *.
+    revert H.
+    lazymatch goal with |- context [if ?c then _ else _] => destruct c eqn:E1 end.
+    - intros H. destruct (negb (reg_eqb (remu (add (pc s) (ZToReg imm)) (ZToReg 4)) (ZToReg 0))) eqn:E2.
+      + exfalso. cbv in H. exact H.
+      + rewrite interp_setpc1. unfold iaG. split; [exact I|]. exact H.
+    - intros H. exact H.
+  Qed.
+  Lemma stepG_bltu Dom a b imm s P : 0 <= a < 32 -> 0 <= b < 32 -> T8Sim.step (Bltu a b imm) s P -> stepG Dom (Bltu a b imm) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H1|]. cbn [ia]. rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_getpc. unfold iaG. split; [exact I|]. cbn [ia].
+    rewrite interp_get in H. cbn [ia] in H. rewrite interp_get in H. cbn [ia] in H. rewrite interp_getpc in H. cbn [ia] in H.
+    cbn [pc start] in H |- *; cbv zeta beta in H |- *.
+    unfold when in H |- *.
+    revert H.
+    lazymatch goal with |- context [if ?c then _ else _] => destruct c eqn:E1 end.
+    - intros H. destruct (negb (reg_eqb (remu (add (pc s) (ZToReg imm)) (ZToReg 4)) (ZToReg 0))) eqn:E2.
+      + exfalso. cbv in H. exact H.
+      + rewrite interp_setpc1. unfold iaG. split; [exact I|]. exact H.
+    - intros H. exact H.
+  Qed.
+  Lemma stepG_bgeu Dom a b imm s P : 0 <= a < 32 -> 0 <= b < 32 -> T8Sim.step (Bgeu a b imm) s P -> stepG Dom (Bgeu a b imm) s P.
+  Proof.
+    intros H1 H2 H. unfold stepG. unfold T8Sim.step, run in H. cbv [ExecuteI.execute] in H |- *.
+    rewrite interp_get. unfold iaG. split; [exact H1|]. cbn [ia]. rewrite interp_get. unfold iaG. split; [exact H2|]. cbn [ia]. rewrite interp_getpc. unfold iaG. split; [exact I|]. cbn [ia].
+    rewrite interp_get in H. cbn [ia] in H. rewrite interp_get in H. cbn [ia] in H. rewrite interp_getpc in H. cbn [ia] in H.
+    cbn [pc start] in H |- *; cbv zeta beta in H |- *.
+    unfold when in H |- *.
+    revert H.
+    lazymatch goal with |- context [if ?c then _ else _] => destruct c eqn:E1 end.
+    - intros H. destruct (negb (reg_eqb (remu (add (pc s) (ZToReg imm)) (ZToReg 4)) (ZToReg 0))) eqn:E2.
+      + exfalso. cbv in H. exact H.
+      + rewrite interp_setpc1. unfold iaG. split; [exact I|]. exact H.
+    - intros H. exact H.
+  Qed.
   (** * Un cycle complet, lecture de l'instruction comprise ([run1]) *)
   Lemma Rm_leak Dom s (b: RM) e : Rm Dom s b -> Rm Dom s (withLeakageEvent e b).
   Proof. destruct b. intros H. exact H. Qed.
@@ -519,6 +679,27 @@ Section Real.
   Lemma leak_sw Dom a b imm s : 0 <= a < 32 -> LeakOK Dom (Sw a b imm) s. Proof. intros; lk. Qed.
   Lemma leak_jalr Dom rd a imm s : 0 <= a < 32 -> LeakOK Dom (Jalr rd a imm) s. Proof. intros; lk. Qed.
   Lemma leak_beq Dom a b imm s : 0 <= a < 32 -> 0 <= b < 32 -> LeakOK Dom (Beq a b imm) s. Proof. intros; lk. Qed.
+  Lemma leak_sub Dom rd a b s : LeakOK Dom (Decode.Sub rd a b) s. Proof. lk. Qed.
+  Lemma leak_and Dom rd a b s : LeakOK Dom (Decode.And rd a b) s. Proof. lk. Qed.
+  Lemma leak_or Dom rd a b s : LeakOK Dom (Decode.Or rd a b) s. Proof. lk. Qed.
+  Lemma leak_xor Dom rd a b s : LeakOK Dom (Decode.Xor rd a b) s. Proof. lk. Qed.
+  Lemma leak_slt Dom rd a b s : LeakOK Dom (Decode.Slt rd a b) s. Proof. lk. Qed.
+  Lemma leak_sltu Dom rd a b s : LeakOK Dom (Decode.Sltu rd a b) s. Proof. lk. Qed.
+  Lemma leak_sll Dom rd a b s : LeakOK Dom (Decode.Sll rd a b) s. Proof. lk. Qed.
+  Lemma leak_srl Dom rd a b s : LeakOK Dom (Decode.Srl rd a b) s. Proof. lk. Qed.
+  Lemma leak_sra Dom rd a b s : LeakOK Dom (Decode.Sra rd a b) s. Proof. lk. Qed.
+  Lemma leak_andi Dom rd a imm s : LeakOK Dom (Andi rd a imm) s. Proof. lk. Qed.
+  Lemma leak_ori Dom rd a imm s : LeakOK Dom (Ori rd a imm) s. Proof. lk. Qed.
+  Lemma leak_xori Dom rd a imm s : LeakOK Dom (Xori rd a imm) s. Proof. lk. Qed.
+  Lemma leak_slti Dom rd a imm s : LeakOK Dom (Slti rd a imm) s. Proof. lk. Qed.
+  Lemma leak_sltiu Dom rd a imm s : LeakOK Dom (Sltiu rd a imm) s. Proof. lk. Qed.
+  Lemma leak_srli Dom rd a imm s : LeakOK Dom (Srli rd a imm) s. Proof. lk. Qed.
+  Lemma leak_srai Dom rd a imm s : LeakOK Dom (Srai rd a imm) s. Proof. lk. Qed.
+  Lemma leak_bne Dom a b imm s : 0 <= a < 32 -> 0 <= b < 32 -> LeakOK Dom (Bne a b imm) s. Proof. intros; lk. Qed.
+  Lemma leak_blt Dom a b imm s : 0 <= a < 32 -> 0 <= b < 32 -> LeakOK Dom (Blt a b imm) s. Proof. intros; lk. Qed.
+  Lemma leak_bge Dom a b imm s : 0 <= a < 32 -> 0 <= b < 32 -> LeakOK Dom (Bge a b imm) s. Proof. intros; lk. Qed.
+  Lemma leak_bltu Dom a b imm s : 0 <= a < 32 -> 0 <= b < 32 -> LeakOK Dom (Bltu a b imm) s. Proof. intros; lk. Qed.
+  Lemma leak_bgeu Dom a b imm s : 0 <= a < 32 -> 0 <= b < 32 -> LeakOK Dom (Bgeu a b imm) s. Proof. intros; lk. Qed.
   (** * Variantes à métriques : MetricMinimalMMIO et PrivPlatform à métriques (celle des preuves du noyau) *)
   Local Notation MM := (@MetricRiscvMachine 32 _ Regs Mem).
   Local Notation Mt := (free.free (@action 32 _) (@result 32 _)).

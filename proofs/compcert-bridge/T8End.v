@@ -13,18 +13,18 @@
        [m] de la trappe du noyau.  La machine [m] vient de [user_UTR] (« toute exécution de la phase utilisateur atteint une
        trappe »), qui quantifie sur toutes les exécutions ; relier [m] à l'état réduit demande [run1_restriction] le long du
        segment puis le déterminisme de la machine réelle sur ces instructions (sans MMIO) pour identifier l'exécution du noyau
-       à celle du réduit : non fait.
+       à celle du réduit : non fait ; énoncé exact : [EcallLink] (fin du fichier), utilisé par [ecall_end_to_end_conf].
     2. Départ : [producer_run_loop] part de [T8Prod.s0] (état réduit initial, pile et [sp] choisis) ; [ecall_contract_img]
        part d'un bon état [Good2L] (registres, [pc], mémoire de l'image) : il faut une relation [Rm DomU s0 m0] (non établie ;
        [reduce_Rm] la donne si [DomU] est en mémoire dans [m0], ce que [UEnv] établit) et [Rz s0] (à vérifier sur [s0]).
     3. [Hread] : les octets lus par CompCert sont dans [OwnSt (h_pmpcfg0 h0)] ou dans [CodeReg] ; il faut le vérifier pour
        [T8Prod.mD] avec [laddr] : pile de [main] dans 0x4000–0x6000 (producteur) ou 0x6000–0x8000 (consommateur), [msg] à
-       0x20a0–0x20b4 ; non fait.
+       0x20a0–0x20b4 ; non fait.  [Hread] ne peut pas être déchargée telle quelle (elle quantifie sur toute mémoire liée à l état réduit, dont une qui a un bloc sur la mémoire du noyau) : [ecall_contract_conf_img] la remplace par [Confined] (restriction du contrat aux mémoires confinées à la pile de [p] et au code), qui reste à vérifier pour [T8Prod.mD] et la mémoire du consommateur ; le contrat de [T8Ext] devrait être restreint de même.
     4. [Hdiff] : snippets PMP des deux contextes distincts, état de départ de l'image (vrai, non énoncé par le noyau).
     5. Consommateur, « chemin sans message » : le résultat de [sys_recv] est [Int.mone] ; avec [Wspec] cela exige que la file
        de l'endpoint soit vide à cette réception, ce qui dépend de l'ordonnancement (le producteur envoie avant) : propriété
        de l'exécution du système entier, non déductible des seuls énoncés du noyau par processus ; sinon le consommateur prend
-       le chemin avec message, qui écrit au port de sortie (hors périmètre, L5).
+       le chemin avec message, qui écrit au port de sortie (hors périmètre, L5).  Énoncé exact : [wspec_recv_empty] ([Wspec] = [a1] si la file est vide), [wspec_recv_head] (tête de file sinon) ; reste le fait d ordonnancement « file vide ».
     6. Les [w] de [runx_ok] : pour [XOV] (envoi, cession) [w] est libre (fonction [wf]) ; le noyau donne [w = a1] (appel autre
        que réception), compatible.  Pour [XOR], [w = ZToReg (Int.unsigned nn)] : voir [ecall_contract_img_event].
     7. Plusieurs ecall d'une exécution : [ecall_contract_img] part d'un bon état à chaque fois ; l'enchaînement de rondes
@@ -67,7 +67,7 @@ Require Import processor.KernelUSysR.
 Open Scope Z_scope.
 
 Require Import KChain9 KChain10 KIsoMem KHwInv KImageHex2.
-Require Import t8.T8KernelSp.
+Require Import t8.T8Kernel t8.T8KernelSp.
 Existing Instance KCompile.mem32. Existing Instance KCompile.mem32_ok.
 Existing Instance KCompile.localsL32. Existing Instance KCompile.localsL32_ok.
 Existing Instance KCompile.RV32I_bitwidth.
@@ -122,3 +122,62 @@ Proof.
   - rewrite Hw. reflexivity.
 Qed.
 
+
+(** * Les deux points qui manquent, énoncés exactement *)
+
+(** Point 5 (consommateur sans message).  Pour une réception sur l'endpoint [e] d'un processus [p] destinataire, [Wspec] vaut
+    [a1] exactement quand la file de [e] est vide, et la tête de la file sinon.  Ce qui manque est donc le fait d'ordonnancement
+    « la file de [e] est vide à cette réception », non déductible des énoncés par processus du noyau. *)
+Lemma wspec_recv_empty (P : Params) p qs a1 e :
+  (W2N e < pr_nen P)%nat ->
+  W2N (nth (W2N e) (pr_dsts P) (bits.of_Z 32 0)) = W2N (nth p (pr_doms P) (bits.of_Z 32 0)) ->
+  fst (nth (W2N e) qs ([], [])) = [] ->
+  Wspec P p qs a1 (bits.of_Z 32 2) e = a1.
+Proof.
+  intros Hn Hd Hq. unfold Wspec.
+  rewrite (proj2 (Nat.ltb_lt _ _) Hn), (proj2 (Nat.eqb_eq _ _) Hd), Hq.
+  change (Zmod.unsigned (bits.of_Z 32 2)) with 2%Z. reflexivity.
+Qed.
+
+Lemma wspec_recv_head (P : Params) p qs a1 e m rest :
+  (W2N e < pr_nen P)%nat ->
+  W2N (nth (W2N e) (pr_dsts P) (bits.of_Z 32 0)) = W2N (nth p (pr_doms P) (bits.of_Z 32 0)) ->
+  fst (nth (W2N e) qs ([], [])) = m :: rest ->
+  Wspec P p qs a1 (bits.of_Z 32 2) e = m.
+Proof.
+  intros Hn Hd Hq. unfold Wspec.
+  rewrite (proj2 (Nat.ltb_lt _ _) Hn), (proj2 (Nat.eqb_eq _ _) Hd), Hq.
+  change (Zmod.unsigned (bits.of_Z 32 2)) with 2%Z. reflexivity.
+Qed.
+
+(** Point 1 (lien état réduit ↔ machine de la trappe).  L'énoncé qui manque : pour l'état réduit [s] atteint par la simulation
+    CompCert au point d'un [ecall] et pour toute machine [m] de la trappe donnée par [ecall_exec_img] au départ [(m0,mc0,h0)],
+    [s] est en relation avec [m] et ses emplacements non registres sont nuls.  Il se démontre par [run1_restriction] le long
+    du segment utilisateur puis le déterminisme de la machine réelle (pas de MMIO dans le segment) ; ce n'est pas fait. *)
+Definition EcallLink {mmio_spec : MMIOSpec} (s : st) (m : RiscvMachine.RiscvMachine) : Prop :=
+  Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU s m /\ Rz s.
+
+(** Avec ce lien, la sortie de [ecall_contract_conf_img] fournit le contrat de [stepsE] pour toute mémoire CompCert confinée
+    à la pile de [p] et au code. *)
+Theorem ecall_end_to_end_conf {mmio_spec : MMIOSpec} cs curp ctxs qs R m0 mc0 h0
+  (HD : Dyn imgP curp ctxs qs R m0 mc0 h0) (Hpmp : PmpAny h0) (Hhi : UHi (RiscvMachine.getMem m0))
+  (Hnpc : RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4))
+  (Hu : USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8))
+  (Hctx : CtxAll (pr_npn imgP) ctxs) (Hpcc : PmpPc (RiscvMachine.getPc m0) h0) (Habs : AbsRun imgP cs (cs_of curp ctxs qs))
+  (Hdiff : cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0))) <>
+           cfg_of_snip (Zmod.unsigned (nth (36 * ((W2N curp + 1) mod pr_npn imgP)) ctxs (bits.of_Z 32 0)))) :
+  runsToNonDet.runsTo XS (G0 m0 mc0 h0)
+    (fun s2 => exists m2 mc2 h22 m,
+       s2 = mkMPrivMachine (mkMetricRiscvMachine m2 mc2) (of_hw h22) User /\
+       forall (addr : compcert.common.Values.block -> Z -> Z) (s s' : st),
+         EcallLink s m -> EcallLink s' m2 ->
+         ecall_contract_conf (Confined (fun a => OwnSt (h_pmpcfg0 h0) a \/ CodeReg a) addr) addr s (getReg (RiscvMachine.getRegs m2) 11) s').
+Proof.
+  eapply runsToNonDet.runsTo_weaken; [exact (ecall_contract_conf_img cs curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc Habs Hdiff)|].
+  intros s2 (m2 & mc2 & h22 & m & Hs2 & _ & _ & H).
+  exists m2, mc2, h22, m. refine (conj Hs2 _).
+  intros addr s s' (L1 & L2) (L3 & L4). exact (H addr s s' L1 L3 L2 L4).
+Qed.
+
+Print Assumptions wspec_recv_empty.
+Print Assumptions ecall_end_to_end_conf.
