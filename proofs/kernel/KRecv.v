@@ -29,7 +29,7 @@ From coqutil.Tactics Require Import Tactics letexists eabstract.
 Require Import bedrock2.Scalars bedrock2.Array.
 Require Import coqutil.Word.Bitwidth coqutil.Word.Properties.
 From Stdlib Require Import Zmod.Bits.
-Require Import KSend.
+Require Import KSend KCost.
 Require Import coqutil.Map.Properties.
 Import coqutil.Map.Properties.
 
@@ -42,7 +42,7 @@ Section WithParameters.
     fnspec! "recv" q / (used free : list word) R ~> ok msg,
     { requires k t m := m =* queue q used free * R /\ Z.of_nat (length used + length free) < 2 ^ 31;
       ensures K T M :=
-        T = t /\ (exists k', K = k' ++ k) /\
+        T = t /\ (exists k', K = k' ++ k /\ (nb k' <= 1 + length used)%nat) /\
         match used with
         | [] => ok = bits.of_Z 32 0 /\ msg = bits.of_Z 32 0 /\ M =* queue q [] free * R
         | x :: rest => ok = bits.of_Z 32 1 /\ msg = x /\
@@ -56,9 +56,9 @@ Section WithParameters.
     | ?l ++ ?r => let p := pfx r k in constr:(l ++ p)
     end.
   Local Ltac close_trace :=
-    eexists; lazymatch goal with
+    eexists; split; [lazymatch goal with
     | |- ?X = ?kp ++ ?k => let p := pfx X k in unify kp p; cbn [app]; rewrite <-?List.app_assoc; cbn [app]; reflexivity
-    end.
+    end | solve_nb].
 
   Lemma cmp_inc (j n : nat) :
     Z.of_nat n + 1 < 2 ^ 31 -> (j <= n)%nat ->
@@ -114,7 +114,7 @@ Section WithParameters.
           c = bits.of_Z 32 (Z.of_nat (length rest + 1)) /\ i = bits.of_Z 32 (Z.of_nat j) /\
           (j <= length rest)%nat /\ v = (length rest - j)%nat)
         (fun K T M (Q OK MSG C I : word) =>
-          (exists k', K = k' ++ k) /\ T = t /\ Q = q /\ OK = ok /\ MSG = msg /\ C = c /\
+          (exists k', K = k' ++ k /\ (nb k' <= v + 1)%nat) /\ T = t /\ Q = q /\ OK = ok /\ MSG = msg /\ C = c /\
           exists junk, (M =* scalar32 q c * array scalar32 (bits.of_Z 32 4) (Zmod.add q (bits.of_Z 32 4)) rest *
                 array scalar32 (bits.of_Z 32 4) (Zmod.add q (bits.of_Z 32 (4 + 4 * Z.of_nat (length rest)))) [junk] *
                 array scalar32 (bits.of_Z 32 4) (Zmod.add q (bits.of_Z 32 (4 + 4 * Z.of_nat (length rest + 1)))) free * R)%sep))
@@ -186,7 +186,7 @@ Section WithParameters.
           split; [lia|].
           intros K T M y0 y1 y2 y3 y4 (Hk & HT & E0 & E1 & E2 & E3 & Hj).
           refine (conj _ (conj HT (conj E0 (conj E1 (conj E2 (conj E3 Hj)))))).
-          destruct Hk as [kx Hkx]. rewrite Hkx. unfold k'. close_trace.
+          destruct Hk as [kx [Hkx Hnbx]]. rewrite Hkx. unfold k'. close_trace.
         - (* sortie *)
           assert (Hjeq: j = length rest).
           { pose proof (cmp_inc j (length rest) ltac:(change (2 ^ 31) with 2147483648 in *; lia) H4) as Hc.

@@ -33,7 +33,7 @@ Total estimé : 2 à 4 semaines (au-delà d'une semaine), le risque étant dans 
 |---|---|---|
 | **1** | Cadrage (ce document) ; notion de pas comptés `runsToN` (ou postcondition sur `getMetrics`) et lemme de transport de `UT`/`RT` vers une version comptée ; énoncé du théorème conditionnel (§3) avec `B` paramètre | 2 à 3 jours |
 | **2** | Bornes en instructions des règles `UT_*` et des phases des deux programmes : `KernelUTN`, `KernelUProdN`, `KernelUConsN`, `KernelUSysN` (engendrés par `scripts/mk-utn.py`), `user_UTN` : **au plus 17 instructions entre deux `ecall`**, **fait** (le code de chaque phase est sans boucle : toute boucle de `main` passe par un `ecall`) | 1 semaine (réel : une journée) |
-| 3a | Borne source du noyau compilé : les preuves de `Kernel`/`KSend`/`KRecv` sont dans `LeakageProgramLogic`, sans métriques ; `compiler_correct_wp` ne borne les instructions machine que par `mcH'` (coût source) ; il faut un énoncé `MetricLeakageSemantics.call` avec `mc' ≤ mc + B(capn)` (seule boucle : `recv`, au plus `capn` tours) | 1 à 2 semaines |
+| **3a** | **Fait (§6)** : borne source du noyau compilé : les preuves de `Kernel`/`KSend`/`KRecv` sont dans `LeakageProgramLogic`, sans métriques ; `compiler_correct_wp` ne borne les instructions machine que par `mcH'` (coût source) ; il faut un énoncé `MetricLeakageSemantics.call` avec `mc' ≤ mc + B(capn)` (seule boucle : `recv`, au plus `capn` tours) | 1 à 2 semaines (réel : une journée) |
 | **3b** | Lemme générique `KernelCount.runsToN_of_metric` : si chaque pas ajoute 1 à une métrique et que les fins la bornent par `b`, alors `runsToN (b - μ s)` — **fait** | 1 jour |
 | **3c** | Stubs `trap_entry`, tremplin, `trap_exit`, `KernelPmpSnip` avec compte : les `Trip n` de `KernelTrip.v` ignorent `n` et supposent déjà la sûreté (forme « élimination ») ; c'est la forme « introduction » (`KernelMT`, `KernelMT2`, section `KernelSnipRT`) qui est refaite avec `runsToN`, par `scripts/mk-mtn.py` : `KernelMTN`, `KernelSnipN`, `KernelMT2N` — **fait** : entrée 42, tremplin 9, routine PMP 15, sortie 52 (54 avec la liaison `a0`) instructions | 2 à 3 semaines (réel : une demi-journée) |
 | **4 (conditionnel)** | **Fait sous hypothèse** : `KBoundSys.output_char_cycles`, hypothèses nommées `KernelBound Bk` (lots 3a/3c) et propriété des 9 cycles (SymbiYosys) ; mesure de `Bk` : 331 au maximum sur 183 cycles (`scripts/t14-bk-mesure.py`) ; reste le déchargement de `KernelBound` | 3 à 5 jours |
@@ -44,3 +44,15 @@ Pièges attendus : `vm_compute` sur 32 768 mots, saturation par `kinv_action_des
 ## 5. Ce que le lot 1 ne fait pas
 
 Aucune borne explicite : tant que les lots 2 et 3 manquent, l'écart T14 garde « aucune borne en cycles sur la sortie du système ».
+
+## 6. Lot 3a : borne d'instructions du noyau compilé
+
+**Résultat** (`proofs/kernel/KKernelCost.v`) : `kernel_trap_compiled_cost` — dans les hypothèses de `KCompile.kernel_trap_compiled`, l'exécution compilée de `kernel_trap` (`FlatToRiscvCommon.runsTo`) finit avec `instructions(getMetrics final) ≤ instructions(getMetrics initial) + KERNEL_COST_B capn`, `KERNEL_COST_B capn = 2466 + 133 · capn`. Axiomes : `propositional_extensionality`, `functional_extensionality_dep`.
+
+**Voie retenue** : une variante de (i). Une induction pure sur `MetricLeakageSemantics.exec` donne le coût de tout le code sans boucle, mais pas le nombre de tours de la boucle de `recv` (il dépend de la mémoire, que seules les preuves fonctionnelles connaissent). Les tours sont donc comptés par la trace de fuite : `nb k` = nombre d'événements `leak_bool _` ; chaque tour de boucle et chaque `if` en ajoute un.
+
+- `KCost.v` (générique, sans axiome) : `cbnd e fuel c = Some (S, P)` (bornes syntaxiques, appels suivis dans l'environnement), `cost_exec` (toute exécution de `c` coûte au plus `S + P · (nb k' − nb k)` instructions source), `cost_call`.
+- `KSend.v`, `KRecv.v`, `Kernel.v` : les spécifications gagnent `nb k' ≤ …` à côté de `exists k', K = k' ++ k` (`send` ≤ 2, `recv` ≤ `1 + length used`, `syscall` ≤ `8 + capn`, `kernel_trap` ≤ `9 + capn`) ; les preuves changent peu (tactique `close_trace`, invariant de la boucle de `recv` : `nb ≤ tours restants + 1`).
+- `KKernelCost.v` : `(S, P) = (1074, 133)` pour `kernel_trap` (`vm_compute`, carburant 3) ; la `post` de `compiler_correct_wp` porte la borne ; `raiseMetrics final − (initial + 95) ≤ mcH' − mcH` et `cost_spill_spec` (+100) donnent `95 + 100 + 1074 + 133 · (9 + capn)`.
+
+**Ce que cela ne fait pas** : la borne est celle du modèle de coût de bedrock2 (très large : 133 par événement booléen, `if` compris ; mesure du Lab : 331 au maximum, borne ≈ 3 000 pour `capn` = 4) ; c'est un énoncé sur le compteur `getMetrics.instructions`, pas encore un `runsToN` sur `RTstep` (reste : relier ce compteur au pas de `RTstep` à l'endroit où `KRTEmbedQ` plonge le `runsTo` du compilateur, et le lot 3c pour les stubs). `KernelBound` n'est donc pas déchargée.
