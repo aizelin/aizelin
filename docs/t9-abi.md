@@ -85,3 +85,10 @@ scripts/abi-compcert.sh          # AbiCompCert.v contre les définitions de Comp
 9. **L'ABI générale** : aucun énoncé sur plus de 8 arguments, `long long` ou structures au-delà des sondes de `scripts/t9-sondes.sh` ; chaque nouveau programme demande son contrôle.
 10. **Les registres d'arguments par numéro** : `Kernel.decode` lit `a7`, `a0`, `a1` (indices 17, 10, 11) ; les signatures de `AbiCompCert` sont transcrites de `syscall.h`.
 11. **Les valeurs autres que `Vint`, `Vptr`, `Vundef`** (flottants, `Vlong`) ne sont pas dans la relation d'états : sans objet pour ces programmes, où l'absence d'instruction flottante est contrôlée.
+
+**Ce qui se prouve d'abord** (coût estimé, non mesuré) :
+
+- Point 10 (registres par numéro) : `Kernel.decode` lit les indices 17, 10 et 11 du contexte, `rnum X17`, `rnum X10`, `rnum X11` valent ces nombres et `void_code`/`recv_code` écrivent `a7` et `a1` : l'accord est littéral ; un lemme qui le nomme, dans le contexte de `T8Kernel.v`, demande une demi-journée.
+- Formes d'instruction de CompCert sans simulation (pertinent pour l'ABI générale, point 9) : l'extension M (`mul`, `mulh`, `mulhu`, `div`, `divu`, `rem`, `remu`), les chargements et rangements de 8 et 16 bits et le chargement 32 bits, `Ploadsymbol_high` ; `Pbtbl` n'est pas non plus validée. Les calculs (16 formes), cinq branchements et trois sauts le sont (`T8Forms.v`). Les chargements et rangements demandent d'étendre `mrel` aux octets de pointeurs (la restauration de `ra` relit un pointeur) : de l'ordre de la semaine ; l'extension M, de deux à trois jours (`Utility.highBits`, `Zmod.squot` contre `Int.mulhs`, `Int.divs`).
+- Points 1 à 3 et 6 : de l'ordre de semaines chacun, voir le cadrage (étapes c et d).
+- Points 4, 5, 7, 8 et 11 : sans énoncé à démontrer (hors périmètre, vide ou choix de fichier).

@@ -85,3 +85,10 @@ scripts/abi-compcert.sh          # AbiCompCert.v against CompCert's definitions
 9. **The general ABI**: no statement about more than 8 arguments, `long long` or structures beyond the probes of `scripts/t9-sondes.sh`; each new program needs its own check.
 10. **Argument registers by number**: `Kernel.decode` reads `a7`, `a0`, `a1` (indices 17, 10, 11); the signatures in `AbiCompCert` are transcribed from `syscall.h`.
 11. **Values other than `Vint`, `Vptr`, `Vundef`** (floats, `Vlong`) are not in the state relation: irrelevant for these programs, where the absence of floating-point instructions is checked.
+
+**What is provable first** (estimated cost, not measured):
+
+- Point 10 (registers by number): `Kernel.decode` reads indices 17, 10 and 11 of the context, `rnum X17`, `rnum X10`, `rnum X11` equal those numbers and `void_code`/`recv_code` write `a7` and `a1`: the agreement is literal; a lemma naming it, in the context of `T8Kernel.v`, takes half a day.
+- CompCert instruction forms without simulation (relevant to the general ABI, point 9): the M extension (`mul`, `mulh`, `mulhu`, `div`, `divu`, `rem`, `remu`), 8- and 16-bit loads and stores and the 32-bit load, `Ploadsymbol_high`; `Pbtbl` is not validated either. The computations (16 forms), five branches and three jumps are (`T8Forms.v`). Loads and stores require extending `mrel` to pointer bytes (restoring `ra` reads a pointer back): of the order of a week; the M extension, two to three days (`Utility.highBits`, `Zmod.squot` against `Int.mulhs`, `Int.divs`).
+- Points 1 to 3 and 6: of the order of weeks each, see the framing (steps c and d).
+- Points 4, 5, 7, 8 and 11: no statement to prove (out of scope, vacuous or a file choice).
