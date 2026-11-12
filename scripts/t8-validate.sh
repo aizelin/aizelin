@@ -79,7 +79,7 @@ for t in sim_runx; do echo "Print Assumptions T8Run2.$t." >> "$R/T8Assump.v"; do
 for t in sim_ext_void sim_ext_recv step_jalr0 and_lnot1; do echo "Print Assumptions T8Ext.$t." >> "$R/T8Assump.v"; done
 for t in sim_run steps_app; do echo "Print Assumptions T8Run.$t." >> "$R/T8Assump.v"; done
 for t in sim_instr_all; do echo "Print Assumptions T8Step.$t." >> "$R/T8Assump.v"; done
-for t in sim_instr_forms sim_subw sim_andw sim_orw sim_xorw sim_andiw sim_oriw sim_xoriw sim_slt sim_sltu sim_sltiw sim_sltiuw sim_sllw sim_srlw sim_sraw sim_srliw sim_sraiw; do echo "Print Assumptions T8Forms.$t." >> "$R/T8Assump.v"; done
+for t in sim_instr_forms sim_subw sim_andw sim_orw sim_xorw sim_andiw sim_oriw sim_xoriw sim_slt sim_sltu sim_sltiw sim_sltiuw sim_sllw sim_srlw sim_sraw sim_srliw sim_sraiw sim_bne sim_blt sim_bltu sim_bge sim_bgeu; do echo "Print Assumptions T8Forms.$t." >> "$R/T8Assump.v"; done
 for t in psw_a_of_psw exec_psw_a mrel_many32 many32_to_int32 load_store_many32_in sim_lbu sim_sw sim_sw_ptr sim_sw_undef sim_add_ptr sim_allocframe rdb_storew_in rdb_storew_out load_store_in; do echo "Print Assumptions T8Mem.$t." >> "$R/T8Assump.v"; done
 for t in producer_run_sim producer_run_sim2 producer_run_loop producer_runx producer_runx2 producer_init_mem srel0 mrel0 sep_of load0; do echo "Print Assumptions T8Prod.$t." >> "$R/T8Assump.v"; done
 for t in consumer_run_sim consumer_run_loop consumer_runx consumer_init_mem srel0 mrel0 sep_of load0; do echo "Print Assumptions T8Cons.$t." >> "$R/T8Assump.v"; done
