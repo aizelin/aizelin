@@ -86,6 +86,10 @@ Definition expand (e: env) (pc: Z) (i: instruction) : option (list Instruction) 
   | Pandiw rd rs imm => Some [IInstruction (Decode.Andi (rnum rd) (r0num rs) (Int.signed imm))]
   | Poriw rd rs imm => Some [IInstruction (Decode.Ori (rnum rd) (r0num rs) (Int.signed imm))]
   | Pxoriw rd rs imm => Some [IInstruction (Decode.Xori (rnum rd) (r0num rs) (Int.signed imm))]
+  | Psltw rd rs1 rs2 => Some [IInstruction (Decode.Slt (rnum rd) (r0num rs1) (r0num rs2))]
+  | Psltuw rd rs1 rs2 => Some [IInstruction (Decode.Sltu (rnum rd) (r0num rs1) (r0num rs2))]
+  | Psltiw rd rs imm => Some [IInstruction (Decode.Slti (rnum rd) (r0num rs) (Int.signed imm))]
+  | Psltiuw rd rs imm => Some [IInstruction (Decode.Sltiu (rnum rd) (r0num rs) (Int.signed imm))]
   | Plbu rd ra o => bind (ofs_val o) (fun v => Some [IInstruction (Lbu (rnum rd) (rnum ra) v)])
   | Psw rs ra o => bind (ofs_val o) (fun v => Some [IInstruction (Sw (rnum ra) (rnum rs) v)])
   | Pbeqw a b l => bind (labs e l) (fun t => Some [IInstruction (Beq (r0num a) (r0num b) (t - pc))])
@@ -107,6 +111,7 @@ Definition isize (i: instruction) : option nat :=
   match i with
   | Pmv _ _ | Paddiw _ _ _ | Pslliw _ _ _ | Pluiw _ _ | Paddw _ _ _ | Plbu _ _ _ | Psw _ _ _
   | Psubw _ _ _ | Pandw _ _ _ | Porw _ _ _ | Pxorw _ _ _ | Pandiw _ _ _ | Poriw _ _ _ | Pxoriw _ _ _
+  | Psltw _ _ _ | Psltuw _ _ _ | Psltiw _ _ _ | Psltiuw _ _ _
   | Pbeqw _ _ _ | Pj_l _ | Pjal_s _ _ => Some 1%nat
   | Ploadsymbol _ _ _ => Some 2%nat
   | Pallocframe _ _ => Some 3%nat
