@@ -38,5 +38,10 @@ Print Assumptions KSpecRun.spec_run_output.
 Require processor.KernelAbi.
 Print Assumptions processor.KernelAbi.abi_contract.
 Print Assumptions processor.KernelAbi.stubs_write_only.
+Require processor.KernelUserNI KHwNI.
+Print Assumptions processor.KernelUserNI.user_phase_ni.
+Print Assumptions processor.KernelUserNI.user_phase_obs_ni.
+Print Assumptions KHwNI.goodN_of.
+Print Assumptions KHwNI.hw_system_ni.
 ' > pa.v
 eval rocq c $flags pa.v 2>&1 | grep -v "^Warning\|deprecated" | tail -3000
