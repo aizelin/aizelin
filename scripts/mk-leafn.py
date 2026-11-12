@@ -8,7 +8,7 @@ q = open('proofs/kernel/KRTEmbedQ.v', encoding='utf8').read()
 c9 = open('proofs/kernel/KChain9.v', encoding='utf8').read()
 cy = open('proofs/kernel/KCycleN.v', encoding='utf8').read()
 head = cy[cy.index('Require Import Coq.Lists.List.'):cy.index('Section CycleN.')]
-head = head.replace('Require Import KRTEmbed KRTEmbedQ.', 'Require Import KRTEmbed KRTEmbedQ.\nRequire Import KChain9 KSafeImg KImageLayout KImageStat KImageBoot KImageEx.\nRequire Import processor.KernelUSysR KBoundDischarge KCycleN KRTEmbedQN2 KKernelCost.')
+head = head.replace('Require Import KRTEmbed KRTEmbedQ.', 'Require Import KRTEmbed KRTEmbedQ.\nRequire Import KChain9 KSafeImg KImageLayout KImageStat KImageBoot KImageEx.\nRequire Import processor.KernelUSysR KHwInv KHwOut KOut KBound KBoundSys KBoundDischarge KCycleN KRTEmbedQN2 KKernelCost.')
 assert 'KBoundDischarge' in head
 
 

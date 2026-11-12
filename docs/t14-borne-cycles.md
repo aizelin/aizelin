@@ -37,7 +37,7 @@ Total estimé : 2 à 4 semaines (au-delà d'une semaine), le risque étant dans 
 | **3b** | Lemme générique `KernelCount.runsToN_of_metric` : si chaque pas ajoute 1 à une métrique et que les fins la bornent par `b`, alors `runsToN (b - μ s)` — **fait** | 1 jour |
 | **3c** | Stubs `trap_entry`, tremplin, `trap_exit`, `KernelPmpSnip` avec compte : les `Trip n` de `KernelTrip.v` ignorent `n` et supposent déjà la sûreté (forme « élimination ») ; c'est la forme « introduction » (`KernelMT`, `KernelMT2`, section `KernelSnipRT`) qui est refaite avec `runsToN`, par `scripts/mk-mtn.py` : `KernelMTN`, `KernelSnipN`, `KernelMT2N` — **fait** : entrée 42, tremplin 9, routine PMP 15, sortie 52 (54 avec la liaison `a0`) instructions | 2 à 3 semaines (réel : une demi-journée) |
 | **4 (conditionnel)** | **Fait sous hypothèse** : `KBoundSys.output_char_cycles`, hypothèses nommées `KernelBound Bk` (lots 3a/3c) et propriété des 9 cycles (SymbiYosys) ; mesure de `Bk` : 331 au maximum sur 183 cycles (`scripts/t14-bk-mesure.py`) ; reste le déchargement de `KernelBound` | 3 à 5 jours |
-| 4 (final) | Assemblage : `B` explicite par caractère, théorème (L), puis conditionnel (§3) ; `Print Assumptions`, clone neuf | 3 à 5 jours |
+| **4 (final)** | **Fait** (`KSafeN.output_char_cycles_img`, `Bk_img = 3103`) ; reste le rejeu en clone neuf. Assemblage : `B` explicite par caractère, théorème (L), puis conditionnel (§3) ; `Print Assumptions`, clone neuf | 3 à 5 jours |
 
 Pièges attendus : `vm_compute` sur 32 768 mots, saturation par `kinv_action_dest` (non utilisé ici : tout est côté spécification), `Opaque instrs_kernel`.
 

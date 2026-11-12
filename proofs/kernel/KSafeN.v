@@ -32,7 +32,7 @@ Require Import processor.KernelMT processor.KernelMT2 processor.KernelEmbedS pro
 Require Import processor.KernelPmpProc.
 Require Import KRTEmbed KRTEmbedQ.
 Require Import KChain9 KSafeImg KImageLayout KImageStat KImageBoot KImageEx.
-Require Import processor.KernelUSysR KBoundDischarge KCycleN KRTEmbedQN2 KKernelCost.
+Require Import processor.KernelUSysR KHwInv KHwOut KOut KBound KBoundSys KBoundDischarge KCycleN KRTEmbedQN2 KKernelCost.
 Require Import processor.KernelMTN processor.KernelMT2N processor.KernelCount.
 
 Open Scope Z_scope.

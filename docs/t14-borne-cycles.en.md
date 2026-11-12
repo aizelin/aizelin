@@ -37,7 +37,7 @@ Total estimate: 2 to 4 weeks (over a week), the risk being in (L).
 | **3b** | Generic lemma `KernelCount.runsToN_of_metric`: if every step adds 1 to a metric and the final states bound it by `b`, then `runsToN (b - μ s)` — **done** | 1 day |
 | **3c** | Stubs `trap_entry`, trampoline, `trap_exit`, `KernelPmpSnip` with a count: the `Trip n` of `KernelTrip.v` ignore `n` and already assume safety ("elimination" form); it is the "introduction" form (`KernelMT`, `KernelMT2`, section `KernelSnipRT`) that is redone with `runsToN`, by `scripts/mk-mtn.py`: `KernelMTN`, `KernelSnipN`, `KernelMT2N` — **done**: entry 42, trampoline 9, PMP routine 15, exit 52 (54 with the `a0` link) instructions | 2 to 3 weeks (actual: half a day) |
 | **4 (conditional)** | **Done under a hypothesis**: `KBoundSys.output_char_cycles`, named hypotheses `KernelBound Bk` (lots 3a/3c) and the 9-cycle property (SymbiYosys); measured `Bk`: 331 at most over 183 cycles (`scripts/t14-bk-mesure.py`); `KernelBound` still to be discharged | 3 to 5 days |
-| 4 (final) | Assembly: explicit `B` per character, theorem (L), then the conditional one (§3); `Print Assumptions`, fresh clone | 3 to 5 days |
+| **4 (final)** | **Done** (`KSafeN.output_char_cycles_img`, `Bk_img = 3103`); fresh-clone replay left. Assembly: explicit `B` per character, theorem (L), then the conditional one (§3); `Print Assumptions`, fresh clone | 3 to 5 days |
 
 Expected pitfalls: `vm_compute` on 32,768 words, saturation by `kinv_action_dest` (not used here: everything is on the specification side), `Opaque instrs_kernel`.
 
