@@ -81,6 +81,7 @@ for t in sim_instr_all; do echo "Print Assumptions T8Step.$t." >> "$R/T8Assump.v
 for t in sim_lbu sim_sw sim_sw_ptr sim_sw_undef sim_add_ptr sim_allocframe rdb_storew_in rdb_storew_out load_store_in; do echo "Print Assumptions T8Mem.$t." >> "$R/T8Assump.v"; done
 for t in producer_run_sim producer_run_sim2 producer_run_loop producer_runx producer_runx2 producer_init_mem srel0 mrel0 sep_of load0; do echo "Print Assumptions T8Prod.$t." >> "$R/T8Assump.v"; done
 for t in sys_sem_properties send_ok recv_ok yield_ok send_call yield_call recv_call producer_run_loop_sys consumer_run_loop_sys; do echo "Print Assumptions T8Sem.$t." >> "$R/T8Assump.v"; done
+for t in sw_vint_stuck; do echo "Print Assumptions T8Cons.$t." >> "$R/T8Assump.v"; done
 for t in consumer_run_sim consumer_run_loop consumer_runx consumer_init_mem srel0 mrel0 sep_of load0; do echo "Print Assumptions T8Cons.$t." >> "$R/T8Assump.v"; done
 (cd "$R" && rocq c "${flags[@]}" T8Assump.v > T8Assump.log 2>&1) || { cat "$R/T8Assump.log" | head; exit 1; }
 OKAX="^(Archi\.ptr64 : bool|Asm\.(high|low)_half|Events\.(external_functions_sem|inline_assembly_sem)|FunctionalExtensionality\.functional_extensionality_dep|Classical_Prop\.classic|ClassicalDedekindReals\.(sig_not_dec|sig_forall_dec)|PropExtensionality\.propositional_extensionality|Eqdep\.Eq_rect_eq\.eq_rect_eq)"
