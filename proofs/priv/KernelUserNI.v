@@ -642,4 +642,21 @@ Section NI.
     cbv [MRel memswap]. cbn. refine (conj eq_refl (conj eq_refl (conj (pmpsame_refl _) (conj eq_refl _)))).
     destruct b as [r p n m x l t]. cbn in *. repeat split; try reflexivity. intros y Hy. apply Hm. exact (Acc_InReg h y HP Hy).
   Qed.
+
+  (** Conséquence pour l'action abstraite du processus : les registres, le pc, le journal et les CSR à la trap ne dépendent
+      que de la région du processus.  Toute propriété [Q] de ces observables, vraie à la trap de toute exécution depuis
+      [g], l'est depuis [memswap g m2]. *)
+  Corollary user_phase_obs_ni h g m2 (Q: Registers -> word -> list LogItem -> PrivRegs -> Prop) :
+    mpcsrs g = of_hw h -> PmpAny h ->
+    (forall x, InReg (h_pmpcfg0 h) (Zmod.unsigned x) -> map.get (RiscvMachine.getMem (getMachine (mpbase g))) x = map.get m2 x) ->
+    UT g (fun t => Q (RiscvMachine.getRegs (getMachine (mpbase t))) (RiscvMachine.getPc (getMachine (mpbase t)))
+                     (RiscvMachine.getLog (getMachine (mpbase t))) (mpcsrs t)) ->
+    UT (memswap g m2) (fun t => Q (RiscvMachine.getRegs (getMachine (mpbase t))) (RiscvMachine.getPc (getMachine (mpbase t)))
+                                  (RiscvMachine.getLog (getMachine (mpbase t))) (mpcsrs t)).
+  Proof.
+    intros Hc HP Hm Hut. pose proof (user_phase_ni h g m2 _ Hc HP Hm Hut) as H.
+    unfold UT in *. eapply runsToNonDet.runsTo_weaken; [ exact H | ].
+    intros t2 (t1 & Hq & (A1 & A2 & A3 & A4 & A5)).
+    rewrite <- A1. rewrite <- (BEq_regs _ _ _ A5), <- (BEq_pc _ _ _ A5), <- (BEq_log _ _ _ A5). exact Hq.
+  Qed.
 End NI.
