@@ -36,6 +36,14 @@ Require KBoundSys.
 Print Assumptions KBoundSys.goodO_step_cnt.
 Print Assumptions KBoundSys.output_char_cycles.
 Print Assumptions processor.KernelCount.runsToN_of_metric.
+Require processor.KernelCountRun KKernelCost.
+Print Assumptions processor.KernelCount.runsToN_of_metric_inv.
+Print Assumptions processor.KernelCountRun.run1_cnt.
+Print Assumptions processor.KernelCountRun.cstep_counted.
+Print Assumptions processor.KernelCountRun.RTN_embed_S.
+Print Assumptions KCost.cost_exec.
+Print Assumptions KCost.cost_call.
+Print Assumptions KKernelCost.kernel_trap_compiled_cost.
 Print Assumptions KHwProg.liveI_ev.
 Print Assumptions KHwProg.hinvO_ev.
 Print Assumptions KHwProg.p4mm_output_progress.

@@ -71,3 +71,35 @@ Section FromMetric.
       replace (b - mu s0) with (b - mu s') by lia. exact R1.
   Qed.
 End FromMetric.
+
+(** Version corrigée de [runsToN_of_metric].  Dans [FromMetric], [Hinc] quantifie sur tout [mid] et est donc
+    fausse pour [mid := True] ; la version utilisable demande que le pas puisse être RAFFINÉ : si [step s mid]
+    alors [step s mid'] où [mid'] ajoute « la métrique augmente de 1 » et l'invariant [inv] ; et que tout pas
+    ait une issue.  Le compte [b - mu s] est alors celui de [runsToN]. *)
+Section FromMetricInv.
+  Context {State : Type}.
+  Variable step : State -> (State -> Prop) -> Prop.
+  Variable mu : State -> nat.
+  Variable inv : State -> Prop.
+  Hypothesis Hinc : forall s mid, inv s -> step s mid ->
+    step s (fun s' => mid s' /\ mu s' = S (mu s) /\ inv s').
+  Hypothesis Hne : forall s mid, inv s -> step s mid -> exists s', mid s'.
+
+  Theorem runsToN_of_metric_inv (b : nat) (P : State -> Prop) :
+    (forall t, P t -> mu t <= b) ->
+    forall s, inv s -> runsToNonDet.runsTo step s P -> mu s <= b /\ runsToN step (b - mu s) s P.
+  Proof.
+    intros HP s Hi H. revert Hi. induction H as [s P' HP' | s P' mid Hs Hmid IH]; intros Hi.
+    - split; [exact (HP _ HP')|]. exact (rtnDone _ _ _ _ HP').
+    - pose proof (Hinc _ _ Hi Hs) as Hs2.
+      destruct (Hne _ _ Hi Hs2) as (s0 & (Hm0 & E0 & I0)).
+      destruct (IH _ Hm0 HP I0) as [B0 _].
+      assert (Hb : mu s <= b) by lia.
+      refine (conj Hb _).
+      assert (Hk : b - mu s = S (b - mu s0)) by lia.
+      rewrite Hk.
+      refine (rtnStep _ _ _ _ _ Hs2 _). intros s' (Hm' & E1 & I1).
+      destruct (IH _ Hm' HP I1) as (B1 & R1).
+      replace (b - mu s0) with (b - mu s') by lia. exact R1.
+  Qed.
+End FromMetricInv.
