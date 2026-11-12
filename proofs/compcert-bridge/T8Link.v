@@ -121,6 +121,58 @@ Proof.
   change (Z.pow_pos 2 32) with Int.modulus. rewrite Int.add_unsigned. apply Int.eqm_unsigned_repr.
 Qed.
 
+Lemma val_sub (n1 n2: int) : Utility.sub (ZToReg (Int.unsigned n1) : W) (ZToReg (Int.unsigned n2)) = ZToReg (Int.unsigned (Int.sub n1 n2)).
+Proof.
+  unfold Utility.sub. simpl.
+  change (ZToReg (Int.unsigned n1)) with (Zmod.of_Z (2^32) (Int.unsigned n1)).
+  change (ZToReg (Int.unsigned n2)) with (Zmod.of_Z (2^32) (Int.unsigned n2)).
+  rewrite <- Zmod.of_Z_sub. change (ZToReg _) with (Zmod.of_Z (2^32) (Int.unsigned (Int.sub n1 n2))).
+  apply Zmod.of_Z_inj. apply Zbits.eqmod_mod_eq; [reflexivity|].
+  change (Z.pow_pos 2 32) with Int.modulus. unfold Int.sub. apply Int.eqm_unsigned_repr.
+Qed.
+
+Lemma val_and (n1 n2: int) : Utility.and (ZToReg (Int.unsigned n1) : W) (ZToReg (Int.unsigned n2)) = ZToReg (Int.unsigned (Int.and n1 n2)).
+Proof.
+  unfold Utility.and. simpl.
+  change (ZToReg (Int.unsigned n1)) with (Zmod.of_Z (2^32) (Int.unsigned n1)).
+  change (ZToReg (Int.unsigned n2)) with (Zmod.of_Z (2^32) (Int.unsigned n2)).
+  change (ZToReg _) with (Zmod.of_Z (2^32) (Int.unsigned (Int.and n1 n2))).
+  apply Zmod.unsigned_inj. rewrite Zmod.unsigned_and. rewrite !Zmod.unsigned_of_Z. unfold Int.and. rewrite Int.unsigned_repr_eq.
+  pose proof (Int.unsigned_range n1) as H1. pose proof (Int.unsigned_range n2) as H2.
+  change Int.modulus with (2^32) in *.
+  rewrite (Z.mod_small (Int.unsigned n1)) by lia. rewrite (Z.mod_small (Int.unsigned n2)) by lia.
+  change (Z.pow_pos 2 32) with (2^32). rewrite Z.mod_mod by lia. reflexivity.
+Qed.
+
+Lemma val_or (n1 n2: int) : Utility.or (ZToReg (Int.unsigned n1) : W) (ZToReg (Int.unsigned n2)) = ZToReg (Int.unsigned (Int.or n1 n2)).
+Proof.
+  unfold Utility.or. simpl.
+  pose proof (Int.unsigned_range n1) as H1. pose proof (Int.unsigned_range n2) as H2.
+  change Int.modulus with (2^32) in *.
+  change (ZToReg (Int.unsigned n1)) with (Zmod.of_Z (2^32) (Int.unsigned n1)).
+  change (ZToReg (Int.unsigned n2)) with (Zmod.of_Z (2^32) (Int.unsigned n2)).
+  change (ZToReg _) with (Zmod.of_Z (2^32) (Int.unsigned (Int.or n1 n2))).
+  pose proof (Zmod.unsigned_range (Zmod.or (Zmod.of_Z (2^32) (Int.unsigned n1)) (Zmod.of_Z (2^32) (Int.unsigned n2)))) as R.
+  apply Zmod.unsigned_inj. change (Z.pow_pos 2 32) with (2^32) in R |- *. rewrite bits.unsigned_or in R |- *. rewrite !Zmod.unsigned_of_Z in R |- *. unfold Int.or. rewrite Int.unsigned_repr_eq.
+  rewrite (Z.mod_small (Int.unsigned n1)) in R |- * by lia. rewrite (Z.mod_small (Int.unsigned n2)) in R |- * by lia.
+  change (Z.pow_pos 2 32) with (2^32) in R |- *. change Int.modulus with (2^32). rewrite Zmod.unsigned_of_Z. pose proof (proj2 (Z.lor_nonneg _ _) (conj (proj1 H1) (proj1 H2))) as Hn. destruct R as [R|[R|R]]; [|exfalso; lia|exfalso; lia]. symmetry; rewrite Z.mod_mod by lia; apply Z.mod_small; lia.
+Qed.
+
+Lemma val_xor (n1 n2: int) : Utility.xor (ZToReg (Int.unsigned n1) : W) (ZToReg (Int.unsigned n2)) = ZToReg (Int.unsigned (Int.xor n1 n2)).
+Proof.
+  unfold Utility.xor. simpl.
+  pose proof (Int.unsigned_range n1) as H1. pose proof (Int.unsigned_range n2) as H2.
+  change Int.modulus with (2^32) in *.
+  change (ZToReg (Int.unsigned n1)) with (Zmod.of_Z (2^32) (Int.unsigned n1)).
+  change (ZToReg (Int.unsigned n2)) with (Zmod.of_Z (2^32) (Int.unsigned n2)).
+  change (ZToReg _) with (Zmod.of_Z (2^32) (Int.unsigned (Int.xor n1 n2))).
+  pose proof (Zmod.unsigned_range (Zmod.xor (Zmod.of_Z (2^32) (Int.unsigned n1)) (Zmod.of_Z (2^32) (Int.unsigned n2)))) as R.
+  apply Zmod.unsigned_inj. change (Z.pow_pos 2 32) with (2^32) in R |- *. rewrite bits.unsigned_xor in R |- *. rewrite !Zmod.unsigned_of_Z in R |- *. unfold Int.xor. rewrite Int.unsigned_repr_eq.
+  rewrite (Z.mod_small (Int.unsigned n1)) in R |- * by lia. rewrite (Z.mod_small (Int.unsigned n2)) in R |- * by lia.
+  change (Z.pow_pos 2 32) with (2^32) in R |- *. change Int.modulus with (2^32). rewrite Zmod.unsigned_of_Z. pose proof (proj2 (Z.lxor_nonneg _ _) (conj (fun _ => proj1 H2) (fun _ => proj1 H1))) as Hn. destruct R as [R|[R|R]]; [|exfalso; lia|exfalso; lia]. symmetry; rewrite Z.mod_mod by lia; apply Z.mod_small; lia.
+Qed.
+
+
 Lemma val_mv (n: int) : Utility.add (ZToReg (Int.unsigned n) : W) (ZToReg 0) = ZToReg (Int.unsigned n).
 Proof.
   unfold Utility.add. simpl. change (ZToReg 0) with (Zmod.of_Z (2^32) 0).
@@ -276,6 +328,7 @@ Definition ops_ok (ge: genv) (addr: block -> Z -> Z) (symtab: list (positive * Z
   | Paddiw _ s1 _ => exists n, rs##s1 = Vint n
   | Paddw _ a b => (exists n, rs##a = Vint n) /\ (exists n, rs##b = Vint n)
   | Pslliw _ s1 imm => (exists n, rs##s1 = Vint n) /\ Int.ltu imm Int.iwordsize = true
+  | Psubw _ a b | Pandw _ a b | Porw _ a b | Pxorw _ a b => (exists n, rs##a = Vint n) /\ (exists n, rs##b = Vint n)
   | Pluiw _ _ => True
   | Pbeqw a b _ => (exists n, rs##a = Vint n) /\ (exists n, rs##b = Vint n)
   | Pj_l _ => True
@@ -327,6 +380,18 @@ Proof.
 Qed.
 
 Lemma step_add s rd a b P : T8Sim.step (Decode.Add rd a b) s P = P (adv (setr s rd (Utility.add (getr s a) (getr s b)))).
+Proof. unfold T8Sim.step, run. simpl. unfold adv, setr. destruct (rd =? 0); reflexivity. Qed.
+
+Lemma step_sub s rd a b P : T8Sim.step (Decode.Sub rd a b) s P = P (adv (setr s rd (Utility.sub (getr s a) (getr s b)))).
+Proof. unfold T8Sim.step, run. simpl. unfold adv, setr. destruct (rd =? 0); reflexivity. Qed.
+
+Lemma step_and s rd a b P : T8Sim.step (Decode.And rd a b) s P = P (adv (setr s rd (Utility.and (getr s a) (getr s b)))).
+Proof. unfold T8Sim.step, run. simpl. unfold adv, setr. destruct (rd =? 0); reflexivity. Qed.
+
+Lemma step_or s rd a b P : T8Sim.step (Decode.Or rd a b) s P = P (adv (setr s rd (Utility.or (getr s a) (getr s b)))).
+Proof. unfold T8Sim.step, run. simpl. unfold adv, setr. destruct (rd =? 0); reflexivity. Qed.
+
+Lemma step_xor s rd a b P : T8Sim.step (Decode.Xor rd a b) s P = P (adv (setr s rd (Utility.xor (getr s a) (getr s b)))).
 Proof. unfold T8Sim.step, run. simpl. unfold adv, setr. destruct (rd =? 0); reflexivity. Qed.
 
 Lemma step_slli s rd a sh P : T8Sim.step (Slli rd a sh) s P = P (adv (setr s rd (Utility.sll (getr s a) sh))).
@@ -387,6 +452,38 @@ Proof.
     split; [|split; [|split]].
     + simpl. rewrite H1, H2. reflexivity.
     + intros Q. rewrite steps_one, step_add, (rel_get0 rs s R _ n1 H1), (rel_get0 rs s R _ n2 H2), val_add. reflexivity.
+    + apply lift_alu; [exact Hp | exact S0 | apply H4g; reflexivity].
+    + intros w. rewrite rdb_adv, rdb_setr; [reflexivity | pose proof (rnum_small rd); unfold MB; lia].
+  - (* Psubw *)
+    destruct Hops as [[n1 H1] [n2 H2]]. inversion Hl. subst l.
+    exists (nextinstr (rs#(IR rd) <- (Vint (Int.sub n1 n2)))), (adv (setr s (rnum rd) (ZToReg (Int.unsigned (Int.sub n1 n2))))).
+    split; [|split; [|split]].
+    + simpl. rewrite H1, H2. reflexivity.
+    + intros Q. rewrite steps_one, step_sub, (rel_get0 rs s R _ n1 H1), (rel_get0 rs s R _ n2 H2), val_sub. reflexivity.
+    + apply lift_alu; [exact Hp | exact S0 | apply H4g; reflexivity].
+    + intros w. rewrite rdb_adv, rdb_setr; [reflexivity | pose proof (rnum_small rd); unfold MB; lia].
+  - (* Pandw *)
+    destruct Hops as [[n1 H1] [n2 H2]]. inversion Hl. subst l.
+    exists (nextinstr (rs#(IR rd) <- (Vint (Int.and n1 n2)))), (adv (setr s (rnum rd) (ZToReg (Int.unsigned (Int.and n1 n2))))).
+    split; [|split; [|split]].
+    + simpl. rewrite H1, H2. reflexivity.
+    + intros Q. rewrite steps_one, step_and, (rel_get0 rs s R _ n1 H1), (rel_get0 rs s R _ n2 H2), val_and. reflexivity.
+    + apply lift_alu; [exact Hp | exact S0 | apply H4g; reflexivity].
+    + intros w. rewrite rdb_adv, rdb_setr; [reflexivity | pose proof (rnum_small rd); unfold MB; lia].
+  - (* Porw *)
+    destruct Hops as [[n1 H1] [n2 H2]]. inversion Hl. subst l.
+    exists (nextinstr (rs#(IR rd) <- (Vint (Int.or n1 n2)))), (adv (setr s (rnum rd) (ZToReg (Int.unsigned (Int.or n1 n2))))).
+    split; [|split; [|split]].
+    + simpl. rewrite H1, H2. reflexivity.
+    + intros Q. rewrite steps_one, step_or, (rel_get0 rs s R _ n1 H1), (rel_get0 rs s R _ n2 H2), val_or. reflexivity.
+    + apply lift_alu; [exact Hp | exact S0 | apply H4g; reflexivity].
+    + intros w. rewrite rdb_adv, rdb_setr; [reflexivity | pose proof (rnum_small rd); unfold MB; lia].
+  - (* Pxorw *)
+    destruct Hops as [[n1 H1] [n2 H2]]. inversion Hl. subst l.
+    exists (nextinstr (rs#(IR rd) <- (Vint (Int.xor n1 n2)))), (adv (setr s (rnum rd) (ZToReg (Int.unsigned (Int.xor n1 n2))))).
+    split; [|split; [|split]].
+    + simpl. rewrite H1, H2. reflexivity.
+    + intros Q. rewrite steps_one, step_xor, (rel_get0 rs s R _ n1 H1), (rel_get0 rs s R _ n2 H2), val_xor. reflexivity.
     + apply lift_alu; [exact Hp | exact S0 | apply H4g; reflexivity].
     + intros w. rewrite rdb_adv, rdb_setr; [reflexivity | pose proof (rnum_small rd); unfold MB; lia].
   - (* Pj_l *)

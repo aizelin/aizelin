@@ -148,6 +148,10 @@ def read_text(path):
         elif op == "slli" and len(rest) == 3: t = ("Pslliw", [R(rest[0]), R(rest[1]), imm(rest[2])])
         elif op == "lui" and len(rest) == 2: t = ("Pluiw", [R(rest[0]), imm(rest[1])])
         elif op == "add" and len(rest) == 3: t = ("Paddw", [R(rest[0]), R(rest[1]), R(rest[2])])
+        elif op == "sub" and len(rest) == 3: t = ("Psubw", [R(rest[0]), R(rest[1]), R(rest[2])])
+        elif op == "and" and len(rest) == 3: t = ("Pandw", [R(rest[0]), R(rest[1]), R(rest[2])])
+        elif op == "or" and len(rest) == 3: t = ("Porw", [R(rest[0]), R(rest[1]), R(rest[2])])
+        elif op == "xor" and len(rest) == 3: t = ("Pxorw", [R(rest[0]), R(rest[1]), R(rest[2])])
         elif op == "lbu" and len(rest) == 2:
             r, o = memop(rest[1]); t = ("Plbu", [R(rest[0]), r, o])
         elif op == "sw" and len(rest) == 2:
@@ -229,6 +233,10 @@ def emit(code):
         elif op == "Pslliw" and n == 3: t = "Pslliw %s %s %s" % (ireg(a[0]), ireg0(a[1]), zint(a[2]))
         elif op == "Pluiw" and n == 2: t = "Pluiw %s %s" % (ireg(a[0]), zint(a[1]))
         elif op == "Paddw" and n == 3: t = "Paddw %s %s %s" % (ireg(a[0]), ireg0(a[1]), ireg0(a[2]))
+        elif op == "Psubw" and n == 3: t = "Psubw %s %s %s" % (ireg(a[0]), ireg0(a[1]), ireg0(a[2]))
+        elif op == "Pandw" and n == 3: t = "Pandw %s %s %s" % (ireg(a[0]), ireg0(a[1]), ireg0(a[2]))
+        elif op == "Porw" and n == 3: t = "Porw %s %s %s" % (ireg(a[0]), ireg0(a[1]), ireg0(a[2]))
+        elif op == "Pxorw" and n == 3: t = "Pxorw %s %s %s" % (ireg(a[0]), ireg0(a[1]), ireg0(a[2]))
         elif op == "Plbu" and n == 3:
             if a[2][0] != "I": sys.exit("décalage Ofsimm attendu : %r" % (a[2],))
             t = "Plbu %s %s (Ofsimm %s)" % (ireg(a[0]), ireg(a[1]), ptrofs(a[2][1]))
