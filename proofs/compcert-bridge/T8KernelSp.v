@@ -15,7 +15,7 @@
       [save_regs] sauf [a1], même [sp] ([nth_entry_2]), [pc] + 4, et même mémoire au-dessus de [pr_lo P] hors pile de l'autre
       processus ([ExecOut]) ;
     - [ecall_contract_exec], [ecall_contract_img] : [ecall_contract] (T8Ext.v) entre tout état réduit en relation ([Rm]) avec
-      [m] et tout état réduit en relation avec [m2].  Hypothèses restantes, toutes sur le programme et non sur le noyau :
+      [m] et tout état réduit en relation avec [m2].  Hypothèses restantes (la liste à jour est celle d'[ecall_contract_img] : [Hread], [Hdiff], [Rz]) ; anciennement :
       [Hdom] (la région [URof P c1] est dans le domaine de la mémoire réelle), [Hcov] (elle couvre tout octet que CompCert
       peut lire : exige que la pile et les données de [p] soient au-dessus de [pr_lo P] et hors de la pile de l'autre
       processus, [c1] étant la configuration PMP de l'autre processus), [Rz] (invariant du réduit).
@@ -26,6 +26,9 @@
       viennent des cases de configuration des contextes (conservées par [ctxs_trap]) ; si les snippets des deux contextes
       diffèrent ([Hdiff], hypothèse sur l état de départ), leurs piles sont disjointes ; [Hread] (les octets lus par
       CompCert sont dans la pile de [p] ou dans le code et le rodata) donne alors [Hcov].
+    - [DomU], [UEnv_code_mapped], dernier conjoint d'[ExecOut] : la RAM utilisateur [0x4000, 0x8000), le code et le rodata sont
+      en mémoire dans la machine de l'[ecall] et dans celle de la reprise ; [Rm DomU] est donc réalisable ([reduce_Rm]) et
+      [ecall_contract_img] n'a plus d'hypothèse [Hdom] (la région [URof] est bornée à 0x8000).
     NON DÉMONTRÉ : plus de deux processus ; que [c1] diffère de la configuration de [p] (celle de [p] donne ses octets hors
     de [OwnSt c1], ce que [Hcov] suppose) ;
     le lien entre la valeur [w] de [a1] à la reprise et le message envoyé par l'autre processus (T8Ext.v l'exige pour
@@ -345,6 +348,37 @@ Proof.
   - unfold pcZ. rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia). lia.
 Qed.
 
+Lemma CodeAt_mapped (l : list Instruction) :
+  forall (pc : word) (m : mem32), CodeAt m pc l ->
+  forall n, (n < 4 * length l)%nat -> map.get m (Zmod.add pc (bits.of_Z 32 (Z.of_nat n))) <> None.
+Proof.
+  induction l as [|i l IH]; intros pc m H n Hn; [cbn in Hn; lia|].
+  destruct H as (L & _ & C).
+  destruct (Nat.lt_ge_cases n 4) as [Hlt|Hge].
+  - rewrite (load4_bytes _ _ _ L n Hlt). intro E. apply nth_error_None in E. rewrite length_le_split in E. lia.
+  - assert (Hn' : (n - 4 < 4 * length l)%nat) by (cbn in Hn; lia).
+    pose proof (IH (Zmod.add pc (bits.of_Z 32 4)) m C (n - 4)%nat Hn') as E.
+    assert (Ea : Zmod.add (Zmod.add pc (bits.of_Z 32 4)) (bits.of_Z 32 (Z.of_nat (n - 4))) = Zmod.add pc (bits.of_Z 32 (Z.of_nat n))).
+    { rewrite <- Zmod.add_assoc. f_equal. apply Zmod.unsigned_inj.
+      rewrite Zmod.unsigned_add, !Zmod.unsigned_of_Z.
+      replace (Z.of_nat n) with (4 + Z.of_nat (n - 4)) by lia.
+      rewrite Z.add_mod_idemp_l, Z.add_mod_idemp_r by (cbv; discriminate).
+      reflexivity. }
+    rewrite Ea in E. exact E.
+Qed.
+
+Lemma UEnv_code_mapped c (m : mem32) xa h :
+  UEnv c m xa h -> forall x, CodeReg x -> map.get m x <> None.
+Proof.
+  intros (P1 & _ & _ & M1 & _ & _ & C1 & _ & _) x Hx.
+  destruct Hx as [ (n & Hn & ->) | [ (n & Hn & ->) | (k & Hk & ->) ] ].
+  - exact (CodeAt_mapped _ _ _ P1 n Hn).
+  - exact (CodeAt_mapped _ _ _ C1 n Hn).
+  - destruct (byte_of_load1 _ _ _ (M1 k Hk)) as (y & G & _). rewrite G. discriminate.
+Qed.
+
+Definition DomU (x : word) : Prop := (0x4000 <= Zmod.unsigned x < 0x8000) \/ CodeReg x.
+
 (** * Une phase complète, avec les faits de [NextW], [SpResume] et [HighSame] sur la même exécution *)
 Section PhaseS.
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
@@ -456,7 +490,8 @@ Definition ExecOut (P : Params) (c0 : Z) (m : RiscvMachine.RiscvMachine) (s2 : M
     (forall x, pr_lo P <= Zmod.unsigned x -> ~ OwnSt c1 x ->
        map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x) /\
     (forall x, CodeReg x -> map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x) /\
-    (forall x, OwnSt c0 x -> ~ OwnSt c1 x).
+    (forall x, OwnSt c0 x -> ~ OwnSt c1 x) /\
+    (forall x, DomU x -> map.get (RiscvMachine.getMem m) x <> None /\ map.get (RiscvMachine.getMem m2) x <> None).
 
 Section ChainS.
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
@@ -512,7 +547,7 @@ Section ChainS.
     rewrite HnP in Hlen. cbn in Hlen.
     pose proof (ctxs_roundtrip (W2N curp) (W2N curp1) 2 (RiscvMachine.getRegs mach') h1' ctxs ctxs1 (getRegs b_in2) h2' ctxs2
                   Hpq Hcurlt Hq Hlen Htrap1 Htrap2) as (RR & RP).
-    refine (conj _ (conj _ (conj _ (conj _ (conj _ _))))).
+    refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _)))))).
     - intros r Hr N11. rewrite (Hregs2 r Hr), Hp2.
       exact (eq_trans (RR r Hr N11) (f_equal (fun rr => MinimalMMIO.getReg rr r) Hregs')).
     - rewrite Hs2 in HSP2. unfold SpResume in HSP2. cbn [mpbase getMachine] in HSP2.
@@ -559,6 +594,28 @@ Section ChainS.
       apply (own_disjoint (h_pmpcfg0 h0) (h_pmpcfg0 h21) (pmpany_cfg h0 Hpmp) (pmpany_cfg h21 Hpa1)).
       rewrite C0, C1. rewrite Nat.add_0_r in Hq0. rewrite Hq0.
       rewrite Hcur1. exact Hdiff.
+    - (* domaine : RAM utilisateur, code et rodata sont en mémoire dans [m] et [m2] *)
+      intros x Hx.
+      pose proof (UEnv_of_Dyn P curp ctxs qs R m0 mc0 h0 HS2 HD Hhi) as E0.
+      pose proof (UEnv_of_Dyn P curp2 ctxs2 qs2 R2 m2 mc2 h22 HS2 HD2 Huh2) as E2.
+      assert (HmemEq : RiscvMachine.getMem m = RiscvMachine.getMem m1x).
+      { destruct HTS1x as (c2' & i2 & mb & mcb & _ & _ & _ & _ & _ & Htb & _ & _ & _ & Hmb & _).
+        cbn [mpbase getMachine] in Hmb.
+        pose proof (f_equal (fun y => RiscvMachine.getMem (getMachine (mpbase y))) (eq_trans (eq_sym Ht) Htb)) as E.
+        cbn in E. rewrite Hmem' in E. rewrite E. exact Hmb. }
+      destruct Hx as [Hram | Hcode].
+      + split.
+        * rewrite HmemEq.
+          destruct E0 as (_ & _ & _ & _ & _ & Ram0 & _).
+          pose proof (Ram0 x Hram) as N0.
+          destruct (map.get (RiscvMachine.getMem m0) x) as [v|] eqn:Ev; [|exfalso; apply N0; reflexivity].
+          destruct ((proj1 (proj1 HRam1)) x v Ev) as (v2 & H2). rewrite H2. discriminate.
+        * destruct E2 as (_ & _ & _ & _ & _ & Ram2 & _). exact (Ram2 x Hram).
+      + split.
+        * rewrite HmemEq.
+          rewrite (proj1 (proj2 HRam1) x (CodeReg_low x Hcode)).
+          exact (UEnv_code_mapped _ _ _ _ E0 x Hcode).
+        * exact (UEnv_code_mapped _ _ _ _ E2 x Hcode).
   Qed.
 End ChainS.
 
@@ -578,50 +635,43 @@ Qed.
 Require compcert.common.Memory compcert.common.Values compcert.common.AST compcert.lib.Integers.
 Require Import t8.T8Sim t8.T8Mem t8.T8Ext t8.T8Validate t8.T8Real.
 
-Definition URof (P : Params) (c1 : Z) : word -> Prop := fun a => pr_lo P <= Zmod.unsigned a /\ ~ OwnSt c1 a.
+Definition URof (P : Params) (c1 : Z) : word -> Prop :=
+  fun a => pr_lo P <= Zmod.unsigned a /\ Zmod.unsigned a < 0x8000 /\ ~ OwnSt c1 a.
 
-(** La région préservée : au-dessus de [pr_lo P] hors pile de l'autre processus, plus le code et le rodata des programmes. *)
+(** La région préservée : RAM utilisateur au-dessus de [pr_lo P] hors pile de l'autre processus, plus le code et le rodata. *)
 Definition URc (P : Params) (c1 : Z) : word -> Prop := fun a => URof P c1 a \/ CodeReg a.
 
-(** Les octets que CompCert lit sont dans la pile de [p] ou dans le code et le rodata : c'est la seule hypothèse sur le
-    programme ([Hread]) ; elle donne [Hcov]. *)
-Theorem ecall_contract_exec (P : Params) (Hlo : pr_lo P <= 0x4000) m m2 c0 c1
+Theorem ecall_contract_exec (P : Params) (Hlo : pr_lo P <= 0x4000) (Hlo4 : 0x4000 <= pr_lo P) m m2 c0 c1
   (Hr : forall r, In r save_regs -> r <> 11 -> getReg (RiscvMachine.getRegs m2) r = getReg (RiscvMachine.getRegs m) r)
   (Hsp : getReg (RiscvMachine.getRegs m2) 2 = getReg (RiscvMachine.getRegs m) 2)
   (Hpc : RiscvMachine.getPc m2 = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4))
   (Hmem : forall x, pr_lo P <= Zmod.unsigned x -> ~ OwnSt c1 x -> map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x)
   (Hcode : forall x, CodeReg x -> map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x)
   (Hdisj : forall x, OwnSt c0 x -> ~ OwnSt c1 x)
-  {mmio_spec : MMIOSpec}
-  (Dom : word -> Prop) (addr : compcert.common.Values.block -> Z -> Z) (s s' : st)
-  (Rs : Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) Dom s m)
-  (Rs' : Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) Dom s' m2)
+  {mmio_spec : MMIOSpec} (addr : compcert.common.Values.block -> Z -> Z) (s s' : st)
+  (Rs : Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU s m)
+  (Rs' : Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU s' m2)
   (Z0 : Rz s) (Z1 : Rz s')
-  (Hdom : forall a, URc P c1 a -> Dom a)
   (Hread : forall mm, mrel addr mm s -> forall blk o n,
       compcert.common.Memory.Mem.load compcert.common.AST.Mint8unsigned mm blk o = Some (compcert.common.Values.Vint n) ->
       OwnSt c0 (ZToReg (addr blk o)) \/ CodeReg (ZToReg (addr blk o))) :
   ecall_contract addr s (getReg (RiscvMachine.getRegs m2) 11) s'.
 Proof.
-  refine (ecall_contract_from_roundtrip (MP := KCompile.mem32) (Regs := KCompile.localsL32) Dom (URc P c1) addr s s' m m2 _ Rs Rs' Z0 Z1 _ Hdom _).
+  refine (ecall_contract_from_roundtrip (MP := KCompile.mem32) (Regs := KCompile.localsL32) DomU (URc P c1) addr s s' m m2 _ Rs Rs' Z0 Z1 _ _ _).
   - refine (conj _ (conj eq_refl (conj Hpc _))).
     + intros r Hr0 N11.
       destruct (Z.eq_dec r 0) as [->|N0]; [reflexivity|].
       destruct (Z.eq_dec r 2) as [->|N2]; [exact Hsp|].
       exact (Hr r (in_save_regs r ltac:(lia) N2) N11).
-    + intros a [ (Ha1 & Ha2) | Hc ]; [exact (Hmem a Ha1 Ha2) | exact (Hcode a Hc)].
+    + intros a [ (Ha1 & _ & Ha2) | Hc ]; [exact (Hmem a Ha1 Ha2) | exact (Hcode a Hc)].
+  - intros a [ (Ha1 & Ha2 & _) | Hc ]; [left; split; [lia | exact Ha2] | right; exact Hc].
   - intros mm M blk o n Hl. destruct (Hread mm M blk o n Hl) as [Ho | Hc].
-    + left. split.
+    + left. refine (conj _ (conj _ (Hdisj _ Ho))).
       * destruct Ho as [(_ & A) | (_ & A)]; [exact (Z.le_trans _ _ _ Hlo (proj1 A)) | exact (Z.le_trans _ _ _ Hlo (Z.le_trans _ _ _ (ltac:(lia) : (0x4000 <= 0x6000)%Z) (proj1 A)))].
-      * exact (Hdisj _ Ho).
+      * destruct Ho as [(_ & A) | (_ & A)]; [exact (Z.lt_trans _ _ _ (proj2 A) (ltac:(lia) : (0x6000 < 0x8000)%Z)) | exact (proj2 A)].
     + right. exact Hc.
 Qed.
 
-(** Le théorème : depuis un bon état de l'image, toute exécution atteint un état de reprise [s2] du même processus, et
-    pour la machine [m] de son [ecall] : [ecall_contract] tient entre tout état réduit en relation avec [m] et tout état
-    réduit en relation avec la machine de reprise, si les octets que CompCert lit sont dans la pile de [p] (configuration
-    [h_pmpcfg0 h0]) ou dans le code et le rodata ([Hread]) et si [Dom] contient la région préservée ([Hdom]).
-    Hypothèse sur l'état de départ : les snippets PMP des deux contextes diffèrent ([Hdiff]). *)
 Theorem ecall_contract_img {mmio_spec : MMIOSpec} cs curp ctxs qs R m0 mc0 h0
   (HD : Dyn imgP curp ctxs qs R m0 mc0 h0) (Hpmp : PmpAny h0) (Hhi : UHi (RiscvMachine.getMem m0))
   (Hnpc : RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4))
@@ -630,21 +680,21 @@ Theorem ecall_contract_img {mmio_spec : MMIOSpec} cs curp ctxs qs R m0 mc0 h0
   (Hdiff : cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0))) <>
            cfg_of_snip (Zmod.unsigned (nth (36 * ((W2N curp + 1) mod pr_npn imgP)) ctxs (bits.of_Z 32 0)))) :
   runsToNonDet.runsTo XS (G0 m0 mc0 h0)
-    (fun s2 => exists m2 mc2 h22 m c1,
+    (fun s2 => exists m2 mc2 h22 m,
        s2 = mkMPrivMachine (mkMetricRiscvMachine m2 mc2) (of_hw h22) User /\
-       forall (Dom : word -> Prop) (addr : compcert.common.Values.block -> Z -> Z) (s s' : st),
-         Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) Dom s m ->
-         Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) Dom s' m2 -> Rz s -> Rz s' ->
-         (forall a, URc imgP c1 a -> Dom a) ->
+       (forall x, DomU x -> map.get (RiscvMachine.getMem m) x <> None /\ map.get (RiscvMachine.getMem m2) x <> None) /\
+       forall (addr : compcert.common.Values.block -> Z -> Z) (s s' : st),
+         Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU s m ->
+         Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU s' m2 -> Rz s -> Rz s' ->
          (forall mm, mrel addr mm s -> forall blk o n,
             compcert.common.Memory.Mem.load compcert.common.AST.Mint8unsigned mm blk o = Some (compcert.common.Values.Vint n) ->
             OwnSt (h_pmpcfg0 h0) (ZToReg (addr blk o)) \/ CodeReg (ZToReg (addr blk o))) ->
          ecall_contract addr s (getReg (RiscvMachine.getRegs m2) 11) s').
 Proof.
   eapply runsToNonDet.runsTo_weaken; [exact (ecall_exec_img cs curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc Habs Hdiff)|].
-  intros s2 (m & c1 & pcE & _ & _ & (m2 & mc2 & h22 & Hs2 & Hr & Hsp & Hpc & Hmem & Hcode & Hdisj)).
-  exists m2, mc2, h22, m, c1. refine (conj Hs2 _).
-  intros Dom addr s s' Rs Rs' Z0 Z1 Hdom Hread.
-  exact (ecall_contract_exec imgP (proj1 (proj2 (stat2_img E_pcode_ex))) m m2 (h_pmpcfg0 h0) c1 Hr Hsp Hpc Hmem Hcode Hdisj Dom addr s s' Rs Rs' Z0 Z1 Hdom Hread).
+  intros s2 (m & c1 & pcE & _ & _ & (m2 & mc2 & h22 & Hs2 & Hr & Hsp & Hpc & Hmem & Hcode & Hdisj & Hdom)).
+  exists m2, mc2, h22, m. refine (conj Hs2 (conj Hdom _)).
+  intros addr s s' Rs Rs' Z0 Z1 Hread.
+  exact (ecall_contract_exec imgP (proj1 (proj2 (stat2_img E_pcode_ex))) (ltac:(vm_compute; discriminate) : 0x4000 <= pr_lo imgP) m m2 (h_pmpcfg0 h0) c1 Hr Hsp Hpc Hmem Hcode Hdisj addr s s' Rs Rs' Z0 Z1 Hread).
 Qed.
 
