@@ -86,10 +86,15 @@ fi
 base="-Q $BED/deps/coqutil/src/coqutil coqutil -Q $BED/deps/riscv-coq/src/riscv riscv -Q $BED/deps/kami/Kami Kami -Q $BED/processor/src/processor processor -R $lib/stdpp stdpp -R $lib/SailStdpp SailStdpp"
 echo "== preuves proofs/sail"
 cd "$root"
+# REUSE=1 (mise au point seulement) : ne recompile pas un fichier dont le .vo est plus récent que le .v et dont le journal existe.
+compile() {
+  if [ "${REUSE:-0}" = 1 ] && [ "proofs/sail/$1.vo" -nt "proofs/sail/$1.v" ] && [ -f "$WORK/$1.log" ]; then return 0; fi
+  rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "proofs/sail/$1.v" >"$WORK/$1.log" 2>&1 \
+    || { grep -A12 "^Error" "$WORK/$1.log" | head -30; die "$1.v"; }
+}
 for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant SailBits SailBitsZ SailDecode SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailJump; do
   echo "   $f"
-  rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "proofs/sail/$f.v" >"$WORK/$f.log" 2>&1 \
-    || { grep -A12 "^Error" "$WORK/$f.log" | head -30; die "$f.v"; }
+  compile "$f"
 done
 # Décodage de Sail puis enchaînement décodage-exécution, un fichier par instruction (engendrés par
 # scripts/sail-gen-decode.py et scripts/sail-gen-full.py ; le dépôt doit contenir exactement leur sortie).
@@ -100,8 +105,7 @@ done
 for n in $(python3 "$root/scripts/sail-gen-decode.py"); do
   for f in SailDec_$n SailFull_$n; do
     echo "   $f"
-    rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "proofs/sail/$f.v" >"$WORK/$f.log" 2>&1 \
-      || { grep -A12 "^Error" "$WORK/$f.log" | head -30; die "$f.v"; }
+    compile "$f"
   done
 done
 # Axiomes : functional_extensionality_dep seulement (celui de exec_free, voir docs/spec-executable.md).
@@ -114,7 +118,7 @@ echo "OK : 7 théorèmes d'équivalence, axiome unique functional_extensionality
 # Fichiers de décodage et de ponts (sans le modèle) : « Axiomes : aucun » est contrôlé.
 { echo "Require Import Aizelin.Sail.SailBits Aizelin.Sail.SailBitsZ Aizelin.Sail.SailDecodeZ Aizelin.Sail.SailDecodeZLemmas Aizelin.Sail.SailDecodeBridge."
   for f in SailBitsZ SailDecodeZ SailDecodeZLemmas SailDecodeBridge; do
-    grep -hoE '^(Lemma|Theorem) [A-Za-z0-9_]+' "proofs/sail/$f.v" | awk '{print "Print Assumptions " $2 "."}'
+    { grep -hoE '^(Lemma|Theorem) [A-Za-z0-9_]+' "proofs/sail/$f.v" || true; } | awk '{print "Print Assumptions " $2 "."}'
   done; } > "$WORK/Assump.v"
 rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/Assump.v" >"$WORK/Assump.log" 2>&1 || die "Assump.v"
 nclosed="$(grep -c '^Closed under the global context' "$WORK/Assump.log")"; nprints="$(grep -c '^Print Assumptions' "$WORK/Assump.v")"
