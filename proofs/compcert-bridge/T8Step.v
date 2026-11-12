@@ -105,7 +105,7 @@ Proof.
     + (* Plbu *)
       destruct ofs as [n|? ?]; [|exfalso; exact Hops].
       destruct Hops as (b & o1 & k & Hra & Hld & Hlin).
-      cbn [expand ofs_val bind] in Hl. inversion Hl. subst l.
+      cbn [expand ofs_val_e bind] in Hl. inversion Hl. subst l.
       assert (H4: forall b0 o0, rs PC = Vptr b0 o0 -> addr b0 (Ptrofs.unsigned o0 + 1) = addr b0 (Ptrofs.unsigned o0) + 4 /\ Ptrofs.unsigned o0 + 1 < M32).
       { intros b0 o0 H. rewrite HPC in H. inversion H. subst. split; [|exact Hn2]. rewrite Hn1. unfold sz. simpl. lia. }
       destruct (sim_lbu addr Hp ge f m rs s rd ra n b o1 k S0 M Hra Hld Hlin H4) as (Hex & Hst & Hs).
@@ -116,7 +116,7 @@ Proof.
     + (* Psw *)
       destruct ofs as [n|? ?]; [|exfalso; exact Hops].
       destruct Hops as (b & o1 & Hra & Hlin & Hrng & Hsep & [(v & m' & Hv & Hst) | [(bv & ov & m' & Hv & Hst) | (m' & Hv & Hst)]]).
-      all: cbn [expand ofs_val bind] in Hl; inversion Hl; subst l.
+      all: cbn [expand ofs_val_e bind] in Hl; inversion Hl; subst l.
       all: assert (H4: forall b0 o0, rs PC = Vptr b0 o0 -> addr b0 (Ptrofs.unsigned o0 + 1) = addr b0 (Ptrofs.unsigned o0) + 4 /\ Ptrofs.unsigned o0 + 1 < M32)
         by (intros b0 o0 H; rewrite HPC in H; inversion H; subst; split; [|exact Hn2]; rewrite Hn1; unfold sz; simpl; lia).
       * destruct (sim_sw addr Hp Hbe ge f m m' rs s ra rs0 n b o1 v S0 M Hra Hv Hst Hrng Hlin Hsep H4) as (Hex & Hst' & Hs & Hm).
@@ -134,7 +134,7 @@ Proof.
     + (* Psw_a *)
       destruct ofs as [n|? ?]; [|exfalso; exact Hops].
       destruct Hops as (b & o1 & Hra & Hlin & Hrng & Hsep & [(v & m' & Hv & Hst) | [(bv & ov & m' & Hv & Hst) | (m' & Hv & Hst)]]).
-      all: cbn [expand ofs_val bind] in Hl; inversion Hl; subst l.
+      all: cbn [expand ofs_val_e bind] in Hl; inversion Hl; subst l.
       all: assert (H4: forall b0 o0, rs PC = Vptr b0 o0 -> addr b0 (Ptrofs.unsigned o0 + 1) = addr b0 (Ptrofs.unsigned o0) + 4 /\ Ptrofs.unsigned o0 + 1 < M32)
         by (intros b0 o0 H; rewrite HPC in H; inversion H; subst; split; [|exact Hn2]; rewrite Hn1; unfold sz; simpl; lia).
       * destruct (many32_to_int32 m b _ (Vint v) m' Hst) as (mI & HI).

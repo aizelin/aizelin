@@ -11,13 +11,18 @@ Recoupement optionnel (--s PROG.s) : relit aussi le texte .s imprimé par Target
 dise la même chose que l'AST (fonctions, instructions, étiquettes à renumérotation près, symboles, octets de données).  C'est le
 contrôle de l'imprimeur : toute différence est affichée (« DIFF ») et fait échouer le script (code 3).
 
-Usage : t8-asm-to-coq.py NOM PROG.json PROG.elf PROG.bin SORTIE.v [--s PROG.s]
+Usage : t8-asm-to-coq.py NOM PROG.json PROG.elf PROG.bin SORTIE.v [--s PROG.s] [--no-data]
+--no-data : ne lit ni ne contrôle les variables globales (programmes de test de tests/dump/, dont les données ne sont pas des Init_int8).
 Sortie : un fichier Rocq qui, pour chaque fonction, énonce validated_b = true (et le rejet de toutes les altérations
 d'un bit de son code), et, pour chaque donnée, data_b = true.
 """
 import json, re, subprocess, sys
 
 args = sys.argv[1:]
+no_data = False
+if "--no-data" in args:
+    no_data = True
+    args.remove("--no-data")
 text_path = None
 if "--s" in args:
     i = args.index("--s")
@@ -72,10 +77,20 @@ def lbl(a):
     if a[0] != "L":
         sys.exit("étiquette attendue : %r" % (a,))
     return "%d%%positive" % a[1]
+def offs(a):
+    if a[0] == "I": return "(Ofsimm %s)" % ptrofs(a[1])
+    if a[0] == "O": return "(Ofslow %s %s)" % (symid(a[1]), ptrofs(a[2]))
+    sys.exit("décalage Ofsimm ou Ofslow attendu : %r" % (a,))
 def atom(a):
     if a[0] != "A":
         sys.exit("symbole attendu : %r" % (a,))
     return symid(a[1])
+
+R3 = ('Psubw', 'Pmulw', 'Pmulhw', 'Pmulhuw', 'Pdivw', 'Pdivuw', 'Premw', 'Premuw', 'Psltw', 'Psltuw', 'Pandw', 'Porw', 'Pxorw', 'Psllw', 'Psrlw', 'Psraw')
+RI = ('Psltiw', 'Psltiuw', 'Pandiw', 'Poriw', 'Pxoriw', 'Psrliw', 'Psraiw')
+BR = ('Pbnew', 'Pbltw', 'Pbltuw', 'Pbgew', 'Pbgeuw')
+LDS = ('Plb', 'Plh', 'Plhu', 'Plw', 'Plw_a')
+STS = ('Psb', 'Psh')
 
 def emit(code):
     cur = []
@@ -87,11 +102,9 @@ def emit(code):
         elif op == "Pluiw" and n == 2: t = "Pluiw %s %s" % (ireg(a[0]), zint(a[1]))
         elif op == "Paddw" and n == 3: t = "Paddw %s %s %s" % (ireg(a[0]), ireg0(a[1]), ireg0(a[2]))
         elif op == "Plbu" and n == 3:
-            if a[2][0] != "I": sys.exit("décalage Ofsimm attendu : %r" % (a[2],))
-            t = "Plbu %s %s (Ofsimm %s)" % (ireg(a[0]), ireg(a[1]), ptrofs(a[2][1]))
+            t = "Plbu %s %s %s" % (ireg(a[0]), ireg(a[1]), offs(a[2]))
         elif op == "Psw" and n == 3:
-            if a[2][0] != "I": sys.exit("décalage Ofsimm attendu : %r" % (a[2],))
-            if ireg(a[0]) == "X30" and ireg(a[1]) == "X2" and len(cur) >= 3 and cur[-3] == "Pmv X30 X2" \
+            if a[2][0] == "I" and ireg(a[0]) == "X30" and ireg(a[1]) == "X2" and len(cur) >= 3 and cur[-3] == "Pmv X30 X2" \
                and cur[-2].startswith("Paddiw X2 (X X2) (Int.repr (-") and cur[-1].startswith("Pcfi_adjust"):
                 nn = int(re.search(r"\(-(\d+)\)", cur[-2]).group(1))
                 if cur[-1] != "Pcfi_adjust (Int.repr (%d))" % nn:
@@ -99,10 +112,9 @@ def emit(code):
                 del cur[-3:]
                 cur.append("Pallocframe %d %s" % (nn, ptrofs(a[2][1])))
                 continue
-            t = "Psw %s %s (Ofsimm %s)" % (ireg(a[0]), ireg(a[1]), ptrofs(a[2][1]))
+            t = "Psw %s %s %s" % (ireg(a[0]), ireg(a[1]), offs(a[2]))
         elif op == "Psw_a" and n == 3:
-            if a[2][0] != "I": sys.exit("décalage Ofsimm attendu : %r" % (a[2],))
-            t = "Psw_a %s %s (Ofsimm %s)" % (ireg(a[0]), ireg(a[1]), ptrofs(a[2][1]))
+            t = "Psw_a %s %s %s" % (ireg(a[0]), ireg(a[1]), offs(a[2]))
         elif op == "Pbeqw" and n == 3: t = "Pbeqw %s %s %s" % (ireg0(a[0]), ireg0(a[1]), lbl(a[2]))
         elif op == "Pj_l" and n == 1: t = "Pj_l %s" % lbl(a[0])
         elif op == "Pjal_s" and n == 1: t = "Pjal_s %s signature_main" % atom(a[0])
@@ -110,6 +122,17 @@ def emit(code):
             if a[1][0] != "S": sys.exit("symbole attendu : %r" % (a[1],))
             if a[1][2] != 0: sys.exit("décalage de symbole non nul : %r" % (a[1],))
             t = "Ploadsymbol %s %s %s" % (ireg(a[0]), symid(a[1][1]), ptrofs(0))
+        elif op in R3 and n == 3: t = "%s %s %s %s" % (op, ireg(a[0]), ireg0(a[1]), ireg0(a[2]))
+        elif op in RI and n == 3: t = "%s %s %s %s" % (op, ireg(a[0]), ireg0(a[1]), zint(a[2]))
+        elif op in BR and n == 3: t = "%s %s %s %s" % (op, ireg0(a[0]), ireg0(a[1]), lbl(a[2]))
+        elif op in LDS and n == 3: t = "%s %s %s %s" % (op, ireg(a[0]), ireg(a[1]), offs(a[2]))
+        elif op in STS and n == 3: t = "%s %s %s %s" % (op, ireg(a[0]), ireg(a[1]), offs(a[2]))
+        elif op in ("Pj_r", "Pjal_r") and n == 1: t = "%s %s signature_main" % (op, ireg(a[0]))
+        elif op == "Pj_s" and n == 1: t = "Pj_s %s signature_main" % atom(a[0])
+        elif op in ("Pfence", "Pnop") and n == 0: t = op
+        elif op == "Ploadsymbol_high" and n == 2:
+            if a[1][0] != "S": sys.exit("symbole attendu : %r" % (a[1],))
+            t = "Ploadsymbol_high %s %s %s" % (ireg(a[0]), symid(a[1][1]), ptrofs(a[1][2]))
         elif op == "Plabel" and n == 1: t = "Plabel %s" % lbl(a[0])
         elif op == "Pcfi_adjust" and n == 1: t = "Pcfi_adjust %s" % zint(a[0])
         elif op == "Pcfi_rel_offset" and n == 1: t = "Pcfi_rel_offset %s" % zint(a[0])
@@ -118,9 +141,9 @@ def emit(code):
         cur.append(t)
     return cur
 
-funcs_raw, datas = read_ast(json_path)
+funcs_raw, datas = read_ast(json_path, with_data=not no_data)
 if text_path:
-    diffs = cross_check((funcs_raw, datas), read_text(text_path))
+    diffs = cross_check((funcs_raw, datas), read_text(text_path, with_data=not no_data), with_data=not no_data)
     for d in diffs:
         print("DIFF " + d)
     if diffs:
@@ -148,8 +171,9 @@ for fname, code in funcs:
         sys.exit("fonction absente de l'ELF : " + fname)
     o.append("Definition code_%s : list instruction :=\n  [ %s ]." % (fname, ";\n    ".join(code)))
     o.append("Definition addr_%s : Z := %d." % (fname, symaddr[fname]))
-    nreal = sum(1 for t in code if not t.startswith(("Plabel", "Pcfi")))
-    nreal += sum(1 for t in code if t.startswith("Ploadsymbol"))
+    # mots réels du binaire : Pallocframe 3, Ploadsymbol 2 (auipc + addi), directives 0, le reste 1
+    nreal = sum(0 if t.startswith(("Plabel", "Pcfi")) else 3 if t.startswith("Pallocframe") else
+                2 if t.startswith("Ploadsymbol ") else 1 for t in code)
     o.append("Theorem %s_%s_validated : validated img base symtab addr_%s code_%s.\n"
              "Proof. apply validated_sound. vm_compute. reflexivity. Qed." % (name, fname, fname, fname))
     o.append("Theorem %s_%s_link_hyps : exists ls L, layout addr_%s code_%s = Some ls /\\\n"
@@ -157,10 +181,14 @@ for fname, code in funcs:
              "  addr_%s mod 4 = 0 /\\ Z.of_nat (length code_%s) < M32 /\\ (forall i, 0 <= iaddr addr_%s code_%s i < M32).\n"
              "Proof. apply link_ok_sound. vm_compute. reflexivity. Qed."
              % ((name, fname) + (fname, fname) * 4))
-    o.append("Theorem %s_%s_flips_rejected : forall kb, In kb (all_flips (addr_%s - base) %d) ->\n"
-             "  ~ validated (flip img (fst kb) (snd kb)) base symtab addr_%s code_%s.\n"
-             "Proof. apply flips_rejected_sound. vm_compute. reflexivity. Qed."
-             % (name, fname, fname, nreal * 4, fname, fname))
+    if any(t.startswith("Pfence") for t in code):
+        # fence : rd, rs1 et fm sont réservés et ignorés par le décodage de riscv-coq : des altérations d'un bit y sont acceptées à bon droit
+        o.append("(* %s contient Pfence : les altérations d'un bit des champs réservés de fence ne sont pas refusées (le décodage les ignore). *)" % fname)
+    else:
+        o.append("Theorem %s_%s_flips_rejected : forall kb, In kb (all_flips (addr_%s - base) %d) ->\n"
+                 "  ~ validated (flip img (fst kb) (snd kb)) base symtab addr_%s code_%s.\n"
+                 "Proof. apply flips_rejected_sound. vm_compute. reflexivity. Qed."
+                 % (name, fname, fname, nreal * 4, fname, fname))
 for dname, bytes_ in datas:
     if dname not in symaddr:
         sys.exit("donnée absente de l'ELF : " + dname)

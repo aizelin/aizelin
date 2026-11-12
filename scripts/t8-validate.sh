@@ -152,6 +152,8 @@ if gen Producer "$R/producer.mut.json" "$U/producer.elf" "$U/producer.bin" "$R/T
 fi
 grep -q "^DIFF" "$R/T8Neg.out" || { echo "ÉCHEC : refus sans DIFF" >&2; exit 1; }
 echo "refusé comme attendu (recoupement AST / .s) : constante de l'AST du producteur modifiée"
+# Validation de traduction des programmes de test (449 théorèmes, ~10 min) : VALIDATE_TESTS=1.
+if [ "${VALIDATE_TESTS:-0}" = 1 ]; then CCDIR="$CC" OUT="$OUT/tests" bash "$root/scripts/t8-validate-tests.sh" "$B" | tail -1; fi
 # Couverture du dumper : tous les constructeurs entiers RV32IM émis, AST contre texte (36 compilations, ~1 min).
 if [ "${DUMP_COVERAGE:-1}" = 1 ]; then CCDIR="$CC" OUT="$OUT/dump-coverage" bash "$root/scripts/t8-dump-coverage.sh" | tail -1; fi
 echo "T8 : validation de traduction OK (hors confiance : voir docs/t8-compcert-riscv-coq-cadrage.md)"

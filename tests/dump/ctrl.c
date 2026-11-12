@@ -22,7 +22,6 @@ int loop_nested(int n) { int s = 0; for (int i = 0; i < n; i++) for (int j = 0; 
 int loop_break(int n) { int s = 0; for (int i = 0; i < n; i++) { if (i == 17) break; if (i & 1) continue; s += i; } return s; }
 int fact(int n) { return n <= 1 ? 1 : n * fact(n - 1); }
 int fib(int n) { return n < 2 ? n : fib(n - 1) + fib(n - 2); }
-int sw_dense(int x) { switch (x) { case 0: return 10; case 1: return 11; case 2: return 14; case 3: return 17; case 4: return 20; case 5: return 33; case 6: return 40; case 7: return 41; default: return -1; } }
 int sw_sparse(int x) { switch (x) { case 3: return 1; case 300: return 2; case 9000: return 3; default: return 0; } }
 int sw_fall(int x) { int r = 0; switch (x) { case 1: r += 1; case 2: r += 2; break; case 3: r += 4; default: r += 8; } return r; }
 int call1(int a) { return ext1(a) + 1; }

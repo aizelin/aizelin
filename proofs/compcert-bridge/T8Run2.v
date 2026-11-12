@@ -42,9 +42,14 @@ Proof.
   f_equal. apply functional_extensionality. intros s1. apply IH. exact Hr.
 Qed.
 
-Lemma expand_iinstr e pc i l : expand e pc i = Some l -> all_iinstr l.
+(** Les formes que la simulation sait traiter (hypothèse [Hops]) s'étendent en instructions de base ; les formes de
+    l'extension M (qui s'étendent en [MInstruction]) en sont exclues. *)
+Lemma expand_iinstr ge addr symtab rs m e pc i l
+  (Hops: ops_ok ge addr symtab rs i \/ memops_ok addr m rs i) : expand e pc i = Some l -> all_iinstr l.
 Proof.
-  intros H. destruct i; cbn [expand] in H; try discriminate;
+  intros H. destruct i;
+  try (solve [destruct Hops as [Hops|Hops]; simpl in Hops; contradiction]);
+  cbn [expand] in H; try discriminate;
   repeat match type of H with
   | context [bind ?o _] => let E := fresh "E" in destruct o eqn:E; cbn [bind] in H
   end;
@@ -121,7 +126,7 @@ Proof.
     destruct (sim_instr_all ge f bf a0 symtab ls symaddr m Hp Hbe Hlay Ha0 Hrange Hlen rs s o ins l S M HPC Hi Hl' Hops)
       as (rs1' & m1' & s1 & Hex' & Hst & Hs1 & Hm1).
     rewrite Hex in Hex'. injection Hex' as E1 E2. subst rs1' m1'.
-    cbn [stepsSegs]. rewrite (stepsE_steps _ _ _ (expand_iinstr _ _ _ _ Hl')), Hst.
+    cbn [stepsSegs]. rewrite (stepsE_steps _ _ _ (expand_iinstr ge addr symtab rs m _ _ _ _ Hops Hl')), Hst.
     exact (IH s1 Hs1 Hm1).
   - destruct IH as [Ls' IH].
     exists ((w, void_code k) :: Ls'). intros s S M. cbn [stepsSegs].
