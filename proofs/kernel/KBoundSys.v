@@ -76,12 +76,19 @@ Qed.
 
 (** ** L'hypothèse sur le cycle du noyau (non démontrée : lots 3a et 3c de docs/t14-borne-cycles.md)
 
-    [Bounded b t] : toute preuve [RT] depuis l'état de trap [t] se compte en au plus [b] pas.  [KernelBound b] : à la
-    fin de toute phase utilisateur depuis un bon état, l'état de trap vérifie [Bounded b]. *)
-Definition Bounded (b : nat) (t : MPrivMachine) : Prop := forall Q, RT t Q -> runsToN RTstep b t Q.
+    [CyclePost k s] : la fin d'un cycle (phase utilisateur puis noyau) depuis le bon état [s] : un bon état de même rang
+    de mesure plus petite, ou [GoodO (k + 1)].  [Bounded b k s t] : depuis l'état de trap [t], si toute exécution
+    atteint [CyclePost k s] (c'est [goodO_step_m]), alors elle l'atteint en au plus [b] pas (la première fois : [runsToN]
+    s'arrête dès que la postcondition tient).  [KernelBound b] : à la fin de toute phase utilisateur depuis un bon état,
+    l'état de trap vérifie [Bounded]. *)
+Definition CyclePost (k : nat) (s : MPrivMachine) : MPrivMachine -> Prop :=
+  fun s' => (GoodO k s' /\ (muS s' < muS s)%nat) \/ GoodO (S k) s'.
+
+Definition Bounded (b : nat) (k : nat) (s t : MPrivMachine) : Prop :=
+  RT t (CyclePost k s) -> runsToN RTstep b t (CyclePost k s).
 
 Definition KernelBound (b : nat) : Prop :=
-  forall k s, GoodO k s -> UT s (fun t => t.(mpmode) = Machine /\ Bounded b t).
+  forall k s, GoodO k s -> UT s (fun t => t.(mpmode) = Machine /\ Bounded b k s t).
 
 Section Count.
   Variable Bk : nat.
@@ -89,7 +96,7 @@ Section Count.
 
   (** Une phase utilisateur (au plus 17 instructions, [user_UTN]) puis un cycle du noyau (au plus [Bk] pas, hypothèse). *)
   Theorem goodO_step_cnt k s : GoodO k s ->
-    runsToN XS (17 + Bk) s (fun s' => (GoodO k s' /\ (muS s' < muS s)%nat) \/ GoodO (S k) s').
+    runsToN XS (17 + Bk) s (CyclePost k s).
   Proof.
     intros Hg.
     pose proof (goodO_step_m Hled_img k s Hg) as HUT.
@@ -105,9 +112,9 @@ Section Count.
     pose proof (runsToN_and_UT 17 s _ _ (fun t Ht => TrapAny_mode _ _ _ Ht) (fun t Ht => proj1 Ht) HC HUT) as H1.
     pose proof (runsToN_and_UT 17 s _ _ (fun t Ht => proj1 (proj2 Ht)) (fun t Ht => proj1 Ht) H1 HKt) as H2.
     eapply runsToN_step_mono in H2; [|exact UStep_XS].
-    pose proof (runsToN_trans XS 17 Bk s _ (fun s' => (GoodO k s' /\ (muS s' < muS s)%nat) \/ GoodO (S k) s') H2) as H3.
+    pose proof (runsToN_trans XS 17 Bk s _ (CyclePost k s) H2) as H3.
     apply H3. intros t (((_ & _) & (_ & HRT)) & (_ & HB)).
-    exact (runsToN_step_mono _ _ RTstep_XS _ _ _ (HB _ HRT)).
+    exact (runsToN_step_mono _ _ RTstep_XS _ _ _ (HB HRT)).
   Qed.
 
   Lemma goodO_reach_mN d : forall k s, GoodO k s -> (muS s <= d)%nat -> runsToN XS (d * (17 + Bk)) s (GoodO (S k)).
