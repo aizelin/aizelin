@@ -41,153 +41,10 @@ if base is None:
     sys.exit("section .text introuvable")
 img = list(open(bin_path, "rb").read())
 
-# ---------- représentation commune : instruction = (constructeur, [arguments]) ----------
-# arguments : ("R", n) registre xn ; ("I", v) entier ; ("L", n) étiquette ; ("A", nom) symbole ; ("S", nom, ofs) symbole+décalage
-def parse_reg(tok):
-    m = re.fullmatch(r"x(\d+)", tok)
-    if not m or not (0 <= int(m.group(1)) <= 31):
-        sys.exit("registre x0..x31 attendu : " + tok)
-    return int(m.group(1))
-
-# ---------- lecture de l'AST (JSON de ccomp -sdump) ----------
-def read_ast(path):
-    try:
-        d = json.load(open(path, encoding="utf8"))
-    except FileNotFoundError:
-        sys.exit("%s absent : CompCert sans le patch patches/compcert/0001-riscv-asmtojson.patch (ccomp -sdump ne produit rien)" % path)
-    if d.get("Architecture") != "riscV":
-        sys.exit("architecture inattendue dans le dump : %r" % d.get("Architecture"))
-    prog = d["Asm Ast"]
-    def conv(a):
-        if not isinstance(a, dict) or len(a) != 1:
-            sys.exit("argument inattendu : %r" % (a,))
-        (k, v), = a.items()
-        if k == "Register": return ("R", parse_reg(v))
-        if k == "Integer": return ("I", int(v))
-        if k == "Label": return ("L", int(v))
-        if k == "Atom": return ("A", v)
-        if k == "Symbol": return ("S", v["Name"], int(v["Offset"]))
-        sys.exit("argument non géré : %r" % (a,))
-    funcs, datas = [], []
-    for f in prog["Functions"]:
-        code = [(i["Mnemonic"], [conv(a) for a in i["Args"]]) for i in f["Fun Code"]]
-        funcs.append((f["Fun Name"], code))
-    for v in prog["Global Variables"]:
-        if v["Var Section"].get("Section Name") != "Const" or not v["Var Readonly"] or v["Var Volatile"]:
-            sys.exit("variable non gérée (attendu : const, non volatile) : " + v["Var Name"])
-        bs = []
-        for it in v["Var Init"]:
-            if list(it.keys()) != ["Init_int8"]:
-                sys.exit("donnée non gérée (Init_int8 seulement) : %r" % (it,))
-            bs.append(it["Init_int8"] % 256)
-        datas.append((v["Var Name"], bs))
-    return funcs, datas
-
-# ---------- ancienne lecture du texte .s (recoupement seulement) ----------
-def read_text(path):
-    DIRECTIVES_IGNOREES = (".option pic", ".balign", ".text", ".cfi_startproc", ".cfi_endproc", ".type", ".size", ".globl")
-    def imm(tok):
-        if not re.fullmatch(r"-?\d+", tok):
-            sys.exit("immédiat décimal attendu : " + tok)
-        return ("I", int(tok))
-    def lab(tok):
-        m = re.fullmatch(r"\.L(\d+)", tok)
-        if not m:
-            sys.exit("étiquette .Lnnn attendue : " + tok)
-        return ("L", int(m.group(1)))
-    def memop(tok):
-        m = re.fullmatch(r"(-?\d+)\((x\d+)\)", tok)
-        if not m:
-            sys.exit("opérande mémoire attendu ofs(xN) : " + tok)
-        return ("R", parse_reg(m.group(2))), ("I", int(m.group(1)))
-    funcs, datas = [], []
-    section = cur = None
-    for raw in open(path, encoding="utf8").read().splitlines():
-        line = raw.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith(".section"):
-            section = ".rodata" if ".rodata" in line else ("note" if "note.GNU-stack" in line else line)
-            continue
-        if line == ".text":
-            section = ".text"; continue
-        if line.startswith(DIRECTIVES_IGNOREES):
-            continue
-        m = re.fullmatch(r"([A-Za-z_][\w]*):", line)
-        if m:
-            cur = []
-            (funcs if section == ".text" else datas).append((m.group(1), cur))
-            continue
-        m = re.fullmatch(r"\.L(\d+):", line)
-        if m:
-            cur.append(("Plabel", [("L", int(m.group(1)))])); continue
-        if section == ".rodata":
-            m = re.fullmatch(r"\.byte\s+(\d+)", line)
-            if not m:
-                sys.exit("donnée non gérée : " + line)
-            cur.append(int(m.group(1))); continue
-        if section != ".text":
-            sys.exit("ligne hors section connue : " + line)
-        m = re.fullmatch(r"\.cfi_adjust_cfa_offset\s+(-?\d+)", line)
-        if m:
-            cur.append(("Pcfi_adjust", [("I", int(m.group(1)))])); continue
-        m = re.fullmatch(r"\.cfi_rel_offset\s+x(\d+),\s*(-?\d+)", line)
-        if m:
-            if m.group(1) != "1":
-                sys.exit("cfi_rel_offset sur un registre autre que x1 : " + line)
-            cur.append(("Pcfi_rel_offset", [("I", int(m.group(2)))])); continue
-        m = re.fullmatch(r"(\w+)\s*(.*)", line)
-        if not m:
-            sys.exit("ligne illisible : " + line)
-        op, rest = m.group(1), [t.strip() for t in m.group(2).split(",")] if m.group(2) else []
-        if cur is None:
-            sys.exit("instruction hors fonction : " + line)
-        R = lambda t: ("R", parse_reg(t))
-        if op == "mv" and len(rest) == 2: t = ("Pmv", [R(rest[0]), R(rest[1])])
-        elif op == "addi" and len(rest) == 3: t = ("Paddiw", [R(rest[0]), R(rest[1]), imm(rest[2])])
-        elif op == "slli" and len(rest) == 3: t = ("Pslliw", [R(rest[0]), R(rest[1]), imm(rest[2])])
-        elif op == "lui" and len(rest) == 2: t = ("Pluiw", [R(rest[0]), imm(rest[1])])
-        elif op == "add" and len(rest) == 3: t = ("Paddw", [R(rest[0]), R(rest[1]), R(rest[2])])
-        elif op == "lbu" and len(rest) == 2:
-            r, o = memop(rest[1]); t = ("Plbu", [R(rest[0]), r, o])
-        elif op == "sw" and len(rest) == 2:
-            r, o = memop(rest[1]); t = ("Psw", [R(rest[0]), r, o])
-        elif op == "beq" and len(rest) == 3: t = ("Pbeqw", [R(rest[0]), R(rest[1]), lab(rest[2])])
-        elif op == "j" and len(rest) == 1: t = ("Pj_l", [lab(rest[0])])
-        elif op == "call" and len(rest) == 1: t = ("Pjal_s", [("A", rest[0].replace("@plt", ""))])
-        elif op == "lla" and len(rest) == 2: t = ("Ploadsymbol", [R(rest[0]), ("S", rest[1], 0)])
-        else:
-            sys.exit("instruction non gérée : " + line)
-        cur.append(t)
-    return funcs, datas
-
-def renumber_labels(code):
-    """renumérote les étiquettes par ordre de première apparition (le compteur de l'imprimeur, transl_label, fait de même)"""
-    m, out = {}, []
-    for op, a in code:
-        b = []
-        for x in a:
-            if x[0] == "L":
-                m.setdefault(x[1], len(m) + 1); x = ("L", m[x[1]])
-            b.append(x)
-        out.append((op, b))
-    return out
-
-def cross_check(ast, txt):
-    diffs = []
-    (af, ad), (tf, td) = ast, txt
-    adict, tdict = dict(af), dict(tf)
-    for n in sorted(set(adict) | set(tdict)):
-        if n not in adict: diffs.append("fonction %s seulement dans le .s" % n); continue
-        if n not in tdict: diffs.append("fonction %s seulement dans l'AST" % n); continue
-        a, t = renumber_labels(adict[n]), renumber_labels(tdict[n])
-        if len(a) != len(t): diffs.append("fonction %s : %d instructions dans l'AST, %d dans le .s" % (n, len(a), len(t)))
-        for k, (x, y) in enumerate(zip(a, t)):
-            if x != y: diffs.append("fonction %s, instruction %d : AST %r, .s %r" % (n, k, x, y))
-    ad_, td_ = dict(ad), dict(td)
-    for n in sorted(set(ad_) | set(td_)):
-        if ad_.get(n) != td_.get(n): diffs.append("donnée %s : AST %r, .s %r" % (n, ad_.get(n), td_.get(n)))
-    return diffs
+# ---------- lecture de l'AST et du texte : scripts/t8_asmread.py (partagé avec t8-dump-check.py) ----------
+import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from t8_asmread import read_ast, read_text, cross_check
 
 # ---------- engendrement des termes Rocq (commun aux deux lectures) ----------
 syms_used = []           # noms de symboles référencés, dans l'ordre
@@ -258,7 +115,7 @@ def emit(code):
         cur.append(t)
     return cur
 
-funcs_raw, datas = read_ast(json_path)
+funcs_raw, datas = read_ast(json_path, fold_any=True)
 if text_path:
     diffs = cross_check((funcs_raw, datas), read_text(text_path))
     for d in diffs:
