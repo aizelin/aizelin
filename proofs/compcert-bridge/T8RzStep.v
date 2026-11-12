@@ -53,7 +53,35 @@ Section Forms.
   Lemma Rz_step_jalr0 (Hal : Zmod.unsigned (getr s a) mod 4 = 0) :
     Rz s -> T8Sim.step (Jalr 0 a 0) s Q -> T8Sim.step (Jalr 0 a 0) s (fun s1 => Q s1 /\ Rz s1).
   Proof. intros Hz H. rewrite step_jalr0 in * by exact Hal. split; [exact H | exact (Rz_mkst _ _ _ Hz)]. Qed.
+  Lemma Rz_step_auipc : RZ (Auipc rd imm). Proof. rzs step_auipc. Qed.
+
+
+  Lemma Rz_step_beq (Hal : Utility.reg_eqb (getr s a) (getr s b) = true -> Zmod.unsigned (Utility.add (pc s) (ZToReg imm)) mod 4 = 0) :
+    Rz s -> T8Sim.step (Beq a b imm) s Q -> T8Sim.step (Beq a b imm) s (fun s1 => Q s1 /\ Rz s1).
+  Proof. intros Hz H. rewrite step_beq in * by exact Hal. destruct (Utility.reg_eqb (getr s a) (getr s b)); split; [exact H | exact Hz | exact H | exact Hz]. Qed.
+
+  Lemma Rz_step_bne (Hal : cw_bne (getr s a) (getr s b) = true -> Zmod.unsigned (Utility.add (pc s) (ZToReg imm)) mod 4 = 0) :
+    Rz s -> T8Sim.step (Bne a b imm) s Q -> T8Sim.step (Bne a b imm) s (fun s1 => Q s1 /\ Rz s1).
+  Proof. intros Hz H. rewrite step_bne in * by exact Hal. destruct (cw_bne (getr s a) (getr s b)); split; [exact H | exact Hz | exact H | exact Hz]. Qed.
+
+  Lemma Rz_step_blt (Hal : cw_blt (getr s a) (getr s b) = true -> Zmod.unsigned (Utility.add (pc s) (ZToReg imm)) mod 4 = 0) :
+    Rz s -> T8Sim.step (Blt a b imm) s Q -> T8Sim.step (Blt a b imm) s (fun s1 => Q s1 /\ Rz s1).
+  Proof. intros Hz H. rewrite step_blt in * by exact Hal. destruct (cw_blt (getr s a) (getr s b)); split; [exact H | exact Hz | exact H | exact Hz]. Qed.
+
+  Lemma Rz_step_bge (Hal : cw_bge (getr s a) (getr s b) = true -> Zmod.unsigned (Utility.add (pc s) (ZToReg imm)) mod 4 = 0) :
+    Rz s -> T8Sim.step (Bge a b imm) s Q -> T8Sim.step (Bge a b imm) s (fun s1 => Q s1 /\ Rz s1).
+  Proof. intros Hz H. rewrite step_bge in * by exact Hal. destruct (cw_bge (getr s a) (getr s b)); split; [exact H | exact Hz | exact H | exact Hz]. Qed.
+
+  Lemma Rz_step_bltu (Hal : cw_bltu (getr s a) (getr s b) = true -> Zmod.unsigned (Utility.add (pc s) (ZToReg imm)) mod 4 = 0) :
+    Rz s -> T8Sim.step (Bltu a b imm) s Q -> T8Sim.step (Bltu a b imm) s (fun s1 => Q s1 /\ Rz s1).
+  Proof. intros Hz H. rewrite step_bltu in * by exact Hal. destruct (cw_bltu (getr s a) (getr s b)); split; [exact H | exact Hz | exact H | exact Hz]. Qed.
+
+  Lemma Rz_step_bgeu (Hal : cw_bgeu (getr s a) (getr s b) = true -> Zmod.unsigned (Utility.add (pc s) (ZToReg imm)) mod 4 = 0) :
+    Rz s -> T8Sim.step (Bgeu a b imm) s Q -> T8Sim.step (Bgeu a b imm) s (fun s1 => Q s1 /\ Rz s1).
+  Proof. intros Hz H. rewrite step_bgeu in * by exact Hal. destruct (cw_bgeu (getr s a) (getr s b)); split; [exact H | exact Hz | exact H | exact Hz]. Qed.
 End Forms.
 
 Print Assumptions Rz_step_add.
 Print Assumptions Rz_step_jal.
+Print Assumptions Rz_step_beq.
+Print Assumptions Rz_step_auipc.
