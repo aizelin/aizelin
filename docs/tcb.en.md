@@ -23,7 +23,7 @@ Status on 2026-11-10. One line per gap; the dated detail, with commands and meas
 | T11 | Kami pipeline proofs disabled upstream | closed (2026-10-10) | re-enabled and repaired |
 | T12 | Four lemmas admitted upstream | closed (2026-10-10) | proved |
 | T13 | `system.v` RAM ≠ Kami's memory | closed (2026-10-25) | fixed at the source |
-| T14 | Progress of the processor | closed at the Kami level (2026-10-27) | proved in Kami steps; on the generated Verilog, a retirement at least every 9 cycles (induction); no bound in cycles on the system's output (scoping and lot 1: [t14-borne-cycles.en.md](t14-borne-cycles.en.md), counted steps `KBound`, user phase ≤ 17 instructions `user_UTN`, kernel not bounded) |
+| T14 | Progress of the processor | closed at the Kami level (2026-10-27) | proved in Kami steps; on the generated Verilog, a retirement at least every 9 cycles (induction); no bound in cycles on the system's output (**open**: [t14-borne-cycles.en.md](t14-borne-cycles.en.md); the per-character cycle bound `KBoundSys.output_char_cycles` is proved only **under the hypothesis** `KernelBound Bk` — the kernel cycle takes at most `Bk` steps, not proved — and under the 9-cycle property, which is a SymbiYosys result, not a Rocq one; user phase ≤ 17 instructions proved) |
 
 ## Rocq axioms
 

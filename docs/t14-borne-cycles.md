@@ -36,7 +36,8 @@ Total estimé : 2 à 4 semaines (au-delà d'une semaine), le risque étant dans 
 | 3a | Borne source du noyau compilé : les preuves de `Kernel`/`KSend`/`KRecv` sont dans `LeakageProgramLogic`, sans métriques ; `compiler_correct_wp` ne borne les instructions machine que par `mcH'` (coût source) ; il faut un énoncé `MetricLeakageSemantics.call` avec `mc' ≤ mc + B(capn)` (seule boucle : `recv`, au plus `capn` tours) | 1 à 2 semaines |
 | **3b** | Lemme générique `KernelCount.runsToN_of_metric` : si chaque pas ajoute 1 à une métrique et que les fins la bornent par `b`, alors `runsToN (b - μ s)` — **fait** | 1 jour |
 | 3c | Stubs `trap_entry`, tremplin, `trap_exit`, `KernelPmpSnip` : prouvés sur la plateforme sans métriques puis transportés (`Transfer`) ; à refaire avec compte (≈ 3 500 lignes de preuves `KernelEntry/Exit/Tramp/Roundtrip/PmpSnip/Trip/Saves/Loads`) | 2 à 3 semaines |
-| 4 | Assemblage : `B` explicite par caractère, théorème (L), puis conditionnel (§3) ; `Print Assumptions`, clone neuf | 3 à 5 jours |
+| **4 (conditionnel)** | **Fait sous hypothèse** : `KBoundSys.output_char_cycles`, hypothèses nommées `KernelBound Bk` (lots 3a/3c) et propriété des 9 cycles (SymbiYosys) ; mesure de `Bk` : 331 au maximum sur 183 cycles (`scripts/t14-bk-mesure.py`) ; reste le déchargement de `KernelBound` | 3 à 5 jours |
+| 4 (final) | Assemblage : `B` explicite par caractère, théorème (L), puis conditionnel (§3) ; `Print Assumptions`, clone neuf | 3 à 5 jours |
 
 Pièges attendus : `vm_compute` sur 32 768 mots, saturation par `kinv_action_dest` (non utilisé ici : tout est côté spécification), `Opaque instrs_kernel`.
 
