@@ -17,6 +17,9 @@ WORK="${WORK:-$HOME/sail-proof-work}"
 BED="${BED:-$root/deps/bedrock2}"
 FORCE="${FORCE:-0}"; MUTANT="${MUTANT:-1}"
 mkdir -p "$WORK"
+# Les caches (sources patchées, sortie retouchée, bibliothèques) sont invalidés si le patch ou les scripts de retouche changent.
+stamp="$(cat "$root"/patches/sail-riscv/*.patch "$root/scripts/sail-rocq-fix.py" "$root/scripts/sail-config.py" "$root/env/versions.env" | sha256sum | cut -d' ' -f1)"
+if [ "$(cat "$WORK/.stamp" 2>/dev/null || true)" != "$stamp" ]; then FORCE=1; fi
 
 die() { echo "ERREUR : $*" >&2; exit 1; }
 test -f "$BED/processor/src/processor/SpecExec.vo" || die "SpecExec.vo absent de $BED (construire d'abord bedrock2 et scripts/mk-priv-bridge.sh)"
@@ -91,9 +94,19 @@ done
 # Axiomes : functional_extensionality_dep seulement (celui de exec_free, voir docs/spec-executable.md).
 n="$(grep -c '^Axioms:' "$WORK/SailEquiv.log")"
 test "$n" -eq 7 || die "7 théorèmes attendus, $n impressions d'axiomes"
-bad="$(grep -A1 '^Axioms:' "$WORK/SailEquiv.log" | grep -v '^Axioms:' | grep -v '^--' | grep -v functional_extensionality_dep || true)"
+# Toutes les lignes d'axiomes (une par axiome ; le type peut s'étendre sur les lignes indentées suivantes).
+bad="$(grep -E '^[A-Za-z_][A-Za-z0-9_.]* *:' "$WORK/SailEquiv.log" | grep -vE '^(Axioms|Warning|Error|File)' | grep -v '^functional_extensionality_dep' || true)"
 test -z "$bad" || die "axiome inattendu : $bad"
 echo "OK : 7 théorèmes d'équivalence, axiome unique functional_extensionality_dep"
+# Fichiers de décodage et de ponts (sans le modèle) : « Axiomes : aucun » est contrôlé.
+{ echo "Require Import Aizelin.Sail.SailBits Aizelin.Sail.SailBitsZ Aizelin.Sail.SailDecodeZ Aizelin.Sail.SailDecodeZLemmas Aizelin.Sail.SailDecodeBridge."
+  for f in SailBitsZ SailDecodeZ SailDecodeZLemmas SailDecodeBridge; do
+    grep -hoE '^(Lemma|Theorem) [A-Za-z0-9_]+' "proofs/sail/$f.v" | awk '{print "Print Assumptions " $2 "."}'
+  done; } > "$WORK/Assump.v"
+rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/Assump.v" >"$WORK/Assump.log" 2>&1 || die "Assump.v"
+nclosed="$(grep -c '^Closed under the global context' "$WORK/Assump.log")"; nprints="$(grep -c '^Print Assumptions' "$WORK/Assump.v")"
+test "$nclosed" -eq "$nprints" || die "décodage/ponts : $nclosed termes clos sur $nprints"
+echo "OK : $nprints lemmes de décodage et de ponts clos sous le contexte global"
 
 # --- 5. contre-épreuve : le modèle faussé doit être refusé ----------------------------------------------------
 if [ "$MUTANT" = 1 ]; then
@@ -110,6 +123,9 @@ if [ "$MUTANT" = 1 ]; then
     done
     if rocq c $base -R "$mut" Riscv -R . Aizelin.Sail SailExec.v >"$WORK/mutant-exec.log" 2>&1; then
       die "le modèle faussé a été ACCEPTÉ par SailExec.v"
-    fi )
+    fi
+    grep -q "Unable to unify" "$WORK/mutant-exec.log" && grep -q "add_vec" "$WORK/mutant-exec.log" \
+      || die "le modèle faussé est refusé pour une autre raison que l'addition (voir $WORK/mutant-exec.log)" )
   echo "OK : le modèle faussé est refusé :"; grep -m1 -A4 "^Error" "$WORK/mutant-exec.log" | head -6
 fi
+echo "$stamp" > "$WORK/.stamp"

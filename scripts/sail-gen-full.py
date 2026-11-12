@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Engendre proofs/sail/SailFull.v : pour chacune des 28 instructions de calcul de RV32IM, sur tout mot [w] connu
+"""Engendre proofs/sail/SailFull.v : pour chacune des 29 instructions de calcul de RV32IM, sur tout mot [w] connu
 par (masque, valeur), le décodage et l'exécution du modèle Sail (encdec_backwards puis execute) et le décodage et
 l'exécution de la spécification des théorèmes (decode RV32IM puis exec_free) réussissent et laissent des états en
 relation.  Usage : sail-gen-full.py > proofs/sail/SailFull.v"""
@@ -28,7 +28,7 @@ rs2, rs1, rd = R % (24, 20), R % (19, 15), R % (11, 7)
 
 print("""(** * Décodage puis exécution : modèle Sail et spécification (engendré par scripts/sail-gen-full.py)
 
-    Pour chacune des 28 instructions de calcul de RV32IM et tout mot [w] dont les bits fixes valent ceux de
+    Pour chacune des 29 instructions de calcul de RV32IM et tout mot [w] dont les bits fixes valent ceux de
     l'instruction : [encdec_backwards] puis [execute] du modèle Sail, et [decode RV32IM] puis [exec_free] de la
     spécification des théorèmes, réussissent, avec des états finaux en relation ([rel]).  Les instructions de M
     supposent que [misa] vaut la valeur du cœur.

@@ -1,4 +1,4 @@
-(** * Décodage de riscv-coq : les 28 instructions de calcul (engendré par scripts/sail-gen-decode-z.py)
+(** * Décodage de riscv-coq : les 29 instructions de calcul (engendré par scripts/sail-gen-decode-z.py)
 
     Pour chaque instruction, sur tout entier [inst] connu par un masque et une valeur, [decode RV32IM inst] rend
     l'instruction (registres et immédiats lus dans les tranches de [inst]).

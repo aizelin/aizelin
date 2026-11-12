@@ -24,6 +24,9 @@ et [`scripts/sail-rocq-fix.py`](../scripts/sail-rocq-fix.py) : la cible Rocq off
 0.20.3, par ordre d'apparition.
 - Deux registres de comptabilité de type `option((index, énumération))` (`written_event_index` des compteurs HPM,
   `written_trigger_index` de Sdtrig) : « Unsupported register type ». Remplacés par deux registres de types simples.
+  Ce découpage ajoute à `update_triggers` (Sdtrig) une garde `0 <= idx < num_triggers` : le comportement du modèle
+  change pour un indice hors bornes, dans une extension absente de la configuration du cœur. Aucune instruction
+  de calcul n'est touchée.
 - `tdiv_int` et `tmod_int` absents de `rocq-sail-stdpp` : le modèle les déclare `rocq: "Z.quot"` / `"Z.rem"`, clé
   que Sail 0.20.3 ignore. Définis dans `riscv_extras.v`.
 - Quatre `autocast` sans argument implicite résolu (`least_significant_one`, etc.) ; le `let` global
@@ -112,10 +115,10 @@ monadiques (`currentlyEnabled`). Ce qui est fait et vérifié :
 **Mesures.** Le cas SUB complet (parcours de la cascade, prise de la clause, `Qed`) se compile en 94 s et 2,7 Go.
 Un premier essai avait échoué (variable existentielle non résolue dans `take_block`), puis des compilations ont été
 tuées en silence quand d'autres compilations du dépôt saturaient les 12 Go de la machine : la taille du terme de
-preuve n'est pas en cause. Du côté riscv-coq, les 28 lemmes `rdec_*` (`SailDecodeZLemmas.v`, engendré par
+preuve n'est pas en cause. Du côté riscv-coq, les 29 lemmes `rdec_*` (`SailDecodeZLemmas.v`, engendré par
 `scripts/sail-gen-decode-z.py`) sont vérifiés : pour tout entier connu par un masque et une valeur, `decode RV32IM`
-rend l'instruction attendue (13 min). Du côté Sail, `scripts/sail-gen-decode.py` engendre les 28 lemmes `dec_*` et
-`scripts/sail-gen-full.py` les 28 théorèmes qui enchaînent décodage, exécution et `rel` ; ils n'ont pas été
+rend l'instruction attendue (13 min). Du côté Sail, `scripts/sail-gen-decode.py` engendre les 29 lemmes `dec_*` et
+`scripts/sail-gen-full.py` les 29 théorèmes qui enchaînent décodage, exécution et `rel` ; ils n'ont pas été
 compilés (mémoire de la machine occupée par d'autres compilations) et ne sont pas dans le dépôt. Les ponts de
 champs (`SailDecodeBridge.v`) sont vérifiés.
 

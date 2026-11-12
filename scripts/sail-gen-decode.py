@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Engendre proofs/sail/SailDecodeLemmas.v : pour chacune des 28 instructions de calcul de RV32IM, le décodeur
+"""Engendre proofs/sail/SailDecodeLemmas.v : pour chacune des 29 instructions de calcul de RV32IM, le décodeur
 encdec_backwards du modèle Sail rend l'instruction attendue sur tout mot connu par (masque, valeur).
 Usage : sail-gen-decode.py > proofs/sail/SailDecodeLemmas.v"""
 
@@ -28,7 +28,7 @@ for n, v, u in [("DIV", 4, "false"), ("DIVU", 5, "true")]:
 for n, v, u in [("REM", 6, "false"), ("REMU", 7, "true")]:
     instrs.append((n, 0xFE00707F, 0x02000033 | (v << 12), "REM (%s, %s, %s, %s)" % (rs2, rs1, rd, u), True))
 
-print("""(** * Décodage de Sail : les 28 instructions de calcul (engendré par scripts/sail-gen-decode.py)
+print("""(** * Décodage de Sail : les 29 instructions de calcul (engendré par scripts/sail-gen-decode.py)
 
     Pour chaque instruction, sur tout mot [w] connu par un masque et une valeur, [encdec_backwards] du modèle Sail
     rend l'instruction (champs de registres et d'immédiat = tranches de [w]), et ne change pas l'état.  Les

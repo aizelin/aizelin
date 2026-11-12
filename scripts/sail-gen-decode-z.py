@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Engendre proofs/sail/SailDecodeZLemmas.v : pour chacune des 28 instructions de calcul de RV32IM, le décodeur
+"""Engendre proofs/sail/SailDecodeZLemmas.v : pour chacune des 29 instructions de calcul de RV32IM, le décodeur
 [decode RV32IM] de riscv-coq rend l'instruction attendue sur tout mot connu par (masque, valeur).
 Usage : sail-gen-decode-z.py > proofs/sail/SailDecodeZLemmas.v"""
 
@@ -23,7 +23,7 @@ for n, v in [("LUI", 0x00000037), ("AUIPC", 0x00000017)]:
 for i, n in enumerate(["MUL", "MULH", "MULHSU", "MULHU", "DIV", "DIVU", "REM", "REMU"]):
     instrs.append((n, 0xFE00707F, 0x02000033 | (i << 12), "MInstruction (%s %s %s %s)" % (cap(n), RD, RS1, RS2)))
 
-print("""(** * Décodage de riscv-coq : les 28 instructions de calcul (engendré par scripts/sail-gen-decode-z.py)
+print("""(** * Décodage de riscv-coq : les 29 instructions de calcul (engendré par scripts/sail-gen-decode-z.py)
 
     Pour chaque instruction, sur tout entier [inst] connu par un masque et une valeur, [decode RV32IM inst] rend
     l'instruction (registres et immédiats lus dans les tranches de [inst]).
