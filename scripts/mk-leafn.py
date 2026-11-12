@@ -1,0 +1,74 @@
+#!/usr/bin/env python3
+"""T14 lot 4 ter : engendre proofs/kernel/KSafeN.v, les jumeaux comptés de KRTEmbedQ.leaf_safe_Q et de
+KChain9.ksafeGW_of_dom / ksafeGW_img (conclusion runsToN RTstep ... au lieu de RT ...), à partir de KCycleN
+(trap_cycle_RT_QN).  Aucun fichier existant n'est modifié.  Usage : python3 scripts/mk-leafn.py (racine du dépôt)"""
+import re
+
+q = open('proofs/kernel/KRTEmbedQ.v', encoding='utf8').read()
+c9 = open('proofs/kernel/KChain9.v', encoding='utf8').read()
+cy = open('proofs/kernel/KCycleN.v', encoding='utf8').read()
+head = cy[cy.index('Require Import Coq.Lists.List.'):cy.index('Section CycleN.')]
+head = head.replace('Require Import KRTEmbed KRTEmbedQ.', 'Require Import KRTEmbed KRTEmbedQ.\nRequire Import KChain9 KSafeImg KImageLayout KImageStat KImageBoot KImageEx.\nRequire Import processor.KernelUSysR KBoundDischarge KCycleN KRTEmbedQN2 KKernelCost.')
+assert 'KBoundDischarge' in head
+
+
+def block(src, start, end_marker):
+    i = src.index(start)
+    j = src.index(end_marker, i) + len(end_marker)
+    return src[i:j]
+
+
+def once(t, old, new):
+    assert t.count(old) == 1, (old, t.count(old))
+    return t.replace(old, new)
+
+
+leaf = block(q, '  Lemma leaf_safe_Q :', '\n  Qed.\n')
+leaf = once(leaf, 'Lemma leaf_safe_Q :', 'Lemma leaf_safe_QN (KB : nat -> nat) (KE : KernelExitQN_spec KB) :')
+leaf = once(leaf, '      RT t Q.\n  Proof.', '      runsToN RTstep (42 + (9 + KB capn))%nat t Q.\n  Proof.')
+leaf = once(leaf, 'refine (trap_cycle_RT_Q p_funcs', 'refine (trap_cycle_RT_QN KB KE p_funcs')
+
+of_dom = block(c9, '  Lemma ksafeGW_of_dom (P : Params)', '\n  Qed.\n')
+of_dom = once(of_dom, 'Lemma ksafeGW_of_dom (P : Params)', 'Lemma ksafeGWN_of_dom (KB : nat -> nat) (KE : KernelExitQN_spec KB) (P : Params)')
+of_dom = once(of_dom, '    KSafeGW P.\n  Proof.', '    KSafeGWN P (42 + (9 + KB (pr_capn P)))%nat.\n  Proof.')
+of_dom = once(of_dom, 'refine (leaf_safe_Q pf', 'refine (leaf_safe_QN KB KE pf')
+
+fin = '''
+Theorem ksafeGWN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWN imgP (42 + (9 + KB (pr_capn imgP)))%nat.
+Proof.
+  refine (ksafeGWN_of_dom KB KE imgP (stat2_img E_pcode_ex) _).
+  intros curp ctxs qs Hl Hlq Hq.
+  exact (Fk_dom_img curp ctxs qs Hl Hlq Hq).
+Qed.
+
+(** Le noyau compilé (lot 3a) suivi de la sortie (lot 3c) : [kernel_exit_RT_QN]. *)
+Definition KB_img : nat -> nat := fun capn => (Z.to_nat (KERNEL_COST_B capn) + 54)%nat.
+
+Definition Bk_img : nat := (42 + (9 + KB_img (pr_capn imgP)))%nat.
+
+Theorem ksafeGWN_img_final : KSafeGWN imgP Bk_img.
+Proof. exact (ksafeGWN_img KB_img kernel_exit_RT_QN). Qed.
+
+Local Open Scope nat_scope.
+
+(** L'énoncé final : plus d'hypothèse sur le cycle du noyau ; reste la propriété des 9 cycles (SymbiYosys) et le lien
+    « un retrait du Verilog = un pas de la spécification ». *)
+Theorem output_char_cycles_img (ret : nat -> Prop) :
+  (forall i, exists j, i <= j /\ j <= i + 8 /\ ret j) ->
+  forall k s, GoodO k s ->
+    runsToN XS (4 * (17 + Bk_img)) s (GoodO (S k)) /\\
+    forall c, exists d, Retire ret c (4 * (17 + Bk_img)) d /\ d <= c + 9 * (4 * (17 + Bk_img)).
+Proof.
+  intros Hgap k s Hg. exact (output_char_cycles_final Bk_img ret ksafeGWN_img_final Hgap k s Hg).
+Qed.
+
+Eval vm_compute in Bk_img.
+'''
+hdr = '''(** * T14 lot 4 ter : [KSafeGWN] (engendré par scripts/mk-leafn.py à partir de KRTEmbedQ.v et KChain9.v).
+
+    [leaf_safe_QN], [ksafeGWN_of_dom], [ksafeGWN_img] : jumeaux comptés de [leaf_safe_Q], [ksafeGW_of_dom], [ksafeGW_img],
+    à l'interface [KCycleN.KernelExitQN_spec KB] près (le noyau compilé suivi de la sortie, lots 3a et 3c). *)
+
+'''
+body = ('Section LeafN.\n  Local Opaque instrs_kernel finfo_kernel req_stack_size_kernel.\n\n' + leaf + '\n' + of_dom + 'End LeafN.\n' + fin)
+open('proofs/kernel/KSafeN.v', 'w', encoding='utf8', newline='\n').write(hdr + head + body)
