@@ -285,7 +285,10 @@ Definition p8 : ptrofs := pofs Hp 8 eq_refl.
 Definition mA : mem := fst (Mem.alloc m0 0 16).
 Definition mB : mem := sto mA bfr 0 (Vptr bstk Ptrofs.zero).
 Definition mC : mem := sto mB bfr 4 (Vptr bcrt Ptrofs.zero).
-Definition mD : mem := sto mC bfr 8 Vundef.
+(** [Psw_a] (sauvegarde de [s0]) : store [Many32], donc des fragments [Vundef] et non quatre [Undef]. *)
+Definition stoM (m: mem) (b: block) (o: Z) (v: val) : mem :=
+  match Mem.store Many32 m b o v with Some m' => m' | None => m end.
+Definition mD : mem := stoM mC bfr 8 Vundef.
 
 Definition kmsg : int := Int.zero_ext 8 (Int.repr 72).
 Definition n0 : int := Int.add Int.zero (Int.repr 0).
@@ -342,15 +345,18 @@ Proof.
 Qed.
 Lemma FPerm_C : FPerm mC.
 Proof. unfold mC. apply FPerm_sto; [exact FPerm_B|]. exact st_C. Qed.
-Lemma st_D : Mem.store Mint32 mC bfr 8 Vundef = Some mD.
+Lemma st_D : Mem.store Many32 mC bfr 8 Vundef = Some mD.
 Proof.
-  unfold mD. apply store_ok; try lia; [exact FPerm_C | exists 2; lia].
+  unfold mD, stoM.
+  destruct (Mem.valid_access_store mC Many32 bfr 8 Vundef) as [m' E].
+  - split; [|exists 2; simpl; lia]. intros x Hx. simpl in Hx. eapply Mem.perm_implies; [apply FPerm_C; lia | constructor].
+  - rewrite E. reflexivity.
 Qed.
 
 Lemma Vinv_A : Vinv mA. Proof. destruct (Vinv_alloc m0 mA bfr Vinv0 nb0 alloc_eq) as [_ H]. exact H. Qed.
 Lemma Vinv_B : Vinv mB. Proof. apply (Vinv_store mA mB Mint32 bfr 0 (Vptr bstk Ptrofs.zero) Vinv_A st_B). Qed.
 Lemma Vinv_C : Vinv mC. Proof. apply (Vinv_store mB mC Mint32 bfr 4 (Vptr bcrt Ptrofs.zero) Vinv_B st_C). Qed.
-Lemma Vinv_D : Vinv mD. Proof. apply (Vinv_store mC mD Mint32 bfr 8 Vundef Vinv_C st_D). Qed.
+Lemma Vinv_D : Vinv mD. Proof. apply (Vinv_store mC mD Many32 bfr 8 Vundef Vinv_C st_D). Qed.
 
 Lemma lin b : b <> bmain -> forall z, (ZToReg (addrf b z) : W) = ZToReg (addrf b 0 + z).
 Proof.
@@ -476,12 +482,12 @@ Proof.
 Qed.
 Lemma step2 : exec_instr ge fmain (Pcfi_rel_offset (Int.repr 4)) Q2 mC = Next Q3 mC.
 Proof. reflexivity. Qed.
-Lemma step3 : exec_instr ge fmain (Psw X8 X2 (Ofsimm p8)) Q3 mC = Next Q4 mD.
+Lemma step3 : exec_instr ge fmain (Psw_a X8 X2 (Ofsimm p8)) Q3 mC = Next Q4 mD.
 Proof.
   cbn [exec_instr]. unfold exec_store. cbn [eval_offset]. rewrite R3_X2. cbn [Val.offset_ptr Mem.storev].
   rewrite pu_zero. change (Ptrofs.unsigned p8) with 8.
   change (Q3 X8) with (Q3 (IR X8)). rewrite R3_X8.
-  destruct (zle (8 + size_chunk Mint32) Ptrofs.modulus) as [_|C]; [|exfalso; rewrite (ptrofs_modulus32 Hp) in C; simpl in C; lia].
+  destruct (zle (8 + size_chunk Many32) Ptrofs.modulus) as [_|C]; [|exfalso; rewrite (ptrofs_modulus32 Hp) in C; simpl in C; lia].
   rewrite st_D. reflexivity.
 Qed.
 Lemma step4 : exec_instr ge fmain (Paddiw X8 X0 (Int.repr 0)) Q4 mD = Next Q5 mD. Proof. reflexivity. Qed.
@@ -532,7 +538,7 @@ Proof.
   rewrite pu_zero. change (Ptrofs.unsigned p4) with 4. exact st_C.
 Qed.
 
-Lemma h3 : memops_ok addrf mC Q3 (Psw X8 X2 (Ofsimm p8)).
+Lemma h3 : memops_ok addrf mC Q3 (Psw_a X8 X2 (Ofsimm p8)).
 Proof.
   cbn [memops_ok]. exists bfr, Ptrofs.zero. split; [exact R3_X2|]. split; [apply lin; exact fr_ne|].
   split. { rewrite pu_zero. change (Ptrofs.unsigned p8) with 8. lia. }
@@ -608,7 +614,7 @@ Proof.
   refine (xos 0 Q0 m0 (Pallocframe 16 p0) Q1 mB (11+n)%nat rs2 m2 PC0 ltac:(lia) eq_refl (or_intror h0) step0 _).
   refine (xos 1 Q1 mB (Psw X1 X2 (Ofsimm p4)) Q2 mC (10+n)%nat rs2 m2 PC1 ltac:(lia) eq_refl (or_intror h1) step1 _).
   refine (xos 2 Q2 mC (Pcfi_rel_offset (Int.repr 4)) Q3 mC (9+n)%nat rs2 m2 PC2 ltac:(lia) eq_refl (or_introl I) step2 _).
-  refine (xos 3 Q3 mC (Psw X8 X2 (Ofsimm p8)) Q4 mD (8+n)%nat rs2 m2 PC3 ltac:(lia) eq_refl (or_intror h3) step3 _).
+  refine (xos 3 Q3 mC (Psw_a X8 X2 (Ofsimm p8)) Q4 mD (8+n)%nat rs2 m2 PC3 ltac:(lia) eq_refl (or_intror h3) step3 _).
   refine (xos 4 Q4 mD (Paddiw X8 X0 (Int.repr 0)) Q5 mD (7+n)%nat rs2 m2 PC4 ltac:(lia) eq_refl (or_introl h4) step4 _).
   refine (xos 5 Q5 mD (Plabel 14%positive) Q6 mD (6+n)%nat rs2 m2 PC5 ltac:(lia) eq_refl (or_introl I) step5 _).
   refine (xos 6 Q6 mD (Paddiw X10 X0 (Int.repr 0)) Q7 mD (5+n)%nat rs2 m2 PC6 ltac:(lia) eq_refl (or_introl h6) step6 _).
@@ -1188,7 +1194,7 @@ Proof.
   refine (xos 0 Q0 m0 (Pallocframe 16 p0) Q1 mB (5+n)%nat rs2 m2 PC0 ltac:(lia) eq_refl (or_intror h0) step0 _).
   refine (xos 1 Q1 mB (Psw X1 X2 (Ofsimm p4)) Q2 mC (4+n)%nat rs2 m2 PC1 ltac:(lia) eq_refl (or_intror h1) step1 _).
   refine (xos 2 Q2 mC (Pcfi_rel_offset (Int.repr 4)) Q3 mC (3+n)%nat rs2 m2 PC2 ltac:(lia) eq_refl (or_introl I) step2 _).
-  refine (xos 3 Q3 mC (Psw X8 X2 (Ofsimm p8)) Q4 mD (2+n)%nat rs2 m2 PC3 ltac:(lia) eq_refl (or_intror h3) step3 _).
+  refine (xos 3 Q3 mC (Psw_a X8 X2 (Ofsimm p8)) Q4 mD (2+n)%nat rs2 m2 PC3 ltac:(lia) eq_refl (or_intror h3) step3 _).
   refine (xos 4 Q4 mD (Paddiw X8 X0 (Int.repr 0)) Q5 mD (1+n)%nat rs2 m2 PC4 ltac:(lia) eq_refl (or_introl h4) step4 _).
   refine (xos 5 Q5 mD (Plabel 14%positive) Q6 mD n rs2 m2 PC5 ltac:(lia) eq_refl (or_introl I) step5 _).
   exact K.

@@ -68,6 +68,9 @@ cp "$root/proofs/compcert-bridge/T8Prod.v" "$R"/
 (cd "$R" && rocq c "${flags[@]}" T8Prod.v > T8Prod.log 2>&1) || { grep -v "^Warning" "$R/T8Prod.log" | head -30; echo "ÉCHEC : T8Prod" >&2; exit 1; }
 cp "$root/proofs/compcert-bridge/T8Cons.v" "$R"/
 (cd "$R" && rocq c "${flags[@]}" T8Cons.v > T8Cons.log 2>&1) || { grep -v "^Warning" "$R/T8Cons.log" | head -30; echo "ÉCHEC : T8Cons" >&2; exit 1; }
+# Formes entières hors des deux programmes : sauts jr/jalr/tail (T8Forms) ; les calculs et branchements sont dans T8Link.
+cp "$root/proofs/compcert-bridge/T8Forms.v" "$R"/
+(cd "$R" && rocq c "${flags[@]}" T8Forms.v > T8Forms.log 2>&1) || { grep -v "^Warning" "$R/T8Forms.log" | head -30; echo "ÉCHEC : T8Forms" >&2; exit 1; }
 if [ $KERNEL = 1 ]; then
   cp "$root/proofs/compcert-bridge/T8Rz.v" "$R"/
   (cd "$R" && rocq c "${pflags[@]}" -Q "$KB" '' T8Rz.v > T8Rz.log 2>&1) || { grep -v "^Warning" "$R/T8Rz.log" | head -30; echo "ÉCHEC : T8Rz" >&2; exit 1; }
@@ -79,7 +82,7 @@ fi
 cp "$root/proofs/compcert-bridge/T8Sem.v" "$R"/
 (cd "$R" && rocq c "${flags[@]}" T8Sem.v > T8Sem.log 2>&1) || { grep -v "^Warning" "$R/T8Sem.log" | head -30; echo "ÉCHEC : T8Sem" >&2; exit 1; }
 # Axiomes de chaque théorème (attendu : aucun).
-{ echo "From t8 Require Import T8Producer T8Consumer T8Sim T8Link T8Mem T8Step T8Run T8Ext T8Run2 T8ExtConf T8Prod T8Cons T8Sem."
+{ echo "From t8 Require Import T8Producer T8Consumer T8Sim T8Link T8Mem T8Step T8Run T8Ext T8Run2 T8ExtConf T8Prod T8Cons T8Sem T8Forms."
   for f in Producer Consumer; do
     grep -E "^Theorem " "$R/T8$f.v" | sed -E 's/^Theorem ([A-Za-z0-9_]+) .*/\1/' | while read -r t; do echo "Print Assumptions $t."; done
   done; } > "$R/T8Assump.v"
@@ -89,7 +92,8 @@ for t in sim_runx; do echo "Print Assumptions T8Run2.$t." >> "$R/T8Assump.v"; do
 for t in sim_ext_void sim_ext_recv step_jalr0 and_lnot1; do echo "Print Assumptions T8Ext.$t." >> "$R/T8Assump.v"; done
 for t in sim_run steps_app; do echo "Print Assumptions T8Run.$t." >> "$R/T8Assump.v"; done
 for t in sim_instr_all; do echo "Print Assumptions T8Step.$t." >> "$R/T8Assump.v"; done
-for t in sim_lbu sim_sw sim_sw_ptr sim_sw_undef sim_add_ptr sim_allocframe rdb_storew_in rdb_storew_out load_store_in; do echo "Print Assumptions T8Mem.$t." >> "$R/T8Assump.v"; done
+for t in sim_instr_forms sim_jr sim_jalr sim_tail exec_fence_stuck; do echo "Print Assumptions T8Forms.$t." >> "$R/T8Assump.v"; done
+for t in psw_a_of_psw exec_psw_a mrel_many32 many32_to_int32 load_store_many32_in sim_lbu sim_sw sim_sw_ptr sim_sw_undef sim_add_ptr sim_allocframe rdb_storew_in rdb_storew_out load_store_in; do echo "Print Assumptions T8Mem.$t." >> "$R/T8Assump.v"; done
 # Relevé généré depuis les Theorem/Lemma/Corollary des fichiers (rien à tenir à la main) : T8Prod, T8Cons, T8Sem.
 for f in Prod Cons Sem; do grep -E "^(Theorem|Lemma|Corollary) " "$root/proofs/compcert-bridge/T8$f.v" | sed -E "s/^[A-Za-z]+ ([^ :(]+).*/\1/" | while read -r t; do echo "Print Assumptions T8$f.$t." >> "$R/T8Assump.v"; done; done
 (cd "$R" && rocq c "${flags[@]}" T8Assump.v > T8Assump.log 2>&1) || { cat "$R/T8Assump.log" | head; exit 1; }
@@ -104,8 +108,11 @@ if grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump.log" | grep -Ev "$OKAX" | grep -q .
 fi
 # Axiomes des théorèmes de T8Real (L3) et T8Kernel (L2) : les mêmes classiques/Parameters que ci-dessus, rien d'autre.
 { echo "From t8 Require Import T8Real."; [ $KERNEL = 1 ] && echo "From t8 Require Import T8Kernel T8KernelSp T8End T8Rz T8RzStep T8Conf."
-  for th in ia_restriction run_restriction run_restriction_priv translate_is_return cycle_restriction iaG_ia stepG_step stepG_addi stepG_add stepG_lui stepG_slli stepG_auipc stepG_lbu stepG_sw stepG_jal stepG_jalr stepG_beq run1_restriction run_restriction_metric run_restriction_priv_metric leak_addi leak_add leak_lui leak_slli leak_auipc leak_jal leak_lbu leak_sw leak_jalr leak_beq; do echo "Print Assumptions T8Real.$th."; done
-  if [ $KERNEL = 1 ]; then for th in ecall_contract_from_roundtrip ecall_contract_conf_weaken ecall_contract_conf_from_roundtrip reduce_Rm ctxs_roundtrip roundtrip_regs ecall_contract_from_kernel; do echo "Print Assumptions T8Kernel.$th."; done; for th in Wspec ksafeGWS_img phaseS ecall_exec ecall_exec_img ecall_contract_exec ecall_contract_img UEnv_code_same CodeReg_low own_disjoint dyn_cfg UEnv_code_mapped step_other_locals decode_actor abs_local_wspec diff_inv_hdiff trap_cell0 diff_step diff_inv_img ecall_exec_img_di ecall_exec_boot ecall_contract_conf_mono ecall_contract_conf_exec ecall_contract_conf_img; do echo "Print Assumptions T8KernelSp.$th."; done; for th in Rz_s0_prod Rz_s0_cons Rz_setr Rz_wrb Rz_storew; do echo "Print Assumptions T8Rz.$th."; done; for th in Rz_step_addi Rz_step_add Rz_step_lbu Rz_step_sw Rz_step_jal Rz_step_jalr0 Rz_step_beq Rz_step_bne Rz_step_blt Rz_step_bge Rz_step_bltu Rz_step_bgeu Rz_step_auipc; do echo "Print Assumptions T8RzStep.$th."; done; for th in confined_prod confined_cons; do echo "Print Assumptions T8Conf.$th."; done; for th in stepsE_ecall_plug w_of_event ecall_contract_img_event wspec_recv_empty wspec_recv_head ecall_end_to_end_conf ecall_contract_at_of_conf; do echo "Print Assumptions T8End.$th."; done; fi
+  for th in ia_restriction run_restriction run_restriction_priv translate_is_return cycle_restriction iaG_ia stepG_step stepG_addi stepG_add stepG_lui stepG_slli stepG_auipc stepG_lbu stepG_sw stepG_jal stepG_jalr stepG_beq stepG_sub stepG_and stepG_or stepG_xor stepG_slt stepG_sltu stepG_sll stepG_srl stepG_sra stepG_andi stepG_ori stepG_xori stepG_slti stepG_sltiu stepG_srli stepG_srai stepG_bne stepG_blt stepG_bge stepG_bltu stepG_bgeu run1_restriction run_restriction_metric run_restriction_priv_metric leak_addi leak_add leak_lui leak_slli leak_auipc leak_jal leak_lbu leak_sw leak_jalr leak_beq leak_sub leak_and leak_or leak_xor leak_slt leak_sltu leak_sll leak_srl leak_sra leak_andi leak_ori leak_xori leak_slti leak_sltiu leak_srli leak_srai leak_bne leak_blt leak_bge leak_bltu leak_bgeu; do echo "Print Assumptions T8Real.$th."; done
+  if [ $KERNEL = 1 ]; then for th in ecall_contract_from_roundtrip reduce_Rm ctxs_roundtrip roundtrip_regs ecall_contract_from_kernel ecall_contract_conf_weaken ecall_contract_conf_from_roundtrip; do echo "Print Assumptions T8Kernel.$th."; done; for th in Wspec ksafeGWS_img phaseS ecall_exec ecall_exec_img ecall_contract_exec ecall_contract_img UEnv_code_same CodeReg_low own_disjoint dyn_cfg UEnv_code_mapped step_other_locals decode_actor abs_local_wspec diff_inv_hdiff trap_cell0 diff_step diff_inv_img ecall_exec_img_di ecall_exec_boot ecall_contract_conf_mono ecall_contract_conf_exec ecall_contract_conf_img; do echo "Print Assumptions T8KernelSp.$th."; done; for th in stepsE_ecall_plug w_of_event ecall_contract_img_event wspec_recv_empty wspec_recv_head ecall_end_to_end_conf ecall_contract_at_of_conf; do echo "Print Assumptions T8End.$th."; done; fi
+  for th in Rz_s0_prod Rz_s0_cons Rz_setr Rz_wrb Rz_storew; do echo "Print Assumptions T8Rz.$th."; done
+  for th in Rz_step_addi Rz_step_add Rz_step_lbu Rz_step_sw Rz_step_jal Rz_step_jalr0 Rz_step_beq Rz_step_bne Rz_step_blt Rz_step_bge Rz_step_bltu Rz_step_bgeu Rz_step_auipc; do echo "Print Assumptions T8RzStep.$th."; done
+  for th in confined_prod confined_cons; do echo "Print Assumptions T8Conf.$th."; done
 } > "$R/T8Assump2.v"
 kf=(); [ $KERNEL = 1 ] && kf=(-Q "$KB" '')
 (cd "$R" && rocq c "${pflags[@]}" "${kf[@]}" T8Assump2.v > T8Assump2.log 2>&1) || { head -30 "$R/T8Assump2.log"; exit 1; }
@@ -165,4 +172,8 @@ if gen Producer "$R/producer.mut.json" "$U/producer.elf" "$U/producer.bin" "$R/T
 fi
 grep -q "^DIFF" "$R/T8Neg.out" || { echo "ÉCHEC : refus sans DIFF" >&2; exit 1; }
 echo "refusé comme attendu (recoupement AST / .s) : constante de l'AST du producteur modifiée"
+# Validation de traduction des programmes de test (449 théorèmes, ~10 min) : VALIDATE_TESTS=1.
+if [ "${VALIDATE_TESTS:-0}" = 1 ]; then CCDIR="$CC" OUT="$OUT/tests" bash "$root/scripts/t8-validate-tests.sh" "$B" | tail -1; fi
+# Couverture du dumper : tous les constructeurs entiers RV32IM émis, AST contre texte (36 compilations, ~1 min).
+if [ "${DUMP_COVERAGE:-1}" = 1 ]; then CCDIR="$CC" OUT="$OUT/dump-coverage" bash "$root/scripts/t8-dump-coverage.sh" | tail -1; fi
 echo "T8 : validation de traduction OK (hors confiance : voir docs/t8-compcert-riscv-coq-cadrage.md)"

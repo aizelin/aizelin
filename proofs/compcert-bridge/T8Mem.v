@@ -624,3 +624,87 @@ Proof.
     + exact Pr.
     + exact H4.
 Qed.
+
+(** * [Psw_a] : store [Many32] *)
+
+(** CompCert distingue [Psw] (store [Mint32]) de [Psw_a] (store [Many32], « any32 ») ; GNU [as] les assemble tous deux en [sw].
+    [encode_val Many32 v] est une suite de quatre fragments de [v], jamais des octets : aucune lecture d'octet de CompCert ne
+    rend un [Vint] dans la plage écrite, donc [mrel] n'a rien à y vérifier ; hors de la plage, les deux stores laissent la
+    mémoire inchangée.  Un store [Many32] se ramène ainsi à un store [Mint32] de la même valeur pour la relation [mrel]. *)
+
+Lemma encode_many32 v : encode_val Many32 v =
+  [Fragment v Q32 3; Fragment v Q32 2; Fragment v Q32 1; Fragment v Q32 0].
+Proof. destruct v; reflexivity. Qed.
+
+Lemma load_store_many32_in m m' b A0 v j k :
+  Mem.store Many32 m b A0 v = Some m' -> 0 <= j < 4 ->
+  Mem.load Mint8unsigned m' b (A0 + j) = Some (Vint k) -> False.
+Proof.
+  intros Hs Hj Hl.
+  pose proof (Mem.load_result _ _ _ _ _ Hl) as E.
+  rewrite (Mem.store_mem_contents _ _ _ _ _ _ Hs) in E. rewrite Maps.PMap.gss in E.
+  set (c := Maps.PMap.get b (Mem.mem_contents m)) in *.
+  pose proof (Mem.getN_setN_same (encode_val Many32 v) A0 c) as Hg.
+  remember (Mem.setN (encode_val Many32 v) A0 c) as C eqn:HC.
+  rewrite encode_many32 in Hg. cbn [length] in Hg. cbn [Mem.getN] in Hg.
+  injection Hg as G0 G1 G2 G3.
+  change (size_chunk_nat Mint8unsigned) with 1%nat in E. cbn [Mem.getN] in E.
+  assert (Hj4: j = 0 \/ j = 1 \/ j = 2 \/ j = 3) by lia.
+  destruct Hj4 as [-> | [-> | [-> | ->]]].
+  - replace (A0 + 0) with A0 in E by lia. rewrite G0 in E. unfold decode_val in E. simpl in E. discriminate.
+  - rewrite G1 in E. unfold decode_val in E. simpl in E. discriminate.
+  - replace (A0 + 2) with (A0 + 1 + 1) in E by lia. rewrite G2 in E. unfold decode_val in E. simpl in E. discriminate.
+  - replace (A0 + 3) with (A0 + 1 + 1 + 1) in E by lia. rewrite G3 in E. unfold decode_val in E. simpl in E. discriminate.
+Qed.
+
+(** Un store [Many32] réussi implique le store [Mint32] de la même valeur (mêmes taille, alignement et permission). *)
+Lemma many32_to_int32 m b A0 v mM :
+  Mem.store Many32 m b A0 v = Some mM -> exists mI, Mem.store Mint32 m b A0 v = Some mI.
+Proof.
+  intros Hs. pose proof (Mem.store_valid_access_3 _ _ _ _ _ _ Hs) as VA.
+  destruct (Mem.valid_access_store m Mint32 b A0 v) as [mI E].
+  - eapply Mem.valid_access_compat; [| | exact VA]; simpl; lia.
+  - exists mI. exact E.
+Qed.
+
+(** [mrel] passe du store [Mint32] au store [Many32] : les octets que CompCert peut relire sont un sous-ensemble. *)
+Lemma mrel_many32 addr m mI mM b A0 v s' :
+  Mem.store Mint32 m b A0 v = Some mI -> Mem.store Many32 m b A0 v = Some mM -> mrel addr mI s' -> mrel addr mM s'.
+Proof.
+  intros HI HM R b' o' k Hl. apply R.
+  destruct (eq_block b' b) as [->|Nb].
+  - destruct (zle A0 o') as [Hge|Hlt]; [destruct (zlt o' (A0 + 4)) as [Hlt|Hge4]|].
+    + exfalso. eapply (load_store_many32_in m mM b A0 v (o' - A0) k HM ltac:(lia)).
+      replace (A0 + (o' - A0)) with o' by lia. exact Hl.
+    + rewrite Mem.load_store_other with (1 := HI) (chunk' := Mint8unsigned) by (right; right; simpl; lia).
+      rewrite Mem.load_store_other with (1 := HM) (chunk' := Mint8unsigned) in Hl by (right; right; simpl; lia). exact Hl.
+    + rewrite Mem.load_store_other with (1 := HI) (chunk' := Mint8unsigned) by (right; left; simpl; lia).
+      rewrite Mem.load_store_other with (1 := HM) (chunk' := Mint8unsigned) in Hl by (right; left; simpl; lia). exact Hl.
+  - rewrite Mem.load_store_other with (1 := HI) (chunk' := Mint8unsigned) by (left; exact Nb).
+    rewrite Mem.load_store_other with (1 := HM) (chunk' := Mint8unsigned) in Hl by (left; exact Nb). exact Hl.
+Qed.
+
+(** Le pas de CompCert sur [Psw_a] : même adresse, même plage, store [Many32]. *)
+Lemma exec_psw_a (Hp: Archi.ptr64 = false) ge f m mM rs rsrc ra n b o v
+  (Hra: rs (IR ra) = Vptr b o) (Hv: rs (IR rsrc) = v)
+  (Hst: Mem.store Many32 m b (Ptrofs.unsigned (Ptrofs.add o n)) v = Some mM)
+  (Hrng: Ptrofs.unsigned (Ptrofs.add o n) + 4 <= 4294967296) :
+  exec_instr ge f (Psw_a rsrc ra (Ofsimm n)) rs m = Next (nextinstr rs) mM.
+Proof.
+  cbn [exec_instr]. unfold exec_store. cbn [eval_offset]. rewrite Hra, Hv. cbn [Val.offset_ptr Mem.storev].
+  rewrite Hst. destruct (zle (Ptrofs.unsigned (Ptrofs.add o n) + size_chunk Many32) Ptrofs.modulus) as [_|C];
+    [reflexivity | exfalso; rewrite (ptrofs_modulus32 Hp) in C; simpl in C; lia].
+Qed.
+
+(** Réunion : sur un état où [Psw] est simulé (store [Mint32] de la même valeur), [Psw_a] l'est avec le store [Many32]. *)
+Lemma psw_a_of_psw (addr: block -> Z -> Z) (Hp: Archi.ptr64 = false) ge f m mI mM rs s' rsrc ra n b o v
+  (Hra: rs (IR ra) = Vptr b o) (Hv: rs (IR rsrc) = v)
+  (HI: Mem.store Mint32 m b (Ptrofs.unsigned (Ptrofs.add o n)) v = Some mI)
+  (HM: Mem.store Many32 m b (Ptrofs.unsigned (Ptrofs.add o n)) v = Some mM)
+  (Hrng: Ptrofs.unsigned (Ptrofs.add o n) + 4 <= 4294967296)
+  (R: mrel addr mI s') :
+  exec_instr ge f (Psw_a rsrc ra (Ofsimm n)) rs m = Next (nextinstr rs) mM /\ mrel addr mM s'.
+Proof.
+  split; [exact (exec_psw_a Hp ge f m mM rs rsrc ra n b o v Hra Hv HM Hrng)|].
+  exact (mrel_many32 addr m mI mM b _ v s' HI HM R).
+Qed.
