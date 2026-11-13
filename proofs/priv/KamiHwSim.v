@@ -1,4 +1,4 @@
-(** * T14 lot 5.2 (énoncés et preuves, NON COMPILÉS) : une trace de [p4mm] est une simulation par pas de la spécification.
+(** * T14 lot 5.2 (compilé contre ~/final-main3) : une trace de [p4mm] est une simulation par pas de la spécification.
 
     Pour une exécution [os], [us], [ls] de [p4mm] (suite d'états, de mises à jour et d'étiquettes) dont le programme est
     chargé, [RR i s] dit que la machine de spécification [s] représente l'état [os i] (relation [PipeRel] de T14.3 puis
@@ -79,7 +79,8 @@ Section HwSim52.
   Local Notation eqseq := (equivalentLabelSeq (liftToMap1 (idElementwise (A:={x : SignatureT & SignT x})))).
   Local Notation ofsK := (SyntaxKind (Bit (Z.to_nat instrMemSizeLg))).
 
-  Local Notation MuIs := (@KamiHwProg.MuIs Registers mem instrMemSizeLg memSizeLg Hinstr1 Hinstr2 memInit).
+  Local Notation MuIs := (KamiHwProg.MuIs instrMemSizeLg).
+  Local Notation PSC := (KamiHwProg.proc_step_class instrMemSizeLg memSizeLg Hinstr1 Hinstr2 Hkmem1 Hkmem2 Hkmemdisj memInit Registers_ok mem_ok).
 
   Hypothesis Hloaded_stable : forall (km u: RegsT) (l: LabelT),
     Kami.Semantics.reachable km kamiProc -> Step kamiProc km u l -> MuIs km 0%nat -> MuIs (FMap.M.union u km) 0%nat.
@@ -112,8 +113,8 @@ Section HwSim52.
         destruct (KamiPipeRelD.p4mm_step_rel HPR (Hstep c)) as (u' & l' & Hs' & Heqv & HPR' & Hm).
         rewrite Ha in Hm. destruct Hm as (sr & Ha' & Hin).
         destruct (KamiPipeProg.retiring_spec Hinstr r sr Hret Hin) as [Hin' Hne].
-        pose proof (prelated_reach km tk s Hrel) as Hrk.
-        destruct (KamiHwProg.proc_step_class _ _ _ _ _ _ _ _ _ _ _ Hrel HP HMu Hs')
+        pose proof (KamiHwProg.prelated_reach instrMemSizeLg memSizeLg Hinstr1 Hinstr2 memInit km tk s Hrel) as Hrk.
+        destruct (PSC km tk s _ 0%nat u' l' Hrel HP HMu Hs')
           as [(s' & Hr' & Hm') | (Hst & m' & HM' & Hle & Hlt)].
         + exists s'. split; [exact Hm'|]. exists (FMap.M.union u' km), (l' :: tk).
           rewrite Hnext. split; [exact HPR'|]. split; [exact Hr'|].
@@ -123,8 +124,8 @@ Section HwSim52.
       - (* autres pas : bégaiement ou pas *)
         intros Hnret mid HP.
         destruct (KamiPipeRelD.p4mm_step_rel HPR (Hstep c)) as (u' & l' & Hs' & Heqv & HPR' & Hm).
-        pose proof (prelated_reach km tk s Hrel) as Hrk.
-        destruct (KamiHwProg.proc_step_class _ _ _ _ _ _ _ _ _ _ _ Hrel HP HMu Hs')
+        pose proof (KamiHwProg.prelated_reach instrMemSizeLg memSizeLg Hinstr1 Hinstr2 memInit km tk s Hrel) as Hrk.
+        destruct (PSC km tk s _ 0%nat u' l' Hrel HP HMu Hs')
           as [(s' & Hr' & Hm') | (Hst & m' & HM' & Hle & Hlt)].
         + right. exists s'. split; [exact Hm'|]. exists (FMap.M.union u' km), (l' :: tk).
           rewrite Hnext. split; [exact HPR'|]. split; [exact Hr'|].
