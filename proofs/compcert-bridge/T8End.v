@@ -71,7 +71,7 @@ Require Import processor.KernelUSysR.
 Open Scope Z_scope.
 
 Require Import KChain9 KChain10 KIsoMem KHwInv KImageHex2.
-Require Import t8.T8Kernel t8.T8KernelSp.
+Require Import t8.T8Kernel t8.T8KernelSp t8.T8ExtConf.
 Existing Instance KCompile.mem32. Existing Instance KCompile.mem32_ok.
 Existing Instance KCompile.localsL32. Existing Instance KCompile.localsL32_ok.
 Existing Instance KCompile.RV32I_bitwidth.
@@ -161,8 +161,11 @@ Qed.
 Definition EcallLink {mmio_spec : MMIOSpec} (s : st) (m : RiscvMachine.RiscvMachine) : Prop :=
   Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU s m /\ Rz s.
 
-(** Avec ce lien, la sortie de [ecall_contract_conf_img] fournit le contrat de [stepsE] pour toute mémoire CompCert confinée
-    à la pile de [p] et au code. *)
+(** Établi : avec [EcallLink] pour l'état avant ([s]) et pour l'état après ([s']) de l'[ecall], la reprise du noyau vérifie
+    [ecall_contract_conf] (T8Kernel.v) : le contrat dont la dernière composante ne porte que sur les mémoires CompCert
+    confinées à la pile de [p] et au code.  Ce n'est PAS le contrat [T8Ext.ecall_contract] de [stepsE], qui quantifie sur
+    toute mémoire liée : le contrat par mémoire [T8ExtConf.ecall_contract_at], utilisé par [stepsEc], se déduit de
+    [ecall_contract_conf] pour une mémoire confinée ([ecall_contract_at_of_conf], ci-dessous). *)
 Theorem ecall_end_to_end_conf {mmio_spec : MMIOSpec} cs curp ctxs qs R m0 mc0 h0
   (HD : Dyn imgP curp ctxs qs R m0 mc0 h0) (Hpmp : PmpAny h0) (Hhi : UHi (RiscvMachine.getMem m0))
   (Hnpc : RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4))
@@ -185,3 +188,11 @@ Qed.
 
 Print Assumptions wspec_recv_empty.
 Print Assumptions ecall_end_to_end_conf.
+
+(** Du contrat confiné du noyau au contrat par mémoire de [stepsEc] : il suffit que la mémoire CompCert [m] du point d'appel
+    vérifie [Conf] (pour [Conf := Confined …] : [T8Conf.confined_prod] / [confined_cons]). *)
+Lemma ecall_contract_at_of_conf Conf addr m s w s' :
+  Conf m -> ecall_contract_conf Conf addr s w s' -> ecall_contract_at addr m s w s'.
+Proof. intros C (A & B & D & E). exact (conj A (conj B (conj D (E m C)))). Qed.
+
+Print Assumptions ecall_contract_at_of_conf.
