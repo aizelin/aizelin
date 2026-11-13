@@ -42,7 +42,8 @@ Section SpecJump.
   Qed.
 
   Lemma exec_branch rs1 rs2 imm (c: bits 32 -> bits 32 -> bool) (s: MPrivMachine) :
-    (remu (spc s + fromImm imm) (ZToReg 4) /= ZToReg 0) = false ->
+    (c (MinimalMMIO.getReg (sregs s) rs1) (MinimalMMIO.getReg (sregs s) rs2) = true ->
+     (remu (spc s + fromImm imm) (ZToReg 4) /= ZToReg 0) = false) ->
     exists s', exec_free (Monads.Bind (getRegister rs1) (fun x => Monads.Bind (getRegister rs2) (fun y => Monads.Bind getPC (fun pc =>
        when (c x y) (let newPC := pc + fromImm imm in
          if (remu newPC (ZToReg 4) /= ZToReg 0) : bool then raiseExceptionWithInfo (ZToReg 0) (ZToReg 0) (id newPC) else setPC newPC))))) s = ONormal tt s'
@@ -51,7 +52,7 @@ Section SpecJump.
   Proof.
     intros Hal. rewrite exec_getreg_pc. cbv beta.
     destruct (c (MinimalMMIO.getReg (sregs s) rs1) (MinimalMMIO.getReg (sregs s) rs2)) eqn:Ec.
-    - unfold when. cbv beta zeta. rewrite Hal. cbv iota.
+    - pose proof (Hal eq_refl) as Hal'. unfold when. cbv beta zeta. rewrite Hal'. cbv iota.
       match goal with |- context [exec_free (setPC ?v) _] => destruct (exec_setpc v s) as (s1 & E1 & P1 & N1 & R1) end. exists s1. rewrite E1.
       repeat split; assumption.
     - unfold when. cbv beta zeta iota. exists s. split; [reflexivity|]. repeat split; reflexivity.

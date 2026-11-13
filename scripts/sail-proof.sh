@@ -92,7 +92,7 @@ compile() {
   rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "proofs/sail/$1.v" >"$WORK/$1.log" 2>&1 \
     || { grep -A12 "^Error" "$WORK/$1.log" | head -30; die "$1.v"; }
 }
-for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant SailBits SailBitsZ SailDecode SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailJump SailSpecJump; do
+for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant SailBits SailBitsZ SailDecode SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailJump SailSpecJump SailEquivJump; do
   echo "   $f"
   compile "$f"
 done
@@ -115,6 +115,12 @@ test "$n" -eq 7 || die "7 théorèmes attendus, $n impressions d'axiomes"
 bad="$(grep -E '^[A-Za-z_][A-Za-z0-9_.]* *:' "$WORK/SailEquiv.log" | grep -vE '^(Axioms|Warning|Error|File)' | grep -v 'functional_extensionality_dep' || true)"
 test -z "$bad" || die "axiome inattendu : $bad"
 echo "OK : 7 théorèmes d'équivalence, axiome unique functional_extensionality_dep"
+# Branchements : une impression d'axiomes, functional_extensionality_dep seulement.
+nj="$(grep -c '^Axioms:' "$WORK/SailEquivJump.log")"
+test "$nj" -eq 1 || die "SailEquivJump : 1 impression d'axiomes attendue, $nj"
+badj="$(grep -E '^[A-Za-z_][A-Za-z0-9_.]* *:' "$WORK/SailEquivJump.log" | grep -vE '^(Axioms|Warning|Error|File)' | grep -v 'functional_extensionality_dep' || true)"
+test -z "$badj" || die "SailEquivJump : axiome inattendu : $badj"
+echo "OK : equiv_BTYPE (six branchements, cible alignée), axiome unique functional_extensionality_dep"
 # Fichiers de décodage et de ponts (sans le modèle) : « Axiomes : aucun » est contrôlé.
 { echo "Require Import Aizelin.Sail.SailBits Aizelin.Sail.SailBitsZ Aizelin.Sail.SailDecodeZ Aizelin.Sail.SailDecodeZLemmas Aizelin.Sail.SailDecodeBridge."
   for f in SailBitsZ SailDecodeZ SailDecodeZLemmas SailDecodeBridge; do

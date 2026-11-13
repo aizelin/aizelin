@@ -133,16 +133,22 @@ une taille de terme prohibitive : une variable existentielle non résolue dans `
 tuées en silence quand d'autres compilations du dépôt saturaient les 12 Go de la machine. Un seul fichier de 29
 lemmes ne se termine pas dans un temps raisonnable (plus de 90 minutes) : d'où un fichier par instruction.
 
-## 5. Ce qui reste
+## 5. Compte par famille et ce qui reste
 
-Coûts estimés en jours de travail, pour la même méthode.
+État au 2026-11-13. « Équivalence » : exécution du modèle Sail = exécution de la spécification, états en relation.
+« Décodage » : mot de 32 bits ↔ instruction des deux côtés, enchaîné à l'exécution (`full_*`).
 
-| Reste | Estimation |
-|---|---|
-| Sauts et branchements : côté Sail fait pour une cible alignée ([`SailJump.v`](../proofs/sail/SailJump.v) : `jump_to`, six branchements, JAL, JALR) ; reste la relation d'état étendue à `nextPC`, l'effet de `setPC` côté spécification, puis le trap d'adresse mal alignée (étend l'état de Sail à `mtvec`, `mepc`, `mcause`, `mstatus` de 64 bits…) | 1 à 2 semaines |
-| Chargements et rangements (effets `MemRead`/`MemWrite`, plan mémoire et PMA de Sail contre `MinimalMMIO`) | 2 à 3 semaines |
-| Zicsr, instructions privilégiées, traps et PMP (les fonctions de lecture/écriture de CSR de Sail, la légalisation des champs) | 4 à 8 semaines |
-| Pas complet : fetch, interruptions (le `step` de la sortie Rocq est à rendre typable) | 2 à 3 semaines |
+| Famille (instructions) | Équivalence | Décodage | Reste |
+|---|---|---|---|
+| Calcul registre-registre (10), registre-immédiat (6), décalages par immédiat (3), `LUI`/`AUIPC` (2) : 21 | 21 / 21 | 21 / 21 | — |
+| Extension M : multiplications (4), divisions (2), restes (2) : 8 | 8 / 8 | 8 / 8 | — |
+| Branchements conditionnels (6) | 6 / 6, cible alignée (`SailEquivJump.v`) | 0 / 6 | décodage ; trap d'adresse mal alignée |
+| `JAL`, `JALR` (2) | côté Sail seulement, cible alignée (`SailJump.v`) ; côté spécification et relation : 0 / 2 | 0 / 2 | relation d'état, `rd := pc + 4`, décodage, trap |
+| Chargements (5), rangements (3) : 8 | 0 / 8 | 0 / 8 | mémoire dans l'interprète (`MemRead`/`MemWrite`), PMA et PMP ; 2 à 3 semaines |
+| `FENCE`, `FENCE.I`, `ECALL`, `EBREAK`, `MRET`, `WFI` (6) | 0 / 6 | 0 / 6 | instructions privilégiées et traps |
+| Zicsr (6) | 0 / 6 | 0 / 6 | fonctions de lecture/écriture de CSR de Sail, légalisation des champs |
+| Pas complet : fetch, interruptions | 0 | — | le `step` de la sortie Rocq est à rendre typable ; 2 à 3 semaines |
 
-L'ensemble : de l'ordre de deux mois et demi. Le décodage des 29 instructions de calcul est fait ; le point d'arrêt
-suivant est celui des sauts et des branchements.
+Total : 29 instructions sur 57 avec équivalence et décodage, 6 de plus avec équivalence seule. Le reste est estimé à
+environ deux mois : sauts et branchements jusqu'au décodage et au trap (1 à 2 semaines), chargements et rangements
+(2 à 3 semaines), Zicsr, privilégiées, traps et PMP (4 à 8 semaines), pas complet (2 à 3 semaines).
