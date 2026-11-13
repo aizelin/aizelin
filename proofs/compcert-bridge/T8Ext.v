@@ -83,7 +83,12 @@ Qed.
 
 (** Contrat du noyau à l'[ecall] (voir KernelAbi / Kernel.ctxs_trap) : les registres, hors [a1] qui reçoit [w], sont
     inchangés, le compteur reprend après l'[ecall], et la mémoire de ce programme (relation [mrel]) est conservée
-    (isolation C4). *)
+    (isolation C4).
+    DÉPASSÉ : ce contrat quantifie sur toute mémoire liée et le noyau ne le garantit pas pour une mémoire dont un bloc
+    recouvre la mémoire du noyau. Le contrat que le noyau établit est [T8Kernel.ecall_contract_conf] ; le contrat par
+    mémoire utilisé par [T8ExtConf.stepsEc] s'en déduit pour une mémoire confinée ([T8End.ecall_contract_at_of_conf]).
+    Les théorèmes qui portent sur [stepsE] (ce fichier, [T8Run2], [T8Prod], [T8Cons], [T8Sem]) restent valides mais
+    relatifs à ce contrat non confiné. *)
 Definition ecall_contract (addr: block -> Z -> Z) (s: st) (w: W) (s': st) : Prop :=
   (forall x, 0 <= x < MB -> x <> 11 -> regs s' x = regs s x) /\ regs s' 11 = w /\
   pc s' = Utility.add (pc s) (ZToReg 4) /\
