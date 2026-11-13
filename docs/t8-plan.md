@@ -71,3 +71,7 @@ Rien de ceci n'est fait ; `expand`, `isize` et le générateur de ces formes vie
 ## Rejeu en clone neuf de la tête fusionnée (10b17d8, 2026-11-13)
 
 Même commande que ci-dessus, sur `t8-compcert-riscv-coq` après la fusion de `t8-kernel-link` (`T8Rz`, `T8RzStep`, `T8Conf`), `t8-concrete-run` et `t8-dumper` : code 0, 34 min de calcul, 423 théorèmes de validation de traduction, mêmes axiomes distincts. Ne sont pas couverts : les commits des branches de lot postérieurs (`consumer_msg_prefix`, formes mémoire et M, contrat confiné branché sur `stepsE`).
+
+## Rejeu en clone neuf de la tête ecaaa06 (2026-11-13)
+
+`scripts/t8-rejeu-neuf.sh` via `~/bl.sh 8`, `CCDIR=~/compcert-dump` : code 0, 445 théorèmes, 518 relevés d'axiomes ; axiomes distincts inchangés. `T8ExtConf`, `T8Conf` et `T8ConfRun` sont compilés et relevés. Reste : boucles de L1 sur `sim_runx_c` (`T8ProdInv`, `T8ConsInv`), `Rz` le long des segments (`T8RzRun`), preuve d'`EcallLink`, théorème de bout en bout, formes mémoire et M.
