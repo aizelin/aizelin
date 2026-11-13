@@ -215,11 +215,11 @@ State on 2026-11-13. "Equivalence": execution of the Sail model = execution of t
 | M extension: multiplications (4), divisions (2), remainders (2): 8 | 8 / 8 | 8 / 8 | — |
 | Conditional branches (6) | 6 / 6, aligned target (`SailEquivJump.v`) | 6 / 6 (`full_BEQ`…`full_BGEU`, with `rel2` and alignment of the taken branch) | misaligned-target trap |
 | `JAL`, `JALR` (2) | 2 / 2, aligned target, with `snpc = spc + 4` (`SailEquivJump2.v`) | 2 / 2 (`full_JAL`, `full_JALR`, same hypotheses) | misaligned-target trap |
-| Loads (5), stores (3): 8 | 0 / 8 | 0 / 8 | memory in the interpreter (`MemRead`/`MemWrite`), PMA and PMP; 2 to 3 weeks |
+| Loads (5), stores (3): 8 | 2 / 8 (`LW`, `SW`: `equiv_LW`, `equiv_SW`, `SailEquivMem.v`, under narrow restrictions: M mode, `MPRV` = 0, inactive PMP, aligned address) | 2 / 8 (decoding only: `dec_LW`, `dec_SW`; not yet chained to execution) | `LB`, `LH`, `LBU`, `LHU`, `SB`, `SH`; lift the restrictions (U mode with active PMP, `MPRV`, misaligned, faults); chain decoding and execution |
 | `FENCE`, `FENCE.I`, `ECALL`, `EBREAK`, `MRET`, `WFI` (6) | 0 / 6 | 0 / 6 | privileged instructions and traps |
 | Zicsr (6) | 0 / 6 | 0 / 6 | Sail's CSR read/write functions, field legalisation |
 | Full step: fetch, interrupts | 0 | — | the `step` of the Rocq output has to be made typable; 2 to 3 weeks |
 
-Total: 37 of 57 instructions with equivalence and decoding (the 8 jumps under the hypotheses of §4 ter). The remainder is estimated at
+Total: 37 of 57 instructions with equivalence and chained decoding (the 8 jumps under the hypotheses of §4 ter), plus 2 (`LW`, `SW`) with execution equivalence under narrow restrictions and decoding alone: 39 of 57 for execution equivalence, 18 remaining (6 memory accesses, 6 privileged, 6 Zicsr). The remainder is estimated at
 about two months: jump trap (1 week), loads and stores (2 to 3 weeks),
 Zicsr, privileged instructions, traps and PMP (4 to 8 weeks), full step (2 to 3 weeks).
