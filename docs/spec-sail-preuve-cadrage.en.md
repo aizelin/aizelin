@@ -163,6 +163,12 @@ Lemmas done (one per Sail function traversed, `SailMemPmp.v`, no axiom):
   at `OFF` (no active entry); conclusion: `None` (access allowed), state unchanged. The user case, active entries and
   locked entries are not handled.
 
+Next lemma, unfinished: `translateAddr` in machine mode without MMU (expected result: physical address = virtual
+address extended to 34 bits, state unchanged). Checked by reflexivity: `satp_mode Machine = Bare` and
+`is_shadow_stack_access (Load Data) = false`. Obstacle: `is_svukte_qualified` reads `senvcfg` through `read_senvcfg`,
+whose register reads (under a type ascription) do not yet reduce in `run`; a tactic rewriting arbitrary register
+reads is needed before tackling this function.
+
 ## 5. Count per family and what remains
 
 State on 2026-11-13. "Equivalence": execution of the Sail model = execution of the specification, states related.

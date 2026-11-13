@@ -163,6 +163,12 @@ Lemmes faits (un par fonction Sail traversée, `SailMemPmp.v`, aucun axiome) :
   `A` à `OFF` (aucune entrée active) ; conclusion : `None` (accès autorisé), état inchangé. Le cas utilisateur, les
   entrées actives et les entrées verrouillées ne sont pas traités.
 
+Prochain lemme, non terminé : `translateAddr` en mode machine sans MMU (résultat attendu : adresse physique = adresse
+virtuelle étendue à 34 bits, état inchangé). Vérifiés par réflexivité : `satp_mode Machine = Bare` et
+`is_shadow_stack_access (Load Data) = false`. Obstacle : `is_svukte_qualified` lit `senvcfg` par `read_senvcfg`, dont
+les lectures de registres (sous annotation de type) ne se réduisent pas encore dans `run` ; il faut une tactique de
+réécriture des lectures de registre arbitraires avant d'attaquer cette fonction.
+
 ## 5. Compte par famille et ce qui reste
 
 État au 2026-11-13. « Équivalence » : exécution du modèle Sail = exécution de la spécification, états en relation.
