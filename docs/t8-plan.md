@@ -90,3 +90,8 @@ Déjà établi et rejoué en clone neuf (344ad62) : validation de traduction (AS
 Hors périmètre ou hypothèses qui demeurent (à dire dans `tcb.md`) : port de sortie `0x1001200c` (option A ; `consumer_msg_prefix` s'arrête au `sw`) ; correspondance des événements CompCert et des messages du noyau, non commencée ; dumper `AsmToJSON`, `Asmexpand` extrait, imprimeur, `as`/`ld` non vérifiés ; `external_functions_sem = sys_sem` (Parameter), `Archi.ptr64 = false`, état de départ `sp = 0x6000`, `ra = 0x200c` différent d'`Asm.initial_state` ; deux processus.
 
 À faire (clôture) : rejeu en clone neuf de la tête finale (`~/bl.sh 8 scripts/t8-rejeu-neuf.sh`, `CCDIR` construit avec le patch courant) ; `tcb.md` et README alignés sur les énoncés ; fusion de `main` dans la branche avant la fusion finale (les branches ne sont pas rebasées dessus) ; tag.
+
+Compléments à la liste (relecture indépendante, 2026-11-13) :
+6. Lien entre l'image du noyau et les binaires de `T8Prod`/`T8Cons` : `Dyn`/`Hdiff` sont déchargées au premier état utilisateur de l'image, sans lien avec les binaires compilés (`T8End`, point (a)) — `t8-kernel-link`.
+7. Enchaînement de plusieurs `ecall` : suivre `Hdiff` et les files `qs` d'une ronde à l'autre (`T8End`, point 7) ; le théorème de bout en bout (4) ne s'énonce pas pour des boucles sans lui — `t8-kernel-link`.
+8. Hypothèse d'ordonnancement « file vide à chaque réception » (`consumer_run_loop`, `T8End` point 5), à lister avec les hypothèses qui demeurent.

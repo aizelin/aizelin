@@ -90,3 +90,8 @@ To do (proofs):
 Out of scope or hypotheses that remain (to be stated in `tcb.md`): output port `0x1001200c` (option A; `consumer_msg_prefix` stops at the `sw`); correspondence between CompCert events and kernel messages, not started; the `AsmToJSON` dumper, extracted `Asmexpand`, printer, `as`/`ld` not verified; `external_functions_sem = sys_sem` (Parameter), `Archi.ptr64 = false`, start state `sp = 0x6000`, `ra = 0x200c` different from `Asm.initial_state`; two processes.
 
 To do (closing): fresh-clone replay of the final head (`~/bl.sh 8 scripts/t8-rejeu-neuf.sh`, `CCDIR` built with the current patch); `tcb.md` and README aligned with the statements; merge `main` into the branch before the final merge (the branches are not rebased on it); tag.
+
+Additions to the list (independent review, 2026-11-13):
+6. Link between the kernel image and the binaries of `T8Prod`/`T8Cons`: `Dyn`/`Hdiff` are discharged at the image's first user state, with no link to the compiled binaries (`T8End`, point (a)) — `t8-kernel-link`.
+7. Chaining several `ecall`s: follow `Hdiff` and the queues `qs` from one round to the next (`T8End`, point 7); the end-to-end theorem (4) cannot be stated for loops without it — `t8-kernel-link`.
+8. Scheduling hypothesis "empty queue at every receive" (`consumer_run_loop`, `T8End` point 5), to be listed among the hypotheses that remain.
