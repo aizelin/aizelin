@@ -157,7 +157,18 @@ Qed.
 (** Point 1 (lien état réduit ↔ machine de la trappe).  L'énoncé qui manque : pour l'état réduit [s] atteint par la simulation
     CompCert au point d'un [ecall] et pour toute machine [m] de la trappe donnée par [ecall_exec_img] au départ [(m0,mc0,h0)],
     [s] est en relation avec [m] et ses emplacements non registres sont nuls.  Il se démontre par [run1_restriction] le long
-    du segment utilisateur puis le déterminisme de la machine réelle (pas de MMIO dans le segment) ; ce n'est pas fait. *)
+    du segment utilisateur puis le déterminisme de la machine réelle (pas de MMIO dans le segment) ; ce n'est pas fait.
+    Ce qui manque, précisément :
+    (a) la relation de départ [Rm DomU s0 m0] entre l'état réduit initial de [T8Prod] / [T8Cons] (registres de CompCert,
+        [sp = 0x6000], octets de [Genv.init_mem] au plan plat) et le premier état utilisateur [m0] de l'image (registres,
+        octets du code et de la pile de [p] dans la RAM réelle) : il faut relire les octets de l'image du noyau contre
+        [T8Producer.img] / [T8Consumer.img] ;
+    (b) pour chaque instruction du segment, l'application de [run1_restriction] (un pas réduit se relève en un pas de la
+        machine réelle, sous [PmpAny] et [OwnSt]) en gardant [Rm DomU] ; l'instruction lue par la machine est celle de
+        [expand], par [CodeReg] ;
+    (c) le déterminisme de la machine réelle sur ce segment (pas de MMIO), pour identifier la machine ainsi atteinte avec
+        la machine [m] de la trappe quantifiée par [ecall_exec_img] ;
+    (d) [Dyn] relié à l'état de départ concret (aujourd'hui seulement pour le premier état utilisateur de l'image). *)
 Definition EcallLink {mmio_spec : MMIOSpec} (s : st) (m : RiscvMachine.RiscvMachine) : Prop :=
   Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU s m /\ Rz s.
 
