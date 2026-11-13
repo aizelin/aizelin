@@ -75,3 +75,18 @@ Même commande que ci-dessus, sur `t8-compcert-riscv-coq` après la fusion de `t
 ## Rejeu en clone neuf de la tête ecaaa06 (2026-11-13)
 
 `scripts/t8-rejeu-neuf.sh` via `~/bl.sh 8`, `CCDIR=~/compcert-dump` : code 0, 445 théorèmes, 518 relevés d'axiomes ; axiomes distincts inchangés. `T8ExtConf`, `T8Conf` et `T8ConfRun` sont compilés et relevés. Reste : boucles de L1 sur `sim_runx_c` (`T8ProdInv`, `T8ConsInv`), `Rz` le long des segments (`T8RzRun`), preuve d'`EcallLink`, théorème de bout en bout, formes mémoire et M.
+
+## Reste avant la relecture en vue de `main` (2026-11-13)
+
+Déjà établi et rejoué en clone neuf (344ad62) : validation de traduction (AST dumpé = octets), simulation par instruction des formes des deux programmes, composition `sim_run`/`sim_runx`, restriction de l'interprétation réelle (L3), contrat du noyau (L2, confiné : `ecall_contract_conf_img`), contrat par mémoire `ecall_contract_at` et `sim_runx_c` (`T8ExtConf.v`), `Confined` sous `Vinv` (`T8Conf`, `T8ConfRun`), exécutions concrètes (L1), décision L5 = A.
+
+À faire (preuves) :
+1. Boucles de L1 sur `sim_runx_c` : `T8ProdInv.v`, `T8ConsInv.v` (invariants, conservation de `Vinv` le long de `runx_ok`), puis `producer_run_loop`, `consumer_run_loop` et leurs versions `_sys` sur le contrat confiné — `t8-concrete-run`.
+2. `Rz` le long des segments (`T8RzRun.v`, `Rz_stepsEc`) — `t8-kernel-link`.
+3. Démonstration d'`EcallLink` (`T8End.v`) : l'état réduit atteint par `sim_runx_c` au point d'un `ecall` est en relation avec la machine de la trappe — `t8-kernel-link`.
+4. Théorème de bout en bout composant L1 (`sim_runx_c`), L3 (`run_restriction`) et L2 (`ecall_end_to_end_conf`), hypothèses explicites et relevé d'axiomes — `t8-kernel-link`.
+5. Formes sans simulation : `mul*`/`div*`/`rem*`, `lb`/`lh`/`lhu`/`lw`, `sb`/`sh`, `Ploadsymbol_high` ; `Pbtbl` non validée — `t8-concrete-run` (`T8Link`, `T8Step`, `T8Mem`) et `t8-ast-dump` (`T8Forms.v`).
+
+Hors périmètre ou hypothèses qui demeurent (à dire dans `tcb.md`) : port de sortie `0x1001200c` (option A ; `consumer_msg_prefix` s'arrête au `sw`) ; correspondance des événements CompCert et des messages du noyau, non commencée ; dumper `AsmToJSON`, `Asmexpand` extrait, imprimeur, `as`/`ld` non vérifiés ; `external_functions_sem = sys_sem` (Parameter), `Archi.ptr64 = false`, état de départ `sp = 0x6000`, `ra = 0x200c` différent d'`Asm.initial_state` ; deux processus.
+
+À faire (clôture) : rejeu en clone neuf de la tête finale (`~/bl.sh 8 scripts/t8-rejeu-neuf.sh`, `CCDIR` construit avec le patch courant) ; `tcb.md` et README alignés sur les énoncés ; fusion de `main` dans la branche avant la fusion finale (les branches ne sont pas rebasées dessus) ; tag.
