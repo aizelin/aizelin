@@ -188,6 +188,7 @@ Lemmas done (one per Sail function traversed, `SailMemPmp.v`, no axiom):
   PBMT_PMA Machine paddr 4 false false false false`; all sixteen `pmpcfg` with A = OFF; readable PMA region covering
   `paddr` over four bytes; `paddr` four-byte aligned; `htif_tohost_base = None`. Conclusion: read succeeds, state
   unchanged, `Ok (autocast data, default_meta)` with `uint data` = little-endian word of the four bytes at `paddr`.
+- `SailMemWrite.v` (`uint_to_bytes4`, `runm_write_ram4`, no axiom): **exact restrictions**: `write_ram Write_plain (Store Data)`, 4 bytes; conclusion: success, registers unchanged, the memory receives the four bytes of `data` little-endian (`memwrite`). First link of the SW write path.
 - `SailMemAccess.v` (`runm_execute_LW`, axioms: only the model functions `plat_term_write` and `load_reservation`,
   checked against `axiomes-modele.txt`): **exact restrictions**: LW (`execute_LOAD imm rs1 rd false 4`); current privilege
   Machine and `mstatus.MPRV` = 0; address `rs1 + imm` four-byte aligned; all sixteen `pmpcfg` with A = OFF; readable PMA

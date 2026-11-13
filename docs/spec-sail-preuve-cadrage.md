@@ -188,6 +188,7 @@ Lemmes faits (un par fonction Sail traversée, `SailMemPmp.v`, aucun axiome) :
   PBMT_PMA Machine paddr 4 false false false false` ; seize `pmpcfg` à A = OFF ; région PMA lisible couvrant `paddr` sur
   quatre octets ; `paddr` aligné sur quatre octets ; `htif_tohost_base = None`. Conclusion : lecture réussie, état
   inchangé, `Ok (autocast data, default_meta)` avec `uint data` = mot little-endian des quatre octets à `paddr`.
+- `SailMemWrite.v` (`uint_to_bytes4`, `runm_write_ram4`, aucun axiome) : **restrictions exactes** : `write_ram Write_plain (Store Data)`, 4 octets ; conclusion : réussite, registres inchangés, la mémoire reçoit les quatre octets de `data` en little-endian (`memwrite`). Premier maillon du chemin d'écriture de SW.
 - `SailMemAccess.v` (`runm_execute_LW`, axiomes : seulement les fonctions du modèle `plat_term_write` et `load_reservation`,
   contrôlées contre `axiomes-modele.txt`) : **restrictions exactes** : LW (`execute_LOAD imm rs1 rd false 4`) ;
   privilège courant Machine et `mstatus.MPRV` = 0 ; adresse `rs1 + imm` alignée sur quatre octets ; seize `pmpcfg` à A = OFF ;
