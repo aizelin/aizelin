@@ -95,3 +95,7 @@ Compléments à la liste (relecture indépendante, 2026-11-13) :
 6. Lien entre l'image du noyau et les binaires de `T8Prod`/`T8Cons` : `Dyn`/`Hdiff` sont déchargées au premier état utilisateur de l'image, sans lien avec les binaires compilés (`T8End`, point (a)) — `t8-kernel-link`.
 7. Enchaînement de plusieurs `ecall` : suivre `Hdiff` et les files `qs` d'une ronde à l'autre (`T8End`, point 7) ; le théorème de bout en bout (4) ne s'énonce pas pour des boucles sans lui — `t8-kernel-link`.
 8. Hypothèse d'ordonnancement « file vide à chaque réception » (`consumer_run_loop`, `T8End` point 5), à lister avec les hypothèses qui demeurent.
+
+## État au 2026-11-13 (soir)
+
+Faits : `T8RzSeg.v` (`StepRz` de chaque forme de `expand`), `T8RzRun2.v` (`sim_runx_cz` : `Rz` à chaque `ecall` des segments). `EcallLink` n'est pas démontrée ; ce qui lui manque, chiffré par `t8-kernel-link` : (a) `Rm DomU s0 m0` entre l'état réduit de départ de `T8Prod`/`T8Cons` et le premier état utilisateur de l'image (octets de l'image contre `T8Producer.img`, `sp = 0x6000`) ; (b) `run1_restriction` instruction par instruction le long du segment ; (c) déterminisme de la machine réelle sans MMIO pour identifier `m` de `ecall_exec_img` ; (d) `Dyn` relié à l'état de départ concret. Le bout en bout en dépend ; travail de plusieurs jours.

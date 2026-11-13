@@ -95,3 +95,7 @@ Additions to the list (independent review, 2026-11-13):
 6. Link between the kernel image and the binaries of `T8Prod`/`T8Cons`: `Dyn`/`Hdiff` are discharged at the image's first user state, with no link to the compiled binaries (`T8End`, point (a)) — `t8-kernel-link`.
 7. Chaining several `ecall`s: follow `Hdiff` and the queues `qs` from one round to the next (`T8End`, point 7); the end-to-end theorem (4) cannot be stated for loops without it — `t8-kernel-link`.
 8. Scheduling hypothesis "empty queue at every receive" (`consumer_run_loop`, `T8End` point 5), to be listed among the hypotheses that remain.
+
+## Status on 2026-11-13 (evening)
+
+Done: `T8RzSeg.v` (`StepRz` for every form of `expand`), `T8RzRun2.v` (`sim_runx_cz`: `Rz` at every `ecall` of the segments). `EcallLink` is not proved; what it still needs, counted by `t8-kernel-link`: (a) `Rm DomU s0 m0` between the starting reduced state of `T8Prod`/`T8Cons` and the image's first user state (image bytes against `T8Producer.img`, `sp = 0x6000`); (b) `run1_restriction` instruction by instruction along the segment; (c) determinism of the real machine without MMIO to identify `m` of `ecall_exec_img`; (d) `Dyn` tied to the concrete starting state. The end-to-end theorem depends on them; several days of work.
