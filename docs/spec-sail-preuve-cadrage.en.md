@@ -175,7 +175,10 @@ Lemmas done (one per Sail function traversed, `SailMemPmp.v`, no axiom):
   and readable; conclusion: access information `CannotSplit`, granule 0, state unchanged. The content of `pma_regions`
   for the core configuration (RAM) remains to be linked.
 - `run_within_mmio_readable_none` (`SailMemRead.v`, no axiom): **exact restriction**: `st htif_tohost_base = None`;
-  conclusion: `within_mmio_readable` returns false (the core has neither CLINT nor SIG), state unchanged. Axioms: the statement cites `translateAddr`, which
+  conclusion: `within_mmio_readable` returns false (the core has neither CLINT nor SIG), state unchanged.
+- `SailRunMem.v` (no axiom): the interpreter `runm`, which adds the `MemRead` effect to `runG` (byte memory,
+  little-endian value); `runG_to_runm` lifts every lemma already proved. `MemWrite` stays refused until `SW`.
+  Remaining: the `from_bytes_le` ∘ `bytes_of_bv` round trip of `read_ram` (value read = 4-byte word of the memory). Axioms: the statement cites `translateAddr`, which
   mentions the parameter `rv32d.plat_term_write` (from `axiomes-modele.txt`) without the proof using it.
 
 ## 5. Count per family and what remains

@@ -175,7 +175,10 @@ Lemmes faits (un par fonction Sail traversée, `SailMemPmp.v`, aucun axiome) :
   `pma_regions` et lisible ; conclusion : information d'accès `CannotSplit`, granularité 0, état inchangé. Le contenu de
   `pma_regions` pour la configuration du cœur (RAM) reste à relier.
 - `run_within_mmio_readable_none` (`SailMemRead.v`, aucun axiome) : **restriction exacte** : `st htif_tohost_base = None` ;
-  conclusion : `within_mmio_readable` rend faux (le cœur n'a ni CLINT ni SIG), état inchangé. Axiomes : l'énoncé cite `translateAddr`, qui
+  conclusion : `within_mmio_readable` rend faux (le cœur n'a ni CLINT ni SIG), état inchangé.
+- `SailRunMem.v` (aucun axiome) : l'interprète `runm`, qui ajoute à `runG` l'effet `MemRead` (mémoire d'octets,
+  valeur little-endian) ; `runG_to_runm` relève tout lemme déjà démontré. `MemWrite` reste refusé jusqu'à `SW`.
+  Reste : l'aller-retour `from_bytes_le` ∘ `bytes_of_bv` de `read_ram` (valeur lue = mot de 4 octets de la mémoire). Axiomes : l'énoncé cite `translateAddr`, qui
   mentionne le paramètre `rv32d.plat_term_write` (de `axiomes-modele.txt`) sans que la preuve s'en serve.
 
 ## 5. Compte par famille et ce qui reste
