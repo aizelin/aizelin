@@ -106,4 +106,28 @@ Section HwSim.
     forall n c s, R c s -> runsToN step n s P ->
       exists d s', c <= d /\ d <= c + 9 * n /\ R d s' /\ P s'.
   Proof. intros Hs Hgap n c s HR Hr. exact (cycles_bound_R_aux R ret P Hs Hgap n s Hr c HR). Qed.
+  (** ** Forme avec horloge : indices de pas de Kami et cycles
+
+      Quand un cycle d'horloge est plusieurs pas de Kami (l'ordonnanceur de [bsc] exécute les règles d'un cycle l'une
+      après l'autre), on indexe la simulation par les pas et on mesure le temps par [time] (croissante) : [time i] est le
+      cycle auquel l'état avant le pas [i] est disponible.  [HG] : à partir de tout indice [i], un pas retirant [j >= i]
+      laisse l'état suivant disponible au plus 9 cycles après celui de [i]. *)
+  Theorem cycles_bound_T (R : nat -> State -> Prop) (ret : nat -> bool) (time : nat -> nat) (P : State -> Prop) :
+    HwSimR R ret ->
+    (forall i j, i <= j -> time i <= time j) ->
+    (forall i, exists j, i <= j /\ ret j = true /\ time (S j) <= time i + 9) ->
+    forall n i s, R i s -> runsToN step n s P ->
+      exists d s', i <= d /\ time d <= time i + 9 * n /\ R d s' /\ P s'.
+  Proof.
+    intros Hs Hmono HG n i s HR Hr. revert i HR.
+    induction Hr as [n s P0 HP | n s P0 mid Hstep Hmid IH]; intros i HR.
+    - exists i, s. repeat split; auto; lia.
+    - destruct (HG i) as (j & Hij & Hj & Ht).
+      assert (Hjw : j <= i + (j - i)) by lia.
+      destruct (window_step R ret Hs (j - i) i s mid HR Hstep (ex_intro _ j (conj Hij (conj Hjw Hj))))
+        as (i1 & s1 & A & B & C & D).
+      destruct (IH s1 C i1 D) as (d & s' & E & F & G & H).
+      pose proof (Hmono i1 (S j) ltac:(lia)) as M1.
+      exists d, s'. repeat split; auto; lia.
+  Qed.
 End HwSim.
