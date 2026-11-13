@@ -75,3 +75,18 @@ Same command as above, on `t8-compcert-riscv-coq` after merging `t8-kernel-link`
 ## Fresh-clone replay of head ecaaa06 (2026-11-13)
 
 `scripts/t8-rejeu-neuf.sh` via `~/bl.sh 8`, `CCDIR=~/compcert-dump`: exit 0, 445 theorems, 518 axiom reports; distinct axioms unchanged. `T8ExtConf`, `T8Conf` and `T8ConfRun` are compiled and reported. Remaining: L1 loops on `sim_runx_c` (`T8ProdInv`, `T8ConsInv`), `Rz` along the segments (`T8RzRun`), the proof of `EcallLink`, the end-to-end theorem, memory and M forms.
+
+## Remaining before the review for `main` (2026-11-13)
+
+Established and replayed in a fresh clone (344ad62): translation validation (dumped AST = bytes), per-instruction simulation of the forms of both programs, `sim_run`/`sim_runx` composition, restriction of the real interpretation (L3), the kernel's contract (L2, confined: `ecall_contract_conf_img`), the per-memory contract `ecall_contract_at` and `sim_runx_c` (`T8ExtConf.v`), `Confined` under `Vinv` (`T8Conf`, `T8ConfRun`), concrete executions (L1), decision L5 = A.
+
+To do (proofs):
+1. L1 loops on `sim_runx_c`: `T8ProdInv.v`, `T8ConsInv.v` (invariants, preservation of `Vinv` along `runx_ok`), then `producer_run_loop`, `consumer_run_loop` and their `_sys` versions on the confined contract — `t8-concrete-run`.
+2. `Rz` along the segments (`T8RzRun.v`, `Rz_stepsEc`) — `t8-kernel-link`.
+3. Proof of `EcallLink` (`T8End.v`): the reduced state reached by `sim_runx_c` at the point of an `ecall` is related to the trap machine — `t8-kernel-link`.
+4. End-to-end theorem composing L1 (`sim_runx_c`), L3 (`run_restriction`) and L2 (`ecall_end_to_end_conf`), explicit hypotheses and axiom report — `t8-kernel-link`.
+5. Forms without simulation: `mul*`/`div*`/`rem*`, `lb`/`lh`/`lhu`/`lw`, `sb`/`sh`, `Ploadsymbol_high`; `Pbtbl` not validated — `t8-concrete-run` (`T8Link`, `T8Step`, `T8Mem`) and `t8-ast-dump` (`T8Forms.v`).
+
+Out of scope or hypotheses that remain (to be stated in `tcb.md`): output port `0x1001200c` (option A; `consumer_msg_prefix` stops at the `sw`); correspondence between CompCert events and kernel messages, not started; the `AsmToJSON` dumper, extracted `Asmexpand`, printer, `as`/`ld` not verified; `external_functions_sem = sys_sem` (Parameter), `Archi.ptr64 = false`, start state `sp = 0x6000`, `ra = 0x200c` different from `Asm.initial_state`; two processes.
+
+To do (closing): fresh-clone replay of the final head (`~/bl.sh 8 scripts/t8-rejeu-neuf.sh`, `CCDIR` built with the current patch); `tcb.md` and README aligned with the statements; merge `main` into the branch before the final merge (the branches are not rebased on it); tag.
