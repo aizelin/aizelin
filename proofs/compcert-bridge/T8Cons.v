@@ -186,6 +186,24 @@ Qed.
 Lemma mrel0 : mrel addrf m0 s0.
 Proof. intros b o n Hl. exfalso. exact (load0 _ _ _ Hl). Qed.
 
+(** Version de [srel0] pour tout état réduit [s] de mêmes [ra], [sp], [pc] que [s0] (lot a de EcallLink) ; [mrel0] vaut pour tout [s]. *)
+Lemma srel0_gen s (H1 : getr s 1 = ZToReg 12300) (H2 : getr s 2 = ZToReg 32768) (Hpc : pc s = ZToReg 12312) : srel addrf rs0 s.
+Proof.
+  split; [|split].
+  - intros r n H. rewrite rs0_ir in H. destruct (ireg_eq r X1); [discriminate|]. destruct (ireg_eq r X2); discriminate.
+  - intros r b o H. rewrite rs0_ir in H. destruct (ireg_eq r X1) as [->|N1].
+    + inversion H. subst. rewrite Ptrofs.unsigned_zero, laddr_other by (unfold bcrt, bmain; discriminate).
+      unfold symaddr, base, bcrt, bstk, brecv, byield; simpl. exact H1.
+    + destruct (ireg_eq r X2) as [->|N2]; [|discriminate].
+      inversion H. subst. rewrite Ptrofs.unsigned_zero, laddr_other by (unfold bstk, bmain; discriminate).
+      unfold symaddr, base, bcrt, bstk, brecv, byield; simpl. exact H2.
+  - exists bmain, Ptrofs.zero. split; [exact rs0_pc|].
+    rewrite Ptrofs.unsigned_zero, laddr_main0. exact Hpc.
+Qed.
+
+Lemma mrel0_any s : mrel addrf m0 s.
+Proof. intros b o n Hl. exfalso. exact (load0 _ _ _ Hl). Qed.
+
 (** * Mémoires et registres *)
 Definition sto (m: mem) (b: block) (o: Z) (v: val) : mem :=
   match Mem.store Mint32 m b o v with Some m' => m' | None => m end.

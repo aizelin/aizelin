@@ -273,6 +273,34 @@ Proof.
   pose proof (msg_byte_range (Z.to_nat o) ltac:(lia)). lia.
 Qed.
 
+(** Versions de [srel0] / [mrel0] pour tout état réduit [s] qui a les mêmes [ra], [sp], [pc] et les mêmes octets du binaire que
+    [s0] (lot a de EcallLink : [s] = état atteint après le crt0 depuis l'état utilisateur initial de la machine réelle). *)
+Lemma srel0_gen s (H1 : getr s 1 = ZToReg 8204) (H2 : getr s 2 = ZToReg 24576) (Hpc : pc s = ZToReg 8216) : srel addrf rs0 s.
+Proof.
+  split; [|split].
+  - intros r n H. rewrite rs0_ir in H. destruct (ireg_eq r X1); [discriminate|]. destruct (ireg_eq r X2); discriminate.
+  - intros r b o H. rewrite rs0_ir in H. destruct (ireg_eq r X1) as [->|N1].
+    + inversion H. subst. rewrite Ptrofs.unsigned_zero, laddr_other by (unfold bcrt, bmain; discriminate).
+      unfold symaddr, base, bcrt, bstk, bmsg, bsend, byield; simpl. exact H1.
+    + destruct (ireg_eq r X2) as [->|N2]; [|discriminate].
+      inversion H. subst. rewrite Ptrofs.unsigned_zero, laddr_other by (unfold bstk, bmain; discriminate).
+      unfold symaddr, base, bcrt, bstk, bmsg, bsend, byield; simpl. exact H2.
+  - exists bmain, Ptrofs.zero. split; [exact rs0_pc|].
+    rewrite Ptrofs.unsigned_zero, laddr_main0. exact Hpc.
+Qed.
+
+Lemma mrel0_gen s (Hb : forall k, 0 <= k < Z.of_nat (length img) -> rdb s (ZToReg (8192 + k)) = byte_at img k) : mrel addrf m0 s.
+Proof.
+  intros b o n Hl. destruct (load0 _ _ _ Hl) as (-> & Ho & Hn).
+  rewrite laddr_other by (unfold bmsg, bmain; discriminate).
+  unfold symaddr, base, bmsg. simpl Pos.eqb. cbv iota.
+  pose proof img_len as HL. apply inj_le in HL.
+  replace (8352 + o) with (8192 + (8352 - 8192 + Z.of_nat (Z.to_nat o))) by lia.
+  rewrite (Hb (8352 - 8192 + Z.of_nat (Z.to_nat o)) ltac:(lia)).
+  rewrite (img_msg (Z.to_nat o) ltac:(lia)).
+  symmetry. exact Hn.
+Qed.
+
 (** * Mémoires et registres de l'exécution (formes copiées de [Asm.exec_instr]) *)
 
 Definition sto (m: mem) (b: block) (o: Z) (v: val) : mem :=
