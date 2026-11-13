@@ -3,7 +3,7 @@
     [runm] interprète la monade libre de Sail comme [runG] et traite en plus [MemRead] : l'état est un couple (registres,
     mémoire d'octets), et la lecture de [n] octets à l'adresse [a] rend leur valeur little-endian ([memval_nat]).
     [MemWrite] réussit toujours (réponse [inl (Some true)]) et met à jour la mémoire ([memwrite], little-endian) ;
-    les autres effets restent refusés (résultat [None]).
+    [MemAddressAnnounce] et [Message] rendent [tt] ; les autres effets restent refusés (résultat [None]).
     [runG_to_runm] : tout calcul de [runG] (donc de [run], par [run_runG]) se relève en [runm], la mémoire étant
     conservée ; les lemmes déjà démontrés (PMP, PMA, traduction d'adresse…) s'appliquent donc tels quels.
 
@@ -46,6 +46,7 @@ Fixpoint runm {E A: Type} (m: monad E A) (ms: mstate) : option (A * mstate) :=
                         Z_to_bv (Interface.MemReq.num_tag mr) 0))) ms
       | Interface.MemWrite mr value _ => fun k =>
           runm (k (inl (Some true))) (fst ms, memwrite (snd ms) (bv_unsigned (Interface.MemReq.address mr)) (Z.of_N (Interface.MemReq.size mr)) (bv_unsigned value))
+      | Interface.MemAddressAnnounce _ => fun k => runm (k tt) ms
       | Interface.Message _ => fun k => runm (k tt) ms
       | _ => fun _ => None
       end k
