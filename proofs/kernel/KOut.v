@@ -295,8 +295,8 @@ Proof.
       * rewrite H32, HE32. reflexivity.
       * rewrite Hk. exact H47.
   - (* C -> D : yield du producteur *)
-    destruct (V2 Hpc0) as (-> & (H17 & _) & HY).
-    unfold YieldV in HY. rewrite Hr8, unsigned_imod in HY.
+    destruct (V2 Hpc0) as (-> & (H17 & _) & (HY & HY11)).
+    rewrite Hr8, unsigned_imod in HY.
     rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
     assert (Hcur' : W2N curp' = 1%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_yield E 0 (eq_trans E17 H17)) in Hag.
@@ -313,7 +313,7 @@ Proof.
       * rewrite H32, HE32. reflexivity.
       * kp Hkeep 0%nat 8%nat. rewrite E8. exact HY.
   - (* D -> E : écriture sur le port, puis yield du consommateur *)
-    destruct (V5 Hpc0) as (-> & (H17 & _)).
+    destruct (V5 Hpc0) as (-> & (H17 & _) & _).
     rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
     assert (Hcur' : W2N curp' = 0%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_yield E 1 (eq_trans E17 H17)) in Hag.
