@@ -82,6 +82,38 @@ Definition KSafeGW (P : Params) : Prop :=
     Dyn P curp ctxs qs R m0 mc0 h0 -> PmpAny h0 -> CtxAll (pr_npn P) ctxs ->
     PC (Kset_of P curp ctxs qs) (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User) sl ->
     TrapState h0 sl t -> TrapAny lg h0 t -> RT t (fun s => logOf s = lg /\ NextW P curp ctxs qs t s).
+Definition NextWA (P : Params) (curp : word) (ctxs : list word) (qs : list (list word * list word)) (t s : MPrivMachine) : Prop :=
+  exists b_in h' curp' ctxs' qs' R' m mc h2,
+    t = mkMPrivMachine b_in (of_hw h') Machine /\
+    (s = mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h2) User /\ Dyn P curp' ctxs' qs' R' m mc h2 /\
+     PmpAny h2 /\ UHi (RiscvMachine.getMem m) /\
+     RiscvMachine.getNextPc m = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4) /\
+     USt3 (RiscvMachine.getPc m) (getReg (RiscvMachine.getRegs m) 1) (getReg (RiscvMachine.getRegs m) 8) /\
+     CtxAll (pr_npn P) ctxs' /\ PmpPc (RiscvMachine.getPc m) h2 /\ AbsRun P (cs_of curp ctxs qs) (cs_of curp' ctxs' qs')) /\
+    W2N curp' = ((W2N curp + 1) mod pr_npn P)%nat /\
+    (length qs' = pr_nen P /\
+     agree_abs (pr_npn P) (pr_nen P) (absOf ctxs' qs')
+       (AbsKernel.step (fun p => W2N (nth p (pr_doms P) (bits.of_Z 32 0))) (fun e => W2N (nth e (pr_srcs P) (bits.of_Z 32 0)))
+          (fun e => W2N (nth e (pr_dsts P) (bits.of_Z 32 0))) (pr_capn P)
+          (absOf (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) qs)
+          (decode (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) (W2N curp) (pr_nen P)))) /\
+    ctxs_trap (W2N curp) (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) ctxs' /\
+    RiscvMachine.getPc m = ZToReg (Z.land (Zmod.unsigned (nth (36 * W2N curp' + 32) ctxs' (bits.of_Z 32 0))) (-4)) /\
+    (forall r, In r save_regs -> getReg (RiscvMachine.getRegs m) r = nth (36 * W2N curp' + Z.to_nat r) ctxs' (bits.of_Z 32 0)) /\
+    CRun (pr_npn P) (pr_nen P) (pr_capn P) (pr_doms P) (pr_srcs P) (pr_dsts P) (cs_of curp ctxs qs)
+      (phase_acts (W2N curp) (getRegs b_in) h' ctxs (pr_nen P)) (cs_of curp' ctxs' qs').
+
+Definition KSafeGWA (P : Params) : Prop :=
+  forall curp ctxs qs R m0 mc0 h0 sl lg t,
+    Dyn P curp ctxs qs R m0 mc0 h0 -> PmpAny h0 -> CtxAll (pr_npn P) ctxs ->
+    PC (Kset_of P curp ctxs qs) (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User) sl ->
+    TrapState h0 sl t -> TrapAny lg h0 t -> RT t (fun s => logOf s = lg /\ NextWA P curp ctxs qs t s).
+
+Lemma nextwa_w P curp ctxs qs t s : NextWA P curp ctxs qs t s -> NextW P curp ctxs qs t s.
+Proof.
+  intros (b_in & h' & curp' & ctxs' & qs' & R' & m & mc & h2 & Ht & HG & e1 & e2 & e3 & e4 & e5 & _).
+  exists b_in, h', curp', ctxs', qs', R', m, mc, h2. exact (conj Ht (conj HG (conj e1 (conj e2 (conj e3 (conj e4 e5)))))).
+Qed.
 
 Section KSafeG.
   Local Opaque instrs_kernel finfo_kernel req_stack_size_kernel.
@@ -146,14 +178,14 @@ Section KSafeG.
       intro Hov. pose proof (Hklt curp ctxs qs Hl1 Hl2 Hinv x (or_introl Hov)). change (lo <= Zmod.unsigned x) in Hx. lia.
   Qed.
 
-  Lemma ksafeGW_of_dom (P : Params) : Stat2 P ->
+  Lemma ksafeGWA_of_dom (P : Params) : Stat2 P ->
     (forall curp ctxs qs, length ctxs = (36 * pr_npn P)%nat -> length qs = pr_nen P ->
        (forall uf, In uf qs -> (length (fst uf) + length (snd uf) = pr_capn P)%nat) ->
        Dom S_img (Fk (pr_pf P) (pr_slo P) (pr_shi P)
                     (args8 (pr_cur P) (pr_cbase P) (pr_qbase P) (pr_tdom P) (pr_tsrc P) (pr_tdst P) (pr_ne P) (pr_cap P))
                     (pr_entry P) (pr_ie P) (pr_it P) (pr_R00 P) (pr_cur P) (pr_cbase P) (pr_qbase P) (pr_tdom P) (pr_tsrc P)
                     (pr_tdst P) curp ctxs qs (pr_doms P) (pr_srcs P) (pr_dsts P) (pr_npn P) (pr_capn P))) ->
-    KSafeGW P.
+    KSafeGWA P.
   Proof.
     intros HS2 Hdomf curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA.
     pose proof HS2 as HS2c. pose proof HD as HD0.
@@ -219,11 +251,18 @@ Proof.
   exact (Fk_dom_img curp ctxs qs Hl Hlq Hq).
 Qed.
 
-Theorem ksafeGW_img : KSafeGW imgP.
+Theorem ksafeGWA_img : KSafeGWA imgP.
 Proof.
-  refine (ksafeGW_of_dom imgP (stat2_img E_pcode_ex) _).
+  refine (ksafeGWA_of_dom imgP (stat2_img E_pcode_ex) _).
   intros curp ctxs qs Hl Hlq Hq.
   exact (Fk_dom_img curp ctxs qs Hl Hlq Hq).
+Qed.
+
+Theorem ksafeGW_img : KSafeGW imgP.
+Proof.
+  intros curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA.
+  eapply runsToNonDet.runsTo_weaken; [exact (ksafeGWA_img curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA)|].
+  intros s (Hl & HN). exact (conj Hl (nextwa_w _ _ _ _ _ _ HN)).
 Qed.
 
 (** ** Une phase complète, reliée à l'exécution

@@ -259,6 +259,13 @@ Section Loop2.
   Definition AbsRun (P : Params) (cs cs' : CS) : Prop :=
     exists as_, CRun (pr_npn P) (pr_nen P) (pr_capn P) (pr_doms P) (pr_srcs P) (pr_dsts P) cs as_ cs'.
 
+  (** Les deux actions abstraites d'une phase, en fonction des registres [regs] à la trap et du réglage [h] des CSR
+      (c'est [entry_ctxs] qui range les registres dans le contexte du processus [p]) : l'action [Compute] porte le mot
+      a1 sauvegardé, l'action décodée lit les arguments de l'appel dans les mêmes contextes. *)
+  Definition phase_acts (p : nat) (regs : regsT) (h : HW) (ctxs : list word) (nen : nat) : list (AbsKernel.Action (V := word)) :=
+    [AbsKernel.Act p (AbsKernel.Compute (fun _ => nth (36 * p + 11) (entry_ctxs p regs h ctxs) (bits.of_Z 32 0)));
+     decode (entry_ctxs p regs h ctxs) p nen].
+
   Definition Good2L (P : Params) (cs : CS) (s : MPrivMachine) : Prop :=
     exists curp ctxs qs R m0 mc0 h0,
       s = mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User /\ Dyn P curp ctxs qs R m0 mc0 h0 /\
@@ -373,7 +380,9 @@ Section Loop2.
             (decode (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) (W2N curp) (pr_nen P)))) /\
       ctxs_trap (W2N curp) (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) ctxs' /\
       RiscvMachine.getPc m = ZToReg (Z.land (Zmod.unsigned (nth (36 * W2N curp' + 32) ctxs' (bits.of_Z 32 0))) (-4)) /\
-      (forall r, In r save_regs -> getReg (RiscvMachine.getRegs m) r = nth (36 * W2N curp' + Z.to_nat r) ctxs' (bits.of_Z 32 0)).
+      (forall r, In r save_regs -> getReg (RiscvMachine.getRegs m) r = nth (36 * W2N curp' + Z.to_nat r) ctxs' (bits.of_Z 32 0)) /\
+      CRun (pr_npn P) (pr_nen P) (pr_capn P) (pr_doms P) (pr_srcs P) (pr_dsts P) (cs_of curp ctxs qs)
+        (phase_acts (W2N curp) (getRegs b_in) h' ctxs (pr_nen P)) (cs_of curp' ctxs' qs').
   Proof.
     intros HS2 HD Hpmp Hctx Hmpp Hbase Hp0 Hp1 Hp2 Hp3 Hp4 HK HE Hsc Hmepc Hsite Hhi HQ1 HQ2.
     destruct HS2 as (HS & Hlo & HR00).
@@ -435,7 +444,7 @@ Section Loop2.
         rewrite (nth_entry_other p q 32%nat _ _ ctxs ltac:(rewrite Hl1; lia) Hpq ltac:(lia)).
         exact (HctxB q Hq). }
     assert (HC' : CtxAll npn ctxs') by exact (conj HC'A HC'B).
-    assert (Hlink : exists as_, CRun npn nen capn doms srcs dsts (mkCS ctxs qs p) as_ (mkCS ctxs' qs' (W2N curp'))).
+    assert (Hlink2 : CRun npn nen capn doms srcs dsts (mkCS ctxs qs p) (phase_acts p (getRegs b_in) h' ctxs nen) (mkCS ctxs' qs' (W2N curp'))).
     { cbn [pr_nen pr_npn pr_doms pr_srcs pr_dsts pr_capn] in Habs.
       destruct Habs as (Hqn & Hag).
       assert (S1 : CStep npn nen capn doms srcs dsts (mkCS ctxs qs p)
@@ -451,13 +460,13 @@ Section Loop2.
         - cbn [cctxs]. exact Htl.
         - cbn [cqs]. rewrite Hqn, Hl2. reflexivity.
         - cbn [cctxs cqs ccur]. exact Hag. }
-      eexists.
-      eapply CRcons; [exact S1|]. eapply CRcons; [exact S2|]. rewrite Hq'. apply CRnil. }
+      unfold phase_acts. eapply CRcons; [exact S1|]. eapply CRcons; [exact S2|]. rewrite Hq'. apply CRnil. }
+    assert (Hlink : exists as_, CRun npn nen capn doms srcs dsts (mkCS ctxs qs p) as_ (mkCS ctxs' qs' (W2N curp'))) by (eexists; exact Hlink2).
     assert (Hkfk' : forall x : word, lo <= Zmod.unsigned x -> ~ footprint_overapprox (Fk pf slo shi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it R00
                  cur cbase qbase tdom tsrc tdst curp' ctxs' qs' doms srcs dsts npn capn) x).
     { intros x Hx Hov. pose proof (Hklt curp' ctxs' qs' Hl1' Hl2' Hinv' x (or_introl Hov)). lia. }
     exists curp', ctxs', qs', (eq mQ), m, mc, h2.
-    split; [|exact (conj Hq' (conj Habs (conj Htrap0 (conj Hpc Hregs))))].
+    split; [|exact (conj Hq' (conj Habs (conj Htrap0 (conj Hpc (conj Hregs Hlink2)))))].
     refine (conj Hsf (conj HD'c _)).
     pose proof (hi_transport _ mQ (getMem b_in) (getMem m) lo HF0' Hkfk' HQ1 HQ2) as Hht.
     destruct Hhi as (Hram & Hledn).

@@ -365,7 +365,7 @@ Section Step.
 
   (** [KChain9.good2_step] avec les témoins : la trap donne les valeurs des registres ([TrapVal]) et le bon état suivant
       est relié à la trap ([NextW]) avec le journal [phase_log]. *)
-  Theorem good2_stepW (P : Params) : Stat2 P -> KSafeGW P ->
+  Theorem good2_stepW (P : Params) : Stat2 P -> KSafeGWA P ->
     forall curp ctxs qs R m0 mc0 h0,
       Dyn P curp ctxs qs R m0 mc0 h0 -> PmpAny h0 -> UHi (RiscvMachine.getMem m0) ->
       RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4) ->
@@ -374,7 +374,7 @@ Section Step.
       UT (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User)
         (fun t => t.(mpmode) = Machine /\ TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t /\
            RT t (fun s' => logOf s' = phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0) /\
-                           NextW P curp ctxs qs t s')).
+                           NextWA P curp ctxs qs t s')).
   Proof.
     intros HS2 HKS curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc.
     pose proof (UEnv_of_Dyn P curp ctxs qs R m0 mc0 h0 HS2 HD Hhi) as HE0.
@@ -423,11 +423,11 @@ Section Step.
   Proof.
     intros (curp & ctxs & qs & R & m0 & mc0 & h0 & -> & HD & Hpmp & Hhi & Hnpc & Hu & Hctx & Hpcc & Hlog & HA).
     unfold UT. eapply runsToNonDet.runsTo_weaken;
-      [exact (good2_stepW imgP (stat2_img E_pcode_ex) ksafeGW_img curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc)|].
+      [exact (good2_stepW imgP (stat2_img E_pcode_ex) ksafeGWA_img curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc)|].
     intros t (Hm & HTV & HRT). split; [exact Hm|].
     unfold RT in *. eapply runsToNonDet.runsTo_weaken; [exact HRT|].
     intros s' (Hl & HN). rewrite Hlog in Hl.
-    exact (auto_next k curp ctxs qs R m0 mc0 h0 t s' HD HA HTV Hl HN).
+    exact (auto_next k curp ctxs qs R m0 mc0 h0 t s' HD HA HTV Hl (nextwa_w _ _ _ _ _ _ HN)).
   Qed.
 
   (** Depuis [GoodO k], toute exécution fait une phase utilisateur jusqu'à une trap, puis un cycle du noyau qui atteint
