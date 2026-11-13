@@ -310,4 +310,6 @@ Vérifié depuis un clone neuf (`~/risc-v-t13clone`, `git clone` de `t13-ram` su
 
 **T14 (2026-11-13) — lot 5.3 : assemblage** : `KHwCycles.hw_char_cycles` (engendré par `scripts/mk-hwcycles.py`) compilé hors build complet contre `~/final-main3` ; `Print Assumptions` : `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`. Énoncé et hypothèses : ligne T14 de `tcb.md` et `t14-borne-cycles.md` §7. Lots 5.4 et 5.5 : énoncés écrits, non démontrés. **T14 reste ouvert.**
 
+**T14 (2026-11-13) — lot 5.5 (b)** : tâche SymbiYosys `full_load_prove` (`verif/formal/top_gap_props.v` `-DLOAD_GAP`, vrai `system.v`, induction de profondeur 10, 24 s) : pendant le chargement, une règle de chargement tire au moins tous les 4 cycles, donc chargement en au plus `4 · (2 · 4096 + 2)` cycles ; contre-épreuve `full_load_mut` (`LOAD_N = 0`) échoue. Propriété Verilog, non reliée en Rocq (hypothèse de même nature que `Hgap_K`). Rejeu en clone neuf de 29542fb : 0 erreur, axiomes standard. Reste : accès confinés (5.4), `LoadedStable`, `Hgap_K`. **T14 reste ouvert.**
+
 **T14 (2026-11-13) — lot 5.5 (a)** : `KernelBootN.boot_RTN`, `KResetN.reset_boot_steps` (reset → `GoodO 0` en 23 pas) ; axiomes standard. Reste : chargement en cycles (5.5 b), accès confinés (5.4), `LoadedStable`, `Hgap_K`. **T14 reste ouvert.**
