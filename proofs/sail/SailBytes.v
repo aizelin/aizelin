@@ -2,7 +2,8 @@
 
     [uint_update_sub] : pour un mot [w] de [n] bits et une tranche [o, m] avec [0 <= o <= m < n], la valeur de
     [update_subrange_vec_dec w m o b] est celle de [w] dont la tranche est effacée, réunie à [b] décalé de [o].
-    Elle sert à l'aller-retour d'octets de [from_bytes_le] (lecture en RAM de [read_ram]).  Les lemmes [tb_*] donnent les
+    Elle sert à l'aller-retour d'octets de [from_bytes_le] (lecture en RAM de [read_ram]) : [uint_from_bytes4] montre que
+    [from_bytes_le 4 (bytes_of_bv x)] a la valeur de [x] (mot de 32 bits).  Les lemmes [tb_*] donnent les
     bits des opérations entières sous forme totale en l'indice, [update_int] l'identité entière sous-jacente.
 
     Axiomes : aucun. *)
@@ -99,4 +100,55 @@ Proof.
     pose proof (update_int (uint w) (uint b) n m o Ho Hm Hn Rw2 Rb2) as U. rewrite !uint_bv' in U. rewrite !uint_bv'. exact U.
   - unfold MachineWord.MachineWord.Z_idx. apply N.add_comm.
   - unfold MachineWord.MachineWord.Z_idx. zify. lia.
+Qed.
+
+(** Réassemblage de quatre octets (lecture d'un mot de 32 bits en RAM). *)
+Lemma bytes4_z (X: Z) : 0 <= X < 2 ^ 32 ->
+  Z.lor
+    (Z.land
+       (Z.lor
+          (Z.land (Z.lor (Z.land (Z.lor (Z.land 0 (Z.lnot (Z.shiftl (Z.ones (7 - 0 + 1)) 0))) (Z.shiftl (Z.shiftr X 0 mod 2 ^ 8) 0)) (Z.lnot (Z.shiftl (Z.ones (15 - 8 + 1)) 8))) (Z.shiftl (Z.shiftr X 8 mod 2 ^ 8) 8))
+             (Z.lnot (Z.shiftl (Z.ones (23 - 16 + 1)) 16)))
+          (Z.shiftl (Z.shiftr X 16 mod 2 ^ 8) 16))
+       (Z.lnot (Z.shiftl (Z.ones (31 - 24 + 1)) 24)))
+    (Z.shiftl (Z.shiftr X 24 mod 2 ^ 8) 24) = X.
+Proof.
+  intros HX. apply Z.bits_inj'. intros j Hj.
+  assert (HX0: forall k, 32 <= k -> Z.testbit X k = false).
+  { intros k Hk. rewrite <- (Z.mod_small X (2 ^ 32)) by lia. apply Z.mod_pow2_bits_high. lia. }
+  repeat (first [rewrite Z.lor_spec by lia | rewrite Z.land_spec by lia | rewrite tb_shl by lia | rewrite tb_wrap by lia
+                | rewrite tb_lnot by lia | rewrite tb_ones_t by lia | rewrite tb_shr_t by lia | rewrite Z.bits_0]).
+  replace (j - 0 + 0) with j by lia. replace (j - 8 + 8) with j by lia. replace (j - 16 + 16) with j by lia. replace (j - 24 + 24) with j by lia.
+  destruct (Z_lt_dec j 8) as [A|A].
+  - simp_cmp. cbn; btauto.
+  - destruct (Z_lt_dec j 16) as [B|B].
+    + simp_cmp. cbn; btauto.
+    + destruct (Z_lt_dec j 24) as [C|C].
+      * simp_cmp. cbn; btauto.
+      * destruct (Z_lt_dec j 32) as [D|D].
+        -- simp_cmp. cbn; btauto.
+        -- simp_cmp. rewrite (HX0 j) by lia. cbn; btauto.
+Qed.
+
+Lemma uint_autocast {a b} (x: mword a) (E: a = b) : uint (autocast x : mword b) = uint x.
+Proof. rewrite (autocast_eq _ E). apply uint_cast_Z. Qed.
+
+Lemma uint_from_bytes4 (x: bv (8 * Z.to_N 4)) : uint (from_bytes_le 4 (@bytes_of_bv 4 x)) = bv_unsigned x.
+Proof.
+  unfold from_bytes_le, foreach_Z_up. cbn [foreach_Z_up'].
+  change (Z.abs_nat (0 - (4 - 1))) with 3%nat. cbn [foreach_Z_up' Z.add Z.mul Z.leb Z.compare Pos.add Pos.mul Pos.compare Pos.compare_cont Nat.add sumbool_of_bool]. cbn.
+  cbv -[update_subrange_vec_dec zeros autocast vec_access_dec list_init bv_extract uint list_init_length].
+  cbv -[update_subrange_vec_dec zeros autocast bv_extract uint].
+  rewrite !uint_update_sub by lia.
+  unfold autocast.
+  repeat (match goal with |- context [match Z.eq_dec ?a ?b with left _ => _ | right _ => _ end] =>
+            destruct (Z.eq_dec a b) as [?e|?n]; [|exfalso; apply n; reflexivity] end).
+  rewrite !uint_cast_Z.
+  assert (U0: uint (zeros 32) = 0) by (unfold uint; cbn; reflexivity).
+  rewrite U0.
+  rewrite !uint_bv'. rewrite !bv_extract_unsigned. unfold bv_wrap, bv_modulus.
+  pose proof (bv_unsigned_in_range _ x) as R. cbn in R.
+  assert (E32: bv_modulus (8 * 4) = 2 ^ 32) by (vm_compute; reflexivity). rewrite E32 in R.
+  assert (HX: 0 <= bv_unsigned x < 2 ^ 32) by exact R.
+  exact (bytes4_z (bv_unsigned x) HX).
 Qed.
