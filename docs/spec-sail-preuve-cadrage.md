@@ -143,6 +143,17 @@ lemmes ne se termine pas dans un temps raisonnable (plus de 90 minutes) : d'où 
 - **`snpc = spc + 4`.** Le fetch pose le pc suivant au pc plus 4 avant l'exécution ; la relation `rel2` ne le garantit
   pas. Le démontrer demande le pas complet (`step` de la sortie Rocq, non typable, §5).
 
+## 4 quater. Chargements et rangements : ce que le chemin traverse
+
+Mesuré dans la sortie Rocq le 2026-11-13. `execute_LOAD` appelle `vmem_read`, qui traverse :
+`get_transformed_data_addr` (14 lignes), `vmem_read_addr` (114), `translateAddr` (101 : privilège effectif, MPRV, `satp`),
+`checked_mem_read` (80, avec une boucle `untilMT` pour les accès mal alignés et `split_misaligned`),
+`check_pma_with_pmp_priority` (PMA sur la liste des régions, puis PMP) et `pmpCheck` (67, parcours des 16 entrées).
+L'interprète `run` refuse aujourd'hui `MemRead` et `MemWrite` : il faut lui donner une mémoire d'octets et traiter ces
+effets, puis comparer, côté spécification, `pmp_gate` et `MinimalMMIO` (RAM et dix registres MMIO). Hypothèses minimales
+envisagées pour une première cible (`LW`/`SW`) : mode M, `satp` en `Bare`, aucune entrée PMP active, adresse alignée
+dans la RAM. Ce chemin n'est pas commencé ; l'estimation de 2 à 3 semaines du §5 tient.
+
 ## 5. Compte par famille et ce qui reste
 
 État au 2026-11-13. « Équivalence » : exécution du modèle Sail = exécution de la spécification, états en relation.

@@ -143,6 +143,17 @@ minutes): hence one file per instruction.
 - **`snpc = spc + 4`.** The fetch sets the next pc to the pc plus 4 before execution; the relation `rel2` does not
   guarantee it. Proving it needs the full step (the `step` of the Rocq output, not typable, §5).
 
+## 4 quater. Loads and stores: what the path goes through
+
+Measured in the Rocq output on 2026-11-13. `execute_LOAD` calls `vmem_read`, which goes through:
+`get_transformed_data_addr` (14 lines), `vmem_read_addr` (114), `translateAddr` (101: effective privilege, MPRV, `satp`),
+`checked_mem_read` (80, with an `untilMT` loop for misaligned accesses and `split_misaligned`),
+`check_pma_with_pmp_priority` (PMA over the region list, then PMP) and `pmpCheck` (67, walk over the 16 entries).
+The interpreter `run` currently refuses `MemRead` and `MemWrite`: it needs a byte memory and to handle these effects,
+then, on the specification side, `pmp_gate` and `MinimalMMIO` (RAM and ten MMIO registers) must be compared. Minimal
+hypotheses considered for a first target (`LW`/`SW`): M mode, `satp` in `Bare`, no active PMP entry, aligned address in
+RAM. This path is not started; the 2 to 3 week estimate of §5 stands.
+
 ## 5. Count per family and what remains
 
 State on 2026-11-13. "Equivalence": execution of the Sail model = execution of the specification, states related.
