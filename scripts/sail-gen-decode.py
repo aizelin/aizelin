@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Engendre proofs/sail/SailDec_<NOM>.v : pour chacune des 29 instructions de calcul de RV32IM, le décodeur
+"""Engendre proofs/sail/SailDec_<NOM>.v : pour chacune des 37 instructions de RV32IM (calcul, branchements, sauts), le décodeur
 encdec_backwards du modèle Sail rend l'instruction attendue sur tout mot connu par (masque, valeur).
 Usage : sail-gen-decode.py          liste des noms
         sail-gen-decode.py NOM      > proofs/sail/SailDec_NOM.v (un fichier par instruction)"""
@@ -28,6 +28,13 @@ for n, v, u in [("DIV", 4, "false"), ("DIVU", 5, "true")]:
     instrs.append((n, 0xFE00707F, 0x02000033 | (v << 12), "DIV (%s, %s, %s, %s)" % (rs2, rs1, rd, u), True))
 for n, v, u in [("REM", 6, "false"), ("REMU", 7, "true")]:
     instrs.append((n, 0xFE00707F, 0x02000033 | (v << 12), "REM (%s, %s, %s, %s)" % (rs2, rs1, rd, u), True))
+
+IMM13 = "concat_vec (concat_vec (concat_vec (concat_vec (subrange_vec_dec w 31 31) (subrange_vec_dec w 7 7)) (subrange_vec_dec w 30 25)) (subrange_vec_dec w 11 8)) ('b\"0\" : mword 1)"
+IMM21 = "concat_vec (concat_vec (concat_vec (concat_vec (subrange_vec_dec w 31 31) (subrange_vec_dec w 19 12)) (subrange_vec_dec w 20 20)) (subrange_vec_dec w 30 21)) ('b\"0\" : mword 1)"
+for n, f3 in [("BEQ", 0), ("BNE", 1), ("BLT", 4), ("BGE", 5), ("BLTU", 6), ("BGEU", 7)]:
+    instrs.append((n, 0x0000707F, 0x63 | (f3 << 12), "BTYPE (%s, %s, %s, %s)" % (IMM13, rs2, rs1, n), False))
+instrs.append(("JAL", 0x0000007F, 0x6F, "JAL (%s, %s)" % (IMM21, rd), False))
+instrs.append(("JALR", 0x0000707F, 0x67, "JALR (subrange_vec_dec w 31 20, %s, %s)" % (rs1, rd), False))
 
 import sys
 

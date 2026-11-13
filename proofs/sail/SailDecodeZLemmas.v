@@ -97,3 +97,27 @@ Proof. rdec. Qed.
 Lemma rdec_REMU (inst: Z) : knownz inst 0xFE00707F 0x2007033 -> decode RV32IM inst = MInstruction (Remu (bitSlice inst 7 12) (bitSlice inst 15 20) (bitSlice inst 20 25)).
 Proof. rdec. Qed.
 
+Lemma rdec_BEQ (inst: Z) : knownz inst 0x707F 0x63 -> decode RV32IM inst = IInstruction (Beq (bitSlice inst 15 20) (bitSlice inst 20 25) (signExtend 13 (Z.lor (Z.lor (Z.lor (Z.shiftl (bitSlice inst 31 32) 12) (Z.shiftl (bitSlice inst 25 31) 5)) (Z.shiftl (bitSlice inst 8 12) 1)) (Z.shiftl (bitSlice inst 7 8) 11)))).
+Proof. rdec. Qed.
+
+Lemma rdec_BNE (inst: Z) : knownz inst 0x707F 0x1063 -> decode RV32IM inst = IInstruction (Bne (bitSlice inst 15 20) (bitSlice inst 20 25) (signExtend 13 (Z.lor (Z.lor (Z.lor (Z.shiftl (bitSlice inst 31 32) 12) (Z.shiftl (bitSlice inst 25 31) 5)) (Z.shiftl (bitSlice inst 8 12) 1)) (Z.shiftl (bitSlice inst 7 8) 11)))).
+Proof. rdec. Qed.
+
+Lemma rdec_BLT (inst: Z) : knownz inst 0x707F 0x4063 -> decode RV32IM inst = IInstruction (Blt (bitSlice inst 15 20) (bitSlice inst 20 25) (signExtend 13 (Z.lor (Z.lor (Z.lor (Z.shiftl (bitSlice inst 31 32) 12) (Z.shiftl (bitSlice inst 25 31) 5)) (Z.shiftl (bitSlice inst 8 12) 1)) (Z.shiftl (bitSlice inst 7 8) 11)))).
+Proof. rdec. Qed.
+
+Lemma rdec_BGE (inst: Z) : knownz inst 0x707F 0x5063 -> decode RV32IM inst = IInstruction (Bge (bitSlice inst 15 20) (bitSlice inst 20 25) (signExtend 13 (Z.lor (Z.lor (Z.lor (Z.shiftl (bitSlice inst 31 32) 12) (Z.shiftl (bitSlice inst 25 31) 5)) (Z.shiftl (bitSlice inst 8 12) 1)) (Z.shiftl (bitSlice inst 7 8) 11)))).
+Proof. rdec. Qed.
+
+Lemma rdec_BLTU (inst: Z) : knownz inst 0x707F 0x6063 -> decode RV32IM inst = IInstruction (Bltu (bitSlice inst 15 20) (bitSlice inst 20 25) (signExtend 13 (Z.lor (Z.lor (Z.lor (Z.shiftl (bitSlice inst 31 32) 12) (Z.shiftl (bitSlice inst 25 31) 5)) (Z.shiftl (bitSlice inst 8 12) 1)) (Z.shiftl (bitSlice inst 7 8) 11)))).
+Proof. rdec. Qed.
+
+Lemma rdec_BGEU (inst: Z) : knownz inst 0x707F 0x7063 -> decode RV32IM inst = IInstruction (Bgeu (bitSlice inst 15 20) (bitSlice inst 20 25) (signExtend 13 (Z.lor (Z.lor (Z.lor (Z.shiftl (bitSlice inst 31 32) 12) (Z.shiftl (bitSlice inst 25 31) 5)) (Z.shiftl (bitSlice inst 8 12) 1)) (Z.shiftl (bitSlice inst 7 8) 11)))).
+Proof. rdec. Qed.
+
+Lemma rdec_JAL (inst: Z) : knownz inst 0x7F 0x6F -> decode RV32IM inst = IInstruction (Jal (bitSlice inst 7 12) (signExtend 21 (Z.lor (Z.lor (Z.lor (Z.shiftl (bitSlice inst 31 32) 20) (Z.shiftl (bitSlice inst 21 31) 1)) (Z.shiftl (bitSlice inst 20 21) 11)) (Z.shiftl (bitSlice inst 12 20) 12)))).
+Proof. rdec. Qed.
+
+Lemma rdec_JALR (inst: Z) : knownz inst 0x707F 0x67 -> decode RV32IM inst = IInstruction (Jalr (bitSlice inst 7 12) (bitSlice inst 15 20) (signExtend 12 (bitSlice inst 20 32))).
+Proof. rdec. Qed.
+

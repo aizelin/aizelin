@@ -162,3 +162,11 @@ Proof.
   rewrite run_bind, run_jump_to by exact Hal. cbv beta iota.
   unfold RETIRE_SUCCESS. cbv iota. runsimp. reflexivity.
 Qed.
+
+(** Le répartiteur [execute] envoie chaque constructeur à sa clause. *)
+Lemma execute_BTYPE_dispatch imm rs2 rs1 op : execute (BTYPE (imm, rs2, rs1, op)) = execute_BTYPE imm rs2 rs1 op.
+Proof. reflexivity. Qed.
+Lemma execute_JAL_dispatch imm rd : execute (JAL (imm, rd)) = execute_JAL imm rd.
+Proof. reflexivity. Qed.
+Lemma execute_JALR_dispatch imm rs1 rd : execute (JALR (imm, rs1, rd)) = execute_JALR imm rs1 rd.
+Proof. reflexivity. Qed.

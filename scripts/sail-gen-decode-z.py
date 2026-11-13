@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Engendre proofs/sail/SailDecodeZLemmas.v : pour chacune des 29 instructions de calcul de RV32IM, le décodeur
+"""Engendre proofs/sail/SailDecodeZLemmas.v : pour chacune des 37 instructions de RV32IM (calcul, branchements, sauts), le décodeur
 [decode RV32IM] de riscv-coq rend l'instruction attendue sur tout mot connu par (masque, valeur).
 Usage : sail-gen-decode-z.py > proofs/sail/SailDecodeZLemmas.v"""
 
@@ -22,6 +22,14 @@ for n, v in [("LUI", 0x00000037), ("AUIPC", 0x00000017)]:
     instrs.append((n, 0x0000007F, v, "IInstruction (%s %s %s)" % (cap(n), RD, IMM20)))
 for i, n in enumerate(["MUL", "MULH", "MULHSU", "MULHU", "DIV", "DIVU", "REM", "REMU"]):
     instrs.append((n, 0xFE00707F, 0x02000033 | (i << 12), "MInstruction (%s %s %s %s)" % (cap(n), RD, RS1, RS2)))
+
+SBIMM = "(signExtend 13 (Z.lor (Z.lor (Z.lor (Z.shiftl (bitSlice inst 31 32) 12) (Z.shiftl (bitSlice inst 25 31) 5)) (Z.shiftl (bitSlice inst 8 12) 1)) (Z.shiftl (bitSlice inst 7 8) 11)))"
+JIMM = "(signExtend 21 (Z.lor (Z.lor (Z.lor (Z.shiftl (bitSlice inst 31 32) 20) (Z.shiftl (bitSlice inst 21 31) 1)) (Z.shiftl (bitSlice inst 20 21) 11)) (Z.shiftl (bitSlice inst 12 20) 12)))"
+for i, n in enumerate(["BEQ", "BNE", "", "", "BLT", "BGE", "BLTU", "BGEU"]):
+    if n:
+        instrs.append((n, 0x0000707F, 0x63 | (i << 12), "IInstruction (%s %s %s %s)" % (cap(n), RS1, RS2, SBIMM)))
+instrs.append(("JAL", 0x0000007F, 0x6F, "IInstruction (Jal %s %s)" % (RD, JIMM)))
+instrs.append(("JALR", 0x0000707F, 0x67, "IInstruction (Jalr %s %s %s)" % (RD, RS1, IMM12)))
 
 print("""(** * Décodage de riscv-coq : les 29 instructions de calcul (engendré par scripts/sail-gen-decode-z.py)
 

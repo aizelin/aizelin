@@ -163,13 +163,13 @@ dans la RAM. Ce chemin n'est pas commencé ; l'estimation de 2 à 3 semaines du 
 |---|---|---|---|
 | Calcul registre-registre (10), registre-immédiat (6), décalages par immédiat (3), `LUI`/`AUIPC` (2) : 21 | 21 / 21 | 21 / 21 | — |
 | Extension M : multiplications (4), divisions (2), restes (2) : 8 | 8 / 8 | 8 / 8 | — |
-| Branchements conditionnels (6) | 6 / 6, cible alignée (`SailEquivJump.v`) | 0 / 6 | décodage ; trap d'adresse mal alignée |
-| `JAL`, `JALR` (2) | 2 / 2, cible alignée, avec `snpc = spc + 4` (`SailEquivJump2.v`) | 0 / 2 | décodage des immédiats, trap |
+| Branchements conditionnels (6) | 6 / 6, cible alignée (`SailEquivJump.v`) | 6 / 6 (`full_BEQ`…`full_BGEU`, avec `rel2` et l'alignement du branchement pris) | trap d'adresse mal alignée |
+| `JAL`, `JALR` (2) | 2 / 2, cible alignée, avec `snpc = spc + 4` (`SailEquivJump2.v`) | 2 / 2 (`full_JAL`, `full_JALR`, mêmes hypothèses) | trap d'adresse mal alignée |
 | Chargements (5), rangements (3) : 8 | 0 / 8 | 0 / 8 | mémoire dans l'interprète (`MemRead`/`MemWrite`), PMA et PMP ; 2 à 3 semaines |
 | `FENCE`, `FENCE.I`, `ECALL`, `EBREAK`, `MRET`, `WFI` (6) | 0 / 6 | 0 / 6 | instructions privilégiées et traps |
 | Zicsr (6) | 0 / 6 | 0 / 6 | fonctions de lecture/écriture de CSR de Sail, légalisation des champs |
 | Pas complet : fetch, interruptions | 0 | — | le `step` de la sortie Rocq est à rendre typable ; 2 à 3 semaines |
 
-Total : 29 instructions sur 57 avec équivalence et décodage, 8 de plus avec équivalence seule (6 branchements, JAL, JALR). Le reste est estimé à
-environ deux mois : sauts et branchements jusqu'au décodage et au trap (1 à 2 semaines), chargements et rangements
+Total : 37 instructions sur 57 avec équivalence et décodage (les 8 sauts sous les hypothèses du §4 ter). Le reste est estimé à
+environ deux mois : trap des sauts (1 semaine), chargements et rangements
 (2 à 3 semaines), Zicsr, privilégiées, traps et PMP (4 à 8 semaines), pas complet (2 à 3 semaines).

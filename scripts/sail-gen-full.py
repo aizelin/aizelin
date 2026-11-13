@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Engendre proofs/sail/SailFull_<NOM>.v : pour chacune des 29 instructions de calcul de RV32IM, sur tout mot [w] connu
+"""Engendre proofs/sail/SailFull_<NOM>.v : pour chacune des 37 instructions de RV32IM (calcul, branchements, sauts), sur tout mot [w] connu
 par (masque, valeur), le décodage et l'exécution du modèle Sail (encdec_backwards puis execute) et le décodage et
 l'exécution de la spécification des théorèmes (decode RV32IM puis exec_free) réussissent et laissent des états en
 relation.  Usage : sail-gen-full.py            liste des noms
@@ -23,6 +23,11 @@ for n, v, u in [("DIV", 4, "false"), ("DIVU", 5, "true")]:
     rows.append((n, 0xFE00707F, 0x02000033 | (v << 12), "DIV", u, True))
 for n, v, u in [("REM", 6, "false"), ("REMU", 7, "true")]:
     rows.append((n, 0xFE00707F, 0x02000033 | (v << 12), "REM", u, True))
+
+for n, f3 in [("BEQ", 0), ("BNE", 1), ("BLT", 4), ("BGE", 5), ("BLTU", 6), ("BGEU", 7)]:
+    rows.append((n, 0x0000707F, 0x63 | (f3 << 12), "BTYPE", n, False))
+rows.append(("JAL", 0x0000007F, 0x6F, "JAL", "", False))
+rows.append(("JALR", 0x0000707F, 0x67, "JALR", "", False))
 
 R = "Regidx (subrange_vec_dec w %d %d)"
 rs2, rs1, rd = R % (24, 20), R % (19, 15), R % (11, 7)
@@ -50,7 +55,9 @@ Require Import processor.PrivPlatform processor.SpecExec.
 Require Import Riscv.rv32d_types Riscv.rv32d.
 Require Import Aizelin.Sail.SailRun Aizelin.Sail.SailBits Aizelin.Sail.SailBitsZ Aizelin.Sail.SailExec
   Aizelin.Sail.SailArith Aizelin.Sail.SailSpec Aizelin.Sail.SailEquiv Aizelin.Sail.SailDecode
-  Aizelin.Sail.SailDec_%s Aizelin.Sail.SailDecodeZLemmas Aizelin.Sail.SailDecodeBridge.
+  Aizelin.Sail.SailDec_%s Aizelin.Sail.SailDecodeZLemmas Aizelin.Sail.SailDecodeBridge
+  Aizelin.Sail.SailJump Aizelin.Sail.SailSpecJump Aizelin.Sail.SailSpecJump2 Aizelin.Sail.SailEquivJump Aizelin.Sail.SailEquivJump2
+  Aizelin.Sail.SailJalrBits Aizelin.Sail.SailJumpBridge Aizelin.Sail.SailRegs.
 Import Defs.
 Local Open Scope Z_scope.
 
@@ -66,6 +73,44 @@ for n, m, v, fam, arg, usem in rows:
     if n != sys.argv[1]:
         continue
     print(HEADER % n)
+    if fam in ("BTYPE", "JAL", "JALR"):
+        IMM13 = "concat_vec (concat_vec (concat_vec (concat_vec (subrange_vec_dec w 31 31) (subrange_vec_dec w 7 7)) (subrange_vec_dec w 30 25)) (subrange_vec_dec w 11 8)) ('b\"0\" : mword 1)"
+        IMM21 = "concat_vec (concat_vec (concat_vec (concat_vec (subrange_vec_dec w 31 31) (subrange_vec_dec w 19 12)) (subrange_vec_dec w 20 20)) (subrange_vec_dec w 30 21)) ('b\"0\" : mword 1)"
+        FLD = "repeat (first [rewrite <- f_rd | rewrite <- f_rs1 | rewrite <- f_rs2 | rewrite <- f_sh])"
+        if fam == "BTYPE":
+            hyp = "(sail_bop %s (sget st (ridx (%s))) (sget st (ridx (%s))) = true -> uint (add_vec (st PC) (sign_extend' 32 (%s))) mod 4 = 0) ->" % (n, rs1, rs2, IMM13)
+            hyp0 = "rel2 st s ->"
+            intro = "intros Hk Hrel Hal."
+            eq = "equiv_BTYPE st s (%s) (%s) (%s) %s Hrel Hal" % (IMM13, rs2, rs1, n)
+            post = "cbv beta iota delta [spec_btype ridx] in E; rewrite <- sint_imm13; %s; exact E." % FLD
+            disp = "BTYPE"
+        elif fam == "JAL":
+            hyp = "snpc s = Zmod.add (spc s) (ZToReg 4) -> uint (add_vec (st PC) (sign_extend' 32 (%s))) mod 4 = 0 ->" % IMM21
+            hyp0 = "rel2 st s ->"
+            intro = "intros Hk Hrel Hinv Hal."
+            eq = "equiv_JAL st s (%s) (%s) Hrel Hinv Hal" % (IMM21, rd)
+            post = "rewrite <- sint_imm21; %s; exact E." % FLD
+            disp = "JAL"
+        else:
+            hyp = "snpc s = Zmod.add (spc s) (ZToReg 4) -> uint (jalr_target (sget st (ridx (%s))) (subrange_vec_dec w 31 20)) mod 4 = 0 ->" % rs1
+            hyp0 = "rel2 st s ->"
+            intro = "intros Hk Hrel Hinv Hal."
+            eq = "equiv_JALR st s (subrange_vec_dec w 31 20) (%s) (%s) Hrel Hinv Hal" % (rs1, rd)
+            post = "rewrite <- sint_slice12; %s; exact E." % FLD
+            disp = "JALR"
+        print("""  Theorem full_%s (w: mword 32) (st: sstate) (s: MPrivMachine) : known w 0x%X 0x%X -> %s
+        %s
+        exists st' s', run (encdec_backwards w >>= fun i => execute i) st = Some (RETIRE_SUCCESS, st')
+          /\\ exec_free (Execute.execute (decode RV32IM (uint w))) s = ONormal tt s' /\\ rel2 st' s'.
+      Proof.
+        %s rewrite run_bind, (dec_%s w st Hk). cbv iota beta.
+        rewrite execute_%s_dispatch.
+        destruct (%s) as (st' & s' & R & E & Rel). exists st', s'. split; [exact R|]. split; [|exact Rel].
+        rewrite (rdec_%s (uint w) Hk). %s
+      Qed.
+    """ % (n, m, v, hyp0, hyp, intro, n, disp, eq, n, post))
+        print("End Full.")
+        continue
     if True:
         hyp = "st misa = misa_coeur -> " if usem else ""
         intro = "intros Hk Hm Hrel." if usem else "intros Hk Hrel."

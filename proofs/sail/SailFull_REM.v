@@ -20,7 +20,9 @@ Require Import processor.PrivPlatform processor.SpecExec.
 Require Import Riscv.rv32d_types Riscv.rv32d.
 Require Import Aizelin.Sail.SailRun Aizelin.Sail.SailBits Aizelin.Sail.SailBitsZ Aizelin.Sail.SailExec
   Aizelin.Sail.SailArith Aizelin.Sail.SailSpec Aizelin.Sail.SailEquiv Aizelin.Sail.SailDecode
-  Aizelin.Sail.SailDec_REM Aizelin.Sail.SailDecodeZLemmas Aizelin.Sail.SailDecodeBridge.
+  Aizelin.Sail.SailDec_REM Aizelin.Sail.SailDecodeZLemmas Aizelin.Sail.SailDecodeBridge
+  Aizelin.Sail.SailJump Aizelin.Sail.SailSpecJump Aizelin.Sail.SailSpecJump2 Aizelin.Sail.SailEquivJump Aizelin.Sail.SailEquivJump2
+  Aizelin.Sail.SailJalrBits Aizelin.Sail.SailJumpBridge Aizelin.Sail.SailRegs.
 Import Defs.
 Local Open Scope Z_scope.
 
