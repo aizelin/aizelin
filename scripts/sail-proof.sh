@@ -92,7 +92,7 @@ compile() {
   rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "proofs/sail/$1.v" >"$WORK/$1.log" 2>&1 \
     || { grep -A12 "^Error" "$WORK/$1.log" | head -30; die "$1.v"; }
 }
-for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant SailBits SailBitsZ SailDecode SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailJump SailSpecJump SailEquivJump SailJalrBits SailSpecJump2 SailEquivJump2 SailJumpBridge SailMemPmp SailRegTac SailRegTacTest SailMemTrans SailMemPma SailMemRead SailRunMem SailBytes SailMemRam; do
+for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant SailBits SailBitsZ SailDecode SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailJump SailSpecJump SailEquivJump SailJalrBits SailSpecJump2 SailEquivJump2 SailJumpBridge SailMemPmp SailRegTac SailRegTacTest SailMemTrans SailMemPma SailMemRead SailRunMem SailBytes SailMemRam SailMemChecked; do
   echo "   $f"
   compile "$f"
 done
@@ -127,8 +127,8 @@ badj2="$(grep -E '^[A-Za-z_][A-Za-z0-9_.]* *:' "$WORK/SailEquivJump2.log" | grep
 test -z "$badj2" || die "SailEquivJump2 : axiome inattendu : $badj2"
 echo "OK : equiv_JAL, equiv_JALR (cible alignée), axiome unique functional_extensionality_dep"
 # Fichiers de décodage et de ponts (sans le modèle) : « Axiomes : aucun » est contrôlé.
-{ echo "Require Import Aizelin.Sail.SailBits Aizelin.Sail.SailBitsZ Aizelin.Sail.SailDecodeZ Aizelin.Sail.SailDecodeZLemmas Aizelin.Sail.SailDecodeBridge Aizelin.Sail.SailJump Aizelin.Sail.SailMemPmp Aizelin.Sail.SailRegTac Aizelin.Sail.SailMemPma Aizelin.Sail.SailMemRead."
-  for f in SailBitsZ SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailMemPmp SailMemPma SailMemRead; do
+{ echo "Require Import Aizelin.Sail.SailBits Aizelin.Sail.SailBitsZ Aizelin.Sail.SailDecodeZ Aizelin.Sail.SailDecodeZLemmas Aizelin.Sail.SailDecodeBridge Aizelin.Sail.SailJump Aizelin.Sail.SailMemPmp Aizelin.Sail.SailRegTac Aizelin.Sail.SailMemPma Aizelin.Sail.SailMemRead Aizelin.Sail.SailMemChecked."
+  for f in SailBitsZ SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailMemPmp SailMemPma SailMemRead SailMemChecked; do
     { grep -hoE '^(Lemma|Theorem) [A-Za-z0-9_]+' "proofs/sail/$f.v" || true; } | awk '{print "Print Assumptions " $2 "."}'
   done; } > "$WORK/Assump.v"
 rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/Assump.v" >"$WORK/Assump.log" 2>&1 || die "Assump.v"

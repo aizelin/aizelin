@@ -180,7 +180,11 @@ Lemmes faits (un par fonction Sail traversée, `SailMemPmp.v`, aucun axiome) :
   valeur little-endian) ; `runG_to_runm` relève tout lemme déjà démontré. `MemWrite` reste refusé jusqu'à `SW`.
 - `SailBytes.v` (`uint_update_sub`, `uint_from_bytes4`) et `SailMemRam.v` (`runm_read_ram4_uint`, aucun axiome) :
   **restrictions exactes** : `read_ram Read_plain (Load Data)`, largeur 4 octets ; conclusion : lecture réussie, état
-  inchangé, valeur = mot little-endian des quatre octets de la mémoire à l'adresse. Axiomes : l'énoncé cite `translateAddr`, qui
+  inchangé, valeur = mot little-endian des quatre octets de la mémoire à l'adresse.
+- `SailMemChecked.v` (`runm_checked_mem_read4`, aucun axiome) : **restrictions exactes** : `checked_mem_read (Load Data)
+  PBMT_PMA Machine paddr 4 false false false false` ; seize `pmpcfg` à A = OFF ; région PMA lisible couvrant `paddr` sur
+  quatre octets ; `paddr` aligné sur quatre octets ; `htif_tohost_base = None`. Conclusion : lecture réussie, état
+  inchangé, `Ok (autocast data, default_meta)` avec `uint data` = mot little-endian des quatre octets à `paddr`. Axiomes : l'énoncé cite `translateAddr`, qui
   mentionne le paramètre `rv32d.plat_term_write` (de `axiomes-modele.txt`) sans que la preuve s'en serve.
 
 ## 5. Compte par famille et ce qui reste
