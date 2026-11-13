@@ -82,8 +82,10 @@ Section HwSim52.
   Local Notation MuIs := (KamiHwProg.MuIs instrMemSizeLg).
   Local Notation PSC := (KamiHwProg.proc_step_class instrMemSizeLg memSizeLg Hinstr1 Hinstr2 Hkmem1 Hkmem2 Hkmemdisj memInit Registers_ok mem_ok).
 
-  Hypothesis Hloaded_stable : forall (km u: RegsT) (l: LabelT),
+  Definition LoadedStable : Prop := forall (km u: RegsT) (l: LabelT),
     Kami.Semantics.reachable km kamiProc -> Step kamiProc km u l -> MuIs km 0%nat -> MuIs (FMap.M.union u km) 0%nat.
+
+  Hypothesis Hloaded_stable : LoadedStable.
 
   Definition retb (l: LabelT) : bool :=
     match annot l with Some (Some r) => KamiPipeProg.retiring r | _ => false end.
