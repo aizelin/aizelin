@@ -62,3 +62,33 @@ Proof.
   - cbn in H. inversion H; subst. reflexivity.
   - cbn [runG runm] in *. destruct o; try discriminate; cbn; apply IH; exact H.
 Qed.
+
+(** Boucle [untilMT] dont le premier tour termine : le résultat est celui du corps. *)
+Lemma runm_untilMT_once {E Vars} (vars: Vars) (measure: Vars -> Z) (cond: Vars -> monad E bool) (body: Vars -> monad E Vars)
+  (ms ms1 ms2: mstate) (v: Vars) :
+  measure vars >= 0 ->
+  runm (body vars) ms = Some (v, ms1) ->
+  runm (cond v) ms1 = Some (true, ms2) ->
+  runm (untilMT vars measure cond body) ms = Some (v, ms2).
+Proof.
+  intros Hm Hb Hc. unfold untilMT. generalize (Zwf_guarded (measure vars)) as acc. intros acc. destruct acc as [f]. cbn [untilMT'].
+  destruct (Z_ge_dec (measure vars) 0) as [H|H]; [|lia].
+  rewrite runm_bind, Hb. cbv beta iota. rewrite runm_bind, Hc. cbv beta iota. apply runm_ret.
+Qed.
+
+Lemma runm_try_catch {E1 E2 A} (m: monad E1 A) (h: E1 -> monad E2 A) ms a ms' :
+  runm m ms = Some (a, ms') -> runm (try_catch m h) ms = Some (a, ms').
+Proof.
+  revert ms. induction m as [a0 | T o k IH]; intros ms H.
+  - cbn in H. inversion H; subst. reflexivity.
+  - cbn [try_catch runm] in *. destruct o; try discriminate; cbn; apply IH; exact H.
+Qed.
+
+Lemma runm_liftR {R E A} (m: monad E A) ms a ms' :
+  runm m ms = Some (a, ms') -> runm (liftR m : monadR R E A) ms = Some (a, ms').
+Proof. intros H. unfold liftR. apply runm_try_catch. exact H. Qed.
+
+(** Un calcul de [run] (sans mémoire) donne le même résultat dans [runm], la mémoire étant conservée. *)
+Lemma run_to_runm {A} (m: monad exception A) (st st': sstate) (a: A) (mem: pmem) :
+  run m st = Some (a, st') -> runm m (st, mem) = Some (a, (st', mem)).
+Proof. intros H. apply runG_to_runm. rewrite <- run_runG. exact H. Qed.
