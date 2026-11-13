@@ -444,6 +444,104 @@ Proof.
     + exact (XO0 ge fmain bmain 12312 symtab symaddr stubv stubr Qend mC).
 Qed.
 
+(** Borne L5 (option A, écrite) : un [sw] dont le registre d adresse contient un entier est BLOQUANT dans [Asm.exec_instr] (Stuck).
+    C est le cas de l écriture vers le port de sortie 0x1001200c du consommateur (adresse formée par [lui], valeur [Vint]) : la
+    branche « message reçu » n a donc pas d exécution CompCert et n est pas un théorème de T8 ; elle reste hors périmètre. *)
+Lemma sw_vint_stuck (ge: genv) (f: function) (rs: regset) (m: mem) (s: ireg) (a: ireg) (ofs: offset) (n: int) :
+  rs a = Vint n -> exec_instr ge f (Psw s a ofs) rs m = Stuck.
+Proof.
+  intro H. cbn [exec_instr]. unfold exec_store. rewrite H. cbn. reflexivity.
+Qed.
+
+(** * Chemin « message reçu » : jusqu'à l'écriture vers le port, qui bloque (borne L5, option A)
+
+    [sys_recv] rend un message [v <> NO_MSG] ; le branchement [Pbeqw] n'est pas pris ; [lui], [addi], [slli] forment l'adresse du
+    port (0x1001200c, un [Vint]) et la donnée ; l'instruction suivante est le [sw] vers cette adresse, qui est bloquant dans
+    [Asm.exec_instr] ([sw_vint_stuck]).  L'exécution de CompCert s'arrête donc ICI : ce qui suit (l'écriture vers le port et le
+    reste de la boucle) n'a pas de sémantique CompCert.  Cet énoncé ne relie PAS cette exécution à riscv-coq (pas de [sim_runx]) :
+    il dit seulement jusqu'où va l'exécution de CompCert et sur quelle instruction elle bloque. *)
+
+Definition Qv7 (v: int) : regset := (set_pair (loc_external_result (ef_sig ef_recv)) (Vint v) (undef_caller_save_regs Q6)) # PC <- (Q6 (IR X1)).
+Definition Qv8 (v: int) : regset := nextinstr ((Qv7 v) # (IR X31) <- (Val.add ((Qv7 v) ## X0) (Vint (Int.repr (-1))))).
+Definition Qv9 (v: int) : regset := nextinstr (Qv8 v).
+Definition Qv10 (v: int) : regset := nextinstr ((Qv9 v) # (IR X11) <- (Vint (Int.shl (Int.repr 65554) (Int.repr 12)))).
+Definition Qv11 (v: int) : regset := nextinstr ((Qv10 v) # (IR X11) <- (Val.add ((Qv10 v) ## X11) (Vint (Int.repr 12)))).
+Definition Qv12 (v: int) : regset := nextinstr ((Qv11 v) # (IR X12) <- (Val.shl ((Qv11 v) ## X10) (Vint (Int.repr 16)))).
+
+Lemma PCv7 v : Qv7 v PC = Vptr bmain (Ptrofs.repr 6).
+Proof. unfold Qv7. rewrite Pregmap.gss. exact Q6_X1. Qed.
+Lemma PCv8 v : Qv8 v PC = Vptr bmain (Ptrofs.repr 7). Proof. unfold Qv8. pcstep (PCv7 v). Qed.
+Lemma PCv9 v : Qv9 v PC = Vptr bmain (Ptrofs.repr 8). Proof. unfold Qv9. pcstep (PCv8 v). Qed.
+Lemma PCv10 v : Qv10 v PC = Vptr bmain (Ptrofs.repr 9). Proof. unfold Qv10. pcstep (PCv9 v). Qed.
+Lemma PCv11 v : Qv11 v PC = Vptr bmain (Ptrofs.repr 10). Proof. unfold Qv11. pcstep (PCv10 v). Qed.
+Lemma PCv12 v : Qv12 v PC = Vptr bmain (Ptrofs.repr 11). Proof. unfold Qv12. pcstep (PCv11 v). Qed.
+
+Lemma Qv7_X10 v : Qv7 v (IR X10) = Vint v.
+Proof. unfold Qv7. rewrite Pregmap.gso by discriminate. rewrite res_recv. cbn [set_pair]. rewrite Pregmap.gss. reflexivity. Qed.
+Lemma Qv8_X10 v : Qv8 v (IR X10) = Vint v.
+Proof. unfold Qv8, nextinstr. rewrite Pregmap.gso by discriminate. rewrite Pregmap.gso by discriminate. exact (Qv7_X10 v). Qed.
+Lemma Qv8_X31 v : Qv8 v (IR X31) = Vint nm1.
+Proof. unfold Qv8, nextinstr. rewrite Pregmap.gso by discriminate. rewrite Pregmap.gss. reflexivity. Qed.
+Lemma Qv10_X11 v : Qv10 v (IR X11) = Vint (Int.shl (Int.repr 65554) (Int.repr 12)).
+Proof. unfold Qv10, nextinstr. rewrite Pregmap.gso by discriminate. rewrite Pregmap.gss. reflexivity. Qed.
+Lemma Qv10_X10 v : Qv10 v (IR X10) = Vint v.
+Proof. unfold Qv10, nextinstr. repeat (rewrite Pregmap.gso by discriminate). unfold Qv9, nextinstr. repeat (rewrite Pregmap.gso by discriminate). exact (Qv8_X10 v). Qed.
+Lemma Qv11_X11 v : Qv11 v (IR X11) = Vint (Int.add (Int.shl (Int.repr 65554) (Int.repr 12)) (Int.repr 12)).
+Proof. unfold Qv11, nextinstr. rewrite Pregmap.gso by discriminate. rewrite Pregmap.gss. cbn [Val.add]. change ((Qv10 v) ## (X X11)) with (Qv10 v (IR X11)). rewrite Qv10_X11. reflexivity. Qed.
+Lemma Qv11_X10 v : Qv11 v (IR X10) = Vint v.
+Proof. unfold Qv11, nextinstr. repeat (rewrite Pregmap.gso by discriminate). exact (Qv10_X10 v). Qed.
+Lemma Qv12_X11 v : Qv12 v (IR X11) = Vint (Int.add (Int.shl (Int.repr 65554) (Int.repr 12)) (Int.repr 12)).
+Proof. unfold Qv12, nextinstr. repeat (rewrite Pregmap.gso by discriminate). exact (Qv11_X11 v). Qed.
+
+Lemma nm1_mone : nm1 = Int.mone.
+Proof. pose proof (Int.eq_spec nm1 Int.mone) as H. assert (E: Int.eq nm1 Int.mone = true) by (vm_compute; reflexivity). rewrite E in H. exact H. Qed.
+
+Lemma port_addr : Int.unsigned (Int.add (Int.shl (Int.repr 65554) (Int.repr 12)) (Int.repr 12)) = 268509196.
+Proof. vm_compute. reflexivity. Qed.
+
+Theorem consumer_msg_prefix (v: int) (Hv: Int.eq v Int.mone = false) (t1: trace)
+  (Hext1 : external_call ef_recv ge [Vint n0] mC t1 (Vint v) mC) :
+  runx_ok ge fmain bmain 12312 symtab symaddr stubv stubr rs0 m0 12 (Qv12 v) mC /\
+  Qv12 v PC = Vptr bmain (Ptrofs.repr 11) /\
+  Int.unsigned (Int.add (Int.shl (Int.repr 65554) (Int.repr 12)) (Int.repr 12)) = 268509196 /\
+  exec_instr ge fmain (Psw X12 X11 (Ofsimm p0)) (Qv12 v) mC = Stuck.
+Proof.
+  split; [|split; [exact (PCv12 v)|split; [exact port_addr|]]].
+  2: { apply (sw_vint_stuck ge fmain (Qv12 v) mC X12 X11 (Ofsimm p0) (Int.add (Int.shl (Int.repr 65554) (Int.repr 12)) (Int.repr 12))).
+       exact (Qv12_X11 v). }
+  refine (xos 0 Q0 m0 (Pallocframe 16 p0) Q1 mB 11%nat (Qv12 v) mC PC0 ltac:(lia) eq_refl (or_intror h0) step0 _).
+  refine (xos 1 Q1 mB (Psw X1 X2 (Ofsimm p4)) Q2 mC 10%nat (Qv12 v) mC PC1 ltac:(lia) eq_refl (or_intror h1) step1 _).
+  refine (xos 2 Q2 mC (Pcfi_rel_offset (Int.repr 4)) Q3 mC 9%nat (Qv12 v) mC PC2 ltac:(lia) eq_refl (or_introl I) step2 _).
+  refine (xos 3 Q3 mC (Plabel 9%positive) Q4 mC 8%nat (Qv12 v) mC PC3 ltac:(lia) eq_refl (or_introl I) step3 _).
+  refine (xos 4 Q4 mC (Paddiw X10 X0 (Int.repr 0)) Q5 mC 7%nat (Qv12 v) mC PC4 ltac:(lia) eq_refl (or_introl h4) step4 _).
+  refine (xos 5 Q5 mC (Pjal_s 1%positive signature_main) Q6 mC 6%nat (Qv12 v) mC PC5 ltac:(lia) eq_refl (or_introl h5) step5 _).
+  refine (XOR ge fmain bmain 12312 symtab symaddr stubv stubr Q6 mC ef_recv [Vint n0] t1 brecv (Ptrofs.repr 6) v 5%nat (Qv12 v) mC
+            Q6_PC fun_recv args_recv res_recv Hext1 (conj eq_refl stub_recv_ok) Q6_X1 _ _ _).
+  - rewrite (ptrofs_uns_repr Hp 6) by (unfold M32; lia). change (laddr bmain 12312 (fn_code fmain) symaddr bmain 6) with (addrf bmain 6). rewrite addr_main6. unfold M32. lia.
+  - rewrite (ptrofs_uns_repr Hp 6) by (unfold M32; lia). change (laddr bmain 12312 (fn_code fmain) symaddr bmain 6) with (addrf bmain 6). rewrite addr_main6. reflexivity.
+  - change (set_pair (One (IR X10)) (Vint v) (undef_caller_save_regs Q6)) with (set_pair (loc_external_result (ef_sig ef_recv)) (Vint v) (undef_caller_save_regs Q6)).
+    change ((set_pair (loc_external_result (ef_sig ef_recv)) (Vint v) (undef_caller_save_regs Q6)) # PC <- (Q6 (IR X1))) with (Qv7 v).
+    refine (xos 6 (Qv7 v) mC (Paddiw X31 X0 (Int.repr (-1))) (Qv8 v) mC 4%nat (Qv12 v) mC (PCv7 v) ltac:(lia) eq_refl (or_introl _) _ _).
+    + cbn [ops_ok]. exists Int.zero. reflexivity.
+    + reflexivity.
+    + refine (xos 7 (Qv8 v) mC (Pbeqw (X X10) (X X31) 2%positive) (Qv9 v) mC 3%nat (Qv12 v) mC (PCv8 v) ltac:(lia) eq_refl (or_introl _) _ _).
+      * cbn [ops_ok]. split; [exists v; exact (Qv8_X10 v) | exists nm1; exact (Qv8_X31 v)].
+      * cbn [exec_instr]. change ((Qv8 v) ## (X X10)) with (Qv8 v (IR X10)). change ((Qv8 v) ## (X X31)) with (Qv8 v (IR X31)).
+        rewrite (Qv8_X10 v), (Qv8_X31 v).
+        assert (E: Val.cmpu_bool (Mem.valid_pointer mC) Ceq (Vint v) (Vint nm1) = Some false).
+        { simpl. unfold Int.cmpu. rewrite nm1_mone. rewrite Hv. reflexivity. }
+        rewrite E. unfold eval_branch. reflexivity.
+      * refine (xos 8 (Qv9 v) mC (Pluiw X11 (Int.repr 65554)) (Qv10 v) mC 2%nat (Qv12 v) mC (PCv9 v) ltac:(lia) eq_refl (or_introl I) _ _).
+        { reflexivity. }
+        refine (xos 9 (Qv10 v) mC (Paddiw X11 (X X11) (Int.repr 12)) (Qv11 v) mC 1%nat (Qv12 v) mC (PCv10 v) ltac:(lia) eq_refl (or_introl _) _ _).
+        { cbn [ops_ok]. exists (Int.shl (Int.repr 65554) (Int.repr 12)). exact (Qv10_X11 v). }
+        { cbn [exec_instr]. change ((Qv10 v) ## (X X11)) with (Qv10 v (IR X11)). rewrite (Qv10_X11 v). reflexivity. }
+        refine (xos 10 (Qv11 v) mC (Pslliw X12 (X X10) (Int.repr 16)) (Qv12 v) mC 0%nat (Qv12 v) mC (PCv11 v) ltac:(lia) eq_refl (or_introl _) _ _).
+        { cbn [ops_ok]. split; [exists v; exact (Qv11_X10 v) | reflexivity]. }
+        { cbn [exec_instr]. change ((Qv11 v) ## (X X10)) with (Qv11 v (IR X10)). rewrite (Qv11_X10 v). reflexivity. }
+        exact (XO0 ge fmain bmain 12312 symtab symaddr stubv stubr (Qv12 v) mC).
+Qed.
+
 Lemma big_endian_false : Archi.big_endian = false.
 Proof. vm_compute. reflexivity. Qed.
 
@@ -619,14 +717,5 @@ End Mem0.
 
 Theorem consumer_init_mem : exists m0, Genv.init_mem prog = Some m0.
 Proof. exact init_mem_ex. Qed.
-
-(** Borne L5 (option A, écrite) : un [sw] dont le registre d adresse contient un entier est BLOQUANT dans [Asm.exec_instr] (Stuck).
-    C est le cas de l écriture vers le port de sortie 0x1001200c du consommateur (adresse formée par [lui], valeur [Vint]) : la
-    branche « message reçu » n a donc pas d exécution CompCert et n est pas un théorème de T8 ; elle reste hors périmètre. *)
-Lemma sw_vint_stuck (ge: genv) (f: function) (rs: regset) (m: mem) (s: ireg) (a: ireg) (ofs: offset) (n: int) :
-  rs a = Vint n -> exec_instr ge f (Psw s a ofs) rs m = Stuck.
-Proof.
-  intro H. cbn [exec_instr]. unfold exec_store. rewrite H. cbn. reflexivity.
-Qed.
 
 End Cons.
