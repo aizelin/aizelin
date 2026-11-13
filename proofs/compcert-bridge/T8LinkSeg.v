@@ -5,17 +5,24 @@
       [invalidateWrittenXAddrs n x xAddrs].
 
     - [CodeX Code b] : toutes les adresses du code sont dans [getXAddrs b].
-    - [interpret_X] : pour chacune des six primitives de [ia] (garde [Grd Dom], [Dom] disjoint du code), si
+    - [GrdS Wr a] : garde des écritures (les quatre octets de tout [StoreWord] sont dans [Wr], zone inscriptible disjointe
+      du code) ; [iaGS Dom Wr] = [iaG Dom] plus [GrdS Wr] ; [stepGS].  [Dom] peut contenir le code (lecture de rodata).
+    - [interpret_X] : pour chacune des six primitives de [ia], si [GrdS Wr a], [Wr] disjoint du code et
       [interpret_action a b Q] tient, alors [interpret_action a b (Q /\ CodeX Code)] tient.  Seules les écritures
       changent les [xAddrs] ([invalidate_keep]).
+    - [run_restriction_X], [cycle_restriction_X], [run1_restriction_code] : [run_restriction], [cycle_restriction] et
+      [run1_restriction] (T8Real.v) avec, en plus dans la postcondition, [CodeX Code] (le code reste exécutable), sous
+      [iaGS] / [stepGS] au lieu de [iaG] / [stepG].
 
-    NON FAIT : [run1_restriction_code] (conservation de [CodeX] par [run1] avec [run1_restriction]), puis le segment
-    par récurrence. *)
+    NON FAIT : [stepGS] pour chaque forme (l'hypothèse [Wr] de [sw] vient de la mémoire confinée de CompCert, côté
+    [WConfined]), puis le segment par récurrence (trois pas du crt0 compris). *)
 From Coq Require Import ZArith List Lia Bool.
 From Stdlib Require Import Zmod.
 Require Import coqutil.Word.Bitwidth.
 Require Import riscv.Utility.Utility riscv.Utility.Words32Naive riscv.Utility.MkMachineWidth.
 Require Import coqutil.Map.Interface coqutil.Byte.
+Require Import riscv.Utility.Monads riscv.Utility.FreeMonad.
+Require Import riscv.Spec.ExecuteI riscv.Spec.LeakageOfInstr riscv.Platform.Run.
 Require Import riscv.Spec.Decode riscv.Spec.Primitives riscv.Spec.Machine riscv.Platform.RiscvMachine riscv.Platform.MinimalMMIO.
 Require Import t8.T8Validate t8.T8Sim t8.T8Real.
 Import ListNotations.
@@ -47,17 +54,30 @@ Section LinkSeg.
   Context {Mem_ok: map.ok Mem} {Regs_ok: map.ok Regs}.
   Local Notation RM := (@RiscvMachine 32 Regs Mem _).
 
+  (** Garde des écritures : les quatre octets de tout [StoreWord] sont dans [Wr] (zone inscriptible, disjointe du code). *)
+  Definition GrdS (Wr : W -> Prop) (a : @riscv_primitive 32 _) : Prop :=
+    match a with
+    | StoreWord c x _ => forall i, (i < 4)%nat -> Wr (Zmod.add x (bits.of_Z 32 (Z.of_nat i)))
+    | _ => True
+    end.
+
+  Definition iaGS (Dom Wr : W -> Prop) (a : @riscv_primitive 32 _) (s : st) (P : primitive_result a -> st -> Prop) : Prop :=
+    Grd Dom a /\ GrdS Wr a /\ ia a s P.
+
+  Definition stepGS (Dom Wr : W -> Prop) (i : InstructionI) (s : st) (P : st -> Prop) : Prop :=
+    free.interp (iaGS Dom Wr) (@ExecuteI.execute M W _ _ _ _ i) (start s) (fun _ s1 => P (fin s1)).
+
   (** Les adresses du code restent exécutables. *)
   Definition CodeX (Code : W -> Prop) (b : RM) : Prop := forall a, Code a -> In a (getXAddrs b).
 
   (** Si l'interprétation réelle d'une primitive de [ia] satisfait [Q], elle satisfait aussi [Q /\ CodeX Code] : seules les
       écritures changent les [xAddrs], et leurs octets sont dans [Dom], disjoint du code. *)
-  Lemma interpret_X Dom Code (a : @riscv_primitive 32 _) s (b : RM) P Q :
-    CodeX Code b -> (forall x, Dom x -> ~ Code x) -> Grd Dom a -> ia a s P ->
+  Lemma interpret_X Wr Code (a : @riscv_primitive 32 _) s (b : RM) P Q :
+    CodeX Code b -> (forall x, Wr x -> ~ Code x) -> GrdS Wr a -> ia a s P ->
     interpret_action a b Q (fun _ => False) ->
     interpret_action a b (fun v b' => Q v b' /\ CodeX Code b') (fun _ => False).
   Proof.
-    intros HC Hnd G Hia H. destruct b as [bregs bpc bnpc bmem bxa blog btr]. destruct a; try (cbn [ia] in Hia; contradiction); cbn [Grd] in G.
+    intros HC Hnd G Hia H. destruct b as [bregs bpc bnpc bmem bxa blog btr]. destruct a; try (cbn [ia] in Hia; contradiction); cbn [GrdS] in G.
     all: first
       [ (cbn [interpret_action] in *; split; [exact H | intros a0 Hc; cbn; exact (HC a0 Hc)])
       | (cbn [interpret_action] in *; destruct H as (HF & H); split; [exact HF|];
@@ -67,7 +87,7 @@ Section LinkSeg.
          [ split; [exact H | intros a0 Hc; cbn; exact (HC a0 Hc)]
          | destruct H as (H1 & H2 & H3 & H4); refine (conj H1 (conj H2 (conj H3 _))); intros v0 Hv0;
            split; [exact (H4 v0 Hv0) | intros a0 Hc; cbn; exact (HC a0 Hc)] ])
-      | (destruct G as (_ & Hd);
+      | (pose proof G as Hd;
          cbn [interpret_action] in *; unfold MinimalMMIO.store in H |- *; unfold nonmem_store in *;
          cbn [getMem] in H |- *;
          match type of H with context [riscv.Platform.Memory.store_bytes 4 ?m ?a ?v] => destruct (riscv.Platform.Memory.store_bytes 4 m a v) as [mm|] end;
@@ -77,6 +97,81 @@ Section LinkSeg.
            intros a0 Hc; cbn [getXAddrs withXAddrs withLogItem];
            apply invalidate_keep; [exact (HC a0 Hc)|]; intros i Hi E; apply (Hnd _ (Hd i Hi)); rewrite <- E; exact Hc ]) ].
   Qed.
+
+  Theorem run_restriction_X Dom Wr Code T (m: free.free (@riscv_primitive 32 _) (@primitive_result 32 _) T) :
+    (forall x, Wr x -> ~ Code x) ->
+    forall s (b: RM) P, Rm Dom s b -> CodeX Code b -> free.interp (iaGS Dom Wr) m s P ->
+    free.interpret interpret_action m b (fun v b' => (exists s', Rm Dom s' b' /\ P v s') /\ CodeX Code b') (fun _ => False).
+  Proof.
+    induction m as [a k IH | x]; intros Hnd s b P R HC Hi.
+    - rewrite free.interp_act in Hi. destruct Hi as (G & GS & H).
+      rewrite free.interpret_act.
+      eapply interpret_action_weaken_post; [| |eapply interpret_X; [exact HC | exact Hnd | exact GS | exact H | eapply ia_restriction; [exact R | exact G | exact H]]].
+      + intros r b' ((s' & R' & Hp) & HC'). exact (IH r Hnd s' b' P R' HC' Hp).
+      + intros b' [].
+    - rewrite free.interp_ret in Hi. rewrite free.interpret_ret. exact (conj (ex_intro _ s (conj R Hi)) HC).
+  Qed.
+
+  Lemma CodeX_leak Code (b : RM) e : CodeX Code b -> CodeX Code (withLeakageEvent e b).
+  Proof. destruct b. intros H. exact H. Qed.
+
+  Theorem cycle_restriction_X Dom Wr Code i s (b: RM) P :
+    (forall x, Wr x -> ~ Code x) -> Rc Dom s b -> CodeX Code b -> stepGS Dom Wr i s P ->
+    free.interpret interpret_action
+      (free.bind (@ExecuteI.execute M W _ _ _ _ i) (fun _ => (Machine.endCycleNormal : M unit)))
+      b (fun _ b' => (exists s', Rc Dom s' b' /\ P s') /\ CodeX Code b') (fun _ => False).
+  Proof.
+    intros Hnd R HC H.
+    apply (proj2 (free.interpret_bind interpret_action interpret_action_weaken_post _ _ _ _ _)).
+    eapply (free.interpret_weaken_post interpret_action interpret_action_weaken_post _ _
+              (fun v b1 => (exists s1, Rm Dom s1 b1 /\ P (fin s1)) /\ CodeX Code b1) _ (fun _ => False) (fun _ => False));
+      [ | intros; assumption | exact (run_restriction_X Dom Wr Code _ _ Hnd (start s) b _ R HC H) ].
+    intros v b1 ((s1 & R1 & HP) & HC1).
+    destruct b1 as [bregs bpc bnpc bmem bxa blog btr].
+    destruct R1 as (R1 & R2 & R3 & R4 & R5). cbn [getRegs getPc getNextPc getMem] in R1, R2, R3, R4, R5.
+    cbn [Machine.endCycleNormal free.interpret free.interpret_fix free.interpret_body interpret_action].
+    refine (conj _ _).
+    - exists (fin s1). split; [|exact HP].
+      unfold Rc, Rm. unfold MinimalMMIO.updatePc. cbn [getRegs getPc getNextPc getMem withPc withNextPc start fin regs pc npc].
+      refine (conj _ (conj _ (conj _ (conj _ _)))).
+      + intros r Hr. exact (R1 r Hr).
+      + exact R3.
+      + rewrite R3. reflexivity.
+      + intros a. exact (R4 a).
+      + exact R5.
+    - intros a0 Hc. unfold MinimalMMIO.updatePc. cbn. exact (HC1 a0 Hc).
+  Qed.
+
+  Theorem run1_restriction_code Dom Wr Code i (w: W) s (b: RM) P :
+    (forall x, Wr x -> ~ Code x) -> CodeX Code b ->
+    Rc Dom s b ->
+    decode RV32IM (Zmod.unsigned w) = IInstruction i ->
+    coqutil.Map.Memory.load_Z (getMem b) (getPc b) 4 = Some (Zmod.unsigned w) ->
+    isXAddr4 (getPc b) (getXAddrs b) ->
+    free.interp (iaGS Dom Wr) (leakage_of_instr (Machine.getRegister : Z -> M W) (IInstruction i)) (start s) (fun _ s1 => s1 = start s) ->
+    stepGS Dom Wr i s P ->
+    free.interpret interpret_action (riscv.Platform.Run.run1 RV32IM : M unit) b
+      (fun _ b' => (exists s', Rc Dom s' b' /\ P s') /\ CodeX Code b') (fun _ => False).
+  Proof.
+    intros Hnd HC R Hdec HL HX Hleak Hstep.
+    pose proof R as R0. pose proof HC as HC0.
+    destruct b as [bregs bpc bnpc bmem bxa blog btr].
+    unfold riscv.Platform.Run.run1. cbn [free.interpret free.interpret_fix free.interpret_body interpret_action].
+    cbn [getPc getXAddrs getMem withLeakageEvent] in *.
+    split; [intros _; exact HX|].
+    match goal with |- context [coqutil.Map.Memory.load_Z ?m ?a 4] => assert (E: coqutil.Map.Memory.load_Z m a 4 = Some (Zmod.unsigned w)) by exact HL; rewrite E end.
+    rewrite Zmod.of_Z_unsigned. cbn [free.bind]. rewrite Hdec.
+    apply (proj2 (free.interpret_bind interpret_action interpret_action_weaken_post _ _ _ _ _)).
+    eapply (free.interpret_weaken_post interpret_action interpret_action_weaken_post _ _
+              (fun v b1 => (exists s1, Rm Dom s1 b1 /\ s1 = start s) /\ CodeX Code b1) _ (fun _ => False) (fun _ => False));
+      [ | intros; assumption | exact (run_restriction_X Dom Wr Code _ _ Hnd (start s) _ _ (Rm_leak Dom (start s) _ _ R0) (CodeX_leak Code _ _ HC0) Hleak) ].
+    intros ev b1 ((s1 & R1 & ->) & HC1).
+    cbn [free.interpret free.interpret_fix free.interpret_body interpret_action].
+    exact (cycle_restriction_X Dom Wr Code i s _ P Hnd (Rm_leak Dom (start s) b1 ev R1) (CodeX_leak Code b1 ev HC1) Hstep).
+  Qed.
 End LinkSeg.
 
 Print Assumptions interpret_X.
+Print Assumptions run_restriction_X.
+Print Assumptions cycle_restriction_X.
+Print Assumptions run1_restriction_code.
