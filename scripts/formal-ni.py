@@ -5,13 +5,20 @@ Usage : formal-ni.py [--mute] <mkTop_ns.v> <ni_miter.v>
 
 `mkTop_ns.v` est la fonction d'état suivant de mkTop (scripts/formal-sched.py). Le miter en instancie deux copies, A et B,
 bouclées sur leurs propres décisions de règles, mêmes entrées, mêmes registres, sauf la tête de la file `rss`
-(`rss_s_data0`) qui diffère. Hypothèses (états qui ne se rencontrent pas, prouvés par `top.sby` / `top_props.v`) : la tête de
-`rss` n'est susceptible de différer que si `rss` est vide, ou si le cœur attend la réponse d'un rangement
-(`pinit`, `stall`, genre de l'opération en attente = rangement, `rss` non pleine : une seule requête en vol, `f_inflight ==
-stall`). Assertions : toutes les sorties de A et B sont égales (donc les états suivants, les requêtes émises, les gardes),
+(`rss_s_data0`) qui diffère. La tête de `rss` ne peut différer que si `rss` est vide, ou si le cœur attend la réponse d'un
+rangement (`pinit`, `stall`, genre de l'opération en attente = rangement, `rss` non pleine). Faits d'état supposés par le
+contrôle, chacun justifié par une assertion prouvée du Verilog engendré :
+  H1  `pinit` => `f_inflight == stall`           verif/formal/top_props.v:65 (assert, branche `pinit`)
+  H2  `rss$EMPTY_N == (f_rs_occ != 0)`, `rss$FULL_N == (f_rs_occ != 2)`   top_props.v:48-49 (assert)
+  H3  `!EN_send_rs_put || f_pend != 0 || rqs$DEQ`   top_props.v:28 (hypothèse de `top_prove`), assertion de la composition
+      avec le vrai `system.v` : verif/formal/top_compose.v:23
+De H1 et H2, quand le cœur attend un rangement (`stall`) et que `rss` n'est pas vide : `f_rs_occ == 1`, `f_rq_occ == 0`,
+`f_pend == 0`; H3 donne alors `!EN_send_rs_put` (hypothèse du miter). Non mécanisé : que l'unique élément de `rss` soit la
+réponse de la requête en attente (une seule requête en vol, files en ordre).
+Assertions : toutes les sorties de A et B sont égales (donc les états suivants, les requêtes émises, les gardes),
 sauf la tête de `rss`, qui ne peut différer à l'état suivant que dans les mêmes cas : la relation est inductive.
-Contre-épreuve (--mute) : le cœur lit aussi la donnée de la réponse à un rangement (le registre d'écriture du banc de
-registres reçoit `rss$D_OUT` quand `repSt` tire).
+Contre-épreuve (--mute) : le bit d'arrêt du cœur dépend de la donnée quand `repSt` tire (le cœur lit la donnée de la réponse à un
+rangement).
 """
 import re
 import sys
