@@ -114,3 +114,7 @@ Lot (a) of `EcallLink`, progress: `T8LinkStart.v` (bytes of both binaries = the 
 ## Lot (b) of `EcallLink`: breakdown (2026-11-13, night)
 
 MinimalMMIO's `interpret_action` is a function (post applied once, `fail` for failure): determinism (c) reduces to reading `mcomp_sat` on that function, with no new lemma on the six primitives. The work of (b) is: (b1) `interp_X`: for each of the six primitives, `getXAddrs` is preserved, except for `StoreWord` where it becomes `invalidateWrittenXAddrs 4 x`; (b2) `run_restriction_X`: the same induction as `run_restriction` with preservation of `CodeX` (every code address stays executable); (b3) the store guard stronger than `Dom`: the written address is not in `CodeReg` (`DomU` contains `CodeReg`); it comes from `Confined` and `valid_pointer` on the CompCert side, the hard point; (b4) `run1_restriction_code`, then the segment by recursion, from `reduce m` (T8LinkStart3/4/5) to the `ecall`. `invalidate_keep` (`T8LinkSeg.v`) covers the store arithmetic of (b1).
+
+## Replay of head ab5e594 (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3`, `CCDIR=~/compcert-dump`, `KB=~/final-main3-kb`: translation validation OK; 449 theorems of the chain, 166 axiom reports (T8Real, T8Kernel and the links: `T8LinkStart` to `T8LinkStart5`, `T8ProdInv`, `T8ConsInv`, `T8SemC`); no new axiom. Not covered: `T8LinkDet`, `T8LinkDetM`, `T8ConfW`.

@@ -114,3 +114,7 @@ Lot (a) d'`EcallLink`, avancement : `T8LinkStart.v` (octets des deux binaires = 
 ## Lot (b) d'`EcallLink` : découpage (2026-11-13, nuit)
 
 `interpret_action` de MinimalMMIO est une fonction (post appliquée une fois, `fail` pour l'échec) : le déterminisme (c) se réduit à lire `mcomp_sat` sur cette fonction, sans nouveau lemme sur les six primitives. Le travail de (b) est : (b1) `interp_X` : pour chacune des six primitives, `getXAddrs` est conservé, sauf pour `StoreWord` où il devient `invalidateWrittenXAddrs 4 x` ; (b2) `run_restriction_X` : la même induction que `run_restriction` avec la conservation de `CodeX` (toute adresse de code reste exécutable) ; (b3) la garde de store plus forte que `Dom` : l'adresse écrite n'est pas dans `CodeReg` (`DomU` contient `CodeReg`) ; elle vient de `Confined` et de `valid_pointer` côté CompCert, c'est le point difficile ; (b4) `run1_restriction_code` puis le segment par récurrence, de `reduce m` (T8LinkStart3/4/5) jusqu'à l'`ecall`. `invalidate_keep` (`T8LinkSeg.v`) couvre l'arithmétique de (b1) pour le store.
+
+## Rejeu de la tête ab5e594 (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3`, `CCDIR=~/compcert-dump`, `KB=~/final-main3-kb` : validation de traduction OK ; 449 théorèmes de la chaîne, 166 relevés d'axiomes (T8Real, T8Kernel et les liens : `T8LinkStart` à `T8LinkStart5`, `T8ProdInv`, `T8ConsInv`, `T8SemC`) ; aucun axiome nouveau. Non couverts : `T8LinkDet`, `T8LinkDetM`, `T8ConfW`.
