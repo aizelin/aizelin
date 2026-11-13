@@ -173,7 +173,9 @@ Lemmas done (one per Sail function traversed, `SailMemPmp.v`, no axiom):
 - `run_mag_aligned`, `run_pmaCheck_load` (`SailMemPma.v`, no axiom): **exact restrictions**: `Load Data`, page attribute
   `PBMT_PMA`, non-reserved access, address aligned on the width, region found by `matching_pma_region` in `pma_regions`
   and readable; conclusion: access information `CannotSplit`, granule 0, state unchanged. The content of `pma_regions`
-  for the core configuration (RAM) remains to be linked. Axioms: the statement cites `translateAddr`, which
+  for the core configuration (RAM) remains to be linked.
+- `run_within_mmio_readable_none` (`SailMemRead.v`, no axiom): **exact restriction**: `st htif_tohost_base = None`;
+  conclusion: `within_mmio_readable` returns false (the core has neither CLINT nor SIG), state unchanged. Axioms: the statement cites `translateAddr`, which
   mentions the parameter `rv32d.plat_term_write` (from `axiomes-modele.txt`) without the proof using it.
 
 ## 5. Count per family and what remains

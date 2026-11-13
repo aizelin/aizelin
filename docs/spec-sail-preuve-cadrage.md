@@ -173,7 +173,9 @@ Lemmes faits (un par fonction Sail traversée, `SailMemPmp.v`, aucun axiome) :
 - `run_mag_aligned`, `run_pmaCheck_load` (`SailMemPma.v`, aucun axiome) : **restrictions exactes** : `Load Data`, attribut
   de page `PBMT_PMA`, accès non réservé, adresse alignée sur la largeur, région trouvée par `matching_pma_region` dans
   `pma_regions` et lisible ; conclusion : information d'accès `CannotSplit`, granularité 0, état inchangé. Le contenu de
-  `pma_regions` pour la configuration du cœur (RAM) reste à relier. Axiomes : l'énoncé cite `translateAddr`, qui
+  `pma_regions` pour la configuration du cœur (RAM) reste à relier.
+- `run_within_mmio_readable_none` (`SailMemRead.v`, aucun axiome) : **restriction exacte** : `st htif_tohost_base = None` ;
+  conclusion : `within_mmio_readable` rend faux (le cœur n'a ni CLINT ni SIG), état inchangé. Axiomes : l'énoncé cite `translateAddr`, qui
   mentionne le paramètre `rv32d.plat_term_write` (de `axiomes-modele.txt`) sans que la preuve s'en serve.
 
 ## 5. Compte par famille et ce qui reste
