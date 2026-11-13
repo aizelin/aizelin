@@ -71,3 +71,7 @@ None of this is done; `expand`, `isize` and the generator for these forms come f
 ## Fresh-clone replay of the merged head (10b17d8, 2026-11-13)
 
 Same command as above, on `t8-compcert-riscv-coq` after merging `t8-kernel-link` (`T8Rz`, `T8RzStep`, `T8Conf`), `t8-concrete-run` and `t8-dumper`: exit 0, 34 min of compute, 423 translation-validation theorems, same distinct axioms. Not covered: the later commits of the work branches (`consumer_msg_prefix`, memory and M forms, confined contract plugged into `stepsE`).
+
+## Fresh-clone replay of head ecaaa06 (2026-11-13)
+
+`scripts/t8-rejeu-neuf.sh` via `~/bl.sh 8`, `CCDIR=~/compcert-dump`: exit 0, 445 theorems, 518 axiom reports; distinct axioms unchanged. `T8ExtConf`, `T8Conf` and `T8ConfRun` are compiled and reported. Remaining: L1 loops on `sim_runx_c` (`T8ProdInv`, `T8ConsInv`), `Rz` along the segments (`T8RzRun`), the proof of `EcallLink`, the end-to-end theorem, memory and M forms.
