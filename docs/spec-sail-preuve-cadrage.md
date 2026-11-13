@@ -177,7 +177,7 @@ Lemmes faits (un par fonction Sail traversée, `SailMemPmp.v`, aucun axiome) :
 - `run_within_mmio_readable_none` (`SailMemRead.v`, aucun axiome) : **restriction exacte** : `st htif_tohost_base = None` ;
   conclusion : `within_mmio_readable` rend faux (le cœur n'a ni CLINT ni SIG), état inchangé.
 - `SailRunMem.v` (aucun axiome) : l'interprète `runm`, qui ajoute à `runG` l'effet `MemRead` (mémoire d'octets,
-  valeur little-endian) ; `runG_to_runm` relève tout lemme déjà démontré. `MemWrite` reste refusé jusqu'à `SW`.
+  valeur little-endian) ; `runG_to_runm` relève tout lemme déjà démontré. `MemWrite` réussit toujours (réponse `inl (Some true)`) et met à jour la mémoire (`memwrite`, little-endian) ; les autres effets sont refusés.
   **`runm` est un choix d'interprétation** de `MemRead` (mémoire plate, réponse toujours réussie), pas une propriété du
   modèle : dans la sortie Rocq la réponse est laissée à l'environnement. La première cible (LW, mode M, `MPRV` = 0, aucune
   PMP active) n'est pas le cas réel du système (mode U, PMP active).

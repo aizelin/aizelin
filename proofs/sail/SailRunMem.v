@@ -2,7 +2,8 @@
 
     [runm] interprète la monade libre de Sail comme [runG] et traite en plus [MemRead] : l'état est un couple (registres,
     mémoire d'octets), et la lecture de [n] octets à l'adresse [a] rend leur valeur little-endian ([memval_nat]).
-    [MemWrite] et les autres effets restent refusés (résultat [None]) ; l'écriture sera ajoutée avec [SW].
+    [MemWrite] réussit toujours (réponse [inl (Some true)]) et met à jour la mémoire ([memwrite], little-endian) ;
+    les autres effets restent refusés (résultat [None]).
     [runG_to_runm] : tout calcul de [runG] (donc de [run], par [run_runG]) se relève en [runm], la mémoire étant
     conservée ; les lemmes déjà démontrés (PMP, PMA, traduction d'adresse…) s'appliquent donc tels quels.
 
@@ -26,6 +27,10 @@ Fixpoint memval_nat (mem: pmem) (a: Z) (n: nat) : Z :=
   | S k => Z.lor (mem a mod 256) (Z.shiftl (memval_nat mem (a + 1) k) 8)
   end.
 
+(** Écriture de [n] octets de [v] (little-endian) à partir de l'adresse [a]. *)
+Definition memwrite (mem: pmem) (a n v: Z) : pmem :=
+  fun x => if (a <=? x) && (x <? a + n) then (v / 2 ^ (8 * (x - a))) mod 256 else mem x.
+
 Definition mstate := (sstate * pmem)%type.
 
 (** L'interprète avec lectures en mémoire : comme [runG], et [MemRead] rend les octets de la mémoire. *)
@@ -39,6 +44,8 @@ Fixpoint runm {E A: Type} (m: monad E A) (ms: mstate) : option (A * mstate) :=
       | Interface.MemRead mr => fun k =>
           runm (k (inl (Z_to_bv (8 * Interface.MemReq.size mr) (memval_nat (snd ms) (bv_unsigned (Interface.MemReq.address mr)) (N.to_nat (Interface.MemReq.size mr))),
                         Z_to_bv (Interface.MemReq.num_tag mr) 0))) ms
+      | Interface.MemWrite mr value _ => fun k =>
+          runm (k (inl (Some true))) (fst ms, memwrite (snd ms) (bv_unsigned (Interface.MemReq.address mr)) (Z.of_N (Interface.MemReq.size mr)) (bv_unsigned value))
       | Interface.Message _ => fun k => runm (k tt) ms
       | _ => fun _ => None
       end k

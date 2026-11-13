@@ -177,7 +177,7 @@ Lemmas done (one per Sail function traversed, `SailMemPmp.v`, no axiom):
 - `run_within_mmio_readable_none` (`SailMemRead.v`, no axiom): **exact restriction**: `st htif_tohost_base = None`;
   conclusion: `within_mmio_readable` returns false (the core has neither CLINT nor SIG), state unchanged.
 - `SailRunMem.v` (no axiom): the interpreter `runm`, which adds the `MemRead` effect to `runG` (byte memory,
-  little-endian value); `runG_to_runm` lifts every lemma already proved. `MemWrite` stays refused until `SW`.
+  little-endian value); `runG_to_runm` lifts every lemma already proved. `MemWrite` always succeeds (answer `inl (Some true)`) and updates the memory (`memwrite`, little-endian); other effects are refused.
   **`runm` is an interpretation choice** for `MemRead` (flat memory, reads always succeed), not a property of the model: in
   the Rocq output the answer is left to the environment. The first target (LW, M mode, `MPRV` = 0, no active PMP) is not
   the real system case (U mode, active PMP).
