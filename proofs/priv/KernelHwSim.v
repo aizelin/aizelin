@@ -58,4 +58,52 @@ Section HwSim.
     (forall i, exists j, i <= j /\ j <= i + 8 /\ ret j = true) ->
     forall n c, runsToN step n (exec c) P -> exists d, c <= d /\ d <= c + 9 * n /\ P (exec d).
   Proof. intros Hs Hgap n c Hr. exact (cycles_bound_aux exec ret P Hs Hgap n _ Hr c eq_refl). Qed.
+
+  (** ** Forme relationnelle (celle que fournit la correction de T-priv)
+
+      La relation [R c s] dit que l'état de la spécification [s] représente le matériel au cycle [c] ; la spécification est
+      « démonique » : à un pas de la spécification correspond, pour tout majorant [mid] des issues, une issue de [mid]
+      qui représente le matériel au cycle suivant (c'est la forme de [KamiPrivEnd.pkstep1_sound]).  À un cycle de
+      retrait, la spécification fait un pas ; aux autres cycles elle bégaie ou avance. *)
+  Definition HwSimR (R : nat -> State -> Prop) (ret : nat -> bool) : Prop :=
+    forall c s, R c s ->
+      (ret c = true -> forall mid, step s mid -> exists s', mid s' /\ R (S c) s') /\
+      (ret c = false -> forall mid, step s mid -> R (S c) s \/ exists s', mid s' /\ R (S c) s').
+
+  Lemma window_step (R : nat -> State -> Prop) (ret : nat -> bool) (Hs : HwSimR R ret) :
+    forall w c s mid, R c s -> step s mid -> (exists j, c <= j /\ j <= c + w /\ ret j = true) ->
+      exists c1 s1, c < c1 /\ c1 <= c + w + 1 /\ mid s1 /\ R c1 s1.
+  Proof.
+    induction w as [|w IH]; intros c s mid HR Hst (j & H1 & H2 & H3).
+    - assert (j = c) by lia. subst j. destruct (proj1 (Hs c s HR) H3 mid Hst) as (s' & A & B).
+      exists (S c), s'. repeat split; auto; lia.
+    - destruct (ret c) eqn:Hc.
+      + destruct (proj1 (Hs c s HR) Hc mid Hst) as (s' & A & B). exists (S c), s'. repeat split; auto; lia.
+      + destruct (proj2 (Hs c s HR) Hc mid Hst) as [Hr | (s' & A & B)].
+        * assert (Hj : exists j0, S c <= j0 /\ j0 <= S c + w /\ ret j0 = true).
+          { exists j. assert (j <> c) by (intro E; subst; congruence). repeat split; lia || auto. }
+          destruct (IH (S c) s mid Hr Hst Hj) as (c1 & s1 & A & B & C & D).
+          exists c1, s1. repeat split; auto; lia.
+        * exists (S c), s'. repeat split; auto; lia.
+  Qed.
+
+  Lemma cycles_bound_R_aux (R : nat -> State -> Prop) (ret : nat -> bool) (P : State -> Prop) :
+    HwSimR R ret ->
+    (forall i, exists j, i <= j /\ j <= i + 8 /\ ret j = true) ->
+    forall n s, runsToN step n s P -> forall c, R c s ->
+      exists d s', c <= d /\ d <= c + 9 * n /\ R d s' /\ P s'.
+  Proof.
+    intros Hs Hgap n s Hr. induction Hr as [n s P0 HP | n s P0 mid Hstep Hmid IH]; intros c HR.
+    - exists c, s. repeat split; auto; lia.
+    - destruct (window_step R ret Hs 8 c s mid HR Hstep (Hgap c)) as (c1 & s1 & A & B & C & D).
+      destruct (IH s1 C c1 D) as (d & s' & E & F & G & H).
+      exists d, s'. repeat split; auto; lia.
+  Qed.
+
+  Theorem cycles_bound_R (R : nat -> State -> Prop) (ret : nat -> bool) (P : State -> Prop) :
+    HwSimR R ret ->
+    (forall i, exists j, i <= j /\ j <= i + 8 /\ ret j = true) ->
+    forall n c s, R c s -> runsToN step n s P ->
+      exists d s', c <= d /\ d <= c + 9 * n /\ R d s' /\ P s'.
+  Proof. intros Hs Hgap n c s HR Hr. exact (cycles_bound_R_aux R ret P Hs Hgap n s Hr c HR). Qed.
 End HwSim.

@@ -51,7 +51,8 @@ Proof. exact (ksafeGWN_img KB_img kernel_exit_RT_QN). Qed.
 
 Local Open Scope nat_scope.
 
-(** L'énoncé final : plus d'hypothèse sur le cycle du noyau ; reste la propriété des 9 cycles (SymbiYosys) et le lien
+(** DÉPASSÉ par [output_char_steps_img] (en pas) et [output_char_cycles_simR] (en cycles) : le conjoint sur [ret] abstrait se
+    lit comme une borne matérielle sans en être une.  Conservé pour mémoire.  L'énoncé final : plus d'hypothèse sur le cycle du noyau ; reste la propriété des 9 cycles (SymbiYosys) et le lien
     « un retrait du Verilog = un pas de la spécification ». *)
 Theorem output_char_cycles_img (ret : nat -> Prop) :
   (forall i, exists j, i <= j /\ j <= i + 8 /\ ret j) ->
@@ -79,6 +80,18 @@ Theorem output_char_cycles_sim (exec : nat -> MPrivMachine) (ret : nat -> bool) 
 Proof.
   intros Hs Hgap k c Hg.
   exact (cycles_bound XS exec ret (GoodO (S k)) Hs Hgap _ c (output_char_steps_img k _ Hg)).
+Qed.
+
+(** Forme relationnelle (celle que fournit la correction de T-priv, [pkstep1_sound]) : [R c s] = « l'état de la
+    spécification [s] représente le matériel au cycle [c] ». *)
+Theorem output_char_cycles_simR (R : nat -> MPrivMachine -> Prop) (ret : nat -> bool) :
+  HwSimR XS R ret ->
+  (forall i, exists j, i <= j /\ j <= i + 8 /\ ret j = true) ->
+  forall k c s, R c s -> GoodO k s ->
+    exists d s', c <= d /\ d <= c + 9 * (4 * (17 + Bk_img)) /\ R d s' /\ GoodO (S k) s'.
+Proof.
+  intros Hs Hgap k c s HR Hg.
+  exact (cycles_bound_R XS R ret (GoodO (S k)) Hs Hgap _ c s HR (output_char_steps_img k _ Hg)).
 Qed.
 
 Eval vm_compute in Bk_img.
