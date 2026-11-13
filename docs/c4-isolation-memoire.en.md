@@ -103,3 +103,7 @@ Setting `cfgP1`: `pmpaddr0..3` = `0xC00, 0x1000, 0x1800, 0x4004C00` (in words), 
 3. **The other process's phases**: their actions differ freely (this is `Related`), their effect on d goes through the queues only, which `eqv_reach` bounds; it must be shown that d's queues depend only on what `eqv_reach` allows.
 4. **Phase alignment**: both runs must chain the same processes in the same order (the scheduler is a round-robin on `curp`, determined by the abstract state).
 Estimated cost: point 1 (redoing `KChain8`) is the heaviest, several long sessions; points 2 to 4: one to two sessions. Not started.
+
+### 16.1 Progress (2026-11-13)
+- Point 1 done: `KChain8.phase_acts` (the two abstract actions of a phase, a function of the registers at the trap and the CSRs), exposed by `NextWA`/`KSafeGWA` (`KChain9`) and `KOut.good2_stepW`; `KTwoRun.phase_acts_congr`: they depend only on registers a0, a1, a7 at the trap, not on the rest of the contexts. Axioms of `goodO_step_m` and `ksafeGWA_img`: `propositional_extensionality`, `functional_extensionality_dep`.
+- Finding: `TrapVal` already fixes, for the two binaries, a7, a0 and a1 at the send and receive `ecall`s (a1 = `msgw s`, or −1); only a1 at `yield` is not fixed and needs `user_phase_obs_ni`. Two `UT` facts about the same state cannot be conjoined (`runsTo` stops at the first state that satisfies the postcondition): the phase's non-interference and the kernel cycle must share one postcondition.

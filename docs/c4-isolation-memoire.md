@@ -103,3 +103,7 @@ Réglage `cfgP1` : `pmpaddr0..3` = `0xC00, 0x1000, 0x1800, 0x4004C00` (en mots),
 3. **Phases de l'autre processus** : leurs actions diffèrent librement (c'est `Related`), leur effet sur d ne passe que par les files, que `eqv_reach` encadre ; il faut montrer que les files de d ne dépendent que de ce que `eqv_reach` autorise.
 4. **Alignement des phases** : les deux exécutions doivent enchaîner les mêmes processus dans le même ordre (l'ordonnanceur est un tourniquet de `curp` : déterminé par l'état abstrait).
 Coût estimé : le point 1 (reprise de `KChain8`) est le plus lourd, plusieurs sessions longues ; 2 à 4 : une à deux sessions. Non commencé.
+
+### 16.1 Avancement (2026-11-13)
+- Point 1 fait : `KChain8.phase_acts` (les deux actions abstraites d'une phase, fonction des registres à la trap et des CSR), exposées par `NextWA`/`KSafeGWA` (`KChain9`) et `KOut.good2_stepW` ; `KTwoRun.phase_acts_congr` : elles ne dépendent que des registres a0, a1, a7 à la trap, pas du reste des contextes. Axiomes de `goodO_step_m` et `ksafeGWA_img` : `propositional_extensionality`, `functional_extensionality_dep`.
+- Constat : `TrapVal` fixe déjà, pour les deux binaires, a7, a0 et a1 aux `ecall` d'envoi et de réception (a1 = `msgw s`, ou −1) ; seul a1 au `yield` n'est pas fixé et demande `user_phase_obs_ni`. Deux faits `UT` sur le même état ne se conjuguent pas (`runsTo` s'arrête au premier état satisfaisant) : la non-interférence de la phase et le cycle du noyau doivent partager une même postcondition.
