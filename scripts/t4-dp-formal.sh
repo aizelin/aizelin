@@ -72,7 +72,17 @@ mut() {  # nom, motif sed
 }
 mut flot 's/phys = \(s \/ 8\) \* 9 \+ \(s % 8\);/phys = s;/'
 mut initval 's/\(k\/18\)\*20/(k\/18)*19/'
-mut normal-through 's/if \(WRITEMODE_A == "WRITETHROUGH"\) doa_r <= newa;/if (WRITEMODE_A == "WRITETHROUGH" || WRITEMODE_A == "NORMAL") doa_r <= newa;/'
-mut readbefore 's/else if \(WRITEMODE_A == "READBEFOREWRITE"\) doa_r <= olda;/else if (WRITEMODE_A == "READBEFOREWRITE") doa_r <= newa;/'
+mutf() {  # nom, motif sed appliqué à la copie instrumentée du modèle (g/fm.v)
+  local name=$1 expr=$2 failed="" i
+  rm -rf "gm-$name"; mkdir "gm-$name"; cp g/*.v g/*.sby g/liste.txt "gm-$name/"; sed -i -E "$expr" "gm-$name/fm.v"
+  if cmp -s g/fm.v "gm-$name/fm.v"; then echo "    $name : motif absent de la copie instrumentée"; rc=1; return; fi
+  for i in $(seq 0 $((n - 1))); do
+    ( cd "gm-$name" && sed -i "s/^mode prove/mode bmc/; s/^depth .*/depth $K/" dpf_$i.sby && bl sby -f dpf_$i.sby > sby_$i.out 2>&1 )
+    grep -q "DONE (FAIL" "gm-$name/sby_$i.out" && failed="$failed $i"
+  done
+  if [ -n "$failed" ]; then echo "    $name : refusée (mode$failed)"; else echo "    $name : ACCEPTÉE"; rc=1; fi
+}
+mutf normal-through 's/if \(WRITEMODE_A == "WRITETHROUGH"\) begin doa_r/if (WRITEMODE_A == "WRITETHROUGH" || WRITEMODE_A == "NORMAL") begin doa_r/'
+mutf readbefore 's/doa_r <= olda;/doa_r <= newa;/'
 echo "code : $rc (dossier $W)"
 exit $rc
