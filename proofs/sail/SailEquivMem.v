@@ -21,8 +21,11 @@
     [m2] : les deux exécutions réussissent, les registres et le pc restent en relation, et la mémoire écrite par
     [runm] ([memwrite]) reste en relation avec [m2] ([mrel_store]).
 
+    Portée : [rel] relie registres et pc, pas les CSR ; la PMP de Sail (A = OFF) et [pmp_gate] de la spécification sont deux
+    hypothèses indépendantes (mode M sans PMP) ; [mrel] est unidirectionnelle : équivalence conditionnelle au succès de la spécification.
+
     Axiomes : [functional_extensionality_dep] (comme les autres équivalences) et les fonctions du modèle
-    [rv32d.plat_term_write], [rv32d.load_reservation] (liste [axiomes-modele.txt]). *)
+    [rv32d.plat_term_write] et [rv32d.load_reservation] (LW) ou [rv32d.match_reservation] (SW) (liste [axiomes-modele.txt]). *)
 
 From Stdlib Require Import ZArith List Lia.
 From stdpp Require Import bitvector.
