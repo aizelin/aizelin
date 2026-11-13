@@ -1,0 +1,166 @@
+From Stdlib Require Import ZArith List Lia.
+From stdpp Require Import bitvector.
+From SailStdpp Require Import Base.
+Require Import Riscv.rv32d_types Riscv.rv32d Riscv.riscv_extras.
+Require Import Aizelin.Sail.SailRun Aizelin.Sail.SailRegs Aizelin.Sail.SailBits Aizelin.Sail.SailDecode Aizelin.Sail.SailJump Aizelin.Sail.SailRegTac Aizelin.Sail.SailExec Aizelin.Sail.SailArith Aizelin.Sail.SailMemPmp Aizelin.Sail.SailMemPma Aizelin.Sail.SailMemRead Aizelin.Sail.SailRunMem Aizelin.Sail.SailBytes Aizelin.Sail.SailMemRam Aizelin.Sail.SailMemChecked Aizelin.Sail.SailMemTrans.
+Require Import Aizelin.Sail.SailMemChecked Aizelin.Sail.SailMemTransS Aizelin.Sail.SailMemPmaS Aizelin.Sail.SailMemWrite Aizelin.Sail.SailMemCheckedW Aizelin.Sail.SailMemAccess Aizelin.Sail.SailMemRam1 Aizelin.Sail.SailMemChecked1.
+Import Defs.
+Local Open Scope Z_scope.
+
+Lemma z_page_same_1 (A: Z) : 0 <= A < 2 ^ 32 -> A mod 1 = 0 ->
+  Z.land A 4294963200 = Z.land (((A + 1) mod 2 ^ 32 - 1) mod 2 ^ 32) 4294963200.
+Proof.
+  intros HA H4.
+  assert (E: ((A + 1) mod 2 ^ 32 - 1) mod 2 ^ 32 = A + 0).
+  { change (2 ^ 32) with 4294967296 in *. lia. }
+  rewrite E. apply Z.bits_inj'. intros j Hj. rewrite !Z.land_spec.
+  destruct (Z_lt_dec j 12) as [L|L].
+  - assert (Hf: Z.testbit 4294963200 j = false).
+    { change 4294963200 with (Z.shiftl (Z.ones 20) 12). rewrite Z.shiftl_spec_low by lia. reflexivity. }
+    rewrite Hf. rewrite !Bool.andb_false_r. reflexivity.
+  - f_equal.
+    assert (H1: forall z, Z.testbit z j = Z.testbit (z / 4096) (j - 12)).
+    { intros z. change 4096 with (2 ^ 12). rewrite <- Z.shiftr_div_pow2 by lia. rewrite Z.shiftr_spec by lia. f_equal. lia. }
+    rewrite (H1 A), (H1 (A + 0)). f_equal. lia.
+Qed.
+
+Lemma run_split_page1 (st: sstate) (addr: mword 32) :
+  uint addr mod 1 = 0 ->
+  run (split_on_page_boundary addr 1) st = Some ((1, 0), st).
+Proof.
+  intros Ha. unfold split_on_page_boundary.
+  assert (E: eq_vec (and_vec addr (update_subrange_vec_dec (ones 32 : bits 32) (pagesize_bits - 1) 0 (zeros' (12 - 1 - (0 - 1)))))
+                    (and_vec (sub_vec_int (add_vec_int addr 1) 1) (update_subrange_vec_dec (ones 32 : bits 32) (pagesize_bits - 1) 0 (zeros' (12 - 1 - (0 - 1))))) = true).
+  { apply eq_vec_true_iff. apply mword_eq_uint. rewrite !uint_and_vec, uint_page_mask.
+    unfold sub_vec_int, add_vec_int. rewrite uint_sub_vec, uint_add_vec.
+    rewrite (uint_of_int 32 1) by lia. try (rewrite (uint_of_int 32 1) by lia).
+    pose proof (uint_range32 addr) as R.
+    change (1 mod 2 ^ 32) with 1. try (change (1 mod 2 ^ 32) with 1).
+    apply z_page_same_1; assumption. }
+  rewrite E. cbv iota. apply run_ret.
+Qed.
+
+Lemma runm_mem_read1 (paddr: physaddr) (st: sstate) (mem: pmem) (reg: PMA_Region) :
+  (forall i, 0 <= i < 16 -> subrange_vec_dec (vec_access_dec (st pmpcfg_n) i) 4 3 = (('b"00") : mword 2)) ->
+  matching_pma_region (st pma_regions) paddr 1 = Some reg ->
+  (reg.(PMA_Region_attributes)).(PMA_readable) = true ->
+  is_aligned_paddr paddr 1 = true -> st htif_tohost_base = None ->
+  exists data: mword (8 * 1 * 1), uint data = memval_nat mem (bv_unsigned (bits_of_physaddr paddr)) 1 /\
+    runm (mem_read (Load Data) PBMT_PMA Machine paddr 1 false false false) (st, mem) = Some (Ok (autocast data), (st, mem)).
+Proof.
+  intros Hp Hm Hr Hal Hh. destruct (runm_checked_mem_read1 paddr st mem reg Hp Hm Hr Hal Hh) as [data [Hd Hc]].
+  exists data. split; [exact Hd|].
+  unfold mem_read, mem_read_priv_meta. cbv iota.
+  rewrite !runm_bind. rewrite Hc. cbv beta iota.
+  reflexivity.
+Qed.
+
+Lemma runm_translate_and_read1 (gva: virtaddr) (info: AccessInfo) (st: sstate) (mem: pmem) (reg: PMA_Region) :
+  info.(AccessInfo_eff_privilege) = Machine ->
+  (forall i, 0 <= i < 16 -> subrange_vec_dec (vec_access_dec (st pmpcfg_n) i) 4 3 = (('b"00") : mword 2)) ->
+  matching_pma_region (st pma_regions) (Physaddr (zero_extend' 34 (bits_of_virtaddr gva))) 1 = Some reg ->
+  (reg.(PMA_Region_attributes)).(PMA_readable) = true ->
+  is_aligned_paddr (Physaddr (zero_extend' 34 (bits_of_virtaddr gva))) 1 = true -> st htif_tohost_base = None ->
+  exists data: mword (8 * 1 * 1), uint data = memval_nat mem (bv_unsigned (zero_extend' 34 (bits_of_virtaddr gva))) 1 /\
+    runm (translate_and_read_value gva 1 (Load Data) info false false false) (st, mem)
+      = Some (Ok (Physaddr (zero_extend' 34 (bits_of_virtaddr gva)), autocast data), (st, mem)).
+Proof.
+  intros He Hp Hm Hr Hal Hh. unfold translate_and_read_value. rewrite He.
+  rewrite runm_bind. rewrite (run_to_runm _ _ _ _ mem (run_translateAddr_M gva st)). cbv beta iota.
+  destruct (runm_mem_read1 (Physaddr (zero_extend' 34 (bits_of_virtaddr gva))) st mem reg Hp Hm Hr Hal Hh) as [data [Hd Hr4]].
+  exists data. split; [exact Hd|].
+  rewrite runm_bind. rewrite Hr4. cbv beta iota.
+  reflexivity.
+Qed.
+
+Lemma runm_vmem_read_addr1 (vaddr: virtaddr) (info: AccessInfo) (st: sstate) (mem: pmem) (reg: PMA_Region) :
+  info.(AccessInfo_eff_privilege) = Machine ->
+  uint (bits_of_virtaddr vaddr) mod 1 = 0 ->
+  (forall i, 0 <= i < 16 -> subrange_vec_dec (vec_access_dec (st pmpcfg_n) i) 4 3 = (('b"00") : mword 2)) ->
+  matching_pma_region (st pma_regions) (Physaddr (zero_extend' 34 (bits_of_virtaddr vaddr))) 1 = Some reg ->
+  (reg.(PMA_Region_attributes)).(PMA_readable) = true ->
+  is_aligned_paddr (Physaddr (zero_extend' 34 (bits_of_virtaddr vaddr))) 1 = true -> st htif_tohost_base = None ->
+  exists data: mword (8 * 1), uint data = memval_nat mem (bv_unsigned (zero_extend' 34 (bits_of_virtaddr vaddr))) 1 /\
+    runm (vmem_read_addr vaddr 1 (Load Data) info false false false) (st, mem) = Some (Ok data, (st, mem)).
+Proof.
+  intros He Hal Hp Hm Hr Hpal Hh. unfold vmem_read_addr, catch_early_return.
+  lazymatch goal with |- exists _, _ /\ runm (try_catch ?m _) ?ms = _ =>
+    assert (HH: exists data: mword (8 * 1), uint data = memval_nat mem (bv_unsigned (zero_extend' 34 (bits_of_virtaddr vaddr))) 1 /\ runm m ms = Some (Ok data, ms)) end.
+  2: { destruct HH as [data [Hd HH]]. exists data. split; [exact Hd|]. apply runm_try_catch. exact HH. }
+  cbv zeta. unfold bind0. rewrite !runm_bind.
+  rewrite (run_to_runm_liftR (mem := mem) (run_assert_gen "sys/vmem_utils.sail:188.40-188.41" (Bool.eqb false (is_load_reserved (Load Data))) st eq_refl)). cbv beta iota.
+  rewrite (run_to_runm_liftR (mem := mem) (run_read_cp st)). cbv beta iota.
+  rewrite runm_bind. rewrite (run_to_runm_liftR (mem := mem) (run_mmtb st _ _)). cbv beta iota.
+  assert (Hav: is_aligned_vaddr vaddr 1 = true).
+  { destruct vaddr as [a]. cbn [bits_of_virtaddr] in Hal. unfold is_aligned_vaddr. unfold tmod_int.
+    rewrite Z.rem_mod_nonneg by (try lia; pose proof (uint_range32 a); lia). rewrite Hal. reflexivity. }
+  rewrite Hav. cbv [negb not]. cbv iota.
+  rewrite runm_bind. rewrite runm_retR. cbv beta iota.
+  rewrite runm_bind. rewrite runm_retR. cbv beta iota.
+  rewrite runm_bind. rewrite (run_to_runm_liftR (mem := mem) (run_split_page1 st (bits_of_virtaddr vaddr) Hal)). cbv beta iota.
+  unfold and_boolM. rewrite runm_bind. rewrite runm_bind. rewrite He.
+  rewrite (run_to_runm_liftR (R := result (mword (8 * 1)) ExecutionResult) (mem := mem) (run_is_vmem_active_M st)). cbv beta iota.
+  rewrite runm_ret. cbv beta iota. unfold sys_misaligned_order_decreasing. cbv iota. cbv [andb negb]. cbv iota.
+  rewrite runm_bind. rewrite runm_retR. cbv beta iota.
+  destruct (runm_translate_and_read1 vaddr info st mem reg He Hp Hm Hr Hpal Hh) as [d0 [Hd0 Ht]].
+  rewrite runm_bind. rewrite (runm_liftR (R := _) _ _ _ _ Ht). cbv beta iota.
+  repeat (first [ rewrite runm_retR | rewrite runm_bind ]; cbv beta iota).
+  rewrite (run_to_runm_liftR (R := result (mword (8 * 1)) ExecutionResult) (mem := mem) (run_read_cp st)). cbv beta iota.
+  rewrite runm_bind. rewrite (run_to_runm_liftR (R := result (mword (8 * 1)) ExecutionResult) (mem := mem) (run_mmta st _ _)). cbv beta iota.
+  rewrite runm_retR.
+  eexists. split; [|reflexivity].
+  rewrite uint_update_sub by lia.
+  rewrite (uint_autocast (autocast d0 : mword (8 * 1)) (eq_refl : 8 * 1 = 8 * 1 - 1 - (0 - 1))).
+  rewrite (uint_autocast d0 (eq_refl : 8 * 1 * 1 = 8 * 1)).
+  exact Hd0.
+Qed.
+
+
+Lemma run_gtda_1 (st: sstate) base off :
+  run (get_transformed_data_addr base off (Load Data) infoM 1) st =
+  Some (Ext_DataAddr_OK (Virtaddr (add_vec (sget st (ridx base)) off)), st).
+Proof.
+  unfold get_transformed_data_addr. cbn [AccessInfo_eff_privilege infoM].
+  rewrite run_bind, run_ext_data_get_addr. cbv beta iota.
+  rewrite run_bind, run_transform_M. cbv beta iota. apply run_ret.
+Qed.
+
+Lemma runm_vmem_read_explicit1 (rs: regidx) (off: mword 32) (st: sstate) (mem: pmem) (reg: PMA_Region) :
+  let va := Virtaddr (add_vec (sget st (ridx rs)) off) in
+  uint (add_vec (sget st (ridx rs)) off) mod 1 = 0 ->
+  (forall i, 0 <= i < 16 -> subrange_vec_dec (vec_access_dec (st pmpcfg_n) i) 4 3 = (('b"00") : mword 2)) ->
+  matching_pma_region (st pma_regions) (Physaddr (zero_extend' 34 (add_vec (sget st (ridx rs)) off))) 1 = Some reg ->
+  (reg.(PMA_Region_attributes)).(PMA_readable) = true ->
+  is_aligned_paddr (Physaddr (zero_extend' 34 (add_vec (sget st (ridx rs)) off))) 1 = true -> st htif_tohost_base = None ->
+  exists data: mword (8 * 1), uint data = memval_nat mem (bv_unsigned (zero_extend' 34 (add_vec (sget st (ridx rs)) off))) 1 /\
+    runm (vmem_read_explicit rs off 1 (Load Data) infoM false false false) (st, mem) = Some (Ok data, (st, mem)).
+Proof.
+  intros va Hal Hp Hm Hr Hpal Hh. unfold vmem_read_explicit, catch_early_return.
+  lazymatch goal with |- exists _, _ /\ runm (try_catch ?m _) ?ms = _ =>
+    assert (HH: exists data: mword (8 * 1), uint data = memval_nat mem (bv_unsigned (zero_extend' 34 (add_vec (sget st (ridx rs)) off))) 1 /\ runm m ms = Some (Ok data, ms)) end.
+  2: { destruct HH as [data [Hd HH]]. exists data. split; [exact Hd|]. apply runm_try_catch. exact HH. }
+  rewrite runm_bind. rewrite (run_to_runm_liftR (R := result (mword (8 * 1)) ExecutionResult) (mem := mem) (run_gtda_1 st rs off)). cbv beta iota.
+  rewrite runm_bind. rewrite runm_retR. cbv beta iota.
+  destruct (runm_vmem_read_addr1 va infoM st mem reg eq_refl Hal Hp Hm Hr Hpal Hh) as [d [Hd Hv]].
+  rewrite runm_bind. rewrite (runm_liftR (R := _) _ _ _ _ Hv). cbv beta iota.
+  exists d. split; [exact Hd|]. reflexivity.
+Qed.
+
+Lemma runm_vmem_read1 (rs: regidx) (off: mword 32) (st: sstate) (mem: pmem) (reg: PMA_Region) :
+  st cur_privilege = Machine ->
+  eq_vec (_get_Mstatus_MPRV (st mstatus)) (('b"1") : mword 1) = false ->
+  uint (add_vec (sget st (ridx rs)) off) mod 1 = 0 ->
+  (forall i, 0 <= i < 16 -> subrange_vec_dec (vec_access_dec (st pmpcfg_n) i) 4 3 = (('b"00") : mword 2)) ->
+  matching_pma_region (st pma_regions) (Physaddr (zero_extend' 34 (add_vec (sget st (ridx rs)) off))) 1 = Some reg ->
+  (reg.(PMA_Region_attributes)).(PMA_readable) = true ->
+  is_aligned_paddr (Physaddr (zero_extend' 34 (add_vec (sget st (ridx rs)) off))) 1 = true -> st htif_tohost_base = None ->
+  exists data: mword (8 * 1), uint data = memval_nat mem (bv_unsigned (zero_extend' 34 (add_vec (sget st (ridx rs)) off))) 1 /\
+    runm (vmem_read rs off 1 (Load Data) false false false) (st, mem) = Some (Ok data, (st, mem)).
+Proof.
+  intros Hc Hmp Hal Hp Hm Hr Hpal Hh. unfold vmem_read.
+  destruct (runm_vmem_read_explicit1 rs off st mem reg Hal Hp Hm Hr Hpal Hh) as [d [Hd Hv]].
+  exists d. split; [exact Hd|].
+  rewrite runm_bind. rewrite (run_to_runm _ _ _ _ mem (run_default_access_info_M st Hc Hmp)). cbv beta iota.
+  exact Hv.
+Qed.
+
