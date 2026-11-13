@@ -178,7 +178,9 @@ Lemmas done (one per Sail function traversed, `SailMemPmp.v`, no axiom):
   conclusion: `within_mmio_readable` returns false (the core has neither CLINT nor SIG), state unchanged.
 - `SailRunMem.v` (no axiom): the interpreter `runm`, which adds the `MemRead` effect to `runG` (byte memory,
   little-endian value); `runG_to_runm` lifts every lemma already proved. `MemWrite` stays refused until `SW`.
-  Remaining: the `from_bytes_le` ∘ `bytes_of_bv` round trip of `read_ram` (value read = 4-byte word of the memory). Axioms: the statement cites `translateAddr`, which
+- `SailBytes.v` (`uint_update_sub`, `uint_from_bytes4`) and `SailMemRam.v` (`runm_read_ram4_uint`, no axiom):
+  **exact restrictions**: `read_ram Read_plain (Load Data)`, width 4 bytes; conclusion: read succeeds, state unchanged,
+  value = little-endian word of the four memory bytes at the address. Axioms: the statement cites `translateAddr`, which
   mentions the parameter `rv32d.plat_term_write` (from `axiomes-modele.txt`) without the proof using it.
 
 ## 5. Count per family and what remains

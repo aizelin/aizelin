@@ -178,7 +178,9 @@ Lemmes faits (un par fonction Sail traversée, `SailMemPmp.v`, aucun axiome) :
   conclusion : `within_mmio_readable` rend faux (le cœur n'a ni CLINT ni SIG), état inchangé.
 - `SailRunMem.v` (aucun axiome) : l'interprète `runm`, qui ajoute à `runG` l'effet `MemRead` (mémoire d'octets,
   valeur little-endian) ; `runG_to_runm` relève tout lemme déjà démontré. `MemWrite` reste refusé jusqu'à `SW`.
-  Reste : l'aller-retour `from_bytes_le` ∘ `bytes_of_bv` de `read_ram` (valeur lue = mot de 4 octets de la mémoire). Axiomes : l'énoncé cite `translateAddr`, qui
+- `SailBytes.v` (`uint_update_sub`, `uint_from_bytes4`) et `SailMemRam.v` (`runm_read_ram4_uint`, aucun axiome) :
+  **restrictions exactes** : `read_ram Read_plain (Load Data)`, largeur 4 octets ; conclusion : lecture réussie, état
+  inchangé, valeur = mot little-endian des quatre octets de la mémoire à l'adresse. Axiomes : l'énoncé cite `translateAddr`, qui
   mentionne le paramètre `rv32d.plat_term_write` (de `axiomes-modele.txt`) sans que la preuve s'en serve.
 
 ## 5. Compte par famille et ce qui reste
