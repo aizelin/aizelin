@@ -92,7 +92,7 @@ compile() {
   rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "proofs/sail/$1.v" >"$WORK/$1.log" 2>&1 \
     || { grep -A12 "^Error" "$WORK/$1.log" | head -30; die "$1.v"; }
 }
-for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant SailBits SailBitsZ SailDecode SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailJump SailSpecJump SailEquivJump SailJalrBits SailSpecJump2 SailEquivJump2 SailJumpBridge SailMemPmp SailRegTac SailRegTacTest SailMemTrans SailMemPma SailMemRead SailRunMem SailBytes SailMemRam SailMemRam1 SailMemRam2 SailMemTransS SailMemPmaS SailMemChecked SailMemChecked1 SailMemChecked2 SailMemAccess SailMemAccess1 SailMemAccess2 SailMemLoad1 SailMemLoad2 SailMemWrite SailMemCheckedW SailMemAccessW SailSpecMem SailMemRel SailEquivMem; do
+for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant SailBits SailBitsZ SailDecode SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailJump SailSpecJump SailEquivJump SailJalrBits SailSpecJump2 SailEquivJump2 SailJumpBridge SailMemPmp SailRegTac SailRegTacTest SailMemTrans SailMemPma SailMemRead SailRunMem SailBytes SailMemRam SailMemRam1 SailMemRam2 SailMemTransS SailMemPmaS SailMemChecked SailMemChecked1 SailMemChecked2 SailMemAccess SailMemAccess1 SailMemAccess2 SailMemLoad1 SailMemLoad2 SailMemWrite SailMemCheckedW SailMemAccessW SailSpecMem SailMemRel SailSpecMem1 SailSpecMem2 SailEquivMem SailEquivLoad1 SailEquivLoad2; do
   echo "   $f"
   compile "$f"
 done
@@ -164,7 +164,7 @@ test -z "$badt" || die "SailMemTrans : axiome inattendu : $badt"
 echo "OK : $(python3 "$root/scripts/sail-gen-decode.py" | wc -w) théorèmes full_* ; axiomes : functional_extensionality_dep et les $(wc -l < "$root/proofs/sail/axiomes-modele.txt") fonctions de proofs/sail/axiomes-modele.txt (rv32d.*, non utilisées)"
 
 # SailEquivMem : equiv_LW cite execute_LOAD ; axiomes = functional_extensionality_dep et des fonctions du modèle de la liste.
-echo "Require Import Aizelin.Sail.SailEquivMem. Print Assumptions equiv_LW. Print Assumptions equiv_SW." > "$WORK/AssumpEM.v"
+echo "Require Import Aizelin.Sail.SailEquivMem Aizelin.Sail.SailEquivLoad1 Aizelin.Sail.SailEquivLoad2. Print Assumptions equiv_LW. Print Assumptions equiv_SW. Print Assumptions equiv_LB. Print Assumptions equiv_LBU. Print Assumptions equiv_LH. Print Assumptions equiv_LHU." > "$WORK/AssumpEM.v"
 rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/AssumpEM.v" >"$WORK/AssumpEM.log" 2>&1 || die "AssumpEM.v"
 for a in $(grep -E '^rv32d\.[A-Za-z0-9_.]* *:' "$WORK/AssumpEM.log" | sed 's/ *:.*//'); do
   grep -qxF "$a" "$root/proofs/sail/axiomes-modele.txt" || die "SailEquivMem : axiome $a hors de la liste exacte"
