@@ -67,3 +67,7 @@ Functions compiled by `ccomp -O1` reload `ra` with `lw`: until `lw` is simulated
 4. M extension (`mul`, `mulh*`, `div*`, `rem*`);
 5. put one of the `tests/t8/` programs into the validation, with its counter-tests (flip of each code bit).
 None of this is done; `expand`, `isize` and the generator for these forms come from branch `t8-dumper`.
+
+## Fresh-clone replay of the merged head (10b17d8, 2026-11-13)
+
+Same command as above, on `t8-compcert-riscv-coq` after merging `t8-kernel-link` (`T8Rz`, `T8RzStep`, `T8Conf`), `t8-concrete-run` and `t8-dumper`: exit 0, 34 min of compute, 423 translation-validation theorems, same distinct axioms. Not covered: the later commits of the work branches (`consumer_msg_prefix`, memory and M forms, confined contract plugged into `stepsE`).

@@ -67,3 +67,7 @@ Les fonctions compilées par `ccomp -O1` rechargent `ra` par `lw` : tant que `lw
 4. extension M (`mul`, `mulh*`, `div*`, `rem*`) ;
 5. mettre un des programmes de `tests/t8/` dans la validation, avec ses contre-épreuves (retournement de chaque bit du code).
 Rien de ceci n'est fait ; `expand`, `isize` et le générateur de ces formes viennent de la branche `t8-dumper`.
+
+## Rejeu en clone neuf de la tête fusionnée (10b17d8, 2026-11-13)
+
+Même commande que ci-dessus, sur `t8-compcert-riscv-coq` après la fusion de `t8-kernel-link` (`T8Rz`, `T8RzStep`, `T8Conf`), `t8-concrete-run` et `t8-dumper` : code 0, 34 min de calcul, 423 théorèmes de validation de traduction, mêmes axiomes distincts. Ne sont pas couverts : les commits des branches de lot postérieurs (`consumer_msg_prefix`, formes mémoire et M, contrat confiné branché sur `stepsE`).
