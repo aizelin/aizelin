@@ -169,7 +169,11 @@ Lemmas done (one per Sail function traversed, `SailMemPmp.v`, no axiom):
 - `run_translateAddr_M` (`SailMemTrans.v`): **exact restrictions**: `Load Data` access, `Machine` privilege; no
   hypothesis on the state; conclusion: physical address = virtual address extended to 34 bits, attribute `PBMT_PMA`,
   state unchanged. Intermediates: `run_svukte_M` (`is_svukte_qualified` false, after `run_senvcfg_ok`), `run_tvs_M`.
-  The `Store Data` case follows the same proof and is not yet stated. Axioms: the statement cites `translateAddr`, which
+  The `Store Data` case follows the same proof and is not yet stated.
+- `run_mag_aligned`, `run_pmaCheck_load` (`SailMemPma.v`, no axiom): **exact restrictions**: `Load Data`, page attribute
+  `PBMT_PMA`, non-reserved access, address aligned on the width, region found by `matching_pma_region` in `pma_regions`
+  and readable; conclusion: access information `CannotSplit`, granule 0, state unchanged. The content of `pma_regions`
+  for the core configuration (RAM) remains to be linked. Axioms: the statement cites `translateAddr`, which
   mentions the parameter `rv32d.plat_term_write` (from `axiomes-modele.txt`) without the proof using it.
 
 ## 5. Count per family and what remains
