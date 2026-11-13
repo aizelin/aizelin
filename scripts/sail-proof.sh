@@ -92,7 +92,7 @@ compile() {
   rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "proofs/sail/$1.v" >"$WORK/$1.log" 2>&1 \
     || { grep -A12 "^Error" "$WORK/$1.log" | head -30; die "$1.v"; }
 }
-for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant SailBits SailBitsZ SailDecode SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailJump SailSpecJump SailEquivJump SailJalrBits SailSpecJump2 SailEquivJump2 SailJumpBridge SailMemPmp SailRegTac SailRegTacTest; do
+for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant SailBits SailBitsZ SailDecode SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailJump SailSpecJump SailEquivJump SailJalrBits SailSpecJump2 SailEquivJump2 SailJumpBridge SailMemPmp SailRegTac SailRegTacTest SailMemTrans; do
   echo "   $f"
   compile "$f"
 done
@@ -127,7 +127,7 @@ badj2="$(grep -E '^[A-Za-z_][A-Za-z0-9_.]* *:' "$WORK/SailEquivJump2.log" | grep
 test -z "$badj2" || die "SailEquivJump2 : axiome inattendu : $badj2"
 echo "OK : equiv_JAL, equiv_JALR (cible alignée), axiome unique functional_extensionality_dep"
 # Fichiers de décodage et de ponts (sans le modèle) : « Axiomes : aucun » est contrôlé.
-{ echo "Require Import Aizelin.Sail.SailBits Aizelin.Sail.SailBitsZ Aizelin.Sail.SailDecodeZ Aizelin.Sail.SailDecodeZLemmas Aizelin.Sail.SailDecodeBridge Aizelin.Sail.SailJump Aizelin.Sail.SailMemPmp."
+{ echo "Require Import Aizelin.Sail.SailBits Aizelin.Sail.SailBitsZ Aizelin.Sail.SailDecodeZ Aizelin.Sail.SailDecodeZLemmas Aizelin.Sail.SailDecodeBridge Aizelin.Sail.SailJump Aizelin.Sail.SailMemPmp Aizelin.Sail.SailRegTac."
   for f in SailBitsZ SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailMemPmp; do
     { grep -hoE '^(Lemma|Theorem) [A-Za-z0-9_]+' "proofs/sail/$f.v" || true; } | awk '{print "Print Assumptions " $2 "."}'
   done; } > "$WORK/Assump.v"
@@ -147,6 +147,14 @@ test -z "$badf" || die "axiome inattendu dans les théorèmes de décodage : $ba
 grep -E '^rv32d\.[A-Za-z0-9_.]* *:' "$WORK/AssumpFull.log" | sed 's/ *:.*//' | sort -u > "$WORK/axiomes-modele.vu.txt"
 diff -u "$root/proofs/sail/axiomes-modele.txt" "$WORK/axiomes-modele.vu.txt" >&2 \
   || die "les axiomes du modèle cités par les full_* ne sont plus ceux de proofs/sail/axiomes-modele.txt"
+# SailMemTrans : l'énoncé cite translateAddr, qui mentionne des paramètres du modèle ; ils doivent être dans la liste exacte.
+echo "Require Import Aizelin.Sail.SailMemTrans. Print Assumptions run_translateAddr_M. Print Assumptions run_svukte_M. Print Assumptions run_senvcfg_ok. Print Assumptions run_tvs_M." > "$WORK/AssumpTrans.v"
+rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/AssumpTrans.v" >"$WORK/AssumpTrans.log" 2>&1 || die "AssumpTrans.v"
+for a in $(grep -E '^rv32d\.[A-Za-z0-9_.]* *:' "$WORK/AssumpTrans.log" | sed 's/ *:.*//'); do
+  grep -qxF "$a" "$root/proofs/sail/axiomes-modele.txt" || die "SailMemTrans : axiome $a hors de la liste exacte"
+done
+badt="$(grep -E '^[A-Za-z_][A-Za-z0-9_.]* *:' "$WORK/AssumpTrans.log" | grep -vE '^(Axioms|Warning|Error|File|rv32d\.)' || true)"
+test -z "$badt" || die "SailMemTrans : axiome inattendu : $badt"
 echo "OK : $(python3 "$root/scripts/sail-gen-decode.py" | wc -w) théorèmes full_* ; axiomes : functional_extensionality_dep et les $(wc -l < "$root/proofs/sail/axiomes-modele.txt") fonctions de proofs/sail/axiomes-modele.txt (rv32d.*, non utilisées)"
 
 # --- 5. contre-épreuve : le modèle faussé doit être refusé ----------------------------------------------------

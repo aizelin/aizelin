@@ -163,11 +163,14 @@ Lemmes faits (un par fonction Sail traversée, `SailMemPmp.v`, aucun axiome) :
   `A` à `OFF` (aucune entrée active) ; conclusion : `None` (accès autorisé), état inchangé. Le cas utilisateur, les
   entrées actives et les entrées verrouillées ne sont pas traités.
 
-Prochain lemme, non terminé : `translateAddr` en mode machine sans MMU (résultat attendu : adresse physique = adresse
-virtuelle étendue à 34 bits, état inchangé). Vérifiés par réflexivité : `satp_mode Machine = Bare` et
-`is_shadow_stack_access (Load Data) = false`. Obstacle : `is_svukte_qualified` lit `senvcfg` par `read_senvcfg`, dont
-les lectures de registres (sous annotation de type) ne se réduisent pas encore dans `run` ; il faut une tactique de
-réécriture des lectures de registre arbitraires avant d'attaquer cette fonction.
+- `SailRegTac.v` (tactiques `rd`, `rdb`, `wr`, `wrb`, `rsteps`, `ifc`, tests dans `SailRegTacTest.v`) : lecture et
+  écriture d'un registre arbitraire dans `run`, y compris sous l'annotation `M (mword n)` du modèle (la réécriture par
+  lemme échoue, `change` réussit).
+- `run_translateAddr_M` (`SailMemTrans.v`) : **restrictions exactes** : accès `Load Data`, privilège `Machine` ; aucune
+  hypothèse sur l'état ; conclusion : adresse physique = adresse virtuelle étendue à 34 bits, attribut `PBMT_PMA`, état
+  inchangé. Intermédiaires : `run_svukte_M` (`is_svukte_qualified` faux, après `run_senvcfg_ok`), `run_tvs_M`.
+  Le cas `Store Data` suit la même preuve et n'est pas encore énoncé. Axiomes : l'énoncé cite `translateAddr`, qui
+  mentionne le paramètre `rv32d.plat_term_write` (de `axiomes-modele.txt`) sans que la preuve s'en serve.
 
 ## 5. Compte par famille et ce qui reste
 

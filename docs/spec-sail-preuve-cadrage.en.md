@@ -163,11 +163,14 @@ Lemmas done (one per Sail function traversed, `SailMemPmp.v`, no axiom):
   at `OFF` (no active entry); conclusion: `None` (access allowed), state unchanged. The user case, active entries and
   locked entries are not handled.
 
-Next lemma, unfinished: `translateAddr` in machine mode without MMU (expected result: physical address = virtual
-address extended to 34 bits, state unchanged). Checked by reflexivity: `satp_mode Machine = Bare` and
-`is_shadow_stack_access (Load Data) = false`. Obstacle: `is_svukte_qualified` reads `senvcfg` through `read_senvcfg`,
-whose register reads (under a type ascription) do not yet reduce in `run`; a tactic rewriting arbitrary register
-reads is needed before tackling this function.
+- `SailRegTac.v` (tactics `rd`, `rdb`, `wr`, `wrb`, `rsteps`, `ifc`, tests in `SailRegTacTest.v`): reading and writing an
+  arbitrary register in `run`, including under the model's `M (mword n)` ascription (rewriting by a lemma fails,
+  `change` succeeds).
+- `run_translateAddr_M` (`SailMemTrans.v`): **exact restrictions**: `Load Data` access, `Machine` privilege; no
+  hypothesis on the state; conclusion: physical address = virtual address extended to 34 bits, attribute `PBMT_PMA`,
+  state unchanged. Intermediates: `run_svukte_M` (`is_svukte_qualified` false, after `run_senvcfg_ok`), `run_tvs_M`.
+  The `Store Data` case follows the same proof and is not yet stated. Axioms: the statement cites `translateAddr`, which
+  mentions the parameter `rv32d.plat_term_write` (from `axiomes-modele.txt`) without the proof using it.
 
 ## 5. Count per family and what remains
 

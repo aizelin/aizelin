@@ -31,9 +31,14 @@ Ltac wr := match goal with |- context [@run ?A (@write_reg ?e ?reg ?v) ?s] =>
 Ltac wrb := match goal with |- context [@run ?A (@bind ?T ?B ?e (@write_reg ?e ?reg ?v) ?k) ?s] =>
   change (@run A (@bind T B e (@write_reg e reg v) k) s) with (@run A (k tt) (supd s reg v)) end.
 
+Lemma run_retm_t {A} (a: A) st : run (returnm a) st = Some (a, st).
+Proof. apply run_ret. Qed.
+Lemma run_Ret_t {A} (a: A) st : run (Interface.Ret a) st = Some (a, st).
+Proof. apply run_ret. Qed.
+
 (** Un pas : lecture/écriture de registre, sinon liaison ou retour de [SailRun], puis réductions. *)
 Ltac rstep :=
-  first [ rdb | wrb | rd | wr | rewrite run_bind0 | rewrite run_bind | rewrite run_ret ]; cbv beta iota.
+  first [ rdb | wrb | rd | wr | rewrite run_bind0 | rewrite run_bind | rewrite run_ret | rewrite run_retm_t | rewrite run_Ret_t ]; cbv beta iota.
 
 Ltac rsteps := repeat rstep.
 
