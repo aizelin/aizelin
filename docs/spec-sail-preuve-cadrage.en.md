@@ -133,6 +133,16 @@ unresolved existential variable in `take_block`, then compilations silently kill
 repository saturated the machine's 12 GB. A single file of 29 lemmas does not finish in a reasonable time (over 90
 minutes): hence one file per instruction.
 
+## 4 ter. The two hypotheses of the jumps
+
+- **Target aligned on 4 bytes.** This is the exact no-trap condition: the Sail model raises an exception if bit 1 of
+  the target is set (C extension absent) and asserts that bit 0 is zero; the specification raises an exception if
+  `remu target 4 ≠ 0`. The theorems describe the no-trap case; trap entry (`mepc`, `mcause`, `mtval`, `mstatus`,
+  `pc ← mtvec`) is compared in neither direction. Lifting it needs the CSR state in the relation and Sail's trap
+  functions (the "traps and privileged" family of §5).
+- **`snpc = spc + 4`.** The fetch sets the next pc to the pc plus 4 before execution; the relation `rel2` does not
+  guarantee it. Proving it needs the full step (the `step` of the Rocq output, not typable, §5).
+
 ## 5. Count per family and what remains
 
 State on 2026-11-13. "Equivalence": execution of the Sail model = execution of the specification, states related.

@@ -133,6 +133,16 @@ une taille de terme prohibitive : une variable existentielle non résolue dans `
 tuées en silence quand d'autres compilations du dépôt saturaient les 12 Go de la machine. Un seul fichier de 29
 lemmes ne se termine pas dans un temps raisonnable (plus de 90 minutes) : d'où un fichier par instruction.
 
+## 4 ter. Les deux hypothèses des sauts
+
+- **Cible alignée sur 4 octets.** C'est la condition exacte de non-trap : le modèle Sail lève une exception si le bit 1
+  de la cible est à 1 (extension C absente) et vérifie par une assertion que le bit 0 est nul ; la spécification lève
+  une exception si `remu cible 4 ≠ 0`. Les théorèmes décrivent le cas sans trap ; l'entrée en trap (`mepc`, `mcause`,
+  `mtval`, `mstatus`, `pc ← mtvec`) n'est comparée dans aucun des deux sens. La lever demande l'état des CSR dans la
+  relation et les fonctions de trap de Sail (famille « traps et privilégiées » du §5).
+- **`snpc = spc + 4`.** Le fetch pose le pc suivant au pc plus 4 avant l'exécution ; la relation `rel2` ne le garantit
+  pas. Le démontrer demande le pas complet (`step` de la sortie Rocq, non typable, §5).
+
 ## 5. Compte par famille et ce qui reste
 
 État au 2026-11-13. « Équivalence » : exécution du modèle Sail = exécution de la spécification, états en relation.
