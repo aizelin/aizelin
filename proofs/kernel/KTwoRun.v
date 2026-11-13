@@ -122,3 +122,71 @@ Section TwoRunVals.
       + reflexivity.
   Qed.
 End TwoRunVals.
+
+Section TwoRunCanon.
+  Local Notation regsT := (@Interface.map.rep Z word KCompile.localsL32).
+
+  (** L'action décodée, écrite sur les valeurs de a7, a0 (voir [Kernel.decode]). *)
+  Definition decode_v (p : nat) (a7 a0 : word) (nen : nat) : AbsKernel.Action (V := word) :=
+    let e := W2N a0 in
+    if andb (Z.eqb (Zmod.unsigned a7) 1) (Nat.ltb e nen) then AbsKernel.Act p (AbsKernel.Send e)
+    else if andb (Z.eqb (Zmod.unsigned a7) 2) (Nat.ltb e nen) then AbsKernel.Act p (AbsKernel.Recv e)
+    else AbsKernel.Act p (AbsKernel.Compute (fun v => v)).
+
+  Definition actsC (p : nat) (a7 a0 a1 : word) (nen : nat) : list (AbsKernel.Action (V := word)) :=
+    [AbsKernel.Act p (AbsKernel.Compute (fun _ => a1)); decode_v p a7 a0 nen].
+
+  Lemma phase_acts_C p (regs : regsT) (h : HW) (ctxs : list word) nen :
+    (36 * p + 35 <= length ctxs)%nat ->
+    phase_acts p regs h ctxs nen = actsC p (getReg regs 17) (getReg regs 10) (getReg regs 11) nen.
+  Proof.
+    intros L. unfold phase_acts, decode, actsC, decode_v.
+    pose proof (nth_entry_saved p regs h ctxs 11 L In_save_regs_11) as A.
+    pose proof (nth_entry_saved p regs h ctxs 10 L In_save_regs_10) as B.
+    pose proof (nth_entry_saved p regs h ctxs 17 L In_save_regs_17) as C.
+    change (Z.to_nat 11) with 11%nat in A. change (Z.to_nat 10) with 10%nat in B. change (Z.to_nat 17) with 17%nat in C.
+    rewrite A, B, C. reflexivity.
+  Qed.
+
+  (** (a7, a0, a1) à la trap selon le point de reprise [pc], s0 et a1 au départ de la phase. *)
+  Definition canon_regs (pc r8 r11 : word) : word * word * word :=
+    let z := Zmod.unsigned pc in
+    if Z.eqb z 0x2000 then (ZToReg 1, ZToReg 0, msgw 0)
+    else if Z.eqb z 0x2078 then (ZToReg 0, ZToReg 0, r11)
+    else if Z.eqb z 0x2098 then (ZToReg 1, ZToReg 0, msgw (Zmod.unsigned r8))
+    else if orb (Z.eqb z 0x3000) (Z.eqb z 0x3078) then (ZToReg 2, ZToReg 0, ZToReg (-1))
+    else if Z.eqb z 0x3068 then (ZToReg 0, ZToReg 0, cy_a r11)
+    else (ZToReg 0, ZToReg 0, ZToReg 0).
+
+  Definition canon_acts (p : nat) (pc r8 r11 : word) (nen : nat) : list (AbsKernel.Action (V := word)) :=
+    match canon_regs pc r8 r11 with (a70, a1) => match a70 with (a7, a0) => actsC p a7 a0 a1 nen end end.
+
+  Lemma decode_v_a7_0 p a0 a0' nen : decode_v p (ZToReg 0) a0 nen = decode_v p (ZToReg 0) a0' nen.
+  Proof. unfold decode_v. rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia). reflexivity. Qed.
+
+  (** Aux six points de reprise, les actions d'une phase sont celles du canon : elles ne dépendent que de [pc], s0 et a1
+      au départ de la phase. *)
+  Lemma phase_acts_canon (pc : word) (regs0 : regsT) pcE (r : regsT) p (h : HW) (ctxs : list word) nen :
+    (pc = pcZ 0x2000 \/ pc = pcZ 0x2078 \/ pc = pcZ 0x2098 \/ pc = pcZ 0x3000 \/ pc = pcZ 0x3068 \/ pc = pcZ 0x3078) ->
+    ValsAt pc regs0 pcE r -> (36 * p + 35 <= length ctxs)%nat ->
+    phase_acts p r h ctxs nen = canon_acts p pc (getReg regs0 8) (getReg regs0 11) nen.
+  Proof.
+    intros Hpc V L. rewrite (phase_acts_C p r h ctxs nen L). unfold canon_acts.
+    destruct V as (a1 & b1 & c1 & d1 & e1).
+    assert (Hu : forall v, 0 <= v < 2 ^ 32 -> Zmod.unsigned (pcZ v) = v)
+      by (intros v Hv; unfold pcZ; apply unsigned_ZToReg32; exact Hv).
+    destruct Hpc as [E | [E | [E | [E | [E | E] ] ] ] ].
+    - destruct (a1 E) as (_ & (R17 & _) & (_ & R10 & R11)).
+      subst pc. unfold canon_regs. rewrite (Hu 0x2000 ltac:(lia)). cbv [Z.eqb Pos.eqb orb actsC]. rewrite R17, R10, R11. reflexivity.
+    - destruct (b1 E) as (_ & (R17 & _) & (_ & R11)).
+      subst pc. unfold canon_regs. rewrite (Hu 0x2078 ltac:(lia)). cbv [Z.eqb Pos.eqb orb actsC]. rewrite R17, R11. rewrite (decode_v_a7_0 p (getReg r 10) (ZToReg 0) nen). reflexivity.
+    - destruct (c1 E) as (_ & (R17 & _) & (R8 & R10 & R11)).
+      subst pc. unfold canon_regs. rewrite (Hu 0x2098 ltac:(lia)). cbv [Z.eqb Pos.eqb orb actsC]. rewrite R17, R10, R11. reflexivity.
+    - destruct (d1 (or_introl E)) as (_ & (R17 & _) & (R10 & R11)).
+      subst pc. unfold canon_regs. rewrite (Hu 0x3000 ltac:(lia)). cbv [Z.eqb Pos.eqb orb actsC]. rewrite R17, R10, R11. reflexivity.
+    - destruct (e1 E) as (_ & (R17 & _) & R11).
+      subst pc. unfold canon_regs. rewrite (Hu 0x3068 ltac:(lia)). cbv [Z.eqb Pos.eqb orb actsC]. rewrite R17, R11. rewrite (decode_v_a7_0 p (getReg r 10) (ZToReg 0) nen). reflexivity.
+    - destruct (d1 (or_intror E)) as (_ & (R17 & _) & (R10 & R11)).
+      subst pc. unfold canon_regs. rewrite (Hu 0x3078 ltac:(lia)). cbv [Z.eqb Pos.eqb orb actsC]. rewrite R17, R10, R11. reflexivity.
+  Qed.
+End TwoRunCanon.
