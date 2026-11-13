@@ -157,7 +157,18 @@ Qed.
 (** Point 1 (lien état réduit ↔ machine de la trappe).  L'énoncé qui manque : pour l'état réduit [s] atteint par la simulation
     CompCert au point d'un [ecall] et pour toute machine [m] de la trappe donnée par [ecall_exec_img] au départ [(m0,mc0,h0)],
     [s] est en relation avec [m] et ses emplacements non registres sont nuls.  Il se démontre par [run1_restriction] le long
-    du segment utilisateur puis le déterminisme de la machine réelle (pas de MMIO dans le segment) ; ce n'est pas fait. *)
+    du segment utilisateur puis le déterminisme de la machine réelle (pas de MMIO dans le segment) ; ce n'est pas fait.
+    Ce qui manque, précisément :
+    (a) la relation de départ [Rm DomU s0 m0] entre l'état réduit initial de [T8Prod] / [T8Cons] (registres de CompCert,
+        [sp = 0x6000], octets de [Genv.init_mem] au plan plat) et le premier état utilisateur [m0] de l'image (registres,
+        octets du code et de la pile de [p] dans la RAM réelle) : il faut relire les octets de l'image du noyau contre
+        [T8Producer.img] / [T8Consumer.img] ;
+    (b) pour chaque instruction du segment, l'application de [run1_restriction] (un pas réduit se relève en un pas de la
+        machine réelle, sous [PmpAny] et [OwnSt]) en gardant [Rm DomU] ; l'instruction lue par la machine est celle de
+        [expand], par [CodeReg] ;
+    (c) le déterminisme de la machine réelle sur ce segment (pas de MMIO), pour identifier la machine ainsi atteinte avec
+        la machine [m] de la trappe quantifiée par [ecall_exec_img] ;
+    (d) [Dyn] relié à l'état de départ concret (aujourd'hui seulement pour le premier état utilisateur de l'image). *)
 Definition EcallLink {mmio_spec : MMIOSpec} (s : st) (m : RiscvMachine.RiscvMachine) : Prop :=
   Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU s m /\ Rz s.
 
@@ -196,3 +207,36 @@ Lemma ecall_contract_at_of_conf Conf addr m s w s' :
 Proof. intros C (A & B & D & E). exact (conj A (conj B (conj D (E m C)))). Qed.
 
 Print Assumptions ecall_contract_at_of_conf.
+
+(** * Contrat de [stepsEc] pour la reprise réelle du noyau, hypothèses explicites
+
+    À un [ecall] : si l'état réduit [s] avant l'appel et l'état réduit [s'] après la reprise sont reliés aux machines
+    [m] (trappe) et [m2] (reprise) de [ecall_exec_img] ([EcallLink]), et si la mémoire CompCert [mm] du point d'appel est
+    confinée à la pile de [p] et au code, alors [s'] vérifie [ecall_contract_at addr mm s w s'] : c'est la prémisse que
+    [stepsEc] (donc [sim_runx_c]) demande à l'[ecall].  Hypothèses : celles d'[ecall_contract_conf_img] ([Dyn], [Hdiff], ...),
+    [EcallLink] avant et après, [Confined] de [mm].
+    NON ÉTABLI pour les deux programmes : [Dyn] relié à leur état de départ, [EcallLink] (voir plus haut), [Confined] de la
+    mémoire de chaque segment (il suit de [confined_prod] / [confined_cons] et de l'invariant [Inv] de [sim_runx_c]), et
+    l'enchaînement des rondes (chaque [ecall] repart de [NextRound]). *)
+Theorem ecall_end_to_end_at {mmio_spec : MMIOSpec} cs curp ctxs qs R m0 mc0 h0
+  (HD : Dyn imgP curp ctxs qs R m0 mc0 h0) (Hpmp : PmpAny h0) (Hhi : UHi (RiscvMachine.getMem m0))
+  (Hnpc : RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4))
+  (Hu : USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8))
+  (Hctx : CtxAll (pr_npn imgP) ctxs) (Hpcc : PmpPc (RiscvMachine.getPc m0) h0) (Habs : AbsRun imgP cs (cs_of curp ctxs qs))
+  (Hdiff : cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0))) <>
+           cfg_of_snip (Zmod.unsigned (nth (36 * ((W2N curp + 1) mod pr_npn imgP)) ctxs (bits.of_Z 32 0)))) :
+  runsToNonDet.runsTo XS (G0 m0 mc0 h0)
+    (fun s2 => exists m2 mc2 h22 m,
+       s2 = mkMPrivMachine (mkMetricRiscvMachine m2 mc2) (of_hw h22) User /\
+       forall (addr : compcert.common.Values.block -> Z -> Z) (mm : compcert.common.Memory.Mem.mem) (s s' : st),
+         EcallLink s m -> EcallLink s' m2 ->
+         Confined (fun a => OwnSt (h_pmpcfg0 h0) a \/ CodeReg a) addr mm ->
+         ecall_contract_at addr mm s (getReg (RiscvMachine.getRegs m2) 11) s').
+Proof.
+  eapply runsToNonDet.runsTo_weaken; [exact (ecall_end_to_end_conf cs curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc Habs Hdiff)|].
+  intros s2 (m2 & mc2 & h22 & m & Hs2 & H).
+  exists m2, mc2, h22, m. refine (conj Hs2 _).
+  intros addr mm s s' L1 L2 C. exact (ecall_contract_at_of_conf _ addr mm s _ s' C (H addr s s' L1 L2)).
+Qed.
+
+Print Assumptions ecall_end_to_end_at.

@@ -80,3 +80,29 @@ Même commande que ci-dessus, sur `t8-compcert-riscv-coq` après la fusion de `t
 ## Rejeu en clone neuf de la tête ecaaa06 (2026-11-13)
 
 `scripts/t8-rejeu-neuf.sh` via `~/bl.sh 8`, `CCDIR=~/compcert-dump` : code 0, 445 théorèmes, 518 relevés d'axiomes ; axiomes distincts inchangés. `T8ExtConf`, `T8Conf` et `T8ConfRun` sont compilés et relevés. Reste : `Rz` le long des segments (`T8RzRun`), preuve d'`EcallLink`, théorème de bout en bout, formes mémoire et M.
+
+## Reste avant la relecture en vue de `main` (2026-11-13)
+
+Déjà établi et rejoué en clone neuf (344ad62) : validation de traduction (AST dumpé = octets), simulation par instruction des formes des deux programmes, composition `sim_run`/`sim_runx`, restriction de l'interprétation réelle (L3), contrat du noyau (L2, confiné : `ecall_contract_conf_img`), contrat par mémoire `ecall_contract_at` et `sim_runx_c` (`T8ExtConf.v`), `Confined` sous `Vinv` (`T8Conf`, `T8ConfRun`), exécutions concrètes (L1), décision L5 = A.
+
+À faire (preuves) :
+1. Fait (2026-11-13, `t8-concrete-run`) : boucles de L1 sur `sim_runx_c` — `T8ProdInv.v`, `T8ConsInv.v` (invariants `InvP`/`InvC`, conservation le long de `runx_ok`), `T8SemC.v` (`producer_run_loop_sys_c`, `consumer_run_loop_sys_c`, mémoires `Confined`).
+2. `Rz` le long des segments (`T8RzRun.v`, `Rz_stepsEc`) — `t8-kernel-link`.
+3. Démonstration d'`EcallLink` (`T8End.v`) : l'état réduit atteint par `sim_runx_c` au point d'un `ecall` est en relation avec la machine de la trappe — `t8-kernel-link`.
+4. Théorème de bout en bout composant L1 (`sim_runx_c`), L3 (`run_restriction`) et L2 (`ecall_end_to_end_conf`), hypothèses explicites et relevé d'axiomes — `t8-kernel-link`.
+5. Formes sans simulation : `mul*`/`div*`/`rem*`, `lb`/`lh`/`lhu`/`lw`, `sb`/`sh`, `Ploadsymbol_high` ; `Pbtbl` non validée — `t8-concrete-run` (`T8Link`, `T8Step`, `T8Mem`) et `t8-ast-dump` (`T8Forms.v`).
+
+Hors périmètre ou hypothèses qui demeurent (à dire dans `tcb.md`) : port de sortie `0x1001200c` (option A ; `consumer_msg_prefix` s'arrête au `sw`) ; correspondance des événements CompCert et des messages du noyau, non commencée ; dumper `AsmToJSON`, `Asmexpand` extrait, imprimeur, `as`/`ld` non vérifiés ; `external_functions_sem = sys_sem` (Parameter), `Archi.ptr64 = false`, état de départ `sp = 0x6000`, `ra = 0x200c` différent d'`Asm.initial_state` ; deux processus.
+
+À faire (clôture) : rejeu en clone neuf de la tête finale (`~/bl.sh 8 scripts/t8-rejeu-neuf.sh`, `CCDIR` construit avec le patch courant) ; `tcb.md` et README alignés sur les énoncés ; fusion de `main` dans la branche avant la fusion finale (les branches ne sont pas rebasées dessus) ; tag.
+
+Compléments à la liste (relecture indépendante, 2026-11-13) :
+6. Lien entre l'image du noyau et les binaires de `T8Prod`/`T8Cons` : `Dyn`/`Hdiff` sont déchargées au premier état utilisateur de l'image, sans lien avec les binaires compilés (`T8End`, point (a)) — `t8-kernel-link`.
+7. Enchaînement de plusieurs `ecall` : suivre `Hdiff` et les files `qs` d'une ronde à l'autre (`T8End`, point 7) ; le théorème de bout en bout (4) ne s'énonce pas pour des boucles sans lui — `t8-kernel-link`.
+8. Hypothèse d'ordonnancement « file vide à chaque réception » (`consumer_run_loop`, `T8End` point 5), à lister avec les hypothèses qui demeurent.
+
+## État au 2026-11-13 (soir)
+
+Faits : `T8RzSeg.v` (`StepRz` de chaque forme de `expand`), `T8RzRun2.v` (`sim_runx_cz` : `Rz` à chaque `ecall` des segments). `EcallLink` n'est pas démontrée ; ce qui lui manque, chiffré par `t8-kernel-link` : (a) `Rm DomU s0 m0` entre l'état réduit de départ de `T8Prod`/`T8Cons` et le premier état utilisateur de l'image (octets de l'image contre `T8Producer.img`, `sp = 0x6000`) ; (b) `run1_restriction` instruction par instruction le long du segment ; (c) déterminisme de la machine réelle sans MMIO pour identifier `m` de `ecall_exec_img` ; (d) `Dyn` relié à l'état de départ concret. Le bout en bout en dépend ; travail de plusieurs jours.
+
+Lot (a) d'`EcallLink`, avancement : `T8LinkStart.v` (octets des deux binaires = RAM de l'image du noyau, sans axiome), `T8LinkCrt0.v` (le crt0 `auipc ; addi ; jal` mène de `pc` = base à `pc`, `ra`, `sp` de `T8Prod.s0` / `T8Cons.s0`), `T8LinkStart2.v` (`prod_start`, `cons_start` : après le crt0, `srel` et `mrel` de l'exécution de `main` tiennent pour tout état réduit de `pc` = base et aux octets du binaire). Reste du lot (a) : `Rm DomU s m0` pour le premier état utilisateur de la machine réelle (registres de `m0`, octets du binaire dans sa mémoire), qui dépend de `Dyn` (lot d) ; le premier état utilisateur n'est pas `mach_img` (état de démarrage à `pc` = 0).

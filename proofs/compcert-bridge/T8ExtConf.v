@@ -219,7 +219,7 @@ Proof.
     destruct (sim_instr_all ge f bf a0 symtab ls symaddr m Hp Hbe Hlay Ha0 Hrange Hlen rs s o ins l S M HPC Hi Hl' Hops)
       as (rs1' & m1' & s1 & Hex' & Hst & Hs1 & Hm1).
     rewrite Hex in Hex'. injection Hex' as E1 E2. subst rs1' m1'.
-    cbn [stepsSegsC]. rewrite (stepsEc_steps _ _ _ _ (expand_iinstr _ _ _ _ _ _ _ _ _ Hops Hl')), Hst.
+    cbn [stepsSegsC]. rewrite (stepsEc_steps _ _ _ _ (expand_iinstr ge addr symtab rs m _ _ _ _ Hops Hl')), Hst.
     exact (IH' s1 Hs1 Hm1).
   - destruct (IH (HinvV rs m ef bs o1 HPC Hfun HRA H0)) as [Ls' [IHF IH']].
     exists ((m, w, void_code k) :: Ls'). split; [constructor; [exact (Hconf _ _ H0) | exact IHF]|]. intros s S M. cbn [stepsSegsC].

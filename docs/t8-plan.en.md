@@ -80,3 +80,29 @@ Same command as above, on `t8-compcert-riscv-coq` after merging `t8-kernel-link`
 ## Fresh-clone replay of head ecaaa06 (2026-11-13)
 
 `scripts/t8-rejeu-neuf.sh` via `~/bl.sh 8`, `CCDIR=~/compcert-dump`: exit 0, 445 theorems, 518 axiom reports; distinct axioms unchanged. `T8ExtConf`, `T8Conf` and `T8ConfRun` are compiled and reported. Remaining: `Rz` along the segments (`T8RzRun`), the proof of `EcallLink`, the end-to-end theorem, memory and M forms.
+
+## Remaining before the review for `main` (2026-11-13)
+
+Established and replayed in a fresh clone (344ad62): translation validation (dumped AST = bytes), per-instruction simulation of the forms of both programs, `sim_run`/`sim_runx` composition, restriction of the real interpretation (L3), the kernel's contract (L2, confined: `ecall_contract_conf_img`), the per-memory contract `ecall_contract_at` and `sim_runx_c` (`T8ExtConf.v`), `Confined` under `Vinv` (`T8Conf`, `T8ConfRun`), concrete executions (L1), decision L5 = A.
+
+To do (proofs):
+1. Done (2026-11-13, `t8-concrete-run`): L1 loops on `sim_runx_c` — `T8ProdInv.v`, `T8ConsInv.v` (invariants `InvP`/`InvC`, preservation along `runx_ok`), `T8SemC.v` (`producer_run_loop_sys_c`, `consumer_run_loop_sys_c`, `Confined` memories).
+2. `Rz` along the segments (`T8RzRun.v`, `Rz_stepsEc`) — `t8-kernel-link`.
+3. Proof of `EcallLink` (`T8End.v`): the reduced state reached by `sim_runx_c` at the point of an `ecall` is related to the trap machine — `t8-kernel-link`.
+4. End-to-end theorem composing L1 (`sim_runx_c`), L3 (`run_restriction`) and L2 (`ecall_end_to_end_conf`), explicit hypotheses and axiom report — `t8-kernel-link`.
+5. Forms without simulation: `mul*`/`div*`/`rem*`, `lb`/`lh`/`lhu`/`lw`, `sb`/`sh`, `Ploadsymbol_high`; `Pbtbl` not validated — `t8-concrete-run` (`T8Link`, `T8Step`, `T8Mem`) and `t8-ast-dump` (`T8Forms.v`).
+
+Out of scope or hypotheses that remain (to be stated in `tcb.md`): output port `0x1001200c` (option A; `consumer_msg_prefix` stops at the `sw`); correspondence between CompCert events and kernel messages, not started; the `AsmToJSON` dumper, extracted `Asmexpand`, printer, `as`/`ld` not verified; `external_functions_sem = sys_sem` (Parameter), `Archi.ptr64 = false`, start state `sp = 0x6000`, `ra = 0x200c` different from `Asm.initial_state`; two processes.
+
+To do (closing): fresh-clone replay of the final head (`~/bl.sh 8 scripts/t8-rejeu-neuf.sh`, `CCDIR` built with the current patch); `tcb.md` and README aligned with the statements; merge `main` into the branch before the final merge (the branches are not rebased on it); tag.
+
+Additions to the list (independent review, 2026-11-13):
+6. Link between the kernel image and the binaries of `T8Prod`/`T8Cons`: `Dyn`/`Hdiff` are discharged at the image's first user state, with no link to the compiled binaries (`T8End`, point (a)) — `t8-kernel-link`.
+7. Chaining several `ecall`s: follow `Hdiff` and the queues `qs` from one round to the next (`T8End`, point 7); the end-to-end theorem (4) cannot be stated for loops without it — `t8-kernel-link`.
+8. Scheduling hypothesis "empty queue at every receive" (`consumer_run_loop`, `T8End` point 5), to be listed among the hypotheses that remain.
+
+## Status on 2026-11-13 (evening)
+
+Done: `T8RzSeg.v` (`StepRz` for every form of `expand`), `T8RzRun2.v` (`sim_runx_cz`: `Rz` at every `ecall` of the segments). `EcallLink` is not proved; what it still needs, counted by `t8-kernel-link`: (a) `Rm DomU s0 m0` between the starting reduced state of `T8Prod`/`T8Cons` and the image's first user state (image bytes against `T8Producer.img`, `sp = 0x6000`); (b) `run1_restriction` instruction by instruction along the segment; (c) determinism of the real machine without MMIO to identify `m` of `ecall_exec_img`; (d) `Dyn` tied to the concrete starting state. The end-to-end theorem depends on them; several days of work.
+
+Lot (a) of `EcallLink`, progress: `T8LinkStart.v` (bytes of both binaries = the kernel image's RAM, no axiom), `T8LinkCrt0.v` (the crt0 `auipc ; addi ; jal` leads from `pc` = base to the `pc`, `ra`, `sp` of `T8Prod.s0` / `T8Cons.s0`), `T8LinkStart2.v` (`prod_start`, `cons_start`: after the crt0, `srel` and `mrel` of the execution of `main` hold for any reduced state with `pc` = base and the binary's bytes). Remaining of lot (a): `Rm DomU s m0` for the real machine's first user state (registers of `m0`, binary bytes in its memory), which depends on `Dyn` (lot d); the first user state is not `mach_img` (boot state at `pc` = 0).
