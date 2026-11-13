@@ -152,7 +152,16 @@ Mesuré dans la sortie Rocq le 2026-11-13. `execute_LOAD` appelle `vmem_read`, q
 L'interprète `run` refuse aujourd'hui `MemRead` et `MemWrite` : il faut lui donner une mémoire d'octets et traiter ces
 effets, puis comparer, côté spécification, `pmp_gate` et `MinimalMMIO` (RAM et dix registres MMIO). Hypothèses minimales
 envisagées pour une première cible (`LW`/`SW`) : mode M, `satp` en `Bare`, aucune entrée PMP active, adresse alignée
-dans la RAM. Ce chemin n'est pas commencé ; l'estimation de 2 à 3 semaines du §5 tient.
+dans la RAM. Ce chemin est commencé fonction par fonction ; l'estimation de 2 à 3 semaines du §5 tient.
+
+Lemmes faits (un par fonction Sail traversée, `SailMemPmp.v`, aucun axiome) :
+- `runG_foreach_pure` : une boucle `foreach_ZM_up'` dont chaque tour rend la même valeur sans changer l'état ne change
+  rien (la boucle de seize tours de `pmpCheck` en est un cas).
+- `run_pmpMatchAddr_off` : si le champ `A` de l'entrée vaut `OFF`, `pmpMatchAddr` rend `PMP_NoMatch`, état inchangé.
+- `run_pmpReadAddrReg` : lecture d'un registre d'adresse PMP (granularité 0 de la configuration du cœur).
+- `run_pmpCheck_off` : **restrictions exactes** : privilège `Machine` ; les entrées 0 à 15 de `pmpcfg_n` ont leur champ
+  `A` à `OFF` (aucune entrée active) ; conclusion : `None` (accès autorisé), état inchangé. Le cas utilisateur, les
+  entrées actives et les entrées verrouillées ne sont pas traités.
 
 ## 5. Compte par famille et ce qui reste
 

@@ -152,7 +152,16 @@ Measured in the Rocq output on 2026-11-13. `execute_LOAD` calls `vmem_read`, whi
 The interpreter `run` currently refuses `MemRead` and `MemWrite`: it needs a byte memory and to handle these effects,
 then, on the specification side, `pmp_gate` and `MinimalMMIO` (RAM and ten MMIO registers) must be compared. Minimal
 hypotheses considered for a first target (`LW`/`SW`): M mode, `satp` in `Bare`, no active PMP entry, aligned address in
-RAM. This path is not started; the 2 to 3 week estimate of §5 stands.
+RAM. This path is started function by function; the 2 to 3 week estimate of §5 stands.
+
+Lemmas done (one per Sail function traversed, `SailMemPmp.v`, no axiom):
+- `runG_foreach_pure`: a `foreach_ZM_up'` loop whose every turn returns the same value without changing the state
+  changes nothing (the sixteen-turn loop of `pmpCheck` is a case).
+- `run_pmpMatchAddr_off`: if the entry's `A` field is `OFF`, `pmpMatchAddr` returns `PMP_NoMatch`, state unchanged.
+- `run_pmpReadAddrReg`: reading a PMP address register (granularity 0 of the core configuration).
+- `run_pmpCheck_off`: **exact restrictions**: privilege `Machine`; entries 0 to 15 of `pmpcfg_n` have their `A` field
+  at `OFF` (no active entry); conclusion: `None` (access allowed), state unchanged. The user case, active entries and
+  locked entries are not handled.
 
 ## 5. Count per family and what remains
 
