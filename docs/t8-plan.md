@@ -42,6 +42,11 @@ Vérifié : `git clone -b t8-concrete-run`, puis `CCDIR=~/compcert-ast OUT=~/t8-
 - octets des routines `sys_*` décodés contre `void_code` / `recv_code` ; `sys_sem` satisfait `extcall_properties` ; sous `external_functions_sem = sys_sem`, `producer_run_loop_sys` et `consumer_run_loop_sys` n'ont plus d'hypothèse `external_call` ;
 - le `sw` du chemin « message reçu » (adresse entière vers le port `0x1001200c`) est bloquant dans `Asm.exec_instr` : `sw_vint_stuck`.
 
+**Boucles sur le contrat confiné** (`T8ProdInv.v`, `T8ConsInv.v`, `T8SemC.v`, ajoutés 2026-11-13) :
+- `T8ProdInv.InvP` / `T8ConsInv.InvC` : `Vinv` de la mémoire et, selon le compteur de programme, le numéro du prochain bloc (5 puis 6 pour le producteur, 4 puis 5 pour le consommateur ; `ra` dans `main` à un indice non nul) ; pour le consommateur, `X11` entier aux indices 9 à 11 ;
+- `Hinv_prod` (22 instructions de `code_main`) et `Hinv_cons` (15 instructions) : l'invariant est conservé par chaque pas `Next` de `exec_instr` ; `inv_ret` : il est conservé par les deux étapes externes. Le `sw` de l'indice 11 du consommateur n'a aucun pas `Next` (adresse entière) : le cas est vide ;
+- `producer_run_loop_sys_c` et `consumer_run_loop_sys_c` : mêmes exécutions que `*_loop_sys`, mais reliées à riscv-coq par `T8ExtConf.sim_runx_c` ; les segments (`stepsSegsC`) portent la mémoire de CompCert à leur point, et chaque mémoire est `Confined` pour la région du processus (`OwnSt cfgP0`/`cfgP1` ∪ `CodeReg`), par `confined_prod`/`confined_cons`.
+
 **Hypothèses restantes** (énoncées, non démontrées dans ces fichiers) :
 - l'état de départ est « `main` appelée par un appelant » (`sp` et `ra` choisis dans des blocs de l'appelant), pas `Asm.initial_state` ; `Archi.ptr64 = false` ;
 - `external_functions_sem = sys_sem` (`Parameter` de CompCert, instanciation à l'extraction) ;
@@ -74,4 +79,4 @@ Même commande que ci-dessus, sur `t8-compcert-riscv-coq` après la fusion de `t
 
 ## Rejeu en clone neuf de la tête ecaaa06 (2026-11-13)
 
-`scripts/t8-rejeu-neuf.sh` via `~/bl.sh 8`, `CCDIR=~/compcert-dump` : code 0, 445 théorèmes, 518 relevés d'axiomes ; axiomes distincts inchangés. `T8ExtConf`, `T8Conf` et `T8ConfRun` sont compilés et relevés. Reste : boucles de L1 sur `sim_runx_c` (`T8ProdInv`, `T8ConsInv`), `Rz` le long des segments (`T8RzRun`), preuve d'`EcallLink`, théorème de bout en bout, formes mémoire et M.
+`scripts/t8-rejeu-neuf.sh` via `~/bl.sh 8`, `CCDIR=~/compcert-dump` : code 0, 445 théorèmes, 518 relevés d'axiomes ; axiomes distincts inchangés. `T8ExtConf`, `T8Conf` et `T8ConfRun` sont compilés et relevés. Reste : `Rz` le long des segments (`T8RzRun`), preuve d'`EcallLink`, théorème de bout en bout, formes mémoire et M.

@@ -42,6 +42,11 @@ Checked: `git clone -b t8-concrete-run`, then `CCDIR=~/compcert-ast OUT=~/t8-run
 - bytes of the `sys_*` routines decoded against `void_code` / `recv_code`; `sys_sem` satisfies `extcall_properties`; under `external_functions_sem = sys_sem`, `producer_run_loop_sys` and `consumer_run_loop_sys` have no `external_call` hypothesis left;
 - the `sw` of the "message received" path (integer address to port `0x1001200c`) is stuck in `Asm.exec_instr`: `sw_vint_stuck`.
 
+**Loops on the confined contract** (`T8ProdInv.v`, `T8ConsInv.v`, `T8SemC.v`, added 2026-11-13):
+- `T8ProdInv.InvP` / `T8ConsInv.InvC`: `Vinv` of the memory and, according to the program counter, the number of the next block (5 then 6 for the producer, 4 then 5 for the consumer; `ra` in `main` at a non-zero index); for the consumer, `X11` is an integer at indices 9 to 11;
+- `Hinv_prod` (22 instructions of `code_main`) and `Hinv_cons` (15 instructions): the invariant is preserved by every `Next` step of `exec_instr`; `inv_ret`: it is preserved by the two external steps. The consumer's `sw` at index 11 has no `Next` step (integer address): that case is vacuous;
+- `producer_run_loop_sys_c` and `consumer_run_loop_sys_c`: the same executions as `*_loop_sys`, now related to riscv-coq by `T8ExtConf.sim_runx_c`; the segments (`stepsSegsC`) carry the CompCert memory at their point, and each memory is `Confined` for the process region (`OwnSt cfgP0`/`cfgP1` ∪ `CodeReg`), by `confined_prod`/`confined_cons`.
+
 **Remaining hypotheses** (stated, not proved in these files):
 - the start state is "`main` called by a caller" (`sp` and `ra` chosen in caller blocks), not `Asm.initial_state`; `Archi.ptr64 = false`;
 - `external_functions_sem = sys_sem` (CompCert `Parameter`, instantiated at extraction);
@@ -74,4 +79,4 @@ Same command as above, on `t8-compcert-riscv-coq` after merging `t8-kernel-link`
 
 ## Fresh-clone replay of head ecaaa06 (2026-11-13)
 
-`scripts/t8-rejeu-neuf.sh` via `~/bl.sh 8`, `CCDIR=~/compcert-dump`: exit 0, 445 theorems, 518 axiom reports; distinct axioms unchanged. `T8ExtConf`, `T8Conf` and `T8ConfRun` are compiled and reported. Remaining: L1 loops on `sim_runx_c` (`T8ProdInv`, `T8ConsInv`), `Rz` along the segments (`T8RzRun`), the proof of `EcallLink`, the end-to-end theorem, memory and M forms.
+`scripts/t8-rejeu-neuf.sh` via `~/bl.sh 8`, `CCDIR=~/compcert-dump`: exit 0, 445 theorems, 518 axiom reports; distinct axioms unchanged. `T8ExtConf`, `T8Conf` and `T8ConfRun` are compiled and reported. Remaining: `Rz` along the segments (`T8RzRun`), the proof of `EcallLink`, the end-to-end theorem, memory and M forms.
