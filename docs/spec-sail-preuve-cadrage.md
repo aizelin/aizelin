@@ -178,6 +178,9 @@ Lemmes faits (un par fonction Sail traversée, `SailMemPmp.v`, aucun axiome) :
   conclusion : `within_mmio_readable` rend faux (le cœur n'a ni CLINT ni SIG), état inchangé.
 - `SailRunMem.v` (aucun axiome) : l'interprète `runm`, qui ajoute à `runG` l'effet `MemRead` (mémoire d'octets,
   valeur little-endian) ; `runG_to_runm` relève tout lemme déjà démontré. `MemWrite` reste refusé jusqu'à `SW`.
+  **`runm` est un choix d'interprétation** de `MemRead` (mémoire plate, réponse toujours réussie), pas une propriété du
+  modèle : dans la sortie Rocq la réponse est laissée à l'environnement. La première cible (LW, mode M, `MPRV` = 0, aucune
+  PMP active) n'est pas le cas réel du système (mode U, PMP active).
 - `SailBytes.v` (`uint_update_sub`, `uint_from_bytes4`) et `SailMemRam.v` (`runm_read_ram4_uint`, aucun axiome) :
   **restrictions exactes** : `read_ram Read_plain (Load Data)`, largeur 4 octets ; conclusion : lecture réussie, état
   inchangé, valeur = mot little-endian des quatre octets de la mémoire à l'adresse.
