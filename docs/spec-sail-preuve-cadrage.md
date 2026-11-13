@@ -184,7 +184,13 @@ Lemmes faits (un par fonction Sail traversée, `SailMemPmp.v`, aucun axiome) :
 - `SailMemChecked.v` (`runm_checked_mem_read4`, aucun axiome) : **restrictions exactes** : `checked_mem_read (Load Data)
   PBMT_PMA Machine paddr 4 false false false false` ; seize `pmpcfg` à A = OFF ; région PMA lisible couvrant `paddr` sur
   quatre octets ; `paddr` aligné sur quatre octets ; `htif_tohost_base = None`. Conclusion : lecture réussie, état
-  inchangé, `Ok (autocast data, default_meta)` avec `uint data` = mot little-endian des quatre octets à `paddr`. Axiomes : l'énoncé cite `translateAddr`, qui
+  inchangé, `Ok (autocast data, default_meta)` avec `uint data` = mot little-endian des quatre octets à `paddr`.
+- `SailMemAccess.v` (`runm_execute_LW`, axiomes : seulement les fonctions du modèle `plat_term_write` et `load_reservation`,
+  contrôlées contre `axiomes-modele.txt`) : **restrictions exactes** : LW (`execute_LOAD imm rs1 rd false 4`) ;
+  privilège courant Machine et `mstatus.MPRV` = 0 ; adresse `rs1 + imm` alignée sur quatre octets ; seize `pmpcfg` à A = OFF ;
+  région PMA lisible couvrant l'adresse physique ; `htif_tohost_base = None` ; sans CLINT. Conclusion : `RETIRE_SUCCESS`,
+  mémoire inchangée, seul `rd` change, valeur = mot little-endian des quatre octets. Aucun chargement en mode U ni mal
+  aligné ; le lien avec la spécification (`pmp_gate`, mode U, PMP active) reste à faire. Axiomes : l'énoncé cite `translateAddr`, qui
   mentionne le paramètre `rv32d.plat_term_write` (de `axiomes-modele.txt`) sans que la preuve s'en serve.
 
 ## 5. Compte par famille et ce qui reste

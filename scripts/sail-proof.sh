@@ -92,7 +92,7 @@ compile() {
   rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "proofs/sail/$1.v" >"$WORK/$1.log" 2>&1 \
     || { grep -A12 "^Error" "$WORK/$1.log" | head -30; die "$1.v"; }
 }
-for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant SailBits SailBitsZ SailDecode SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailJump SailSpecJump SailEquivJump SailJalrBits SailSpecJump2 SailEquivJump2 SailJumpBridge SailMemPmp SailRegTac SailRegTacTest SailMemTrans SailMemPma SailMemRead SailRunMem SailBytes SailMemRam SailMemChecked; do
+for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant SailBits SailBitsZ SailDecode SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailJump SailSpecJump SailEquivJump SailJalrBits SailSpecJump2 SailEquivJump2 SailJumpBridge SailMemPmp SailRegTac SailRegTacTest SailMemTrans SailMemPma SailMemRead SailRunMem SailBytes SailMemRam SailMemChecked SailMemAccess; do
   echo "   $f"
   compile "$f"
 done
@@ -148,7 +148,7 @@ grep -E '^rv32d\.[A-Za-z0-9_.]* *:' "$WORK/AssumpFull.log" | sed 's/ *:.*//' | s
 diff -u "$root/proofs/sail/axiomes-modele.txt" "$WORK/axiomes-modele.vu.txt" >&2 \
   || die "les axiomes du modèle cités par les full_* ne sont plus ceux de proofs/sail/axiomes-modele.txt"
 # SailMemTrans : l'énoncé cite translateAddr, qui mentionne des paramètres du modèle ; ils doivent être dans la liste exacte.
-echo "Require Import Aizelin.Sail.SailMemTrans. Print Assumptions run_translateAddr_M. Print Assumptions run_svukte_M. Print Assumptions run_senvcfg_ok. Print Assumptions run_tvs_M." > "$WORK/AssumpTrans.v"
+echo "Require Import Aizelin.Sail.SailMemTrans Aizelin.Sail.SailMemAccess. Print Assumptions run_translateAddr_M. Print Assumptions run_svukte_M. Print Assumptions run_senvcfg_ok. Print Assumptions run_tvs_M. Print Assumptions runm_execute_LW. Print Assumptions runm_vmem_read_addr4. Print Assumptions runm_translate_and_read4. Print Assumptions run_split_page4." > "$WORK/AssumpTrans.v"
 rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/AssumpTrans.v" >"$WORK/AssumpTrans.log" 2>&1 || die "AssumpTrans.v"
 for a in $(grep -E '^rv32d\.[A-Za-z0-9_.]* *:' "$WORK/AssumpTrans.log" | sed 's/ *:.*//'); do
   grep -qxF "$a" "$root/proofs/sail/axiomes-modele.txt" || die "SailMemTrans : axiome $a hors de la liste exacte"
