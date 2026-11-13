@@ -1,11 +1,12 @@
-(** * T8 : [Rz] conservée par un pas d'instruction (formes à écriture de registre, [lbu], [sw], [jal], [jalr 0])
+(** * T8 : [Rz] conservée par un pas d'instruction (formes à écriture de registre, [lbu], [sw], [jal], [jalr 0], [auipc],
+    branchements [beq], [bne], [blt], [bge], [bltu], [bgeu])
 
     Pour chaque forme de [T8Link.step_*] / [T8Mem.step_*] / [T8Sim.step_*] dont l'équation est de la forme
     [step i s P = P (adv (setr s rd v))] (ou [storew]), [Rz s] et [rd] entre 0 et 31 donnent : si [step i s Q] tient, alors
     [step i s (fun s1 => Q s1 /\ Rz s1)] tient.
 
-    NON FAIT : les branchements ([beq], [bne], [blt], [bge], [bltu], [bgeu], [auipc]) et le branchement dans les théorèmes
-    de boucle de T8Run2/T8Prod/T8Cons. *)
+    NON FAIT : le branchement dans les théorèmes de boucle de T8Run2/T8Prod/T8Cons (ou dans [sim_runx_c], T8ExtConf.v, via
+    l'invariant [Inv]). *)
 From Coq Require Import ZArith List Lia Bool.
 Require Import riscv.Utility.Utility riscv.Utility.Words32Naive riscv.Utility.MkMachineWidth.
 Require Import riscv.Spec.Decode.
