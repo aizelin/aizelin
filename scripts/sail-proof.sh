@@ -92,7 +92,7 @@ compile() {
   rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "proofs/sail/$1.v" >"$WORK/$1.log" 2>&1 \
     || { grep -A12 "^Error" "$WORK/$1.log" | head -30; die "$1.v"; }
 }
-for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant SailBits SailBitsZ SailDecode SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailJump SailSpecJump SailEquivJump SailJalrBits SailSpecJump2 SailEquivJump2 SailJumpBridge SailMemPmp SailRegTac SailRegTacTest SailMemTrans SailMemPma SailMemRead SailRunMem SailBytes SailMemRam SailMemTransS SailMemPmaS SailMemChecked SailMemAccess SailMemWrite SailMemCheckedW SailMemAccessW SailSpecMem SailMemRel; do
+for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant SailBits SailBitsZ SailDecode SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailJump SailSpecJump SailEquivJump SailJalrBits SailSpecJump2 SailEquivJump2 SailJumpBridge SailMemPmp SailRegTac SailRegTacTest SailMemTrans SailMemPma SailMemRead SailRunMem SailBytes SailMemRam SailMemTransS SailMemPmaS SailMemChecked SailMemAccess SailMemWrite SailMemCheckedW SailMemAccessW SailSpecMem SailMemRel SailEquivMem; do
   echo "   $f"
   compile "$f"
 done
@@ -162,6 +162,16 @@ done
 badt="$(grep -E '^[A-Za-z_][A-Za-z0-9_.]* *:' "$WORK/AssumpTrans.log" | grep -vE '^(Axioms|Warning|Error|File|rv32d\.)' || true)"
 test -z "$badt" || die "SailMemTrans : axiome inattendu : $badt"
 echo "OK : $(python3 "$root/scripts/sail-gen-decode.py" | wc -w) théorèmes full_* ; axiomes : functional_extensionality_dep et les $(wc -l < "$root/proofs/sail/axiomes-modele.txt") fonctions de proofs/sail/axiomes-modele.txt (rv32d.*, non utilisées)"
+
+# SailEquivMem : equiv_LW cite execute_LOAD ; axiomes = functional_extensionality_dep et des fonctions du modèle de la liste.
+echo "Require Import Aizelin.Sail.SailEquivMem. Print Assumptions equiv_LW." > "$WORK/AssumpEM.v"
+rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/AssumpEM.v" >"$WORK/AssumpEM.log" 2>&1 || die "AssumpEM.v"
+for a in $(grep -E '^rv32d\.[A-Za-z0-9_.]* *:' "$WORK/AssumpEM.log" | sed 's/ *:.*//'); do
+  grep -qxF "$a" "$root/proofs/sail/axiomes-modele.txt" || die "SailEquivMem : axiome $a hors de la liste exacte"
+done
+bade="$(grep -E '^[A-Za-z_][A-Za-z0-9_.]* *:' "$WORK/AssumpEM.log" | grep -vE '^(Axioms|Warning|Error|File|rv32d\.)' | grep -v 'functional_extensionality_dep' || true)"
+test -z "$bade" || die "SailEquivMem : axiome inattendu : $bade"
+echo "OK : equiv_LW (functional_extensionality_dep et fonctions du modèle seulement)"
 
 # --- 5. contre-épreuve : le modèle faussé doit être refusé ----------------------------------------------------
 if [ "$MUTANT" = 1 ]; then
