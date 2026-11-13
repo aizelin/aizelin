@@ -309,3 +309,5 @@ Vérifié depuis un clone neuf (`~/risc-v-t13clone`, `git clone` de `t13-ram` su
 **T14 (2026-11-13) — lot 5.3 (deux briques)** : `KernelHwSim.cycles_bound_T` (sans axiome), `KamiHwSim.p4mm_cycles_bound` (sous `Hgap_K` et `Hloaded_stable`), `KHwSimN.liveI_evN` ; compilés hors build complet. Reste l'assemblage et `Hgap_K` (alignement `repLd`/`processLd`). Détail : `t14-borne-cycles.md` §7. **T14 reste ouvert.**
 
 **T14 (2026-11-13) — lot 5.3 : assemblage** : `KHwCycles.hw_char_cycles` (engendré par `scripts/mk-hwcycles.py`) compilé hors build complet contre `~/final-main3` ; `Print Assumptions` : `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`. Énoncé et hypothèses : ligne T14 de `tcb.md` et `t14-borne-cycles.md` §7. Lots 5.4 et 5.5 : énoncés écrits, non démontrés. **T14 reste ouvert.**
+
+**T14 (2026-11-13) — lot 5.5 (a)** : `KernelBootN.boot_RTN`, `KResetN.reset_boot_steps` (reset → `GoodO 0` en 23 pas) ; axiomes standard. Reste : chargement en cycles (5.5 b), accès confinés (5.4), `LoadedStable`, `Hgap_K`. **T14 reste ouvert.**
