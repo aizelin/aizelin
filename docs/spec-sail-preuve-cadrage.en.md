@@ -143,12 +143,12 @@ State on 2026-11-13. "Equivalence": execution of the Sail model = execution of t
 | Register-register (10), register-immediate (6), immediate shifts (3), `LUI`/`AUIPC` (2): 21 | 21 / 21 | 21 / 21 | — |
 | M extension: multiplications (4), divisions (2), remainders (2): 8 | 8 / 8 | 8 / 8 | — |
 | Conditional branches (6) | 6 / 6, aligned target (`SailEquivJump.v`) | 0 / 6 | decoding; misaligned-target trap |
-| `JAL`, `JALR` (2) | Sail side only, aligned target (`SailJump.v`); specification side and relation: 0 / 2 | 0 / 2 | state relation, `rd := pc + 4`, decoding, trap |
+| `JAL`, `JALR` (2) | 2 / 2, aligned target, with `snpc = spc + 4` (`SailEquivJump2.v`) | 0 / 2 | decoding of immediates, trap |
 | Loads (5), stores (3): 8 | 0 / 8 | 0 / 8 | memory in the interpreter (`MemRead`/`MemWrite`), PMA and PMP; 2 to 3 weeks |
 | `FENCE`, `FENCE.I`, `ECALL`, `EBREAK`, `MRET`, `WFI` (6) | 0 / 6 | 0 / 6 | privileged instructions and traps |
 | Zicsr (6) | 0 / 6 | 0 / 6 | Sail's CSR read/write functions, field legalisation |
 | Full step: fetch, interrupts | 0 | — | the `step` of the Rocq output has to be made typable; 2 to 3 weeks |
 
-Total: 29 of 57 instructions with equivalence and decoding, 6 more with equivalence only. The remainder is estimated at
+Total: 29 of 57 instructions with equivalence and decoding, 8 more with equivalence only (6 branches, JAL, JALR). The remainder is estimated at
 about two months: jumps and branches through decoding and the trap (1 to 2 weeks), loads and stores (2 to 3 weeks),
 Zicsr, privileged instructions, traps and PMP (4 to 8 weeks), full step (2 to 3 weeks).
