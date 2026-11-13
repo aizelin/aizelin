@@ -41,6 +41,7 @@ Existing Instance KCompile.RV32I_bitwidth.
 Local Notation word := (bits 32).
 Local Notation mem32 := (@Interface.map.rep word Init.Byte.byte KCompile.mem32).
 Require Import KChain9.
+Require KOut.
 Section TwoRun.
   Local Notation regsT := (@Interface.map.rep Z word KCompile.localsL32).
   Lemma In_save_regs_10 : In 10 save_regs.
@@ -190,3 +191,55 @@ Section TwoRunCanon.
       subst pc. unfold canon_regs. rewrite (Hu 0x3078 ltac:(lia)). cbv [Z.eqb Pos.eqb orb actsC]. rewrite R17, R10, R11. reflexivity.
   Qed.
 End TwoRunCanon.
+
+Section TwoRunPhase.
+  Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
+
+  Lemma ust3_six pc r1 r8 : USt3 pc r1 r8 ->
+    pc = pcZ 0x2000 \/ pc = pcZ 0x2078 \/ pc = pcZ 0x2098 \/ pc = pcZ 0x3000 \/ pc = pcZ 0x3068 \/ pc = pcZ 0x3078.
+  Proof. intros H. destruct H as [H | [(H & _) | [(H & _) | [H | [(H & _) | (H & _) ] ] ] ] ]; tauto. Qed.
+
+  Lemma dyn_len (P : Params) curp ctxs qs R m0 mc0 h0 : Dyn P curp ctxs qs R m0 mc0 h0 ->
+    Datatypes.length ctxs = (36 * pr_npn P)%nat /\ (W2N curp < pr_npn P)%nat.
+  Proof.
+    intros H. destruct P as [pf shi slo cur cbase qbase tdom tsrc tdst ne cap doms srcs dsts npn nen capn R00 entry ie it lo].
+    cbv [Dyn] in H. destruct H as (Hl1 & Hl2 & Hcur & _). cbn [pr_npn]. exact (conj Hl1 Hcur).
+  Qed.
+
+  (** Une phase complète, avec les actions abstraites de la phase fixées par son état de départ : le point de reprise,
+      s0 et a1 (et rien d'autre : ni les contextes des autres processus, ni la mémoire). *)
+  Theorem good2_stepC (P : Params) : Stat2 P -> KSafeGWA P ->
+    forall curp ctxs qs R m0 mc0 h0,
+      Dyn P curp ctxs qs R m0 mc0 h0 -> PmpAny h0 -> UHi (RiscvMachine.getMem m0) ->
+      RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4) ->
+      USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8) ->
+      CtxAll (pr_npn P) ctxs -> PmpPc (RiscvMachine.getPc m0) h0 ->
+      UT (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User)
+        (fun t => t.(mpmode) = Machine /\
+           RT t (fun s' => logOf s' = phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0) /\
+                           NextWA P curp ctxs qs t s' /\
+                           exists b_in h', t = mkMPrivMachine b_in (of_hw h') Machine /\
+                             phase_acts (W2N curp) (getRegs b_in) h' ctxs (pr_nen P) =
+                             canon_acts (W2N curp) (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 8)
+                               (getReg (RiscvMachine.getRegs m0) 11) (pr_nen P))).
+  Proof.
+    intros HS2 HKS curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc.
+    pose proof HD as HD0. destruct (dyn_len _ _ _ _ _ _ _ _ HD) as (Hl1 & Hcur).
+    unfold UT. eapply runsToNonDet.runsTo_weaken;
+      [exact (KOut.good2_stepW Hled P HS2 HKS curp ctxs qs R m0 mc0 h0 HD0 Hpmp Hhi Hnpc Hu Hctx Hpcc)|].
+    intros t (Hm & HTV & HRT). split; [exact Hm|].
+    unfold RT in *. eapply runsToNonDet.runsTo_weaken; [exact HRT|].
+    intros s' (Hl & HN). refine (conj Hl (conj HN _)).
+    destruct HN as (b_in & h' & curp' & ctxs' & qs' & R' & m & mc & h2 & Ht & _).
+    exists b_in, h'. refine (conj Ht _).
+    destruct HTV as (m1 & mc1 & pcE & HTS & Hpcm & HV).
+    destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & _ & _ & Ht2 & _ & _ & Hregs' & _).
+    pose proof (eq_trans (eq_sym Ht) Ht2) as Hbt.
+    assert (Hbin : b_in = mkMetricRiscvMachine mach' mc') by exact (f_equal mpbase Hbt).
+    assert (Hr : getRegs b_in = RiscvMachine.getRegs m1) by (rewrite Hbin; cbn; exact Hregs').
+    rewrite Hr.
+    assert (Hlen : (36 * W2N curp + 35 <= Datatypes.length ctxs)%nat) by (rewrite Hl1; lia).
+    exact (phase_acts_canon (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) pcE (RiscvMachine.getRegs m1)
+             (W2N curp) h' ctxs (pr_nen P) (ust3_six _ _ _ Hu) HV Hlen).
+  Qed.
+End TwoRunPhase.
