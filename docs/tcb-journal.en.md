@@ -285,3 +285,5 @@ Verified from a fresh clone (`~/risc-v-t13clone`, `git clone` of `t13-ram` from 
 
 
 **Fresh-clone replay of the `sail-preuve` branch (2026-11-13, `a82ec13`, full `sail-proof.sh`, `~/risc-v-sail-fresh3`)**: passed, all checks `OK` (equivalences, decoding, bridges, `equiv_LW` and `equiv_SW`, axioms), the falsified-model counter-test is refused. It does not cover later commits (loads and stores of one and two bytes): replay of the head to redo.
+
+**Fresh-clone replay of `sail-preuve` (2026-11-13, `997b926`, full `sail-proof.sh`)**: passed, all checks `OK` (including `equiv_LW` and the loads of one and two bytes), the falsified-model counter-test is refused. It does not cover the SB/SH stores, the decoding of the six remaining accesses or `full_*` (`b999632`): replay of that head to redo.
