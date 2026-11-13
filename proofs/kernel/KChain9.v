@@ -31,6 +31,7 @@ Require Import riscv.Platform.FE310ExtSpec.
 Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.MinimalMMIO riscv.Spec.Primitives.
 Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
 Require Import KChain8 KLayout KExist KImageMem.
+Require Import KUCon KUConImg.
 Require Import processor.KernelMT processor.KernelMT2 processor.KernelEmbedS processor.KernelFrame processor.KernelGateImg.
 Require Import KImageLayout KImageStat KImageBoot KImageEx KRTEmbed KRTEmbedQ KSafeImg.
 Require Import processor.KernelUSysR.
@@ -44,6 +45,12 @@ Existing Instance KCompile.RV32I_bitwidth.
 Local Notation word := (bits 32).
 Local Notation mem32 := (@Interface.map.rep word Init.Byte.byte KCompile.mem32).
 
+
+Section Gen.
+  Context {UC : UCon}.
+  Local Notation USt3 := (@ust UC).
+  Local Notation TrapSite := (@site UC).
+  Local Notation TrapAny := (TrapAnyG (@site UC)).
 (** Le journal des entrées-sorties d'un état. *)
 Definition logOf (s : MPrivMachine) : list LogItem := RiscvMachine.getLog (getMachine (mpbase s)).
 
@@ -164,7 +171,7 @@ Section KSafeG.
     assert (Hmepc : h_mepc h' = pcE).
     { pose proof (f_equal r_mepc Hcs2) as E. cbn in E. rewrite E. cbv [trap_hw_i]. cbn [h_mepc].
       rewrite Hpcm. unfold pcZ.
-      destruct Hsite as [ ( -> & _) | [ ( -> & _) | [ ( -> & _) | ( -> & _) ] ] ]; rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); reflexivity. }
+      pose proof (site_range _ _ Hsite) as (Hs1 & Hs2 & Hs3); rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); exact Hs3. }
     destruct HUE as (_ & _ & _ & _ & _ & Hram & _ & _ & Hled0).
     split; cycle 1.
     { destruct HE as (rr & hh & z1 & z2 & z3 & (_ & ms & mcs & -> & _ & _ & _ & _ & _ & HlS) & _).
@@ -224,7 +231,7 @@ Section KSafeG.
     assert (Hmepc : h_mepc h' = pcE).
     { pose proof (f_equal r_mepc Hcs2) as E. cbn in E. rewrite E. cbv [trap_hw_i]. cbn [h_mepc].
       rewrite Hpcm. unfold pcZ.
-      destruct Hsite as [ ( -> & _) | [ ( -> & _) | [ ( -> & _) | ( -> & _) ] ] ]; rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); reflexivity. }
+      pose proof (site_range _ _ Hsite) as (Hs1 & Hs2 & Hs3); rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); exact Hs3. }
     destruct HUE as (_ & _ & _ & _ & _ & Hram & _ & _ & Hled0).
     split.
     { destruct HE as (rr & hh & z1 & z2 & z3 & (_ & ms & mcs & -> & _ & _ & _ & _ & _ & HlS) & _).
@@ -244,26 +251,6 @@ Section KSafeG.
   Qed.
 End KSafeG.
 
-Theorem ksafeG_img : KSafeG imgP.
-Proof.
-  refine (ksafeG_of_dom imgP (stat2_img E_pcode_ex) _).
-  intros curp ctxs qs Hl Hlq Hq.
-  exact (Fk_dom_img curp ctxs qs Hl Hlq Hq).
-Qed.
-
-Theorem ksafeGWA_img : KSafeGWA imgP.
-Proof.
-  refine (ksafeGWA_of_dom imgP (stat2_img E_pcode_ex) _).
-  intros curp ctxs qs Hl Hlq Hq.
-  exact (Fk_dom_img curp ctxs qs Hl Hlq Hq).
-Qed.
-
-Theorem ksafeGW_img : KSafeGW imgP.
-Proof.
-  intros curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA.
-  eapply runsToNonDet.runsTo_weaken; [exact (ksafeGWA_img curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA)|].
-  intros s (Hl & HN). exact (conj Hl (nextwa_w _ _ _ _ _ _ HN)).
-Qed.
 
 (** ** Une phase complète, reliée à l'exécution
 
@@ -290,7 +277,7 @@ Section Connected.
     destruct HD as (Hl1 & Hl2 & Hcur & Hinv & Hok0 & _).
     set (s0 := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
     assert (HUT : UT s0 (fun t => TrapAny (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) h0 t /\ TrapRam h0 (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) t)).
-    { refine (user_UTR Hled (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0) (RiscvMachine.getMem m0)
+    { refine (user_ut Hled (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0) (RiscvMachine.getMem m0)
                 (RiscvMachine.getXAddrs m0) (RiscvMachine.getLog m0) h0 HE0 Hpcc Hu s0 _).
       refine (conj (proj1 Hok0) (ex_intro _ m0 (ex_intro _ mc0 _))).
       refine (conj eq_refl (conj eq_refl (conj Hnpc (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))))). }
@@ -335,3 +322,26 @@ Section Connected.
     unfold RT in *. eapply runsToNonDet.runsTo_weaken; [exact Hrt|]. exact IH.
   Qed.
 End Connected.
+
+End Gen.
+
+Theorem ksafeG_img : KSafeG imgP.
+Proof.
+  refine (ksafeG_of_dom imgP (stat2_img E_pcode_ex) _).
+  intros curp ctxs qs Hl Hlq Hq.
+  exact (Fk_dom_img curp ctxs qs Hl Hlq Hq).
+Qed.
+
+Theorem ksafeGWA_img : KSafeGWA imgP.
+Proof.
+  refine (ksafeGWA_of_dom imgP (stat2_img E_pcode_ex) _).
+  intros curp ctxs qs Hl Hlq Hq.
+  exact (Fk_dom_img curp ctxs qs Hl Hlq Hq).
+Qed.
+
+Theorem ksafeGW_img : KSafeGW imgP.
+Proof.
+  intros curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA.
+  eapply runsToNonDet.runsTo_weaken; [exact (ksafeGWA_img curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA)|].
+  intros s (Hl & HN). exact (conj Hl (nextwa_w _ _ _ _ _ _ HN)).
+Qed.

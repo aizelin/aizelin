@@ -28,7 +28,7 @@ Require compiler.SeparationLogic compiler.regs_initialized.
 Require Import riscv.Platform.FE310ExtSpec.
 Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.MinimalMMIO riscv.Spec.Primitives.
 Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
-Require Import KImageLayout KImageStat KChain8.
+Require Import KImageLayout KImageStat KChain8 KUCon KUConImg.
 Require Import processor.KernelPmpProc.
 
 Open Scope Z_scope.
@@ -57,7 +57,7 @@ Qed.
 Lemma ctxs_img_all : CtxAll 2 ctxs_img.
 Proof.
   split.
-  - intros q Hq. unfold USt3.
+  - intros q Hq. cbv [ust UC_img USt3].
     destruct q as [ | [ | q ] ]; try lia.
     + left. vm_compute. reflexivity.
     + right; right; right; left. vm_compute. reflexivity.

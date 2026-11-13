@@ -19,6 +19,7 @@ Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.Instru
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
 Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KUCon.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -49,6 +50,10 @@ Section Loop2.
   Local Notation word := (bits 32).
   Local Notation mem32 := (@Interface.map.rep word Init.Byte.byte KCompile.mem32).
   Local Notation regsT := (@Interface.map.rep Z word KCompile.localsL32).
+  Context {UC : UCon}.
+  Local Notation USt3 := (@ust UC).
+  Local Notation TrapSite := (@site UC).
+  Local Notation TrapAny := (TrapAnyG (@site UC)).
 
   Lemma no_inv_prod : forall i, In i prod_prog -> GoFlatToRiscv.not_InvalidInstruction i.
   Proof.
@@ -220,8 +225,6 @@ Section Loop2.
   (** ** L'invariant bon-plus *)
   (** C4a, C4c : la routine PMP d'un processus (mot 0 de son contexte) est celle de son programme (producteur < 0x3000 : 0x60,
       consommateur sinon : 0x9C). *)
-  Definition PcCfg (cfg pc : word) : Prop :=
-    (Zmod.unsigned pc < 0x3000 -> Zmod.unsigned cfg = 0x60) /\ (0x3000 <= Zmod.unsigned pc -> Zmod.unsigned cfg = 0x9C).
 
   Definition CtxAll (npn : nat) (ctxs : list word) : Prop :=
     (forall q, (q < npn)%nat ->
@@ -293,36 +296,16 @@ Section Loop2.
   Qed.
 
   Lemma USt3_align (w r1 r8 : word) : USt3 w r1 r8 -> ZToReg (Z.land (Zmod.unsigned w) (-4)) = w.
-  Proof.
-    unfold USt3.
-    intros [ H | [ (H & _) | [ (H & _) | [ H | [ (H & _) | (H & _) ] ] ] ] ]; rewrite H; unfold pcZ;
-      rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); reflexivity.
-  Qed.
+  Proof. exact (ust_align w r1 r8). Qed.
 
   Lemma trapsite_ctx pcE (r : regsT) :
     TrapSite pcE r -> USt3 (Zmod.add (ZToReg pcE : word) (bits.of_Z 32 4)) (getReg r 1) (getReg r 8).
-  Proof.
-    unfold TrapSite, USt3.
-    intros [ ( -> & H) | [ ( -> & H) | [ ( -> & H) | ( -> & H) ] ] ].
-    - destruct H as (_ & H1 & s & Hs & Hr). right; left. refine (conj _ (conj H1 (ex_intro _ s (conj Hs Hr)))). vm_compute; reflexivity.
-    - destruct H as (_ & H1 & s & Hs & Hr). right; right; left. refine (conj _ (conj H1 (ex_intro _ s (conj Hs Hr)))). vm_compute; reflexivity.
-    - destruct H as (_ & H1). right; right; right; right; left. refine (conj _ H1). vm_compute; reflexivity.
-    - destruct H as (_ & H1). right; right; right; right; right. refine (conj _ H1). vm_compute; reflexivity.
-  Qed.
+  Proof. exact (site_ctx pcE r). Qed.
 
   Lemma pccfg_site pcE (r : regsT) (cfg : word) :
     (pcE < 0x3000 -> Zmod.unsigned cfg = 0x60) -> (0x3000 <= pcE -> Zmod.unsigned cfg = 0x9C) -> TrapSite pcE r ->
     PcCfg cfg (Zmod.add (ZToReg pcE : word) (bits.of_Z 32 4)).
-  Proof.
-    intros H0 H1 Hs. unfold PcCfg.
-    assert (Hu : forall v, 0 <= v -> v + 4 < 2 ^ 32 -> Zmod.unsigned (Zmod.add (ZToReg v : word) (bits.of_Z 32 4)) = v + 4).
-    { intros v Hv Hv2. change (Zmod.add (ZToReg v : word) (bits.of_Z 32 4)) with (Utility.add (ZToReg v : word) (ZToReg 4)).
-      rewrite add_ZToReg32. apply unsigned_ZToReg32. lia. }
-    unfold TrapSite in Hs.
-    destruct Hs as [ (-> & _) | [ (-> & _) | [ (-> & _) | (-> & _) ] ] ];
-      rewrite Hu by (change (2 ^ 32) with 4294967296; lia); split; intros Hl;
-      first [ (apply H0; lia) | (apply H1; lia) | (exfalso; lia) ].
-  Qed.
+  Proof. exact (site_cfg pcE r cfg). Qed.
 
   (** Au-dessus de [lo], la mémoire après le cycle est celle de l'état d'arrivée du trap (mêmes octets présents ou absents). *)
   Lemma hi_transport (Fk' : mem32 -> Prop) (mQ Tm Fm : mem32) (lo : Z) :
@@ -547,9 +530,9 @@ Section Loop2.
     destruct HD as (Hl1 & Hl2 & Hcur & Hinv & Hok0 & Hent & Hmscr & Hksp & HF0 & Hsub0 & Hregs0 & Hvalid0 & Hwr & HPD).
     set (s0 := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
     assert (HUT : UT s0 (fun t => t.(mpmode) = Machine /\ TrapAny (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) h0 t)).
-    { refine (UTs_weak _ _ _ (user_UT Hled (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0) (RiscvMachine.getMem m0)
+    { refine (UTs_weak _ _ _ (user_ut Hled (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0) (RiscvMachine.getMem m0)
                 (RiscvMachine.getXAddrs m0) (RiscvMachine.getLog m0) h0 HE0 Hpcc Hu) _ s0 _).
-      - intros t Ht. exact (conj (TrapAny_mode _ _ _ Ht) Ht).
+      - intros t Ht. exact (conj (TrapAny_mode _ _ _ (proj1 Ht)) (proj1 Ht)).
       - refine (conj (proj1 Hok0) (ex_intro _ m0 (ex_intro _ mc0 _))).
         refine (conj eq_refl (conj eq_refl (conj Hnpc (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))))). }
     pose proof (prot_of_range (Hw := eq_refl) (of_hw h0) lo _ Hwr (Hklt curp ctxs qs Hl1 Hl2 Hinv)) as Hprot.
@@ -582,7 +565,7 @@ Section Loop2.
     assert (Hmepc : h_mepc h' = pcE).
     { pose proof (f_equal r_mepc Hcs2) as E. cbn in E. rewrite E. cbv [trap_hw_i]. cbn [h_mepc].
       rewrite Hpcm. unfold pcZ.
-      destruct Hsite as [ ( -> & _) | [ ( -> & _) | [ ( -> & _) | ( -> & _) ] ] ]; rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); reflexivity. }
+      pose proof (site_range _ _ Hsite) as (Hs1 & Hs2 & Hs3); rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); exact Hs3. }
     destruct HUE as (_ & _ & _ & _ & _ & Hram & _ & _ & Hled0).
     exists b_in, h'. split; [exact Ht|].
     exists b1. split; [exact Hb1pc|].
@@ -677,7 +660,7 @@ Section Loop2.
         * rewrite Hlo. lia.
     - left. exact (conj eq_refl (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))).
     - change (n0 = Zmod.add p0 (bits.of_Z 32 4)). rewrite Hpc, Hnp'. reflexivity.
-    - unfold USt3. left. change (p0 = pcZ 0x2000). rewrite Hpc. reflexivity.
+    - cbn [RiscvMachine.getPc]. rewrite Hpc. exact (ust_init _ _).
     - unfold PmpPc. cbn [RiscvMachine.getPc]. rewrite Hpc. split.
       + intros _. reflexivity.
       + intros Hge. exfalso. cbv in Hge. exact (Hge eq_refl).

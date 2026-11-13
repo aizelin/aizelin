@@ -40,7 +40,7 @@ Existing Instance KCompile.RV32I_bitwidth.
 
 Local Notation word := (bits 32).
 Local Notation mem32 := (@Interface.map.rep word Init.Byte.byte KCompile.mem32).
-Require Import KChain9.
+Require Import KChain9 KUCon KUConImg.
 Require KOut.
 Section TwoRun.
   Local Notation regsT := (@Interface.map.rep Z word KCompile.localsL32).

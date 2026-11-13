@@ -34,7 +34,7 @@ Existing Instance KCompile.RV32I_bitwidth.
 
 Local Notation word := (bits 32).
 Local Notation mem32 := (@Interface.map.rep word Init.Byte.byte KCompile.mem32).
-Require Import KChain9.
+Require Import KChain9 KUCon KUConImg.
 
 (** ** La sortie attendue *)
 Fixpoint outlog (k : nat) : list LogItem :=
@@ -489,7 +489,7 @@ Proof.
       * rewrite Hlo. lia.
   - left. exact (conj eq_refl (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))).
   - change (n0 = Zmod.add p0 (bits.of_Z 32 4)). rewrite Hpc, Hnp'. reflexivity.
-  - unfold USt3. left. change (p0 = pcZ 0x2000). rewrite Hpc. reflexivity.
+  - cbv [ust UC_img USt3]. left. change (p0 = pcZ 0x2000). rewrite Hpc. reflexivity.
   - unfold PmpPc. cbn [RiscvMachine.getPc]. rewrite Hpc. split.
     + intros _. reflexivity.
     + intros Hge. exfalso. cbv in Hge. exact (Hge eq_refl).
