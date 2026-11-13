@@ -108,6 +108,12 @@ for n in $(python3 "$root/scripts/sail-gen-decode.py"); do
     compile "$f"
   done
 done
+# Décodage des accès mémoire (LW, SW) : le décodeur seul.
+for n in $(python3 "$root/scripts/sail-gen-decode.py" --mem); do
+  python3 "$root/scripts/sail-gen-decode.py" "$n" | diff -q - "proofs/sail/SailDec_$n.v" >/dev/null || die "SailDec_$n.v n'est plus la sortie de sail-gen-decode.py"
+  echo "   SailDec_$n"
+  compile "SailDec_$n"
+done
 # Axiomes : functional_extensionality_dep seulement (celui de exec_free, voir docs/spec-executable.md).
 n="$(grep -c '^Axioms:' "$WORK/SailEquiv.log")"
 test "$n" -eq 7 || die "7 théorèmes attendus, $n impressions d'axiomes"
@@ -136,7 +142,7 @@ nclosed="$(grep -c '^Closed under the global context' "$WORK/Assump.log")"; npri
 test "$nclosed" -eq "$nprints" || die "décodage/ponts : $nclosed termes clos sur $nprints"
 echo "OK : $nprints lemmes de décodage et de ponts clos sous le contexte global"
 { for n in $(python3 "$root/scripts/sail-gen-decode.py"); do echo "Require Import Aizelin.Sail.SailDec_$n Aizelin.Sail.SailFull_$n."; done
-  for n in $(python3 "$root/scripts/sail-gen-decode.py"); do echo "Print Assumptions SailDec_$n.dec_$n."; echo "Print Assumptions SailFull_$n.full_$n."; done; } > "$WORK/AssumpFull.v"
+  for n in $(python3 "$root/scripts/sail-gen-decode.py"); do echo "Print Assumptions SailDec_$n.dec_$n."; echo "Print Assumptions SailFull_$n.full_$n."; done; for n in $(python3 "$root/scripts/sail-gen-decode.py" --mem); do echo "Require Import Aizelin.Sail.SailDec_$n."; echo "Print Assumptions SailDec_$n.dec_$n."; done; } > "$WORK/AssumpFull.v"
 rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/AssumpFull.v" >"$WORK/AssumpFull.log" 2>&1 || die "AssumpFull.v"
 # Les théorèmes citent `execute`, dont les autres branches (flottants, mémoire) mentionnent les fonctions non interprétées
 # du modèle (rv32d.*, 68 relevées) : elles figurent dans la liste, la preuve ne s'en sert pas (dispatch par conversion).

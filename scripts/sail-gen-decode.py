@@ -36,6 +36,9 @@ for n, f3 in [("BEQ", 0), ("BNE", 1), ("BLT", 4), ("BGE", 5), ("BLTU", 6), ("BGE
 instrs.append(("JAL", 0x0000007F, 0x6F, "JAL (%s, %s)" % (IMM21, rd), False))
 instrs.append(("JALR", 0x0000707F, 0x67, "JALR (subrange_vec_dec w 31 20, %s, %s)" % (rs1, rd), False))
 
+instrs.append(("LW", 0x0000707F, 0x2003, "LOAD (subrange_vec_dec w 31 20, %s, %s, false, 4)" % (rs1, rd), False))
+instrs.append(("SW", 0x0000707F, 0x2023, "STORE (concat_vec (subrange_vec_dec w 31 25) (subrange_vec_dec w 11 7), %s, %s, 4)" % (rs2, rs1), False))
+
 import sys
 
 HEADER = """(** * Décodage de Sail : %s (engendré par scripts/sail-gen-decode.py)
@@ -55,8 +58,12 @@ Import Defs.
 Local Open Scope Z_scope.
 """
 
+MEM = ("LW", "SW")   # accès mémoire : décodage seul ici ; leur exécution est dans SailMemAccess*.v
 if len(sys.argv) == 1:
-    print(" ".join(r[0] for r in instrs))
+    print(" ".join(r[0] for r in instrs if r[0] not in MEM))
+    sys.exit(0)
+if sys.argv[1] == "--mem":
+    print(" ".join(MEM))
     sys.exit(0)
 for n, m, v, ast, usem in instrs:
     if n != sys.argv[1]:
