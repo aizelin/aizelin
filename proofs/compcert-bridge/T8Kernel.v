@@ -89,6 +89,49 @@ Section Bridge.
       rewrite H2. rewrite <- H1. exact Hm.
   Qed.
 
+  (** Variante restreinte : la dernière composante ne porte que sur les mémoires CompCert qui vérifient [Conf].
+      [ecall_contract] quantifie sur TOUTE mémoire en relation avec l'état réduit, y compris une mémoire dont un bloc
+      est placé par [addr] sur la mémoire du noyau ou de l'autre processus : pour une telle mémoire la conclusion est
+      fausse en général (le noyau y écrit).  Avec [Conf := Confined UR addr] (tout octet lisible est dans [UR]), la
+      couverture [Hcov] disparaît : elle devient « la mémoire de CompCert du programme est confinée », propriété du
+      programme et de [addr], pas du noyau. *)
+  Definition ecall_contract_conf (Conf: Memory.Mem.mem -> Prop) (addr: block -> Z -> Z) (s: st) (w: W) (s': st) : Prop :=
+    (forall x, 0 <= x < MB -> x <> 11 -> regs s' x = regs s x) /\ regs s' 11 = w /\
+    pc s' = Utility.add (pc s) (ZToReg 4) /\
+    (forall m, Conf m -> mrel addr m s -> mrel addr m s').
+
+  Definition Confined (UR: W -> Prop) (addr: block -> Z -> Z) (m: Memory.Mem.mem) : Prop :=
+    forall blk o n, Mem.load Mint8unsigned m blk o = Some (Vint n) -> UR (ZToReg (addr blk o)).
+
+  Lemma ecall_contract_conf_weaken Conf addr s w s' : ecall_contract addr s w s' -> ecall_contract_conf Conf addr s w s'.
+  Proof. intros (A & B & C & D). exact (conj A (conj B (conj C (fun m _ M => D m M)))). Qed.
+
+  Theorem ecall_contract_conf_from_roundtrip Dom UR (addr: block -> Z -> Z) (s s': st) (b b': RM) (w: W)
+    (Rs: Rm Dom s b) (Rs': Rm Dom s' b') (Z0: Rz s) (Z1: Rz s')
+    (RT: RoundTrip UR b b' w)
+    (Hdom: forall a, UR a -> Dom a) :
+    ecall_contract_conf (Confined UR addr) addr s w s'.
+  Proof.
+    destruct Rs as (S1 & S2 & S3 & S4 & S5). destruct Rs' as (T1 & T2 & T3 & T4 & T5).
+    destruct RT as (Q1 & Q2 & Q3 & Q4).
+    refine (conj _ (conj _ (conj _ _))).
+    - intros x Hx N11.
+      destruct (Z.eq_dec x 0) as [->|N0].
+      + rewrite (Z0 0 (or_introl eq_refl)), (Z1 0 (or_introl eq_refl)). reflexivity.
+      + destruct (Z_lt_dec x 32) as [Hl|Hge].
+        * rewrite (regs_getr s' x N0), (regs_getr s x N0).
+          rewrite (T1 x ltac:(lia)), (S1 x ltac:(lia)). exact (Q1 x ltac:(lia) N11).
+        * assert (H3: 32 <= x < MB) by lia. rewrite (Z0 x (or_intror H3)), (Z1 x (or_intror H3)). reflexivity.
+    - rewrite (regs_getr s' 11 ltac:(discriminate)). rewrite (T1 11 ltac:(lia)). exact Q2.
+    - rewrite T2, S2. exact Q3.
+    - intros m C M blk o n Hl.
+      pose proof (M blk o n Hl) as Hm. pose proof (C blk o n Hl) as Hur.
+      destruct (S5 _ (Hdom _ Hur)) as (y & Hy).
+      pose proof (S4 (ZToReg (addr blk o))) as H1. rewrite Hy in H1.
+      pose proof (T4 (ZToReg (addr blk o))) as H2. rewrite (Q4 _ Hur), Hy in H2.
+      rewrite H2. rewrite <- H1. exact Hm.
+  Qed.
+
   (** Un état réduit en relation avec toute machine réelle. *)
   Definition reduce (b: RM) : st :=
     mkst (fun x => if x <? 32 then (if x =? 0 then ZToReg 0 else MinimalMMIO.getReg (getRegs b) x)
