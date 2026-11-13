@@ -31,7 +31,7 @@ Variable m0 : Memory.Mem.mem.
 Variable Hm0 : Genv.init_mem (T8Prod.prog Hp) = Some m0.
 
 Theorem prod_start s (Hpc : pc s = ZToReg 8192)
-  (Hb : forall k, 0 <= k < Z.of_nat (length T8Producer.img) -> rdb s (ZToReg (8192 + k)) = byte_at T8Producer.img k) :
+  (Hb : forall o, 0 <= o < 21 -> rdb s (ZToReg (8352 + o)) = nth (Z.to_nat o) T8Producer.bytes_msg 0) :
   T8Sim.step (Auipc 2 16384) s (fun s1 => T8Sim.step (Addi 2 2 0) s1 (fun s2 => T8Sim.step (Jal 1 16) s2 (fun s3 =>
      srel (laddr T8Prod.bmain 8216 (T8Producer.code_main Hp) T8Prod.symaddr) T8Prod.rs0 s3 /\ mrel (laddr T8Prod.bmain 8216 (T8Producer.code_main Hp) T8Prod.symaddr) m0 s3))).
 Proof.
@@ -44,7 +44,7 @@ Proof.
     + unfold getr. change (1 =? 0) with false. cbv iota. rewrite C. reflexivity.
     + unfold getr. change (2 =? 0) with false. cbv iota. rewrite D. reflexivity.
     + rewrite A. reflexivity.
-  - apply (T8Prod.mrel0_gen Hp m0 Hm0 s3). intros k Hk. rewrite (rdb_crt0 s s3 E). exact (Hb k Hk).
+  - apply (T8Prod.mrel0_gen Hp m0 Hm0 s3). intros o Ho. rewrite (rdb_crt0 s s3 E). exact (Hb o Ho).
 Qed.
 End P.
 

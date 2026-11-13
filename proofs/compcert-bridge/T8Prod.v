@@ -289,16 +289,12 @@ Proof.
     rewrite Ptrofs.unsigned_zero, laddr_main0. exact Hpc.
 Qed.
 
-Lemma mrel0_gen s (Hb : forall k, 0 <= k < Z.of_nat (length img) -> rdb s (ZToReg (8192 + k)) = byte_at img k) : mrel addrf m0 s.
+Lemma mrel0_gen s (Hb : forall o, 0 <= o < 21 -> rdb s (ZToReg (8352 + o)) = nth (Z.to_nat o) bytes_msg 0) : mrel addrf m0 s.
 Proof.
   intros b o n Hl. destruct (load0 _ _ _ Hl) as (-> & Ho & Hn).
   rewrite laddr_other by (unfold bmsg, bmain; discriminate).
   unfold symaddr, base, bmsg. simpl Pos.eqb. cbv iota.
-  pose proof img_len as HL. apply inj_le in HL.
-  replace (8352 + o) with (8192 + (8352 - 8192 + Z.of_nat (Z.to_nat o))) by lia.
-  rewrite (Hb (8352 - 8192 + Z.of_nat (Z.to_nat o)) ltac:(lia)).
-  rewrite (img_msg (Z.to_nat o) ltac:(lia)).
-  symmetry. exact Hn.
+  rewrite (Hb o Ho). symmetry. exact Hn.
 Qed.
 
 (** * Mémoires et registres de l'exécution (formes copiées de [Asm.exec_instr]) *)
