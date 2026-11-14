@@ -169,8 +169,19 @@ Qed.
     (c) le déterminisme de la machine réelle sur ce segment (pas de MMIO), pour identifier la machine ainsi atteinte avec
         la machine [m] de la trappe quantifiée par [ecall_exec_img] ;
     (d) [Dyn] relié à l'état de départ concret (aujourd'hui seulement pour le premier état utilisateur de l'image). *)
+(** Le réduit [s] d'un point d'[ecall] sort d'un pas ([fin] : [npc = pc]) alors que la machine réelle est en début de
+    cycle ([getNextPc = getPc + 4]) : la relation porte donc sur [start s] ([npc = pc + 4], mêmes registres et mémoire),
+    comme [T8Real.Rc]. *)
 Definition EcallLink {mmio_spec : MMIOSpec} (s : st) (m : RiscvMachine.RiscvMachine) : Prop :=
-  Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU s m /\ Rz s.
+  Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU (start s) m /\ Rz s.
+
+Lemma Rz_start s : Rz s -> Rz (start s).
+Proof. intros H x Hx. exact (H x Hx). Qed.
+
+(** Le contrat ne lit que les registres, le [pc] et la mémoire réduite : il passe de [start s] à [s]. *)
+Lemma ecall_contract_conf_start Conf addr s w s' :
+  ecall_contract_conf Conf addr (start s) w (start s') -> ecall_contract_conf Conf addr s w s'.
+Proof. intros (A & B & C & D). exact (conj A (conj B (conj C D))). Qed.
 
 (** Établi : avec [EcallLink] pour l'état avant ([s]) et pour l'état après ([s']) de l'[ecall], la reprise du noyau vérifie
     [ecall_contract_conf] (T8Kernel.v) : le contrat dont la dernière composante ne porte que sur les mémoires CompCert
@@ -194,7 +205,8 @@ Proof.
   eapply runsToNonDet.runsTo_weaken; [exact (ecall_contract_conf_img cs curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc Habs Hdiff)|].
   intros s2 (m2 & mc2 & h22 & m & Hs2 & _ & _ & H).
   exists m2, mc2, h22, m. refine (conj Hs2 _).
-  intros addr s s' (L1 & L2) (L3 & L4). exact (H addr s s' L1 L3 L2 L4).
+  intros addr s s' (L1 & L2) (L3 & L4). apply ecall_contract_conf_start.
+  exact (H addr (start s) (start s') L1 L3 (Rz_start _ L2) (Rz_start _ L4)).
 Qed.
 
 Print Assumptions wspec_recv_empty.
