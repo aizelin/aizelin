@@ -37,7 +37,7 @@ Require Import KHwInv KImageHex2 t8.T8Kernel processor.KernelPmpProc processor.K
 Require KOut KImageHex.
 Require compcert.common.Memory compcert.common.Values compcert.common.AST compcert.lib.Integers.
 Require Import t8.T8Sim t8.T8Mem t8.T8Ext t8.T8Validate t8.T8Real.
-Require Import t8.T8KernelSp t8.T8KernelSpT t8.T8End t8.T8EndT t8.T8LinkPriv11 t8.T8TrapEntry t8.T8EcallLinkAsm t8.T8EcallStep t8.T8EcallLinkFinal t8.T8RunsToDet.
+Require Import t8.T8KernelSp t8.T8KernelSpU t8.T8End t8.T8EndT t8.T8LinkPriv11 t8.T8TrapEntry t8.T8EcallLinkAsm t8.T8EcallStep t8.T8EcallLinkFinal t8.T8RunsToDet.
 Local Open Scope Z_scope.
 Local Notation word := (bits 32).
 Local Notation regsT := (@Interface.map.rep Z word KCompile.localsL32).

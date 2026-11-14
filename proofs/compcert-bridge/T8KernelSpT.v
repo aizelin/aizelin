@@ -1,11 +1,12 @@
-(** * T8 (B1'', raccord) : [ecall_exec_t] : la trappe de [phaseS] avec son [m], et le noyau qui suit
+(** * T8 : [ecall_exec] sous forme [UT] portant le [TrapState] de la machine du site de l'[ecall]
 
-    [ecall_exec_t] est [ecall_exec] sous la forme de [phaseS] : [UT (G0 …) (fun t => mode Machine /\ exists m mc pcE,
-    TrapState h0 (m, mc, User) t /\ pc m = pcZ pcE /\ TrapSite … /\ pc m aligné /\ runsTo XS t (ExecOut … m s2 /\ NextRound …))].
-    Le [m] de la trappe est donc celui de l'état [t] atteint : on peut l'identifier à la machine de notre chemin
-    déterministe ([T8EcallLinkFinal.ecall_link_prod_u]).  Le corps est celui de [T8KernelSp.ecall_exec] (T8KernelSp reste
-    inchangé). *)
+    [ecall_exec_t] : comme [T8KernelSp.ecall_exec], mais la conclusion est un [UT (G0 m0 mc0 h0)] dont la postcondition,
+    pour l'état de trappe [t1], nomme la machine [m] du site ([TrapState h0 (sP m mc …) t1], [pc m = pcZ pcE], [TrapSite]) et
+    le [runsTo XS t1] vers [ExecOut … m s2 c1] et [NextRound].  La machine [m] est donc liée à la trappe [t1] atteinte :
+    [T8TrapUniq.trapstate_same] l'identifie à la machine du segment déterministe, et [T8ExecOutCongr.ExecOut_congr]
+    transporte l'[ExecOut]. *)
 Require Import Coq.Lists.List.
+Import ListNotations.
 Require Import coqutil.Decidable.
 Require Import bedrock2.NotationsCustomEntry coqutil.Macros.WithBaseName.
 Require Import compiler.ExprImp compiler.NameGen compiler.Pipeline.
@@ -31,18 +32,19 @@ Require Import KChain8 KLayout KExist KImageMem.
 Require Import processor.KernelMT processor.KernelMT2 processor.KernelEmbedS processor.KernelFrame processor.KernelGateImg.
 Require Import KImageLayout KImageStat KImageBoot KImageEx KRTEmbed KRTEmbedQ KSafeImg.
 Require Import processor.KernelUSysR.
+
+Open Scope Z_scope.
+
 Require Import KChain9 KChain10 KIsoMem.
-Require Import coqutil.Word.LittleEndianList.
-Require Import KHwInv KImageHex2 t8.T8Kernel processor.KernelPmpProc processor.KernelPmpSnip.
-Require KOut KImageHex.
-Require compcert.common.Memory compcert.common.Values compcert.common.AST compcert.lib.Integers.
-Require Import t8.T8Sim t8.T8Mem t8.T8Ext t8.T8Validate t8.T8Real.
-Require Import t8.T8KernelSp.
-Local Open Scope Z_scope.
+Existing Instance KCompile.mem32. Existing Instance KCompile.mem32_ok.
+Existing Instance KCompile.localsL32. Existing Instance KCompile.localsL32_ok.
+Existing Instance KCompile.RV32I_bitwidth.
 Local Notation word := (bits 32).
 Local Notation regsT := (@Interface.map.rep Z word KCompile.localsL32).
+Require Import KHwInv KImageHex2.
+Require Import t8.T8Validate t8.T8Sim t8.T8Real t8.T8Kernel t8.T8KernelSp.
 
-Section ChainST.
+Section ChainT.
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
 
   Theorem ecall_exec_t (P : Params) (HS2 : Stat2 P) (HK : KSafeGWS P) (HnP : pr_npn P = 2%nat)
@@ -53,26 +55,18 @@ Section ChainST.
     (Hctx : CtxAll (pr_npn P) ctxs) (Hpcc : PmpPc (RiscvMachine.getPc m0) h0) (Habs : AbsRun P cs (cs_of curp ctxs qs))
     (Hdiff : cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0))) <> cfg_of_snip (Zmod.unsigned (nth (36 * ((W2N curp + 1) mod pr_npn P)) ctxs (bits.of_Z 32 0)))) :
     UT (G0 m0 mc0 h0)
-      (fun t => mpmode t = Machine /\
-         exists m mc pcE,
-           TrapState h0 (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h0) User) t /\
-           RiscvMachine.getPc m = pcZ pcE /\ TrapSite pcE (RiscvMachine.getRegs m) /\
-           Zmod.unsigned (RiscvMachine.getPc m) mod 4 = 0 /\
-           runsToNonDet.runsTo XS t
-             (fun s2 => (exists c1, ExecOut P (h_pmpcfg0 h0) (W2N curp) qs m s2 c1) /\
-                        NextRound P cs curp ctxs s2)).
+      (fun t1 => mpmode t1 = Machine /\
+        exists m mc pcE, TrapState h0 (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h0) User) t1 /\
+          RiscvMachine.getPc m = pcZ pcE /\ TrapSite pcE (RiscvMachine.getRegs m) /\
+          runsToNonDet.runsTo XS t1
+            (fun s2 => (exists c1, ExecOut P (h_pmpcfg0 h0) (W2N curp) qs m s2 c1) /\ NextRound P cs curp ctxs s2)).
   Proof.
     pose proof (dyn_len P curp ctxs qs R m0 mc0 h0 HD) as (Hlen & Hcurlt).
     pose proof (phaseS Hled P HS2 HK cs curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc Habs) as U1.
-    unfold UT. eapply runsToNonDet.runsTo_weaken; [exact U1|].
-    intros t1 (Hmode1 & (lg & HTA1) & (m1x & mc1x & HTS1x & HRam1) & HRT1).
-    refine (conj Hmode1 _).
+    eapply runsToNonDet.runsTo_weaken; [exact U1 |].
+    intros t1 (Hmode & (lg & HTA1) & (m1x & mc1x & HTS1x & HRam1) & HRT1).
     destruct HTA1 as (m & mc & HTS1 & pcE & Hpcm & Hsite & _).
-    assert (Hal : Zmod.unsigned (RiscvMachine.getPc m) mod 4 = 0 /\ Zmod.unsigned (RiscvMachine.getPc m) + 4 < 4294967296).
-    { rewrite Hpcm. unfold pcZ.
-      destruct Hsite as [ (E & _) | [ (E & _) | [ (E & _) | (E & _) ] ] ]; subst pcE;
-        rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); split; reflexivity || lia. }
-    exists m, mc, pcE. refine (conj HTS1 (conj Hpcm (conj Hsite (conj (proj1 Hal) _)))).
+    refine (conj Hmode (ex_intro _ m (ex_intro _ mc (ex_intro _ pcE (conj HTS1 (conj Hpcm (conj Hsite _))))))).
     refine (RT_XS _ _ _ HRT1 _).
     intros s1 (HG1 & HNW1 & HSP1 & HHI1 & HISO1).
     pose proof HNW1 as HNW1c.
@@ -106,6 +100,10 @@ Section ChainST.
     rewrite Ht in Ht1.
     pose proof (f_equal mpbase Ht1) as Hb. pose proof (f_equal mpcsrs Ht1) as Hcs.
     cbn in Hb, Hcs. subst b_in1.
+    assert (Hal : Zmod.unsigned (RiscvMachine.getPc m) mod 4 = 0 /\ Zmod.unsigned (RiscvMachine.getPc m) + 4 < 4294967296).
+    { rewrite Hpcm. unfold pcZ.
+      destruct Hsite as [ (E & _) | [ (E & _) | [ (E & _) | (E & _) ] ] ]; subst pcE;
+        rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); split; reflexivity || lia. }
     assert (Hmepc : h_mepc h1' = Zmod.unsigned (RiscvMachine.getPc m)).
     { pose proof (f_equal r_mepc Hcs) as E. cbn in E. cbv [trap_hw_i] in E. cbn [h_mepc] in E.
       unfold regToZ_unsigned in E. rewrite <- E. apply t8.T8Kernel.land_m4. exact (proj1 Hal). }
@@ -210,25 +208,6 @@ Section ChainST.
         cbn [RiscvMachine.getRegs MetricRiscvMachine.getMachine].
         rewrite Hregs'. reflexivity.
   Qed.
-End ChainST.
+End ChainT.
 
-Theorem ecall_exec_t_img : forall cs curp ctxs qs R m0 mc0 h0, Dyn imgP curp ctxs qs R m0 mc0 h0 -> PmpAny h0 -> UHi (RiscvMachine.getMem m0) ->
-  RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4) ->
-  USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8) ->
-  CtxAll (pr_npn imgP) ctxs -> PmpPc (RiscvMachine.getPc m0) h0 -> AbsRun imgP cs (cs_of curp ctxs qs) ->
-  cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0))) <> cfg_of_snip (Zmod.unsigned (nth (36 * ((W2N curp + 1) mod pr_npn imgP)) ctxs (bits.of_Z 32 0))) ->
-  UT (G0 m0 mc0 h0)
-    (fun t => mpmode t = Machine /\
-       exists m mc pcE,
-         TrapState h0 (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h0) User) t /\
-         RiscvMachine.getPc m = pcZ pcE /\ TrapSite pcE (RiscvMachine.getRegs m) /\
-         Zmod.unsigned (RiscvMachine.getPc m) mod 4 = 0 /\
-         runsToNonDet.runsTo XS t
-           (fun s2 => (exists c1, ExecOut imgP (h_pmpcfg0 h0) (W2N curp) qs m s2 c1) /\
-                      NextRound imgP cs curp ctxs s2)).
-Proof.
-  intros. refine (ecall_exec_t Hled_img imgP (stat2_img E_pcode_ex) ksafeGWS_img _ cs curp ctxs qs R m0 mc0 h0 H H0 H1 H2 H3 H4 H5 H6 H7).
-  vm_compute. reflexivity.
-Qed.
-
-Print Assumptions ecall_exec_t_img.
+Print Assumptions ecall_exec_t.
