@@ -117,7 +117,7 @@ Total: **6 to 10 weeks**, beyond a week; only lot 5.1 is done. Lots 5.3 and 5.4 
 
 | Hypothesis | What is needed | Where | Estimate |
 |---|---|---|---|
-| `LoadedStable` | A lemma "`pinit`/`pinitOfs` are only written by `pgmInit`/`pgmInitEnd`": a syntactic predicate on `proc`'s rule bodies (like `KamiPipeInv`'s `RegSafeL`) with its soundness by induction on `SemAction`, checked by `vm_compute` on the execution rules; then reading `MuIs` through `muis_same` | `KamiHwSim` | 3 to 5 days |
+| `LoadedStable` | A lemma "`pinit`/`pinitOfs` are only written by `pgmInit`/`pgmInitEnd`": a syntactic predicate on `proc`'s rule bodies (like `KamiPipeInv`'s `RegSafeL`) with its soundness by induction on `SemAction`, checked by `vm_compute` on the execution rules; then reading `MuIs` through `muis_same` | `KamiHwSim` | **done 2026-11-14**: `KamiHwLoaded.loaded_stable` (inversion of each `proc` rule: `pgmInit`/`pgmInitEnd` require `pinit` false, the seven execution rules and `irqSample` leave it unchanged; axioms `functional_extensionality_dep`, `eq_rect_eq`) |
 | `Hgap_K` | (i) redo `top_gap_props.v` on events aligned with Kami's rules (`wbNm`, `wbNmZ`, `reqLdF`, `reqStF` and `system.v` taking a request), or prove the passage `f_retire` → `retb` up to one instruction; (ii) each rule's cycle (`cyc`) as a consequence of T3 (a rule fires ⇔ `WILL_FIRE_RL_*`, fidelity of the 24 rules + `bsc`'s scheduler) | `verif/formal`, T3 | 1 to 3 weeks |
 | The trace is a run of `p4mm` | T3: the generated Verilog realizes `p4mm` cycle by cycle (`FidSVFinal.rule_fidelity_text`, `bsc` and Yosys outside the proof); T6: `system.v` realizes `sysMem` | T3, T6 | open |
 | `f_lost` never raised | Lot 5.4: accesses confined to `RAM ∪ known MMIO` | `KHwMem`, PMP | 1 to 2 weeks |

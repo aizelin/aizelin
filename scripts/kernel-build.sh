@@ -51,6 +51,7 @@ Require KServed.
 Print Assumptions KServed.hw_served.
 Print Assumptions processor.KernelBootN.boot_RTN.
 Print Assumptions processor.KamiHwSim.p4mm_cycles_bound.
+Print Assumptions processor.KamiHwLoaded.loaded_stable.
 Print Assumptions processor.KernelHwSim.cycles_bound.
 Print Assumptions processor.KernelCount.runsToN_of_metric.
 Require processor.KernelCountRun processor.KernelCountGate KKernelCostLog KRTEmbedQN.

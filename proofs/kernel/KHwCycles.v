@@ -1,7 +1,7 @@
 (** * T14 lot 5.3 : assemblage final, une trace de [p4mm] écrit un caractère de plus en au plus [9 · 12 480] cycles.
 
-    [hw_char_cycles] : voir le commentaire du théorème.  Hypothèses : [Hloaded] (« chargé reste chargé », lot 5.2, non
-    démontrée), [Hgap_K] (la propriété matérielle des 9 cycles alignée sur les règles retirantes de Kami : SymbiYosys sur
+    [hw_char_cycles] : voir le commentaire du théorème.  « Chargé reste chargé » est démontré ([KamiHwLoaded.loaded_stable]).
+    Hypothèses : [Hgap_K] (la propriété matérielle des 9 cycles alignée sur les règles retirantes de Kami : SymbiYosys sur
     le Verilog, à aligner sur [f_retire], docs/t14-borne-cycles.md §7), [cyc] (le cycle d'horloge de chaque pas de Kami :
     T3) et le fait que la trace est une exécution de [p4mm] (le matériel, T3/T6). *)
 
@@ -46,7 +46,7 @@ Require Import KHwInv KHwMem KHwIrq KHw KChain10 KOut KHwOut KLive KHwLive.
 Require processor.KamiHwProg.
 
 Require Import processor.KernelCount processor.KernelHwSim.
-Require processor.KamiHwSim.
+Require processor.KamiHwSim processor.KamiHwLoaded.
 Require Import KSafeN KHwSimN KBoundDischarge KBoundSys KImageHex2.
 
 
@@ -88,7 +88,7 @@ Local Open Scope nat_scope.
 Section Final.
   Variables (os us : nat -> RegsT) (ls : nat -> LabelT) (cyc : nat -> nat).
   Local Notation P4 := (KamiRiscv.p4mm 12 15 Hi1 Hi2 img_vec).
-  Hypothesis Hloaded : KamiHwSim.LoadedStable 12 15 Hi1 Hi2 img_vec.
+  Let Hloaded : KamiHwSim.LoadedStable 12 15 Hi1 Hi2 img_vec := processor.KamiHwLoaded.loaded_stable 12 15 Hi1 Hi2 img_vec.
   Hypotheses (Hstep : forall i, Step P4 (os i) (us i) (ls i))
              (Hnext : forall i, os (S i) = FMap.M.union (us i) (os i))
              (Hre0 : Kami.Semantics.reachable (os 0) P4)
