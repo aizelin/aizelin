@@ -121,7 +121,7 @@ cp "$root/proofs/compcert-bridge/T8Sem.v" "$R"/
 (cd "$R" && rocq c "${flags[@]}" T8Sem.v > T8Sem.log 2>&1) || { grep -v "^Warning" "$R/T8Sem.log" | head -30; echo "ÉCHEC : T8Sem" >&2; exit 1; }
 # Boucles sur le contrat confiné : invariants InvP/InvC, puis producer/consumer_run_loop_sys_c (sim_runx_c).
 if [ $KERNEL = 1 ]; then
-  for f in T8ProdInv T8ConsInv T8SemC T8ConfW T8ProdInvW T8ConsInvW T8SemCW T8LinkDet T8LinkDetM T8LinkDetR T8LinkW T8LinkPriv T8LinkPriv2 T8LinkPriv3 T8LinkPriv4 T8LinkPriv5 T8LinkPrivG T8LinkPrivG2 T8LinkPriv6 T8PmpStack T8LinkSegProd T8LinkPriv7 T8LinkPriv8 T8LinkSegProd2 T8LinkSegProd3 T8LinkSegProd4 T8LinkSegCons T8LinkSegMain T8LinkSegMain2 T8LinkSegMain3 T8LinkPriv9 T8LinkSegMain4 T8LinkPriv10 T8LinkPriv11 T8LinkSegMain5 T8LinkSegMain6; do
+  for f in T8ProdInv T8ConsInv T8SemC T8ConfW T8ProdInvW T8ConsInvW T8SemCW T8LinkDet T8LinkDetM T8LinkDetR T8LinkW T8LinkPriv T8LinkPriv2 T8LinkPriv3 T8LinkPriv4 T8LinkPriv5 T8LinkPrivG T8LinkPrivG2 T8LinkPriv6 T8PmpStack T8LinkSegProd T8LinkPriv7 T8LinkPriv8 T8LinkSegProd2 T8LinkSegProd3 T8LinkSegProd4 T8LinkSegCons T8LinkSegMain T8LinkSegMain2 T8LinkSegMain3 T8LinkPriv9 T8LinkSegMain4 T8LinkPriv10 T8LinkPriv11 T8LinkSegMain5 T8LinkSegMain6 T8LinkSegMain7; do
     cp "$root/proofs/compcert-bridge/$f.v" "$R"/
     (cd "$R" && rocq c "${pflags[@]}" -Q "$KB" '' $f.v > $f.log 2>&1) || { grep -v "^Warning" "$R/$f.log" | head -30; echo "ÉCHEC : $f" >&2; exit 1; }
   done
