@@ -3,7 +3,7 @@
 # complété par scripts/mk-dp16kd-sim.py ; eqy/mult18x18d-model.v) sont comparés, sur les modes que la netlist emploie,
 # à des modèles de référence écrits ici (verif/t4/ref_blocs.v, organisation différente).
 #
-#  1. synthèse du sommet de carte (comme scripts/fpga-demo.sh) ; scripts/t4-blocs-modes.py liste les modes des 18 DP16KD
+#  1. synthèse du sommet de carte (comme scripts/fpga-demo.sh) ; scripts/t4-blocs-modes.py liste les modes des 24 DP16KD
 #     et des 10 MULT18X18D (paramètres, nature constante ou signal de chaque broche de commande) ;
 #  2. scripts/t4-blocs-gen.py fabrique un banc par mode, plus un balayage de tout le domaine que le modèle prétend couvrir ;
 #  3. chaque banc pilote les deux modèles avec les mêmes entrées (contenu initial aléatoire compris), compare les sorties

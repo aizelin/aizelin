@@ -93,6 +93,14 @@ def main():
             # la sortie utilisée : P0..P35 (SIGNEDP, ROA, SROA... sont-ils lus ?)
             pins["sorties lues"] = " ".join(sorted(p for p in con if p[:2] in ("RO", "SR") or p == "SIGNEDP"
                                                    if any(isinstance(b, int) for b in con[p]))) or "P seul"
+            # broches que le modèle suppose (eqy/mult18x18d-model.v et la référence : produit de A et B seul)
+            for p in ("SOURCEA", "SOURCEB"):
+                if pins[p] != "0":
+                    bad.append((cn, "broche " + p + " (attendue : constante 0)", pins[p]))
+            if pins["C"] != "0" * 18:
+                bad.append((cn, "broches C (attendues : 18 constantes 0)", pins["C"]))
+            if pins["sorties lues"] != "P seul":
+                bad.append((cn, "sorties lues (attendu : P seul)", pins["sorties lues"]))
             key = json.dumps({"par": par, "pins": pins}, sort_keys=True)
         modes[t][key] += 1
         detail[t][key] = {"par": par, "pins": pins}

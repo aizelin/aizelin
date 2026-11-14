@@ -23,7 +23,7 @@ W=${1:-$HOME/t4-ops}
 CLONE=${CLONE:-$HOME/risc-v}; GEN=${GEN:-$CLONE/hw/rtl/generated-iaddr12}
 rm -rf "$W"; mkdir -p "$W"; cd "$W"
 rc=0
-# deux séries : opérandes de 64 bits au plus (400 vecteurs), puis le multiplieur de 128 bits (400 vecteurs)
+# deux séries : opérandes de 64 bits au plus (4000 vecteurs par défaut, N1), puis le multiplieur de 128 bits (400 vecteurs, N2)
 for cfg in "0 64 ${N1:-4000}" "64 256 ${N2:-400}"; do
 set -- $cfg; LO=$1; HI=$2; N=$3
 mkdir -p "s$HI"; cd "s$HI"
