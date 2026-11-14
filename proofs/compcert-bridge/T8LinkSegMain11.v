@@ -20,7 +20,7 @@ Require Import KCompile processor.KernelProgs processor.KernelUProd processor.Pr
   processor.KernelPmpProc.
 Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Real t8.T8Kernel t8.T8KernelSp t8.T8LinkDet t8.T8LinkPriv t8.T8LinkPriv6
   t8.T8LinkPriv7 t8.T8LinkCrt0 t8.T8LinkStart3 t8.T8PmpStack t8.T8LinkSegMain t8.T8LinkSegMain2 t8.T8LinkSegMain3
-  t8.T8LinkSegMain5 t8.T8LinkSegMain6 t8.T8LinkSegMain7 t8.T8LinkSegMain9 t8.T8LinkSegMain10 t8.T8LinkSegModes.
+  t8.T8LinkSegMain5 t8.T8LinkSegMain6 t8.T8LinkSegMain7 t8.T8LinkSegMain9 t8.T8LinkSegMain10 t8.T8LinkSegModes t8.T8Rz t8.T8LinkSegRz.
 Import ListNotations.
 Local Open Scope Z_scope.
 
@@ -60,12 +60,12 @@ Section Seg.
         (mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User) tt mp' /\
       ModeChain User 16 (mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User) /\
       code_inv (RiscvMachine.getMem b) (RiscvMachine.getXAddrs b) mp' /\
-      Rpm DomU (of_hw h) User (start s') mp' /\ pc s' = ZToReg 0x2074 /\ getr s' 17 = ZToReg 1.
+      Rpm DomU (of_hw h) User (start s') mp' /\ pc s' = ZToReg 0x2074 /\ getr s' 17 = ZToReg 1 /\ Rz s'.
   Proof.
     set (mp0 := mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User).
     set (mem0 := RiscvMachine.getMem b). set (xa0 := RiscvMachine.getXAddrs b).
     pose proof HU as HU'. destruct HU' as (_ & _ & Hpmp & _).
-    destruct (start_rm b c xa0 h HU) as (Rm0 & _).
+    destruct (start_rm b c xa0 h HU) as (Rm0 & HRz0).
     assert (Hst : start (reduce b) = reduce b).
     { unfold start, reduce. cbn [pc]. rewrite <- Hnpc. reflexivity. }
     assert (Rp : Rpm DomU (of_hw h) User (start (reduce b)) mp0).
@@ -95,6 +95,8 @@ Section Seg.
     set (sJ := mkst (regs (setr sA 1 (Utility.add (pc sA) (ZToReg 4)))) (Utility.add (pc sA) (ZToReg 16)) (Utility.add (pc sA) (ZToReg 16))) in *.
     assert (HpcJ : pc sJ = ZToReg 0x2018) by (subst sJ; cbn [pc]; rewrite HpcA; rewrite zadd_zreg; reflexivity).
     assert (HspJ : getr sJ 2 = ZToReg 0x6000) by (subst sJ; rewrite getr_mkst_setr_other by lia; exact HspA).
+    assert (HzA : Rz sA) by (subst sA; exact (Rz_run_red lA (reduce b) HlA HRz0)).
+    assert (HzJ : Rz sJ) by (subst sJ; exact (Rz_mkst _ _ _ (Rz_setr _ 1 _ ltac:(lia) HzA))).
     (* gardes de la pile et de l'octet lu *)
     assert (HDst : forall x : W, 0x4000 <= Zmod.unsigned x < 0x6000 -> DomU x) by (intros x Hx; unfold DomU; left; lia).
     assert (HGst : forall addr, 0x4000 <= addr -> addr + 4 <= 0x6000 -> pmp_gate Execute (of_hw h) User Store addr 4 = true).
@@ -106,15 +108,15 @@ Section Seg.
     assert (HGrd : pmp_gate Execute (of_hw h) User (ld_access Execute) 0x20a0 1 = true).
     { subst c. exact (pmp_load_code0 h (ld_access Execute) 0x20a0 1 Hpmp (or_introl eq_refl) ltac:(lia) ltac:(lia) ltac:(lia)). }
     (* prologue *)
-    destruct (main_prefix_prod DomU (of_hw h) User mem0 xa0 sJ mpJ HDst HGst HpcJ HspJ RJ HiJ
+    destruct (main_prefix_prod DomU (of_hw h) User mem0 xa0 sJ mpJ HDst HGst HpcJ HspJ HzJ RJ HiJ
                 ((conj (uenv_fetchok b c xa0 h HU Hc 6 (Addi 30 2 0) eq_refl ltac:(lia))
                    (conj (uenv_fetchok b c xa0 h HU Hc 7 (Addi 2 2 (-16)) eq_refl ltac:(lia)) I)))
                 (uenv_fetchok b c xa0 h HU Hc 8 (Sw 2 30 0) eq_refl ltac:(lia))
                 (uenv_fetchok b c xa0 h HU Hc 9 (Sw 2 1 4) eq_refl ltac:(lia))
                 (uenv_fetchok b c xa0 h HU Hc 10 (Sw 2 8 8) eq_refl ltac:(lia)))
-      as (mp5 & s5 & Hd5 & Hi5 & R5 & Hpc5 & _ & HM5).
+      as (mp5 & s5 & Hd5 & Hi5 & R5 & Hpc5 & _ & Hz5 & HM5).
     (* fin de main *)
-    destruct (main_rest_prod DomU (of_hw h) User mem0 xa0 s5 mp5 HDrd HGrd Hpc5 R5 Hi5
+    destruct (main_rest_prod DomU (of_hw h) User mem0 xa0 s5 mp5 HDrd HGrd Hpc5 Hz5 R5 Hi5
                 (conj (uenv_fetchok b c xa0 h HU Hc 11 (Addi 8 0 0) eq_refl ltac:(lia))
                    (conj (uenv_fetchok b c xa0 h HU Hc 12 (Addi 10 0 0) eq_refl ltac:(lia)) I))
                 (conj (uenv_fetchok b c xa0 h HU Hc 13 (Auipc 11 0) eq_refl ltac:(lia))
@@ -123,8 +125,8 @@ Section Seg.
                 (uenv_fetchok b c xa0 h HU Hc 16 (Lbu 11 13 0) eq_refl ltac:(lia))
                 (uenv_fetchok b c xa0 h HU Hc 17 (Jal 1 44) eq_refl ltac:(lia))
                 (conj (uenv_fetchok b c xa0 h HU Hc 28 (Addi 17 0 1) eq_refl ltac:(lia)) I))
-      as (mp8 & s8 & Hd8 & Hi8 & R8 & Hpc8 & Ha7 & HM8).
-    exists mp8, s8. refine (conj _ (conj _ (conj Hi8 (conj R8 (conj Hpc8 Ha7))))).
+      as (mp8 & s8 & Hd8 & Hi8 & R8 & Hpc8 & Ha7 & Hz8 & HM8).
+    exists mp8, s8. refine (conj _ (conj _ (conj Hi8 (conj R8 (conj Hpc8 (conj Ha7 Hz8)))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ HdA HdJ) Hd5) Hd8).
     - pose proof (det_run_runN_app _ _ _ _ _ HdA HdJ) as Dc.
       pose proof (det_run_runN_app _ _ _ _ _ Dc Hd5) as Dp.
