@@ -166,7 +166,59 @@ Section DetR.
       exists tt, (MinimalMMIO.updatePc b1). split; [apply det_endcycle | split; reflexivity].
     - exists (fin s1). split; [apply rc_fin; exact R1 | exact HP].
   Qed.
+
+  Lemma xa_leak e (b: RM) : getXAddrs (withLeakageEvent e b) = getXAddrs b.
+  Proof. destruct b; reflexivity. Qed.
+  Lemma mem_leak e (b: RM) : getMem (withLeakageEvent e b) = getMem b.
+  Proof. destruct b; reflexivity. Qed.
+
+  (** Le cycle complet de [run1] : mêmes hypothèses que [T8Real.run1_restriction]. *)
+  Theorem det_run1 Dom i (w: W) s (b: RM) P :
+    Rc Dom s b ->
+    decode RV32IM (Zmod.unsigned w) = IInstruction i ->
+    coqutil.Map.Memory.load_Z (getMem b) (getPc b) 4 = Some (Zmod.unsigned w) ->
+    isXAddr4 (getPc b) (getXAddrs b) ->
+    free.interp (iaG Dom) (leakage_of_instr (Machine.getRegister : Z -> M W) (IInstruction i)) (start s) (fun _ s1 => s1 = start s) ->
+    stepG Dom i s P ->
+    exists b', det_run (fun a s => interpret_action a s) (riscv.Platform.Run.run1 RV32IM : M unit) b tt b' /\
+      exists s', Rc Dom s' b' /\ P s'.
+  Proof.
+    intros R Hdec HL HX Hleak Hstep.
+    set (b0 := withLeakageEvent (Some (fetchInstr (getPc b))) b).
+    destruct (det_run_restriction Dom _ _ (start s) b0 _ (Rm_leak Dom (start s) b _ R) Hleak) as (ev & s1 & b1 & Hdl & R1 & ->).
+    destruct (det_cycle Dom i s (withLeakageEvent ev b1) P (Rm_leak Dom (start s) b1 ev R1) Hstep) as (b' & Hdc & s' & Rc' & HP).
+    exists b'. split.
+    - unfold riscv.Platform.Run.run1. cbn [det_run free.bind].
+      exists (getPc b), b. split; [apply det_getpc|].
+      exists tt, b0. split; [apply det_leak|].
+      exists w, b0. split.
+      + apply det_loadword; [intros _; unfold b0; rewrite xa_leak; exact HX|].
+        unfold b0. rewrite mem_leak. rewrite HL. cbn. rewrite Zmod.of_Z_unsigned. reflexivity.
+      + cbn [free.bind]. cbv beta zeta. rewrite Hdec. apply det_run_bind. exists ev, b1. split; [exact Hdl|].
+        cbn [det_run free.bind]. exists tt, (withLeakageEvent ev b1). split; [apply det_leak|].
+        exact Hdc.
+    - exists s'. split; assumption.
+  Qed.
+
+  (** Toute postcondition atteinte par [interpret run1] est celle de l'unique résultat. *)
+  Corollary run1_interpret_unique Dom i (w: W) s (b: RM) P :
+    Rc Dom s b ->
+    decode RV32IM (Zmod.unsigned w) = IInstruction i ->
+    coqutil.Map.Memory.load_Z (getMem b) (getPc b) 4 = Some (Zmod.unsigned w) ->
+    isXAddr4 (getPc b) (getXAddrs b) ->
+    free.interp (iaG Dom) (leakage_of_instr (Machine.getRegister : Z -> M W) (IInstruction i)) (start s) (fun _ s1 => s1 = start s) ->
+    stepG Dom i s P ->
+    exists b', (forall postF postA, free.interpret (fun a s => interpret_action a s) (riscv.Platform.Run.run1 RV32IM : M unit) b postF postA <-> postF tt b') /\
+      exists s', Rc Dom s' b' /\ P s'.
+  Proof.
+    intros R Hdec HL HX Hleak Hstep.
+    destruct (det_run1 Dom i w s b P R Hdec HL HX Hleak Hstep) as (b' & Hd & Hs).
+    exists b'. split; [|exact Hs].
+    intros postF postA. exact (det_interpret _ _ b tt b' Hd postF postA).
+  Qed.
 End DetR.
 
 Print Assumptions det_run_restriction.
 Print Assumptions det_cycle.
+Print Assumptions det_run1.
+Print Assumptions run1_interpret_unique.
