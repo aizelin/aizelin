@@ -64,6 +64,36 @@ Section Final.
     refine (conj _ HRz).
     exact (ecall_link_trap DomU (of_hw h0) h0 s _ (sP m mc (of_hw h0) User) t TSu TSm Hal Hal_m HR).
   Qed.
+
+  (** Variante où le [m] de la trappe est UNIVERSEL : pour tout [m] machine de trappe de [t] (aligné), [EcallLink s m].  Sans
+      hypothèse existentielle sur [Q] : le [m] extrait de [Q t] (par exemple celui de la conclusion de [phaseS] / de
+      [ecall_exec_t]) est alors le bon. *)
+  Theorem ecall_link_prod_u (h0 : HW) (s : st) (mp : MPrivMachine) n
+    (mu : RiscvMachine.RiscvMachine) mcu (Q : MPrivMachine -> Prop) :
+    @hw_ok 32 h0 ->
+    DetSteps KHwInv.XS n mp (sP mu mcu (of_hw h0) User) ->
+    (forall k m, (k < n)%nat -> DetSteps KHwInv.XS k mp m -> mpmode m = User) ->
+    Rpm DomU (of_hw h0) User (start s) (sP mu mcu (of_hw h0) User) ->
+    ufetchable h0 (RiscvMachine.getPc mu) (RiscvMachine.getMem mu) (RiscvMachine.getXAddrs mu) (CSRInstruction Ecall) ->
+    Zmod.unsigned (RiscvMachine.getPc mu) mod 4 = 0 ->
+    UT mp Q -> (forall v, Q v -> mpmode v = Machine) ->
+    Rz s ->
+    exists t, Q t /\ forall m mc, TrapState h0 (sP m mc (of_hw h0) User) t ->
+      Zmod.unsigned (RiscvMachine.getPc m) mod 4 = 0 -> EcallLink s m.
+  Proof.
+    intros Hok HD HU HR Hf Hal HUT HQm HRz.
+    destruct (ecall_step (width := 32) (Hw := eq_refl) mu mcu h0 Hok Hf) as (t & Hstep & TSu).
+    pose proof (ustep_of_xs n mp (sP mu mcu (of_hw h0) User) HD HU) as DU.
+    assert (HUs : forall post, UStep (sP mu mcu (of_hw h0) User) post <-> post t).
+    { intros post. exact (ustep_of_xs_det (sP mu mcu (of_hw h0) User) t post eq_refl Hstep). }
+    assert (Hmt : mpmode t = Machine).
+    { destruct TSu as (c & i & m1 & mc1 & _ & _ & _ & _ & _ & Ht & _). rewrite Ht. reflexivity. }
+    pose proof (trap_entry_phase Q n mp _ t HUT DU HUs Hmt HQm) as Qt.
+    exists t. split; [exact Qt|].
+    intros m mc TSm Hal_m. refine (conj _ HRz).
+    exact (ecall_link_trap DomU (of_hw h0) h0 s _ (sP m mc (of_hw h0) User) t TSu TSm Hal Hal_m HR).
+  Qed.
 End Final.
 
 Print Assumptions ecall_link_prod.
+Print Assumptions ecall_link_prod_u.

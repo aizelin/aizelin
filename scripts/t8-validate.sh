@@ -187,7 +187,7 @@ fi
   for th in det_run_unique det_run1_priv_sw; do echo "Print Assumptions T8LinkPriv9.$th."; done
   echo "Print Assumptions T8LinkSegMain4.code_inv_sw."
   for th in xs_runN_unique_s detsteps_runN; do echo "Print Assumptions T8LinkPriv10.$th."; done
-  for th in ustep_of_xs detsteps_runN_ustep; do echo "Print Assumptions T8LinkPriv11.$th."; done; echo "Print Assumptions T8EcallLinkFinal.ecall_link_prod."; echo "Print Assumptions T8EcallResume.ecall_resume_prod."; echo "Print Assumptions T8ResumeFacts.resume_facts."; echo "Print Assumptions T8ConsStart.cons_start_priv."
+  for th in ustep_of_xs detsteps_runN_ustep; do echo "Print Assumptions T8LinkPriv11.$th."; done; echo "Print Assumptions T8EcallLinkFinal.ecall_link_prod."; echo "Print Assumptions T8EcallLinkFinal.ecall_link_prod_u."; echo "Print Assumptions T8EcallResume.ecall_resume_prod."; echo "Print Assumptions T8ResumeFacts.resume_facts."; echo "Print Assumptions T8ConsStart.cons_start_priv."
   for th in load_Z_ext unsigned_add_small codeAtP_of_inv; do echo "Print Assumptions T8LinkSegMain5.$th."; done
   echo "Print Assumptions T8LinkSegMain6.straight_line."
   for th in det_run_runN_app one_step lbu_step jal_step; do echo "Print Assumptions T8LinkSegMain7.$th."; done
