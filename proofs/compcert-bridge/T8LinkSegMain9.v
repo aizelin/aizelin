@@ -18,7 +18,7 @@ Require Import riscv.Platform.RiscvMachine riscv.Platform.MinimalMMIO riscv.Plat
 Require Import processor.PrivPlatform processor.PmpSpec riscv.Spec.CSRField.
 Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Real t8.T8LinkDet t8.T8LinkPriv t8.T8LinkPriv4 t8.T8LinkPrivG t8.T8LinkPrivG2
   t8.T8LinkPriv6 t8.T8LinkPriv7 t8.T8LinkCrt0 t8.T8Link t8.T8LinkSegMain t8.T8LinkSegMain5 t8.T8LinkSegMain6 t8.T8LinkSegMain7
-  t8.T8LinkSegMain8 t8.T8LinkSegModes.
+  t8.T8LinkSegMain8 t8.T8LinkSegModes t8.T8Kernel t8.T8Rz t8.T8LinkSegRz.
 Import ListNotations.
 Local Open Scope Z_scope.
 
@@ -38,6 +38,9 @@ Section Prefix.
   Proof.
     intros H. unfold swst. rewrite pc_adv, pc_storew, H. apply zadd_zreg.
   Qed.
+
+  Lemma Rz_swst t ra rb imm : Rz t -> Rz (swst t ra rb imm).
+  Proof. intros H. unfold swst. apply Rz_adv. apply Rz_storew. exact H. Qed.
 
   Lemma rtz_unsigned (x : W) : regToZ_unsigned x = Zmod.unsigned x.
   Proof. reflexivity. Qed.
@@ -78,16 +81,16 @@ Section Prefix.
   Theorem main_prefix_prod Dom cs md (mem0 : Mem) xa0 (s0 : st) (mp : MPrivMachine)
     (HDst : forall x : W, 0x4000 <= Zmod.unsigned x < 0x6000 -> Dom x)
     (HGst : forall addr, 0x4000 <= addr -> addr + 4 <= 0x6000 -> pmp_gate Execute cs md Store addr 4 = true) :
-    pc s0 = ZToReg 0x2018 -> getr s0 2 = ZToReg 0x6000 ->
+    pc s0 = ZToReg 0x2018 -> getr s0 2 = ZToReg 0x6000 -> Rz s0 ->
     Rpm Dom cs md (start s0) mp -> code_inv mem0 xa0 mp ->
     FetchAll cs md mem0 xa0 0x2018 [Addi 30 2 0; Addi 2 2 (-16)] ->
     FetchOK cs md mem0 xa0 0x2020 (Sw 2 30 0) -> FetchOK cs md mem0 xa0 0x2024 (Sw 2 1 4) ->
     FetchOK cs md mem0 xa0 0x2028 (Sw 2 8 8) ->
     exists mp' s', det_run interp_action_priv (runN 5) mp tt mp' /\ code_inv mem0 xa0 mp' /\
       Rpm Dom cs md (start s') mp' /\ pc s' = ZToReg 0x202c /\
-      (forall r, 0 <= r < 32 -> getr s' r = getr (run_red [Addi 30 2 0; Addi 2 2 (-16)] s0) r) /\ ModeChain md 5 mp.
+      (forall r, 0 <= r < 32 -> getr s' r = getr (run_red [Addi 30 2 0; Addi 2 2 (-16)] s0) r) /\ Rz s' /\ ModeChain md 5 mp.
   Proof.
-    intros Hpc Hsp R Hinv HF0 HF2 HF3 HF4.
+    intros Hpc Hsp HRz R Hinv HF0 HF2 HF3 HF4.
     set (l0 := [Addi 30 2 0; Addi 2 2 (-16)]).
     assert (Hl0 : all_rf l0) by (cbn; repeat split; lia).
     destruct (straight_line Dom cs md mem0 xa0 l0 0x2018 s0 mp Hl0 ltac:(lia) ltac:(cbn; lia) Hpc R Hinv HF0)
@@ -115,10 +118,12 @@ Section Prefix.
     destruct (sw_stack Dom cs md mem0 xa0 8 8 0x2028 s4 mp4 HDst HGst ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) Hpc4 Hsp4 R4 Hi4 HF4)
       as (mp5 & Hd5 & Hi5 & R5).
     set (s5 := swst s4 2 8 8) in *.
-    exists mp5, s5. refine (conj _ (conj Hi5 (conj R5 (conj _ (conj _ _))))).
+    exists mp5, s5. refine (conj _ (conj Hi5 (conj R5 (conj _ (conj _ (conj _ _)))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ Hd2 Hd3) Hd4) Hd5).
     - exact (swst_pc s4 2 8 8 0x2028 Hpc4).
     - intros r Hr. subst s5 s4 s3. rewrite !swst_getr by lia. reflexivity.
+    - pose proof (Rz_run_red l0 s0 Hl0 HRz) as Hz2.
+      subst s5 s4 s3. exact (Rz_swst _ _ _ _ (Rz_swst _ _ _ _ (Rz_swst _ _ _ _ Hz2))).
     - pose proof (det_run_runN_app _ _ _ _ _ Hd2 Hd3) as D3.
       pose proof (det_run_runN_app _ _ _ _ _ D3 Hd4) as D4.
       exact (chain_seq md (2 + 1 + 1) 1 mp mp4 D4

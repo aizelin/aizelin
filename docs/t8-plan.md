@@ -69,7 +69,7 @@ Rien de ceci n'est fait ; `expand`, `isize` et le générateur de ces formes vie
 
 ## Reste (2026-11-14)
 
-1. **Premier `ecall` du producteur** : `T8LinkSegMain12` (`ufetchable` de l'`ecall` à `0x2074`, `pc` aligné) puis `ecall1_link_prod` (`T8EcallFirstProd.v`) = `segment_main_prod` + `ecall_link_prod` + `first_user_prod_link` + faits de `phaseS` + `Rz s` — `t8-concrete-run`.
+1. **Premier `ecall` du producteur — trois lemmes restants** : (i) enveloppe de démarrage `T8EcallFirstProdBoot` (`ecall_exec_boot` → `UEnv_of_Dyn` → `phaseS` → `ecall1_link_core`) — `t8-concrete-run` ; (ii) affaiblir `EcallLink` pour qu'il n'exige pas `nextPc m = pc m + 4` de la machine `m` d'`ecall_exec` (`Rm_of_trap` donne `Rm` avec `npc` de `m` ; l'alignement vient de `TrapSite`) et réécrire `ecall_end_to_end_conf`/`_at`, `ecall_resume_prod` en conséquence — `t8-kernel-link` ; (iii) assemblage `ecall1_link_boot` : `EcallLink s' m_exec` pour le `m` de `ecall_exec_boot`. Déjà fait : `segment_main_prod` (avec `Rz`), `ufetchable_ecall_prod`, `ecall1_link_core` (`EcallLink s' mu` pour la machine du site), `Rm_of_trap`.
 2. **Consommateur** : `cons_start_priv` (`T8ConsStart.v` : `UEnv cfgP1`, `pc = 0x3000` depuis `kernel_switch_first_user`) — `t8-kernel-link` ; `segment_main_cons` (de `0x3018` au premier `ecall`, `sys_recv`) et `ecall_link_cons` — `t8-concrete-run`.
 3. **Après l'`ecall`** : brancher `ecall_resume_prod` et `resume_facts` sur la reprise de `stepsEc` ; `UEnv` à la reprise avec la configuration PMP de `h22` (`cfgP0`/`cfgP1` selon le processus).
 4. **Rondes** : `NextRound`, `Hdiff` (`diff_inv_hdiff`), files `qs`, `AbsRun` conservés d'une ronde à l'autre ; correspondance des événements CompCert et des messages du noyau (`Wspec`, `sys_recv`), non commencée.
@@ -86,4 +86,4 @@ Rien de ceci n'est fait ; `expand`, `isize` et le générateur de ces formes vie
 
 ## Dernier rejeu
 
-Tête `2371460` (local, `~/bl.sh 3`) : validation de traduction OK, 449 théorèmes de la chaîne, 342 relevés d'axiomes (`T8TrapEntry`, `T8EcallStep`, `T8EcallLinkAsm`, `T8EcallLinkFinal`, `T8EcallResume`, `T8LinkSegMain`–`7` compris), aucun axiome nouveau. Sur le second PC, tête `94767b5` : 449 et 343. Les fichiers arrivés depuis (`T8ResumeFacts`, `T8LinkSegMain8`–`11`, `T8LinkSegModes`/`C`) ne sont pas encore couverts ; l'historique des rejeux est dans [tcb-journal.md](tcb-journal.md).
+Tête `5412437` (second PC, `~/bl.sh 6`, `CCDIR=~/compcert-dump`, `KB=~/kb-pc2`) : validation de traduction OK, 449 théorèmes de la chaîne, 356 relevés d'axiomes (`T8ResumeFacts`, `T8LinkSegMain6`–`11`, `T8LinkSegModes`/`C`, `T8EcallResume`, `T8EcallLinkFinal` compris), aucun axiome nouveau. Les fichiers arrivés depuis (`T8LinkSegRz`, `T8LinkSegMain12`, `T8EcallFirstProd`, `T8EcallFirstProdBoot`, `T8LinkConsB`) ne sont pas encore couverts ; l'historique des rejeux est dans [tcb-journal.md](tcb-journal.md).
