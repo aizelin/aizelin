@@ -2,6 +2,12 @@
 
 [Français](t8-plan.md) · **English**
 
+## Resumption (2026-11-14, main PC shutdown)
+
+**Heads** (`git fetch origin`): `t8-compcert-riscv-coq` = the head pushed with this paragraph (merge of `t8-kernel-link` 4a7807b and `t8-concrete-run` 9b89263, `t8-concrete-run`'s `T8KernelSpT.v` kept, **not replayed**: `T8ConsStart` and `t8-kernel-link`'s files were not compiled after the merge); `t8-kernel-link` 4a7807b; `t8-concrete-run` 9b89263; `t8-main-merge` d25f3f4 (merge of `main` 171e44d, new kernel, `T8Kernel*` not ported). **On pc2** (`nohup`, keeps running without Internet): `~/t8-pc2d` (replay of the head with completed imports, finished: translation validation OK, 449 theorems, 377 reports, `~/t8-pc2d/val.log`); `~/t8mm` (trial merge of `main`: `processor` OK at 21:17, `kernel-build` in progress toward `~/t8mm-kb`, then `t8-validate.sh` toward `~/t8mm-val`, log `~/t8mm.log`, reservation `t8mm`). Read these logs before relaunching anything.
+
+**Next lemma**: `t8-concrete-run` — (a) identify `s'` of `ecall1_link_final` with the reduced state of `sim_runx_cz` (export the explicit chain and `steps_fun`, or strengthen the runner), then (b) `EcallLink s1 m2` at the resume, then (c) the consumer's envelope from `cons_start_priv`; item 6 (`lw`/`lb`/`sb`) second. `t8-kernel-link` — push a compiled `cons_start_priv` (`T8ConsStart`) with its axiom report, do not write `ecall_link_prod_u` nor a second `T8KernelSpT.v` (replaced by `ecall1_link_final`), then port `T8Kernel*`/`T8KernelSp`/`T8EcallLink*` to `t8-main-merge` once the new kernel of `~/t8mm-kb` exists. Main: read the verdicts of `~/t8mm` (if green, push the merge of `main` onto `t8-compcert-riscv-coq`), replay the head on pc2 (fresh directory, `KB=~/kb-pc2` as long as the kernel is unchanged), fix the `.v` headers flagged by the audit (`T8EcallLinkFinal`, `T8End`, `T8EcallResume`, `T8LinkPriv10`, `T8KernelSp`).
+
 State: [t8-compcert-riscv-coq-cadrage.en.md](t8-compcert-riscv-coq-cadrage.en.md) (translation validation, simulation of every instruction form of the two programs, `sim_run` composition, external calls against `ecall` relative to `ecall_contract`). Branch `t8-compcert-riscv-coq`, replay: `scripts/t8-validate.sh`.
 
 ## Work packages

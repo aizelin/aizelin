@@ -2,6 +2,12 @@
 
 **Français** · [English](t8-plan.en.md)
 
+## Reprise (2026-11-14, arrêt du PC principal)
+
+**Têtes** (`git fetch origin`) : `t8-compcert-riscv-coq` = tête poussée avec ce paragraphe (fusion de `t8-kernel-link` 4a7807b et `t8-concrete-run` 9b89263, `T8KernelSpT.v` de `t8-concrete-run` conservé, **non rejoué** : `T8ConsStart` et les fichiers de `t8-kernel-link` n'ont pas été compilés après la fusion) ; `t8-kernel-link` 4a7807b ; `t8-concrete-run` 9b89263 ; `t8-main-merge` d25f3f4 (fusion de `main` 171e44d, noyau neuf, `T8Kernel*` non portés). **Sur pc2** (`nohup`, continue sans Internet) : `~/t8-pc2d` (rejeu de la tête avec imports complétés, terminé : validation de traduction OK, 449 théorèmes, 377 relevés, `~/t8-pc2d/val.log`) ; `~/t8mm` (essai de fusion de `main` : `processor` OK à 21 h 17, `kernel-build` en cours vers `~/t8mm-kb`, puis `t8-validate.sh` vers `~/t8mm-val`, journal `~/t8mm.log`, réservation `t8mm`). Relire ces journaux avant de relancer quoi que ce soit.
+
+**Prochain lemme** : `t8-concrete-run` — (a) identifier `s'` de `ecall1_link_final` à l'état réduit de `sim_runx_cz` (exporter la chaîne explicite et `steps_fun`, ou renforcer le runner), puis (b) `EcallLink s1 m2` à la reprise, puis (c) l'enveloppe du consommateur depuis `cons_start_priv` ; item 6 (`lw`/`lb`/`sb`) en second. `t8-kernel-link` — pousser `cons_start_priv` (`T8ConsStart`) compilé et son relevé d'axiomes, ne pas écrire `ecall_link_prod_u` ni un second `T8KernelSpT.v` (remplacés par `ecall1_link_final`), puis porter `T8Kernel*`/`T8KernelSp`/`T8EcallLink*` sur `t8-main-merge` quand le noyau neuf de `~/t8mm-kb` existe. Principal : relever les verdicts de `~/t8mm` (si vert, pousser la fusion de `main` sur `t8-compcert-riscv-coq`), rejouer la tête sur pc2 (dossier neuf, `KB=~/kb-pc2` tant que le noyau n'est pas changé), corriger les en-têtes de `.v` signalés par l'audit (`T8EcallLinkFinal`, `T8End`, `T8EcallResume`, `T8LinkPriv10`, `T8KernelSp`).
+
 État : [t8-compcert-riscv-coq-cadrage.md](t8-compcert-riscv-coq-cadrage.md) (validation de traduction, simulation de toutes les formes d'instruction des deux programmes, composition `sim_run`, appels externes contre l'`ecall` relativement à `ecall_contract`). Branche `t8-compcert-riscv-coq`, rejeu : `scripts/t8-validate.sh`.
 
 ## Lots
