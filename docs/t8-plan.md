@@ -126,3 +126,7 @@ Lot (a) d'`EcallLink`, avancement : `T8LinkStart.v` (octets des deux binaires = 
 ## Rejeu de la tête f84adc8 (2026-11-14)
 
 `scripts/t8-validate.sh` via `~/bl.sh 3` : validation de traduction OK ; 449 théorèmes de la chaîne, 216 relevés d'axiomes pour T8Real/T8Kernel et les liens (dont `T8LinkSeg`, `T8LinkSegG`, `T8StoreOther`, `T8ConfW`, `T8ProdInvW`, `T8ConsInvW`, `T8LinkDet`/`M`/`R`, `T8LinkW`) ; aucun axiome nouveau. Non couverts : `T8SemCW`, `T8LinkPriv`.
+
+## Rejeu de la tête 9bfc9e1 (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3` : validation de traduction OK ; 449 théorèmes de la chaîne, 226 relevés d'axiomes (T8Real, T8Kernel et les liens, dont `T8SemCW` et `T8LinkPriv` à `T8LinkPriv5`) ; aucun axiome nouveau. Depuis : `T8LinkPrivG`/`G2` (`stepGP`/`leakP`, 31 formes), `T8LinkPriv6` (`xs_runN_unique`), `T8PmpStack` (`pmp_gate_stack`), `T8LinkSegProd` (`segment_crt0`) sont ajoutés au script ; rejeu de la tête en file. Reste pour `EcallLink` : la conservation du code sur la machine privilégiée (`Hcons`, t8-kernel-link), la version sans stores de `det_run1_priv` (`Hcode` du crt0), puis l'assemblage du segment de `main` et l'enchaînement des rondes.

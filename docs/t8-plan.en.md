@@ -126,3 +126,7 @@ MinimalMMIO's `interpret_action` is a function (post applied once, `fail` for fa
 ## Replay of head f84adc8 (2026-11-14)
 
 `scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 216 axiom reports for T8Real/T8Kernel and the links (including `T8LinkSeg`, `T8LinkSegG`, `T8StoreOther`, `T8ConfW`, `T8ProdInvW`, `T8ConsInvW`, `T8LinkDet`/`M`/`R`, `T8LinkW`); no new axiom. Not covered: `T8SemCW`, `T8LinkPriv`.
+
+## Replay of head 9bfc9e1 (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 226 axiom reports (T8Real, T8Kernel and the links, including `T8SemCW` and `T8LinkPriv` to `T8LinkPriv5`); no new axiom. Since then `T8LinkPrivG`/`G2` (`stepGP`/`leakP`, 31 forms), `T8LinkPriv6` (`xs_runN_unique`), `T8PmpStack` (`pmp_gate_stack`), `T8LinkSegProd` (`segment_crt0`) were added to the script; replay of the head queued. Remaining for `EcallLink`: code preservation on the privileged machine (`Hcons`, t8-kernel-link), the store-free version of `det_run1_priv` (`Hcode` of the crt0), then assembling the segment of `main` and chaining the rounds.
