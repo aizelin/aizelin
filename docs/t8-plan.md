@@ -171,3 +171,7 @@ Lemmes qui restent après le premier `ecall` :
 - B2 `segment_main_cons` : de 0x3018 au premier `ecall` (`sys_recv`), comme `segment_main_prod` ; B3 `ecall_link_cons`.
 - C1 enchaînement des rondes : `NextRound`, `Hdiff` (`diff_inv_hdiff`), files `qs`, `AbsRun` conservés d'une ronde à l'autre ; C2 correspondance des événements CompCert et des messages du noyau (`Wspec`, `sys_recv`), non commencée.
 - D théorème de bout en bout (point 7 de la liste précédente).
+
+## Rejeu de la tête f174ba5 (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3` : validation de traduction OK ; 449 théorèmes de la chaîne, 340 relevés d'axiomes (dont `T8TrapEntry`, `T8EcallStep`, `T8LinkPriv9`–`11`, `T8LinkSegMain4`–`7`) ; aucun axiome nouveau. Depuis : `T8EcallLinkFinal` (`ecall_link_prod`), `T8EcallResume` (`ecall_resume_prod`) ; rejeu de la tête en file.

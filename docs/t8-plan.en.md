@@ -171,3 +171,7 @@ Lemmas remaining after the first `ecall`:
 - B2 `segment_main_cons`: from 0x3018 to the first `ecall` (`sys_recv`), like `segment_main_prod`; B3 `ecall_link_cons`.
 - C1 chaining of rounds: `NextRound`, `Hdiff` (`diff_inv_hdiff`), queues `qs`, `AbsRun` preserved from one round to the next; C2 correspondence between CompCert events and the kernel's messages (`Wspec`, `sys_recv`), not started.
 - D end-to-end theorem (point 7 of the earlier list).
+
+## Replay of head f174ba5 (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 340 axiom reports (including `T8TrapEntry`, `T8EcallStep`, `T8LinkPriv9`–`11`, `T8LinkSegMain4`–`7`); no new axiom. Since then `T8EcallLinkFinal` (`ecall_link_prod`), `T8EcallResume` (`ecall_resume_prod`); replay of the head queued.
