@@ -41,6 +41,13 @@ Require Import processor.KernelUSysR.
 Open Scope Z_scope.
 
 Require Import KChain9 KChain10.
+Require Import KUCon KUConImg.
+
+Section Gen.
+  Context {UC : UCon}.
+  Local Notation USt3 := (@ust UC).
+  Local Notation TrapSite := (@site UC).
+  Local Notation TrapAny := (TrapAnyG (@site UC)).
 
 Local Notation word := (bits 32).
 Local Notation mem32 := (@Interface.map.rep word Init.Byte.byte KCompile.mem32).
@@ -125,7 +132,7 @@ Section KSafeH.
     assert (Hmepc : h_mepc h' = pcE).
     { pose proof (f_equal r_mepc Hcs2) as E. cbn in E. rewrite E. cbv [trap_hw_i]. cbn [h_mepc].
       rewrite Hpcm. unfold pcZ.
-      destruct Hsite as [ ( -> & _) | [ ( -> & _) | [ ( -> & _) | ( -> & _) ] ] ]; rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); reflexivity. }
+      pose proof (site_range _ _ Hsite) as (Hs1 & Hs2 & Hs3); rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); exact Hs3. }
     destruct HUE as (_ & _ & _ & _ & _ & Hram & _ & _ & Hled0).
     split.
     2: {
@@ -151,13 +158,6 @@ Section KSafeH.
       intro Hov. pose proof (Hklt curp ctxs qs Hl1 Hl2 Hinv x (or_introl Hov)). change (lo <= Zmod.unsigned x) in Hx. lia.
   Qed.
 End KSafeH.
-
-Theorem ksafeH_img : KSafeH imgP.
-Proof.
-  refine (ksafeH_of_dom imgP (stat2_img E_pcode_ex) _).
-  intros curp ctxs qs Hl Hlq Hq.
-  exact (Fk_dom_img curp ctxs qs Hl Hlq Hq).
-Qed.
 
 (** [s'] ne diffère de [s] au-dessus de [pr_lo P] que dans la pile du processus dont la configuration PMP est
     celle de [s]. *)
@@ -185,7 +185,7 @@ Section IsoStep.
     destruct HD as (Hl1 & Hl2 & Hcur & Hinv & Hok0 & _).
     set (s0 := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
     assert (HUT : UT s0 (fun t => TrapAny (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) h0 t /\ TrapRam h0 (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) t)).
-    { refine (user_UTR Hled (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0) (RiscvMachine.getMem m0)
+    { refine (user_ut Hled (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0) (RiscvMachine.getMem m0)
                 (RiscvMachine.getXAddrs m0) (RiscvMachine.getLog m0) h0 HE0 Hpcc Hu s0 _).
       refine (conj (proj1 Hok0) (ex_intro _ m0 (ex_intro _ mc0 _))).
       refine (conj eq_refl (conj eq_refl (conj Hnpc (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))))). }
@@ -218,3 +218,13 @@ Section IsoStep.
     exact (AbsRun_trans _ _ _ _ Habs Hab').
   Qed.
 End IsoStep.
+
+End Gen.
+
+Theorem ksafeH_img : KSafeH imgP.
+Proof.
+  refine (ksafeH_of_dom imgP (stat2_img E_pcode_ex) _).
+  intros curp ctxs qs Hl Hlq Hq.
+  exact (Fk_dom_img curp ctxs qs Hl Hlq Hq).
+Qed.
+
