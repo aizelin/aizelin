@@ -41,7 +41,8 @@ Section Pres.
   Definition nostore (p: @riscv_primitive 32 _) : Prop :=
     match p with
     | GetRegister _ | SetRegister _ _ | GetPC | SetPC _ | StartCycle | EndCycleNormal | LeakEvent _
-    | LoadByte _ _ | LoadHalf _ _ | LoadWord _ _ => True
+    | LoadByte _ _ | LoadHalf _ _ | LoadWord _ _
+    | GetCSRField _ | SetCSRField _ _ | GetPrivMode | SetPrivMode _ | EndCycleEarly _ => True
     | _ => False
     end.
 
@@ -81,7 +82,7 @@ Section Pres.
     destruct p; cbn [nostore] in Hn; try contradiction; cbn [interpret_priv] in H |- *;
       cbn [interpret_action] in H |- *;
       try (unfold same_base; cbn; split; reflexivity).
-    all: (cbn [pbase pcsrs pmode getMem getXAddrs getPc getRegs] in H |- *; revert H;
+    all: try (cbn [pbase pcsrs pmode getMem getXAddrs getPc getRegs] in H |- *; revert H;
       match goal with |- context [if pmp_gate ?s1 ?r1 ?m1 ?a1 ?x1 ?z1 then _ else _] =>
         destruct (pmp_gate s1 r1 m1 a1 x1 z1) eqn:Eg end;
       intro H; cbn iota in H |- *;
@@ -92,6 +93,16 @@ Section Pres.
         | unfold MinimalMMIO.nonmem_load in H |- *; destruct H as (A & B & C & D);
           refine (conj A (conj B (conj C _))); intros v Hv; unfold same_base; cbn; split; reflexivity ]
       | unfold pmp_fault; cbn; unfold same_base; cbn; split; reflexivity ]).
+    all: first
+      [ (revert H; match goal with |- context [match regs_get ?c ?f with Some _ => _ | None => _ end] =>
+           destruct (regs_get c f) eqn:Ec end;
+         intro H; cbn iota in H |- *;
+         [ unfold same_base; cbn; split; reflexivity | exfalso; exact H ])
+      | (revert H; match goal with |- context [match regs_set ?c ?f ?v with Some _ => _ | None => _ end] =>
+           destruct (regs_set c f v) eqn:Ec end;
+         intro H; cbn iota in H |- *;
+         [ unfold same_base; cbn; split; reflexivity | exfalso; exact H ])
+      | (destruct H as (Htr & _); refine (conj Htr _); unfold finalize_trap; unfold same_base; cbn; split; reflexivity) ].
   Qed.
 
   Lemma pres_act (a: @action 32 _) mp r1 mp1 : nostore (snd a) ->
