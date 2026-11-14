@@ -244,33 +244,33 @@ Section SysR.
 
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
 
-  Lemma cphase_tailR regs mem xa lg h :
-    UEnv cfgP1 mem xa h ->
-    UTs (USt (pcZ 0x3048) regs mem xa lg h) (TrapAt 0x3074 CYieldRp (fun m x => UEnv cfgP1 m x h /\ RamOnly cfgP1 mem xa m x) lg h).
+  Lemma cphase_tailR regs mem xa lg h a :
+    UEnv cfgP1 mem xa h -> getReg regs 11 = a ->
+    UTs (USt (pcZ 0x3048) regs mem xa lg h) (TrapAt 0x3074 (fun r => CYieldRp r /\ getReg r 11 = a) (fun m x => UEnv cfgP1 m x h /\ RamOnly cfgP1 mem xa m x) lg h).
   Proof.
-    intros HE. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
+    intros HE H11. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
     eapply UTjal; [cfetch HC HX 18%nat | vm_compute; reflexivity | ]. pcn 0x3070.
     eapply UTaddi; [cfetch HC HX 28%nat | ]. pcn 0x3074.
     eapply UTecall; [cfetch HC HX 29%nat | ].
     ftrap.
-    - unfold CYieldRp. rsimp. repeat rewrite add_ZToReg32. refine (conj eq_refl eq_refl).
+    - unfold CYieldRp. rsimp. repeat rewrite add_ZToReg32. refine (conj (conj eq_refl eq_refl) _); rsimp; exact H11.
     - rewrite Hm, Hx. exact (conj HE (RamOnly_refl _ _ _)).
   Qed.
 
   Lemma cphase_after_recvR regs mem xa lg h :
     UEnv cfgP1 mem xa h -> getReg regs 1 = pcZ 0x3030 ->
     UTs (USt (pcZ 0x3068) regs mem xa lg h)
-        (TrapAt 0x3074 CYieldRp (fun m x => UEnv cfgP1 m x h /\ RamOnly cfgP1 mem xa m x) (cons_out (getReg regs 11) lg) h).
+        (TrapAt 0x3074 (fun r => CYieldRp r /\ getReg r 11 = cy_a (getReg regs 11)) (fun m x => UEnv cfgP1 m x h /\ RamOnly cfgP1 mem xa m x) (cons_out (getReg regs 11) lg) h).
   Proof.
     intros HE Hra. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
     assert (Ha0: Utility.add (getReg regs 11) (ZToReg 0) = getReg regs 11) by exact (add_of_Z0 _).
-    unfold cons_out. destruct (Utility.reg_eqb (getReg regs 11) (ZToReg (-1))) eqn:Hb.
+    unfold cons_out, cy_a. destruct (Utility.reg_eqb (getReg regs 11) (ZToReg (-1))) eqn:Hb.
     all: eapply UTaddi; [cfetch HC HX 26%nat | ]; pcn 0x306c;
       eapply UTjalr; [cfetch HC HX 27%nat | rsimp; rewrite Hra; vm_compute; reflexivity | ];
       rewrite setReg_0; rsimp; rewrite Hra; pcn 0x3030;
       eapply UTaddi; [cfetch HC HX 12%nat | ]; pcn 0x3034.
     - eapply UTbeqt; [cfetch HC HX 13%nat | rsimp; repeat rewrite add_ZToReg32; rewrite Ha0; exact Hb | vm_compute; reflexivity | ].
-      pcn 0x3048. apply cphase_tailR. exact HE.
+      pcn 0x3048. eapply cphase_tailR; [exact HE | rsimp; reflexivity].
     - eapply UTbeqn; [cfetch HC HX 13%nat | rsimp; repeat rewrite add_ZToReg32; rewrite Ha0; exact Hb | ].
       pcn 0x3038.
       eapply UTlui; [cfetch HC HX 14%nat | ]. pcn 0x303c.
@@ -288,7 +288,7 @@ Section SysR.
         | rewrite Hr11, add_ZToReg32; exact (proj2 Hled)
         | ].
       rewrite Hr11, Hr12, add_ZToReg32. pcn 0x3048.
-      refine (UTs_weak _ _ _ (cphase_tailR _ _ _ _ _ (UEnv_mmio cfgP1 _ _ _ HE)) _).
+      eapply UTs_weak; [eapply cphase_tailR; [exact (UEnv_mmio cfgP1 _ _ _ HE) | first [exact Hr11 | (rsimp; exact Hr11)]] | ].
       intros t Ht. refine (TrapAt_weak _ _ _ _ _ _ _ Ht _).
       intros m x (HE' & HR'). exact (conj HE' (RamOnly_trans _ _ _ _ _ _ _ (RamOnly_led _ mem xa) HR')).
   Qed.
@@ -335,7 +335,7 @@ Section SysR.
       [ (intros r Hr; left; exact (conj eq_refl (proj1 Hr)))
       | split; [ intros _; exact Hc0 | intros Hge; exfalso; lia ] ].
     - assert (Hc0: h_pmpcfg0 h = cfgP0) by (apply Hp0; rewrite Hu by lia; lia).
-      eapply UTs_weak; [exact (phase_send_resume regs mem xa lg h s (key _ Hc0) Hra Hs Hr)|].
+      eapply UTs_weak; [exact (phase_send_resume regs mem xa lg h s (getReg regs 11) (key _ Hc0) Hra Hs Hr eq_refl)|].
       intros t Ht. split; [|exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))].
       refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 (EqEnv_UEnv _ _ _ _ (key _ Hc0) m x H)) _ _);
       [ (intros r Hr'; right; left; exact (conj eq_refl (proj1 Hr')))
@@ -356,7 +356,7 @@ Section SysR.
       eapply UTs_weak; [exact (cphase_after_recvR regs mem xa lg h (key _ Hc1) Hra)|].
       intros t Ht. split; [|exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (fun m x H => eq_rect_r (fun c => RamOnly c mem xa m x) (proj2 H) Hc1))].
       refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc1 (proj1 H)) _ _);
-      [ (intros r Hr'; right; right; right; exact (conj eq_refl Hr'))
+      [ (intros r Hr'; right; right; right; exact (conj eq_refl (proj1 Hr')))
       | split; [ intros Hlt; exfalso; lia | intros _; exact Hc1 ] ].
     - assert (Hc1: h_pmpcfg0 h = cfgP1) by (apply Hp1; rewrite Hu by lia; lia).
       eapply UTs_weak; [exact (cphase_yield_resume regs mem xa lg h (key _ Hc1) Hra)|].
@@ -369,10 +369,10 @@ Section SysR.
   (** ** C6 : l'adresse de l'[ecall] et les valeurs des registres à la trap, selon le point de reprise *)
   Definition ValsAt (pc: word) (regs: Registers) (pcE: Z) (r: Registers) : Prop :=
     (pc = pcZ 0x2000 -> pcE = 0x2074 /\ SendRp r /\ SendV 0 r) /\
-    (pc = pcZ 0x2078 -> pcE = 0x2094 /\ YieldRp r /\ YieldV (Zmod.unsigned (getReg regs 8)) r) /\
+    (pc = pcZ 0x2078 -> pcE = 0x2094 /\ YieldRp r /\ YieldV (Zmod.unsigned (getReg regs 8)) (getReg regs 11) r) /\
     (pc = pcZ 0x2098 -> pcE = 0x2074 /\ SendRp r /\ SendV (Zmod.unsigned (getReg regs 8)) r) /\
     (pc = pcZ 0x3000 \/ pc = pcZ 0x3078 -> pcE = 0x3064 /\ RecvRp r /\ RecvV r) /\
-    (pc = pcZ 0x3068 -> pcE = 0x3074 /\ CYieldRp r).
+    (pc = pcZ 0x3068 -> pcE = 0x3074 /\ CYieldRp r /\ getReg r 11 = cy_a (getReg regs 11)).
 
   Definition TrapVal (pc: word) (regs: Registers) (h: HW) (t: MPrivMachine) : Prop :=
     exists m mc pcE, TrapState h (sP m mc (of_hw h) User) t /\ m.(RiscvMachine.getPc) = pcZ pcE /\
@@ -419,7 +419,7 @@ Section SysR.
       [ (intros r Hr; left; exact (conj eq_refl (proj1 Hr)))
       | split; [ intros _; exact Hc0 | intros Hge; exfalso; lia ] ].
     - assert (Hc0: h_pmpcfg0 h = cfgP0) by (apply Hp0; rewrite Hu by lia; lia).
-      eapply UTs_weak; [exact (phase_send_resume regs mem xa lg h s (key _ Hc0) Hra Hs Hr)|].
+      eapply UTs_weak; [exact (phase_send_resume regs mem xa lg h s (getReg regs 11) (key _ Hc0) Hra Hs Hr eq_refl)|].
       intros t Ht. split; [|split; [exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))
                                    | refine (TrapAt_val _ _ _ _ _ _ _ _ Ht _); intros r Hv; vals Hv Hs ] ].
       refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 (EqEnv_UEnv _ _ _ _ (key _ Hc0) m x H)) _ _);
@@ -444,7 +444,7 @@ Section SysR.
       intros t Ht. split; [|split; [exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (fun m x H => eq_rect_r (fun c => RamOnly c mem xa m x) (proj2 H) Hc1))
                                    | refine (TrapAt_val _ _ _ _ _ _ _ _ Ht _); intros r Hv; vals Hv Hv ] ].
       refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc1 (proj1 H)) _ _);
-      [ (intros r Hr'; right; right; right; exact (conj eq_refl Hr'))
+      [ (intros r Hr'; right; right; right; exact (conj eq_refl (proj1 Hr')))
       | split; [ intros Hlt; exfalso; lia | intros _; exact Hc1 ] ].
     - assert (Hc1: h_pmpcfg0 h = cfgP1) by (apply Hp1; rewrite Hu by lia; lia).
       eapply UTs_weak; [exact (cphase_yield_resume regs mem xa lg h (key _ Hc1) Hra)|].
