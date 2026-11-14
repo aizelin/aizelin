@@ -87,3 +87,7 @@ Rien de ceci n'est fait ; `expand`, `isize` et le générateur de ces formes vie
 ## Dernier rejeu
 
 Tête `5412437` (second PC, `~/bl.sh 6`, `CCDIR=~/compcert-dump`, `KB=~/kb-pc2`) : validation de traduction OK, 449 théorèmes de la chaîne, 356 relevés d'axiomes (`T8ResumeFacts`, `T8LinkSegMain6`–`11`, `T8LinkSegModes`/`C`, `T8EcallResume`, `T8EcallLinkFinal` compris), aucun axiome nouveau. Les fichiers arrivés depuis (`T8LinkSegRz`, `T8LinkSegMain12`, `T8EcallFirstProd`, `T8EcallFirstProdBoot`, `T8LinkConsB`) ne sont pas encore couverts ; l'historique des rejeux est dans [tcb-journal.md](tcb-journal.md).
+
+## Fusion de `main` (171e44d) : branche d'essai `t8-main-merge`
+
+`main` a changé le noyau (`KChain8`–`10` génériques sur `UCon`, `ValsAt` renforcé, `KUCon`, `KTwoRun`, `proofs/priv/KernelUserNI`). La fusion est faite et poussée sur la branche **`t8-main-merge`** (d25f3f4 : conflits de `tcb.md`, du journal et des scripts résolus en gardant la version T8) ; `t8-compcert-riscv-coq` n'est pas touchée tant que `T8Kernel*` ne compile pas contre le noyau neuf. Calcul en cours sur le second PC (`~/t8mm.log` : `processor`, `kernel-build.sh`, puis `t8-validate.sh`, `KB=~/t8mm-kb`). Les sessions qui portent `T8Kernel*`, `T8KernelSp` ou `T8EcallLink*` sur le noyau neuf le font sur `t8-main-merge` (`git fetch origin t8-main-merge`) ; elles y reportent aussi les livraisons de `t8-compcert-riscv-coq`.
