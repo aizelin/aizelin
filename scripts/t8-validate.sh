@@ -109,7 +109,7 @@ cp "$root/proofs/compcert-bridge/T8Sem.v" "$R"/
 (cd "$R" && rocq c "${flags[@]}" T8Sem.v > T8Sem.log 2>&1) || { grep -v "^Warning" "$R/T8Sem.log" | head -30; echo "ÉCHEC : T8Sem" >&2; exit 1; }
 # Boucles sur le contrat confiné : invariants InvP/InvC, puis producer/consumer_run_loop_sys_c (sim_runx_c).
 if [ $KERNEL = 1 ]; then
-  for f in T8ProdInv T8ConsInv T8SemC T8ConfW T8ProdInvW T8ConsInvW T8SemCW T8LinkDet T8LinkDetM T8LinkDetR T8LinkW T8LinkPriv T8LinkPriv2 T8LinkPriv3 T8LinkPriv4 T8LinkPriv5 T8LinkPrivG T8LinkPrivG2; do
+  for f in T8ProdInv T8ConsInv T8SemC T8ConfW T8ProdInvW T8ConsInvW T8SemCW T8LinkDet T8LinkDetM T8LinkDetR T8LinkW T8LinkPriv T8LinkPriv2 T8LinkPriv3 T8LinkPriv4 T8LinkPriv5 T8LinkPrivG T8LinkPrivG2 T8LinkPriv6; do
     cp "$root/proofs/compcert-bridge/$f.v" "$R"/
     (cd "$R" && rocq c "${pflags[@]}" -Q "$KB" '' $f.v > $f.log 2>&1) || { grep -v "^Warning" "$R/$f.log" | head -30; echo "ÉCHEC : $f" >&2; exit 1; }
   done
@@ -140,7 +140,7 @@ if grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump.log" | grep -Ev "$OKAX" | grep -q .
   echo "axiome inattendu :" >&2; grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump.log" | grep -Ev "$OKAX" >&2; exit 1
 fi
 # Axiomes des théorèmes de T8Real (L3) et T8Kernel (L2) : les mêmes classiques/Parameters que ci-dessus, rien d'autre.
-{ echo "From t8 Require Import T8Real."; [ $KERNEL = 1 ] && echo "From t8 Require Import T8Kernel T8KernelSp T8End T8Rz T8RzStep T8RzRun T8RzSeg T8RzRun2 T8Conf T8ConfRun T8LinkStart T8LinkCrt0 T8LinkStart2 T8LinkStart3 T8LinkStart4 T8LinkStart5 T8StoreOther T8LinkSeg T8LinkSegG T8ProdInv T8ConsInv T8SemC T8ConfW T8ProdInvW T8ConsInvW T8SemCW T8LinkDet T8LinkDetM T8LinkDetR T8LinkW T8LinkPriv T8LinkPriv2 T8LinkPriv3 T8LinkPriv4 T8LinkPriv5 T8LinkPrivG T8LinkPrivG2."
+{ echo "From t8 Require Import T8Real."; [ $KERNEL = 1 ] && echo "From t8 Require Import T8Kernel T8KernelSp T8End T8Rz T8RzStep T8RzRun T8RzSeg T8RzRun2 T8Conf T8ConfRun T8LinkStart T8LinkCrt0 T8LinkStart2 T8LinkStart3 T8LinkStart4 T8LinkStart5 T8StoreOther T8LinkSeg T8LinkSegG T8ProdInv T8ConsInv T8SemC T8ConfW T8ProdInvW T8ConsInvW T8SemCW T8LinkDet T8LinkDetM T8LinkDetR T8LinkW T8LinkPriv T8LinkPriv2 T8LinkPriv3 T8LinkPriv4 T8LinkPriv5 T8LinkPrivG T8LinkPrivG2 T8LinkPriv6."
   for th in ia_restriction run_restriction run_restriction_priv translate_is_return cycle_restriction iaG_ia stepG_step stepG_addi stepG_add stepG_lui stepG_slli stepG_auipc stepG_lbu stepG_sw stepG_jal stepG_jalr stepG_beq stepG_sub stepG_and stepG_or stepG_xor stepG_slt stepG_sltu stepG_sll stepG_srl stepG_sra stepG_andi stepG_ori stepG_xori stepG_slti stepG_sltiu stepG_srli stepG_srai stepG_bne stepG_blt stepG_bge stepG_bltu stepG_bgeu run1_restriction run_restriction_metric run_restriction_priv_metric leak_addi leak_add leak_lui leak_slli leak_auipc leak_jal leak_lbu leak_sw leak_jalr leak_beq leak_sub leak_and leak_or leak_xor leak_slt leak_sltu leak_sll leak_srl leak_sra leak_andi leak_ori leak_xori leak_slti leak_sltiu leak_srli leak_srai leak_bne leak_blt leak_bge leak_bltu leak_bgeu; do echo "Print Assumptions T8Real.$th."; done
   if [ $KERNEL = 1 ]; then for th in ecall_contract_from_roundtrip reduce_Rm ctxs_roundtrip roundtrip_regs ecall_contract_from_kernel ecall_contract_conf_weaken ecall_contract_conf_from_roundtrip; do echo "Print Assumptions T8Kernel.$th."; done; for th in Wspec ksafeGWS_img phaseS ecall_exec ecall_exec_img ecall_contract_exec ecall_contract_img UEnv_code_same CodeReg_low own_disjoint dyn_cfg UEnv_code_mapped step_other_locals decode_actor abs_local_wspec diff_inv_hdiff trap_cell0 diff_step diff_inv_img ecall_exec_img_di ecall_exec_boot ecall_contract_conf_mono ecall_contract_conf_exec ecall_contract_conf_img; do echo "Print Assumptions T8KernelSp.$th."; done; for th in stepsE_ecall_plug w_of_event ecall_contract_img_event wspec_recv_empty wspec_recv_head ecall_contract_at_of_conf ecall_end_to_end_conf ecall_contract_at_of_conf ecall_end_to_end_at; do echo "Print Assumptions T8End.$th."; done; fi
   for th in Rz_s0_prod Rz_s0_cons Rz_setr Rz_wrb Rz_storew; do echo "Print Assumptions T8Rz.$th."; done
@@ -159,7 +159,8 @@ fi
   for th in det_run1_priv; do echo "Print Assumptions T8LinkPriv4.$th."; done
   for th in xs_run1_unique; do echo "Print Assumptions T8LinkPriv5.$th."; done
   grep -E "^  Lemma (stepGP|leakP|iaGP)_" "$root/proofs/compcert-bridge/T8LinkPrivG.v" | sed -E 's/^  Lemma ([A-Za-z0-9_]+) .*/\1/' | while read -r th; do echo "Print Assumptions T8LinkPrivG.$th."; done
-  grep -E "^  Lemma (stepGP|leakP|iaGP)_" "$root/proofs/compcert-bridge/T8LinkPrivG2.v" | sed -E 's/^  Lemma ([A-Za-z0-9_]+) .*/\1/' | while read -r th; do echo "Print Assumptions T8LinkPrivG2.$th."; done; fi
+  grep -E "^  Lemma (stepGP|leakP|iaGP)_" "$root/proofs/compcert-bridge/T8LinkPrivG2.v" | sed -E 's/^  Lemma ([A-Za-z0-9_]+) .*/\1/' | while read -r th; do echo "Print Assumptions T8LinkPrivG2.$th."; done
+  for th in xs_runN_unique xs_runN_interpret; do echo "Print Assumptions T8LinkPriv6.$th."; done; fi
 } > "$R/T8Assump2.v"
 kf=(); [ $KERNEL = 1 ] && kf=(-Q "$KB" '')
 (cd "$R" && rocq c "${pflags[@]}" "${kf[@]}" T8Assump2.v > T8Assump2.log 2>&1) || { head -30 "$R/T8Assump2.log"; exit 1; }
