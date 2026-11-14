@@ -134,3 +134,7 @@ MinimalMMIO's `interpret_action` is a function (post applied once, `fail` for fa
 ## Replay of head 8431f26 (2026-11-14)
 
 `scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 295 axiom reports (T8Real, T8Kernel and the links, including `T8LinkPrivG`/`G2`, `T8LinkPriv6`, `T8PmpStack`, `T8LinkSegProd`); no new axiom. Since then `T8LinkPriv7`/`8` (store-free steps: `same_base`), `T8LinkSegProd2` (`segment_crt0_free`); replay of the head queued. `segment_crt0_free`: the crt0 on the privileged machine with no invariant, hypotheses = facts about the initial machine (decoded words, `load_Z`, `isXAddr4`, fetch gate); still to derive from `UEnv` (`prod_crt0_priv`).
+
+## Replay of head 29ef2d8 (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 303 axiom reports (including `T8LinkPriv7`/`8`, `T8LinkSegProd2`: `segment_crt0_free`); no new axiom. Since then `T8LinkSegProd3`/`4` (`prod_crt0_priv`), `T8LinkSegCons` (`cons_crt0_priv`), `T8LinkSegMain`/`2`/`3` (entry path of `main`: `main_path_prod`, `code_inv`, PMP gates of the `Lbu`, `uenv_prod_fetch`); replay of the head queued. Remaining: `store_cons` (the three prologue `sw` preserve `code_inv`), generic `Hcons` for the loops (t8-kernel-link), then assembling `EcallLink`.

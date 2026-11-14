@@ -134,3 +134,7 @@ Lot (a) d'`EcallLink`, avancement : `T8LinkStart.v` (octets des deux binaires = 
 ## Rejeu de la tête 8431f26 (2026-11-14)
 
 `scripts/t8-validate.sh` via `~/bl.sh 3` : validation de traduction OK ; 449 théorèmes de la chaîne, 295 relevés d'axiomes (T8Real, T8Kernel et les liens, dont `T8LinkPrivG`/`G2`, `T8LinkPriv6`, `T8PmpStack`, `T8LinkSegProd`) ; aucun axiome nouveau. Depuis : `T8LinkPriv7`/`8` (pas sans écriture : `same_base`), `T8LinkSegProd2` (`segment_crt0_free`) ; rejeu de la tête en file. `segment_crt0_free` : le crt0 sur la machine privilégiée sans invariant, hypothèses = faits sur la machine initiale (mots décodés, `load_Z`, `isXAddr4`, garde fetch) ; reste à les dériver de `UEnv` (`prod_crt0_priv`).
+
+## Rejeu de la tête 29ef2d8 (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3` : validation de traduction OK ; 449 théorèmes de la chaîne, 303 relevés d'axiomes (dont `T8LinkPriv7`/`8`, `T8LinkSegProd2` : `segment_crt0_free`) ; aucun axiome nouveau. Depuis : `T8LinkSegProd3`/`4` (`prod_crt0_priv`), `T8LinkSegCons` (`cons_crt0_priv`), `T8LinkSegMain`/`2`/`3` (chemin d'entrée de `main` : `main_path_prod`, `code_inv`, gardes PMP du `Lbu`, `uenv_prod_fetch`) ; rejeu de la tête en file. Reste : `store_cons` (les trois `sw` du prologue conservent `code_inv`), `Hcons` générique pour les boucles (t8-kernel-link), puis l'assemblage d'`EcallLink`.
