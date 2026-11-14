@@ -60,4 +60,6 @@ step regfile env BL= bash scripts/t4-regfile-formal.sh "$W/regfile"
 echo; echo "== bilan ($(cat "$W/PROVENANCE.txt" | sed -n 2p))"; rc=0
 for n in $order; do printf '   %-10s %s\n' "$n" "$([ "${res[$n]}" = 0 ] && echo PASS || echo "ÉCHEC (code ${res[$n]})")"; [ "${res[$n]}" = 0 ] || rc=1; done
 for n in ops blocs dpformal mul regfile; do case " $order " in *" $n "*) ;; *) echo "   $n : non exécuté"; rc=1;; esac; done
+# version de Yosys réellement employée par SymbiYosys (son lanceur peut préférer celle de sa suite à celle du PATH)
+for d in dp-formal/g/dpf_0 regfile/rf_10_1; do v=$(grep -h -m1 -o "Yosys 0[^ ]*" "$W/$d/model/design.log" 2>/dev/null); echo "   sby ($d) : ${v:-version non relevée}"; done
 echo "code : $rc (dossier $W)"; exit $rc
