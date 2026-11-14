@@ -59,7 +59,7 @@ Rien de ceci n'est fait ; `expand`, `isize` et le générateur de ces formes vie
 
 ## Acquis pour `EcallLink` (2026-11-14)
 
-`EcallLink s m := Rm DomU (start s) m ∧ Rz s` (`T8End.v` ; sur `start s` parce que `T8Sim.adv` laisse `npc = pc`).
+`EcallLink s m := (∃ n, Rm DomU (mkst (regs s) (pc s) n) m) ∧ Rz s` (`T8End.v` ; `n` libre : le contrat ne lit que les registres, le `pc` et la mémoire réduite, et l'entrée de trappe perd le `npc`).
 - **Départ** (`T8LinkStart`–`T8LinkStart5`, `T8LinkCrt0`) : les octets des deux binaires sont ceux de la RAM de l'image ; le crt0 mène à `T8Prod.s0`/`T8Cons.s0` ; sous `UEnv`, `Rm DomU (reduce b) b`, `Rz` et `srel`/`mrel` de `main` ; `first_user_prod_link` depuis `boot.s`.
 - **Exécution déterministe sur la machine privilégiée** : `T8StepUniq`, `T8RunsToDet` (`runsTo_det_exact`/`_next`), `T8LinkDet`/`M`/`R`, `T8LinkPriv`–`T8LinkPriv11` (`xs_runN_unique(_s)`, `detsteps_runN(_ustep)`), `stepGP`/`leakP` pour 31 formes (`T8LinkPrivG`/`G2`), gardes PMP (`T8PmpStack`, `T8LinkSegMain2`).
 - **Segment du producteur** : `prod_crt0_priv` (crt0, trois pas), `main_prefix_prod`/`main_rest_prod`/`segment_main_prod` (`T8LinkSegMain4`–`11` : de `UEnv` à l'`ecall` de `sys_send` en 16 pas, `ModeChain User`, `code_inv`), `WConfined`/`NoWP` (`T8ConfW`, `T8ProdInvW`, `T8SemCW`) ; consommateur : `cons_crt0_priv` (`T8LinkSegCons`).
@@ -69,8 +69,8 @@ Rien de ceci n'est fait ; `expand`, `isize` et le générateur de ces formes vie
 
 ## Reste (2026-11-14)
 
-1. **Premier `ecall` du producteur — trois lemmes restants** : (i) enveloppe de démarrage `T8EcallFirstProdBoot` (`ecall_exec_boot` → `UEnv_of_Dyn` → `phaseS` → `ecall1_link_core`) — `t8-concrete-run` ; (ii) affaiblir `EcallLink` pour qu'il n'exige pas `nextPc m = pc m + 4` de la machine `m` d'`ecall_exec` (`Rm_of_trap` donne `Rm` avec `npc` de `m` ; l'alignement vient de `TrapSite`) et réécrire `ecall_end_to_end_conf`/`_at`, `ecall_resume_prod` en conséquence — `t8-kernel-link` ; (iii) assemblage `ecall1_link_boot` : `EcallLink s' m_exec` pour le `m` de `ecall_exec_boot`. Déjà fait : `segment_main_prod` (avec `Rz`), `ufetchable_ecall_prod`, `ecall1_link_core` (`EcallLink s' mu` pour la machine du site), `Rm_of_trap`.
-2. **Consommateur** : `cons_start_priv` (`T8ConsStart.v` : `UEnv cfgP1`, `pc = 0x3000` depuis `kernel_switch_first_user`) — `t8-kernel-link` ; `segment_main_cons` (de `0x3018` au premier `ecall`, `sys_recv`) et `ecall_link_cons` — `t8-concrete-run`.
+1. **Premier `ecall` du producteur — trois lemmes restants** : (i) enveloppe de démarrage `T8EcallFirstProdBoot` (`ecall_exec_boot` → `UEnv_of_Dyn` → `phaseS` → `ecall1_link_core`) — `t8-concrete-run` ; (ii) fait : `EcallLink` n'exige plus `nextPc m = pc m + 4` (`ecall_link_trap`, `ecall_link_prod`, `ecall_resume_prod`, `ecall_end_to_end_conf`/`_at` réécrits) ; l'alignement de `pc m` reste en hypothèse (à tirer de `TrapSite`) ; (iii) assemblage `ecall1_link_boot` : `EcallLink s' m_exec` pour le `m` de `ecall_exec_boot`. Déjà fait : `segment_main_prod` (avec `Rz`), `ufetchable_ecall_prod`, `ecall1_link_core` (`EcallLink s' mu` pour la machine du site), `Rm_of_trap`.
+2. **Consommateur** : `cons_start_priv` fait (`T8ConsStart.v` : `UEnv cfgP1`, `pc = 0x3000` depuis `kernel_switch_first_user`, puis `cons_crt0_priv`) ; `segment_main_cons` (de `0x3018` au premier `ecall`, `sys_recv`) et `ecall_link_cons` — `t8-concrete-run`.
 3. **Après l'`ecall`** : brancher `ecall_resume_prod` et `resume_facts` sur la reprise de `stepsEc` ; `UEnv` à la reprise avec la configuration PMP de `h22` (`cfgP0`/`cfgP1` selon le processus).
 4. **Rondes** : `NextRound`, `Hdiff` (`diff_inv_hdiff`), files `qs`, `AbsRun` conservés d'une ronde à l'autre ; correspondance des événements CompCert et des messages du noyau (`Wspec`, `sys_recv`), non commencée.
 5. **Bout en bout** : composer `sim_runx_cz`, `ecall_end_to_end_at`, `EcallLink` ; relevé d'axiomes ; `tcb.md` à jour.

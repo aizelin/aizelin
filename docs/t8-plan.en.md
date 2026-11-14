@@ -59,7 +59,7 @@ None of this is done; `expand`, `isize` and the generator for these forms come f
 
 ## What `EcallLink` rests on (2026-11-14)
 
-`EcallLink s m := Rm DomU (start s) m ∧ Rz s` (`T8End.v`; on `start s` because `T8Sim.adv` leaves `npc = pc`).
+`EcallLink s m := (∃ n, Rm DomU (mkst (regs s) (pc s) n) m) ∧ Rz s` (`T8End.v`; `n` is free: the contract reads only the registers, the `pc` and the reduced memory, and trap entry loses `npc`).
 - **Start** (`T8LinkStart`–`T8LinkStart5`, `T8LinkCrt0`): the bytes of both binaries are those of the image's RAM; the crt0 leads to `T8Prod.s0`/`T8Cons.s0`; under `UEnv`, `Rm DomU (reduce b) b`, `Rz` and `srel`/`mrel` of `main`; `first_user_prod_link` from `boot.s`.
 - **Deterministic execution on the privileged machine**: `T8StepUniq`, `T8RunsToDet` (`runsTo_det_exact`/`_next`), `T8LinkDet`/`M`/`R`, `T8LinkPriv`–`T8LinkPriv11` (`xs_runN_unique(_s)`, `detsteps_runN(_ustep)`), `stepGP`/`leakP` for 31 forms (`T8LinkPrivG`/`G2`), PMP gates (`T8PmpStack`, `T8LinkSegMain2`).
 - **Producer segment**: `prod_crt0_priv` (crt0, three steps), `main_prefix_prod`/`main_rest_prod`/`segment_main_prod` (`T8LinkSegMain4`–`11`: from `UEnv` to the `ecall` of `sys_send` in 16 steps, `ModeChain User`, `code_inv`), `WConfined`/`NoWP` (`T8ConfW`, `T8ProdInvW`, `T8SemCW`); consumer: `cons_crt0_priv` (`T8LinkSegCons`).
@@ -69,8 +69,8 @@ None of this is done; `expand`, `isize` and the generator for these forms come f
 
 ## Remaining (2026-11-14)
 
-1. **The producer's first `ecall` — three lemmas left**: (i) start envelope `T8EcallFirstProdBoot` (`ecall_exec_boot` → `UEnv_of_Dyn` → `phaseS` → `ecall1_link_core`) — `t8-concrete-run`; (ii) weaken `EcallLink` so that it does not demand `nextPc m = pc m + 4` of the machine `m` of `ecall_exec` (`Rm_of_trap` gives `Rm` with `m`'s `npc`; alignment comes from `TrapSite`) and rewrite `ecall_end_to_end_conf`/`_at`, `ecall_resume_prod` accordingly — `t8-kernel-link`; (iii) assembly `ecall1_link_boot`: `EcallLink s' m_exec` for the `m` of `ecall_exec_boot`. Already done: `segment_main_prod` (with `Rz`), `ufetchable_ecall_prod`, `ecall1_link_core` (`EcallLink s' mu` for the site's machine), `Rm_of_trap`.
-2. **Consumer**: `cons_start_priv` (`T8ConsStart.v`: `UEnv cfgP1`, `pc = 0x3000` from `kernel_switch_first_user`) — `t8-kernel-link`; `segment_main_cons` (from `0x3018` to the first `ecall`, `sys_recv`) and `ecall_link_cons` — `t8-concrete-run`.
+1. **The producer's first `ecall` — three lemmas left**: (i) start envelope `T8EcallFirstProdBoot` (`ecall_exec_boot` → `UEnv_of_Dyn` → `phaseS` → `ecall1_link_core`) — `t8-concrete-run`; (ii) done: `EcallLink` no longer demands `nextPc m = pc m + 4` (`ecall_link_trap`, `ecall_link_prod`, `ecall_resume_prod`, `ecall_end_to_end_conf`/`_at` rewritten); the alignment of `pc m` stays a hypothesis (to be drawn from `TrapSite`); (iii) assembly `ecall1_link_boot`: `EcallLink s' m_exec` for the `m` of `ecall_exec_boot`. Already done: `segment_main_prod` (with `Rz`), `ufetchable_ecall_prod`, `ecall1_link_core` (`EcallLink s' mu` for the site's machine), `Rm_of_trap`.
+2. **Consumer**: `cons_start_priv` done (`T8ConsStart.v`: `UEnv cfgP1`, `pc = 0x3000` from `kernel_switch_first_user`, then `cons_crt0_priv`); `segment_main_cons` (from `0x3018` to the first `ecall`, `sys_recv`) and `ecall_link_cons` — `t8-concrete-run`.
 3. **After the `ecall`**: plug `ecall_resume_prod` and `resume_facts` into the resume of `stepsEc`; `UEnv` at the resume with the PMP configuration of `h22` (`cfgP0`/`cfgP1` by process).
 4. **Rounds**: `NextRound`, `Hdiff` (`diff_inv_hdiff`), queues `qs`, `AbsRun` preserved from one round to the next; correspondence between CompCert events and the kernel's messages (`Wspec`, `sys_recv`), not started.
 5. **End to end**: compose `sim_runx_cz`, `ecall_end_to_end_at`, `EcallLink`; axiom report; `tcb.md` updated.
