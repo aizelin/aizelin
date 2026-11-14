@@ -175,3 +175,7 @@ Lemmas remaining after the first `ecall`:
 ## Replay of head f174ba5 (2026-11-14)
 
 `scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 340 axiom reports (including `T8TrapEntry`, `T8EcallStep`, `T8LinkPriv9`–`11`, `T8LinkSegMain4`–`7`); no new axiom. Since then `T8EcallLinkFinal` (`ecall_link_prod`), `T8EcallResume` (`ecall_resume_prod`); replay of the head queued.
+
+## Replay of head 2371460 (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 342 axiom reports (including `T8EcallLinkAsm`, `T8EcallLinkFinal`: `ecall_link_prod`, `T8EcallResume`: `ecall_resume_prod`, `T8End` corrected on `start s`); no new axiom. Since then `T8ResumeFacts`, `T8LinkSegMain8`–`11` (`segment_main_prod`: from `UEnv` to the `ecall` of `sys_send` in 16 steps, `ModeChain User`, `code_inv`), `T8LinkSegModes`/`C`; wired into the script, replay of the head queued.

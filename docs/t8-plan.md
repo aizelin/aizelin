@@ -175,3 +175,7 @@ Lemmes qui restent après le premier `ecall` :
 ## Rejeu de la tête f174ba5 (2026-11-14)
 
 `scripts/t8-validate.sh` via `~/bl.sh 3` : validation de traduction OK ; 449 théorèmes de la chaîne, 340 relevés d'axiomes (dont `T8TrapEntry`, `T8EcallStep`, `T8LinkPriv9`–`11`, `T8LinkSegMain4`–`7`) ; aucun axiome nouveau. Depuis : `T8EcallLinkFinal` (`ecall_link_prod`), `T8EcallResume` (`ecall_resume_prod`) ; rejeu de la tête en file.
+
+## Rejeu de la tête 2371460 (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3` : validation de traduction OK ; 449 théorèmes de la chaîne, 342 relevés d'axiomes (dont `T8EcallLinkAsm`, `T8EcallLinkFinal` : `ecall_link_prod`, `T8EcallResume` : `ecall_resume_prod`, `T8End` corrigé sur `start s`) ; aucun axiome nouveau. Depuis : `T8ResumeFacts`, `T8LinkSegMain8`–`11` (`segment_main_prod` : de `UEnv` à l'`ecall` de `sys_send` en 16 pas, `ModeChain User`, `code_inv`), `T8LinkSegModes`/`C` ; branchés au script, rejeu de la tête en file.
