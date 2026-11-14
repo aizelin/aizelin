@@ -152,7 +152,7 @@ def gen_prod():
     k = s.index('  Local Notation UTaddi'); body = s[k:s.index('End Prod.')]
     body = drop_defs(body, ['YieldRp', 'SendRp'])
     body = transform_phases(body, KP).replace('pcn ', 'pcnN ').replace('sw_stack_u ', 'sw_stack_uN ')
-    site = "eapply (phaseN_tail _ _ _ _ _ 0); [exact HE | rsimp; repeat rewrite add_ZToReg32; reflexivity | lia]."
+    site = "eapply (phaseN_tail _ _ _ _ _ 0 a); [exact HE | rsimp; repeat rewrite add_ZToReg32; reflexivity | lia | rsimp; exact H11]."
     assert site in body
     body = body.replace(site, "eapply UTsN_monoR; [ " + site[:-1] + " | lia ].")
     head = imports('proofs/priv/KernelUProd.v', 'Local Open Scope Z_scope.')
@@ -170,9 +170,9 @@ def gen_cons():
     body = drop_defs(body, ['RecvRp', 'CYieldRp', 'cons_out'])
     body = transform_phases(body, KC).replace('pcn ', 'pcnN ').replace('sw_stack_u ', 'sw_stack_uN ')
     body = body.replace('UTs (USt', 'UTsN _ (USt')
-    site = "apply cphaseN_tail. exact HE."
+    site = "eapply cphaseN_tail; [exact HE | rsimp; reflexivity]."
     assert site in body
-    body = body.replace(site, "eapply UTsN_monoR; [ apply cphaseN_tail; exact HE | lia ].")
+    body = body.replace(site, "eapply UTsN_monoR; [ eapply cphaseN_tail; [exact HE | rsimp; reflexivity] | lia ].")
     head = imports('proofs/priv/KernelUCons.v', 'Local Open Scope Z_scope.')
     head = '(** * T14 lot 2 : phases du consommateur avec compte (engendré par scripts/mk-utn.py à partir de KernelUCons.v). *)\n\n' + head
     head += 'Require Import processor.KernelUT processor.KernelUProd processor.KernelUCons processor.KernelUProdN processor.KernelUTN processor.KernelCount.\nImport ListNotations.\n\nLocal Open Scope Z_scope.\n\n'

@@ -94,34 +94,35 @@ Section ProdN.
   (** Registres au point d'arrêt de l'[ecall] de [sys_yield] : [a7 = 0], [ra] vers la boucle, [s0] dans [0, 19]. *)
 
   (** De [0x2068] (appel de [sys_yield]) jusqu'à l'[ecall] de [0x2094]. *)
-  Lemma phaseN_tail regs mem xa lg h s' :
-    UEnv cfgP0 mem xa h -> getReg regs 8 = ZToReg s' -> 0 <= s' <= 19 ->
+  Lemma phaseN_tail regs mem xa lg h s' a :
+    UEnv cfgP0 mem xa h -> getReg regs 8 = ZToReg s' -> 0 <= s' <= 19 -> getReg regs 11 = a ->
     UTsN 3 (USt (pcZ 0x2068) regs mem xa lg h)
-        (TrapAt 0x2094 (fun r => YieldRp r /\ getReg r 8 = ZToReg s') (EqEnv mem xa) lg h).
+        (TrapAt 0x2094 (fun r => YieldRp r /\ getReg r 8 = ZToReg s' /\ getReg r 11 = a) (EqEnv mem xa) lg h).
   Proof.
-    intros (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0) H8 Hs.
+    intros (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0) H8 Hs H11.
     eapply UTjal; [pfetch HC HX 26%nat | vm_compute; reflexivity | ]. pcnN 0x2090.
     eapply UTaddi; [pfetch HC HX 36%nat | ]. pcnN 0x2094.
     eapply UTecall; [pfetch HC HX 37%nat | ].
     ftrap. unfold YieldRp. rsimp. repeat rewrite add_ZToReg32.
-    refine (conj (conj eq_refl (conj eq_refl (ex_intro _ s' (conj _ Hs)))) _); rsimp; exact H8.
+    refine (conj (conj eq_refl (conj eq_refl (ex_intro _ s' (conj _ Hs)))) (conj _ _));
+      rsimp; first [exact H8 | exact H11].
   Qed.
 
   (** Après le [lbu] de [0x2054] : la branche de [0x2058] ; a4 (l'octet suivant de [msg]) est nul exactement pour
       l'indice 19. *)
-  Lemma phaseN_beq regs mem xa lg h s :
+  Lemma phaseN_beq regs mem xa lg h s a :
     UEnv cfgP0 mem xa h -> getReg regs 8 = ZToReg s -> 0 <= s <= 19 ->
-    Utility.reg_eqb (getReg regs 14) (ZToReg 0) = Z.eqb s 19 ->
-    UTsN 6 (USt (pcZ 0x2058) regs mem xa lg h) (TrapAt 0x2094 (fun r => YieldRp r /\ YieldV s r) (EqEnv mem xa) lg h).
+    Utility.reg_eqb (getReg regs 14) (ZToReg 0) = Z.eqb s 19 -> getReg regs 11 = a ->
+    UTsN 6 (USt (pcZ 0x2058) regs mem xa lg h) (TrapAt 0x2094 (fun r => YieldRp r /\ YieldV s a r) (EqEnv mem xa) lg h).
   Proof.
-    intros HE H8 Hs H14. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
+    intros HE H8 Hs H14 H11. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
     destruct (Utility.reg_eqb (getReg regs 14) (getReg regs 0)) eqn:Hb.
     - assert (E19: s = 19).
       { rewrite getReg_x0' in Hb. rewrite Hb in H14. symmetry in H14. apply Z.eqb_eq in H14. exact H14. }
       subst s.
       eapply UTbeqt; [pfetch HC HX 22%nat | exact Hb | vm_compute; reflexivity | ]. pcnN 0x2064.
       eapply UTaddi; [pfetch HC HX 25%nat | ]. pcnN 0x2068.
-      eapply UTsN_monoR; [ eapply (phaseN_tail _ _ _ _ _ 0); [exact HE | rsimp; repeat rewrite add_ZToReg32; reflexivity | lia] | lia ].
+      eapply UTsN_monoR; [ eapply (phaseN_tail _ _ _ _ _ 0 a); [exact HE | rsimp; repeat rewrite add_ZToReg32; reflexivity | lia | rsimp; exact H11] | lia ].
     - assert (Hn: s <> 19).
       { intro E. subst s. rewrite getReg_x0' in Hb. rewrite Hb in H14. discriminate H14. }
       eapply UTbeqn; [pfetch HC HX 22%nat | exact Hb | ]. pcnN 0x205c.
@@ -129,17 +130,17 @@ Section ProdN.
       eapply UTjal; [pfetch HC HX 24%nat | vm_compute; reflexivity | ]. pcnN 0x2068.
       assert (En: nextz s = s + 1) by (unfold nextz; rewrite (proj2 (Z.eqb_neq s 19) Hn); reflexivity).
       unfold YieldV. rewrite En.
-      eapply (phaseN_tail _ _ _ _ _ (s + 1)); [exact HE | | lia].
+      eapply (phaseN_tail _ _ _ _ _ (s + 1) a); [exact HE | | lia | rsimp; exact H11].
       rsimp. rewrite H8. repeat rewrite add_ZToReg32. reflexivity.
   Qed.
 
   (** Reprise du producteur à [0x2078] (retour de [sys_send]) jusqu'à l'[ecall] de [sys_yield]. *)
-  Lemma phaseN_send_resume regs mem xa lg h s :
+  Lemma phaseN_send_resume regs mem xa lg h s a :
     UEnv cfgP0 mem xa h ->
-    getReg regs 1 = pcZ 0x2048 -> getReg regs 8 = ZToReg s -> 0 <= s <= 19 ->
-    UTsN 11 (USt (pcZ 0x2078) regs mem xa lg h) (TrapAt 0x2094 (fun r => YieldRp r /\ YieldV s r) (EqEnv mem xa) lg h).
+    getReg regs 1 = pcZ 0x2048 -> getReg regs 8 = ZToReg s -> 0 <= s <= 19 -> getReg regs 11 = a ->
+    UTsN 11 (USt (pcZ 0x2078) regs mem xa lg h) (TrapAt 0x2094 (fun r => YieldRp r /\ YieldV s a r) (EqEnv mem xa) lg h).
   Proof.
-    intros HE Hra Hs0 Hs. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
+    intros HE Hra Hs0 Hs H11. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
     eapply UTjalr; [pfetch HC HX 30%nat | rewrite Hra; vm_compute; reflexivity | ].
     rewrite setReg_0, Hra. pcnN 0x2048.
     eapply UTauipc; [pfetch HC HX 18%nat | ]. pcnN 0x204c.
@@ -154,7 +155,7 @@ Section ProdN.
         replace (0 + 8264 + 88 + s + 1) with (0x20a0 + (s + 1)) by lia; exact Hz1
       | ].
     pcnN 0x2058.
-    eapply (phaseN_beq _ _ _ _ _ s); [exact HE | rsimp; rewrite Hs0; reflexivity | exact Hs | ].
+    eapply (phaseN_beq _ _ _ _ _ s a); [exact HE | rsimp; rewrite Hs0; reflexivity | exact Hs | | rsimp; exact H11].
     rsimp. exact (msgw_next_zero s Hs).
   Qed.
 
