@@ -2,8 +2,9 @@
 
     DÉMONTRÉ : [ecall_link_trap] : soit [u] la machine utilisateur qu'atteint le segment déterministe (relation de
     sortie [Rpm DomU cs User (start s) u]), [t] l'état de trappe qu'elle produit ([TrapState h u t]) et [m] la machine de
-    [phaseS] / [ecall_exec] ([TrapState h m t]) ; si [pc u] et [pc m] sont alignés et si [getNextPc m = getPc m + 4], alors
-    [Rm DomU (start s) (getMachine (mpbase m))] : la machine de trappe [m] est en relation avec l'état réduit [s].
+    [phaseS] / [ecall_exec] ([TrapState h m t]) ; si [pc u] et [pc m] sont alignés, alors
+    [exists n, Rm DomU (mkst (regs s) (pc s) n) (getMachine (mpbase m))] ([n := getNextPc m] : l'entrée de trappe perd le
+    [npc], que le contrat ne lit pas) : la machine de trappe [m] est en relation avec l'état réduit [s].
     Utilise [T8TrapUniq.trapstate_same] (l'entrée de trappe garde registres, mémoire, [xAddrs], journal et [mepc]).
 
     NON FAIT (hypothèses explicites) : [TrapState h u t] pour la machine atteinte par le segment (sémantique de l'[ecall]
@@ -25,20 +26,20 @@ Section ELA.
     TrapState h u t -> TrapState h m t ->
     Zmod.unsigned (RiscvMachine.getPc (getMachine (mpbase u))) mod 4 = 0 ->
     Zmod.unsigned (RiscvMachine.getPc (getMachine (mpbase m))) mod 4 = 0 ->
-    RiscvMachine.getNextPc (getMachine (mpbase m)) = Zmod.add (RiscvMachine.getPc (getMachine (mpbase m))) (bits.of_Z 32 4) ->
     Rpm Dom cs User (start s) u ->
-    Rm Dom (start s) (getMachine (mpbase m)).
+    exists n, Rm Dom (mkst (regs s) (pc s) n) (getMachine (mpbase m)).
   Proof.
-    intros TU TM Hau Ham Hnpc R.
+    intros TU TM Hau Ham R.
     destruct R as ((R1 & R2 & R3 & R4 & R5) & _ & _).
     destruct (trapstate_same h u m t TU TM) as (Er & Em & Ex & El & Epc).
     assert (Epc' : RiscvMachine.getPc (getMachine (mpbase u)) = RiscvMachine.getPc (getMachine (mpbase m))).
     { apply Zmod.unsigned_inj.
       exact (eq_trans (eq_sym (land_m4 _ Hau)) (eq_trans Epc (land_m4 _ Ham))). }
+    refine (ex_intro _ (RiscvMachine.getNextPc (getMachine (mpbase m))) _).
     refine (conj _ (conj _ (conj _ (conj _ _)))).
     - intros r Hr. rewrite <- Er. exact (R1 r Hr).
     - rewrite <- Epc'. exact R2.
-    - rewrite Hnpc, <- Epc'. rewrite <- R2. exact eq_refl.
+    - reflexivity.
     - rewrite <- Em. exact R4.
     - rewrite <- Em. exact R5.
   Qed.

@@ -45,8 +45,7 @@ Section Final.
     (* phaseS *)
     UT mp Q -> (forall v, Q v -> mpmode v = Machine) ->
     (forall v, Q v -> exists m mc, TrapState h0 (sP m mc (of_hw h0) User) v /\
-        Zmod.unsigned (RiscvMachine.getPc m) mod 4 = 0 /\
-        RiscvMachine.getNextPc m = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4)) ->
+        Zmod.unsigned (RiscvMachine.getPc m) mod 4 = 0) ->
     Rz s ->
     exists t m mc, Q t /\ TrapState h0 (sP m mc (of_hw h0) User) t /\ EcallLink s m.
   Proof.
@@ -60,10 +59,10 @@ Section Final.
     assert (Hmt : mpmode t = Machine).
     { destruct TSu as (c & i & m1 & mc1 & _ & _ & _ & _ & _ & Ht & _). rewrite Ht. reflexivity. }
     pose proof (trap_entry_phase Q n mp _ t HUT DU HUs Hmt HQm) as Qt.
-    destruct (HQt t Qt) as (m & mc & TSm & Hal_m & Hnpc_m).
+    destruct (HQt t Qt) as (m & mc & TSm & Hal_m).
     exists t, m, mc. split; [exact Qt|]. split; [exact TSm|].
     refine (conj _ HRz).
-    exact (ecall_link_trap DomU (of_hw h0) h0 s _ (sP m mc (of_hw h0) User) t TSu TSm Hal Hal_m Hnpc_m HR).
+    exact (ecall_link_trap DomU (of_hw h0) h0 s _ (sP m mc (of_hw h0) User) t TSu TSm Hal Hal_m HR).
   Qed.
 End Final.
 

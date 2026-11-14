@@ -173,7 +173,16 @@ Qed.
     cycle ([getNextPc = getPc + 4]) : la relation porte donc sur [start s] ([npc = pc + 4], mêmes registres et mémoire),
     comme [T8Real.Rc]. *)
 Definition EcallLink {mmio_spec : MMIOSpec} (s : st) (m : RiscvMachine.RiscvMachine) : Prop :=
-  Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU (start s) m /\ Rz s.
+  (exists n, Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU (mkst (regs s) (pc s) n) m) /\ Rz s.
+
+Lemma Rz_nxt s n : Rz s -> Rz (mkst (regs s) (pc s) n).
+Proof. intros H x Hx. exact (H x Hx). Qed.
+
+(** Le contrat ne lit que les registres, le [pc] et la mémoire réduite (qui ne dépend que des registres) : il passe d'un
+    état [mkst (regs s) (pc s) n] à [s], quel que soit [n]. *)
+Lemma ecall_contract_conf_nxt Conf addr s n w s' n' :
+  ecall_contract_conf Conf addr (mkst (regs s) (pc s) n) w (mkst (regs s') (pc s') n') -> ecall_contract_conf Conf addr s w s'.
+Proof. intros (A & B & C & D). exact (conj A (conj B (conj C D))). Qed.
 
 Lemma Rz_start s : Rz s -> Rz (start s).
 Proof. intros H x Hx. exact (H x Hx). Qed.
@@ -205,8 +214,8 @@ Proof.
   eapply runsToNonDet.runsTo_weaken; [exact (ecall_contract_conf_img cs curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc Habs Hdiff)|].
   intros s2 (m2 & mc2 & h22 & m & Hs2 & _ & _ & H).
   exists m2, mc2, h22, m. refine (conj Hs2 _).
-  intros addr s s' (L1 & L2) (L3 & L4). apply ecall_contract_conf_start.
-  exact (H addr (start s) (start s') L1 L3 (Rz_start _ L2) (Rz_start _ L4)).
+  intros addr s s' ((n & L1) & L2) ((n' & L3) & L4). apply (ecall_contract_conf_nxt _ _ s n _ s' n').
+  exact (H addr _ _ L1 L3 (Rz_nxt _ n L2) (Rz_nxt _ n' L4)).
 Qed.
 
 Print Assumptions wspec_recv_empty.
