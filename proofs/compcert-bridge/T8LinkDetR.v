@@ -136,6 +136,37 @@ Section DetR.
       exists r, s', b'. split; [|split; assumption]. cbn [det_run]. exists r1, b1. split; assumption.
     - rewrite free.interp_ret in Hi. exists x, s, b. cbn [det_run]. split; [split; reflexivity | split; [exact R | exact Hi]].
   Qed.
+
+  (** Fin de cycle : l'état réduit [fin s1] est en relation [Rc] avec la machine après [updatePc]. *)
+  Lemma rc_fin Dom s1 (b1: RM) : Rm Dom s1 b1 -> Rc Dom (fin s1) (MinimalMMIO.updatePc b1).
+  Proof.
+    intros R1. destruct b1 as [bregs bpc bnpc bmem bxa blog btr].
+    destruct R1 as (R1 & R2 & R3 & R4 & R5). cbn [getRegs getPc getNextPc getMem] in R1, R2, R3, R4, R5.
+    unfold Rc, Rm. unfold MinimalMMIO.updatePc. cbn [getRegs getPc getNextPc getMem withPc withNextPc start fin regs pc npc].
+    refine (conj _ (conj _ (conj _ (conj _ _)))).
+    - intros r Hr. exact (R1 r Hr).
+    - exact R3.
+    - rewrite R3. reflexivity.
+    - intros a. exact (R4 a).
+    - exact R5.
+  Qed.
+
+  (** Un cycle : [execute i] puis [endCycleNormal] est déterministe sur la machine réelle. *)
+  Theorem det_cycle Dom i s (b: RM) P :
+    Rc Dom s b -> stepG Dom i s P ->
+    exists b', det_run (fun a s => interpret_action a s)
+      (free.bind (@ExecuteI.execute M W _ _ _ _ i) (fun _ => (Machine.endCycleNormal : M unit))) b tt b' /\
+      exists s', Rc Dom s' b' /\ P s'.
+  Proof.
+    intros R H.
+    destruct (det_run_restriction Dom _ _ (start s) b _ R H) as (r & s1 & b1 & Hd & R1 & HP).
+    exists (MinimalMMIO.updatePc b1). split.
+    - apply det_run_bind. exists r, b1. split; [exact Hd|].
+      cbn [Machine.endCycleNormal det_run].
+      exists tt, (MinimalMMIO.updatePc b1). split; [apply det_endcycle | split; reflexivity].
+    - exists (fin s1). split; [apply rc_fin; exact R1 | exact HP].
+  Qed.
 End DetR.
 
 Print Assumptions det_run_restriction.
+Print Assumptions det_cycle.
