@@ -159,3 +159,15 @@ Remaining, in order:
 ## Replay of head 80fb1af (2026-11-14)
 
 `scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 329 axiom reports (including `T8StepUniq`, `T8RunsToDet`, `T8TrapUniq`, `T8EcallLinkAsm`, `EcallLink` on `start s`); no new axiom. Since then `T8TrapEntry`, `T8EcallStep`, `T8LinkPriv9`–`11`, `T8LinkSegMain4`–`7`; replay of the head queued.
+
+## `ecall_link_prod` (T8EcallLinkFinal.v) and what follows (2026-11-14)
+
+`ecall_link_prod` proves, for the producer's first `ecall`: if the user segment is a deterministic execution of `n` steps of the privileged machine (`DetSteps XS n mp u`, all states before `u` in User mode, `Rpm DomU (of_hw h0) User (start s) u`), if the instruction at `u`'s `pc` is an executable `ecall` (`ufetchable`, aligned `pc`), if `UT mp Q` with `Q` true only in Machine mode and giving a trap machine `m` (`TrapState`, alignment, `nextPc = pc + 4`) — hypotheses read off the conclusion of `phaseS` —, and if `Rz s`, then there are `t`, `m` with `Q t`, `TrapState h0 m t` and `EcallLink s m` (`Rm DomU (start s) m ∧ Rz s`). The three hypotheses on `Q` are read in `phaseS`; the segment hypothesis comes from `segment_main_prod` (in progress: the three `sw`, then the assembly); `Rz s` comes from `sim_runx_cz`.
+
+Lemmas remaining after the first `ecall`:
+- A1 `ecall_resume_prod`: from the resume machine `m2` of `ecall_exec_img`, build `s'` with `EcallLink s' m2` (by `reduce_Rm` on `m2`, `npc` adjusted, `Rz`) and derive the `ecall` contract premise of `stepsEc` (`ecall_contract_at`) for that `s'`.
+- A2 `resume_code`: `code_inv` and `UEnv` at the resume (`ExecOut`: same code bytes; `Dyn` from `NextRound`) to chain the producer's next segment.
+- B1 `kernel_switch_first_user`: extract from the proof of `ecall_exec` (the other process's phase) the consumer's first user state: `Dyn imgP (Wd 1) …`, `pc = 0x3000`, `UEnv`.
+- B2 `segment_main_cons`: from 0x3018 to the first `ecall` (`sys_recv`), like `segment_main_prod`; B3 `ecall_link_cons`.
+- C1 chaining of rounds: `NextRound`, `Hdiff` (`diff_inv_hdiff`), queues `qs`, `AbsRun` preserved from one round to the next; C2 correspondence between CompCert events and the kernel's messages (`Wspec`, `sys_recv`), not started.
+- D end-to-end theorem (point 7 of the earlier list).

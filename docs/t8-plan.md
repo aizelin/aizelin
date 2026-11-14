@@ -159,3 +159,15 @@ Reste, dans l'ordre :
 ## Rejeu de la tête 80fb1af (2026-11-14)
 
 `scripts/t8-validate.sh` via `~/bl.sh 3` : validation de traduction OK ; 449 théorèmes de la chaîne, 329 relevés d'axiomes (dont `T8StepUniq`, `T8RunsToDet`, `T8TrapUniq`, `T8EcallLinkAsm`, `EcallLink` sur `start s`) ; aucun axiome nouveau. Depuis : `T8TrapEntry`, `T8EcallStep`, `T8LinkPriv9`–`11`, `T8LinkSegMain4`–`7` ; rejeu de la tête en file.
+
+## `ecall_link_prod` (T8EcallLinkFinal.v) et la suite (2026-11-14)
+
+`ecall_link_prod` démontre, pour le premier `ecall` du producteur : si le segment utilisateur est une exécution déterministe de `n` pas de la machine privilégiée (`DetSteps XS n mp u`, tous les états avant `u` en mode User, `Rpm DomU (of_hw h0) User (start s) u`), si l'instruction au `pc` de `u` est un `ecall` exécutable (`ufetchable`, `pc` aligné), si `UT mp Q` avec `Q` vraie seulement en mode Machine et donnant une machine de trappe `m` (`TrapState`, alignement, `nextPc = pc + 4`) — hypothèses qui viennent de la conclusion de `phaseS` —, et si `Rz s`, alors il existe `t`, `m` avec `Q t`, `TrapState h0 m t` et `EcallLink s m` (`Rm DomU (start s) m ∧ Rz s`). Les trois hypothèses sur `Q` se lisent dans `phaseS` ; l'hypothèse du segment vient de `segment_main_prod` (en cours : les trois `sw`, puis l'assemblage) ; `Rz s` vient de `sim_runx_cz`.
+
+Lemmes qui restent après le premier `ecall` :
+- A1 `ecall_resume_prod` : à partir de la machine de reprise `m2` de `ecall_exec_img`, construire `s'` avec `EcallLink s' m2` (par `reduce_Rm` sur `m2`, `npc` ajusté, `Rz`) et en tirer la prémisse de contrat de l'`ecall` de `stepsEc` (`ecall_contract_at`) pour cet `s'`.
+- A2 `resume_code` : `code_inv` et `UEnv` à la reprise (`ExecOut` : mêmes octets du code ; `Dyn` de `NextRound`) pour enchaîner le segment suivant du producteur.
+- B1 `kernel_switch_first_user` : extraire de la preuve d'`ecall_exec` (phase de l'autre processus) le premier état utilisateur du consommateur : `Dyn imgP (Wd 1) …`, `pc = 0x3000`, `UEnv`.
+- B2 `segment_main_cons` : de 0x3018 au premier `ecall` (`sys_recv`), comme `segment_main_prod` ; B3 `ecall_link_cons`.
+- C1 enchaînement des rondes : `NextRound`, `Hdiff` (`diff_inv_hdiff`), files `qs`, `AbsRun` conservés d'une ronde à l'autre ; C2 correspondance des événements CompCert et des messages du noyau (`Wspec`, `sys_recv`), non commencée.
+- D théorème de bout en bout (point 7 de la liste précédente).
