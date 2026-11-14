@@ -5,7 +5,7 @@
     [Writable]), la région est [OwnSt c] : la pile du processus, hors code et rodata.  C'est la garde de store qui manque à
     [T8LinkSeg.interpret_X] (les stores de CompCert visent des blocs [Writable]).
 
-    NON FAIT : [NoWP] le long d'une exécution (alloc, store, free la conservent ; à faire comme [Vinv_alloc] / [Vinv_store]). *)
+    DÉMONTRÉ aussi : [NoWP] conservé par alloc, store, free ([noWP_prod_alloc2] : le bloc alloué est [bfr]), vrai en [m0], donc en [mD] (producteur) et [mC] (consommateur).  NON FAIT : [NoWP] le long des tours de boucle (à ajouter à [InvP] / [InvC]). *)
 From Coq Require Import ZArith List Lia Bool.
 Require Import riscv.Utility.Utility riscv.Utility.Words32Naive riscv.Utility.MkMachineWidth.
 Require Import t8.T8Sim t8.T8Link t8.T8Mem t8.T8Kernel t8.T8KernelSp t8.T8Conf.
@@ -68,7 +68,17 @@ Section P.
     intros b o Hb Hw. destruct (T8Prod.perm0 Hp m0 Hm0 b o Cur Writable Hw) as [(_ & _ & E)|(_ & _ & Hq)];
       [discriminate E | inversion Hq].
   Qed.
+
+  Lemma noWP_prod_D : NoWP_prod (T8Prod.mD m0).
+  Proof.
+    pose proof (noWP_prod0) as N0.
+    destruct (noWP_prod_alloc2 m0 (T8Prod.mA m0) T8Prod.bfr (T8Prod.Vinv0 Hp m0 Hm0) (T8Prod.nb0 Hp m0 Hm0) N0 (T8Prod.alloc_eq Hp m0 Hm0)) as (_ & _ & NA).
+    pose proof (noWP_prod_store _ _ _ _ _ _ NA (T8Prod.st_B Hp m0 Hm0)) as NB.
+    pose proof (noWP_prod_store _ _ _ _ _ _ NB (T8Prod.st_C Hp m0 Hm0)) as NC.
+    exact (noWP_prod_store _ _ _ _ _ _ NC (T8Prod.st_D Hp m0 Hm0)).
+  Qed.
 End P.
+
 Section C.
   Variable Hp : Archi.ptr64 = false.
 
@@ -115,10 +125,20 @@ Section C.
   Proof.
     intros b o Hb Hw. destruct (T8Cons.perm0 Hp m0 Hm0 b o Cur Writable Hw) as (_ & _ & E). discriminate E.
   Qed.
+
+  Lemma noWP_cons_C : NoWP_cons (T8Cons.mC m0).
+  Proof.
+    pose proof (noWP_cons0) as N0.
+    destruct (noWP_cons_alloc2 m0 (T8Cons.mA m0) T8Cons.bfr (T8Cons.Vinv0 Hp m0 Hm0) (T8Cons.nb0 Hp m0 Hm0) N0 (T8Cons.alloc_eq Hp m0 Hm0)) as (_ & _ & NA).
+    pose proof (noWP_cons_store _ _ _ _ _ _ NA (T8Cons.st_B Hp m0 Hm0)) as NB.
+    exact (noWP_cons_store _ _ _ _ _ _ NB (T8Cons.st_C Hp m0 Hm0)).
+  Qed.
 End C.
 Print Assumptions wconfined_prod.
 Print Assumptions wconfined_cons.
 Print Assumptions noWP_prod0.
+Print Assumptions noWP_prod_D.
+Print Assumptions noWP_cons_C.
 Print Assumptions noWP_cons0.
 Print Assumptions noWP_prod_alloc2.
 Print Assumptions noWP_cons_alloc2.
