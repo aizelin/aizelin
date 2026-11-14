@@ -130,3 +130,7 @@ MinimalMMIO's `interpret_action` is a function (post applied once, `fail` for fa
 ## Replay of head 9bfc9e1 (2026-11-14)
 
 `scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 226 axiom reports (T8Real, T8Kernel and the links, including `T8SemCW` and `T8LinkPriv` to `T8LinkPriv5`); no new axiom. Since then `T8LinkPrivG`/`G2` (`stepGP`/`leakP`, 31 forms), `T8LinkPriv6` (`xs_runN_unique`), `T8PmpStack` (`pmp_gate_stack`), `T8LinkSegProd` (`segment_crt0`) were added to the script; replay of the head queued. Remaining for `EcallLink`: code preservation on the privileged machine (`Hcons`, t8-kernel-link), the store-free version of `det_run1_priv` (`Hcode` of the crt0), then assembling the segment of `main` and chaining the rounds.
+
+## Replay of head 8431f26 (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 295 axiom reports (T8Real, T8Kernel and the links, including `T8LinkPrivG`/`G2`, `T8LinkPriv6`, `T8PmpStack`, `T8LinkSegProd`); no new axiom. Since then `T8LinkPriv7`/`8` (store-free steps: `same_base`), `T8LinkSegProd2` (`segment_crt0_free`); replay of the head queued. `segment_crt0_free`: the crt0 on the privileged machine with no invariant, hypotheses = facts about the initial machine (decoded words, `load_Z`, `isXAddr4`, fetch gate); still to derive from `UEnv` (`prod_crt0_priv`).
