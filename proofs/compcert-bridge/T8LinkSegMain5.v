@@ -38,7 +38,31 @@ Section Inv5.
     intros Hk Hb. pose proof (T8Real.urange a) as Ra. rewrite Zmod.unsigned_add. rewrite bits.unsigned_of_Z_small by lia.
     rewrite Z.mod_small by lia. reflexivity.
   Qed.
+
+  (** [CodeAtP] d'une machine intermédiaire : ses octets de code et ses xaddrs sont ceux de la machine initiale. *)
+  Lemma codeAtP_of_inv cs md (mem0 : Mem) xa0 (mp : MPrivMachine) (i : InstructionI) (w : W) (pcv : W) :
+    code_inv mem0 xa0 mp ->
+    getPc (getMachine (mpbase mp)) = pcv ->
+    0x2000 <= Zmod.unsigned pcv -> Zmod.unsigned pcv + 4 <= 0x3000 ->
+    decode RV32IM (Zmod.unsigned w) = IInstruction i ->
+    coqutil.Map.Memory.load_Z mem0 pcv 4 = Some (Zmod.unsigned w) ->
+    isXAddr4 pcv xa0 ->
+    pmp_gate Fetch cs md (ld_access Fetch) (regToZ_unsigned pcv) 4 = true ->
+    CodeAtP cs md mp i.
+  Proof.
+    intros [Hc1 Hc2] Hpc Hlo Hhi Hdec HL0 HX0 Hg.
+    exists w. subst pcv. refine (conj Hdec (conj _ (conj _ Hg))).
+    - rewrite (load_Z_ext (getMem (getMachine (mpbase mp))) mem0 (getPc (getMachine (mpbase mp))) 4); [exact HL0|].
+      intros k Hk. apply Hc1. rewrite (unsigned_add_small _ (Z.of_nat k)) by lia. lia.
+    - unfold isXAddr4 in *. destruct HX0 as (X0 & X1 & X2 & X3).
+      refine (conj _ (conj _ (conj _ _))).
+      + apply Hc2; [lia | exact X0].
+      + apply Hc2; [ | exact X1]. change (1) with (Z.of_nat 1). rewrite (unsigned_add_small _ 1) by lia. lia.
+      + apply Hc2; [ | exact X2]. rewrite (unsigned_add_small _ 2) by lia. lia.
+      + apply Hc2; [ | exact X3]. rewrite (unsigned_add_small _ 3) by lia. lia.
+  Qed.
 End Inv5.
 
 Print Assumptions load_Z_ext.
 Print Assumptions unsigned_add_small.
+Print Assumptions codeAtP_of_inv.
