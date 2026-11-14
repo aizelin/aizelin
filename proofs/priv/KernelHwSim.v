@@ -1,6 +1,6 @@
 (** * T14 lot 5.1 : simulation par cycles d'une exécution matérielle et borne en cycles.
 
-    Interface formelle du dernier maillon de T14 (docs/t14-borne-cycles.md §7) : une exécution matérielle est vue par sa
+    Interface formelle du dernier maillon de T14 (docs/t14-borne-cycles.md §4) : une exécution matérielle est vue par sa
     projection sur la machine de spécification, indexée par les cycles d'horloge.  [HwSim step exec ret] : [ret c] dit
     qu'un pas de la spécification est fait au cycle [c] ; alors l'état de la spécification passe d'un état [exec c] à une
     issue de [step] ([IsOutcome] : l'état suivant appartient à tout majorant [mid] des issues), sinon il ne change pas.
@@ -112,21 +112,24 @@ Section HwSim.
       après l'autre), on indexe la simulation par les pas et on mesure le temps par [time] (croissante) : [time i] est le
       cycle auquel l'état avant le pas [i] est disponible.  [HG] : à partir de tout indice [i], un pas retirant [j >= i]
       laisse l'état suivant disponible au plus 9 cycles après celui de [i]. *)
-  Theorem cycles_bound_T (R : nat -> State -> Prop) (ret : nat -> bool) (time : nat -> nat) (P : State -> Prop) :
+  (** [ok i] : l'indice [i] est dans la partie de l'exécution où la propriété des 9 cycles vaut (après la fin du
+      chargement) ; elle est stable par avancement ([Hok]). *)
+  Theorem cycles_bound_T (R : nat -> State -> Prop) (ret : nat -> bool) (time : nat -> nat) (ok : nat -> Prop) (P : State -> Prop) :
     HwSimR R ret ->
     (forall i j, i <= j -> time i <= time j) ->
-    (forall i, exists j, i <= j /\ ret j = true /\ time (S j) <= time i + 9) ->
-    forall n i s, R i s -> runsToN step n s P ->
+    (forall i j, i <= j -> ok i -> ok j) ->
+    (forall i, ok i -> exists j, i <= j /\ ret j = true /\ time (S j) <= time i + 9) ->
+    forall n i s, ok i -> R i s -> runsToN step n s P ->
       exists d s', i <= d /\ time d <= time i + 9 * n /\ R d s' /\ P s'.
   Proof.
-    intros Hs Hmono HG n i s HR Hr. revert i HR.
-    induction Hr as [n s P0 HP | n s P0 mid Hstep Hmid IH]; intros i HR.
+    intros Hs Hmono Hok HG n i s Hoki HR Hr. revert i Hoki HR.
+    induction Hr as [n s P0 HP | n s P0 mid Hstep Hmid IH]; intros i Hoki HR.
     - exists i, s. repeat split; auto; lia.
-    - destruct (HG i) as (j & Hij & Hj & Ht).
+    - destruct (HG i Hoki) as (j & Hij & Hj & Ht).
       assert (Hjw : j <= i + (j - i)) by lia.
       destruct (window_step R ret Hs (j - i) i s mid HR Hstep (ex_intro _ j (conj Hij (conj Hjw Hj))))
         as (i1 & s1 & A & B & C & D).
-      destruct (IH s1 C i1 D) as (d & s' & E & F & G & H).
+      destruct (IH s1 C i1 (Hok i i1 ltac:(lia) Hoki) D) as (d & s' & E & F & G & H).
       pose proof (Hmono i1 (S j) ltac:(lia)) as M1.
       exists d, s'. repeat split; auto; lia.
   Qed.

@@ -139,11 +139,15 @@ Section HwSim52.
 
     (** ** Avec l'horloge (lot 5.3) : [cyc i] est le cycle d'horloge du pas [i] de Kami (plusieurs pas par cycle : les
         règles d'un cycle de Verilog, dans l'ordre de l'ordonnanceur de [bsc], T3).  [Hgap_K] : toute fenêtre de 9 cycles
-        contient un cycle où tire une règle retirante de T14.4 (la propriété matérielle, alignée sur les règles de Kami ;
-        elle se déduit de [f_retire] de [top_gap_props.v] à une instruction près, voir docs/t14-borne-cycles.md §7). *)
+        contient un cycle où tire une règle retirante de T14.4 (la propriété matérielle, à aligner sur les règles de Kami :
+        [f_retire] de [top_gap_props.v] n'est pas la liste [retiring], voir docs/t14-borne-cycles.md §4). *)
     Variable cyc : nat -> nat.
     Hypothesis Hcyc_mono : forall i j, (i <= j)%nat -> (cyc i <= cyc j)%nat.
-    Hypothesis Hgap_K : forall c, exists j, (c <= cyc j)%nat /\ (cyc j <= c + 8)%nat /\ retb (ls j) = true.
+    (** [c0] : cycle à partir duquel le chargement du programme est terminé (la propriété matérielle remet son compteur
+        à zéro tant que [pinit] est faux : elle ne vaut qu'après) ; [Hgap_K] ne porte que sur les fenêtres qui commencent
+        à partir de [c0]. *)
+    Variable c0 : nat.
+    Hypothesis Hgap_K : forall c, (c0 <= c)%nat -> exists j, (c <= cyc j)%nat /\ (cyc j <= c + 8)%nat /\ retb (ls j) = true.
 
     (** Le cycle auquel l'état avant le pas [i] est disponible. *)
     Definition time (i: nat) : nat := match i with O => O | S k => S (cyc k) end.
@@ -154,9 +158,9 @@ Section HwSim52.
       simpl. pose proof (Hcyc_mono i j ltac:(lia)). lia.
     Qed.
 
-    Lemma gap_idx : forall i, exists j, (i <= j)%nat /\ retb (ls j) = true /\ (time (S j) <= time i + 9)%nat.
+    Lemma gap_idx : forall i, (c0 <= time i)%nat -> exists j, (i <= j)%nat /\ retb (ls j) = true /\ (time (S j) <= time i + 9)%nat.
     Proof.
-      intros i. destruct (Hgap_K (time i)) as (j & H1 & H2 & H3).
+      intros i Hc. destruct (Hgap_K (time i) Hc) as (j & H1 & H2 & H3).
       exists j. split; [|split; [exact H3|]].
       - destruct i as [|k]; [lia|]. simpl in H1.
         destruct (Nat.le_gt_cases j k) as [H|H]; [|lia].
@@ -165,12 +169,13 @@ Section HwSim52.
     Qed.
 
     Theorem p4mm_cycles_bound (P: PM -> Prop) (n: nat) (i: nat) (s: PM) :
-      RR i s -> KernelCount.runsToN (fun (s0: PM) (P0: PM -> Prop) => pstep s0 P0) n s P ->
+      (c0 <= time i)%nat -> RR i s -> KernelCount.runsToN (fun (s0: PM) (P0: PM -> Prop) => pstep s0 P0) n s P ->
       exists d s', (i <= d)%nat /\ (time d <= time i + 9 * n)%nat /\ RR d s' /\ P s'.
     Proof.
-      intros HR Hr.
-      exact (KernelHwSim.cycles_bound_T (fun (s0: PM) (P0: PM -> Prop) => pstep s0 P0) RR (fun i => retb (ls i)) time P
-               p4mm_hwsimR time_mono gap_idx n i s HR Hr).
+      intros Hc HR Hr.
+      exact (KernelHwSim.cycles_bound_T (fun (s0: PM) (P0: PM -> Prop) => pstep s0 P0) RR (fun i => retb (ls i)) time
+               (fun i => (c0 <= time i)%nat) P
+               p4mm_hwsimR time_mono (fun i j Hij Hi => Nat.le_trans _ _ _ Hi (time_mono i j Hij)) gap_idx n i s Hc HR Hr).
     Qed.
   End Run.
 End HwSim52.

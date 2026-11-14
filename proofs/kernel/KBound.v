@@ -7,7 +7,7 @@
     [gap_deadline] : si une suite de retraits [ret : nat -> Prop] a au moins un retrait dans toute fenêtre de neuf
     cycles (la propriété [GAP_N = 8] de verif/formal/top_gap_props.v, résultat de SymbiYosys), alors le [k]-ième
     retrait depuis le cycle [c] a lieu avant [c + 9 k].  Aucun axiome.  Le pont « un retrait du Verilog = un pas de la
-    spécification » reste hors de ce fichier (docs/t14-borne-cycles.md §3). *)
+    spécification » reste hors de ce fichier (docs/t14-borne-cycles.md §4). *)
 
 Require Import Coq.Arith.Arith Coq.micromega.Lia.
 Require Import riscv.Utility.runsToNonDet.

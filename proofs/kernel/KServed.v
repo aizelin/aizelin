@@ -6,7 +6,7 @@
     [KImageHex2.img_dom]) et son journal est un [outlog j] (que des écritures au port 0x1001200c, [KHwOut]).  Un accès
     de la spécification à une adresse hors de la mémoire est un accès MMIO, qui s'écrit au journal : il n'y en a donc
     qu'au port, un registre servi par [system.v].  C'est l'hypothèse [f_lost = 0] de [full_gap_prove]
-    (docs/t14-borne-cycles.md §7), au niveau de la spécification. *)
+    (docs/t14-borne-cycles.md §4), au niveau de la spécification. *)
 
 Require Import Coq.Lists.List.
 Import ListNotations.
