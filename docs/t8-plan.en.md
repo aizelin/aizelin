@@ -138,3 +138,16 @@ MinimalMMIO's `interpret_action` is a function (post applied once, `fail` for fa
 ## Replay of head 29ef2d8 (2026-11-14)
 
 `scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 303 axiom reports (including `T8LinkPriv7`/`8`, `T8LinkSegProd2`: `segment_crt0_free`); no new axiom. Since then `T8LinkSegProd3`/`4` (`prod_crt0_priv`), `T8LinkSegCons` (`cons_crt0_priv`), `T8LinkSegMain`/`2`/`3` (entry path of `main`: `main_path_prod`, `code_inv`, PMP gates of the `Lbu`, `uenv_prod_fetch`); replay of the head queued. Remaining: `store_cons` (the three prologue `sw` preserve `code_inv`), generic `Hcons` for the loops (t8-kernel-link), then assembling `EcallLink`.
+
+## What separates the current state from a proved `EcallLink` (2026-11-14)
+
+Done: start (`T8LinkStart1`–`5`, `first_user_prod_link`), crt0 on the privileged machine with no invariant (`prod_crt0_priv`, `cons_crt0_priv`), deterministic steps (`T8LinkDet*`, `T8LinkPriv*`, `xs_runN_unique`), `stepGP`/`leakP` forms, PMP gates of code and stack, `WConfined`/`NoWP`, `store_wr`, `Rz` along segments (`sim_runx_cz`), entry of `main` (`main_path_prod`, `uenv_prod_fetch`).
+
+Remaining, in order:
+1. `store_cons`: the three prologue `sw` preserve `code_inv` (t8-concrete-run, in progress); generic `interpret_priv_X` (`Hcons`) for the loops (t8-kernel-link).
+2. `segment_main_prod`: `xs_runN_unique` instantiated on the 13 steps of `main` up to the first `ecall`, with the `CodeAtP` / gate hypotheses derived from `UEnv`.
+3. Identifying the reduced state: the one of the CompCert simulation (`sim_runx_cz`, by `T8Sim.step`) is that of the privileged segment (`T8Sim.step` is a function: a uniqueness lemma to write).
+4. Link `runsTo XS` ↔ deterministic execution: the trap machine quantified by `ecall_exec_img` is the one reached after the segment (the `ecall` step itself is the trap); lemma to write.
+5. `EcallLink s m`: `Rm DomU s m` (point 3 and `Rpm`) and `Rz s` (`sim_runx_cz`), for the trap machine `m`; then `EcallLink s' m2` after the resume (`Dyn` of the next round).
+6. The consumer's start after a context switch and the chaining of rounds (`NextRound`, `Hdiff`, queues `qs`).
+7. End-to-end theorem: compose `sim_runx_cz`, `ecall_end_to_end_at`, `EcallLink`; axiom report; `tcb.md` updated (the named hypothesis `EcallLink` disappears for the first `ecall`, remains for the following ones until 6 is done).

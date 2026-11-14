@@ -138,3 +138,16 @@ Lot (a) d'`EcallLink`, avancement : `T8LinkStart.v` (octets des deux binaires = 
 ## Rejeu de la tête 29ef2d8 (2026-11-14)
 
 `scripts/t8-validate.sh` via `~/bl.sh 3` : validation de traduction OK ; 449 théorèmes de la chaîne, 303 relevés d'axiomes (dont `T8LinkPriv7`/`8`, `T8LinkSegProd2` : `segment_crt0_free`) ; aucun axiome nouveau. Depuis : `T8LinkSegProd3`/`4` (`prod_crt0_priv`), `T8LinkSegCons` (`cons_crt0_priv`), `T8LinkSegMain`/`2`/`3` (chemin d'entrée de `main` : `main_path_prod`, `code_inv`, gardes PMP du `Lbu`, `uenv_prod_fetch`) ; rejeu de la tête en file. Reste : `store_cons` (les trois `sw` du prologue conservent `code_inv`), `Hcons` générique pour les boucles (t8-kernel-link), puis l'assemblage d'`EcallLink`.
+
+## Ce qui sépare l'état actuel d'`EcallLink` démontrée (2026-11-14)
+
+Acquis : départ (`T8LinkStart1`–`5`, `first_user_prod_link`), crt0 sur la machine privilégiée sans invariant (`prod_crt0_priv`, `cons_crt0_priv`), pas déterministes (`T8LinkDet*`, `T8LinkPriv*`, `xs_runN_unique`), formes `stepGP`/`leakP`, gardes PMP du code et de la pile, `WConfined`/`NoWP`, `store_wr`, `Rz` le long des segments (`sim_runx_cz`), entrée de `main` (`main_path_prod`, `uenv_prod_fetch`).
+
+Reste, dans l'ordre :
+1. `store_cons` : les trois `sw` du prologue conservent `code_inv` (t8-concrete-run, en cours) ; version générique `interpret_priv_X` (`Hcons`) pour les boucles (t8-kernel-link).
+2. `segment_main_prod` : `xs_runN_unique` instancié sur les 13 pas de `main` jusqu'au premier `ecall`, avec les hypothèses `CodeAtP` / gardes dérivées de `UEnv`.
+3. Identification de l'état réduit : celui de la simulation CompCert (`sim_runx_cz`, par `T8Sim.step`) est celui du segment privilégié (`T8Sim.step` est une fonction : lemme d'unicité à écrire).
+4. Lien `runsTo XS` ↔ exécution déterministe : la machine de trappe quantifiée par `ecall_exec_img` est celle atteinte après le segment (le pas de l'`ecall` lui-même est la trappe) ; lemme à écrire.
+5. `EcallLink s m` : `Rm DomU s m` (point 3 et `Rpm`) et `Rz s` (`sim_runx_cz`), pour la machine `m` de la trappe ; puis `EcallLink s' m2` après la reprise (`Dyn` de la ronde suivante).
+6. Départ du consommateur après changement de contexte et enchaînement des rondes (`NextRound`, `Hdiff`, files `qs`).
+7. Théorème de bout en bout : composer `sim_runx_cz`, `ecall_end_to_end_at`, `EcallLink` ; relevé d'axiomes ; `tcb.md` mis à jour (l'hypothèse nommée `EcallLink` disparaît pour le premier `ecall`, reste pour les suivants tant que 6 n'est pas fait).
