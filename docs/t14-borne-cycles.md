@@ -53,3 +53,7 @@ Estimation : 3 à 5 semaines pour (a) et la rédaction de la réduction ; (b) n'
 ## 5. Reproduction
 
 `scripts/kernel-build.sh` compile `proofs/kernel` et relève les `Print Assumptions` (dont `KHwCycles.hw_char_cycles`, `KResetN.reset_boot_steps`, `KServed.hw_served`, `KamiHwLoaded.loaded_stable`). Les fichiers de comptage `KernelUTN`, `KernelUProdN`, `KernelUConsN`, `KernelUSysN`, `KernelMTN`, `KernelSnipN`, `KernelMT2N`, `KernelBootN`, `KCycleN`, `KSafeN`, `KResetN` sont engendrés par `scripts/mk-utn.py`, `mk-mtn.py`, `mk-bootn.py`, `mk-cyclen.py`, `mk-leafn.py`, `mk-resetn.py` ; `KHwCycles.v` est tenu à la main. Propriétés SymbiYosys : `scripts/formal-system.sh` (`top_gap_prove`, `full_gap_prove`) ; `full_load_prove` et `full_load_mut` (`verif/formal/top.sby`) se lancent à la main. Les 4 255 cycles par caractère mesurés sont dans `t14-progres-pipeline.md`.
+
+## 6. Reprise
+
+Rejeu de la fusion de `main` (171e44d) dans la branche, commit 52fcfcc, sur le second PC (`~/cc-mine`, base bedrock2 de `~/iso-clone-5ac4e10`) : `make processor` vert (tous les fichiers de comptage et `KamiHwLoaded` compilent), `kernel-build.sh` arrivé à son dernier fichier (`KServed`) ; le relevé des `Print Assumptions` est en cours. Journaux : `~/cc-mine.out`, `~/cc-mine-make.log`, `~/cc-mine-kb.log`. À relever : fin de `~/cc-mine.out` (ligne `kernel-build rc=`), axiomes de `KHwCycles.hw_char_cycles`, `KServed.hw_served`, `KResetN.reset_boot_steps`, `KamiHwLoaded.loaded_stable`.
