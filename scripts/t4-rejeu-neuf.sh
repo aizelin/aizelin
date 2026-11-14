@@ -44,6 +44,7 @@ step() {  # nom, commande...
   echo "==> $n"; "$@" > "$W/$n.log" 2>&1; res[$n]=$?
   tail -4 "$W/$n.log" | sed 's/^/      /'; echo "    $n : code ${res[$n]}"
 }
+[ -f deps/bedrock2/deps/kami/Kami/Ext/Ocaml/Target.ml ] && sha256sum deps/bedrock2/deps/kami/Kami/Ext/Ocaml/Target.ml >> "$W/PROVENANCE.txt"
 if [ -z "${SKIP_REGEN:-}" ]; then
   step regen env GEN_OUT="$GEN" IADDR=12 bash scripts/regen-verilog.sh
   [ -f "$GEN/mkTop.v" ] && ( cd "$GEN" && sha256sum mkTop.v mkBramInst.v ) >> "$W/PROVENANCE.txt"
