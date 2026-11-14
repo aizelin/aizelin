@@ -48,11 +48,11 @@ Proof.
   cbn [ok_redS] in Hok. destruct Hok as (Hi & Hr).
   cbn [map steps fold_left].
   destruct i; try (cbn [okI] in Hi; contradiction); cbn [redS].
+  - rewrite step_lbu. cbv beta. exact (IH _ P Hr).
   - rewrite step_addi. cbv beta. exact (IH _ P Hr).
   - rewrite step_auipc. cbv beta. exact (IH _ P Hr).
-  - rewrite step_add. cbv beta. exact (IH _ P Hr).
   - rewrite step_sw. cbv beta. exact (IH _ P Hr).
-  - rewrite step_lbu. cbv beta. exact (IH _ P Hr).
+  - rewrite step_add. cbv beta. exact (IH _ P Hr).
   - cbn [okI] in Hi. rewrite (step_jal s _ _ P Hi). cbv beta. exact (IH _ P Hr).
 Qed.
 
