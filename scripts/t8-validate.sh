@@ -121,7 +121,7 @@ cp "$root/proofs/compcert-bridge/T8Sem.v" "$R"/
 (cd "$R" && rocq c "${flags[@]}" T8Sem.v > T8Sem.log 2>&1) || { grep -v "^Warning" "$R/T8Sem.log" | head -30; echo "ÉCHEC : T8Sem" >&2; exit 1; }
 # Boucles sur le contrat confiné : invariants InvP/InvC, puis producer/consumer_run_loop_sys_c (sim_runx_c).
 if [ $KERNEL = 1 ]; then
-  for f in T8ProdInv T8ConsInv T8SemC T8ConfW T8ProdInvW T8ConsInvW T8SemCW T8LinkDet T8LinkDetM T8LinkDetR T8LinkW T8LinkPriv T8LinkPriv2 T8LinkPriv3 T8LinkPriv4 T8LinkPriv5 T8LinkPrivG T8LinkPrivG2 T8LinkPriv6 T8PmpStack T8LinkSegProd T8LinkPriv7 T8LinkPriv8 T8LinkSegProd2 T8LinkSegProd3 T8LinkSegProd4 T8LinkSegCons T8LinkSegMain T8LinkSegMain2 T8LinkSegMain3 T8LinkPriv9 T8LinkSegMain4 T8LinkPriv10 T8LinkPriv11 T8LinkSegModes T8LinkSegModesC T8LinkSegMain5 T8LinkSegMain6 T8LinkSegMain7 T8LinkSegMain8 T8LinkSegRz T8LinkSegMain9 T8LinkSegMain10 T8LinkSegMain11 T8LinkSegMain12 T8EcallFirstProd T8EcallFirstProdBoot T8EcallFirstProdBootEnv T8LinkConsB T8EcallLinkFinal T8EcallResume T8ResumeFacts; do
+  for f in T8ProdInv T8ConsInv T8SemC T8ConfW T8ProdInvW T8ConsInvW T8SemCW T8LinkDet T8LinkDetM T8LinkDetR T8LinkW T8LinkPriv T8LinkPriv2 T8LinkPriv3 T8LinkPriv4 T8LinkPriv5 T8LinkPrivG T8LinkPrivG2 T8LinkPriv6 T8PmpStack T8LinkSegProd T8LinkPriv7 T8LinkPriv8 T8LinkSegProd2 T8LinkSegProd3 T8LinkSegProd4 T8LinkSegCons T8LinkSegMain T8LinkSegMain2 T8LinkSegMain3 T8LinkPriv9 T8LinkSegMain4 T8LinkPriv10 T8LinkPriv11 T8LinkSegModes T8LinkSegModesC T8LinkSegMain5 T8LinkSegMain6 T8LinkSegMain7 T8LinkSegMain8 T8LinkSegRz T8LinkSegMain9 T8LinkSegMain10 T8LinkSegMain11 T8LinkSegMain12 T8EcallFirstProd T8EcallFirstProdBoot T8EcallFirstProdBootEnv T8LinkConsB T8LinkConsC1 T8LinkConsC2 T8LinkConsC3 T8EcallFirstCons T8EcallLinkFinal T8EcallResume T8ResumeFacts; do
     cp "$root/proofs/compcert-bridge/$f.v" "$R"/
     (cd "$R" && rocq c "${pflags[@]}" -Q "$KB" '' $f.v > $f.log 2>&1) || { grep -v "^Warning" "$R/$f.log" | head -30; echo "ÉCHEC : $f" >&2; exit 1; }
   done
@@ -202,7 +202,11 @@ fi
   for th in runsTo_of_det ecall1_link_core; do echo "Print Assumptions T8EcallFirstProd.$th."; done
   echo "Print Assumptions T8EcallFirstProdBoot.Rm_of_trap."
   for th in dyn_hw_ok ecall1_link_boot; do echo "Print Assumptions T8EcallFirstProdBootEnv.$th."; done
-  for th in codeAtPC_of_inv code_invC_sw straight_lineC one_stepC jal_stepC sw_stepC; do echo "Print Assumptions T8LinkConsB.$th."; done; fi
+  for th in codeAtPC_of_inv code_invC_sw straight_lineC one_stepC jal_stepC sw_stepC; do echo "Print Assumptions T8LinkConsB.$th."; done
+  for th in uenv_cons_fetchok main_prefix_cons; do echo "Print Assumptions T8LinkConsC1.$th."; done
+  echo "Print Assumptions T8LinkConsC2.main_rest_cons."
+  for th in segment_main_cons ufetchable_ecall_cons; do echo "Print Assumptions T8LinkConsC3.$th."; done
+  echo "Print Assumptions T8EcallFirstCons.ecall1_link_core_cons."; fi
 } > "$R/T8Assump2.v"
 kf=(); [ $KERNEL = 1 ] && kf=(-Q "$KB" '')
 (cd "$R" && rocq c "${pflags[@]}" "${kf[@]}" T8Assump2.v > T8Assump2.log 2>&1) || { head -30 "$R/T8Assump2.log"; exit 1; }
