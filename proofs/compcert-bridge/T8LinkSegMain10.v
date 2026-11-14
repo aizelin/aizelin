@@ -16,7 +16,7 @@ Require Import riscv.Platform.RiscvMachine riscv.Platform.MinimalMMIO riscv.Plat
 Require Import processor.PrivPlatform processor.PmpSpec riscv.Spec.CSRField.
 Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Real t8.T8LinkDet t8.T8LinkPriv t8.T8LinkPriv4 t8.T8LinkPrivG t8.T8LinkPrivG2
   t8.T8LinkPriv6 t8.T8LinkPriv7 t8.T8LinkCrt0 t8.T8Link t8.T8LinkSegMain t8.T8LinkSegMain5 t8.T8LinkSegMain6 t8.T8LinkSegMain7
-  t8.T8LinkSegMain8 t8.T8LinkSegMain9.
+  t8.T8LinkSegMain8 t8.T8LinkSegMain9 t8.T8LinkSegModes.
 Import ListNotations.
 Local Open Scope Z_scope.
 
@@ -53,14 +53,14 @@ Section Rest.
     FetchOK cs md mem0 xa0 0x2040 (Lbu 11 13 0) -> FetchOK cs md mem0 xa0 0x2044 (Jal 1 44) ->
     FetchAll cs md mem0 xa0 0x2070 [Addi 17 0 1] ->
     exists mp' s', det_run interp_action_priv (runN 8) mp tt mp' /\ code_inv mem0 xa0 mp' /\
-      Rpm Dom cs md (start s') mp' /\ pc s' = ZToReg 0x2074 /\ getr s' 17 = ZToReg 1.
+      Rpm Dom cs md (start s') mp' /\ pc s' = ZToReg 0x2074 /\ getr s' 17 = ZToReg 1 /\ ModeChain md 8 mp.
   Proof.
     intros Hpc R Hinv FA FB FL FJ FC.
     (* Addi 8 0 0 ; Addi 10 0 0 *)
     set (lA := [Addi 8 0 0; Addi 10 0 0]).
     assert (HlA : all_rf lA) by (cbn; repeat split; lia).
     destruct (straight_line Dom cs md mem0 xa0 lA 0x202c s5 mp HlA ltac:(lia) ltac:(cbn; lia) Hpc R Hinv FA)
-      as (mpA & HdA & HiA & RA).
+      as (mpA & HdA & HiA & RA & HMA).
     set (sA := run_red lA s5) in *.
     assert (HpcA : pc sA = ZToReg 0x2034).
     { assert (E1 : pc (red (Addi 8 0 0) s5) = ZToReg (0x202c + 4)) by (apply red_pc; [cbn; lia | exact Hpc]).
@@ -72,7 +72,7 @@ Section Rest.
     set (lB := [Auipc 11 0; Addi 11 11 108; Add 13 11 8]).
     assert (HlB : all_rf lB) by (cbn; repeat split; lia).
     destruct (straight_line Dom cs md mem0 xa0 lB 0x2034 sA mpA HlB ltac:(lia) ltac:(cbn; lia) HpcA RA HiA FB)
-      as (mpB & HdB & HiB & RB).
+      as (mpB & HdB & HiB & RB & HMB).
     set (sB := run_red lB sA) in *.
     assert (HpcB : pc sB = ZToReg 0x2040).
     { assert (E1 : pc (red (Auipc 11 0) sA) = ZToReg (0x2034 + 4)) by (apply red_pc; [cbn; lia | exact HpcA]).
@@ -103,11 +103,20 @@ Section Rest.
     set (lC := [Addi 17 0 1]).
     assert (HlC : all_rf lC) by (cbn; repeat split; lia).
     destruct (straight_line Dom cs md mem0 xa0 lC 0x2070 sJ mpJ HlC ltac:(lia) ltac:(cbn; lia) HpcJ RJ HiJ FC)
-      as (mpC & HdC & HiC & RC).
-    exists mpC, (run_red lC sJ). refine (conj _ (conj HiC (conj RC (conj _ _)))).
+      as (mpC & HdC & HiC & RC & HMC).
+    exists mpC, (run_red lC sJ). refine (conj _ (conj HiC (conj RC (conj _ (conj _ _))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ HdA HdB) HdL) HdJ) HdC).
     - subst lC. cbn [run_red fold_left red]. rewrite pc_adv, pc_setr, HpcJ. rewrite zadd_zreg. reflexivity.
     - subst lC. cbn [run_red fold_left red]. rewrite gs_same by lia. rewrite getr_zero, zadd_zreg. reflexivity.
+    - pose proof (det_run_runN_app _ _ _ _ _ HdA HdB) as DB.
+      pose proof (det_run_runN_app _ _ _ _ _ DB HdL) as DL.
+      pose proof (det_run_runN_app _ _ _ _ _ DL HdJ) as DJ.
+      exact (chain_seq md (2 + 3 + 1 + 1) 1 mp mpJ DJ
+               (chain_seq md (2 + 3 + 1) 1 mp mpL DL
+                  (chain_seq md (2 + 3) 1 mp mpB DB (chain_seq md 2 3 mp mpA HdA HMA HMB)
+                     (chain_one md mpB (proj2 (proj2 RB))))
+                  (chain_one md mpL (proj2 (proj2 RL))))
+               HMC).
   Qed.
 End Rest.
 

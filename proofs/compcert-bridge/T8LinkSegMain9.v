@@ -18,7 +18,7 @@ Require Import riscv.Platform.RiscvMachine riscv.Platform.MinimalMMIO riscv.Plat
 Require Import processor.PrivPlatform processor.PmpSpec riscv.Spec.CSRField.
 Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Real t8.T8LinkDet t8.T8LinkPriv t8.T8LinkPriv4 t8.T8LinkPrivG t8.T8LinkPrivG2
   t8.T8LinkPriv6 t8.T8LinkPriv7 t8.T8LinkCrt0 t8.T8Link t8.T8LinkSegMain t8.T8LinkSegMain5 t8.T8LinkSegMain6 t8.T8LinkSegMain7
-  t8.T8LinkSegMain8.
+  t8.T8LinkSegMain8 t8.T8LinkSegModes.
 Import ListNotations.
 Local Open Scope Z_scope.
 
@@ -85,13 +85,13 @@ Section Prefix.
     FetchOK cs md mem0 xa0 0x2028 (Sw 2 8 8) ->
     exists mp' s', det_run interp_action_priv (runN 5) mp tt mp' /\ code_inv mem0 xa0 mp' /\
       Rpm Dom cs md (start s') mp' /\ pc s' = ZToReg 0x202c /\
-      (forall r, 0 <= r < 32 -> getr s' r = getr (run_red [Addi 30 2 0; Addi 2 2 (-16)] s0) r).
+      (forall r, 0 <= r < 32 -> getr s' r = getr (run_red [Addi 30 2 0; Addi 2 2 (-16)] s0) r) /\ ModeChain md 5 mp.
   Proof.
     intros Hpc Hsp R Hinv HF0 HF2 HF3 HF4.
     set (l0 := [Addi 30 2 0; Addi 2 2 (-16)]).
     assert (Hl0 : all_rf l0) by (cbn; repeat split; lia).
     destruct (straight_line Dom cs md mem0 xa0 l0 0x2018 s0 mp Hl0 ltac:(lia) ltac:(cbn; lia) Hpc R Hinv HF0)
-      as (mp2 & Hd2 & Hi2 & R2).
+      as (mp2 & Hd2 & Hi2 & R2 & HM2).
     set (s2 := run_red l0 s0) in *.
     assert (Hpc2 : pc s2 = ZToReg 0x2020).
     { assert (E1 : pc (red (Addi 30 2 0) s0) = ZToReg (0x2018 + 4)) by (apply red_pc; [cbn; lia | exact Hpc]).
@@ -115,10 +115,16 @@ Section Prefix.
     destruct (sw_stack Dom cs md mem0 xa0 8 8 0x2028 s4 mp4 HDst HGst ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) Hpc4 Hsp4 R4 Hi4 HF4)
       as (mp5 & Hd5 & Hi5 & R5).
     set (s5 := swst s4 2 8 8) in *.
-    exists mp5, s5. refine (conj _ (conj Hi5 (conj R5 (conj _ _)))).
+    exists mp5, s5. refine (conj _ (conj Hi5 (conj R5 (conj _ (conj _ _))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ Hd2 Hd3) Hd4) Hd5).
     - exact (swst_pc s4 2 8 8 0x2028 Hpc4).
     - intros r Hr. subst s5 s4 s3. rewrite !swst_getr by lia. reflexivity.
+    - pose proof (det_run_runN_app _ _ _ _ _ Hd2 Hd3) as D3.
+      pose proof (det_run_runN_app _ _ _ _ _ D3 Hd4) as D4.
+      exact (chain_seq md (2 + 1 + 1) 1 mp mp4 D4
+               (chain_seq md (2 + 1) 1 mp mp3 D3 (chain_seq md 2 1 mp mp2 Hd2 HM2 (chain_one md mp2 (proj2 (proj2 R2))))
+                  (chain_one md mp3 (proj2 (proj2 R3))))
+               (chain_one md mp4 (proj2 (proj2 R4)))).
   Qed.
 End Prefix.
 
