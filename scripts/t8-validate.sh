@@ -184,9 +184,9 @@ fi
   for th in CodeAt_nth XAt_nth uenv_prod_fetch; do echo "Print Assumptions T8LinkSegMain3.$th."; done
   for th in det_run_unique det_run1_priv_sw; do echo "Print Assumptions T8LinkPriv9.$th."; done
   echo "Print Assumptions T8LinkSegMain4.code_inv_sw."
-  for th in xs_runN_unique_s detsteps_runN; do echo "Print Assumptions T8LinkPriv10.."; done
-  for th in ustep_of_xs detsteps_runN_ustep; do echo "Print Assumptions T8LinkPriv11.."; done
-  for th in load_Z_ext unsigned_add_small codeAtP_of_inv; do echo "Print Assumptions T8LinkSegMain5.."; done; fi
+  for th in xs_runN_unique_s detsteps_runN; do echo "Print Assumptions T8LinkPriv10.$th."; done
+  for th in ustep_of_xs detsteps_runN_ustep; do echo "Print Assumptions T8LinkPriv11.$th."; done
+  for th in load_Z_ext unsigned_add_small codeAtP_of_inv; do echo "Print Assumptions T8LinkSegMain5.$th."; done; fi
 } > "$R/T8Assump2.v"
 kf=(); [ $KERNEL = 1 ] && kf=(-Q "$KB" '')
 (cd "$R" && rocq c "${pflags[@]}" "${kf[@]}" T8Assump2.v > T8Assump2.log 2>&1) || { head -30 "$R/T8Assump2.log"; exit 1; }
