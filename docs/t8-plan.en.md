@@ -24,16 +24,6 @@ State: [t8-compcert-riscv-coq-cadrage.en.md](t8-compcert-riscv-coq-cadrage.en.md
 - `scripts/t8-validate.sh` stays green at each commit; each WP updates `tcb-journal.md` (and its English version) for what it establishes and leaves.
 - Hand-over notes: one file per WP in the shared notes folder.
 
-## Replay from a fresh clone (branch `t8-concrete-run`, 0f9ccd8, 2026-11-12)
-
-Checked: `git clone -b t8-concrete-run`, then `CCDIR=~/compcert-ast OUT=~/t8-run-fresh-out KB=~/final-main3-kb bash scripts/t8-validate.sh ~/final-main3/deps/bedrock2` → exit code 0, no unexpected axiom (T8Prod, T8Cons, T8Sem included). Exact prerequisites:
-
-- opam switch `riscv-verified` (`env/versions.env`, Rocq 9.2);
-- CompCert 3.17 built with the AST patch (`scripts/setup-compcert.sh`, `patches/compcert/0001-riscv-asmtojson.patch`), directory given by `CCDIR` (here `~/compcert-ast`, holding compiled `lib`, `common`, `riscV`, `backend`, `flocq`);
-- bedrock2 built by `scripts/j0-build.sh` (`deps/coqutil`, `deps/riscv-coq`, `processor`, `compiler`, `LiveVerif`, `deps/kami`), directory passed as argument (here `~/final-main3/deps/bedrock2`);
-- for T8Kernel: the kernel `.vo` files built by `scripts/kernel-build.sh` in the SAME universe as that bedrock2 (`KB`, here `~/final-main3-kb`, must contain `KChain9.vo`); without `KB`, T8Kernel is not compiled and the script says so;
-- `riscv64-unknown-elf` binutils, `python3`, WSL with at least 8 GB free (T8Prod and T8Cons compile quickly, the kernel build does not).
-
 ## L1, second half: concrete execution of the two programs — status (branch `t8-concrete-run`, 2026-11-12)
 
 **Proved** (`T8Prod.v`, `T8Cons.v`, `T8Sem.v`, `T8Cons.sw_vint_stuck`):
@@ -57,12 +47,6 @@ Checked: `git clone -b t8-concrete-run`, then `CCDIR=~/compcert-ast OUT=~/t8-run
 
 **Replay prerequisite**: `scripts/t8-validate.sh` requires a CompCert built with the extended dumper patch (`patches/compcert/`, constructors `Psw_a`, `Plw`…); a CompCert built with the old patch yields a different AST and makes `T8Prod.v` fail.
 
-## Fresh-clone replay of the merged head (d7e24fc, 2026-11-12)
-
-`B=~/final-main3/deps/bedrock2 KB=~/final-main3-kb CCDIR=~/compcert-dump scripts/t8-rejeu-neuf.sh t8-compcert-riscv-coq`: exit 0, 23 min, 423 theorems, 6 counter-tests refused, dumper coverage and test programs included; logs in `rejeu.log`, `axiomes.txt`, `resume.md` of the work directory. Distinct axioms reported: `Archi.ptr64`, `Asm.high_half`/`low_half`, `Events.external_functions_sem`, `inline_assembly_sem` (CompCert Parameters), `classic`, `sig_not_dec`, `sig_forall_dec`, `functional_extensionality_dep`, `propositional_extensionality`; no `Admitted`.
-
-Added prerequisite: `CCDIR` must be built with `patches/compcert/0001-riscv-asmtojson.patch` of the replayed revision. A CompCert built with an older patch (a single `Psw_a` in `AsmToJSON.ml`) prints `Psw` instead of `Psw_a`, and `T8Prod.v` fails.
-
 ## Continuation of L1: word (`lw`) and sub-word loads — plan (2026-11-12)
 
 Functions compiled by `ccomp -O1` reload `ra` with `lw`: until `lw` is simulated, no real program other than the two user programs enters the validation (`scripts/t8-forms-census.sh`). Steps, in order:
@@ -73,109 +57,33 @@ Functions compiled by `ccomp -O1` reload `ra` with `lw`: until `lw` is simulated
 5. put one of the `tests/t8/` programs into the validation, with its counter-tests (flip of each code bit).
 None of this is done; `expand`, `isize` and the generator for these forms come from branch `t8-dumper`.
 
-## Fresh-clone replay of the merged head (10b17d8, 2026-11-13)
+## What `EcallLink` rests on (2026-11-14)
 
-Same command as above, on `t8-compcert-riscv-coq` after merging `t8-kernel-link` (`T8Rz`, `T8RzStep`, `T8Conf`), `t8-concrete-run` and `t8-dumper`: exit 0, 34 min of compute, 423 translation-validation theorems, same distinct axioms. Not covered: the later commits of the work branches (`consumer_msg_prefix`, memory and M forms, confined contract plugged into `stepsE`).
+`EcallLink s m := Rm DomU (start s) m ∧ Rz s` (`T8End.v`; on `start s` because `T8Sim.adv` leaves `npc = pc`).
+- **Start** (`T8LinkStart`–`T8LinkStart5`, `T8LinkCrt0`): the bytes of both binaries are those of the image's RAM; the crt0 leads to `T8Prod.s0`/`T8Cons.s0`; under `UEnv`, `Rm DomU (reduce b) b`, `Rz` and `srel`/`mrel` of `main`; `first_user_prod_link` from `boot.s`.
+- **Deterministic execution on the privileged machine**: `T8StepUniq`, `T8RunsToDet` (`runsTo_det_exact`/`_next`), `T8LinkDet`/`M`/`R`, `T8LinkPriv`–`T8LinkPriv11` (`xs_runN_unique(_s)`, `detsteps_runN(_ustep)`), `stepGP`/`leakP` for 31 forms (`T8LinkPrivG`/`G2`), PMP gates (`T8PmpStack`, `T8LinkSegMain2`).
+- **Producer segment**: `prod_crt0_priv` (crt0, three steps), `main_prefix_prod`/`main_rest_prod`/`segment_main_prod` (`T8LinkSegMain4`–`11`: from `UEnv` to the `ecall` of `sys_send` in 16 steps, `ModeChain User`, `code_inv`), `WConfined`/`NoWP` (`T8ConfW`, `T8ProdInvW`, `T8SemCW`); consumer: `cons_crt0_priv` (`T8LinkSegCons`).
+- **Trap and resume**: `ecall_step` (`T8EcallStep`), `trapstate_same` (`T8TrapUniq`), `trap_entry_phase` (`T8TrapEntry`), `ecall_link_trap` (`T8EcallLinkAsm`), `ecall_link_prod` (`T8EcallLinkFinal`, conditional: see below), `ecall_resume_prod` and `resume_facts` (`T8EcallResume`, `T8ResumeFacts`); `kernel_switch_first_user` (`T8KernelSp`: the consumer's first user state, `pc = 0x3000`).
 
-## Fresh-clone replay of head ecaaa06 (2026-11-13)
+`ecall_link_prod` concludes `EcallLink s m` for the producer's first `ecall` under: a deterministic path of `n` steps of the privileged machine (intermediate states in User mode, `Rpm DomU (of_hw h0) User (start s) u`, executable `ecall` at `u`'s aligned `pc`), `UT mp Q` with `Q` true only in Machine mode and giving a trap machine `m` (`TrapState`, alignment, `nextPc = pc + 4`) — the conclusion of `phaseS` — and `Rz s` (`sim_runx_cz`).
 
-`scripts/t8-rejeu-neuf.sh` via `~/bl.sh 8`, `CCDIR=~/compcert-dump`: exit 0, 445 theorems, 518 axiom reports; distinct axioms unchanged. `T8ExtConf`, `T8Conf` and `T8ConfRun` are compiled and reported. Remaining: `Rz` along the segments (`T8RzRun`), the proof of `EcallLink`, the end-to-end theorem, memory and M forms.
+## Remaining (2026-11-14)
 
-## Remaining before the review for `main` (2026-11-13)
+1. **The producer's first `ecall`**: `T8LinkSegMain12` (`ufetchable` of the `ecall` at `0x2074`, aligned `pc`) then `ecall1_link_prod` (`T8EcallFirstProd.v`) = `segment_main_prod` + `ecall_link_prod` + `first_user_prod_link` + `phaseS` facts + `Rz s` — `t8-concrete-run`.
+2. **Consumer**: `cons_start_priv` (`T8ConsStart.v`: `UEnv cfgP1`, `pc = 0x3000` from `kernel_switch_first_user`) — `t8-kernel-link`; `segment_main_cons` (from `0x3018` to the first `ecall`, `sys_recv`) and `ecall_link_cons` — `t8-concrete-run`.
+3. **After the `ecall`**: plug `ecall_resume_prod` and `resume_facts` into the resume of `stepsEc`; `UEnv` at the resume with the PMP configuration of `h22` (`cfgP0`/`cfgP1` by process).
+4. **Rounds**: `NextRound`, `Hdiff` (`diff_inv_hdiff`), queues `qs`, `AbsRun` preserved from one round to the next; correspondence between CompCert events and the kernel's messages (`Wspec`, `sys_recv`), not started.
+5. **End to end**: compose `sim_runx_cz`, `ecall_end_to_end_at`, `EcallLink`; axiom report; `tcb.md` updated.
+6. Forms without simulation: `mul*`/`div*`/`rem*`, `lb`/`lh`/`lhu`/`lw`, `sb`/`sh`, `Ploadsymbol_high`; `Pbtbl` not validated.
 
-Established and replayed in a fresh clone (344ad62): translation validation (dumped AST = bytes), per-instruction simulation of the forms of both programs, `sim_run`/`sim_runx` composition, restriction of the real interpretation (L3), the kernel's contract (L2, confined: `ecall_contract_conf_img`), the per-memory contract `ecall_contract_at` and `sim_runx_c` (`T8ExtConf.v`), `Confined` under `Vinv` (`T8Conf`, `T8ConfRun`), concrete executions (L1), decision L5 = A.
+**Hypotheses that remain**: the consumer's "message received" path has no CompCert semantics (`consumer_msg_prefix`, `sw_vint_stuck`) and every consumer loop assumes an empty queue at each receive; output port `0x1001200c` out of scope (option A); the `AsmToJSON` dumper, extracted `Asmexpand`, printer, `as`/`ld` not verified; `external_functions_sem = sys_sem` (Parameter), `Archi.ptr64 = false`, start state `sp = 0x6000`, `ra = 0x200c` different from `Asm.initial_state`; two processes.
 
-To do (proofs):
-1. Done (2026-11-13, `t8-concrete-run`): L1 loops on `sim_runx_c` — `T8ProdInv.v`, `T8ConsInv.v` (invariants `InvP`/`InvC`, preservation along `runx_ok`), `T8SemC.v` (`producer_run_loop_sys_c`, `consumer_run_loop_sys_c`, `Confined` memories).
-2. `Rz` along the segments (`T8RzRun.v`, `Rz_stepsEc`) — `t8-kernel-link`.
-3. Proof of `EcallLink` (`T8End.v`): the reduced state reached by `sim_runx_c` at the point of an `ecall` is related to the trap machine — `t8-kernel-link`.
-4. End-to-end theorem composing L1 (`sim_runx_c`), L3 (`run_restriction`) and L2 (`ecall_end_to_end_conf`), explicit hypotheses and axiom report — `t8-kernel-link`.
-5. Forms without simulation: `mul*`/`div*`/`rem*`, `lb`/`lh`/`lhu`/`lw`, `sb`/`sh`, `Ploadsymbol_high`; `Pbtbl` not validated — `t8-concrete-run` (`T8Link`, `T8Step`, `T8Mem`) and `t8-ast-dump` (`T8Forms.v`).
+**Closing**: fresh-clone replay of the final head (`~/bl.sh 8 scripts/t8-rejeu-neuf.sh`, `CCDIR` built with the current patch); `tcb.md` and README aligned; merge `main` into the branch before the final merge; tag.
 
-Out of scope or hypotheses that remain (to be stated in `tcb.md`): output port `0x1001200c` (option A; `consumer_msg_prefix` stops at the `sw`); correspondence between CompCert events and kernel messages, not started; the `AsmToJSON` dumper, extracted `Asmexpand`, printer, `as`/`ld` not verified; `external_functions_sem = sys_sem` (Parameter), `Archi.ptr64 = false`, start state `sp = 0x6000`, `ra = 0x200c` different from `Asm.initial_state`; two processes.
+## Replay prerequisites
 
-To do (closing): fresh-clone replay of the final head (`~/bl.sh 8 scripts/t8-rejeu-neuf.sh`, `CCDIR` built with the current patch); `tcb.md` and README aligned with the statements; merge `main` into the branch before the final merge (the branches are not rebased on it); tag.
+`scripts/t8-validate.sh`: opam switch `riscv-verified` (`env/versions.env`, Rocq 9.2); CompCert 3.17 built with `patches/compcert/0001-riscv-asmtojson.patch` of the replayed revision (`CCDIR`, here `~/compcert-dump`; after the patch run `make -f Makefile.extr depend` before `make`, otherwise `AsmToJSON` does not see `Json`); bedrock2 built by `scripts/j0-build.sh` (argument, here `~/final-main3/deps/bedrock2`); the kernel's `.vo` from `scripts/kernel-build.sh` in the same universe (`KB`, must contain `KChain9.vo`; here `~/final-main3-kb`); binutils `riscv64-unknown-elf`, `python3`, 3 GB reserved by `~/bl.sh 3` (the full replay takes about an hour). A CompCert built with an older patch produces `Psw` instead of `Psw_a` and makes `T8Prod.v` fail. The file order of the script's compile loop follows the dependencies (`T8LinkSegModes` before `T8LinkSegMain6`).
 
-Additions to the list (independent review, 2026-11-13):
-6. Link between the kernel image and the binaries of `T8Prod`/`T8Cons`: `Dyn`/`Hdiff` are discharged at the image's first user state, with no link to the compiled binaries (`T8End`, point (a)) — `t8-kernel-link`.
-7. Chaining several `ecall`s: follow `Hdiff` and the queues `qs` from one round to the next (`T8End`, point 7); the end-to-end theorem (4) cannot be stated for loops without it — `t8-kernel-link`.
-8. Scheduling hypothesis "empty queue at every receive" (`consumer_run_loop`, `T8End` point 5), to be listed among the hypotheses that remain.
+## Last replay
 
-## Status on 2026-11-13 (evening)
-
-Done: `T8RzSeg.v` (`StepRz` for every form of `expand`), `T8RzRun2.v` (`sim_runx_cz`: `Rz` at every `ecall` of the segments). `EcallLink` is not proved; what it still needs, counted by `t8-kernel-link`: (a) `Rm DomU s0 m0` between the starting reduced state of `T8Prod`/`T8Cons` and the image's first user state (image bytes against `T8Producer.img`, `sp = 0x6000`); (b) `run1_restriction` instruction by instruction along the segment; (c) determinism of the real machine without MMIO to identify `m` of `ecall_exec_img`; (d) `Dyn` tied to the concrete starting state. The end-to-end theorem depends on them; several days of work.
-
-Lot (a) of `EcallLink`, progress: `T8LinkStart.v` (bytes of both binaries = the kernel image's RAM, no axiom), `T8LinkCrt0.v` (the crt0 `auipc ; addi ; jal` leads from `pc` = base to the `pc`, `ra`, `sp` of `T8Prod.s0` / `T8Cons.s0`), `T8LinkStart2.v` (`prod_start`, `cons_start`: after the crt0, `srel` and `mrel` of the execution of `main` hold for any reduced state with `pc` = base and the binary's bytes). Remaining of lot (a): `Rm DomU s m0` for the real machine's first user state (registers of `m0`, binary bytes in its memory), which depends on `Dyn` (lot d); the first user state is not `mach_img` (boot state at `pc` = 0).
-
-## Replay of head 345b300 (2026-11-13, evening)
-
-`scripts/t8-validate.sh` via `~/bl.sh 3`, `CCDIR=~/compcert-dump`, `KB=~/final-main3-kb`: exit 0; 449 theorems of the validation chain, 155 axiom reports for T8Real/T8Kernel and the links (`T8RzSeg`, `T8RzRun2`, `T8LinkStart` to `T8LinkStart3`); the distinct axioms are unchanged. Added to the script since, not replayed yet: `T8LinkStart4` (`prod_link_dyn`, `cons_link_dyn`) and `T8LinkStart5` (`first_user_prod_link`: the image's first user state after `boot.s` gives the producer's starting relations). Lot (a) and lot (d) for the first state: done. Remaining: (b) the code invariant and `run1_restriction` along the segment, (c) determinism, the consumer's start after a context switch, chaining of the rounds.
-
-## Lot (b) of `EcallLink`: breakdown (2026-11-13, night)
-
-MinimalMMIO's `interpret_action` is a function (post applied once, `fail` for failure): determinism (c) reduces to reading `mcomp_sat` on that function, with no new lemma on the six primitives. The work of (b) is: (b1) `interp_X`: for each of the six primitives, `getXAddrs` is preserved, except for `StoreWord` where it becomes `invalidateWrittenXAddrs 4 x`; (b2) `run_restriction_X`: the same induction as `run_restriction` with preservation of `CodeX` (every code address stays executable); (b3) the store guard stronger than `Dom`: the written address is not in `CodeReg` (`DomU` contains `CodeReg`); it comes from `Confined` and `valid_pointer` on the CompCert side, the hard point; (b4) `run1_restriction_code`, then the segment by recursion, from `reduce m` (T8LinkStart3/4/5) to the `ecall`. `invalidate_keep` (`T8LinkSeg.v`) covers the store arithmetic of (b1).
-
-## Replay of head ab5e594 (2026-11-14)
-
-`scripts/t8-validate.sh` via `~/bl.sh 3`, `CCDIR=~/compcert-dump`, `KB=~/final-main3-kb`: translation validation OK; 449 theorems of the chain, 166 axiom reports (T8Real, T8Kernel and the links: `T8LinkStart` to `T8LinkStart5`, `T8ProdInv`, `T8ConsInv`, `T8SemC`); no new axiom. Not covered: `T8LinkDet`, `T8LinkDetM`, `T8ConfW`.
-
-## Replay of head 84ac6ef (2026-11-14)
-
-`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 171 axiom reports (`T8LinkSeg` included); no new axiom. Since then `T8LinkSegG`, `T8StoreOther`, `T8ConfW`, `T8ProdInvW`, `T8ConsInvW`, `T8LinkDet`/`M`/`R` and `T8LinkW` were added to the script (sub-session validations exit 0 on their states, replay of the merged head queued). Lot (b): `CodeX CB`, `run1_restriction_code`, `stepGS`/`leakS` (31 forms), `store_wr` and `ownst_not_code` (CompCert's writes are in the stack, outside the code) are proved; remaining: the segment by recursion, then the bridge to the privileged machine (`T8LinkPriv`).
-
-## Replay of head f84adc8 (2026-11-14)
-
-`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 216 axiom reports for T8Real/T8Kernel and the links (including `T8LinkSeg`, `T8LinkSegG`, `T8StoreOther`, `T8ConfW`, `T8ProdInvW`, `T8ConsInvW`, `T8LinkDet`/`M`/`R`, `T8LinkW`); no new axiom. Not covered: `T8SemCW`, `T8LinkPriv`.
-
-## Replay of head 9bfc9e1 (2026-11-14)
-
-`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 226 axiom reports (T8Real, T8Kernel and the links, including `T8SemCW` and `T8LinkPriv` to `T8LinkPriv5`); no new axiom. Since then `T8LinkPrivG`/`G2` (`stepGP`/`leakP`, 31 forms), `T8LinkPriv6` (`xs_runN_unique`), `T8PmpStack` (`pmp_gate_stack`), `T8LinkSegProd` (`segment_crt0`) were added to the script; replay of the head queued. Remaining for `EcallLink`: code preservation on the privileged machine (`Hcons`, t8-kernel-link), the store-free version of `det_run1_priv` (`Hcode` of the crt0), then assembling the segment of `main` and chaining the rounds.
-
-## Replay of head 8431f26 (2026-11-14)
-
-`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 295 axiom reports (T8Real, T8Kernel and the links, including `T8LinkPrivG`/`G2`, `T8LinkPriv6`, `T8PmpStack`, `T8LinkSegProd`); no new axiom. Since then `T8LinkPriv7`/`8` (store-free steps: `same_base`), `T8LinkSegProd2` (`segment_crt0_free`); replay of the head queued. `segment_crt0_free`: the crt0 on the privileged machine with no invariant, hypotheses = facts about the initial machine (decoded words, `load_Z`, `isXAddr4`, fetch gate); still to derive from `UEnv` (`prod_crt0_priv`).
-
-## Replay of head 29ef2d8 (2026-11-14)
-
-`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 303 axiom reports (including `T8LinkPriv7`/`8`, `T8LinkSegProd2`: `segment_crt0_free`); no new axiom. Since then `T8LinkSegProd3`/`4` (`prod_crt0_priv`), `T8LinkSegCons` (`cons_crt0_priv`), `T8LinkSegMain`/`2`/`3` (entry path of `main`: `main_path_prod`, `code_inv`, PMP gates of the `Lbu`, `uenv_prod_fetch`); replay of the head queued. Remaining: `store_cons` (the three prologue `sw` preserve `code_inv`), generic `Hcons` for the loops (t8-kernel-link), then assembling `EcallLink`.
-
-## What separates the current state from a proved `EcallLink` (2026-11-14)
-
-Done: start (`T8LinkStart1`–`5`, `first_user_prod_link`), crt0 on the privileged machine with no invariant (`prod_crt0_priv`, `cons_crt0_priv`), deterministic steps (`T8LinkDet*`, `T8LinkPriv*`, `xs_runN_unique`), `stepGP`/`leakP` forms, PMP gates of code and stack, `WConfined`/`NoWP`, `store_wr`, `Rz` along segments (`sim_runx_cz`), entry of `main` (`main_path_prod`, `uenv_prod_fetch`).
-
-Remaining, in order:
-1. `store_cons`: the three prologue `sw` preserve `code_inv` (t8-concrete-run, in progress); generic `interpret_priv_X` (`Hcons`) for the loops (t8-kernel-link).
-2. `segment_main_prod`: `xs_runN_unique` instantiated on the 13 steps of `main` up to the first `ecall`, with the `CodeAtP` / gate hypotheses derived from `UEnv`.
-3. Identifying the reduced state: the one of the CompCert simulation (`sim_runx_cz`, by `T8Sim.step`) is that of the privileged segment (`T8Sim.step` is a function: a uniqueness lemma to write).
-4. Link `runsTo XS` ↔ deterministic execution: the trap machine quantified by `ecall_exec_img` is the one reached after the segment (the `ecall` step itself is the trap); lemma to write.
-5. `EcallLink s m`: `Rm DomU s m` (point 3 and `Rpm`) and `Rz s` (`sim_runx_cz`), for the trap machine `m`; then `EcallLink s' m2` after the resume (`Dyn` of the next round).
-6. The consumer's start after a context switch and the chaining of rounds (`NextRound`, `Hdiff`, queues `qs`).
-7. End-to-end theorem: compose `sim_runx_cz`, `ecall_end_to_end_at`, `EcallLink`; axiom report; `tcb.md` updated (the named hypothesis `EcallLink` disappears for the first `ecall`, remains for the following ones until 6 is done).
-
-## Replay of head cc21aee (2026-11-14)
-
-`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 318 axiom reports (including `T8LinkSegProd3`/`4`, `T8LinkSegCons`, `T8LinkSegMain`/`2`/`3`); no new axiom. Since then `T8StepUniq`, `T8RunsToDet` (`runsTo_det_exact`/`_next`), `T8LinkPriv9` (`det_run1_priv_sw`), `T8LinkPriv10` (`xs_runN_unique_s`, `detsteps_runN`), `T8LinkSegMain4`/`5` (`code_inv_sw`): not all in the script yet; replay of the head to run once they are wired in. Identifying the trap machine: `phaseS` gives the state `t` after trap entry and `TrapState h0 u t`; `T8TrapUniq` (in progress) derives `m ≈ u`. Watch point: `T8Sim.adv` sets `npc = pc` while the real machine has `nextPc = pc + 4` at the start of a cycle; `EcallLink` probably has to be stated on `start s`.
-
-## Replay of head 80fb1af (2026-11-14)
-
-`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 329 axiom reports (including `T8StepUniq`, `T8RunsToDet`, `T8TrapUniq`, `T8EcallLinkAsm`, `EcallLink` on `start s`); no new axiom. Since then `T8TrapEntry`, `T8EcallStep`, `T8LinkPriv9`–`11`, `T8LinkSegMain4`–`7`; replay of the head queued.
-
-## `ecall_link_prod` (T8EcallLinkFinal.v) and what follows (2026-11-14)
-
-`ecall_link_prod` proves, for the producer's first `ecall`: if the user segment is a deterministic execution of `n` steps of the privileged machine (`DetSteps XS n mp u`, all states before `u` in User mode, `Rpm DomU (of_hw h0) User (start s) u`), if the instruction at `u`'s `pc` is an executable `ecall` (`ufetchable`, aligned `pc`), if `UT mp Q` with `Q` true only in Machine mode and giving a trap machine `m` (`TrapState`, alignment, `nextPc = pc + 4`) — hypotheses read off the conclusion of `phaseS` —, and if `Rz s`, then there are `t`, `m` with `Q t`, `TrapState h0 m t` and `EcallLink s m` (`Rm DomU (start s) m ∧ Rz s`). The three hypotheses on `Q` are read in `phaseS`; the segment hypothesis comes from `segment_main_prod` (in progress: the three `sw`, then the assembly); `Rz s` comes from `sim_runx_cz`.
-
-Lemmas remaining after the first `ecall`:
-- A1 `ecall_resume_prod`: from the resume machine `m2` of `ecall_exec_img`, build `s'` with `EcallLink s' m2` (by `reduce_Rm` on `m2`, `npc` adjusted, `Rz`) and derive the `ecall` contract premise of `stepsEc` (`ecall_contract_at`) for that `s'`.
-- A2 `resume_code`: `code_inv` and `UEnv` at the resume (`ExecOut`: same code bytes; `Dyn` from `NextRound`) to chain the producer's next segment.
-- B1 `kernel_switch_first_user`: extract from the proof of `ecall_exec` (the other process's phase) the consumer's first user state: `Dyn imgP (Wd 1) …`, `pc = 0x3000`, `UEnv`.
-- B2 `segment_main_cons`: from 0x3018 to the first `ecall` (`sys_recv`), like `segment_main_prod`; B3 `ecall_link_cons`.
-- C1 chaining of rounds: `NextRound`, `Hdiff` (`diff_inv_hdiff`), queues `qs`, `AbsRun` preserved from one round to the next; C2 correspondence between CompCert events and the kernel's messages (`Wspec`, `sys_recv`), not started.
-- D end-to-end theorem (point 7 of the earlier list).
-
-## Replay of head f174ba5 (2026-11-14)
-
-`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 340 axiom reports (including `T8TrapEntry`, `T8EcallStep`, `T8LinkPriv9`–`11`, `T8LinkSegMain4`–`7`); no new axiom. Since then `T8EcallLinkFinal` (`ecall_link_prod`), `T8EcallResume` (`ecall_resume_prod`); replay of the head queued.
-
-## Replay of head 2371460 (2026-11-14)
-
-`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 342 axiom reports (including `T8EcallLinkAsm`, `T8EcallLinkFinal`: `ecall_link_prod`, `T8EcallResume`: `ecall_resume_prod`, `T8End` corrected on `start s`); no new axiom. Since then `T8ResumeFacts`, `T8LinkSegMain8`–`11` (`segment_main_prod`: from `UEnv` to the `ecall` of `sys_send` in 16 steps, `ModeChain User`, `code_inv`), `T8LinkSegModes`/`C`; wired into the script, replay of the head queued.
+Head `2371460` (local, `~/bl.sh 3`): translation validation OK, 449 theorems of the chain, 342 axiom reports (`T8TrapEntry`, `T8EcallStep`, `T8EcallLinkAsm`, `T8EcallLinkFinal`, `T8EcallResume`, `T8LinkSegMain`–`7` included), no new axiom. On the second PC, head `94767b5`: 449 and 343. Files that arrived since (`T8ResumeFacts`, `T8LinkSegMain8`–`11`, `T8LinkSegModes`/`C`) are not covered yet; the replay history is in [tcb-journal.en.md](tcb-journal.en.md).
