@@ -2,7 +2,7 @@
 """T6 : du Bluespec imprimé par Kami pour `sysMem` au module `mkG` que `bsc` sait compiler.
 
 Entrée : SysMem.bsv, sortie de l'imprimeur de Kami (scripts/t6-gen.sh).  Sortie : SysMemG.bsv.
-Retouches, toutes de présentation (aucune ne change une expression imprimée) :
+Retouches de présentation (aucune ne change une expression imprimée), sauf l'option `--shift` décrite plus bas :
   - le type `void` de largeur nulle des chargements est retiré (bsc ne sait pas le dimensionner) ;
   - les extractions d'octets emboîtées `((x_8)[31:8])[23:8]...` deviennent `(x_8)[23:16]` etc. ;
   - `truncate(i)` des index de la mémoire devient `trIdx(i)`, de largeur explicite (le type de l'index) ;
@@ -10,6 +10,9 @@ Retouches, toutes de présentation (aucune ne change une expression imprimée) :
     tête, pour que `bsc` ne les ordonnance pas avec les méthodes des files : le miter décide de l'ordre des pas ;
   - le module de tête `mkG` habille le tout : méthodes `enq_rq`, `deq_rs`, `relayLd`, `relaySt`, et l'appel externe
     `mmioExec` rendu par les fils `mmio_arg`/`mmio_en` (argument) et `mmio_ret` (résultat).
+Option `--shift` : réécrit les accès au vecteur mémoire (`update`, lecture d'un élément) en décalages et masques du
+vecteur empaqueté, et l'initialisation énumérée en `replicate` : cela change des expressions imprimées ; l'équivalence
+des deux formes est contrôlée par `scripts/t6-equiv.sh` (ABC), à la première taille de `formal-t6.sh` seulement.
 """
 import math
 import re

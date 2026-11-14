@@ -3,9 +3,9 @@
 
 Usage : t6-param.py <dossier de SysMem_8.bsv SysMem_9.bsv SysMem_10.bsv SysMem_15.bsv>
 
-Compare les trois impressions (mémoire de 2^8, 2^9, 2^10 et 2^15 octets) après avoir remplacé : la taille du vecteur
+Compare les quatre impressions (mémoire de 2^8, 2^9, 2^10 et 2^15 octets) après avoir remplacé : la taille du vecteur
 mémoire, son initialisation à zéro, et la borne de la fenêtre RAM (`x < 2^lg`). Si le reste est identique mot pour
-mot, la construction du modèle ne dépend pas de la taille, et le miter de `scripts/formal-t6.sh` (256 et 512 octets)
+mot, la construction du modèle ne dépend pas de la taille, et le miter de `scripts/formal-t6.sh` (256, 512 et 1 024 octets)
 porte sur la même logique que la taille déployée (32 Kio), que `bsc` ne compile pas en un temps raisonnable.
 """
 import os

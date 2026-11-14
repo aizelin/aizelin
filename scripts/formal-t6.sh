@@ -14,7 +14,7 @@
 # Usage : scripts/formal-t6.sh                (dans un clone construit : deps/bedrock2 présent)
 #   B=<arbre bedrock2>  OUT=<dossier de travail>  BSC=<bsc>  BSC_LIB=<Verilog de la bibliothèque bsc>
 #   GEN=<dossier de mkTop.v> (contrôle du câblage des files ; défaut hw/rtl/generated, sinon verif/formal/gen)
-#   SIZES="8 9" : tailles de mémoire (2^lg octets) ; preuve et couverture à chacune, contre-épreuves à la première
+#   SIZES="8 9" (défaut ; "8 9 10" ajoute 1 Kio) : tailles de mémoire (2^lg octets) ; preuve et couverture à chacune, contre-épreuves à la première
 #   MUT=0 : sans les contre-épreuves. Tâches SymbiYosys : à la première taille dix-neuf (preuve, couverture et dix-sept
 #     contre-épreuves), aux suivantes deux (preuve, couverture)
 #   JOBS=3 : tâches SymbiYosys en parallèle (mémoire : environ 1,5 Go par tâche)
