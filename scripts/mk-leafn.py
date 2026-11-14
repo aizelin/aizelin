@@ -8,7 +8,7 @@ q = open('proofs/kernel/KRTEmbedQ.v', encoding='utf8').read()
 c9 = open('proofs/kernel/KChain9.v', encoding='utf8').read()
 cy = open('proofs/kernel/KCycleN.v', encoding='utf8').read()
 head = cy[cy.index('Require Import Coq.Lists.List.'):cy.index('Section CycleN.')]
-head = head.replace('Require Import KRTEmbed KRTEmbedQ.', 'Require Import KRTEmbed KRTEmbedQ.\nRequire Import KChain9 KSafeImg KImageLayout KImageStat KImageBoot KImageEx.\nRequire Import processor.KernelUSysR KHwInv KHwOut KOut KLive KImageHex2 KBound KBoundSys KBoundDischarge KCycleN KRTEmbedQN2 KKernelCost processor.KernelHwSim.')
+head = head.replace('Require Import KRTEmbed KRTEmbedQ.', 'Require Import KRTEmbed KRTEmbedQ.\nRequire Import KUCon KUConImg KChain9 KSafeImg KImageLayout KImageStat KImageBoot KImageEx.\nRequire Import processor.KernelUSysR KHwInv KHwOut KOut KLive KImageHex2 KBound KBoundSys KBoundDischarge KCycleN KRTEmbedQN2 KKernelCost processor.KernelHwSim.')
 assert 'KBoundDischarge' in head
 
 
@@ -28,17 +28,24 @@ leaf = once(leaf, 'Lemma leaf_safe_Q :', 'Lemma leaf_safe_QN (KB : nat -> nat) (
 leaf = once(leaf, '      RT t Q.\n  Proof.', '      runsToN RTstep (42 + (9 + KB capn))%nat t Q.\n  Proof.')
 leaf = once(leaf, 'refine (trap_cycle_RT_Q p_funcs', 'refine (trap_cycle_RT_QN KB KE p_funcs')
 
-of_dom = block(c9, '  Lemma ksafeGW_of_dom (P : Params)', '\n  Qed.\n')
-of_dom = once(of_dom, 'Lemma ksafeGW_of_dom (P : Params)', 'Lemma ksafeGWN_of_dom (KB : nat -> nat) (KE : KernelExitQN_spec KB) (P : Params)')
-of_dom = once(of_dom, '    KSafeGW P.\n  Proof.', '    KSafeGWN P (42 + (9 + KB (pr_capn P)))%nat.\n  Proof.')
+of_dom = block(c9, '  Lemma ksafeGWA_of_dom (P : Params)', '\n  Qed.\n')
+of_dom = once(of_dom, 'Lemma ksafeGWA_of_dom (P : Params)', 'Lemma ksafeGWAN_of_dom (KB : nat -> nat) (KE : KernelExitQN_spec KB) (P : Params)')
+of_dom = once(of_dom, '    KSafeGWA P.\n  Proof.', '    KSafeGWAN P (42 + (9 + KB (pr_capn P)))%nat.\n  Proof.')
 of_dom = once(of_dom, 'refine (leaf_safe_Q pf', 'refine (leaf_safe_QN KB KE pf')
 
 fin = '''
-Theorem ksafeGWN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWN imgP (42 + (9 + KB (pr_capn imgP)))%nat.
+Theorem ksafeGWAN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWAN imgP (42 + (9 + KB (pr_capn imgP)))%nat.
 Proof.
-  refine (ksafeGWN_of_dom KB KE imgP (stat2_img E_pcode_ex) _).
+  refine (ksafeGWAN_of_dom KB KE imgP (stat2_img E_pcode_ex) _).
   intros curp ctxs qs Hl Hlq Hq.
   exact (Fk_dom_img curp ctxs qs Hl Hlq Hq).
+Qed.
+
+Theorem ksafeGWN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWN imgP (42 + (9 + KB (pr_capn imgP)))%nat.
+Proof.
+  intros curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA.
+  eapply runsToN_weaken; [exact (ksafeGWAN_img KB KE curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA)|].
+  intros s (Hl & HN). exact (conj Hl (nextwa_w _ _ _ _ _ _ HN)).
 Qed.
 
 (** Le noyau compilé (lot 3a) suivi de la sortie (lot 3c) : [kernel_exit_RT_QN]. *)
@@ -102,5 +109,17 @@ hdr = '''(** * T14 lot 4 ter : [KSafeGWN] (engendré par scripts/mk-leafn.py à 
     à l'interface [KCycleN.KernelExitQN_spec KB] près (le noyau compilé suivi de la sortie, lots 3a et 3c). *)
 
 '''
-body = ('Section LeafN.\n  Local Opaque instrs_kernel finfo_kernel req_stack_size_kernel.\n\n' + leaf + '\n' + of_dom + 'End LeafN.\n' + fin)
+gwan = '''  Context {UC : UCon}.
+  Local Notation USt3 := (@ust UC).
+  Local Notation TrapSite := (@site UC).
+  Local Notation TrapAny := (TrapAnyG (@site UC)).
+
+  Definition KSafeGWAN (P : Params) (b : nat) : Prop :=
+    forall curp ctxs qs R m0 mc0 h0 sl lg t,
+      Dyn P curp ctxs qs R m0 mc0 h0 -> PmpAny h0 -> CtxAll (pr_npn P) ctxs ->
+      PC (Kset_of P curp ctxs qs) (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User) sl ->
+      TrapState h0 sl t -> TrapAny lg h0 t -> runsToN RTstep b t (fun s => logOf s = lg /\\ NextWA P curp ctxs qs t s).
+
+'''
+body = ('Section LeafN.\n' + gwan + '  Local Opaque instrs_kernel finfo_kernel req_stack_size_kernel.\n\n' + leaf + '\n' + of_dom + 'End LeafN.\n' + fin)
 open('proofs/kernel/KSafeN.v', 'w', encoding='utf8', newline='\n').write(hdr + head + body)

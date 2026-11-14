@@ -31,7 +31,7 @@ Require Import KChain8 KLayout KExist KImageMem.
 Require Import processor.KernelMT processor.KernelMT2 processor.KernelEmbedS processor.KernelFrame processor.KernelGateImg.
 Require Import processor.KernelPmpProc.
 Require Import KRTEmbed KRTEmbedQ.
-Require Import KChain9 KSafeImg KImageLayout KImageStat KImageBoot KImageEx.
+Require Import KUCon KUConImg KChain9 KSafeImg KImageLayout KImageStat KImageBoot KImageEx.
 Require Import processor.KernelUSysR KHwInv KHwOut KOut KLive KImageHex2 KBound KBoundSys KBoundDischarge KCycleN KRTEmbedQN2 KKernelCost processor.KernelHwSim.
 Require Import processor.KernelMTN processor.KernelMT2N processor.KernelCount.
 
@@ -45,6 +45,17 @@ Local Notation word := (bits 32).
 Local Notation mem32 := (@Interface.map.rep word Init.Byte.byte KCompile.mem32).
 
 Section LeafN.
+  Context {UC : UCon}.
+  Local Notation USt3 := (@ust UC).
+  Local Notation TrapSite := (@site UC).
+  Local Notation TrapAny := (TrapAnyG (@site UC)).
+
+  Definition KSafeGWAN (P : Params) (b : nat) : Prop :=
+    forall curp ctxs qs R m0 mc0 h0 sl lg t,
+      Dyn P curp ctxs qs R m0 mc0 h0 -> PmpAny h0 -> CtxAll (pr_npn P) ctxs ->
+      PC (Kset_of P curp ctxs qs) (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User) sl ->
+      TrapState h0 sl t -> TrapAny lg h0 t -> runsToN RTstep b t (fun s => logOf s = lg /\ NextWA P curp ctxs qs t s).
+
   Local Opaque instrs_kernel finfo_kernel req_stack_size_kernel.
 
   Lemma leaf_safe_QN (KB : nat -> nat) (KE : KernelExitQN_spec KB) :
@@ -172,14 +183,14 @@ Section LeafN.
     - intros x Hn Hd. apply (HQ2 x Hn). rewrite <- Hmem'. exact Hd.
   Qed.
 
-  Lemma ksafeGWN_of_dom (KB : nat -> nat) (KE : KernelExitQN_spec KB) (P : Params) : Stat2 P ->
+  Lemma ksafeGWAN_of_dom (KB : nat -> nat) (KE : KernelExitQN_spec KB) (P : Params) : Stat2 P ->
     (forall curp ctxs qs, length ctxs = (36 * pr_npn P)%nat -> length qs = pr_nen P ->
        (forall uf, In uf qs -> (length (fst uf) + length (snd uf) = pr_capn P)%nat) ->
        Dom S_img (Fk (pr_pf P) (pr_slo P) (pr_shi P)
                     (args8 (pr_cur P) (pr_cbase P) (pr_qbase P) (pr_tdom P) (pr_tsrc P) (pr_tdst P) (pr_ne P) (pr_cap P))
                     (pr_entry P) (pr_ie P) (pr_it P) (pr_R00 P) (pr_cur P) (pr_cbase P) (pr_qbase P) (pr_tdom P) (pr_tsrc P)
                     (pr_tdst P) curp ctxs qs (pr_doms P) (pr_srcs P) (pr_dsts P) (pr_npn P) (pr_capn P))) ->
-    KSafeGWN P (42 + (9 + KB (pr_capn P)))%nat.
+    KSafeGWAN P (42 + (9 + KB (pr_capn P)))%nat.
   Proof.
     intros HS2 Hdomf curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA.
     pose proof HS2 as HS2c. pose proof HD as HD0.
@@ -218,7 +229,7 @@ Section LeafN.
     assert (Hmepc : h_mepc h' = pcE).
     { pose proof (f_equal r_mepc Hcs2) as E. cbn in E. rewrite E. cbv [trap_hw_i]. cbn [h_mepc].
       rewrite Hpcm. unfold pcZ.
-      destruct Hsite as [ ( -> & _) | [ ( -> & _) | [ ( -> & _) | ( -> & _) ] ] ]; rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); reflexivity. }
+      pose proof (site_range _ _ Hsite) as (Hs1 & Hs2 & Hs3); rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); exact Hs3. }
     destruct HUE as (_ & _ & _ & _ & _ & Hram & _ & _ & Hled0).
     split.
     { destruct HE as (rr & hh & z1 & z2 & z3 & (_ & ms & mcs & -> & _ & _ & _ & _ & _ & HlS) & _).
@@ -238,11 +249,18 @@ Section LeafN.
   Qed.
 End LeafN.
 
-Theorem ksafeGWN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWN imgP (42 + (9 + KB (pr_capn imgP)))%nat.
+Theorem ksafeGWAN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWAN imgP (42 + (9 + KB (pr_capn imgP)))%nat.
 Proof.
-  refine (ksafeGWN_of_dom KB KE imgP (stat2_img E_pcode_ex) _).
+  refine (ksafeGWAN_of_dom KB KE imgP (stat2_img E_pcode_ex) _).
   intros curp ctxs qs Hl Hlq Hq.
   exact (Fk_dom_img curp ctxs qs Hl Hlq Hq).
+Qed.
+
+Theorem ksafeGWN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWN imgP (42 + (9 + KB (pr_capn imgP)))%nat.
+Proof.
+  intros curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA.
+  eapply runsToN_weaken; [exact (ksafeGWAN_img KB KE curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA)|].
+  intros s (Hl & HN). exact (conj Hl (nextwa_w _ _ _ _ _ _ HN)).
 Qed.
 
 (** Le noyau compilé (lot 3a) suivi de la sortie (lot 3c) : [kernel_exit_RT_QN]. *)
