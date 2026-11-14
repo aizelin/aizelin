@@ -37,7 +37,8 @@ Require Import KHwInv KImageHex2 t8.T8Kernel processor.KernelPmpProc processor.K
 Require KOut KImageHex.
 Require compcert.common.Memory compcert.common.Values compcert.common.AST compcert.lib.Integers.
 Require Import t8.T8Sim t8.T8Mem t8.T8Ext t8.T8Validate t8.T8Real.
-Require Import t8.T8Validate t8.T8Sim t8.T8Real t8.T8Kernel t8.T8KernelSp t8.T8LinkPriv t8.T8LinkPriv6 t8.T8LinkSegCons.
+Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Real t8.T8Kernel t8.T8KernelSp t8.T8LinkDet t8.T8LinkPriv t8.T8LinkPriv6
+  t8.T8LinkPriv7 t8.T8LinkSegProd2 t8.T8LinkSegProd3 t8.T8LinkStart3 t8.T8LinkSegCons.
 Local Open Scope Z_scope.
 
 Existing Instance KCompile.mem32. Existing Instance KCompile.mem32_ok.
