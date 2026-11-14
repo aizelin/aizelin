@@ -122,3 +122,32 @@ MinimalMMIO's `interpret_action` is a function (post applied once, `fail` for fa
 ## Replay of head 84ac6ef (2026-11-14)
 
 `scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 171 axiom reports (`T8LinkSeg` included); no new axiom. Since then `T8LinkSegG`, `T8StoreOther`, `T8ConfW`, `T8ProdInvW`, `T8ConsInvW`, `T8LinkDet`/`M`/`R` and `T8LinkW` were added to the script (sub-session validations exit 0 on their states, replay of the merged head queued). Lot (b): `CodeX CB`, `run1_restriction_code`, `stepGS`/`leakS` (31 forms), `store_wr` and `ownst_not_code` (CompCert's writes are in the stack, outside the code) are proved; remaining: the segment by recursion, then the bridge to the privileged machine (`T8LinkPriv`).
+
+## Replay of head f84adc8 (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 216 axiom reports for T8Real/T8Kernel and the links (including `T8LinkSeg`, `T8LinkSegG`, `T8StoreOther`, `T8ConfW`, `T8ProdInvW`, `T8ConsInvW`, `T8LinkDet`/`M`/`R`, `T8LinkW`); no new axiom. Not covered: `T8SemCW`, `T8LinkPriv`.
+
+## Replay of head 9bfc9e1 (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 226 axiom reports (T8Real, T8Kernel and the links, including `T8SemCW` and `T8LinkPriv` to `T8LinkPriv5`); no new axiom. Since then `T8LinkPrivG`/`G2` (`stepGP`/`leakP`, 31 forms), `T8LinkPriv6` (`xs_runN_unique`), `T8PmpStack` (`pmp_gate_stack`), `T8LinkSegProd` (`segment_crt0`) were added to the script; replay of the head queued. Remaining for `EcallLink`: code preservation on the privileged machine (`Hcons`, t8-kernel-link), the store-free version of `det_run1_priv` (`Hcode` of the crt0), then assembling the segment of `main` and chaining the rounds.
+
+## Replay of head 8431f26 (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 295 axiom reports (T8Real, T8Kernel and the links, including `T8LinkPrivG`/`G2`, `T8LinkPriv6`, `T8PmpStack`, `T8LinkSegProd`); no new axiom. Since then `T8LinkPriv7`/`8` (store-free steps: `same_base`), `T8LinkSegProd2` (`segment_crt0_free`); replay of the head queued. `segment_crt0_free`: the crt0 on the privileged machine with no invariant, hypotheses = facts about the initial machine (decoded words, `load_Z`, `isXAddr4`, fetch gate); still to derive from `UEnv` (`prod_crt0_priv`).
+
+## Replay of head 29ef2d8 (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 303 axiom reports (including `T8LinkPriv7`/`8`, `T8LinkSegProd2`: `segment_crt0_free`); no new axiom. Since then `T8LinkSegProd3`/`4` (`prod_crt0_priv`), `T8LinkSegCons` (`cons_crt0_priv`), `T8LinkSegMain`/`2`/`3` (entry path of `main`: `main_path_prod`, `code_inv`, PMP gates of the `Lbu`, `uenv_prod_fetch`); replay of the head queued. Remaining: `store_cons` (the three prologue `sw` preserve `code_inv`), generic `Hcons` for the loops (t8-kernel-link), then assembling `EcallLink`.
+
+## What separates the current state from a proved `EcallLink` (2026-11-14)
+
+Done: start (`T8LinkStart1`–`5`, `first_user_prod_link`), crt0 on the privileged machine with no invariant (`prod_crt0_priv`, `cons_crt0_priv`), deterministic steps (`T8LinkDet*`, `T8LinkPriv*`, `xs_runN_unique`), `stepGP`/`leakP` forms, PMP gates of code and stack, `WConfined`/`NoWP`, `store_wr`, `Rz` along segments (`sim_runx_cz`), entry of `main` (`main_path_prod`, `uenv_prod_fetch`).
+
+Remaining, in order:
+1. `store_cons`: the three prologue `sw` preserve `code_inv` (t8-concrete-run, in progress); generic `interpret_priv_X` (`Hcons`) for the loops (t8-kernel-link).
+2. `segment_main_prod`: `xs_runN_unique` instantiated on the 13 steps of `main` up to the first `ecall`, with the `CodeAtP` / gate hypotheses derived from `UEnv`.
+3. Identifying the reduced state: the one of the CompCert simulation (`sim_runx_cz`, by `T8Sim.step`) is that of the privileged segment (`T8Sim.step` is a function: a uniqueness lemma to write).
+4. Link `runsTo XS` ↔ deterministic execution: the trap machine quantified by `ecall_exec_img` is the one reached after the segment (the `ecall` step itself is the trap); lemma to write.
+5. `EcallLink s m`: `Rm DomU s m` (point 3 and `Rpm`) and `Rz s` (`sim_runx_cz`), for the trap machine `m`; then `EcallLink s' m2` after the resume (`Dyn` of the next round).
+6. The consumer's start after a context switch and the chaining of rounds (`NextRound`, `Hdiff`, queues `qs`).
+7. End-to-end theorem: compose `sim_runx_cz`, `ecall_end_to_end_at`, `EcallLink`; axiom report; `tcb.md` updated (the named hypothesis `EcallLink` disappears for the first `ecall`, remains for the following ones until 6 is done).
