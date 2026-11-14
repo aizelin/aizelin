@@ -53,6 +53,13 @@ Section P.
   Lemma noWP_prod_free m b lo hi m' : Mem.free m b lo hi = Some m' -> NoWP_prod m -> NoWP_prod m'.
   Proof. intros H N b' o' Hb Hw. apply (N b' o' Hb). eapply Mem.perm_free_3; eauto. Qed.
 
+  Lemma noWP_prod_alloc2 m m1 stk : T8Prod.Vinv m -> Mem.nextblock m = 5%positive -> NoWP_prod m ->
+    Mem.alloc m 0 16 = (m1, stk) -> stk = T8Prod.bfr /\ T8Prod.Vinv m1 /\ NoWP_prod m1.
+  Proof.
+    intros V Hn N Ha. destruct (T8Prod.Vinv_alloc m m1 stk V Hn Ha) as [E V1].
+    refine (conj E (conj V1 _)). exact (noWP_prod_alloc m m1 stk 0 16 N Ha E).
+  Qed.
+
   Variable m0 : Memory.Mem.mem.
   Variable Hm0 : Genv.init_mem (T8Prod.prog Hp) = Some m0.
 
@@ -94,6 +101,13 @@ Section C.
   Lemma noWP_cons_free m b lo hi m' : Mem.free m b lo hi = Some m' -> NoWP_cons m -> NoWP_cons m'.
   Proof. intros H N b' o' Hb Hw. apply (N b' o' Hb). eapply Mem.perm_free_3; eauto. Qed.
 
+  Lemma noWP_cons_alloc2 m m1 stk : T8Cons.Vinv m -> Mem.nextblock m = 4%positive -> NoWP_cons m ->
+    Mem.alloc m 0 16 = (m1, stk) -> stk = T8Cons.bfr /\ T8Cons.Vinv m1 /\ NoWP_cons m1.
+  Proof.
+    intros V Hn N Ha. destruct (T8Cons.Vinv_alloc m m1 stk V Hn Ha) as [E V1].
+    refine (conj E (conj V1 _)). exact (noWP_cons_alloc m m1 stk 0 16 N Ha E).
+  Qed.
+
   Variable m0 : Memory.Mem.mem.
   Variable Hm0 : Genv.init_mem (T8Cons.prog Hp) = Some m0.
 
@@ -106,4 +120,5 @@ Print Assumptions wconfined_prod.
 Print Assumptions wconfined_cons.
 Print Assumptions noWP_prod0.
 Print Assumptions noWP_cons0.
-Print Assumptions noWP_prod_alloc.
+Print Assumptions noWP_prod_alloc2.
+Print Assumptions noWP_cons_alloc2.
