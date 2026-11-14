@@ -122,3 +122,7 @@ Lot (a) d'`EcallLink`, avancement : `T8LinkStart.v` (octets des deux binaires = 
 ## Rejeu de la tête 84ac6ef (2026-11-14)
 
 `scripts/t8-validate.sh` via `~/bl.sh 3` : validation de traduction OK ; 449 théorèmes de la chaîne, 171 relevés d'axiomes (`T8LinkSeg` compris) ; aucun axiome nouveau. Depuis : `T8LinkSegG`, `T8StoreOther`, `T8ConfW`, `T8ProdInvW`, `T8ConsInvW`, `T8LinkDet`/`M`/`R` et `T8LinkW` ont été ajoutés au script (validations des sous-sessions en code 0 sur leurs états, rejeu de la tête fusionnée en file). Lot (b) : `CodeX CB`, `run1_restriction_code`, `stepGS`/`leakS` (31 formes), `store_wr` et `ownst_not_code` (les écritures de CompCert sont dans la pile, hors du code) sont démontrés ; reste le segment par récurrence, puis le pont vers la machine privilégiée (`T8LinkPriv`).
+
+## Rejeu de la tête f84adc8 (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3` : validation de traduction OK ; 449 théorèmes de la chaîne, 216 relevés d'axiomes pour T8Real/T8Kernel et les liens (dont `T8LinkSeg`, `T8LinkSegG`, `T8StoreOther`, `T8ConfW`, `T8ProdInvW`, `T8ConsInvW`, `T8LinkDet`/`M`/`R`, `T8LinkW`) ; aucun axiome nouveau. Non couverts : `T8SemCW`, `T8LinkPriv`.

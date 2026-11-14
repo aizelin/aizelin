@@ -122,3 +122,7 @@ MinimalMMIO's `interpret_action` is a function (post applied once, `fail` for fa
 ## Replay of head 84ac6ef (2026-11-14)
 
 `scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 171 axiom reports (`T8LinkSeg` included); no new axiom. Since then `T8LinkSegG`, `T8StoreOther`, `T8ConfW`, `T8ProdInvW`, `T8ConsInvW`, `T8LinkDet`/`M`/`R` and `T8LinkW` were added to the script (sub-session validations exit 0 on their states, replay of the merged head queued). Lot (b): `CodeX CB`, `run1_restriction_code`, `stepGS`/`leakS` (31 forms), `store_wr` and `ownst_not_code` (CompCert's writes are in the stack, outside the code) are proved; remaining: the segment by recursion, then the bridge to the privileged machine (`T8LinkPriv`).
+
+## Replay of head f84adc8 (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 216 axiom reports for T8Real/T8Kernel and the links (including `T8LinkSeg`, `T8LinkSegG`, `T8StoreOther`, `T8ConfW`, `T8ProdInvW`, `T8ConsInvW`, `T8LinkDet`/`M`/`R`, `T8LinkW`); no new axiom. Not covered: `T8SemCW`, `T8LinkPriv`.
