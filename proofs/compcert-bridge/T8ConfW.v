@@ -11,7 +11,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Words32Naive riscv.Utility.Mk
 Require Import t8.T8Sim t8.T8Link t8.T8Mem t8.T8Kernel t8.T8KernelSp t8.T8Conf.
 Require Import processor.KernelPmpProc processor.KernelPmpSnip processor.KernelUProd processor.KernelUSysR.
 Require t8.T8Producer t8.T8Consumer t8.T8Prod t8.T8Cons.
-Require Import compcert.lib.Integers compcert.common.AST compcert.common.Values compcert.common.Memdata compcert.common.Memory.
+Require Import compcert.lib.Integers compcert.common.AST compcert.common.Values compcert.common.Memdata compcert.common.Memory compcert.common.Globalenvs.
 Local Open Scope Z_scope.
 
 Definition WConfined (UR : W -> Prop) (addr : block -> Z -> Z) (m : Memory.Mem.mem) : Prop :=
@@ -39,8 +39,29 @@ Section P.
     unfold T8Prod.symaddr. change (T8Prod.base T8Prod.bfr) with 24560.
     apply own_of; [intros _; lia | discriminate | left; reflexivity].
   Qed.
-End P.
 
+  Lemma noWP_prod_store m m' c b o v : NoWP_prod m -> Mem.store c m b o v = Some m' -> NoWP_prod m'.
+  Proof. intros N H b' o' Hb Hw. apply (N b' o' Hb). eapply Mem.perm_store_2; eauto. Qed.
+
+  Lemma noWP_prod_alloc m m1 stk lo hi : NoWP_prod m -> Mem.alloc m lo hi = (m1, stk) -> stk = T8Prod.bfr -> NoWP_prod m1.
+  Proof.
+    intros N Ha Es b o Hb Hw.
+    assert (Hne : b <> stk) by (subst stk; destruct Hb as [E|[E|[E|E]]]; subst b; discriminate).
+    apply (N b o Hb). eapply Mem.perm_alloc_4; eauto.
+  Qed.
+
+  Lemma noWP_prod_free m b lo hi m' : Mem.free m b lo hi = Some m' -> NoWP_prod m -> NoWP_prod m'.
+  Proof. intros H N b' o' Hb Hw. apply (N b' o' Hb). eapply Mem.perm_free_3; eauto. Qed.
+
+  Variable m0 : Memory.Mem.mem.
+  Variable Hm0 : Genv.init_mem (T8Prod.prog Hp) = Some m0.
+
+  Lemma noWP_prod0 : NoWP_prod m0.
+  Proof.
+    intros b o Hb Hw. destruct (T8Prod.perm0 Hp m0 Hm0 b o Cur Writable Hw) as [(_ & _ & E)|(_ & _ & Hq)];
+      [discriminate E | inversion Hq].
+  Qed.
+End P.
 Section C.
   Variable Hp : Archi.ptr64 = false.
 
@@ -59,7 +80,30 @@ Section C.
     unfold T8Cons.symaddr. change (T8Cons.base T8Cons.bfr) with 32752.
     apply own_of; [discriminate | intros _; lia | right; reflexivity].
   Qed.
-End C.
 
+  Lemma noWP_cons_store m m' c b o v : NoWP_cons m -> Mem.store c m b o v = Some m' -> NoWP_cons m'.
+  Proof. intros N H b' o' Hb Hw. apply (N b' o' Hb). eapply Mem.perm_store_2; eauto. Qed.
+
+  Lemma noWP_cons_alloc m m1 stk lo hi : NoWP_cons m -> Mem.alloc m lo hi = (m1, stk) -> stk = T8Cons.bfr -> NoWP_cons m1.
+  Proof.
+    intros N Ha Es b o Hb Hw.
+    assert (Hne : b <> stk) by (subst stk; destruct Hb as [E|[E|E]]; subst b; discriminate).
+    apply (N b o Hb). eapply Mem.perm_alloc_4; eauto.
+  Qed.
+
+  Lemma noWP_cons_free m b lo hi m' : Mem.free m b lo hi = Some m' -> NoWP_cons m -> NoWP_cons m'.
+  Proof. intros H N b' o' Hb Hw. apply (N b' o' Hb). eapply Mem.perm_free_3; eauto. Qed.
+
+  Variable m0 : Memory.Mem.mem.
+  Variable Hm0 : Genv.init_mem (T8Cons.prog Hp) = Some m0.
+
+  Lemma noWP_cons0 : NoWP_cons m0.
+  Proof.
+    intros b o Hb Hw. destruct (T8Cons.perm0 Hp m0 Hm0 b o Cur Writable Hw) as (_ & _ & E). discriminate E.
+  Qed.
+End C.
 Print Assumptions wconfined_prod.
 Print Assumptions wconfined_cons.
+Print Assumptions noWP_prod0.
+Print Assumptions noWP_cons0.
+Print Assumptions noWP_prod_alloc.
