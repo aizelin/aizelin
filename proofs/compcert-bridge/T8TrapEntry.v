@@ -4,7 +4,7 @@
     et [KernelPhase.UT_machine] : un état en mode [Machine] vérifie [Q].
 
     DÉMONTRÉ.
-    - [ustep_of_xs] : si le pas [XS] de [s] est déterministe vers [s'] et si [s] est en mode [User], alors [UStep s post <-> post s'].
+    - [ustep_of_xs_det] : si le pas [XS] de [s] est déterministe vers [s'] et si [s] est en mode [User], alors [UStep s post <-> post s'].
     - [DetSteps_user] : sur un chemin déterministe de [UStep], tout état strictement avant le dernier est en mode [User].
     - [trap_entry_phase] : si [UT mp Q], si [mp] mène en [n] pas déterministes de [UStep] à [u], si le pas de [u] est
       l'entrée de trappe [t] (mode [Machine]) et si [Q] ne tient que sur des états en mode [Machine], alors [Q t] : la
@@ -25,7 +25,7 @@ Section TE.
   Context {Mem_ok: map.ok Mem} {Regs_ok: map.ok Regs}.
   Local Notation Mt := (free.free (@action 32 _) (@result 32 _)).
 
-  Lemma ustep_of_xs s s' (post : MPrivMachine -> Prop) :
+  Lemma ustep_of_xs_det s s' (post : MPrivMachine -> Prop) :
     mpmode s = User ->
     (forall post, sat_step (run1 RV32IM : Mt unit) s post <-> post s') ->
     UStep s post <-> post s'.
