@@ -16,7 +16,7 @@ Require Import riscv.Platform.MetricRiscvMachine riscv.Platform.MetricMinimalMMI
 Require Import riscv.Platform.RiscvMachine riscv.Platform.MinimalMMIO riscv.Platform.Memory.
 Require Import processor.PrivPlatform processor.PmpSpec riscv.Spec.CSRField.
 Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Real t8.T8LinkDet t8.T8LinkPriv t8.T8LinkPriv4 t8.T8LinkPrivG t8.T8LinkPrivG2
-  t8.T8LinkPriv6 t8.T8LinkPriv7 t8.T8LinkPriv8 t8.T8LinkCrt0 t8.T8Link t8.T8LinkSegMain t8.T8LinkSegMain5.
+  t8.T8LinkPriv6 t8.T8LinkPriv7 t8.T8LinkPriv8 t8.T8LinkCrt0 t8.T8Link t8.T8LinkSegMain t8.T8LinkSegMain5 t8.T8LinkSegModes.
 Import ListNotations.
 Local Open Scope Z_scope.
 
@@ -97,10 +97,10 @@ Section Straight.
     forall l a s mp, all_rf l -> 0x2000 <= a -> a + 4 * Z.of_nat (length l) <= 0x3000 ->
       pc s = ZToReg a -> Rpm Dom cs md (start s) mp -> code_inv mem0 xa0 mp -> FetchAll cs md mem0 xa0 a l ->
       exists mp', det_run interp_action_priv (runN (length l)) mp tt mp' /\ code_inv mem0 xa0 mp' /\
-        Rpm Dom cs md (start (run_red l s)) mp'.
+        Rpm Dom cs md (start (run_red l s)) mp' /\ ModeChain md (length l) mp.
   Proof.
     induction l as [|i r IH]; intros a s mp Hrf Hlo Hhi Hpc R Hinv HF.
-    - exists mp. split; [|split; [exact Hinv | exact R]].
+    - exists mp. split; [|split; [exact Hinv | split; [exact R | apply chain_zero]]].
       cbn [length runN]. unfold det_run. cbn. split; reflexivity.
     - cbn [all_rf] in Hrf. destruct Hrf as (Hi & Hr). cbn [FetchAll] in HF. destruct HF as ((w & Hdec & HL0 & HX0 & Hg0) & HF).
       cbn [length] in Hhi. rewrite Nat2Z.inj_succ in Hhi.
@@ -118,9 +118,12 @@ Section Straight.
         as (mp1 & Hd1 & Hb1 & s1 & R1 & Es1). subst s1.
       assert (Hpc1 : pc (red i s) = ZToReg (a + 4)) by exact (red_pc i s a Hi Hpc).
       destruct (IH (a + 4) (red i s) mp1 Hr ltac:(lia) ltac:(lia) Hpc1 R1
-                  (code_inv_same_base mem0 xa0 mp mp1 Hb1 Hinv) HF) as (mp' & Hd' & HI' & R').
-      exists mp'. split; [|split; [exact HI' | exact R']].
-      cbn [length runN]. apply det_run_bind. exists tt, mp1. split; assumption.
+                  (code_inv_same_base mem0 xa0 mp mp1 Hb1 Hinv) HF) as (mp' & Hd' & HI' & R' & HM').
+      assert (Hr1 : det_run interp_action_priv (runN 1) mp tt mp1).
+      { cbn [runN]. apply det_run_bind. exists tt, mp1. split; [exact Hd1|]. unfold det_run. cbn. split; reflexivity. }
+      exists mp'. split; [|split; [exact HI' | split; [exact R' | ]]].
+      + cbn [length runN]. apply det_run_bind. exists tt, mp1. split; assumption.
+      + exact (chain_seq md 1 (length r) mp mp1 Hr1 (chain_one md mp (proj2 (proj2 R))) HM').
   Qed.
 End Straight.
 
