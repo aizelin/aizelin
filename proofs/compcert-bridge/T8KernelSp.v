@@ -1019,3 +1019,65 @@ Proof.
 Qed.
 
 Print Assumptions ecall_contract_conf_img.
+
+
+(** B1' : [ecall_exec_mid_img] sous [DiffInv] (vraie pour [ctxs_img]). *)
+Theorem ecall_exec_mid_img_di : forall cs curp ctxs qs R m0 mc0 h0, Dyn imgP curp ctxs qs R m0 mc0 h0 -> PmpAny h0 -> UHi (RiscvMachine.getMem m0) ->
+  RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4) ->
+  USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8) ->
+  CtxAll (pr_npn imgP) ctxs -> PmpPc (RiscvMachine.getPc m0) h0 -> AbsRun imgP cs (cs_of curp ctxs qs) -> DiffInv ctxs ->
+  runsToNonDet.runsTo XS (G0 m0 mc0 h0)
+    (fun s1 => exists curp1 ctxs1 qs1 R1 m1 mc1 h21,
+       s1 = mkMPrivMachine (mkMetricRiscvMachine m1 mc1) (of_hw h21) User /\
+       Dyn imgP curp1 ctxs1 qs1 R1 m1 mc1 h21 /\ PmpAny h21 /\ UHi (RiscvMachine.getMem m1) /\
+       RiscvMachine.getNextPc m1 = Zmod.add (RiscvMachine.getPc m1) (bits.of_Z 32 4) /\
+       USt3 (RiscvMachine.getPc m1) (getReg (RiscvMachine.getRegs m1) 1) (getReg (RiscvMachine.getRegs m1) 8) /\
+       CtxAll (pr_npn imgP) ctxs1 /\ PmpPc (RiscvMachine.getPc m1) h21 /\ AbsRun imgP cs (cs_of curp1 ctxs1 qs1) /\
+       W2N curp1 <> W2N curp /\
+       RiscvMachine.getPc m1 = ZToReg (Z.land (Zmod.unsigned (nth (36 * W2N curp1 + 32) ctxs (bits.of_Z 32 0))) (-4))).
+Proof.
+  intros cs curp ctxs qs R m0 mc0 h0 HD H0 H1 H2 H3 H4 H5 H6 HDI.
+  pose proof (dyn_len imgP curp ctxs qs R m0 mc0 h0 HD) as (_ & Hc).
+  refine (ecall_exec_mid_img cs curp ctxs qs R m0 mc0 h0 HD H0 H1 H2 H3 H4 H5 H6 _).
+  exact (diff_inv_hdiff _ curp ctxs eq_refl ltac:(vm_compute in Hc; exact Hc) HDI).
+Qed.
+
+(** B1' : depuis l'état de départ de l'image, le premier [ecall] du producteur fait passer le noyau au premier état
+    utilisateur du consommateur : processus 1, [pc = 0x3000] (l'entrée sauvegardée de [ctxs_img] à l'indice 36 + 32),
+    avec son [Dyn imgP (Wd 1) …]. *)
+Theorem kernel_switch_first_user (mb : RiscvMachine.RiscvMachine) (h : HW) :
+  @hw_okM 32 h -> DynBoot imgP (Wd 0) ctxs_img qs_img KImageHex.R_img mb -> UHi (RiscvMachine.getMem mb) ->
+  forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+               (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
+  exists m mc h2, s0 = G0 m mc h2 /\ Dyn imgP (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 /\
+    runsToNonDet.runsTo XS s0
+      (fun s1 => exists curp1 ctxs1 qs1 R1 m1 mc1 h21,
+         s1 = mkMPrivMachine (mkMetricRiscvMachine m1 mc1) (of_hw h21) User /\
+         Dyn imgP curp1 ctxs1 qs1 R1 m1 mc1 h21 /\ PmpAny h21 /\ UHi (RiscvMachine.getMem m1) /\
+         RiscvMachine.getNextPc m1 = Zmod.add (RiscvMachine.getPc m1) (bits.of_Z 32 4) /\
+         USt3 (RiscvMachine.getPc m1) (getReg (RiscvMachine.getRegs m1) 1) (getReg (RiscvMachine.getRegs m1) 8) /\
+         CtxAll (pr_npn imgP) ctxs1 /\ PmpPc (RiscvMachine.getPc m1) h21 /\
+         AbsRun imgP (cs_of (Wd 0) ctxs_img qs_img) (cs_of curp1 ctxs1 qs1) /\
+         W2N curp1 = 1%nat /\ RiscvMachine.getPc m1 = ZToReg 0x3000).
+Proof.
+  intros Hok DB Hhi s0 Hs0.
+  assert (Hc : ZToReg 0x840 = ctx_of (pr_cbase imgP) (W2N (Wd 0))) by (vm_compute; reflexivity).
+  destruct (KOut.boot_good2_w imgP mb h (Wd 0) ctxs_img qs_img KImageHex.R_img eq_refl eq_refl Hc Hok DB Hhi ctxs_img_all ctxs_img_cfg0 s0 Hs0)
+    as (m & mc & h2 & Hs & HD & Hpa & Hhi2 & Hnpc & Hu & Hca & Hpp & _ & _).
+  exists m, mc, h2. refine (conj Hs (conj HD _)).
+  rewrite Hs.
+  eapply runsToNonDet.runsTo_weaken;
+    [ exact (ecall_exec_mid_img_di (cs_of (Wd 0) ctxs_img qs_img) (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 HD Hpa Hhi2 Hnpc Hu Hca Hpp
+               ltac:(exists []; apply CRnil) diff_inv_img) | ].
+  intros s1 (curp1 & ctxs1 & qs1 & R1 & m1 & mc1 & h21 & Es1 & HD1 & Hpa1 & Huh1 & Hnn1 & Hus1 & Hca1 & Hpp1 & Hab1 & Hne & Hpc1).
+  pose proof (dyn_len imgP curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1) as (_ & Hlt).
+  assert (Hlt2 : (W2N curp1 < 2)%nat) by (vm_compute in Hlt; exact Hlt).
+  assert (Hne0 : W2N curp1 <> 0%nat) by (intro E; apply Hne; rewrite E; vm_compute; reflexivity).
+  assert (E1 : W2N curp1 = 1%nat) by lia.
+  exists curp1, ctxs1, qs1, R1, m1, mc1, h21.
+  refine (conj Es1 (conj HD1 (conj Hpa1 (conj Huh1 (conj Hnn1 (conj Hus1 (conj Hca1 (conj Hpp1 (conj Hab1 (conj E1 _)))))))))).
+  rewrite Hpc1, E1. vm_compute. reflexivity.
+Qed.
+
+Print Assumptions ecall_exec_mid_img_di.
+Print Assumptions kernel_switch_first_user.
