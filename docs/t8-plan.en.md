@@ -155,3 +155,7 @@ Remaining, in order:
 ## Replay of head cc21aee (2026-11-14)
 
 `scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 318 axiom reports (including `T8LinkSegProd3`/`4`, `T8LinkSegCons`, `T8LinkSegMain`/`2`/`3`); no new axiom. Since then `T8StepUniq`, `T8RunsToDet` (`runsTo_det_exact`/`_next`), `T8LinkPriv9` (`det_run1_priv_sw`), `T8LinkPriv10` (`xs_runN_unique_s`, `detsteps_runN`), `T8LinkSegMain4`/`5` (`code_inv_sw`): not all in the script yet; replay of the head to run once they are wired in. Identifying the trap machine: `phaseS` gives the state `t` after trap entry and `TrapState h0 u t`; `T8TrapUniq` (in progress) derives `m ≈ u`. Watch point: `T8Sim.adv` sets `npc = pc` while the real machine has `nextPc = pc + 4` at the start of a cycle; `EcallLink` probably has to be stated on `start s`.
+
+## Replay of head 80fb1af (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3`: translation validation OK; 449 theorems of the chain, 329 axiom reports (including `T8StepUniq`, `T8RunsToDet`, `T8TrapUniq`, `T8EcallLinkAsm`, `EcallLink` on `start s`); no new axiom. Since then `T8TrapEntry`, `T8EcallStep`, `T8LinkPriv9`–`11`, `T8LinkSegMain4`–`7`; replay of the head queued.

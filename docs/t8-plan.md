@@ -155,3 +155,7 @@ Reste, dans l'ordre :
 ## Rejeu de la tête cc21aee (2026-11-14)
 
 `scripts/t8-validate.sh` via `~/bl.sh 3` : validation de traduction OK ; 449 théorèmes de la chaîne, 318 relevés d'axiomes (dont `T8LinkSegProd3`/`4`, `T8LinkSegCons`, `T8LinkSegMain`/`2`/`3`) ; aucun axiome nouveau. Depuis : `T8StepUniq`, `T8RunsToDet` (`runsTo_det_exact`/`_next`), `T8LinkPriv9` (`det_run1_priv_sw`), `T8LinkPriv10` (`xs_runN_unique_s`, `detsteps_runN`), `T8LinkSegMain4`/`5` (`code_inv_sw`) : pas encore tous dans le script ; rejeu de la tête à lancer après leur branchement. Identification de la machine de trappe : `phaseS` donne l'état `t` après l'entrée de trappe et `TrapState h0 u t` ; `T8TrapUniq` (en cours) en tire `m ≈ u`. Point de vigilance : `T8Sim.adv` met `npc = pc` alors que la machine réelle a `nextPc = pc + 4` au début d'un cycle ; `EcallLink` doit sans doute s'énoncer sur `start s`.
+
+## Rejeu de la tête 80fb1af (2026-11-14)
+
+`scripts/t8-validate.sh` via `~/bl.sh 3` : validation de traduction OK ; 449 théorèmes de la chaîne, 329 relevés d'axiomes (dont `T8StepUniq`, `T8RunsToDet`, `T8TrapUniq`, `T8EcallLinkAsm`, `EcallLink` sur `start s`) ; aucun axiome nouveau. Depuis : `T8TrapEntry`, `T8EcallStep`, `T8LinkPriv9`–`11`, `T8LinkSegMain4`–`7` ; rejeu de la tête en file.
