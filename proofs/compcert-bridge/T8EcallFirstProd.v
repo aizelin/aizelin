@@ -7,8 +7,7 @@
     utilisateur, début de cycle), l'état de trappe [t] avec
       [Q t], [TrapState h (sP mu mcu (of_hw h) User) t], [Rm DomU (start s') mu] et [Rz s'] (c'est [T8End.EcallLink s' mu]) ;
     la trappe est celle de l'exécution déterministe du segment ([T8TrapEntry.trap_entry_phase]).
-    [trapstate_same] : deux machines [m1], [m2] dont la trappe est le même [t] ont mêmes registres, mémoire, xaddrs et journal
-    (le [m] d'une conclusion de [phaseS] a donc les mêmes registres et la même mémoire que [mu]). *)
+    (L'identification du [m] de [phaseS] à [mu] est dans T8EcallFirstProdBoot : [T8TrapUniq.trapstate_same].) *)
 From Coq Require Import ZArith List Lia.
 From Stdlib Require Import Zmod.
 Require Import coqutil.Map.Interface coqutil.Byte.
@@ -31,19 +30,6 @@ Existing Instance FE310ExtSpec.FE310_mmio.
 
 Section First.
   Local Notation sP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md).
-
-  Lemma trapstate_same h m1 mc1 m2 mc2 t :
-    TrapState h (sP m1 mc1 (of_hw h) User) t -> TrapState h (sP m2 mc2 (of_hw h) User) t ->
-    RiscvMachine.getRegs m1 = RiscvMachine.getRegs m2 /\ RiscvMachine.getMem m1 = RiscvMachine.getMem m2 /\
-    RiscvMachine.getXAddrs m1 = RiscvMachine.getXAddrs m2 /\ RiscvMachine.getLog m1 = RiscvMachine.getLog m2.
-  Proof.
-    intros (c1 & i1 & a1 & k1 & _ & _ & _ & _ & _ & E1 & _ & _ & R1 & M1 & X1 & L1)
-           (c2 & i2 & a2 & k2 & _ & _ & _ & _ & _ & E2 & _ & _ & R2 & M2 & X2 & L2).
-    rewrite E1 in E2.
-    pose proof (f_equal (fun x => getMachine (mpbase x)) E2) as Ea. cbn in Ea.
-    cbn in R1, M1, X1, L1, R2, M2, X2, L2.
-    subst a2. refine (conj _ (conj _ (conj _ _))); congruence.
-  Qed.
 
   Lemma runsTo_of_det (step : MPrivMachine -> (MPrivMachine -> Prop) -> Prop) n s u t (P : MPrivMachine -> Prop) :
     DetSteps step n s u -> (forall post, step u post <-> post t) -> P t -> runsTo step s P.
@@ -86,5 +72,4 @@ Section First.
   Qed.
 End First.
 
-Print Assumptions trapstate_same.
 Print Assumptions ecall1_link_core.
