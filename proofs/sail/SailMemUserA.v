@@ -81,3 +81,16 @@ Proof.
   rewrite runG_bind. rewrite (@runG_liftR_run _ _ (translate_vs_stage gva (Store Data) User) st _ st (run_tvs_US gva st)). cbv beta iota.
   ifc. apply runG_retR.
 Qed.
+
+Lemma run_default_access_info_U (st: sstate) :
+  st cur_privilege = User ->
+  eq_vec (_get_Mstatus_MPRV (st mstatus)) (('b"1") : mword 1) = false ->
+  run (default_access_info (Load Data)) st =
+  Some ({| AccessInfo_eff_privilege := User; AccessInfo_pmlen := 0; AccessInfo_as_guest := false |}, st).
+Proof.
+  intros Hc Hp. unfold default_access_info.
+  rsteps. unfold effectivePrivilege. cbv [is_implicit_access]. cbv iota.
+  cbv [negb not andb]. cbv iota. rewrite Hp. cbv iota.
+  rewrite Hc. rsteps. unfold get_pmlen, is_pmm_applicable. cbv iota. rsteps.
+  change (xlen =? 64) with false. repeat rewrite Bool.andb_false_r. cbv iota. reflexivity.
+Qed.
