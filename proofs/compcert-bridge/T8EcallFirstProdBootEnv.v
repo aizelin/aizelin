@@ -62,7 +62,7 @@ Theorem ecall1_link_boot (mb : RiscvMachine.RiscvMachine) (h : HW) :
       DetSteps XS 16 (G0 m mc h2) (mkMPrivMachine (mkMetricRiscvMachine mu mcu) (of_hw h2) User) /\
       QS imgP (cs_of (Wd 0) ctxs_img qs_img) (Wd 0) ctxs_img qs_img m mc h2 t /\
       TrapState h2 (mkMPrivMachine (mkMetricRiscvMachine mu mcu) (of_hw h2) User) t /\
-      Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU (start s') mu /\ Rz s'.
+      Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU (start s') mu /\ Rz s' /\ RiscvMachine.getPc mu = ZToReg 0x2074.
 Proof.
   intros Hok DB Hhi s0 Hs0.
   assert (Hc : ZToReg 0x840 = ctx_of (pr_cbase imgP) (W2N (Wd 0))) by (vm_compute; reflexivity).

@@ -49,7 +49,8 @@ Section First.
     (HUT : UT (sP b mc (of_hw h) User) Q) (HQm : forall v, Q v -> mpmode v = Machine) :
     exists s' mu mcu t,
       DetSteps KHwInv.XS 16 (sP b mc (of_hw h) User) (sP mu mcu (of_hw h) User) /\
-      Q t /\ TrapState h (sP mu mcu (of_hw h) User) t /\ Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU (start s') mu /\ Rz s'.
+      Q t /\ TrapState h (sP mu mcu (of_hw h) User) t /\ Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU (start s') mu /\ Rz s' /\
+      RiscvMachine.getPc mu = ZToReg 0x2074.
   Proof.
     destruct (segment_main_prod b c h mc HU Hc Hpc Hnpc) as (mp' & s' & Hd & HMC & Hinv & R & Hpc' & _ & Hz).
     destruct (mp_as_sP DomU h _ mp' R) as (mu & mcu & Hmp). subst mp'.
@@ -68,7 +69,7 @@ Section First.
     { exact (ustep_of_xs 16 _ _ DS HU16). }
     pose proof (trap_entry_phase Q 16 _ _ t HUT DU HUs Hmt HQm) as Qt.
     exists s', mu, mcu, t. refine (conj DS (conj Qt (conj TSu _))).
-    destruct R as (Rm0 & _). exact (conj Rm0 Hz).
+    destruct R as (Rm0 & _). exact (conj Rm0 (conj Hz Hpcm)).
   Qed.
 End First.
 
