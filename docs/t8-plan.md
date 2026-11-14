@@ -86,4 +86,4 @@ Rien de ceci n'est fait ; `expand`, `isize` et le générateur de ces formes vie
 
 ## Dernier rejeu
 
-Tête `2371460` (local, `~/bl.sh 3`) : validation de traduction OK, 449 théorèmes de la chaîne, 342 relevés d'axiomes (`T8TrapEntry`, `T8EcallStep`, `T8EcallLinkAsm`, `T8EcallLinkFinal`, `T8EcallResume`, `T8LinkSegMain`–`7` compris), aucun axiome nouveau. Sur le second PC, tête `94767b5` : 449 et 343. Les fichiers arrivés depuis (`T8ResumeFacts`, `T8LinkSegMain8`–`11`, `T8LinkSegModes`/`C`) ne sont pas encore couverts ; l'historique des rejeux est dans [tcb-journal.md](tcb-journal.md).
+Tête `5412437` (second PC, `~/bl.sh 6`, `CCDIR=~/compcert-dump`, `KB=~/kb-pc2`) : validation de traduction OK, 449 théorèmes de la chaîne, 356 relevés d'axiomes (`T8ResumeFacts`, `T8LinkSegMain6`–`11`, `T8LinkSegModes`/`C`, `T8EcallResume`, `T8EcallLinkFinal` compris), aucun axiome nouveau. Les fichiers arrivés depuis (`T8LinkSegRz`, `T8LinkSegMain12`, `T8EcallFirstProd`, `T8EcallFirstProdBoot`, `T8LinkConsB`) ne sont pas encore couverts ; l'historique des rejeux est dans [tcb-journal.md](tcb-journal.md).

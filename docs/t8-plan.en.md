@@ -86,4 +86,4 @@ None of this is done; `expand`, `isize` and the generator for these forms come f
 
 ## Last replay
 
-Head `2371460` (local, `~/bl.sh 3`): translation validation OK, 449 theorems of the chain, 342 axiom reports (`T8TrapEntry`, `T8EcallStep`, `T8EcallLinkAsm`, `T8EcallLinkFinal`, `T8EcallResume`, `T8LinkSegMain`–`7` included), no new axiom. On the second PC, head `94767b5`: 449 and 343. Files that arrived since (`T8ResumeFacts`, `T8LinkSegMain8`–`11`, `T8LinkSegModes`/`C`) are not covered yet; the replay history is in [tcb-journal.en.md](tcb-journal.en.md).
+Head `5412437` (second PC, `~/bl.sh 6`, `CCDIR=~/compcert-dump`, `KB=~/kb-pc2`): translation validation OK, 449 theorems of the chain, 356 axiom reports (`T8ResumeFacts`, `T8LinkSegMain6`–`11`, `T8LinkSegModes`/`C`, `T8EcallResume`, `T8EcallLinkFinal` included), no new axiom. Files that arrived since (`T8LinkSegRz`, `T8LinkSegMain12`, `T8EcallFirstProd`, `T8EcallFirstProdBoot`, `T8LinkConsB`) are not covered yet; the replay history is in [tcb-journal.en.md](tcb-journal.en.md).
