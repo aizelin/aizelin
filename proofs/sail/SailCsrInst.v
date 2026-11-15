@@ -21,14 +21,20 @@ Require Import processor.PrivPlatform processor.SpecExec.
 Require Import Riscv.rv32d_types Riscv.rv32d.
 Require Import Aizelin.Sail.SailRun Aizelin.Sail.SailBits Aizelin.Sail.SailArith Aizelin.Sail.SailRegs Aizelin.Sail.SailExec
   Aizelin.Sail.SailSpec Aizelin.Sail.SailEquiv Aizelin.Sail.SailCsr Aizelin.Sail.SailCsrSpec Aizelin.Sail.SailEquivCsr
-  Aizelin.Sail.SailCsrGen Aizelin.Sail.SailCsrSpecGen Aizelin.Sail.SailCsrBr Aizelin.Sail.SailEquivCsrGen.
+  Aizelin.Sail.SailCsrGen Aizelin.Sail.SailCsrSpecGen Aizelin.Sail.SailCsrBr Aizelin.Sail.SailEquivCsrGen Aizelin.Sail.SailCsrMepc.
 Import Defs.
 Local Open Scope Z_scope.
 
 Definition e_mtval : csr_entry := (fun st : sstate => uint (st mtval), r_mtval).
-Definition csr_tblN : list csr_entry := e_mscratch :: e_mtval :: nil.
+Definition e_mepc : csr_entry := (fun st : sstate => uint (apc (st mepc)), r_mepc).
+Definition csr_tblN : list csr_entry := e_mscratch :: e_mtval :: e_mepc :: nil.
 
 Lemma xreg_ne_mtval i : 1 <= i < 32 -> R_bitvector_32 (xreg i) <> R_bitvector_32 mtval.
+Proof.
+  intros H E. injection E as E. apply (f_equal regnum) in E. rewrite regnum_xreg in E by lia. cbn in E. lia.
+Qed.
+
+Lemma xreg_ne_mepc i : 1 <= i < 32 -> R_bitvector_32 (xreg i) <> R_bitvector_32 mepc.
 Proof.
   intros H E. injection E as E. apply (f_equal regnum) in E. rewrite regnum_xreg in E by lia. cbn in E. lia.
 Qed.
@@ -64,6 +70,20 @@ Lemma m343_read : read_CSR (Ox"343") = read_reg mtval. Proof. vm_compute. reflex
 Lemma m343_write (v: mword 32) : write_CSR (Ox"343") v = (write_reg mtval v >> (read_reg mtval >>= fun w => returnM (Ok w))).
 Proof. vm_compute. reflexivity. Qed.
 
+Lemma m341_check (acc: CSRAccessType) (st: sstate) : run (check_CSR_result (Ox"341") Machine acc) st = Some (CSR_Check_OK tt, st).
+Proof. destruct acc; vm_compute; reflexivity. Qed.
+Lemma m341_ext (acc: CSRAccessType) : ext_check_CSR (Ox"341") Machine acc = true.
+Proof. destruct acc; vm_compute; reflexivity. Qed.
+Lemma m341_lookup : Spec.CSR.lookupCSR 833 = Spec.CSR.MEPC.
+Proof. vm_compute. reflexivity. Qed.
+Lemma m341_perm (b: bool) : orb (orb (PrivMode_ltb Spec.Machine.Machine (decodePrivMode (bitSlice 833 8 10)))
+    (andb (Z.eqb (bitSlice 833 10 12) 3) b)) (negb (ExecuteCSR.csr_exists 833)) = false.
+Proof. destruct b; vm_compute; reflexivity. Qed.
+Lemma m341_n344 : eq_vec (Ox"341" : mword 12) (Ox"344") = false. Proof. vm_compute. reflexivity. Qed.
+Lemma m341_n144 : eq_vec (Ox"341" : mword 12) (Ox"144") = false. Proof. vm_compute. reflexivity. Qed.
+Lemma m341_wcb (st: sstate) v : run (csr_id_write_callback (Ox"341") v) st = Some (tt, st). Proof. vm_compute. reflexivity. Qed.
+Lemma m341_rcb (st: sstate) v : run (csr_id_read_callback (Ox"341") v) st = Some (tt, st). Proof. vm_compute. reflexivity. Qed.
+
 Lemma run_read_mtval1 (st: sstate) : run (read_reg mtval) st = Some (st mtval, st). Proof. reflexivity. Qed.
 
 Section Inst.
@@ -77,13 +97,21 @@ Section Inst.
     exec_free (setCSRField MTVal v) s = ONormal tt (mkMPrivMachine s.(mpbase) (set_mtval s.(mpcsrs) v) s.(mpmode)).
   Proof. destruct s as [b cs md]. destruct b as [m mt]. vm_compute. reflexivity. Qed.
 
+  Lemma ef_getCSRField_MEPC (s: MPrivMachine) : exec_free (getCSRField MEPC) s = ONormal (r_mepc s.(mpcsrs)) s.
+  Proof. destruct s as [b cs md]. destruct b as [m mt]. vm_compute. reflexivity. Qed.
+
+  Lemma ef_setCSRField_MEPC (v: Z) (s: MPrivMachine) :
+    exec_free (setCSRField MEPC v) s = ONormal tt (mkMPrivMachine s.(mpbase) (set_mepc s.(mpcsrs) v) s.(mpmode)).
+  Proof. destruct s as [b cs md]. destruct b as [m mt]. vm_compute. reflexivity. Qed.
+
   (** [mscratch] *)
   Lemma m340_hW (st: sstate) cs (v: mword 32) : csr_rel csr_tblN st cs ->
     csr_rel csr_tblN (supd st mscratch v) (set_mscratch cs (uint v)).
   Proof.
-    intros H e [<-|[<-|[]]]; cbn.
+    intros H e [<-|[<-|[<-|[]]]]; cbn.
     - rewrite supd_same. reflexivity.
     - rewrite supd_other by discriminate. exact (H e_mtval (or_intror (or_introl eq_refl))).
+    - rewrite supd_other by discriminate. exact (H e_mepc (or_intror (or_intror (or_introl eq_refl)))).
   Qed.
 
   Lemma m340_hWx (st: sstate) (v: mword 32) :
@@ -97,9 +125,10 @@ Section Inst.
 
   Lemma m340_hTbl : forall e, In e csr_tblN -> forall (st: sstate) n (v: mword 32), 0 <= n < 32 -> fst e (sset st n v) = fst e st.
   Proof.
-    intros e [<-|[<-|[]]] st n v Hn; cbn; unfold sset; destruct (Z.eqb_spec n 0) as [->|Hn0]; try reflexivity.
+    intros e [<-|[<-|[<-|[]]]] st n v Hn; cbn; unfold sset; destruct (Z.eqb_spec n 0) as [->|Hn0]; try reflexivity.
     - rewrite supd_other; [reflexivity|]. apply xreg_ne_mscratch. lia.
     - rewrite supd_other; [reflexivity|]. apply xreg_ne_mtval. lia.
+    - rewrite supd_other; [reflexivity|]. apply xreg_ne_mepc. lia.
   Qed.
 
   Lemma m340_hRead (st: sstate) : run (read_CSR (Ox"340")) st = Some ((fun st : sstate => st mscratch) st, st).
@@ -150,9 +179,10 @@ Section Inst.
   Lemma m343_hW (st: sstate) cs (v: mword 32) : csr_rel csr_tblN st cs ->
     csr_rel csr_tblN (supd st mtval v) (set_mtval cs (uint v)).
   Proof.
-    intros H e [<-|[<-|[]]]; cbn.
+    intros H e [<-|[<-|[<-|[]]]]; cbn.
     - rewrite supd_other by discriminate. exact (H e_mscratch (or_introl eq_refl)).
     - rewrite supd_same. reflexivity.
+    - rewrite supd_other by discriminate. exact (H e_mepc (or_intror (or_intror (or_introl eq_refl)))).
   Qed.
 
   Lemma m343_hWx (st: sstate) (v: mword 32) :
@@ -206,5 +236,65 @@ Section Inst.
       r_mtval set_mtval m343_hR m343_hW m343_hWx m340_hTbl (Ox"343") (fun (_: sstate) (v: mword 32) => v)
       m343_hRead m343_hWrite m343_check m343_ext m343_wcb m343_rcb m343_n344 m343_n144
       835 Spec.CSR.MTVal m343_lookup m343_hGet m343_hSet m343_perm op imm rd st s).
+  Qed.
+
+  (** [mepc] : lecture alignée, écriture légalisée ([apc] côté Sail, [Z.land v (-4)] côté spécification) *)
+  Lemma m341_hW (st: sstate) cs (v: mword 32) : csr_rel csr_tblN st cs ->
+    csr_rel csr_tblN (supd st mepc (apc v)) (set_mepc cs (uint v)).
+  Proof.
+    intros H e [<-|[<-|[<-|[]]]]; cbn -[apc].
+    - rewrite supd_other by discriminate. exact (H e_mscratch (or_introl eq_refl)).
+    - rewrite supd_other by discriminate. exact (H e_mtval (or_intror (or_introl eq_refl))).
+    - rewrite supd_same, apc_idem, uint_apc. reflexivity.
+  Qed.
+
+  Lemma m341_hWx (st: sstate) (v: mword 32) :
+    (forall i, 1 <= i < 32 -> supd st mepc (apc v) (R_bitvector_32 (xreg i)) = st (R_bitvector_32 (xreg i)))
+    /\ supd st mepc (apc v) PC = st PC.
+  Proof.
+    split.
+    - intros i Hi. apply supd_other. apply not_eq_sym, xreg_ne_mepc. exact Hi.
+    - apply supd_other. discriminate.
+  Qed.
+
+  Lemma m341_hRead (st: sstate) : run (read_CSR (Ox"341")) st = Some ((fun st : sstate => apc (st mepc)) st, st).
+  Proof. rewrite m341_read. apply run_get_xepc. Qed.
+
+  Lemma m341_hWrite (st: sstate) (v: mword 32) :
+    run (write_CSR (Ox"341") v) st = Some (Ok ((fun (_: sstate) (v: mword 32) => apc v) st v), (fun (st: sstate) (v: mword 32) => supd st mepc (apc v)) st v).
+  Proof. rewrite m341_write. apply run_set_xepc. Qed.
+
+  Lemma m341_hR (st: sstate) cs : csr_rel csr_tblN st cs -> uint ((fun st : sstate => apc (st mepc)) st) = r_mepc cs.
+  Proof. intros H. exact (H e_mepc (or_intror (or_intror (or_introl eq_refl)))). Qed.
+
+  Lemma m341_hGet (s: MPrivMachine) : exec_free (CSRGetSet.getCSR Spec.CSR.MEPC) s = ONormal (r_mepc s.(mpcsrs)) s.
+  Proof. exact (ef_getCSRField_MEPC s). Qed.
+
+  Lemma m341_hSet (v: Z) (s: MPrivMachine) :
+    exec_free (CSRGetSet.setCSR Spec.CSR.MEPC v) s = ONormal tt (mkMPrivMachine s.(mpbase) (set_mepc s.(mpcsrs) v) s.(mpmode)).
+  Proof. exact (ef_setCSRField_MEPC v s). Qed.
+
+  Theorem equiv_CSR_341_reg (op: csrop) (rs1 rd: regidx) (st: sstate) (s: MPrivMachine) :
+    rel st s -> csr_rel csr_tblN st s.(mpcsrs) -> st cur_privilege = Machine -> s.(mpmode) = Spec.Machine.Machine ->
+    exists st' s', run (execute_CSRReg (Ox"341") rs1 rd op) st = Some (RETIRE_SUCCESS, st')
+      /\ exec_free (Execute.execute (CSRInstruction (csr_ci_reg op (ridx rd) (ridx rs1) 833))) s = ONormal tt s'
+      /\ rel st' s' /\ csr_rel csr_tblN st' s'.(mpcsrs).
+  Proof.
+    exact (equiv_CSR_reg csr_tblN (fun st : sstate => apc (st mepc)) (fun (st: sstate) (v: mword 32) => supd st mepc (apc v))
+      r_mepc set_mepc m341_hR m341_hW m341_hWx m340_hTbl (Ox"341") (fun (_: sstate) (v: mword 32) => apc v)
+      m341_hRead m341_hWrite m341_check m341_ext m341_wcb m341_rcb m341_n344 m341_n144
+      833 Spec.CSR.MEPC m341_lookup m341_hGet m341_hSet m341_perm op rs1 rd st s).
+  Qed.
+
+  Theorem equiv_CSR_341_imm (op: csrop) (imm: mword 5) (rd: regidx) (st: sstate) (s: MPrivMachine) :
+    rel st s -> csr_rel csr_tblN st s.(mpcsrs) -> st cur_privilege = Machine -> s.(mpmode) = Spec.Machine.Machine ->
+    exists st' s', run (execute_CSRImm (Ox"341") imm rd op) st = Some (RETIRE_SUCCESS, st')
+      /\ exec_free (Execute.execute (CSRInstruction (csr_ci_imm op (ridx rd) (uint imm) 833))) s = ONormal tt s'
+      /\ rel st' s' /\ csr_rel csr_tblN st' s'.(mpcsrs).
+  Proof.
+    exact (equiv_CSR_imm csr_tblN (fun st : sstate => apc (st mepc)) (fun (st: sstate) (v: mword 32) => supd st mepc (apc v))
+      r_mepc set_mepc m341_hR m341_hW m341_hWx m340_hTbl (Ox"341") (fun (_: sstate) (v: mword 32) => apc v)
+      m341_hRead m341_hWrite m341_check m341_ext m341_wcb m341_rcb m341_n344 m341_n144
+      833 Spec.CSR.MEPC m341_lookup m341_hGet m341_hSet m341_perm op imm rd st s).
   Qed.
 End Inst.
