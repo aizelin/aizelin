@@ -8,7 +8,7 @@
 #
 # Périmètre : mkTop.v, mkBramInst.v, FIFO2.v, SizedFIFO.v (le processeur engendré et ses files).
 # NON couvert : system.v et ecp5_top.v (mémoires écrites en ligne, qu'Icarus ne synthétise pas), le corps de
-# RegFile.v, le sens des huit opérateurs * / % de mkTop.v (remplacés par des instances), les régions de simulation
+# RegFile.v, le sens des huit opérateurs * / % de mkTop.v (remplacés par des instances ; recoupé par simulation : scripts/t4-ops.sh), les régions de simulation
 # retirées. Yosys sert encore à relire le BLIF d'Icarus (format de tables de vérité) et à le traduire en portes.
 # Icarus 12 n'écrit pas ses tampons « BUFT » dans le BLIF (ligne « ERROR: Logic type 24 ») : ils sont rétablis
 # ici comme tampons (ivl_target.h : IVL_LO_BUFT = 24, « transparent bufz »), et toute autre erreur arrête le script.
