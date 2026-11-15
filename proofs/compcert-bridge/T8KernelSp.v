@@ -629,7 +629,8 @@ Section ChainS.
          CtxAll (pr_npn P) ctxs1 /\ PmpPc (RiscvMachine.getPc m1) h21 /\ AbsRun P cs (cs_of curp1 ctxs1 qs1) /\
          W2N curp1 <> W2N curp /\
          RiscvMachine.getPc m1 = ZToReg (Z.land (Zmod.unsigned (nth (36 * W2N curp1 + 32) ctxs (bits.of_Z 32 0))) (-4)) /\
-         h_pmpcfg0 h21 = cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp1) ctxs (bits.of_Z 32 0)))).
+         h_pmpcfg0 h21 = cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp1) ctxs (bits.of_Z 32 0))) /\
+         (DiffInv ctxs -> DiffInv ctxs1)).
   Proof.
     pose proof (dyn_len P curp ctxs qs R m0 mc0 h0 HD) as (Hlen & Hcurlt).
     pose proof (phaseS Hled P HS2 HK cs curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc Habs) as U1.
@@ -650,6 +651,8 @@ Section ChainS.
     assert (Hbound : (36 * W2N curp + 35 <= Datatypes.length ctxs)%nat) by lia.
     assert (Hle : forall regs h, Datatypes.length (entry_ctxs (W2N curp) regs h ctxs) = Datatypes.length ctxs)
       by (intros; apply length_entry_ctxs; exact Hbound).
+    assert (HDI : DiffInv ctxs -> DiffInv ctxs1)
+      by (intro D; exact (diff_step (W2N curp) _ _ ctxs ctxs1 Hcurlt Hlen Htrap1 D)).
     destruct Htrap1 as (Htl & Htu & Htp).
     assert (Hn : nth (36 * W2N curp1 + 32) ctxs1 (bits.of_Z 32 0) = nth (36 * W2N curp1 + 32) ctxs (bits.of_Z 32 0)).
     { rewrite (Htu (36 * W2N curp1 + 32)%nat ltac:(rewrite Hle; lia) ltac:(rewrite mod36 by lia; discriminate) ltac:(lia)).
@@ -660,7 +663,7 @@ Section ChainS.
     rewrite Nat.add_0_r in Hoth.
     assert (Hn0 : nth (36 * W2N curp1) ctxs1 (bits.of_Z 32 0) = nth (36 * W2N curp1) ctxs (bits.of_Z 32 0)).
     { rewrite (Htu (36 * W2N curp1)%nat ltac:(rewrite Hle; lia) ltac:(rewrite Hm; discriminate) ltac:(lia)). exact (Hoth _ _). }
-    refine (conj _ _).
+    refine (conj _ (conj _ HDI)).
     - rewrite Hpc1, Hn. reflexivity.
     - rewrite (dyn_pmpcfg P curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1), Hn0. reflexivity.
   Qed.
@@ -856,7 +859,8 @@ Theorem ecall_exec_mid_img : forall cs curp ctxs qs R m0 mc0 h0, Dyn imgP curp c
        CtxAll (pr_npn imgP) ctxs1 /\ PmpPc (RiscvMachine.getPc m1) h21 /\ AbsRun imgP cs (cs_of curp1 ctxs1 qs1) /\
        W2N curp1 <> W2N curp /\
          RiscvMachine.getPc m1 = ZToReg (Z.land (Zmod.unsigned (nth (36 * W2N curp1 + 32) ctxs (bits.of_Z 32 0))) (-4)) /\
-         h_pmpcfg0 h21 = cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp1) ctxs (bits.of_Z 32 0)))).
+         h_pmpcfg0 h21 = cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp1) ctxs (bits.of_Z 32 0))) /\
+         (DiffInv ctxs -> DiffInv ctxs1)).
 Proof.
   intros. refine (ecall_exec_mid Hled_img imgP (stat2_img E_pcode_ex) ksafeGWS_img _ cs curp ctxs qs R m0 mc0 h0 H H0 H1 H2 H3 H4 H5 H6 H7).
   vm_compute. reflexivity.
@@ -1057,7 +1061,8 @@ Theorem ecall_exec_mid_img_di : forall cs curp ctxs qs R m0 mc0 h0, Dyn imgP cur
        CtxAll (pr_npn imgP) ctxs1 /\ PmpPc (RiscvMachine.getPc m1) h21 /\ AbsRun imgP cs (cs_of curp1 ctxs1 qs1) /\
        W2N curp1 <> W2N curp /\
        RiscvMachine.getPc m1 = ZToReg (Z.land (Zmod.unsigned (nth (36 * W2N curp1 + 32) ctxs (bits.of_Z 32 0))) (-4)) /\
-         h_pmpcfg0 h21 = cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp1) ctxs (bits.of_Z 32 0)))).
+         h_pmpcfg0 h21 = cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp1) ctxs (bits.of_Z 32 0))) /\
+         (DiffInv ctxs -> DiffInv ctxs1)).
 Proof.
   intros cs curp ctxs qs R m0 mc0 h0 HD H0 H1 H2 H3 H4 H5 H6 HDI.
   pose proof (dyn_len imgP curp ctxs qs R m0 mc0 h0 HD) as (_ & Hc).
@@ -1081,7 +1086,7 @@ Theorem kernel_switch_first_user (mb : RiscvMachine.RiscvMachine) (h : HW) :
          USt3 (RiscvMachine.getPc m1) (getReg (RiscvMachine.getRegs m1) 1) (getReg (RiscvMachine.getRegs m1) 8) /\
          CtxAll (pr_npn imgP) ctxs1 /\ PmpPc (RiscvMachine.getPc m1) h21 /\
          AbsRun imgP (cs_of (Wd 0) ctxs_img qs_img) (cs_of curp1 ctxs1 qs1) /\
-         W2N curp1 = 1%nat /\ RiscvMachine.getPc m1 = ZToReg 0x3000 /\ h_pmpcfg0 h21 = cfgP1).
+         W2N curp1 = 1%nat /\ RiscvMachine.getPc m1 = ZToReg 0x3000 /\ h_pmpcfg0 h21 = cfgP1 /\ DiffInv ctxs1).
 Proof.
   intros Hok DB Hhi s0 Hs0.
   assert (Hc : ZToReg 0x840 = ctx_of (pr_cbase imgP) (W2N (Wd 0))) by (vm_compute; reflexivity).
@@ -1092,13 +1097,13 @@ Proof.
   eapply runsToNonDet.runsTo_weaken;
     [ exact (ecall_exec_mid_img_di (cs_of (Wd 0) ctxs_img qs_img) (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 HD Hpa Hhi2 Hnpc Hu Hca Hpp
                ltac:(exists []; apply CRnil) diff_inv_img) | ].
-  intros s1 (curp1 & ctxs1 & qs1 & R1 & m1 & mc1 & h21 & Es1 & HD1 & Hpa1 & Huh1 & Hnn1 & Hus1 & Hca1 & Hpp1 & Hab1 & Hne & Hpc1 & Hcfg1).
+  intros s1 (curp1 & ctxs1 & qs1 & R1 & m1 & mc1 & h21 & Es1 & HD1 & Hpa1 & Huh1 & Hnn1 & Hus1 & Hca1 & Hpp1 & Hab1 & Hne & Hpc1 & Hcfg1 & HDI1).
   pose proof (dyn_len imgP curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1) as (_ & Hlt).
   assert (Hlt2 : (W2N curp1 < 2)%nat) by (vm_compute in Hlt; exact Hlt).
   assert (Hne0 : W2N curp1 <> 0%nat) by (intro E; apply Hne; rewrite E; vm_compute; reflexivity).
   assert (E1 : W2N curp1 = 1%nat) by lia.
   exists curp1, ctxs1, qs1, R1, m1, mc1, h21.
-  refine (conj Es1 (conj HD1 (conj Hpa1 (conj Huh1 (conj Hnn1 (conj Hus1 (conj Hca1 (conj Hpp1 (conj Hab1 (conj E1 (conj _ _))))))))))).
+  refine (conj Es1 (conj HD1 (conj Hpa1 (conj Huh1 (conj Hnn1 (conj Hus1 (conj Hca1 (conj Hpp1 (conj Hab1 (conj E1 (conj _ (conj _ (HDI1 diff_inv_img))))))))))))).
   - rewrite Hpc1, E1. vm_compute. reflexivity.
   - rewrite Hcfg1, E1. vm_compute. reflexivity.
 Qed.

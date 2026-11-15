@@ -69,7 +69,7 @@ Proof.
   destruct (kernel_switch_first_user mb h Hok DB Hhi s0 Hs0) as (m & mc & h2 & Hs & HD & HR).
   exists m, mc, h2. refine (conj Hs _).
   eapply runsToNonDet.runsTo_weaken; [exact HR|].
-  intros s1 (curp1 & ctxs1 & qs1 & R1 & m1 & mc1 & h21 & Es1 & HD1 & Hpa1 & Huh1 & Hnn1 & Hus1 & Hca1 & Hpp1 & Hab1 & E1 & Hpc1 & Hcfg1).
+  intros s1 (curp1 & ctxs1 & qs1 & R1 & m1 & mc1 & h21 & Es1 & HD1 & Hpa1 & Huh1 & Hnn1 & Hus1 & Hca1 & Hpp1 & Hab1 & E1 & Hpc1 & Hcfg1 & _).
   pose proof (UEnv_of_Dyn imgP curp1 ctxs1 qs1 R1 m1 mc1 h21 (stat2_img E_pcode_ex) HD1 Huh1) as UE.
   rewrite Hcfg1 in UE.
   assert (Hpc : RiscvMachine.getPc m1 = pcZ 0x3000) by exact Hpc1.
