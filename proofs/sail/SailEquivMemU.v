@@ -1,4 +1,4 @@
-(** * Équivalence du modèle Sail et de la spécification pour LW en mode U
+(** * Équivalence du modèle Sail et de la spécification pour LW et SW en mode U
 
     [equiv_LW_U] : comme [SailEquivMem.equiv_LW], mais le privilège courant de Sail est User (et le mode de la machine de la
     spécification aussi), [MPRV] = 0, pas de MMU (le modèle compilé n'a pas l'extension S), et la PMP de Sail est quelconque pourvu
@@ -8,7 +8,10 @@
     celles de [equiv_LW] (adresse alignée sur quatre octets, région PMA lisible, [htif_tohost_base = None], [load_Z] défini).
     Conclusion identique : les deux exécutions réussissent, [rel] et la mémoire de la spécification sont conservés.
 
-    Axiomes : ceux de [equiv_LW]. *)
+    [equiv_SW_U] : de même pour SW (région PMA inscriptible, [run (pmpCheck (Physaddr a) 4 (Store Data) User) st = Some (None, st)],
+    [store_bytes 4] rendant [m2]), sous les restrictions de [SailMemUserW.runm_execute_SW_U].
+
+    Axiomes : ceux de [equiv_LW] et [equiv_SW]. *)
 
 From Stdlib Require Import ZArith List Lia.
 From stdpp Require Import bitvector.
@@ -23,7 +26,7 @@ Require Import processor.PrivPlatform processor.SpecExec.
 Require Import Riscv.rv32d_types Riscv.rv32d.
 Require Import Aizelin.Sail.SailRun Aizelin.Sail.SailRegs Aizelin.Sail.SailExec Aizelin.Sail.SailArith Aizelin.Sail.SailSpec Aizelin.Sail.SailEquiv
   Aizelin.Sail.SailBits Aizelin.Sail.SailRunMem Aizelin.Sail.SailMemRel Aizelin.Sail.SailMemAccess Aizelin.Sail.SailMemAccessW Aizelin.Sail.SailSpecMem
-  Aizelin.Sail.SailEquivMem Aizelin.Sail.SailMemUserL2.
+  Aizelin.Sail.SailEquivMem Aizelin.Sail.SailMemUserL2 Aizelin.Sail.SailMemUserW.
 Import Defs.
 Local Open Scope Z_scope.
 

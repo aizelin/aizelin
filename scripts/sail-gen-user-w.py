@@ -43,6 +43,10 @@ for src, n, ad in items:
         b = b.replace("rsteps. reflexivity.", "rsteps. change (xlen =? 64) with false. repeat rewrite Bool.andb_false_r. cbv iota. reflexivity.")
     for k in sorted(ren, key=len, reverse=True):
         b = re.sub(r"\b" + re.escape(k) + r"\b", ren[k], b)
+    if n == "runm_vmem_write_addr4":
+        PA = "(Physaddr (zero_extend' 34 (bits_of_virtaddr vaddr)))"
+        assert b.count("(runm_mem_write_ea4_U _ st") == 1 and b.count("(runm_mem_write_value4_U _ (autocast") == 1
+        b = b.replace("(runm_mem_write_ea4_U _ st", "(runm_mem_write_ea4_U " + PA + " st").replace("(runm_mem_write_value4_U _ (autocast", "(runm_mem_write_value4_U " + PA + " (autocast")
     out.append(b)
 hdr = '''(** * Mode U : rangement SW sous une PMP qui accepte l'accès
 

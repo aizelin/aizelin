@@ -163,8 +163,8 @@ Proof.
   rewrite runm_bind. rewrite runm_retR. cbv beta iota.
   rewrite runm_bind. rewrite (run_to_runm_liftR (R := result bool ExecutionResult) (mem := mem) (run_translateAddr_US _ st)). cbv beta iota.
   cbv [andb]. cbv iota.
-  rewrite runm_bind. rewrite runm_bind. rewrite (runm_liftR (R := _) _ _ _ _ (runm_mem_write_ea4_U _ st mem reg Hp Hm Hw Hpal Hh)). cbv beta iota.
-  rewrite runm_bind. rewrite (runm_liftR (R := _) _ _ _ _ (runm_mem_write_value4_U _ (autocast (subrange_vec_dec data (8 * 4 - 1) 0)) st mem reg Hp Hm Hw Hpal Hh)). cbv beta iota.
+  rewrite runm_bind. rewrite runm_bind. rewrite (runm_liftR (R := _) _ _ _ _ (runm_mem_write_ea4_U (Physaddr (zero_extend' 34 (bits_of_virtaddr vaddr))) st mem reg Hp Hm Hw Hpal Hh)). cbv beta iota.
+  rewrite runm_bind. rewrite (runm_liftR (R := _) _ _ _ _ (runm_mem_write_value4_U (Physaddr (zero_extend' 34 (bits_of_virtaddr vaddr))) (autocast (subrange_vec_dec data (8 * 4 - 1) 0)) st mem reg Hp Hm Hw Hpal Hh)). cbv beta iota.
   repeat (first [ rewrite runm_retR | rewrite runm_bind ]; cbv beta iota).
   apply (f_equal (fun x => Some (Ok true, (st, memwrite mem (bv_unsigned (zero_extend' 34 (bits_of_virtaddr vaddr))) 4 x)))).
   exact (uint_sub32 data).
