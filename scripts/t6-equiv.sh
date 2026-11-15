@@ -12,7 +12,10 @@ mkdir -p "$w"; cd "$w"
 cp "$a" a.v
 verdict() { # $1 fichier b  $2 attendu (UNSAT|SAT)
   sed 's/^module mkG_ns(/module mkG_ns_b(/' "$1" > b.v
-  yosys -q -p "read_verilog -sv -DBSV_NO_INITIAL_BLOCKS a.v b.v; proc; opt_clean; miter -equiv -flatten mkG_ns mkG_ns_b m; hierarchy -top m; flatten; opt -fast; techmap; opt -fast; abc -fast; write_blif m.blif" 2>&1 | grep -i error || true
+  # pas de `abc -fast` (Yosys 0.70 le refuse) ; l'échec de Yosys ou l'absence de m.blif arrête le script avec le message
+  rm -f m.blif
+  yosys -p "read_verilog -sv -DBSV_NO_INITIAL_BLOCKS a.v b.v; proc; opt_clean; miter -equiv -flatten mkG_ns mkG_ns_b m; hierarchy -top m; flatten; opt -fast; techmap; opt -fast; abc; write_blif m.blif" > yosys.log 2>&1     || { echo "ERREUR : Yosys a échoué ($(yosys -V)) :" >&2; grep -i -B2 error yosys.log | tail -8 >&2; return 1; }
+  test -s m.blif || { echo "ERREUR : m.blif non produit ($(yosys -V)) :" >&2; tail -8 yosys.log >&2; return 1; }
   r=$(yosys-abc -c "read_blif m.blif; strash; iprove" 2>&1 | grep -E "UNSATISFIABLE|SATISFIABLE|NOT" | head -1)
   echo "   $r"
   case "$r" in *UNSATISFIABLE*) got=UNSAT ;; *SATISFIABLE*|*NOT*) got=SAT ;; *) got=? ;; esac
