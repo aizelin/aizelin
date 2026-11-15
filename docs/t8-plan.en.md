@@ -105,6 +105,7 @@ The producer round (`producer.dis`, `main` 0x2018, `sys_send` 0x2070, `sys_yield
 
 **Status (2026-11-15)**: S1 is done for the first round, from the resume to the second `ecall`: `T8LinkLoop1`, `T8LinkLoop2` (`segment_loop_nz` 10 steps, `segment_loop_z` 9 steps, k = 19), `T8EcallFirstRegs.ecall_first_resume_regs`, `T8EcallSecond.ecall_second_prod_full`. The segments are closed without `EcallLink`; the resume and the `ecall` contract depend on `EcallLink`. S2 and the round invariant remain.
 
+**Status (continued)**: S2 (`T8LinkLoop3.segment_yield_back`, 9 steps, closed without `EcallLink`) and the generic round are done: `T8RoundGen` (`round_gen`, `round_close`, invariant `PRS`), `T8LoopRound` (`round_yield`, `round_send`, `round_full`, `loop_rounds`, `producer_rounds`: for any number of rounds, `x8 = nxtn n 0`). They depend on `EcallLink` and the kernel.
 
 ## Replay prerequisites
 
