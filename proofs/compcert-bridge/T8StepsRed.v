@@ -56,4 +56,10 @@ Proof.
   - cbn [okI] in Hi. rewrite (step_jal s _ _ _ Hi). cbv beta. exact (IH _ P Hr).
 Qed.
 
+(** Les 16 instructions du producteur du reset à l'[ecall] de [sys_send] : crt0 (3), prologue de [main] (5), reste (8). *)
+Definition prod16 : list InstructionI :=
+  [Auipc 2 16384; Addi 2 2 0; Jal 1 16;
+   Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4; Sw 2 8 8;
+   Addi 8 0 0; Addi 10 0 0; Auipc 11 0; Addi 11 11 108; Add 13 11 8; Lbu 11 13 0; Jal 1 44; Addi 17 0 1].
+
 Print Assumptions steps_redS.
