@@ -44,6 +44,18 @@ Section Rest.
   Lemma pc_adv_setr (s : st) r v a : pc s = ZToReg a -> pc (adv (setr s r v)) = ZToReg (a + 4).
   Proof. intros H. rewrite pc_adv, pc_setr, H. apply zadd_zreg. Qed.
 
+  Lemma getr_mkstset_o (s : st) r r' v p q : r <> 0 -> r' <> r -> getr (mkst (regs (setr s r v)) p q) r' = getr s r'.
+  Proof.
+    intros H H'. unfold getr, setr. replace (r =? 0) with false by (symmetry; apply Z.eqb_neq; exact H).
+    cbn [regs]. replace (r' =? r) with false by (symmetry; apply Z.eqb_neq; exact H'). reflexivity.
+  Qed.
+
+  Lemma getr_mkstset_s (s : st) r v p q : r <> 0 -> getr (mkst (regs (setr s r v)) p q) r = v.
+  Proof.
+    intros H. unfold getr, setr. replace (r =? 0) with false by (symmetry; apply Z.eqb_neq; exact H).
+    cbn [regs]. first [reflexivity | rewrite Z.eqb_refl; reflexivity].
+  Qed.
+
   Theorem main_rest_prod Dom cs md (mem0 : Mem) xa0 (s5 : st) (mp : MPrivMachine)
     (HDrd : Dom (ZToReg 0x20a0))
     (HGrd : pmp_gate Execute cs md (ld_access Execute) 0x20a0 1 = true) :
@@ -53,7 +65,8 @@ Section Rest.
     FetchOK cs md mem0 xa0 0x2040 (Lbu 11 13 0) -> FetchOK cs md mem0 xa0 0x2044 (Jal 1 44) ->
     FetchAll cs md mem0 xa0 0x2070 [Addi 17 0 1] ->
     exists mp' s', det_run interp_action_priv (runN 8) mp tt mp' /\ code_inv mem0 xa0 mp' /\
-      Rpm Dom cs md (start s') mp' /\ pc s' = ZToReg 0x2074 /\ getr s' 17 = ZToReg 1 /\ Rz s' /\ ModeChain md 8 mp.
+      Rpm Dom cs md (start s') mp' /\ pc s' = ZToReg 0x2074 /\ getr s' 17 = ZToReg 1 /\ Rz s' /\ ModeChain md 8 mp /\
+      getr s' 8 = ZToReg 0 /\ getr s' 1 = ZToReg 0x2048.
   Proof.
     intros Hpc HRz R Hinv FA FB FL FJ FC.
     (* Addi 8 0 0 ; Addi 10 0 0 *)
@@ -104,7 +117,10 @@ Section Rest.
     assert (HlC : all_rf lC) by (cbn; repeat split; lia).
     destruct (straight_line Dom cs md mem0 xa0 lC 0x2070 sJ mpJ HlC ltac:(lia) ltac:(cbn; lia) HpcJ RJ HiJ FC)
       as (mpC & HdC & HiC & RC & HMC).
-    exists mpC, (run_red lC sJ). refine (conj _ (conj HiC (conj RC (conj _ (conj _ (conj _ _)))))).
+    assert (H8B : getr sB 8 = ZToReg 0).
+    { subst sB lB. cbn [run_red fold_left red]. repeat rewrite gs_other by lia. exact H8A. }
+    assert (H8L : getr sL 8 = ZToReg 0) by (subst sL; rewrite gs_other by lia; exact H8B).
+    exists mpC, (run_red lC sJ). refine (conj _ (conj HiC (conj RC (conj _ (conj _ (conj _ (conj _ (conj _ _)))))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ HdA HdB) HdL) HdJ) HdC).
     - subst lC. cbn [run_red fold_left red]. rewrite pc_adv, pc_setr, HpcJ. rewrite zadd_zreg. reflexivity.
     - subst lC. cbn [run_red fold_left red]. rewrite gs_same by lia. rewrite getr_zero, zadd_zreg. reflexivity.
@@ -122,6 +138,10 @@ Section Rest.
                      (chain_one md mpB (proj2 (proj2 RB))))
                   (chain_one md mpL (proj2 (proj2 RL))))
                HMC).
+    - subst lC. cbn [run_red fold_left red]. rewrite (gs_other _ 17 8) by lia.
+      subst sJ. rewrite getr_mkstset_o by lia. exact H8L.
+    - subst lC. cbn [run_red fold_left red]. rewrite (gs_other _ 17 1) by lia.
+      subst sJ. rewrite getr_mkstset_s by lia. rewrite HpcL, zadd_zreg. reflexivity.
   Qed.
 End Rest.
 
