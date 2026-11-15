@@ -58,7 +58,7 @@ flowchart TB
 | ISA specification | assumed, **cross-checked** against Sail (55 tests, 1,000 programs) | its fidelity to the official ISA (T2) |
 | Kami processor | **proved**: pipeline refinement, traps, CSRs, PMP, progress | the Rocq kernel (T1) |
 | Generated Verilog | **formally checked**, not proved end to end: 24 rules out of 24 equal to Kami's, `bsc`'s scheduler, each stage against the ISA | `bsc`, Yosys reading the Verilog, the SystemVerilog semantics written here (T3) |
-| Peripherals | **formally checked**: RAM, CLINT, UART, decoding, composition with the processor | the link to the `iom`/`mm` modules of the theorem (T6) |
+| Peripherals | **formally checked**: RAM, CLINT, UART, decoding, composition with the processor | that `system.v` behaves like the Kami model `sysMem` (SymbiYosys miter proved at 256, 512 and 1,024 bytes of RAM; 32 KiB by an uniformity argument, not mechanised), which itself refines `iom ++ mm` in Rocq (T6) |
 | Gate netlist | **checked** for this design: every step of synthesis is proved, from the circuit read by Yosys to the final netlist | Yosys reading `system.v` and `RegFile.v` (its reading of the processor is cross-checked by Icarus Verilog), the model of the RAM and multiplier blocks (T4) |
 | FPGA | **checked** for this design: placed-and-routed netlist equivalent to Yosys's, flip-flop by flip-flop; simulated over 12 million cycles | the semantics of the ECP5 cells, the bitstream, the chip (T5, T10) |
 
@@ -112,7 +112,7 @@ By increasing cost. Nothing here needs a new idea before the "research" line.
 | sky130 cell timing: the other cells and the flip-flops (10 cells done, at the three corners) | PDK consistency beyond 10 cells | hours of computation |
 | A second reader for `system.v`, `RegFile.v` and the `* / %` operators (Icarus does not synthesise them) | the rest of Yosys, for this design (T4) | weeks |
 | A bound in instructions on the software, to multiply by the hardware's 9 cycles per instruction | the system's response time (T14) | weeks |
-| Relate `system.v` to the `iom`/`mm` modules in Rocq | T6 | weeks |
+| Link `system.v` ↔ Kami model `sysMem` at the deployed size of 32 KiB (done at 256, 512 and 1,024 bytes; `bsc` exceeds 24 GB of memory at 32 KiB) | T6 | out of reach by this route |
 | Multi-cycle divider | frequency and area | weeks, proofs to redo |
 | Specification proved equivalent to Sail | T2 | months |
 | CompCert linked to riscv-coq, verified assembler | T7, T8 | months, research |

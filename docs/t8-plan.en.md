@@ -91,17 +91,29 @@ Resume note (step 1b, 2026-11-14, before the PC shutdown): COMPILED and pushed: 
 
 **Closing**: fresh-clone replay of the final head (`~/bl.sh 8 scripts/t8-rejeu-neuf.sh`, `CCDIR` built with the current patch); `tcb.md` and README aligned; merge `main` into the branch before the final merge; tag.
 
+### Producer loop: invariant and segments (2026-11-15)
+
+The producer round (`producer.dis`, `main` 0x2018, `sys_send` 0x2070, `sys_yield` 0x2090) holds **two** `ecall`s: the send (0x2074, `a7 = 1`) then the `yield` (0x2094, `a7 = 0`). Segments to prove, none touching the stack (registers and `lbu` of `msg` only):
+
+- **S1**: resume of the send (`pc = 0x2078`, `ret` to `ra = 0x2048`) up to the `yield` `ecall` (`pc = 0x2094`, `a7 = 0`): `ret`, `auipc`/`addi` (address of `msg`), `add`, `lbu 1(a5)`, `beqz`, then `addi s0,s0,1` + `j` (next byte non-zero) or `li s0,0` (zero byte), `jal sys_yield`, `li a7,0`: 10 steps (9 if the next byte is zero);
+- **S2**: resume of the `yield` (`pc = 0x2098`) up to the send `ecall` (`pc = 0x2074`, `a7 = 1`): `ret` (to `ra = 0x206c`), `j 0x2030`, `li a0,0`, `auipc`/`addi`, `add`, `lbu`, `jal sys_send`, `li a7,1`: 9 steps; `a1` receives the byte `msg[s0]`.
+
+**Loop invariant `LoopP s`** (reduced state at each resume, `s = reduce m2`): `Rz s`; `x8 = i` with `0 <= i <= 19`; `x1 = ra` equal to 0x2048 after the send and 0x206c after the `yield` (set by the `jal`s, hence known at the resume points); `x2` = `main`'s stack pointer (0x5ff0, never modified in the loop); `pc s` = 0x2078 (send resume) or 0x2098 (`yield` resume); `msg[0..20]` at 0x20a0 (rodata, `CodeReg`), byte 20 zero and the first 20 non-zero.
+**Machine invariant at resume** (from `resume_facts`): `Dyn P curp2 ctxs2 qs2 R2 m2 mc2 h22`, `getNextPc m2 = getPc m2 + 4`, `UEnv (h_pmpcfg0 h22) …` with `h_pmpcfg0 h22 = cfgP0` (producer; `cfgP1` for the consumer), `DomU` in memory; `code_inv`: code bytes and `xaddrs` unchanged by the kernel's execution.
+**`InvP`** (`T8ProdInv`, CompCert side): `Vinv` of the memory and `PCinv`; its counterpart here is `LoopP`: the index `i` is CompCert `main`'s variable `s0` (`R X8`), the byte sent is `msg[i]`.
+**Generic step**: from `LoopP s` to the `yield` resume then to the next send resume, `i` becomes `i+1` (or 0 if `msg[i+1] = 0`); S1 then S2 close the loop without touching `DomU` memory.
+
 ## Replay prerequisites
 
 `scripts/t8-validate.sh`: opam switch `riscv-verified` (`env/versions.env`, Rocq 9.2); CompCert 3.17 built with `patches/compcert/0001-riscv-asmtojson.patch` of the replayed revision (`CCDIR`, here `~/compcert-dump`; after the patch run `make -f Makefile.extr depend` before `make`, otherwise `AsmToJSON` does not see `Json`); bedrock2 built by `scripts/j0-build.sh` (argument, here `~/final-main3/deps/bedrock2`); the kernel's `.vo` from `scripts/kernel-build.sh` in the same universe (`KB`, must contain `KChain9.vo`; here `~/final-main3-kb`); binutils `riscv64-unknown-elf`, `python3`, 3 GB reserved by `~/bl.sh 3` (the full replay takes about an hour). A CompCert built with an older patch produces `Psw` instead of `Psw_a` and makes `T8Prod.v` fail. The file order of the script's compile loop follows the dependencies (`T8LinkSegModes` before `T8LinkSegMain6`).
 
 ## Last replay
 
-Head `5412437` (second PC, `~/bl.sh 6`, `CCDIR=~/compcert-dump`, `KB=~/kb-pc2`): translation validation OK, 449 theorems of the chain, 356 axiom reports (`T8ResumeFacts`, `T8LinkSegMain6`–`11`, `T8LinkSegModes`/`C`, `T8EcallResume`, `T8EcallLinkFinal` included), no new axiom. Files that arrived since (`T8LinkSegRz`, `T8LinkSegMain12`, `T8EcallFirstProd`, `T8EcallFirstProdBoot`, `T8EcallFirstProdBootEnv`, `T8LinkConsB`, `T8LinkConsC1`–`3`, `T8EcallFirstCons`) are not covered yet (the local replay val35 failed at `T8Assump2`: `mp_as_sP` not found, incomplete imports, fixed in 356ca73; replay on pc2 in progress); the replay history is in [tcb-journal.en.md](tcb-journal.en.md).
+Head `412bdec` (second PC, `KB=~/cc-23ac4a7-out`, kernel of `main` e5fd499; `ecall_first_contract`, `ecall_first_prod_full`, `ecall_first_resume` included): translation validation OK (`validate rc=0`, 449 theorems), 42 compilations, 56 constructors covered, six alterations refused. History: [tcb-journal.en.md](tcb-journal.en.md).
 
-## Merge of `main` (171e44d): trial branch `t8-main-merge`
+## Merge of `main` (171e44d)
 
-`main` changed the kernel (`KChain8`–`10` generic over `UCon`, strengthened `ValsAt`, `KUCon`, `KTwoRun`, `proofs/priv/KernelUserNI`). The merge is done and pushed on branch **`t8-main-merge`** (d25f3f4: conflicts in `tcb.md`, the journal and the scripts resolved keeping the T8 version); `t8-compcert-riscv-coq` is left alone until `T8Kernel*` compiles against the new kernel. Computation in progress on the second PC (`~/t8mm.log`: `processor`, `kernel-build.sh`, then `t8-validate.sh`, `KB=~/t8mm-kb`). Sessions porting `T8Kernel*`, `T8KernelSp` or `T8EcallLink*` to the new kernel do it on `t8-main-merge` (`git fetch origin t8-main-merge`); they also carry over the deliveries of `t8-compcert-riscv-coq` there.
+Done: `T8KernelSp` follows `NextWA` (`CRun` conjunct discarded); no trial branch any more.
 
 ## Division of work (2026-11-14): identifying the trap machine
 

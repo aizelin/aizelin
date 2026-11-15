@@ -58,6 +58,8 @@ top_epoch_mut
 top_gap_prove
 top_gap_mut
 full_gap_prove
+full_load_prove
+full_load_mut
 top_csr_rf1
 top_csr_rf2
 top_csr_rf3
@@ -145,6 +147,11 @@ top_gap_mut: depth 9
 top_gap_mut: expect unknown
 full_gap_prove: mode prove
 full_gap_prove: depth 10
+full_load_prove: mode prove
+full_load_prove: depth 10
+full_load_mut: mode bmc
+full_load_mut: depth 12
+full_load_mut: expect fail
 top_csr_rf1: mode bmc
 top_csr_rf1: depth 1
 top_csr_rf1: timeout 3600
@@ -240,7 +247,11 @@ top_gap_prove: prep -top mkTop
 top_gap_mut: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DGAP_N=8'd7 FIFO2_formal.v RegFile.v mkBramInst.v mkTop_gap.v
 top_gap_mut: prep -top mkTop
 full_gap_prove: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS -DGAP_COMPOSE system_full.v FIFO2_formal.v RegFile.v mkBramInst.v mkTop_gap_full.v
+full_load_prove: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS -DGAP_COMPOSE -DLOAD_GAP -DLOAD_N=8'd3 system_full.v FIFO2_formal.v RegFile.v mkBramInst.v mkTop_gap_full.v
 full_gap_prove: prep -top system
+full_load_prove: prep -top system
+full_load_mut: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS -DGAP_COMPOSE -DLOAD_GAP -DLOAD_N=8'd0 system_full.v FIFO2_formal.v RegFile.v mkBramInst.v mkTop_gap_full.v
+full_load_mut: prep -top system
 top_csr_rf1: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DCSR_F3=3'd1 -DCSR_SKIP_TRAP -DCSR_SKIP_PRIV -DCSR_SKIP_PC -DCSR_SKIP_RD1 FIFO2.v RegFile.v mkBramInst.v mkTop_csr.v
 top_csr_rf1: prep -top mkTop
 top_csr_rf2: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DCSR_F3=3'd2 -DCSR_SKIP_TRAP -DCSR_SKIP_PRIV -DCSR_SKIP_PC -DCSR_SKIP_RD1 FIFO2.v RegFile.v mkBramInst.v mkTop_csr.v

@@ -24,6 +24,7 @@ From coqutil.Tactics Require Import Tactics letexists eabstract.
 Require Import bedrock2.LeakageProgramLogic bedrock2.Scalars bedrock2.Array.
 
 Require Import coqutil.Word.Bitwidth coqutil.Word.Properties.
+Require Import KCost.
 From Stdlib Require Import Zmod.Bits.
 
 Section WithParameters.
@@ -61,9 +62,9 @@ Section WithParameters.
     | ?l ++ ?r => let p := pfx r k in constr:(l ++ p)
     end.
   Local Ltac close_trace :=
-    eexists; lazymatch goal with
+    eexists; split; [lazymatch goal with
     | |- ?X = ?kp ++ ?k => let p := pfx X k in unify kp p; cbn [app]; rewrite <-?List.app_assoc; cbn [app]; reflexivity
-    end.
+    end | solve_nb].
 
   Global Instance spec_of_send : spec_of "send" :=
     fnspec! "send" q cap v / (used free : list word) R ~> ret,
@@ -72,7 +73,7 @@ Section WithParameters.
         cap = bits.of_Z 32 (Z.of_nat (length used + length free)) /\
         Z.of_nat (length used + length free) < 2 ^ 31;
       ensures K T M :=
-        T = t /\ (exists k', K = k' ++ k) /\
+        T = t /\ (exists k', K = k' ++ k /\ (nb k' <= 2)%nat) /\
         match free with
         | [] => ret = bits.of_Z 32 0 /\ M =* queue q used [] * R
         | _ :: rest => ret = bits.of_Z 32 1 /\ M =* queue q (used ++ [v]) rest * R

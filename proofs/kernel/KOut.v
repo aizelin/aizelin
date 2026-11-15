@@ -34,7 +34,7 @@ Existing Instance KCompile.RV32I_bitwidth.
 
 Local Notation word := (bits 32).
 Local Notation mem32 := (@Interface.map.rep word Init.Byte.byte KCompile.mem32).
-Require Import KChain9.
+Require Import KChain9 KUCon KUConImg.
 
 (** ** La sortie attendue *)
 Fixpoint outlog (k : nat) : list LogItem :=
@@ -295,8 +295,8 @@ Proof.
       * rewrite H32, HE32. reflexivity.
       * rewrite Hk. exact H47.
   - (* C -> D : yield du producteur *)
-    destruct (V2 Hpc0) as (-> & (H17 & _) & HY).
-    unfold YieldV in HY. rewrite Hr8, unsigned_imod in HY.
+    destruct (V2 Hpc0) as (-> & (H17 & _) & (HY & HY11)).
+    rewrite Hr8, unsigned_imod in HY.
     rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
     assert (Hcur' : W2N curp' = 1%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_yield E 0 (eq_trans E17 H17)) in Hag.
@@ -313,7 +313,7 @@ Proof.
       * rewrite H32, HE32. reflexivity.
       * kp Hkeep 0%nat 8%nat. rewrite E8. exact HY.
   - (* D -> E : écriture sur le port, puis yield du consommateur *)
-    destruct (V5 Hpc0) as (-> & (H17 & _)).
+    destruct (V5 Hpc0) as (-> & (H17 & _) & _).
     rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
     assert (Hcur' : W2N curp' = 0%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_yield E 1 (eq_trans E17 H17)) in Hag.
@@ -365,7 +365,7 @@ Section Step.
 
   (** [KChain9.good2_step] avec les témoins : la trap donne les valeurs des registres ([TrapVal]) et le bon état suivant
       est relié à la trap ([NextW]) avec le journal [phase_log]. *)
-  Theorem good2_stepW (P : Params) : Stat2 P -> KSafeGW P ->
+  Theorem good2_stepW (P : Params) : Stat2 P -> KSafeGWA P ->
     forall curp ctxs qs R m0 mc0 h0,
       Dyn P curp ctxs qs R m0 mc0 h0 -> PmpAny h0 -> UHi (RiscvMachine.getMem m0) ->
       RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4) ->
@@ -374,7 +374,7 @@ Section Step.
       UT (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User)
         (fun t => t.(mpmode) = Machine /\ TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t /\
            RT t (fun s' => logOf s' = phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0) /\
-                           NextW P curp ctxs qs t s')).
+                           NextWA P curp ctxs qs t s')).
   Proof.
     intros HS2 HKS curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc.
     pose proof (UEnv_of_Dyn P curp ctxs qs R m0 mc0 h0 HS2 HD Hhi) as HE0.
@@ -423,11 +423,11 @@ Section Step.
   Proof.
     intros (curp & ctxs & qs & R & m0 & mc0 & h0 & -> & HD & Hpmp & Hhi & Hnpc & Hu & Hctx & Hpcc & Hlog & HA).
     unfold UT. eapply runsToNonDet.runsTo_weaken;
-      [exact (good2_stepW imgP (stat2_img E_pcode_ex) ksafeGW_img curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc)|].
+      [exact (good2_stepW imgP (stat2_img E_pcode_ex) ksafeGWA_img curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc)|].
     intros t (Hm & HTV & HRT). split; [exact Hm|].
     unfold RT in *. eapply runsToNonDet.runsTo_weaken; [exact HRT|].
     intros s' (Hl & HN). rewrite Hlog in Hl.
-    exact (auto_next k curp ctxs qs R m0 mc0 h0 t s' HD HA HTV Hl HN).
+    exact (auto_next k curp ctxs qs R m0 mc0 h0 t s' HD HA HTV Hl (nextwa_w _ _ _ _ _ _ HN)).
   Qed.
 
   (** Depuis [GoodO k], toute exécution fait une phase utilisateur jusqu'à une trap, puis un cycle du noyau qui atteint
@@ -489,7 +489,7 @@ Proof.
       * rewrite Hlo. lia.
   - left. exact (conj eq_refl (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))).
   - change (n0 = Zmod.add p0 (bits.of_Z 32 4)). rewrite Hpc, Hnp'. reflexivity.
-  - unfold USt3. left. change (p0 = pcZ 0x2000). rewrite Hpc. reflexivity.
+  - cbv [ust UC_img USt3]. left. change (p0 = pcZ 0x2000). rewrite Hpc. reflexivity.
   - unfold PmpPc. cbn [RiscvMachine.getPc]. rewrite Hpc. split.
     + intros _. reflexivity.
     + intros Hge. exfalso. cbv in Hge. exact (Hge eq_refl).
