@@ -109,7 +109,7 @@ The producer round (`producer.dis`, `main` 0x2018, `sys_send` 0x2070, `sys_yield
 
 ## Last replay
 
-Head `b777321` (second PC, `~/bl.sh 4`, `CCDIR=~/compcert-dump`, `KB=~/t8mm-kb`, kernel of `main` 171e44d): translation validation OK (`validate rc=0`), 42 compilations, 56 constructors covered, six alterations refused. History: [tcb-journal.en.md](tcb-journal.en.md).
+Head `412bdec` (second PC, `KB=~/cc-23ac4a7-out`, kernel of `main` e5fd499; `ecall_first_contract`, `ecall_first_prod_full`, `ecall_first_resume` included): translation validation OK (`validate rc=0`, 449 theorems), 42 compilations, 56 constructors covered, six alterations refused. History: [tcb-journal.en.md](tcb-journal.en.md).
 
 ## Merge of `main` (171e44d)
 

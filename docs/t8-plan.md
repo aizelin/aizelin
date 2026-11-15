@@ -109,7 +109,7 @@ Le tour du producteur (`producer.dis`, `main` 0x2018, `sys_send` 0x2070, `sys_yi
 
 ## Dernier rejeu
 
-Tête `b777321` (second PC, `~/bl.sh 4`, `CCDIR=~/compcert-dump`, `KB=~/t8mm-kb`, noyau de `main` 171e44d) : validation de traduction OK (`validate rc=0`), 42 compilations, 56 constructeurs couverts, six altérations refusées. Historique : [tcb-journal.md](tcb-journal.md).
+Tête `412bdec` (second PC, `KB=~/cc-23ac4a7-out`, noyau de `main` e5fd499 ; `ecall_first_contract`, `ecall_first_prod_full`, `ecall_first_resume` compris) : validation de traduction OK (`validate rc=0`, 449 théorèmes), 42 compilations, 56 constructeurs couverts, six altérations refusées. Historique : [tcb-journal.md](tcb-journal.md).
 
 ## Fusion de `main` (171e44d)
 
