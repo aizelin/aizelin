@@ -60,7 +60,8 @@ Section Seg.
         (mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User) tt mp' /\
       ModeChain User 16 (mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User) /\
       code_inv (RiscvMachine.getMem b) (RiscvMachine.getXAddrs b) mp' /\
-      Rpm DomU (of_hw h) User (start s') mp' /\ pc s' = ZToReg 0x2074 /\ getr s' 17 = ZToReg 1 /\ Rz s'.
+      Rpm DomU (of_hw h) User (start s') mp' /\ pc s' = ZToReg 0x2074 /\ getr s' 17 = ZToReg 1 /\ Rz s' /\
+      getr s' 8 = ZToReg 0 /\ getr s' 1 = ZToReg 0x2048.
   Proof.
     set (mp0 := mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User).
     set (mem0 := RiscvMachine.getMem b). set (xa0 := RiscvMachine.getXAddrs b).
@@ -125,8 +126,8 @@ Section Seg.
                 (uenv_fetchok b c xa0 h HU Hc 16 (Lbu 11 13 0) eq_refl ltac:(lia))
                 (uenv_fetchok b c xa0 h HU Hc 17 (Jal 1 44) eq_refl ltac:(lia))
                 (conj (uenv_fetchok b c xa0 h HU Hc 28 (Addi 17 0 1) eq_refl ltac:(lia)) I))
-      as (mp8 & s8 & Hd8 & Hi8 & R8 & Hpc8 & Ha7 & Hz8 & HM8).
-    exists mp8, s8. refine (conj _ (conj _ (conj Hi8 (conj R8 (conj Hpc8 (conj Ha7 Hz8)))))).
+      as (mp8 & s8 & Hd8 & Hi8 & R8 & Hpc8 & Ha7 & Hz8 & HM8 & H8e & H1e).
+    exists mp8, s8. refine (conj _ (conj _ (conj Hi8 (conj R8 (conj Hpc8 (conj Ha7 (conj Hz8 (conj H8e H1e)))))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ HdA HdJ) Hd5) Hd8).
     - pose proof (det_run_runN_app _ _ _ _ _ HdA HdJ) as Dc.
       pose proof (det_run_runN_app _ _ _ _ _ Dc Hd5) as Dp.
