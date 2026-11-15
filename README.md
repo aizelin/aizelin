@@ -58,7 +58,7 @@ flowchart TB
 | Spécification de l'ISA | supposée, **recoupée** avec Sail (55 tests, 1 000 programmes) | sa fidélité à l'ISA officielle (T2) |
 | Processeur Kami | **prouvé** : raffinement du pipeline, traps, CSR, PMP, progression | le noyau de Rocq (T1) |
 | Verilog engendré | **vérifié formellement**, pas prouvé de bout en bout : 24 règles sur 24 égales à celles de Kami, ordonnanceur de `bsc`, chaque étage contre l'ISA | `bsc`, la lecture du Verilog par Yosys, la sémantique SystemVerilog écrite ici (T3) |
-| Périphériques | **vérifié formellement** : RAM, CLINT, UART, décodage, composition avec le processeur | que `system.v` se comporte comme le modèle Kami `sysMem`, qui, lui, raffine `iom ++ mm` en Rocq (T6) |
+| Périphériques | **vérifié formellement** : RAM, CLINT, UART, décodage, composition avec le processeur | que `system.v` se comporte comme le modèle Kami `sysMem` (miter SymbiYosys prouvé à 256, 512 et 1 024 octets de RAM ; 32 Kio par argument d'uniformité non mécanisé), qui, lui, raffine `iom ++ mm` en Rocq (T6) |
 | Netlist de portes | **vérifié** pour ce dessin : chaque étape de la synthèse est démontrée, du circuit lu par Yosys à la netlist finale | la lecture par Yosys de `system.v` et `RegFile.v` (celle du processeur est recoupée par Icarus Verilog), le modèle des blocs RAM et multiplieurs (T4) |
 | FPGA | **vérifié** pour ce dessin : netlist placée-routée équivalente à celle de Yosys, bascule par bascule ; simulée sur 12 millions de cycles | la sémantique des cellules ECP5, le flux binaire, la puce (T5, T10) |
 
@@ -112,7 +112,7 @@ Par coût croissant. Rien ici ne demande d'idée nouvelle avant la ligne « rech
 | Temps des cellules sky130 : les autres cellules et les bascules (10 cellules faites, aux trois coins) | cohérence du PDK au-delà de 10 cellules | heures de calcul |
 | Second lecteur pour `system.v`, `RegFile.v` et les opérateurs `* / %` (Icarus ne les synthétise pas) | le reste de Yosys, pour ce dessin (T4) | semaines |
 | Borne en instructions sur le logiciel, à multiplier par les 9 cycles par instruction du matériel | le temps de réponse du système (T14) | semaines |
-| Relier mécaniquement `system.v` au modèle Kami `sysMem` (sémantique Verilog en Rocq, ou extraction du modèle) | T6 | semaines |
+| Lien `system.v` ↔ modèle Kami `sysMem` à la taille déployée de 32 Kio (fait à 256, 512 et 1 024 octets ; `bsc` dépasse 24 Go de mémoire à 32 Kio) | T6 | hors de portée de cette voie |
 | Diviseur multi-cycle | fréquence et surface | semaines, preuves à reprendre |
 | Spécification démontrée équivalente à Sail | T2 | mois |
 | CompCert relié à riscv-coq, assembleur vérifié | T7, T8 | mois, recherche |
