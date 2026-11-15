@@ -1,0 +1,71 @@
+#!/bin/bash
+# T8 : validation de traduction « assembleur de CompCert -> binaire lu par riscv-coq » pour les deux programmes utilisateur
+# (docs/t8-compcert-riscv-coq-cadrage.md).  Étapes :
+#  1. construit producer/consumer avec scripts/build-user.sh (CompCert -fno-fpu, as, ld) dans $OUT/user ;
+#  2. relit l'assembleur .s de CompCert (scripts/t8-asm-to-coq.py, lecture stricte) et le binaire, engendre T8Producer.v / T8Consumer.v ;
+#  3. compile proofs/compcert-bridge/T8Validate.v puis ces fichiers : pour chaque fonction, les mots du binaire décodés par
+#     `decode RV32IM` sont l'expansion de l'Asm de CompCert ; chaque altération d'un bit du code, des octets de données
+#     est refusée ; les axiomes sont relevés ;
+#  4. contre-épreuves au niveau du script : un bit du binaire modifié, une constante du .s modifiée -> la compilation DOIT échouer.
+# Prérequis : CompCert construit par scripts/setup-compcert.sh (CCDIR, défaut ~/compcert, même switch opam), riscv-coq et coqutil compilés
+# (bedrock2 construit par scripts/j0-build.sh ; B = racine de bedrock2, défaut ~/risc-v/deps/bedrock2), binutils riscv64-unknown-elf.
+# Usage : scripts/t8-validate.sh [racine-bedrock2]      Variables : CCDIR, OUT (défaut ~/t8-validate).
+set -e
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$root/env/versions.env"; eval "$(opam env --switch="${OPAM_SWITCH}")"
+B=${1:-$HOME/risc-v/deps/bedrock2}; CC=${CCDIR:-$HOME/compcert}; OUT=${OUT:-$HOME/t8-validate}
+rm -rf "$OUT"; mkdir -p "$OUT/user" "$OUT/rocq"
+OUT="$OUT/user" bash "$root/scripts/build-user.sh" > "$OUT/build-user.log"
+U="$OUT/user"; R="$OUT/rocq"
+flags=(-Q "$B/deps/coqutil/src/coqutil" coqutil -Q "$B/deps/riscv-coq/src/riscv" riscv
+       -Q "$CC/lib" compcert.lib -Q "$CC/common" compcert.common -Q "$CC/riscV" compcert.riscV
+       -Q "$CC/backend" compcert.backend -Q "$CC/flocq" Flocq -Q "$R" t8)
+gen() { # gen NOM ASM ELF BIN OUT.v
+  python3 -I "$root/scripts/t8-asm-to-coq.py" "$@"
+}
+cp "$root/proofs/compcert-bridge/T8Validate.v" "$R"/
+(cd "$R" && rocq c "${flags[@]}" T8Validate.v > T8Validate.log 2>&1) || { grep -v "^Warning" "$R/T8Validate.log" | head -30; exit 1; }
+gen Producer "$U/producer.s" "$U/producer.elf" "$U/producer.bin" "$R/T8Producer.v"
+gen Consumer "$U/consumer.s" "$U/consumer.elf" "$U/consumer.bin" "$R/T8Consumer.v"
+for f in T8Producer T8Consumer; do
+  (cd "$R" && rocq c "${flags[@]}" $f.v > $f.log 2>&1) || { grep -v "^Warning" "$R/$f.log" | head -30; echo "ÉCHEC : $f" >&2; exit 1; }
+done
+# Axiomes de chaque théorème (attendu : Archi.ptr64 seul).
+{ echo "From t8 Require Import T8Producer T8Consumer."
+  for f in Producer Consumer; do
+    grep -E "^Theorem " "$R/T8$f.v" | sed -E 's/^Theorem ([A-Za-z0-9_]+) .*/\1/' | while read -r t; do echo "Print Assumptions $t."; done
+  done; } > "$R/T8Assump.v"
+(cd "$R" && rocq c "${flags[@]}" T8Assump.v > T8Assump.log 2>&1) || { cat "$R/T8Assump.log" | head; exit 1; }
+# Seul axiome admis : Archi.ptr64 (Parameter de CompCert, cité dans l'hypothèse Archi.ptr64 = false des énoncés).
+t=$(grep -c "^Print Assumptions" "$R/T8Assump.v" || true)
+n=$(grep -c "^Closed under the global context\|^Axioms:" "$R/T8Assump.log" || true)
+if [ "$n" != "$t" ]; then echo "relevé des axiomes incomplet ($n sur $t)" >&2; exit 1; fi
+if grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump.log" | grep -Ev "^Archi\.ptr64 : bool" | grep -q .; then
+  echo "axiome inattendu :" >&2; grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump.log" | grep -Ev "^Archi\.ptr64 : bool" >&2; exit 1
+fi
+echo "T8 : $t théorèmes (fonctions, données, rejets de toutes les altérations d'un bit), seul axiome Archi.ptr64 (Parameter de CompCert)"
+echo "   producer : $(grep -c '^Theorem' "$R/T8Producer.v") théorèmes ; consumer : $(grep -c '^Theorem' "$R/T8Consumer.v")"
+
+# ---- contre-épreuves au niveau du script : l'altération DOIT être refusée ----
+neg() { # neg DESCRIPTION  (le fichier courant est $R/T8Neg.v)
+  if (cd "$R" && rocq c "${flags[@]}" T8Neg.v > T8Neg.log 2>&1); then echo "ÉCHEC DE LA CONTRE-ÉPREUVE : $1 accepté" >&2; exit 1; fi
+  echo "refusé comme attendu : $1"
+}
+# (a) un bit du binaire du producteur (octet 0x1c de main : l'immédiat de addi sp, sp, -16)
+cp "$U/producer.bin" "$R/producer.mut.bin"; printf '\x00' | dd of="$R/producer.mut.bin" bs=1 seek=$((0x201e - 0x2000)) conv=notrunc 2>/dev/null
+gen Producer "$U/producer.s" "$U/producer.elf" "$R/producer.mut.bin" "$R/T8Neg.v" > /dev/null
+neg "bit du binaire du producteur modifié"
+# (b) une constante de l'assembleur : addi x2, x2, -16 -> -32
+sed 's/addi\tx2, x2, -16/addi\tx2, x2, -32/' "$U/producer.s" > "$R/producer.mut.s"
+cmp -s "$U/producer.s" "$R/producer.mut.s" && { echo "mutation (b) sans effet" >&2; exit 1; }
+gen Producer "$R/producer.mut.s" "$U/producer.elf" "$U/producer.bin" "$R/T8Neg.v" > /dev/null
+neg "constante de l'assembleur du producteur modifiée"
+# (c) un octet de donnée (« Hello » -> « Hellp »)
+cp "$U/producer.bin" "$R/producer.mut.bin"; printf 'p' | dd of="$R/producer.mut.bin" bs=1 seek=$((0x20a4 - 0x2000)) conv=notrunc 2>/dev/null
+gen Producer "$U/producer.s" "$U/producer.elf" "$R/producer.mut.bin" "$R/T8Neg.v" > /dev/null
+neg "octet de donnée du producteur modifié"
+# (d) le consommateur : un octet du code
+cp "$U/consumer.bin" "$R/consumer.mut.bin"; printf '\x13' | dd of="$R/consumer.mut.bin" bs=1 seek=$((0x3038 - 0x3000)) conv=notrunc 2>/dev/null
+gen Consumer "$U/consumer.s" "$U/consumer.elf" "$R/consumer.mut.bin" "$R/T8Neg.v" > /dev/null
+neg "octet du code du consommateur modifié"
+echo "T8 : validation de traduction OK (hors confiance : voir docs/t8-compcert-riscv-coq-cadrage.md)"

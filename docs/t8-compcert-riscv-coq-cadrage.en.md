@@ -1,0 +1,82 @@
+# T8 — from CompCert's Asm to riscv-coq: scoping and first step (2026-11-10)
+
+[Français](t8-compcert-riscv-coq-cadrage.md) · **English**
+
+T8 ([tcb.en.md](tcb.en.md)): the semantics of CompCert's RISC-V `Asm` is not related to the execution of the binary by riscv-coq, which the repository's theorem uses. This document says what separates the two, what the two user programs really use, what has been checked since 2026-11-10 (`scripts/t8-validate.sh`) and what remains. Sources read: CompCert's `riscV/Asm.v`, `Asmexpand.ml`, `TargetPrinter.ml`, `AsmToJSON.ml` (`~/compcert`, the command reports 3.17); riscv-coq's `Spec/Decode.v`. See also [t9-abi.en.md](t9-abi.en.md).
+
+## 1. What the two programs use
+
+Taken from the `.s` files produced by `ccomp -O1 -S -fno-fpu` (`sw/user/producer.c`, `consumer.c`), not assumed. One function each (`main`):
+
+| `Asm` form | Printed text | Real instructions after `as`/`ld` | Producer | Consumer |
+|---|---|---|---|---|
+| `Pmv` | `mv` | `addi rd, rs, 0` | 1 | 1 |
+| `Paddiw` | `addi` | `addi` | 5 | 4 |
+| `Pslliw` | `slli` | `slli` | 0 | 1 |
+| `Pluiw` | `lui` | `lui` | 0 | 1 |
+| `Paddw` | `add` | `add` | 2 | 0 |
+| `Plbu` (`Ofsimm`) | `lbu` | `lbu` | 2 | 0 |
+| `Psw` (`Ofsimm`) | `sw` | `sw` | 3 | 3 |
+| `Pbeqw` | `beq` | `beq`, displacement resolved by `as` | 1 | 1 |
+| `Pj_l` | `j .Lnnn` | `jal x0, displacement` | 2 | 1 |
+| `Pjal_s` | `call f@plt` | `jal ra, f` (the linker relaxes the `@plt`) | 2 | 2 |
+| `Ploadsymbol` | `lla rd, msg` | `auipc rd, hi`; `addi rd, rd, lo` | 2 | 0 |
+| `Plabel`, `Pcfi_adjust`, `Pcfi_rel_offset` | `.Lnnn:`, `.cfi_*` | none | yes | yes |
+
+`Pallocframe` and `Pfreeframe` do not appear in the text: `Asmexpand.ml` has already replaced them (`mv x30, x2; addi x2, x2, -16; sw x30, 0(x2); sw x1, 4(x2)`…). There is no `Pbuiltin`, no indirect call, no floating-point instruction, no `Pcsel`, no 64-bit code. `sys.s` and `crt0.s` are hand-written and do not go through CompCert (their footprint is `KernelAbi`, T9).
+
+## 2. What separates the two semantics
+
+| Point | CompCert (`Asm.v`) | riscv-coq (`Execute`) |
+|---|---|---|
+| Memory | blocks and offsets (`Mem`), values `Vint`/`Vptr`/`Vundef` | flat bytes, 32-bit words |
+| Registers | `regset : preg -> val`; `Vundef` for a pseudo-instruction's temporaries; `X31`, `X30` reserved | 32 word registers |
+| Program counter | `PC` is a value (`Vptr` in a code block), `goto_label` looks up the label | a word; `jal` adds a displacement |
+| Pseudo-instructions | executed as one step (`Ploadsymbol` writes `symbol_address`) | do not exist |
+| External calls | `exec_step_external` through `Events.external_functions_sem` (a parameter, not instantiated here) | `ecall`: kernel trap |
+| MMIO write | integer-to-pointer cast, event | write to an I/O address |
+| Floating point | `Pfld`…, absent from the programs (`-fno-fpu`) | absent from the processor |
+| `Pcfi_adjust` | not modelled (`Stuck`), exists only in the text | — |
+
+A simulation lemma between the two therefore needs a state relation that places each CompCert block in flat memory (the linker's symbol graph), treats pseudo-instructions as sequences, and instantiates `external_functions_sem` for the `ecall`. That is the remaining work (§5–6).
+
+## 3. State of the art (searched 2026-11-10)
+
+- **CompCertELF** (Wang, Xu, Wilke, Shao, OOPSLA 2020): verified assembler and linker to ELF object files, **for x86**; not RISC-V.
+- **Verified assemblers for CompCert**, a framework for the ELF format (APLAS 2023): applied to CompCert's x86 and RISC-V, improving CSLED for RISC. I have not read the code nor checked that it is published or merged into CompCert; it does not mention riscv-coq.
+- **AbsInt post-linking validation**: `ccomp -sdump` exists ("save info for post-linking validation"), but in this build `riscV/AsmToJSON.ml` is an empty function (23 lines, no JSON produced, checked): nothing to reuse.
+- Study of CompCert's trusted computing base (arXiv 2201.10280): the GNU assembler and linker are outside the proof there; a general verified ELF linker remains unsolved.
+- I found no work relating CompCert's `Asm` to riscv-coq.
+
+## 4. First step done: translation validation `Asm` → binary
+
+Route (b) of the scoping, chosen because it gives a complete statement about the two real binaries without the memory/event part. The repository already had a J6 validator (`proofs/user/Validate.v`, `scripts/validate-user.sh`) that confronts each line of the `.s`, read as text, with the decoded word of the whole image (`crt0.s` and `sys.s` included). This one adds a single thing: the instructions are values of CompCert's `Asm.instruction` type, the one its proof is about, and the expansion is a function of that type.
+
+Established (Rocq, `proofs/compcert-bridge/T8Validate.v`, generated files `T8Producer.v`, `T8Consumer.v`):
+
+- for each program's `main`, the words of the linked binary, decoded by `decode RV32IM`, are **equal, instruction by instruction and immediates included**, to the expansion `expand` of the list of `Asm.instruction` that CompCert emitted (local labels and the symbols `msg`, `sys_send`, `sys_recv`, `sys_yield` resolved with the ELF symbol table; `lla` = `auipc`+`addi` with `hi + lo = target − pc`);
+- the bytes of `msg` (`.rodata`) are those of the assembler's `.byte` lines;
+- **full counter-test**: every single-bit alteration of every byte of `main`'s code (and of every byte of `msg`) is rejected (`flips_rejected_sound`; 8 × 88 + 8 × 21 cases for the producer, 8 × 56 for the consumer); in addition, four script-level mutations (one binary bit, one constant of the `.s`, one data byte, one consumer byte) make the Rocq compilation fail;
+- axioms: `Print Assumptions` reports only `Archi.ptr64` (a CompCert `Parameter`, appearing in the statements as the hypothesis `Archi.ptr64 = false`).
+
+Replay: `scripts/t8-validate.sh [bedrock2-root]` (builds the programs, generates, compiles, lists axioms, runs the counter-tests; about 30 s once bedrock2 and CompCert are built).
+
+## 5. What this step does not give
+
+- **T8 is not closed.** No link between `Asm.exec_instr` and `Execute`: block memory, `Vundef`, external calls, MMIO remain unrelated. The step only shows "the binary is the expected translation of CompCert's Asm"; the semantics of that Asm remains CompCert's.
+- **`expand` is hand-written** (eleven forms): it is the specification of `as`/`ld` that the check confronts with the bytes, not a theorem about those tools. It is exact on these two binaries; a mistake of mine coinciding with an assembler mistake would pass.
+- **The `.s` text is not the internal `Asm.program`.** `scripts/t8-asm-to-coq.py` re-reads the text printed by `TargetPrinter.ml` (strict reading: any unknown line fails); an error of the printer is not detected (T7). No access to the internal AST: `-sdump` is empty.
+- Only `main` is validated; `_start`/`_halt` (`crt0.s`) and the three calls (`sys.s`) are pinned by `KernelAbi`, not by this check.
+- Each new program or instruction form requires extending `expand` (the check fails on an unknown form rather than ignoring it).
+- Rocq 9.2 with CompCert 3.17 (the tag pinned by `setup-compcert.sh` is v3.18).
+
+## 6. Remaining work and estimated cost
+
+| Step | Content | Estimate |
+|---|---|---|
+| a. Per-instruction simulation | for the 11 forms, one `Asm.exec_instr` step (`regset`/`mem` state) against the execution of their expansion in riscv-coq, under an explicit state relation (`Vint n` ↔ word; a code block ↔ addresses) | 2–3 weeks |
+| b. Memory | block ↔ flat-bytes relation for `main`'s `lbu`/`sw` accesses and the symbol graph (`msg` in `.rodata`, stack) | 3–5 weeks |
+| c. External call and MMIO | instantiate `external_functions_sem` for `sys_send`/`sys_recv`/`sys_yield` and the port write, relate to the `ecall` + kernel stack (see T9) | 4–8 weeks |
+| d. Printer | relate `TargetPrinter.ml` to the AST: a validator extracted from the AST (CompCert patch) or verifying the assembler via the CompCertELF / APLAS 2023 route | 2–4 weeks for a validator, more for a proof |
+
+Estimates by the author of this step, not measured; the total is of the order of three to six months of research work.

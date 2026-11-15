@@ -1,0 +1,82 @@
+# T8 — de l'Asm de CompCert à riscv-coq : cadrage et premier palier (2026-11-10)
+
+**Français** · [English](t8-compcert-riscv-coq-cadrage.en.md)
+
+T8 ([tcb.md](tcb.md)) : la sémantique de l'`Asm` RISC-V de CompCert n'est pas reliée à l'exécution du binaire par riscv-coq, que le théorème du dépôt utilise. Ce document dit ce qui sépare les deux, ce que les deux programmes utilisateur emploient réellement, ce qui est contrôlé depuis le 2026-11-10 (`scripts/t8-validate.sh`) et ce qui reste. Sources lues : `riscV/Asm.v`, `Asmexpand.ml`, `TargetPrinter.ml`, `AsmToJSON.ml` de CompCert (`~/compcert`, la commande annonce 3.17) ; `Spec/Decode.v` de riscv-coq. Voir aussi [t9-abi.md](t9-abi.md).
+
+## 1. Ce que les deux programmes emploient
+
+Tiré des `.s` produits par `ccomp -O1 -S -fno-fpu` (`sw/user/producer.c`, `consumer.c`), pas supposé. Une seule fonction chacun (`main`) :
+
+| Forme `Asm` | Texte imprimé | Instructions réelles après `as`/`ld` | Producteur | Consommateur |
+|---|---|---|---|---|
+| `Pmv` | `mv` | `addi rd, rs, 0` | 1 | 1 |
+| `Paddiw` | `addi` | `addi` | 5 | 4 |
+| `Pslliw` | `slli` | `slli` | 0 | 1 |
+| `Pluiw` | `lui` | `lui` | 0 | 1 |
+| `Paddw` | `add` | `add` | 2 | 0 |
+| `Plbu` (`Ofsimm`) | `lbu` | `lbu` | 2 | 0 |
+| `Psw` (`Ofsimm`) | `sw` | `sw` | 3 | 3 |
+| `Pbeqw` | `beq` | `beq`, déplacement résolu par `as` | 1 | 1 |
+| `Pj_l` | `j .Lnnn` | `jal x0, déplacement` | 2 | 1 |
+| `Pjal_s` | `call f@plt` | `jal ra, f` (l'éditeur de liens relâche le `@plt`) | 2 | 2 |
+| `Ploadsymbol` | `lla rd, msg` | `auipc rd, hi` ; `addi rd, rd, lo` | 2 | 0 |
+| `Plabel`, `Pcfi_adjust`, `Pcfi_rel_offset` | `.Lnnn:`, `.cfi_*` | aucune | oui | oui |
+
+`Pallocframe` et `Pfreeframe` n'apparaissent pas dans le texte : `Asmexpand.ml` les a déjà remplacés (`mv x30, x2 ; addi x2, x2, -16 ; sw x30, 0(x2) ; sw x1, 4(x2)`…). Il n'y a ni `Pbuiltin`, ni appel indirect, ni instruction flottante, ni `Pcsel`, ni 64 bits. `sys.s` et `crt0.s` sont écrits à la main et ne passent pas par CompCert (leur empreinte est `KernelAbi`, T9).
+
+## 2. Ce qui sépare les deux sémantiques
+
+| Point | CompCert (`Asm.v`) | riscv-coq (`Execute`) |
+|---|---|---|
+| Mémoire | blocs et décalages (`Mem`), valeurs `Vint`/`Vptr`/`Vundef` | octets plats, mots de 32 bits |
+| Registres | `regset : preg -> val` ; `Vundef` pour les temporaires d'une pseudo-instruction ; `X31`, `X30` réservés | 32 registres de mots |
+| Compteur de programme | `PC` est une valeur (`Vptr` dans un bloc de code), `goto_label` cherche l'étiquette | mot ; `jal` ajoute un déplacement |
+| Pseudo-instructions | exécutées d'un bloc (`Ploadsymbol` écrit `symbol_address`) | n'existent pas |
+| Appels externes | `exec_step_external` via `Events.external_functions_sem` (paramètre, non instancié ici) | `ecall` : trappe du noyau |
+| Écriture MMIO | cast entier vers pointeur, événement | écriture à une adresse d'E/S |
+| Flottants | `Pfld`…, absents des programmes (`-fno-fpu`) | absents du processeur |
+| `Pcfi_adjust` | non modélisé (`Stuck`/ignoré), n'existe que dans le texte | — |
+
+Un lemme de simulation entre les deux demande donc une relation d'états qui place chaque bloc de CompCert dans la mémoire plate (le graphe de symboles de l'éditeur de liens), traite les pseudo-instructions comme des séquences, et instancie `external_functions_sem` pour l'`ecall`. C'est le travail restant (§5).
+
+## 3. État de l'art (recherche faite le 2026-11-10)
+
+- **CompCertELF** (Wang, Xu, Wilke, Shao, OOPSLA 2020) : assembleur et éditeur de liens vérifiés vers des objets ELF, **pour x86** ; pas RISC-V.
+- **Assembleurs vérifiés pour CompCert**, cadre de génération pour les formats ELF (APLAS 2023) : appliqué à l'x86 et au RISC-V de CompCert, en améliorant CSLED pour le RISC. Je n'ai pas lu le code ni vérifié qu'il est publié ou intégré à CompCert ; il ne parle pas de riscv-coq.
+- **Validation après édition de liens d'AbsInt** : l'option `-sdump` de `ccomp` existe (« save info for post-linking validation »), mais dans cette construction `riscV/AsmToJSON.ml` est une fonction vide (23 lignes, aucun JSON produit, vérifié) : rien à réutiliser.
+- Étude de la base de confiance de CompCert (arXiv 2201.10280) : l'assembleur et l'éditeur de liens GNU y sont hors preuve ; un éditeur de liens ELF général vérifié reste non résolu.
+- Je n'ai trouvé aucun travail reliant l'`Asm` de CompCert à riscv-coq.
+
+## 4. Premier palier réalisé : validation de traduction `Asm` → binaire
+
+Voie (b) du cadrage, choisie parce qu'elle donne un énoncé complet sur les deux binaires réels sans la partie mémoire/événements. Le dépôt avait déjà un validateur de J6 (`proofs/user/Validate.v`, `scripts/validate-user.sh`) qui confronte chaque ligne du `.s`, lue comme du texte, au mot décodé de l'image entière (`crt0.s` et `sys.s` compris). Celui-ci ajoute une seule chose : les instructions sont des valeurs du type `Asm.instruction` de CompCert, celui sur lequel porte sa preuve, et l'expansion est une fonction de ce type.
+
+Ce qui est établi (Rocq, `proofs/compcert-bridge/T8Validate.v`, fichiers engendrés `T8Producer.v`, `T8Consumer.v`) :
+
+- pour `main` de chaque programme, les mots du binaire lié, décodés par `decode RV32IM`, sont **égaux, instruction par instruction et immédiats compris**, à l'expansion `expand` de la liste d'`Asm.instruction` que CompCert a émise (étiquettes locales et symboles `msg`, `sys_send`, `sys_recv`, `sys_yield` résolus avec la table de l'ELF ; `lla` = `auipc`+`addi` avec `hi + lo = cible − pc`) ;
+- les octets de `msg` (`.rodata`) sont ceux du `.byte` de l'assembleur ;
+- **contre-épreuve complète** : chacune des altérations d'un seul bit de chaque octet du code de `main` (et de chaque octet de `msg`) est refusée (`flips_rejected_sound` ; 8 × 88 + 8 × 21 cas pour le producteur, 8 × 56 pour le consommateur) ; en plus, quatre mutations au niveau du script (un bit du binaire, une constante du `.s`, un octet de donnée, un octet du consommateur) font échouer la compilation Rocq ;
+- axiomes : `Print Assumptions` ne relève que `Archi.ptr64` (`Parameter` de CompCert, dans l'énoncé comme hypothèse `Archi.ptr64 = false`).
+
+Rejouer : `scripts/t8-validate.sh [racine-bedrock2]` (construit les programmes, engendre, compile, relève les axiomes, joue les contre-épreuves ; environ 30 s une fois bedrock2 et CompCert construits).
+
+## 5. Ce que ce palier ne donne pas
+
+- **T8 n'est pas fermé.** Aucun lien entre `Asm.exec_instr` et `Execute` : mémoire à blocs, `Vundef`, appels externes, MMIO restent sans relation. Le palier ne montre que « le binaire est la traduction attendue de l'Asm de CompCert » ; la sémantique de cet Asm reste celle de CompCert.
+- **`expand` est écrite à la main** (onze formes) : c'est la spécification de `as`/`ld` que le contrôle confronte aux octets, pas un théorème sur ces outils. Elle est exacte sur ces deux binaires ; une erreur de ma part qui coïnciderait avec une erreur de l'assembleur passerait.
+- **Le texte `.s` n'est pas l'`Asm.program` interne.** `scripts/t8-asm-to-coq.py` relit le texte imprimé par `TargetPrinter.ml` (lecture stricte : toute ligne inconnue fait échouer) ; une erreur de l'imprimeur n'est pas détectée (T7). Aucun accès à l'AST interne : `-sdump` est vide.
+- Seul `main` est validé ; `_start`/`_halt` (`crt0.s`) et les trois appels (`sys.s`) sont pinglés par `KernelAbi`, pas par ce contrôle.
+- Chaque nouveau programme ou toute nouvelle forme d'instruction demande d'étendre `expand` (le contrôle échoue sur une forme inconnue plutôt que de l'ignorer).
+- Rocq 9.2 avec CompCert 3.17 (le tag épinglé par `setup-compcert.sh` est v3.18).
+
+## 6. Reste à faire et coût estimé
+
+| Étape | Contenu | Estimation |
+|---|---|---|
+| a. Simulation par instruction | pour les 11 formes, un pas `Asm.exec_instr` (état `regset`/`mem`) contre l'exécution de leur expansion dans riscv-coq, sous une relation d'états explicite (`Vint n` ↔ mot ; un bloc de code ↔ adresses) | 2 à 3 semaines |
+| b. Mémoire | relation bloc ↔ octets plats pour les accès `lbu`/`sw` de `main` et le graphe de symboles (`msg` en `.rodata`, pile) | 3 à 5 semaines |
+| c. Appel externe et MMIO | instancier `external_functions_sem` pour `sys_send`/`sys_recv`/`sys_yield` et l'écriture du port, relier à la pile `ecall` + noyau (voir T9) | 4 à 8 semaines |
+| d. Imprimeur | relier `TargetPrinter.ml` à l'AST : un validateur extrait de l'AST (patch de CompCert) ou la vérification de l'assembleur par la voie de CompCertELF/APLAS 2023 | 2 à 4 semaines pour un validateur, davantage pour une preuve |
+
+Estimations de l'auteur du palier, non mesurées ; le total est de l'ordre de trois à six mois de travail de recherche.
