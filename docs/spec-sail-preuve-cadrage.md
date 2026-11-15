@@ -213,6 +213,16 @@ Lemmes faits (un par fonction Sail traversée, `SailMemPmp.v`, aucun axiome) :
   aligné ; le lien avec la spécification (`pmp_gate`, mode U, PMP active) reste à faire. Axiomes : l'énoncé cite `translateAddr`, qui
   mentionne le paramètre `rv32d.plat_term_write` (de `axiomes-modele.txt`) sans que la preuve s'en serve.
 
+## 4 quinquies. `equiv_LW_U` et `equiv_SW_U` : restrictions exactes
+
+`equiv_LW_U`, `equiv_SW_U` (`SailEquivMemU.v`) et leurs variantes `equiv_LW_U2`, `equiv_SW_U2` (`SailEquivMemU2.v`) valent sous toutes les hypothèses suivantes, et sous aucune autre :
+
+- **Sail** : privilège courant User ; `mstatus.MPRV` = 0 (donc privilège effectif User) ; pas de MMU : le modèle compilé n'a pas l'extension S, `satp_mode` rend `Bare` pour tout privilège ; adresse `rs1 + imm` alignée sur quatre octets ; région PMA lisible (`LW`) ou inscriptible (`SW`) couvrant l'adresse physique ; `htif_tohost_base = None` ; pas de CLINT ; **la PMP de Sail accepte l'accès** : `run (pmpCheck (Physaddr a) 4 access User) st = Some (None, st)` (`_U`) ou, pour `_U2`, `pmp_csr_rel`.
+- **Spécification** : mode de la machine = User ; `pmp_gate` accepte l'accès ; `load_Z` (`LW`) ou `store_bytes 4` (`SW`) défini.
+- **Relation `pmp_csr_rel`** (`_U2`) : les entrées 0 à 3 de `pmpcfg_n` / `pmpaddr_n` de Sail ont les valeurs de `pmpcfg0` / `pmpaddr0..3` de la spécification, et le bit haut du champ A de chaque octet est nul (OFF ou TOR seulement, masque WARL de la spécification) ; les entrées 4 à 15 de Sail sont quelconques. La configuration du système (entrées 0 et 2 à OFF, entrées 1 et 3 en TOR) est un cas particulier ; `pmpCheck_tor13_allow` (`SailMemPmpSys.v`) la traite du côté Sail seul, sans passer par la spécification.
+- **Ce qui n'est pas démontré** : le refus (faute d'accès des deux côtés) ; `MPRV` = 1 ; les accès mal alignés ; les largeurs un et deux octets en mode U ; le décodage en mode U (`full_*` en mode U) ; que `pmp_csr_rel` se conserve au fil de l'exécution (les écritures de CSR ne sont pas couvertes : `rel` ne relie que les registres et le pc) ; un énoncé sur un processus entier ou sur la couverture de la mémoire d'un processus.
+- **Axiomes** : `functional_extensionality_dep` et des fonctions du modèle de `axiomes-modele.txt` (comme `equiv_LW`).
+
 ## 5. Compte par famille et ce qui reste
 
 État au 2026-11-13. « Équivalence » : exécution du modèle Sail = exécution de la spécification, états en relation.
@@ -224,11 +234,11 @@ Lemmes faits (un par fonction Sail traversée, `SailMemPmp.v`, aucun axiome) :
 | Extension M : multiplications (4), divisions (2), restes (2) : 8 | 8 / 8 | 8 / 8 | — |
 | Branchements conditionnels (6) | 6 / 6, cible alignée (`SailEquivJump.v`) | 6 / 6 (`full_BEQ`…`full_BGEU`, avec `rel2` et l'alignement du branchement pris) | trap d'adresse mal alignée |
 | `JAL`, `JALR` (2) | 2 / 2, cible alignée, avec `snpc = spc + 4` (`SailEquivJump2.v`) | 2 / 2 (`full_JAL`, `full_JALR`, mêmes hypothèses) | trap d'adresse mal alignée |
-| Chargements (5), rangements (3) : 8 | 8 / 8 (`LW`, `LB`, `LBU`, `LH`, `LHU`, `SW`, `SB`, `SH` : `equiv_LW`, `equiv_SW`, `equiv_LB`…`equiv_SH`, sous des restrictions étroites : mode M, `MPRV` = 0, PMP inactive, adresse alignée) | 2 / 8 (décodage seul : `dec_LW`, `dec_SW` ; pas encore enchaîné à l'exécution) | décodage de `LB`, `LH`, `LBU`, `LHU`, `SB`, `SH` ; lever les restrictions (mode U avec PMP active, `MPRV`, mal aligné, fautes) ; enchaîner décodage et exécution |
+| Chargements (5), rangements (3) : 8 | 8 / 8 (`LW`, `LB`, `LBU`, `LH`, `LHU`, `SW`, `SB`, `SH` : `equiv_LW`, `equiv_SW`, `equiv_LB`…`equiv_SH`, sous des restrictions étroites : mode M, `MPRV` = 0, PMP inactive, adresse alignée) | 8 / 8 (`full_*` : décodage et exécution enchaînés, mode M) ; en mode U : 2 / 8 (`LW`, `SW` : `equiv_LW_U`, `equiv_SW_U`, `equiv_LW_U2`, `equiv_SW_U2`, §4 quinquies) | largeurs un et deux octets en mode U ; décodage en mode U ; refus (faute d'accès) ; `MPRV` ; mal aligné |
 | `FENCE`, `FENCE.I`, `ECALL`, `EBREAK`, `MRET`, `WFI` (6) | 0 / 6 | 0 / 6 | instructions privilégiées et traps |
 | Zicsr (6) | 0 / 6 | 0 / 6 | fonctions de lecture/écriture de CSR de Sail, légalisation des champs |
 | Pas complet : fetch, interruptions | 0 | — | le `step` de la sortie Rocq est à rendre typable ; 2 à 3 semaines |
 
-Total : 37 instructions sur 57 avec équivalence et décodage enchaîné (les 8 sauts sous les hypothèses du §4 ter), plus 8 (`LW`, `LB`, `LBU`, `LH`, `LHU`, `SW`, `SB`, `SH`) avec équivalence d'exécution sous restrictions étroites (décodage seul pour `LW` et `SW`, pas encore pour les six autres) : 45 sur 57 pour l'équivalence d'exécution, 12 restantes (6 privilégiées, 6 Zicsr). Le reste est estimé à
+Total : 37 instructions sur 57 avec équivalence et décodage enchaîné (les 8 sauts sous les hypothèses du §4 ter), plus 8 (`LW`, `LB`, `LBU`, `LH`, `LHU`, `SW`, `SB`, `SH`) avec équivalence d'exécution et décodage enchaîné (`full_*`) en mode M sans PMP ; deux d'entre eux (`LW`, `SW`) ont aussi une équivalence en mode U sous une PMP qui accepte l'accès (§4 quinquies) : 45 sur 57 pour l'équivalence d'exécution, 12 restantes (6 privilégiées, 6 Zicsr). Le compte ne change pas avec le mode U : il lève une restriction sur deux instructions déjà comptées. Le reste est estimé à
 environ deux mois : trap des sauts (1 semaine), chargements et rangements
 (2 à 3 semaines), Zicsr, privilégiées, traps et PMP (4 à 8 semaines), pas complet (2 à 3 semaines).

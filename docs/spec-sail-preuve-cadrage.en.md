@@ -213,6 +213,16 @@ Lemmas done (one per Sail function traversed, `SailMemPmp.v`, no axiom):
   specification (`pmp_gate`, U mode, active PMP) remains to be done. Axioms: the statement cites `translateAddr`, which
   mentions the parameter `rv32d.plat_term_write` (from `axiomes-modele.txt`) without the proof using it.
 
+## 4 quinquies. `equiv_LW_U` and `equiv_SW_U`: exact restrictions
+
+`equiv_LW_U`, `equiv_SW_U` (`SailEquivMemU.v`) and their variants `equiv_LW_U2`, `equiv_SW_U2` (`SailEquivMemU2.v`) hold under all of the following hypotheses, and no others:
+
+- **Sail**: current privilege User; `mstatus.MPRV` = 0 (so effective privilege User); no MMU: the compiled model has no S extension, `satp_mode` returns `Bare` for every privilege; address `rs1 + imm` aligned on four bytes; readable (`LW`) or writable (`SW`) PMA region covering the physical address; `htif_tohost_base = None`; no CLINT; **Sail's PMP accepts the access**: `run (pmpCheck (Physaddr a) 4 access User) st = Some (None, st)` (`_U`) or, for `_U2`, `pmp_csr_rel`.
+- **Specification**: machine mode = User; `pmp_gate` accepts the access; `load_Z` (`LW`) or `store_bytes 4` (`SW`) defined.
+- **Relation `pmp_csr_rel`** (`_U2`): entries 0 to 3 of Sail's `pmpcfg_n` / `pmpaddr_n` have the values of the specification's `pmpcfg0` / `pmpaddr0..3`, and the high bit of each byte's A field is zero (OFF or TOR only, the specification's WARL mask); Sail's entries 4 to 15 are arbitrary. The system configuration (entries 0 and 2 OFF, entries 1 and 3 TOR) is a special case; `pmpCheck_tor13_allow` (`SailMemPmpSys.v`) treats it on the Sail side alone, without going through the specification.
+- **Not proved**: denial (access fault on both sides); `MPRV` = 1; misaligned accesses; one- and two-byte widths in U mode; decoding in U mode (`full_*` in U mode); that `pmp_csr_rel` is preserved along execution (CSR writes are not covered: `rel` links only registers and pc); any statement about a whole process or the coverage of a process's memory.
+- **Axioms**: `functional_extensionality_dep` and model functions from `axiomes-modele.txt` (as for `equiv_LW`).
+
 ## 5. Count per family and what remains
 
 State on 2026-11-13. "Equivalence": execution of the Sail model = execution of the specification, states related.
@@ -224,11 +234,11 @@ State on 2026-11-13. "Equivalence": execution of the Sail model = execution of t
 | M extension: multiplications (4), divisions (2), remainders (2): 8 | 8 / 8 | 8 / 8 | — |
 | Conditional branches (6) | 6 / 6, aligned target (`SailEquivJump.v`) | 6 / 6 (`full_BEQ`…`full_BGEU`, with `rel2` and alignment of the taken branch) | misaligned-target trap |
 | `JAL`, `JALR` (2) | 2 / 2, aligned target, with `snpc = spc + 4` (`SailEquivJump2.v`) | 2 / 2 (`full_JAL`, `full_JALR`, same hypotheses) | misaligned-target trap |
-| Loads (5), stores (3): 8 | 8 / 8 (`LW`, `LB`, `LBU`, `LH`, `LHU`, `SW`, `SB`, `SH`: `equiv_LW`, `equiv_SW`, `equiv_LB`…`equiv_SH`, under narrow restrictions: M mode, `MPRV` = 0, inactive PMP, aligned address) | 2 / 8 (decoding only: `dec_LW`, `dec_SW`; not yet chained to execution) | decoding of `LB`, `LH`, `LBU`, `LHU`, `SB`, `SH`; lift the restrictions (U mode with active PMP, `MPRV`, misaligned, faults); chain decoding and execution |
+| Loads (5), stores (3): 8 | 8 / 8 (`LW`, `LB`, `LBU`, `LH`, `LHU`, `SW`, `SB`, `SH`: `equiv_LW`, `equiv_SW`, `equiv_LB`…`equiv_SH`, under narrow restrictions: M mode, `MPRV` = 0, inactive PMP, aligned address) | 8 / 8 (`full_*`: decoding and execution chained, M mode); in U mode: 2 / 8 (`LW`, `SW`: `equiv_LW_U`, `equiv_SW_U`, `equiv_LW_U2`, `equiv_SW_U2`, §4 quinquies) | one- and two-byte widths in U mode; decoding in U mode; denial (access fault); `MPRV`; misaligned |
 | `FENCE`, `FENCE.I`, `ECALL`, `EBREAK`, `MRET`, `WFI` (6) | 0 / 6 | 0 / 6 | privileged instructions and traps |
 | Zicsr (6) | 0 / 6 | 0 / 6 | Sail's CSR read/write functions, field legalisation |
 | Full step: fetch, interrupts | 0 | — | the `step` of the Rocq output has to be made typable; 2 to 3 weeks |
 
-Total: 37 of 57 instructions with equivalence and chained decoding (the 8 jumps under the hypotheses of §4 ter), plus 8 (`LW`, `LB`, `LBU`, `LH`, `LHU`, `SW`, `SB`, `SH`) with execution equivalence under narrow restrictions (decoding alone for `LW` and `SW`, not yet for the other six): 45 of 57 for execution equivalence, 12 remaining (6 privileged, 6 Zicsr). The remainder is estimated at
+Total: 37 of 57 instructions with equivalence and chained decoding (the 8 jumps under the hypotheses of §4 ter), plus 8 (`LW`, `LB`, `LBU`, `LH`, `LHU`, `SW`, `SB`, `SH`) with execution equivalence and chained decoding (`full_*`) in M mode without PMP; two of them (`LW`, `SW`) also have an equivalence in U mode under a PMP that accepts the access (§4 quinquies): 45 of 57 for execution equivalence, 12 remaining (6 privileged, 6 Zicsr). The count does not change with U mode: it lifts a restriction on two instructions already counted. The remainder is estimated at
 about two months: jump trap (1 week), loads and stores (2 to 3 weeks),
 Zicsr, privileged instructions, traps and PMP (4 to 8 weeks), full step (2 to 3 weeks).
