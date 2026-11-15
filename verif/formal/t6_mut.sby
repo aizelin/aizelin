@@ -1,0 +1,121 @@
+# Contre-épreuves du lien system.v <-> sysMem (T6) : lancé par scripts/formal-t6.sh. Chaque tâche lit un mutant du
+# matériel ou du modèle ; toutes doivent échouer (expect fail). t6_drop0..9 : un registre de périphérique n'est plus
+# reconnu par le décodage (dans l'ordre de REGS de scripts/formal-t6.py : trois GPIO, trois SPI, quatre CLINT).
+[tasks]
+t6_ram_old
+t6_lane
+t6_fifo
+t6_model
+t6_clint
+t6_uart
+t6_gpio
+t6_drop0
+t6_drop1
+t6_drop2
+t6_drop3
+t6_drop4
+t6_drop5
+t6_drop6
+t6_drop7
+t6_drop8
+t6_drop9
+
+[options]
+t6_ram_old: mode bmc
+t6_ram_old: depth 12
+t6_ram_old: expect fail
+t6_lane: mode bmc
+t6_lane: depth 12
+t6_lane: expect fail
+t6_fifo: mode bmc
+t6_fifo: depth 12
+t6_fifo: expect fail
+t6_model: mode bmc
+t6_model: depth 12
+t6_model: expect fail
+t6_clint: mode bmc
+t6_clint: depth 12
+t6_clint: expect fail
+t6_uart: mode bmc
+t6_uart: depth 12
+t6_uart: expect fail
+t6_gpio: mode bmc
+t6_gpio: depth 12
+t6_gpio: expect fail
+t6_drop0: mode bmc
+t6_drop0: depth 12
+t6_drop0: expect fail
+t6_drop1: mode bmc
+t6_drop1: depth 12
+t6_drop1: expect fail
+t6_drop2: mode bmc
+t6_drop2: depth 12
+t6_drop2: expect fail
+t6_drop3: mode bmc
+t6_drop3: depth 12
+t6_drop3: expect fail
+t6_drop4: mode bmc
+t6_drop4: depth 12
+t6_drop4: expect fail
+t6_drop5: mode bmc
+t6_drop5: depth 12
+t6_drop5: expect fail
+t6_drop6: mode bmc
+t6_drop6: depth 12
+t6_drop6: expect fail
+t6_drop7: mode bmc
+t6_drop7: depth 12
+t6_drop7: expect fail
+t6_drop8: mode bmc
+t6_drop8: depth 12
+t6_drop8: expect fail
+t6_drop9: mode bmc
+t6_drop9: depth 12
+t6_drop9: expect fail
+
+[engines]
+smtbmc yices
+
+[script]
+t6_ram_old: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS FIFO2_t6.v t6_top.v mkG_ns.v system_t6_old.v
+t6_lane: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS FIFO2_t6.v t6_top.v mkG_ns.v system_t6_lane.v
+t6_fifo: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS FIFO2_mut.v t6_top.v mkG_ns.v system_t6.v
+t6_model: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS FIFO2_t6.v t6_top.v mkG_ns_mut.v system_t6.v
+t6_clint: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS FIFO2_t6.v t6_top.v mkG_ns.v system_t6_clint.v
+t6_uart: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS FIFO2_t6.v t6_top.v mkG_ns.v system_t6_uart.v
+t6_gpio: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS FIFO2_t6.v t6_top.v mkG_ns.v system_t6_gpio.v
+t6_drop0: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS FIFO2_t6.v t6_top.v mkG_ns.v system_t6_drop0.v
+t6_drop1: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS FIFO2_t6.v t6_top.v mkG_ns.v system_t6_drop1.v
+t6_drop2: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS FIFO2_t6.v t6_top.v mkG_ns.v system_t6_drop2.v
+t6_drop3: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS FIFO2_t6.v t6_top.v mkG_ns.v system_t6_drop3.v
+t6_drop4: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS FIFO2_t6.v t6_top.v mkG_ns.v system_t6_drop4.v
+t6_drop5: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS FIFO2_t6.v t6_top.v mkG_ns.v system_t6_drop5.v
+t6_drop6: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS FIFO2_t6.v t6_top.v mkG_ns.v system_t6_drop6.v
+t6_drop7: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS FIFO2_t6.v t6_top.v mkG_ns.v system_t6_drop7.v
+t6_drop8: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS FIFO2_t6.v t6_top.v mkG_ns.v system_t6_drop8.v
+t6_drop9: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS FIFO2_t6.v t6_top.v mkG_ns.v system_t6_drop9.v
+chparam -set LGSZW @LGSZW@ system
+prep -top system
+
+[files]
+FIFO2_t6.v
+FIFO2_mut.v
+t6_top.v
+mkG_ns.v
+mkG_ns_mut.v
+system_t6.v
+system_t6_old.v
+system_t6_lane.v
+system_t6_clint.v
+system_t6_uart.v
+system_t6_gpio.v
+system_t6_drop0.v
+system_t6_drop1.v
+system_t6_drop2.v
+system_t6_drop3.v
+system_t6_drop4.v
+system_t6_drop5.v
+system_t6_drop6.v
+system_t6_drop7.v
+system_t6_drop8.v
+system_t6_drop9.v

@@ -35,3 +35,8 @@ Extension M (écart T3, `scripts/formal-m.sh`, [docs/t3-m-formel.md](../../docs/
 - `m.sby` — six tâches : `m_prove`, `m_mut`, `m_divdef8`, `m_divdef12`, `m_patch8`, `m_patch12` (`LONG=1`).
 
 Les blocs sont sous `` `ifdef FORMAL `` et insérés par `scripts/formal-system.py` avant le `endmodule` de chaque module du `system.v` composé ; le `initial $readmemh` de la RAM est retiré (contenu initial quelconque).
+
+Lien avec le modèle Kami `sysMem` (`scripts/formal-t6.sh`, [docs/t6-lien-systemv.md](../../docs/t6-lien-systemv.md)) :
+
+- `t6_top.v` — cœur libre contenant les deux `FIFO2` câblées comme dans `mkTop.v` ; `t6_link_props.v` — le miter, inséré dans `system` par `scripts/formal-t6.py` avec trois copies chaînées de la fonction d'état suivant du modèle Kami (`gen-t6/SysMem_<lg>.bsv` imprimés par `scripts/t6-gen.sh`, compilé par `bsc`, `scripts/t6-bsv-glue.py`, `scripts/t6-ns.py`) ; `t6.sby`, `t6_mut.sby` — deux tâches (induction, couverture) et dix-sept contre-épreuves ; tailles prouvées : 256, 512 et 1 024 octets de RAM, contre-épreuves à 256 seulement).
+- `top_compose.v` porte aussi les deux hypothèses du miter sur le cœur, prouvées sur le vrai `mkTop.v` (`full_prove`).
