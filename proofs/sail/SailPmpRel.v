@@ -19,14 +19,14 @@ Require Import Aizelin.Sail.SailRun Aizelin.Sail.SailRegs Aizelin.Sail.SailExec 
 Import Defs.
 Local Open Scope Z_scope.
 
-Lemma mword_eq_uint' {n} (a b: mword n) : uint a = uint b -> a = b.
+Lemma mword_eq_uintP {n} (a b: mword n) : uint a = uint b -> a = b.
 Proof. intros H. rewrite !uint_bv' in H. apply bv_eq. exact H. Qed.
 
 Lemma pmpTORBound_0 (x: mword 32) : pmpTORBound x 0 = x.
 Proof.
   unfold pmpTORBound.
   assert (E: not_vec (zero_extend' 32 (ones (Z.min 0 xlen))) = (ones 32 : mword 32)) by reflexivity.
-  rewrite E. apply mword_eq_uint'. rewrite uint_and_vec.
+  rewrite E. apply mword_eq_uintP. rewrite uint_and_vec.
   assert (U: uint (ones 32 : mword 32) = 2 ^ 32 - 1) by (unfold uint; vm_compute; reflexivity).
   rewrite U. replace (2 ^ 32 - 1) with (Z.ones 32) by (rewrite Z.ones_equiv; lia). rewrite Z.land_ones by lia.
   pose proof (uint_range32 x) as R. apply Z.mod_small. exact R.
@@ -35,7 +35,7 @@ Qed.
 Lemma eq_vec1 (v: mword 1) : eq_vec v (('b"1") : mword 1) = Z.eqb (uint v) 1.
 Proof.
   destruct (Z.eqb_spec (uint v) 1) as [E|E].
-  - apply eq_vec_true_iff. apply mword_eq_uint'. rewrite E. reflexivity.
+  - apply eq_vec_true_iff. apply mword_eq_uintP. rewrite E. reflexivity.
   - destruct (eq_vec v (('b"1") : mword 1)) eqn:Q; [|reflexivity].
     apply eq_vec_true_iff in Q. exfalso. apply E. rewrite Q. reflexivity.
 Qed.
@@ -64,7 +64,7 @@ Lemma cfgA (x: mword 8) :
   Z.testbit (uint x) 4 = false ->
   subrange_vec_dec x 4 3 = ((if Z.testbit (uint x) 3 then ('b"01") else ('b"00")) : mword 2).
 Proof.
-  intros H4. apply mword_eq_uint'. rewrite uint_subrange by lia. change (4 - 3 + 1) with 2.
+  intros H4. apply mword_eq_uintP. rewrite uint_subrange by lia. change (4 - 3 + 1) with 2.
   rewrite two_bits, H4. destruct (Z.testbit (uint x) 3); vm_compute; reflexivity.
 Qed.
 
