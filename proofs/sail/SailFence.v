@@ -5,7 +5,7 @@
     réordonnancement : c'est le choix de la spécification, [patches/riscv-coq/0002], qui traite [fence] et [fence.i]
     comme des nop).  Ce choix d'interprétation est le seul ajout à [run].
 
-    Théorèmes : [equiv_FENCE] et [equiv_FENCEI] : pour tous les champs, quel que soit le privilège et [menvcfg],
+    Théorèmes : [equiv_FENCE], [equiv_FENCE_TSO] et [equiv_FENCEI] : pour tous les champs, quel que soit le privilège et [menvcfg],
     [senvcfg], [henvcfg], le modèle Sail rend [RETIRE_SUCCESS] sans modifier l'état, la spécification rend l'issue
     normale sans modifier l'état, et la relation [rel] est conservée.
 
@@ -80,6 +80,15 @@ Lemma runB_execute_FENCEI f rs rd st :
   runB (execute_FENCEI f rs rd) st = Some (RETIRE_SUCCESS, st).
 Proof. reflexivity. Qed.
 
+Lemma runB_execute_FENCE_TSO st : runB (execute_FENCE_TSO tt) st = Some (RETIRE_SUCCESS, st).
+Proof. reflexivity. Qed.
+
+Lemma run_runB {A} (m: monad exception A) st r : run m st = Some r -> runB m st = Some r.
+Proof.
+  revert st r. induction m as [a | T o k IH]; intros st r H; [exact H|].
+  destruct o; cbn [run runB] in *; try discriminate; apply IH; exact H.
+Qed.
+
 Section T.
   Context {Mem: map.map W Init.Byte.byte} {Registers: map.map Register W}.
   Context {Regs_ok: map.ok Registers}.
@@ -96,5 +105,12 @@ Section T.
       /\ exec_free (Execute.execute (IInstruction Fence_i)) s = ONormal tt s' /\ rel st' s'.
   Proof.
     intros Hrel. exists st, s. split; [apply runB_execute_FENCEI|]. split; [reflexivity | exact Hrel].
+  Qed.
+
+  Theorem equiv_FENCE_TSO st s P S : rel st s ->
+    exists st' s', runB (execute_FENCE_TSO tt) st = Some (RETIRE_SUCCESS, st')
+      /\ exec_free (Execute.execute (IInstruction (Fence P S))) s = ONormal tt s' /\ rel st' s'.
+  Proof.
+    intros Hrel. exists st, s. split; [apply runB_execute_FENCE_TSO|]. split; [reflexivity | exact Hrel].
   Qed.
 End T.

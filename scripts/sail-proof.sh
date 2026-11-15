@@ -96,6 +96,8 @@ for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv Sail
   echo "   $f"
   compile "$f"
 done
+echo "   SailDecFence"
+compile "SailDecFence"
 # Décodage de Sail puis enchaînement décodage-exécution, un fichier par instruction (engendrés par
 # scripts/sail-gen-decode.py et scripts/sail-gen-full.py ; le dépôt doit contenir exactement leur sortie).
 for n in $(python3 "$root/scripts/sail-gen-decode.py"); do
@@ -122,6 +124,8 @@ echo "   SailFullMemU"
 compile "SailFullMemU"
 echo "   SailFence"
 compile "SailFence"
+echo "   SailFullFence"
+compile "SailFullFence"
 # Axiomes : functional_extensionality_dep seulement (celui de exec_free, voir docs/spec-executable.md).
 n="$(grep -c '^Axioms:' "$WORK/SailEquiv.log")"
 test "$n" -eq 7 || die "7 théorèmes attendus, $n impressions d'axiomes"
@@ -141,8 +145,8 @@ badj2="$(grep -E '^[A-Za-z_][A-Za-z0-9_.]* *:' "$WORK/SailEquivJump2.log" | grep
 test -z "$badj2" || die "SailEquivJump2 : axiome inattendu : $badj2"
 echo "OK : equiv_JAL, equiv_JALR (cible alignée), axiome unique functional_extensionality_dep"
 # Fichiers de décodage et de ponts (sans le modèle) : « Axiomes : aucun » est contrôlé.
-{ echo "Require Import Aizelin.Sail.SailBits Aizelin.Sail.SailBitsZ Aizelin.Sail.SailDecodeZ Aizelin.Sail.SailDecodeZLemmas Aizelin.Sail.SailDecodeBridge Aizelin.Sail.SailDecodeZMem Aizelin.Sail.SailJump Aizelin.Sail.SailMemPmp Aizelin.Sail.SailMemPmpX Aizelin.Sail.SailMemPmpTor Aizelin.Sail.SailMemPmpTorM Aizelin.Sail.SailMemPmpTorC Aizelin.Sail.SailMemPmpSys Aizelin.Sail.SailPmpRel Aizelin.Sail.SailPmpRel2 Aizelin.Sail.SailPmpSys2 Aizelin.Sail.SailMemUser Aizelin.Sail.SailRegTac Aizelin.Sail.SailMemPma Aizelin.Sail.SailMemRead Aizelin.Sail.SailMemChecked Aizelin.Sail.SailMemWrite Aizelin.Sail.SailMemPmaS Aizelin.Sail.SailMemRam1 Aizelin.Sail.SailMemRam2 Aizelin.Sail.SailMemChecked1 Aizelin.Sail.SailMemChecked2."
-  for f in SailBitsZ SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailDecodeZMem SailMemPmp SailMemPmpX SailMemPmpTor SailMemPmpTorM SailMemPmpTorC SailMemPmpSys SailPmpRel SailPmpRel2 SailPmpSys2 SailMemUser SailMemPma SailMemRead SailMemChecked SailMemWrite SailMemPmaS SailMemRam1 SailMemRam2 SailMemChecked1 SailMemChecked2; do
+{ echo "Require Import Aizelin.Sail.SailDecFence Aizelin.Sail.SailBits Aizelin.Sail.SailBitsZ Aizelin.Sail.SailDecodeZ Aizelin.Sail.SailDecodeZLemmas Aizelin.Sail.SailDecodeBridge Aizelin.Sail.SailDecodeZMem Aizelin.Sail.SailJump Aizelin.Sail.SailMemPmp Aizelin.Sail.SailMemPmpX Aizelin.Sail.SailMemPmpTor Aizelin.Sail.SailMemPmpTorM Aizelin.Sail.SailMemPmpTorC Aizelin.Sail.SailMemPmpSys Aizelin.Sail.SailPmpRel Aizelin.Sail.SailPmpRel2 Aizelin.Sail.SailPmpSys2 Aizelin.Sail.SailMemUser Aizelin.Sail.SailRegTac Aizelin.Sail.SailMemPma Aizelin.Sail.SailMemRead Aizelin.Sail.SailMemChecked Aizelin.Sail.SailMemWrite Aizelin.Sail.SailMemPmaS Aizelin.Sail.SailMemRam1 Aizelin.Sail.SailMemRam2 Aizelin.Sail.SailMemChecked1 Aizelin.Sail.SailMemChecked2."
+  for f in SailBitsZ SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailDecodeZMem SailMemPmp SailMemPmpX SailMemPmpTor SailMemPmpTorM SailMemPmpTorC SailMemPmpSys SailPmpRel SailPmpRel2 SailPmpSys2 SailDecFence SailMemUser SailMemPma SailMemRead SailMemChecked SailMemWrite SailMemPmaS SailMemRam1 SailMemRam2 SailMemChecked1 SailMemChecked2; do
     { grep -hoE "^(Lemma|Theorem) [A-Za-z0-9_']+" "proofs/sail/$f.v" || true; } | awk '{print "Print Assumptions " $2 "."}'
   done; } > "$WORK/Assump.v"
 rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/Assump.v" >"$WORK/Assump.log" 2>&1 || die "Assump.v"
@@ -172,7 +176,7 @@ test -z "$badt" || die "SailMemTrans : axiome inattendu : $badt"
 echo "OK : $(python3 "$root/scripts/sail-gen-decode.py" | wc -w) théorèmes full_* ; axiomes : functional_extensionality_dep et les $(wc -l < "$root/proofs/sail/axiomes-modele.txt") fonctions de proofs/sail/axiomes-modele.txt (rv32d.*, non utilisées)"
 
 # SailEquivMem : equiv_LW cite execute_LOAD ; axiomes = functional_extensionality_dep et des fonctions du modèle de la liste.
-echo "Require Import Aizelin.Sail.SailFullMem Aizelin.Sail.SailEquivMem Aizelin.Sail.SailEquivLoad1 Aizelin.Sail.SailEquivLoad2 Aizelin.Sail.SailEquivStore1 Aizelin.Sail.SailEquivStore2 Aizelin.Sail.SailEquivMemU Aizelin.Sail.SailEquivMemU2 Aizelin.Sail.SailEquivMemUn1 Aizelin.Sail.SailEquivMemUn2 Aizelin.Sail.SailFullMemU Aizelin.Sail.SailFence. Print Assumptions equiv_FENCE. Print Assumptions equiv_FENCEI. Print Assumptions full_LW_U. Print Assumptions full_SW_U. Print Assumptions full_LB_U2. Print Assumptions full_SH_U2. Print Assumptions equiv_LB_U. Print Assumptions equiv_LBU_U. Print Assumptions equiv_LH_U. Print Assumptions equiv_LHU_U. Print Assumptions equiv_SB_U. Print Assumptions equiv_SH_U. Print Assumptions equiv_LB_U2. Print Assumptions equiv_LBU_U2. Print Assumptions equiv_LH_U2. Print Assumptions equiv_LHU_U2. Print Assumptions equiv_SB_U2. Print Assumptions equiv_SH_U2. Print Assumptions equiv_LW_U2. Print Assumptions equiv_SW_U2. Print Assumptions equiv_LW_U. Print Assumptions equiv_SW_U. Print Assumptions equiv_LW. Print Assumptions equiv_SW. Print Assumptions equiv_LB. Print Assumptions equiv_LBU. Print Assumptions equiv_LH. Print Assumptions equiv_LHU. Print Assumptions equiv_SB. Print Assumptions equiv_SH. Print Assumptions full_LB. Print Assumptions full_LH. Print Assumptions full_LW. Print Assumptions full_LBU. Print Assumptions full_LHU. Print Assumptions full_SB. Print Assumptions full_SH. Print Assumptions full_SW." > "$WORK/AssumpEM.v"
+echo "Require Import Aizelin.Sail.SailFullMem Aizelin.Sail.SailEquivMem Aizelin.Sail.SailEquivLoad1 Aizelin.Sail.SailEquivLoad2 Aizelin.Sail.SailEquivStore1 Aizelin.Sail.SailEquivStore2 Aizelin.Sail.SailEquivMemU Aizelin.Sail.SailEquivMemU2 Aizelin.Sail.SailEquivMemUn1 Aizelin.Sail.SailEquivMemUn2 Aizelin.Sail.SailFullMemU Aizelin.Sail.SailFence Aizelin.Sail.SailFullFence. Print Assumptions full_FENCE. Print Assumptions full_FENCE_TSO. Print Assumptions full_FENCEI. Print Assumptions equiv_FENCE_TSO. Print Assumptions equiv_FENCE. Print Assumptions equiv_FENCEI. Print Assumptions full_LW_U. Print Assumptions full_SW_U. Print Assumptions full_LB_U2. Print Assumptions full_SH_U2. Print Assumptions equiv_LB_U. Print Assumptions equiv_LBU_U. Print Assumptions equiv_LH_U. Print Assumptions equiv_LHU_U. Print Assumptions equiv_SB_U. Print Assumptions equiv_SH_U. Print Assumptions equiv_LB_U2. Print Assumptions equiv_LBU_U2. Print Assumptions equiv_LH_U2. Print Assumptions equiv_LHU_U2. Print Assumptions equiv_SB_U2. Print Assumptions equiv_SH_U2. Print Assumptions equiv_LW_U2. Print Assumptions equiv_SW_U2. Print Assumptions equiv_LW_U. Print Assumptions equiv_SW_U. Print Assumptions equiv_LW. Print Assumptions equiv_SW. Print Assumptions equiv_LB. Print Assumptions equiv_LBU. Print Assumptions equiv_LH. Print Assumptions equiv_LHU. Print Assumptions equiv_SB. Print Assumptions equiv_SH. Print Assumptions full_LB. Print Assumptions full_LH. Print Assumptions full_LW. Print Assumptions full_LBU. Print Assumptions full_LHU. Print Assumptions full_SB. Print Assumptions full_SH. Print Assumptions full_SW." > "$WORK/AssumpEM.v"
 rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/AssumpEM.v" >"$WORK/AssumpEM.log" 2>&1 || die "AssumpEM.v"
 for a in $(grep -E '^rv32d\.[A-Za-z0-9_.]* *:' "$WORK/AssumpEM.log" | sed 's/ *:.*//'); do
   grep -qxF "$a" "$root/proofs/sail/axiomes-modele.txt" || die "SailEquivMem : axiome $a hors de la liste exacte"
