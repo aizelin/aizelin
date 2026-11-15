@@ -1,0 +1,27 @@
+# Lien system.v <-> sysMem (T6) : lancé par scripts/formal-t6.sh dans son dossier de travail, où system_t6.v est le
+# system.v composé avec le miter (scripts/formal-t6.py), mkG_ns.v la fonction d'état suivant du modèle Kami, FIFO2_t6.v
+# la FIFO2 de bsc qui expose sa deuxième place, t6_top.v le cœur libre. Les contre-épreuves sont dans t6_mut.sby.
+# @LGSZW@ : taille de la RAM du matériel (LGSZW = lg - 2 pour une mémoire de 2^lg octets).
+[tasks]
+t6_prove
+t6_cover
+
+[options]
+t6_prove: mode prove
+t6_prove: depth 3
+t6_cover: mode cover
+t6_cover: depth 10
+
+[engines]
+smtbmc yices
+
+[script]
+read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS FIFO2_t6.v t6_top.v mkG_ns.v system_t6.v
+chparam -set LGSZW @LGSZW@ system
+prep -top system
+
+[files]
+FIFO2_t6.v
+t6_top.v
+mkG_ns.v
+system_t6.v
