@@ -44,20 +44,29 @@ step() {  # nom, commande...
   echo "==> $n"; "$@" > "$W/$n.log" 2>&1; res[$n]=$?
   tail -4 "$W/$n.log" | sed 's/^/      /'; echo "    $n : code ${res[$n]}"
 }
+# Garde contre un code 0 sans production : le journal d'une étape doit porter ses marques (nombre minimal de lignes) et
+# aucune ligne « ACCEPTÉE » (contre-épreuve non réfutée) ni « ÉCHEC ». Une marque absente met l'étape en échec (code 97).
+expect() {  # étape, motif, minimum
+  local n=$1 pat=$2 min=$3 c
+  [ "${res[$n]:-1}" = 0 ] || return 0
+  c=$(grep -c -- "$pat" "$W/$n.log"); [ "$c" -ge "$min" ] || { echo "    $n : marque « $pat » vue $c fois (attendu au moins $min)"; res[$n]=97; }
+  if grep -q "ACCEPTÉE\|ÉCHEC" "$W/$n.log"; then echo "    $n : ligne ACCEPTÉE ou ÉCHEC dans le journal"; res[$n]=97; fi
+}
 [ -f deps/bedrock2/deps/kami/Kami/Ext/Ocaml/Target.ml ] && sha256sum deps/bedrock2/deps/kami/Kami/Ext/Ocaml/Target.ml >> "$W/PROVENANCE.txt"
 if [ -z "${SKIP_REGEN:-}" ]; then
   step regen env GEN_OUT="$GEN" IADDR=12 bash scripts/regen-verilog.sh
   [ -f "$GEN/mkTop.v" ] && ( cd "$GEN" && sha256sum mkTop.v mkBramInst.v ) >> "$W/PROVENANCE.txt"
 fi
 if [ -f "$GEN/mkTop.v" ]; then
-  step ops env GEN="$GEN" CLONE="$root" bash scripts/t4-ops.sh "$W/ops"
-  step blocs bl env GEN="$GEN" CLONE="$root" bash scripts/t4-blocs.sh "$W/blocs"
+  step ops env GEN="$GEN" CLONE="$root" bash scripts/t4-ops.sh "$W/ops"; expect ops "0 ecarts" 2; expect ops "refusée" 2
+  step blocs bl env GEN="$GEN" CLONE="$root" bash scripts/t4-blocs.sh "$W/blocs"; expect blocs "refusée" 3
   [ -f "$W/blocs/modes.json" ] && step dpformal env BLOCS="$W/blocs" BL=${BL:-} bash scripts/t4-dp-formal.sh "$W/dp-formal"
+  expect dpformal "PROUVÉ" 2; expect dpformal "refusée" 4
 else
   echo "ÉCHEC : pas de Verilog de production ($GEN/mkTop.v)"; res[regen]=${res[regen]:-1}
 fi
-step mul bash scripts/t4-mul-preuve.sh
-step regfile env BL= bash scripts/t4-regfile-formal.sh "$W/regfile"
+step mul bash scripts/t4-mul-preuve.sh; expect mul "Closed under the global context" 1
+step regfile env BL= bash scripts/t4-regfile-formal.sh "$W/regfile"; expect regfile "PROUVÉ" 10; expect regfile "refusée" 3
 echo; echo "== bilan ($(cat "$W/PROVENANCE.txt" | sed -n 2p))"; rc=0
 for n in $order; do printf '   %-10s %s\n' "$n" "$([ "${res[$n]}" = 0 ] && echo PASS || echo "ÉCHEC (code ${res[$n]})")"; [ "${res[$n]}" = 0 ] || rc=1; done
 for n in ops blocs dpformal mul regfile; do case " $order " in *" $n "*) ;; *) echo "   $n : non exécuté"; rc=1;; esac; done
