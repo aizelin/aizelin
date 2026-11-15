@@ -96,7 +96,7 @@ Theorem ecall_first_resume_regs (mb : RiscvMachine.RiscvMachine) (h : HW) :
       EcallLink s' mu /\ RiscvMachine.getPc mu = ZToReg 0x2074 /\
       getr s' 8 = ZToReg 0 /\ getr s' 1 = ZToReg 0x2048 /\
       runsToNonDet.runsTo XS t
-        (fun s2 => NextRound imgP (cs_of (Wd 0) ctxs_img qs_img) (Wd 0) ctxs_img s2 /\ exists curp2 ctxs2 qs2 R2 m2 mc2 h22,
+        (fun s2 => exists curp2 ctxs2 qs2 R2 m2 mc2 h22,
              s2 = mkMPrivMachine (mkMetricRiscvMachine m2 mc2) (of_hw h22) User /\
              Dyn imgP curp2 ctxs2 qs2 R2 m2 mc2 h22 /\
              RiscvMachine.getNextPc m2 = Zmod.add (RiscvMachine.getPc m2) (bits.of_Z 32 4) /\
@@ -104,6 +104,10 @@ Theorem ecall_first_resume_regs (mb : RiscvMachine.RiscvMachine) (h : HW) :
              (forall x, DomU x -> map.get (RiscvMachine.getMem m2) x <> None) /\
              EcallLink (reduce m2) m2 /\
              pc (reduce m2) = ZToReg 0x2078 /\ getr (reduce m2) 8 = ZToReg 0 /\ getr (reduce m2) 1 = ZToReg 0x2048 /\
+             PmpAny h22 /\ UHi (RiscvMachine.getMem m2) /\
+             USt3 (RiscvMachine.getPc m2) (getReg (RiscvMachine.getRegs m2) 1) (getReg (RiscvMachine.getRegs m2) 8) /\
+             CtxAll (pr_npn imgP) ctxs2 /\ PmpPc (RiscvMachine.getPc m2) h22 /\
+             AbsRun imgP (cs_of (Wd 0) ctxs_img qs_img) (cs_of curp2 ctxs2 qs2) /\ W2N curp2 = 0%nat /\ DiffInv ctxs2 /\
              forall (addr : compcert.common.Values.block -> Z -> Z) (mm : compcert.common.Memory.Mem.mem),
                Confined (fun a => OwnSt (h_pmpcfg0 h2) a \/ CodeReg a) addr mm ->
                ecall_contract_at addr mm s' (getReg (RiscvMachine.getRegs m2) 11) (reduce m2)).
@@ -145,12 +149,13 @@ Proof.
     exact (ExecOut_congr imgP (h_pmpcfg0 h2) (W2N (Wd 0)) qs_img me mu s2 c1 (eq_sym Er) (eq_sym Em) (eq_sym Hpeq) Hex). }
   eapply runsToNonDet.runsTo_weaken; [exact Hrun'|].
   intros s2 (Hex & HN).
-  refine (conj HN _).
-  destruct (resume_facts imgP (stat2_img E_pcode_ex) _ _ _ _ s2 _ _ _ _ _ ltac:(destruct Hex as (c1 & Hx); exact Hx) HN)
-    as (curp2 & ctxs2 & qs2 & R2 & m2r & mc2r & h22r & Es & HD2 & Hnpc2 & HE2 & Hdom2r).
+  destruct HN as (curp2 & ctxs2 & qs2 & R2 & m2r & mc2r & h22r & Es & HD2 & Hpa2 & Huh2 & Hnpc2 & Hus2 & Hca2 & Hpp2 & Hab2 & Hw2 & HDI2).
   destruct Hex as (c1 & m2 & mc2 & h22 & Hs2 & Hr & Hsp & Hpc2 & Hmem & Hcode & Hdisj & Hdom & Hw).
   assert (Em2 : m2 = m2r) by (rewrite Hs2 in Es; exact (f_equal (fun x => getMachine (mpbase x)) Es)).
   subst m2r.
+  assert (Hdom2r : forall x, DomU x -> map.get (RiscvMachine.getMem m2) x <> None) by (intros x Hx; exact (proj2 (Hdom x Hx))).
+  assert (HE2 : UEnv (h_pmpcfg0 h22r) (RiscvMachine.getMem m2) (RiscvMachine.getXAddrs m2) h22r)
+    by exact (UEnv_of_Dyn imgP curp2 ctxs2 qs2 R2 m2 mc2r h22r (stat2_img E_pcode_ex) HD2 Huh2).
   assert (Hdom2 : forall a, DomU a -> exists y, map.get (RiscvMachine.getMem m2) a = Some y).
   { intros a Ha. destruct (map.get (RiscvMachine.getMem m2) a) as [y|] eqn:E; [exists y; reflexivity|].
     exfalso. exact (Hdom2r a Ha E). }
@@ -171,10 +176,13 @@ Proof.
     exact (compcert.common.Memory.Mem.perm_empty blk o compcert.common.Memory.Cur _ Hp). }
   destruct (Hcon _ _ Hce) as (Hr0 & _ & Hp0 & _).
   exists curp2, ctxs2, qs2, R2, m2, mc2r, h22r.
-  refine (conj Es (conj HD2 (conj Hnpc2 (conj HE2 (conj Hdom2r (conj Hl2 (conj _ (conj _ (conj _ Hcon))))))))).
+  refine (conj Es (conj HD2 (conj Hnpc2 (conj HE2 (conj Hdom2r (conj Hl2 (conj _ (conj _ (conj _
+            (conj Hpa2 (conj Huh2 (conj Hus2 (conj Hca2 (conj Hpp2 (conj Hab2 (conj _ (conj _ Hcon))))))))))))))))).
   - rewrite Hp0, Hps. rewrite zadd_zreg. reflexivity.
   - unfold getr. rewrite (Hr0 8 ltac:(unfold MB; lia) ltac:(lia)). exact H8s.
   - unfold getr. rewrite (Hr0 1 ltac:(unfold MB; lia) ltac:(lia)). exact H1s.
+  - rewrite Hw2. vm_compute. reflexivity.
+  - exact (HDI2 diff_inv_img).
 Qed.
 
 Print Assumptions ecall_first_resume_regs.
