@@ -202,7 +202,8 @@ Section KSafeGS.
     cbn [pr_npn] in Hn2.
     pose proof HG as HG0. pose proof Hrest as Hrest0.
     refine (conj _ (conj _ _)).
-    - exists b_in, h', curp', ctxs', qs', R', mn, mcn, h2. exact (conj Ht (conj HG Hrest)).
+    - destruct Hrest as (e1 & e2 & e3 & e4 & e5 & _).
+      exists b_in, h', curp', ctxs', qs', R', mn, mcn, h2. exact (conj Ht (conj HG (conj e1 (conj e2 (conj e3 (conj e4 e5)))))).
     - (* sp *)
       destruct HG0 as (Hsfn & HDn & _).
       destruct Hrest0 as (Hcur' & _ & Htrap & _). cbn [pr_npn] in Hcur'.
