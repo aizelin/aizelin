@@ -97,11 +97,11 @@ Resume note (step 1b, 2026-11-14, before the PC shutdown): COMPILED and pushed: 
 
 ## Last replay
 
-Head `5412437` (second PC, `~/bl.sh 6`, `CCDIR=~/compcert-dump`, `KB=~/kb-pc2`): translation validation OK, 449 theorems of the chain, 356 axiom reports (`T8ResumeFacts`, `T8LinkSegMain6`–`11`, `T8LinkSegModes`/`C`, `T8EcallResume`, `T8EcallLinkFinal` included), no new axiom. Files that arrived since (`T8LinkSegRz`, `T8LinkSegMain12`, `T8EcallFirstProd`, `T8EcallFirstProdBoot`, `T8EcallFirstProdBootEnv`, `T8LinkConsB`, `T8LinkConsC1`–`3`, `T8EcallFirstCons`) are not covered yet (the local replay val35 failed at `T8Assump2`: `mp_as_sP` not found, incomplete imports, fixed in 356ca73; replay on pc2 in progress); the replay history is in [tcb-journal.en.md](tcb-journal.en.md).
+Head `b777321` (second PC, `~/bl.sh 4`, `CCDIR=~/compcert-dump`, `KB=~/t8mm-kb`, kernel of `main` 171e44d): translation validation OK (`validate rc=0`), 42 compilations, 56 constructors covered, six alterations refused. History: [tcb-journal.en.md](tcb-journal.en.md).
 
-## Merge of `main` (171e44d): trial branch `t8-main-merge`
+## Merge of `main` (171e44d)
 
-`main` changed the kernel (`KChain8`–`10` generic over `UCon`, strengthened `ValsAt`, `KUCon`, `KTwoRun`, `proofs/priv/KernelUserNI`). The merge is done and pushed on branch **`t8-main-merge`** (d25f3f4: conflicts in `tcb.md`, the journal and the scripts resolved keeping the T8 version); `t8-compcert-riscv-coq` is left alone until `T8Kernel*` compiles against the new kernel. Computation in progress on the second PC (`~/t8mm.log`: `processor`, `kernel-build.sh`, then `t8-validate.sh`, `KB=~/t8mm-kb`). Sessions porting `T8Kernel*`, `T8KernelSp` or `T8EcallLink*` to the new kernel do it on `t8-main-merge` (`git fetch origin t8-main-merge`); they also carry over the deliveries of `t8-compcert-riscv-coq` there.
+Done: `T8KernelSp` follows `NextWA` (`CRun` conjunct discarded); no trial branch any more.
 
 ## Division of work (2026-11-14): identifying the trap machine
 

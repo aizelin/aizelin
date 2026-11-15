@@ -97,11 +97,11 @@ Note de reprise (étape 1b, 2026-11-14, avant arrêt du PC) : COMPILÉS et pouss
 
 ## Dernier rejeu
 
-Tête `5412437` (second PC, `~/bl.sh 6`, `CCDIR=~/compcert-dump`, `KB=~/kb-pc2`) : validation de traduction OK, 449 théorèmes de la chaîne, 356 relevés d'axiomes (`T8ResumeFacts`, `T8LinkSegMain6`–`11`, `T8LinkSegModes`/`C`, `T8EcallResume`, `T8EcallLinkFinal` compris), aucun axiome nouveau. Les fichiers arrivés depuis (`T8LinkSegRz`, `T8LinkSegMain12`, `T8EcallFirstProd`, `T8EcallFirstProdBoot`, `T8EcallFirstProdBootEnv`, `T8LinkConsB`, `T8LinkConsC1`–`3`, `T8EcallFirstCons`) ne sont pas encore couverts (le rejeu local val35 a échoué à `T8Assump2` : `mp_as_sP` introuvable, imports incomplets, corrigé dans 356ca73 ; rejeu de pc2 en cours) ; l'historique des rejeux est dans [tcb-journal.md](tcb-journal.md).
+Tête `b777321` (second PC, `~/bl.sh 4`, `CCDIR=~/compcert-dump`, `KB=~/t8mm-kb`, noyau de `main` 171e44d) : validation de traduction OK (`validate rc=0`), 42 compilations, 56 constructeurs couverts, six altérations refusées. Historique : [tcb-journal.md](tcb-journal.md).
 
-## Fusion de `main` (171e44d) : branche d'essai `t8-main-merge`
+## Fusion de `main` (171e44d)
 
-`main` a changé le noyau (`KChain8`–`10` génériques sur `UCon`, `ValsAt` renforcé, `KUCon`, `KTwoRun`, `proofs/priv/KernelUserNI`). La fusion est faite et poussée sur la branche **`t8-main-merge`** (d25f3f4 : conflits de `tcb.md`, du journal et des scripts résolus en gardant la version T8) ; `t8-compcert-riscv-coq` n'est pas touchée tant que `T8Kernel*` ne compile pas contre le noyau neuf. Calcul en cours sur le second PC (`~/t8mm.log` : `processor`, `kernel-build.sh`, puis `t8-validate.sh`, `KB=~/t8mm-kb`). Les sessions qui portent `T8Kernel*`, `T8KernelSp` ou `T8EcallLink*` sur le noyau neuf le font sur `t8-main-merge` (`git fetch origin t8-main-merge`) ; elles y reportent aussi les livraisons de `t8-compcert-riscv-coq`.
+Faite : `T8KernelSp` suit `NextWA` (conjoint `CRun` écarté) ; plus de branche d'essai.
 
 ## Décision de partage (2026-11-14) : identification de la machine de trappe
 
