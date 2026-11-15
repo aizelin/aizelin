@@ -141,7 +141,7 @@ echo "OK : equiv_JAL, equiv_JALR (cible alignée), axiome unique functional_exte
 # Fichiers de décodage et de ponts (sans le modèle) : « Axiomes : aucun » est contrôlé.
 { echo "Require Import Aizelin.Sail.SailBits Aizelin.Sail.SailBitsZ Aizelin.Sail.SailDecodeZ Aizelin.Sail.SailDecodeZLemmas Aizelin.Sail.SailDecodeBridge Aizelin.Sail.SailDecodeZMem Aizelin.Sail.SailJump Aizelin.Sail.SailMemPmp Aizelin.Sail.SailMemPmpX Aizelin.Sail.SailMemPmpTor Aizelin.Sail.SailMemPmpTorM Aizelin.Sail.SailMemPmpTorC Aizelin.Sail.SailMemPmpSys Aizelin.Sail.SailPmpRel Aizelin.Sail.SailPmpRel2 Aizelin.Sail.SailPmpSys2 Aizelin.Sail.SailMemUser Aizelin.Sail.SailRegTac Aizelin.Sail.SailMemPma Aizelin.Sail.SailMemRead Aizelin.Sail.SailMemChecked Aizelin.Sail.SailMemWrite Aizelin.Sail.SailMemPmaS Aizelin.Sail.SailMemRam1 Aizelin.Sail.SailMemRam2 Aizelin.Sail.SailMemChecked1 Aizelin.Sail.SailMemChecked2."
   for f in SailBitsZ SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailDecodeZMem SailMemPmp SailMemPmpX SailMemPmpTor SailMemPmpTorM SailMemPmpTorC SailMemPmpSys SailPmpRel SailPmpRel2 SailPmpSys2 SailMemUser SailMemPma SailMemRead SailMemChecked SailMemWrite SailMemPmaS SailMemRam1 SailMemRam2 SailMemChecked1 SailMemChecked2; do
-    { grep -hoE '^(Lemma|Theorem) [A-Za-z0-9_]+' "proofs/sail/$f.v" || true; } | awk '{print "Print Assumptions " $2 "."}'
+    { grep -hoE "^(Lemma|Theorem) [A-Za-z0-9_']+" "proofs/sail/$f.v" || true; } | awk '{print "Print Assumptions " $2 "."}'
   done; } > "$WORK/Assump.v"
 rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/Assump.v" >"$WORK/Assump.log" 2>&1 || die "Assump.v"
 nclosed="$(grep -c '^Closed under the global context' "$WORK/Assump.log")"; nprints="$(grep -c '^Print Assumptions' "$WORK/Assump.v")"
