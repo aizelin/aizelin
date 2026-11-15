@@ -91,6 +91,18 @@ Note de reprise (étape 1b, 2026-11-14, avant arrêt du PC) : COMPILÉS et pouss
 
 **Clôture** : rejeu en clone neuf de la tête finale (`~/bl.sh 8 scripts/t8-rejeu-neuf.sh`, `CCDIR` construit avec le patch courant) ; `tcb.md` et README alignés ; fusion de `main` dans la branche avant la fusion finale ; tag.
 
+### Boucle du producteur : invariant et segments (2026-11-15)
+
+Le tour du producteur (`producer.dis`, `main` 0x2018, `sys_send` 0x2070, `sys_yield` 0x2090) contient **deux** `ecall` : l'envoi (0x2074, `a7 = 1`) puis le `yield` (0x2094, `a7 = 0`). Segments à démontrer, tous sans accès à la pile (registres et `lbu` de `msg` seulement) :
+
+- **S1** : reprise de l'envoi (`pc = 0x2078`, `ret` vers `ra = 0x2048`) jusqu'à l'`ecall` du `yield` (`pc = 0x2094`, `a7 = 0`) : `ret`, `auipc`/`addi` (adresse de `msg`), `add`, `lbu 1(a5)`, `beqz`, puis `addi s0,s0,1` + `j` (octet suivant non nul) ou `li s0,0` (octet nul), `jal sys_yield`, `li a7,0` : 10 pas (9 si l'octet suivant est nul) ;
+- **S2** : reprise du `yield` (`pc = 0x2098`) jusqu'à l'`ecall` de l'envoi (`pc = 0x2074`, `a7 = 1`) : `ret` (vers `ra = 0x206c`), `j 0x2030`, `li a0,0`, `auipc`/`addi`, `add`, `lbu`, `jal sys_send`, `li a7,1` : 9 pas ; `a1` y reçoit l'octet `msg[s0]`.
+
+**Invariant de boucle `LoopP s`** (état réduit à chaque reprise, `s = reduce m2`) : `Rz s` ; `x8 = i` avec `0 <= i <= 19` ; `x1 = ra` égal à 0x2048 après l'envoi et à 0x206c après le `yield` (posés par les `jal`, donc connus aux points de reprise) ; `x2` = pointeur de pile de `main` (0x5ff0, jamais modifié dans la boucle) ; `pc s` = 0x2078 (reprise de l'envoi) ou 0x2098 (reprise du `yield`) ; `msg[0..20]` en 0x20a0 (rodata, `CodeReg`) dont l'octet 20 est nul et les 20 premiers non nuls.
+**Invariant de machine à la reprise** (fourni par `resume_facts`) : `Dyn P curp2 ctxs2 qs2 R2 m2 mc2 h22`, `getNextPc m2 = getPc m2 + 4`, `UEnv (h_pmpcfg0 h22) …` avec `h_pmpcfg0 h22 = cfgP0` (producteur ; `cfgP1` pour le consommateur), `DomU` en mémoire ; `code_inv` : octets et `xaddrs` du code inchangés par l'exécution du noyau.
+**`InvP`** (`T8ProdInv`, côté CompCert) : `Vinv` de la mémoire et `PCinv` ; son pendant ici est `LoopP` : l'index `i` est celui de la variable `s0` du `main` de CompCert (`R X8`), l'envoyé est `msg[i]`.
+**Pas générique** : de `LoopP s` à la reprise du `yield` puis à la reprise de l'envoi suivant, `i` passe à `i+1` (ou à 0 si `msg[i+1] = 0`) ; les segments S1 puis S2 ferment la boucle sans toucher à la mémoire de `DomU`.
+
 ## Prérequis de rejeu
 
 `scripts/t8-validate.sh` : switch opam `riscv-verified` (`env/versions.env`, Rocq 9.2) ; CompCert 3.17 construit avec `patches/compcert/0001-riscv-asmtojson.patch` de la révision rejouée (`CCDIR`, ici `~/compcert-dump` ; après le patch, `make -f Makefile.extr depend` avant `make`, sinon `AsmToJSON` ne voit pas `Json`) ; bedrock2 construit par `scripts/j0-build.sh` (argument, ici `~/final-main3/deps/bedrock2`) ; `.vo` du noyau de `scripts/kernel-build.sh` dans le même univers (`KB`, doit contenir `KChain9.vo` ; ici `~/final-main3-kb`) ; binutils `riscv64-unknown-elf`, `python3`, 3 Go réservés par `~/bl.sh 3` (le rejeu complet dure environ une heure). Un CompCert construit avec un patch plus ancien produit `Psw` au lieu de `Psw_a` et fait échouer `T8Prod.v`. L'ordre des fichiers de la boucle de compilation du script suit les dépendances (`T8LinkSegModes` avant `T8LinkSegMain6`).
