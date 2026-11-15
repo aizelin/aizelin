@@ -47,7 +47,7 @@ Existing Instance KCompile.RV32I_bitwidth.
 Existing Instance FE310ExtSpec.FE310_mmio.
 
 
-Require Import t8.T8KernelSpT t8.T8TrapUniq t8.T8ExecOutCongr t8.T8EcallFirstProd t8.T8EcallFirstProdBootEnv t8.T8EcallFirstProdFinal t8.T8ExtConf t8.T8End t8.T8RunsToDet t8.T8EndT t8.T8ResumeFacts t8.T8EcallFirstContract.
+Require Import t8.T8LinkCrt0 t8.T8LinkSegMain5 t8.T8LinkSegModes t8.T8LinkSegModesC t8.T8LinkSegMain11 t8.T8LinkSegMain12 t8.T8LinkPriv6 t8.T8LinkPriv10 t8.T8LinkPriv11 t8.T8TrapEntry t8.T8EcallStep t8.T8KernelSpT t8.T8TrapUniq t8.T8ExecOutCongr t8.T8EcallFirstProd t8.T8EcallFirstProdBootEnv t8.T8EcallFirstProdFinal t8.T8ExtConf t8.T8End t8.T8RunsToDet t8.T8EndT t8.T8ResumeFacts t8.T8EcallFirstContract.
 
 
 Section Regs.
@@ -173,7 +173,7 @@ Proof.
   assert (Hce : Confined (fun a => OwnSt (h_pmpcfg0 h2) a \/ CodeReg a) (fun _ _ => 0) compcert.common.Memory.Mem.empty).
   { intros blk o n Hld. exfalso. apply compcert.common.Memory.Mem.load_valid_access in Hld.
     destruct Hld as (Hp & _). specialize (Hp o ltac:(cbn; lia)).
-    exact (compcert.common.Memory.Mem.perm_empty blk o compcert.common.Memory.Cur _ Hp). }
+    exact (compcert.common.Memory.Mem.perm_empty blk o compcert.common.Memtype.Cur _ Hp). }
   destruct (Hcon _ _ Hce) as (Hr0 & _ & Hp0 & _).
   exists curp2, ctxs2, qs2, R2, m2, mc2r, h22r.
   refine (conj Es (conj HD2 (conj Hnpc2 (conj HE2 (conj Hdom2r (conj Hl2 (conj _ (conj _ (conj _

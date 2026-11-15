@@ -93,9 +93,9 @@ Proof.
   eapply runsToNonDet.runsTo_weaken; [exact Hrun|].
   intros s2 (curp2 & ctxs2 & qs2 & R2 & m2 & mc2 & h22 & Es & HD2 & Hnpc2 & HE2 & Hdom & Hl2 & Hpc2s & H8r & H1r
              & Hpa2 & Huh2 & Hus2 & Hca2 & Hpp2 & Hab2 & Hw2 & HDI2 & Hcon).
-  exists curp2, ctxs2, qs2, R2, m2, mc2, h22.
+  subst s2. exists curp2, ctxs2, qs2, R2, m2, mc2, h22.
   assert (Hpc2 : RiscvMachine.getPc m2 = pcZ 0x2078) by (unfold reduce in Hpc2s; cbn [pc] in Hpc2s; exact Hpc2s).
-  refine (conj Es (conj HD2 (conj Hw2 (conj Hpc2 _)))).
+  refine (conj eq_refl (conj HD2 (conj Hw2 (conj Hpc2 _)))).
   assert (Hcfg2 : h_pmpcfg0 h22 = cfgP0).
   { apply (proj1 Hpp2). rewrite Hpc2. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
   assert (Hok2 : @hw_ok 32 h22) by exact (dyn_hw_ok _ _ _ _ _ _ _ _ HD2).
@@ -117,7 +117,7 @@ Proof.
               Hab2 Hdiff Hok2 s'' 10 mu2 mcu2 DS2 HU10 R Hf Hal Hz)
     as (t2 & me2 & mce2 & Hm & TS2 & Hl3 & Hrun2).
   exists s'', mu2, mcu2. destruct R as (Rm0 & _).
-  refine (conj DS2 (conj Rm0 (conj Hz (conj Hpcm (conj H17 (conj H1 H8)))))).
+  refine (conj DS2 (conj Rm0 (conj Hz (conj Hpcm (conj H17 (conj H1 (conj H8 _))))))).
   exists t2, me2, mce2. exact (conj Hm (conj TS2 (conj Hl3 Hrun2))).
 Qed.
 
