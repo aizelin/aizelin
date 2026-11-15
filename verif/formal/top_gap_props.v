@@ -44,4 +44,18 @@
     if (proc_m9_pff_rv[236]) assert (proc_m9_pff_rv[235:234] != 2'h2);
     if (proc_m13_stall) assert (proc_m13_stalled[203:202] == 2'h0 || proc_m13_stalled[203:202] == 2'h1);
   end
+`ifdef LOAD_GAP
+  // ---- Chargement du programme (T14, lot 5.5 b ; tâche full_load_prove, avec le vrai system.v : GAP_COMPOSE) ----
+  // Pendant le chargement initial (pinit faux), une règle de chargement (pgmInitRq, pgmInitRqEnd, pgmInitRs,
+  // pgmInitRsEnd) tire au moins une fois tous les LOAD_N + 1 cycles : f_lgap compte les cycles écoulés sans qu'aucune ne
+  // tire.  Comme le chargement compte au plus 2 · 2^instrMemSizeLg + 2 règles (les mesures KamiHwProg.MuIs), il finit en
+  // au plus (LOAD_N + 1) · (2 · 2^instrMemSizeLg + 2) cycles.
+  reg [7:0] f_lgap = 8'd0;
+  wire f_load_ev = WILL_FIRE_RL_proc_m10_pgmInitRq || WILL_FIRE_RL_proc_m10_pgmInitRqEnd ||
+                   WILL_FIRE_RL_proc_m10_pgmInitRs || WILL_FIRE_RL_proc_m10_pgmInitRsEnd;
+  always @(posedge CLK)
+    if (RST_N == 1'b0 || proc_m10_pinit || f_load_ev) f_lgap <= 8'd0;
+    else if (f_lgap != 8'd255) f_lgap <= f_lgap + 8'd1;
+  always @(*) if (f_init && !proc_m10_pinit) assert (f_lgap <= `LOAD_N);
+`endif
 `endif

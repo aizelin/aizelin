@@ -37,6 +37,7 @@ Chaque document existe en français, qui fait référence, et en anglais. Retour
 |---|---|
 | Isolation et sortie | [c4-isolation-memoire.md](c4-isolation-memoire.md) · [c6-sortie.md](c6-sortie.md) · [c7-vivacite.md](c7-vivacite.md) |
 | Progression du pipeline | [t14-progres-pipeline.md](t14-progres-pipeline.md) |
+| Borne en cycles sur la sortie (T14) | [t14-borne-cycles.md](t14-borne-cycles.md) |
 | Verilog engendré (T3) | [t3-m-formel.md](t3-m-formel.md) — étages contre l'ISA · [t3-ordonnanceur.md](t3-ordonnanceur.md) — ordonnanceur de `bsc` · [t3-fidelite-cadrage.md](t3-fidelite-cadrage.md) — fidélité des 24 règles, preuve Rocq |
 | Périphériques (T6) | [t6-system-formel.md](t6-system-formel.md) · [t6-lien-systemv.md](t6-lien-systemv.md) — lien avec le modèle Kami |
 | Spécification | [spec-executable.md](spec-executable.md) — spécification extraite et rejouée · [spec-sail.md](spec-sail.md) — confrontation à Sail · [misa-fence-cadrage.md](misa-fence-cadrage.md) · [isa-conf2-cadrage.md](isa-conf2-cadrage.md) |
