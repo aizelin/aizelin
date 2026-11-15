@@ -1,11 +1,9 @@
 (** * T8 : le premier [ecall] du consommateur, du démarrage de l'image au contrat du noyau
 
-    [ecall_first_cons_full] : de l'état de départ de l'image, le noyau amène au premier état utilisateur du consommateur
-    ([kernel_switch_first_user_di] : [Dyn] du processus 1, [DiffInv]) ; de là, le segment de 11 pas ([segment_main_cons] :
-    crt0 (3), prologue de [main] (4), reste (4), [pc] 0x3064) donne [Rm DomU (start s') mu] et [Rz s'] ; et
-    [ecall_prod_contract] (générique en le processus courant) fournit la machine de trappe [m] avec [EcallLink s' m], la reprise :
-    [a1] vaut [Wspec] et, pour tout [EcallLink s'' m2], [ecall_contract_conf] de [s'] à [s''].  Même schéma que
-    [T8EcallFirstProdFull.ecall_first_prod_full]. *)
+    [ecall_first_cons_full] : du démarrage de l'image, le noyau atteint le premier état utilisateur du consommateur
+    ([kernel_switch_first_user] : [Dyn], processus 1, [pc] 0x3000, [cfgP1], [DiffInv]) ; puis le segment de 11 pas
+    ([segment_main_cons], [Rm DomU (start s') mu], [Rz s']) et, par [ecall_prod_contract], une machine de trappe [me] avec
+    [EcallLink s' me] et la reprise : [a1] vaut [Wspec] et, pour tout [EcallLink s'' m2], [ecall_contract_conf] de [s'] à [s'']. *)
 Require Import Coq.Lists.List.
 Require Import coqutil.Decidable.
 Require Import bedrock2.NotationsCustomEntry coqutil.Macros.WithBaseName.
@@ -49,69 +47,69 @@ Existing Instance FE310ExtSpec.FE310_mmio.
 Local Notation sP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md).
 
 
-Require Import t8.T8EcallFirstProdFinal t8.T8ExtConf t8.T8End t8.T8RunsToDet t8.T8EndT t8.T8EcallProd t8.T8EcallFirstProd t8.T8EcallFirstProdBootEnv t8.T8LinkPriv6 t8.T8LinkPriv10 t8.T8LinkPriv11 t8.T8TrapEntry t8.T8EcallStep t8.T8LinkSegMain5
-  t8.T8LinkSegModes t8.T8LinkSegModesC t8.T8LinkSegMain11 t8.T8LinkSegMain12 t8.T8LinkConsB t8.T8LinkConsC1 t8.T8LinkConsC2 t8.T8LinkConsC3 t8.T8EcallLinkFinal t8.T8KernelSpU t8.T8KernelSwitchDi.
+Require Import t8.T8EcallFirstProdFinal t8.T8ExtConf t8.T8End t8.T8RunsToDet t8.T8EndT t8.T8EcallProd t8.T8EcallFirstProd t8.T8EcallFirstProdBootEnv t8.T8LinkPriv6 t8.T8LinkPriv10 t8.T8LinkPriv11 t8.T8TrapEntry t8.T8EcallStep t8.T8LinkSegMain5 t8.T8LinkConsB t8.T8LinkConsC1 t8.T8LinkConsC2 t8.T8LinkConsC3 t8.T8EcallFirstCons
+  t8.T8LinkSegModes t8.T8LinkSegModesC t8.T8LinkSegMain11 t8.T8LinkSegMain12 t8.T8EcallLinkFinal t8.T8KernelSpU.
+
+
 
 Theorem ecall_first_cons_full (mb : RiscvMachine.RiscvMachine) (h : HW) :
   @hw_okM 32 h -> DynBoot imgP (Wd 0) ctxs_img qs_img KImageHex.R_img mb -> UHi (RiscvMachine.getMem mb) ->
   forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
                (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
-  exists m0 mc0 h0, s0 = G0 m0 mc0 h0 /\ Dyn imgP (Wd 0) ctxs_img qs_img KImageHex.R_img m0 mc0 h0 /\
+  exists m mc h2, s0 = G0 m mc h2 /\
     runsToNonDet.runsTo XS s0
-      (fun s1 => exists m1 mc1 h21 qs1,
+      (fun s1 => exists curp1 ctxs1 qs1 R1 m1 mc1 h21,
          s1 = mkMPrivMachine (mkMetricRiscvMachine m1 mc1) (of_hw h21) User /\
+         Dyn imgP curp1 ctxs1 qs1 R1 m1 mc1 h21 /\ W2N curp1 = 1%nat /\
+         RiscvMachine.getPc m1 = ZToReg 0x3000 /\ h_pmpcfg0 h21 = cfgP1 /\
          exists s' mu mcu,
            DetSteps XS 11 s1 (mkMPrivMachine (mkMetricRiscvMachine mu mcu) (of_hw h21) User) /\
            Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU (start s') mu /\ Rz s' /\
            RiscvMachine.getPc mu = ZToReg 0x3064 /\
-           exists t m mc,
-             mpmode t = Machine /\ TrapState h21 (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h21) User) t /\ EcallLink s' m /\
+           exists t me mce,
+             mpmode t = Machine /\
+             TrapState h21 (mkMPrivMachine (mkMetricRiscvMachine me mce) (of_hw h21) User) t /\ EcallLink s' me /\
              runsToNonDet.runsTo XS t
                (fun s2 => exists m2 mc2 h22,
                   s2 = mkMPrivMachine (mkMetricRiscvMachine m2 mc2) (of_hw h22) User /\
-                  (forall x, DomU x -> map.get (RiscvMachine.getMem m) x <> None /\ map.get (RiscvMachine.getMem m2) x <> None) /\
+                  (forall x, DomU x -> map.get (RiscvMachine.getMem me) x <> None /\ map.get (RiscvMachine.getMem m2) x <> None) /\
                   getReg (RiscvMachine.getRegs m2) 11 =
-                    Wspec imgP 1 qs1 (getReg (RiscvMachine.getRegs m) 11) (getReg (RiscvMachine.getRegs m) 17)
-                      (getReg (RiscvMachine.getRegs m) 10) /\
+                    Wspec imgP (W2N curp1) qs1 (getReg (RiscvMachine.getRegs me) 11) (getReg (RiscvMachine.getRegs me) 17)
+                      (getReg (RiscvMachine.getRegs me) 10) /\
                   forall (addr : compcert.common.Values.block -> Z -> Z) (s'' : st),
                     EcallLink s'' m2 ->
-                    ecall_contract_conf (Confined (fun a => OwnSt cfgP1 a \/ CodeReg a) addr) addr s'
+                    ecall_contract_conf (Confined (fun a => OwnSt (h_pmpcfg0 h21) a \/ CodeReg a) addr) addr s'
                       (getReg (RiscvMachine.getRegs m2) 11) s'')).
 Proof.
   intros Hok DB Hhi s0 Hs0.
-  destruct (kernel_switch_first_user_di mb h Hok DB Hhi s0 Hs0) as (m & mc & h2 & Hs & HD & HR).
-  exists m, mc, h2. refine (conj Hs (conj HD _)).
+  destruct (kernel_switch_first_user mb h Hok DB Hhi s0 Hs0) as (m & mc & h2 & Hs & HD & HR).
+  exists m, mc, h2. refine (conj Hs _).
   eapply runsToNonDet.runsTo_weaken; [exact HR|].
-  intros s1 (curp1 & ctxs1 & qs1 & R1 & m1 & mc1 & h21 & Es1 & HD1 & Hpa1 & Huh1 & Hnn1 & Hus1 & Hca1 & Hpp1 & Hab1 & E1 & Hpc1 & Hcfg1 & Hdi).
-  subst s1. exists m1, mc1, h21, qs1. refine (conj eq_refl _).
+  intros s1 (curp1 & ctxs1 & qs1 & R1 & m1 & mc1 & h21 & Es1 & HD1 & Hpa1 & Huh1 & Hnn1 & Hus1 & Hca1 & Hpp1 & Hab1 & E1 & Hpc1 & Hcfg1 & HDI1).
+  subst s1.
+  exists curp1, ctxs1, qs1, R1, m1, mc1, h21. refine (conj eq_refl (conj HD1 (conj E1 (conj Hpc1 (conj Hcfg1 _))))).
   pose proof (dyn_len imgP curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1) as (_ & Hlt).
   assert (Hlt2 : (W2N curp1 < 2)%nat) by (vm_compute in Hlt; exact Hlt).
-  pose proof (UEnv_of_Dyn imgP curp1 ctxs1 qs1 R1 m1 mc1 h21 (stat2_img E_pcode_ex) HD1 Huh1) as UE.
-  rewrite Hcfg1 in UE.
-  assert (Hok2 : @hw_ok 32 h21) by exact (dyn_hw_ok _ _ _ _ _ _ _ _ HD1).
+  pose proof (UEnv_of_Dyn imgP curp1 ctxs1 qs1 R1 m1 mc1 h21 (stat2_img E_pcode_ex) HD1 Huh1) as HE.
+  rewrite Hcfg1 in HE.
   assert (Hpc : RiscvMachine.getPc m1 = pcZ 0x3000) by exact Hpc1.
   assert (Hnpc : RiscvMachine.getNextPc m1 = Utility.add (RiscvMachine.getPc m1) (ZToReg 4)) by exact Hnn1.
-  destruct (segment_main_cons m1 cfgP1 h21 mc1 UE eq_refl Hpc Hnpc) as (mp' & s' & Hd & HMC & Hinv & R & Hpc' & _ & Hz).
+  assert (Hok2 : @hw_ok 32 h21) by exact (dyn_hw_ok _ _ _ _ _ _ _ _ HD1).
+  destruct (segment_main_cons m1 cfgP1 h21 mc1 HE eq_refl Hpc Hnpc) as (mp' & s' & Hd & HMC & Hinv & R & Hpc' & _ & Hz).
   destruct (mp_as_sP DomU h21 _ mp' R) as (mu & mcu & Hmp). subst mp'.
   pose proof (detsteps_runN 11 _ _ Hd) as DS.
   pose proof (modeRun_of_chain User 11 _ _ Hd HMC) as HU11.
-  assert (Hpcm : RiscvMachine.getPc (getMachine (mpbase (mkMPrivMachine (mkMetricRiscvMachine mu mcu) (of_hw h21) User))) = ZToReg 0x3064).
+  assert (Hpcm : RiscvMachine.getPc (getMachine (mpbase (sP mu mcu (of_hw h21) User))) = ZToReg 0x3064).
   { destruct R as (Rm0 & _). destruct Rm0 as (_ & Hpp0 & _). cbn [pc start] in Hpp0. exact (eq_trans (eq_sym Hpp0) Hpc'). }
-  destruct (ufetchable_ecall_cons m1 cfgP1 h21 _ UE eq_refl Hinv Hpcm) as (Hf & Hal).
+  destruct (ufetchable_ecall_cons m1 cfgP1 h21 _ HE eq_refl Hinv Hpcm) as (Hf & Hal).
   cbn in Hf, Hal.
-  assert (Hdiff := diff_inv_hdiff _ curp1 ctxs1 eq_refl Hlt2 Hdi).
-  destruct (ecall_prod_contract (cs_of (Wd 0) ctxs_img qs_img) curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1 Hpa1 Huh1 Hnn1 Hus1 Hca1 Hpp1 Hab1 Hdiff Hok2
-              s' 11 mu mcu DS HU11 R Hf Hal Hz)
+  assert (Hdiff := diff_inv_hdiff _ curp1 ctxs1 eq_refl Hlt2 HDI1).
+  destruct (ecall_prod_contract (cs_of (Wd 0) ctxs_img qs_img) curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1 Hpa1 Huh1 Hnn1 Hus1 Hca1 Hpp1
+              Hab1 Hdiff Hok2 s' 11 mu mcu DS HU11 R Hf Hal Hz)
     as (t & me & mce & Hm & TS & Hl & Hrun).
   exists s', mu, mcu. destruct R as (Rm0 & _).
   refine (conj DS (conj Rm0 (conj Hz (conj Hpcm _)))).
-  exists t, me, mce. refine (conj Hm (conj TS (conj Hl _))).
-  rewrite E1 in Hrun. rewrite Hcfg1 in Hrun.
-  eapply runsToNonDet.runsTo_weaken; [exact Hrun|].
-  intros s2 (m2 & mc2 & h22 & Hs2 & Hdom & Hw & Hc).
-  exists m2, mc2, h22. refine (conj Hs2 (conj Hdom (conj _ _))).
-  - exact Hw.
-  - intros addr s'' Ls''. exact (Hc addr s'' Ls'').
+  exists t, me, mce. exact (conj Hm (conj TS (conj Hl Hrun))).
 Qed.
 
 Print Assumptions ecall_first_cons_full.

@@ -103,6 +103,10 @@ The producer round (`producer.dis`, `main` 0x2018, `sys_send` 0x2070, `sys_yield
 **`InvP`** (`T8ProdInv`, CompCert side): `Vinv` of the memory and `PCinv`; its counterpart here is `LoopP`: the index `i` is CompCert `main`'s variable `s0` (`R X8`), the byte sent is `msg[i]`.
 **Generic step**: from `LoopP s` to the `yield` resume then to the next send resume, `i` becomes `i+1` (or 0 if `msg[i+1] = 0`); S1 then S2 close the loop without touching `DomU` memory.
 
+**Status (2026-11-15)**: S1 is done for the first round, from the resume to the second `ecall`: `T8LinkLoop1`, `T8LinkLoop2` (`segment_loop_nz` 10 steps, `segment_loop_z` 9 steps, k = 19), `T8EcallFirstRegs.ecall_first_resume_regs`, `T8EcallSecond.ecall_second_prod_full`. The segments are closed without `EcallLink`; the resume and the `ecall` contract depend on `EcallLink`. S2 and the round invariant remain.
+
+**Status (continued)**: S2 (`T8LinkLoop3.segment_yield_back`, 9 steps, closed without `EcallLink`) and the generic round are done: `T8RoundGen` (`round_gen`, `round_close`, invariant `PRS`), `T8LoopRound` (`round_yield`, `round_send`, `round_full`, `loop_rounds`, `producer_rounds`: for any number of rounds, `x8 = nxtn n 0`). They depend on `EcallLink` and the kernel.
+
 ## Replay prerequisites
 
 `scripts/t8-validate.sh`: opam switch `riscv-verified` (`env/versions.env`, Rocq 9.2); CompCert 3.17 built with `patches/compcert/0001-riscv-asmtojson.patch` of the replayed revision (`CCDIR`, here `~/compcert-dump`; after the patch run `make -f Makefile.extr depend` before `make`, otherwise `AsmToJSON` does not see `Json`); bedrock2 built by `scripts/j0-build.sh` (argument, here `~/final-main3/deps/bedrock2`); the kernel's `.vo` from `scripts/kernel-build.sh` in the same universe (`KB`, must contain `KChain9.vo`; here `~/final-main3-kb`); binutils `riscv64-unknown-elf`, `python3`, 3 GB reserved by `~/bl.sh 3` (the full replay takes about an hour). A CompCert built with an older patch produces `Psw` instead of `Psw_a` and makes `T8Prod.v` fail. The file order of the script's compile loop follows the dependencies (`T8LinkSegModes` before `T8LinkSegMain6`).

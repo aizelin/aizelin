@@ -20,7 +20,8 @@ Require Import KCompile processor.KernelProgs processor.KernelUProd processor.Pr
   processor.KernelPmpProc.
 Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Real t8.T8Kernel t8.T8KernelSp t8.T8LinkDet t8.T8LinkPriv t8.T8LinkPriv6
   t8.T8LinkPriv7 t8.T8LinkCrt0 t8.T8LinkStart3 t8.T8PmpStack t8.T8LinkSegMain t8.T8LinkSegMain2 t8.T8LinkSegMain3
-  t8.T8LinkSegMain5 t8.T8LinkSegMain6 t8.T8LinkSegMain7 t8.T8LinkSegMain9 t8.T8LinkSegMain10 t8.T8LinkSegModes t8.T8Rz t8.T8LinkSegRz t8.T8StepsRed.
+  t8.T8LinkSegMain5 t8.T8LinkSegMain6 t8.T8LinkSegMain7 t8.T8LinkSegMain9 t8.T8LinkSegMain10 t8.T8LinkSegModes t8.T8Rz t8.T8LinkSegRz.
+Require Import t8.T8StepsRed.
 Import ListNotations.
 Local Open Scope Z_scope.
 
@@ -61,6 +62,7 @@ Section Seg.
       ModeChain User 16 (mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User) /\
       code_inv (RiscvMachine.getMem b) (RiscvMachine.getXAddrs b) mp' /\
       Rpm DomU (of_hw h) User (start s') mp' /\ pc s' = ZToReg 0x2074 /\ getr s' 17 = ZToReg 1 /\ Rz s' /\
+      getr s' 8 = ZToReg 0 /\ getr s' 1 = ZToReg 0x2048 /\
       s' = fold_left (fun s i => redS i s) prod16 (reduce b).
   Proof.
     set (mp0 := mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User).
@@ -126,8 +128,8 @@ Section Seg.
                 (uenv_fetchok b c xa0 h HU Hc 16 (Lbu 11 13 0) eq_refl ltac:(lia))
                 (uenv_fetchok b c xa0 h HU Hc 17 (Jal 1 44) eq_refl ltac:(lia))
                 (conj (uenv_fetchok b c xa0 h HU Hc 28 (Addi 17 0 1) eq_refl ltac:(lia)) I))
-      as (mp8 & s8 & Hd8 & Hi8 & R8 & Hpc8 & Ha7 & Hz8 & HM8 & Hs8).
-    exists mp8, s8. refine (conj _ (conj _ (conj Hi8 (conj R8 (conj Hpc8 (conj Ha7 (conj Hz8 _))))))).
+      as (mp8 & s8 & Hd8 & Hi8 & R8 & Hpc8 & Ha7 & Hz8 & HM8 & H8e & H1e & Hs8).
+    exists mp8, s8. refine (conj _ (conj _ (conj Hi8 (conj R8 (conj Hpc8 (conj Ha7 (conj Hz8 (conj H8e (conj H1e _))))))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ HdA HdJ) Hd5) Hd8).
     - pose proof (det_run_runN_app _ _ _ _ _ HdA HdJ) as Dc.
       pose proof (det_run_runN_app _ _ _ _ _ Dc Hd5) as Dp.
