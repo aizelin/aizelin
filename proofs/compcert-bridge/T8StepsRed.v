@@ -53,7 +53,7 @@ Proof.
   - rewrite step_auipc. cbv beta. exact (IH _ P Hr).
   - rewrite step_sw. cbv beta. exact (IH _ P Hr).
   - rewrite step_add. cbv beta. exact (IH _ P Hr).
-  - cbn [okI] in Hi. rewrite (step_jal s _ _ P Hi). cbv beta. exact (IH _ P Hr).
+  - cbn [okI] in Hi. rewrite (step_jal s _ _ _ Hi). cbv beta. exact (IH _ P Hr).
 Qed.
 
 Print Assumptions steps_redS.
