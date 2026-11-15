@@ -38,11 +38,11 @@ GEN=${GEN:-$W/gen-iaddr12}
   echo "yosys : $(yosys -V)"; echo "sby : $(command -v sby)"; echo "yices : $(yices-smt2 --version | head -1)"; echo "z3 : $(z3 --version)"
   echo "iverilog : $(iverilog -V 2>&1 | head -1)"; echo "verilator : $(verilator --version)"; } > "$W/PROVENANCE.txt"
 cat "$W/PROVENANCE.txt"
-declare -A res; order=""
+declare -A res dur; order=""
 step() {  # nom, commande...
-  local n=$1; shift; order="$order $n"
-  echo "==> $n"; "$@" > "$W/$n.log" 2>&1; res[$n]=$?
-  tail -4 "$W/$n.log" | sed 's/^/      /'; echo "    $n : code ${res[$n]}"
+  local n=$1 t0=$SECONDS; shift; order="$order $n"
+  echo "==> $n"; "$@" > "$W/$n.log" 2>&1; res[$n]=$?; dur[$n]=$((SECONDS - t0))
+  tail -4 "$W/$n.log" | sed 's/^/      /'; echo "    $n : code ${res[$n]}, ${dur[$n]} s"
 }
 # Garde contre un code 0 sans production : le journal d'une étape doit porter ses marques (nombre minimal de lignes) et
 # aucune ligne « ACCEPTÉE » (contre-épreuve non réfutée) ni « ÉCHEC ». Une marque absente met l'étape en échec (code 97).
@@ -68,7 +68,7 @@ fi
 step mul bash scripts/t4-mul-preuve.sh; expect mul "Closed under the global context" 1
 step regfile env BL= bash scripts/t4-regfile-formal.sh "$W/regfile"; expect regfile "PROUVÉ" 10; expect regfile "refusée" 3
 echo; echo "== bilan ($(cat "$W/PROVENANCE.txt" | sed -n 2p))"; rc=0
-for n in $order; do printf '   %-10s %s\n' "$n" "$([ "${res[$n]}" = 0 ] && echo PASS || echo "ÉCHEC (code ${res[$n]})")"; [ "${res[$n]}" = 0 ] || rc=1; done
+for n in $order; do printf '   %-10s %-22s %s s\n' "$n" "$([ "${res[$n]}" = 0 ] && echo PASS || echo "ÉCHEC (code ${res[$n]})")" "${dur[$n]}"; [ "${res[$n]}" = 0 ] || rc=1; done
 for n in ops blocs dpformal mul regfile; do case " $order " in *" $n "*) ;; *) echo "   $n : non exécuté"; rc=1;; esac; done
 # version de Yosys réellement employée par SymbiYosys (son lanceur peut préférer celle de sa suite à celle du PATH)
 for d in dp-formal/g/dpf_0 regfile/rf_10_1; do v=$(grep -h -m1 -o "Yosys 0[^ ]*" "$W/$d/model/design.log" 2>/dev/null); echo "   sby ($d) : ${v:-version non relevée}"; done
