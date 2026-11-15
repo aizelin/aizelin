@@ -50,7 +50,7 @@ A simulation lemma between the two therefore needs a state relation that places 
 
 ## 4. First step done: translation validation `Asm` → binary
 
-Route (b) of the scoping, chosen because it gives a complete statement about the two real binaries without the memory/event part.
+Route (b) of the scoping, chosen because it gives a complete statement about the two real binaries without the memory/event part. The repository already had a J6 validator (`proofs/user/Validate.v`, `scripts/validate-user.sh`) that confronts each line of the `.s`, read as text, with the decoded word of the whole image (`crt0.s` and `sys.s` included). This one adds a single thing: the instructions are values of CompCert's `Asm.instruction` type, the one its proof is about, and the expansion is a function of that type.
 
 Established (Rocq, `proofs/compcert-bridge/T8Validate.v`, generated files `T8Producer.v`, `T8Consumer.v`):
 

@@ -42,6 +42,14 @@ Local Notation word := (bits 32).
 Local Notation mem32 := (@Interface.map.rep word Init.Byte.byte KCompile.mem32).
 Require Import KChain9.
 
+Require Import KUCon KUConImg.
+
+Section Gen.
+  Context {UC : UCon}.
+  Local Notation USt3 := (@ust UC).
+  Local Notation TrapSite := (@site UC).
+  Local Notation TrapAny := (TrapAnyG (@site UC)).
+
 Section AbsLink.
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
 
@@ -69,7 +77,7 @@ Section AbsLink.
     destruct HD as (Hl1 & Hl2 & Hcur & Hinv & Hok0 & _).
     set (s0 := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
     assert (HUT : UT s0 (fun t => TrapAny (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) h0 t /\ TrapRam h0 (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) t)).
-    { refine (user_UTR Hled (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0) (RiscvMachine.getMem m0)
+    { refine (user_ut Hled (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0) (RiscvMachine.getMem m0)
                 (RiscvMachine.getXAddrs m0) (RiscvMachine.getLog m0) h0 HE0 Hpcc Hu s0 _).
       refine (conj (proj1 Hok0) (ex_intro _ m0 (ex_intro _ mc0 _))).
       refine (conj eq_refl (conj eq_refl (conj Hnpc (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))))). }
@@ -138,9 +146,11 @@ Theorem boot_good2L (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp 
         * rewrite Hlo. lia.
     - left. exact (conj eq_refl (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))).
     - change (n0 = Zmod.add p0 (bits.of_Z 32 4)). rewrite Hpc, Hnp'. reflexivity.
-    - unfold USt3. left. change (p0 = pcZ 0x2000). rewrite Hpc. reflexivity.
+    - cbn [RiscvMachine.getPc]. rewrite Hpc. exact (ust_init _ _).
     - unfold PmpPc. cbn [RiscvMachine.getPc]. rewrite Hpc. split.
       + intros _. reflexivity.
       + intros Hge. exfalso. cbv in Hge. exact (Hge eq_refl).
     - exists []. apply CRnil.
   Qed.
+
+End Gen.
