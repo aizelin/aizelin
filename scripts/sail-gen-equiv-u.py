@@ -60,4 +60,4 @@ Section T.
   Context {Regs_ok: map.ok Registers} {Mem_ok: map.ok Mem}.
 
 '''
-open(d + "SailEquivMemU.v", "w", encoding="utf-8").write(hdr + t + "\nEnd T.\n")
+open(d + "SailEquivMemU.v", "w", encoding="utf-8").write(hdr + t + "\n\n" + t2 + "\nEnd T.\n")
