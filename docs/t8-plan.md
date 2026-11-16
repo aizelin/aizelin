@@ -118,7 +118,7 @@ Le tour du producteur (`producer.dis`, `main` 0x2018, `sys_send` 0x2070, `sys_yi
 
 ## Dernier rejeu
 
-Tête `69e15f8` (local, `KB=~/t8mm4-kb`, noyau de `main` e5fd499 ; `T8LinkLoop1`–`3`, `T8EcallSecond`, `T8EcallFirstConsFull`, `T8RoundGen`, `T8LoopRound`, `T8EcallLinkPRS` compris) : validation de traduction OK (`validate rc=0`, 449 théorèmes), 42 compilations, 56 constructeurs couverts, six altérations refusées. Historique : [tcb-journal.md](tcb-journal.md).
+Tête `b4861be` (local, `KB=~/t8mm4-kb`, noyau de `main` e5fd499 ; `T8LinkLoop1`–`3`, `T8EcallSecond`, `T8EcallFirstConsFull`, `T8RoundGen`, `T8LoopRound`, `T8EcallLinkPRS` compris) : validation de traduction OK (`validate rc=0`, 449 théorèmes), 42 compilations, 56 constructeurs couverts, six altérations refusées. Historique : [tcb-journal.md](tcb-journal.md).
 
 ## Fusion de `main` (171e44d)
 
