@@ -1,0 +1,20 @@
+# T8 L6 : clôture, hypothèses nommées à la fusion
+
+**Français** · [English](t8-cloture.en.md)
+
+Brouillon (branche `t8-compcert-riscv-coq`, rien dans `main`). Liste de ce qui reste hypothèse nommée quand T8 est fusionné ; à relire contre l'audit des axiomes de [t8-plan.md](t8-plan.md).
+
+## Hypothèses nommées
+
+| Nom | Contenu | Où |
+|---|---|---|
+| `Hq` | chaque `sys_recv` du consommateur rend `0xFFFFFFFF` (file vide) ; le noyau ne le garantit pas : la file n'est pas suivie par les théorèmes de phase | `T8ConsRound.consumer_rounds_nm` |
+| Chemin avec message | après un envoi, le consommateur prend le chemin « message reçu » : `sw` d'une adresse entière vers `0x1001200c`, sans sémantique CompCert (`consumer_msg_prefix`, `T8Cons.sw_vint_stuck`) | `T8Cons`, `T8SemC` |
+| Port de sortie | `0x1001200c` hors du périmètre de T8 (option A de L5, décision du propriétaire du projet, 2026-11-12) ; seul le contrôle d'octets (`T8Validate`) le couvre | [t8-l5-port-de-sortie.md](t8-l5-port-de-sortie.md) |
+| Paramètres CompCert | `T8SemC` conditionnel à `external_functions_sem = sys_sem` et `Archi.ptr64 = false` ; `Asm.high_half`, `low_half`, `inline_assembly_sem` | `T8SemC`, `T8SemCW` |
+| Composition noyau/simulation | à clore dans L6 : recollement de `ecall_contract_conf` avec le confinement CompCert à chaque `ecall`, identification de `s_e` à l'état de simulation (rondes ≥ 2) | `T8RoundCon`, `T8RoundSim` |
+
+## Lignes à reporter à la fusion
+
+- `tcb.md`, ligne T8 : reprendre le tableau ci-dessus ; ne pas écrire « fermé » tant que la composition noyau/simulation et `Hq` ne sont pas levés.
+- `README.md`, section limites : « le sens du C des programmes utilisateur est relié à riscv-coq pour le producteur ; le consommateur ne l'est que sur le chemin sans message ».
