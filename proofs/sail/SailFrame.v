@@ -250,3 +250,38 @@ Corollary frame_JALR imm rs1 rd st st' a (cs: PrivRegs) :
   run (execute_JALR imm rs1 rd) st = Some (a, st') -> csr_rel csr_tblA st cs -> mst_rel st cs -> mtv_rel st cs ->
   csr_rel csr_tblA st' cs /\ mst_rel st' cs /\ mtv_rel st' cs.
 Proof. intros R H1 H2 H3. destruct (frame_nw _ a st st' cs (nw_JALR imm rs1 rd) R H1 H2 H3) as (A & B & C & _). tauto. Qed.
+
+(** Instructions dont le résultat est explicite (calcul, chargements et rangements réussis : [sset st n v] ; sauts :
+    [supd st nextPC v]) : les registres protégés ne bougent pas, sans passer par [nw]. *)
+Lemma not_prot_xreg n : ~ prot (R_bitvector_32 (xreg n)).
+Proof.
+  unfold xreg. repeat (match goal with |- context [if ?c then _ else _] => destruct c end); not_prot.
+Qed.
+
+Lemma prot_same_sset st n v : prot_same st (sset st n v).
+Proof.
+  intros r Hr. unfold sset. destruct (Z.eqb n 0); [reflexivity|].
+  apply supd_other. intros E. apply (not_prot_xreg n). rewrite E. exact Hr.
+Qed.
+
+Lemma prot_same_nextPC st v : prot_same st (supd st nextPC v).
+Proof. intros r Hr. apply supd_other. intros E. subst r. revert Hr. not_prot. Qed.
+
+Theorem frame_prot (st st': sstate) (cs: PrivRegs) :
+  prot_same st st' -> csr_rel csr_tblA st cs -> mst_rel st cs -> mtv_rel st cs ->
+  csr_rel csr_tblA st' cs /\ mst_rel st' cs /\ mtv_rel st' cs /\ st' cur_privilege = st cur_privilege /\ st' misa = st misa
+  /\ forall c a0 a1 a2 a3, pmp_csr_rel st c a0 a1 a2 a3 -> pmp_csr_rel st' c a0 a1 a2 a3.
+Proof.
+  intros Hs H1 H2 H3.
+  refine (conj (csr_rel_frame st st' cs Hs H1) (conj (mst_rel_frame st st' cs Hs H2) (conj (mtv_rel_frame st st' cs Hs H3) (conj _ (conj _ _))))).
+  - exact (Hs _ prot_priv).
+  - exact (Hs _ prot_misa).
+  - intros c a0 a1 a2 a3 H. exact (pmp_csr_rel_frame st st' c a0 a1 a2 a3 Hs H).
+Qed.
+
+(** Chargements et rangements réussis (équivalences [runm_execute_*], état final [sset st rd data] ou [st]) :
+    [frame_prot] avec [prot_same_sset] ou [prot_same] réflexive. *)
+Corollary frame_load_ok st n data (cs: PrivRegs) :
+  csr_rel csr_tblA st cs -> mst_rel st cs -> mtv_rel st cs ->
+  csr_rel csr_tblA (sset st n data) cs /\ mst_rel (sset st n data) cs /\ mtv_rel (sset st n data) cs.
+Proof. intros H1 H2 H3. destruct (frame_prot st (sset st n data) cs (prot_same_sset st n data) H1 H2 H3) as (A & B & C & _). tauto. Qed.
