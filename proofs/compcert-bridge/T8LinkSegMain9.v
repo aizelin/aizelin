@@ -88,7 +88,8 @@ Section Prefix.
     FetchOK cs md mem0 xa0 0x2028 (Sw 2 8 8) ->
     exists mp' s', det_run interp_action_priv (runN 5) mp tt mp' /\ code_inv mem0 xa0 mp' /\
       Rpm Dom cs md (start s') mp' /\ pc s' = ZToReg 0x202c /\
-      (forall r, 0 <= r < 32 -> getr s' r = getr (run_red [Addi 30 2 0; Addi 2 2 (-16)] s0) r) /\ Rz s' /\ ModeChain md 5 mp.
+      (forall r, 0 <= r < 32 -> getr s' r = getr (run_red [Addi 30 2 0; Addi 2 2 (-16)] s0) r) /\ Rz s' /\ ModeChain md 5 mp /\
+      s' = swst (swst (swst (run_red [Addi 30 2 0; Addi 2 2 (-16)] s0) 2 30 0) 2 1 4) 2 8 8.
   Proof.
     intros Hpc Hsp HRz R Hinv HF0 HF2 HF3 HF4.
     set (l0 := [Addi 30 2 0; Addi 2 2 (-16)]).
@@ -118,7 +119,7 @@ Section Prefix.
     destruct (sw_stack Dom cs md mem0 xa0 8 8 0x2028 s4 mp4 HDst HGst ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) Hpc4 Hsp4 R4 Hi4 HF4)
       as (mp5 & Hd5 & Hi5 & R5).
     set (s5 := swst s4 2 8 8) in *.
-    exists mp5, s5. refine (conj _ (conj Hi5 (conj R5 (conj _ (conj _ (conj _ _)))))).
+    exists mp5, s5. refine (conj _ (conj Hi5 (conj R5 (conj _ (conj _ (conj _ (conj _ _))))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ Hd2 Hd3) Hd4) Hd5).
     - exact (swst_pc s4 2 8 8 0x2028 Hpc4).
     - intros r Hr. subst s5 s4 s3. rewrite !swst_getr by lia. reflexivity.
@@ -130,6 +131,7 @@ Section Prefix.
                (chain_seq md (2 + 1) 1 mp mp3 D3 (chain_seq md 2 1 mp mp2 Hd2 HM2 (chain_one md mp2 (proj2 (proj2 R2))))
                   (chain_one md mp3 (proj2 (proj2 R3))))
                (chain_one md mp4 (proj2 (proj2 R4)))).
+    - reflexivity.
   Qed.
 End Prefix.
 

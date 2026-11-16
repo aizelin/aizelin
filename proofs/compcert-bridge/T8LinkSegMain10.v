@@ -17,6 +17,7 @@ Require Import processor.PrivPlatform processor.PmpSpec riscv.Spec.CSRField.
 Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Real t8.T8LinkDet t8.T8LinkPriv t8.T8LinkPriv4 t8.T8LinkPrivG t8.T8LinkPrivG2
   t8.T8LinkPriv6 t8.T8LinkPriv7 t8.T8LinkCrt0 t8.T8Link t8.T8LinkSegMain t8.T8LinkSegMain5 t8.T8LinkSegMain6 t8.T8LinkSegMain7
   t8.T8LinkSegMain8 t8.T8LinkSegMain9 t8.T8LinkSegModes t8.T8Kernel t8.T8Rz t8.T8LinkSegRz.
+Require Import t8.T8StepsRed.
 Import ListNotations.
 Local Open Scope Z_scope.
 
@@ -66,7 +67,9 @@ Section Rest.
     FetchAll cs md mem0 xa0 0x2070 [Addi 17 0 1] ->
     exists mp' s', det_run interp_action_priv (runN 8) mp tt mp' /\ code_inv mem0 xa0 mp' /\
       Rpm Dom cs md (start s') mp' /\ pc s' = ZToReg 0x2074 /\ getr s' 17 = ZToReg 1 /\ Rz s' /\ ModeChain md 8 mp /\
-      getr s' 8 = ZToReg 0 /\ getr s' 1 = ZToReg 0x2048.
+      getr s' 8 = ZToReg 0 /\ getr s' 1 = ZToReg 0x2048 /\
+      s' = fold_left (fun s i => redS i s)
+             [Addi 8 0 0; Addi 10 0 0; Auipc 11 0; Addi 11 11 108; Add 13 11 8; Lbu 11 13 0; Jal 1 44; Addi 17 0 1] s5.
   Proof.
     intros Hpc HRz R Hinv FA FB FL FJ FC.
     (* Addi 8 0 0 ; Addi 10 0 0 *)
@@ -120,7 +123,7 @@ Section Rest.
     assert (H8B : getr sB 8 = ZToReg 0).
     { subst sB lB. cbn [run_red fold_left red]. repeat rewrite gs_other by lia. exact H8A. }
     assert (H8L : getr sL 8 = ZToReg 0) by (subst sL; rewrite gs_other by lia; exact H8B).
-    exists mpC, (run_red lC sJ). refine (conj _ (conj HiC (conj RC (conj _ (conj _ (conj _ (conj _ (conj _ _)))))))).
+    exists mpC, (run_red lC sJ). refine (conj _ (conj HiC (conj RC (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _))))))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ HdA HdB) HdL) HdJ) HdC).
     - subst lC. cbn [run_red fold_left red]. rewrite pc_adv, pc_setr, HpcJ. rewrite zadd_zreg. reflexivity.
     - subst lC. cbn [run_red fold_left red]. rewrite gs_same by lia. rewrite getr_zero, zadd_zreg. reflexivity.
@@ -142,6 +145,7 @@ Section Rest.
       subst sJ. rewrite getr_mkstset_o by lia. exact H8L.
     - subst lC. cbn [run_red fold_left red]. rewrite (gs_other _ 17 1) by lia.
       subst sJ. rewrite getr_mkstset_s by lia. rewrite HpcL, zadd_zreg. reflexivity.
+    - reflexivity.
   Qed.
 End Rest.
 

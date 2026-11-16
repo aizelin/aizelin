@@ -21,6 +21,7 @@ Require Import KCompile processor.KernelProgs processor.KernelUProd processor.Pr
 Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Real t8.T8Kernel t8.T8KernelSp t8.T8LinkDet t8.T8LinkPriv t8.T8LinkPriv6
   t8.T8LinkPriv7 t8.T8LinkCrt0 t8.T8LinkStart3 t8.T8PmpStack t8.T8LinkSegMain t8.T8LinkSegMain2 t8.T8LinkSegMain3
   t8.T8LinkSegMain5 t8.T8LinkSegMain6 t8.T8LinkSegMain7 t8.T8LinkSegMain9 t8.T8LinkSegMain10 t8.T8LinkSegModes t8.T8Rz t8.T8LinkSegRz.
+Require Import t8.T8StepsRed.
 Import ListNotations.
 Local Open Scope Z_scope.
 
@@ -61,7 +62,8 @@ Section Seg.
       ModeChain User 16 (mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User) /\
       code_inv (RiscvMachine.getMem b) (RiscvMachine.getXAddrs b) mp' /\
       Rpm DomU (of_hw h) User (start s') mp' /\ pc s' = ZToReg 0x2074 /\ getr s' 17 = ZToReg 1 /\ Rz s' /\
-      getr s' 8 = ZToReg 0 /\ getr s' 1 = ZToReg 0x2048.
+      getr s' 8 = ZToReg 0 /\ getr s' 1 = ZToReg 0x2048 /\
+      s' = fold_left (fun s i => redS i s) prod16 (reduce b).
   Proof.
     set (mp0 := mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User).
     set (mem0 := RiscvMachine.getMem b). set (xa0 := RiscvMachine.getXAddrs b).
@@ -115,7 +117,7 @@ Section Seg.
                 (uenv_fetchok b c xa0 h HU Hc 8 (Sw 2 30 0) eq_refl ltac:(lia))
                 (uenv_fetchok b c xa0 h HU Hc 9 (Sw 2 1 4) eq_refl ltac:(lia))
                 (uenv_fetchok b c xa0 h HU Hc 10 (Sw 2 8 8) eq_refl ltac:(lia)))
-      as (mp5 & s5 & Hd5 & Hi5 & R5 & Hpc5 & _ & Hz5 & HM5).
+      as (mp5 & s5 & Hd5 & Hi5 & R5 & Hpc5 & _ & Hz5 & HM5 & Hs5).
     (* fin de main *)
     destruct (main_rest_prod DomU (of_hw h) User mem0 xa0 s5 mp5 HDrd HGrd Hpc5 Hz5 R5 Hi5
                 (conj (uenv_fetchok b c xa0 h HU Hc 11 (Addi 8 0 0) eq_refl ltac:(lia))
@@ -126,14 +128,15 @@ Section Seg.
                 (uenv_fetchok b c xa0 h HU Hc 16 (Lbu 11 13 0) eq_refl ltac:(lia))
                 (uenv_fetchok b c xa0 h HU Hc 17 (Jal 1 44) eq_refl ltac:(lia))
                 (conj (uenv_fetchok b c xa0 h HU Hc 28 (Addi 17 0 1) eq_refl ltac:(lia)) I))
-      as (mp8 & s8 & Hd8 & Hi8 & R8 & Hpc8 & Ha7 & Hz8 & HM8 & H8e & H1e).
-    exists mp8, s8. refine (conj _ (conj _ (conj Hi8 (conj R8 (conj Hpc8 (conj Ha7 (conj Hz8 (conj H8e H1e)))))))).
+      as (mp8 & s8 & Hd8 & Hi8 & R8 & Hpc8 & Ha7 & Hz8 & HM8 & H8e & H1e & Hs8).
+    exists mp8, s8. refine (conj _ (conj _ (conj Hi8 (conj R8 (conj Hpc8 (conj Ha7 (conj Hz8 (conj H8e (conj H1e _))))))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ HdA HdJ) Hd5) Hd8).
     - pose proof (det_run_runN_app _ _ _ _ _ HdA HdJ) as Dc.
       pose proof (det_run_runN_app _ _ _ _ _ Dc Hd5) as Dp.
       exact (chain_seq User (2 + 1 + 5) 8 mp0 mp5 Dp
                (chain_seq User (2 + 1) 5 mp0 mpJ Dc
                   (chain_seq User 2 1 mp0 mpA HdA HMA (chain_one User mpA (proj2 (proj2 RA)))) HM5) HM8).
+    - rewrite Hs8, Hs5. subst sJ. unfold prod16. cbn [fold_left redS run_red jalst]. reflexivity.
   Qed.
 End Seg.
 
