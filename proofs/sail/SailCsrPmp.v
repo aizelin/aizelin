@@ -35,12 +35,15 @@ Definition e_paddr (n: nat) : csr_entry :=
 Definition e_plegal : csr_entry := (fun _ : sstate => 0, fun cs => Z.land (r_pmpcfg0 cs) 4042322160).
 
 (** Le bit L de l'octet 4 de [pmpcfg_n] est nul : l'entrée 3 n'est pas suivie d'une TOR verrouillée ([pmpWriteAddr]). *)
+(** [r_pmpcfg0] tient sur 32 bits : [Z.shiftr z 32 = 0] (toujours vrai : [pmp_legal_range]). *)
+Definition e_prange : csr_entry := (fun _ : sstate => 0, fun cs => Z.shiftr (r_pmpcfg0 cs) 32).
+
 Definition e_pl4 : csr_entry :=
   (fun st : sstate => Z.shiftr (uint (vec_access_dec (st pmpcfg_n) 4)) 7, fun _ => 0).
 
 (** 4042322160 = 0xF0F0F0F0. *)
 Definition csr_tblP : list csr_entry :=
-  e_pcfg 0 :: e_pcfg 1 :: e_pcfg 2 :: e_pcfg 3 :: e_paddr 0 :: e_paddr 1 :: e_paddr 2 :: e_paddr 3 :: e_plegal :: e_pl4 :: nil.
+  e_pcfg 0 :: e_pcfg 1 :: e_pcfg 2 :: e_pcfg 3 :: e_paddr 0 :: e_paddr 1 :: e_paddr 2 :: e_paddr 3 :: e_plegal :: e_pl4 :: e_prange :: nil.
 
 Lemma legal_bit4 (c: Z) (n: nat) : Z.land c 4042322160 = 0 -> (n < 4)%nat ->
   Z.testbit (PmpSpec.pmp_cfg c n) 4 = false.

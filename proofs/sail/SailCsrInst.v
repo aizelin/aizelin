@@ -30,7 +30,7 @@ Definition e_mepc : csr_entry := (fun st : sstate => uint (apc (st mepc)), r_mep
 Definition e_mcause : csr_entry := (fun st : sstate => uint (st mcause), fun cs => Z.lor (Z.shiftl (r_mci cs) 31) (r_mcc cs)).
 Definition csr_tblA : list csr_entry :=
   e_mscratch :: e_mtval :: e_mepc :: e_mcause ::
-  e_pcfg 0 :: e_pcfg 1 :: e_pcfg 2 :: e_pcfg 3 :: e_paddr 0 :: e_paddr 1 :: e_paddr 2 :: e_paddr 3 :: e_plegal :: e_pl4 :: nil.
+  e_pcfg 0 :: e_pcfg 1 :: e_pcfg 2 :: e_pcfg 3 :: e_paddr 0 :: e_paddr 1 :: e_paddr 2 :: e_paddr 3 :: e_plegal :: e_pl4 :: e_prange :: nil.
 
 Ltac in_list := repeat first [left; reflexivity | right].
 
@@ -42,7 +42,7 @@ Ltac other_entry H :=
         | exact (H (e_pcfg 2) ltac:(in_list)) | exact (H (e_pcfg 3) ltac:(in_list))
         | exact (H (e_paddr 0) ltac:(in_list)) | exact (H (e_paddr 1) ltac:(in_list))
         | exact (H (e_paddr 2) ltac:(in_list)) | exact (H (e_paddr 3) ltac:(in_list))
-        | exact (H e_plegal ltac:(in_list)) | exact (H e_pl4 ltac:(in_list)) ].
+        | exact (H e_plegal ltac:(in_list)) | exact (H e_pl4 ltac:(in_list)) | exact (H e_prange ltac:(in_list)) ].
 
 Lemma xreg_ne_mtval i : 1 <= i < 32 -> R_bitvector_32 (xreg i) <> R_bitvector_32 mtval.
 Proof.
@@ -204,7 +204,7 @@ Section Inst.
   Lemma rel_P_of_A (st: sstate) cs : csr_rel csr_tblA st cs -> csr_rel csr_tblP st cs.
   Proof.
     intros H e He. apply H.
-    destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]; in_list.
+    destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]]; in_list.
   Qed.
 
   Lemma ef_getCSRField_MTVal (s: MPrivMachine) : exec_free (getCSRField MTVal) s = ONormal (r_mtval s.(mpcsrs)) s.
@@ -230,7 +230,7 @@ Section Inst.
     - rewrite supd_other by discriminate. exact (H e_mtval (or_intror (or_introl eq_refl))).
     - rewrite supd_other by discriminate. exact (H e_mepc (or_intror (or_intror (or_introl eq_refl)))).
     - rewrite supd_other by discriminate. exact (H e_mcause (or_intror (or_intror (or_intror (or_introl eq_refl))))).
-    - destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]; other_entry H.
+    - destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]]; other_entry H.
   Qed.
 
   Lemma m340_hWx (st: sstate) (v: mword 32) :
@@ -249,7 +249,7 @@ Section Inst.
     - rewrite supd_other; [reflexivity|]. apply xreg_ne_mtval. lia.
     - rewrite supd_other; [reflexivity|]. apply xreg_ne_mepc. lia.
     - rewrite supd_other; [reflexivity|]. apply xreg_ne_mcause. lia.
-    - destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]; cbn; unfold sset;
+    - destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]]; cbn; unfold sset;
         replace (n =? 0) with false by (symmetry; apply Z.eqb_neq; exact Hn0);
         try (rewrite supd_other by discriminate); reflexivity.
   Qed.
@@ -307,7 +307,7 @@ Section Inst.
     - rewrite supd_same. reflexivity.
     - rewrite supd_other by discriminate. exact (H e_mepc (or_intror (or_intror (or_introl eq_refl)))).
     - rewrite supd_other by discriminate. exact (H e_mcause (or_intror (or_intror (or_intror (or_introl eq_refl))))).
-    - destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]; other_entry H.
+    - destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]]; other_entry H.
   Qed.
 
   Lemma m343_hWx (st: sstate) (v: mword 32) :
@@ -372,7 +372,7 @@ Section Inst.
     - rewrite supd_other by discriminate. exact (H e_mtval (or_intror (or_introl eq_refl))).
     - rewrite supd_same, apc_idem, uint_apc. reflexivity.
     - rewrite supd_other by discriminate. exact (H e_mcause (or_intror (or_intror (or_intror (or_introl eq_refl))))).
-    - destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]; other_entry H.
+    - destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]]; other_entry H.
   Qed.
 
   Lemma m341_hWx (st: sstate) (v: mword 32) :
@@ -458,7 +458,7 @@ Section Inst.
     - rewrite supd_other by discriminate. exact (H e_mepc (or_intror (or_intror (or_introl eq_refl)))).
     - rewrite supd_same. unfold okw_cause, cause_codes in Hv.
       repeat (destruct Hv as [E|Hv]; [rewrite <- E; vm_compute; reflexivity|]). contradiction.
-    - destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]; other_entry H.
+    - destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]]; other_entry H.
   Qed.
 
   Lemma m342_hWx (st: sstate) (v: mword 32) :
@@ -522,12 +522,12 @@ Section Inst.
     csr_rel csr_tblA (supd st pmpaddr_n (vec_update_dec (st pmpaddr_n) 0 v)) (set_pmpaddr0 cs (uint v)).
   Proof.
     intros H Hok e He.
-    destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]]]]].
+    destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]]]]]].
     all: cbn -[apc vec_update_dec].
     all: try (try rewrite supd_other by discriminate; first [ exact (H e_mscratch ltac:(in_list)) | exact (H e_mtval ltac:(in_list))
          | exact (H e_mepc ltac:(in_list)) | exact (H e_mcause ltac:(in_list))
          | exact (H (e_pcfg 0) ltac:(in_list)) | exact (H (e_pcfg 1) ltac:(in_list)) | exact (H (e_pcfg 2) ltac:(in_list)) | exact (H (e_pcfg 3) ltac:(in_list))
-         | exact (H e_plegal ltac:(in_list)) | exact (H e_pl4 ltac:(in_list)) ]).
+         | exact (H e_plegal ltac:(in_list)) | exact (H e_pl4 ltac:(in_list)) | exact (H e_prange ltac:(in_list)) ]).
     all: try (rewrite supd_same, vec_access_update_dec by (cbn; lia);
               cbn [Z.eqb Z.of_nat Pos.of_succ_nat Pos.eqb]; first [ reflexivity | exact (H (e_paddr 0) ltac:(in_list)) | exact (H (e_paddr 1) ltac:(in_list))
                 | exact (H (e_paddr 2) ltac:(in_list)) | exact (H (e_paddr 3) ltac:(in_list)) ]).
@@ -604,12 +604,12 @@ Section Inst.
     csr_rel csr_tblA (supd st pmpaddr_n (vec_update_dec (st pmpaddr_n) 1 v)) (set_pmpaddr1 cs (uint v)).
   Proof.
     intros H Hok e He.
-    destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]]]]].
+    destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]]]]]].
     all: cbn -[apc vec_update_dec].
     all: try (try rewrite supd_other by discriminate; first [ exact (H e_mscratch ltac:(in_list)) | exact (H e_mtval ltac:(in_list))
          | exact (H e_mepc ltac:(in_list)) | exact (H e_mcause ltac:(in_list))
          | exact (H (e_pcfg 0) ltac:(in_list)) | exact (H (e_pcfg 1) ltac:(in_list)) | exact (H (e_pcfg 2) ltac:(in_list)) | exact (H (e_pcfg 3) ltac:(in_list))
-         | exact (H e_plegal ltac:(in_list)) | exact (H e_pl4 ltac:(in_list)) ]).
+         | exact (H e_plegal ltac:(in_list)) | exact (H e_pl4 ltac:(in_list)) | exact (H e_prange ltac:(in_list)) ]).
     all: try (rewrite supd_same, vec_access_update_dec by (cbn; lia);
               cbn [Z.eqb Z.of_nat Pos.of_succ_nat Pos.eqb]; first [ reflexivity | exact (H (e_paddr 0) ltac:(in_list)) | exact (H (e_paddr 1) ltac:(in_list))
                 | exact (H (e_paddr 2) ltac:(in_list)) | exact (H (e_paddr 3) ltac:(in_list)) ]).
@@ -686,12 +686,12 @@ Section Inst.
     csr_rel csr_tblA (supd st pmpaddr_n (vec_update_dec (st pmpaddr_n) 2 v)) (set_pmpaddr2 cs (uint v)).
   Proof.
     intros H Hok e He.
-    destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]]]]].
+    destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]]]]]].
     all: cbn -[apc vec_update_dec].
     all: try (try rewrite supd_other by discriminate; first [ exact (H e_mscratch ltac:(in_list)) | exact (H e_mtval ltac:(in_list))
          | exact (H e_mepc ltac:(in_list)) | exact (H e_mcause ltac:(in_list))
          | exact (H (e_pcfg 0) ltac:(in_list)) | exact (H (e_pcfg 1) ltac:(in_list)) | exact (H (e_pcfg 2) ltac:(in_list)) | exact (H (e_pcfg 3) ltac:(in_list))
-         | exact (H e_plegal ltac:(in_list)) | exact (H e_pl4 ltac:(in_list)) ]).
+         | exact (H e_plegal ltac:(in_list)) | exact (H e_pl4 ltac:(in_list)) | exact (H e_prange ltac:(in_list)) ]).
     all: try (rewrite supd_same, vec_access_update_dec by (cbn; lia);
               cbn [Z.eqb Z.of_nat Pos.of_succ_nat Pos.eqb]; first [ reflexivity | exact (H (e_paddr 0) ltac:(in_list)) | exact (H (e_paddr 1) ltac:(in_list))
                 | exact (H (e_paddr 2) ltac:(in_list)) | exact (H (e_paddr 3) ltac:(in_list)) ]).
@@ -768,12 +768,12 @@ Section Inst.
     csr_rel csr_tblA (supd st pmpaddr_n (vec_update_dec (st pmpaddr_n) 3 v)) (set_pmpaddr3 cs (uint v)).
   Proof.
     intros H Hok e He.
-    destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]]]]].
+    destruct He as [<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[<-|[]]]]]]]]]]]]]]]].
     all: cbn -[apc vec_update_dec].
     all: try (try rewrite supd_other by discriminate; first [ exact (H e_mscratch ltac:(in_list)) | exact (H e_mtval ltac:(in_list))
          | exact (H e_mepc ltac:(in_list)) | exact (H e_mcause ltac:(in_list))
          | exact (H (e_pcfg 0) ltac:(in_list)) | exact (H (e_pcfg 1) ltac:(in_list)) | exact (H (e_pcfg 2) ltac:(in_list)) | exact (H (e_pcfg 3) ltac:(in_list))
-         | exact (H e_plegal ltac:(in_list)) | exact (H e_pl4 ltac:(in_list)) ]).
+         | exact (H e_plegal ltac:(in_list)) | exact (H e_pl4 ltac:(in_list)) | exact (H e_prange ltac:(in_list)) ]).
     all: try (rewrite supd_same, vec_access_update_dec by (cbn; lia);
               cbn [Z.eqb Z.of_nat Pos.of_succ_nat Pos.eqb]; first [ reflexivity | exact (H (e_paddr 0) ltac:(in_list)) | exact (H (e_paddr 1) ltac:(in_list))
                 | exact (H (e_paddr 2) ltac:(in_list)) | exact (H (e_paddr 3) ltac:(in_list)) ]).
