@@ -250,16 +250,17 @@ State on 2026-11-13. "Equivalence": execution of the Sail model = execution of t
 | `JAL`, `JALR` (2) | 2 / 2, aligned target, with `snpc = spc + 4` (`SailEquivJump2.v`) | 2 / 2 (`full_JAL`, `full_JALR`, same hypotheses) | misaligned-target trap |
 | Loads (5), stores (3): 8 | 8 / 8 (`LW`, `LB`, `LBU`, `LH`, `LHU`, `SW`, `SB`, `SH`: `equiv_LW`, `equiv_SW`, `equiv_LB`…`equiv_SH`, under narrow restrictions: M mode, `MPRV` = 0, inactive PMP, aligned address) | 8 / 8 (`full_*`: decoding and execution chained, M mode); in U mode: 8 / 8 for execution equivalence and chained decoding (`equiv_*_U`, `equiv_*_U2`, `full_*_U`, `full_*_U2`, §4 quinquies) | denial (access fault); `MPRV`; misaligned |
 | `FENCE`, `FENCE.I` (2) | 2 / 2 (`equiv_FENCE`, `equiv_FENCEI`, `SailFence.v`, under `runB`: a barrier has no effect) | 2 / 2 (`full_FENCE`, `full_FENCEI`, `SailFullFence.v`; `full_FENCE_TSO` for the word 0x8330000F, which Sail decodes as `FENCE_TSO`) | barrier effect not observed |
-| `ECALL`, `EBREAK`, `MRET`, `WFI` (4) | 0 / 4 | 0 / 4 | traps and CSRs (§5 bis) |
-| Zicsr (6) | 0 / 6 | 0 / 6 | Sail's CSR read/write functions, field legalisation |
+| `WFI` (1) | 1 / 1, Machine mode (`equiv_WFI`, `SailWfi.v`) | 0 / 1 | S and U modes; wait discrepancy (§5 bis) |
+| `ECALL`, `EBREAK`, `MRET` (3) | 0 / 3 | 0 / 3 | traps and CSRs (§5 bis) |
+| Zicsr (6) | CSR by CSR: `mscratch`, `mtval`, `mepc`, `mcause` (under `okw_cause`), `pmpaddr0..3`, `pmpcfg0` (precondition on the written value), Machine mode | 0 / 6 | `mtvec`, `mie`, `mstatus`, `mip`, counters, read-only CSRs, per-privilege access rights |
 | Full step: fetch, interrupts | 0 | — | the `step` of the Rocq output has to be made typable; 2 to 3 weeks |
 
-Total: 37 of 57 instructions with equivalence and chained decoding (the 8 jumps under the hypotheses of §4 ter), plus 2 (`FENCE`, `FENCE.I`, `full_FENCE`, `full_FENCEI` under `runB`), plus 8 (`LW`, `LB`, `LBU`, `LH`, `LHU`, `SW`, `SB`, `SH`) with execution equivalence and chained decoding (`full_*`) in M mode without PMP; all eight also have an execution equivalence in U mode under a PMP that accepts the access (§4 quinquies): 47 of 57 for execution equivalence, 10 remaining (4 privileged, 6 Zicsr). The count does not change with U mode: it lifts a restriction on eight instructions already counted. The remainder is estimated at
+Total: 37 of 57 instructions with equivalence and chained decoding (the 8 jumps under the hypotheses of §4 ter), plus 2 (`FENCE`, `FENCE.I`, `full_FENCE`, `full_FENCEI` under `runB`), plus 8 (`LW`, `LB`, `LBU`, `LH`, `LHU`, `SW`, `SB`, `SH`) with execution equivalence and chained decoding (`full_*`) in M mode without PMP; all eight also have an execution equivalence in U mode under a PMP that accepts the access (§4 quinquies): 47 of 57 for execution equivalence without CSRs, plus `WFI` in Machine mode: 48 of 57 (31 with no precondition beyond `rel`, 16 under a precondition, `WFI` in M mode only). The 6 Zicsr instructions are closed CSR by CSR (table above) and 3 instructions remain: `MRET`, `ECALL`, `EBREAK`. The count does not change with U mode: it lifts a restriction on eight instructions already counted. The remainder is estimated at
 about two months: jump trap (1 week), loads and stores (2 to 3 weeks),
 Zicsr, privileged instructions, traps and PMP (4 to 8 weeks), full step (2 to 3 weeks).
 
 
-## 5 bis. The ten remaining instructions: obstacle and order of attack
+## 5 bis. Remaining instructions: obstacle and order of attack
 
 `FENCE` and `FENCE.I`: execution equivalence (`SailFence.v`) and chained decoding (`SailDecFence.v`, `SailFullFence.v`) proved. `runB` is `run` where the `Barrier` effect leaves the state unchanged, as in the specification (`patches/riscv-coq/0002`: `fence` and `fence.i` are nops). Sail decodes the word 0x8330000F as `FENCE_TSO`; `full_FENCE` excludes it and `full_FENCE_TSO` handles it.
 
