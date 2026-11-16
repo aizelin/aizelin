@@ -45,9 +45,9 @@ Section Core.
   Variable wst : sstate -> mword 32 -> sstate.
   Variable g : PrivRegs -> Z.
   Variable wr : PrivRegs -> Z -> PrivRegs.
-  Variable okw : mword 32 -> Prop.
+  Variable okw : sstate -> mword 32 -> Prop.
   Hypothesis hR : forall st cs, csr_rel tbl st cs -> uint (rdv st) = g cs.
-  Hypothesis hW : forall st cs v, csr_rel tbl st cs -> okw v -> csr_rel tbl (wst st v) (wr cs (uint v)).
+  Hypothesis hW : forall st cs v, csr_rel tbl st cs -> okw st v -> csr_rel tbl (wst st v) (wr cs (uint v)).
   Hypothesis hWx : forall st v, (forall i, 1 <= i < 32 -> wst st v (R_bitvector_32 (xreg i)) = st (R_bitvector_32 (xreg i)))
                                 /\ wst st v PC = st PC.
   Hypothesis hTbl : forall e, In e tbl -> forall (st: sstate) n v, 0 <= n < 32 -> fst e (sset st n v) = fst e st.
@@ -72,7 +72,7 @@ Section Core.
     rewrite Zmod.unsigned_of_Z. rewrite Z.mod_small; [reflexivity | lia].
   Qed.
 
-  Lemma writ (st: sstate) (s: MPrivMachine) (v: mword 32) (x: W) : rel st s -> csr_rel tbl st s.(mpcsrs) -> okw v -> uint v = Zmod.unsigned x ->
+  Lemma writ (st: sstate) (s: MPrivMachine) (v: mword 32) (x: W) : rel st s -> csr_rel tbl st s.(mpcsrs) -> okw st v -> uint v = Zmod.unsigned x ->
     rel (wst st v) (setS s (Zmod.unsigned x)) /\ csr_rel tbl (wst st v) (mpcsrs (setS s (Zmod.unsigned x))).
   Proof.
     intros [Hr Hp] Hc Hokv Hu. split.
@@ -91,7 +91,7 @@ Section Core.
   Qed.
 
   Lemma core (st: sstate) (s: MPrivMachine) (op: csrop) (xm: W) (isz: bool) (rd: regidx) : rel st s -> csr_rel tbl st s.(mpcsrs) ->
-    (wr_needed op isz -> okw (csr_nv op (rdv st) (to_mw xm))) ->
+    (wr_needed op isz -> okw st (csr_nv op (rdv st) (to_mw xm))) ->
     rel (csr_res rdv wst op (to_mw xm) rd isz st) (spec_res op xm isz (ridx rd) s)
     /\ csr_rel tbl (csr_res rdv wst op (to_mw xm) rd isz st) (mpcsrs (spec_res op xm isz (ridx rd) s)).
   Proof.
@@ -126,7 +126,7 @@ Section Core.
   Variable c : mword 12.
   Variable wres : sstate -> mword 32 -> mword 32.
   Hypothesis hRead : forall st, run (read_CSR c) st = Some (rdv st, st).
-  Hypothesis hWrite : forall st v, okw v -> run (write_CSR c v) st = Some (Ok (wres st v), wst st v).
+  Hypothesis hWrite : forall st v, okw st v -> run (write_CSR c v) st = Some (Ok (wres st v), wst st v).
   Hypothesis hCheck : forall acc st, run (check_CSR_result c Machine acc) st = Some (CSR_Check_OK tt, st).
   Hypothesis hExt : forall acc, ext_check_CSR c Machine acc = true.
   Hypothesis hCbW : forall st v, run (csr_id_write_callback c v) st = Some (tt, st).
@@ -144,7 +144,7 @@ Section Core.
 
   Theorem equiv_CSR_reg (op: csrop) (rs1 rd: regidx) (st: sstate) (s: MPrivMachine) :
     rel st s -> csr_rel tbl st s.(mpcsrs) -> st cur_privilege = Machine -> s.(mpmode) = Spec.Machine.Machine ->
-    (wr_needed op (generic_eq rs1 zreg) -> okw (csr_nv op (rdv st) (sget st (ridx rs1)))) ->
+    (wr_needed op (generic_eq rs1 zreg) -> okw st (csr_nv op (rdv st) (sget st (ridx rs1)))) ->
     exists st' s', run (execute_CSRReg c rs1 rd op) st = Some (RETIRE_SUCCESS, st')
       /\ exec_free (Execute.execute (CSRInstruction (csr_ci_reg op (ridx rd) (ridx rs1) cnum))) s = ONormal tt s'
       /\ rel st' s' /\ csr_rel tbl st' s'.(mpcsrs).
@@ -167,7 +167,7 @@ Section Core.
 
   Theorem equiv_CSR_imm (op: csrop) (imm: mword 5) (rd: regidx) (st: sstate) (s: MPrivMachine) :
     rel st s -> csr_rel tbl st s.(mpcsrs) -> st cur_privilege = Machine -> s.(mpmode) = Spec.Machine.Machine ->
-    (wr_needed op (eq_vec imm (zeros' 5)) -> okw (csr_nv op (rdv st) (zero_extend' 32 imm))) ->
+    (wr_needed op (eq_vec imm (zeros' 5)) -> okw st (csr_nv op (rdv st) (zero_extend' 32 imm))) ->
     exists st' s', run (execute_CSRImm c imm rd op) st = Some (RETIRE_SUCCESS, st')
       /\ exec_free (Execute.execute (CSRInstruction (csr_ci_imm op (ridx rd) (uint imm) cnum))) s = ONormal tt s'
       /\ rel st' s' /\ csr_rel tbl st' s'.(mpcsrs).

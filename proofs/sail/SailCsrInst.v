@@ -184,7 +184,7 @@ Section Inst.
       /\ rel st' s' /\ csr_rel csr_tblN st' s'.(mpcsrs).
   Proof.
     intros Hr Hc Hp Hm. exact (equiv_CSR_reg csr_tblN (fun st : sstate => st mscratch) (fun (st: sstate) (v: mword 32) => supd st mscratch v)
-      r_mscratch set_mscratch (fun _ : mword 32 => True) m340_hR (fun st cs v H _ => m340_hW st cs v H) m340_hWx m340_hTbl (Ox"340") (fun (_: sstate) (v: mword 32) => v)
+      r_mscratch set_mscratch (fun _ _ => True) m340_hR (fun st cs v H _ => m340_hW st cs v H) m340_hWx m340_hTbl (Ox"340") (fun (_: sstate) (v: mword 32) => v)
       m340_hRead (fun st v _ => m340_hWrite st v) m340_check m340_ext csr340_write_cb' csr340_read_cb' e340_344 e340_144
       832 Spec.CSR.MScratch m340_lookup m340_hGet m340_hSet m340_perm op rs1 rd st s Hr Hc Hp Hm (fun _ => I)).
   Qed.
@@ -196,7 +196,7 @@ Section Inst.
       /\ rel st' s' /\ csr_rel csr_tblN st' s'.(mpcsrs).
   Proof.
     intros Hr Hc Hp Hm. exact (equiv_CSR_imm csr_tblN (fun st : sstate => st mscratch) (fun (st: sstate) (v: mword 32) => supd st mscratch v)
-      r_mscratch set_mscratch (fun _ : mword 32 => True) m340_hR (fun st cs v H _ => m340_hW st cs v H) m340_hWx m340_hTbl (Ox"340") (fun (_: sstate) (v: mword 32) => v)
+      r_mscratch set_mscratch (fun _ _ => True) m340_hR (fun st cs v H _ => m340_hW st cs v H) m340_hWx m340_hTbl (Ox"340") (fun (_: sstate) (v: mword 32) => v)
       m340_hRead (fun st v _ => m340_hWrite st v) m340_check m340_ext csr340_write_cb' csr340_read_cb' e340_344 e340_144
       832 Spec.CSR.MScratch m340_lookup m340_hGet m340_hSet m340_perm op imm rd st s Hr Hc Hp Hm (fun _ => I)).
   Qed.
@@ -248,7 +248,7 @@ Section Inst.
       /\ rel st' s' /\ csr_rel csr_tblN st' s'.(mpcsrs).
   Proof.
     intros Hr Hc Hp Hm. exact (equiv_CSR_reg csr_tblN (fun st : sstate => st mtval) (fun (st: sstate) (v: mword 32) => supd st mtval v)
-      r_mtval set_mtval (fun _ : mword 32 => True) m343_hR (fun st cs v H _ => m343_hW st cs v H) m343_hWx m340_hTbl (Ox"343") (fun (_: sstate) (v: mword 32) => v)
+      r_mtval set_mtval (fun _ _ => True) m343_hR (fun st cs v H _ => m343_hW st cs v H) m343_hWx m340_hTbl (Ox"343") (fun (_: sstate) (v: mword 32) => v)
       m343_hRead (fun st v _ => m343_hWrite st v) m343_check m343_ext m343_wcb m343_rcb m343_n344 m343_n144
       835 Spec.CSR.MTVal m343_lookup m343_hGet m343_hSet m343_perm op rs1 rd st s Hr Hc Hp Hm (fun _ => I)).
   Qed.
@@ -260,7 +260,7 @@ Section Inst.
       /\ rel st' s' /\ csr_rel csr_tblN st' s'.(mpcsrs).
   Proof.
     intros Hr Hc Hp Hm. exact (equiv_CSR_imm csr_tblN (fun st : sstate => st mtval) (fun (st: sstate) (v: mword 32) => supd st mtval v)
-      r_mtval set_mtval (fun _ : mword 32 => True) m343_hR (fun st cs v H _ => m343_hW st cs v H) m343_hWx m340_hTbl (Ox"343") (fun (_: sstate) (v: mword 32) => v)
+      r_mtval set_mtval (fun _ _ => True) m343_hR (fun st cs v H _ => m343_hW st cs v H) m343_hWx m340_hTbl (Ox"343") (fun (_: sstate) (v: mword 32) => v)
       m343_hRead (fun st v _ => m343_hWrite st v) m343_check m343_ext m343_wcb m343_rcb m343_n344 m343_n144
       835 Spec.CSR.MTVal m343_lookup m343_hGet m343_hSet m343_perm op imm rd st s Hr Hc Hp Hm (fun _ => I)).
   Qed.
@@ -309,7 +309,7 @@ Section Inst.
       /\ rel st' s' /\ csr_rel csr_tblN st' s'.(mpcsrs).
   Proof.
     intros Hr Hc Hp Hm. exact (equiv_CSR_reg csr_tblN (fun st : sstate => apc (st mepc)) (fun (st: sstate) (v: mword 32) => supd st mepc (apc v))
-      r_mepc set_mepc (fun _ : mword 32 => True) m341_hR (fun st cs v H _ => m341_hW st cs v H) m341_hWx m340_hTbl (Ox"341") (fun (_: sstate) (v: mword 32) => apc v)
+      r_mepc set_mepc (fun _ _ => True) m341_hR (fun st cs v H _ => m341_hW st cs v H) m341_hWx m340_hTbl (Ox"341") (fun (_: sstate) (v: mword 32) => apc v)
       m341_hRead (fun st v _ => m341_hWrite st v) m341_check m341_ext m341_wcb m341_rcb m341_n344 m341_n144
       833 Spec.CSR.MEPC m341_lookup m341_hGet m341_hSet m341_perm op rs1 rd st s Hr Hc Hp Hm (fun _ => I)).
   Qed.
@@ -321,7 +321,7 @@ Section Inst.
       /\ rel st' s' /\ csr_rel csr_tblN st' s'.(mpcsrs).
   Proof.
     intros Hr Hc Hp Hm. exact (equiv_CSR_imm csr_tblN (fun st : sstate => apc (st mepc)) (fun (st: sstate) (v: mword 32) => supd st mepc (apc v))
-      r_mepc set_mepc (fun _ : mword 32 => True) m341_hR (fun st cs v H _ => m341_hW st cs v H) m341_hWx m340_hTbl (Ox"341") (fun (_: sstate) (v: mword 32) => apc v)
+      r_mepc set_mepc (fun _ _ => True) m341_hR (fun st cs v H _ => m341_hW st cs v H) m341_hWx m340_hTbl (Ox"341") (fun (_: sstate) (v: mword 32) => apc v)
       m341_hRead (fun st v _ => m341_hWrite st v) m341_check m341_ext m341_wcb m341_rcb m341_n344 m341_n144
       833 Spec.CSR.MEPC m341_lookup m341_hGet m341_hSet m341_perm op imm rd st s Hr Hc Hp Hm (fun _ => I)).
   Qed.
@@ -388,7 +388,7 @@ Section Inst.
       /\ rel st' s' /\ csr_rel csr_tblN st' s'.(mpcsrs).
   Proof.
     exact (equiv_CSR_reg csr_tblN (fun st : sstate => st mcause) (fun (st: sstate) (v: mword 32) => supd st mcause v)
-      (fun cs => Z.lor (Z.shiftl (r_mci cs) 31) (r_mcc cs)) wr_cause okw_cause m342_hR m342_hW m342_hWx m340_hTbl (Ox"342")
+      (fun cs => Z.lor (Z.shiftl (r_mci cs) 31) (r_mcc cs)) wr_cause (fun _ v => okw_cause v) m342_hR m342_hW m342_hWx m340_hTbl (Ox"342")
       (fun (_: sstate) (v: mword 32) => v)
       m342_hRead m342_hWrite m342_check m342_ext m342_wcb m342_rcb m342_n344 m342_n144
       834 Spec.CSR.MCause m342_lookup ef_getCSR_MCause ef_setCSR_MCause m342_perm op rs1 rd st s).
@@ -402,7 +402,7 @@ Section Inst.
       /\ rel st' s' /\ csr_rel csr_tblN st' s'.(mpcsrs).
   Proof.
     exact (equiv_CSR_imm csr_tblN (fun st : sstate => st mcause) (fun (st: sstate) (v: mword 32) => supd st mcause v)
-      (fun cs => Z.lor (Z.shiftl (r_mci cs) 31) (r_mcc cs)) wr_cause okw_cause m342_hR m342_hW m342_hWx m340_hTbl (Ox"342")
+      (fun cs => Z.lor (Z.shiftl (r_mci cs) 31) (r_mcc cs)) wr_cause (fun _ v => okw_cause v) m342_hR m342_hW m342_hWx m340_hTbl (Ox"342")
       (fun (_: sstate) (v: mword 32) => v)
       m342_hRead m342_hWrite m342_check m342_ext m342_wcb m342_rcb m342_n344 m342_n144
       834 Spec.CSR.MCause m342_lookup ef_getCSR_MCause ef_setCSR_MCause m342_perm op imm rd st s).

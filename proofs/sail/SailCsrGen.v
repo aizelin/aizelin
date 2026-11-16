@@ -37,9 +37,9 @@ Section Gen.
   Variable rdv : sstate -> mword 32.
   Variable wres : sstate -> mword 32 -> mword 32.
   Variable wst : sstate -> mword 32 -> sstate.
-  Variable okw : mword 32 -> Prop.
+  Variable okw : sstate -> mword 32 -> Prop.
   Hypothesis hRead : forall st, run (read_CSR c) st = Some (rdv st, st).
-  Hypothesis hWrite : forall st v, okw v -> run (write_CSR c v) st = Some (Ok (wres st v), wst st v).
+  Hypothesis hWrite : forall st v, okw st v -> run (write_CSR c v) st = Some (Ok (wres st v), wst st v).
   Hypothesis hCheck : forall acc st, run (check_CSR_result c Machine acc) st = Some (CSR_Check_OK tt, st).
   Hypothesis hExt : forall acc, ext_check_CSR c Machine acc = true.
   Hypothesis hCbW : forall st v, run (csr_id_write_callback c v) st = Some (tt, st).
@@ -48,7 +48,7 @@ Section Gen.
   Hypothesis hn144 : eq_vec c (Ox"144") = false.
 
   Lemma run_doCSR_gen_rw (op: csrop) (v: mword 32) (rd: regidx) (st: sstate) : st cur_privilege = Machine ->
-    okw (csr_nv op (rdv st) v) ->
+    okw st (csr_nv op (rdv st) v) ->
     run (doCSR c v rd op CSRReadWrite) st
     = Some (RETIRE_SUCCESS, sset (wst st (csr_nv op (rdv st) v)) (ridx rd) (rdv st)).
   Proof.
@@ -60,10 +60,10 @@ Section Gen.
     rewrite hn344, hn144. cbv iota beta. rewrite run_bind, run_ret. cbv iota beta.
     rewrite csr_rw_false. cbv iota. rewrite run_bind.
     change (match op with CSRRW => v | CSRRS => or_vec (rdv st) v | CSRRC => and_vec (rdv st) (not_vec v) end) with (csr_nv op (rdv st) v).
-    rewrite (hWrite _ _ Hok). cbv iota beta. rewrite run_bind0, run_bind0, wX_bits_run, hCbW, run_ret. reflexivity.
+    rewrite hWrite; [|exact Hok]. cbv iota beta. rewrite run_bind0, run_bind0, wX_bits_run, hCbW, run_ret. reflexivity.
   Qed.
 
-  Lemma run_doCSR_gen_w (v: mword 32) (rd: regidx) (st: sstate) : st cur_privilege = Machine -> okw v ->
+  Lemma run_doCSR_gen_w (v: mword 32) (rd: regidx) (st: sstate) : st cur_privilege = Machine -> okw st v ->
     run (doCSR c v rd CSRRW CSRWrite) st
     = Some (RETIRE_SUCCESS, sset (wst st v) (ridx rd) (zeros' 32)).
   Proof.
@@ -73,7 +73,7 @@ Section Gen.
     rewrite hExt. change (not true) with false. cbv iota.
     rewrite csr_ne_false. cbv iota beta. rewrite run_bind, run_ret. cbv iota beta.
     rewrite hn344, hn144. cbv iota beta. rewrite run_bind, run_ret. cbv iota beta.
-    rewrite csr_w_false. cbv iota. rewrite run_bind, (hWrite _ _ Hok). cbv iota beta.
+    rewrite csr_w_false. cbv iota. rewrite run_bind, hWrite; [|exact Hok]. cbv iota beta.
     rewrite run_bind0, run_bind0, wX_bits_run, hCbW, run_ret. reflexivity.
   Qed.
 
@@ -101,7 +101,7 @@ Section Gen.
   Proof. intros E. apply generic_eq_true in E. subst rd. apply ridx_zreg. Qed.
 
   Lemma run_doCSR_gen (op: csrop) (v: mword 32) (rd: regidx) (isz: bool) (st: sstate) : st cur_privilege = Machine ->
-    (wr_needed op isz -> okw (csr_nv op (rdv st) v)) ->
+    (wr_needed op isz -> okw st (csr_nv op (rdv st) v)) ->
     run (doCSR c v rd op (csr_access_type op (generic_eq rd zreg) isz)) st
     = Some (RETIRE_SUCCESS, csr_res op v rd isz st).
   Proof.
@@ -118,7 +118,7 @@ Section Gen.
   Qed.
 
   Lemma run_CSRReg_gen (rs1 rd: regidx) (op: csrop) (st: sstate) : st cur_privilege = Machine ->
-    (wr_needed op (generic_eq rs1 zreg) -> okw (csr_nv op (rdv st) (sget st (ridx rs1)))) ->
+    (wr_needed op (generic_eq rs1 zreg) -> okw st (csr_nv op (rdv st) (sget st (ridx rs1)))) ->
     run (execute_CSRReg c rs1 rd op) st = Some (RETIRE_SUCCESS, csr_res op (sget st (ridx rs1)) rd (generic_eq rs1 zreg) st).
   Proof.
     intros H Hok. unfold execute_CSRReg. rewrite run_bind, rX_bits_run. cbv iota beta.
@@ -126,7 +126,7 @@ Section Gen.
   Qed.
 
   Lemma run_CSRImm_gen (imm: mword 5) (rd: regidx) (op: csrop) (st: sstate) : st cur_privilege = Machine ->
-    (wr_needed op (eq_vec imm (zeros' 5)) -> okw (csr_nv op (rdv st) (zero_extend' 32 imm))) ->
+    (wr_needed op (eq_vec imm (zeros' 5)) -> okw st (csr_nv op (rdv st) (zero_extend' 32 imm))) ->
     run (execute_CSRImm c imm rd op) st = Some (RETIRE_SUCCESS, csr_res op (zero_extend' 32 imm) rd (eq_vec imm (zeros' 5)) st).
   Proof.
     intros H Hok. unfold execute_CSRImm. exact (run_doCSR_gen op _ rd _ st H Hok).
