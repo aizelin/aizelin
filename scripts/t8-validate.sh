@@ -208,7 +208,7 @@ fi
   for th in segment_main_cons ufetchable_ecall_cons; do echo "Print Assumptions T8LinkConsC3.$th."; done
   echo "Print Assumptions T8EcallFirstCons.ecall1_link_core_cons."
   for th in ia_det run_det steps_fun; do echo "Print Assumptions T8StepsFun.$th."; done
-  echo "Print Assumptions T8KernelSpT.ecall_exec_t."; echo "Print Assumptions T8ExecOutCongr.ExecOut_congr."; echo "Print Assumptions T8EcallFirstProdFinal.ecall1_link_final."; echo "Print Assumptions T8StepsRed.steps_redS."; echo "Print Assumptions T8RzRun3.sim_xos_z."; echo "Print Assumptions T8RzRun3.sim_xov_z."; for th in stepsSegsCZ_I_app pc_fold_redS okL_LI0; do echo "Print Assumptions T8SegI.$th."; done; for th in prod_first_seg prod_first_ecall_sim prod_ecall_sim_from_reset; do echo "Print Assumptions T8FirstSeg.$th."; done; echo "Print Assumptions T8EcallFirstSim.prod_ecall_sim_real."; fi
+  echo "Print Assumptions T8KernelSpT.ecall_exec_t."; echo "Print Assumptions T8ExecOutCongr.ExecOut_congr."; echo "Print Assumptions T8EcallFirstProdFinal.ecall1_link_final."; echo "Print Assumptions T8StepsRed.steps_redS."; echo "Print Assumptions T8RzRun3.sim_xos_z."; echo "Print Assumptions T8RzRun3.sim_xov_z."; for th in stepsSegsCZ_I_app pc_fold_redS okL_LI0; do echo "Print Assumptions T8SegI.$th."; done; for th in prod_first_seg prod_first_ecall_sim prod_ecall_sim_from_reset; do echo "Print Assumptions T8FirstSeg.$th."; done; echo "Print Assumptions T8EcallFirstSim.prod_ecall_sim_real."; echo "Print Assumptions T8EcallFirstSim.prod_first_round_sim."; fi
 } > "$R/T8Assump2.v"
 kf=(); [ $KERNEL = 1 ] && kf=(-Q "$KB" '')
 (cd "$R" && rocq c "${pflags[@]}" "${kf[@]}" T8Assump2.v > T8Assump2.log 2>&1) || { head -30 "$R/T8Assump2.log"; exit 1; }
