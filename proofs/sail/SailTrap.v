@@ -101,8 +101,9 @@ Qed.
 
 Section TH.
   Variable ctx : ExceptionContext.
+  Variable xv : option (mword 32).
   Hypothesis Hgen : generate_trap_event (Exception ctx) = returnM tt.
-  Hypothesis Hval : xtval_exception_value (ExceptionContext_trap ctx) (ExceptionContext_excinfo ctx) = None.
+  Hypothesis Hval : xtval_exception_value (ExceptionContext_trap ctx) (ExceptionContext_excinfo ctx) = xv.
   Hypothesis Hgva : xtval_is_gva ctx = false.
   Hypothesis Hi2 : ExceptionContext_excinfo2 ctx = None.
   Hypothesis Hinst : ExceptionContext_excinst ctx = None.
@@ -112,7 +113,7 @@ Section TH.
     exists st' tvec, run (trap_handler_inner Machine (Exception ctx) pc) st = Some (tvec, st')
       /\ st' mstatus = trap_ms (st mstatus) p
       /\ st' mcause = trap_mcause (st mcause) (exceptionType_bits_forwards (ExceptionContext_trap ctx))
-      /\ st' mtval = zeros' 32 /\ st' mepc = pc /\ st' cur_privilege = Machine
+      /\ st' mtval = tval xv /\ st' mepc = pc /\ st' cur_privilege = Machine
       /\ tvec = concat_vec (_get_Mtvec_Base (st mtvec)) (('b"00") : mword 2)
       /\ forall r : register, r <> mcause -> r <> mstatus -> r <> mtval -> r <> mtval2 -> r <> mtinst -> r <> mepc -> r <> cur_privilege -> st' r = st r.
   Proof.
@@ -140,7 +141,7 @@ Section TH.
     exists st', run (handle_exception ctx) st = Some (tt, st')
       /\ st' mstatus = trap_ms (st mstatus) p
       /\ st' mcause = trap_mcause (st mcause) (exceptionType_bits_forwards (ExceptionContext_trap ctx))
-      /\ st' mtval = zeros' 32 /\ st' mepc = st PC /\ st' cur_privilege = Machine
+      /\ st' mtval = tval xv /\ st' mepc = st PC /\ st' cur_privilege = Machine
       /\ st' nextPC = concat_vec (_get_Mtvec_Base (st mtvec)) (('b"00") : mword 2)
       /\ forall r : register, r <> mcause -> r <> mstatus -> r <> mtval -> r <> mtval2 -> r <> mtinst -> r <> mepc
                               -> r <> cur_privilege -> r <> nextPC -> st' r = st r.

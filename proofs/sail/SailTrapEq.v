@@ -231,7 +231,7 @@ Section Core.
   Proof.
     intros Hrel Hcsr Hmst Hmtv Hp Hcp Hmd.
     destruct (hyps_ecall p) as (Hgen & Hval & Hgva).
-    destruct (run_handle_exception (ctx_ecall p) Hgen Hval Hgva eq_refl eq_refl st p Hp Hcp (mtv_dir st _ Hmtv))
+    destruct (run_handle_exception (ctx_ecall p) None Hgen Hval Hgva eq_refl eq_refl st p Hp Hcp (mtv_dir st _ Hmtv))
       as (st1 & R1 & M1 & C1 & V1 & E1 & P1 & T1 & F1).
     assert (Hs : (mpmode s = Spec.Machine.Machine /\ code_of p = 11) \/ (mpmode s = Spec.Machine.User /\ code_of p = 8)).
     { destruct Hp as [H|H]; subst p; [left|right]; split; try exact Hmd; reflexivity. }
@@ -259,7 +259,7 @@ Section Core.
   Proof.
     intros Hrel Hcsr Hmst Hmtv Hp Hcp Hmd.
     destruct (hyps_ebreak (st PC)) as (Hgen & Hval & Hgva).
-    destruct (run_handle_exception (ctx_ebreak (st PC)) Hgen Hval Hgva eq_refl eq_refl st p Hp Hcp (mtv_dir st _ Hmtv))
+    destruct (run_handle_exception (ctx_ebreak (st PC)) None Hgen Hval Hgva eq_refl eq_refl st p Hp Hcp (mtv_dir st _ Hmtv))
       as (st1 & R1 & M1 & C1 & V1 & E1 & P1 & T1 & F1).
     destruct (exec_Ebreak s) as (s' & E & Tr).
     assert (HC : uint (st1 mcause) = 3).
