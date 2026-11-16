@@ -8,7 +8,8 @@ From Coq Require Import ZArith List Lia Bool.
 From Stdlib Require Import Zmod.
 Require Import riscv.Utility.Utility riscv.Utility.Words32Naive riscv.Utility.MkMachineWidth.
 Require Import riscv.Spec.Decode.
-Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Link t8.T8LinkSegMain6 t8.T8LinkSegMain9 t8.T8StepsRed t8.T8RzSeg.
+Require Import compcert.common.Values compcert.common.Memory compcert.riscV.Asm.
+Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Link t8.T8LinkSegMain6 t8.T8LinkSegMain9 t8.T8StepsRed t8.T8RzSeg t8.T8Kernel.
 Import ListNotations.
 Local Open Scope Z_scope.
 
@@ -58,5 +59,24 @@ Qed.
 
 Lemma fredR_app l1 l2 s : fredR (l1 ++ l2) s = fredR l2 (fredR l1 s).
 Proof. unfold fredR. apply fold_left_app. Qed.
+
+
+(** * Listes d'instructions des deux segments de boucle du producteur (étape 2, définitions)
+
+    [Lsr tk] : de la reprise 0x2078 (retour de [sys_send]) à l'[ecall] de [sys_yield] (0x2094) : [jalr] de retour (0x2078), test
+    de fin de message [lbu]/[beq] (0x2048..0x2058), puis, selon [tk] (branche [beq] prise : octet suivant nul), [addi x8 x0 0] (0x2064)
+    ou [addi x8 x8 1 ; jal x0] (0x205c, 0x2060), puis [jal x1 sys_yield] (0x2068) et [addi x17 x0 0] (0x2090).
+    [Lyr] : de la reprise 0x2098 (retour de [sys_yield]) à l'[ecall] de [sys_send] (0x2074) : [jalr] (0x2098), [jal x0] vers
+    l'étiquette 14 (0x206c), [addi x10 x0 0 ; auipc ; addi ; add ; lbu] (0x2030..0x2040), [jal x1 sys_send] (0x2044), [addi x17 x0 1] (0x2070). *)
+Definition Lsr (tk : bool) : list InstructionI :=
+  [Jalr 0 1 0; Auipc 12 0; Addi 12 12 88; Decode.Add 15 12 8; Lbu 14 15 1; Beq 14 0 12]
+  ++ (if tk then [Addi 8 0 0] else [Addi 8 8 1; Jal 0 8])
+  ++ [Jal 1 40; Addi 17 0 0].
+
+Definition Lyr : list InstructionI :=
+  [Jalr 0 1 0; Jal 0 (-60); Addi 10 0 0; Auipc 11 0; Addi 11 11 108; Decode.Add 13 11 8; Lbu 11 13 0; Jal 1 44; Addi 17 0 1].
+
+Definition SimAt (addr : block -> Z -> Z) (rs : regset) (mm : Memory.Mem.mem) (u : st) : Prop :=
+  srel addr rs u /\ mrel addr mm u /\ Rz u.
 
 Print Assumptions steps_redR.
