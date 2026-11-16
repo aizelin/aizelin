@@ -97,7 +97,7 @@ Ltac trueeq Hk :=
 
 
 (** [misa] du cœur : lecture seule, 0x40101100 (MXL = 1, I, M, U). *)
-Definition misa_coeur : mword 32 := mword_of_int 1074008320.
+Definition misa_coeur : mword 32 := mword_of_int 1074794752.
 
 Lemma ce_M_run (st: sstate) : st misa = misa_coeur -> run (currentlyEnabled Ext_M) st = Some (true, st).
 Proof. intros H. unfold misa_coeur in H. cbv. rewrite H. cbv. reflexivity. Qed.
