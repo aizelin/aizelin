@@ -72,7 +72,27 @@ Proof.
   intros s2 (Hp2 & Hz2). exact (Hp2 Hz2).
 Qed.
 
+
+Lemma sim_xor_z rs m bs o1 nn (Ls' : list segc) (Post : st -> Prop)
+  (HPC : rs PC = Vptr bs Ptrofs.zero)
+  (HRA : rs (IR X1) = Vptr bf o1)
+  (Hrng : 0 <= addr bf (Ptrofs.unsigned o1) < M32) (Hal : addr bf (Ptrofs.unsigned o1) mod 4 = 0)
+  (Hcont : forall s2, Rz s2 ->
+     srel addr ((set_pair (One (IR X10)) (Vint nn) (undef_caller_save_regs rs)) # PC <- (rs (IR X1))) s2 ->
+     mrel addr m s2 -> stepsSegsCZ addr Ls' s2 Post) :
+  forall s, Rz s -> srel addr rs s -> mrel addr m s ->
+    stepsSegsCZ addr ((m, ZToReg (Int.unsigned nn), recv_code) :: Ls') s Post.
+Proof.
+  intros s Hz S M. cbn [stepsSegsCZ].
+  assert (HS : stepsEc addr m (ZToReg (Int.unsigned nn)) recv_code s (fun s2 => Rz s2 -> stepsSegsCZ addr Ls' s2 Post)).
+  { eapply (sim_ext_recv_c addr rs m s nn bs bf o1 (ZToReg (Int.unsigned nn)) S M HPC HRA eq_refl Hrng Hal).
+    intros s2 S2 M2 Hz2. exact (Hcont s2 Hz2 S2 M2). }
+  refine (stepsEcZ_mono _ _ _ _ _ _ _ _ (Rz_stepsEcZ addr m _ _ segOK_recv s _ Hz HS)).
+  intros s2 (Hp2 & Hz2). exact (Hp2 Hz2).
+Qed.
+
 End RunXZ.
 
+Print Assumptions sim_xor_z.
 Print Assumptions sim_xos_z.
 Print Assumptions sim_xov_z.
