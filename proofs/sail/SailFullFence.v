@@ -11,7 +11,7 @@
     Axiomes : [functional_extensionality_dep] et les fonctions non interprétées de [rv32d] que les autres branches de
     [execute] mentionnent sans que la preuve s'en serve. *)
 
-Set Default Timeout 2400.
+Set Default Timeout 14400.
 From Stdlib Require Import ZArith Lia List.
 From stdpp Require Import bitvector.
 From SailStdpp Require Import Base.

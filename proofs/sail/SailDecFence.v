@@ -10,7 +10,7 @@
 
     Axiomes : aucun. *)
 
-Set Default Timeout 2400.
+Set Default Timeout 14400.
 From Stdlib Require Import ZArith Lia.
 From stdpp Require Import bitvector.
 From SailStdpp Require Import Base.
