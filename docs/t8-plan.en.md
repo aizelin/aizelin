@@ -112,7 +112,7 @@ The producer round (`producer.dis`, `main` 0x2018, `sys_send` 0x2070, `sys_yield
 **Correction (2026-11-16): confinement is already proved on the simulation side.** `T8Conf.confined_prod` / `confined_cons` and `T8SemC.producer_run_loop_sys_c` / `consumer_run_loop_sys_c` (`Forall (Confined …) Ls`, all producer rounds, consumer without-message path) establish the fact stated above; no confinement lemma remains to be written. What is left is composition: at each `ecall` of `T8LoopRound.producer_rounds`, apply the kernel contract `ecall_contract_conf` with the `Confined` of the matching segment of `producer_run_loop_sys_c` (same `addr = laddr …`, same `cfgP0`), to get `srel`/`mrel` on return; plus the consumer counterpart (consumer user segments on the kernel side, without-message path only).
 
 
-**Consumer confinement, message path (2026-11-16)**: cannot be stated. This path has no CompCert execution (, : the  to port  is stuck in ; L5 option A, out of scope), so there is no CompCert memory or segment to attach a  to. / cover the first ;  covers the no-message path. Unblocking needs option B (port declared volatile, consumer binary modified) or a port semantics; owner decision.
+**Consumer confinement, message path (2026-11-16)**: cannot be stated. This path has no CompCert execution (`consumer_msg_prefix`, `sw_vint_stuck`: the `sw` to port `0x1001200c` is stuck in `Asm.exec_instr`; L5 option A, out of scope), so there is no CompCert memory or segment to attach a `Confined` to. `confined_cons`/`Vinv_C` cover the first `ecall`; `consumer_run_loop_sys_c` covers the no-message path. Unblocking needs option B (port declared volatile, consumer binary modified) or a port semantics; owner decision.
 
 ## Replay prerequisites
 
