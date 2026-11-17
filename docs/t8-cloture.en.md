@@ -13,6 +13,7 @@ Draft (branch `t8-compcert-riscv-coq`, nothing in `main`). What remains a named 
 | Output port | `0x1001200c` outside T8's scope (L5 option A, project owner's decision, 2026-11-12); only the byte check (`T8Validate`) covers it; option B would not close it either (`Nonempty` permission block, `exec_store` stuck; the volatile event exists only before `Asmexpand`) | [t8-l5-port-de-sortie.en.md](t8-l5-port-de-sortie.en.md) |
 | CompCert parameters | `T8SemC` conditional on `external_functions_sem = sys_sem` and `Archi.ptr64 = false`; `Asm.high_half`, `low_half`, `inline_assembly_sem` | `T8SemC`, `T8SemCW` |
 | Kernel/simulation composition | to close in L6: gluing `ecall_contract_conf` to the CompCert confinement at each `ecall`, identifying `s_e` with the simulation state (rounds ≥ 2) | `T8RoundCon`, `T8RoundSim` |
+| `RoundJoint`, `StartLog` | kernel queue ↔ producer messages: one round seen together (`round_full_conA` + `round_sim`, `a1 = wk (nxt k)`, queue not full); log `[wk 0]` after the first `ecall` (hypotheses of `producer_queue`, not proved) | `T8ProdQueue` |
 
 ## Lines to carry over at merge
 
