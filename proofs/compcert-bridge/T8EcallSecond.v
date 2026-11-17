@@ -104,7 +104,7 @@ Proof.
   assert (Hnpc : RiscvMachine.getNextPc m2 = Utility.add (RiscvMachine.getPc m2) (ZToReg 4)) by exact Hnpc2.
   destruct (segment_loop_nz m2 (h_pmpcfg0 h22) h22 mc2 0 101 HE2 Hcfg2 ltac:(lia) ltac:(lia) Hpc2 Hnpc H1r H8r
               ltac:(vm_compute; reflexivity))
-    as (mp' & s'' & Hd & HMC & Hinv & R & Hpc' & H17 & H1 & H8 & Hz).
+    as (mp' & s'' & Hd & HMC & Hinv & R & Hpc' & H17 & H1 & H8 & Hz & HeqS).
   destruct (mp_as_sP DomU h22 _ mp' R) as (mu2 & mcu2 & Hmp). subst mp'.
   pose proof (detsteps_runN 10 _ _ Hd) as DS2.
   pose proof (modeRun_of_chain User 10 _ _ Hd HMC) as HU10.

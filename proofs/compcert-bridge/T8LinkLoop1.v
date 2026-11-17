@@ -18,7 +18,7 @@ Require Import riscv.Platform.RiscvMachine riscv.Platform.MinimalMMIO riscv.Plat
 Require Import processor.PrivPlatform processor.PmpSpec riscv.Spec.CSRField.
 Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Ext t8.T8Real t8.T8LinkDet t8.T8LinkPriv t8.T8LinkPriv4 t8.T8LinkPrivG t8.T8LinkPrivG2
   t8.T8LinkPriv6 t8.T8LinkPriv7 t8.T8LinkPriv8 t8.T8LinkCrt0 t8.T8Link t8.T8LinkSegMain t8.T8LinkSegMain5 t8.T8LinkSegMain6
-  t8.T8LinkSegMain7 t8.T8LinkSegMain9 t8.T8LinkSegMain10 t8.T8LinkSegModes t8.T8Kernel t8.T8Rz t8.T8LinkSegRz.
+  t8.T8LinkSegMain7 t8.T8LinkSegMain9 t8.T8LinkSegMain10 t8.T8LinkSegModes t8.T8Kernel t8.T8Rz t8.T8LinkSegRz t8.T8RzSeg t8.T8StepsRed t8.T8RoundSim.
 Import ListNotations.
 Local Open Scope Z_scope.
 
@@ -54,6 +54,26 @@ Section Loop.
     refine (one_step Dom cs md mem0 xa0 (Jalr 0 rs 0) a s _ mp Hlo Hhi Hpc R Hinv HF
               (leakP_jalr Dom cs md 0 rs 0 (start s) H1) (ns_leak_jalr 0 rs 0) (ns_exec_jalr 0 rs 0) _).
     apply stepGP_jalr; [lia | exact H1 | rewrite step_jalr0 by exact Hal; reflexivity].
+  Qed.
+
+  Lemma jv_2048 s : getr s 1 = ZToReg 0x2048 -> jv s 1 = ZToReg 0x2048.
+  Proof. intros H. unfold jv. rewrite H. vm_compute. reflexivity. Qed.
+  Lemma jv_206c s : getr s 1 = ZToReg 0x206c -> jv s 1 = ZToReg 0x206c.
+  Proof. intros H. unfold jv. rewrite H. vm_compute. reflexivity. Qed.
+
+  (** [jalr0_step] avec l'état de [step_jalr0_gen] (adresse masquée [jv]) : celui de [redR]. *)
+  Theorem jalr0_step_gen Dom cs md (mem0 : Mem) xa0 rs a s (mp : MPrivMachine) :
+    0 <= rs < 32 ->
+    0x2000 <= a -> a + 4 <= 0x3000 -> pc s = ZToReg a -> Rpm Dom cs md (start s) mp -> code_inv mem0 xa0 mp ->
+    FetchOK cs md mem0 xa0 a (Jalr 0 rs 0) ->
+    Zmod.unsigned (jv s rs) mod 4 = 0 ->
+    exists mp', det_run interp_action_priv (runN 1) mp tt mp' /\ code_inv mem0 xa0 mp' /\
+      Rpm Dom cs md (start (mkst (regs s) (jv s rs) (jv s rs))) mp'.
+  Proof.
+    intros H1 Hlo Hhi Hpc R Hinv HF Hal.
+    refine (one_step Dom cs md mem0 xa0 (Jalr 0 rs 0) a s _ mp Hlo Hhi Hpc R Hinv HF
+              (leakP_jalr Dom cs md 0 rs 0 (start s) H1) (ns_leak_jalr 0 rs 0) (ns_exec_jalr 0 rs 0) _).
+    apply stepGP_jalr; [lia | exact H1 | rewrite step_jalr0_gen by exact Hal; reflexivity].
   Qed.
 
   (** [Beq a b imm] : le saut éventuel est celui de [step_beq]. *)
@@ -95,15 +115,17 @@ Section Loop.
     FetchOK cs md mem0 xa0 0x2054 (Lbu 14 15 1) ->
     exists mp' s', det_run interp_action_priv (runN 5) mp tt mp' /\ code_inv mem0 xa0 mp' /\ Rpm Dom cs md (start s') mp' /\
       pc s' = ZToReg 0x2058 /\ getr s' 14 = ZToReg v /\ getr s' 8 = ZToReg k /\ getr s' 1 = ZToReg 0x2048 /\ Rz s' /\
-      ModeChain md 5 mp.
+      ModeChain md 5 mp /\
+      s' = fredR [Jalr 0 1 0; Auipc 12 0; Addi 12 12 88; Add 15 12 8; Lbu 14 15 1] s.
   Proof.
     intros Hpc H1 H8 Hb Hz R Hinv FJ FA FL.
-    assert (Hal : Zmod.unsigned (getr s 1) mod 4 = 0).
-    { rewrite H1, unsigned_zreg. rewrite (Z.mod_small 0x2048 4294967296) by lia. reflexivity. }
-    destruct (jalr0_step Dom cs md mem0 xa0 1 0x2078 s mp ltac:(lia) ltac:(lia) ltac:(lia) Hpc R Hinv FJ Hal)
+    assert (Hjv : jv s 1 = ZToReg 0x2048) by exact (jv_2048 s H1).
+    assert (Hal : Zmod.unsigned (jv s 1) mod 4 = 0).
+    { rewrite Hjv, unsigned_zreg. rewrite (Z.mod_small 0x2048 4294967296) by lia. reflexivity. }
+    destruct (jalr0_step_gen Dom cs md mem0 xa0 1 0x2078 s mp ltac:(lia) ltac:(lia) ltac:(lia) Hpc R Hinv FJ Hal)
       as (mpJ & HdJ & HiJ & RJ).
-    set (sJ := mkst (regs s) (getr s 1) (getr s 1)) in *.
-    assert (HpcJ : pc sJ = ZToReg 0x2048) by (subst sJ; cbn [pc]; exact H1).
+    set (sJ := mkst (regs s) (jv s 1) (jv s 1)) in *.
+    assert (HpcJ : pc sJ = ZToReg 0x2048) by (subst sJ; cbn [pc]; exact Hjv).
     assert (H1J : getr sJ 1 = ZToReg 0x2048) by (subst sJ; rewrite getr_mkst; exact H1).
     assert (H8J : getr sJ 8 = ZToReg k) by (subst sJ; rewrite getr_mkst; exact H8).
     assert (HzJ : Rz sJ) by (subst sJ; exact (Rz_mkst _ _ _ Hz)).
@@ -141,7 +163,7 @@ Section Loop.
       as (mpL & HdL & HiL & RL).
     set (sL := adv (setr sA 14 (@Utility.uInt8ToReg W _ (Zmod.of_Z (2^8) (rdb sA (Utility.add (getr sA 15) (ZToReg 1))))))) in *.
     exists mpL, sL.
-    refine (conj _ (conj HiL (conj RL (conj _ (conj _ (conj _ (conj _ (conj _ _)))))))).
+    refine (conj _ (conj HiL (conj RL (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _))))))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ HdJ HdA) HdL).
     - subst sL. exact (pc_adv_setr _ _ _ 0x2054 HpcA).
     - subst sL. rewrite (gs_same sA 14) by lia.
@@ -155,6 +177,7 @@ Section Loop.
       exact (chain_seq md (1 + 3) 1 mp mpA DA
                (chain_seq md 1 3 mp mpJ HdJ (chain_one md mp (proj2 (proj2 R))) HMA)
                (chain_one md mpA (proj2 (proj2 RA)))).
+    - subst sL. reflexivity.
   Qed.
   Lemma getr_setr_same (s : st) r v : r <> 0 -> getr (setr s r v) r = v.
   Proof.
@@ -186,7 +209,8 @@ Section Loop.
     FetchOK cs md mem0 xa0 0x2068 (Jal 1 40) -> FetchAll cs md mem0 xa0 0x2090 [Addi 17 0 0] ->
     exists mp' s', det_run interp_action_priv (runN 2) mp tt mp' /\ code_inv mem0 xa0 mp' /\ Rpm Dom cs md (start s') mp' /\
       pc s' = ZToReg 0x2094 /\ getr s' 17 = ZToReg 0 /\ getr s' 1 = ZToReg 0x206c /\
-      (forall r, r <> 1 -> r <> 17 -> getr s' r = getr s r) /\ Rz s' /\ ModeChain md 2 mp.
+      (forall r, r <> 1 -> r <> 17 -> getr s' r = getr s r) /\ Rz s' /\ ModeChain md 2 mp /\
+      s' = fredR [Jal 1 40; Addi 17 0 0] s.
   Proof.
     intros Hpc Hz R Hinv FJ FA.
     assert (Hal : Zmod.unsigned (Utility.add (pc s) (ZToReg 40)) mod 4 = 0).
@@ -201,7 +225,7 @@ Section Loop.
     destruct (straight_line Dom cs md mem0 xa0 lC 0x2090 sJ mpJ HlC ltac:(lia) ltac:(cbn; lia) HpcJ RJ HiJ FA)
       as (mpC & HdC & HiC & RC & HMC).
     exists mpC, (run_red lC sJ).
-    refine (conj (det_run_runN_app _ _ _ _ _ HdJ HdC) (conj HiC (conj RC (conj _ (conj _ (conj _ (conj _ (conj _ _)))))))).
+    refine (conj (det_run_runN_app _ _ _ _ _ HdJ HdC) (conj HiC (conj RC (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _))))))))).
     - subst lC. cbn [run_red fold_left red]. rewrite pc_adv, pc_setr, HpcJ. rewrite zadd_zreg. reflexivity.
     - subst lC. cbn [run_red fold_left red]. rewrite gs_same by lia. rewrite getr_zero, zadd_zreg. reflexivity.
     - subst lC. cbn [run_red fold_left red]. rewrite gs_other by lia.
@@ -210,6 +234,7 @@ Section Loop.
       subst sJ. rewrite getr_mkst, getr_setr_other by lia. reflexivity.
     - exact (Rz_run_red lC sJ HlC HzJ).
     - exact (chain_seq md 1 1 mp mpJ HdJ (chain_one md mp (proj2 (proj2 R))) (chain_one md mpJ (proj2 (proj2 RJ)))).
+    - reflexivity.
   Qed.
 
   Theorem loop_tail_nz Dom cs md (mem0 : Mem) xa0 (s : st) (mp : MPrivMachine) (k v : Z) (Hv : 0 < v < 256) :
@@ -219,7 +244,8 @@ Section Loop.
     FetchAll cs md mem0 xa0 0x2090 [Addi 17 0 0] ->
     exists mp' s', det_run interp_action_priv (runN 5) mp tt mp' /\ code_inv mem0 xa0 mp' /\ Rpm Dom cs md (start s') mp' /\
       pc s' = ZToReg 0x2094 /\ getr s' 17 = ZToReg 0 /\ getr s' 8 = ZToReg (k + 1) /\ getr s' 1 = ZToReg 0x206c /\ Rz s' /\
-      ModeChain md 5 mp.
+      ModeChain md 5 mp /\
+      s' = fredR [Beq 14 0 12; Addi 8 8 1; Jal 0 8; Jal 1 40; Addi 17 0 0] s.
   Proof.
     intros Hpc H14 H8 Hz R Hinv FB FA FJ0 FJ1 FY.
     assert (Hne : Utility.reg_eqb (getr s 14) (getr s 0) = false) by (rewrite H14, getr_zero; exact (reg_eqb_v0 v Hv)).
@@ -250,9 +276,9 @@ Section Loop.
     assert (H8J : getr sJ 8 = ZToReg (k + 1)) by (subst sJ; rewrite getr_mkst_setr0; exact H8A).
     assert (HzJ : Rz sJ) by (subst sJ; exact (Rz_mkst _ _ _ (Rz_setr _ 0 _ ltac:(lia) HzA))).
     destruct (loop_yield Dom cs md mem0 xa0 sJ mpJ HpcJ HzJ RJ HiJ FJ1 FY)
-      as (mpY & sY & HdY & HiY & RY & HpcY & H17 & H1 & Hoth & HzY & HMY).
+      as (mpY & sY & HdY & HiY & RY & HpcY & H17 & H1 & Hoth & HzY & HMY & EqY).
     exists mpY, sY.
-    refine (conj _ (conj HiY (conj RY (conj HpcY (conj H17 (conj _ (conj H1 (conj HzY _)))))))).
+    refine (conj _ (conj HiY (conj RY (conj HpcY (conj H17 (conj _ (conj H1 (conj HzY (conj _ _))))))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ HdB HdA) HdJ) HdY).
     - rewrite (Hoth 8) by lia. exact H8J.
     - pose proof (det_run_runN_app _ _ _ _ _ HdB HdA) as DA.
@@ -262,6 +288,11 @@ Section Loop.
                   (chain_seq md 1 1 mp mpB HdB (chain_one md mp (proj2 (proj2 R))) HMA)
                   (chain_one md mpA (proj2 (proj2 RA))))
                HMY).
+    - rewrite EqY.
+      replace [Beq 14 0 12; Addi 8 8 1; Jal 0 8; Jal 1 40; Addi 17 0 0] with ([Beq 14 0 12; Addi 8 8 1; Jal 0 8] ++ [Jal 1 40; Addi 17 0 0]) by reflexivity.
+      rewrite fredR_app. f_equal.
+      assert (E1 : redR (Beq 14 0 12) s = adv s) by (unfold redR; rewrite Hne; reflexivity).
+      unfold fredR. cbn [fold_left]. rewrite E1. reflexivity.
   Qed.
 
   Theorem loop_tail_z Dom cs md (mem0 : Mem) xa0 (s : st) (mp : MPrivMachine) :
@@ -270,7 +301,8 @@ Section Loop.
     FetchOK cs md mem0 xa0 0x2068 (Jal 1 40) -> FetchAll cs md mem0 xa0 0x2090 [Addi 17 0 0] ->
     exists mp' s', det_run interp_action_priv (runN 4) mp tt mp' /\ code_inv mem0 xa0 mp' /\ Rpm Dom cs md (start s') mp' /\
       pc s' = ZToReg 0x2094 /\ getr s' 17 = ZToReg 0 /\ getr s' 8 = ZToReg 0 /\ getr s' 1 = ZToReg 0x206c /\ Rz s' /\
-      ModeChain md 4 mp.
+      ModeChain md 4 mp /\
+      s' = fredR [Beq 14 0 12; Addi 8 0 0; Jal 1 40; Addi 17 0 0] s.
   Proof.
     intros Hpc H14 Hz R Hinv FB FA FJ1 FY.
     assert (Heq : Utility.reg_eqb (getr s 14) (getr s 0) = true) by (rewrite H14, getr_zero; exact reg_eqb_00).
@@ -292,15 +324,20 @@ Section Loop.
     { subst sA lA. cbn [run_red fold_left red]. rewrite gs_same by lia. rewrite getr_zero, zadd_zreg. reflexivity. }
     assert (HzA : Rz sA) by (subst sA; exact (Rz_run_red lA sB HlA HzB)).
     destruct (loop_yield Dom cs md mem0 xa0 sA mpA HpcA HzA RA HiA FJ1 FY)
-      as (mpY & sY & HdY & HiY & RY & HpcY & H17 & H1 & Hoth & HzY & HMY).
+      as (mpY & sY & HdY & HiY & RY & HpcY & H17 & H1 & Hoth & HzY & HMY & EqY).
     exists mpY, sY.
-    refine (conj _ (conj HiY (conj RY (conj HpcY (conj H17 (conj _ (conj H1 (conj HzY _)))))))).
+    refine (conj _ (conj HiY (conj RY (conj HpcY (conj H17 (conj _ (conj H1 (conj HzY (conj _ _))))))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ HdB HdA) HdY).
     - rewrite (Hoth 8) by lia. exact H8A.
     - pose proof (det_run_runN_app _ _ _ _ _ HdB HdA) as DA.
       exact (chain_seq md (1 + 1) 2 mp mpA DA
                (chain_seq md 1 1 mp mpB HdB (chain_one md mp (proj2 (proj2 R))) HMA)
                HMY).
+    - rewrite EqY.
+      replace [Beq 14 0 12; Addi 8 0 0; Jal 1 40; Addi 17 0 0] with ([Beq 14 0 12; Addi 8 0 0] ++ [Jal 1 40; Addi 17 0 0]) by reflexivity.
+      rewrite fredR_app. f_equal.
+      assert (E1 : redR (Beq 14 0 12) s = mkst (regs s) (Utility.add (pc s) (ZToReg 12)) (Utility.add (pc s) (ZToReg 12))) by (unfold redR; rewrite Heq; reflexivity).
+      unfold fredR. cbn [fold_left]. rewrite E1. reflexivity.
   Qed.
 End Loop.
 

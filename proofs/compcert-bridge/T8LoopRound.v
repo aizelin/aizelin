@@ -124,14 +124,14 @@ Proof.
   destruct (Z.eq_dec k 19) as [E19 | N19].
   - subst k.
     destruct (segment_loop_z m2 (h_pmpcfg0 h22) h22 mc2 HE Hcfg Hpc Hnpc' H1 H8 ltac:(vm_compute; reflexivity))
-      as (mp' & s'' & Hd & HMC & Hinv & R' & Hpc' & H17 & H1' & H8' & Hz).
+      as (mp' & s'' & Hd & HMC & Hinv & R' & Hpc' & H17 & H1' & H8' & Hz & HeqS).
     replace (nxt 19) with 0 by (unfold nxt; reflexivity).
     exact (round_seg cs curp ctxs qs R m2 mc2 h22 HD Hpa Huh Hnpc Hus Hca Hpp Hab HDI Hw0 9 mp' s'' 0x2094 0 0x206c Hd HMC Hinv R' Hz Hpc' H8' H1' Hfet).
   - assert (Hk18 : 0 <= k <= 18) by lia.
     assert (Hv := bytes_nz (Z.to_nat k) ltac:(lia)).
     replace (S (Z.to_nat k)) with (Z.to_nat (k + 1)) in Hv by lia.
     destruct (segment_loop_nz m2 (h_pmpcfg0 h22) h22 mc2 k _ HE Hcfg Hk18 Hv Hpc Hnpc' H1 H8 eq_refl)
-      as (mp' & s'' & Hd & HMC & Hinv & R' & Hpc' & H17 & H1' & H8' & Hz).
+      as (mp' & s'' & Hd & HMC & Hinv & R' & Hpc' & H17 & H1' & H8' & Hz & HeqS).
     replace (nxt k) with (k + 1) by (unfold nxt; apply Z.eqb_neq in N19; destruct (k =? 19) eqn:E; [congruence | reflexivity]).
     exact (round_seg cs curp ctxs qs R m2 mc2 h22 HD Hpa Huh Hnpc Hus Hca Hpp Hab HDI Hw0 10 mp' s'' 0x2094 (k + 1) 0x206c Hd HMC Hinv R' Hz Hpc' H8' H1' Hfet).
 Qed.
@@ -152,7 +152,7 @@ Proof.
             Zmod.unsigned (RiscvMachine.getPc (getMachine (mpbase mp0))) mod 4 = 0)
     by (intros mp0 Hp Hi; exact (ufetchable_ecall_prod m2 (h_pmpcfg0 h22) h22 mp0 HE Hcfg Hi Hp)).
   destruct (segment_yield_back m2 (h_pmpcfg0 h22) h22 mc2 k HE Hcfg Hk Hpc Hnpc' H1 H8)
-    as (mp' & s'' & Hd & HMC & Hinv & R' & Hpc' & H17 & H8' & H1' & Hz).
+    as (mp' & s'' & Hd & HMC & Hinv & R' & Hpc' & H17 & H8' & H1' & Hz & HeqS).
   exact (round_seg cs curp ctxs qs R m2 mc2 h22 HD Hpa Huh Hnpc Hus Hca Hpp Hab HDI Hw0 9 mp' s'' 0x2074 k 0x2048 Hd HMC Hinv R' Hz Hpc' H8' H1' Hfet).
 Qed.
 
