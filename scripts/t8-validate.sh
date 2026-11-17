@@ -13,6 +13,7 @@
 # (bedrock2 construit par scripts/j0-build.sh ; B = racine de bedrock2, défaut ~/risc-v/deps/bedrock2), binutils riscv64-unknown-elf.
 # Usage : scripts/t8-validate.sh [racine-bedrock2]      Variables : CCDIR, OUT (défaut ~/t8-validate).
 set -e
+ulimit -c 0
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$root/env/versions.env"; eval "$(opam env --switch="${OPAM_SWITCH}")"
 B=${1:-$HOME/risc-v/deps/bedrock2}; CC=${CCDIR:-$HOME/compcert}; OUT=${OUT:-$HOME/t8-validate}
