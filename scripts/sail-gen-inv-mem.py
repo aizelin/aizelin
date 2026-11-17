@@ -14,6 +14,7 @@ d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "proofs", "sa
 
 # (théorème, fichier, 'ld' ou 'st', appel du lemme explicite pour les chargements)
 ITEMS = [
+    ("equiv_LW", "SailEquivMem.v", "ld", "runm_execute_LW imm rs1 rd st mem reg"),
     ("equiv_LW_U", "SailEquivMemU.v", "ld", "runm_execute_LW_U imm rs1 rd st mem reg"),
     ("equiv_LB_U", "SailEquivMemUn1.v", "ld", "runm_execute_LOAD1_U imm false rs1 rd st mem reg"),
     ("equiv_LBU_U", "SailEquivMemUn1.v", "ld", "runm_execute_LOAD1_U imm true rs1 rd st mem reg"),
@@ -30,7 +31,7 @@ ITEMS = [
 
 hdr = """(** * Conservation de [InvM] par les chargements et rangements réussis
 
-    [InvM_<X>] pour les théorèmes [equiv_<X>] des chargements en mode U (LW, LB, LBU, LH, LHU : variantes à hypothèse [pmpCheck]) et des
+    [InvM_<X>] pour les théorèmes [equiv_<X>] des chargements (LW en modes M et U, LB, LBU, LH, LHU : variantes à hypothèse [pmpCheck]) et des
     rangements (SW en modes M et U, SB et SH en mode U, variantes [pmpCheck] et [pmp_gate]) : mêmes hypothèses plus [InvM st (mpcsrs s)],
     mêmes conclusions plus [InvM] sur l'état final.  Chargements : l'état de Sail est [sset st rd _] par le lemme [runm_execute_*] et
     l'unicité du résultat de [runm] ; rangements : l'état de Sail ne change pas ; côté spécification, [SailNoCsr] donne [mpcsrs] inchangé.

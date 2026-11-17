@@ -1,6 +1,6 @@
 (** * Conservation de [InvM] par les chargements et rangements réussis
 
-    [InvM_<X>] pour les théorèmes [equiv_<X>] des chargements en mode U (LW, LB, LBU, LH, LHU : variantes à hypothèse [pmpCheck]) et des
+    [InvM_<X>] pour les théorèmes [equiv_<X>] des chargements (LW en modes M et U, LB, LBU, LH, LHU : variantes à hypothèse [pmpCheck]) et des
     rangements (SW en modes M et U, SB et SH en mode U, variantes [pmpCheck] et [pmp_gate]) : mêmes hypothèses plus [InvM st (mpcsrs s)],
     mêmes conclusions plus [InvM] sur l'état final.  Chargements : l'état de Sail est [sset st rd _] par le lemme [runm_execute_*] et
     l'unicité du résultat de [runm] ; rangements : l'état de Sail ne change pas ; côté spécification, [SailNoCsr] donne [mpcsrs] inchangé.
@@ -48,6 +48,35 @@ Section T.
   Lemma finish_st (i: InstructionI) (st: sstate) (s s1: MPrivMachine) :
     InvM st (mpcsrs s) -> exec_free (Execute.execute (IInstruction i)) s = ONormal tt s1 -> InvM st (mpcsrs s1).
   Proof. intros HI E. exact (finish_I i st st s s1 (fun r _ => eq_refl) HI E). Qed.
+
+  Theorem InvM_LW st mem (s: MPrivMachine) imm rs1 rd (reg: PMA_Region) (z: Z) :
+    let off := sign_extend' 32 imm in
+    let va := add_vec (sget st (ridx rs1)) off in
+    let addr := Zmod.add (sgetr s (ridx rs1)) (Zmod.of_Z (2 ^ 32) (sint imm)) in
+    rel st s -> @Aizelin.Sail.SailMemRel.mrel Mem mem (getMem s.(mpbase).(MetricRiscvMachine.getMachine)) ->
+    st cur_privilege = Machine ->
+    eq_vec (_get_Mstatus_MPRV (st mstatus)) (('b"1") : mword 1) = false ->
+    uint va mod 4 = 0 ->
+    (forall i, 0 <= i < 16 -> subrange_vec_dec (vec_access_dec (st pmpcfg_n) i) 4 3 = (('b"00") : mword 2)) ->
+    matching_pma_region (st pma_regions) (Physaddr (zero_extend' 34 va)) 4 = Some reg ->
+    (reg.(PMA_Region_attributes)).(PMA_readable) = true ->
+    is_aligned_paddr (Physaddr (zero_extend' 34 va)) 4 = true -> st htif_tohost_base = None ->
+    pmp_gate Execute s.(mpcsrs) s.(mpmode) (ld_access Execute) (regToZ_unsigned addr) 4 = true ->
+    @coqutil.Map.Memory.load_Z 32 _ (getMem s.(mpbase).(MetricRiscvMachine.getMachine)) addr 4 = Some z ->
+    InvM st (mpcsrs s) ->
+    exists st' s', runm (execute_LOAD imm rs1 rd false 4) (st, mem) = Some (RETIRE_SUCCESS, (st', mem))
+      /\ exec_free (Execute.execute (IInstruction (Lw (ridx rd) (ridx rs1) (sint imm)))) s = ONormal tt s'
+      /\ rel st' s' /\ getMem s'.(mpbase).(MetricRiscvMachine.getMachine) = getMem s.(mpbase).(MetricRiscvMachine.getMachine) /\ InvM st' (mpcsrs s').
+  Proof.
+    intros.
+    pose proof (equiv_LW st mem s imm rs1 rd reg z) as Heq. spec_all Heq.
+    destruct Heq as (st1 & s1 & R & E & Hr & Hm0).
+    pose proof R as R0.
+    pose proof (runm_execute_LW imm rs1 rd st mem reg) as Hlem. spec_all Hlem. destruct Hlem as (dd & _ & R2).
+    rewrite R2 in R. injection R as Hst.
+    exists st1, s1. refine (conj R0 (conj E (conj Hr (conj Hm0 _)))).
+    match goal with HI: InvM st (mpcsrs s) |- _ => exact (finish_ld _ st st1 s s1 _ _ (eq_sym Hst) HI E) end.
+  Qed.
 
   Theorem InvM_LW_U st mem (s: MPrivMachine) imm rs1 rd (reg: PMA_Region) (z: Z) :
     let off := sign_extend' 32 imm in
