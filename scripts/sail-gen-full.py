@@ -41,8 +41,8 @@ HEADER = """(** * Décodage puis exécution : modèle Sail et spécification (en
     supposent que [misa] vaut la valeur du cœur.
 
     Axiomes : [functional_extensionality_dep] (celui d'[exec_free]) et les 68 fonctions non interprétées du modèle
-    ([rv32d.*], liste exacte dans [proofs/sail/axiomes-modele.txt]) que les autres branches de [execute] mentionnent
-    sans que la preuve s'en serve. *)
+    ([rv32d.*], liste exacte dans [proofs/sail/axiomes-modele.txt]) : elles n'entrent dans l'énoncé que par le corps de
+    [execute] (ses autres branches) ; la preuve n'en ajoute aucune ([scripts/sail-check-stmt-assump.py] le contrôle). *)
 
 From Stdlib Require Import ZArith Lia List.
 From stdpp Require Import bitvector.

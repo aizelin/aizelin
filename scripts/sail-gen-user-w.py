@@ -54,7 +54,7 @@ hdr = '''(** * Mode U : rangement SW sous une PMP qui accepte l'accès
     [vmem_write_addr], [vmem_write_explicit], [vmem_write] puis [execute_STORE] pour un mot aligné, privilège courant User,
     [mstatus.MPRV] = 0, pas de MMU.  À la place des seize [pmpcfg] à A = OFF, l'hypothèse
     [run (pmpCheck (Physaddr a) 4 (Store Data) User) st = Some (None, st)] (accès permis par la PMP), que
-    [SailMemPmpSys.pmpCheck_tor13_allow] établit pour la configuration du système.  Hypothèses inchangées : adresse alignée sur
+    [SailPmpRel2.pmpCheck_user_of_pmp_ok] établit sous [pmp_csr_rel] (réglages des deux processus : [SailPmpSys2.sail_p0_data], [sail_p1_data]).  Hypothèses inchangées : adresse alignée sur
     quatre octets, région PMA inscriptible, [htif_tohost_base = None].
 
     Axiomes : ceux de [SailMemAccessW] (extensionnalité fonctionnelle, fonctions du modèle [rv32d.*] mentionnées). *)

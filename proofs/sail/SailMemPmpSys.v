@@ -8,6 +8,9 @@
     (donc U).  Les « bits R / W » sont donnés par [run (pmpCheckRWX cfg access) st = Some (true, st)], que
     [SailMemPmpTorC.run_pmpCheckRWX_load / store] ramène à un bit de configuration.
 
+    Portée : ses prémisses (entrées 0 et 2 à OFF) ne valent pas pour le consommateur (entrée 0 en TOR, voir [SailPmpSys2]) et
+    aucun énoncé d'équivalence ne l'utilise : les équivalences en mode U passent par [SailPmpRel2.pmpCheck_user_of_pmp_ok].
+
     [pmpCheck_tor_skip] : une entrée TOR dont l'intervalle ne contient pas l'accès est sans effet ([pmp_body] rend [tt]).
 
     Axiomes : aucun. *)

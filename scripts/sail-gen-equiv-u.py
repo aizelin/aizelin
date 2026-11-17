@@ -28,7 +28,7 @@ hdr = '''(** * Équivalence du modèle Sail et de la spécification pour LW et S
     [equiv_LW_U] : comme [SailEquivMem.equiv_LW], mais le privilège courant de Sail est User (et le mode de la machine de la
     spécification aussi), [MPRV] = 0, pas de MMU (le modèle compilé n'a pas l'extension S), et la PMP de Sail est quelconque pourvu
     que [pmpCheck] accepte l'accès : [run (pmpCheck (Physaddr a) 4 (Load Data) User) st = Some (None, st)], que
-    [SailMemPmpSys.pmpCheck_tor13_allow] établit pour la configuration du système.  Côté spécification, [pmp_gate] accepte
+    [SailPmpRel2.pmpCheck_user_of_pmp_ok] établit sous [pmp_csr_rel] (réglages des deux processus : [SailPmpSys2.sail_p0_data], [sail_p1_data]).  Côté spécification, [pmp_gate] accepte
     l'accès (hypothèse indépendante : [rel] ne relie pas les CSR, voir la portée dans le cadrage).  Les autres hypothèses sont
     celles de [equiv_LW] (adresse alignée sur quatre octets, région PMA lisible, [htif_tohost_base = None], [load_Z] défini).
     Conclusion identique : les deux exécutions réussissent, [rel] et la mémoire de la spécification sont conservés.
