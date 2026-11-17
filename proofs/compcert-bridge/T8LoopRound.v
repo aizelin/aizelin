@@ -185,7 +185,7 @@ Theorem producer_rounds (mb : RiscvMachine.RiscvMachine) (h : HW) :
 Proof.
   intros Hok DB Hhi s0 Hs0.
   destruct (ecall_first_resume_regs mb h Hok DB Hhi s0 Hs0)
-    as (m & mc & h2 & Hs & HD & s' & mu & mcu & t & DS & TS & Hl & Hpc & H8s & H1s & Hrun).
+    as (m & mc & h2 & Hs & HD & s' & mu & mcu & t & DS & TS & Hl & Hpc & H8s & H1s & EqS & HU0 & Hpc0 & Hcfg0 & Hrun).
   exists m, mc, h2. refine (conj Hs (conj HD _)).
   exists s', mu, mcu, t. refine (conj DS (conj TS (conj Hl (conj Hpc _)))).
   intros n.

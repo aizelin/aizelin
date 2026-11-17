@@ -39,6 +39,7 @@ Require compcert.common.Memory compcert.common.Values compcert.common.AST compce
 Require Import t8.T8Sim t8.T8Mem t8.T8Ext t8.T8Validate t8.T8Real.
 Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Real t8.T8Kernel t8.T8KernelSp t8.T8LinkDet t8.T8LinkPriv t8.T8LinkPriv6
   t8.T8LinkPriv7 t8.T8LinkSegProd2 t8.T8LinkSegProd3 t8.T8LinkStart3 t8.T8LinkSegCons.
+Require Import t8.T8StepsRed.
 Local Open Scope Z_scope.
 
 Existing Instance KCompile.mem32. Existing Instance KCompile.mem32_ok.
@@ -62,9 +63,10 @@ Section Regs.
     exists s' mu mcu t,
       DetSteps KHwInv.XS 16 (sP b mc (of_hw h) User) (sP mu mcu (of_hw h) User) /\
       Q t /\ TrapState h (sP mu mcu (of_hw h) User) t /\ Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU (start s') mu /\ Rz s' /\
-      RiscvMachine.getPc mu = ZToReg 0x2074 /\ pc s' = ZToReg 0x2074 /\ getr s' 8 = ZToReg 0 /\ getr s' 1 = ZToReg 0x2048.
+      RiscvMachine.getPc mu = ZToReg 0x2074 /\ pc s' = ZToReg 0x2074 /\ getr s' 8 = ZToReg 0 /\ getr s' 1 = ZToReg 0x2048 /\
+      s' = fold_left (fun s i => redS i s) prod16 (reduce b).
   Proof.
-    destruct (segment_main_prod b c h mc HU Hc Hpc Hnpc) as (mp' & s' & Hd & HMC & Hinv & R & Hpc' & _ & Hz & H8s & H1s & _).
+    destruct (segment_main_prod b c h mc HU Hc Hpc Hnpc) as (mp' & s' & Hd & HMC & Hinv & R & Hpc' & _ & Hz & H8s & H1s & Eqs).
     destruct (mp_as_sP DomU h _ mp' R) as (mu & mcu & Hmp). subst mp'.
     pose proof (detsteps_runN 16 _ _ Hd) as DS.
     pose proof (modeRun_of_chain User 16 _ _ Hd HMC) as HU16.
@@ -81,7 +83,7 @@ Section Regs.
     { exact (ustep_of_xs 16 _ _ DS HU16). }
     pose proof (trap_entry_phase Q 16 _ _ t HUT DU HUs Hmt HQm) as Qt.
     exists s', mu, mcu, t. refine (conj DS (conj Qt (conj TSu _))).
-    destruct R as (Rm0 & _). exact (conj Rm0 (conj Hz (conj Hpcm (conj Hpc' (conj H8s H1s))))).
+    destruct R as (Rm0 & _). exact (conj Rm0 (conj Hz (conj Hpcm (conj Hpc' (conj H8s (conj H1s Eqs)))))).
   Qed.
 End Regs.
 
@@ -95,6 +97,8 @@ Theorem ecall_first_resume_regs (mb : RiscvMachine.RiscvMachine) (h : HW) :
       TrapState h2 (mkMPrivMachine (mkMetricRiscvMachine mu mcu) (of_hw h2) User) t /\
       EcallLink s' mu /\ RiscvMachine.getPc mu = ZToReg 0x2074 /\
       getr s' 8 = ZToReg 0 /\ getr s' 1 = ZToReg 0x2048 /\
+      s' = fold_left (fun s i => redS i s) prod16 (reduce m) /\
+      UEnv (h_pmpcfg0 h2) (RiscvMachine.getMem m) (RiscvMachine.getXAddrs m) h2 /\ RiscvMachine.getPc m = pcZ 0x2000 /\ h_pmpcfg0 h2 = cfgP0 /\
       runsToNonDet.runsTo XS t
         (fun s2 => exists curp2 ctxs2 qs2 R2 m2 mc2 h22,
              s2 = mkMPrivMachine (mkMetricRiscvMachine m2 mc2) (of_hw h22) User /\
@@ -126,7 +130,7 @@ Proof.
   { apply (proj1 Hpp). rewrite Hpc. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
   pose proof (UEnv_of_Dyn imgP (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 (stat2_img E_pcode_ex) HD Hhi2) as HE.
   destruct (ecall1_link_core_regs m (h_pmpcfg0 h2) h2 mc _ (dyn_hw_ok _ _ _ _ _ _ _ _ HD) HE Hcfg Hpc Hnpc HUT (fun v H => proj1 H))
-    as (s' & mu & mcu & t & DS & Qt & TS & Rmu & Hz & Hpcmu & Hps & H8s & H1s).
+    as (s' & mu & mcu & t & DS & Qt & TS & Rmu & Hz & Hpcmu & Hps & H8s & H1s & Eqs).
   destruct Qt as (_ & me & mce & pcE & TSe & Hpe & Hsite & Hrun).
   destruct (trapstate_same h2 _ _ t TS TSe) as (Er & Em & Ex & El & Epc).
   cbn in Er, Em, Ex, El, Epc.
@@ -140,7 +144,7 @@ Proof.
   { apply Zmod.unsigned_inj. exact (eq_trans (eq_sym (land_m4 _ Halu)) (eq_trans Epc (land_m4 _ Hale))). }
   exists s', mu, mcu, t.
   assert (Hl : EcallLink s' mu) by (split; [exists (Utility.add (pc s') (ZToReg 4)); exact Rmu | exact Hz]).
-  refine (conj DS (conj TS (conj Hl (conj Hpcmu (conj H8s (conj H1s _)))))).
+  refine (conj DS (conj TS (conj Hl (conj Hpcmu (conj H8s (conj H1s (conj Eqs (conj HE (conj Hpc (conj Hcfg _)))))))))).
   assert (Hrun' : runsToNonDet.runsTo XS t
         (fun s2 => (exists c1, ExecOut imgP (h_pmpcfg0 h2) (W2N (Wd 0)) qs_img mu s2 c1) /\
                    NextRound imgP (cs_of (Wd 0) ctxs_img qs_img) (Wd 0) ctxs_img s2)).
