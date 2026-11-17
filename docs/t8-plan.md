@@ -128,7 +128,9 @@ Le tour du producteur (`producer.dis`, `main` 0x2018, `sys_send` 0x2070, `sys_yi
 
 ## Dernier rejeu
 
-Tête `b4861be` (local, `KB=~/t8mm4-kb`, noyau de `main` e5fd499 ; `T8LinkLoop1`–`3`, `T8EcallSecond`, `T8EcallFirstConsFull`, `T8RoundGen`, `T8LoopRound`, `T8EcallLinkPRS` compris) : validation de traduction OK (`validate rc=0`, 449 théorèmes), 42 compilations, 56 constructeurs couverts, six altérations refusées. Historique : [tcb-journal.md](tcb-journal.md).
+Aucun rejeu complet n’a passé depuis `6508a47` (vert en local, noyau de `main` e5fd499). Les têtes suivantes ne sont que compilées en chaîne locale ; le rejeu pc2 de `2802d0c` a échoué au relevé final des axiomes (`T8Assump2.v`, ligne `Print Assumptions` corrompue par une fusion, corrigée en `016b1b0`) ; un rejeu complet de `016b1b0` est en cours.
+
+Dernier jalon vert : tête `b4861be` (local, `KB=~/t8mm4-kb`, noyau de `main` e5fd499 ; `T8LinkLoop1`–`3`, `T8EcallSecond`, `T8EcallFirstConsFull`, `T8RoundGen`, `T8LoopRound`, `T8EcallLinkPRS` compris) : validation de traduction OK (`validate rc=0`, 449 théorèmes), 42 compilations, 56 constructeurs couverts, six altérations refusées. Historique : [tcb-journal.md](tcb-journal.md).
 
 ## Fusion de `main` (171e44d)
 

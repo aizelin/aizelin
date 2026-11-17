@@ -128,7 +128,9 @@ The producer round (`producer.dis`, `main` 0x2018, `sys_send` 0x2070, `sys_yield
 
 ## Last replay
 
-Head `b4861be` (local, `KB=~/t8mm4-kb`, kernel of `main` e5fd499; `T8LinkLoop1`–`3`, `T8EcallSecond`, `T8EcallFirstConsFull`, `T8RoundGen`, `T8LoopRound`, `T8EcallLinkPRS` included): translation validation OK (`validate rc=0`, 449 theorems), 42 compilations, 56 constructors covered, six alterations refused. History: [tcb-journal.en.md](tcb-journal.en.md).
+No full replay has passed since `6508a47` (green locally, kernel of `main` e5fd499). Later heads are only compiled in a local chain; the pc2 replay of `2802d0c` failed at the final axiom listing (`T8Assump2.v`, a `Print Assumptions` line corrupted by a merge, fixed in `016b1b0`); a full replay of `016b1b0` is running.
+
+Last green milestone: head `b4861be` (local, `KB=~/t8mm4-kb`, kernel of `main` e5fd499; `T8LinkLoop1`–`3`, `T8EcallSecond`, `T8EcallFirstConsFull`, `T8RoundGen`, `T8LoopRound`, `T8EcallLinkPRS` included): translation validation OK (`validate rc=0`, 449 theorems), 42 compilations, 56 constructors covered, six alterations refused. History: [tcb-journal.en.md](tcb-journal.en.md).
 
 ## Merge of `main` (171e44d)
 
