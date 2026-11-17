@@ -216,20 +216,30 @@ echo "OK : equiv_* et full_* des huit accès mémoire (functional_extensionality
 # --- 4 bis. invariants, mtvec et mstatus (hors des théorèmes d'équivalence ci-dessus) --------------------------------------
 echo "== invariants, mtvec, mstatus"
 for N in 1 2; do
+  python3 "$root/scripts/sail-gen-store-fault.py" $N | diff -q - "proofs/sail/SailMemUserFaultS$N.v" >/dev/null || die "SailMemUserFaultS$N.v n'est plus la sortie de sail-gen-store-fault.py"
+done
+for N in 4 1 2; do
+  python3 "$root/scripts/sail-gen-store-fault-eq.py" $N | diff -q - "proofs/sail/SailEquivMemUFaultS$N.v" >/dev/null || die "SailEquivMemUFaultS$N.v n'est plus la sortie de sail-gen-store-fault-eq.py"
+done
+for N in 1 2; do
   python3 "$root/scripts/sail-gen-user-fault.py" $N | diff -q - "proofs/sail/SailMemUserFault$N.v" >/dev/null || die "SailMemUserFault$N.v n'est plus la sortie de sail-gen-user-fault.py"
   python3 "$root/scripts/sail-gen-fault-eq.py" $N | diff -q - "proofs/sail/SailEquivMemUFault$N.v" >/dev/null || die "SailEquivMemUFault$N.v n'est plus la sortie de sail-gen-fault-eq.py"
 done
-for f in SailFrame SailInv SailInvMret SailCsrMtvec SailInvMtvec SailEquivCsrGenM SailCsrMstatus SailCsrMstatusSpec SailCsrMstatusInst SailInvMs SailInvMsCsr SailInvMsEv SailInvMsExc SailTrapIrq SailInvMsIrq SailSpecMemFault SailPmpDeny SailRunMemX SailMemUserFault SailEquivMemUFault SailInvMsMemFault SailMemUserFault1 SailMemUserFault2 SailEquivMemUFault1 SailEquivMemUFault2 SailResetWit; do
+for f in SailFrame SailInv SailInvMret SailCsrMtvec SailInvMtvec SailEquivCsrGenM SailCsrMstatus SailCsrMstatusSpec SailCsrMstatusInst SailInvMs SailInvMsCsr SailInvMsEv SailInvMsExc SailTrapIrq SailInvMsIrq SailSpecMemFault SailPmpDeny SailRunMemX SailMemUserFault SailEquivMemUFault SailInvMsMemFault SailMemUserFault1 SailMemUserFault2 SailEquivMemUFault1 SailEquivMemUFault2 SailMemUserFaultS SailMemUserFaultS1 SailMemUserFaultS2 SailEquivMemUFaultS4 SailEquivMemUFaultS1 SailEquivMemUFaultS2 SailResetWit; do
   echo "   $f"
   compile "$f"
 done
-{ echo "Require Import Aizelin.Sail.SailFrame Aizelin.Sail.SailInv Aizelin.Sail.SailInvMret Aizelin.Sail.SailCsrMtvec Aizelin.Sail.SailInvMtvec Aizelin.Sail.SailCsrMstatus Aizelin.Sail.SailCsrMstatusInst Aizelin.Sail.SailInvMs Aizelin.Sail.SailInvMsCsr Aizelin.Sail.SailInvMsEv Aizelin.Sail.SailInvMsExc Aizelin.Sail.SailTrapIrq Aizelin.Sail.SailInvMsIrq Aizelin.Sail.SailSpecMemFault Aizelin.Sail.SailPmpDeny Aizelin.Sail.SailMemUserFault Aizelin.Sail.SailEquivMemUFault Aizelin.Sail.SailInvMsMemFault Aizelin.Sail.SailMemUserFault1 Aizelin.Sail.SailMemUserFault2 Aizelin.Sail.SailEquivMemUFault1 Aizelin.Sail.SailEquivMemUFault2 Aizelin.Sail.SailResetWit."
+{ echo "Require Import Aizelin.Sail.SailFrame Aizelin.Sail.SailInv Aizelin.Sail.SailInvMret Aizelin.Sail.SailCsrMtvec Aizelin.Sail.SailInvMtvec Aizelin.Sail.SailCsrMstatus Aizelin.Sail.SailCsrMstatusInst Aizelin.Sail.SailInvMs Aizelin.Sail.SailInvMsCsr Aizelin.Sail.SailInvMsEv Aizelin.Sail.SailInvMsExc Aizelin.Sail.SailTrapIrq Aizelin.Sail.SailInvMsIrq Aizelin.Sail.SailSpecMemFault Aizelin.Sail.SailPmpDeny Aizelin.Sail.SailMemUserFault Aizelin.Sail.SailEquivMemUFault Aizelin.Sail.SailInvMsMemFault Aizelin.Sail.SailMemUserFault1 Aizelin.Sail.SailMemUserFault2 Aizelin.Sail.SailEquivMemUFault1 Aizelin.Sail.SailEquivMemUFault2 Aizelin.Sail.SailMemUserFaultS Aizelin.Sail.SailMemUserFaultS1 Aizelin.Sail.SailMemUserFaultS2 Aizelin.Sail.SailEquivMemUFaultS4 Aizelin.Sail.SailEquivMemUFaultS1 Aizelin.Sail.SailEquivMemUFaultS2 Aizelin.Sail.SailResetWit."
   for t in frame_RTYPE inv_noncsr inv_pmp inv_ecall inv_ebreak Inv_ecall Inv_ebreak Inv_CSRRW_ro Inv_MRET equiv_CSR_305_reg equiv_CSR_305_imm \
            Inv_CSR_305_reg Inv_CSR_305_imm mpp_discrepancy legalize_mpp_to_user equiv_CSR_300_reg equiv_CSR_300_imm invM_tblM \
            InvM_CSR_300_reg InvM_CSR_300_imm InvM_ecall InvM_ebreak InvM_CSRRW_ro InvM_MRET invM_noncsr \
            InvM_exception InvM_load_fault InvM_store_fault InvM_fetch_fault run_handle_interrupt InvM_interrupt exec_loadw_fault exec_loadh_fault exec_loadb_fault exec_storew_fault exec_storeh_fault exec_storeb_fault exec_fetch_fault pmpCheck_user_deny runm_checked_mem_read4_deny runm_execute_LW_U_deny equiv_LW_U_fault InvM_LW_U_fault runm_execute_LOAD1_U_deny runm_execute_LOAD2_U_deny \
            equiv_LOAD1_U_fault equiv_LB_U_fault equiv_LBU_U_fault InvM_LOAD1_U_fault \
            equiv_LOAD2_U_fault equiv_LH_U_fault equiv_LHU_U_fault InvM_LOAD2_U_fault \
+           runm_execute_SW_U_deny runm_execute_STORE1_U_deny runm_execute_STORE2_U_deny \
+           equiv_STORE4_U_fault equiv_Sw_U_fault InvM_STORE4_U_fault \
+           equiv_STORE1_U_fault equiv_Sb_U_fault InvM_STORE1_U_fault \
+           equiv_STORE2_U_fault equiv_Sh_U_fault InvM_STORE2_U_fault \
            reset_Inv reset_InvM reset_tblM reset_tblV reset_mtvec_mod4 reset_hi_off u_Inv u_InvM u_allow u_deny u_pmp_rel u_hi_off \
            u_pma_16384 u_pma_256; do
     echo "Print Assumptions $t."
