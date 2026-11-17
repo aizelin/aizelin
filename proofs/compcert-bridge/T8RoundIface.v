@@ -62,11 +62,12 @@ Proof.
   exact (compcert.common.Memory.Mem.perm_empty blk o compcert.common.Memtype.Cur _ Hp).
 Qed.
 
-Theorem econ_shape e k x1 s2 : ECON e k x1 s2 ->
-  exists m2 mc2 h22 s_e me, s2 = sP m2 mc2 (of_hw h22) User /\ EcallLink s_e me /\ pc s_e = ZToReg e /\ getr s_e 8 = ZToReg k /\ getr s_e 1 = ZToReg x1 /\ SHAPE s_e (reduce m2) (getReg (RiscvMachine.getRegs m2) 11).
+Theorem econ_shape e k x1 sE s2 : ECON e k x1 sE s2 ->
+  exists m2 mc2 h22 me, s2 = sP m2 mc2 (of_hw h22) User /\ EcallLink sE me /\ pc sE = ZToReg e /\
+    getr sE 8 = ZToReg k /\ getr sE 1 = ZToReg x1 /\ SHAPE sE (reduce m2) (getReg (RiscvMachine.getRegs m2) 11).
 Proof.
-  intros (m2 & mc2 & h22 & s_e & me & E & Hl & Hp & H8 & H1 & Hc).
-  exists m2, mc2, h22, s_e, me. refine (conj E (conj Hl (conj Hp (conj H8 (conj H1 _))))).
+  intros (m2 & mc2 & h22 & me & E & Hl & Hp & H8 & H1 & Hc).
+  exists m2, mc2, h22, me. refine (conj E (conj Hl (conj Hp (conj H8 (conj H1 _))))).
   destruct (Hc _ _ (confined_empty _)) as (A & B & C & _). exact (conj A (conj B C)).
 Qed.
 
