@@ -49,6 +49,32 @@ Section T.
     InvM st (mpcsrs s) -> exec_free (Execute.execute (IInstruction i)) s = ONormal tt s1 -> InvM st (mpcsrs s1).
   Proof. intros HI E. exact (finish_I i st st s s1 (fun r _ => eq_refl) HI E). Qed.
 
+  Lemma va_addr_eq st (s: MPrivMachine) (imm: mword 12) (rs1: regidx) :
+    rel st s -> uint (add_vec (sget st (ridx rs1)) (sign_extend' 32 imm))
+      = Zmod.unsigned (Zmod.add (sgetr s (ridx rs1)) (Zmod.of_Z (2 ^ 32) (sint imm))).
+  Proof.
+    intros Hrel. pose proof (sget_rel st s Hrel _ (ridx_range rs1)) as G1.
+    assert (Hva: add_vec (sget st (ridx rs1)) (sign_extend' 32 imm) = to_mw (Zmod.add (sgetr s (ridx rs1)) (Zmod.of_Z (2 ^ 32) (sint imm)))).
+    { rewrite G1, br_ext, br_add. reflexivity. }
+    rewrite Hva, uint_to_mw. reflexivity.
+  Qed.
+
+  Lemma hp_load st (s: MPrivMachine) (va: mword 32) (addr: W) (N: Z) :
+    0 < N < 2 ^ 32 -> uint va = Zmod.unsigned addr -> s.(mpmode) = Spec.Machine.User ->
+    pmp_csr_rel st (r_pmpcfg0 s.(mpcsrs)) (r_pmpaddr0 s.(mpcsrs)) (r_pmpaddr1 s.(mpcsrs)) (r_pmpaddr2 s.(mpcsrs)) (r_pmpaddr3 s.(mpcsrs)) ->
+    pmp_gate Execute s.(mpcsrs) s.(mpmode) (ld_access Execute) (regToZ_unsigned addr) N = true ->
+    run (pmpCheck (Physaddr (zero_extend' 34 va)) N (Load Data) User) st = Some (None, st).
+  Proof.
+    intros HN Hua Hsm Hcsr Hg.
+    assert (Hz: uint (zero_extend' 34 va : mword 34) = uint va).
+    { unfold zero_extend'. change 34 with 34. erewrite uint_zext; [reflexivity|lia|lia]. }
+    assert (HF: exists f, run (accessFaultFromAccessType (Load Data)) st = Some (f, st)) by (eexists; reflexivity).
+    destruct HF as [f HF].
+    assert (Hok: PmpSpec.pmp_ok (r_pmpcfg0 s.(mpcsrs)) (r_pmpaddr0 s.(mpcsrs)) (r_pmpaddr1 s.(mpcsrs)) (r_pmpaddr2 s.(mpcsrs)) (r_pmpaddr3 s.(mpcsrs)) Spec.Machine.User Spec.Machine.Load (uint (zero_extend' 34 va : mword 34)) N = true).
+    { rewrite Hz, Hua. unfold pmp_gate, pmp_okR in Hg. rewrite Hsm in Hg. cbn [data_mode ld_access] in Hg. exact Hg. }
+    exact (pmpCheck_user_of_pmp_ok st _ _ _ _ _ (zero_extend' 34 va) N (Load Data) Spec.Machine.Load f Hcsr HN ltac:(left; split; reflexivity) HF Hok).
+  Qed.
+
   Theorem InvM_LW st mem (s: MPrivMachine) imm rs1 rd (reg: PMA_Region) (z: Z) :
     let off := sign_extend' 32 imm in
     let va := add_vec (sget st (ridx rs1)) off in
@@ -290,7 +316,6 @@ Section T.
     s.(mpmode) = Spec.Machine.User ->
     eq_vec (_get_Mstatus_MPRV (st mstatus)) (('b"1") : mword 1) = false ->
     uint va mod 4 = 0 ->
-    pmp_csr_rel st (r_pmpcfg0 s.(mpcsrs)) (r_pmpaddr0 s.(mpcsrs)) (r_pmpaddr1 s.(mpcsrs)) (r_pmpaddr2 s.(mpcsrs)) (r_pmpaddr3 s.(mpcsrs)) ->
     matching_pma_region (st pma_regions) (Physaddr (zero_extend' 34 va)) 4 = Some reg ->
     (reg.(PMA_Region_attributes)).(PMA_writable) = true ->
     is_aligned_paddr (Physaddr (zero_extend' 34 va)) 4 = true -> st htif_tohost_base = None ->
@@ -302,10 +327,146 @@ Section T.
       /\ rel st s' /\ @Aizelin.Sail.SailMemRel.mrel Mem mem' (getMem s'.(mpbase).(MetricRiscvMachine.getMachine)) /\ InvM st (mpcsrs s').
   Proof.
     intros.
+    match goal with HI: InvM st (mpcsrs s) |- _ => pose proof (inv_pmp st _ (proj1 HI)) as Hpmp end.
     pose proof (equiv_SW_U2 st mem s imm rs2 rs1 reg m2) as Heq. spec_all Heq.
     destruct Heq as (mm & s1 & R & E & Hr & Hm0).
     exists mm, s1. refine (conj R (conj E (conj Hr (conj Hm0 _)))).
     match goal with HI: InvM st (mpcsrs s) |- _ => exact (finish_st _ st s s1 HI E) end.
+  Qed.
+
+  Theorem InvM_LW_U2 st mem (s: MPrivMachine) imm rs1 rd (reg: PMA_Region) (z: Z) :
+    let off := sign_extend' 32 imm in
+    let va := add_vec (sget st (ridx rs1)) off in
+    let addr := Zmod.add (sgetr s (ridx rs1)) (Zmod.of_Z (2 ^ 32) (sint imm)) in
+    rel st s -> @Aizelin.Sail.SailMemRel.mrel Mem mem (getMem s.(mpbase).(MetricRiscvMachine.getMachine)) ->
+    st cur_privilege = User ->
+    s.(mpmode) = Spec.Machine.User ->
+    eq_vec (_get_Mstatus_MPRV (st mstatus)) (('b"1") : mword 1) = false ->
+    uint va mod 4 = 0 ->
+    matching_pma_region (st pma_regions) (Physaddr (zero_extend' 34 va)) 4 = Some reg ->
+    (reg.(PMA_Region_attributes)).(PMA_readable) = true ->
+    is_aligned_paddr (Physaddr (zero_extend' 34 va)) 4 = true -> st htif_tohost_base = None ->
+    pmp_gate Execute s.(mpcsrs) s.(mpmode) (ld_access Execute) (regToZ_unsigned addr) 4 = true ->
+    @coqutil.Map.Memory.load_Z 32 _ (getMem s.(mpbase).(MetricRiscvMachine.getMachine)) addr 4 = Some z ->
+    InvM st (mpcsrs s) ->
+    exists st' s', runm (execute_LOAD imm rs1 rd false 4) (st, mem) = Some (RETIRE_SUCCESS, (st', mem))
+      /\ exec_free (Execute.execute (IInstruction (Lw (ridx rd) (ridx rs1) (sint imm)))) s = ONormal tt s'
+      /\ rel st' s' /\ getMem s'.(mpbase).(MetricRiscvMachine.getMachine) = getMem s.(mpbase).(MetricRiscvMachine.getMachine) /\ InvM st' (mpcsrs s').
+  Proof.
+    intros.
+    match goal with HI: InvM st (mpcsrs s) |- _ => pose proof (inv_pmp st _ (proj1 HI)) as Hpmp end.
+    match goal with Hr: rel st s |- _ => pose proof (va_addr_eq st s imm rs1 Hr) as Hvaaddr end.
+    assert (Hhp: run (pmpCheck (Physaddr (zero_extend' 34 (add_vec (sget st (ridx rs1)) (sign_extend' 32 imm)))) 4 (Load Data) User) st = Some (None, st)).
+    { eapply (hp_load st s _ _ 4); [lia | exact Hvaaddr | assumption | exact Hpmp | assumption]. }
+    pose proof (InvM_LW_U st mem s imm rs1 rd reg z) as Heq. spec_all Heq. exact Heq.
+  Qed.
+
+  Theorem InvM_LB_U2 st mem (s: MPrivMachine) (imm: mword 12) (rs1 rd: regidx) (reg: PMA_Region) (z: Z) :
+    let off := sign_extend' 32 imm in
+    let va := add_vec (sget st (ridx rs1)) off in
+    let addr := Zmod.add (sgetr s (ridx rs1)) (Zmod.of_Z (2 ^ 32) (sint imm)) in
+    rel st s -> Aizelin.Sail.SailMemRel.mrel mem (getMem s.(mpbase).(MetricRiscvMachine.getMachine)) ->
+    st cur_privilege = User ->
+    s.(mpmode) = Spec.Machine.User ->
+    eq_vec (_get_Mstatus_MPRV (st mstatus)) (('b"1") : mword 1) = false ->
+    uint va mod 1 = 0 ->
+    matching_pma_region (st pma_regions) (Physaddr (zero_extend' 34 va)) 1 = Some reg ->
+    (reg.(PMA_Region_attributes)).(PMA_readable) = true ->
+    is_aligned_paddr (Physaddr (zero_extend' 34 va)) 1 = true -> st htif_tohost_base = None ->
+    pmp_gate Execute s.(mpcsrs) s.(mpmode) (ld_access Execute) (regToZ_unsigned addr) 1 = true ->
+    @coqutil.Map.Memory.load_Z 32 _ (getMem s.(mpbase).(MetricRiscvMachine.getMachine)) addr 1 = Some z ->
+    InvM st (mpcsrs s) ->
+    exists st' s', runm (execute_LOAD imm rs1 rd false 1) (st, mem) = Some (RETIRE_SUCCESS, (st', mem))
+      /\ exec_free (Execute.execute (IInstruction (Lb (ridx rd) (ridx rs1) (sint imm)))) s = ONormal tt s'
+      /\ rel st' s' /\ getMem s'.(mpbase).(MetricRiscvMachine.getMachine) = getMem s.(mpbase).(MetricRiscvMachine.getMachine) /\ InvM st' (mpcsrs s').
+  Proof.
+    intros.
+    match goal with HI: InvM st (mpcsrs s) |- _ => pose proof (inv_pmp st _ (proj1 HI)) as Hpmp end.
+    match goal with Hr: rel st s |- _ => pose proof (va_addr_eq st s imm rs1 Hr) as Hvaaddr end.
+    assert (Hhp: run (pmpCheck (Physaddr (zero_extend' 34 (add_vec (sget st (ridx rs1)) (sign_extend' 32 imm)))) 1 (Load Data) User) st = Some (None, st)).
+    { eapply (hp_load st s _ _ 1); [lia | exact Hvaaddr | assumption | exact Hpmp | assumption]. }
+    pose proof (InvM_LB_U st mem s imm rs1 rd reg z) as Heq. spec_all Heq. exact Heq.
+  Qed.
+
+  Theorem InvM_LBU_U2 st mem (s: MPrivMachine) (imm: mword 12) (rs1 rd: regidx) (reg: PMA_Region) (z: Z) :
+    let off := sign_extend' 32 imm in
+    let va := add_vec (sget st (ridx rs1)) off in
+    let addr := Zmod.add (sgetr s (ridx rs1)) (Zmod.of_Z (2 ^ 32) (sint imm)) in
+    rel st s -> Aizelin.Sail.SailMemRel.mrel mem (getMem s.(mpbase).(MetricRiscvMachine.getMachine)) ->
+    st cur_privilege = User ->
+    s.(mpmode) = Spec.Machine.User ->
+    eq_vec (_get_Mstatus_MPRV (st mstatus)) (('b"1") : mword 1) = false ->
+    uint va mod 1 = 0 ->
+    matching_pma_region (st pma_regions) (Physaddr (zero_extend' 34 va)) 1 = Some reg ->
+    (reg.(PMA_Region_attributes)).(PMA_readable) = true ->
+    is_aligned_paddr (Physaddr (zero_extend' 34 va)) 1 = true -> st htif_tohost_base = None ->
+    pmp_gate Execute s.(mpcsrs) s.(mpmode) (ld_access Execute) (regToZ_unsigned addr) 1 = true ->
+    @coqutil.Map.Memory.load_Z 32 _ (getMem s.(mpbase).(MetricRiscvMachine.getMachine)) addr 1 = Some z ->
+    InvM st (mpcsrs s) ->
+    exists st' s', runm (execute_LOAD imm rs1 rd true 1) (st, mem) = Some (RETIRE_SUCCESS, (st', mem))
+      /\ exec_free (Execute.execute (IInstruction (Lbu (ridx rd) (ridx rs1) (sint imm)))) s = ONormal tt s'
+      /\ rel st' s' /\ getMem s'.(mpbase).(MetricRiscvMachine.getMachine) = getMem s.(mpbase).(MetricRiscvMachine.getMachine) /\ InvM st' (mpcsrs s').
+  Proof.
+    intros.
+    match goal with HI: InvM st (mpcsrs s) |- _ => pose proof (inv_pmp st _ (proj1 HI)) as Hpmp end.
+    match goal with Hr: rel st s |- _ => pose proof (va_addr_eq st s imm rs1 Hr) as Hvaaddr end.
+    assert (Hhp: run (pmpCheck (Physaddr (zero_extend' 34 (add_vec (sget st (ridx rs1)) (sign_extend' 32 imm)))) 1 (Load Data) User) st = Some (None, st)).
+    { eapply (hp_load st s _ _ 1); [lia | exact Hvaaddr | assumption | exact Hpmp | assumption]. }
+    pose proof (InvM_LBU_U st mem s imm rs1 rd reg z) as Heq. spec_all Heq. exact Heq.
+  Qed.
+
+  Theorem InvM_LH_U2 st mem (s: MPrivMachine) (imm: mword 12) (rs1 rd: regidx) (reg: PMA_Region) (z: Z) :
+    let off := sign_extend' 32 imm in
+    let va := add_vec (sget st (ridx rs1)) off in
+    let addr := Zmod.add (sgetr s (ridx rs1)) (Zmod.of_Z (2 ^ 32) (sint imm)) in
+    rel st s -> Aizelin.Sail.SailMemRel.mrel mem (getMem s.(mpbase).(MetricRiscvMachine.getMachine)) ->
+    st cur_privilege = User ->
+    s.(mpmode) = Spec.Machine.User ->
+    eq_vec (_get_Mstatus_MPRV (st mstatus)) (('b"1") : mword 1) = false ->
+    uint va mod 2 = 0 ->
+    matching_pma_region (st pma_regions) (Physaddr (zero_extend' 34 va)) 2 = Some reg ->
+    (reg.(PMA_Region_attributes)).(PMA_readable) = true ->
+    is_aligned_paddr (Physaddr (zero_extend' 34 va)) 2 = true -> st htif_tohost_base = None ->
+    pmp_gate Execute s.(mpcsrs) s.(mpmode) (ld_access Execute) (regToZ_unsigned addr) 2 = true ->
+    @coqutil.Map.Memory.load_Z 32 _ (getMem s.(mpbase).(MetricRiscvMachine.getMachine)) addr 2 = Some z ->
+    InvM st (mpcsrs s) ->
+    exists st' s', runm (execute_LOAD imm rs1 rd false 2) (st, mem) = Some (RETIRE_SUCCESS, (st', mem))
+      /\ exec_free (Execute.execute (IInstruction (Lh (ridx rd) (ridx rs1) (sint imm)))) s = ONormal tt s'
+      /\ rel st' s' /\ getMem s'.(mpbase).(MetricRiscvMachine.getMachine) = getMem s.(mpbase).(MetricRiscvMachine.getMachine) /\ InvM st' (mpcsrs s').
+  Proof.
+    intros.
+    match goal with HI: InvM st (mpcsrs s) |- _ => pose proof (inv_pmp st _ (proj1 HI)) as Hpmp end.
+    match goal with Hr: rel st s |- _ => pose proof (va_addr_eq st s imm rs1 Hr) as Hvaaddr end.
+    assert (Hhp: run (pmpCheck (Physaddr (zero_extend' 34 (add_vec (sget st (ridx rs1)) (sign_extend' 32 imm)))) 2 (Load Data) User) st = Some (None, st)).
+    { eapply (hp_load st s _ _ 2); [lia | exact Hvaaddr | assumption | exact Hpmp | assumption]. }
+    pose proof (InvM_LH_U st mem s imm rs1 rd reg z) as Heq. spec_all Heq. exact Heq.
+  Qed.
+
+  Theorem InvM_LHU_U2 st mem (s: MPrivMachine) (imm: mword 12) (rs1 rd: regidx) (reg: PMA_Region) (z: Z) :
+    let off := sign_extend' 32 imm in
+    let va := add_vec (sget st (ridx rs1)) off in
+    let addr := Zmod.add (sgetr s (ridx rs1)) (Zmod.of_Z (2 ^ 32) (sint imm)) in
+    rel st s -> Aizelin.Sail.SailMemRel.mrel mem (getMem s.(mpbase).(MetricRiscvMachine.getMachine)) ->
+    st cur_privilege = User ->
+    s.(mpmode) = Spec.Machine.User ->
+    eq_vec (_get_Mstatus_MPRV (st mstatus)) (('b"1") : mword 1) = false ->
+    uint va mod 2 = 0 ->
+    matching_pma_region (st pma_regions) (Physaddr (zero_extend' 34 va)) 2 = Some reg ->
+    (reg.(PMA_Region_attributes)).(PMA_readable) = true ->
+    is_aligned_paddr (Physaddr (zero_extend' 34 va)) 2 = true -> st htif_tohost_base = None ->
+    pmp_gate Execute s.(mpcsrs) s.(mpmode) (ld_access Execute) (regToZ_unsigned addr) 2 = true ->
+    @coqutil.Map.Memory.load_Z 32 _ (getMem s.(mpbase).(MetricRiscvMachine.getMachine)) addr 2 = Some z ->
+    InvM st (mpcsrs s) ->
+    exists st' s', runm (execute_LOAD imm rs1 rd true 2) (st, mem) = Some (RETIRE_SUCCESS, (st', mem))
+      /\ exec_free (Execute.execute (IInstruction (Lhu (ridx rd) (ridx rs1) (sint imm)))) s = ONormal tt s'
+      /\ rel st' s' /\ getMem s'.(mpbase).(MetricRiscvMachine.getMachine) = getMem s.(mpbase).(MetricRiscvMachine.getMachine) /\ InvM st' (mpcsrs s').
+  Proof.
+    intros.
+    match goal with HI: InvM st (mpcsrs s) |- _ => pose proof (inv_pmp st _ (proj1 HI)) as Hpmp end.
+    match goal with Hr: rel st s |- _ => pose proof (va_addr_eq st s imm rs1 Hr) as Hvaaddr end.
+    assert (Hhp: run (pmpCheck (Physaddr (zero_extend' 34 (add_vec (sget st (ridx rs1)) (sign_extend' 32 imm)))) 2 (Load Data) User) st = Some (None, st)).
+    { eapply (hp_load st s _ _ 2); [lia | exact Hvaaddr | assumption | exact Hpmp | assumption]. }
+    pose proof (InvM_LHU_U st mem s imm rs1 rd reg z) as Heq. spec_all Heq. exact Heq.
   Qed.
 
   Theorem InvM_SB_U st mem (s: MPrivMachine) (imm: mword 12) (rs2 rs1: regidx) (reg: PMA_Region) (m2: Mem) :
@@ -344,7 +505,6 @@ Section T.
     s.(mpmode) = Spec.Machine.User ->
     eq_vec (_get_Mstatus_MPRV (st mstatus)) (('b"1") : mword 1) = false ->
     uint va mod 1 = 0 ->
-    pmp_csr_rel st (r_pmpcfg0 s.(mpcsrs)) (r_pmpaddr0 s.(mpcsrs)) (r_pmpaddr1 s.(mpcsrs)) (r_pmpaddr2 s.(mpcsrs)) (r_pmpaddr3 s.(mpcsrs)) ->
     matching_pma_region (st pma_regions) (Physaddr (zero_extend' 34 va)) 1 = Some reg ->
     (reg.(PMA_Region_attributes)).(PMA_writable) = true ->
     is_aligned_paddr (Physaddr (zero_extend' 34 va)) 1 = true -> st htif_tohost_base = None ->
@@ -356,6 +516,7 @@ Section T.
       /\ rel st s' /\ @Aizelin.Sail.SailMemRel.mrel Mem mem' (getMem s'.(mpbase).(MetricRiscvMachine.getMachine)) /\ InvM st (mpcsrs s').
   Proof.
     intros.
+    match goal with HI: InvM st (mpcsrs s) |- _ => pose proof (inv_pmp st _ (proj1 HI)) as Hpmp end.
     pose proof (equiv_SB_U2 st mem s imm rs2 rs1 reg m2) as Heq. spec_all Heq.
     destruct Heq as (mm & s1 & R & E & Hr & Hm0).
     exists mm, s1. refine (conj R (conj E (conj Hr (conj Hm0 _)))).
@@ -398,7 +559,6 @@ Section T.
     s.(mpmode) = Spec.Machine.User ->
     eq_vec (_get_Mstatus_MPRV (st mstatus)) (('b"1") : mword 1) = false ->
     uint va mod 2 = 0 ->
-    pmp_csr_rel st (r_pmpcfg0 s.(mpcsrs)) (r_pmpaddr0 s.(mpcsrs)) (r_pmpaddr1 s.(mpcsrs)) (r_pmpaddr2 s.(mpcsrs)) (r_pmpaddr3 s.(mpcsrs)) ->
     matching_pma_region (st pma_regions) (Physaddr (zero_extend' 34 va)) 2 = Some reg ->
     (reg.(PMA_Region_attributes)).(PMA_writable) = true ->
     is_aligned_paddr (Physaddr (zero_extend' 34 va)) 2 = true -> st htif_tohost_base = None ->
@@ -410,6 +570,7 @@ Section T.
       /\ rel st s' /\ @Aizelin.Sail.SailMemRel.mrel Mem mem' (getMem s'.(mpbase).(MetricRiscvMachine.getMachine)) /\ InvM st (mpcsrs s').
   Proof.
     intros.
+    match goal with HI: InvM st (mpcsrs s) |- _ => pose proof (inv_pmp st _ (proj1 HI)) as Hpmp end.
     pose proof (equiv_SH_U2 st mem s imm rs2 rs1 reg m2) as Heq. spec_all Heq.
     destruct Heq as (mm & s1 & R & E & Hr & Hm0).
     exists mm, s1. refine (conj R (conj E (conj Hr (conj Hm0 _)))).
