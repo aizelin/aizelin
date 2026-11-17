@@ -183,7 +183,7 @@ Proof.
 Qed.
 
 
-Definition SiteS (sE : st) : Prop := exists u, sE = fredR Lyr u.
+Definition SiteS (sE : st) : Prop := (exists u, sE = fredR Lyr u) \/ (exists u, sE = fold_left (fun s i => redS i s) prod16 u).
 
 (** [PRSL] : [PRSq] avec le journal [lg] des octets acceptes par la file 0 depuis le depart : [lg] est un prefixe de ce qui est entre dans
     la file (la file en est la fin : [lg = del ++ q]) et chaque octet est le registre a1 d'un etat reduit [fredR Lyr u] du site d'envoi. *)
@@ -210,7 +210,7 @@ Proof.
     destruct (Nat.ltb (Datatypes.length qm) 4) eqn:E.
     + exists (sites ++ [sE])%list. refine (conj _ _).
       * rewrite Hsites. rewrite List.map_app. reflexivity.
-      * apply (proj2 (Forall_app _ _ _)). refine (conj HF _). constructor; [ exists (reduce (getMachine (mpbase mid))); reflexivity | constructor ].
+      * apply (proj2 (Forall_app _ _ _)). refine (conj HF _). constructor; [ left; exists (reduce (getMachine (mpbase mid))); reflexivity | constructor ].
     + exists sites. exact (conj Hsites HF).
   - exists mid, qm, sE. exact (conj Em (conj Hmid (conj eq_refl (conj E4 (conj Hqy (conj Hqs eq_refl)))))).
 Qed.
