@@ -210,15 +210,15 @@ echo "OK : equiv_* et full_* des huit accès mémoire (functional_extensionality
 
 # --- 4 bis. invariants, mtvec et mstatus (hors des théorèmes d'équivalence ci-dessus) --------------------------------------
 echo "== invariants, mtvec, mstatus"
-for f in SailFrame SailInv SailInvMret SailCsrMtvec SailInvMtvec SailEquivCsrGenM SailCsrMstatus SailCsrMstatusSpec SailCsrMstatusInst SailInvMs SailInvMsCsr SailInvMsEv SailInvMsExc SailTrapIrq SailInvMsIrq; do
+for f in SailFrame SailInv SailInvMret SailCsrMtvec SailInvMtvec SailEquivCsrGenM SailCsrMstatus SailCsrMstatusSpec SailCsrMstatusInst SailInvMs SailInvMsCsr SailInvMsEv SailInvMsExc SailTrapIrq SailInvMsIrq SailSpecMemFault; do
   echo "   $f"
   compile "$f"
 done
-{ echo "Require Import Aizelin.Sail.SailFrame Aizelin.Sail.SailInv Aizelin.Sail.SailInvMret Aizelin.Sail.SailCsrMtvec Aizelin.Sail.SailInvMtvec Aizelin.Sail.SailCsrMstatus Aizelin.Sail.SailCsrMstatusInst Aizelin.Sail.SailInvMs Aizelin.Sail.SailInvMsCsr Aizelin.Sail.SailInvMsEv Aizelin.Sail.SailInvMsExc Aizelin.Sail.SailTrapIrq Aizelin.Sail.SailInvMsIrq."
+{ echo "Require Import Aizelin.Sail.SailFrame Aizelin.Sail.SailInv Aizelin.Sail.SailInvMret Aizelin.Sail.SailCsrMtvec Aizelin.Sail.SailInvMtvec Aizelin.Sail.SailCsrMstatus Aizelin.Sail.SailCsrMstatusInst Aizelin.Sail.SailInvMs Aizelin.Sail.SailInvMsCsr Aizelin.Sail.SailInvMsEv Aizelin.Sail.SailInvMsExc Aizelin.Sail.SailTrapIrq Aizelin.Sail.SailInvMsIrq Aizelin.Sail.SailSpecMemFault."
   for t in frame_RTYPE inv_noncsr inv_pmp inv_ecall inv_ebreak Inv_ecall Inv_ebreak Inv_CSRRW_ro Inv_MRET equiv_CSR_305_reg equiv_CSR_305_imm \
            Inv_CSR_305_reg Inv_CSR_305_imm mpp_discrepancy legalize_mpp_to_user equiv_CSR_300_reg equiv_CSR_300_imm invM_tblM \
            InvM_CSR_300_reg InvM_CSR_300_imm InvM_ecall InvM_ebreak InvM_CSRRW_ro InvM_MRET invM_noncsr \
-           InvM_exception InvM_load_fault InvM_store_fault InvM_fetch_fault run_handle_interrupt InvM_interrupt; do
+           InvM_exception InvM_load_fault InvM_store_fault InvM_fetch_fault run_handle_interrupt InvM_interrupt exec_loadw_fault exec_loadh_fault exec_loadb_fault exec_storew_fault exec_storeh_fault exec_storeb_fault exec_fetch_fault; do
     echo "Print Assumptions $t."
   done; } > "$WORK/AssumpInv.v"
 rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/AssumpInv.v" >"$WORK/AssumpInv.log" 2>&1 || die "AssumpInv.v"
