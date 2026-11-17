@@ -95,6 +95,12 @@ subtracts and one where SLT compares unsigned.
 scripts/sail-proof.sh
 ```
 
+**Single-pass replay in a fresh clone.** `scripts/sail-replay-neuf.sh SOURCE REV BED CACHE OUTPUT [JOBS]` clones the head to replay into a new directory
+(no `.vo` and no proof log), takes from the cache of an earlier replay only steps 1 to 3 of `sail-proof.sh` (Sail sources, Rocq output, libraries,
+compiled model), then runs `scripts/sail-proof.sh` once with `JOBS=N`: the modules are built in parallel by `scripts/sail-pbuild.py` within that same
+invocation (`ulimit -c 0`, at most 8 GB virtual per module), then the checks run. The last line of the journal `OUTPUT/replay.log` is `EXIT=<code> elapsed=<s>`.
+This replay, not one completed over several resumptions, is the one that counts for the review. Not yet run.
+
 **Memory.** `SailInvMsCsr.v` exceeded 10 GB resident ("out of memory" at 12 GB virtual): `wr_ms_keep` unfolded five nested `PrivRegs` writers over twenty-one fields with `cbv`/`cbn`, and `repeat split` tested each equality by conversion. The writers' projections are now generated lemmas (`SailMsFields.v`, base `msk`, `scripts/sail-gen-ms-fields.py`): the file compiles in 5 s and 0.6 GB. The pc2 replays of the evening (2026-11-17) that included it therefore failed on this file; earlier full replays had compiled it without a memory cap (peak not recorded). The evening's parallel prebuilds omitted the `SailDec_*` and `SailFull_*` modules (script loops) and prove nothing about them. Rule: `ulimit -c 0` before any compilation (a core dump of a Rocq killed for lack of memory takes several GB in `Temp\wsl-crashes`); `sail-proof.sh` does it.
 
 ## 4. What the first step does not cover

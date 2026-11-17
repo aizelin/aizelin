@@ -95,6 +95,12 @@ niveau de l'énoncé une spécification où ADD soustrait et une où SLT compare
 scripts/sail-proof.sh
 ```
 
+**Rejeu en une passe, dans un clone neuf.** `scripts/sail-replay-neuf.sh SOURCE REV BED CACHE SORTIE [JOBS]` clone la tête à rejouer dans un répertoire neuf
+(aucun `.vo` ni journal de preuve), reprend du cache d'un rejeu précédent seulement les étapes 1 à 3 de `sail-proof.sh` (sources de Sail, sortie Rocq, bibliothèques,
+modèle compilé), puis lance `scripts/sail-proof.sh` une fois avec `JOBS=N` : les modules sont construits en parallèle par `scripts/sail-pbuild.py` dans cette même
+invocation (`ulimit -c 0`, 8 Go virtuels au plus par module), puis les contrôles. La dernière ligne du journal `SORTIE/replay.log` est `EXIT=<code> elapsed=<s>`.
+Ce rejeu, et non un rejeu complété en plusieurs reprises, est celui qui compte pour la relecture. Non encore exécuté.
+
 **Mémoire.** `SailInvMsCsr.v` dépassait 10 Go résidents (« out of memory » à 12 Go virtuels) : `wr_ms_keep` dépliait par `cbv`/`cbn` cinq écrivains imbriqués de `PrivRegs` sur vingt et un champs, et `repeat split` testait chaque égalité par conversion. Les projections des écrivains sont maintenant des lemmes engendrés (`SailMsFields.v`, base `msk`, `scripts/sail-gen-ms-fields.py`) : le fichier compile en 5 s et 0,6 Go. Les rejeux de pc2 de ce soir (2026-11-17) où il figurait avaient donc échoué sur ce fichier ; les rejeux complets antérieurs l'avaient compilé sans plafond de mémoire (pic non relevé). Les préconstructions parallèles du soir omettaient les modules `SailDec_*` et `SailFull_*` (boucles du script) et ne valent rien pour eux. Règle : `ulimit -c 0` avant toute compilation (un vidage de Rocq tué faute de mémoire fait plusieurs Go dans `Temp\wsl-crashes`) ; `sail-proof.sh` le fait.
 
 ## 4. Ce que le palier ne couvre pas

@@ -93,6 +93,14 @@ compile() {
   rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "proofs/sail/$1.v" >"$WORK/$1.log" 2>&1 \
     || { grep -A12 "^Error" "$WORK/$1.log" | head -30; die "$1.v"; }
 }
+# JOBS=N (N > 1) : les modules sont d'abord construits en parallèle par scripts/sail-pbuild.py (N travailleurs, plafond ULIMV Ko de mémoire
+# virtuelle chacun, 8 000 000 par défaut), dans cette même invocation ; les boucles suivantes ne refont que ce qui n'existe pas encore
+# et font les contrôles.  Dans un clone neuf, tous les .vo viennent donc de cette invocation (voir scripts/sail-replay-neuf.sh).
+if [ "${JOBS:-1}" -gt 1 ]; then
+  echo "== préconstruction parallèle ($JOBS travailleurs)"
+  root="$root" WORK="$WORK" BED="$BED" python3 "$root/scripts/sail-pbuild.py" "$JOBS" "${ULIMV:-8000000}" || die "préconstruction parallèle"
+  REUSE=1
+fi
 for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant SailBits SailBitsZ SailDecode SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailDecodeZMem SailJump SailSpecJump SailEquivJump SailJalrBits SailSpecJump2 SailEquivJump2 SailJumpBridge SailMemPmp SailMemPmpX SailMemPmpTor SailMemPmpTorM SailMemPmpTorC SailMemPmpSys SailPmpRel SailPmpRel2 SailPmpSys2 SailRegTac SailRegTacTest SailMemTrans SailMemPma SailMemRead SailRunMem SailBytes SailMemRam SailMemRam1 SailMemRam2 SailMemTransS SailMemUser SailMemPmaS SailMemChecked SailMemChecked1 SailMemChecked2 SailMemAccess SailMemWrite SailMemCheckedW SailMemAccess1 SailMemAccess2 SailMemUserA SailMemUserL SailMemUserL2 SailMemLoad1 SailMemLoad2 SailMemWrite1 SailMemWrite2 SailMemCheckedW1 SailMemCheckedW2 SailMemAccessW SailMemAccessW1 SailMemAccessW2 SailMemUserW SailMemUserLd1 SailMemUserLd2 SailMemUserSt1 SailMemUserSt2 SailSpecMem SailMemRel SailMemRelW SailSpecMem1 SailSpecMem2 SailSpecStore1 SailSpecStore2 SailEquivMem SailEquivLoad1 SailEquivLoad2 SailEquivStore1 SailEquivStore2 SailEquivMemU SailEquivMemU2 SailEquivMemUn1 SailEquivMemUn2; do
   echo "   $f"
   compile "$f"
