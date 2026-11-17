@@ -43,7 +43,7 @@ Local Notation sP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs m
 
 Require Import t8.T8EcallFirstProdFinal t8.T8ExtConf t8.T8End t8.T8RunsToDet t8.T8EndT t8.T8EcallProd t8.T8EcallFirstProd t8.T8EcallFirstProdBootEnv t8.T8LinkPriv6 t8.T8LinkPriv10 t8.T8LinkPriv11 t8.T8TrapEntry t8.T8EcallStep t8.T8LinkSegMain5
   t8.T8LinkSegModes t8.T8LinkSegModesC t8.T8LinkSegMain11 t8.T8LinkSegMain12 t8.T8EcallLinkFinal t8.T8KernelSpU t8.T8LinkCrt0 t8.T8LinkSegMain6 t8.T8LinkSegMain7 t8.T8LinkSegMain8 t8.T8LinkSegMain9 t8.T8LinkSegMain10 t8.T8LinkLoop1 t8.T8LinkLoop2 t8.T8LinkLoop3 t8.T8ExecOutCongr t8.T8EcallLinkAsm t8.T8EcallProd t8.T8RoundGen t8.T8EcallFirstRegs t8.T8LinkPriv t8.T8LinkPriv4 t8.T8LinkPriv7 t8.T8LinkPriv8 t8.T8LinkDet t8.T8LinkSegMain t8.T8LinkSegMain2 t8.T8LinkSegMain3 t8.T8LinkSegMain6 t8.T8LinkSegMain9 t8.T8Rz t8.T8LinkSegRz.
-Require Import t8.T8LoopRound t8.T8Link t8.T8ConfRun t8.T8Prod t8.T8Producer t8.T8Conf.
+Require Import t8.T8RoundSim t8.T8StepsRed t8.T8LoopRound t8.T8Link t8.T8ConfRun t8.T8Prod t8.T8Producer t8.T8Conf.
 
 (** * T8 : le contrat de chaque [ecall] du producteur, gardé dans l'état de reprise
 
@@ -54,17 +54,18 @@ Require Import t8.T8LoopRound t8.T8Link t8.T8ConfRun t8.T8Prod t8.T8Producer t8.
     [round_full_con] : une ronde (le [yield], puis l'envoi) garde les deux contrats.
     [econ_mD] : avec [T8ConfRun.confined_mD], le contrat sur la mémoire de CompCert [mD] de la boucle du producteur. *)
 
-Definition ECON (e k x1 : Z) (s2 : MPrivMachine) : Prop :=
-  exists m2 mc2 h22 s_e me, s2 = sP m2 mc2 (of_hw h22) User /\ EcallLink s_e me /\ pc s_e = ZToReg e /\ getr s_e 8 = ZToReg k /\ getr s_e 1 = ZToReg x1 /\
+Definition ECON (e k x1 : Z) (sE : st) (s2 : MPrivMachine) : Prop :=
+  exists m2 mc2 h22 me, s2 = sP m2 mc2 (of_hw h22) User /\ EcallLink sE me /\ pc sE = ZToReg e /\
+    getr sE 8 = ZToReg k /\ getr sE 1 = ZToReg x1 /\
     forall (addr : compcert.common.Values.block -> Z -> Z) (mm : compcert.common.Memory.Mem.mem),
       Confined (fun a => OwnSt cfgP0 a \/ CodeReg a) addr mm ->
-      ecall_contract_at addr mm s_e (getReg (RiscvMachine.getRegs m2) 11) (reduce m2).
+      ecall_contract_at addr mm sE (getReg (RiscvMachine.getRegs m2) 11) (reduce m2).
 
 Theorem round_close_con cs curp ctxs qs (R : mem32 -> Prop) (m0 : RiscvMachine.RiscvMachine) (mc0 : Platform.MetricLogging.MetricLog) (h0 : HW) (s : st) (me : RiscvMachine.RiscvMachine) (s2 : MPrivMachine) (c1 : Z) (e0 x1 k : Z)
   (Hl : EcallLink s me) (Hex : ExecOut imgP (h_pmpcfg0 h0) (W2N curp) qs me s2 c1)
   (HN : NextRound imgP cs curp ctxs s2) (HDI : DiffInv ctxs) (Hw0 : W2N curp = 0%nat)
   (Hps : pc s = ZToReg e0) (H8s : getr s 8 = ZToReg k) (H1s : getr s 1 = ZToReg x1) (Hcfg : h_pmpcfg0 h0 = cfgP0) :
-  PRS cs (e0 + 4) x1 k s2 /\ ECON e0 k x1 s2.
+  PRS cs (e0 + 4) x1 k s2 /\ ECON e0 k x1 s s2.
 Proof.
   destruct HN as (curp2 & ctxs2 & qs2 & R2 & m2r & mc2r & h22r & Es & HD2 & Hpa2 & Huh2 & Hnpc2 & Hus2 & Hca2 & Hpp2 & Hab2 & Hw2 & HDI2).
   destruct Hex as (m2 & mc2 & h22 & Hs2 & Hr & Hsp & Hpc2 & Hmem & Hcode & Hdisj & Hdom & Hw).
@@ -92,8 +93,8 @@ Proof.
     destruct Hld as (Hp & _). specialize (Hp o ltac:(cbn; lia)).
     exact (compcert.common.Memory.Mem.perm_empty blk o compcert.common.Memtype.Cur _ Hp). }
   destruct (Hcon _ _ Hce) as (Hr0 & _ & Hp0 & _).
-  assert (Hec : ECON e0 k x1 s2).
-  { exists m2, mc2r, h22r, s, me.
+  assert (Hec : ECON e0 k x1 s s2).
+  { exists m2, mc2r, h22r, me.
     refine (conj Es (conj Hl (conj Hps (conj H8s (conj H1s _))))).
     intros addr mm Cf. apply Hcon. rewrite Hcfg. exact Cf. }
   refine (conj _ Hec).
@@ -124,7 +125,7 @@ Theorem round_seg_con cs curp ctxs qs R m2 mc2 h22
             ufetchable h22 (RiscvMachine.getPc (getMachine (mpbase mp0))) (RiscvMachine.getMem (getMachine (mpbase mp0)))
               (RiscvMachine.getXAddrs (getMachine (mpbase mp0))) (CSRInstruction Ecall) /\
             Zmod.unsigned (RiscvMachine.getPc (getMachine (mpbase mp0))) mod 4 = 0) :
-  runsToNonDet.runsTo XS (sP m2 mc2 (of_hw h22) User) (fun s3 => PRS cs (e + 4) x1 k' s3 /\ ECON e k' x1 s3).
+  runsToNonDet.runsTo XS (sP m2 mc2 (of_hw h22) User) (fun s3 => PRS cs (e + 4) x1 k' s3 /\ ECON e k' x1 s'' s3).
 Proof.
   assert (Hok2 : @hw_ok 32 h22) by exact (dyn_hw_ok _ _ _ _ _ _ _ _ HD).
   pose proof (dyn_len imgP curp ctxs qs R m2 mc2 h22 HD) as (_ & Hlt).
@@ -144,7 +145,7 @@ Proof.
 Qed.
 
 Theorem round_yield_con cs k (Hk : 0 <= k <= 19) s2 :
-  PRS cs 0x2078 0x2048 k s2 -> runsToNonDet.runsTo XS s2 (fun s3 => PRS cs 0x2098 0x206c (nxt k) s3 /\ ECON 0x2094 (nxt k) 0x206c s3).
+  PRS cs 0x2078 0x2048 k s2 -> runsToNonDet.runsTo XS s2 (fun s3 => PRS cs 0x2098 0x206c (nxt k) s3 /\ ECON 0x2094 (nxt k) 0x206c (fredR (Lsr (Z.eqb k 19)) (reduce (getMachine (mpbase s2)))) s3).
 Proof.
   intros (curp & ctxs & qs & R & m2 & mc2 & h22 & Es & HD & Hpa & Huh & Hnpc & Hus & Hca & Hpp & Hab & Hw0 & HDI & HE & Hdom & Hpcr & H8 & H1).
   subst s2.
@@ -162,19 +163,22 @@ Proof.
   - subst k.
     destruct (segment_loop_z m2 (h_pmpcfg0 h22) h22 mc2 HE Hcfg Hpc Hnpc' H1 H8 ltac:(vm_compute; reflexivity))
       as (mp' & s'' & Hd & HMC & Hinv & R' & Hpc' & H17 & H1' & H8' & Hz & HeqS).
+    subst s''.
     replace (nxt 19) with 0 by (unfold nxt; reflexivity).
-    exact (round_seg_con cs curp ctxs qs R m2 mc2 h22 HD Hpa Huh Hnpc Hus Hca Hpp Hab HDI Hw0 Hcfg 9 mp' s'' 0x2094 0 0x206c Hd HMC Hinv R' Hz Hpc' H8' H1' Hfet).
+    exact (round_seg_con cs curp ctxs qs R m2 mc2 h22 HD Hpa Huh Hnpc Hus Hca Hpp Hab HDI Hw0 Hcfg 9 mp' _ 0x2094 0 0x206c Hd HMC Hinv R' Hz Hpc' H8' H1' Hfet).
   - assert (Hk18 : 0 <= k <= 18) by lia.
     assert (Hv := bytes_nz (Z.to_nat k) ltac:(lia)).
     replace (S (Z.to_nat k)) with (Z.to_nat (k + 1)) in Hv by lia.
     destruct (segment_loop_nz m2 (h_pmpcfg0 h22) h22 mc2 k _ HE Hcfg Hk18 Hv Hpc Hnpc' H1 H8 eq_refl)
       as (mp' & s'' & Hd & HMC & Hinv & R' & Hpc' & H17 & H1' & H8' & Hz & HeqS).
+    subst s''.
+    rewrite (proj2 (Z.eqb_neq k 19) N19).
     replace (nxt k) with (k + 1) by (unfold nxt; apply Z.eqb_neq in N19; destruct (Z.eqb k 19) eqn:E; [congruence | reflexivity]).
-    exact (round_seg_con cs curp ctxs qs R m2 mc2 h22 HD Hpa Huh Hnpc Hus Hca Hpp Hab HDI Hw0 Hcfg 10 mp' s'' 0x2094 (k + 1) 0x206c Hd HMC Hinv R' Hz Hpc' H8' H1' Hfet).
+    exact (round_seg_con cs curp ctxs qs R m2 mc2 h22 HD Hpa Huh Hnpc Hus Hca Hpp Hab HDI Hw0 Hcfg 10 mp' _ 0x2094 (k + 1) 0x206c Hd HMC Hinv R' Hz Hpc' H8' H1' Hfet).
 Qed.
 
 Theorem round_send_con cs k (Hk : 0 <= k <= 19) s2 :
-  PRS cs 0x2098 0x206c k s2 -> runsToNonDet.runsTo XS s2 (fun s3 => PRS cs 0x2078 0x2048 k s3 /\ ECON 0x2074 k 0x2048 s3).
+  PRS cs 0x2098 0x206c k s2 -> runsToNonDet.runsTo XS s2 (fun s3 => PRS cs 0x2078 0x2048 k s3 /\ ECON 0x2074 k 0x2048 (fredR Lyr (reduce (getMachine (mpbase s2)))) s3).
 Proof.
   intros (curp & ctxs & qs & R & m2 & mc2 & h22 & Es & HD & Hpa & Huh & Hnpc & Hus & Hca & Hpp & Hab & Hw0 & HDI & HE & Hdom & Hpcr & H8 & H1).
   subst s2.
@@ -190,22 +194,25 @@ Proof.
     by (intros mp0 Hp Hi; exact (ufetchable_ecall_prod m2 (h_pmpcfg0 h22) h22 mp0 HE Hcfg Hi Hp)).
   destruct (segment_yield_back m2 (h_pmpcfg0 h22) h22 mc2 k HE Hcfg Hk Hpc Hnpc' H1 H8)
     as (mp' & s'' & Hd & HMC & Hinv & R' & Hpc' & H17 & H8' & H1' & Hz & HeqS).
-  exact (round_seg_con cs curp ctxs qs R m2 mc2 h22 HD Hpa Huh Hnpc Hus Hca Hpp Hab HDI Hw0 Hcfg 9 mp' s'' 0x2074 k 0x2048 Hd HMC Hinv R' Hz Hpc' H8' H1' Hfet).
+  subst s''.
+  exact (round_seg_con cs curp ctxs qs R m2 mc2 h22 HD Hpa Huh Hnpc Hus Hca Hpp Hab HDI Hw0 Hcfg 9 mp' _ 0x2074 k 0x2048 Hd HMC Hinv R' Hz Hpc' H8' H1' Hfet).
 Qed.
 
-Definition LAST (cs : CS) (kk : Z) (s : MPrivMachine) : Prop :=
-  ECON 0x2074 kk 0x2048 s /\ exists mid, ECON 0x2094 kk 0x206c mid /\ PRS cs 0x2098 0x206c kk mid.
+Definition LAST (cs : CS) (k : Z) (s2 s : MPrivMachine) : Prop :=
+  exists mid, ECON 0x2094 (nxt k) 0x206c (fredR (Lsr (Z.eqb k 19)) (reduce (getMachine (mpbase s2)))) mid /\
+    PRS cs 0x2098 0x206c (nxt k) mid /\
+    ECON 0x2074 (nxt k) 0x2048 (fredR Lyr (reduce (getMachine (mpbase mid)))) s.
 
 Theorem round_full_con cs k (Hk : 0 <= k <= 19) s2 :
-  PRS cs 0x2078 0x2048 k s2 -> runsToNonDet.runsTo XS s2 (fun s4 => PRS cs 0x2078 0x2048 (nxt k) s4 /\ LAST cs (nxt k) s4).
+  PRS cs 0x2078 0x2048 k s2 -> runsToNonDet.runsTo XS s2 (fun s4 => PRS cs 0x2078 0x2048 (nxt k) s4 /\ LAST cs k s2 s4).
 Proof.
   intros H. eapply runsToNonDet.runsTo_trans; [exact (round_yield_con cs k Hk s2 H)|].
   intros mid Hmid. eapply runsToNonDet.runsTo_weaken; [exact (round_send_con cs (nxt k) (nxt_range k Hk) mid (proj1 Hmid))|].
-  intros s4 (H4 & E4). exact (conj H4 (conj E4 (ex_intro _ mid (conj (proj2 Hmid) (proj1 Hmid))))).
+  intros s4 (H4 & E4). exact (conj H4 (ex_intro _ mid (conj (proj2 Hmid) (conj (proj1 Hmid) E4)))).
 Qed.
 
 Definition LD (cs : CS) (n : nat) (k : Z) (s : MPrivMachine) : Prop :=
-  match n with O => True | S _ => LAST cs (nxtn n k) s end.
+  match n with O => True | S _ => exists kl s2l, PRS cs 0x2078 0x2048 kl s2l /\ nxtn n k = nxt kl /\ LAST cs kl s2l s end.
 
 Theorem loop_rounds_con cs n : forall k, 0 <= k <= 19 -> forall s2,
   PRS cs 0x2078 0x2048 k s2 -> runsToNonDet.runsTo XS s2 (fun s => PRS cs 0x2078 0x2048 (nxtn n k) s /\ LD cs n k s).
@@ -213,7 +220,8 @@ Proof.
   induction n as [|n IH]; intros k Hk s2 H.
   - cbn. apply runsToNonDet.runsToDone. exact (conj H I).
   - destruct n as [|n].
-    + cbn. exact (round_full_con cs k Hk s2 H).
+    + eapply runsToNonDet.runsTo_weaken; [exact (round_full_con cs k Hk s2 H)|].
+      intros s4 (H4 & L4). exact (conj H4 (ex_intro _ k (ex_intro _ s2 (conj H (conj eq_refl L4))))).
     + eapply runsToNonDet.runsTo_trans.
       * eapply runsToNonDet.runsTo_weaken; [exact (round_full_con cs k Hk s2 H)|]. intros s4 (H4 & _). exact H4.
       * intros mid Hmid. exact (IH (nxt k) (nxt_range k Hk) mid Hmid).
@@ -246,14 +254,14 @@ Qed.
 
 
 Lemma econ_mD (Hp : Archi.ptr64 = false) (m0 : compcert.common.Memory.Mem.mem) (Hm0 : compcert.common.Globalenvs.Genv.init_mem (T8Prod.prog Hp) = Some m0)
-  e k x1 s2 : ECON e k x1 s2 ->
-  exists m2 mc2 h22 s_e me, s2 = sP m2 mc2 (of_hw h22) User /\ EcallLink s_e me /\ pc s_e = ZToReg e /\
-    getr s_e 8 = ZToReg k /\ getr s_e 1 = ZToReg x1 /\
-    ecall_contract_at (laddr T8Prod.bmain 8216 (T8Producer.code_main Hp) T8Prod.symaddr) (T8Prod.mD m0) s_e
+  e k x1 sE s2 : ECON e k x1 sE s2 ->
+  exists m2 mc2 h22 me, s2 = sP m2 mc2 (of_hw h22) User /\ EcallLink sE me /\ pc sE = ZToReg e /\
+    getr sE 8 = ZToReg k /\ getr sE 1 = ZToReg x1 /\
+    ecall_contract_at (laddr T8Prod.bmain 8216 (T8Producer.code_main Hp) T8Prod.symaddr) (T8Prod.mD m0) sE
       (getReg (RiscvMachine.getRegs m2) 11) (reduce m2).
 Proof.
-  intros (m2 & mc2 & h22 & s_e & me & E & Hl & Hp1 & H8 & H1 & Hc).
-  exists m2, mc2, h22, s_e, me. refine (conj E (conj Hl (conj Hp1 (conj H8 (conj H1 _))))).
+  intros (m2 & mc2 & h22 & me & E & Hl & Hp1 & H8 & H1 & Hc).
+  exists m2, mc2, h22, me. refine (conj E (conj Hl (conj Hp1 (conj H8 (conj H1 _))))).
   exact (Hc _ _ (confined_mD Hp m0 Hm0)).
 Qed.
 
