@@ -52,9 +52,12 @@ Variable Hm0 : Genv.init_mem (T8Prod.prog Hp) = Some m0.
 Definition SIMS (S : regset) (i : Z) (s2 : MPrivMachine) : Prop :=
   Inv i S /\ PostA Hp m0 S i (redR (Jalr 0 1 0) (reduce (mach s2))).
 
+Definition Snext (S : regset) (i : Z) : regset :=
+  if Z.eq_dec i 19 then Y3 Hp (W12 (T9 Hp S 19)) else Y3 Hp (N12 (T9 Hp S i)).
+
 Theorem round_sim (S : regset) (i : Z) (Hi : 0 <= i <= 19) cs s2 :
   PRS cs 0x2078 0x2048 i s2 -> SIMS S i s2 ->
-  runsToNonDet.runsTo XS s2 (fun s4 => PRS cs 0x2078 0x2048 (nxt i) s4 /\ exists S', SIMS S' (nxt i) s4).
+  runsToNonDet.runsTo XS s2 (fun s4 => PRS cs 0x2078 0x2048 (nxt i) s4 /\ SIMS (Snext S i) (nxt i) s4).
 Proof.
   intros HP (HI & S6 & M6 & Z6).
   eapply runsToNonDet.runsTo_weaken; [exact (round_full_con cs i Hi s2 HP)|].
@@ -95,9 +98,10 @@ Proof.
   rewrite (step_jalr_redR u' 0x206c (or_intror eq_refl) H1m) in Hstep.
   destruct Hstep as (S2 & M2 & Z2).
   assert (Hpcu : pc (redR (Jalr 0 1 0) u') = ZToReg 0x206c) by exact (pc_jalr_redR u' 0x206c (or_intror eq_refl) H1m).
-  destruct Hcase as [(_ & Hi18 & HIn & HRPC & Hn) | (_ & Hi19 & HIw & HRPC & Hn)].
+  destruct Hcase as [(ER & Hi18 & HIn & HRPC & Hn) | (ER & Hi19 & HIw & HRPC & Hn)].
   - destruct (loop_resume_send_sim Hp m0 Hm0 R (i + 1) HRPC HIn ltac:(lia) (getReg (RiscvMachine.getRegs m2s) 11) (redR (Jalr 0 1 0) u') Z2 S2 M2 Hpcu) as (_ & Hs).
-    exists (Y3 Hp R). unfold SIMS. rewrite Hn. refine (conj HIn _).
+    assert (ES : Snext S i = Y3 Hp R) by (subst R; unfold Snext; destruct (Z.eq_dec i 19) as [E | N]; [exfalso; lia | reflexivity]).
+    rewrite ES. unfold SIMS. rewrite Hn. refine (conj HIn _).
     pose proof (Hs) as Hs'.
     assert (Hc : ecall_contract_at (laddr bmain 8216 (T8Producer.code_main Hp) symaddr) (mD m0)
                    (redR (Addi 17 0 1) (fredR (concat LIR) (redR (Jalr 0 1 0) u'))) (getReg (RiscvMachine.getRegs m2s) 11) u'').
@@ -106,7 +110,8 @@ Proof.
       - exact (fredR_Lyr _). }
     pose proof (Hs u'' Hc) as Hf. rewrite (step_jalr_redR u'' 0x2048 (or_introl eq_refl) H14) in Hf. exact Hf.
   - destruct (loop_resume_send_sim Hp m0 Hm0 R 0 HRPC HIw ltac:(lia) (getReg (RiscvMachine.getRegs m2s) 11) (redR (Jalr 0 1 0) u') Z2 S2 M2 Hpcu) as (_ & Hs).
-    exists (Y3 Hp R). unfold SIMS. rewrite Hn. refine (conj HIw _).
+    assert (ES : Snext S i = Y3 Hp R) by (subst R; unfold Snext; destruct (Z.eq_dec i 19) as [E | N]; [rewrite E; reflexivity | exfalso; exact (N Hi19)]).
+    rewrite ES. unfold SIMS. rewrite Hn. refine (conj HIw _).
     assert (Hc : ecall_contract_at (laddr bmain 8216 (T8Producer.code_main Hp) symaddr) (mD m0)
                    (redR (Addi 17 0 1) (fredR (concat LIR) (redR (Jalr 0 1 0) u'))) (getReg (RiscvMachine.getRegs m2s) 11) u'').
     { unfold u''. rewrite Emach4. replace (fredR Lyr (reduce (mach mid))) with (redR (Addi 17 0 1) (fredR (concat LIR) (redR (Jalr 0 1 0) (reduce (mach mid))))) in Cs.
@@ -122,8 +127,8 @@ Proof.
   induction n as [|n IH]; intros S k Hk s2 HP HS.
   - cbn. apply runsToNonDet.runsToDone. exact (conj HP (ex_intro _ S HS)).
   - cbn. eapply runsToNonDet.runsTo_trans; [exact (round_sim S k Hk cs s2 HP HS)|].
-    intros mid (Hm & S' & HS').
-    exact (IH S' (nxt k) (nxt_range k Hk) mid Hm HS').
+    intros mid (Hm & HS').
+    exact (IH (Snext S k) (nxt k) (nxt_range k Hk) mid Hm HS').
 Qed.
 
 (** Du premier état de reprise (après le premier [ecall]), où la simulation est en [Q6 0] ([PostF_PostA]), à tous les tours. *)
