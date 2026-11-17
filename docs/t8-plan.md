@@ -128,9 +128,9 @@ Le tour du producteur (`producer.dis`, `main` 0x2018, `sys_send` 0x2070, `sys_yi
 
 ## Dernier rejeu
 
-Aucun rejeu complet n’a passé depuis `6508a47` (vert en local, noyau de `main` e5fd499). Les têtes suivantes ne sont que compilées en chaîne locale ; le rejeu pc2 de `2802d0c` a échoué au relevé final des axiomes (`T8Assump2.v`, ligne `Print Assumptions` corrompue par une fusion, corrigée en `016b1b0`) ; un rejeu complet de `016b1b0` est en cours.
+Tête `016b1b0` (pc2, noyau de `main` e5fd499, `KB=~/repro-e5fd499-out/kb`, 2026-11-17 20:01, 1 h 36) : `validate rc=0`, 449 théorèmes de validation, 142 `.vo`, relevés d’axiomes complets (449 sur 449 et 467 sur 467 ; 144 fermés), six altérations refusées, 42 compilations, 56 constructeurs couverts. Axiomes, comptes par nom sur les 916 relevés : `Archi.ptr64` 533, `functional_extensionality_dep` 467, `classic` 228, `sig_not_dec` 228, `sig_forall_dec` 228, `Asm.high_half` 89, `Asm.low_half` 89, `propositional_extensionality` 67, `Events.external_functions_sem` 35, `Events.inline_assembly_sem` 35 ; aucun autre. Le rejeu de `2802d0c` avait échoué (ligne `Print Assumptions` corrompue par une fusion, corrigée en `016b1b0`). Les commits suivants ne changent que la doc ; ce qu’ils ajoutent en preuves n’est pas rejoué.
 
-Dernier jalon vert : tête `b4861be` (local, `KB=~/t8mm4-kb`, noyau de `main` e5fd499 ; `T8LinkLoop1`–`3`, `T8EcallSecond`, `T8EcallFirstConsFull`, `T8RoundGen`, `T8LoopRound`, `T8EcallLinkPRS` compris) : validation de traduction OK (`validate rc=0`, 449 théorèmes), 42 compilations, 56 constructeurs couverts, six altérations refusées. Historique : [tcb-journal.md](tcb-journal.md).
+Jalon précédent : tête `6508a47` (local, `KB=~/t8mm4-kb`, noyau de `main` e5fd499 ; `T8LinkLoop1`–`3`, `T8EcallSecond`, `T8EcallFirstConsFull`, `T8RoundGen`, `T8LoopRound`, `T8EcallLinkPRS` compris) : validation de traduction OK (`validate rc=0`, 449 théorèmes), 42 compilations, 56 constructeurs couverts, six altérations refusées. Historique : [tcb-journal.md](tcb-journal.md).
 
 ## Fusion de `main` (171e44d)
 

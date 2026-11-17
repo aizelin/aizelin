@@ -128,9 +128,9 @@ The producer round (`producer.dis`, `main` 0x2018, `sys_send` 0x2070, `sys_yield
 
 ## Last replay
 
-No full replay has passed since `6508a47` (green locally, kernel of `main` e5fd499). Later heads are only compiled in a local chain; the pc2 replay of `2802d0c` failed at the final axiom listing (`T8Assump2.v`, a `Print Assumptions` line corrupted by a merge, fixed in `016b1b0`); a full replay of `016b1b0` is running.
+Head `016b1b0` (pc2, kernel of `main` e5fd499, `KB=~/repro-e5fd499-out/kb`, 2026-11-17 20:01, 1 h 36): `validate rc=0`, 449 validation theorems, 142 `.vo`, complete axiom listings (449 of 449 and 467 of 467; 144 closed), six alterations refused, 42 compilations, 56 constructors covered. Axioms, counts by name over the 916 listings: `Archi.ptr64` 533, `functional_extensionality_dep` 467, `classic` 228, `sig_not_dec` 228, `sig_forall_dec` 228, `Asm.high_half` 89, `Asm.low_half` 89, `propositional_extensionality` 67, `Events.external_functions_sem` 35, `Events.inline_assembly_sem` 35; no other. The `2802d0c` replay had failed (a `Print Assumptions` line corrupted by a merge, fixed in `016b1b0`). Later commits only change docs; proofs they add are not replayed.
 
-Last green milestone: head `b4861be` (local, `KB=~/t8mm4-kb`, kernel of `main` e5fd499; `T8LinkLoop1`–`3`, `T8EcallSecond`, `T8EcallFirstConsFull`, `T8RoundGen`, `T8LoopRound`, `T8EcallLinkPRS` included): translation validation OK (`validate rc=0`, 449 theorems), 42 compilations, 56 constructors covered, six alterations refused. History: [tcb-journal.en.md](tcb-journal.en.md).
+Previous milestone: head `6508a47` (local, `KB=~/t8mm4-kb`, kernel of `main` e5fd499; `T8LinkLoop1`–`3`, `T8EcallSecond`, `T8EcallFirstConsFull`, `T8RoundGen`, `T8LoopRound`, `T8EcallLinkPRS` included): translation validation OK (`validate rc=0`, 449 theorems), 42 compilations, 56 constructors covered, six alterations refused. History: [tcb-journal.en.md](tcb-journal.en.md).
 
 ## Merge of `main` (171e44d)
 
