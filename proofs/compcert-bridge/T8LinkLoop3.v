@@ -12,7 +12,7 @@ Require Import riscv.Spec.Decode riscv.Spec.Machine riscv.Utility.Encode.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Platform.RiscvMachine riscv.Platform.MinimalMMIO riscv.Platform.Memory.
 Require Import KCompile processor.KernelProgs processor.KernelUProd processor.KernelUT processor.KernelSaves processor.KernelProg
   processor.PrivPlatform processor.PmpSpec processor.CsrSpec processor.KernelPmpProc.
-Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Real t8.T8KernelSp t8.T8LinkPriv6 t8.T8LinkSegProd3 t8.T8LinkSegMain
+Require Import t8.T8RoundSim t8.T8StepsRed t8.T8RzSeg t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Real t8.T8KernelSp t8.T8LinkPriv6 t8.T8LinkSegProd3 t8.T8LinkSegMain
   t8.T8LinkSegMain2 t8.T8LinkSegMain3 t8.T8LinkSegMain5 t8.T8LinkSegMain6 t8.T8LinkSegMain7 t8.T8LinkSegMain8 t8.T8LinkSegMain9
   t8.T8LinkSegMain10 t8.T8LinkSegMain11 t8.T8LinkSegMain12 t8.T8LinkSegModes t8.T8Rz t8.T8LinkSegRz t8.T8LinkLoop1 t8.T8LinkLoop2 t8.T8LinkCrt0 t8.T8LinkSegMain8 t8.T8LinkStart3 t8.T8Kernel t8.T8Link t8.T8Producer t8.T8Ext t8.T8LinkPriv t8.T8LinkDet.
 Import ListNotations.
@@ -22,6 +22,9 @@ Existing Instance KCompile.mem32. Existing Instance KCompile.mem32_ok.
 Existing Instance KCompile.localsL32. Existing Instance KCompile.localsL32_ok.
 Existing Instance KCompile.RV32I_bitwidth.
 
+
+Lemma getr_start_l s r : getr (start s) r = getr s r.
+Proof. reflexivity. Qed.
 
 Section Loop3.
   Context {mmio_spec : MMIOSpec}.
@@ -35,7 +38,8 @@ Section Loop3.
       ModeChain User 9 (mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User) /\
       code_inv (RiscvMachine.getMem b) (RiscvMachine.getXAddrs b) mp' /\
       Rpm DomU (of_hw h) User (start s') mp' /\ pc s' = ZToReg 0x2074 /\ getr s' 17 = ZToReg 1 /\
-      getr s' 8 = ZToReg k /\ getr s' 1 = ZToReg 0x2048 /\ Rz s'.
+      getr s' 8 = ZToReg k /\ getr s' 1 = ZToReg 0x2048 /\ Rz s' /\
+      s' = fredR Lyr (reduce b).
   Proof.
     set (mp0 := mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User).
     set (xa := RiscvMachine.getXAddrs b).
@@ -50,13 +54,14 @@ Section Loop3.
       by (split; [intros a _; reflexivity | intros a _ H; exact H]).
     set (s := reduce b) in *.
     (* Jalr 0 1 0 *)
-    assert (Hal : Zmod.unsigned (getr s 1) mod 4 = 0).
-    { rewrite H1, unsigned_zreg. rewrite (Z.mod_small 0x206c 4294967296) by lia. reflexivity. }
-    destruct (jalr0_step DomU (of_hw h) User (RiscvMachine.getMem b) xa 1 0x2098 s mp0 ltac:(lia) ltac:(lia) ltac:(lia) Hpcs Rp Hinv0
+    assert (Hjv : jv s 1 = ZToReg 0x206c) by exact (jv_206c s H1).
+    assert (Hal : Zmod.unsigned (jv s 1) mod 4 = 0).
+    { rewrite Hjv, unsigned_zreg. rewrite (Z.mod_small 0x206c 4294967296) by lia. reflexivity. }
+    destruct (jalr0_step_gen DomU (of_hw h) User (RiscvMachine.getMem b) xa 1 0x2098 s mp0 ltac:(lia) ltac:(lia) ltac:(lia) Hpcs Rp Hinv0
                 (uenv_fetchok b c xa h HU Hc 38 (Jalr 0 1 0) eq_refl ltac:(lia)) Hal)
       as (mpJ & HdJ & HiJ & RJ).
-    set (sJ := mkst (regs s) (getr s 1) (getr s 1)) in *.
-    assert (HpcJ : pc sJ = ZToReg 0x206c) by (subst sJ; cbn [pc]; exact H1).
+    set (sJ := mkst (regs s) (jv s 1) (jv s 1)) in *.
+    assert (HpcJ : pc sJ = ZToReg 0x206c) by (subst sJ; cbn [pc]; exact Hjv).
     assert (H8J : getr sJ 8 = ZToReg k) by (subst sJ; rewrite getr_mkst; exact H8).
     assert (HzJ : Rz sJ) by (subst sJ; exact (Rz_mkst _ _ _ HRz0)).
     (* Jal 0 (-60) *)
@@ -105,7 +110,7 @@ Section Loop3.
     assert (HGrd : pmp_gate Execute (of_hw h) User (ld_access Execute) (0x20a0 + k) 1 = true).
     { subst c. exact (pmp_load_code0 h (ld_access Execute) (0x20a0 + k) 1 Hpmp (or_introl eq_refl) ltac:(lia) ltac:(lia) ltac:(lia)). }
     assert (Hadr : Utility.add (getr (start sB) 13) (ZToReg 0) = ZToReg (0x20a0 + k)).
-    { change (getr (start sB) 13) with (getr sB 13). rewrite H13. rewrite zadd_zreg. f_equal; lia. }
+    { rewrite getr_start_l. rewrite H13. rewrite zadd_zreg. f_equal; lia. }
     destruct (lbu_step DomU (of_hw h) User (RiscvMachine.getMem b) xa 11 13 0 0x2040 sB mpB ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) HpcB RB HiB
                 (uenv_fetchok b c xa h HU Hc 16 (Lbu 11 13 0) eq_refl ltac:(lia))
                 ltac:(rewrite Hadr; exact HDrd)
@@ -133,7 +138,7 @@ Section Loop3.
                 (conj (uenv_fetchok b c xa h HU Hc 28 (Addi 17 0 1) eq_refl ltac:(lia)) I))
       as (mpC & HdC & HiC & RC & HMC).
     exists mpC, (run_red lC sM).
-    refine (conj _ (conj _ (conj HiC (conj RC (conj _ (conj _ (conj _ (conj _ _)))))))).
+    refine (conj _ (conj _ (conj HiC (conj RC (conj _ (conj _ (conj _ (conj _ (conj _ _))))))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _
                (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ HdJ HdK) HdA) HdB) HdL) HdM) HdC).
     - pose proof (det_run_runN_app _ _ _ _ _ HdJ HdK) as D2.
@@ -157,6 +162,13 @@ Section Loop3.
     - subst lC. cbn [run_red fold_left red]. rewrite gs_other by lia. exact H8M.
     - subst lC. cbn [run_red fold_left red]. rewrite gs_other by lia. exact H1M.
     - exact (Rz_run_red lC sM HlC HzM).
+    - assert (E1 : redR (Jalr 0 1 0) s = sJ) by (reflexivity).
+      assert (E2 : redR (Jal 0 (-60)) sJ = sK) by (reflexivity).
+      assert (E3 : redR (Addi 10 0 0) sK = sA) by (reflexivity).
+      assert (E4 : redR (Add 13 11 8) (redR (Addi 11 11 108) (redR (Auipc 11 0) sA)) = sB) by (reflexivity).
+      assert (E5 : redR (Lbu 11 13 0) sB = sL) by (reflexivity).
+      assert (E6 : redR (Jal 1 44) sL = sM) by (reflexivity).
+      unfold fredR, Lyr. cbn [fold_left]. rewrite E1, E2, E3, E4, E5, E6. reflexivity.
   Qed.
 End Loop3.
 

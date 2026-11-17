@@ -12,7 +12,7 @@ Require Import riscv.Spec.Decode riscv.Spec.Machine riscv.Utility.Encode.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Platform.RiscvMachine riscv.Platform.MinimalMMIO riscv.Platform.Memory.
 Require Import KCompile processor.KernelProgs processor.KernelUProd processor.KernelUT processor.KernelSaves processor.KernelProg
   processor.PrivPlatform processor.PmpSpec processor.CsrSpec processor.KernelPmpProc.
-Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Real t8.T8KernelSp t8.T8LinkPriv6 t8.T8LinkSegProd3 t8.T8LinkSegMain
+Require Import t8.T8RoundSim t8.T8StepsRed t8.T8RzSeg t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Real t8.T8KernelSp t8.T8LinkPriv6 t8.T8LinkSegProd3 t8.T8LinkSegMain
   t8.T8LinkSegMain2 t8.T8LinkSegMain3 t8.T8LinkSegMain5 t8.T8LinkSegMain6 t8.T8LinkSegMain7 t8.T8LinkSegMain8 t8.T8LinkSegMain9
   t8.T8LinkSegMain10 t8.T8LinkSegMain11 t8.T8LinkSegMain12 t8.T8LinkSegModes t8.T8Rz t8.T8LinkSegRz t8.T8LinkLoop1 t8.T8LinkStart3 t8.T8Kernel t8.T8Link t8.T8Producer t8.T8Ext t8.T8LinkPriv t8.T8LinkDet.
 Import ListNotations.
@@ -95,7 +95,8 @@ Section Loop2.
       ModeChain User 10 (mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User) /\
       code_inv (RiscvMachine.getMem b) (RiscvMachine.getXAddrs b) mp' /\
       Rpm DomU (of_hw h) User (start s') mp' /\ pc s' = ZToReg 0x2094 /\ getr s' 17 = ZToReg 0 /\
-      getr s' 1 = ZToReg 0x206c /\ getr s' 8 = ZToReg (k + 1) /\ Rz s'.
+      getr s' 1 = ZToReg 0x206c /\ getr s' 8 = ZToReg (k + 1) /\ Rz s' /\
+      s' = fredR (Lsr false) (reduce b).
   Proof.
     set (mp0 := mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User).
     pose proof HU as HU'. destruct HU' as (_ & _ & Hpmp & _).
@@ -118,14 +119,17 @@ Section Loop2.
       rewrite (start_msg b c (RiscvMachine.getXAddrs b) h HU (k + 1) ltac:(lia)). exact Hmsg. }
     destruct (loop_head DomU (of_hw h) User (RiscvMachine.getMem b) (RiscvMachine.getXAddrs b) (reduce b) mp0 k v HD HG Hk19
                 ltac:(lia) Hpcs H1 H8 Hb HRz0 Rp Hinv0 FJ FA FL)
-      as (mpH & sH & HdH & HiH & RH & HpcH & H14 & H8H & H1H & HzH & HMH).
+      as (mpH & sH & HdH & HiH & RH & HpcH & H14 & H8H & H1H & HzH & HMH & EqH).
     destruct (loop_tail_nz DomU (of_hw h) User (RiscvMachine.getMem b) (RiscvMachine.getXAddrs b) sH mpH k v Hv HpcH H14 H8H HzH RH HiH
                 FB (conj (uenv_fetchok b c (RiscvMachine.getXAddrs b) h HU Hc 23 (Addi 8 8 1) eq_refl ltac:(lia)) I)
                 (uenv_fetchok b c (RiscvMachine.getXAddrs b) h HU Hc 24 (Jal 0 8) eq_refl ltac:(lia)) FY FYA)
-      as (mpT & sT & HdT & HiT & RT & HpcT & H17T & H8T & H1T & HzT & HMT).
-    exists mpT, sT. refine (conj _ (conj _ (conj HiT (conj RT (conj HpcT (conj H17T (conj H1T (conj H8T HzT)))))))).
+      as (mpT & sT & HdT & HiT & RT & HpcT & H17T & H8T & H1T & HzT & HMT & EqT).
+    exists mpT, sT. refine (conj _ (conj _ (conj HiT (conj RT (conj HpcT (conj H17T (conj H1T (conj H8T (conj HzT _))))))))).
     - exact (det_run_runN_app _ _ _ _ _ HdH HdT).
     - exact (chain_seq User 5 5 mp0 mpH HdH HMH HMT).
+    - rewrite EqT, EqH.
+      replace (Lsr false) with ([Jalr 0 1 0; Auipc 12 0; Addi 12 12 88; Add 15 12 8; Lbu 14 15 1] ++ [Beq 14 0 12; Addi 8 8 1; Jal 0 8; Jal 1 40; Addi 17 0 0]) by reflexivity.
+      rewrite fredR_app. reflexivity.
   Qed.
 
   Theorem segment_loop_z (b : RiscvMachine.RiscvMachine) c h mc
@@ -138,7 +142,8 @@ Section Loop2.
       ModeChain User 9 (mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User) /\
       code_inv (RiscvMachine.getMem b) (RiscvMachine.getXAddrs b) mp' /\
       Rpm DomU (of_hw h) User (start s') mp' /\ pc s' = ZToReg 0x2094 /\ getr s' 17 = ZToReg 0 /\
-      getr s' 1 = ZToReg 0x206c /\ getr s' 8 = ZToReg 0 /\ Rz s'.
+      getr s' 1 = ZToReg 0x206c /\ getr s' 8 = ZToReg 0 /\ Rz s' /\
+      s' = fredR (Lsr true) (reduce b).
   Proof.
     set (mp0 := mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User).
     pose proof HU as HU'. destruct HU' as (_ & _ & Hpmp & _).
@@ -160,13 +165,16 @@ Section Loop2.
       rewrite (start_msg b c (RiscvMachine.getXAddrs b) h HU 20 ltac:(lia)). exact Hmsg. }
     destruct (loop_head DomU (of_hw h) User (RiscvMachine.getMem b) (RiscvMachine.getXAddrs b) (reduce b) mp0 19 0 HD HG
                 ltac:(lia) ltac:(lia) Hpcs H1 H8 Hb HRz0 Rp Hinv0 FJ FA FL)
-      as (mpH & sH & HdH & HiH & RH & HpcH & H14 & H8H & H1H & HzH & HMH).
+      as (mpH & sH & HdH & HiH & RH & HpcH & H14 & H8H & H1H & HzH & HMH & EqH).
     destruct (loop_tail_z DomU (of_hw h) User (RiscvMachine.getMem b) (RiscvMachine.getXAddrs b) sH mpH HpcH H14 HzH RH HiH
                 FB (conj (uenv_fetchok b c (RiscvMachine.getXAddrs b) h HU Hc 25 (Addi 8 0 0) eq_refl ltac:(lia)) I) FY FYA)
-      as (mpT & sT & HdT & HiT & RT & HpcT & H17T & H8T & H1T & HzT & HMT).
-    exists mpT, sT. refine (conj _ (conj _ (conj HiT (conj RT (conj HpcT (conj H17T (conj H1T (conj H8T HzT)))))))).
+      as (mpT & sT & HdT & HiT & RT & HpcT & H17T & H8T & H1T & HzT & HMT & EqT).
+    exists mpT, sT. refine (conj _ (conj _ (conj HiT (conj RT (conj HpcT (conj H17T (conj H1T (conj H8T (conj HzT _))))))))).
     - exact (det_run_runN_app _ _ _ _ _ HdH HdT).
     - exact (chain_seq User 5 4 mp0 mpH HdH HMH HMT).
+    - rewrite EqT, EqH.
+      replace (Lsr true) with ([Jalr 0 1 0; Auipc 12 0; Addi 12 12 88; Add 15 12 8; Lbu 14 15 1] ++ [Beq 14 0 12; Addi 8 0 0; Jal 1 40; Addi 17 0 0]) by reflexivity.
+      rewrite fredR_app. reflexivity.
   Qed.
 End Loop2.
 
