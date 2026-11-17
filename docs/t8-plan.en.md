@@ -152,8 +152,8 @@ Survey: `Print Assumptions` of the 363 theorems listed by `scripts/t8-validate.s
 | Head theorem | Axioms | Status |
 |---|---|---|
 | `T8LinkLoop2.segment_loop_nz`, `segment_loop_z`, `T8LinkLoop3.segment_yield_back`, `T8LinkConsC3.segment_main_cons`, `T8LinkConsLoop.segment_cons_nm`, `segment_cons_back` | `funext` | closed, no `EcallLink` hypothesis; conditional on `UEnv` (the process's PMP configuration), `pc`, `x1`/`x8` (and `x11` for `segment_cons_nm`) |
-| `T8EcallLinkPRS.PRS_ecall_link` | `funext` | `EcallLink` concluded from `PRS`; no `EcallLink` hypothesis |
-| `T8RoundGen.round_gen` | `funext`, `propext` | conditional on a user state `Dyn` and a deterministic run to a fetchable `ecall`; concludes `EcallLink`, `ExecOut`, `NextRound` |
+| `T8EcallLinkPRS.PRS_ecall_link` | `funext` | `EcallLink` true by construction (reduced state of a machine whose `DomU` memory is defined); no `EcallLink` hypothesis |
+| `T8RoundGen.round_gen` | `funext`, `propext` | conditional on a user state `Dyn` and a deterministic run to a fetchable `ecall`; establishes `EcallLink` (true by construction), `ExecOut`, `NextRound` |
 | `T8KernelSpU.ecall_exec_t_img`, `T8EcallFirstProdFinal.ecall1_link_final`, `T8ConsStart.cons_start_priv` | `funext`, `propext` | closed modulo the image `imgP` (invariants `Dyn`, `AbsRun` as hypotheses) |
 | `T8RoundGen.round_close`, `T8LoopRound.round_seg`, `round_yield`, `round_send`, `round_full`, `loop_rounds` | `+ ptr64`, `classic` | conditional on `PRS` (resume invariant) |
 | `T8EcallFirstProdFull.ecall_first_prod_full`, `T8EcallFirstResume.ecall_first_resume`, `T8EcallFirstRegs.ecall_first_resume_regs`, `T8EcallSecond.ecall_second_prod_full`, `T8EcallFirstConsFull.ecall_first_cons_full` | `+ ptr64`, `classic`, `propext` | conditional on the image start state (`hw_okM`, `DynBoot`, `UHi`, `StRet`); no `EcallLink` hypothesis |
@@ -161,7 +161,10 @@ Survey: `Print Assumptions` of the 363 theorems listed by `scripts/t8-validate.s
 | `T8ConsRound.consumer_round_nm`, `consumer_round_back`, `consumer_round_nm_full` | `+ ptr64`, `classic`, `propext` | conditional on `PRSC` and, for `_nm`, on `NM` (`a1 = 0xFFFFFFFF`) |
 | `T8ConsRound.consumer_rounds_nm`, `T8RoundIface.econc_shape` | same | **conditional on `Hq`**: every `sys_recv` returns `0xFFFFFFFF` (kernel side: empty queue, not proved) |
 | `T8SemC.producer_run_loop_sys_c`, `consumer_run_loop_sys_c` | `+ Asm.high_half`, `Asm.low_half`, `external_functions_sem`, `inline_assembly_sem` | conditional on `external_functions_sem = sys_sem` (`Hinst`) and `Archi.ptr64 = false`; consumer: no-message path only |
-| `T8EndT.ecall_end_to_end_conf_t`, `T8EcallProd.ecall_prod_contract` | `+ ptr64`, `classic`, `propext` | producer `ecall` contract, conditional on `EcallLink` (concluded by `round_gen` and `ecall_first_*`) |
+| `T8EndT.ecall_end_to_end_conf_t`, `T8EcallProd.ecall_prod_contract` | `+ ptr64`, `classic`, `propext` | producer `ecall` contract, conditional on `EcallLink` (established by `round_gen` and `ecall_first_*`, true by construction) |
+| `T8LinkLoopEq.fredR_Lsr_false`, `fredR_Lsr_true`, `fredR_Lyr` | none (closed) | instruction-list equalities between the real segments (`T8RoundSim`) and the simulation ones (`T8RoundSegB/C`); no hypothesis |
+| `T8ProdSimRounds.round_sim`, `loop_rounds_sim`, `producer_sim_rounds` | `+ ptr64`, `classic`, `propext`, `Asm.high_half`, `Asm.low_half` | conditional on `Hp : Archi.ptr64 = false`, `Hm0 : Genv.init_mem (prog Hp) = Some m0`, on `PRS` and on `SIMS S i s2` (or `PostA Q6 0` for `producer_sim_rounds`) at the starting resume; no `EcallLink` hypothesis |
+| `T8ProdSimBoot.producer_sim_boot` | same | conditional on `Hp`, `Hm0` and the image start hypotheses (`hw_okM`, `DynBoot`, `UHi`, `StRet`); every hypothesis about `ecall`s is established: no `EcallLink`, no contract hypothesis, `Hq` plays no role (producer); says nothing about the consumer or events |
 
 Remaining hypotheses of the chain, outside the theorems: (1) no theorem yet composes the kernel (`ECON`) with the simulation (`stepsSegsC`, `SimAt`): the identification `s_e = fredR (Lsr tk) (reduce m2)` and the induction over rounds (`T8RoundSim`) are missing; (2) `Hq` for the consumer; (3) the consumer's "message received" path has no CompCert semantics (`sw_vint_stuck`); (4) `external_functions_sem = sys_sem` is a hypothesis (CompCert parameter); (5) the CompCert parameters `Asm.high_half`, `Asm.low_half`, `inline_assembly_sem`.
 
