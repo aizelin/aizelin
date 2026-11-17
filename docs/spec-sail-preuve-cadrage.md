@@ -95,6 +95,8 @@ niveau de l'énoncé une spécification où ADD soustrait et une où SLT compare
 scripts/sail-proof.sh
 ```
 
+**Mémoire.** `SailInvMsCsr.v` demande plus de 4,5 Go : sous un plafond de 4,5 Go de mémoire virtuelle par `rocq c`, il sort en « Fatal error: out of memory » (rejeu pc2 du 2026-11-17) ; les modules compilés sous ce plafond avant lui ont passé. Prévoir 8 Go par compilation pour ce fichier (`ulimit -v 7500000` convient).
+
 ## 4. Ce que le palier ne couvre pas
 
 - Le **décodage** des autres mots : instructions illégales, mots comprimés, extensions absentes, autres encodages.
@@ -303,3 +305,23 @@ CSR de la spécification non couverts, et pourquoi : `mcause` (0x342) hors de `o
 **`pmpcfg0`, premier pas** (`SailCsrPmpCfg.v`) : `run_pmpWriteCfg_ok` : pour une entrée non verrouillée et un octet écrit `b` dont les bits 7 à 4 sont nuls (`uint b < 16`), `pmpWriteCfg` rend `lbyte b`, c'est-à-dire `legal_nib (uint b)` : l'octet lui-même, sauf quand W = 1 et R = 0, où R, W et X sont effacés (`PMP_ClearPermissions`) ; c'est l'octet que calcule `pmp_legal` côté spécification. Le calcul est fait pour les 16 valeurs possibles de l'octet. Reste pour `pmpcfg0` : le déroulement de la boucle `pmpWriteCfgReg` (quatre octets), la lecture `pmpReadCfgReg` (concaténation des octets), l'égalité avec `pmp_legal` sur le mot de 32 bits, une entrée de `csr_rel` qui borne `r_pmpcfg0` à 32 bits, puis les six instructions.
 
 **`pmpcfg0`, suite** (`SailCsrPmpCfgZ.v`, `SailCsrPmpCfgReg.v`) : `pmp_legal_nibs` (côté spécification, par calcul des 65 536 combinaisons de quatre demi-octets : quand les quatre octets de `v` valent moins de 16, l'octet `j` de `pmp_legal v` est `legal_nib` de l'octet `j` de `v`, et `pmp_legal v` a ses bits 7 à 4 nuls) ; `run_pmpWriteCfgReg0` (côté Sail : la boucle de quatre itérations remplace l'octet `i` de `pmpcfg_n` par `lbyte` de l'octet `i` de `v`, si les entrées 0 à 3 ne sont pas verrouillées) ; `run_pmpReadCfgReg0` et `uint_rd_cfg` (la lecture rend la concaténation des octets 3 à 0, dont `uint` est la somme pondérée des octets). Restent : le branchement dans le cadre (instance `pmpcfg0` : lecture et écriture de `write_CSR` 0x3A0, lemmes d'état, une entrée `csr_rel` qui borne `r_pmpcfg0` à 32 bits) et les six instructions.
+
+## 5 ter. Ce qui dépend encore de `pmp_csr_rel` (tête 8a6eb09)
+
+`pmp_csr_rel st cfg0 a0 a1 a2 a3` (relation entre `pmpcfg_n` et `pmpaddr_n` de Sail et les champs `r_pmp*` de la spécification) se déduit
+d'`InvM` (`SailInv.inv_pmp`). Elle reste une hypothèse explicite des théorèmes suivants :
+
+- équivalences d'accès mémoire en mode U sous `pmp_gate` : `equiv_LW_U2`, `equiv_SW_U2` (`SailEquivMemU2.v`), `equiv_LB_U2`, `equiv_LBU_U2`,
+  `equiv_SB_U2` (`SailEquivMemUn1.v`), `equiv_LH_U2`, `equiv_LHU_U2`, `equiv_SH_U2` (`SailEquivMemUn2.v`), les huit `full_*_U2` (`SailFullMemU.v`) ;
+- accès refusés : `equiv_LW_U_fault` (`SailEquivMemUFault.v`), `equiv_LOAD1_U_fault`, `equiv_LB_U_fault`, `equiv_LBU_U_fault`
+  (`SailEquivMemUFault1.v`), `equiv_LOAD2_U_fault`, `equiv_LH_U_fault`, `equiv_LHU_U_fault` (`SailEquivMemUFault2.v`),
+  `equiv_STORE{4,1,2}_U_fault`, `equiv_Sw_U_fault`, `equiv_Sb_U_fault`, `equiv_Sh_U_fault` (`SailEquivMemUFaultS{4,1,2}.v`), `equiv_fetch_U_fault` (`SailEquivFetchFault.v`) ;
+- lemmes PMP : `pmpCheck_user_of_pmp_ok` et ses auxiliaires `prev_rel`, `entry_nomatch_sail`, `entry_hit_sail`, `first_k` (`SailPmpRel2.v`),
+  `pmpCheck_user_deny` (`SailPmpDeny.v`), `pmpCheck_user_deny_F` (`SailPmpDenyF.v`), `hp_load` (`SailInvMem.v`) ;
+- lemmes de cadre : `pmp_csr_rel_frame`, `frame_nw`, `frame_prot` (`SailFrame.v`), `pmp_csr_rel_of_csr_rel` (`SailCsrPmp.v`) ;
+- réglages concrets : `sail_accepts`, `sail_p0_data`, `sail_p0_code`, `sail_p1_data`, `sail_p1_code` (`SailPmpSys2.v`), `st_reset_hyps`
+  (`SailReset.v`), `u_pmp_rel` (`SailResetWit.v`).
+
+Elle n'est plus une hypothèse de `InvM_LW_U2`, `InvM_LB_U2`, `InvM_LBU_U2`, `InvM_LH_U2`, `InvM_LHU_U2`, `InvM_SW_U2`, `InvM_SB_U2`,
+`InvM_SH_U2` (`SailInvMem.v`), de `InvM_LW_U_fault`, `InvM_LOAD{1,2}_U_fault`, `InvM_STORE{4,1,2}_U_fault`, `InvM_fetch_U_fault`, ni de
+`InvM_exception` et `InvM_interrupt` : elle y vient d'`InvM`. Ce sont les théorèmes `InvM_*` qui se composent pour le pas complet.

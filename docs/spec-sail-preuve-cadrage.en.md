@@ -95,6 +95,8 @@ subtracts and one where SLT compares unsigned.
 scripts/sail-proof.sh
 ```
 
+**Memory.** `SailInvMsCsr.v` needs more than 4.5 GB: under a 4.5 GB virtual memory cap per `rocq c` it ends with "Fatal error: out of memory" (pc2 replay of 2026-11-17); the modules compiled under that cap before it passed. Allow 8 GB per compilation for this file (`ulimit -v 7500000` works).
+
 ## 4. What the first step does not cover
 
 - **Decoding** of other words: illegal instructions, compressed words, absent extensions, other encodings. It is
@@ -303,3 +305,23 @@ Specification CSRs not covered, and why: `mcause` (0x342) outside `okw_cause`: *
 **`pmpcfg0`, first step** (`SailCsrPmpCfg.v`): `run_pmpWriteCfg_ok`: for an unlocked entry and a written byte `b` whose bits 7 to 4 are zero (`uint b < 16`), `pmpWriteCfg` returns `lbyte b`, i.e. `legal_nib (uint b)`: the byte itself, except when W = 1 and R = 0, where R, W and X are cleared (`PMP_ClearPermissions`); this is the byte `pmp_legal` computes on the specification side. The computation is done for the 16 possible byte values. Left for `pmpcfg0`: unrolling the `pmpWriteCfgReg` loop (four bytes), the `pmpReadCfgReg` read (concatenation of the bytes), equality with `pmp_legal` on the 32-bit word, a `csr_rel` entry bounding `r_pmpcfg0` to 32 bits, then the six instructions.
 
 **`pmpcfg0`, continued** (`SailCsrPmpCfgZ.v`, `SailCsrPmpCfgReg.v`): `pmp_legal_nibs` (specification side, by computing the 65,536 combinations of four nibbles: when the four bytes of `v` are below 16, byte `j` of `pmp_legal v` is `legal_nib` of byte `j` of `v`, and `pmp_legal v` has its bits 7 to 4 zero); `run_pmpWriteCfgReg0` (Sail side: the four-iteration loop replaces byte `i` of `pmpcfg_n` by `lbyte` of byte `i` of `v`, if entries 0 to 3 are not locked); `run_pmpReadCfgReg0` and `uint_rd_cfg` (the read returns the concatenation of bytes 3 to 0, whose `uint` is the weighted sum of the bytes). Left: plugging into the framework (the `pmpcfg0` instance: read and write of `write_CSR` 0x3A0, state lemmas, a `csr_rel` entry bounding `r_pmpcfg0` to 32 bits) and the six instructions.
+
+## 5 ter. What still depends on `pmp_csr_rel` (head 8a6eb09)
+
+`pmp_csr_rel st cfg0 a0 a1 a2 a3` (the relation between Sail's `pmpcfg_n` and `pmpaddr_n` and the specification's `r_pmp*` fields) is derived
+from `InvM` (`SailInv.inv_pmp`). It remains an explicit hypothesis of the following theorems:
+
+- memory access equivalences in U mode under `pmp_gate`: `equiv_LW_U2`, `equiv_SW_U2` (`SailEquivMemU2.v`), `equiv_LB_U2`, `equiv_LBU_U2`,
+  `equiv_SB_U2` (`SailEquivMemUn1.v`), `equiv_LH_U2`, `equiv_LHU_U2`, `equiv_SH_U2` (`SailEquivMemUn2.v`), the eight `full_*_U2` (`SailFullMemU.v`);
+- denied accesses: `equiv_LW_U_fault` (`SailEquivMemUFault.v`), `equiv_LOAD1_U_fault`, `equiv_LB_U_fault`, `equiv_LBU_U_fault`
+  (`SailEquivMemUFault1.v`), `equiv_LOAD2_U_fault`, `equiv_LH_U_fault`, `equiv_LHU_U_fault` (`SailEquivMemUFault2.v`),
+  `equiv_STORE{4,1,2}_U_fault`, `equiv_Sw_U_fault`, `equiv_Sb_U_fault`, `equiv_Sh_U_fault` (`SailEquivMemUFaultS{4,1,2}.v`), `equiv_fetch_U_fault` (`SailEquivFetchFault.v`);
+- PMP lemmas: `pmpCheck_user_of_pmp_ok` and its helpers `prev_rel`, `entry_nomatch_sail`, `entry_hit_sail`, `first_k` (`SailPmpRel2.v`),
+  `pmpCheck_user_deny` (`SailPmpDeny.v`), `pmpCheck_user_deny_F` (`SailPmpDenyF.v`), `hp_load` (`SailInvMem.v`);
+- frame lemmas: `pmp_csr_rel_frame`, `frame_nw`, `frame_prot` (`SailFrame.v`), `pmp_csr_rel_of_csr_rel` (`SailCsrPmp.v`);
+- concrete settings: `sail_accepts`, `sail_p0_data`, `sail_p0_code`, `sail_p1_data`, `sail_p1_code` (`SailPmpSys2.v`), `st_reset_hyps`
+  (`SailReset.v`), `u_pmp_rel` (`SailResetWit.v`).
+
+It is no longer a hypothesis of `InvM_LW_U2`, `InvM_LB_U2`, `InvM_LBU_U2`, `InvM_LH_U2`, `InvM_LHU_U2`, `InvM_SW_U2`, `InvM_SB_U2`,
+`InvM_SH_U2` (`SailInvMem.v`), of `InvM_LW_U_fault`, `InvM_LOAD{1,2}_U_fault`, `InvM_STORE{4,1,2}_U_fault`, `InvM_fetch_U_fault`, nor of
+`InvM_exception` and `InvM_interrupt`: there it comes from `InvM`. The `InvM_*` theorems are the ones to compose for the full step.
