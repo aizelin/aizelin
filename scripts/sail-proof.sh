@@ -166,8 +166,10 @@ echo "OK : $nprints lemmes de décodage et de ponts clos sous le contexte global
 { for n in $(python3 "$root/scripts/sail-gen-decode.py"); do echo "Require Import Aizelin.Sail.SailDec_$n Aizelin.Sail.SailFull_$n."; done
   for n in $(python3 "$root/scripts/sail-gen-decode.py"); do echo "Print Assumptions SailDec_$n.dec_$n."; echo "Print Assumptions SailFull_$n.full_$n."; done; for n in $(python3 "$root/scripts/sail-gen-decode.py" --mem); do echo "Require Import Aizelin.Sail.SailDec_$n."; echo "Print Assumptions SailDec_$n.dec_$n."; done; } > "$WORK/AssumpFull.v"
 rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/AssumpFull.v" >"$WORK/AssumpFull.log" 2>&1 || die "AssumpFull.v"
-# Les théorèmes citent `execute`, dont les autres branches (flottants, mémoire) mentionnent les fonctions non interprétées
-# du modèle (rv32d.*, 68 relevées) : elles figurent dans la liste, la preuve ne s'en sert pas (dispatch par conversion).
+# Les théorèmes citent `execute`, dont les autres branches (flottants, mémoire, aléa) appellent des fonctions du modèle que Sail
+# laisse non définies (rv32d.*, 68 relevées, `Axiom` de type fonction : arithmétique flottante sur mword, actions monadiques).
+# Elles figurent dans Print Assumptions parce que les définitions citées les mentionnent ; aucune n'est un énoncé admis (contrôle
+# de sorte ci-dessous) : les théorèmes valent pour toute interprétation de ces fonctions, et les preuves ne les déplient pas.
 badf="$(grep -E '^[A-Za-z_][A-Za-z0-9_.]* *:' "$WORK/AssumpFull.log" | grep -vE '^(Axioms|Warning|Error|File|rv32d\.)' | grep -v 'functional_extensionality_dep' || true)"
 test -z "$badf" || die "axiome inattendu dans les théorèmes de décodage : $badf"
 # Liste exacte des fonctions du modèle citées (noms et nombre) : un nouvel axiome du modèle, devenu nécessaire à une
@@ -175,6 +177,17 @@ test -z "$badf" || die "axiome inattendu dans les théorèmes de décodage : $ba
 grep -E '^rv32d\.[A-Za-z0-9_.]* *:' "$WORK/AssumpFull.log" | sed 's/ *:.*//' | sort -u > "$WORK/axiomes-modele.vu.txt"
 diff -u "$root/proofs/sail/axiomes-modele.txt" "$WORK/axiomes-modele.vu.txt" >&2 \
   || die "les axiomes du modèle cités par les full_* ne sont plus ceux de proofs/sail/axiomes-modele.txt"
+# Aucune des fonctions de la liste n'est de sorte Prop (un `Axiom` de sorte Prop serait un énoncé admis). Contre-épreuve : un
+# axiome de sorte Prop doit faire échouer le même contrôle.
+{ echo "Require Import Riscv.rv32d."
+  echo 'Ltac chk X := let T := type of X in let S := type of T in lazymatch S with Prop => fail 0 "axiome de sorte Prop :" X | _ => idtac end.'
+  echo "Goal True."; sed 's/^/chk /; s/$/./' "$root/proofs/sail/axiomes-modele.txt"; echo "Abort."; } > "$WORK/AxSort.v"
+rocq c $base -R "$mdl" Riscv "$WORK/AxSort.v" >"$WORK/AxSort.log" 2>&1 || { head -5 "$WORK/AxSort.log"; die "un axiome du modèle est de sorte Prop"; }
+{ echo "Axiom ax_prop : True."
+  echo 'Ltac chk X := let T := type of X in let S := type of T in lazymatch S with Prop => fail 0 "axiome de sorte Prop :" X | _ => idtac end.'
+  echo "Goal True. chk ax_prop. Abort."; } > "$WORK/AxSortNeg.v"
+if rocq c $base -R "$mdl" Riscv "$WORK/AxSortNeg.v" >"$WORK/AxSortNeg.log" 2>&1; then die "le contrôle de sorte n'a pas refusé un axiome de sorte Prop"; fi
+echo "OK : les $(wc -l < "$root/proofs/sail/axiomes-modele.txt") fonctions du modèle sont toutes de sorte Type (aucun énoncé admis)"
 # SailMemTrans : l'énoncé cite translateAddr, qui mentionne des paramètres du modèle ; ils doivent être dans la liste exacte.
 echo "Require Import Aizelin.Sail.SailMemTrans Aizelin.Sail.SailMemAccess Aizelin.Sail.SailMemTransS Aizelin.Sail.SailMemCheckedW Aizelin.Sail.SailMemAccessW Aizelin.Sail.SailMemAccess1 Aizelin.Sail.SailMemAccess2 Aizelin.Sail.SailMemLoad1 Aizelin.Sail.SailMemLoad2 Aizelin.Sail.SailMemAccessW1 Aizelin.Sail.SailMemAccessW2 Aizelin.Sail.SailMemUserA Aizelin.Sail.SailMemUserL Aizelin.Sail.SailMemUserL2 Aizelin.Sail.SailMemUserW Aizelin.Sail.SailMemUserLd1 Aizelin.Sail.SailMemUserLd2 Aizelin.Sail.SailMemUserSt1 Aizelin.Sail.SailMemUserSt2. Print Assumptions runm_execute_LOAD1_U. Print Assumptions runm_execute_LOAD2_U. Print Assumptions runm_execute_STORE1_U. Print Assumptions runm_execute_STORE2_U. Print Assumptions runm_execute_SW_U. Print Assumptions runm_execute_LW_U. Print Assumptions runm_vmem_read_addr4_U. Print Assumptions runm_checked_mem_read4_U. Print Assumptions run_translateAddr_U. Print Assumptions run_translateAddr_US. Print Assumptions run_svukte_U. Print Assumptions run_is_vmem_active_P. Print Assumptions run_transform_P. Print Assumptions run_translateAddr_M. Print Assumptions run_svukte_M. Print Assumptions run_senvcfg_ok. Print Assumptions run_tvs_M. Print Assumptions runm_execute_LW. Print Assumptions runm_vmem_read_addr4. Print Assumptions runm_translate_and_read4. Print Assumptions run_split_page4. Print Assumptions run_translateAddr_MS. Print Assumptions runm_checked_mem_write4. Print Assumptions runm_mem_write_ea4. Print Assumptions runm_mem_write_value4. Print Assumptions runm_execute_SW. Print Assumptions runm_vmem_write_addr4. Print Assumptions runm_vmem_read1. Print Assumptions runm_vmem_read2. Print Assumptions runm_execute_LOAD1. Print Assumptions runm_execute_LOAD2. Print Assumptions runm_execute_STORE1. Print Assumptions runm_execute_STORE2." > "$WORK/AssumpTrans.v"
 rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/AssumpTrans.v" >"$WORK/AssumpTrans.log" 2>&1 || die "AssumpTrans.v"
@@ -194,6 +207,29 @@ done
 bade="$(grep -E '^[A-Za-z_][A-Za-z0-9_.]* *:' "$WORK/AssumpEM.log" | grep -vE '^(Axioms|Warning|Error|File|rv32d\.)' | grep -v 'functional_extensionality_dep' || true)"
 test -z "$bade" || die "SailEquivMem : axiome inattendu : $bade"
 echo "OK : equiv_* et full_* des huit accès mémoire (functional_extensionality_dep et fonctions du modèle seulement)"
+
+# --- 4 bis. invariants, mtvec et mstatus (hors des théorèmes d'équivalence ci-dessus) --------------------------------------
+echo "== invariants, mtvec, mstatus"
+for f in SailFrame SailInv SailInvMret SailCsrMtvec SailInvMtvec SailEquivCsrGenM SailCsrMstatus SailCsrMstatusSpec SailCsrMstatusInst SailInvMs SailInvMsCsr SailInvMsEv; do
+  echo "   $f"
+  compile "$f"
+done
+{ echo "Require Import Aizelin.Sail.SailFrame Aizelin.Sail.SailInv Aizelin.Sail.SailInvMret Aizelin.Sail.SailCsrMtvec Aizelin.Sail.SailInvMtvec Aizelin.Sail.SailCsrMstatus Aizelin.Sail.SailCsrMstatusInst Aizelin.Sail.SailInvMs Aizelin.Sail.SailInvMsCsr Aizelin.Sail.SailInvMsEv."
+  for t in frame_RTYPE inv_noncsr inv_pmp inv_ecall inv_ebreak Inv_ecall Inv_ebreak Inv_CSRRW_ro Inv_MRET equiv_CSR_305_reg equiv_CSR_305_imm \
+           Inv_CSR_305_reg Inv_CSR_305_imm mpp_discrepancy legalize_mpp_to_user equiv_CSR_300_reg equiv_CSR_300_imm invM_tblM \
+           InvM_CSR_300_reg InvM_CSR_300_imm InvM_ecall InvM_ebreak InvM_CSRRW_ro InvM_MRET invM_noncsr; do
+    echo "Print Assumptions $t."
+  done; } > "$WORK/AssumpInv.v"
+rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/AssumpInv.v" >"$WORK/AssumpInv.log" 2>&1 || die "AssumpInv.v"
+test "$(grep -cE '^(Axioms:|Closed under the global context)' "$WORK/AssumpInv.log")" -eq "$(grep -c '^Print Assumptions' "$WORK/AssumpInv.v")" \
+  || die "invariants : une impression d'axiomes manque"
+for a in $(grep -E '^rv32d\.[A-Za-z0-9_.]* *:' "$WORK/AssumpInv.log" | sed 's/ *:.*//'); do
+  grep -qxF "$a" "$root/proofs/sail/axiomes-modele.txt" || die "invariants : axiome $a hors de la liste exacte"
+done
+badi="$(grep -E '^[A-Za-z_][A-Za-z0-9_.]* *:' "$WORK/AssumpInv.log" | grep -vE '^(Axioms|Warning|Error|File|rv32d\.)' | grep -v 'functional_extensionality_dep' || true)"
+test -z "$badi" || die "invariants : axiome inattendu : $badi"
+grep -q 'Admitted\|admit' "$WORK/AssumpInv.log" && die "invariants : énoncé admis"
+echo "OK : $(grep -c '^Print Assumptions' "$WORK/AssumpInv.v") théorèmes d'invariant, de mtvec et de mstatus (functional_extensionality_dep et fonctions du modèle seulement)"
 
 # --- 5. contre-épreuve : le modèle faussé doit être refusé ----------------------------------------------------
 if [ "$MUTANT" = 1 ]; then
