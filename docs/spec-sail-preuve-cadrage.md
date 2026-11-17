@@ -325,3 +325,16 @@ d'`InvM` (`SailInv.inv_pmp`). Elle reste une hypothèse explicite des théorème
 Elle n'est plus une hypothèse de `InvM_LW_U2`, `InvM_LB_U2`, `InvM_LBU_U2`, `InvM_LH_U2`, `InvM_LHU_U2`, `InvM_SW_U2`, `InvM_SB_U2`,
 `InvM_SH_U2` (`SailInvMem.v`), de `InvM_LW_U_fault`, `InvM_LOAD{1,2}_U_fault`, `InvM_STORE{4,1,2}_U_fault`, `InvM_fetch_U_fault`, ni de
 `InvM_exception` et `InvM_interrupt` : elle y vient d'`InvM`. Ce sont les théorèmes `InvM_*` qui se composent pour le pas complet.
+
+## 5 quater. Rejeu de la tête 47d072c (pc2, 2026-11-17)
+
+Vert : `EXIT=0`. Compilation des 248 modules de `proofs/sail` (`~/pbuild.py`, ordonnanceur parallèle), puis `scripts/sail-proof.sh` avec `REUSE=1` (1 243 s) :
+7 théorèmes d'équivalence, `equiv_BTYPE`, `equiv_JAL` et `equiv_JALR` ; 183 lemmes de décodage et de ponts clos ; la preuve de chacun des 37 `full_*` n'ajoute aucun
+axiome à son énoncé ; les 68 fonctions du modèle sont toutes de sorte `Type` ; équivalences et `full_*` des huit accès mémoire ; 153 théorèmes d'invariant, de
+`mtvec`, de `mstatus` et des suites (153 impressions d'axiomes) ; le modèle faussé est refusé.
+
+Axiomes par nom : `functional_extensionality_dep` et les 68 fonctions `rv32d.*` de `proofs/sail/axiomes-modele.txt` (4 d'entre elles apparaissent dans les énoncés d'invariant).
+
+Limite : les modules n'ont pas été compilés en une seule passe depuis zéro : ils l'ont été en plusieurs reprises de l'ordonnanceur dans la soirée (les passes précédentes avaient
+échoué sur `SailInvMsCsr`, puis sur l'ordre des modules `SailDec_*` et `SailFull_*`), la dernière ne reconstruisant que les six modules restants. Le journal est
+`~/replay-head8.log` sur pc2. Un rejeu depuis zéro, en une passe, de la tête reste à faire.

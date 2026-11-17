@@ -325,3 +325,16 @@ from `InvM` (`SailInv.inv_pmp`). It remains an explicit hypothesis of the follow
 It is no longer a hypothesis of `InvM_LW_U2`, `InvM_LB_U2`, `InvM_LBU_U2`, `InvM_LH_U2`, `InvM_LHU_U2`, `InvM_SW_U2`, `InvM_SB_U2`,
 `InvM_SH_U2` (`SailInvMem.v`), of `InvM_LW_U_fault`, `InvM_LOAD{1,2}_U_fault`, `InvM_STORE{4,1,2}_U_fault`, `InvM_fetch_U_fault`, nor of
 `InvM_exception` and `InvM_interrupt`: there it comes from `InvM`. The `InvM_*` theorems are the ones to compose for the full step.
+
+## 5 quater. Replay of head 47d072c (pc2, 2026-11-17)
+
+Green: `EXIT=0`. Compilation of the 248 modules of `proofs/sail` (`~/pbuild.py`, parallel scheduler), then `scripts/sail-proof.sh` with `REUSE=1` (1,243 s):
+7 equivalence theorems, `equiv_BTYPE`, `equiv_JAL` and `equiv_JALR`; 183 closed decoding and bridge lemmas; the proof of each of the 37 `full_*` adds no axiom
+to its statement; the 68 model functions are all of sort `Type`; equivalences and `full_*` of the eight memory accesses; 153 invariant, `mtvec`, `mstatus`
+and follow-up theorems (153 axiom printouts); the faulty model is rejected.
+
+Axioms by name: `functional_extensionality_dep` and the 68 `rv32d.*` functions of `proofs/sail/axiomes-modele.txt` (4 of them appear in the invariant statements).
+
+Limit: the modules were not compiled in a single pass from scratch: they were built over several runs of the scheduler during the evening (earlier passes failed on
+`SailInvMsCsr`, then on the ordering of the `SailDec_*` and `SailFull_*` modules), the last one rebuilding only the six remaining modules. The log is
+`~/replay-head8.log` on pc2. A single-pass replay of the head from scratch is still to be done.
