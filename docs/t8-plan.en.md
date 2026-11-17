@@ -134,6 +134,8 @@ Head `016b1b0` (pc2, kernel of `main` e5fd499, `KB=~/repro-e5fd499-out/kb`, 2026
 
 `rocqchk` on the `.vo` of `T8ProdSimEnd` and `T8LinkLoopEqC` (pc2, 20:52, 6 min, head `016b1b0`): `rc=0`, no type-in-type, no unsafe fixpoint, no assumed positivity. Its listing is that of the loaded context, not of T8’s theorems alone: besides the `Print Assumptions` axioms it lists the kernel `Int63` primitives, `Asm.low_high_half`, `Events.external_functions_properties` and `inline_assembly_properties` (CompCert), `proof_irrelevance` and `proof_irr`, `eq_rect_eq`, `map__putmany_spec` and `map__split_spec` (bedrock2 compiler) and `MetricMinimalSatisfiesMetricPrimitives` (riscv-coq); the latter do not appear in the `Print Assumptions` listings of T8’s theorems, and the exact correspondence is not checked.
 
+Due: full replay of the current head (`T8ConsSimRounds` and later additions are not replayed), pc2 back on around 8:00 on 2026-11-18.
+
 Previous milestone: head `6508a47` (local, `KB=~/t8mm4-kb`, kernel of `main` e5fd499; `T8LinkLoop1`–`3`, `T8EcallSecond`, `T8EcallFirstConsFull`, `T8RoundGen`, `T8LoopRound`, `T8EcallLinkPRS` included): translation validation OK (`validate rc=0`, 449 theorems), 42 compilations, 56 constructors covered, six alterations refused. History: [tcb-journal.en.md](tcb-journal.en.md).
 
 ## Merge of `main` (171e44d)

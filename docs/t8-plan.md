@@ -134,6 +134,8 @@ Tête `016b1b0` (pc2, noyau de `main` e5fd499, `KB=~/repro-e5fd499-out/kb`, 2026
 
 `rocqchk` sur les `.vo` de `T8ProdSimEnd` et `T8LinkLoopEqC` (pc2, 20 h 52, 6 min, tête `016b1b0`) : `rc=0`, ni type-in-type, ni point fixe non sûr, ni positivité admise. Son relevé est celui du contexte chargé, pas des seuls théorèmes de T8 : en plus des axiomes de `Print Assumptions` il liste les primitives `Int63` du noyau, `Asm.low_high_half`, `Events.external_functions_properties` et `inline_assembly_properties` (CompCert), `proof_irrelevance` et `proof_irr`, `eq_rect_eq`, `map__putmany_spec` et `map__split_spec` (compiler de bedrock2) et `MetricMinimalSatisfiesMetricPrimitives` (riscv-coq) ; ces derniers ne sont pas dans les relevés `Print Assumptions` des théorèmes de T8, la correspondance exacte n’est pas vérifiée.
 
+Dû : rejeu complet de la tête courante (`T8ConsSimRounds` et les ajouts suivants ne sont pas rejoués), pc2 rallumé le 2026-11-18 vers 8 h.
+
 Jalon précédent : tête `6508a47` (local, `KB=~/t8mm4-kb`, noyau de `main` e5fd499 ; `T8LinkLoop1`–`3`, `T8EcallSecond`, `T8EcallFirstConsFull`, `T8RoundGen`, `T8LoopRound`, `T8EcallLinkPRS` compris) : validation de traduction OK (`validate rc=0`, 449 théorèmes), 42 compilations, 56 constructeurs couverts, six altérations refusées. Historique : [tcb-journal.md](tcb-journal.md).
 
 ## Fusion de `main` (171e44d)
