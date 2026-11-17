@@ -10,7 +10,7 @@ Brouillon (branche `t8-compcert-riscv-coq`, rien dans `main`). Liste de ce qui r
 |---|---|---|
 | `Hq` | chaque `sys_recv` du consommateur rend `0xFFFFFFFF` (file vide) ; le noyau ne le garantit pas : la file n'est pas suivie par les théorèmes de phase | `T8ConsRound.consumer_rounds_nm` |
 | Chemin avec message | après un envoi, le consommateur prend le chemin « message reçu » : `sw` d'une adresse entière vers `0x1001200c`, sans sémantique CompCert (`consumer_msg_prefix`, `T8Cons.sw_vint_stuck`) | `T8Cons`, `T8SemC` |
-| Port de sortie | `0x1001200c` hors du périmètre de T8 (option A de L5, décision du propriétaire du projet, 2026-11-12) ; seul le contrôle d'octets (`T8Validate`) le couvre | [t8-l5-port-de-sortie.md](t8-l5-port-de-sortie.md) |
+| Port de sortie | `0x1001200c` hors du périmètre de T8 (option A de L5, décision du propriétaire du projet, 2026-11-12) ; seul le contrôle d'octets (`T8Validate`) le couvre ; l'option B ne le fermerait pas non plus (bloc de permission `Nonempty`, `exec_store` bloqué ; l'événement volatile n'existe qu'avant `Asmexpand`) | [t8-l5-port-de-sortie.md](t8-l5-port-de-sortie.md) |
 | Paramètres CompCert | `T8SemC` conditionnel à `external_functions_sem = sys_sem` et `Archi.ptr64 = false` ; `Asm.high_half`, `low_half`, `inline_assembly_sem` | `T8SemC`, `T8SemCW` |
 | Composition noyau/simulation | à clore dans L6 : recollement de `ecall_contract_conf` avec le confinement CompCert à chaque `ecall`, identification de `s_e` à l'état de simulation (rondes ≥ 2) | `T8RoundCon`, `T8RoundSim` |
 

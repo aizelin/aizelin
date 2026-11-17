@@ -10,7 +10,7 @@ Draft (branch `t8-compcert-riscv-coq`, nothing in `main`). What remains a named 
 |---|---|---|
 | `Hq` | every consumer `sys_recv` returns `0xFFFFFFFF` (empty queue); the kernel does not guarantee it: the queue is not tracked by the phase theorems | `T8ConsRound.consumer_rounds_nm` |
 | Message path | after a send, the consumer takes the "message received" path: `sw` of an integer address to `0x1001200c`, with no CompCert semantics (`consumer_msg_prefix`, `T8Cons.sw_vint_stuck`) | `T8Cons`, `T8SemC` |
-| Output port | `0x1001200c` outside T8's scope (L5 option A, project owner's decision, 2026-11-12); only the byte check (`T8Validate`) covers it | [t8-l5-port-de-sortie.en.md](t8-l5-port-de-sortie.en.md) |
+| Output port | `0x1001200c` outside T8's scope (L5 option A, project owner's decision, 2026-11-12); only the byte check (`T8Validate`) covers it; option B would not close it either (`Nonempty` permission block, `exec_store` stuck; the volatile event exists only before `Asmexpand`) | [t8-l5-port-de-sortie.en.md](t8-l5-port-de-sortie.en.md) |
 | CompCert parameters | `T8SemC` conditional on `external_functions_sem = sys_sem` and `Archi.ptr64 = false`; `Asm.high_half`, `low_half`, `inline_assembly_sem` | `T8SemC`, `T8SemCW` |
 | Kernel/simulation composition | to close in L6: gluing `ecall_contract_conf` to the CompCert confinement at each `ecall`, identifying `s_e` with the simulation state (rounds ≥ 2) | `T8RoundCon`, `T8RoundSim` |
 
