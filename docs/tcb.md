@@ -36,6 +36,14 @@ Ce document liste tout ce que le théorème final **suppose sans le démontrer**
 
 Ce sont les trois axiomes standard de la logique classique et de l'extensionnalité, acceptés. `scripts/kernel-build.sh` imprime le `Print Assumptions` de chaque énoncé ; ils sont à relire à chaque changement de version de bedrock2, de Kami ou de Rocq. Relevés bruts : [tcb-journal.md](tcb-journal.md), `docs/axioms/`.
 
+**Axiomes de CompCert dans le bout en bout de T8** (`T8ProdSimEnd.producer_end_to_end`, `Print Assumptions` ; absents du noyau, qui n'a que les trois axiomes standard) :
+
+- `classic` (`Classical_Prop`) et `propositional_extensionality`/`functional_extensionality_dep` : axiomes standard de Rocq, entrés par les preuves.
+- `sig_not_dec`, `sig_forall_dec` (`Stdlib.Reals`) : axiomes de la bibliothèque des réels, tirés par Flocq, que CompCert importe pour les flottants ; entrés par les imports de CompCert (non invoqués par le texte des preuves de T8) ; n'affaiblissent pas le théorème (axiomes classiques cohérents avec `classic`).
+- `Archi.ptr64` (`Parameter`, paramètre abstrait de CompCert) : entré par l'énoncé (`Hp : Archi.ptr64 = false`) ; le théorème ne vaut que pour la cible 32 bits, ce qui est le cas de RV32.
+- `Asm.high_half`, `Asm.low_half` (`Parameter` : découpage `%hi`/`%lo` d'une adresse symbolique ; sa propriété, que les deux parties se recomposent, est un `Axiom` de CompCert) : entrés par la sémantique `Asm.exec_instr` de CompCert que la simulation déplie ; le théorème ne les contraint pas, donc vaut pour toute réalisation qui satisfait l'`Axiom` ; ils ne l'affaiblissent pas (la forme `Ploadsymbol_high` n'est d'ailleurs pas simulée, voir la liste des formes manquantes de la ligne T8).
+- `Events.external_functions_sem`, `Events.inline_assembly_sem` (`Parameter`) : le premier entre par l'énoncé (`Hinst : external_functions_sem = sys_sem`), le second par la sémantique `Asm` de CompCert (assembleur en ligne ; pas d'assembleur en ligne dans les deux programmes, non revérifié par un théorème). `sys_sem` est défini dans `T8Sem` et satisfait `extcall_properties` (`sys_sem_properties`, prouvé), donc `Hinst` est compatible avec l'`Axiom external_functions_properties` de CompCert. `Hinst` restreint le théorème à une sémantique des appels externes choisie (`sys_send`, `sys_recv`, `sys_yield` ; tout autre appel : aucun comportement) : c'est une hypothèse, pas une conséquence ; elle n'est pas vérifiée contre le noyau par un théorème autonome (le contrat de l'`ecall` du noyau la relie).
+
 ## Autres hypothèses, hors des écarts
 
 - La mémoire initialisée avec l'image : `img_mem` est la transcription de `program0..3.hex` en Rocq par `scripts/hex-to-coq.py`, contrôlée (`--check`, rejoué par `scripts/demo.sh`), pas prouvée.
