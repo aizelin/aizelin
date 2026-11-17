@@ -36,6 +36,14 @@ Status on 2026-11-10. One line per gap; the dated detail, with commands and meas
 
 These are the three standard axioms of classical logic and extensionality, accepted. `scripts/kernel-build.sh` prints the `Print Assumptions` of every statement; they are to be re-read at every change of version of bedrock2, Kami or Rocq. Raw records: [tcb-journal.en.md](tcb-journal.en.md), `docs/axioms/`.
 
+**CompCert axioms in T8's end-to-end theorem** (`T8ProdSimEnd.producer_end_to_end`, `Print Assumptions`; absent from the kernel, which has only the three standard axioms):
+
+- `classic` (`Classical_Prop`) and `propositional_extensionality`/`functional_extensionality_dep`: standard Rocq axioms, entering through the proofs.
+- `sig_not_dec`, `sig_forall_dec` (`Stdlib.Reals`): axioms of the reals library, pulled in by Flocq, which CompCert imports for floating point; they enter through CompCert's imports (not invoked by the text of the T8 proofs); they do not weaken the theorem (classical axioms consistent with `classic`).
+- `Archi.ptr64` (`Parameter`, abstract CompCert parameter): enters through the statement (`Hp : Archi.ptr64 = false`); the theorem only holds for the 32-bit target, which is RV32.
+- `Asm.high_half`, `Asm.low_half` (`Parameter`: `%hi`/`%lo` split of a symbolic address; their property, that the two parts recombine, is a CompCert `Axiom`): enter through CompCert's `Asm.exec_instr` semantics, which the simulation unfolds; the theorem does not constrain them, so it holds for any realisation satisfying the `Axiom`; they do not weaken it (the `Ploadsymbol_high` form is in fact not simulated, see the missing-forms list in the T8 row).
+- `Events.external_functions_sem`, `Events.inline_assembly_sem` (`Parameter`): the first enters through the statement (`Hinst : external_functions_sem = sys_sem`), the second through CompCert's `Asm` semantics (inline assembly; the two programs contain none, not rechecked by a theorem). `sys_sem` is defined in `T8Sem` and satisfies `extcall_properties` (`sys_sem_properties`, proved), so `Hinst` is compatible with CompCert's `Axiom external_functions_properties`. `Hinst` restricts the theorem to a chosen semantics of external calls (`sys_send`, `sys_recv`, `sys_yield`; any other call: no behaviour): it is an hypothesis, not a consequence; it is not checked against the kernel by a standalone theorem (the kernel's `ecall` contract relates to it).
+
 ## Other assumptions, outside the gaps
 
 - The memory initialised with the image: `img_mem` is the transcription of `program0..3.hex` into Coq by `scripts/hex-to-coq.py`, checked (`--check`, replayed by `scripts/demo.sh`), not proved.
