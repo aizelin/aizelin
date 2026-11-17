@@ -24,7 +24,7 @@ Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Ext t8.T8Real t8.T8Kernel t8
   t8.T8LinkPrivG t8.T8LinkPrivG2 t8.T8LinkPriv6 t8.T8LinkPriv7 t8.T8LinkPriv8 t8.T8LinkCrt0 t8.T8Link t8.T8LinkStart3 t8.T8LinkSegProd3
   t8.T8LinkSegCons t8.T8LinkSegMain t8.T8LinkSegMain2 t8.T8LinkSegMain3 t8.T8LinkSegMain5 t8.T8LinkSegMain6 t8.T8LinkSegMain7
   t8.T8LinkSegMain8 t8.T8LinkSegMain9 t8.T8LinkSegMain10 t8.T8LinkSegMain11 t8.T8LinkSegMain12 t8.T8LinkSegModes t8.T8LinkSegRz
-  t8.T8LinkLoop1 t8.T8LinkConsB t8.T8LinkConsC1 t8.T8LinkConsC2 t8.T8LinkConsC3.
+  t8.T8LinkLoop1 t8.T8LinkConsB t8.T8LinkConsC1 t8.T8LinkConsC2 t8.T8LinkConsC3 t8.T8RoundSim t8.T8RoundSimC.
 Import ListNotations.
 Local Open Scope Z_scope.
 
@@ -83,7 +83,7 @@ Section ConsLoop.
       ModeChain User 6 (mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User) /\
       code_invC (RiscvMachine.getMem b) (RiscvMachine.getXAddrs b) mp' /\
       Rpm DomU (of_hw h) User (start s') mp' /\ pc s' = ZToReg 0x3074 /\ getr s' 17 = ZToReg 0 /\
-      getr s' 1 = ZToReg 0x304c /\ Rz s'.
+      getr s' 1 = ZToReg 0x304c /\ Rz s' /\ s' = fredR Lcnm (reduce b).
   Proof.
     set (mp0 := mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User).
     set (xa := RiscvMachine.getXAddrs b).
@@ -160,7 +160,7 @@ Section ConsLoop.
                 (conj (uenv_cons_fetchok b c xa h HU Hc 28 (Addi 17 0 0) eq_refl ltac:(lia)) I))
       as (mpC & HdC & HiC & RC & HMC).
     exists mpC, (run_red lC sR).
-    refine (conj _ (conj _ (conj HiC (conj RC (conj _ (conj _ (conj _ _))))))).
+    refine (conj _ (conj _ (conj HiC (conj RC (conj _ (conj _ (conj _ (conj _ _)))))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _
                (det_run_runN_app _ _ _ _ _ HdA HdJ) HdB) HdQ) HdR) HdC).
     - pose proof (det_run_runN_app _ _ _ _ _ HdA HdJ) as D2.
@@ -180,6 +180,15 @@ Section ConsLoop.
     - subst lC. cbn [run_red fold_left red]. rewrite gs_same by lia. rewrite getr_zero, zadd_zreg. reflexivity.
     - subst lC. cbn [run_red fold_left red]. rewrite gs_other by lia. exact H1R.
     - exact (Rz_run_red lC sR HlC HzR).
+    - assert (EJ : redR (Jalr 0 1 0) sA = sJ).
+      { subst sJ. cbn [redR]. rewrite (jv_constC sA 0x3030 (or_introl eq_refl) H1A), H1A. reflexivity. }
+      assert (EA : redR (Addi 10 11 0) s = sA) by reflexivity.
+      assert (EB : redR (Addi 31 0 (-1)) sJ = sB) by reflexivity.
+      assert (EQ : redR (Beq 10 31 20) sB = sQ).
+      { subst sQ. cbn [redR]. rewrite Heq. reflexivity. }
+      assert (ER : redR (Jal 1 40) sQ = sR) by reflexivity.
+      assert (EC : redR (Addi 17 0 0) sR = run_red lC sR) by reflexivity.
+      unfold fredR, Lcnm. cbn [fold_left]. rewrite EA, EJ, EB, EQ, ER, EC. reflexivity.
   Qed.
 
   Theorem segment_cons_back (b : RiscvMachine.RiscvMachine) c h mc
@@ -191,7 +200,7 @@ Section ConsLoop.
       ModeChain User 6 (mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User) /\
       code_invC (RiscvMachine.getMem b) (RiscvMachine.getXAddrs b) mp' /\
       Rpm DomU (of_hw h) User (start s') mp' /\ pc s' = ZToReg 0x3064 /\ getr s' 17 = ZToReg 2 /\
-      getr s' 10 = ZToReg 0 /\ getr s' 11 = ZToReg (-1) /\ getr s' 1 = ZToReg 0x3030 /\ Rz s'.
+      getr s' 10 = ZToReg 0 /\ getr s' 11 = ZToReg (-1) /\ getr s' 1 = ZToReg 0x3030 /\ Rz s' /\ s' = fredR Lcback (reduce b).
   Proof.
     set (mp0 := mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User).
     set (xa := RiscvMachine.getXAddrs b).
@@ -253,7 +262,7 @@ Section ConsLoop.
                    (conj (uenv_cons_fetchok b c xa h HU Hc 24 (Addi 17 0 2) eq_refl ltac:(lia)) I)))
       as (mpC & HdC & HiC & RC & HMC).
     exists mpC, (run_red lC sM).
-    refine (conj _ (conj _ (conj HiC (conj RC (conj _ (conj _ (conj _ (conj _ (conj _ _))))))))).
+    refine (conj _ (conj _ (conj HiC (conj RC (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _)))))))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ HdJ HdK) HdA) HdM) HdC).
     - pose proof (det_run_runN_app _ _ _ _ _ HdJ HdK) as D2.
       pose proof (det_run_runN_app _ _ _ _ _ D2 HdA) as D3.
@@ -271,6 +280,12 @@ Section ConsLoop.
     - subst lC. cbn [run_red fold_left red]. rewrite gs_other by lia. rewrite gs_same by lia. rewrite getr_zero, zadd_zreg. reflexivity.
     - subst lC. cbn [run_red fold_left red]. rewrite gs_other by lia. rewrite gs_other by lia. exact H1M.
     - exact (Rz_run_red lC sM HlC HzM).
+    - assert (EJ : redR (Jalr 0 1 0) s = sJ).
+      { subst sJ. cbn [redR]. rewrite (jv_constC s 0x304c (or_intror eq_refl) H1), H1. reflexivity. }
+      assert (EK : redR (Jal 0 (-36)) sJ = sK) by reflexivity.
+      assert (EA : redR (Addi 10 0 0) sK = sA) by reflexivity.
+      assert (EM : redR (Jal 1 48) sA = sM) by reflexivity.
+      unfold fredR, Lcback. cbn [fold_left]. rewrite EJ, EK, EA, EM. subst lC. reflexivity.
   Qed.
 
   Lemma ufetchable_ecall_cons_yield (b : RiscvMachine.RiscvMachine) c h (mp : MPrivMachine)

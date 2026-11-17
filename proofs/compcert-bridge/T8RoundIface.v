@@ -71,15 +71,15 @@ Proof.
   destruct (Hc _ _ (confined_empty _)) as (A & B & C & _). exact (conj A (conj B C)).
 Qed.
 
-Theorem econc_shape e x1 s2 : ECONC e x1 s2 ->
-  exists m2 mc2 h22 s_e me qs0, s2 = sP m2 mc2 (of_hw h22) User /\ EcallLink s_e me /\ pc s_e = ZToReg e /\
-    getr s_e 1 = ZToReg x1 /\
+Theorem econc_shape e x1 sE s2 : ECONC e x1 sE s2 ->
+  exists m2 mc2 h22 me qs0, s2 = sP m2 mc2 (of_hw h22) User /\ EcallLink sE me /\ pc sE = ZToReg e /\
+    getr sE 1 = ZToReg x1 /\
     getReg (RiscvMachine.getRegs m2) 11 =
       Wspec imgP 1%nat qs0 (getReg (RiscvMachine.getRegs me) 11) (getReg (RiscvMachine.getRegs me) 17) (getReg (RiscvMachine.getRegs me) 10) /\
-    SHAPE s_e (reduce m2) (getReg (RiscvMachine.getRegs m2) 11).
+    SHAPE sE (reduce m2) (getReg (RiscvMachine.getRegs m2) 11).
 Proof.
-  intros (m2 & mc2 & h22 & s_e & me & qs0 & E & Hl & Hp & H1 & Hw & Hc).
-  exists m2, mc2, h22, s_e, me, qs0. refine (conj E (conj Hl (conj Hp (conj H1 (conj Hw _))))).
+  intros (m2 & mc2 & h22 & me & qs0 & E & Hl & Hp & H1 & Hw & Hc).
+  exists m2, mc2, h22, me, qs0. refine (conj E (conj Hl (conj Hp (conj H1 (conj Hw _))))).
   destruct (Hc _ _ (confined_empty _)) as (A & B & C & _). exact (conj A (conj B C)).
 Qed.
 

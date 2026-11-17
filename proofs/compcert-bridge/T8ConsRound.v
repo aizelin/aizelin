@@ -39,6 +39,7 @@ Require Import KHwInv KImageHex2 t8.T8Kernel processor.KernelPmpProc processor.K
 Require KOut KImageHex.
 Require compcert.common.Memory compcert.common.Values compcert.common.AST compcert.lib.Integers.
 Require Import t8.T8Sim t8.T8Mem t8.T8Ext t8.T8Validate t8.T8Real.
+Require Import t8.T8RoundSim t8.T8RoundSimC.
 Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Real t8.T8Kernel t8.T8KernelSp t8.T8LinkDet t8.T8LinkPriv t8.T8LinkPriv6
   t8.T8LinkPriv7 t8.T8LinkSegProd2 t8.T8LinkSegProd3 t8.T8LinkStart3 t8.T8LinkSegCons.
 Require Import t8.T8EcallFirstProdFinal t8.T8ExtConf t8.T8End t8.T8RunsToDet t8.T8EndT t8.T8EcallProd t8.T8LinkSegModes t8.T8LinkSegModesC
@@ -64,14 +65,14 @@ Definition PRSC (cs : CS) (e x1 : Z) (s2 : MPrivMachine) : Prop :=
     (forall x, DomU x -> map.get (RiscvMachine.getMem m2) x <> None) /\
     pc (reduce m2) = ZToReg e /\ getr (reduce m2) 1 = ZToReg x1.
 
-Definition ECONC (e x1 : Z) (s2 : MPrivMachine) : Prop :=
-  exists m2 mc2 h22 s_e me qs0, s2 = sP m2 mc2 (of_hw h22) User /\ EcallLink s_e me /\ pc s_e = ZToReg e /\
-    getr s_e 1 = ZToReg x1 /\
+Definition ECONC (e x1 : Z) (sE : st) (s2 : MPrivMachine) : Prop :=
+  exists m2 mc2 h22 me qs0, s2 = sP m2 mc2 (of_hw h22) User /\ EcallLink sE me /\ pc sE = ZToReg e /\
+    getr sE 1 = ZToReg x1 /\
     getReg (RiscvMachine.getRegs m2) 11 =
       Wspec imgP 1%nat qs0 (getReg (RiscvMachine.getRegs me) 11) (getReg (RiscvMachine.getRegs me) 17) (getReg (RiscvMachine.getRegs me) 10) /\
     forall (addr : compcert.common.Values.block -> Z -> Z) (mm : compcert.common.Memory.Mem.mem),
       Confined (fun a => OwnSt cfgP1 a \/ CodeReg a) addr mm ->
-      ecall_contract_at addr mm s_e (getReg (RiscvMachine.getRegs m2) 11) (reduce m2).
+      ecall_contract_at addr mm sE (getReg (RiscvMachine.getRegs m2) 11) (reduce m2).
 
 Definition NM (s2 : MPrivMachine) : Prop :=
   exists m2 mc2 h22, s2 = sP m2 mc2 (of_hw h22) User /\ getReg (RiscvMachine.getRegs m2) 11 = ZToReg (-1).
@@ -80,7 +81,7 @@ Theorem round_close_cons cs curp ctxs qs (R : mem32 -> Prop) (m0 : RiscvMachine.
   (Hl : EcallLink s me) (Hex : ExecOut imgP (h_pmpcfg0 h0) (W2N curp) qs me s2 c1)
   (HN : NextRound imgP cs curp ctxs s2) (HDI : DiffInv ctxs) (Hw0 : W2N curp = 1%nat)
   (Hps : pc s = ZToReg e0) (H1s : getr s 1 = ZToReg x1) (Hcfg : h_pmpcfg0 h0 = cfgP1) :
-  PRSC cs (e0 + 4) x1 s2 /\ ECONC e0 x1 s2.
+  PRSC cs (e0 + 4) x1 s2 /\ ECONC e0 x1 s s2.
 Proof.
   destruct HN as (curp2 & ctxs2 & qs2 & R2 & m2r & mc2r & h22r & Es & HD2 & Hpa2 & Huh2 & Hnpc2 & Hus2 & Hca2 & Hpp2 & Hab2 & Hw2 & HDI2).
   destruct Hex as (m2 & mc2 & h22 & Hs2 & Hr & Hsp & Hpc2 & Hmem & Hcode & Hdisj & Hdom & Hw).
@@ -108,8 +109,8 @@ Proof.
     destruct Hld as (Hp & _). specialize (Hp o ltac:(cbn; lia)).
     exact (compcert.common.Memory.Mem.perm_empty blk o compcert.common.Memtype.Cur _ Hp). }
   destruct (Hcon _ _ Hce) as (Hr0 & _ & Hp0 & _).
-  assert (Hec : ECONC e0 x1 s2).
-  { exists m2, mc2r, h22r, s, me, qs.
+  assert (Hec : ECONC e0 x1 s s2).
+  { exists m2, mc2r, h22r, me, qs.
     assert (Hp1 : W2N curp = 1%nat) by exact Hw0.
     refine (conj Es (conj Hl (conj Hps (conj H1s (conj _ _))))).
     - rewrite Hw. rewrite Hp1. reflexivity.
@@ -141,7 +142,7 @@ Theorem round_seg_cons cs curp ctxs qs R m2 mc2 h22
             ufetchable h22 (RiscvMachine.getPc (getMachine (mpbase mp0))) (RiscvMachine.getMem (getMachine (mpbase mp0)))
               (RiscvMachine.getXAddrs (getMachine (mpbase mp0))) (CSRInstruction Ecall) /\
             Zmod.unsigned (RiscvMachine.getPc (getMachine (mpbase mp0))) mod 4 = 0) :
-  runsToNonDet.runsTo XS (sP m2 mc2 (of_hw h22) User) (fun s3 => PRSC cs (e + 4) x1 s3 /\ ECONC e x1 s3).
+  runsToNonDet.runsTo XS (sP m2 mc2 (of_hw h22) User) (fun s3 => PRSC cs (e + 4) x1 s3 /\ ECONC e x1 s'' s3).
 Proof.
   assert (Hok2 : @hw_ok 32 h22) by exact (dyn_hw_ok _ _ _ _ _ _ _ _ HD).
   pose proof (dyn_len imgP curp ctxs qs R m2 mc2 h22 HD) as (_ & Hlt).
@@ -161,7 +162,8 @@ Proof.
 Qed.
 
 Theorem consumer_round_nm cs s2 :
-  PRSC cs 0x3068 0x3030 s2 -> NM s2 -> runsToNonDet.runsTo XS s2 (fun s3 => PRSC cs 0x3078 0x304c s3 /\ ECONC 0x3074 0x304c s3).
+  PRSC cs 0x3068 0x3030 s2 -> NM s2 -> runsToNonDet.runsTo XS s2 (fun s3 => PRSC cs 0x3078 0x304c s3 /\
+    ECONC 0x3074 0x304c (fredR Lcnm (reduce (getMachine (mpbase s2)))) s3).
 Proof.
   intros (curp & ctxs & qs & R & m2 & mc2 & h22 & Es & HD & Hpa & Huh & Hnpc & Hus & Hca & Hpp & Hab & Hw0 & HDI & HE & Hdom & Hpcr & H1)
     (m2' & mc2' & h22' & Es' & Ha1).
@@ -179,12 +181,14 @@ Proof.
             Zmod.unsigned (RiscvMachine.getPc (getMachine (mpbase mp0))) mod 4 = 0)
     by (intros mp0 Hp Hi; exact (ufetchable_ecall_cons_yield m2 (h_pmpcfg0 h22) h22 mp0 HE Hcfg Hi Hp)).
   destruct (segment_cons_nm m2 (h_pmpcfg0 h22) h22 mc2 HE Hcfg Hpc Hnpc' H1 Ha1r)
-    as (mp' & s'' & Hd & HMC & Hinv & R' & Hpc' & H17 & H1' & Hz).
-  exact (round_seg_cons cs curp ctxs qs R m2 mc2 h22 HD Hpa Huh Hnpc Hus Hca Hpp Hab HDI Hw0 Hcfg 6 mp' s'' 0x3074 0x304c Hd HMC Hinv R' Hz Hpc' H1' Hfet).
+    as (mp' & s'' & Hd & HMC & Hinv & R' & Hpc' & H17 & H1' & Hz & HeqS).
+  subst s''.
+  exact (round_seg_cons cs curp ctxs qs R m2 mc2 h22 HD Hpa Huh Hnpc Hus Hca Hpp Hab HDI Hw0 Hcfg 6 mp' _ 0x3074 0x304c Hd HMC Hinv R' Hz Hpc' H1' Hfet).
 Qed.
 
 Theorem consumer_round_back cs s2 :
-  PRSC cs 0x3078 0x304c s2 -> runsToNonDet.runsTo XS s2 (fun s3 => PRSC cs 0x3068 0x3030 s3 /\ ECONC 0x3064 0x3030 s3).
+  PRSC cs 0x3078 0x304c s2 -> runsToNonDet.runsTo XS s2 (fun s3 => PRSC cs 0x3068 0x3030 s3 /\
+    ECONC 0x3064 0x3030 (fredR Lcback (reduce (getMachine (mpbase s2)))) s3).
 Proof.
   intros (curp & ctxs & qs & R & m2 & mc2 & h22 & Es & HD & Hpa & Huh & Hnpc & Hus & Hca & Hpp & Hab & Hw0 & HDI & HE & Hdom & Hpcr & H1).
   subst s2.
@@ -199,27 +203,33 @@ Proof.
             Zmod.unsigned (RiscvMachine.getPc (getMachine (mpbase mp0))) mod 4 = 0)
     by (intros mp0 Hp Hi; exact (ufetchable_ecall_cons m2 (h_pmpcfg0 h22) h22 mp0 HE Hcfg Hi Hp)).
   destruct (segment_cons_back m2 (h_pmpcfg0 h22) h22 mc2 HE Hcfg Hpc Hnpc' H1)
-    as (mp' & s'' & Hd & HMC & Hinv & R' & Hpc' & H17 & H10 & H11 & H1' & Hz).
-  exact (round_seg_cons cs curp ctxs qs R m2 mc2 h22 HD Hpa Huh Hnpc Hus Hca Hpp Hab HDI Hw0 Hcfg 6 mp' s'' 0x3064 0x3030 Hd HMC Hinv R' Hz Hpc' H1' Hfet).
+    as (mp' & s'' & Hd & HMC & Hinv & R' & Hpc' & H17 & H10 & H11 & H1' & Hz & HeqS).
+  subst s''.
+  exact (round_seg_cons cs curp ctxs qs R m2 mc2 h22 HD Hpa Huh Hnpc Hus Hca Hpp Hab HDI Hw0 Hcfg 6 mp' _ 0x3064 0x3030 Hd HMC Hinv R' Hz Hpc' H1' Hfet).
 Qed.
 
 Theorem consumer_round_nm_full cs s2 :
   PRSC cs 0x3068 0x3030 s2 -> NM s2 ->
-  runsToNonDet.runsTo XS s2 (fun s4 => PRSC cs 0x3068 0x3030 s4 /\ ECONC 0x3064 0x3030 s4 /\
-    exists mid, ECONC 0x3074 0x304c mid /\ PRSC cs 0x3078 0x304c mid).
+  runsToNonDet.runsTo XS s2 (fun s4 => PRSC cs 0x3068 0x3030 s4 /\
+    exists mid, ECONC 0x3074 0x304c (fredR Lcnm (reduce (getMachine (mpbase s2)))) mid /\ PRSC cs 0x3078 0x304c mid /\
+      ECONC 0x3064 0x3030 (fredR Lcback (reduce (getMachine (mpbase mid)))) s4).
 Proof.
   intros H HN. eapply runsToNonDet.runsTo_trans; [exact (consumer_round_nm cs s2 H HN)|].
   intros mid Hmid. eapply runsToNonDet.runsTo_weaken; [exact (consumer_round_back cs mid (proj1 Hmid))|].
-  intros s4 (H4 & E4). exact (conj H4 (conj E4 (ex_intro _ mid (conj (proj2 Hmid) (proj1 Hmid))))).
+  intros s4 (H4 & E4). exact (conj H4 (ex_intro _ mid (conj (proj2 Hmid) (conj (proj1 Hmid) E4)))).
 Qed.
 
-Theorem consumer_rounds_nm cs (Hq : forall s, ECONC 0x3064 0x3030 s -> NM s) (n : nat) s2 :
+(** [Hq] (chaque [ecall] de [sys_recv] rend 0xFFFFFFFF, c'est-à-dire « aucun message ») est une hypothèse explicite de ce seul chemin
+    sans message : elle est FAUSSE dans l'exécution réelle dès qu'un message est en file pour le consommateur (le noyau rend alors le
+    message, [NM] ne tient pas) ; le théorème ne couvre donc que les exécutions où la file reste vide à chaque réception. Le chemin
+    avec message n'a pas de sémantique CompCert (docs/t8-plan.md, [sw_vint_stuck]). *)
+Theorem consumer_rounds_nm cs (Hq : forall sE s, ECONC 0x3064 0x3030 sE s -> NM s) (n : nat) s2 :
   PRSC cs 0x3068 0x3030 s2 -> NM s2 -> runsToNonDet.runsTo XS s2 (fun s => PRSC cs 0x3068 0x3030 s /\ NM s).
 Proof.
   revert s2. induction n as [|n IH]; intros s2 H HN.
   - apply runsToNonDet.runsToDone. exact (conj H HN).
   - eapply runsToNonDet.runsTo_trans; [exact (consumer_round_nm_full cs s2 H HN)|].
-    intros s4 (H4 & E4 & _). exact (IH s4 H4 (Hq s4 E4)).
+    intros s4 (H4 & mid & _ & _ & E4). exact (IH s4 H4 (Hq _ s4 E4)).
 Qed.
 
 Print Assumptions round_close_cons.
