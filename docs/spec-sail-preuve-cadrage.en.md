@@ -95,7 +95,7 @@ subtracts and one where SLT compares unsigned.
 scripts/sail-proof.sh
 ```
 
-**Memory.** `SailInvMsCsr.v` needs more than 4.5 GB: under a 4.5 GB virtual memory cap per `rocq c` it ends with "Fatal error: out of memory" (pc2 replay of 2026-11-17); the modules compiled under that cap before it passed. Allow 8 GB per compilation for this file (`ulimit -v 7500000` works).
+**Memory.** `SailInvMsCsr.v` exceeded 10 GB resident ("out of memory" at 12 GB virtual): `wr_ms_keep` unfolded five nested `PrivRegs` writers over twenty-one fields with `cbv`/`cbn`, and `repeat split` tested each equality by conversion. The writers' projections are now generated lemmas (`SailMsFields.v`, base `msk`, `scripts/sail-gen-ms-fields.py`): the file compiles in 5 s and 0.6 GB. The pc2 replays of the evening (2026-11-17) that included it therefore failed on this file; earlier full replays had compiled it without a memory cap (peak not recorded). The evening's parallel prebuilds omitted the `SailDec_*` and `SailFull_*` modules (script loops) and prove nothing about them. Rule: `ulimit -c 0` before any compilation (a core dump of a Rocq killed for lack of memory takes several GB in `Temp\wsl-crashes`); `sail-proof.sh` does it.
 
 ## 4. What the first step does not cover
 

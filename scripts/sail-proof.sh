@@ -10,6 +10,7 @@
 # Usage : scripts/sail-proof.sh        Variables : WORK (défaut ~/sail-proof-work), BED, FORCE, MUTANT.
 # Mémoire : la sortie Rocq de Sail et la compilation du modèle prennent chacune quelques minutes et ~2 Go.
 set -euo pipefail
+ulimit -c 0   # jamais de vidage mémoire : WSL les capture dans Temp\wsl-crashes (plusieurs Go chacun)
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$root/env/versions.env"
 SAIL_OPAM_SWITCH="${SWITCH:-$SAIL_OPAM_SWITCH}"
@@ -216,6 +217,7 @@ echo "OK : equiv_* et full_* des huit accès mémoire (functional_extensionality
 # --- 4 bis. invariants, mtvec et mstatus (hors des théorèmes d'équivalence ci-dessus) --------------------------------------
 echo "== invariants, mtvec, mstatus"
 python3 "$root/scripts/sail-gen-inv-mem.py" | diff -q - "proofs/sail/SailInvMem.v" >/dev/null || die "SailInvMem.v n'est plus la sortie de sail-gen-inv-mem.py"
+python3 "$root/scripts/sail-gen-ms-fields.py" | diff -q - "proofs/sail/SailMsFields.v" >/dev/null || die "SailMsFields.v n'est plus la sortie de sail-gen-ms-fields.py"
 python3 "$root/scripts/sail-gen-inv-tbl.py" | diff -q - "proofs/sail/SailInvTblInst.v" >/dev/null || die "SailInvTblInst.v n'est plus la sortie de sail-gen-inv-tbl.py"
 for N in 1 2; do
   python3 "$root/scripts/sail-gen-store-fault.py" $N | diff -q - "proofs/sail/SailMemUserFaultS$N.v" >/dev/null || die "SailMemUserFaultS$N.v n'est plus la sortie de sail-gen-store-fault.py"
@@ -227,7 +229,7 @@ for N in 1 2; do
   python3 "$root/scripts/sail-gen-user-fault.py" $N | diff -q - "proofs/sail/SailMemUserFault$N.v" >/dev/null || die "SailMemUserFault$N.v n'est plus la sortie de sail-gen-user-fault.py"
   python3 "$root/scripts/sail-gen-fault-eq.py" $N | diff -q - "proofs/sail/SailEquivMemUFault$N.v" >/dev/null || die "SailEquivMemUFault$N.v n'est plus la sortie de sail-gen-fault-eq.py"
 done
-for f in SailFrame SailInv SailInvMret SailCsrMtvec SailInvMtvec SailEquivCsrGenM SailCsrMstatus SailCsrMstatusSpec SailCsrMstatusInst SailInvMs SailInvMsCsr SailInvMsEv SailInvMsExc SailTrapIrq SailInvMsIrq SailInvTbl SailInvTblInst SailInvMsMtvec SailHiOff SailNoCsr SailInvNoncsr SailInvMem SailInvMisa SailInvMie SailInvMtval SailSpecMemFault SailPmpDeny SailRunMemX SailMemUserFault SailEquivMemUFault SailInvMsMemFault SailMemUserFault1 SailMemUserFault2 SailEquivMemUFault1 SailEquivMemUFault2 SailMemUserFaultS SailMemUserFaultS1 SailMemUserFaultS2 SailEquivMemUFaultS4 SailEquivMemUFaultS1 SailEquivMemUFaultS2 SailPmpDenyF SailFetchDeny SailEquivFetchFault SailResetWit; do
+for f in SailFrame SailInv SailInvMret SailCsrMtvec SailInvMtvec SailEquivCsrGenM SailCsrMstatus SailCsrMstatusSpec SailCsrMstatusInst SailInvMs SailMsFields SailInvMsCsr SailInvMsEv SailInvMsExc SailTrapIrq SailInvMsIrq SailInvTbl SailInvTblInst SailInvMsMtvec SailHiOff SailNoCsr SailInvNoncsr SailInvMem SailInvMisa SailInvMie SailInvMtval SailSpecMemFault SailPmpDeny SailRunMemX SailMemUserFault SailEquivMemUFault SailInvMsMemFault SailMemUserFault1 SailMemUserFault2 SailEquivMemUFault1 SailEquivMemUFault2 SailMemUserFaultS SailMemUserFaultS1 SailMemUserFaultS2 SailEquivMemUFaultS4 SailEquivMemUFaultS1 SailEquivMemUFaultS2 SailPmpDenyF SailFetchDeny SailEquivFetchFault SailResetWit; do
   echo "   $f"
   compile "$f"
 done

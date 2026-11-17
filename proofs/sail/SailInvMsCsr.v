@@ -22,7 +22,7 @@ Require Import Aizelin.Sail.SailRun Aizelin.Sail.SailBits Aizelin.Sail.SailArith
   Aizelin.Sail.SailCsrMepc Aizelin.Sail.SailCsrInst Aizelin.Sail.SailMret Aizelin.Sail.SailMretBits Aizelin.Sail.SailMretEq Aizelin.Sail.SailTrap
   Aizelin.Sail.SailDecode Aizelin.Sail.SailTrapSpec Aizelin.Sail.SailTrapEq Aizelin.Sail.SailIllegalEq Aizelin.Sail.SailFrame
   Aizelin.Sail.SailInv Aizelin.Sail.SailInvMtvec Aizelin.Sail.SailCsrMstatus Aizelin.Sail.SailCsrMstatusSpec Aizelin.Sail.SailCsrMstatusInst
-  Aizelin.Sail.SailInvMs.
+  Aizelin.Sail.SailInvMs Aizelin.Sail.SailMsFields Aizelin.Sail.SailCsrPmp.
 Import Defs.
 Local Open Scope Z_scope.
 
@@ -32,8 +32,7 @@ Lemma wr_ms_keep (cs: PrivRegs) (u: Z) :
   /\ r_pmpcfg0 (wr_ms cs u) = r_pmpcfg0 cs /\ r_pmpaddr0 (wr_ms cs u) = r_pmpaddr0 cs /\ r_pmpaddr1 (wr_ms cs u) = r_pmpaddr1 cs
   /\ r_pmpaddr2 (wr_ms cs u) = r_pmpaddr2 cs /\ r_pmpaddr3 (wr_ms cs u) = r_pmpaddr3 cs.
 Proof.
-  unfold wr_ms. unfold set_mpp. destruct (Z.eqb (bitSlice u 11 13) 0 || Z.eqb (bitSlice u 11 13) 3)%bool;
-    cbv [set_mie set_mpie set_mprv set_tw]; cbn; repeat split; reflexivity.
+  unfold wr_ms. repeat apply conj; autorewrite with msk; reflexivity.
 Qed.
 
 Lemma wr_ms_ranges (cs: PrivRegs) (u: Z) : (r_mpp cs = 0 \/ r_mpp cs = 3) ->
@@ -43,32 +42,27 @@ Proof.
   assert (B: forall a, 0 <= a -> 0 <= bitSlice u a (a + 1) < 2).
   { intros a Ha. rewrite bitSlice_shr by lia. replace (a + 1 - a) with 1 by lia. change (2 ^ 1) with 2. apply Z.mod_pos_bound. lia. }
   assert (Hmpp: r_mpp (wr_ms cs u) = 0 \/ r_mpp (wr_ms cs u) = 3).
-  { unfold wr_ms. unfold set_mpp. destruct (Z.eqb (bitSlice u 11 13) 0 || Z.eqb (bitSlice u 11 13) 3)%bool eqn:E.
-    - cbv [set_mie set_mpie set_mprv set_tw]. cbn. apply orb_true_iff in E as [E|E]; apply Z.eqb_eq in E; rewrite E; [left|right]; reflexivity.
-    - cbv [set_mie set_mpie set_mprv set_tw]. cbn. exact Hm. }
+  { unfold wr_ms. autorewrite with msk.
+    destruct (orb (Z.eqb (bitSlice u 11 13) 0) (Z.eqb (bitSlice u 11 13) 3)) eqn:E.
+    - apply orb_true_iff in E as [E|E]; apply Z.eqb_eq in E; rewrite E; [left|right]; reflexivity.
+    - exact Hm. }
   refine (conj _ Hmpp). unfold ms_ranges.
-  assert (F1: r_mie (wr_ms cs u) = bitSlice u 3 4) by (unfold wr_ms; unfold set_mpp; destruct (orb _ _); reflexivity).
-  assert (F2: r_mpie (wr_ms cs u) = bitSlice u 7 8) by (unfold wr_ms; unfold set_mpp; destruct (orb _ _); reflexivity).
-  assert (F3: r_mprv (wr_ms cs u) = bitSlice u 17 18) by (unfold wr_ms; unfold set_mpp; destruct (orb _ _); reflexivity).
-  assert (F4: r_tw (wr_ms cs u) = bitSlice u 21 22) by (unfold wr_ms; unfold set_mpp; destruct (orb _ _); reflexivity).
+  assert (F1: r_mie (wr_ms cs u) = bitSlice u 3 4) by (unfold wr_ms; autorewrite with msk; reflexivity).
+  assert (F2: r_mpie (wr_ms cs u) = bitSlice u 7 8) by (unfold wr_ms; autorewrite with msk; reflexivity).
+  assert (F3: r_mprv (wr_ms cs u) = bitSlice u 17 18) by (unfold wr_ms; autorewrite with msk; reflexivity).
+  assert (F4: r_tw (wr_ms cs u) = bitSlice u 21 22) by (unfold wr_ms; autorewrite with msk; reflexivity).
   rewrite F1, F2, F3, F4. pose proof (B 3 ltac:(lia)) as B3. pose proof (B 7 ltac:(lia)) as B7.
   pose proof (B 17 ltac:(lia)) as B17. pose proof (B 21 ltac:(lia)) as B21. change (3 + 1) with 4 in B3. change (7 + 1) with 8 in B7.
   change (17 + 1) with 18 in B17. change (21 + 1) with 22 in B21. lia.
 Qed.
 
-Lemma wr_ms_rec (cs: PrivRegs) (u: Z) : exists a b c d e,
-  wr_ms cs u = mkPrivRegs (r_mscratch cs) (r_mepc cs) (r_mtval cs) (r_mtvb cs) (r_mtvm cs) (r_mcc cs) (r_mci cs) a b c
-    (r_mtie cs) (r_msie cs) (r_meie cs) (r_msip cs) (r_pmpcfg0 cs) (r_pmpaddr0 cs) (r_pmpaddr1 cs) (r_pmpaddr2 cs) (r_pmpaddr3 cs) d e.
-Proof.
-  unfold wr_ms. unfold set_mpp. destruct (Z.eqb (bitSlice u 11 13) 0 || Z.eqb (bitSlice u 11 13) 3)%bool;
-    cbv [set_mie set_mpie set_mprv set_tw]; cbn; do 5 eexists; reflexivity.
-Qed.
-
 Lemma tblN_wr_ms (st': sstate) (cs: PrivRegs) (u: Z) : csr_rel csr_tblN st' cs -> csr_rel csr_tblN st' (wr_ms cs u).
 Proof.
   intros H e He. specialize (H e He). cbn [csr_tblN In] in He.
-  destruct (wr_ms_rec cs u) as (a & b & c & d & e' & ->).
-  repeat (destruct He as [<-|He]); try contradiction; exact H.
+  destruct (wr_ms_keep cs u) as (K1 & K2 & K3 & K4 & K5 & K6 & K7 & K8 & K9 & K10 & K11 & K12).
+  repeat (destruct He as [<-|He]); try contradiction;
+    (cbn [snd e_mscratch e_mepc e_mcause e_pcfg e_paddr e_plegal e_pl4 e_prange] in H |- *;
+     repeat first [rewrite K1 | rewrite K2 | rewrite K6 | rewrite K7 | rewrite K8 | rewrite K9 | rewrite K10 | rewrite K11 | rewrite K12]; exact H).
 Qed.
 
 Lemma csr_rel_N_frame_ms st st' cs : (forall r, prot r -> r <> mstatus -> st' r = st r) -> csr_rel csr_tblN st cs -> csr_rel csr_tblN st' cs.

@@ -95,7 +95,7 @@ niveau de l'énoncé une spécification où ADD soustrait et une où SLT compare
 scripts/sail-proof.sh
 ```
 
-**Mémoire.** `SailInvMsCsr.v` demande plus de 4,5 Go : sous un plafond de 4,5 Go de mémoire virtuelle par `rocq c`, il sort en « Fatal error: out of memory » (rejeu pc2 du 2026-11-17) ; les modules compilés sous ce plafond avant lui ont passé. Prévoir 8 Go par compilation pour ce fichier (`ulimit -v 7500000` convient).
+**Mémoire.** `SailInvMsCsr.v` dépassait 10 Go résidents (« out of memory » à 12 Go virtuels) : `wr_ms_keep` dépliait par `cbv`/`cbn` cinq écrivains imbriqués de `PrivRegs` sur vingt et un champs, et `repeat split` testait chaque égalité par conversion. Les projections des écrivains sont maintenant des lemmes engendrés (`SailMsFields.v`, base `msk`, `scripts/sail-gen-ms-fields.py`) : le fichier compile en 5 s et 0,6 Go. Les rejeux de pc2 de ce soir (2026-11-17) où il figurait avaient donc échoué sur ce fichier ; les rejeux complets antérieurs l'avaient compilé sans plafond de mémoire (pic non relevé). Les préconstructions parallèles du soir omettaient les modules `SailDec_*` et `SailFull_*` (boucles du script) et ne valent rien pour eux. Règle : `ulimit -c 0` avant toute compilation (un vidage de Rocq tué faute de mémoire fait plusieurs Go dans `Temp\wsl-crashes`) ; `sail-proof.sh` le fait.
 
 ## 4. Ce que le palier ne couvre pas
 
