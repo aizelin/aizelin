@@ -2,7 +2,7 @@
 
 [Français](t8-cloture.md) · **English**
 
-State of branch `t8-compcert-riscv-coq` (nothing in `main`). Last green full replay: head `2a3c64b` (pc2, 2026-11-18, `T8ProdQueue3` and `T8ConsSimEnd` included), see [t8-plan.en.md](t8-plan.en.md) ("Last replay"). Axiom audit and counts by name: same file.
+State of branch `t8-compcert-riscv-coq` (nothing in `main`). Last green full replay: head `2a3c64b` (pc2, 2026-11-18, `T8ProdQueue3` and `T8ConsSimEnd` included), see [t8-plan.en.md](t8-plan.en.md) ("Last replay"). Since `6999e2a`: `T8ProdQueue3` and `T8ConsSimEnd` are added; `T8ConsSimRounds`, `T8EcallFirstCons`, `T8EcallFirstConsFull`, `T8LinkConsC1`, `T8LinkConsC2` and `T8LinkConsC3` are modified (`segment_main_cons` exports `s'`). Axiom audit and counts by name: same file.
 
 ## Final statements
 
@@ -10,23 +10,23 @@ State of branch `t8-compcert-riscv-coq` (nothing in `main`). Last green full rep
 |---|---|---|
 | `T8Validate` and `T8Producer`/`T8Consumer` (449 theorems) | each program's CompCert AST of `main` reads back in the shipped binary (the `.elf` bytes); any one-bit alteration is refused; printed `.s` text ≡ AST | none beyond the axioms |
 | `T8ProdSimEnd.producer_end_to_end` | from the post-reset state (`DynBoot`, `UHi`, `hw_okM`, `StRet` of `boot_head`), the kernel installs the producer and, for every `n`, after `6 + 15 n` CompCert steps the simulation `SIMS` with the riscv-coq execution holds at every `ecall` resume | `Hp`, `Hm0`, `Hinst`, start state |
-| `T8ConsSimEnd.consumer_end_to_end` | same for the consumer, **on the no-message path** (`PRSC`, `NM`, `SIMX`) | `Hp`, `Hm0`, `Hinst`, start state, **`Hq` (false)** |
+| `T8ConsSimEnd.consumer_end_to_end` | consumer start-up and rounds (`PRSC`, `NM`, `SIMX`), **conditional on `Hq`**: `Hq` is universal over the `ECONC` states (not restricted to the resumes actually reached) and the real execution falsifies it as soon as the producer has queued a byte; the statement is then true ex falso. **As long as `Hq` is not restricted, it establishes nothing about the image's consumer execution**; it is not an "end-to-end consumer" | `Hp`, `Hm0`, `Hinst`, start state, **`Hq` (universal, false as a proposition)** |
 | `T8ProdQueue2.producer_queue2` | for `n <= 3`, after `n` rounds of the `producer_end_to_end` execution, the log of bytes entered into kernel queue 0 is `sentb n` (byte `i` of `msg`, `n+1` sends) and `SIMS` holds | those of `producer_end_to_end` |
-| `T8ProdQueue3.producer_queue_sub` | for every `n`, queue 0 is a subsequence of the sends | same |
+| `T8ProdQueue3.producer_queue_sub` | for every `n`, queue 0 is a subsequence of the sends: a **weak** statement (`SubL [] l` is true), it does not exclude losing every message; the exact result is `producer_queue2`, `n <= 3` | same |
 
 ## Named hypotheses: true or false in the real execution
 
 | Name | Content | In the real execution |
 |---|---|---|
 | `Hp : Archi.ptr64 = false` | abstract CompCert parameter set to the 32-bit target | true (RV32) |
-| `Hm0 : Genv.init_mem prog = Some m0` | the AST's memory initialization succeeds | true by computation on the AST; not replayed as a T8 theorem: to check at review |
+| `Hm0 : Genv.init_mem prog = Some m0` | the AST's memory initialization succeeds | true, **proved**: `T8Prod.init_mem_ex`, `T8Cons.init_mem_ex` (`Genv.init_mem_exists`) |
 | `Hinst : external_functions_sem = T8Sem.sys_sem` | chosen semantics of external calls (`sys_send`, `sys_recv`, `sys_yield`) = the `ecall` contract; `sys_sem_properties` is proved, hence compatible with CompCert's `external_functions_properties` | a modelling choice, not a fact of the execution: the theorem holds for this semantics |
-| start state (`hw_okM`, `DynBoot`, `UHi`, `StRet`) | machine state after reset and `boot_head` | established for the real image by A2's proofs (`boot_RT`, `system_from_reset`); not recomposed in T8 |
-| **`Hq`** | every `sys_recv` of the consumer returns `0xFFFFFFFF` | **false** as soon as a message is queued; the consumer is covered only on the no-message path |
+| start state (`hw_okM`, `DynBoot`, `UHi`, `StRet`) | machine state after reset and `boot_head` | established for the real image by `KReset.dynboot_hex2` (`DynBoot`, `UHi`, `KImageHex.R_img`); `StRet … s0` has the same shape as in `KFinalC.system_runs_hex_C` (`boot_RT` gives the `StRet`); no T8 "from reset" corollary instantiates it (see the plan) |
+| **`Hq`** | every `sys_recv` of the consumer returns `0xFFFFFFFF` | **false** as soon as a message is queued; only the consumer's start-up and segments are established without `Hq`; its rounds are under `Hq` |
 | message path | the consumer writes the received byte by `sw` from an integer address to `0x1001200c`: no CompCert semantics (`T8Cons.sw_vint_stuck`, `consumer_msg_prefix`) | **not covered**; a gap, not a hypothesis |
 | queue not full, `n > 3` | queue capacity is 4; on a full queue the kernel drops the send with no return code and the producer does not test it | `producer_queue2` is proved only for `n <= 3`; for `n > 3` only the subsequence is proved (loss is possible, neither established nor excluded) |
 
-`RoundJoint` and `StartLog` (hypotheses of `T8ProdQueue.producer_queue`) are proved (`T8ProdQueueS`, `T8ProdQueue2`); the old statement stays in place.
+`StartLog` is the `n = 0` case of `producer_queue2`. `RoundJoint`, with no capacity guard, is **not** proved (it is false for a full queue: `round_joint`, `T8ProdQueue2`, requires `length lg < 4`); the old statement `T8ProdQueue.producer_queue` is not a result.
 
 ## Axioms
 
@@ -35,7 +35,7 @@ State of branch `t8-compcert-riscv-coq` (nothing in `main`). Last green full rep
 ## What T8 does not cover
 
 - The output port `0x1001200c` (option A of L5, project owner's decision, 2026-11-12): only the byte check (`T8Validate`) reaches it; option B would not close it either ([t8-l5-port-de-sortie.md](t8-l5-port-de-sortie.en.md)).
-- The consumer's message path, hence the link between what the kernel puts in the queue and what the consumer reads.
+- The consumer's real execution beyond start-up (`Hq`, above), and its message path, hence the link between what the kernel puts in the queue and what the consumer reads.
 - That messages are not lost for `n > 3`.
 - Only `main` of each program is simulated (the `sys_*` stubs are not compiled C); `Ploadsymbol_high` is not simulated; the absence of inline assembly is not replayed by a theorem; the dumper's fidelity (Aizelin patch of `ccomp -sdump`) is checked only by the AST/`.s` cross-check and the 42 compilations.
 - Liveness (the program makes progress) and timing: T8 only speaks of step equivalence.
@@ -43,4 +43,4 @@ State of branch `t8-compcert-riscv-coq` (nothing in `main`). Last green full rep
 ## Lines to carry over at merge
 
 - `tcb.en.md`, T8 row: take both tables; do not write "closed" while `Hq` and the message path are not lifted.
-- `README.md`, limits: "the meaning of the user programs' C is tied to riscv-coq for the producer; the consumer only on the no-message path".
+- `README.md`, limits: "the meaning of the user programs' C is tied to riscv-coq for the producer; for the consumer, only start-up and segments are; its rounds are under `Hq`".
