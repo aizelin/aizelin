@@ -65,6 +65,10 @@ Local Notation addrc := (laddr bmain 12312 (T8Consumer.code_main Hp) symaddr).
 Definition SIMSC (R : regset) (s2 : MPrivMachine) : Prop :=
   R PC = Vptr bmain (Ptrofs.repr 4) /\ PostCa Hp m0 R (redR (Jalr 0 1 0) (redR (Addi 10 11 0) (reduce (mach s2)))).
 
+Lemma simsc_of (R : regset) (s2 : MPrivMachine) (m2 : RiscvMachine.RiscvMachine) (E : mach s2 = m2) :
+  R PC = Vptr bmain (Ptrofs.repr 4) -> PostCa Hp m0 R (redR (Jalr 0 1 0) (redR (Addi 10 11 0) (reduce m2))) -> SIMSC R s2.
+Proof. intros H1 H2. subst m2. exact (conj H1 H2). Qed.
+
 (** Le contrat par mémoire à un [ecall] du consommateur, sur la mémoire de CompCert [mC] (confinée : [T8Conf.confined_cons]). *)
 Lemma econc_mC e x1 sE s2 : ECONC e x1 sE s2 ->
   exists m2 mc2 h22, s2 = mkMPrivMachine (mkMetricRiscvMachine m2 mc2) (of_hw h22) User /\
@@ -77,7 +81,7 @@ Qed.
 
 Theorem round_sim_c (R : regset) cs (Hq : forall sE s, ECONC 0x3064 0x3030 sE s -> NM s) s2 :
   PRSC cs 0x3068 0x3030 s2 -> NM s2 -> SIMSC R s2 ->
-  runsToNonDet.runsTo XS s2 (fun s4 => PRSC cs 0x3068 0x3030 s4 /\ NM s4 /\ exists R', SIMSC R' s4).
+  runsToNonDet.runsTo XS s2 (fun s4 => PRSC cs 0x3068 0x3030 s4 /\ NM s4 /\ exists R', R' = C12 Hp R /\ SIMSC R' s4).
 Proof.
   intros HP HN (HR & S6 & M6 & Z6).
   eapply runsToNonDet.runsTo_weaken; [exact (consumer_round_nm_full cs s2 HP HN)|].
@@ -119,7 +123,7 @@ Proof.
   rewrite Emach4 in H14.
   assert (HB1 : getr (redR (Addi 10 11 0) (reduce m2s)) 1 = ZToReg 0x3030) by (rewrite x1_addi10; exact H14).
   rewrite (step_jalr_redRC _ 0x3030 (or_introl eq_refl) HB1) in Hf.
-  exists (C12 Hp R). unfold SIMSC. rewrite <- Emach4 in Hf.
+  exists (C12 Hp R). refine (conj eq_refl _). unfold SIMSC. rewrite <- Emach4 in Hf.
   exact (conj (CPC12 Hp R) Hf).
 Qed.
 
@@ -137,7 +141,7 @@ Proof.
   induction n as [|n IH]; intros R s2 HP HN HS.
   - exact (conj HP (conj HN (ex_intro _ R HS))).
   - cbn [after_rounds]. eapply runsToNonDet.runsTo_weaken; [exact (round_sim_c R cs Hq s2 HP HN HS)|].
-    intros mid (Hm & Nm & R' & HS'). exact (IH R' mid Hm Nm HS').
+    intros mid (Hm & Nm & R' & _ & HS'). exact (IH R' mid Hm Nm HS').
 Qed.
 
 End SimC.

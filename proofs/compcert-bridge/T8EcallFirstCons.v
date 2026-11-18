@@ -37,7 +37,7 @@ Section FirstC.
       Q t /\ TrapState h (sP mu mcu (of_hw h) User) t /\ Rm (Mem := KCompile.mem32) (Regs := KCompile.localsL32) DomU (start s') mu /\ Rz s' /\
       RiscvMachine.getPc mu = ZToReg 0x3064.
   Proof.
-    destruct (segment_main_cons b c h mc HU Hc Hpc Hnpc) as (mp' & s' & Hd & HMC & Hinv & R & Hpc' & _ & Hz).
+    destruct (segment_main_cons b c h mc HU Hc Hpc Hnpc) as (mp' & s' & Hd & HMC & Hinv & R & Hpc' & _ & Hz & _).
     destruct (mp_as_sP DomU h _ mp' R) as (mu & mcu & Hmp). subst mp'.
     pose proof (detsteps_runN 11 _ _ Hd) as DS.
     pose proof (modeRun_of_chain User 11 _ _ Hd HMC) as HU11.
