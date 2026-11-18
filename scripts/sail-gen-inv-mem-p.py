@@ -17,7 +17,19 @@ ITEMS = [
     ("equiv_LW_P", "SailEquivMemP.v", "ld", "runm_execute_LW_P imm rs1 rd st mem reg"),
     ("equiv_SW_P", "SailEquivMemP.v", "st", None),
     ("equiv_LW_P", "SailEquivMemP.v", "ldp2", "LW_P 4"),
-    ("equiv_SW_P", "SailEquivMemP.v", "stp2", None),
+    ("equiv_SW_P", "SailEquivMemP.v", "stp2", "SW_P 4"),
+    ("equiv_LB_P", "SailEquivMemPn1.v", "ld", "runm_execute_LOAD1_P imm false rs1 rd st mem reg"),
+    ("equiv_LBU_P", "SailEquivMemPn1.v", "ld", "runm_execute_LOAD1_P imm true rs1 rd st mem reg"),
+    ("equiv_LH_P", "SailEquivMemPn2.v", "ld", "runm_execute_LOAD2_P imm false rs1 rd st mem reg"),
+    ("equiv_LHU_P", "SailEquivMemPn2.v", "ld", "runm_execute_LOAD2_P imm true rs1 rd st mem reg"),
+    ("equiv_SB_P", "SailEquivMemPn1.v", "st", None),
+    ("equiv_SH_P", "SailEquivMemPn2.v", "st", None),
+    ("equiv_LB_P", "SailEquivMemPn1.v", "ldp2", "LB_P 1"),
+    ("equiv_LBU_P", "SailEquivMemPn1.v", "ldp2", "LBU_P 1"),
+    ("equiv_LH_P", "SailEquivMemPn2.v", "ldp2", "LH_P 2"),
+    ("equiv_LHU_P", "SailEquivMemPn2.v", "ldp2", "LHU_P 2"),
+    ("equiv_SB_P", "SailEquivMemPn1.v", "stp2", "SB_P 1"),
+    ("equiv_SH_P", "SailEquivMemPn2.v", "stp2", "SH_P 2"),
 ]
 
 hdr = """(** * Conservation de [InvM] par LW et SW en mode M sous une PMP qui accepte l'accès (fichier engendré)
@@ -44,6 +56,7 @@ Require Import Riscv.rv32d_types Riscv.rv32d.
 Require Import Aizelin.Sail.SailRun Aizelin.Sail.SailRegs Aizelin.Sail.SailExec Aizelin.Sail.SailArith Aizelin.Sail.SailSpec Aizelin.Sail.SailEquiv
   Aizelin.Sail.SailBits Aizelin.Sail.SailRunMem Aizelin.Sail.SailMemRel Aizelin.Sail.SailMemAccess Aizelin.Sail.SailMemAccessW Aizelin.Sail.SailSpecMem
   Aizelin.Sail.SailEquivMem Aizelin.Sail.SailMemMachL4 Aizelin.Sail.SailMemMachW4 Aizelin.Sail.SailEquivMemP
+  Aizelin.Sail.SailMemMachLd1 Aizelin.Sail.SailMemMachSt1 Aizelin.Sail.SailMemMachLd2 Aizelin.Sail.SailMemMachSt2 Aizelin.Sail.SailEquivMemPn1 Aizelin.Sail.SailEquivMemPn2
   Aizelin.Sail.SailPmpRel2 Aizelin.Sail.SailPmpDeny Aizelin.Sail.SailCsrInstCfg Aizelin.Sail.SailPmpAllowM Aizelin.Sail.SailFrame Aizelin.Sail.SailInv Aizelin.Sail.SailInvMs
   Aizelin.Sail.SailInvMsEv Aizelin.Sail.SailNoCsr Aizelin.Sail.SailInvNoncsr Aizelin.Sail.SailInvMem.
 Import Defs.
@@ -127,16 +140,17 @@ for name, f, kind, call in ITEMS:
                 "    match goal with HI: InvM st (mpcsrs s) |- _ => pose proof (inv_pmp st _ (proj1 HI)) as Hpmp; pose proof (unlocked4_of_rel st _ (csr_rel_P_of_N st _ (proj1 (proj1 HI)))) as Hun end.",
                 "    match goal with Hr: rel st s |- _ => pose proof (va_addr_eq st s imm rs1 Hr) as Hvaaddr end.",
                 "    assert (Hhp: run (pmpCheck (Physaddr (zero_extend' 34 (add_vec (sget st (ridx rs1)) (sign_extend' 32 imm)))) %s (Load Data) Machine) st = Some (None, st))." % width,
-                "    { refine (hp_M st _ %s (Load Data) Spec.Machine.Load _ _ _ _ _ Hpmp Hun _ ltac:(lia) _ ltac:(left; reflexivity)); [assumption | rewrite uint_zext34; assumption]. }" % width,
+                "    { refine (hp_M st _ %s (Load Data) Spec.Machine.Load _ _ _ _ _ Hpmp Hun _ ltac:(lia) _ ltac:(left; reflexivity)); [assumption | rewrite uint_zext34; first [assumption | apply Z.mod_1_r]]. }" % width,
                 "    pose proof (InvM_%s st mem s imm rs1 rd reg z) as Heq. spec_all Heq. exact Heq." % base,
                 "  Qed."]
     elif kind == "stp2":
+        base, width = call.split()
         body = ["  Proof.", "    intros.",
                 "    match goal with HI: InvM st (mpcsrs s) |- _ => pose proof (inv_pmp st _ (proj1 HI)) as Hpmp; pose proof (unlocked4_of_rel st _ (csr_rel_P_of_N st _ (proj1 (proj1 HI)))) as Hun end.",
                 "    match goal with Hr: rel st s |- _ => pose proof (va_addr_eq st s imm rs1 Hr) as Hvaaddr end.",
-                "    assert (Hhp: run (pmpCheck (Physaddr (zero_extend' 34 (add_vec (sget st (ridx rs1)) (sign_extend' 32 imm)))) 4 (Store Data) Machine) st = Some (None, st)).",
-                "    { refine (hp_M st _ 4 (Store Data) Spec.Machine.Store _ _ _ _ _ Hpmp Hun _ ltac:(lia) _ ltac:(right; left; reflexivity)); [assumption | rewrite uint_zext34; assumption]. }",
-                "    pose proof (InvM_SW_P st mem s imm rs2 rs1 reg m2) as Heq. spec_all Heq.",
+                "    assert (Hhp: run (pmpCheck (Physaddr (zero_extend' 34 (add_vec (sget st (ridx rs1)) (sign_extend' 32 imm)))) %s (Store Data) Machine) st = Some (None, st))." % width,
+                "    { refine (hp_M st _ %s (Store Data) Spec.Machine.Store _ _ _ _ _ Hpmp Hun _ ltac:(lia) _ ltac:(right; left; reflexivity)); [assumption | rewrite uint_zext34; first [assumption | apply Z.mod_1_r]]. }" % width,
+                "    pose proof (InvM_%s st mem s imm rs2 rs1 reg m2) as Heq. spec_all Heq." % base,
                 "    destruct Heq as (mm & s1 & R & E & Hr & Hm0 & HIn).",
                 "    exists mm, s1. exact (conj R (conj E (conj Hr (conj Hm0 HIn)))).",
                 "  Qed."]
