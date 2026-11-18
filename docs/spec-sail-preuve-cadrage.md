@@ -379,6 +379,6 @@ Les 128 valeurs de l'opcode se partagent entre 117 opcodes qu'aucune instruction
 - **Opcodes traités** : `SailDecH_<XX>.v` (engendrés par `scripts/sail-gen-dec-handled.py`, outils dans `SailDecHLib.v`) : un parcours par opcode qui ne se sépare qu'aux clauses du même opcode (le bloc rend `None` :
   la chaîne continue ; le bloc rend `Some X` : `X` est de la classe). Mesure : 2 min 10 s à 3 min 5 s et 5 Go par opcode, soit environ 30 min pour les 11 (la couverture par cellules fines en aurait demandé 163, environ 14 h).
   `SailDecJunction.v` assemble les 128 valeurs (1 s).
-- **Ce que la classe ne dit pas** : `class_ast` accepte tout numéro de CSR (seuls ceux de `csr_handled` ont un `InvM_CSR_*`, §5 ter), `SRET` (décodé, puis refusé à l'exécution : pas de théorème `InvM_SRET`) et `FENCE_TSO` ;
+- **Ce que la classe ne dit pas** : `class_ast` accepte tout numéro de CSR (seuls ceux de `csr_handled` ont un `InvM_CSR_*`, §5 ter), `SRET` (décodé, puis refusé à l'exécution : `SailInvIllegal.InvM_SRET` en mode Machine, `InvM_illegal_trap` en est le cœur ; le mode U n'est pas traité) et `FENCE_TSO` ;
   la jonction n'établit pas que l'exécution de chaque classe est couverte pour toutes les valeurs des champs (les `InvM_*` portent leurs hypothèses propres).
 - **Rejeu** : ces modules (une quinzaine de fichiers, environ 45 min de calcul à 5 Go) sont dans `scripts/sail-proof.sh` ; ils n'ont pas encore été rejoués en une passe (clone neuf).
