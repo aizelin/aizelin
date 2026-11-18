@@ -99,7 +99,7 @@ scripts/sail-proof.sh
 (aucun `.vo` ni journal de preuve), reprend du cache d'un rejeu précédent seulement les étapes 1 à 3 de `sail-proof.sh` (sources de Sail, sortie Rocq, bibliothèques,
 modèle compilé), puis lance `scripts/sail-proof.sh` une fois avec `JOBS=N` : les modules sont construits en parallèle par `scripts/sail-pbuild.py` dans cette même
 invocation (`ulimit -c 0`, 8 Go virtuels au plus par module), puis les contrôles. La dernière ligne du journal `SORTIE/replay.log` est `EXIT=<code> elapsed=<s>`.
-Ce rejeu, et non un rejeu complété en plusieurs reprises, est celui qui compte pour la relecture. Non encore exécuté.
+Ce rejeu, et non un rejeu complété en plusieurs reprises, est celui qui compte pour la relecture. Exécuté une fois sur la tête 98e5f55 (§5 quinquies).
 
 **Mémoire.** `SailInvMsCsr.v` dépassait 10 Go résidents (« out of memory » à 12 Go virtuels) : `wr_ms_keep` dépliait par `cbv`/`cbn` cinq écrivains imbriqués de `PrivRegs` sur vingt et un champs, et `repeat split` testait chaque égalité par conversion. Les projections des écrivains sont maintenant des lemmes engendrés (`SailMsFields.v`, base `msk`, `scripts/sail-gen-ms-fields.py`) : le fichier compile en 5 s et 0,6 Go. Les rejeux de pc2 de ce soir (2026-11-17) où il figurait avaient donc échoué sur ce fichier ; les rejeux complets antérieurs l'avaient compilé sans plafond de mémoire (pic non relevé). Les préconstructions parallèles du soir omettaient les modules `SailDec_*` et `SailFull_*` (boucles du script) et ne valent rien pour eux. Règle : `ulimit -c 0` avant toute compilation (un vidage de Rocq tué faute de mémoire fait plusieurs Go dans `Temp\wsl-crashes`) ; `sail-proof.sh` le fait.
 
@@ -351,3 +351,17 @@ Axiomes par nom : `functional_extensionality_dep` et les 68 fonctions `rv32d.*` 
 Limite : les modules n'ont pas été compilés en une seule passe depuis zéro : ils l'ont été en plusieurs reprises de l'ordonnanceur dans la soirée (les passes précédentes avaient
 échoué sur `SailInvMsCsr`, puis sur l'ordre des modules `SailDec_*` et `SailFull_*`), la dernière ne reconstruisant que les six modules restants. Le journal est
 `~/replay-head8.log` sur pc2. Un rejeu depuis zéro, en une passe, de la tête reste à faire.
+
+## 5 quinquies. Rejeu en une passe de la tête 98e5f55, clone neuf (pc2, 2026-11-18)
+
+Vert : `EXIT=0`, 5 127 s (85 min). `scripts/sail-replay-neuf.sh` depuis un paquet git de la branche, clone neuf sans `.vo` ni journal de preuve, seuls les étapes 1 à 3 de
+`sail-proof.sh` (sources de Sail, sortie Rocq, bibliothèques, modèle compilé) reprises d'un rejeu antérieur, `JOBS=3`, 8 Go virtuels au plus par module, `ulimit -c 0`.
+Les 255 modules de `proofs/sail` sont construits dans cette seule invocation (255 `.vo`, aucun `Admitted`) ; puis les contrôles de `scripts/sail-proof.sh` : 7 théorèmes
+d'équivalence, `equiv_BTYPE`, `equiv_JAL`, `equiv_JALR` ; 183 lemmes de décodage et de ponts clos ; chacun des 37 `full_*` sans axiome ajouté à son énoncé ; équivalences et
+`full_*` des huit accès mémoire ; **201 théorèmes d'invariant, de `mtvec` et de `mstatus`** ; le modèle faussé est refusé.
+
+Axiomes par nom (sur les 201 impressions d'invariants : 157 avec axiomes, 44 clos) : `functional_extensionality_dep` et quatre fonctions du modèle, `rv32d.get_16_random_bits`,
+`rv32d.load_reservation`, `rv32d.match_reservation`, `rv32d.plat_term_write` (les 68 fonctions `rv32d.*` de `proofs/sail/axiomes-modele.txt` sont toutes de sorte `Type`).
+
+Limite : ce rejeu porte sur la tête 98e5f55. Les fichiers ajoutés ensuite (`SailPmpAllowM`, `SailFetchOkM`, `SailMemMach*`, `SailEquivMemP*`, `SailInvMemP`, `SailDecCls`, `SailDecIll*`) n'ont
+été compilés qu'isolément et ne sont pas dans ce rejeu. Le journal est `~/replay-neuf-98e5f55/replay.log` sur pc2.
