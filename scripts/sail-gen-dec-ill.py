@@ -46,6 +46,12 @@ Ltac kill_uop Hk :=
   cbv iota; simpb2; reflexivity.
 
 Ltac pn Hk := first [prove_none Hk | kill_uop Hk].
+
+(** Bloc dont le test reste indécidé (extension absente) mais qui rend [None] dans les deux cas. *)
+Ltac skip_ext :=
+  cbv zeta; apply if_skip; intros Hc;
+  repeat (first [ rewrite !reg_bw | rewrite run_bind | rewrite run_ret | rewrite bind_retm | cbv beta iota ]);
+  try apply run_ret.
 '''
 
 CELL = r'''(** * Décodage de Sail : opcode 0x%(h)s, aucune instruction traitée (engendré par scripts/sail-gen-dec-ill.py)
@@ -66,8 +72,8 @@ Local Open Scope Z_scope.
 Lemma dec_ill_%(h)s (w: mword 32) (st: sstate) : known w 0x7F 0x%(h)s ->
   run (encdec_backwards w) st = Some (ILLEGAL w, st).
 Proof.
-  intros Hk. pre. repeat (rewrite skip_block; [|first [pn Hk | skip_cl]]).
-  rewrite skip_last; [reflexivity | prove_none Hk].
+  intros Hk. pre. repeat (rewrite skip_block; [|first [pn Hk | skip_cl | skip_ext]]).
+  rewrite skip_last; [reflexivity | first [pn Hk | skip_ext]].
 Qed.
 '''
 
