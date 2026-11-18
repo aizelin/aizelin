@@ -312,7 +312,7 @@ CSR de la spécification non couverts, et pourquoi : `mcause` (0x342) hors de `o
 
 **`pmpcfg0`, suite** (`SailCsrPmpCfgZ.v`, `SailCsrPmpCfgReg.v`) : `pmp_legal_nibs` (côté spécification, par calcul des 65 536 combinaisons de quatre demi-octets : quand les quatre octets de `v` valent moins de 16, l'octet `j` de `pmp_legal v` est `legal_nib` de l'octet `j` de `v`, et `pmp_legal v` a ses bits 7 à 4 nuls) ; `run_pmpWriteCfgReg0` (côté Sail : la boucle de quatre itérations remplace l'octet `i` de `pmpcfg_n` par `lbyte` de l'octet `i` de `v`, si les entrées 0 à 3 ne sont pas verrouillées) ; `run_pmpReadCfgReg0` et `uint_rd_cfg` (la lecture rend la concaténation des octets 3 à 0, dont `uint` est la somme pondérée des octets). Restent : le branchement dans le cadre (instance `pmpcfg0` : lecture et écriture de `write_CSR` 0x3A0, lemmes d'état, une entrée `csr_rel` qui borne `r_pmpcfg0` à 32 bits) et les six instructions.
 
-## 5 ter. Ce qui dépend encore de `pmp_csr_rel` (tête 8a6eb09)
+## 5 ter. Ce qui dépend encore de `pmp_csr_rel` (tête 2026-11-18)
 
 `pmp_csr_rel st cfg0 a0 a1 a2 a3` (relation entre `pmpcfg_n` et `pmpaddr_n` de Sail et les champs `r_pmp*` de la spécification) se déduit
 d'`InvM` (`SailInv.inv_pmp`). Elle reste une hypothèse explicite des théorèmes suivants :
@@ -323,7 +323,7 @@ d'`InvM` (`SailInv.inv_pmp`). Elle reste une hypothèse explicite des théorème
   (`SailEquivMemUFault1.v`), `equiv_LOAD2_U_fault`, `equiv_LH_U_fault`, `equiv_LHU_U_fault` (`SailEquivMemUFault2.v`),
   `equiv_STORE{4,1,2}_U_fault`, `equiv_Sw_U_fault`, `equiv_Sb_U_fault`, `equiv_Sh_U_fault` (`SailEquivMemUFaultS{4,1,2}.v`), `equiv_fetch_U_fault` (`SailEquivFetchFault.v`) ;
 - lemmes PMP : `pmpCheck_user_of_pmp_ok` et ses auxiliaires `prev_rel`, `entry_nomatch_sail`, `entry_hit_sail`, `first_k` (`SailPmpRel2.v`),
-  `pmpCheck_user_deny` (`SailPmpDeny.v`), `pmpCheck_user_deny_F` (`SailPmpDenyF.v`), `pmpCheck_user_of_pmp_ok_F` (`SailPmpAllowF.v`, fetch accepté), `pmpCheck_machine_of_pmp_ok` (`SailPmpAllowM.v`, mode M),
+  `pmpCheck_user_deny` (`SailPmpDeny.v`), `pmpCheck_user_deny_F` (`SailPmpDenyF.v`), `pmpCheck_user_of_pmp_ok_F` (`SailPmpAllowF.v`, fetch accepté), `pmpCheck_machine_of_pmp_ok` et `pmpCheck_machine_aligned` (`SailPmpAllowM.v`, mode M),
   `hp_load` (`SailInvMem.v`) ;
 - lemmes de cadre : `pmp_csr_rel_frame`, `frame_nw`, `frame_prot` (`SailFrame.v`), `pmp_csr_rel_of_csr_rel` (`SailCsrPmp.v`) ;
 - réglages concrets : `sail_accepts`, `sail_p0_data`, `sail_p0_code`, `sail_p1_data`, `sail_p1_code` (`SailPmpSys2.v`), `st_reset_hyps`
@@ -332,6 +332,11 @@ d'`InvM` (`SailInv.inv_pmp`). Elle reste une hypothèse explicite des théorème
 Elle n'est plus une hypothèse de `InvM_LW_U2`, `InvM_LB_U2`, `InvM_LBU_U2`, `InvM_LH_U2`, `InvM_LHU_U2`, `InvM_SW_U2`, `InvM_SB_U2`,
 `InvM_SH_U2` (`SailInvMem.v`), de `InvM_LW_U_fault`, `InvM_LOAD{1,2}_U_fault`, `InvM_STORE{4,1,2}_U_fault`, `InvM_fetch_U_fault`, ni de
 `InvM_exception` et `InvM_interrupt` : elle y vient d'`InvM`. Ce sont les théorèmes `InvM_*` qui se composent pour le pas complet.
+
+**Mode M avec PMP active.** Les accès mémoire en mode M (`equiv_LW`, `equiv_SW`, `full_*`, `InvM_LW`, `InvM_SW`…) exigent toujours que les seize
+`pmpcfg` aient A = OFF ; ils ne dépendent donc pas de `pmp_csr_rel` mais ne couvrent pas un noyau qui règle des entrées TOR en mode M.
+`pmpCheck_machine_aligned` fournit l'hypothèse `pmpCheck … Machine = Some (None, st)` pour tout accès aligné (sous `pmp_csr_rel`, `unlocked4`,
+`pmp_hi_off`) ; les chaînes M n'en font pas encore usage (la chaîne du fetch en mode M, `SailFetchOkM.v`, oui).
 
 ## 5 quater. Rejeu de la tête 47d072c (pc2, 2026-11-17)
 
