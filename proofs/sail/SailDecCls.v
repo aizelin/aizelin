@@ -34,7 +34,7 @@ Definition class_ast (i: instruction) : Prop :=
   | LOAD (_, _, _, _, w) => ww_handled w
   | STORE (_, _, _, w) => ww_handled w
   | CSRReg _ | CSRImm _ => True
-  | ECALL _ | EBREAK _ | MRET _ | WFI _ | FENCE _ | FENCE_TSO _ | FENCEI _ => True
+  | ECALL _ | EBREAK _ | MRET _ | SRET _ | WFI _ | FENCE _ | FENCE_TSO _ | FENCEI _ => True
   | ILLEGAL _ => True
   | _ => False
   end.

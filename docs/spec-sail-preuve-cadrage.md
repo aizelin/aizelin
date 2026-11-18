@@ -366,16 +366,19 @@ Axiomes par nom (sur les 201 impressions d'invariants : 157 avec axiomes, 44 clo
 Limite : ce rejeu porte sur la tête 98e5f55. Les fichiers ajoutés ensuite (`SailPmpAllowM`, `SailFetchOkM`, `SailMemMach*`, `SailEquivMemP*`, `SailInvMemP`, `SailDecCls`, `SailDecIll*`) n'ont
 été compilés qu'isolément et ne sont pas dans ce rejeu. Le journal est `~/replay-neuf-98e5f55/replay.log` sur pc2.
 
-## 5 sexies. Jonction décodage → classe : état (2026-11-18)
+## 5 sexies. Jonction décodage → classe (2026-11-19)
 
-`SailDecCls.v` énonce `class_ast` (instruction dont l'exécution a un théorème `InvM_*`, ou `ILLEGAL` ; tout CSR) et `decode_junction` : `encdec_backwards w` rend une instruction de
-cette classe pour tout mot `w`. Il n'est pas démontré. Les cellules `SailDecIll_<opcode>.v` (engendrées par `scripts/sail-gen-dec-ill.py`) démontrent, pour chacun des 117 opcodes
-qu'aucune instruction traitée n'utilise, que le décodeur rend `ILLEGAL w` ; coût mesuré : 4 à 6 min de calcul par cellule (le saut de quelque 2 000 clauses dépasse le million de pas
-de réécriture), soit environ 9 h pour les 117. Sur pc2 elles échouent toutes (« out of memory » à 6,5 Go virtuels, 5,4 Go résidents par cellule) : la méthode est abandonnée au profit d'un lemme unique, `ill_all` : pour tout mot dont l'opcode est dans la
-liste des 117, le décodeur rend `ILLEGAL w`. Le préambule (`pre`, 64 s) et le saut des clauses (34 s, `eapply` d'un lemme `skip_block'` au lieu de `rewrite`, qui re-parcourait
-le terme à chaque clause) ne se paient qu'une fois : environ 2 min et 3,3 Go résidents pour les 117 opcodes, contre environ 8 h ; reste à prouver les décodeurs d'opérande partiels des clauses d'extensions absentes
-(`encdec_amoop_backwards` et ses semblables). Ce lemme sera dans le rejeu courant dès qu'il est démontré.
+**Démontrée, sans axiome** : `SailDecJunction.decode_junction_thm` (`decode_junction` de `SailDecCls.v`) : pour tout mot `w`, `encdec_backwards w` rend, sans changer l'état, une instruction de la classe `class_ast`
+(calcul, chargements et rangements d'un, deux ou quatre octets, branchements, sauts, CSR de tout numéro, `ECALL`, `EBREAK`, `MRET`, `SRET`, `WFI`, `FENCE`, `FENCE.I`, ou `ILLEGAL`).
+Les 128 valeurs de l'opcode se partagent entre 117 opcodes qu'aucune instruction traitée n'utilise et 11 opcodes traités.
 
-Opcodes traités : le complément de leurs motifs (`known`) se couvre par 163 cellules (116 pour SYSTEM, dont `funct12` est libre), soit environ 14 h de plus : trop cher. Piste retenue :
-une preuve par opcode qui parcourt la chaîne une seule fois et se sépare en deux seulement aux clauses de même opcode (`destruct` du test de la clause, branche vraie : l'instruction de la clause,
-branche fausse : saut), avec un lemme « le décodeur d'opérande réussit quand son `_matches` est vrai » par type d'opérande (comme `ntl_bw` et `cbop_bw`) ; une dizaine de preuves, soit environ une heure.
+- **Opcodes non traités** : `SailDecAll.ill_all` (engendré par `scripts/sail-gen-dec-all.py`) : `encdec_backwards w = ILLEGAL w`, en une seule preuve : préambule `pre` (64 s), saut des quelque 2 000 clauses
+  par `eapply` d'un lemme `skip_block'` (34 s ; `rewrite` reparcourait tout le terme à chaque clause), 80 lemmes « le décodeur d'opérande réussit quand son `_matches` est vrai » et quelques lemmes « la fonction de validité
+  rend faux » pour les clauses d'extensions absentes. Mesure : 4 min et 5,2 Go résidents pour les 117 opcodes. La première méthode, une cellule par opcode, coûtait 4 à 6 min et 5,4 Go chacune
+  (soit environ 8 h) et échouait par manque de mémoire sur pc2 ; elle est supprimée.
+- **Opcodes traités** : `SailDecH_<XX>.v` (engendrés par `scripts/sail-gen-dec-handled.py`, outils dans `SailDecHLib.v`) : un parcours par opcode qui ne se sépare qu'aux clauses du même opcode (le bloc rend `None` :
+  la chaîne continue ; le bloc rend `Some X` : `X` est de la classe). Mesure : 2 min 10 s à 3 min 5 s et 5 Go par opcode, soit environ 30 min pour les 11 (la couverture par cellules fines en aurait demandé 163, environ 14 h).
+  `SailDecJunction.v` assemble les 128 valeurs (1 s).
+- **Ce que la classe ne dit pas** : `class_ast` accepte tout numéro de CSR (seuls ceux de `csr_handled` ont un `InvM_CSR_*`, §5 ter), `SRET` (décodé, puis refusé à l'exécution : pas de théorème `InvM_SRET`) et `FENCE_TSO` ;
+  la jonction n'établit pas que l'exécution de chaque classe est couverte pour toutes les valeurs des champs (les `InvM_*` portent leurs hypothèses propres).
+- **Rejeu** : ces modules (une quinzaine de fichiers, environ 45 min de calcul à 5 Go) sont dans `scripts/sail-proof.sh` ; ils n'ont pas encore été rejoués en une passe (clone neuf).
