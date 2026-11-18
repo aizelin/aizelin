@@ -289,28 +289,30 @@ Lemma valid_narrowing_false st c : run (valid_narrowing_fp_conversion c) st = So
 
 Definition ILL : list Z := [0x00; 0x01; 0x02; 0x04; 0x05; 0x06; 0x07; 0x08; 0x09; 0x0A; 0x0B; 0x0C; 0x0D; 0x0E; 0x10; 0x11; 0x12; 0x14; 0x15; 0x16; 0x18; 0x19; 0x1A; 0x1B; 0x1C; 0x1D; 0x1E; 0x1F; 0x20; 0x21; 0x22; 0x24; 0x25; 0x26; 0x27; 0x28; 0x29; 0x2A; 0x2B; 0x2C; 0x2D; 0x2E; 0x2F; 0x30; 0x31; 0x32; 0x34; 0x35; 0x36; 0x38; 0x39; 0x3A; 0x3B; 0x3C; 0x3D; 0x3E; 0x3F; 0x40; 0x41; 0x42; 0x43; 0x44; 0x45; 0x46; 0x47; 0x48; 0x49; 0x4A; 0x4B; 0x4C; 0x4D; 0x4E; 0x4F; 0x50; 0x51; 0x52; 0x53; 0x54; 0x55; 0x56; 0x57; 0x58; 0x59; 0x5A; 0x5B; 0x5C; 0x5D; 0x5E; 0x5F; 0x60; 0x61; 0x62; 0x64; 0x65; 0x66; 0x68; 0x69; 0x6A; 0x6B; 0x6C; 0x6D; 0x6E; 0x70; 0x71; 0x72; 0x74; 0x75; 0x76; 0x77; 0x78; 0x79; 0x7A; 0x7B; 0x7C; 0x7D; 0x7E; 0x7F].
 
-Definition ill_op (w: mword 32) : Prop := In (uint w mod 128) ILL.
+Definition in_set (S: list Z) (w: mword 32) : Prop := In (uint w mod 128) S.
+
+Definition ill_op (w: mword 32) : Prop := in_set ILL w.
 
 Lemma uint_sl60 (w: mword 32) : uint (subrange_vec_dec w 6 0 : mword (6 - 0 + 1)) = uint w mod 128.
 Proof.
   rewrite (uint_subrange w 6 0 ltac:(lia) ltac:(lia)). change (6 - 0 + 1) with 7. rewrite Z.shiftr_0_r. reflexivity.
 Qed.
 
-Lemma set_false_60 (w: mword 32) (K: mword 7) : ill_op w -> existsb (Z.eqb (uint K)) ILL = false ->
+Lemma set_false_60 S (w: mword 32) (K: mword 7) : in_set S w -> existsb (Z.eqb (uint K)) S = false ->
   @eq_vec 7 (subrange_vec_dec w 6 0) K = false.
 Proof.
   intros Hs Hb. destruct (@eq_vec 7 (subrange_vec_dec w 6 0) K) eqn:E; [|reflexivity].
-  exfalso. apply eq_vec_true_iff in E. unfold ill_op in Hs.
+  exfalso. apply eq_vec_true_iff in E. unfold in_set in Hs.
   assert (Hu: uint w mod 128 = uint K).
   { rewrite <- (uint_sl60 w). exact (f_equal (fun x => uint x) E). }
   rewrite Hu in Hs.
-  assert (existsb (Z.eqb (uint K)) ILL = true) by (apply existsb_exists; exists (uint K); split; [exact Hs | apply Z.eqb_refl]).
+  assert (existsb (Z.eqb (uint K)) S = true) by (apply existsb_exists; exists (uint K); split; [exact Hs | apply Z.eqb_refl]).
   congruence.
 Qed.
 
-Lemma set_false_60b (w: mword 32) (K: mword (6 - 0 + 1)) : ill_op w -> existsb (Z.eqb (uint K)) ILL = false ->
+Lemma set_false_60b S (w: mword 32) (K: mword (6 - 0 + 1)) : in_set S w -> existsb (Z.eqb (uint K)) S = false ->
   eq_vec (subrange_vec_dec w 6 0) K = false.
-Proof. intros Hs Hb. exact (set_false_60 w K Hs Hb). Qed.
+Proof. intros Hs Hb. exact (set_false_60 S w K Hs Hb). Qed.
 
 Lemma sub60_mw (w: mword 32) : subrange_vec_dec w 6 0 = @mword_of_int 7 (uint w mod 128).
 Proof.
@@ -318,46 +320,46 @@ Proof.
   exact (uint_sl60 w).
 Qed.
 
-Lemma matches_false (f: mword 7 -> bool) (w: mword 32) : ill_op w ->
-  forallb (fun z => negb (f (@mword_of_int 7 z))) ILL = true -> f (subrange_vec_dec w 6 0) = false.
+Lemma matches_false S (f: mword 7 -> bool) (w: mword 32) : in_set S w ->
+  forallb (fun z => negb (f (@mword_of_int 7 z))) S = true -> f (subrange_vec_dec w 6 0) = false.
 Proof.
-  intros Hs Hb. rewrite sub60_mw. unfold ill_op in Hs.
+  intros Hs Hb. rewrite sub60_mw. unfold in_set in Hs.
   pose proof (proj1 (forallb_forall _ _) Hb _ Hs) as H. apply Bool.negb_true_iff in H. exact H.
 Qed.
 
-Lemma set_false_w (w K: mword 32) : ill_op w -> existsb (Z.eqb (uint K mod 128)) ILL = false -> eq_vec w K = false.
+Lemma set_false_w S (w K: mword 32) : in_set S w -> existsb (Z.eqb (uint K mod 128)) S = false -> eq_vec w K = false.
 Proof.
   intros Hs Hb. destruct (eq_vec w K) eqn:E; [|reflexivity].
-  exfalso. apply eq_vec_true_iff in E. subst K. unfold ill_op in Hs.
-  assert (existsb (Z.eqb (uint w mod 128)) ILL = true) by (apply existsb_exists; exists (uint w mod 128); split; [exact Hs | apply Z.eqb_refl]).
+  exfalso. apply eq_vec_true_iff in E. subst K. unfold in_set in Hs.
+  assert (existsb (Z.eqb (uint w mod 128)) S = true) by (apply existsb_exists; exists (uint w mod 128); split; [exact Hs | apply Z.eqb_refl]).
   congruence.
 Qed.
 
-Lemma set_false_h (w: mword 32) (hi: Z) (K: mword (hi - 0 + 1)) : 6 <= hi <= 31 -> ill_op w -> existsb (Z.eqb (uint K mod 128)) ILL = false ->
+Lemma set_false_h S (w: mword 32) (hi: Z) (K: mword (hi - 0 + 1)) : 6 <= hi <= 31 -> in_set S w -> existsb (Z.eqb (uint K mod 128)) S = false ->
   eq_vec (subrange_vec_dec w hi 0) K = false.
 Proof.
   intros Hh Hs Hb. destruct (eq_vec (subrange_vec_dec w hi 0) K) eqn:E; [|reflexivity].
   exfalso. apply eq_vec_true_iff in E.
   assert (Hu: uint w mod 2 ^ (hi - 0 + 1) = uint K).
   { rewrite <- (f_equal (fun x => uint x) E). rewrite (uint_subrange w hi 0 ltac:(lia) ltac:(lia)). rewrite Z.shiftr_0_r. reflexivity. }
-  unfold ill_op in Hs.
+  unfold in_set in Hs.
   assert (Hm: uint w mod 128 = uint K mod 128).
   { rewrite <- Hu. rewrite Z.mod_mod_divide; [reflexivity|].
     exists (2 ^ (hi - 6)). replace (hi - 0 + 1) with (7 + (hi - 6)) by lia.
     rewrite Z.pow_add_r by lia. change (2 ^ 7) with 128. apply Z.mul_comm. }
   rewrite Hm in Hs.
-  assert (existsb (Z.eqb (uint K mod 128)) ILL = true) by (apply existsb_exists; exists (uint K mod 128); split; [exact Hs | apply Z.eqb_refl]).
+  assert (existsb (Z.eqb (uint K mod 128)) S = true) by (apply existsb_exists; exists (uint K mod 128); split; [exact Hs | apply Z.eqb_refl]).
   congruence.
 Qed.
 
 Ltac killS Hs :=
-  lazymatch type of Hs with ill_op ?W =>
+  lazymatch type of Hs with in_set ?S ?W =>
   repeat multimatch goal with
-  | |- context [eq_vec W ?K] => rewrite (set_false_w W K Hs ltac:(vm_compute; reflexivity))
-  | |- context [eq_vec (subrange_vec_dec ?w ?hi 0) ?K] => rewrite (set_false_h w hi K ltac:(lia) Hs ltac:(vm_compute; reflexivity))
-  | |- context [@eq_vec 7 (subrange_vec_dec ?w 6 0) ?K] => rewrite (set_false_60 w K Hs ltac:(vm_compute; reflexivity))
-  | |- context [eq_vec (subrange_vec_dec ?w 6 0) ?K] => rewrite (set_false_60b w K Hs ltac:(vm_compute; reflexivity))
-  | |- context [?f (subrange_vec_dec ?w 6 0)] => rewrite (matches_false f w Hs ltac:(vm_compute; reflexivity))
+  | |- context [eq_vec W ?K] => rewrite (set_false_w S W K Hs ltac:(vm_compute; reflexivity))
+  | |- context [eq_vec (subrange_vec_dec ?w ?hi 0) ?K] => rewrite (set_false_h S w hi K ltac:(lia) Hs ltac:(vm_compute; reflexivity))
+  | |- context [@eq_vec 7 (subrange_vec_dec ?w 6 0) ?K] => rewrite (set_false_60 S w K Hs ltac:(vm_compute; reflexivity))
+  | |- context [eq_vec (subrange_vec_dec ?w 6 0) ?K] => rewrite (set_false_60b S w K Hs ltac:(vm_compute; reflexivity))
+  | |- context [?f (subrange_vec_dec ?w 6 0)] => rewrite (matches_false S f w Hs ltac:(vm_compute; reflexivity))
   end end.
 
 Ltac pnS Hs := killS Hs; simpb2; reflexivity.
@@ -396,7 +398,7 @@ Lemma skip_last' (M1: M (option instruction)) (d: instruction) st :
   run (M1 >>= (fun r => returnM (match r with Some x => x | None => d end))) st = Some (d, st).
 Proof. intros H. rewrite run_bind, H. cbv beta iota. apply run_ret. Qed.
 
-Lemma ill_all (w: mword 32) (st: sstate) : ill_op w ->
+Lemma ill_all (w: mword 32) (st: sstate) : in_set ILL w ->
   run (encdec_backwards w) st = Some (ILLEGAL w, st).
 Proof.
   intros Hs. pre.
