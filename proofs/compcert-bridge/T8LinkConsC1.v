@@ -17,7 +17,7 @@ Require Import KCompile processor.KernelProgs processor.KernelUProd processor.Ke
   processor.PrivPlatform processor.PmpSpec processor.CsrSpec processor.KernelPmpProc.
 Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Real t8.T8Kernel t8.T8Rz t8.T8LinkDet t8.T8LinkPriv t8.T8LinkPriv6 t8.T8LinkPriv7
   t8.T8LinkCrt0 t8.T8LinkSegProd3 t8.T8LinkSegCons t8.T8LinkSegMain t8.T8LinkSegMain2 t8.T8LinkSegMain3 t8.T8LinkSegMain5
-  t8.T8LinkSegMain6 t8.T8LinkSegMain7 t8.T8LinkSegMain8 t8.T8LinkSegMain9 t8.T8LinkSegModes t8.T8LinkSegRz t8.T8LinkConsB.
+  t8.T8LinkSegMain6 t8.T8LinkSegMain7 t8.T8LinkSegMain8 t8.T8LinkSegMain9 t8.T8LinkSegModes t8.T8LinkSegRz t8.T8LinkConsB t8.T8StepsRed.
 Import ListNotations.
 Local Open Scope Z_scope.
 
@@ -92,7 +92,8 @@ Section C1g.
     FetchAll cs md mem0 xa0 0x3018 [Addi 30 2 0; Addi 2 2 (-16)] ->
     FetchOK cs md mem0 xa0 0x3020 (Sw 2 30 0) -> FetchOK cs md mem0 xa0 0x3024 (Sw 2 1 4) ->
     exists mp' s', det_run interp_action_priv (runN 4) mp tt mp' /\ code_invC mem0 xa0 mp' /\
-      Rpm Dom cs md (start s') mp' /\ pc s' = ZToReg 0x3028 /\ Rz s' /\ ModeChain md 4 mp.
+      Rpm Dom cs md (start s') mp' /\ pc s' = ZToReg 0x3028 /\ Rz s' /\ ModeChain md 4 mp /\
+      s' = fold_left (fun s i => redS i s) [Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4] s0.
   Proof.
     intros Hpc Hsp HRz R Hinv HF0 HF2 HF3.
     set (l0 := [Addi 30 2 0; Addi 2 2 (-16)]).
@@ -117,7 +118,7 @@ Section C1g.
     destruct (sw_stackC Dom cs md mem0 xa0 1 4 0x3024 s3 mp3 HDst HGst ltac:(lia) ltac:(lia) ltac:(lia) ltac:(lia) Hpc3 Hsp3 R3 Hi3 HF3)
       as (mp4 & Hd4 & Hi4 & R4).
     set (s4 := swst s3 2 1 4) in *.
-    exists mp4, s4. refine (conj _ (conj Hi4 (conj R4 (conj _ (conj _ _))))).
+    exists mp4, s4. refine (conj _ (conj Hi4 (conj R4 (conj _ (conj _ (conj _ _)))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ Hd2 Hd3) Hd4).
     - exact (swst_pc s3 2 1 4 0x3024 Hpc3).
     - pose proof (Rz_run_red l0 s0 Hl0 HRz) as Hz2.
@@ -126,6 +127,7 @@ Section C1g.
       exact (chain_seq md (2 + 1) 1 mp mp3 D3
                (chain_seq md 2 1 mp mp2 Hd2 HM2 (chain_one md mp2 (proj2 (proj2 R2))))
                (chain_one md mp3 (proj2 (proj2 R3)))).
+    - subst s4 s3 s2 l0. reflexivity.
   Qed.
 End C1g.
 

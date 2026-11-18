@@ -16,7 +16,7 @@ Require Import KCompile processor.KernelProgs processor.KernelUProd processor.Ke
 Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Real t8.T8Kernel t8.T8KernelSp t8.T8Rz t8.T8LinkDet t8.T8LinkPriv t8.T8LinkPriv6
   t8.T8LinkPriv7 t8.T8LinkCrt0 t8.T8LinkStart3 t8.T8PmpStack t8.T8LinkSegProd3 t8.T8LinkSegCons t8.T8LinkSegMain t8.T8LinkSegMain2
   t8.T8LinkSegMain3 t8.T8LinkSegMain5 t8.T8LinkSegMain6 t8.T8LinkSegMain7 t8.T8LinkSegMain8 t8.T8LinkSegMain9 t8.T8LinkSegMain10
-  t8.T8LinkSegMain11 t8.T8LinkSegMain12 t8.T8LinkSegModes t8.T8LinkSegRz t8.T8LinkConsB t8.T8LinkConsC1 t8.T8LinkConsC2.
+  t8.T8LinkSegMain11 t8.T8LinkSegMain12 t8.T8LinkSegModes t8.T8LinkSegRz t8.T8LinkConsB t8.T8LinkConsC1 t8.T8LinkConsC2 t8.T8StepsRed.
 Import ListNotations.
 Local Open Scope Z_scope.
 
@@ -25,6 +25,12 @@ Existing Instance KCompile.localsL32. Existing Instance KCompile.localsL32_ok.
 Existing Instance KCompile.RV32I_bitwidth.
 
 Local Arguments det_run : simpl never.
+
+Lemma crt0_eq (u : st) :
+  fold_left (fun s i => redS i s) [Auipc 2 20480; Addi 2 2 0; Jal 1 16] u =
+  mkst (regs (setr (run_red [Auipc 2 20480; Addi 2 2 0] u) 1 (Utility.add (pc (run_red [Auipc 2 20480; Addi 2 2 0] u)) (ZToReg 4))))
+       (Utility.add (pc (run_red [Auipc 2 20480; Addi 2 2 0] u)) (ZToReg 16)) (Utility.add (pc (run_red [Auipc 2 20480; Addi 2 2 0] u)) (ZToReg 16)).
+Proof. reflexivity. Qed.
 
 Section C3.
   Context {mmio_spec : MMIOSpec}.
@@ -37,7 +43,8 @@ Section C3.
         (mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User) tt mp' /\
       ModeChain User 11 (mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User) /\
       code_invC (RiscvMachine.getMem b) (RiscvMachine.getXAddrs b) mp' /\
-      Rpm DomU (of_hw h) User (start s') mp' /\ pc s' = ZToReg 0x3064 /\ getr s' 17 = ZToReg 2 /\ Rz s'.
+      Rpm DomU (of_hw h) User (start s') mp' /\ pc s' = ZToReg 0x3064 /\ getr s' 17 = ZToReg 2 /\ Rz s' /\
+      getr s' 1 = ZToReg 0x3030 /\ s' = fold_left (fun s i => redS i s) [Auipc 2 20480; Addi 2 2 0; Jal 1 16; Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4; Addi 10 0 0; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2] (reduce b).
   Proof.
     set (mp0 := mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User).
     set (mem0 := RiscvMachine.getMem b). set (xa0 := RiscvMachine.getXAddrs b).
@@ -86,21 +93,25 @@ Section C3.
                    (conj (uenv_cons_fetchok b c xa0 h HU Hc 7 (Addi 2 2 (-16)) eq_refl ltac:(lia)) I))
                 (uenv_cons_fetchok b c xa0 h HU Hc 8 (Sw 2 30 0) eq_refl ltac:(lia))
                 (uenv_cons_fetchok b c xa0 h HU Hc 9 (Sw 2 1 4) eq_refl ltac:(lia)))
-      as (mp4 & s4 & Hd4 & Hi4 & R4 & Hpc4 & Hz4 & HM4).
+      as (mp4 & s4 & Hd4 & Hi4 & R4 & Hpc4 & Hz4 & HM4 & Heq4).
     (* fin de main *)
     destruct (main_rest_cons DomU (of_hw h) User mem0 xa0 s4 mp4 Hpc4 Hz4 R4 Hi4
                 (conj (uenv_cons_fetchok b c xa0 h HU Hc 10 (Addi 10 0 0) eq_refl ltac:(lia)) I)
                 (uenv_cons_fetchok b c xa0 h HU Hc 11 (Jal 1 48) eq_refl ltac:(lia))
                 (conj (uenv_cons_fetchok b c xa0 h HU Hc 23 (Addi 11 0 (-1)) eq_refl ltac:(lia))
                    (conj (uenv_cons_fetchok b c xa0 h HU Hc 24 (Addi 17 0 2) eq_refl ltac:(lia)) I)))
-      as (mp8 & s8 & Hd8 & Hi8 & R8 & Hpc8 & Ha7 & Hz8 & HM8).
-    exists mp8, s8. refine (conj _ (conj _ (conj Hi8 (conj R8 (conj Hpc8 (conj Ha7 Hz8)))))).
+      as (mp8 & s8 & Hd8 & Hi8 & R8 & Hpc8 & Ha7 & Hz8 & HM8 & Hx1 & Heq8).
+    exists mp8, s8. refine (conj _ (conj _ (conj Hi8 (conj R8 (conj Hpc8 (conj Ha7 (conj Hz8 (conj Hx1 _)))))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ HdA HdJ) Hd4) Hd8).
     - pose proof (det_run_runN_app _ _ _ _ _ HdA HdJ) as Dc.
       pose proof (det_run_runN_app _ _ _ _ _ Dc Hd4) as Dp.
       exact (chain_seq User (2 + 1 + 4) 4 mp0 mp4 Dp
                (chain_seq User (2 + 1) 4 mp0 mpJ Dc
                   (chain_seq User 2 1 mp0 mpA HdA HMA (chain_one User mpA (proj2 (proj2 RA)))) HM4) HM8).
+    - replace [Auipc 2 20480; Addi 2 2 0; Jal 1 16; Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4; Addi 10 0 0; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2]
+        with ([Auipc 2 20480; Addi 2 2 0; Jal 1 16] ++ [Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4] ++ [Addi 10 0 0; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2]) by reflexivity.
+      rewrite !fold_left_app, Heq8, Heq4. rewrite (crt0_eq (reduce b)).
+      reflexivity.
   Qed.
 
   Lemma ufetchable_ecall_cons (b : RiscvMachine.RiscvMachine) c h (mp : MPrivMachine)

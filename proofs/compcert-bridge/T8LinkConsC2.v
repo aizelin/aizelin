@@ -20,7 +20,7 @@ Require Import KCompile processor.KernelProgs processor.KernelUProd processor.Ke
 Require Import t8.T8Validate t8.T8Sim t8.T8Mem t8.T8Real t8.T8Kernel t8.T8KernelSp t8.T8Rz t8.T8LinkDet t8.T8LinkPriv t8.T8LinkPriv6
   t8.T8LinkPriv7 t8.T8LinkCrt0 t8.T8LinkStart3 t8.T8PmpStack t8.T8LinkSegProd3 t8.T8LinkSegCons t8.T8LinkSegMain t8.T8LinkSegMain2
   t8.T8LinkSegMain3 t8.T8LinkSegMain5 t8.T8LinkSegMain6 t8.T8LinkSegMain7 t8.T8LinkSegMain8 t8.T8LinkSegMain9 t8.T8LinkSegMain10
-  t8.T8LinkSegModes t8.T8LinkSegRz t8.T8LinkConsB t8.T8LinkConsC1.
+  t8.T8LinkSegModes t8.T8LinkSegRz t8.T8LinkConsB t8.T8LinkConsC1 t8.T8StepsRed.
 Import ListNotations.
 Local Open Scope Z_scope.
 
@@ -40,7 +40,8 @@ Section C2g.
     FetchOK cs md mem0 xa0 0x302c (Jal 1 48) ->
     FetchAll cs md mem0 xa0 0x305c [Addi 11 0 (-1); Addi 17 0 2] ->
     exists mp' s', det_run interp_action_priv (runN 4) mp tt mp' /\ code_invC mem0 xa0 mp' /\
-      Rpm Dom cs md (start s') mp' /\ pc s' = ZToReg 0x3064 /\ getr s' 17 = ZToReg 2 /\ Rz s' /\ ModeChain md 4 mp.
+      Rpm Dom cs md (start s') mp' /\ pc s' = ZToReg 0x3064 /\ getr s' 17 = ZToReg 2 /\ Rz s' /\ ModeChain md 4 mp /\
+      getr s' 1 = ZToReg 0x3030 /\ s' = fold_left (fun s i => redS i s) [Addi 10 0 0; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2] s4.
   Proof.
     intros Hpc HRz R Hinv FA FJ FC.
     set (lA := [Addi 10 0 0]).
@@ -59,7 +60,7 @@ Section C2g.
     assert (HlC : all_rf lC) by (cbn; repeat split; lia).
     destruct (straight_lineC Dom cs md mem0 xa0 lC 0x305c sJ mpJ HlC ltac:(lia) ltac:(cbn; lia) HpcJ RJ HiJ FC)
       as (mpC & HdC & HiC & RC & HMC).
-    exists mpC, (run_red lC sJ). refine (conj _ (conj HiC (conj RC (conj _ (conj _ (conj _ _)))))).
+    exists mpC, (run_red lC sJ). refine (conj _ (conj HiC (conj RC (conj _ (conj _ (conj _ (conj _ (conj _ _)))))))).
     - exact (det_run_runN_app _ _ _ _ _ (det_run_runN_app _ _ _ _ _ HdA HdJ) HdC).
     - subst lC. cbn [run_red fold_left red].
       assert (E1 : pc (red (Addi 11 0 (-1)) sJ) = ZToReg (0x305c + 4)) by (apply red_pc; [cbn; lia | exact HpcJ]).
@@ -71,6 +72,9 @@ Section C2g.
     - pose proof (det_run_runN_app _ _ _ _ _ HdA HdJ) as DJ.
       exact (chain_seq md (1 + 1) 2 mp mpJ DJ
                (chain_seq md 1 1 mp mpA HdA HMA (chain_one md mpA (proj2 (proj2 RA)))) HMC).
+    - subst lC. cbn [run_red fold_left red]. rewrite gs_other by lia. rewrite gs_other by lia.
+      subst sJ. unfold getr, setr. cbn [regs Z.eqb Pos.eqb]. rewrite HpcA, zadd_zreg. reflexivity.
+    - subst lC sJ sA lA. reflexivity.
   Qed.
 End C2g.
 

@@ -95,7 +95,7 @@ Proof.
   assert (Hpc : RiscvMachine.getPc m1 = pcZ 0x3000) by exact Hpc1.
   assert (Hnpc : RiscvMachine.getNextPc m1 = Utility.add (RiscvMachine.getPc m1) (ZToReg 4)) by exact Hnn1.
   assert (Hok2 : @hw_ok 32 h21) by exact (dyn_hw_ok _ _ _ _ _ _ _ _ HD1).
-  destruct (segment_main_cons m1 cfgP1 h21 mc1 HE eq_refl Hpc Hnpc) as (mp' & s' & Hd & HMC & Hinv & R & Hpc' & _ & Hz).
+  destruct (segment_main_cons m1 cfgP1 h21 mc1 HE eq_refl Hpc Hnpc) as (mp' & s' & Hd & HMC & Hinv & R & Hpc' & _ & Hz & _).
   destruct (mp_as_sP DomU h21 _ mp' R) as (mu & mcu & Hmp). subst mp'.
   pose proof (detsteps_runN 11 _ _ Hd) as DS.
   pose proof (modeRun_of_chain User 11 _ _ Hd HMC) as HU11.
