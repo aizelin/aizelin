@@ -56,7 +56,7 @@ Section DetS.
   Proof.
     induction l as [|ins r IH]; intros s b P R H.
     - exists b. split; [cbn; split; reflexivity | exists s; split; [exact R | exact H]].
-    - destruct ins; try (cbn [segOK] in H; contradiction).
+    - destruct ins as [i| | | | | | | | | ]; try (cbn [segOK] in H; contradiction).
       cbn [segOK] in H. destruct H as ((w & Hdec & HL & HX) & Hleak & Hstep).
       destruct (det_run1 Dom i w s b _ R Hdec HL HX Hleak Hstep) as (b1 & Hd & s1 & R1 & Hnext).
       destruct (IH s1 b1 P R1 (Hnext b1 Hd R1)) as (b' & Hd' & s' & R' & HP).

@@ -13,7 +13,7 @@ lines = open(path, encoding="utf-8").read().split("\n")
 idx = next(i for i, l in enumerate(lines) if l.lstrip().startswith("for f in T8ProdInv"))
 m = re.search(r"for f in (.*?); do", lines[idx])
 names = m.group(1).split()
-IMP = re.compile(r"(?:Require\s+(?:Import|Export)?|From\s+t8\s+Require\s+(?:Import|Export)?)\s+([^\n]*?)\.(?=\s|$)")
+IMP = re.compile(r"(?:Require\s+(?:Import|Export)?|From\s+t8\s+Require\s+(?:Import|Export)?)\s+((?:[^.]|\.(?=\S))*?)\.(?=\s|$)")
 deps = {}
 for n in names:
     f = os.path.join(bridge, n + ".v")
