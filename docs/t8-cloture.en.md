@@ -34,7 +34,7 @@ State of branch `t8-compcert-riscv-coq` (nothing in `main`). Last green full rep
 
 ## What T8 does not cover
 
-- The output port `0x1001200c` (option A of L5, project owner's decision, 2026-11-12): only the byte check (`T8Validate`) reaches it; option B would not close it either ([t8-l5-port-de-sortie.md](t8-l5-port-de-sortie.md)).
+- The output port `0x1001200c` (option A of L5, project owner's decision, 2026-11-12): only the byte check (`T8Validate`) reaches it; option B would not close it either ([t8-l5-port-de-sortie.md](t8-l5-port-de-sortie.en.md)).
 - The consumer's message path, hence the link between what the kernel puts in the queue and what the consumer reads.
 - That messages are not lost for `n > 3`.
 - Only `main` of each program is simulated (the `sys_*` stubs are not compiled C); `Ploadsymbol_high` is not simulated; the absence of inline assembly is not replayed by a theorem; the dumper's fidelity (Aizelin patch of `ccomp -sdump`) is checked only by the AST/`.s` cross-check and the 42 compilations.
