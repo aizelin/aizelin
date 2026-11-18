@@ -333,10 +333,11 @@ Elle n'est plus une hypothèse de `InvM_LW_U2`, `InvM_LB_U2`, `InvM_LBU_U2`, `In
 `InvM_SH_U2` (`SailInvMem.v`), de `InvM_LW_U_fault`, `InvM_LOAD{1,2}_U_fault`, `InvM_STORE{4,1,2}_U_fault`, `InvM_fetch_U_fault`, ni de
 `InvM_exception` et `InvM_interrupt` : elle y vient d'`InvM`. Ce sont les théorèmes `InvM_*` qui se composent pour le pas complet.
 
-**Mode M avec PMP active.** Les accès mémoire en mode M (`equiv_LW`, `equiv_SW`, `full_*`, `InvM_LW`, `InvM_SW`…) exigent toujours que les seize
-`pmpcfg` aient A = OFF ; ils ne dépendent donc pas de `pmp_csr_rel` mais ne couvrent pas un noyau qui règle des entrées TOR en mode M.
-`pmpCheck_machine_aligned` fournit l'hypothèse `pmpCheck … Machine = Some (None, st)` pour tout accès aligné (sous `pmp_csr_rel`, `unlocked4`,
-`pmp_hi_off`) ; les chaînes M n'en font pas encore usage (la chaîne du fetch en mode M, `SailFetchOkM.v`, oui).
+**Mode M avec PMP active.** Les équivalences `equiv_LW`, `equiv_SW`, `full_*` et les `InvM_LW`, `InvM_SW` du mode M exigent toujours que les seize `pmpcfg`
+aient A = OFF. Pour une PMP quelconque en mode M : `pmpCheck_machine_aligned` (accès aligné, sous `pmp_csr_rel`, `unlocked4`, `pmp_hi_off`), les chaînes
+`SailMemMachLd1/2`, `SailMemMachSt1/2`, `SailMemMachL4`, `SailMemMachW4`, les équivalences `equiv_{LW,LB,LBU,LH,LHU,SW,SB,SH}_P` (`SailEquivMemP`,
+`SailEquivMemPn1/2`) et `InvM_X_P` (hypothèse `pmpCheck … Machine = Some (None, st)`) ou `InvM_X_P2` (hypothèse `pmp_hi_off st` seule ; `pmp_csr_rel` et
+l'absence de verrou viennent d'`InvM`) pour les huit accès (`SailInvMemP.v`) ; manquent les `full_*` correspondants et le refus en mode M (accès non aligné).
 
 ## 5 quater. Rejeu de la tête 47d072c (pc2, 2026-11-17)
 

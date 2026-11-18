@@ -332,10 +332,11 @@ It is no longer a hypothesis of `InvM_LW_U2`, `InvM_LB_U2`, `InvM_LBU_U2`, `InvM
 `InvM_SH_U2` (`SailInvMem.v`), of `InvM_LW_U_fault`, `InvM_LOAD{1,2}_U_fault`, `InvM_STORE{4,1,2}_U_fault`, `InvM_fetch_U_fault`, nor of
 `InvM_exception` and `InvM_interrupt`: there it comes from `InvM`. The `InvM_*` theorems are the ones to compose for the full step.
 
-**M mode with active PMP.** Memory accesses in M mode (`equiv_LW`, `equiv_SW`, `full_*`, `InvM_LW`, `InvM_SW`…) still require all sixteen `pmpcfg` to have
-A = OFF; they therefore do not depend on `pmp_csr_rel` but do not cover a kernel that sets TOR entries while in M mode. `pmpCheck_machine_aligned` provides the
-hypothesis `pmpCheck … Machine = Some (None, st)` for every aligned access (under `pmp_csr_rel`, `unlocked4`, `pmp_hi_off`); the M chains do not use it yet (the
-M-mode fetch chain, `SailFetchOkM.v`, does).
+**M mode with active PMP.** The equivalences `equiv_LW`, `equiv_SW`, `full_*` and `InvM_LW`, `InvM_SW` of M mode still require all sixteen `pmpcfg` to have
+A = OFF. For an arbitrary PMP in M mode: `pmpCheck_machine_aligned` (aligned access, under `pmp_csr_rel`, `unlocked4`, `pmp_hi_off`), the chains
+`SailMemMachLd1/2`, `SailMemMachSt1/2`, `SailMemMachL4`, `SailMemMachW4`, the equivalences `equiv_{LW,LB,LBU,LH,LHU,SW,SB,SH}_P` (`SailEquivMemP`,
+`SailEquivMemPn1/2`) and `InvM_X_P` (hypothesis `pmpCheck … Machine = Some (None, st)`) or `InvM_X_P2` (hypothesis `pmp_hi_off st` only; `pmp_csr_rel` and
+the absence of a lock come from `InvM`) for the eight accesses (`SailInvMemP.v`); missing are the matching `full_*` and denial in M mode (unaligned access).
 
 ## 5 quater. Replay of head 47d072c (pc2, 2026-11-17)
 
