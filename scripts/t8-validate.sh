@@ -1,4 +1,5 @@
 #!/bin/bash
+ulimit -c 0
 # T8 : validation de traduction « assembleur de CompCert -> binaire lu par riscv-coq » pour les deux programmes utilisateur
 # (docs/t8-compcert-riscv-coq-cadrage.md).  Étapes :
 #  1. construit producer/consumer avec scripts/build-user.sh (CompCert -fno-fpu, as, ld) dans $OUT/user ;
