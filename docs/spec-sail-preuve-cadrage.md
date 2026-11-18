@@ -365,3 +365,15 @@ Axiomes par nom (sur les 201 impressions d'invariants : 157 avec axiomes, 44 clo
 
 Limite : ce rejeu porte sur la tête 98e5f55. Les fichiers ajoutés ensuite (`SailPmpAllowM`, `SailFetchOkM`, `SailMemMach*`, `SailEquivMemP*`, `SailInvMemP`, `SailDecCls`, `SailDecIll*`) n'ont
 été compilés qu'isolément et ne sont pas dans ce rejeu. Le journal est `~/replay-neuf-98e5f55/replay.log` sur pc2.
+
+## 5 sexies. Jonction décodage → classe : état (2026-11-18)
+
+`SailDecCls.v` énonce `class_ast` (instruction dont l'exécution a un théorème `InvM_*`, ou `ILLEGAL` ; tout CSR) et `decode_junction` : `encdec_backwards w` rend une instruction de
+cette classe pour tout mot `w`. Il n'est pas démontré. Les cellules `SailDecIll_<opcode>.v` (engendrées par `scripts/sail-gen-dec-ill.py`) démontrent, pour chacun des 117 opcodes
+qu'aucune instruction traitée n'utilise, que le décodeur rend `ILLEGAL w` ; coût mesuré : 4 à 6 min de calcul par cellule (le saut de quelque 2 000 clauses dépasse le million de pas
+de réécriture), soit environ 9 h pour les 117. Ces cellules ne sont pas dans `scripts/sail-proof.sh` : elles sont prévues pour un rejeu séparé « long », lancé à la main (travailleurs en parallèle,
+reprise possible) ; l'état de ce rejeu long est noté ici quand il existe.
+
+Opcodes traités : le complément de leurs motifs (`known`) se couvre par 163 cellules (116 pour SYSTEM, dont `funct12` est libre), soit environ 14 h de plus : trop cher. Piste retenue :
+une preuve par opcode qui parcourt la chaîne une seule fois et se sépare en deux seulement aux clauses de même opcode (`destruct` du test de la clause, branche vraie : l'instruction de la clause,
+branche fausse : saut), avec un lemme « le décodeur d'opérande réussit quand son `_matches` est vrai » par type d'opérande (comme `ntl_bw` et `cbop_bw`) ; une dizaine de preuves, soit environ une heure.
