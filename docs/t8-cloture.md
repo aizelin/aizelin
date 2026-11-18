@@ -13,9 +13,11 @@ Brouillon (branche `t8-compcert-riscv-coq`, rien dans `main`). Liste de ce qui r
 | Port de sortie | `0x1001200c` hors du périmètre de T8 (option A de L5, décision du propriétaire du projet, 2026-11-12) ; seul le contrôle d'octets (`T8Validate`) le couvre ; l'option B ne le fermerait pas non plus (bloc de permission `Nonempty`, `exec_store` bloqué ; l'événement volatile n'existe qu'avant `Asmexpand`) | [t8-l5-port-de-sortie.md](t8-l5-port-de-sortie.md) |
 | Paramètres CompCert | `T8SemC` conditionnel à `external_functions_sem = sys_sem` et `Archi.ptr64 = false` ; `Asm.high_half`, `low_half`, `inline_assembly_sem` | `T8SemC`, `T8SemCW` |
 | Composition noyau/simulation | à clore dans L6 : recollement de `ecall_contract_conf` avec le confinement CompCert à chaque `ecall`, identification de `s_e` à l'état de simulation (rondes ≥ 2) | `T8RoundCon`, `T8RoundSim` |
-| `RoundJoint`, `StartLog` | file du noyau ↔ messages du producteur : une ronde vue ensemble (`round_full_conA` + `round_sim`, `a1 = wk (nxt k)`, file non pleine) ; journal `[wk 0]` après le premier `ecall` (hypothèses de `producer_queue`, démontrées dans `T8ProdQueueS` et `T8ProdQueue2` ; il reste la clause « file non pleine » : `producer_queue2` n'est prouvé que pour `n <= 3`) | `T8ProdQueue` |
+| `RoundJoint`, `StartLog` | file du noyau ↔ messages du producteur : une ronde vue ensemble (`round_full_conA` + `round_sim`, `a1 = wk (nxt k)`, file non pleine) ; journal `[wk 0]` après le premier `ecall` (hypothèses de `producer_queue`, démontrées dans `T8ProdQueueS` et `T8ProdQueue2` ; il reste la clause « file non pleine » : `producer_queue2` n'est prouvé que pour `n <= 3`) | `T8ProdQueue`, `T8ProdQueue3` |
 
 ## Lignes à reporter à la fusion
 
 - `tcb.md`, ligne T8 : reprendre le tableau ci-dessus ; ne pas écrire « fermé » tant que la composition noyau/simulation et `Hq` ne sont pas levés.
 - `README.md`, section limites : « le sens du C des programmes utilisateur est relié à riscv-coq pour le producteur ; le consommateur ne l'est que sur le chemin sans message ».
+
+- Perte de message : sur file pleine le noyau écarte l'envoi sans code de retour et le producteur ne teste pas le résultat ; la perte est possible pour `n > 3` (non exclue ni établie), `producer_queue_sub` prouve seulement que la file reste une sous-suite des envois.
