@@ -323,7 +323,7 @@ from `InvM` (`SailInv.inv_pmp`). It remains an explicit hypothesis of the follow
   (`SailEquivMemUFault1.v`), `equiv_LOAD2_U_fault`, `equiv_LH_U_fault`, `equiv_LHU_U_fault` (`SailEquivMemUFault2.v`),
   `equiv_STORE{4,1,2}_U_fault`, `equiv_Sw_U_fault`, `equiv_Sb_U_fault`, `equiv_Sh_U_fault` (`SailEquivMemUFaultS{4,1,2}.v`), `equiv_fetch_U_fault` (`SailEquivFetchFault.v`);
 - PMP lemmas: `pmpCheck_user_of_pmp_ok` and its helpers `prev_rel`, `entry_nomatch_sail`, `entry_hit_sail`, `first_k` (`SailPmpRel2.v`),
-  `pmpCheck_user_deny` (`SailPmpDeny.v`), `pmpCheck_user_deny_F` (`SailPmpDenyF.v`), `pmpCheck_user_of_pmp_ok_F` (`SailPmpAllowF.v`, fetch allowed), `hp_load` (`SailInvMem.v`);
+  `pmpCheck_user_deny` (`SailPmpDeny.v`), `pmpCheck_user_deny_F` (`SailPmpDenyF.v`), `pmpCheck_user_of_pmp_ok_F` (`SailPmpAllowF.v`, fetch allowed), `pmpCheck_machine_of_pmp_ok` (`SailPmpAllowM.v`, M mode), `hp_load` (`SailInvMem.v`);
 - frame lemmas: `pmp_csr_rel_frame`, `frame_nw`, `frame_prot` (`SailFrame.v`), `pmp_csr_rel_of_csr_rel` (`SailCsrPmp.v`);
 - concrete settings: `sail_accepts`, `sail_p0_data`, `sail_p0_code`, `sail_p1_data`, `sail_p1_code` (`SailPmpSys2.v`), `st_reset_hyps`
   (`SailReset.v`), `u_pmp_rel` (`SailResetWit.v`).
