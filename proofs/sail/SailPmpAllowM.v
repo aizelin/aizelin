@@ -123,3 +123,17 @@ Proof.
     destruct Hn as [E|[E|[E|E]]]; rewrite E; assumption.
   - apply entry_off_sail_Mm. apply Hhi. lia.
 Qed.
+
+(** Un accès aligné de 1, 2 ou 4 octets en mode M n'est jamais refusé par la PMP (aucune entrée verrouillée) : [PmpSpec.pmp_ok_machine]. *)
+Theorem pmpCheck_machine_aligned st cfg0 a0 a1 a2 a3 (a: mword 34) sz access (at_: riscv.Spec.Machine.AccessType) f :
+  pmp_csr_rel st cfg0 a0 a1 a2 a3 -> (forall i, 0 <= i < 4 -> pmpLocked (vec_access_dec (st pmpcfg_n) i) = false) -> pmp_hi_off st ->
+  (sz = 1 \/ sz = 2 \/ sz = 4) -> uint a mod sz = 0 -> acc3 access ->
+  run (accessFaultFromAccessType access) st = Some (f, st) ->
+  run (pmpCheck (Physaddr a) sz access Machine) st = Some (None, st).
+Proof.
+  intros R Hun Hhi Hs Hm Hacc Hf.
+  pose proof (uint_range a ltac:(lia)) as Ra. change (2 ^ 34) with 17179869184 in Ra.
+  refine (pmpCheck_machine_of_pmp_ok st cfg0 a0 a1 a2 a3 a sz access at_ f R Hun Hhi _ Hacc Hf _).
+  - destruct Hs as [ -> | [ -> | -> ] ]; lia.
+  - exact (PmpSpec.pmp_ok_machine cfg0 a0 a1 a2 a3 at_ (uint a) sz ltac:(lia) Hs Hm).
+Qed.
