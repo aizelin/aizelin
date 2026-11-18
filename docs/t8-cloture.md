@@ -2,7 +2,7 @@
 
 **Français** · [English](t8-cloture.en.md)
 
-État de la branche `t8-compcert-riscv-coq` (rien dans `main`). Dernier rejeu complet vert : tête `6999e2a` (pc2, 2026-11-18) ; les ajouts de `2a3c64b` (`T8ProdQueue3`, `T8ConsSimEnd`) sont compilés en local, leur rejeu est suivi dans [t8-plan.md](t8-plan.md) (« Dernier rejeu »). Audit des axiomes et décompte par nom : même fichier.
+État de la branche `t8-compcert-riscv-coq` (rien dans `main`). Dernier rejeu complet vert : tête `2a3c64b` (pc2, 2026-11-18, `T8ProdQueue3` et `T8ConsSimEnd` compris), voir [t8-plan.md](t8-plan.md) (« Dernier rejeu »). Audit des axiomes et décompte par nom : même fichier.
 
 ## Énoncés finaux
 
@@ -30,7 +30,7 @@
 
 ## Axiomes
 
-Relevés `Print Assumptions` du rejeu de `6999e2a` : `Archi.ptr64`, `Asm.high_half`, `Asm.low_half`, `Events.external_functions_sem`, `Events.inline_assembly_sem` (paramètres de CompCert), `functional_extensionality_dep`, `classic`, `propositional_extensionality`, `sig_not_dec`, `sig_forall_dec` (classiques ; les deux derniers viennent de Flocq) ; aucun autre. Le détail (qui entre où, effet sur le théorème) est dans la section « Axiomes Rocq » de [tcb.md](tcb.md). `rocqchk` (tête `016b1b0`) : `rc=0` ; il liste en plus le contexte chargé (primitives `Int63`, `proof_irrelevance`, axiomes de bedrock2 et riscv-coq) sans que la correspondance avec les théorèmes de T8 soit vérifiée.
+Relevés `Print Assumptions` du rejeu de `2a3c64b` : `Archi.ptr64`, `Asm.high_half`, `Asm.low_half`, `Events.external_functions_sem`, `Events.inline_assembly_sem` (paramètres de CompCert), `functional_extensionality_dep`, `classic`, `propositional_extensionality`, `sig_not_dec`, `sig_forall_dec` (classiques ; les deux derniers viennent de Flocq) ; aucun autre. Le détail (qui entre où, effet sur le théorème) est dans la section « Axiomes Rocq » de [tcb.md](tcb.md). `rocqchk` (tête `016b1b0`) : `rc=0` ; il liste en plus le contexte chargé (primitives `Int63`, `proof_irrelevance`, axiomes de bedrock2 et riscv-coq) sans que la correspondance avec les théorèmes de T8 soit vérifiée.
 
 ## Ce que T8 ne couvre pas
 
