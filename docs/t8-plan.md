@@ -132,11 +132,13 @@ Le tour du producteur (`producer.dis`, `main` 0x2018, `sys_send` 0x2070, `sys_yi
 
 ## Dernier rejeu
 
+Tête `6999e2a` (pc2, 2026-11-18, 19 h 02, 1 h 37) : `validate rc=0`, 150 `.vo`, relevés d’axiomes complets (449 sur 449, 476 sur 476 ; 145 fermés), mêmes dix axiomes que ci-dessous et aucun autre (`Archi.ptr64` 540, `functional_extensionality_dep` 475, `classic`/`sig_not_dec`/`sig_forall_dec` 235, `Asm.high_half`/`low_half` 92, `propositional_extensionality` 75, `external_functions_sem`/`inline_assembly_sem` 37). Contient `T8ProdQueue`, `T8ProdQueue2`, `T8ProdQueueS`, `T8ConsSimRounds`. Le rejeu de la tête suivante (`2a3c64b` : `T8ProdQueue3`, `T8ConsSimEnd`) est en cours.
+
 Tête `016b1b0` (pc2, noyau de `main` e5fd499, `KB=~/repro-e5fd499-out/kb`, 2026-11-17 20:01, 1 h 36) : `validate rc=0`, 449 théorèmes de validation, 142 `.vo`, relevés d’axiomes complets (449 sur 449 et 467 sur 467 ; 144 fermés), six altérations refusées, 42 compilations, 56 constructeurs couverts. Axiomes, comptes par nom sur les 916 relevés : `Archi.ptr64` 533, `functional_extensionality_dep` 467, `classic` 228, `sig_not_dec` 228, `sig_forall_dec` 228, `Asm.high_half` 89, `Asm.low_half` 89, `propositional_extensionality` 67, `Events.external_functions_sem` 35, `Events.inline_assembly_sem` 35 ; aucun autre. Le rejeu de `2802d0c` avait échoué (ligne `Print Assumptions` corrompue par une fusion, corrigée en `016b1b0`). Les commits suivants ne changent que la doc ; ce qu’ils ajoutent en preuves n’est pas rejoué.
 
 `rocqchk` sur les `.vo` de `T8ProdSimEnd` et `T8LinkLoopEqC` (pc2, 20 h 52, 6 min, tête `016b1b0`) : `rc=0`, ni type-in-type, ni point fixe non sûr, ni positivité admise. Son relevé est celui du contexte chargé, pas des seuls théorèmes de T8 : en plus des axiomes de `Print Assumptions` il liste les primitives `Int63` du noyau, `Asm.low_high_half`, `Events.external_functions_properties` et `inline_assembly_properties` (CompCert), `proof_irrelevance` et `proof_irr`, `eq_rect_eq`, `map__putmany_spec` et `map__split_spec` (compiler de bedrock2) et `MetricMinimalSatisfiesMetricPrimitives` (riscv-coq) ; ces derniers ne sont pas dans les relevés `Print Assumptions` des théorèmes de T8, la correspondance exacte n’est pas vérifiée.
 
-Dû : rejeu complet de la tête courante (`T8ConsSimRounds` et les ajouts suivants ne sont pas rejoués), pc2 rallumé le 2026-11-18 vers 8 h.
+En cours : rejeu complet de `2a3c64b` sur pc2 (début 19 h 03).
 
 Jalon précédent : tête `6508a47` (local, `KB=~/t8mm4-kb`, noyau de `main` e5fd499 ; `T8LinkLoop1`–`3`, `T8EcallSecond`, `T8EcallFirstConsFull`, `T8RoundGen`, `T8LoopRound`, `T8EcallLinkPRS` compris) : validation de traduction OK (`validate rc=0`, 449 théorèmes), 42 compilations, 56 constructeurs couverts, six altérations refusées. Historique : [tcb-journal.md](tcb-journal.md).
 

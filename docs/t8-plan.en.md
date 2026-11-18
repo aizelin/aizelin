@@ -132,11 +132,13 @@ The producer round (`producer.dis`, `main` 0x2018, `sys_send` 0x2070, `sys_yield
 
 ## Last replay
 
+Head `6999e2a` (pc2, 2026-11-18, 19:02, 1 h 37): `validate rc=0`, 150 `.vo`, complete axiom listings (449 of 449, 476 of 476; 145 closed), the same ten axioms as below and no other (`Archi.ptr64` 540, `functional_extensionality_dep` 475, `classic`/`sig_not_dec`/`sig_forall_dec` 235, `Asm.high_half`/`low_half` 92, `propositional_extensionality` 75, `external_functions_sem`/`inline_assembly_sem` 37). Contains `T8ProdQueue`, `T8ProdQueue2`, `T8ProdQueueS`, `T8ConsSimRounds`. The replay of the next head (`2a3c64b`: `T8ProdQueue3`, `T8ConsSimEnd`) is running.
+
 Head `016b1b0` (pc2, kernel of `main` e5fd499, `KB=~/repro-e5fd499-out/kb`, 2026-11-17 20:01, 1 h 36): `validate rc=0`, 449 validation theorems, 142 `.vo`, complete axiom listings (449 of 449 and 467 of 467; 144 closed), six alterations refused, 42 compilations, 56 constructors covered. Axioms, counts by name over the 916 listings: `Archi.ptr64` 533, `functional_extensionality_dep` 467, `classic` 228, `sig_not_dec` 228, `sig_forall_dec` 228, `Asm.high_half` 89, `Asm.low_half` 89, `propositional_extensionality` 67, `Events.external_functions_sem` 35, `Events.inline_assembly_sem` 35; no other. The `2802d0c` replay had failed (a `Print Assumptions` line corrupted by a merge, fixed in `016b1b0`). Later commits only change docs; proofs they add are not replayed.
 
 `rocqchk` on the `.vo` of `T8ProdSimEnd` and `T8LinkLoopEqC` (pc2, 20:52, 6 min, head `016b1b0`): `rc=0`, no type-in-type, no unsafe fixpoint, no assumed positivity. Its listing is that of the loaded context, not of T8’s theorems alone: besides the `Print Assumptions` axioms it lists the kernel `Int63` primitives, `Asm.low_high_half`, `Events.external_functions_properties` and `inline_assembly_properties` (CompCert), `proof_irrelevance` and `proof_irr`, `eq_rect_eq`, `map__putmany_spec` and `map__split_spec` (bedrock2 compiler) and `MetricMinimalSatisfiesMetricPrimitives` (riscv-coq); the latter do not appear in the `Print Assumptions` listings of T8’s theorems, and the exact correspondence is not checked.
 
-Due: full replay of the current head (`T8ConsSimRounds` and later additions are not replayed), pc2 back on around 8:00 on 2026-11-18.
+Running: full replay of `2a3c64b` on pc2 (started 19:03).
 
 Previous milestone: head `6508a47` (local, `KB=~/t8mm4-kb`, kernel of `main` e5fd499; `T8LinkLoop1`–`3`, `T8EcallSecond`, `T8EcallFirstConsFull`, `T8RoundGen`, `T8LoopRound`, `T8EcallLinkPRS` included): translation validation OK (`validate rc=0`, 449 theorems), 42 compilations, 56 constructors covered, six alterations refused. History: [tcb-journal.en.md](tcb-journal.en.md).
 
