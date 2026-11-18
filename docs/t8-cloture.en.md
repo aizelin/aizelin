@@ -26,7 +26,9 @@ State of branch `t8-compcert-riscv-coq` (nothing in `main`). Last green full rep
 | message path | the consumer writes the received byte by `sw` from an integer address to `0x1001200c`: no CompCert semantics (`T8Cons.sw_vint_stuck`, `consumer_msg_prefix`) | **not covered**; a gap, not a hypothesis |
 | queue not full, `n > 3` | queue capacity is 4; on a full queue the kernel drops the send with no return code and the producer does not test it | `producer_queue2` is proved only for `n <= 3`; for `n > 3` only the subsequence is proved (loss is possible, neither established nor excluded) |
 
-`StartLog` is the `n = 0` case of `producer_queue2`. `RoundJoint`, with no capacity guard, is **not** proved (it is false for a full queue: `round_joint`, `T8ProdQueue2`, requires `length lg < 4`); the old statement `T8ProdQueue.producer_queue` is not a result.
+`StartLog` is the `n = 0` case of `producer_queue2`. `RoundJoint`, with no capacity guard, is false for a full queue (`round_joint`, `T8ProdQueue2`, requires `length lg < 4`): it and the old `producer_queue` statement are **removed** from the code.
+
+`T8ProdReset.producer_end_to_end_reset`: `producer_end_to_end` from the image's reset (`KReset.mach_img2 regs`). Exact precondition: `hw_okM h`, `regs_initialized regs`, `StRet … s0` on `img_mem` (that of `KFinalC.system_runs_hex_C`), `Hp`, `Hm0`, `Hinst`; `DynBoot` and `UHi` come from `KReset.dynboot_hex2`. Same ten axioms. Compiled by the sub-session, not yet replayed in full (pc2 off).
 
 ## Axioms
 

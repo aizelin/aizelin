@@ -26,7 +26,9 @@
 | chemin avec message | le consommateur écrit l’octet reçu par `sw` d’une adresse entière vers `0x1001200c` : pas de sémantique CompCert (`T8Cons.sw_vint_stuck`, `consumer_msg_prefix`) | **non couvert** ; ce n’est pas une hypothèse mais un trou |
 | file non pleine, `n > 3` | la file a pour capacité 4 ; sur file pleine le noyau écarte l’envoi sans code de retour et le producteur ne teste pas | `producer_queue2` n’est prouvé que pour `n <= 3` ; pour `n > 3` seule la sous-suite est prouvée (la perte est possible, non établie, non exclue) |
 
-`StartLog` est le cas `n = 0` de `producer_queue2`. `RoundJoint`, sans garde de capacité, n’est **pas** démontrée (elle est fausse pour une file pleine : `round_joint`, `T8ProdQueue2`, exige `length lg < 4`) ; l’ancien énoncé `T8ProdQueue.producer_queue` n’est pas un résultat.
+`StartLog` est le cas `n = 0` de `producer_queue2`. `RoundJoint`, sans garde de capacité, est fausse pour une file pleine (`round_joint`, `T8ProdQueue2`, exige `length lg < 4`) : elle et l’ancien énoncé `producer_queue` sont **retirés** du code.
+
+`T8ProdReset.producer_end_to_end_reset` : `producer_end_to_end` depuis le reset de l’image (`KReset.mach_img2 regs`). Précondition exacte : `hw_okM h`, `regs_initialized regs`, `StRet … s0` sur `img_mem` (celle de `KFinalC.system_runs_hex_C`), `Hp`, `Hm0`, `Hinst` ; `DynBoot` et `UHi` viennent de `KReset.dynboot_hex2`. Mêmes dix axiomes. Compilé par la sous-session, pas encore rejoué en entier (pc2 éteint).
 
 ## Axiomes
 
