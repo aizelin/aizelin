@@ -1,7 +1,7 @@
 (** * Jonction décodage → classe : énoncé
 
     [class_ast i] : [i] est une instruction dont l'exécution est couverte par un théorème [InvM_*] (calcul, mémoire de 1, 2 ou 4 octets,
-    branchements, sauts, CSR de la liste [csr_handled], ECALL, EBREAK, MRET, WFI, FENCE) ou [ILLEGAL].
+    branchements, sauts, CSR (tout numéro : seuls ceux de [csr_handled] ont un théorème [InvM_CSR_*], les autres sont des lacunes nommées du §5 ter), ECALL, EBREAK, MRET, WFI, FENCE) ou [ILLEGAL].
     [decode_junction] : tout mot décode (sans changer l'état) en une instruction de cette forme.  C'est l'énoncé qui manquait pour assembler le
     pas complet ; il n'est pas démontré dans son entier : les cellules [SailDecIll_<opcode>.v] (engendrées par [scripts/sail-gen-dec-ill.py])
     couvrent les opcodes qu'aucune instruction traitée n'utilise, les [SailDec_*.v] les instructions traitées ; restent les mots d'opcode
@@ -33,8 +33,7 @@ Definition class_ast (i: instruction) : Prop :=
   | RTYPE _ | ITYPE _ | SHIFTIOP _ | UTYPE _ | MUL _ | DIV _ | REM _ | BTYPE _ | JAL _ | JALR _ => True
   | LOAD (_, _, _, _, w) => ww_handled w
   | STORE (_, _, _, w) => ww_handled w
-  | CSRReg (c, _, _, _) => csr_handled c
-  | CSRImm (c, _, _, _) => csr_handled c
+  | CSRReg _ | CSRImm _ => True
   | ECALL _ | EBREAK _ | MRET _ | WFI _ | FENCE _ | FENCE_TSO _ | FENCEI _ => True
   | ILLEGAL _ => True
   | _ => False
