@@ -371,8 +371,10 @@ Limite : ce rejeu porte sur la tête 98e5f55. Les fichiers ajoutés ensuite (`Sa
 `SailDecCls.v` énonce `class_ast` (instruction dont l'exécution a un théorème `InvM_*`, ou `ILLEGAL` ; tout CSR) et `decode_junction` : `encdec_backwards w` rend une instruction de
 cette classe pour tout mot `w`. Il n'est pas démontré. Les cellules `SailDecIll_<opcode>.v` (engendrées par `scripts/sail-gen-dec-ill.py`) démontrent, pour chacun des 117 opcodes
 qu'aucune instruction traitée n'utilise, que le décodeur rend `ILLEGAL w` ; coût mesuré : 4 à 6 min de calcul par cellule (le saut de quelque 2 000 clauses dépasse le million de pas
-de réécriture), soit environ 9 h pour les 117. Ces cellules ne sont pas dans `scripts/sail-proof.sh` : elles sont prévues pour un rejeu séparé « long », lancé à la main (travailleurs en parallèle,
-reprise possible) ; l'état de ce rejeu long est noté ici quand il existe.
+de réécriture), soit environ 9 h pour les 117. Sur pc2 elles échouent toutes (« out of memory » à 6,5 Go virtuels, 5,4 Go résidents par cellule) : la méthode est abandonnée au profit d'un lemme unique, `ill_all` : pour tout mot dont l'opcode est dans la
+liste des 117, le décodeur rend `ILLEGAL w`. Le préambule (`pre`, 64 s) et le saut des clauses (34 s, `eapply` d'un lemme `skip_block'` au lieu de `rewrite`, qui re-parcourait
+le terme à chaque clause) ne se paient qu'une fois : environ 2 min et 3,3 Go résidents pour les 117 opcodes, contre environ 8 h ; reste à prouver les décodeurs d'opérande partiels des clauses d'extensions absentes
+(`encdec_amoop_backwards` et ses semblables). Ce lemme sera dans le rejeu courant dès qu'il est démontré.
 
 Opcodes traités : le complément de leurs motifs (`known`) se couvre par 163 cellules (116 pour SYSTEM, dont `funct12` est libre), soit environ 14 h de plus : trop cher. Piste retenue :
 une preuve par opcode qui parcourt la chaîne une seule fois et se sépare en deux seulement aux clauses de même opcode (`destruct` du test de la clause, branche vraie : l'instruction de la clause,
