@@ -80,7 +80,7 @@ elif sys.argv[1] == 'tsv':
     ft = fichiers()
     out = ['nom\tfichier\tnb_axiomes\taxiomes']
     for n, b in zip(ns, blocs):
-        ax = re.findall(r'(?m)^([A-Za-z_][A-Za-z0-9_.]*) *:', b) if b.startswith('Axioms:') else []
+        ax = [x for x in re.findall(r'(?m)^([A-Za-z_][A-Za-z0-9_.]*) *:', b.split('\n', 1)[1]) if x != 'GARDE'] if b.startswith('Axioms:') else []
         short = n.split('.')[-1]
         f = ','.join(ft.get(short, ['?']))
         out.append('%s\t%s\t%d\t%s' % (n, f, len(ax), ','.join(sorted(set(ax)))))

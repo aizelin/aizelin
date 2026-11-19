@@ -8,14 +8,14 @@ Liste exacte de ce que démontre `proofs/sail/` pour la relecture contradictoire
 
 | Fichier | Contenu |
 |---|---|
-| `proofs/sail/theoremes-tete.tsv` | une ligne par théorème de tête (645 lignes) : nom, fichier de définition, nombre d'axiomes, axiomes par nom |
+| `proofs/sail/theoremes-tete.tsv` | une ligne par théorème de tête (764 lignes) : nom, fichier de définition, nombre d'axiomes, axiomes par nom |
 | `proofs/sail/theoremes-tete-enonces.txt` | l'énoncé complet de chacun, tel que Rocq l'imprime (`Check`) : **toutes les hypothèses y figurent** ; c'est la référence, les résumés ci-dessous n'en tiennent pas lieu |
 
 Les noms sont exactement ceux que `scripts/sail-proof.sh` soumet à `Print Assumptions` (blocs « invariants », accès mémoire, traductions mémoire, décodage et décodage enchaîné de chaque instruction) ; `scripts/sail-liste-theoremes.py gen DIR` les relit dans le script et écrit les deux fichiers sources, `… tsv` assemble les résultats. Les deux fichiers sont engendrés par Rocq sur un état des `.vo` construit depuis la tête indiquée dans le journal du dépôt ; ils ne sont pas rejoués par `sail-proof.sh`.
 
 ## 2. Axiomes
 
-Sur la liste de 645 théorèmes : 120 sont clos (aucun axiome) ; 525 dépendent d'axiomes, tous de deux sortes : `functional_extensionality_dep` (axiome standard de Rocq, 489 théorèmes) et des fonctions du modèle Sail laissées axiomatiques, `rv32d.*`. Les 68 fonctions du modèle (53 d'arithmétique flottante `riscv_f16*`, `riscv_f32*`, `riscv_f64*`, conversions comprises, plus `get_16_random_bits`, `plat_term_write`, `load_reservation`, `match_reservation`, `cancel_reservation` et dix autres) figurent toutes parmi les dépendances d'au moins un théorème, parce que les énoncés mentionnent le type d'état `sstate` ; ce sont des déclarations sans hypothèse sur leur comportement, toutes de sorte `Type` (liste exacte : `proofs/sail/axiomes-modele.txt`, contrôlée par `sail-proof.sh`). Aucun `Admitted`. La colonne `axiomes` du TSV donne l'ensemble exact de chaque théorème.
+Sur la liste de 764 théorèmes : 177 sont clos (aucun axiome) ; 587 dépendent d'axiomes, tous de deux sortes : `functional_extensionality_dep` (axiome standard de Rocq, 551 théorèmes) et des fonctions du modèle Sail laissées axiomatiques, `rv32d.*`. Les 68 fonctions du modèle (53 d'arithmétique flottante `riscv_f16*`, `riscv_f32*`, `riscv_f64*`, conversions comprises, plus `get_16_random_bits`, `plat_term_write`, `load_reservation`, `match_reservation`, `cancel_reservation` et dix autres) figurent toutes parmi les dépendances d'au moins un théorème, parce que les énoncés mentionnent le type d'état `sstate` ; ce sont des déclarations sans hypothèse sur leur comportement, toutes de sorte `Type` (liste exacte : `proofs/sail/axiomes-modele.txt`, contrôlée par `sail-proof.sh`). Aucun `Admitted`. La colonne `axiomes` du TSV donne l'ensemble exact de chaque théorème. Les théorèmes `InvM_decexec_*` et leurs mots témoins (§6) portent les mêmes axiomes que les `full_<I>` : `functional_extensionality_dep` et les 68 fonctions du modèle ; dans `SailDecExecWit`, `st_wit_InvM`, `s_wit_rel2` et `wit_mem_partial_U` sont clos, `wit_decexec_{BEQ,JAL,JALR}` portent ceux des théorèmes qu'ils instancient et n'en ajoutent aucun.
 
 ## 3. Familles de théorèmes et hypothèses
 
@@ -53,9 +53,9 @@ Sur la liste de 645 théorèmes : 120 sont clos (aucun axiome) ; 525 dépendent 
 9. **Extensions absentes** : modes S et H, `Zca`/`Ziccif` (le fetch lit deux octets), MMU.
 10. **Rejeu.** Les modules ajoutés après la tête 98e5f55 (`SailPmpAllowM`, `SailFetchOkM`, `SailMemMach*`, `SailEquivMemP*`, `SailInvMemP`, `SailDec{All,Cls,H_*,Junction}`, `SailFullMemP`, `SailInv{Hpm,Ro,CntK,Msh,SretU,Fence}`, `SailCsrUndef*`) n'ont été compilés qu'isolément : le rejeu en une passe, en clone neuf, d'une tête qui les contient reste à faire (un rejeu lancé sur pc2 n'est pas confirmé).
 
-## 6. Décodage + exécution par famille : `InvM_decexec_*` (ajoutés au-dessus de la tête candidate)
+## 6. Décodage + exécution par famille : `InvM_decexec_*` 
 
-Ces théorèmes ne sont pas dans le TSV de la section 1 (engendré sur la tête candidate 6d78c02) ; leurs noms sont dans `scripts/sail-gen-decexec.py --names`. Pour tout mot `w` d'une famille, `encdec_backwards w >>= execute` du modèle Sail et `exec_free (execute (decode RV32IM (uint w)))` de la spécification réussissent, les états finaux sont en relation (`rel`, ou `rel2` pour les sauts) et **`InvM` est conservé**. Les familles sont des disjonctions de motifs `known w masque valeur` (fichiers engendrés par `scripts/sail-gen-decexec.py`, preuve instruction par instruction : `full_<I>` existant, `dec_<I>`, cadre de `SailFrame`, `finish_I`/`finish_M` de `SailInvNoncsr`).
+Ces théorèmes sont dans le TSV de la section 1 (leurs noms : `scripts/sail-gen-decexec.py --names`). Pour tout mot `w` d'une famille, `encdec_backwards w >>= execute` du modèle Sail et `exec_free (execute (decode RV32IM (uint w)))` de la spécification réussissent, les états finaux sont en relation (`rel`, ou `rel2` pour les sauts) et **`InvM` est conservé**. Les familles sont des disjonctions de motifs `known w masque valeur` (fichiers engendrés par `scripts/sail-gen-decexec.py`, preuve instruction par instruction : `full_<I>` existant, `dec_<I>`, cadre de `SailFrame`, `finish_I`/`finish_M` de `SailInvNoncsr`).
 
 | Famille | Fichier | Théorèmes | Hypothèses explicites | Témoins |
 |---|---|---|---|---|
