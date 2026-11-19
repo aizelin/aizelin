@@ -267,6 +267,7 @@ python3 "$root/scripts/sail-gen-inv-hpm.py" | diff -q - "proofs/sail/SailInvHpm.
 python3 "$root/scripts/sail-gen-inv-ro.py" | diff -q - "proofs/sail/SailInvRo.v" >/dev/null || die "SailInvRo.v n'est plus la sortie de sail-gen-inv-ro.py"
 python3 "$root/scripts/sail-gen-inv-cntk.py" | diff -q - "proofs/sail/SailInvCntK.v" >/dev/null || die "SailInvCntK.v n'est plus la sortie de sail-gen-inv-cntk.py"
 python3 "$root/scripts/sail-gen-inv-msh.py" | diff -q - "proofs/sail/SailInvMsh.v" >/dev/null || die "SailInvMsh.v n'est plus la sortie de sail-gen-inv-msh.py"
+python3 "$root/scripts/sail-gen-decexec-wit.py" | diff -q - "proofs/sail/SailDecExecWit2.v" >/dev/null || die "SailDecExecWit2.v n'est plus la sortie de sail-gen-decexec-wit.py"
 for F in A B C D; do python3 "$root/scripts/sail-gen-decexec.py" $F | diff -q - "proofs/sail/SailDecExec$F.v" >/dev/null || die "SailDecExec$F.v n'est plus la sortie de sail-gen-decexec.py"; done
 python3 "$root/scripts/sail-gen-inv-cnt.py" | diff -q - "proofs/sail/SailInvCnt.v" >/dev/null || die "SailInvCnt.v n'est plus la sortie de sail-gen-inv-cnt.py"
 python3 "$root/scripts/sail-gen-ms-fields.py" | diff -q - "proofs/sail/SailMsFields.v" >/dev/null || die "SailMsFields.v n'est plus la sortie de sail-gen-ms-fields.py"
@@ -299,7 +300,7 @@ done
            equiv_STORE1_U_fault equiv_Sb_U_fault InvM_STORE1_U_fault \
            equiv_STORE2_U_fault equiv_Sh_U_fault InvM_STORE2_U_fault \
            reset_Inv reset_InvM reset_tblM reset_tblV reset_mtvec_mod4 reset_hi_off u_Inv u_InvM u_allow u_deny u_pmp_rel u_hi_off \
-           u_pma_16384 u_pma_256 $(python3 "$root/scripts/sail-gen-inv-hpm.py" --names) $(python3 "$root/scripts/sail-gen-inv-ro.py" --names) $(python3 "$root/scripts/sail-gen-inv-cntk.py" --names) $(python3 "$root/scripts/sail-gen-inv-msh.py" --names) $(python3 "$root/scripts/sail-gen-decexec.py" --names) st_wit_InvM s_wit_rel2 wit_decexec_BEQ wit_decexec_JAL wit_decexec_JALR wit_mem_partial_U st_x_InvM mrel0 load0 rel_wit wit_decexec_LW_U InvM_illegal_trap_P InvM_SRET_U InvM_FENCE InvM_FENCE_TSO InvM_FENCEI full_LB_P full_LH_P full_LW_P full_LBU_P full_LHU_P full_SB_P full_SH_P full_SW_P; do
+           u_pma_16384 u_pma_256 $(python3 "$root/scripts/sail-gen-inv-hpm.py" --names) $(python3 "$root/scripts/sail-gen-inv-ro.py" --names) $(python3 "$root/scripts/sail-gen-inv-cntk.py" --names) $(python3 "$root/scripts/sail-gen-inv-msh.py" --names) $(python3 "$root/scripts/sail-gen-decexec.py" --names) st_wit_InvM s_wit_rel2 wit_decexec_BEQ wit_decexec_JAL wit_decexec_JALR wit_mem_partial_U st_x_InvM mrel0 load0 store_ex rel_wit wit_decexec_LW_U wit_decexec_LB_U wit_decexec_LH_U wit_decexec_LBU_U wit_decexec_LHU_U wit_decexec_SW_U wit_decexec_SB_U wit_decexec_SH_U InvM_illegal_trap_P InvM_SRET_U InvM_FENCE InvM_FENCE_TSO InvM_FENCEI full_LB_P full_LH_P full_LW_P full_LBU_P full_LHU_P full_SB_P full_SH_P full_SW_P; do
     echo "Print Assumptions $t."
   done; } > "$WORK/AssumpInv.v"
 rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/AssumpInv.v" >"$WORK/AssumpInv.log" 2>&1 || die "AssumpInv.v"
