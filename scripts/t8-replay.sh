@@ -1,13 +1,14 @@
 #!/bin/bash
 # Rejeu complet de T8 sur une tête donnée (pc2 ou local) : clone neuf à la tête, puis scripts/t8-validate.sh.
 # Usage : scripts/t8-replay.sh <commit> [racine-bedrock2]    Variables : CCDIR (défaut ~/compcert-dump), WORK (défaut ~/t8-replay),
-#   MEMKB (plafond mémoire virtuelle, défaut 14000000 = ~13,4 Go : Rocq a échoué en silence à 6,5 Go), TMAX (secondes, défaut 14400).
+#   MEMKB (plafond mémoire virtuelle, défaut 14000000 = ~11,4 Go : Rocq a échoué en silence à 6,5 Go), TMAX (secondes, défaut 14400).
 # Sur pc2 : lancer avec ~/bl.sh <Go> pour la borne de mémoire globale et réserver via ~/coord/claim.sh ; finir avant ~21:30.
 set -e
 ulimit -c 0                              # pas de vidage mémoire (C: plein)
-ulimit -v "${MEMKB:-14000000}"
+ulimit -v "${MEMKB:-12000000}"
 head=${1:?commit}
-B=${2:-$HOME/repro-e5fd499-out/kb/bedrock2}
+B=${2:-$HOME/repro-e5fd499/deps/bedrock2}
+export KB=${KB:-$HOME/repro-e5fd499-out/kb}   # .vo du noyau, à plat (AbsKernel.vo, K*.vo)
 W=${WORK:-$HOME/t8-replay}
 src="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 rm -rf "$W"; mkdir -p "$W"
