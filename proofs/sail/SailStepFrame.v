@@ -1,7 +1,7 @@
-(** * Cadre de [nextPC] sur la monade libre de Sail
+(** * Cadre de [nextPC], [minstret_increment] et [minstret] sur la monade libre de Sail
 
-    [nwn m] : aucune écriture de registre de [m] ne vise [nextPC], quelles que soient les valeurs lues (comme [SailFrame.nw] pour les registres protégés, avec
-    [nextPC] à la place).  [nwn_run] : si [nwn m] et [run m st = Some (a, st')], alors [st' nextPC = st nextPC].  Les sept classes d'instructions de calcul
+    [frz r] : [r] est [nextPC], [minstret_increment] ou [minstret].  [nwn m] : aucune écriture de registre de [m] ne vise un de ces trois registres, quelles que soient les valeurs lues
+    (comme [SailFrame.nw] pour les registres protégés).  [nwn_run] : si [nwn m] et [run m st = Some (a, st')], alors [st' r = st r] pour tout [r] tel que [frz r].  Les sept classes d'instructions de calcul
     ([RTYPE], [ITYPE], [SHIFTIOP], [UTYPE], [MUL], [DIV], [REM]) n'écrivent que des registres entiers : [nwn_RTYPE], etc.
 
     Sert à [SailStepA] : [nextPC] écrit par le pas de Sail avant [execute] est encore celui que lit [tick_pc] après.
@@ -17,13 +17,15 @@ Require Import Aizelin.Sail.SailRun Aizelin.Sail.SailRegs Aizelin.Sail.SailExec 
 Import Defs.
 Local Open Scope Z_scope.
 
+Definition frz (r: register) : Prop := r = nextPC \/ r = minstret_increment \/ r = minstret.
+
 Fixpoint nwn {E A: Type} (m: monad E A) : Prop :=
   match m with
   | Interface.Ret a => True
   | Interface.Next o k =>
       match o in (Interface.outcome _ T) return (T -> monad E A) -> Prop with
       | Interface.RegRead r _ => fun k => forall v, nwn (k v)
-      | Interface.RegWrite r _ v => fun k => r <> nextPC /\ nwn (k tt)
+      | Interface.RegWrite r _ v => fun k => ~ frz r /\ nwn (k tt)
       | _ => fun k => forall x, nwn (k x)
       end k
   end.
@@ -43,21 +45,21 @@ Lemma nwn_bind0 {E A} (m: monad E unit) (n: monad E A) : nwn m -> nwn n -> nwn (
 Proof. intros Hm Hn. unfold bind0. apply nwn_bind; [exact Hm | intros _; exact Hn]. Qed.
 
 Lemma nwn_runG {E A} (m: monad E A) (st st': sstate) (a: A) :
-  nwn m -> runG m st = Some (a, st') -> st' nextPC = st nextPC.
+  nwn m -> runG m st = Some (a, st') -> forall r, frz r -> st' r = st r.
 Proof.
-  revert st. induction m as [a0 | T o k IH]; intros st Hn H.
+  revert st. induction m as [a0 | T o k IH]; intros st Hn H r Hr.
   - cbn in H. inversion H; subst. reflexivity.
   - cbn [runG nwn] in *. destruct o; try discriminate.
-    + exact (IH _ _ (Hn _) H).
-    + destruct Hn as [Hn1 Hn2]. rewrite (IH _ _ Hn2 H). apply supd_other. intros E'. apply Hn1. first [exact E' | exact (eq_sym E')].
-    + exact (IH _ _ (Hn _) H).
+    + exact (IH _ _ (Hn _) H r Hr).
+    + destruct Hn as [Hn1 Hn2]. rewrite (IH _ _ Hn2 H r Hr). apply supd_other. intros E'. apply Hn1. rewrite E'. exact Hr.
+    + exact (IH _ _ (Hn _) H r Hr).
 Qed.
 
 Lemma nwn_run {A} (m: monad exception A) (st st': sstate) (a: A) :
-  nwn m -> run m st = Some (a, st') -> st' nextPC = st nextPC.
+  nwn m -> run m st = Some (a, st') -> forall r, frz r -> st' r = st r.
 Proof. intros Hn H. rewrite run_runG in H. exact (nwn_runG m st st' a Hn H). Qed.
 
-Ltac nwnleaf := cbn [nwn]; repeat first [ exact I | intro | (split; [let Hp := fresh "Hp" in intro Hp; discriminate Hp | ]) ].
+Ltac nwnleaf := cbn [nwn]; repeat first [ exact I | intro | (split; [let Hp := fresh "Hp" in intro Hp; unfold frz in Hp; destruct Hp as [Hp|[Hp|Hp]]; discriminate Hp | ]) ].
 
 Lemma nwn_rX n : nwn (rX (Regno n)).
 Proof.

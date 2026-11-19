@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Engendre proofs/sail/SailStepFrameA.v : [nextPC] conservé par [encdec_backwards] puis [execute] pour les 29 instructions de calcul.
+"""Engendre proofs/sail/SailStepFrameA.v : [nextPC], [minstret_increment] et [minstret] conservés par [encdec_backwards] puis [execute] pour les 29 instructions de calcul.
 
 Même liste d'instructions que scripts/sail-gen-decexec.py A (famille [fam_compute] de SailDecExecA).
 Usage : sail-gen-step-frame.py > proofs/sail/SailStepFrameA.v
@@ -29,16 +29,16 @@ NW = {"RTYPE": "nwn_RTYPE _ _ _ _", "ITYPE": "nwn_ITYPE _ _ _ _", "SHIFTIOP": "n
       "MUL": "nwn_MUL _ _ _ _", "DIV": "nwn_DIV _ _ _ _", "REM": "nwn_REM _ _ _ _"}
 
 if len(sys.argv) > 1 and sys.argv[1] == "--names":
-    print(" ".join(["nextpc_decexec_%s" % r[0] for r in rows] + ["nextpc_decexec_compute", "dec_compute"]))
+    print(" ".join(["frz_decexec_%s" % r[0] for r in rows] + ["frz_decexec_compute", "dec_compute"]))
     sys.exit(0)
 
 reqs = " ".join("Aizelin.Sail.SailDec_%s" % r[0] for r in rows)
-out = ['''(** * [nextPC] conservé par le décodage puis l'exécution des 29 instructions de calcul (engendré par scripts/sail-gen-step-frame.py)
+out = ['''(** * [nextPC], [minstret_increment] et [minstret] conservés par le décodage puis l'exécution des 29 instructions de calcul (engendré par scripts/sail-gen-step-frame.py)
 
     [dec_compute] : pour tout mot de [fam_compute], il existe une instruction [ast], qui n'est pas [LPAD] ([is_lpad_instruction ast = false]), que [encdec_backwards w] rend sans changer l'état, de tout état dont [misa] est celui du cœur.
 
-    [nextpc_decexec_<I>] : si [run (encdec_backwards w >>= execute) st = Some (RETIRE_SUCCESS, st')] pour un mot [w] de motif [<I>], alors [st' nextPC = st nextPC]
-    (les sept classes de calcul n'écrivent que des registres entiers : [SailStepFrame]).  [nextpc_decexec_compute] : même énoncé pour [fam_compute w].
+    [frz_decexec_<I>] : si [run (encdec_backwards w >>= execute) st = Some (RETIRE_SUCCESS, st')] pour un mot [w] de motif [<I>], alors [forall r, frz r -> st' r = st r]
+    (les sept classes de calcul n'écrivent que des registres entiers : [SailStepFrame]) ; [frz r] : [r] est [nextPC], [minstret_increment] ou [minstret].  [frz_decexec_compute] : même énoncé pour [fam_compute w].
     Sert à [SailStepA] : le [nextPC] écrit avant [execute] est celui que [tick_pc] lit après.
 
     Axiomes : ceux des [dec_<I>]. *)
@@ -59,8 +59,8 @@ for n, m, v, f, usem in rows:
     deccall = "dec_%s w st %s" % (n, "Hk Hm" if usem else "Hk")
     intro = "intros Hk Hm R." if usem else "intros Hk R."
     out.append('''
-Theorem nextpc_decexec_%(n)s (w: mword 32) (st st': sstate) : known w 0x%(m)X 0x%(v)X%(hm)s ->
-  run (encdec_backwards w >>= fun i => execute i) st = Some (RETIRE_SUCCESS, st') -> st' nextPC = st nextPC.
+Theorem frz_decexec_%(n)s (w: mword 32) (st st': sstate) : known w 0x%(m)X 0x%(v)X%(hm)s ->
+  run (encdec_backwards w >>= fun i => execute i) st = Some (RETIRE_SUCCESS, st') -> forall r, frz r -> st' r = st r.
 Proof.
   %(intro)s
   rewrite run_bind, (%(deccall)s) in R. cbv iota beta in R.
@@ -73,14 +73,14 @@ pat = "Hk"
 for _ in range(k - 1):
     pat = "[Hk|" + pat + "]"
 out.append('''
-Theorem nextpc_decexec_compute (w: mword 32) (st st': sstate) : fam_compute w -> st misa = misa_coeur ->
-  run (encdec_backwards w >>= fun i => execute i) st = Some (RETIRE_SUCCESS, st') -> st' nextPC = st nextPC.
+Theorem frz_decexec_compute (w: mword 32) (st st': sstate) : fam_compute w -> st misa = misa_coeur ->
+  run (encdec_backwards w >>= fun i => execute i) st = Some (RETIRE_SUCCESS, st') -> forall r, frz r -> st' r = st r.
 Proof.
   intros Hw Hm R. unfold fam_compute in Hw.
   destruct Hw as %s.
 ''' % pat)
 for n, m, v, f, usem in rows:
-    out.append("  - exact (nextpc_decexec_%s w st st' Hk%s R).\n" % (n, " Hm" if usem else ""))
+    out.append("  - exact (frz_decexec_%s w st st' Hk%s R).\n" % (n, " Hm" if usem else ""))
 out.append("Qed.\n")
 out.append('''
 Theorem dec_compute (w: mword 32) : fam_compute w ->

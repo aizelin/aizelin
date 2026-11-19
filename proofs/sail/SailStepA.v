@@ -122,24 +122,31 @@ Qed.
 
 Lemma run_minstret (st'': sstate) : exists st3, run (read_reg minstret_increment >>= fun inc =>
     if inc then (read_reg minstret >>= fun m => write_reg minstret (add_vec_int m 1)) else returnM tt) st'' = Some (tt, st3)
-  /\ (forall r: register, r <> minstret -> st3 r = st'' r).
+  /\ (forall r: register, r <> minstret -> st3 r = st'' r)
+  /\ st3 minstret = (if st'' minstret_increment then add_vec_int (st'' minstret) 1 else st'' minstret).
 Proof.
   rewrite run_bind.
   assert (Er: run (read_reg minstret_increment) st'' = Some (st'' minstret_increment, st'')) by reflexivity. rewrite Er. cbv iota beta.
   match goal with |- context [if ?b then _ else _] => destruct b eqn:E end.
-  - cbn. eexists. split; [reflexivity|]. intros r Hr. apply supd_other. exact (not_eq_sym Hr).
-  - cbn. eexists. split; [reflexivity|]. intros r Hr. reflexivity.
+  - cbn. eexists. split; [reflexivity|]. split; [intros r Hr; apply supd_other; exact (not_eq_sym Hr) | exact (supd_same st'' (R_bitvector_64 minstret) _)].
+  - cbn. eexists. split; [reflexivity|]. split; [intros r Hr; reflexivity | reflexivity].
 Qed.
 
 Lemma run_tail (w: mword 32) (st1 st': sstate) :
   fam_compute w -> st1 misa = misa_coeur ->
   eq_vec (st1 elp) (landing_pad_bits_backwards LP_EXPECTED) = false ->
   run (encdec_backwards w >>= fun i => execute i) (supd st1 nextPC (add_vec_int (st1 PC) 4)) = Some (RETIRE_SUCCESS, st') ->
-  exists st3, run (sail_tail w) st1 = Some (tt, st3) /\ (forall r: register, r <> PC -> r <> minstret -> st3 r = st' r) /\ st3 PC = st' nextPC.
+  exists st3, run (sail_tail w) st1 = Some (tt, st3) /\ (forall r: register, r <> PC -> r <> minstret -> st3 r = st' r) /\ st3 PC = st' nextPC
+    /\ st3 minstret = (if st1 minstret_increment then add_vec_int (st1 minstret) 1 else st1 minstret).
 Proof.
   intros Hw Hm Hlp R.
   destruct (dec_compute w Hw) as (ast & Hl & Hd).
   assert (Hm2: supd st1 nextPC (add_vec_int (st1 PC) 4) misa = misa_coeur) by (rewrite supd_other by discriminate; exact Hm).
+  pose proof (frz_decexec_compute w _ st' Hw Hm2 R) as Hfz.
+  assert (Hi': st' minstret_increment = st1 minstret_increment).
+  { rewrite (Hfz minstret_increment ltac:(right; left; reflexivity)). apply supd_other. discriminate. }
+  assert (Hmi: st' minstret = st1 minstret).
+  { rewrite (Hfz minstret ltac:(right; right; reflexivity)). apply supd_other. discriminate. }
   rewrite run_bind, (Hd _ Hm2) in R. cbv iota beta in R.
   unfold sail_tail, ext_decode. rewrite run_bind, (Hd _ Hm). cbv iota beta.
   assert (Eand: run (and_boolM (is_landing_pad_expected tt) (returnM (negb (is_lpad_instruction ast)))) st1 = Some (false, st1)).
@@ -149,10 +156,11 @@ Proof.
   rewrite run_bind, R. unfold RETIRE_SUCCESS. cbv iota beta.
   rewrite run_bind, run_ret. cbv iota beta.
   rewrite run_bind0, run_tick.
-  destruct (run_minstret (supd st' PC (st' nextPC))) as (st3 & E3 & F3).
-  rewrite E3. exists st3. split; [reflexivity|]. split.
+  destruct (run_minstret (supd st' PC (st' nextPC))) as (st3 & E3 & F3 & M3).
+  rewrite E3. exists st3. split; [reflexivity|]. split; [|split].
   - intros r H1 H2. rewrite (F3 r H2). apply supd_other. exact (not_eq_sym H1).
   - rewrite (F3 PC ltac:(discriminate)). apply supd_same.
+  - rewrite M3. rewrite (supd_other st' PC _ minstret_increment ltac:(discriminate)), (supd_other st' PC _ minstret ltac:(discriminate)), Hi', Hmi. reflexivity.
 Qed.
 
 Lemma xreg_ne_PC (i: Z) : 1 <= i < 32 -> R_bitvector_32 (xreg i) <> PC.
@@ -205,7 +213,9 @@ Section S.
     exists st'' s'', runm sail_step (st, mem) = Some (tt, (st'', mem))
       /\ exec_free (run1 RV32IM) s = ONormal tt s''
       /\ rel st'' s'' /\ snpc s'' = Zmod.add (spc s'') 4 /\ InvM st'' (mpcsrs s'')
-      /\ getMem s''.(mpbase).(MetricRiscvMachine.getMachine) = getMem s.(mpbase).(MetricRiscvMachine.getMachine).
+      /\ getMem s''.(mpbase).(MetricRiscvMachine.getMachine) = getMem s.(mpbase).(MetricRiscvMachine.getMachine)
+      /\ exists b, run sail_pro st = Some (tt, supd st minstret_increment b)
+           /\ st'' minstret = (if b then add_vec_int (st minstret) 1 else st minstret).
   Proof.
     intros HI Hrel Hmr Hc Ha Hh Hhi Hm1 Hr1 Hal1 Hm2 Hr2 Hal2 Hg Hx Hl Hsn Hz3 Hfam Hlp.
     (* prologue *)
@@ -244,9 +254,9 @@ Section S.
     destruct (InvM_decexec_compute W st2 s3 HfW HI2 Hrel2) as (st' & s4' & R & E & Rel' & HI').
     assert (Es: ONormal tt s4 = ONormal tt s4') by exact (eq_trans (eq_sym E4) E).
     injection Es as Hs4. subst s4'.
-    pose proof (nextpc_decexec_compute W st2 st' HfW Hmisa2 R) as Hnp.
+    pose proof (frz_decexec_compute W st2 st' HfW Hmisa2 R) as Hnp.
     assert (Hlp1: eq_vec (st1 elp) (landing_pad_bits_backwards LP_EXPECTED) = false) by (unfold st1; rewrite supd_other by discriminate; exact Hlp).
-    destruct (run_tail W st1 st' HfW Hmisa Hlp1 R) as (st3 & Rt & F3 & P3).
+    destruct (run_tail W st1 st' HfW Hmisa Hlp1 R) as (st3 & Rt & F3 & P3 & Mi3).
     exists st3, s5.
     (* runm *)
     refine (conj _ _).
@@ -255,7 +265,7 @@ Section S.
       rewrite (run_to_runm (sail_tail W) st1 st3 tt mem Rt). reflexivity. }
     refine (conj E5 _).
     destruct S3 as (A1 & A2 & A3 & A4 & A5 & A6). destruct S34 as (B1 & B2 & B3 & B4 & B5 & B6).
-    assert (Hnp2: st' nextPC = add_vec_int (st1 PC) 4) by (rewrite Hnp; unfold st2; apply supd_same).
+    assert (Hnp2: st' nextPC = add_vec_int (st1 PC) 4) by (rewrite (Hnp nextPC ltac:(left; reflexivity)); unfold st2; apply supd_same).
     assert (Hsn4: snpc s4 = snpc s) by (rewrite B2, A2; reflexivity).
     assert (Hps': prot_same st' st3).
     { intros r Hr. apply F3; [intro Hq; apply not_prot_PC; rewrite <- Hq; exact Hr | intro Hq; apply not_prot_minstret; rewrite <- Hq; exact Hr]. }
@@ -266,7 +276,9 @@ Section S.
         rewrite R2, Hsn4, Hsn. reflexivity.
     - rewrite R3, R2. reflexivity.
     - rewrite R4. exact (invM_noncsr st' st3 _ Hps' HI').
-    - rewrite R6, B5, A5. reflexivity.
+    - split; [rewrite R6, B5, A5; reflexivity|].
+      exists b. split; [exact Hpro|].
+      rewrite Mi3. unfold st1. rewrite supd_same, (supd_other st minstret_increment b minstret ltac:(discriminate)). reflexivity.
   Qed.
 
 End S.

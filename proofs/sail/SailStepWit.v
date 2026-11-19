@@ -67,7 +67,9 @@ Section WitI.
     exists st'' s'', runm sail_step (st_m, memI) = Some (tt, (st'', memI))
       /\ exec_free (run1 RV32IM) s_I = ONormal tt s''
       /\ rel st'' s'' /\ snpc s'' = Zmod.add (spc s'') 4 /\ InvM st'' (mpcsrs s'')
-      /\ getMem s''.(mpbase).(MetricRiscvMachine.getMachine) = getMem s_I.(mpbase).(MetricRiscvMachine.getMachine).
+      /\ getMem s''.(mpbase).(MetricRiscvMachine.getMachine) = getMem s_I.(mpbase).(MetricRiscvMachine.getMachine)
+      /\ exists b, run sail_pro st_m = Some (tt, supd st_m minstret_increment b)
+           /\ st'' minstret = (if b then add_vec_int (st_m minstret) 1 else st_m minstret).
   Proof.
     refine (sail_step_compute_M st_m memI s_I ram_region ram_region 1048723 st_m_InvM _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _).
     - exact (rel_witM 4).
