@@ -130,6 +130,24 @@ for n in $(python3 "$root/scripts/sail-gen-decode.py" --mem); do
   compile "SailDec_$n"
 done
 python3 "$root/scripts/sail-gen-decode-mem-z.py" | diff -q - proofs/sail/SailDecodeZMem.v >/dev/null || die "SailDecodeZMem.v n'est plus la sortie de sail-gen-decode-mem-z.py"
+# Générateurs du mode U qui écrivent leur fichier en place (au lieu de la sortie standard) : on les relance et on compare à la version commitée.
+chk_inplace() {  # chk_inplace SCRIPT FICHIER [ARGS...]
+  local script="$1" f="proofs/sail/$2"; shift 2
+  cp "$f" "$WORK/$(basename "$f").orig" || die "$f absent"
+  python3 "$root/scripts/$script" "$@" >/dev/null || die "$script a échoué"
+  cmp -s "$f" "$WORK/$(basename "$f").orig" || die "$(basename "$f") n'est plus la sortie de $script"
+}
+python3 "$root/scripts/sail-gen-decode-z.py" | diff -q - proofs/sail/SailDecodeZLemmas.v >/dev/null || die "SailDecodeZLemmas.v n'est plus la sortie de sail-gen-decode-z.py"
+chk_inplace sail-gen-equiv-u.py SailEquivMemU.v
+chk_inplace sail-gen-equiv-u2.py SailEquivMemU2.v
+chk_inplace sail-gen-full-mem-u.py SailFullMemU.v
+chk_inplace sail-gen-user-l2.py SailMemUserL2.v
+chk_inplace sail-gen-user-w.py SailMemUserW.v
+for N in 1 2; do
+  chk_inplace sail-gen-user-eq.py SailEquivMemUn$N.v $N
+  chk_inplace sail-gen-user-ld.py SailMemUserLd$N.v $N
+  chk_inplace sail-gen-user-st.py SailMemUserSt$N.v $N
+done
 python3 "$root/scripts/sail-gen-full-mem.py" | diff -q - proofs/sail/SailFullMem.v >/dev/null || die "SailFullMem.v n'est plus la sortie de sail-gen-full-mem.py"
 echo "   SailFullMem"
 compile "SailFullMem"
