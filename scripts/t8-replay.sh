@@ -5,7 +5,6 @@
 # Sur pc2 : lancer avec ~/bl.sh <Go> pour la borne de mémoire globale et réserver via ~/coord/claim.sh ; finir avant ~21:30.
 set -e
 ulimit -c 0                              # pas de vidage mémoire (C: plein)
-ulimit -v "${MEMKB:-12000000}"
 head=${1:?commit}
 B=${2:-$HOME/repro-e5fd499/deps/bedrock2}
 export KB=${KB:-$HOME/repro-e5fd499-out/kb}   # .vo du noyau, à plat (AbsKernel.vo, K*.vo)
@@ -18,6 +17,6 @@ python3 "$W/repo/scripts/t8-order.py" | tail -1      # 0 violation exigé
 python3 "$W/repo/scripts/check-docs.py" | tail -1
 rc=0
 CCDIR=${CCDIR:-$HOME/compcert-dump} OUT="$W/out" \
-  timeout "${TMAX:-14400}" bash "$W/repo/scripts/t8-validate.sh" "$B" > "$W/validate.log" 2>&1 || rc=$?
+  GARDE_DELAI="${TMAX:-14400}" python3 "$W/repo/scripts/rocq-guard.py" "${MEMKB:-12000000}" bash "$W/repo/scripts/t8-validate.sh" "$B" > "$W/validate.log" 2>&1 || rc=$?
 echo "validate rc=$rc ($W/validate.log ; relevés $W/out/rocq/T8Assump.log, T8Assump2.log)"
 exit $rc
