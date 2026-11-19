@@ -38,6 +38,9 @@ Qed.
 Lemma runB_pro (st: sstate) : exists b, runB sail_pro st = Some (tt, supd st minstret_increment b).
 Proof. destruct (run_pro st) as (b & H). exists b. exact (run_runB _ _ _ H). Qed.
 
+Lemma runB_sail_tail (w: mword 32) (st: sstate) : runB (sail_tail w) st = runB (sail_tail_core (st cur_privilege) w) st.
+Proof. unfold sail_tail. rewrite runB_bind. reflexivity. Qed.
+
 Lemma runB_tail (w: mword 32) (st1: sstate) :
   fam_fence w -> eq_vec (st1 elp) (landing_pad_bits_backwards LP_EXPECTED) = false ->
   exists st3, runB (sail_tail w) st1 = Some (tt, st3)
@@ -47,7 +50,7 @@ Lemma runB_tail (w: mword 32) (st1: sstate) :
 Proof.
   intros Hw Hlp.
   destruct (dec_fence w Hw) as (ast & Hl & Hd & Hx).
-  unfold sail_tail, ext_decode. rewrite runB_bind, (run_runB _ _ _ (Hd st1)). cbv iota beta.
+  rewrite runB_sail_tail. unfold sail_tail_core, ext_decode. rewrite runB_bind, (run_runB _ _ _ (Hd st1)). cbv iota beta.
   assert (Eand: runB (and_boolM (is_landing_pad_expected tt) (returnM (negb (is_lpad_instruction ast)))) st1 = Some (false, st1)).
   { apply run_runB. unfold and_boolM. rewrite run_bind, (run_elp _ Hlp). cbv iota beta. reflexivity. }
   rewrite runB_bind, Eand. cbv iota beta.

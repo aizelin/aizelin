@@ -43,7 +43,7 @@ Lemma runm_tail_gen (w: mword 32) (st1 st': sstate) (mem: pmem) (ast: instructio
 Proof.
   intros Hl Hd Hlp R.
   rewrite runm_bind, (run_to_runm _ _ _ _ mem (Hd _)) in R. cbv iota beta in R.
-  unfold sail_tail, ext_decode. rewrite runm_bind, (run_to_runm _ _ _ _ mem (Hd st1)). cbv iota beta.
+  rewrite runm_sail_tail. cbn [fst]. unfold sail_tail_core, ext_decode. rewrite runm_bind, (run_to_runm _ _ _ _ mem (Hd st1)). cbv iota beta.
   assert (Eand: run (and_boolM (is_landing_pad_expected tt) (returnM (negb (is_lpad_instruction ast)))) st1 = Some (false, st1)).
   { unfold and_boolM. rewrite run_bind, (run_elp _ Hlp). cbv iota beta. reflexivity. }
   rewrite runm_bind, (run_to_runm _ _ _ _ mem Eand). cbv iota beta.

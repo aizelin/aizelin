@@ -43,7 +43,8 @@ Local Open Scope Z_scope.
 Definition sail_pro : M unit :=
   read_reg cur_privilege >>= fun p => should_inc_minstret p >>= fun inc => write_reg minstret_increment inc.
 
-(** step.sail, [run_hart_active], l. 192-221 (branche [F_Base(w)], sans les lignes d'observation, de trigger et de log) :
+(** step.sail, [run_hart_active], l. 143-146 et 192-221 (branche [F_Base(w)], sans les lignes d'observation, de trigger et de log) :
+      [let fetch_privilege = cur_privilege;]   (lu au fetch ; [fp] ci-dessous)
       [let fetched_instruction = ext_decode(w);]
       [if is_landing_pad_expected() & not(is_lpad_instruction(fetched_instruction)) then { let r = trap(make_landing_pad_exception()); ... Step_Execute(r, instr_info) }]
       [else {]
@@ -51,13 +52,17 @@ Definition sail_pro : M unit :=
       [  let (executed_instruction, result) : (option(instruction), ExecutionResult) = match execute(fetched_instruction) {]
       [    ExecuteAs(other_inst) => (Some(other_inst), execute(other_inst)),]
       [    result => (Some(fetched_instruction), result), };]
-      [  ... Step_Execute(result, instr_info) }]
-    et [try_step], l. 363 et 377 (cas [Step_Execute(Retire_Success(), _)] avec [hart_state = HART_ACTIVE()]) :
+      [  let instr_info = struct instr_info { fetch_privilege, fetch_trigger_reentrance, fetched_instruction, executed_instruction, instbits, compressed = false };]
+      [  Step_Execute(result, instr_info) }]
+    et [try_step], l. 340-345, 363 et 377 (cas [Step_Execute(Retire_Success(), _)] et [Step_Execute(Trap(priv, ctx, pc), instr_info)], avec [hart_state = HART_ACTIVE()]) :
+      [Step_Execute(Trap(priv, ctx, pc), instr_info) => { let ctx = transform_exception_context(ctx, instr_info); set_next_pc(exception_handler(priv, ctx, pc)) }]
       [tick_pc();]
       [let retired : bool = match step_val { Step_Execute(Retire_Success(), _) => true, ... };]
       [if retired & minstret_increment then minstret = minstret + 1;]
-    La branche du landing pad et tous les résultats autres que [Retire_Success] sont remplacés par [returnM tt] (hors transcription). *)
-Definition sail_tail (w: mword 32) : M unit :=
+    La branche du landing pad et les résultats autres que [Retire_Success] et [Trap] sont remplacés par [returnM tt] (hors transcription).  Le champ
+    [fetch_trigger_reentrance] de [instr_info] vaut [false] ici : [prevent_reentrance] n'est pas transcrite ; ce champ n'est lu que par [match_icount_triggers] (omise)
+    et [transform_exception_context] ne lit pas [instr_info] quand l'extension H est absente ([transform_exception_context_id] : la fonction rend son contexte). *)
+Definition sail_tail_core (fp: Privilege) (w: mword 32) : M unit :=
   ext_decode w >>= fun ast =>
   and_boolM (is_landing_pad_expected tt) (returnM (negb (is_lpad_instruction ast))) >>= fun lp_trap =>
   if lp_trap then returnM tt
@@ -70,8 +75,26 @@ Definition sail_tail (w: mword 32) : M unit :=
          tick_pc tt >>
          (read_reg minstret_increment >>= fun inc =>
           if inc then (read_reg minstret >>= fun m => write_reg minstret (add_vec_int m 1)) else returnM tt)
+     | Trap (priv, ctx, pc) =>
+         transform_exception_context ctx
+           {| instr_info_fetch_privilege := fp; instr_info_fetch_trigger_reentrance := false; instr_info_fetched_instruction := ast;
+              instr_info_executed_instruction := Some ast; instr_info_instbits := w; instr_info_compressed := false |} >>= fun ctx' =>
+         exception_handler priv ctx' pc >>= fun npc =>
+         set_next_pc npc >> tick_pc tt
      | _ => returnM tt
      end).
+
+Definition sail_tail (w: mword 32) : M unit :=
+  read_reg cur_privilege >>= fun fp => sail_tail_core fp w.
+
+Lemma transform_exception_context_id (ctx: ExceptionContext) (info: instr_info) : transform_exception_context ctx info = returnM ctx.
+Proof. unfold transform_exception_context. assert (E: currentlyEnabled Ext_H = returnM false) by reflexivity. rewrite E. reflexivity. Qed.
+
+Lemma run_sail_tail (w: mword 32) (st: sstate) : run (sail_tail w) st = run (sail_tail_core (st cur_privilege) w) st.
+Proof. unfold sail_tail. rewrite run_bind. reflexivity. Qed.
+
+Lemma runm_sail_tail (w: mword 32) (ms: mstate) : runm (sail_tail w) ms = runm (sail_tail_core (fst ms cur_privilege) w) ms.
+Proof. unfold sail_tail. rewrite runm_bind. reflexivity. Qed.
 
 (** step.sail, [run_hart_active], l. 148 : [match ext_fetch_hook(fetch()) { ... F_Base(w) => { ... } }] ; les autres résultats du fetch sont hors transcription. *)
 Definition sail_step : M unit :=
@@ -148,7 +171,7 @@ Proof.
   assert (Hmi: st' minstret = st1 minstret).
   { rewrite (Hfz minstret ltac:(right; right; reflexivity)). apply supd_other. discriminate. }
   rewrite run_bind, (Hd _ Hm2) in R. cbv iota beta in R.
-  unfold sail_tail, ext_decode. rewrite run_bind, (Hd _ Hm). cbv iota beta.
+  rewrite run_sail_tail. unfold sail_tail_core, ext_decode. rewrite run_bind, (Hd _ Hm). cbv iota beta.
   assert (Eand: run (and_boolM (is_landing_pad_expected tt) (returnM (negb (is_lpad_instruction ast)))) st1 = Some (false, st1)).
   { unfold and_boolM. rewrite run_bind, (run_elp _ Hlp). cbv iota beta. reflexivity. }
   rewrite run_bind, Eand. cbv iota beta.
