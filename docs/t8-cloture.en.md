@@ -2,7 +2,7 @@
 
 [Français](t8-cloture.md) · **English**
 
-State of branch `t8-compcert-riscv-coq` (nothing in `main`). Last green full replay: head `2a3c64b` (pc2, 2026-11-18, `T8ProdQueue3` and `T8ConsSimEnd` included), see [t8-plan.en.md](t8-plan.en.md) ("Last replay"). Since `6999e2a`: `T8ProdQueue3` and `T8ConsSimEnd` are added; `T8ConsSimRounds`, `T8EcallFirstCons`, `T8EcallFirstConsFull`, `T8LinkConsC1`, `T8LinkConsC2` and `T8LinkConsC3` are modified (`segment_main_cons` exports `s'`). Axiom audit and counts by name: same file.
+State of branch `t8-compcert-riscv-coq` (nothing in `main`). Last green full replay: head `fea4ad2` (pc2, 2026-11-19, `T8ProdReset` and `T8ProdQueue3` included; `T8KernelQ` and `T8ConsQ`, added afterwards, are not yet replayed in full), see [t8-plan.en.md](t8-plan.en.md) ("Last replay"). Since `6999e2a`: `T8ProdQueue3` and `T8ConsSimEnd` are added; `T8ConsSimRounds`, `T8EcallFirstCons`, `T8EcallFirstConsFull`, `T8LinkConsC1`, `T8LinkConsC2` and `T8LinkConsC3` are modified (`segment_main_cons` exports `s'`). Axiom audit and counts by name: same file.
 
 ## Final statements
 
@@ -32,7 +32,7 @@ State of branch `t8-compcert-riscv-coq` (nothing in `main`). Last green full rep
 
 ## Axioms
 
-`Print Assumptions` listings of the `2a3c64b` replay: `Archi.ptr64`, `Asm.high_half`, `Asm.low_half`, `Events.external_functions_sem`, `Events.inline_assembly_sem` (CompCert parameters), `functional_extensionality_dep`, `classic`, `propositional_extensionality`, `sig_not_dec`, `sig_forall_dec` (classical; the last two come from Flocq); no other. The detail (where each enters, effect on the theorem) is in the "Rocq axioms" section of [tcb.en.md](tcb.en.md). `rocqchk` (head `016b1b0`): `rc=0`; it also lists the loaded context (`Int63` primitives, `proof_irrelevance`, bedrock2 and riscv-coq axioms) with no check of how that maps to T8's theorems.
+`Print Assumptions` listings of the `fea4ad2` replay: `Archi.ptr64`, `Asm.high_half`, `Asm.low_half`, `Events.external_functions_sem`, `Events.inline_assembly_sem` (CompCert parameters), `functional_extensionality_dep`, `classic`, `propositional_extensionality`, `sig_not_dec`, `sig_forall_dec` (classical; the last two come from Flocq); no other. The detail (where each enters, effect on the theorem) is in the "Rocq axioms" section of [tcb.en.md](tcb.en.md). `rocqchk` (head `016b1b0`): `rc=0`; it also lists the loaded context (`Int63` primitives, `proof_irrelevance`, bedrock2 and riscv-coq axioms) with no check of how that maps to T8's theorems.
 
 ## What T8 does not cover
 

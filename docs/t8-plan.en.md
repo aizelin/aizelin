@@ -132,7 +132,9 @@ The producer round (`producer.dis`, `main` 0x2018, `sys_send` 0x2070, `sys_yield
 
 ## Last replay
 
-Head `2a3c64b` (pc2, kernel of `main` e5fd499, 2026-11-18, 20:35, 1 h 32): `validate rc=0`, 152 `.vo`, complete axiom listings (449 of 449, 482 of 482; 145 closed), the same ten axioms and no other (`Archi.ptr64` 546, `functional_extensionality_dep` 481, `classic`/`sig_not_dec`/`sig_forall_dec` 241, `Asm.high_half`/`low_half` 98, `propositional_extensionality` 81, `external_functions_sem`/`inline_assembly_sem` 40), six alterations refused, 42 compilations, 56 constructors covered. Contains `T8ProdQueue3` and `T8ConsSimEnd`. Later commits only change docs.
+Head `fea4ad2` (pc2, kernel of `main` e5fd499, 2026-11-19, green at 10:44): `validate rc=0`, 154 `.vo`, 145 closed listings, the same ten axioms and no other (`Archi.ptr64` 546, `functional_extensionality_dep` 483, `classic`/`sig_not_dec`/`sig_forall_dec` 241, `Asm.high_half`/`low_half` 98, `propositional_extensionality` 81, `external_functions_sem`/`inline_assembly_sem` 40). Compared with `2a3c64b`, the `.v` files modified or added are `T8ProdQueue` (`producer_queue`, `RoundJoint`, `StartLog` removed), `T8ProdReset` (added), `T8LinkDetS` (wired in); the rest is scripts. **Not replayed in full**: `T8KernelQ` and `T8ConsQ` (head `a4ea0ea` and later; compiled locally, six standard axioms); the replay of `a4ea0ea` on pc2 did not complete (pc2 unreachable).
+
+Previous head `2a3c64b` (pc2, kernel of `main` e5fd499, 2026-11-18, 20:35, 1 h 32): `validate rc=0`, 152 `.vo`, complete axiom listings (449 of 449, 482 of 482; 145 closed), the same ten axioms and no other (`Archi.ptr64` 546, `functional_extensionality_dep` 481, `classic`/`sig_not_dec`/`sig_forall_dec` 241, `Asm.high_half`/`low_half` 98, `propositional_extensionality` 81, `external_functions_sem`/`inline_assembly_sem` 40), six alterations refused, 42 compilations, 56 constructors covered. Contains `T8ProdQueue3` and `T8ConsSimEnd`. Later commits only change docs.
 
 Previous head `6999e2a` (pc2, 2026-11-18, 19:02, 1 h 37): `validate rc=0`, 150 `.vo`, complete axiom listings (449 of 449, 476 of 476; 145 closed), the same ten axioms as below and no other (`Archi.ptr64` 540, `functional_extensionality_dep` 475, `classic`/`sig_not_dec`/`sig_forall_dec` 235, `Asm.high_half`/`low_half` 92, `propositional_extensionality` 75, `external_functions_sem`/`inline_assembly_sem` 37). Contains `T8ProdQueue`, `T8ProdQueue2`, `T8ProdQueueS`, `T8ConsSimRounds`. The replay of the next head (`2a3c64b`: `T8ProdQueue3`, `T8ConsSimEnd`) is running.
 
@@ -140,7 +142,7 @@ Head `016b1b0` (pc2, kernel of `main` e5fd499, `KB=~/repro-e5fd499-out/kb`, 2026
 
 `rocqchk` on the `.vo` of `T8ProdSimEnd` and `T8LinkLoopEqC` (pc2, 20:52, 6 min, head `016b1b0`): `rc=0`, no type-in-type, no unsafe fixpoint, no assumed positivity. Its listing is that of the loaded context, not of T8’s theorems alone: besides the `Print Assumptions` axioms it lists the kernel `Int63` primitives, `Asm.low_high_half`, `Events.external_functions_properties` and `inline_assembly_properties` (CompCert), `proof_irrelevance` and `proof_irr`, `eq_rect_eq`, `map__putmany_spec` and `map__split_spec` (bedrock2 compiler) and `MetricMinimalSatisfiesMetricPrimitives` (riscv-coq); the latter do not appear in the `Print Assumptions` listings of T8’s theorems, and the exact correspondence is not checked.
 
-Nothing is due: head `2a3c64b` is fully replayed (see above).
+Due: a full replay of a head containing `T8KernelQ` and `T8ConsQ` (`a4ea0ea` or later).
 
 Previous milestone: head `6508a47` (local, `KB=~/t8mm4-kb`, kernel of `main` e5fd499; `T8LinkLoop1`–`3`, `T8EcallSecond`, `T8EcallFirstConsFull`, `T8RoundGen`, `T8LoopRound`, `T8EcallLinkPRS` included): translation validation OK (`validate rc=0`, 449 theorems), 42 compilations, 56 constructors covered, six alterations refused. History: [tcb-journal.en.md](tcb-journal.en.md).
 
