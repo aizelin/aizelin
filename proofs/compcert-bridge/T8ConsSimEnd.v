@@ -1,11 +1,11 @@
 (** * T8 : le consommateur de bout en bout, du démarrage de l image aux rondes sans message, relié à CompCert (Asm)
 
-    PÉRIMÈTRE ET LIMITES. Ce fichier couvre les exécutions où CHAQUE [sys_recv] du consommateur, la première comprise, rend
-    0xFFFFFFFF (« aucun message »). L hypothèse [Hq] de [consumer_end_to_end] le dit : tout [ecall] de [sys_recv] (états [ECONC])
-    est suivi de [NM] (registre a1 = -1 à la reprise). [Hq] est FAUSSE dans l exécution réelle dès qu un message est en file pour
-    le consommateur : le noyau rend alors le message, et le théorème ne dit rien de ces exécutions. Le chemin avec message
-    ([sw] vers 0x1001200c) n a pas de sémantique CompCert ([sw_vint_stuck], docs/t8-plan.md) : le consommateur qui écrit sur le
-    port de sortie n est pas celui de ce fichier.
+    PÉRIMÈTRE ET LIMITES. Ce fichier démontre [consumer_end_to_end] SOUS l hypothèse [Hq] : tout [ecall] de [sys_recv] (états
+    [ECONC]) est suivi de [NM] (registre a1 = -1 à la reprise). [Hq] est FAUSSE dès la première reprise réelle : du démarrage de
+    l image, le premier [sys_recv] du consommateur rend [msgw 0] et non 0xFFFFFFFF ([T8ConsQ.consumer_first_recv_not_nm]). Donc
+    [consumer_end_to_end] est VIDE pour toute exécution réelle (vrai ex falso : [T8ConsEmpty.consumer_Hq_vide]) ; il ne dit rien
+    de l exécution réelle du consommateur au-delà de son démarrage. Le chemin avec message ([sw] vers 0x1001200c) n a pas de
+    sémantique CompCert ([sw_vint_stuck], docs/t8-plan.md).
 
     [RXC k R] : l exécution de CompCert (sémantique d [Asm], [T8Run2.runx_ok]) depuis l état initial [rs0], [m0] atteint [R] (à
     l étiquette 9) après [4 + 8 k] pas ([k] tours de boucle sans message). [SIMX k R s] : [RXC k R] et [SIMSC R s] ([T8ConsSimRounds] :
