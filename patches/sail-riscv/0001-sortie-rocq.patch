@@ -1,0 +1,160 @@
+diff --git a/handwritten_support/riscv_extras.v b/handwritten_support/riscv_extras.v
+index 86a7508..b31a49c 100644
+--- a/handwritten_support/riscv_extras.v
++++ b/handwritten_support/riscv_extras.v
+@@ -32,3 +32,9 @@ Definition sys_enable_experimental_extensions (_:unit) : bool := false.
+ Definition mults_vec {n} (l : mword n) (r : mword n) : mword (2 * n) := mults_vec l r.
+ Definition mult_vec {n} (l : mword n) (r : mword n) : mword (2 * n) := mult_vec l r.
+ Definition print_string (_ _:string) : unit := tt.
++
++(* Aizelin : la bibliothèque rocq-sail-stdpp 0.20.3 ne définit pas ces deux fonctions, que le modèle
++   déclare avec rocq: "Z.quot" et "Z.rem" (model/prelude/prelude.sail) mais que Sail 0.20.3 émet sous
++   le nom générique. *)
++Definition tdiv_int (a b : Z) : Z := Z.quot a b.
++Definition tmod_int (a b : Z) : Z := Z.rem a b.
+diff --git a/model/core/counters.sail b/model/core/counters.sail
+index e257aeb..c8848de 100644
+--- a/model/core/counters.sail
++++ b/model/core/counters.sail
+@@ -194,7 +194,8 @@ function read_mhpmevent(index : hpmidx) -> xlenbits = mhpmevent[index][(xlen - 1
+ // counter-increments-in-self-hpmevent-write configuration.
+ 
+ private enum event_csr = {EV_EVENT, EV_COUNTER}
+-register written_event_index : option((hpmidx, event_csr)) = None()
++register written_event_index : option(hpmidx) = None()
++register written_event_which : event_csr = EV_EVENT
+ 
+ // Called at the end of the step, after any events have been
+ // dispatched.
+@@ -205,7 +206,8 @@ function clear_written_event_index() -> unit =
+ function write_mhpmcounter(index : hpmidx, value : bits(64)) -> unit =
+   if sys_writable_hpm_counters[index] == 0b1 then {
+     mhpmcounter[index] = legalize_hpmcounter_value(value);
+-    written_event_index = Some(index, EV_COUNTER)
++    written_event_which = EV_COUNTER;
++    written_event_index = Some(index)
+   }
+ 
+ val event_csr_write_callback = pure {cpp: "event_csr_write_callback"} : (hpmidx, bits(64), bits(64)) -> unit
+@@ -218,7 +220,8 @@ function write_mhpmevent(index : hpmidx, value : bits(64)) -> unit =
+     let value = legalize_hpmevent(value);
+     mhpmevent[index] = value;
+ 
+-    written_event_index = Some(index, EV_EVENT);
++    written_event_which = EV_EVENT;
++    written_event_index = Some(index);
+ 
+     // C++ callback to update the [selector -> counter register(s)] map.
+     event_csr_write_callback(index, selector_value(old_value), selector_value(value))
+@@ -283,15 +286,15 @@ function dispatchEventCounter(index : hpmidx, event_priv : Privilege) -> unit =
+     if is_inhibited_bit == 0b1 then return ();
+   };
+ 
+-  match written_event_index {
++  match (written_event_index, written_event_which) {
+     // Ensure that an event does not increment a counter that was
+     // written by the current instruction.
+-    Some(idx, EV_COUNTER) => if idx == index then return (),
++    (Some(idx), EV_COUNTER) => if idx == index then return (),
+     // The mhpmevent was written by the current instruction.
+-    Some(idx, EV_EVENT)   => if idx == index & not(plat_hpmcounter_increments_in_self_hpmevent_write)
++    (Some(idx), EV_EVENT)   => if idx == index & not(plat_hpmcounter_increments_in_self_hpmevent_write)
+                              then return (),
+     // Event CSRs were undisturbed by the current instruction; proceed.
+-    None()                => (),
++    (None(), _)           => (),
+   };
+ 
+   let index_bits  : bits(5) = to_bits(index);
+diff --git a/model/extensions/Sdtrig/sdtrig_control.sail b/model/extensions/Sdtrig/sdtrig_control.sail
+index 8f478e8..1babe21 100644
+--- a/model/extensions/Sdtrig/sdtrig_control.sail
++++ b/model/extensions/Sdtrig/sdtrig_control.sail
+@@ -86,10 +86,10 @@ function match_icount_triggers(priv : Privilege, reentrance : bool) -> unit = {
+           // `write_sets_pending` as true) or might not
+           // (`write_sets_pending` as false) be set.  If that write
+           // updated `pending`, that value may be overridden.
+-          let set_pending : bool = match written_trigger_index {
+-            Some(idx, TDATA1) => idx != i | icount_self_write_sets_pending,
+-            Some(_, _)        => true,
+-            None()            => true,
++          let set_pending : bool = match (written_trigger_index, written_trigger_which) {
++            (Some(idx), TDATA1) => idx != i | icount_self_write_sets_pending,
++            (Some(_), _)      => true,
++            (None(), _)       => true,
+           };
+ 
+           // As implemented, this trigger cannot match for multiple
+@@ -617,19 +617,21 @@ function update_triggers() -> unit = {
+     return ();
+   };
+ 
+-  match written_trigger_index {
+-    None()    => (),
+-    Some(idx, TDATA1) => {
++  match (written_trigger_index, written_trigger_which) {
++    (None(), _)    => (),
++    (Some(idx), TDATA1) => {
++      if 0 <= idx & idx < num_triggers then {
+       match triggers[idx] {
+         T_icount(t) => match t.new_count {
+           Some(c) => triggers[idx] = T_icount({t with count = c, new_count = None(), active = true}),
+           None()  => assert(t.active),
+         },
+         _ => (),
++      }
+       };
+       written_trigger_index = None()
+     },
+-    Some(_) => {
++    (Some(_), _) => {
+       written_trigger_index = None()
+     },
+   };
+diff --git a/model/extensions/Sdtrig/sdtrig_regs.sail b/model/extensions/Sdtrig/sdtrig_regs.sail
+index 3f243b6..13739e7 100644
+--- a/model/extensions/Sdtrig/sdtrig_regs.sail
++++ b/model/extensions/Sdtrig/sdtrig_regs.sail
+@@ -26,8 +26,10 @@ function clause write_CSR(0x7a0, value) = {
+ // If a trigger is written to by a CSR write, it might need processing
+ // after the current instruction has finished (e.g. the count for
+ // `icount` triggers).  Store the index to be processed.
+-private enum tdata = {TDATA1, TDATA2, TDATA3}
+-register written_trigger_index : option((trigger_index, tdata)) = None()
++enum tdata = {TDATA1, TDATA2, TDATA3}
++type written_trigger_idx = range(0, 15)
++register written_trigger_index : option(written_trigger_idx) = None()
++register written_trigger_which : tdata = TDATA1
+ 
+ mapping clause csr_name_map = 0x7a1  <-> "tdata1"
+ function clause is_CSR_accessible(0x7a1, _, _) = currentlyEnabled(Ext_Sdtrig)
+@@ -42,7 +44,8 @@ function clause write_CSR(0x7a1, value) = {
+   let t = triggers[idx];
+   let t = trigger_write_tdata1(idx, t, value);
+   triggers[idx] = t;
+-  written_trigger_index = Some(idx, TDATA1);
++  written_trigger_which = TDATA1;
++  written_trigger_index = Some(idx);
+   Ok(tdata1_of_trigger(t))
+ }
+ 
+@@ -58,7 +61,8 @@ function clause write_CSR(0x7a2, value) = {
+   assert(idx < num_triggers, "write(tdata2): out-of-range tselect: " ^ bits_str(tselect));
+   let t = trigger_write_tdata2(idx, triggers[idx], value);
+   triggers[idx] = t;
+-  written_trigger_index = Some(idx, TDATA2);
++  written_trigger_which = TDATA2;
++  written_trigger_index = Some(idx);
+   Ok(tdata2_of_trigger(t))
+ }
+ 
+@@ -74,7 +78,8 @@ function clause write_CSR(0x7a3, value) = {
+   assert(idx < num_triggers, "write(tdata3): out-of-range tselect: " ^ bits_str(tselect));
+   let t = trigger_write_tdata3(idx, triggers[idx], value);
+   triggers[idx] = t;
+-  written_trigger_index = Some(idx, TDATA3);
++  written_trigger_which = TDATA3;
++  written_trigger_index = Some(idx);
+   Ok(tdata3_of_trigger(t))
+ }
+ 
