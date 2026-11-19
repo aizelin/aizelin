@@ -148,7 +148,8 @@ Section S.
     Memory.load_Z (width := 32) (getMem (MetricRiscvMachine.getMachine (mpbase s))) (spc s) 4 = Some (uint w) ->
     exists s3 s4 s5, same5 s s3 /\ sregs s3 = sregs s /\ exec_free (Execute.execute (decode RV32IM (uint w))) s3 = ONormal tt s4 /\
       exec_free (run1 RV32IM) s = ONormal tt s5 /\ sregs s5 = sregs s4 /\ spc s5 = snpc s4 /\ snpc s5 = Zmod.add (snpc s4) 4 /\
-      mpcsrs s5 = mpcsrs s4.
+      mpcsrs s5 = mpcsrs s4 /\
+      getMem (MetricRiscvMachine.getMachine (mpbase s5)) = getMem (MetricRiscvMachine.getMachine (mpbase s4)).
   Proof.
     intros Hleak Hex Hg Hx Hl.
     pose proof (uint_range32 w) as Rw.
@@ -181,7 +182,7 @@ Section S.
     match goal with |- context [exec_free ?m s4] =>
       destruct (exec_endcycle m s4 eq_refl) as (s5 & E6 & R1 & R2 & R3 & R4 & R5 & R6); rewrite E6 end.
     exists s3, s4, s5.
-    refine (conj _ (conj _ (conj _ (conj eq_refl (conj R1 (conj R2 (conj R3 R4))))))).
+    refine (conj _ (conj _ (conj _ (conj eq_refl (conj R1 (conj R2 (conj R3 (conj R4 R6)))))))).
     - exact (same5_trans _ _ _ S1 (same5_trans _ _ _ S1b (same5_trans _ _ _ S2 (same5_trans _ _ _ S3 S4)))).
     - rewrite G4, G3, G2, G1b. exact G1.
     - exact E5.
