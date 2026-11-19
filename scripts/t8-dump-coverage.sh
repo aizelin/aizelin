@@ -1,4 +1,5 @@
 #!/bin/bash
+ulimit -c 0
 # T8 : couverture du dumper de l'Asm (patches/compcert/0001-riscv-asmtojson.patch).
 # Compile avec `ccomp -sdump` les programmes C de tests/dump/ et les deux programmes de sw/user/, à -O0, -O1 et -O2, avec et
 # sans -fno-pie, et exige, pour chacun, que le JSON de l'AST (Asm après Asmexpand) et le texte .s de TargetPrinter.ml disent

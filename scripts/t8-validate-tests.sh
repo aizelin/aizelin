@@ -1,4 +1,5 @@
 #!/bin/bash
+ulimit -c 0
 # T8 : validation de traduction sur les programmes de test de tests/dump/ (toutes les formes entières RV32IM que CompCert émet,
 # sauf Pbtbl) : pour chaque fonction, les mots du binaire lié, décodés par riscv-coq, sont l'expansion (T8Validate.expand) de
 # l'Asm de CompCert dumpé (AST de `ccomp -sdump`, recoupé avec le texte .s), et chaque retournement d'un bit du code est refusé.

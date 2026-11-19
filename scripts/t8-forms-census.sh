@@ -1,4 +1,5 @@
 #!/bin/bash
+ulimit -c 0
 # T8 : recensement des mnémoniques émis par CompCert (-O1 -fno-fpu) sur tests/t8/*.c, à comparer à la liste des formes couvertes
 # par la simulation (docs/t8-compcert-riscv-coq-cadrage.md, « Formes d'instruction couvertes »).
 # Usage : CCDIR=... scripts/t8-forms-census.sh [OUT]      (CCDIR = CompCert construit par setup-compcert.sh)

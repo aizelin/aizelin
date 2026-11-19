@@ -1,4 +1,5 @@
 #!/bin/bash
+ulimit -c 0
 # T8 (lot L6) : rejeu complet de la validation de traduction dans un CLONE NEUF, en une commande.
 # Clone le dépôt à la révision demandée, construit (ou réutilise) CompCert patché, lance scripts/t8-validate.sh
 # (dont la couverture du dumper et, par défaut, la validation des programmes de test), garde le journal et relève
