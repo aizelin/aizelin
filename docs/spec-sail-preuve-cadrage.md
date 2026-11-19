@@ -98,7 +98,7 @@ scripts/sail-proof.sh
 **Rejeu en une passe, dans un clone neuf.** `scripts/sail-replay-neuf.sh SOURCE REV BED CACHE SORTIE [JOBS]` clone la tête à rejouer dans un répertoire neuf
 (aucun `.vo` ni journal de preuve), reprend du cache d'un rejeu précédent seulement les étapes 1 à 3 de `sail-proof.sh` (sources de Sail, sortie Rocq, bibliothèques,
 modèle compilé), puis lance `scripts/sail-proof.sh` une fois avec `JOBS=N` : les modules sont construits en parallèle par `scripts/sail-pbuild.py` dans cette même
-invocation (`ulimit -c 0`, 8 Go virtuels au plus par module), puis les contrôles. La dernière ligne du journal `SORTIE/replay.log` est `EXIT=<code> elapsed=<s>`.
+invocation (`ulimit -c 0`, 10 Go virtuels au plus par module), puis les contrôles. La dernière ligne du journal `SORTIE/replay.log` est `EXIT=<code> elapsed=<s>`.
 Ce rejeu, et non un rejeu complété en plusieurs reprises, est celui qui compte pour la relecture. Exécuté une fois sur la tête 98e5f55 (§5 quinquies).
 
 **Mémoire.** `SailInvMsCsr.v` dépassait 10 Go résidents (« out of memory » à 12 Go virtuels) : `wr_ms_keep` dépliait par `cbv`/`cbn` cinq écrivains imbriqués de `PrivRegs` sur vingt et un champs, et `repeat split` testait chaque égalité par conversion. Les projections des écrivains sont maintenant des lemmes engendrés (`SailMsFields.v`, base `msk`, `scripts/sail-gen-ms-fields.py`) : le fichier compile en 5 s et 0,6 Go. Les rejeux de pc2 de ce soir (2026-11-17) où il figurait avaient donc échoué sur ce fichier ; les rejeux complets antérieurs l'avaient compilé sans plafond de mémoire (pic non relevé). Les préconstructions parallèles du soir omettaient les modules `SailDec_*` et `SailFull_*` (boucles du script) et ne valent rien pour eux. Règle : `ulimit -c 0` avant toute compilation (un vidage de Rocq tué faute de mémoire fait plusieurs Go dans `Temp\wsl-crashes`) ; `sail-proof.sh` le fait.
@@ -355,7 +355,7 @@ Limite : les modules n'ont pas été compilés en une seule passe depuis zéro :
 ## 5 quinquies. Rejeu en une passe de la tête 98e5f55, clone neuf (pc2, 2026-11-18)
 
 Vert : `EXIT=0`, 5 127 s (85 min). `scripts/sail-replay-neuf.sh` depuis un paquet git de la branche, clone neuf sans `.vo` ni journal de preuve, seuls les étapes 1 à 3 de
-`sail-proof.sh` (sources de Sail, sortie Rocq, bibliothèques, modèle compilé) reprises d'un rejeu antérieur, `JOBS=3`, 8 Go virtuels au plus par module, `ulimit -c 0`.
+`sail-proof.sh` (sources de Sail, sortie Rocq, bibliothèques, modèle compilé) reprises d'un rejeu antérieur, `JOBS=3`, 10 Go virtuels au plus par module, `ulimit -c 0`.
 Les 255 modules de `proofs/sail` sont construits dans cette seule invocation (255 `.vo`, aucun `Admitted`) ; puis les contrôles de `scripts/sail-proof.sh` : 7 théorèmes
 d'équivalence, `equiv_BTYPE`, `equiv_JAL`, `equiv_JALR` ; 183 lemmes de décodage et de ponts clos ; chacun des 37 `full_*` sans axiome ajouté à son énoncé ; équivalences et
 `full_*` des huit accès mémoire ; **201 théorèmes d'invariant, de `mtvec` et de `mstatus`** ; le modèle faussé est refusé.
@@ -379,6 +379,8 @@ Les 128 valeurs de l'opcode se partagent entre 117 opcodes qu'aucune instruction
 - **Opcodes traités** : `SailDecH_<XX>.v` (engendrés par `scripts/sail-gen-dec-handled.py`, outils dans `SailDecHLib.v`) : un parcours par opcode qui ne se sépare qu'aux clauses du même opcode (le bloc rend `None` :
   la chaîne continue ; le bloc rend `Some X` : `X` est de la classe). Mesure : 2 min 10 s à 3 min 5 s et 5 Go par opcode, soit environ 30 min pour les 11 (la couverture par cellules fines en aurait demandé 163, environ 14 h).
   `SailDecJunction.v` assemble les 128 valeurs (1 s).
-- **Ce que la classe ne dit pas** : `class_ast` accepte tout numéro de CSR (seuls ceux de `csr_handled` ont un `InvM_CSR_*`, §5 ter), `SRET` (décodé, puis refusé à l'exécution : `SailInvIllegal.InvM_SRET` en mode Machine, `InvM_illegal_trap` en est le cœur ; le mode U n'est pas traité) et `FENCE_TSO` ;
+- **CSR inconnus** : pour tout numéro que la spécification ne connaît pas (`csr_exists` faux, 3 967 numéros), `SailCsrUndef.csr_undef_check` (sans axiome ; engendré par `scripts/sail-gen-csr-undef.py`) : le contrôle d'accès de Sail refuse en mode Machine ;
+  `SailCsrUndefTrap.InvM_CSR_undef_{reg,imm}` : trap illégal des deux côtés et `InvM` conservé. 192 numéros que `is_CSR_accessible` mentionne ou que ses tranches atteignent sont traités un par un par calcul (6 s), les 3 775 autres par un lemme d'ensemble (7 s).
+- **Ce que la classe ne dit pas** : `class_ast` accepte tout numéro de CSR ; ceux que la spécification connaît (129) et qui n'ont pas de `InvM_CSR_*` (`mhpmcounter3..31` et parties hautes, `mhpmevent3..31`, `mcounteren`, `menvcfg`, `mstatush`, identifiants en lecture seule : §5 ter) restent des lacunes nommées ; `SRET` (décodé, puis refusé à l'exécution : `SailInvIllegal.InvM_SRET` en mode Machine, `InvM_illegal_trap` en est le cœur ; le mode U n'est pas traité) et `FENCE_TSO` ;
   la jonction n'établit pas que l'exécution de chaque classe est couverte pour toutes les valeurs des champs (les `InvM_*` portent leurs hypothèses propres).
 - **Rejeu** : ces modules (une quinzaine de fichiers, environ 45 min de calcul à 5 Go) sont dans `scripts/sail-proof.sh` ; ils n'ont pas encore été rejoués en une passe (clone neuf).

@@ -8,13 +8,13 @@
 #            (sources de Sail patchées, sortie Rocq retouchée, bibliothèques stdpp/SailStdpp, modèle compilé) : sail-riscv, gen, lib, model, .stamp,
 #            config-coeur.json ; aucun journal ni .vo de preuve n'est repris
 #   SORTIE : répertoire à créer (clone, répertoire de travail et journal y sont mis)
-#   JOBS   : travailleurs de la préconstruction parallèle (défaut 6) ; mémoire : jusqu'à 8 Go virtuels chacun, vidages mémoire interdits
+#   JOBS   : travailleurs de la préconstruction parallèle (défaut 3 : cinq modules pèsent 5 Go résidents) ; mémoire : jusqu'à 10 Go virtuels chacun (5 Go résidents pour les plus lourds : un plafond de 6,5 Go fait échouer Rocq en silence), vidages mémoire interdits
 #
 # Le clone est neuf : aucun .vo ni journal de preuve ne préexiste ; scripts/sail-proof.sh est lancé une fois, avec JOBS (préconstruction
 # parallèle intégrée, voir son en-tête) puis ses contrôles ; la ligne finale du journal est « EXIT=<code> elapsed=<s> ».
 set -euo pipefail
 ulimit -c 0
-SRC="${1:?source}"; REV="${2:?rev}"; BED="${3:?bedrock2}"; CACHE="${4:?cache}"; OUT="${5:?sortie}"; JOBS="${6:-6}"
+SRC="${1:?source}"; REV="${2:?rev}"; BED="${3:?bedrock2}"; CACHE="${4:?cache}"; OUT="${5:?sortie}"; JOBS="${6:-3}"
 test ! -e "$OUT" || { echo "ERREUR : $OUT existe déjà (un clone neuf demande un répertoire neuf)"; exit 1; }
 mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
 if [ -f "$SRC" ]; then
