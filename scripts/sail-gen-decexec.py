@@ -153,11 +153,149 @@ Qed.
 '''
     sys.stdout.write(hdr.replace('\\\\', '\\'))
 
+def gen_b():
+    IMM13 = "concat_vec (concat_vec (concat_vec (concat_vec (subrange_vec_dec w 31 31) (subrange_vec_dec w 7 7)) (subrange_vec_dec w 30 25)) (subrange_vec_dec w 11 8)) ('b\"0\" : mword 1)"
+    IMM21 = "concat_vec (concat_vec (concat_vec (concat_vec (subrange_vec_dec w 31 31) (subrange_vec_dec w 19 12)) (subrange_vec_dec w 20 20)) (subrange_vec_dec w 30 21)) ('b\"0\" : mword 1)"
+    rs2, rs1, rd = R % (24, 20), R % (19, 15), R % (11, 7)
+    br = [("BEQ", 0), ("BNE", 1), ("BLT", 4), ("BGE", 5), ("BLTU", 6), ("BGEU", 7)]
+    reqs = " ".join("Aizelin.Sail.SailDec_%s Aizelin.Sail.SailFull_%s" % (n, n) for n, _ in br + [("JAL", 0), ("JALR", 0)])
+    hdr = '''(** * Décodage puis exécution des branchements conditionnels, de JAL et de JALR : [InvM] conservé (engendré par scripts/sail-gen-decexec.py B)
+
+    [InvM_decexec_<I>] pour BEQ, BNE, BLT, BGE, BLTU, BGEU, JAL et JALR, [InvM_decexec_branch] pour la disjonction [fam_branch w] des six branchements conditionnels :
+    pour tout mot [w] de la famille, [encdec_backwards] puis [execute] du modèle Sail et [decode RV32IM] puis [exec_free] de la spécification réussissent, les états
+    finaux sont en relation ([rel2] : [rel] et [nextPC] = [snpc]) et [InvM] est conservé.  Hypothèses explicites, celles de [full_<I>] : cible alignée sur 4 quand le saut
+    est pris (branchements : [branch_hyp w st], un conjoint par instruction) ; JAL et JALR : [snpc s = spc s + 4] et cible alignée.  Un saut désaligné n'est pas couvert
+    (le modèle Sail lève alors une exception d'adresse non alignée).
+
+    Ce n'est pas un pas complet : ni fetch, ni retrait, ni entrée en trap ne sont dans l'énoncé.
+
+    [fam_branch_spec], [fam_jal_spec], [fam_jalr_spec] : tout mot de la famille est décodé par la spécification en une instruction de la classe.  [wit_branch_<I>] : un
+    mot concret de la famille décodé en l'instruction attendue.  Réciproque non démontrée : un mot que la spécification décode dans la classe est dans la famille.
+
+    Axiomes : ceux des [full_<I>] et de [SailInvNoncsr]. *)
+
+From Stdlib Require Import ZArith List Lia.
+From stdpp Require Import bitvector.
+From SailStdpp Require Import Base.
+Require Import Stdlib.Zmod.Zmod Stdlib.Zmod.Bits.
+Require Import coqutil.Map.Interface coqutil.Word.Bitwidth coqutil.Word.Bitwidth32.
+Require Import riscv.Utility.Utility riscv.Utility.BitSlice riscv.Spec.Decode riscv.Spec.Execute.
+Require Import riscv.Platform.RiscvMachine riscv.Platform.MetricRiscvMachine.
+Require Import processor.PrivPlatform processor.SpecExec.
+Require Import Riscv.rv32d_types Riscv.rv32d.
+Require Import Aizelin.Sail.SailRun Aizelin.Sail.SailBits Aizelin.Sail.SailBitsZ Aizelin.Sail.SailExec
+  Aizelin.Sail.SailArith Aizelin.Sail.SailSpec Aizelin.Sail.SailEquiv Aizelin.Sail.SailDecode Aizelin.Sail.SailDecodeZLemmas
+  Aizelin.Sail.SailJump Aizelin.Sail.SailSpecJump Aizelin.Sail.SailSpecJump2 Aizelin.Sail.SailEquivJump Aizelin.Sail.SailEquivJump2
+  Aizelin.Sail.SailJalrBits Aizelin.Sail.SailJumpBridge Aizelin.Sail.SailRegs
+  Aizelin.Sail.SailFrame Aizelin.Sail.SailInv Aizelin.Sail.SailInvMs Aizelin.Sail.SailInvNoncsr
+  %s.
+Import Defs.
+Local Open Scope Z_scope.
+''' % reqs
+    out = [hdr]
+    out.append("Definition fam_branch (w: mword 32) : Prop :=\n  " + " \\/\n  ".join("known w 0x707F 0x%X" % (0x63 | (f3 << 12)) for _, f3 in br) + ".\n")
+    out.append("Definition fam_jal (w: mword 32) : Prop := known w 0x7F 0x6F.\nDefinition fam_jalr (w: mword 32) : Prop := known w 0x707F 0x67.\n")
+    out.append('''Definition spec_branch_inst (i: Instruction) : Prop :=
+  match i with IInstruction (Beq _ _ _) | IInstruction (Bne _ _ _) | IInstruction (Blt _ _ _) | IInstruction (Bge _ _ _) | IInstruction (Bltu _ _ _) | IInstruction (Bgeu _ _ _) => True | _ => False end.
+Definition spec_jal_inst (i: Instruction) : Prop := match i with IInstruction (Jal _ _) => True | _ => False end.
+Definition spec_jalr_inst (i: Instruction) : Prop := match i with IInstruction (Jalr _ _ _) => True | _ => False end.
+''')
+    hyps = []
+    for n, f3 in br:
+        hyps.append("(known w 0x707F 0x%X -> (sail_bop %s (sget st (ridx (%s))) (sget st (ridx (%s))) = true -> uint (add_vec (st PC) (sign_extend' 32 (%s))) mod 4 = 0))"
+                    % (0x63 | (f3 << 12), n, rs1, rs2, IMM13))
+    out.append("Definition branch_hyp (w: mword 32) (st: sstate) : Prop :=\n  " + " /\\\n  ".join(hyps) + ".\n")
+    out.append("Section B.\n  Context {Mem: map.map W Init.Byte.byte} {Registers: map.map Register W}.\n  Context {Regs_ok: map.ok Registers}.\n  Local Notation rel2 := (@rel2 Mem Registers).\n")
+    for n, f3 in br:
+        m, v = 0x707F, 0x63 | (f3 << 12)
+        hyp = "(sail_bop %s (sget st (ridx (%s))) (sget st (ridx (%s))) = true -> uint (add_vec (st PC) (sign_extend' 32 (%s))) mod 4 = 0)" % (n, rs1, rs2, IMM13)
+        out.append('''  Theorem InvM_decexec_%(n)s (w: mword 32) (st: sstate) (s: MPrivMachine) : known w 0x%(m)X 0x%(v)X -> InvM st (mpcsrs s) -> rel2 st s ->
+    %(hyp)s ->
+    exists st' s', run (encdec_backwards w >>= fun i => execute i) st = Some (RETIRE_SUCCESS, st')
+      /\\ exec_free (Execute.execute (decode RV32IM (uint w))) s = ONormal tt s'
+      /\\ rel2 st' s' /\\ InvM st' (mpcsrs s').
+  Proof.
+    intros Hk HI Hrel Hal.
+    destruct (full_%(n)s w st s Hk Hrel Hal) as (st' & s' & R & E & Rel).
+    exists st', s'. refine (conj R (conj E (conj Rel _))).
+    assert (Hs : prot_same st st').
+    { rewrite run_bind, (dec_%(n)s w st Hk) in R. cbv iota beta in R.
+      rewrite execute_BTYPE_dispatch in R. exact (nw_run _ st st' _ (nw_BTYPE _ _ _ _) R). }
+    rewrite (rdec_%(n)s (uint w) Hk) in E.
+    exact (finish_I _ st st' s s' Hs HI E).
+  Qed.
+''' % dict(n=n, m=m, v=v, hyp=hyp))
+    hj = "snpc s = Zmod.add (spc s) (ZToReg 4) -> uint (add_vec (st PC) (sign_extend' 32 (%s))) mod 4 = 0" % IMM21
+    hjr = "snpc s = Zmod.add (spc s) (ZToReg 4) -> uint (jalr_target (sget st (ridx (%s))) (subrange_vec_dec w 31 20)) mod 4 = 0" % rs1
+    for n, m, v, hh, disp, nwc in [("JAL", 0x7F, 0x6F, hj, "JAL", "nw_JAL _ _"), ("JALR", 0x707F, 0x67, hjr, "JALR", "nw_JALR _ _ _")]:
+        out.append('''  Theorem InvM_decexec_%(n)s (w: mword 32) (st: sstate) (s: MPrivMachine) : known w 0x%(m)X 0x%(v)X -> InvM st (mpcsrs s) -> rel2 st s ->
+    %(hh)s ->
+    exists st' s', run (encdec_backwards w >>= fun i => execute i) st = Some (RETIRE_SUCCESS, st')
+      /\\ exec_free (Execute.execute (decode RV32IM (uint w))) s = ONormal tt s'
+      /\\ rel2 st' s' /\\ InvM st' (mpcsrs s').
+  Proof.
+    intros Hk HI Hrel Hinv Hal.
+    destruct (full_%(n)s w st s Hk Hrel Hinv Hal) as (st' & s' & R & E & Rel).
+    exists st', s'. refine (conj R (conj E (conj Rel _))).
+    assert (Hs : prot_same st st').
+    { rewrite run_bind, (dec_%(n)s w st Hk) in R. cbv iota beta in R.
+      rewrite execute_%(disp)s_dispatch in R. exact (nw_run _ st st' _ (%(nwc)s) R). }
+    rewrite (rdec_%(n)s (uint w) Hk) in E.
+    exact (finish_I _ st st' s s' Hs HI E).
+  Qed.
+''' % dict(n=n, m=m, v=v, hh=hh, disp=disp, nwc=nwc))
+    out.append('''  Theorem InvM_decexec_branch (w: mword 32) (st: sstate) (s: MPrivMachine) : fam_branch w -> InvM st (mpcsrs s) -> rel2 st s -> branch_hyp w st ->
+    exists st' s', run (encdec_backwards w >>= fun i => execute i) st = Some (RETIRE_SUCCESS, st')
+      /\\ exec_free (Execute.execute (decode RV32IM (uint w))) s = ONormal tt s'
+      /\\ rel2 st' s' /\\ InvM st' (mpcsrs s').
+  Proof.
+    intros Hw HI Hrel Hh. unfold fam_branch in Hw. unfold branch_hyp in Hh.
+    destruct Hh as (H1 & H2 & H3 & H4 & H5 & H6).
+''')
+    pat = "Hk"
+    for _ in range(5):
+        pat = "[Hk|" + pat + "]"
+    out.append("    destruct Hw as %s.\n" % pat)
+    for i, (n, _) in enumerate(br):
+        out.append("    - exact (InvM_decexec_%s w st s Hk HI Hrel (H%d Hk)).\n" % (n, i + 1))
+    out.append("  Qed.\nEnd B.\n")
+    # sens direct : la famille est décodée dans la classe
+    out.append("\nLemma fam_branch_spec (w: mword 32) : fam_branch w -> spec_branch_inst (decode RV32IM (uint w)).\nProof.\n  intros Hw. unfold fam_branch in Hw.\n")
+    out.append("  destruct Hw as %s.\n" % pat)
+    for n, _ in br:
+        out.append("  - rewrite (rdec_%s (uint w) Hk). exact I.\n" % n)
+    out.append("Qed.\n")
+    out.append("Lemma fam_jal_spec (w: mword 32) : fam_jal w -> spec_jal_inst (decode RV32IM (uint w)).\nProof. intros Hk. rewrite (rdec_JAL (uint w) Hk). exact I. Qed.\n")
+    out.append("Lemma fam_jalr_spec (w: mword 32) : fam_jalr w -> spec_jalr_inst (decode RV32IM (uint w)).\nProof. intros Hk. rewrite (rdec_JALR (uint w) Hk). exact I. Qed.\n")
+    out.append("\n(** Témoins : un mot concret de la famille (champs nuls), décodé par la spécification en l'instruction attendue. *)\n")
+    for n, f3 in br:
+        v = 0x63 | (f3 << 12)
+        out.append('''Lemma wit_branch_%(n)s : fam_branch (Ox"%(v)08X" : mword 32) /\\ decode RV32IM (uint (Ox"%(v)08X" : mword 32)) = IInstruction (%(c)s 0 0 0).
+Proof.
+  split.
+  - unfold fam_branch, known. vm_compute. repeat first [reflexivity | (left; reflexivity) | right].
+  - vm_compute. reflexivity.
+Qed.
+''' % dict(n=n, v=v, c=n.capitalize()))
+    out.append('''Lemma wit_branch_JAL : fam_jal (Ox"0000006F" : mword 32) /\\ decode RV32IM (uint (Ox"0000006F" : mword 32)) = IInstruction (Jal 0 0).
+Proof. split; [unfold fam_jal, known; vm_compute; reflexivity | vm_compute; reflexivity]. Qed.
+Lemma wit_branch_JALR : fam_jalr (Ox"00000067" : mword 32) /\\ decode RV32IM (uint (Ox"00000067" : mword 32)) = IInstruction (Jalr 0 0 0).
+Proof. split; [unfold fam_jalr, known; vm_compute; reflexivity | vm_compute; reflexivity]. Qed.
+''')
+    sys.stdout.write("\n".join(out))
+
+
 fam = sys.argv[1] if len(sys.argv) > 1 else ""
+if fam == "B":
+    gen_b()
+    sys.exit(0)
 if fam == "--names":
     ns = ["InvM_decexec_%s" % r[0] for r in rows] + ["InvM_decexec_compute", "fam_compute_spec"] + ["wit_compute_%s" % r[0] for r in rows]
     ns += ["InvM_decexec_FENCE", "InvM_decexec_FENCE_TSO", "InvM_decexec_FENCEI", "InvM_decexec_fence", "fam_fence_spec",
            "wit_fence_FENCE", "wit_fence_FENCE_TSO", "wit_fence_FENCEI"]
+    bn = ["BEQ", "BNE", "BLT", "BGE", "BLTU", "BGEU"]
+    ns += ["InvM_decexec_%s" % n for n in bn + ["JAL", "JALR"]] + ["InvM_decexec_branch", "fam_branch_spec", "fam_jal_spec", "fam_jalr_spec"]
+    ns += ["wit_branch_%s" % n for n in bn + ["JAL", "JALR"]]
     print(" ".join(ns))
     sys.exit(0)
 if fam == "C":
