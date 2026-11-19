@@ -12,6 +12,9 @@ CCDIR=${CCDIR:-$HOME/compcert}
 if [ ! -d "$CCDIR" ]; then git clone -q https://github.com/AbsInt/CompCert.git "$CCDIR"; fi
 cd "$CCDIR"; git checkout -q "$COMPCERT_REV"
 command -v menhir >/dev/null || opam install -y menhir
+# Patch Aizelin : riscV/AsmToJSON.ml (vide dans CompCert) écrit l'AST de l'Asm pour `ccomp -sdump` (lot T8-L4).
+git checkout -q -- riscV/AsmToJSON.ml
+git apply "$root/patches/compcert/0001-riscv-asmtojson.patch"
 sed -i 's/model_options="-mabi=ilp32d"/model_options="-march=rv32imafd -mabi=ilp32d"/' configure
 ./configure rv32-linux -toolprefix riscv64-unknown-elf- -ignore-coq-version -clightgen
 make -j"${JOBS:-4}"

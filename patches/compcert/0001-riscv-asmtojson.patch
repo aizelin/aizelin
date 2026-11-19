@@ -1,0 +1,176 @@
+diff --git a/riscV/AsmToJSON.ml b/riscV/AsmToJSON.ml
+index 8a6a97a7..15bfa119 100644
+--- a/riscV/AsmToJSON.ml
++++ b/riscV/AsmToJSON.ml
+@@ -10,14 +10,165 @@
+ (*                                                                     *)
+ (* *********************************************************************)
+ 
+-(* Simple functions to serialize RISC-V Asm to JSON *)
++(* Serialization of RISC-V Asm (after Asmexpand) to JSON, for -sdump.
++   Written for the Aizelin project (patches/compcert/0001-riscv-asmtojson.patch),
++   on the model of arm/AsmToJSON.ml.  Each instruction is dumped from the
++   internal [Asm.instruction] constructor, not from the text printed by
++   TargetPrinter.  Constructors outside the integer RV32IM subset are dumped
++   as "Unsupported" (the reader refuses them). *)
+ 
+-(* Dummy function *)
+-let destination: string option ref = ref None
++open Asm
++open AST
++open BinNums
++open Camlcoq
++open Json
+ 
+-let sdump_folder = ref ""
++module StringSet = Set.Make(String)
++
++let mnemonic_names = StringSet.of_list
++  [ "Pmv"; "Paddiw"; "Psltiw"; "Psltiuw"; "Pandiw"; "Poriw"; "Pxoriw";
++    "Pslliw"; "Psrliw"; "Psraiw"; "Pluiw"; "Paddw"; "Psubw"; "Pmulw";
++    "Pmulhw"; "Pmulhuw"; "Pdivw"; "Pdivuw"; "Premw"; "Premuw"; "Psltw";
++    "Psltuw"; "Pandw"; "Porw"; "Pxorw"; "Psllw"; "Psrlw"; "Psraw";
++    "Pj_l"; "Pj_s"; "Pj_r"; "Pjal_s"; "Pjal_r";
++    "Pbeqw"; "Pbnew"; "Pbltw"; "Pbltuw"; "Pbgew"; "Pbgeuw";
++    "Plb"; "Plbu"; "Plh"; "Plhu"; "Plw"; "Plw_a"; "Psb"; "Psh"; "Psw"; "Psw_a";
++    "Pcsel"; "Pseqw"; "Psnew";
++    "Pfence"; "Plabel"; "Ploadsymbol"; "Ploadsymbol_high"; "Pbtbl"; "Pnop";
++    "Pcfi_adjust"; "Pcfi_rel_offset"; "Unsupported" ]
++
++type instruction_arg =
++  | Ireg of ireg
++  | Ireg0 of ireg0
++  | Imm of Integers.Int.int
++  | Ofs of offset
++  | ALabel of positive
++  | Atom of ident
++  | Symbol of ident * Integers.Ptrofs.int
++
++let int_reg_name = function
++  | X1  -> "x1"  | X2  -> "x2"  | X3  -> "x3"
++  | X4  -> "x4"  | X5  -> "x5"  | X6  -> "x6"  | X7  -> "x7"
++  | X8  -> "x8"  | X9  -> "x9"  | X10 -> "x10" | X11 -> "x11"
++  | X12 -> "x12" | X13 -> "x13" | X14 -> "x14" | X15 -> "x15"
++  | X16 -> "x16" | X17 -> "x17" | X18 -> "x18" | X19 -> "x19"
++  | X20 -> "x20" | X21 -> "x21" | X22 -> "x22" | X23 -> "x23"
++  | X24 -> "x24" | X25 -> "x25" | X26 -> "x26" | X27 -> "x27"
++  | X28 -> "x28" | X29 -> "x29" | X30 -> "x30" | X31 -> "x31"
++
++let pp_ireg pp r =
++  pp_jsingle_object pp "Register" pp_jstring (int_reg_name r)
++
++let pp_ireg0 pp = function
++  | X0 -> pp_jsingle_object pp "Register" pp_jstring "x0"
++  | X r -> pp_ireg pp r
++
++let pp_label pp l =
++  pp_jsingle_object pp "Label" pp_jint32 (P.to_int32 l)
++
++let pp_symbol pp (id, ofs) =
++  pp_jobject_start pp;
++  pp_jmember ~first:true pp "Name" pp_atom id;
++  pp_jmember pp "Offset" pp_int ofs;
++  pp_jobject_end pp
++
++let pp_offset pp = function
++  | Ofsimm n -> pp_jsingle_object pp "Integer" pp_int n
++  | Ofslow (id, ofs) -> pp_jsingle_object pp "Ofslow" pp_symbol (id, ofs)
++
++let pp_arg pp = function
++  | Ireg r -> pp_ireg pp r
++  | Ireg0 r -> pp_ireg0 pp r
++  | Imm n -> pp_int_constant pp n
++  | Ofs o -> pp_offset pp o
++  | ALabel l -> pp_label pp l
++  | Atom a -> pp_atom_constant pp a
++  | Symbol (id, ofs) -> pp_jsingle_object pp "Symbol" pp_symbol (id, ofs)
++
++let instruction pp name args =
++  assert (StringSet.mem name mnemonic_names);
++  pp_jobject_start pp;
++  pp_jmember ~first:true pp "Mnemonic" pp_jstring name;
++  pp_jmember pp "Args" (pp_jarray pp_arg) args;
++  pp_jobject_end pp
++
++let pp_instructions pp ic =
++  let one pp = function
++    | Pmv (rd, rs) -> instruction pp "Pmv" [Ireg rd; Ireg rs]
++    | Paddiw (rd, rs, n) -> instruction pp "Paddiw" [Ireg rd; Ireg0 rs; Imm n]
++    | Psltiw (rd, rs, n) -> instruction pp "Psltiw" [Ireg rd; Ireg0 rs; Imm n]
++    | Psltiuw (rd, rs, n) -> instruction pp "Psltiuw" [Ireg rd; Ireg0 rs; Imm n]
++    | Pandiw (rd, rs, n) -> instruction pp "Pandiw" [Ireg rd; Ireg0 rs; Imm n]
++    | Poriw (rd, rs, n) -> instruction pp "Poriw" [Ireg rd; Ireg0 rs; Imm n]
++    | Pxoriw (rd, rs, n) -> instruction pp "Pxoriw" [Ireg rd; Ireg0 rs; Imm n]
++    | Pslliw (rd, rs, n) -> instruction pp "Pslliw" [Ireg rd; Ireg0 rs; Imm n]
++    | Psrliw (rd, rs, n) -> instruction pp "Psrliw" [Ireg rd; Ireg0 rs; Imm n]
++    | Psraiw (rd, rs, n) -> instruction pp "Psraiw" [Ireg rd; Ireg0 rs; Imm n]
++    | Pluiw (rd, n) -> instruction pp "Pluiw" [Ireg rd; Imm n]
++    | Paddw (rd, a, b) -> instruction pp "Paddw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Psubw (rd, a, b) -> instruction pp "Psubw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Pmulw (rd, a, b) -> instruction pp "Pmulw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Pmulhw (rd, a, b) -> instruction pp "Pmulhw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Pmulhuw (rd, a, b) -> instruction pp "Pmulhuw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Pdivw (rd, a, b) -> instruction pp "Pdivw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Pdivuw (rd, a, b) -> instruction pp "Pdivuw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Premw (rd, a, b) -> instruction pp "Premw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Premuw (rd, a, b) -> instruction pp "Premuw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Psltw (rd, a, b) -> instruction pp "Psltw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Psltuw (rd, a, b) -> instruction pp "Psltuw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Pandw (rd, a, b) -> instruction pp "Pandw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Porw (rd, a, b) -> instruction pp "Porw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Pxorw (rd, a, b) -> instruction pp "Pxorw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Psllw (rd, a, b) -> instruction pp "Psllw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Psrlw (rd, a, b) -> instruction pp "Psrlw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Psraw (rd, a, b) -> instruction pp "Psraw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Pj_l l -> instruction pp "Pj_l" [ALabel l]
++    | Pj_s (s, _) -> instruction pp "Pj_s" [Atom s]
++    | Pj_r (r, _) -> instruction pp "Pj_r" [Ireg r]
++    | Pjal_s (s, _) -> instruction pp "Pjal_s" [Atom s]
++    | Pjal_r (r, _) -> instruction pp "Pjal_r" [Ireg r]
++    | Pbeqw (a, b, l) -> instruction pp "Pbeqw" [Ireg0 a; Ireg0 b; ALabel l]
++    | Pbnew (a, b, l) -> instruction pp "Pbnew" [Ireg0 a; Ireg0 b; ALabel l]
++    | Pbltw (a, b, l) -> instruction pp "Pbltw" [Ireg0 a; Ireg0 b; ALabel l]
++    | Pbltuw (a, b, l) -> instruction pp "Pbltuw" [Ireg0 a; Ireg0 b; ALabel l]
++    | Pbgew (a, b, l) -> instruction pp "Pbgew" [Ireg0 a; Ireg0 b; ALabel l]
++    | Pbgeuw (a, b, l) -> instruction pp "Pbgeuw" [Ireg0 a; Ireg0 b; ALabel l]
++    | Plb (rd, ra, o) -> instruction pp "Plb" [Ireg rd; Ireg ra; Ofs o]
++    | Plbu (rd, ra, o) -> instruction pp "Plbu" [Ireg rd; Ireg ra; Ofs o]
++    | Plh (rd, ra, o) -> instruction pp "Plh" [Ireg rd; Ireg ra; Ofs o]
++    | Plhu (rd, ra, o) -> instruction pp "Plhu" [Ireg rd; Ireg ra; Ofs o]
++    | Plw (rd, ra, o) -> instruction pp "Plw" [Ireg rd; Ireg ra; Ofs o]
++    | Plw_a (rd, ra, o) -> instruction pp "Plw_a" [Ireg rd; Ireg ra; Ofs o]
++    | Psb (rd, ra, o) -> instruction pp "Psb" [Ireg rd; Ireg ra; Ofs o]
++    | Psh (rd, ra, o) -> instruction pp "Psh" [Ireg rd; Ireg ra; Ofs o]
++    | Psw (rd, ra, o) -> instruction pp "Psw" [Ireg rd; Ireg ra; Ofs o]
++    | Psw_a (rd, ra, o) -> instruction pp "Psw_a" [Ireg rd; Ireg ra; Ofs o]
++    | Pcsel (rd, c, a, b) -> instruction pp "Pcsel" [Ireg rd; Ireg c; Ireg a; Ireg b]
++    | Pseqw (rd, a, b) -> instruction pp "Pseqw" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Psnew (rd, a, b) -> instruction pp "Psnew" [Ireg rd; Ireg0 a; Ireg0 b]
++    | Ploadsymbol_high (rd, id, ofs) -> instruction pp "Ploadsymbol_high" [Ireg rd; Symbol (id, ofs)]
++    | Pbtbl (r, tbl) -> instruction pp "Pbtbl" (Ireg r :: List.map (fun l -> ALabel l) tbl)
++    | Pfence -> instruction pp "Pfence" []
++    | Plabel l -> instruction pp "Plabel" [ALabel l]
++    | Ploadsymbol (rd, id, ofs) -> instruction pp "Ploadsymbol" [Ireg rd; Symbol (id, ofs)]
++    | Pnop -> instruction pp "Pnop" []
++    | Pcfi_adjust n -> instruction pp "Pcfi_adjust" [Imm n]
++    | Pcfi_rel_offset n -> instruction pp "Pcfi_rel_offset" [Imm n]
++    | _ -> instruction pp "Unsupported" []
++  in
++  pp_jarray one pp ic
++
++let destination : string option ref = ref None
++let sdump_folder : string ref = ref ""
+ 
+ let print_if prog sourcename =
+-  ()
++  match !destination with
++  | None -> ()
++  | Some f ->
++    let f = Filename.concat !sdump_folder f in
++    let oc = open_out_bin f in
++    JsonAST.pp_ast oc pp_instructions prog sourcename;
++    close_out oc
+ 
+-let pp_mnemonics pp = ()
++let pp_mnemonics pp =
++  JsonAST.pp_mnemonics pp (StringSet.elements mnemonic_names)

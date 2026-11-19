@@ -1,0 +1,9 @@
+Constructeurs de Asm.instruction que le dumper écrit ou ignore, mais que les tests ne peuvent pas atteindre sur rv32 (le dump
+est pris après Asmexpand.expand_program). Raison de chacun ; aucun n'est une instruction entière RV32IM émise.
+
+Pcsel, Pseqw, Psnew        remplacés par Asmexpand (riscV/Asmexpand.ml, cas Pcsel/Pseqw/Psnew) ; TargetPrinter.ml les refuse (assert false).
+Pallocframe, Pfreeframe    remplacés par Asmexpand (mv/addi/sw, lw/addi) ; le générateur replie le préambule en Pallocframe lui-même.
+Pbuiltin                   remplacé par Asmexpand (expand_builtin_inline) ; le dumper ne l'écrit pas.
+Pnop                       seul __builtin_nop l'émet, que l'analyseur C de CompCert ne connaît pas (« unknown builtin ») : inatteignable depuis du C.
+Ploadli, formes en l       rv64 seulement (Archi.ptr64 = true) : Paddil, Pluil, Pmull, Pdivl, Pld, Psd, Pbeql, Pcvtl2w, ...
+Instructions flottantes    Pf* : hors périmètre (le processeur n'a pas F/D ; ccomp est lancé avec -fno-fpu) ; le dumper les écrit « Unsupported ».
