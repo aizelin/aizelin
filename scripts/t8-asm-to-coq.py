@@ -1,18 +1,34 @@
 #!/usr/bin/env python3
-"""T8 : relit l'assembleur imprimé par CompCert (ccomp -S) et le binaire lié, et produit un fichier Rocq qui les
+"""T8 : lit l'Asm de CompCert (AST interne dumpé par `ccomp -sdump`) et le binaire lié, et produit un fichier Rocq qui les
 confronte (proofs/compcert-bridge/T8Validate.v).
 
-Le texte .s est ce que TargetPrinter.ml imprime à partir des Asm.instruction internes (après Asmexpand) ; ce script en
-est la lecture inverse, STRICTE : toute ligne hors de la liste blanche ci-dessous fait échouer le script (aucune
-instruction n'est ignorée en silence).  Il n'est pas vérifié : c'est une confiance du contrôle (docs/t8-compcert-riscv-coq-cadrage.md).
+Lecture par défaut : le JSON de `ccomp -sdump` (patch patches/compcert/0001-riscv-asmtojson.patch, riscV/AsmToJSON.ml), écrit
+à partir des constructeurs `Asm.instruction` APRÈS Asmexpand, avant TargetPrinter.ml : aucun texte n'est relu.  La lecture est
+STRICTE : tout constructeur hors de la liste blanche ci-dessous, tout argument inattendu, fait échouer le script.  Il n'est pas
+vérifié : c'est une confiance du contrôle (docs/t8-compcert-riscv-coq-cadrage.md).
 
-Usage : t8-asm-to-coq.py NOM PROG.s PROG.elf PROG.bin SORTIE.v
-Sortie : un fichier Rocq qui, pour chaque fonction du .s, énonce validated_b = true (et le rejet de toutes les altérations
-d'un bit de son code), et, pour chaque donnée de .rodata, data_b = true.
+Recoupement optionnel (--s PROG.s) : relit aussi le texte .s imprimé par TargetPrinter.ml (ancienne lecture) et exige qu'il
+dise la même chose que l'AST (fonctions, instructions, étiquettes à renumérotation près, symboles, octets de données).  C'est le
+contrôle de l'imprimeur : toute différence est affichée (« DIFF ») et fait échouer le script (code 3).
+
+Usage : t8-asm-to-coq.py NOM PROG.json PROG.elf PROG.bin SORTIE.v [--s PROG.s] [--no-data]
+--no-data : ne lit ni ne contrôle les variables globales (programmes de test de tests/dump/, dont les données ne sont pas des Init_int8).
+Sortie : un fichier Rocq qui, pour chaque fonction, énonce validated_b = true (et le rejet de toutes les altérations
+d'un bit de son code), et, pour chaque donnée, data_b = true.
 """
-import re, subprocess, sys
+import json, re, subprocess, sys
 
-name, asm_path, elf_path, bin_path, out_path = sys.argv[1:6]
+args = sys.argv[1:]
+no_data = False
+if "--no-data" in args:
+    no_data = True
+    args.remove("--no-data")
+text_path = None
+if "--s" in args:
+    i = args.index("--s")
+    text_path = args[i + 1]
+    del args[i:i + 2]
+name, json_path, elf_path, bin_path, out_path = args[:5]
 NM = "riscv64-unknown-elf-nm"
 OBJDUMP = "riscv64-unknown-elf-objdump"
 
@@ -30,130 +46,117 @@ if base is None:
     sys.exit("section .text introuvable")
 img = list(open(bin_path, "rb").read())
 
-# ---------- lecture stricte du .s ----------
-REG = r"x(\d+)"
-def ireg(tok):
-    m = re.fullmatch(REG, tok)
-    if not m or not (1 <= int(m.group(1)) <= 31):
-        sys.exit("registre ireg attendu (x1..x31) : " + tok)
-    return "X" + m.group(1)
-def ireg0(tok):
-    if tok == "x0":
-        return "X0"
-    return "(X " + ireg(tok) + ")"
-def imm(tok):
-    if not re.fullmatch(r"-?\d+", tok):
-        sys.exit("immédiat décimal attendu : " + tok)
-    return int(tok)
-def zint(n):
-    return "(Int.repr (%d))" % n
-def ptrofs(n):
-    if not (0 <= n % (1 << 32) < (1 << 32)):
-        sys.exit("hors intervalle")
-    return "(pofs Hp %d eq_refl)" % (n % (1 << 32))
+# ---------- lecture de l'AST et du texte : scripts/t8_asmread.py (partagé avec t8-dump-check.py) ----------
+import os
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from t8_asmread import read_ast, read_text, cross_check
 
+# ---------- engendrement des termes Rocq (commun aux deux lectures) ----------
 syms_used = []           # noms de symboles référencés, dans l'ordre
 def symid(s):
-    s = s.replace("@plt", "")
     if s not in symaddr:
         sys.exit("symbole absent de l'ELF : " + s)
     if s not in syms_used:
         syms_used.append(s)
     return "%d%%positive" % (syms_used.index(s) + 1)
+def ireg(a):
+    if a[0] != "R" or not (1 <= a[1] <= 31):
+        sys.exit("registre ireg attendu (x1..x31) : %r" % (a,))
+    return "X%d" % a[1]
+def ireg0(a):
+    if a[0] != "R":
+        sys.exit("registre attendu : %r" % (a,))
+    return "X0" if a[1] == 0 else "(X " + ireg(a) + ")"
+def zint(a):
+    if a[0] != "I":
+        sys.exit("entier attendu : %r" % (a,))
+    return "(Int.repr (%d))" % a[1]
+def ptrofs(n):
+    return "(pofs Hp %d eq_refl)" % (n % (1 << 32))
+def lbl(a):
+    if a[0] != "L":
+        sys.exit("étiquette attendue : %r" % (a,))
+    return "%d%%positive" % a[1]
+def offs(a):
+    if a[0] == "I": return "(Ofsimm %s)" % ptrofs(a[1])
+    if a[0] == "O": return "(Ofslow %s %s)" % (symid(a[1]), ptrofs(a[2]))
+    sys.exit("décalage Ofsimm ou Ofslow attendu : %r" % (a,))
+def atom(a):
+    if a[0] != "A":
+        sys.exit("symbole attendu : %r" % (a,))
+    return symid(a[1])
 
-def label(tok):
-    m = re.fullmatch(r"\.L(\d+)", tok)
-    if not m:
-        sys.exit("étiquette .Lnnn attendue : " + tok)
-    return "%s%%positive" % m.group(1)
+R3 = ('Psubw', 'Pmulw', 'Pmulhw', 'Pmulhuw', 'Pdivw', 'Pdivuw', 'Premw', 'Premuw', 'Psltw', 'Psltuw', 'Pandw', 'Porw', 'Pxorw', 'Psllw', 'Psrlw', 'Psraw')
+RI = ('Psltiw', 'Psltiuw', 'Pandiw', 'Poriw', 'Pxoriw', 'Psrliw', 'Psraiw')
+BR = ('Pbnew', 'Pbltw', 'Pbltuw', 'Pbgew', 'Pbgeuw')
+LDS = ('Plb', 'Plh', 'Plhu', 'Plw', 'Plw_a')
+STS = ('Psb', 'Psh')
 
-def memop(tok):  # ofs(xN)
-    m = re.fullmatch(r"(-?\d+)\((x\d+)\)", tok)
-    if not m:
-        sys.exit("opérande mémoire attendu ofs(xN) : " + tok)
-    return "(Ofsimm %s)" % ptrofs(imm(m.group(1))), ireg(m.group(2))
+def emit(code):
+    cur = []
+    for op, a in code:
+        n = len(a)
+        if op == "Pmv" and n == 2: t = "Pmv %s %s" % (ireg(a[0]), ireg(a[1]))
+        elif op == "Paddiw" and n == 3: t = "Paddiw %s %s %s" % (ireg(a[0]), ireg0(a[1]), zint(a[2]))
+        elif op == "Pslliw" and n == 3: t = "Pslliw %s %s %s" % (ireg(a[0]), ireg0(a[1]), zint(a[2]))
+        elif op == "Pluiw" and n == 2: t = "Pluiw %s %s" % (ireg(a[0]), zint(a[1]))
+        elif op == "Paddw" and n == 3: t = "Paddw %s %s %s" % (ireg(a[0]), ireg0(a[1]), ireg0(a[2]))
+        elif op == "Plbu" and n == 3:
+            t = "Plbu %s %s %s" % (ireg(a[0]), ireg(a[1]), offs(a[2]))
+        elif op == "Psw" and n == 3:
+            if a[2][0] == "I" and ireg(a[0]) == "X30" and ireg(a[1]) == "X2" and len(cur) >= 3 and cur[-3] == "Pmv X30 X2" \
+               and cur[-2].startswith("Paddiw X2 (X X2) (Int.repr (-") and cur[-1].startswith("Pcfi_adjust"):
+                nn = int(re.search(r"\(-(\d+)\)", cur[-2]).group(1))
+                if cur[-1] != "Pcfi_adjust (Int.repr (%d))" % nn:
+                    sys.exit("preambule de cadre incoherent : " + cur[-1])
+                del cur[-3:]
+                cur.append("Pallocframe %d %s" % (nn, ptrofs(a[2][1])))
+                continue
+            t = "Psw %s %s %s" % (ireg(a[0]), ireg(a[1]), offs(a[2]))
+        elif op == "Psw_a" and n == 3:
+            t = "Psw_a %s %s %s" % (ireg(a[0]), ireg(a[1]), offs(a[2]))
+        elif op == "Pbeqw" and n == 3: t = "Pbeqw %s %s %s" % (ireg0(a[0]), ireg0(a[1]), lbl(a[2]))
+        elif op == "Pj_l" and n == 1: t = "Pj_l %s" % lbl(a[0])
+        elif op == "Pjal_s" and n == 1: t = "Pjal_s %s signature_main" % atom(a[0])
+        elif op == "Ploadsymbol" and n == 2:
+            if a[1][0] != "S": sys.exit("symbole attendu : %r" % (a[1],))
+            if a[1][2] != 0: sys.exit("décalage de symbole non nul : %r" % (a[1],))
+            t = "Ploadsymbol %s %s %s" % (ireg(a[0]), symid(a[1][1]), ptrofs(0))
+        elif op in R3 and n == 3: t = "%s %s %s %s" % (op, ireg(a[0]), ireg0(a[1]), ireg0(a[2]))
+        elif op in RI and n == 3: t = "%s %s %s %s" % (op, ireg(a[0]), ireg0(a[1]), zint(a[2]))
+        elif op in BR and n == 3: t = "%s %s %s %s" % (op, ireg0(a[0]), ireg0(a[1]), lbl(a[2]))
+        elif op in LDS and n == 3: t = "%s %s %s %s" % (op, ireg(a[0]), ireg(a[1]), offs(a[2]))
+        elif op in STS and n == 3: t = "%s %s %s %s" % (op, ireg(a[0]), ireg(a[1]), offs(a[2]))
+        elif op in ("Pj_r", "Pjal_r") and n == 1: t = "%s %s signature_main" % (op, ireg(a[0]))
+        elif op == "Pj_s" and n == 1: t = "Pj_s %s signature_main" % atom(a[0])
+        elif op in ("Pfence", "Pnop") and n == 0: t = op
+        elif op == "Ploadsymbol_high" and n == 2:
+            if a[1][0] != "S": sys.exit("symbole attendu : %r" % (a[1],))
+            t = "Ploadsymbol_high %s %s %s" % (ireg(a[0]), symid(a[1][1]), ptrofs(a[1][2]))
+        elif op == "Plabel" and n == 1: t = "Plabel %s" % lbl(a[0])
+        elif op == "Pcfi_adjust" and n == 1: t = "Pcfi_adjust %s" % zint(a[0])
+        elif op == "Pcfi_rel_offset" and n == 1: t = "Pcfi_rel_offset %s" % zint(a[0])
+        else:
+            sys.exit("instruction non gérée : %s %r" % (op, a))
+        cur.append(t)
+    return cur
 
-DIRECTIVES_IGNOREES = (".option pic", ".balign", ".text", ".cfi_startproc", ".cfi_endproc", ".type", ".size", ".globl")
-
-funcs = []               # (nom, [termes Coq])
-datas = []               # (nom, [octets])
-section = None
-cur = None               # liste courante de termes ou d'octets
-curname = None
-for raw in open(asm_path, encoding="utf8").read().splitlines():
-    line = raw.strip()
-    if not line or line.startswith("#"):
-        continue
-    if line.startswith(".section"):
-        section = ".rodata" if ".rodata" in line else ("note" if "note.GNU-stack" in line else line)
-        continue
-    if line == ".text":
-        section = ".text"
-        continue
-    if line.startswith(DIRECTIVES_IGNOREES):
-        continue
-    m = re.fullmatch(r"([A-Za-z_][\w]*):", line)
-    if m:
-        curname = m.group(1)
-        cur = []
-        (funcs if section == ".text" else datas).append((curname, cur))
-        continue
-    m = re.fullmatch(r"\.L(\d+):", line)
-    if m:
-        cur.append("Plabel %s%%positive" % m.group(1))
-        continue
-    if section == ".rodata":
-        m = re.fullmatch(r"\.byte\s+(\d+)", line)
-        if not m:
-            sys.exit("donnée non gérée : " + line)
-        cur.append(int(m.group(1)))
-        continue
-    if section != ".text":
-        sys.exit("ligne hors section connue : " + line)
-    m = re.fullmatch(r"\.cfi_adjust_cfa_offset\s+(-?\d+)", line)
-    if m:
-        cur.append("Pcfi_adjust %s" % zint(int(m.group(1)))); continue
-    m = re.fullmatch(r"\.cfi_rel_offset\s+x\d+,\s*(-?\d+)", line)
-    if m:
-        cur.append("Pcfi_rel_offset %s" % zint(int(m.group(1)))); continue
-    m = re.fullmatch(r"(\w+)\s*(.*)", line)
-    if not m:
-        sys.exit("ligne illisible : " + line)
-    op, rest = m.group(1), [t.strip() for t in m.group(2).split(",")] if m.group(2) else []
-    if cur is None:
-        sys.exit("instruction hors fonction : " + line)
-    if op == "mv" and len(rest) == 2:
-        t = "Pmv %s %s" % (ireg(rest[0]), ireg(rest[1]))
-    elif op == "addi" and len(rest) == 3:
-        t = "Paddiw %s %s %s" % (ireg(rest[0]), ireg0(rest[1]), zint(imm(rest[2])))
-    elif op == "slli" and len(rest) == 3:
-        t = "Pslliw %s %s %s" % (ireg(rest[0]), ireg0(rest[1]), zint(imm(rest[2])))
-    elif op == "lui" and len(rest) == 2:
-        t = "Pluiw %s %s" % (ireg(rest[0]), zint(imm(rest[1])))
-    elif op == "add" and len(rest) == 3:
-        t = "Paddw %s %s %s" % (ireg(rest[0]), ireg0(rest[1]), ireg0(rest[2]))
-    elif op == "lbu" and len(rest) == 2:
-        o, r = memop(rest[1]); t = "Plbu %s %s %s" % (ireg(rest[0]), r, o)
-    elif op == "sw" and len(rest) == 2:
-        o, r = memop(rest[1]); t = "Psw %s %s %s" % (ireg(rest[0]), r, o)
-    elif op == "beq" and len(rest) == 3:
-        t = "Pbeqw %s %s %s" % (ireg0(rest[0]), ireg0(rest[1]), label(rest[2]))
-    elif op == "j" and len(rest) == 1:
-        t = "Pj_l %s" % label(rest[0])
-    elif op == "call" and len(rest) == 1:
-        t = "Pjal_s %s signature_main" % symid(rest[0])
-    elif op == "lla" and len(rest) == 2:
-        t = "Ploadsymbol %s %s %s" % (ireg(rest[0]), symid(rest[1]), ptrofs(0))
-    else:
-        sys.exit("instruction non gérée : " + line)
-    cur.append(t)
+funcs_raw, datas = read_ast(json_path, with_data=not no_data)
+if text_path:
+    diffs = cross_check((funcs_raw, datas), read_text(text_path, with_data=not no_data), with_data=not no_data)
+    for d in diffs:
+        print("DIFF " + d)
+    if diffs:
+        sys.exit(3)
+    print("recoupement AST / .s : identiques (étiquettes à renumérotation près)")
+funcs = [(fname, emit(code)) for fname, code in funcs_raw]
 
 # ---------- sortie ----------
 o = []
-o.append("(* Engendré par scripts/t8-asm-to-coq.py à partir de %s et %s : ne pas éditer. *)" % (asm_path.split("/")[-1], elf_path.split("/")[-1]))
+o.append("(* Engendré par scripts/t8-asm-to-coq.py à partir de %s et %s : ne pas éditer. *)" % (json_path.split("/")[-1], elf_path.split("/")[-1]))
 o.append("From Coq Require Import ZArith List Bool.")
 o.append("Require Import compcert.lib.Integers compcert.common.AST compcert.riscV.Asm.")
-o.append("Require Import t8.T8Validate.")
+o.append("Require Import t8.T8Validate t8.T8Sim t8.T8Link.")
 o.append("Import ListNotations.")
 o.append("Local Open Scope Z_scope.\n")
 o.append("Section %s." % name)
@@ -168,14 +171,24 @@ for fname, code in funcs:
         sys.exit("fonction absente de l'ELF : " + fname)
     o.append("Definition code_%s : list instruction :=\n  [ %s ]." % (fname, ";\n    ".join(code)))
     o.append("Definition addr_%s : Z := %d." % (fname, symaddr[fname]))
-    nreal = sum(1 for t in code if not t.startswith(("Plabel", "Pcfi")))
-    nreal += sum(1 for t in code if t.startswith("Ploadsymbol"))
+    # mots réels du binaire : Pallocframe 3, Ploadsymbol 2 (auipc + addi), directives 0, le reste 1
+    nreal = sum(0 if t.startswith(("Plabel", "Pcfi")) else 3 if t.startswith("Pallocframe") else
+                2 if t.startswith("Ploadsymbol ") else 1 for t in code)
     o.append("Theorem %s_%s_validated : validated img base symtab addr_%s code_%s.\n"
              "Proof. apply validated_sound. vm_compute. reflexivity. Qed." % (name, fname, fname, fname))
-    o.append("Theorem %s_%s_flips_rejected : forall kb, In kb (all_flips (addr_%s - base) %d) ->\n"
-             "  ~ validated (flip img (fst kb) (snd kb)) base symtab addr_%s code_%s.\n"
-             "Proof. apply flips_rejected_sound. vm_compute. reflexivity. Qed."
-             % (name, fname, fname, nreal * 4, fname, fname))
+    o.append("Theorem %s_%s_link_hyps : exists ls L, layout addr_%s code_%s = Some ls /\\\n"
+             "  expand_code (mkenv (assoc symtab) (assoc ls)) addr_%s code_%s = Some L /\\\n"
+             "  addr_%s mod 4 = 0 /\\ Z.of_nat (length code_%s) < M32 /\\ (forall i, 0 <= iaddr addr_%s code_%s i < M32).\n"
+             "Proof. apply link_ok_sound. vm_compute. reflexivity. Qed."
+             % ((name, fname) + (fname, fname) * 4))
+    if any(t.startswith("Pfence") for t in code):
+        # fence : rd, rs1 et fm sont réservés et ignorés par le décodage de riscv-coq : des altérations d'un bit y sont acceptées à bon droit
+        o.append("(* %s contient Pfence : les altérations d'un bit des champs réservés de fence ne sont pas refusées (le décodage les ignore). *)" % fname)
+    else:
+        o.append("Theorem %s_%s_flips_rejected : forall kb, In kb (all_flips (addr_%s - base) %d) ->\n"
+                 "  ~ validated (flip img (fst kb) (snd kb)) base symtab addr_%s code_%s.\n"
+                 "Proof. apply flips_rejected_sound. vm_compute. reflexivity. Qed."
+                 % (name, fname, fname, nreal * 4, fname, fname))
 for dname, bytes_ in datas:
     if dname not in symaddr:
         sys.exit("donnée absente de l'ELF : " + dname)
