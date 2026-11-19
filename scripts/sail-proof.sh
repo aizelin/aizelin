@@ -10,8 +10,12 @@
 # Usage : scripts/sail-proof.sh        Variables : WORK (défaut ~/sail-proof-work), BED, FORCE, MUTANT.
 # Mémoire : la sortie Rocq de Sail et la compilation du modèle prennent chacune quelques minutes et ~2 Go.
 set -euo pipefail
-ulimit -c 0   # jamais de vidage mémoire : WSL les capture dans Temp\wsl-crashes (plusieurs Go chacun)
+ulimit -c 0   # sans effet sous WSL (le tube core_pattern l'ignore) ; la vraie parade est le garde ci-dessous
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# Garde mémoire : tout « rocq c » passe par scripts/rocq-guard.py (SIGKILL au-delà de GARDE_KO Ko résidents, donc pas de vidage ; ne pas poser ulimit -v :
+# l'abandon d'OCaml sur « out of memory » écrit un vidage de plusieurs Go dans Temp\wsl-crashes).  Plafond par défaut 9 Go résidents.
+GARDE_KO="${GARDE_KO:-9000000}"
+rocq() { if [ "${1:-}" = c ]; then python3 "$root/scripts/rocq-guard.py" "$GARDE_KO" rocq "$@"; else command rocq "$@"; fi; }
 source "$root/env/versions.env"
 SAIL_OPAM_SWITCH="${SWITCH:-$SAIL_OPAM_SWITCH}"
 WORK="${WORK:-$HOME/sail-proof-work}"
@@ -93,7 +97,7 @@ compile() {
   rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "proofs/sail/$1.v" >"$WORK/$1.log" 2>&1 \
     || { grep -A12 "^Error" "$WORK/$1.log" | head -30; die "$1.v"; }
 }
-# JOBS=N (N > 1) : les modules sont d'abord construits en parallèle par scripts/sail-pbuild.py (N travailleurs, plafond ULIMV Ko de mémoire
+# JOBS=N (N > 1) : les modules sont d'abord construits en parallèle par scripts/sail-pbuild.py (N travailleurs, plafond ULIMV Ko de mémoire résidente
 # virtuelle chacun, 8 000 000 par défaut), dans cette même invocation ; les boucles suivantes ne refont que ce qui n'existe pas encore
 # et font les contrôles.  Dans un clone neuf, tous les .vo viennent donc de cette invocation (voir scripts/sail-replay-neuf.sh).
 if [ "${JOBS:-1}" -gt 1 ]; then
@@ -238,6 +242,7 @@ python3 "$root/scripts/sail-gen-equiv-p.py" | diff -q - "proofs/sail/SailEquivMe
 for n in 1 2; do
   python3 "$root/scripts/sail-gen-equiv-pn.py" $n | diff -q - "proofs/sail/SailEquivMemPn$n.v" >/dev/null || die "SailEquivMemPn$n.v n'est plus la sortie de sail-gen-equiv-pn.py"
 done
+python3 "$root/scripts/sail-gen-full-mem-p.py" | diff -q - "proofs/sail/SailFullMemP.v" >/dev/null || die "SailFullMemP.v n'est plus la sortie de sail-gen-full-mem-p.py"
 python3 "$root/scripts/sail-gen-inv-mem-p.py" | diff -q - "proofs/sail/SailInvMemP.v" >/dev/null || die "SailInvMemP.v n'est plus la sortie de sail-gen-inv-mem-p.py"
 python3 "$root/scripts/sail-gen-inv-nop.py" | diff -q - "proofs/sail/SailInvNop.v" >/dev/null || die "SailInvNop.v n'est plus la sortie de sail-gen-inv-nop.py"
 python3 "$root/scripts/sail-gen-inv-cnt.py" | diff -q - "proofs/sail/SailInvCnt.v" >/dev/null || die "SailInvCnt.v n'est plus la sortie de sail-gen-inv-cnt.py"
@@ -253,11 +258,11 @@ for N in 1 2; do
   python3 "$root/scripts/sail-gen-user-fault.py" $N | diff -q - "proofs/sail/SailMemUserFault$N.v" >/dev/null || die "SailMemUserFault$N.v n'est plus la sortie de sail-gen-user-fault.py"
   python3 "$root/scripts/sail-gen-fault-eq.py" $N | diff -q - "proofs/sail/SailEquivMemUFault$N.v" >/dev/null || die "SailEquivMemUFault$N.v n'est plus la sortie de sail-gen-fault-eq.py"
 done
-for f in SailFrame SailInv SailInvMret SailCsrMtvec SailInvMtvec SailEquivCsrGenM SailCsrMstatus SailCsrMstatusSpec SailCsrMstatusInst SailInvMs SailMsFields SailInvMsCsr SailInvMsEv SailInvMsExc SailTrapIrq SailInvMsIrq SailInvTbl SailInvTblInst SailInvMsMtvec SailHiOff SailNoCsr SailInvNoncsr SailInvMem SailInvMisa SailInvMie SailInvIllegal SailCsrUndef SailCsrUndefTrap SailCsrGenMip SailInvMip SailInvMtval SailInvNop SailInvCnt SailInvWfi SailMemMachLd1 SailMemMachSt1 SailMemMachLd2 SailMemMachSt2 SailMemMachL4 SailMemMachW4 SailEquivMemP SailEquivMemPn1 SailEquivMemPn2 SailInvMemP SailDecAll SailDecCls SailDecHLib SailDecH_03 SailDecH_0F SailDecH_13 SailDecH_17 SailDecH_23 SailDecH_33 SailDecH_37 SailDecH_63 SailDecH_67 SailDecH_6F SailDecH_73 SailDecJunction SailSpecMemFault SailPmpDeny SailRunMemX SailMemUserFault SailEquivMemUFault SailInvMsMemFault SailMemUserFault1 SailMemUserFault2 SailEquivMemUFault1 SailEquivMemUFault2 SailMemUserFaultS SailMemUserFaultS1 SailMemUserFaultS2 SailEquivMemUFaultS4 SailEquivMemUFaultS1 SailEquivMemUFaultS2 SailPmpDenyF SailFetchDeny SailEquivFetchFault SailPmpAllowF SailFetchOk SailPmpAllowM SailFetchOkM SailResetWit; do
+for f in SailFrame SailInv SailInvMret SailCsrMtvec SailInvMtvec SailEquivCsrGenM SailCsrMstatus SailCsrMstatusSpec SailCsrMstatusInst SailInvMs SailMsFields SailInvMsCsr SailInvMsEv SailInvMsExc SailTrapIrq SailInvMsIrq SailInvTbl SailInvTblInst SailInvMsMtvec SailHiOff SailNoCsr SailInvNoncsr SailInvMem SailInvMisa SailInvMie SailInvIllegal SailCsrUndef SailCsrUndefTrap SailCsrGenMip SailInvMip SailInvMtval SailInvNop SailInvCnt SailInvWfi SailMemMachLd1 SailMemMachSt1 SailMemMachLd2 SailMemMachSt2 SailMemMachL4 SailMemMachW4 SailEquivMemP SailEquivMemPn1 SailEquivMemPn2 SailInvMemP SailFullMemP SailDecAll SailDecCls SailDecHLib SailDecH_03 SailDecH_0F SailDecH_13 SailDecH_17 SailDecH_23 SailDecH_33 SailDecH_37 SailDecH_63 SailDecH_67 SailDecH_6F SailDecH_73 SailDecJunction SailSpecMemFault SailPmpDeny SailRunMemX SailMemUserFault SailEquivMemUFault SailInvMsMemFault SailMemUserFault1 SailMemUserFault2 SailEquivMemUFault1 SailEquivMemUFault2 SailMemUserFaultS SailMemUserFaultS1 SailMemUserFaultS2 SailEquivMemUFaultS4 SailEquivMemUFaultS1 SailEquivMemUFaultS2 SailPmpDenyF SailFetchDeny SailEquivFetchFault SailPmpAllowF SailFetchOk SailPmpAllowM SailFetchOkM SailResetWit; do
   echo "   $f"
   compile "$f"
 done
-{ echo "Require Import Aizelin.Sail.SailFrame Aizelin.Sail.SailInv Aizelin.Sail.SailInvMret Aizelin.Sail.SailCsrMtvec Aizelin.Sail.SailInvMtvec Aizelin.Sail.SailCsrMstatus Aizelin.Sail.SailCsrMstatusInst Aizelin.Sail.SailInvMs Aizelin.Sail.SailInvMsCsr Aizelin.Sail.SailInvMsEv Aizelin.Sail.SailInvMsExc Aizelin.Sail.SailTrapIrq Aizelin.Sail.SailInvMsIrq Aizelin.Sail.SailInvTbl Aizelin.Sail.SailInvTblInst Aizelin.Sail.SailInvMsMtvec Aizelin.Sail.SailHiOff Aizelin.Sail.SailNoCsr Aizelin.Sail.SailInvNoncsr Aizelin.Sail.SailInvMem Aizelin.Sail.SailInvMisa Aizelin.Sail.SailInvMie Aizelin.Sail.SailInvIllegal Aizelin.Sail.SailCsrUndef Aizelin.Sail.SailCsrUndefTrap Aizelin.Sail.SailCsrGenMip Aizelin.Sail.SailInvMip Aizelin.Sail.SailInvMtval Aizelin.Sail.SailInvNop Aizelin.Sail.SailInvCnt Aizelin.Sail.SailInvWfi Aizelin.Sail.SailEquivMemP Aizelin.Sail.SailEquivMemPn1 Aizelin.Sail.SailEquivMemPn2 Aizelin.Sail.SailInvMemP Aizelin.Sail.SailDecAll Aizelin.Sail.SailDecCls Aizelin.Sail.SailDecJunction Aizelin.Sail.SailSpecMemFault Aizelin.Sail.SailPmpDeny Aizelin.Sail.SailMemUserFault Aizelin.Sail.SailEquivMemUFault Aizelin.Sail.SailInvMsMemFault Aizelin.Sail.SailMemUserFault1 Aizelin.Sail.SailMemUserFault2 Aizelin.Sail.SailEquivMemUFault1 Aizelin.Sail.SailEquivMemUFault2 Aizelin.Sail.SailMemUserFaultS Aizelin.Sail.SailMemUserFaultS1 Aizelin.Sail.SailMemUserFaultS2 Aizelin.Sail.SailEquivMemUFaultS4 Aizelin.Sail.SailEquivMemUFaultS1 Aizelin.Sail.SailEquivMemUFaultS2 Aizelin.Sail.SailPmpDenyF Aizelin.Sail.SailFetchDeny Aizelin.Sail.SailEquivFetchFault Aizelin.Sail.SailPmpAllowF Aizelin.Sail.SailFetchOk Aizelin.Sail.SailPmpAllowM Aizelin.Sail.SailFetchOkM Aizelin.Sail.SailResetWit."
+{ echo "Require Import Aizelin.Sail.SailFrame Aizelin.Sail.SailInv Aizelin.Sail.SailInvMret Aizelin.Sail.SailCsrMtvec Aizelin.Sail.SailInvMtvec Aizelin.Sail.SailCsrMstatus Aizelin.Sail.SailCsrMstatusInst Aizelin.Sail.SailInvMs Aizelin.Sail.SailInvMsCsr Aizelin.Sail.SailInvMsEv Aizelin.Sail.SailInvMsExc Aizelin.Sail.SailTrapIrq Aizelin.Sail.SailInvMsIrq Aizelin.Sail.SailInvTbl Aizelin.Sail.SailInvTblInst Aizelin.Sail.SailInvMsMtvec Aizelin.Sail.SailHiOff Aizelin.Sail.SailNoCsr Aizelin.Sail.SailInvNoncsr Aizelin.Sail.SailInvMem Aizelin.Sail.SailInvMisa Aizelin.Sail.SailInvMie Aizelin.Sail.SailInvIllegal Aizelin.Sail.SailCsrUndef Aizelin.Sail.SailCsrUndefTrap Aizelin.Sail.SailCsrGenMip Aizelin.Sail.SailInvMip Aizelin.Sail.SailInvMtval Aizelin.Sail.SailInvNop Aizelin.Sail.SailInvCnt Aizelin.Sail.SailInvWfi Aizelin.Sail.SailEquivMemP Aizelin.Sail.SailEquivMemPn1 Aizelin.Sail.SailEquivMemPn2 Aizelin.Sail.SailInvMemP Aizelin.Sail.SailFullMemP Aizelin.Sail.SailDecAll Aizelin.Sail.SailDecCls Aizelin.Sail.SailDecJunction Aizelin.Sail.SailSpecMemFault Aizelin.Sail.SailPmpDeny Aizelin.Sail.SailMemUserFault Aizelin.Sail.SailEquivMemUFault Aizelin.Sail.SailInvMsMemFault Aizelin.Sail.SailMemUserFault1 Aizelin.Sail.SailMemUserFault2 Aizelin.Sail.SailEquivMemUFault1 Aizelin.Sail.SailEquivMemUFault2 Aizelin.Sail.SailMemUserFaultS Aizelin.Sail.SailMemUserFaultS1 Aizelin.Sail.SailMemUserFaultS2 Aizelin.Sail.SailEquivMemUFaultS4 Aizelin.Sail.SailEquivMemUFaultS1 Aizelin.Sail.SailEquivMemUFaultS2 Aizelin.Sail.SailPmpDenyF Aizelin.Sail.SailFetchDeny Aizelin.Sail.SailEquivFetchFault Aizelin.Sail.SailPmpAllowF Aizelin.Sail.SailFetchOk Aizelin.Sail.SailPmpAllowM Aizelin.Sail.SailFetchOkM Aizelin.Sail.SailResetWit."
   for t in frame_RTYPE inv_noncsr inv_pmp inv_ecall inv_ebreak Inv_ecall Inv_ebreak Inv_CSRRW_ro Inv_MRET equiv_CSR_305_reg equiv_CSR_305_imm \
            Inv_CSR_305_reg Inv_CSR_305_imm mpp_discrepancy legalize_mpp_to_user equiv_CSR_300_reg equiv_CSR_300_imm invM_tblM \
            InvM_CSR_300_reg InvM_CSR_300_imm InvM_ecall InvM_ebreak InvM_CSRRW_ro InvM_MRET invM_noncsr \
@@ -271,7 +276,7 @@ done
            equiv_STORE1_U_fault equiv_Sb_U_fault InvM_STORE1_U_fault \
            equiv_STORE2_U_fault equiv_Sh_U_fault InvM_STORE2_U_fault \
            reset_Inv reset_InvM reset_tblM reset_tblV reset_mtvec_mod4 reset_hi_off u_Inv u_InvM u_allow u_deny u_pmp_rel u_hi_off \
-           u_pma_16384 u_pma_256; do
+           u_pma_16384 u_pma_256 full_LB_P full_LH_P full_LW_P full_LBU_P full_LHU_P full_SB_P full_SH_P full_SW_P; do
     echo "Print Assumptions $t."
   done; } > "$WORK/AssumpInv.v"
 rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/AssumpInv.v" >"$WORK/AssumpInv.log" 2>&1 || die "AssumpInv.v"

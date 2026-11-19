@@ -8,7 +8,7 @@
 #            (sources de Sail patchées, sortie Rocq retouchée, bibliothèques stdpp/SailStdpp, modèle compilé) : sail-riscv, gen, lib, model, .stamp,
 #            config-coeur.json ; aucun journal ni .vo de preuve n'est repris
 #   SORTIE : répertoire à créer (clone, répertoire de travail et journal y sont mis)
-#   JOBS   : travailleurs de la préconstruction parallèle (défaut 3 : cinq modules pèsent 5 Go résidents) ; mémoire : jusqu'à 10 Go virtuels chacun (5 Go résidents pour les plus lourds : un plafond de 6,5 Go fait échouer Rocq en silence), vidages mémoire interdits
+#   JOBS   : travailleurs de la préconstruction parallèle (défaut 3 : cinq modules pèsent 5 Go résidents) ; mémoire : jusqu'à 10 Go virtuels chacun (5 Go résidents pour les plus lourds : un plafond virtuel de 6,5 Go fait échouer Rocq en silence : on ne pose plus de plafond virtuel, scripts/rocq-guard.py tue au-delà de 9 Go résidents sans vidage)
 #
 # Le clone est neuf : aucun .vo ni journal de preuve ne préexiste ; scripts/sail-proof.sh est lancé une fois, avec JOBS (préconstruction
 # parallèle intégrée, voir son en-tête) puis ses contrôles ; la ligne finale du journal est « EXIT=<code> elapsed=<s> ».

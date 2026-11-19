@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Préconstruction parallèle des modules de proofs/sail pour scripts/sail-proof.sh (JOBS > 1) : ordonnanceur par dépendances (rocq dep), un
-journal par module dans $WORK, plafond de mémoire virtuelle par module (ULIMS : SailInvMsCsr n'en a plus besoin), pas de vidage mémoire.
+journal par module dans $WORK, plafond de mémoire résidente par module (garde scripts/rocq-guard.py : SIGKILL, pas de ulimit -v, qui fait abandonner OCaml avec vidage) (ULIMS : SailInvMsCsr n'en a plus besoin), pas de vidage mémoire.
 Usage : sail-pbuild.py JOBS ULIM_KO   (variables root, WORK, BED comme dans sail-proof.sh)."""
 import os, re, subprocess, sys, time, threading
 from concurrent.futures import ThreadPoolExecutor
@@ -75,7 +75,7 @@ def build(x):
             done.add(x); cv.notify_all()
         return 0
     print('==', x, time.strftime('%T'), flush=True)
-    cmd = 'ulimit -c 0; ulimit -v %s; exec rocq c ' % ULIMS.get(x, ULIM) + ' '.join("'%s'" % a for a in flags) + " 'proofs/sail/%s.v' > '%s/%s.log' 2>&1" % (x, WORK, x)
+    cmd = 'ulimit -c 0; exec python3 %s/scripts/rocq-guard.py %s rocq c ' % (os.environ['root'], ULIMS.get(x, ULIM)) + ' '.join("'%s'" % a for a in flags) + " 'proofs/sail/%s.v' > '%s/%s.log' 2>&1" % (x, WORK, x)
     rc = subprocess.run(['bash', '-c', cmd]).returncode
     with cv:
         if rc != 0:

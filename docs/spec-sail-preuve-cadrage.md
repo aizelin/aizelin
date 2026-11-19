@@ -337,7 +337,7 @@ Elle n'est plus une hypothèse de `InvM_LW_U2`, `InvM_LB_U2`, `InvM_LBU_U2`, `In
 aient A = OFF. Pour une PMP quelconque en mode M : `pmpCheck_machine_aligned` (accès aligné, sous `pmp_csr_rel`, `unlocked4`, `pmp_hi_off`), les chaînes
 `SailMemMachLd1/2`, `SailMemMachSt1/2`, `SailMemMachL4`, `SailMemMachW4`, les équivalences `equiv_{LW,LB,LBU,LH,LHU,SW,SB,SH}_P` (`SailEquivMemP`,
 `SailEquivMemPn1/2`) et `InvM_X_P` (hypothèse `pmpCheck … Machine = Some (None, st)`) ou `InvM_X_P2` (hypothèse `pmp_hi_off st` seule ; `pmp_csr_rel` et
-l'absence de verrou viennent d'`InvM`) pour les huit accès (`SailInvMemP.v`) ; manquent les `full_*` correspondants et le refus en mode M (accès non aligné).
+l'absence de verrou viennent d'`InvM`) pour les huit accès (`SailInvMemP.v`) ; `SailFullMemP.v` (engendré par `scripts/sail-gen-full-mem-p.py` ; axiomes : `functional_extensionality_dep` et les fonctions du modèle, comme `SailFullMem`) : `full_{LB,LH,LW,LBU,LHU,SB,SH,SW}_P`, décodage du mot puis exécution en mode M sous l'hypothèse `pmpCheck … Machine = Some (None, st)` ; manque le refus en mode M (accès non aligné).
 
 ## 5 quater. Rejeu de la tête 47d072c (pc2, 2026-11-17)
 
