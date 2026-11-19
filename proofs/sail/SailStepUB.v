@@ -101,7 +101,7 @@ Section S.
     destruct (spec_step_gen2 s W (nwf_leak_jump W HfW)
                 (fun s3 S3 G3 => match InvM_decexec_jump W st2 s3 HfW (HIs3 s3 S3) (Hrel2 s3 S3 G3) (Hsn3 s3 S3) HhW2 with
                                  | ex_intro _ st' (ex_intro _ s4' (conj _ (conj E _))) => ex_intro _ s4' E end) Hg Hx HlW)
-      as (s3 & s4 & s5 & S3 & G3 & E4 & E5 & R1 & R2 & R3 & R4 & R6).
+      as (s3 & s4 & s5 & S3 & G3 & E4 & E5 & R1 & R2 & R3 & R4 & R5 & R6).
     destruct (InvM_decexec_jump W st2 s3 HfW (HIs3 s3 S3) (Hrel2 s3 S3 G3) (Hsn3 s3 S3) HhW2) as (st' & s4' & R & E & Rel2 & HI').
     assert (Es: ONormal tt s4 = ONormal tt s4') by exact (eq_trans (eq_sym E4) E).
     injection Es as Hs4. subst s4'.

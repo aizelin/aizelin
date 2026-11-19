@@ -4,7 +4,7 @@
 Le théorème du mode U est celui du mode Machine (proofs/sail/SailStepA.v, SailStepC.v, SailStepB.v) où le lien de fetch est [SailFetchLinkU.fetch_link_U] :
 privilège User et [mpmode s = User] au lieu de Machine, plus d'hypothèse [pmp_hi_off] (c'est [pmp_gate Fetch] en mode U qui accepte les deux lectures de Sail).
 Les théorèmes [InvM_decexec_compute], [InvM_decexec_fence], [InvM_decexec_jump] ne portent aucune hypothèse de mode : ils servent tels quels.
-Usage : sail-gen-step-u.py A|B|C|LW|SW > proofs/sail/SailStepU<F>.v
+Usage : sail-gen-step-u.py A|B|C|LW|SW|ECALL > proofs/sail/SailStepU<F>.v
 """
 import re
 import sys
@@ -16,6 +16,8 @@ cfg = {
     "C": ("SailStepC", "sail_step_fence_M", "sail_step_fence_U", "fence", "FENCE, FENCE.TSO et FENCE.I", ""),
     "LW": ("SailStepLW", "sail_step_lw_M", "sail_step_lw_U", "lw", "LW", ""),
     "SW": ("SailStepSW", "sail_step_sw_M", "sail_step_sw_U", "sw", "SW", ""),
+    "ECALL": ("SailStepEcall", "sail_step_ecall_M_cond", "sail_step_ecall_U_cond", "ecall", "ECALL (entree en trap depuis le mode U, [mcause] = 8)",
+              "  Variable dec_ECALL_h : forall (w: mword 32) (st: sstate), known w 0xFFFFFFFF 0x73 -> run (encdec_backwards w) st = Some (ECALL tt, st).\n"),
 }[fam]
 mod, oldname, newname, short, long_, extra_ctx = cfg
 src = open("proofs/sail/%s.v" % mod, encoding="utf-8").read()
@@ -25,12 +27,20 @@ thm = src[a:b]
 pre = src[src.index("Set Default Timeout"):src.index("Local Open Scope Z_scope.") + len("Local Open Scope Z_scope.")]
 
 thm = thm.replace(oldname, newname)
-old = "st cur_privilege = Machine -> uint (st PC) mod 4 = 0 -> st htif_tohost_base = None -> pmp_hi_off st ->"
-new = "st cur_privilege = User -> s.(mpmode) = Spec.Machine.User -> uint (st PC) mod 4 = 0 -> st htif_tohost_base = None ->"
-assert old in thm
-thm = thm.replace(old, new)
-thm, n = re.subn(r"intros HI Hrel Hmr Hc Ha Hh Hhi Hm1", "intros HI Hrel Hmr Hc Hsm Ha Hh Hm1", thm)
-assert n == 1
+if fam == "ECALL":
+    old = "st cur_privilege = Machine -> mpmode s = Spec.Machine.Machine -> uint (st PC) mod 4 = 0 -> st htif_tohost_base = None -> pmp_hi_off st ->"
+    new = "st cur_privilege = User -> mpmode s = Spec.Machine.User -> uint (st PC) mod 4 = 0 -> st htif_tohost_base = None ->"
+    assert old in thm
+    thm = thm.replace(old, new)
+    thm, n = re.subn(r"intros HI Hrel Hmr Hc Hsm Ha Hh Hhi Hm1", "intros HI Hrel Hmr Hc Hsm Ha Hh Hm1", thm)
+    assert n == 1
+else:
+    old = "st cur_privilege = Machine -> uint (st PC) mod 4 = 0 -> st htif_tohost_base = None -> pmp_hi_off st ->"
+    new = "st cur_privilege = User -> s.(mpmode) = Spec.Machine.User -> uint (st PC) mod 4 = 0 -> st htif_tohost_base = None ->"
+    assert old in thm
+    thm = thm.replace(old, new)
+    thm, n = re.subn(r"intros HI Hrel Hmr Hc Ha Hh Hhi Hm1", "intros HI Hrel Hmr Hc Hsm Ha Hh Hm1", thm)
+    assert n == 1
 old = "fetch_link_M st1 mem s reg1 reg2 z HI1 Hrel1 Hmr"
 assert old in thm
 thm = thm.replace(old, "fetch_link_U st1 mem s reg1 reg2 z HI1 Hrel1 Hmr")
@@ -45,7 +55,26 @@ new = """      | exact Hsm
 assert old in thm
 thm = thm.replace(old, new)
 
-if fam == "LW":
+if fam == "ECALL":
+    for o, n, cnt in [
+        ("assert (Hc2: st2 cur_privilege = Machine)", "assert (Hc2: st2 cur_privilege = User)", 1),
+        ("(Hsm3: forall s3, same5 s s3 -> mpmode s3 = Spec.Machine.Machine)", "(Hsm3: forall s3, same5 s s3 -> mpmode s3 = Spec.Machine.User)", 1),
+        ("InvM_ecall st2 s3 Machine", "InvM_ecall st2 s3 User", 2),
+        ("(or_introl eq_refl) Hc2", "(or_intror eq_refl) Hc2", 2),
+        ("exec_Ecall s3 11 (or_introl (conj (Hsm3 s3 S3) eq_refl))", "exec_Ecall s3 8 (or_intror (conj (Hsm3 s3 S3) eq_refl))", 1),
+        ("hyps_ecall Machine", "hyps_ecall User", 1),
+        ("ctx_ecall Machine", "ctx_ecall User", 5),
+        ("st2 Machine (or_intror eq_refl)", "st2 User (or_intror eq_refl)", 1),
+        ("Trap (Machine, ", "Trap (User, ", 1),
+        ("(ECALL tt) Machine (ctx_ecall User)", "(ECALL tt) User (ctx_ecall User)", 1),
+        ("uint (st'' mcause) = 11", "uint (st'' mcause) = 8", 1),
+        ("trap_ms (st mstatus) Machine", "trap_ms (st mstatus) User", 1),
+        ("z = 0x73 ->", "z = 0x73 ->", 1),
+    ]:
+        assert thm.count(o) >= 1, o
+        thm = thm.replace(o, n)
+    mod2 = ""
+elif fam == "LW":
     for o, n in [
         ("    assert (Hhi2: pmp_hi_off st2) by exact (hi_off_prot_same st st2 Hps12 Hhi).\n", ""),
         ("assert (Hc2: st2 cur_privilege = Machine)", "assert (Hc2: st2 cur_privilege = User)"),

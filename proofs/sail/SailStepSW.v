@@ -155,7 +155,7 @@ Section S.
                                  | conj Hg3 (conj Hs3 Hm3) =>
                                    match InvM_decexec_SW_M W st2 mem s3 reg m2 HkW (Hrel2 s3 S3 G3) Hm3 Hc2 Hmpr2 HalL Hhi2 Hma2 HwrW Hpal2 Hh2 Hg3 Hs3 (HIs3 s3 S3) with
                                    | ex_intro _ mem' (ex_intro _ s4' (conj _ (conj E _))) => ex_intro _ s4' E end end) Hg Hx HlW)
-      as (s3 & s4 & s5 & S3 & G3 & E4 & E5 & R1 & R2 & R3 & R4 & R6).
+      as (s3 & s4 & s5 & S3 & G3 & E4 & E5 & R1 & R2 & R3 & R4 & R5 & R6).
     destruct (Hspec3 s3 S3 G3) as (Hg3 & Hs3 & Hm3).
     pose proof (HIs3 s3 S3) as HI3.
     destruct (InvM_decexec_SW_M W st2 mem s3 reg m2 HkW (Hrel2 s3 S3 G3) Hm3 Hc2 Hmpr2 HalL Hhi2 Hma2 HwrW Hpal2 Hh2 Hg3 Hs3 HI3) as (mem' & s4' & R & E & Rel & Mm & HI').

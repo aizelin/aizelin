@@ -148,7 +148,7 @@ Section S.
     Memory.load_Z (width := 32) (getMem (MetricRiscvMachine.getMachine (mpbase s))) (spc s) 4 = Some (uint w) ->
     exists s3 s4 s5, same5 s s3 /\ sregs s3 = sregs s /\ exec_free (Execute.execute (decode RV32IM (uint w))) s3 = ONormal tt s4 /\
       exec_free (run1 RV32IM) s = ONormal tt s5 /\ sregs s5 = sregs s4 /\ spc s5 = snpc s4 /\ snpc s5 = Zmod.add (snpc s4) 4 /\
-      mpcsrs s5 = mpcsrs s4 /\
+      mpcsrs s5 = mpcsrs s4 /\ mpmode s5 = mpmode s4 /\
       getMem (MetricRiscvMachine.getMachine (mpbase s5)) = getMem (MetricRiscvMachine.getMachine (mpbase s4)).
   Proof.
     intros Hleak Hex Hg Hx Hl.
@@ -182,7 +182,51 @@ Section S.
     match goal with |- context [exec_free ?m s4] =>
       destruct (exec_endcycle m s4 eq_refl) as (s5 & E6 & R1 & R2 & R3 & R4 & R5 & R6); rewrite E6 end.
     exists s3, s4, s5.
-    refine (conj _ (conj _ (conj _ (conj eq_refl (conj R1 (conj R2 (conj R3 (conj R4 R6)))))))).
+    refine (conj _ (conj _ (conj _ (conj eq_refl (conj R1 (conj R2 (conj R3 (conj R4 (conj R5 R6))))))))).
+    - exact (same5_trans _ _ _ S1 (same5_trans _ _ _ S1b (same5_trans _ _ _ S2 (same5_trans _ _ _ S3 S4)))).
+    - rewrite G4, G3, G2, G1b. exact G1.
+    - exact E5.
+  Qed.
+
+  Lemma spec_step_gen_early (s: MPrivMachine) (w: mword 32) :
+    nwfr (LeakageOfInstr.leakage_of_instr getRegister (decode RV32IM (uint w))) ->
+    (forall s3: MPrivMachine, same5 s s3 -> sregs s3 = sregs s -> exists s4, exec_free (Execute.execute (decode RV32IM (uint w))) s3 = OEarly s4) ->
+    pmp_gate Fetch (mpcsrs s) (mpmode s) (ld_access Fetch) (regToZ_unsigned (spc s)) 4 = true ->
+    isXAddr4B (spc s) (getXAddrs (MetricRiscvMachine.getMachine (mpbase s))) = true ->
+    Memory.load_Z (width := 32) (getMem (MetricRiscvMachine.getMachine (mpbase s))) (spc s) 4 = Some (uint w) ->
+    exists s3 s4, same5 s s3 /\ sregs s3 = sregs s /\ exec_free (Execute.execute (decode RV32IM (uint w))) s3 = OEarly s4 /\
+      exec_free (run1 RV32IM) s = OEarly s4.
+  Proof.
+    intros Hleak Hex Hg Hx Hl.
+    pose proof (uint_range32 w) as Rw.
+    set (v := Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) (uint w) : ZmodDef.bits (8 * Z.of_nat 4)).
+    assert (Hv: Zmod.unsigned v = uint w).
+    { unfold v. rewrite Zmod.unsigned_of_Z. change (2 ^ (8 * Z.of_nat 4)) with 4294967296. apply Z.mod_small. change (2 ^ 32) with 4294967296 in Rw. lia. }
+    assert (Hlb: Memory.load_bytes 4 (getMem (MetricRiscvMachine.getMachine (mpbase s))) (spc s) = Some v) by (unfold v; cbv beta; rewrite Hl; reflexivity).
+    unfold run1. cbn [bind Return]. unfold Monads.Bind.
+    rewrite exec_free_bind.
+    match goal with |- context [match exec_free ?m s with _ => _ end] => destruct (exec_getpc m s eq_refl) as (s1 & E1 & S1 & G1); rewrite E1 end.
+    rewrite exec_free_bind.
+    match goal with |- context [match exec_free ?m s1 with _ => _ end] => destruct (exec_leak m (Some (LeakageOfInstr.fetchInstr (spc s))) s1 eq_refl) as (s1b & E1b & S1b & G1b); rewrite E1b end.
+    rewrite exec_free_bind.
+    destruct (same5_trans _ _ _ S1 S1b) as (A1 & A2 & A3 & A4 & A5 & A6).
+    match goal with |- context [match exec_free ?m s1b with _ => _ end] =>
+      destruct (exec_free_fetch s1b (spc s) v ltac:(rewrite A3, A4; exact Hg) ltac:(rewrite A6; exact Hx) ltac:(rewrite A5; exact Hlb) m eq_refl) as (s2 & E2 & S2 & G2); assert (E2': exec_free m s1b = ONormal v s2) by exact E2; rewrite E2' end.
+    match goal with |- context [decode RV32IM (@Zmod.unsigned ?mm ?x)] => assert (HvX: @Zmod.unsigned mm x = uint w) by exact Hv; rewrite HvX end.
+    rewrite exec_free_bind.
+    match goal with |- context [match exec_free ?m s2 with _ => _ end] =>
+      destruct (nwfr_exec_ok m s2 ltac:(exact Hleak)) as (lk & s2b & E3 & S3 & G3); rewrite E3 end.
+    cbv beta. rewrite exec_free_bind.
+    match goal with |- context [match exec_free ?m s2b with _ => _ end] =>
+      destruct (exec_leak m lk s2b eq_refl) as (s3 & E4 & S4 & G4); rewrite E4 end.
+    cbv beta. rewrite exec_free_bind.
+    match goal with |- context [match exec_free ?m s3 with _ => _ end] =>
+      assert (SS3: same5 s s3) by exact (same5_trans _ _ _ S1 (same5_trans _ _ _ S1b (same5_trans _ _ _ S2 (same5_trans _ _ _ S3 S4))));
+      assert (GG3: sregs s3 = sregs s) by (rewrite G4, G3, G2, G1b; exact G1);
+      destruct (Hex s3 SS3 GG3) as (s4 & E5); assert (E5': exec_free m s3 = OEarly s4) by exact E5; rewrite E5' end.
+    cbv beta.
+    exists s3, s4.
+    refine (conj _ (conj _ (conj _ eq_refl))).
     - exact (same5_trans _ _ _ S1 (same5_trans _ _ _ S1b (same5_trans _ _ _ S2 (same5_trans _ _ _ S3 S4)))).
     - rewrite G4, G3, G2, G1b. exact G1.
     - exact E5.
