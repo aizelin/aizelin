@@ -4,7 +4,7 @@
 Le théorème du mode U est celui du mode Machine (proofs/sail/SailStepA.v, SailStepC.v, SailStepB.v) où le lien de fetch est [SailFetchLinkU.fetch_link_U] :
 privilège User et [mpmode s = User] au lieu de Machine, plus d'hypothèse [pmp_hi_off] (c'est [pmp_gate Fetch] en mode U qui accepte les deux lectures de Sail).
 Les théorèmes [InvM_decexec_compute], [InvM_decexec_fence], [InvM_decexec_jump] ne portent aucune hypothèse de mode : ils servent tels quels.
-Usage : sail-gen-step-u.py A|B|C|LW|SW|ECALL > proofs/sail/SailStepU<F>.v
+Usage : sail-gen-step-u.py A|B|C|LW|SW|ECALL|LB|LH|LBU|LHU|SB|SH > proofs/sail/SailStepU<F>.v
 """
 import re
 import sys
@@ -16,6 +16,12 @@ cfg = {
     "C": ("SailStepC", "sail_step_fence_M", "sail_step_fence_U", "fence", "FENCE, FENCE.TSO et FENCE.I", ""),
     "LW": ("SailStepLW", "sail_step_lw_M", "sail_step_lw_U", "lw", "LW", ""),
     "SW": ("SailStepSW", "sail_step_sw_M", "sail_step_sw_U", "sw", "SW", ""),
+    "LB": ("SailStepLB", "sail_step_lb_M", "sail_step_lb_U", "lb", "LB", ""),
+    "LH": ("SailStepLH", "sail_step_lh_M", "sail_step_lh_U", "lh", "LH", ""),
+    "LBU": ("SailStepLBU", "sail_step_lbu_M", "sail_step_lbu_U", "lbu", "LBU", ""),
+    "LHU": ("SailStepLHU", "sail_step_lhu_M", "sail_step_lhu_U", "lhu", "LHU", ""),
+    "SB": ("SailStepSB", "sail_step_sb_M", "sail_step_sb_U", "sb", "SB", ""),
+    "SH": ("SailStepSH", "sail_step_sh_M", "sail_step_sh_U", "sh", "SH", ""),
     "ECALL": ("SailStepEcall", "sail_step_ecall_M_cond", "sail_step_ecall_U_cond", "ecall", "ECALL (entree en trap depuis le mode U, [mcause] = 8)",
               "  Variable dec_ECALL_h : forall (w: mword 32) (st: sstate), known w 0xFFFFFFFF 0x73 -> run (encdec_backwards w) st = Some (ECALL tt, st).\n"),
 }[fam]
@@ -74,26 +80,27 @@ if fam == "ECALL":
         assert thm.count(o) >= 1, o
         thm = thm.replace(o, n)
     mod2 = ""
-elif fam == "LW":
+elif fam in ("LW", "LB", "LH", "LBU", "LHU"):
+    xl = fam.lower()
     for o, n in [
         ("    assert (Hhi2: pmp_hi_off st2) by exact (hi_off_prot_same st st2 Hps12 Hhi).\n", ""),
         ("assert (Hc2: st2 cur_privilege = Machine)", "assert (Hc2: st2 cur_privilege = User)"),
         ("    assert (Hspec3:", "    assert (Hsm3: forall s3, same5 s s3 -> mpmode s3 = Spec.Machine.User) by (intros s3 (_ & _ & _ & A4 & _); rewrite A4; exact Hsm).\n    assert (Hspec3:"),
-        ("InvM_decexec_LW_M W st2 mem s3 reg zl HkW (Hrel2 s3 S3 G3) Hm3 Hc2 Hmpr2 HalL Hhi2 Hma2 HrW Hpal2 Hh2 Hg3 Hl3",
-         "InvM_decexec_LW_U W st2 mem s3 reg zl HkW (Hrel2 s3 S3 G3) Hm3 Hc2 (Hsm3 s3 S3) Hmpr2 HalL Hma2 HrW Hpal2 Hh2 Hg3 Hl3"),
-        ("runm_lw_explicit W st2 mem s3 reg HkW HI3 Hc2 Hmpr2 HalL Hhi2 Hma2 HrW Hpal2 Hh2",
-         "runm_lw_explicit_U W st2 mem s3 reg HkW (Hrel2 s3 S3 G3) Hc2 (Hsm3 s3 S3) Hmpr2 HalL (inv_pmp st2 _ (proj1 HI3)) Hma2 HrW Hpal2 Hh2 Hg3"),
+        ("InvM_decexec_%s_M W st2 mem s3 reg zl HkW (Hrel2 s3 S3 G3) Hm3 Hc2 Hmpr2 HalL Hhi2 Hma2 HrW Hpal2 Hh2 Hg3 Hl3" % fam,
+         "InvM_decexec_%s_U W st2 mem s3 reg zl HkW (Hrel2 s3 S3 G3) Hm3 Hc2 (Hsm3 s3 S3) Hmpr2 HalL Hma2 HrW Hpal2 Hh2 Hg3 Hl3" % fam),
+        ("runm_%s_explicit W st2 mem s3 reg HkW HI3 Hc2 Hmpr2 HalL Hhi2 Hma2 HrW Hpal2 Hh2" % xl,
+         "runm_%s_explicit_U W st2 mem s3 reg HkW (Hrel2 s3 S3 G3) Hc2 (Hsm3 s3 S3) Hmpr2 HalL (inv_pmp st2 _ (proj1 HI3)) Hma2 HrW Hpal2 Hh2 Hg3" % xl),
     ]:
         assert o in thm, o[:50]
         thm = thm.replace(o, n)
-    mod2 = "SailStepLWU"
-elif fam == "SW":
+    mod2 = "SailStepLWU" if fam == "LW" else "SailStepLdU_" + fam
+elif fam in ("SW", "SB", "SH"):
     for o, n in [
         ("    assert (Hhi2: pmp_hi_off st2) by exact (hi_off_prot_same st st2 Hps12 Hhi).\n", ""),
         ("assert (Hc2: st2 cur_privilege = Machine)", "assert (Hc2: st2 cur_privilege = User)"),
         ("    assert (Hspec3:", "    assert (Hsm3: forall s3, same5 s s3 -> mpmode s3 = Spec.Machine.User) by (intros s3 (_ & _ & _ & A4 & _); rewrite A4; exact Hsm).\n    assert (Hspec3:"),
-        ("InvM_decexec_SW_M W st2 mem s3 reg m2 HkW (Hrel2 s3 S3 G3) Hm3 Hc2 Hmpr2 HalL Hhi2 Hma2 HwrW Hpal2 Hh2 Hg3 Hs3",
-         "InvM_decexec_SW_U W st2 mem s3 reg m2 HkW (Hrel2 s3 S3 G3) Hm3 Hc2 (Hsm3 s3 S3) Hmpr2 HalL Hma2 HwrW Hpal2 Hh2 Hg3 Hs3"),
+        ("InvM_decexec_%s_M W st2 mem s3 reg m2 HkW (Hrel2 s3 S3 G3) Hm3 Hc2 Hmpr2 HalL Hhi2 Hma2 HwrW Hpal2 Hh2 Hg3 Hs3" % fam,
+         "InvM_decexec_%s_U W st2 mem s3 reg m2 HkW (Hrel2 s3 S3 G3) Hm3 Hc2 (Hsm3 s3 S3) Hmpr2 HalL Hma2 HwrW Hpal2 Hh2 Hg3 Hs3" % fam),
     ]:
         assert o in thm, o[:50]
         thm = thm.replace(o, n)
