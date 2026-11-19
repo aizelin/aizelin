@@ -285,7 +285,105 @@ Proof. split; [unfold fam_jalr, known; vm_compute; reflexivity | vm_compute; ref
     sys.stdout.write("\n".join(out))
 
 
+def gen_d():
+    import os, re
+    d = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "proofs", "sail") + "/"
+    fp = open(d + "SailFullMemP.v", encoding="utf-8").read()
+    fu = open(d + "SailFullMemU.v", encoding="utf-8").read()
+    MEMN = ["LW", "LB", "LH", "LBU", "LHU", "SW", "SB", "SH"]
+    hdr = fp[fp.index("(** * "):fp.index("Section Full.")]
+    imports = hdr[hdr.index("From Stdlib Require Import"):]
+    old = "Aizelin.Sail.SailEquivMemPn2.\nImport Defs."
+    assert old in imports
+    imports = imports.replace(old, "Aizelin.Sail.SailEquivMemPn2\n  Aizelin.Sail.SailFullMemP Aizelin.Sail.SailFullMemU Aizelin.Sail.SailPmpDeny Aizelin.Sail.SailPmpRel2 Aizelin.Sail.SailInvMem Aizelin.Sail.SailInvMemP Aizelin.Sail.SailFrame Aizelin.Sail.SailInv Aizelin.Sail.SailInvMs.\nImport Defs.")
+    imports = imports.rstrip() + "\n"
+    doc = '''(** * Décodage puis exécution des huit accès mémoire : [InvM] conservé (engendré par scripts/sail-gen-decexec.py D)
+
+    [InvM_decexec_<I>_M] (mode Machine, PMP quelconque : [pmp_hi_off st] et non plus [pmpCheck]) et [InvM_decexec_<I>_U] (mode User) pour LW, LB, LH, LBU, LHU, SW, SB, SH :
+    pour tout mot [w] dont les bits fixes sont ceux de l'instruction, [encdec_backwards] puis [execute] du modèle Sail et [decode RV32IM] puis [exec_free] de la spécification
+    réussissent, les états finaux sont en relation, la mémoire de la spécification est celle des théorèmes d'accès ([getMem] pour un chargement, [mrel] pour un rangement)
+    et [InvM] est conservé.  Hypothèses explicites, celles de [full_<I>_P] / [full_<I>_U2] à ceci près que [pmpCheck] est remplacé par [pmp_hi_off st] (mode M) et que
+    [pmp_csr_rel] est supprimée (mode U : elle vient d'[InvM]) : adresse alignée, [MPRV] = 0, [pmp_gate] côté spécification, région PMA lisible ou inscriptible,
+    [is_aligned_paddr], [st htif_tohost_base = None], [mrel], [load_Z] ou [store_bytes], privilège et mode.  Un accès refusé ou non aligné n'est pas couvert.
+
+    Ce n'est pas un pas complet : ni fetch, ni avance du PC et retrait, ni entrée en trap ne sont dans l'énoncé.  Il n'y a pas de théorème de famille : les hypothèses
+    dépendent de l'instruction (largeur, lecture ou écriture).
+
+    [fam_mem_spec] : tout mot de [fam_mem] est décodé par la spécification en un accès mémoire.  [wit_mem_<I>] : un mot concret de la famille décodé en l'instruction attendue.
+    Réciproque non démontrée.
+
+    Axiomes : ceux de [SailInvMemP], [SailInvMem] et des [full_<I>]. *)
+
+'''
+    out = [doc + imports + "\nSection D.\n  Context {Mem: map.map W Init.Byte.byte} {Registers: map.map Register W}.\n  Context {Regs_ok: map.ok Registers} {Mem_ok: map.ok Mem}.\n"]
+    def blocks(src, kind):
+        res = {}
+        for n in MEMN:
+            m = re.search(r"  Theorem full_%s_%s .*?  Qed\." % (n, kind), src, re.S)
+            assert m, (n, kind)
+            res[n] = m.group(0)
+        return res
+    for kind, src in (("P", fp), ("U2", fu)):
+        for n, t in blocks(src, kind).items():
+            store = n.startswith("S")
+            t = t.replace("Theorem full_%s_%s " % (n, kind), "Theorem InvM_decexec_%s_%s " % (n, "M" if kind == "P" else "U"), 1)
+            if kind == "P":
+                t, k1 = re.subn(r"run \(pmpCheck [^\n]*? Machine\) st = Some \(None, st\) ->", "pmp_hi_off st ->", t, count=1)
+                assert k1 == 1, (n, kind, "pmpCheck")
+            else:
+                t, k1 = re.subn(r"    pmp_csr_rel st \(r_pmpcfg0[^\n]*?\) ->\n", "", t, count=1)
+                assert k1 == 1, (n, kind, "pmp_csr_rel")
+                t = t.replace("Hal Hp Hm", "Hal Hm")
+            a = t.index("\n    exists ")
+            t = t[:a] + "\n    InvM st (mpcsrs s) ->" + t[a:]
+            ins = " /\\ InvM st (mpcsrs s')" if store else " /\\ InvM st' (mpcsrs s')"
+            t, k2 = re.subn(r"\.\n  Proof\.", ins + ".\n  Proof.", t, count=1)
+            assert k2 == 1
+            t, k3 = re.subn(r"(intros [^\n]*?) Hl\.", r"\1 Hl HI.", t, count=1)
+            assert k3 == 1, (n, kind, "intros")
+            t, k4 = re.subn(r"equiv_%s_%s " % (n, kind), "InvM_%s_%s " % (n, "P2" if kind == "P" else "U2"), t, count=1)
+            assert k4 == 1, (n, kind, "equiv")
+            t, k5 = re.subn(r" Hl\) as \(([\w']+) & s' & R & E & Rel & M\)", r" Hl HI) as (\1 & s' & R & E & Rel & M & HI')", t, count=1)
+            assert k5 == 1, (n, kind, "destruct")
+            t, k6 = re.subn(r"split; \[\|split; \[exact Rel\|exact M\]\]\.", "split; [|split; [exact Rel|split; [exact M|exact HI']]].", t, count=1)
+            assert k6 == 1, (n, kind, "split")
+            out.append(t + "\n")
+    out.append("End D.\n")
+    out.append('''
+Definition fam_mem (w: mword 32) : Prop :=
+''' + " \\/\n".join("  known w 0x707F 0x%X" % v for v in [0x2003, 0x0003, 0x1003, 0x4003, 0x5003, 0x2023, 0x0023, 0x1023]) + ".\n")
+    out.append('''
+Definition spec_mem_inst (i: Instruction) : Prop :=
+  match i with IInstruction (Lw _ _ _) | IInstruction (Lb _ _ _) | IInstruction (Lh _ _ _) | IInstruction (Lbu _ _ _) | IInstruction (Lhu _ _ _)
+             | IInstruction (Sw _ _ _) | IInstruction (Sb _ _ _) | IInstruction (Sh _ _ _) => True | _ => False end.
+
+Lemma fam_mem_spec (w: mword 32) : fam_mem w -> spec_mem_inst (decode RV32IM (uint w)).
+Proof.
+  intros Hw. unfold fam_mem in Hw.
+''')
+    pat = "Hk"
+    for _ in range(7):
+        pat = "[Hk|" + pat + "]"
+    out.append("  destruct Hw as %s.\n" % pat)
+    for n in ["LW", "LB", "LH", "LBU", "LHU", "SW", "SB", "SH"]:
+        out.append("  - rewrite (rdec_%s (uint w) Hk). exact I.\n" % n)
+    out.append("Qed.\n")
+    out.append("\n(** Témoins : un mot concret de la famille (champs nuls), décodé par la spécification en l'instruction attendue. *)\n")
+    for n, v in [("LW", 0x2003), ("LB", 0x0003), ("LH", 0x1003), ("LBU", 0x4003), ("LHU", 0x5003), ("SW", 0x2023), ("SB", 0x0023), ("SH", 0x1023)]:
+        out.append('''Lemma wit_mem_%(n)s : fam_mem (Ox"%(v)08X" : mword 32) /\\ decode RV32IM (uint (Ox"%(v)08X" : mword 32)) = IInstruction (%(c)s 0 0 0).
+Proof.
+  split.
+  - unfold fam_mem, known. vm_compute. repeat first [reflexivity | (left; reflexivity) | right].
+  - vm_compute. reflexivity.
+Qed.
+''' % dict(n=n, v=v, c=n.capitalize()))
+    sys.stdout.write("\n".join(out))
+
+
 fam = sys.argv[1] if len(sys.argv) > 1 else ""
+if fam == "D":
+    gen_d()
+    sys.exit(0)
 if fam == "B":
     gen_b()
     sys.exit(0)
@@ -296,6 +394,8 @@ if fam == "--names":
     bn = ["BEQ", "BNE", "BLT", "BGE", "BLTU", "BGEU"]
     ns += ["InvM_decexec_%s" % n for n in bn + ["JAL", "JALR"]] + ["InvM_decexec_branch", "fam_branch_spec", "fam_jal_spec", "fam_jalr_spec"]
     ns += ["wit_branch_%s" % n for n in bn + ["JAL", "JALR"]]
+    mn = ["LW", "LB", "LH", "LBU", "LHU", "SW", "SB", "SH"]
+    ns += ["InvM_decexec_%s_%s" % (n, k) for n in mn for k in ("M", "U")] + ["fam_mem_spec"] + ["wit_mem_%s" % n for n in mn]
     print(" ".join(ns))
     sys.exit(0)
 if fam == "C":
