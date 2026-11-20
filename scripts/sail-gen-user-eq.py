@@ -1,6 +1,6 @@
 import re, sys
 N = int(sys.argv[1])
-d = "/home/user/risc-v-sail/proofs/sail/"
+d = str(__import__("pathlib").Path(__file__).resolve().parent.parent / "proofs" / "sail") + "/"
 def rd(f): return open(d + f, encoding="utf-8").read()
 ld, st = rd("SailEquivLoad%d.v" % N), rd("SailEquivStore%d.v" % N)
 L_NAMES = {1: ["equiv_LOAD1", "equiv_LB", "equiv_LBU"], 2: ["equiv_LOAD2", "equiv_LH", "equiv_LHU"]}[N]
