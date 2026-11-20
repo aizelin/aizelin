@@ -64,6 +64,7 @@ Import ListNotations.
 Local Open Scope Z_scope.
 
 Require Import KReset KFinalC.
+Require t8.T8ConsMsgFinalL.
 Local Opaque KImageHex.img_mem.
 
 Section FinalReset.
