@@ -1,0 +1,167 @@
+(** * Le pas de SH en mode Machine (engendré par scripts/sail-gen-step-st.py SH)
+
+    Même énoncé et même preuve que [SailStepSW.sail_step_sh_M] pour un rangement de 2 octet(s) : [sail_step_sh_M], hypothèses [sh_hyp] (celles de [InvM_decexec_SH_M]), valeur rangée
+    [regToInt16 (sgetr s rs2)], mémoire de Sail [mem'] rendue par [InvM_decexec_SH_M], mémoire de la spécification [m2].
+
+    Axiomes : ceux de [SailStepSW]. *)
+
+Set Default Timeout 600.
+From Stdlib Require Import ZArith List Lia.
+From stdpp Require Import bitvector.
+From SailStdpp Require Import Base.
+Require Import Stdlib.Zmod.Zmod Stdlib.Zmod.Bits.
+Require Import coqutil.Map.Interface coqutil.Map.Memory coqutil.Word.Bitwidth coqutil.Word.Bitwidth32.
+Require Import riscv.Utility.Utility riscv.Utility.FreeMonad riscv.Utility.Monads riscv.Spec.Decode riscv.Spec.Execute riscv.Spec.Machine riscv.Spec.Primitives.
+Require Import riscv.Platform.RiscvMachine riscv.Platform.MinimalMMIO riscv.Platform.MetricRiscvMachine riscv.Platform.MetricLogging riscv.Platform.MetricMaterializeRiscvProgram.
+Require riscv.Platform.Memory.
+Require Import riscv.Platform.Run.
+Require Import processor.PrivPlatform processor.SpecExec.
+Require processor.PmpSpec.
+Require Import Riscv.rv32d_types Riscv.rv32d.
+Require Import Aizelin.Sail.SailRun Aizelin.Sail.SailBits Aizelin.Sail.SailBitsZ Aizelin.Sail.SailArith Aizelin.Sail.SailRegs Aizelin.Sail.SailSpec Aizelin.Sail.SailEquiv Aizelin.Sail.SailDecode Aizelin.Sail.SailDecodeZLemmas
+  Aizelin.Sail.SailExec Aizelin.Sail.SailDecodeZMem Aizelin.Sail.SailDec_SH
+  Aizelin.Sail.SailRunMem Aizelin.Sail.SailMemRel Aizelin.Sail.SailFrame Aizelin.Sail.SailInv Aizelin.Sail.SailInvMs Aizelin.Sail.SailInvMsEv Aizelin.Sail.SailPmpDeny Aizelin.Sail.SailHiOff
+  Aizelin.Sail.SailDecExecA Aizelin.Sail.SailDecExecD
+  Aizelin.Sail.SailStepSpec Aizelin.Sail.SailStepSpecRun Aizelin.Sail.SailStepSpecMem Aizelin.Sail.SailFetchLinkM Aizelin.Sail.SailStepA Aizelin.Sail.SailStepLW Aizelin.Sail.SailStepSW.
+Import Defs.
+Local Open Scope Z_scope.
+
+Lemma dec_SH_ast (w: mword 32) : known w 0x707F 0x1023 ->
+  exists ast, is_lpad_instruction ast = false /\ forall st: sstate, run (encdec_backwards w) st = Some (ast, st).
+Proof. intros Hk. eexists; split; [|intros st; exact (dec_SH w st Hk)]; reflexivity. Qed.
+
+Ltac nwfi := repeat first [ exact I | split | intro | match goal with |- context [if ?c then _ else _] => destruct c end ].
+
+Section S.
+  Context {Mem: map.map W Init.Byte.byte} {Registers: map.map Register W}.
+  Context {Regs_ok: map.ok Registers} {Mem_ok: map.ok Mem}.
+  Local Notation rel := (@rel Mem Registers).
+
+  Lemma nwfs_sh (rs1 rs2 imm: Z) : nwfs (Execute.execute (IInstruction (Sh rs1 rs2 imm))).
+  Proof. cbn; nwfi. Qed.
+
+  Lemma nwfr_leak_sh (rs1 rs2 imm: Z) : nwfr (LeakageOfInstr.leakage_of_instr getRegister (IInstruction (Sh rs1 rs2 imm))).
+  Proof. cbn; nwfi. Qed.
+
+  Definition sh_hyp (w: mword 32) (st: sstate) (s: MPrivMachine) (reg: PMA_Region) (m2: Mem) : Prop :=
+    let imm := concat_vec (subrange_vec_dec w 31 25) (subrange_vec_dec w 11 7) in
+    let rs1 := Regidx (subrange_vec_dec w 19 15) in
+    let rs2 := Regidx (subrange_vec_dec w 24 20) in
+    let off := sign_extend' 32 imm in
+    let va := add_vec (sget st (ridx rs1)) off in
+    let addr := Zmod.add (sgetr s (ridx rs1)) (Zmod.of_Z (2 ^ 32) (sint imm)) in
+    known w 0x707F 0x1023 /\
+    eq_vec (_get_Mstatus_MPRV (st mstatus)) (('b"1") : mword 1) = false /\
+    uint va mod 2 = 0 /\
+    matching_pma_region (st pma_regions) (Physaddr (zero_extend' 34 va)) 2 = Some reg /\
+    (reg.(PMA_Region_attributes)).(PMA_writable) = true /\
+    is_aligned_paddr (Physaddr (zero_extend' 34 va)) 2 = true /\
+    pmp_gate Execute s.(mpcsrs) s.(mpmode) Spec.Machine.Store (regToZ_unsigned addr) 2 = true /\
+    Memory.store_bytes 2 (getMem s.(mpbase).(MetricRiscvMachine.getMachine)) addr (regToInt16 (sgetr s (ridx rs2))) = Some m2.
+
+  Theorem sail_step_sh_M (st: sstate) (mem: pmem) (s: MPrivMachine) (reg1 reg2 reg: PMA_Region) (z: Z) (m2: Mem) :
+    InvM st (mpcsrs s) -> rel st s -> @mrel Mem mem (getMem s.(mpbase).(MetricRiscvMachine.getMachine)) ->
+    st cur_privilege = Machine -> uint (st PC) mod 4 = 0 -> st htif_tohost_base = None -> pmp_hi_off st ->
+    matching_pma_region (st pma_regions) (Physaddr (zero_extend' 34 (st PC))) 2 = Some reg1 ->
+    (reg1.(PMA_Region_attributes)).(PMA_executable) = true ->
+    is_aligned_paddr (Physaddr (zero_extend' 34 (st PC))) 2 = true ->
+    matching_pma_region (st pma_regions) (Physaddr (zero_extend' 34 (add_vec_int (st PC) 2))) 2 = Some reg2 ->
+    (reg2.(PMA_Region_attributes)).(PMA_executable) = true ->
+    is_aligned_paddr (Physaddr (zero_extend' 34 (add_vec_int (st PC) 2))) 2 = true ->
+    pmp_gate Fetch s.(mpcsrs) s.(mpmode) (ld_access Fetch) (regToZ_unsigned (spc s)) 4 = true ->
+    isXAddr4B (spc s) (getXAddrs s.(mpbase).(MetricRiscvMachine.getMachine)) = true ->
+    @coqutil.Map.Memory.load_Z 32 _ (getMem s.(mpbase).(MetricRiscvMachine.getMachine)) (spc s) 4 = Some z ->
+    snpc s = Zmod.add (spc s) 4 ->
+    z mod 4 = 3 ->
+    (forall w: mword 32, uint w = z -> sh_hyp w st s reg m2) ->
+    eq_vec (st elp) (landing_pad_bits_backwards LP_EXPECTED) = false ->
+    exists st'' s'' mem'', runm sail_step (st, mem) = Some (tt, (st'', mem''))
+      /\ exec_free (run1 RV32IM) s = ONormal tt s''
+      /\ rel st'' s'' /\ snpc s'' = Zmod.add (spc s'') 4 /\ InvM st'' (mpcsrs s'')
+      /\ @mrel Mem mem'' (getMem s''.(mpbase).(MetricRiscvMachine.getMachine)).
+  Proof.
+    intros HI Hrel Hmr Hc Ha Hh Hhi Hm1 Hr1 Hal1 Hm2 Hr2 Hal2 Hg Hx Hl Hsn Hz3 Hsw Hlp.
+    destruct (run_pro st) as (b & Hpro). set (st1 := supd st minstret_increment b) in *.
+    assert (Hps1: prot_same st st1) by exact (prot_same_supd st minstret_increment b not_prot_minstret_increment).
+    assert (HI1: InvM st1 (mpcsrs s)) by exact (invM_noncsr st st1 _ Hps1 HI).
+    assert (Hrel1: rel st1 s) by (apply rel_supd; [exact Hrel | discriminate | intros i; apply xreg_ne; left; reflexivity]).
+    assert (Hmisa: st1 misa = misa_coeur) by exact (InvM_misa _ _ HI1).
+    destruct (fetch_link_M st1 mem s reg1 reg2 z HI1 Hrel1 Hmr) as (ilo & ihi & Hrun & Hz & _);
+      [ unfold st1; rewrite supd_other by discriminate; exact Hc
+      | unfold st1; rewrite supd_other by discriminate; exact Ha
+      | unfold st1; rewrite supd_other by discriminate; exact Hh
+      | exact (hi_off_prot_same st st1 Hps1 Hhi)
+      | unfold st1; rewrite !supd_other by discriminate; exact Hm1
+      | exact Hr1
+      | unfold st1; rewrite !supd_other by discriminate; exact Hal1
+      | unfold st1; rewrite !supd_other by discriminate; exact Hm2
+      | exact Hr2
+      | unfold st1; rewrite !supd_other by discriminate; exact Hal2
+      | exact Hg | exact Hx | exact Hl | idtac ].
+    set (W := (concat_vec ihi ilo : mword 32)) in *.
+    rewrite (isRVC_false_of_concat ilo ihi z Hz Hz3) in Hrun.
+    pose proof (Hsw W Hz) as HswW. unfold sh_hyp in HswW.
+    destruct HswW as (HkW & HmprvW & HalW & HmaW & HwrW & HpalW & HgW & HstW).
+    assert (HlW: Memory.load_Z (width := 32) (getMem (MetricRiscvMachine.getMachine (mpbase s))) (spc s) 4 = Some (uint W)) by exact (eq_trans Hl (f_equal Some (eq_sym Hz))).
+    set (st2 := supd st1 nextPC (add_vec_int (st1 PC) 4)).
+    assert (Hps2: prot_same st1 st2) by exact (prot_same_supd st1 nextPC _ not_prot_nextPC).
+    assert (Hps12: prot_same st st2) by exact (prot_same_trans _ _ _ Hps1 Hps2).
+    assert (Hsg: forall n, sget st2 n = sget st n).
+    { intros n. unfold sget. destruct (Z.eqb n 0); [reflexivity|]. unfold st2, st1.
+      rewrite (supd_other _ nextPC _ (R_bitvector_32 (xreg n)) (xreg_ne _ n (or_intror (or_introl eq_refl)))).
+      rewrite (supd_other _ minstret_increment _ (R_bitvector_32 (xreg n)) (xreg_ne _ n (or_introl eq_refl))). reflexivity. }
+    assert (Hoth: forall r: register, r <> nextPC -> r <> minstret_increment -> st2 r = st r).
+    { intros r H1 H2. unfold st2, st1. rewrite (supd_other _ nextPC _ r (not_eq_sym H1)). apply supd_other. exact (not_eq_sym H2). }
+    assert (Hc2: st2 cur_privilege = Machine) by (rewrite (Hoth cur_privilege ltac:(discriminate) ltac:(discriminate)); exact Hc).
+    assert (Hh2: st2 htif_tohost_base = None) by (rewrite (Hoth htif_tohost_base ltac:(discriminate) ltac:(discriminate)); exact Hh).
+    assert (Hmpr2: eq_vec (_get_Mstatus_MPRV (st2 mstatus)) (('b"1") : mword 1) = false) by (rewrite (Hoth mstatus ltac:(discriminate) ltac:(discriminate)); exact HmprvW).
+    assert (Hma2: matching_pma_region (st2 pma_regions) (Physaddr (zero_extend' 34 (add_vec (sget st2 (ridx (Regidx (subrange_vec_dec W 19 15)))) (sign_extend' 32 (concat_vec (subrange_vec_dec W 31 25) (subrange_vec_dec W 11 7)))))) 2 = Some reg).
+    { rewrite Hsg, (Hoth pma_regions ltac:(discriminate) ltac:(discriminate)). exact HmaW. }
+    assert (HalL: uint (add_vec (sget st2 (ridx (Regidx (subrange_vec_dec W 19 15)))) (sign_extend' 32 (concat_vec (subrange_vec_dec W 31 25) (subrange_vec_dec W 11 7)))) mod 2 = 0) by (rewrite Hsg; exact HalW).
+    assert (Hpal2: is_aligned_paddr (Physaddr (zero_extend' 34 (add_vec (sget st2 (ridx (Regidx (subrange_vec_dec W 19 15)))) (sign_extend' 32 (concat_vec (subrange_vec_dec W 31 25) (subrange_vec_dec W 11 7)))))) 2 = true) by (rewrite Hsg; exact HpalW).
+    assert (Hhi2: pmp_hi_off st2) by exact (hi_off_prot_same st st2 Hps12 Hhi).
+    destruct (dec_SH_ast W HkW) as (ast & Hl' & Hd).
+    assert (Hlp1: eq_vec (st1 elp) (landing_pad_bits_backwards LP_EXPECTED) = false) by (unfold st1; rewrite supd_other by discriminate; exact Hlp).
+    assert (Hrel2: forall s3, same5 s s3 -> sregs s3 = sregs s -> rel st2 s3).
+    { intros s3 S3 G3. apply rel_supd; [exact (rel_same st1 s s3 Hrel1 S3 G3) | discriminate | intros i; apply xreg_ne; right; left; reflexivity]. }
+    assert (HIs3: forall s3, same5 s s3 -> InvM st2 (mpcsrs s3)).
+    { intros s3 (_ & _ & A3 & _). rewrite A3. exact (invM_noncsr st st2 _ Hps12 HI). }
+    assert (Hspec3: forall s3, same5 s s3 -> sregs s3 = sregs s ->
+      pmp_gate Execute s3.(mpcsrs) s3.(mpmode) Spec.Machine.Store (regToZ_unsigned (Zmod.add (sgetr s3 (ridx (Regidx (subrange_vec_dec W 19 15)))) (Zmod.of_Z (2 ^ 32) (sint (concat_vec (subrange_vec_dec W 31 25) (subrange_vec_dec W 11 7)))))) 2 = true
+      /\ Memory.store_bytes 2 (getMem s3.(mpbase).(MetricRiscvMachine.getMachine)) (Zmod.add (sgetr s3 (ridx (Regidx (subrange_vec_dec W 19 15)))) (Zmod.of_Z (2 ^ 32) (sint (concat_vec (subrange_vec_dec W 31 25) (subrange_vec_dec W 11 7))))) (regToInt16 (sgetr s3 (ridx (Regidx (subrange_vec_dec W 24 20))))) = Some m2
+      /\ @mrel Mem mem (getMem s3.(mpbase).(MetricRiscvMachine.getMachine))).
+    { intros s3 (A1 & A2 & A3 & A4 & A5 & A6) G3. unfold sgetr. rewrite G3. rewrite A3, A4, A5.
+      unfold sgetr in HgW, HstW. refine (conj HgW (conj HstW Hmr)). }
+    assert (Hleak: nwfr (LeakageOfInstr.leakage_of_instr getRegister (decode RV32IM (uint W)))) by (rewrite (rdec_SH (uint W) HkW); exact (nwfr_leak_sh _ _ _)).
+    destruct (spec_step_gen2 s W Hleak
+                (fun s3 S3 G3 => match Hspec3 s3 S3 G3 with
+                                 | conj Hg3 (conj Hs3 Hm3) =>
+                                   match InvM_decexec_SH_M W st2 mem s3 reg m2 HkW (Hrel2 s3 S3 G3) Hm3 Hc2 Hmpr2 HalL Hhi2 Hma2 HwrW Hpal2 Hh2 Hg3 Hs3 (HIs3 s3 S3) with
+                                   | ex_intro _ mem' (ex_intro _ s4' (conj _ (conj E _))) => ex_intro _ s4' E end end) Hg Hx HlW)
+      as (s3 & s4 & s5 & S3 & G3 & E4 & E5 & R1 & R2 & R3 & R4 & R5 & R6).
+    destruct (Hspec3 s3 S3 G3) as (Hg3 & Hs3 & Hm3).
+    pose proof (HIs3 s3 S3) as HI3.
+    destruct (InvM_decexec_SH_M W st2 mem s3 reg m2 HkW (Hrel2 s3 S3 G3) Hm3 Hc2 Hmpr2 HalL Hhi2 Hma2 HwrW Hpal2 Hh2 Hg3 Hs3 HI3) as (mem' & s4' & R & E & Rel & Mm & HI').
+    assert (Es: ONormal tt s4 = ONormal tt s4') by exact (eq_trans (eq_sym E4) E).
+    injection Es as Hs4. subst s4'.
+    assert (Fr: same4 s3 s4).
+    { refine (exec_free_nwfs (Execute.execute (decode RV32IM (uint W))) s3 tt s4 _ E4). rewrite (rdec_SH (uint W) HkW). exact (nwfs_sh _ _ _). }
+    destruct (runm_tail_gen2 W st1 st2 mem mem' ast Hl' Hd Hlp1 R) as (st3 & Rt & F3 & P3).
+    exists st3, s5, mem'.
+    refine (conj _ _).
+    { unfold sail_step. unfold bind0. rewrite runm_bind. rewrite (run_to_runm sail_pro st st1 tt mem Hpro). cbv iota beta.
+      rewrite runm_bind, Hrun. unfold ext_fetch_hook. cbv iota beta. exact Rt. }
+    refine (conj E5 _).
+    destruct S3 as (A1 & A2 & A3 & A4 & A5 & A6). destruct Fr as (B1 & B2 & B3 & B4).
+    assert (Hps': prot_same st2 st3).
+    { intros r Hr. apply F3; [intro Hq; apply not_prot_PC; rewrite <- Hq; exact Hr | intro Hq; apply not_prot_minstret; rewrite <- Hq; exact Hr]. }
+    refine (conj _ (conj _ (conj _ _))).
+    - split.
+      + intros i Hi. rewrite (F3 _ (xreg_ne_PC i Hi) (xreg_ne_minstret i)). rewrite (proj1 Rel i Hi). unfold sgetr. rewrite R1. reflexivity.
+      + rewrite P3. unfold st2 at 1. rewrite supd_same. unfold st1 at 1. rewrite supd_other by discriminate. rewrite (proj2 Hrel). rewrite add_vec_int_to_mw.
+        rewrite R2, B2, A2, Hsn. reflexivity.
+    - rewrite R3, R2. reflexivity.
+    - rewrite R4. exact (invM_noncsr st2 st3 _ Hps' HI').
+    - rewrite R6. exact Mm.
+  Qed.
+End S.

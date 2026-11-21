@@ -1,5 +1,5 @@
 import re
-d = "/home/user/risc-v-sail/proofs/sail/"
+d = str(__import__("pathlib").Path(__file__).resolve().parent.parent / "proofs" / "sail") + "/"
 cw = open(d + "SailMemCheckedW.v", encoding="utf-8").read()
 aw = open(d + "SailMemAccessW.v", encoding="utf-8").read()
 

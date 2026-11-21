@@ -3,7 +3,7 @@ N = int(sys.argv[1])
 MACH = len(sys.argv) > 2 and sys.argv[2] == "--mach"
 PRIV = "Machine" if MACH else "User"
 SUF = "_P" if MACH else "_U"
-d = "/home/user/risc-v-sail/proofs/sail/"
+d = str(__import__("pathlib").Path(__file__).resolve().parent.parent / "proofs" / "sail") + "/"
 def rd(f): return open(d + f, encoding="utf-8").read()
 cw, aw = rd("SailMemCheckedW%d.v" % N), rd("SailMemAccessW%d.v" % N)
 

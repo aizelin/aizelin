@@ -1,5 +1,5 @@
 import re
-d = "/home/user/risc-v-sail/proofs/sail/"
+d = str(__import__("pathlib").Path(__file__).resolve().parent.parent / "proofs" / "sail") + "/"
 c = open(d + "SailEquivMem.v", encoding="utf-8").read()
 a = c.index("  Theorem equiv_LW ")
 b = c.index("  Qed.", a) + len("  Qed.")

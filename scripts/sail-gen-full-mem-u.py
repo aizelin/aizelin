@@ -1,5 +1,5 @@
 import re
-d = "/home/user/risc-v-sail/proofs/sail/"
+d = str(__import__("pathlib").Path(__file__).resolve().parent.parent / "proofs" / "sail") + "/"
 c = open(d + "SailFullMem.v", encoding="utf-8").read()
 NL = chr(10)
 info = {"LB": (1, "Load"), "LH": (2, "Load"), "LW": (4, "Load"), "LBU": (1, "Load"), "LHU": (2, "Load"),

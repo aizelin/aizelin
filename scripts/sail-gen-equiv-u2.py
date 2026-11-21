@@ -1,5 +1,5 @@
 import re
-d = "/home/user/risc-v-sail/proofs/sail/"
+d = str(__import__("pathlib").Path(__file__).resolve().parent.parent / "proofs" / "sail") + "/"
 c = open(d + "SailEquivMemU.v", encoding="utf-8").read()
 
 def stmt(name):
