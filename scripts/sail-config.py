@@ -88,6 +88,7 @@ def main():
     p["clint"] = {"supported": False, "base": 0, "size": 0}
     p["simple_interrupt_generator"] = {"supported": False, "base": 0}
     p["wfi_is_nop"] = True                              # wfi sans effet (écart volontaire listé)
+    p["wfi_available_to_user_mode"] = True              # wfi en U : retirée (nop) comme en M, sauf mstatus.TW = 1 (le cœur et la spécification font de même)
     p["event_selectors"] = []
 
     e = c["extensions"]

@@ -41,7 +41,7 @@ else
 fi
 echo "BED : $BED" | tee -a "$OUT/replay.log"
 # variables de mise au point neutralisées : un rejeu ne reprend rien d'un autre, ne saute aucune contre-épreuve
-unset REUSE FORCE
+unset REUSE FORCE ARRET_MODELE
 export MUTANT=1
 start=$(date +%s)
 cd "$OUT/clone"
