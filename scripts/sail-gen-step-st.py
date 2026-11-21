@@ -15,7 +15,7 @@ cfg = {
 }[X]
 n, mask, conv, ctor = cfg
 x = X.lower()
-src = open("proofs/sail/SailStepSW.v", encoding="utf-8").read()
+src = open(__import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)), "..", "proofs", "sail") + "/SailStepSW.v", encoding="utf-8").read()
 
 def sub(old, new, count=None, regex=False):
     global src

@@ -23,7 +23,7 @@ Require Import Aizelin.Sail.SailStepLB Aizelin.Sail.SailStepLH Aizelin.Sail.Sail
 Import Defs.
 Local Open Scope Z_scope.
 
-(** Mémoire de Sail : les octets de 0x00000083 (petit-boutiste : 0x83, 0x20, 0x00, 0x00) à l'adresse 0, le reste nul. *)
+(** Mémoire de Sail : les octets de 0x00000083 (petit-boutiste : 0x83, 0x00, 0x00, 0x00) à l'adresse 0, le reste nul. *)
 Definition memLB : pmem := fun a => if Z.eqb a 0 then 131 else 0.
 
 Definition bytesLB : list Init.Byte.byte := Byte.x83 :: Byte.x00 :: Byte.x00 :: Byte.x00 :: nil.
@@ -113,7 +113,7 @@ Section WitLB.
   Qed.
 End WitLB.
 
-(** Mémoire de Sail : les octets de 0x00001083 (petit-boutiste : 0x83, 0x20, 0x00, 0x00) à l'adresse 0, le reste nul. *)
+(** Mémoire de Sail : les octets de 0x00001083 (petit-boutiste : 0x83, 0x10, 0x00, 0x00) à l'adresse 0, le reste nul. *)
 Definition memLH : pmem := fun a => if Z.eqb a 0 then 131 else if Z.eqb a 1 then 16 else 0.
 
 Definition bytesLH : list Init.Byte.byte := Byte.x83 :: Byte.x10 :: Byte.x00 :: Byte.x00 :: nil.
@@ -203,7 +203,7 @@ Section WitLH.
   Qed.
 End WitLH.
 
-(** Mémoire de Sail : les octets de 0x00004083 (petit-boutiste : 0x83, 0x20, 0x00, 0x00) à l'adresse 0, le reste nul. *)
+(** Mémoire de Sail : les octets de 0x00004083 (petit-boutiste : 0x83, 0x40, 0x00, 0x00) à l'adresse 0, le reste nul. *)
 Definition memLBU : pmem := fun a => if Z.eqb a 0 then 131 else if Z.eqb a 1 then 64 else 0.
 
 Definition bytesLBU : list Init.Byte.byte := Byte.x83 :: Byte.x40 :: Byte.x00 :: Byte.x00 :: nil.
@@ -293,7 +293,7 @@ Section WitLBU.
   Qed.
 End WitLBU.
 
-(** Mémoire de Sail : les octets de 0x00005083 (petit-boutiste : 0x83, 0x20, 0x00, 0x00) à l'adresse 0, le reste nul. *)
+(** Mémoire de Sail : les octets de 0x00005083 (petit-boutiste : 0x83, 0x50, 0x00, 0x00) à l'adresse 0, le reste nul. *)
 Definition memLHU : pmem := fun a => if Z.eqb a 0 then 131 else if Z.eqb a 1 then 80 else 0.
 
 Definition bytesLHU : list Init.Byte.byte := Byte.x83 :: Byte.x50 :: Byte.x00 :: Byte.x00 :: nil.
@@ -383,7 +383,7 @@ Section WitLHU.
   Qed.
 End WitLHU.
 
-(** Mémoire de Sail : les octets de 0x00000023 (petit-boutiste : 0x23, 0x20, 0x00, 0x00) à l'adresse 0, le reste nul. *)
+(** Mémoire de Sail : les octets de 0x00000023 (petit-boutiste : 0x23, 0x00, 0x00, 0x00) à l'adresse 0, le reste nul. *)
 Definition memSB : pmem := fun a => if Z.eqb a 0 then 35 else 0.
 
 Definition bytesSB : list Init.Byte.byte := Byte.x23 :: Byte.x00 :: Byte.x00 :: Byte.x00 :: nil.
@@ -475,7 +475,7 @@ Section WitSB.
   Qed.
 End WitSB.
 
-(** Mémoire de Sail : les octets de 0x00001023 (petit-boutiste : 0x23, 0x20, 0x00, 0x00) à l'adresse 0, le reste nul. *)
+(** Mémoire de Sail : les octets de 0x00001023 (petit-boutiste : 0x23, 0x10, 0x00, 0x00) à l'adresse 0, le reste nul. *)
 Definition memSH : pmem := fun a => if Z.eqb a 0 then 35 else if Z.eqb a 1 then 16 else 0.
 
 Definition bytesSH : list Init.Byte.byte := Byte.x23 :: Byte.x10 :: Byte.x00 :: Byte.x00 :: nil.

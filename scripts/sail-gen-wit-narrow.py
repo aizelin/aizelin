@@ -5,8 +5,11 @@ M : à l'état du reset ([st_m], pc = 0), d'après SailStepWitD (LW) et SailStep
 U : à l'état de SailStepWitU ([st_pu], pc = 0x2000, x1 = 0x4000), d'après SailStepWitU3 (LW et SW) : le mot est à 0x2000 (fenêtre de code), l'accès à 0x4000 (fenêtre de données, quatre octets nuls).
 Usage : sail-gen-wit-narrow.py M|U > proofs/sail/SailStepWitN<M|U>.v
 """
+import os
 import re
 import sys
+
+_PS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "proofs", "sail")
 
 mode = sys.argv[1]
 assert mode in ("M", "U")
@@ -36,8 +39,8 @@ def renames(t, old, new, names):
     return t
 
 if mode == "M":
-    srcL = rd("proofs/sail/SailStepWitD.v")
-    srcS = rd("proofs/sail/SailStepWitE.v")
+    srcL = rd(_PS + "/SailStepWitD.v")
+    srcS = rd(_PS + "/SailStepWitE.v")
     head = srcS[srcS.index("From Stdlib Require"):srcS.index("(** Mémoire de Sail")]
     secL = srcL[srcL.index("(** Mémoire de Sail"):srcL.index("End WitL.") + len("End WitL.\n")]
     secS = srcS[srcS.index("(** Mémoire de Sail"):srcS.index("End WitS.") + len("End WitS.\n")]
@@ -45,7 +48,7 @@ if mode == "M":
     secS = secS.replace("Definition memS : pmem := fun a => if Z.eqb a 0 then 35 else if Z.eqb a 1 then 32 else 0.\nDefinition memS", "Definition memS")
     OLD = {"L": "L", "S": "S"}
 else:
-    src = rd("proofs/sail/SailStepWitU3.v")
+    src = rd(_PS + "/SailStepWitU3.v")
     head = src[src.index("From Stdlib Require"):src.index("Definition memL")]
     nb0 = src.index("Lemma nth_big")
     nb1 = src.index("Qed.", nb0) + 5
@@ -186,4 +189,9 @@ out = hdr + body + imports
 if mode == "U":
     out += nth_big + "\n"
 out += "\n".join(out_parts)
+# l'en-tête hérité de LW/SW donnait toujours les octets de LW/SW : on recalcule les octets du mot cité
+def _bytes_le(m):
+    w = int(m.group(1), 16)
+    return "les octets de %s (petit-boutiste : %s)" % (m.group(1), ", ".join("0x%02X" % ((w >> (8 * i)) & 255) for i in range(4)))
+out = re.sub(r"les octets de (0x[0-9A-Fa-f]{8}) \(petit-boutiste : [^)]*\)", _bytes_le, out)
 sys.stdout.write(out)

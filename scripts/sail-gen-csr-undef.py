@@ -5,11 +5,11 @@
 Trois parties : (1) un lemme par numéro « spécial » (les numéros qui figurent dans [is_CSR_accessible] ou dans une de ses tranches), prouvé par calcul ;
 (2) un lemme pour tous les autres numéros, par la liste [SS] : aucune comparaison de [is_CSR_accessible] ne les atteint ; (3) la réunion.
 
-Usage : sail-gen-csr-undef.py > proofs/sail/SailCsrUndef.v   (lit le modèle Sail pour la liste des numéros spéciaux : variable MODEL ou ~/sail-core-work/model/rv32d.v)
+Usage : sail-gen-csr-undef.py > proofs/sail/SailCsrUndef.v   (lit le modèle Sail pour la liste des numéros spéciaux : variable MODEL obligatoire : chemin de rv32d.v)
 """
 import os, re, sys
 
-MODEL = os.environ.get('MODEL', os.path.expanduser('~/sail-core-work/model/rv32d.v'))
+MODEL = os.environ.get('MODEL') or sys.exit('MODEL obligatoire (chemin de rv32d.v, ex. $WORK/model/rv32d.v)')
 src = open(MODEL, encoding='utf-8').read()
 a = src.index('Definition is_CSR_accessible (p0_')
 b = src.index('\nDefinition ', a + 10)

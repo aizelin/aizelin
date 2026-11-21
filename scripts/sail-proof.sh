@@ -24,10 +24,17 @@ FORCE="${FORCE:-0}"; MUTANT="${MUTANT:-1}"
 mkdir -p "$WORK"
 # Les caches (sources patchées, sortie retouchée, bibliothèques) sont invalidés si le patch ou les scripts de retouche changent.
 stamp="$(cat "$root"/patches/sail-riscv/*.patch "$root/scripts/sail-rocq-fix.py" "$root/scripts/sail-config.py" "$root/env/versions.env" | sha256sum | cut -d' ' -f1)"
-if [ "$(cat "$WORK/.stamp" 2>/dev/null || true)" != "$stamp" ]; then FORCE=1; fi
-
 die() { echo "ERREUR : $*" >&2; exit 1; }
+# Le .stamp ne couvre que les ENTRÉES (patchs, scripts, versions) ; .contenu couvre le CONTENU du cache (gen, lib, model), mesuré à la fin des
+# étapes 1 à 3 : un cache modifié, ou fait sans .contenu, est refait (ou le rejeu refuse : voir scripts/sail-replay-neuf.sh).
+empreinte_cache() { ( cd "$WORK" && find gen lib model -type f 2>/dev/null | LC_ALL=C sort | xargs -r sha256sum | sha256sum | cut -d' ' -f1 ); }
+if [ "$(cat "$WORK/.stamp" 2>/dev/null || true)" != "$stamp" ]; then FORCE=1
+elif [ "$FORCE" != 1 ] && [ "$(cat "$WORK/.contenu" 2>/dev/null || true)" != "$(empreinte_cache)" ]; then
+  echo "cache : empreinte de gen/lib/model absente ou différente de .contenu : cache refait"; FORCE=1
+fi
+reuse_pb=0   # posé seulement par la préconstruction parallèle de CETTE invocation ; REUSE (environnement) reste une mise au point manuelle
 test -f "$BED/processor/src/processor/SpecExec.vo" || die "SpecExec.vo absent de $BED (construire d'abord bedrock2 et scripts/mk-priv-bridge.sh)"
+python3 "$root/scripts/sail-bed-check.py" "$BED" || die "bedrock2 ($BED) différent de env/bed-attendu.txt"
 command -v cmake >/dev/null || die "cmake manquant"
 test -d "$HOME/.opam/$SAIL_OPAM_SWITCH" || die "switch opam « $SAIL_OPAM_SWITCH » absent (compilateur Sail $SAIL_COMPILER_VERSION, rocq-sail-stdpp) : scripts/sail-setup.sh"
 
@@ -86,6 +93,8 @@ if [ "$FORCE" = 1 ] || [ ! -f "$mdl/rv32d.vo" ]; then
   ( cd "$mdl" && rocq c $F -o riscv_extras.vo riscv_extras.v && rocq c $F rv32d_types.v && rocq c $F rv32d.v ) \
     >"$WORK/model.log" 2>&1 || { grep -A8 "^Error" "$WORK/model.log" | head -20; die "compilation du modèle"; }
 fi
+if [ "$FORCE" = 1 ]; then empreinte_cache > "$WORK/.contenu"; fi
+echo "cache : empreinte gen+lib+model = $(cat "$WORK/.contenu")"
 
 # --- 4. preuves ---------------------------------------------------------------------------------------------
 base="-Q $BED/deps/coqutil/src/coqutil coqutil -Q $BED/deps/riscv-coq/src/riscv riscv -Q $BED/deps/kami/Kami Kami -Q $BED/processor/src/processor processor -R $lib/stdpp stdpp -R $lib/SailStdpp SailStdpp"
@@ -93,7 +102,7 @@ echo "== preuves proofs/sail"
 cd "$root"
 # REUSE=1 (mise au point seulement) : ne recompile pas un fichier dont le .vo est plus récent que le .v et dont le journal existe.
 compile() {
-  if [ "${REUSE:-0}" = 1 ] && [ "proofs/sail/$1.vo" -nt "proofs/sail/$1.v" ] && [ -f "$WORK/$1.log" ]; then return 0; fi
+  if { [ "${REUSE:-0}" = 1 ] || [ "$reuse_pb" = 1 ]; } && [ "proofs/sail/$1.vo" -nt "proofs/sail/$1.v" ] && [ -f "$WORK/$1.log" ]; then return 0; fi
   rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "proofs/sail/$1.v" >"$WORK/$1.log" 2>&1 \
     || { grep -A12 "^Error" "$WORK/$1.log" | head -30; die "$1.v"; }
 }
@@ -103,7 +112,7 @@ compile() {
 if [ "${JOBS:-1}" -gt 1 ]; then
   echo "== préconstruction parallèle ($JOBS travailleurs)"
   root="$root" WORK="$WORK" BED="$BED" python3 "$root/scripts/sail-pbuild.py" "$JOBS" "${ULIMV:-10000000}" || die "préconstruction parallèle"
-  REUSE=1
+  reuse_pb=1
 fi
 for f in SailRun SailRegs SailExec SailArith SailArithMD SailSpec SailEquiv SailMutant SailBits SailBitsZ SailDecode SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailDecodeZMem SailJump SailSpecJump SailEquivJump SailJalrBits SailSpecJump2 SailEquivJump2 SailJumpBridge SailMemPmp SailMemPmpX SailMemPmpTor SailMemPmpTorM SailMemPmpTorC SailMemPmpSys SailPmpRel SailPmpRel2 SailPmpSys2 SailRegTac SailRegTacTest SailMemTrans SailMemPma SailMemRead SailRunMem SailBytes SailMemRam SailMemRam1 SailMemRam2 SailMemTransS SailMemUser SailMemPmaS SailMemChecked SailMemChecked1 SailMemChecked2 SailMemAccess SailMemWrite SailMemCheckedW SailMemAccess1 SailMemAccess2 SailMemUserA SailMemUserL SailMemUserL2 SailMemLoad1 SailMemLoad2 SailMemWrite1 SailMemWrite2 SailMemCheckedW1 SailMemCheckedW2 SailMemAccessW SailMemAccessW1 SailMemAccessW2 SailMemUserW SailMemUserLd1 SailMemUserLd2 SailMemUserSt1 SailMemUserSt2 SailSpecMem SailMemRel SailMemRelW SailSpecMem1 SailSpecMem2 SailSpecStore1 SailSpecStore2 SailEquivMem SailEquivLoad1 SailEquivLoad2 SailEquivStore1 SailEquivStore2 SailEquivMemU SailEquivMemU2 SailEquivMemUn1 SailEquivMemUn2; do
   echo "   $f"
@@ -357,4 +366,5 @@ if [ "$MUTANT" = 1 ]; then
       || die "le modèle faussé est refusé pour une autre raison que l'addition (voir $WORK/mutant-exec.log)" )
   echo "OK : le modèle faussé est refusé :"; grep -m1 -A4 "^Error" "$WORK/mutant-exec.log" | head -6
 fi
+test "$(empreinte_cache)" = "$(cat "$WORK/.contenu")" || die "le cache (gen/lib/model) a changé pendant le rejeu"
 echo "$stamp" > "$WORK/.stamp"
