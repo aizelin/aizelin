@@ -1,12 +1,13 @@
 (** * Le pas de WFI en mode Utilisateur, sous [wfi_is_nop = true] ET [plat_wfi_available_to_usermode = true]
 
-    PRÉPARATION, sans dépendance du modèle compilé : l'énoncé est conditionnel à [Hav : plat_wfi_available_to_usermode = true].  Dans le modèle Rocq actuel cette constante vaut [false]
-    (rv32d.v:22976 : [platform.wfi_available_to_user_mode = false] de [config-coeur.json:374], valeur par défaut de Sail que [scripts/sail-config.py] ne fixe pas) : [Hav] est alors faux et
-    le théorème vide.  Le recoupement [verif/sail/wfi-u.S] montre que la configuration décrit mal le cœur (spécification et matériel retirent [wfi] en mode U, [TW] = 0 et 1) ; une fois la
-    configuration corrigée ([wfi_available_to_user_mode = true]) et le modèle régénéré, [Hav] se démontre par [reflexivity] et le théorème s'applique sans changement.
+    L'énoncé est conditionnel à [Hav : plat_wfi_available_to_usermode = true].  Dans le modèle Rocq actuel cette constante vaut [true] (rv32d.v:22976 : [platform.wfi_available_to_user_mode = true]
+    de [config-coeur.json:374], fixée par [scripts/sail-config.py] depuis le 2026-11-21) : [Hav] se démontre par [eq_refl], ce que fait [SailStepWfiDec.sail_step_wfi_U] (qui décharge aussi
+    [dec_WFI_h] par [SailDecWfi.dec_WFI]).  Avant la correction la constante valait [false] (défaut de Sail) et Sail trappait en mode U alors que la spécification et le matériel retirent [wfi]
+    ([verif/sail/wfi-u.S], [TW] = 0 et 1) ; le recoupement est refait avec la configuration corrigée : Sail = spécification = matériel.
 
     Même énoncé et même preuve que [SailStepWfi.sail_step_wfi_M_cond] avec le lien de fetch [SailFetchLinkU.fetch_link_U] (privilège [User], pas de [pmp_hi_off]), [run_execute_WFI_U] et
-    [exec_Wfi_U] (la spécification retire [wfi] en mode User : [ExecuteCSR.execute Wfi] ne lève que pour [Supervisor] avec [TW] = 1).  [wfi_is_nop] : hypothèse explicite comme en mode Machine.
+    [exec_Wfi_U] (la spécification retire [wfi] en mode User, quel que soit [TW] : [ExecuteCSR.execute Wfi] ne lève que pour [Supervisor] avec [TW] = 1 ; la branche User de [execute_WFI] du modèle
+    ne lit pas [TW] non plus).  [wfi_is_nop] : hypothèse explicite comme en mode Machine.
 
     Axiomes : ceux de [SailStepWfi]. *)
 
