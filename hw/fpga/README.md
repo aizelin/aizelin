@@ -19,13 +19,24 @@ supposant justes les modèles de cellules (tirés de la base Trellis, reconstrui
 exercés : la lecture du flux binaire par la puce, la tenue temporelle réelle, l'horloge, le reset à la mise sous tension,
 les broches et l'UART physiques (écarts T5 et T10 de [docs/tcb.md](../../docs/tcb.md)).
 
-**Carte la moins chère qui fait tourner tout Aizelin** (prix du 2026-11-08, TTC livrés en France) :
+**Carte retenue : ECP5-5G Evaluation Board** (`LFE5UM5G-85F-EVN`), la moins chère des cartes 85F en vente. Aizelin y
+occupe 49 % des cellules et 24 blocs RAM sur 208 ; puce en vitesse -8 (la plus rapide des ECP5) ; aucun portage ;
+36 E/S libres (connecteur Raspberry Pi : 28, PMOD : 8 ; tension du banc du connecteur Raspberry Pi à vérifier) ; flash
+SPI de 16 Mo. Ni Ethernet, ni microSD, ni DDR sur la carte : des modules sur les connecteurs les remplacent.
+
+Prix du 2026-11-16, TTC, en France :
 
 | Carte | Puce | Prix | Portage | Remarques |
 |---|---|---|---|---|
-| **Colorlight i9 v7.2 + Ext Board** (Muse Lab, AliExpress) | LFE5U-45F-6BG381C | **≈ 75 €** (65,69 € + 5,90 € de port + 3 € de droit UE) | `.lpf` de l'i9, `--45k`, `CLK_HZ=3125000` | la moins chère ; sonde DAPLink de l'Ext Board = JTAG (`openFPGALoader -b colorlight-i9`) et port série USB (tx J17) ; quartz 25 MHz (P3) ; **marge très faible** (voir ci-dessous) ; une seule LED ; ne pas confondre avec l'« i9+ » (Xilinx) |
-| ECP5-5G Evaluation Board (Lattice, Farnell, DigiKey) | LFE5UM5G-85F-8BG381 | ≈ 160 à 175 € + adaptateur USB-série 3,3 V (≈ 3 €) | aucun | la carte choisie le 2026-10-30, flux `system.bit` déjà prêt ; rupture chez DigiKey France le 2026-11-08 (réassort annoncé au 21/12) |
-| OrangeCrab 85F, ECPIX-5 85F, ULX3S 85F, ButterStick | 85F | ≈ 185 à 290 € | oui | obsolètes, en rupture ou plus chères |
+| **ECP5-5G Evaluation Board** (Lattice) | LFE5UM5G-85F-8BG381 | **163,85 €** chez Farnell (136,54 € HT), 169,10 € chez DigiKey | aucun | Farnell : sur commande, délai fabricant de 6 semaines ; DigiKey et Mouser en rupture ; variante `-EVNG` (même carte) ≈ 190 $ HT, en stock chez Arrow ; bloc 12 V et câble USB fournis |
+| Colorlight i9 v7.2 + Ext Board (Muse Lab) | LFE5U-45F-6BG381C | ≈ 75 € (relevé du 2026-11-08) | `.lpf` de l'i9, `--45k`, `CLK_HZ=3125000` | la moins chère, mais pleine à 94 % (voir ci-dessous) et en vitesse -6 : aucune place pour un ajout au processeur ou au système |
+| ECPIX-5 85F (LambdaConcept) | LFE5UM5G-85F | rupture | oui | Ethernet Gigabit, 512 Mo de DDR3L, microSD, 8 PMOD, JTAG et série USB intégrés |
+| ULX3S 85F (Radiona) | LFE5U-85F-6BG381C | 275 $ + 18 $ de port, TVA en sus | oui | SDRAM, microSD, ESP32, CAN ; pas de PHY Ethernet ; vitesse -6 |
+| OrangeCrab 85F, ButterStick | 85F | ≈ 185 à 290 € (relevé du 2026-11-08) | oui | obsolètes, en rupture ou plus chères |
+
+Modules pour l'EVN (ordres de grandeur) : adaptateur USB-série 3,3 V (3 à 8 €, montage `UART_PIN=C6`), module Ethernet
+LAN8720 en RMII (3 à 6 €, le contrôleur Ethernet reste dans le FPGA), module microSD en SPI (2 à 5 €), analyseur logique
+8 voies compatible sigrok (8 à 12 €).
 
 Les puces 12F et 25F (24 288 LUT4) sont trop petites. **Aizelin dans un 45F** : essai du 2026-11-08 (`nextpnr-ecp5
 --45k --package CABGA381 --speed 6`, router1, sur le `system.json` actuel, brochage de l'EVN) : 41 307 cellules sur 43 848
