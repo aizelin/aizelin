@@ -39,6 +39,7 @@ Relevés `Print Assumptions` du rejeu de `505e0a7` : `Archi.ptr64`, `Asm.high_ha
 - Le port de sortie `0x1001200c` (option A de L5, décision du propriétaire du projet, 2026-11-12) : seul le contrôle d’octets (`T8Validate`) l’atteint ; l’option B ne le fermerait pas non plus ([t8-l5-port-de-sortie.md](t8-l5-port-de-sortie.md)).
 - L’exécution réelle du consommateur au-delà du démarrage (`Hq`, ci-dessus), et son chemin avec message, donc le lien entre ce que le noyau met dans la file et ce que le consommateur lit.
 - L’absence de perte de messages pour `n > 3`.
+- Les réceptions du consommateur au-delà de la première (`n ≥ 1`) : après le `sw` vers `0x1001200c`, CompCert est bloqué (`T8Cons.sw_vint_stuck`), donc la reprise suivante n'a aucun état CompCert à relier ; ni l'option B ni un changement de `consumer.c` ne le lèvent (`T8Volatile.volatile_exec_store_stuck`). Seul un énoncé côté machine, sans lien CompCert, est possible (non fait).
 - Seule `main` de chaque programme est simulée (les stubs `sys_*` ne sont pas du C compilé) ; `Ploadsymbol_high` n’est pas simulée ; l’absence d’assembleur en ligne n’est pas rejouée par un théorème ; la fidélité du dumper (patch Aizelin de `ccomp -sdump`) n’est contrôlée que par le recoupement AST/`.s` et les 42 compilations.
 - La vivacité (le programme avance) et le temps : T8 ne parle que de l’équivalence des pas.
 
