@@ -4,6 +4,10 @@ octet, quatre voies) comme attendu par system.v.
 
 Usage : mk-image.py DOSSIER_COQ BOOT.bin PRODUCER.bin CONSUMER.bin SORTIE
   DOSSIER_COQ contient entry.txt exit.txt tramp.txt kernel.txt snip.txt consts.txt (écrits par KImage.v).
+        mk-image.py --n3 KImageWords.v IDLE.bin SORTIE
+  Essai à trois processus (cadrage du projet 7, docs/n-processus-cadrage.md §5) : repart de l'image à deux
+  processus (noyau, amorce, programmes pris tels quels), porte `np` à 3 et ajoute un processus 2 (IDLE.bin à 0x1C00,
+  pile [0x1E00, 0x2000), routine PMP à 0x1900, domaine 2 sans endpoint).  Aucun fichier Coq n'est lu ni recompilé.
 """
 import re
 import struct
@@ -24,7 +28,79 @@ def words(path):
     return [int(x) for x in m.group(1).replace("\n", " ").split(";")]
 
 
+N3_ENTRY, N3_TOP, N3_SNIP = 0x1C00, 0x2000, 0x1900
+
+
+def li(rd, v):
+    """lui (+ addi) chargeant v (32 bits) dans le registre rd."""
+    v &= 0xFFFFFFFF
+    lo = v & 0xFFF
+    if lo >= 0x800:
+        lo -= 0x1000
+    hi = ((v - lo) & 0xFFFFFFFF) >> 12
+    ws = [(hi << 12) | (rd << 7) | 0x37]
+    if lo:
+        ws.append(((lo & 0xFFF) << 20) | (rd << 15) | (rd << 7) | 0x13)
+    return ws
+
+
+def csrw(csr, rs):
+    return [(csr << 20) | (rs << 15) | (1 << 12) | 0x73]
+
+
+def snip3():
+    """Routine PMP du processus 2 : e1 TOR R-X [0x1C00, 0x1E00), e2 TOR RW [0x1E00, 0x2000), e0 et e3 éteintes."""
+    adr = [0x1C00 >> 2, 0x1E00 >> 2, 0x2000 >> 2, 0x2000 >> 2]
+    ws = []
+    for i, a in enumerate(adr):
+        ws += li(5, a) + csrw(0x3B0 + i, 5)
+    ws += li(5, 0x000B0D00) + csrw(0x3A0, 5)
+    ws += [0x00008067]                      # jalr x0, 0(ra)
+    return ws
+
+
+def main_n3(wordsp, idlep, out):
+    txt = open(wordsp).read()
+    m = re.search(r"img_words : list Z := \[(.*?)\]\.", txt, re.S)
+    ws = [int(x, 16) for x in re.findall(r"0x[0-9a-fA-F]+", m.group(1))]
+    assert len(ws) == RAM_BYTES // 4
+    ram = bytearray(RAM_BYTES)
+    for i, w in enumerate(ws):
+        ram[4 * i:4 * i + 4] = struct.pack("<I", w)
+    NP3 = 3
+    def put(addr, data):
+        assert not any(ram[addr:addr + len(data)]), "recouvrement à %#x" % addr
+        ram[addr:addr + len(data)] = data
+    def putw(addr, ws_):
+        ram[addr:addr + 4 * len(ws_)] = b"".join(struct.pack("<I", w & 0xFFFFFFFF) for w in ws_)
+    idle = open(idlep, "rb").read()
+    assert len(idle) <= 0x200
+    put(N3_ENTRY, idle)
+    sn = snip3()
+    assert 4 * len(sn) <= 0x100
+    put(N3_SNIP, b"".join(struct.pack("<I", w) for w in sn))
+    putw(CUR, [0, NP3])
+    ctx = [[0] * 36 for _ in range(NP3)]
+    ent, snp, top = PARTS + [N3_ENTRY], SNIP + [N3_SNIP], PART_TOP + [N3_TOP]
+    for p in range(NP3):
+        ctx[p][32], ctx[p][0], ctx[p][2], ctx[p][35] = ent[p], snp[p], top[p], KSP
+    exp = [w for c in ctx[:2] for w in c]
+    got = struct.unpack("<%dI" % len(exp), bytes(ram[CBASE:CBASE + 4 * len(exp)]))
+    assert list(got) == [w & 0xFFFFFFFF for w in exp], "contextes initiaux différents de l'image à deux processus"
+    putw(CBASE + 4 * 72, ctx[2])
+    assert CBASE + 144 * NP3 <= QBASE
+    putw(TDOM, [0, 1, 2]); putw(TSRC, [0, 1]); putw(TDST, [1, 0])
+    for k in range(4):
+        with open("%s/program%d.hex" % (out, k), "w") as f:
+            for i in range(0, RAM_BYTES, 4):
+                f.write("%02x\n" % ram[i + k])
+    print("image à trois processus : processus 2 à %#x (%d octets), routine PMP à %#x (%d mots)" % (
+        N3_ENTRY, len(idle), N3_SNIP, len(sn)))
+
+
 def main():
+    if sys.argv[1] == "--n3":
+        return main_n3(*sys.argv[2:5])
     d, bootp, prodp, consp, out = sys.argv[1:6]
     consts = open(d + "/consts.txt").read()
     nums = [int(x) for x in re.findall(r"-?\d+", consts)]

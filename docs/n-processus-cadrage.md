@@ -5,11 +5,8 @@
 Projet 7 : noyau et théorèmes finaux pour N processus au lieu de 2. Cadrage seul : aucune preuve n'est touchée. Relevé par `grep` ciblés sur `main` (2e21599).
 
 ## 1. Où le « 2 » est codé en dur
-
 **Déjà générique.** `Kernel.v` : `kernel_trap` lit `np` en mémoire (`cur+4`), tourniquet `(p+1) mod np`, contextes de 144 octets à `cbase + 144·p`. `AbsKernel.v` (non-interférence), `KIso.v`, `KChain*.v` : paramétrés par `Params` (`pr_npn`, `Stat P` : `0 < npn`, `length doms = npn`, contextes disjoints du stub). `kernel_trap_compiled` ne change donc pas.
-
-**En dur** (fichier → nature) :
-- `scripts/mk-image.py` : `NP, NE = 2, 2`, `PARTS = [0x2000, 0x3000]`, `SNIP = [0x60, 0x9C]`. `sw/boot/boot.s` : PMP du producteur, plan mémoire. `sw/user/*.ld`, `producer.c`, `consumer.c` : partitions et endpoint 0.
+**En dur** (fichier → nature) : `scripts/mk-image.py` : `NP, NE = 2, 2`, `PARTS = [0x2000, 0x3000]`, `SNIP = [0x60, 0x9C]`. `sw/boot/boot.s` : PMP du producteur, plan mémoire. `sw/user/*.ld`, `producer.c`, `consumer.c` : partitions et endpoint 0.
 - `KImageStat.imgP` : `npn = 2`, `doms [0;1]`, `srcs [0;1]`, `dsts [1;0]`, `disj_ok` pour `p < 2` ; `KImage*`, `KImageLayout`, `KImageMem` : adresses (contextes 0x840–0x960, files 0xA00, tables 0xA40–0xA60).
 - Identité d'un processus = plage de pc, coupée à 0x3000 : `KUCon.PcCfg`, `KernelUSys.PmpPc` et `USt3`, `KChain8.CtxAll`, `KernelPmpSnip.cfg_of_snip` / `snip_addr` (test sur 0x60), `cfgP0` / `cfgP1`. 34 fichiers de `kernel/`, `priv/`, `user/` citent 0x2000, 0x3000, `cfgP*` ou 0x9C ; 55 dans `compcert-bridge/`.
 - PMP par processus (C4c) : `KernelPmpProc`, `KernelPmpSnip` (749 lignes) : deux routines de 15 mots à 0x60 et 0x9C. La zone libre [0x5C, 0x100) n'en contient pas une troisième (0xD8–0x114 recouvre `trap_entry` à 0x100).
@@ -19,7 +16,6 @@ Projet 7 : noyau et théorèmes finaux pour N processus au lieu de 2. Cadrage se
 - T8 : 20 fichiers avec `HnP : pr_npn P = 2`, hypothèse `cfg_of_snip cur <> cfg_of_snip suivant` ; `T8End.v` : « plus de deux processus non traité ».
 
 ## 2. Ce qu'il faut généraliser
-
 - Une table processus → programme (adresse d'entrée, routine PMP, pile, région propre) à la place des plages de pc : `PcCfg`, `PmpPc`, `USt3`, `CtxAll`, `cfg_of_snip` indexés par `p`.
 - PMP : le matériel n'a que 4 entrées TOR, mais la routine les réécrit à chaque sortie du noyau. Elles bornent donc ce que voit un processus (2 régions disjointes, 3 si contiguës), pas N. Mot 0 du contexte = adresse de routine : une routine par processus (zone à déplacer) ou une routine unique lisant sa table (le contexte n'a que 3 mots libres : 0, 33, 34).
 - Isolation : `RamOnly`, `OwnSt`, `high_of_dyn`, `NIPhase` : « les autres » devient tout `q ≠ p` ; un contrat `UCon` par programme.
@@ -28,8 +24,7 @@ Projet 7 : noyau et théorèmes finaux pour N processus au lieu de 2. Cadrage se
 - Bornes réelles de N : RAM de 32 Kio (noyau et données sous 0x2000, code 4 Kio par programme, piles de 8 Kio : N = 3 exige des piles plus petites, N > 4 exige une RAM plus grande, donc T6 et `system.v`) ; contextes dans [0x840, 0xA00) : 3 au plus sans déplacer les files ; zone des routines PMP : 2.
 
 ## 3. Étapes (jours de travail, calés sur C4c, C6, C7 : environ 1 jour chacun ; T8 : 10 jours)
-
-0. Tests sans preuve (1–2 j) : `mk-image.py` à N = 3, troisième programme en assembleur (boucle `yield`, domaine 2 sans endpoint) ; démo Verilator, SpecExec, Lab, QEMU, `check-image.py` ; contrôle des régions PMP disjointes ; `Stat` de la nouvelle `imgP` par `vm_compute` ; borne de cycles par tour.
+0. Tests sans preuve : faite, voir §5.
 1. Image et `Stat` à N = 3 : `KImage*`, disposition, routines PMP déplacées (3–4 j).
 2. Identité par table : `PcCfg`, `PmpPc`, `CtxAll`, `cfg_of_snip`, routines PMP (4–5 j ; la couche `processor` se recompile entièrement).
 3. `UT` du troisième programme (1–2 j pour `yield` ; 4–5 j pour un relais producteur → relais → consommateur, qui change aussi `consumer.c`).
@@ -42,5 +37,10 @@ Total N = 3 : 22–32 jours de travail, avec des sous-sessions en parallèle 3�
 **Risque principal.** L'identité du processus lue dans le pc et les `UT_*` par binaire : un seul changement (table) touche environ 90 fichiers et invalide la couche `processor`. Second risque : l'automate de sortie et T8 supposent que le successeur du producteur est le consommateur.
 
 ## 4. Recommandation
-
 N = 3 d'abord, avec un troisième processus trivial (`yield`) : il force la table, la PMP par indice, l'isolation et le tourniquet sans toucher aux binaires prouvés ni à la sortie. Écrire dès cette étape les définitions indexées par `p` (non par « 0 ou 1 »), pour que N quelconque ne demande plus que des paramètres et une RAM plus grande. Un relais (N = 3 avec flux réel) vient ensuite, séparément. N quelconque d'emblée est écarté : la sortie et T8 ne s'y énoncent pas, et le gain d'isolation est le même.
+
+## 5. Étape 0 : résultats (2026-11-25, branche `n3-etape0`)
+Image à trois processus sans recompiler Coq : `mk-image.py --n3` repart de `KImageWords.v` (noyau, amorce et deux programmes inchangés), porte `np` à 3 et ajoute le processus 2 (`sw/user/idle.s` : `li a7,0 ; ecall ; j` à 0x1C00, pile [0x1E00, 0x2000), routine PMP à 0x1900). Contrôles : `scripts/nproc-check.py` (interpréteur de `image-emu.py`) et `scripts/nproc-sim.sh` (Verilator, RTL d'`isa-conf2`, 3 M cycles).
+- Tourniquet : 2 144 `ecall` dans l'ordre 0, 1, 2, 0, … ; sortie = message répété (Verilator : 490 caractères en 3 M cycles, contre 703 à deux processus). Aucune trappe autre que `ecall`.
+- PMP : sur toute la RAM, par mots et pour les trois droits, chaque processus n'a que ses régions (0 écart) ; régions RW disjointes ; tous les accès réussis en mode U tombent dans la région de leur processus. Variante `hostile.s` (14 accès interdits par tour : autres processus, noyau, son propre code) : 239 fautes de cause 5 et 429 de cause 7 en 600 000 instructions, aucune écriture hors région, codes inchangés, sortie correcte (RTL aussi).
+- Écarts : (a) le noyau traite une faute d'accès comme un `yield` qui saute l'instruction fautive (`mepc + 4`) : aucun théorème n'en parle (`TrapAny` : `ecall` seulement) ; (b) le processus 2 est sous 0x2000 : il contredit `pr_lo = 0x4000` (borne des rangements du mode U) et sa routine PMP (0x1900) est hors de `Rexec` : l'étape 1 doit redessiner la disposition (piles réduites) ; (c) trois contextes remplissent [0x840, 0xA00) ; (d) le consommateur garde RW sur [0x6000, 0x10013000) (écart connu). Non fait : `Stat` de la nouvelle image par `vm_compute` (fichier Coq), SpecExec, QEMU.
