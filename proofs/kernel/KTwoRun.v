@@ -81,7 +81,7 @@ Section TwoRunVals.
     (Zmod.unsigned (getReg r1 17) = 1 \/ Zmod.unsigned (getReg r1 17) = 2 -> getReg r1 10 = getReg r2 10).
   Proof.
     intros Hpc H8 H11 V1 V2.
-    destruct V1 as (a1 & b1 & c1 & d1 & e1). destruct V2 as (a2 & b2 & c2 & d2 & e2).
+    destruct V1 as (a1 & b1 & c1 & d1 & e1 & _ & _). destruct V2 as (a2 & b2 & c2 & d2 & e2 & _ & _).
     destruct Hpc as [E | [E | [E | [E | [E | E] ] ] ] ].
     - destruct (a1 E) as (_ & (R17a & _) & (_ & R10a & R11a)). destruct (a2 E) as (_ & (R17b & _) & (_ & R10b & R11b)).
       refine (conj _ (conj _ _)); [congruence | congruence | intros _; congruence].
@@ -173,7 +173,7 @@ Section TwoRunCanon.
     phase_acts p r h ctxs nen = canon_acts p pc (getReg regs0 8) (getReg regs0 11) nen.
   Proof.
     intros Hpc V L. rewrite (phase_acts_C p r h ctxs nen L). unfold canon_acts.
-    destruct V as (a1 & b1 & c1 & d1 & e1).
+    destruct V as (a1 & b1 & c1 & d1 & e1 & _ & _).
     assert (Hu : forall v, 0 <= v < 2 ^ 32 -> Zmod.unsigned (pcZ v) = v)
       by (intros v Hv; unfold pcZ; apply unsigned_ZToReg32; exact Hv).
     destruct Hpc as [E | [E | [E | [E | [E | E] ] ] ] ].
@@ -195,9 +195,10 @@ End TwoRunCanon.
 Section TwoRunPhase.
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
 
-  Lemma ust3_six pc r1 r8 : USt3 pc r1 r8 ->
+  (** Les six points de reprise des processus 0 et 1 (le processus 2 n'a pas d'action canonique : son a1 n'est pas fixé
+      par le point de reprise). *)
+  Definition SixPc (pc : word) : Prop :=
     pc = pcZ 0x2000 \/ pc = pcZ 0x2078 \/ pc = pcZ 0x2098 \/ pc = pcZ 0x3000 \/ pc = pcZ 0x3068 \/ pc = pcZ 0x3078.
-  Proof. intros H. destruct H as [H | [(H & _) | [(H & _) | [H | [(H & _) | (H & _) ] ] ] ] ]; tauto. Qed.
 
   Lemma dyn_len (P : Params) curp ctxs qs R m0 mc0 h0 : Dyn P curp ctxs qs R m0 mc0 h0 ->
     Datatypes.length ctxs = (36 * pr_npn P)%nat /\ (W2N curp < pr_npn P)%nat.
@@ -213,7 +214,7 @@ Section TwoRunPhase.
       Dyn P curp ctxs qs R m0 mc0 h0 -> PmpAny h0 -> UHi (RiscvMachine.getMem m0) ->
       RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4) ->
       USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8) ->
-      CtxAll (pr_npn P) ctxs -> PmpPc (RiscvMachine.getPc m0) h0 ->
+      CtxAll (pr_npn P) ctxs -> PmpPc (RiscvMachine.getPc m0) h0 -> SixPc (RiscvMachine.getPc m0) ->
       UT (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User)
         (fun t => t.(mpmode) = Machine /\
            RT t (fun s' => logOf s' = phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0) /\
@@ -223,7 +224,7 @@ Section TwoRunPhase.
                              canon_acts (W2N curp) (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 8)
                                (getReg (RiscvMachine.getRegs m0) 11) (pr_nen P))).
   Proof.
-    intros HS2 HKS curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc.
+    intros HS2 HKS curp ctxs qs R m0 mc0 h0 HD Hpmp Hhi Hnpc Hu Hctx Hpcc Hsix.
     pose proof HD as HD0. destruct (dyn_len _ _ _ _ _ _ _ _ HD) as (Hl1 & Hcur).
     unfold UT. eapply runsToNonDet.runsTo_weaken;
       [exact (KOut.good2_stepW Hled P HS2 HKS curp ctxs qs R m0 mc0 h0 HD0 Hpmp Hhi Hnpc Hu Hctx Hpcc)|].
@@ -240,6 +241,6 @@ Section TwoRunPhase.
     rewrite Hr.
     assert (Hlen : (36 * W2N curp + 35 <= Datatypes.length ctxs)%nat) by (rewrite Hl1; lia).
     exact (phase_acts_canon (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) pcE (RiscvMachine.getRegs m1)
-             (W2N curp) h' ctxs (pr_nen P) (ust3_six _ _ _ Hu) HV Hlen).
+             (W2N curp) h' ctxs (pr_nen P) Hsix HV Hlen).
   Qed.
 End TwoRunPhase.

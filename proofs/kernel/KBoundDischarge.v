@@ -137,8 +137,8 @@ Theorem output_char_cycles_final (Bk : nat) (ret : nat -> Prop) :
   KSafeGWN imgP Bk ->
   (forall i, exists j, i <= j /\ j <= i + 8 /\ ret j) ->
   forall k s, GoodO k s ->
-    runsToN XS (4 * (17 + Bk)) s (GoodO (S k)) /\
-    forall c, exists d, Retire ret c (4 * (17 + Bk)) d /\ d <= c + 9 * (4 * (17 + Bk)).
+    runsToN XS (6 * (17 + Bk)) s (GoodO (S k)) /\
+    forall c, exists d, Retire ret c (6 * (17 + Bk)) d /\ d <= c + 9 * (6 * (17 + Bk)).
 Proof.
   intros HK Hgap k s Hg.
   exact (output_char_cycles Bk (kernelbound_of_ksafe Hled_img Bk HK) ret Hgap k s Hg).

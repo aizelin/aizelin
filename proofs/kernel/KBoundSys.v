@@ -128,33 +128,33 @@ Section Count.
       + exact (rtnDone _ _ _ _ Hu).
   Qed.
 
-  (** Au plus quatre phases (mesure [mu]) : un caractère de plus en au plus [4 (17 + Bk)] pas de la spécification. *)
-  Theorem goodO_reach_cnt k s : GoodO k s -> runsToN XS (4 * (17 + Bk)) s (GoodO (S k)).
+  (** Au plus six phases (mesure [mu]) : un caractère de plus en au plus [6 (17 + Bk)] pas de la spécification. *)
+  Theorem goodO_reach_cnt k s : GoodO k s -> runsToN XS (6 * (17 + Bk)) s (GoodO (S k)).
   Proof.
-    intros Hg. apply (goodO_reach_mN 4 k s Hg).
+    intros Hg. apply (goodO_reach_mN 6 k s Hg).
     pose proof (mu_bounds (RiscvMachine.getPc (getMachine (mpbase s)))) as Hb. unfold muS. lia.
   Qed.
 
-  Theorem goodO_reach_n_cnt n : forall k s, GoodO k s -> runsToN XS (n * (4 * (17 + Bk))) s (GoodO (n + k)).
+  Theorem goodO_reach_n_cnt n : forall k s, GoodO k s -> runsToN XS (n * (6 * (17 + Bk))) s (GoodO (n + k)).
   Proof.
     induction n as [|n IH]; intros k s Hg; [exact (rtnDone _ _ _ _ Hg)|].
-    change (S n * (4 * (17 + Bk))) with ((4 * (17 + Bk)) + n * (4 * (17 + Bk))).
-    refine (runsToN_trans XS (4 * (17 + Bk)) (n * (4 * (17 + Bk))) s _ _ (goodO_reach_cnt k s Hg) _).
+    change (S n * (6 * (17 + Bk))) with ((6 * (17 + Bk)) + n * (6 * (17 + Bk))).
+    refine (runsToN_trans XS (6 * (17 + Bk)) (n * (6 * (17 + Bk))) s _ _ (goodO_reach_cnt k s Hg) _).
     intros t Ht. replace (S n + k)%nat with (n + S k)%nat by lia. exact (IH (S k) t Ht).
   Qed.
 
   (** En cycles, sous l'hypothèse [KernelBound Bk] ET sous la propriété matérielle de verif/formal/top_gap_props.v
       (un retrait au moins tous les 9 cycles, résultat de SymbiYosys, pas de Rocq) : [ret] décrit les cycles de
       retrait ; le lien « un retrait = un pas de la spécification » reste hors de ce fichier (docs/t14-borne-cycles.md
-      §3).  Les [4 (17 + Bk)] pas d'un caractère se retirent avant le cycle [c + 9 · 4 (17 + Bk)]. *)
+      §3).  Les [6 (17 + Bk)] pas d'un caractère se retirent avant le cycle [c + 9 · 4 (17 + Bk)]. *)
   Theorem output_char_cycles (ret : nat -> Prop) :
     (forall i, exists j, i <= j /\ j <= i + 8 /\ ret j) ->
     forall k s, GoodO k s ->
-      runsToN XS (4 * (17 + Bk)) s (GoodO (S k)) /\
-      forall c, exists d, Retire ret c (4 * (17 + Bk)) d /\ d <= c + 9 * (4 * (17 + Bk)).
+      runsToN XS (6 * (17 + Bk)) s (GoodO (S k)) /\
+      forall c, exists d, Retire ret c (6 * (17 + Bk)) d /\ d <= c + 9 * (6 * (17 + Bk)).
   Proof.
     intros Hgap k s Hg. split; [exact (goodO_reach_cnt k s Hg)|].
-    intros c. exact (gap_deadline ret Hgap (4 * (17 + Bk)) c).
+    intros c. exact (gap_deadline ret Hgap (6 * (17 + Bk)) c).
   Qed.
 End Count.
 
