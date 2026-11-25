@@ -100,7 +100,7 @@ Proof.
   { apply (proj1 (proj2 Hpp2)). rewrite Hpc2. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
   assert (Hok2 : @hw_ok 32 h22) by exact (dyn_hw_ok _ _ _ _ _ _ _ _ HD2).
   pose proof (dyn_len imgP curp2 ctxs2 qs2 R2 m2 mc2 h22 HD2) as (_ & Hlt).
-  assert (Hlt2 : (W2N curp2 < 2)%nat) by (vm_compute in Hlt; exact Hlt).
+  assert (Hlt2 : (W2N curp2 < 2)%nat) by (first [lia | (vm_compute; lia)]).
   assert (Hnpc : RiscvMachine.getNextPc m2 = Utility.add (RiscvMachine.getPc m2) (ZToReg 4)) by exact Hnpc2.
   destruct (segment_loop_nz m2 (h_pmpcfg0 h22) h22 mc2 0 101 HE2 Hcfg2 ltac:(lia) ltac:(lia) Hpc2 Hnpc H1r H8r
               ltac:(vm_compute; reflexivity))

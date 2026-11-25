@@ -89,7 +89,7 @@ Proof.
   subst s1.
   exists curp1, ctxs1, qs1, R1, m1, mc1, h21. refine (conj eq_refl (conj HD1 (conj E1 (conj Hpc1 (conj Hcfg1 _))))).
   pose proof (dyn_len imgP curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1) as (_ & Hlt).
-  assert (Hlt2 : (W2N curp1 < 2)%nat) by (vm_compute in Hlt; exact Hlt).
+  assert (Hlt2 : (W2N curp1 < 2)%nat) by (first [lia | (vm_compute; lia)]).
   pose proof (UEnv_of_Dyn imgP curp1 ctxs1 qs1 R1 m1 mc1 h21 (stat2_img E_pcode_ex) HD1 Huh1) as HE.
   rewrite Hcfg1 in HE.
   assert (Hpc : RiscvMachine.getPc m1 = pcZ 0x3000) by exact Hpc1.

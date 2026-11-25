@@ -146,7 +146,7 @@ Theorem round_seg_cons cs curp ctxs qs R m2 mc2 h22
 Proof.
   assert (Hok2 : @hw_ok 32 h22) by exact (dyn_hw_ok _ _ _ _ _ _ _ _ HD).
   pose proof (dyn_len imgP curp ctxs qs R m2 mc2 h22 HD) as (_ & Hlt).
-  assert (Hlt2 : (W2N curp < 2)%nat) by (vm_compute in Hlt; exact Hlt).
+  assert (Hlt2 : (W2N curp < 2)%nat) by (first [lia | (vm_compute; lia)]).
   assert (Hdiff := diff_inv_hdiff _ curp ctxs eq_refl Hlt2 HDI).
   pose proof R' as R''.
   destruct (mp_as_sP DomU h22 _ mp' R') as (mu & mcu & Hmp). subst mp'.

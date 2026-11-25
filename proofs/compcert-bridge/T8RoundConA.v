@@ -188,7 +188,7 @@ Proof.
   assert (Hl36 : (36 * 0 + 35 <= Datatypes.length ctxs)%nat).
   { destruct (dyn_len imgP curp ctxs qs R m2 mc2 h22 HD) as (Hlen0 & _). rewrite Hlen0. change (36 * 0 + 35 <= 36 * pr_npn imgP)%nat. rewrite imgP_npn. lia. }
   pose proof (dyn_len imgP curp ctxs qs R m2 mc2 h22 HD) as (_ & Hlt).
-  assert (Hlt2 : (W2N curp < 2)%nat) by (vm_compute in Hlt; exact Hlt).
+  assert (Hlt2 : (W2N curp < 2)%nat) by (first [lia | (vm_compute; lia)]).
   assert (Hdiff := diff_inv_hdiff _ curp ctxs eq_refl Hlt2 HDI).
   pose proof R' as R''.
   destruct (mp_as_sP DomU h22 _ mp' R') as (mu & mcu & Hmp). subst mp'.

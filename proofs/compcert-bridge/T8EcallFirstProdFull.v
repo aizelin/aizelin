@@ -92,7 +92,7 @@ Proof.
   { destruct R as (Rm0 & _). destruct Rm0 as (_ & Hpp0 & _). cbn [pc start] in Hpp0. exact (eq_trans (eq_sym Hpp0) Hpc'). }
   destruct (ufetchable_ecall_prod m (h_pmpcfg0 h2) h2 _ HE Hcfg Hinv Hpcm) as (Hf & Hal).
   cbn in Hf, Hal.
-  assert (Hdiff := diff_inv_hdiff _ (Wd 0) ctxs_img eq_refl ltac:(vm_compute in Hlt; exact Hlt) diff_inv_img).
+  assert (Hdiff := diff_inv_hdiff _ (Wd 0) ctxs_img eq_refl ltac:(first [lia | (vm_compute; lia)]) diff_inv_img).
   destruct (ecall_prod_contract (cs_of (Wd 0) ctxs_img qs_img) (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 HD Hpa Hhi2 Hnpc Hu Hca Hpp
               ltac:(exists []; apply CRnil) Hdiff Hok2 s' 16 mu mcu DS HU16 R Hf Hal Hz)
     as (t & me & mce & Hm & TS & Hl & Hrun).
