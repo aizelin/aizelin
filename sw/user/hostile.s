@@ -17,9 +17,12 @@ _start:
 	li	t0, 0x3000
 	lw	t2, 0(t0)
 	sw	t1, 0(t0)
-	li	t0, 0x6000
+	li	t0, 0x7000
 	lw	t2, 0(t0)
 	sw	t1, 0(t0)
+	li	t0, 0x6FF0
+	sw	t1, 0(t0)
+	lw	t2, 0(t0)
 	li	t0, 0x7FFC
 	sw	t1, 0(t0)
 	li	t0, 0x1C00

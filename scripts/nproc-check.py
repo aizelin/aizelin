@@ -26,9 +26,9 @@ OUT, RAM, MSG = emu.OUT, emu.RAM, emu.MSG
 # (code R-X, pile RW, port) de chaque processus
 REG = [
     {"x": [(0x2000, 0x3000)], "r": [(0x2000, 0x3000), (0x4000, 0x6000)], "w": [(0x4000, 0x6000)]},
-    # le consommateur a RW sur toute la fenêtre [0x6000, 0x10013000) (quatre entrées TOR : écart connu de docs/c4-isolation-memoire.md)
-    {"x": [(0x3000, 0x4000)], "r": [(0x3000, 0x4000), (0x6000, 0x10013000)], "w": [(0x6000, 0x10013000)]},
-    {"x": [(0x1C00, 0x1E00)], "r": [(0x1C00, 0x2000)], "w": [(0x1E00, 0x2000)]},
+    # le consommateur a RW sur toute la fenêtre [0x7000, 0x10013000) (quatre entrées TOR : écart connu de docs/c4-isolation-memoire.md)
+    {"x": [(0x3000, 0x4000)], "r": [(0x3000, 0x4000), (0x7000, 0x10013000)], "w": [(0x7000, 0x10013000)]},
+    {"x": [(0x1C00, 0x1E00)], "r": [(0x1C00, 0x1E00), (0x6000, 0x7000)], "w": [(0x6000, 0x7000)]},
 ]
 
 
