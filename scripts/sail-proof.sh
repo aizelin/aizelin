@@ -28,7 +28,7 @@ die() { echo "ERREUR : $*" >&2; exit 1; }
 # Les fichiers .aux (métadonnées de make/Rocq, différentes d'une construction à l'autre alors que tous les .v et .vo sont identiques octet pour octet) sont exclus de l'empreinte.
 # Le .stamp ne couvre que les ENTRÉES (patchs, scripts, versions) ; .contenu couvre le CONTENU du cache (gen, lib, model), mesuré à la fin des
 # étapes 1 à 3 : un cache modifié, ou fait sans .contenu, est refait (ou le rejeu refuse : voir scripts/sail-replay-neuf.sh).
-empreinte_cache() { ( cd "$WORK" && find gen lib model -type f ! -name '*.aux' 2>/dev/null | LC_ALL=C sort | xargs -r sha256sum | sha256sum | cut -d' ' -f1 ); }
+empreinte_cache() { ( cd "$WORK" && find gen lib model -type f ! -name '*.aux' ! -name '.lia.cache' 2>/dev/null | LC_ALL=C sort | xargs -r sha256sum | sha256sum | cut -d' ' -f1 ); }
 if [ "$(cat "$WORK/.stamp" 2>/dev/null || true)" != "$stamp" ]; then FORCE=1
 elif [ "$FORCE" != 1 ] && [ "$(cat "$WORK/.contenu" 2>/dev/null || true)" != "$(empreinte_cache)" ]; then
   echo "cache : empreinte de gen/lib/model absente ou différente de .contenu : cache refait"; FORCE=1

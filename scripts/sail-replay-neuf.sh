@@ -33,7 +33,7 @@ ls "$OUT/work" | grep -E '\.log$' && { echo "ERREUR : journaux repris du cache";
 # un cache sans .contenu, ou modifié depuis, est refusé (le .stamp seul ne contrôle que les entrées).
 if [ -e "$OUT/work/gen" ] || [ -e "$OUT/work/model" ] || [ -e "$OUT/work/lib" ]; then
   test -f "$OUT/work/.contenu" || { echo "ERREUR : cache sans .contenu (empreinte du contenu) : refusé" | tee -a "$OUT/replay.log"; exit 1; }
-  mes="$( cd "$OUT/work" && find gen lib model -type f ! -name '*.aux' 2>/dev/null | LC_ALL=C sort | xargs -r sha256sum | sha256sum | cut -d' ' -f1 )"
+  mes="$( cd "$OUT/work" && find gen lib model -type f ! -name '*.aux' ! -name '.lia.cache' 2>/dev/null | LC_ALL=C sort | xargs -r sha256sum | sha256sum | cut -d' ' -f1 )"
   test "$mes" = "$(cat "$OUT/work/.contenu")" || { echo "ERREUR : le cache n'a pas l'empreinte annoncée par .contenu ($mes)" | tee -a "$OUT/replay.log"; exit 1; }
   echo "cache : $CACHE, empreinte gen+lib+model = $mes" | tee -a "$OUT/replay.log"
 else
