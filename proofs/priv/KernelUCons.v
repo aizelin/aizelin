@@ -81,7 +81,7 @@ Section Cons.
     UEnv cfgP1 mem xa h -> getReg regs 11 = a ->
     UTs (USt (pcZ 0x3048) regs mem xa lg h) (TrapAt 0x3074 (fun r => CYieldRp r /\ getReg r 11 = a) (fun m x => UEnv cfgP1 m x h) lg h).
   Proof.
-    intros HE H11. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
+    intros HE H11. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0 & _ & _).
     eapply UTjal; [cfetch HC HX 18%nat | vm_compute; reflexivity | ]. pcn 0x3070.
     eapply UTaddi; [cfetch HC HX 28%nat | ]. pcn 0x3074.
     eapply UTecall; [cfetch HC HX 29%nat | ].
@@ -105,7 +105,7 @@ Section Cons.
     UTs (USt (pcZ 0x3068) regs mem xa lg h)
         (TrapAt 0x3074 (fun r => CYieldRp r /\ getReg r 11 = cy_a (getReg regs 11)) (fun m x => UEnv cfgP1 m x h) (cons_out (getReg regs 11) lg) h).
   Proof.
-    intros HE Hra. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
+    intros HE Hra. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0 & _ & _).
     assert (Ha0: Utility.add (getReg regs 11) (ZToReg 0) = getReg regs 11) by exact (add_of_Z0 _).
     unfold cons_out, cy_a. destruct (Utility.reg_eqb (getReg regs 11) (ZToReg (-1))) eqn:Hb.
     all: eapply UTaddi; [cfetch HC HX 26%nat | ]; pcn 0x306c;
@@ -139,7 +139,7 @@ Section Cons.
     UEnv cfgP1 mem xa h ->
     UTs (USt (pcZ 0x3028) regs mem xa lg h) (TrapAt 0x3064 (fun r => RecvRp r /\ RecvV r) (EqEnv mem xa) lg h).
   Proof.
-    intros HE. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
+    intros HE. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0 & _ & _).
     eapply UTaddi; [cfetch HC HX 10%nat | ]. pcn 0x302c.
     eapply UTjal; [cfetch HC HX 11%nat | vm_compute; reflexivity | ]. pcn 0x305c.
     eapply UTaddi; [cfetch HC HX 23%nat | ]. pcn 0x3060.
@@ -154,7 +154,7 @@ Section Cons.
     UEnv cfgP1 mem xa h -> getReg regs 1 = pcZ 0x304c ->
     UTs (USt (pcZ 0x3078) regs mem xa lg h) (TrapAt 0x3064 (fun r => RecvRp r /\ RecvV r) (EqEnv mem xa) lg h).
   Proof.
-    intros HE Hra. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
+    intros HE Hra. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0 & _ & _).
     eapply UTjalr; [cfetch HC HX 30%nat | rewrite Hra; vm_compute; reflexivity | ].
     rewrite setReg_0, Hra. pcn 0x304c.
     eapply UTjal; [cfetch HC HX 19%nat | vm_compute; reflexivity | ]. pcn 0x3028.
@@ -166,7 +166,7 @@ Section Cons.
     UEnv cfgP1 mem xa h ->
     UTs (USt (pcZ 0x3000) regs mem xa lg h) (TrapAt 0x3064 (fun r => RecvRp r /\ RecvV r) (fun m x => UEnv cfgP1 m x h) lg h).
   Proof.
-    intros HE. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0).
+    intros HE. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HC & HX & Hl0 & _ & _).
     eapply UTauipc; [cfetch HC HX 0%nat | ]. pcn 0x3004.
     eapply UTaddi; [cfetch HC HX 1%nat | ]. pcn 0x3008.
     eapply UTjal; [cfetch HC HX 2%nat | vm_compute; reflexivity | ]. pcn 0x3018.
@@ -176,7 +176,7 @@ Section Cons.
       assert (Hsp: getReg r 2 = ZToReg 32752) by (rsimp; repeat rewrite add_ZToReg32; reflexivity);
       revert Hsp; generalize r; intros R Hsp end.
     eapply (sw_stack_u cfgP1 _ _ _ _ _ _ 30 0 32752); [exact HE | cfetch HC HX 8%nat | exact Hsp | (right; split; [reflexivity | split; lia]) | reflexivity | ].
-    intros mem1 xa1 HE1. pcn 0x3024. pose proof HE1 as (HCp1 & HXp1 & Hpmp1 & Hmsg1 & Hz1 & Hram1 & HC1 & HX1 & Hl1).
+    intros mem1 xa1 HE1. pcn 0x3024. pose proof HE1 as (HCp1 & HXp1 & Hpmp1 & Hmsg1 & Hz1 & Hram1 & HC1 & HX1 & Hl1 & _ & _).
     eapply (sw_stack_u cfgP1 _ _ _ _ _ _ 1 4 32752); [exact HE1 | cfetch HC1 HX1 9%nat | exact Hsp | (right; split; [reflexivity | split; lia]) | reflexivity | ].
     intros mem2 xa2 HE2. pcn 0x3028.
     refine (UTs_weak _ _ _ (cphase_loop_top _ _ _ _ _ HE2) _).

@@ -55,7 +55,7 @@ Section ProdN.
     (forall mem' xa', UEnv c mem' xa' h -> UTsN n (USt (Zmod.add pc 4) regs mem' xa' lg h) P) ->
     UTsN (S n) (USt pc regs mem xa lg h) P.
   Proof.
-    intros HE Hf Hsp Hrg Ho2 Hk. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
+    intros HE Hf Hsp Hrg Ho2 Hk. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0 & _ & _).
     assert (Ho0: 0x4000 <= sp0 + off) by (destruct Hrg as [(_ & A & _) | (_ & A & _)]; lia).
     assert (Ho1: sp0 + off + 4 <= 0x8000) by (destruct Hrg as [(_ & _ & A) | (_ & _ & A)]; lia).
     destruct (ram_load4_Z mem (sp0 + off)) as (z & Hz4); [exact Hram|lia|lia|].
@@ -99,7 +99,7 @@ Section ProdN.
     UTsN 3 (USt (pcZ 0x2068) regs mem xa lg h)
         (TrapAt 0x2094 (fun r => YieldRp r /\ getReg r 8 = ZToReg s' /\ getReg r 11 = a) (EqEnv mem xa) lg h).
   Proof.
-    intros (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0) H8 Hs H11.
+    intros (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0 & _ & _) H8 Hs H11.
     eapply UTjal; [pfetch HC HX 26%nat | vm_compute; reflexivity | ]. pcnN 0x2090.
     eapply UTaddi; [pfetch HC HX 36%nat | ]. pcnN 0x2094.
     eapply UTecall; [pfetch HC HX 37%nat | ].
@@ -115,7 +115,7 @@ Section ProdN.
     Utility.reg_eqb (getReg regs 14) (ZToReg 0) = Z.eqb s 19 -> getReg regs 11 = a ->
     UTsN 6 (USt (pcZ 0x2058) regs mem xa lg h) (TrapAt 0x2094 (fun r => YieldRp r /\ YieldV s a r) (EqEnv mem xa) lg h).
   Proof.
-    intros HE H8 Hs H14 H11. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
+    intros HE H8 Hs H14 H11. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0 & _ & _).
     destruct (Utility.reg_eqb (getReg regs 14) (getReg regs 0)) eqn:Hb.
     - assert (E19: s = 19).
       { rewrite getReg_x0' in Hb. rewrite Hb in H14. symmetry in H14. apply Z.eqb_eq in H14. exact H14. }
@@ -140,7 +140,7 @@ Section ProdN.
     getReg regs 1 = pcZ 0x2048 -> getReg regs 8 = ZToReg s -> 0 <= s <= 19 -> getReg regs 11 = a ->
     UTsN 11 (USt (pcZ 0x2078) regs mem xa lg h) (TrapAt 0x2094 (fun r => YieldRp r /\ YieldV s a r) (EqEnv mem xa) lg h).
   Proof.
-    intros HE Hra Hs0 Hs H11. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
+    intros HE Hra Hs0 Hs H11. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0 & _ & _).
     eapply UTjalr; [pfetch HC HX 30%nat | rewrite Hra; vm_compute; reflexivity | ].
     rewrite setReg_0, Hra. pcnN 0x2048.
     eapply UTauipc; [pfetch HC HX 18%nat | ]. pcnN 0x204c.
@@ -166,7 +166,7 @@ Section ProdN.
     UEnv cfgP0 mem xa h -> getReg regs 8 = ZToReg s -> 0 <= s <= 19 ->
     UTsN 8 (USt (pcZ 0x2030) regs mem xa lg h) (TrapAt 0x2074 (fun r => SendRp r /\ SendV s r) (EqEnv mem xa) lg h).
   Proof.
-    intros HE H8 Hs. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
+    intros HE H8 Hs. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0 & _ & _).
     eapply UTaddi; [pfetch HC HX 12%nat | ]. pcnN 0x2034.
     eapply UTauipc; [pfetch HC HX 13%nat | ]. pcnN 0x2038.
     eapply UTaddi; [pfetch HC HX 14%nat | ]. pcnN 0x203c.
@@ -193,7 +193,7 @@ Section ProdN.
     UEnv cfgP0 mem xa h -> getReg regs 1 = pcZ 0x206c -> getReg regs 8 = ZToReg s -> 0 <= s <= 19 ->
     UTsN 10 (USt (pcZ 0x2098) regs mem xa lg h) (TrapAt 0x2074 (fun r => SendRp r /\ SendV s r) (EqEnv mem xa) lg h).
   Proof.
-    intros HE Hra H8 Hs. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
+    intros HE Hra H8 Hs. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0 & _ & _).
     eapply UTjalr; [pfetch HC HX 38%nat | rewrite Hra; vm_compute; reflexivity | ].
     rewrite setReg_0, Hra. pcnN 0x206c.
     eapply UTjal; [pfetch HC HX 27%nat | vm_compute; reflexivity | ]. pcnN 0x2030.
@@ -206,7 +206,7 @@ Section ProdN.
     UEnv cfgP0 mem xa h ->
     UTsN 17 (USt (pcZ 0x2000) regs mem xa lg h) (TrapAt 0x2074 (fun r => SendRp r /\ SendV 0 r) (fun m x => UEnv cfgP0 m x h) lg h).
   Proof.
-    intros HE. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0).
+    intros HE. pose proof HE as (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0 & _ & _).
     eapply UTauipc; [pfetch HC HX 0%nat | ]. pcnN 0x2004.
     eapply UTaddi; [pfetch HC HX 1%nat | ]. pcnN 0x2008.
     eapply UTjal; [pfetch HC HX 2%nat | vm_compute; reflexivity | ]. pcnN 0x2018.

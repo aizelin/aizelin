@@ -349,12 +349,12 @@ Section KernelMT3.
         [ rewrite Haddr0; apply (gate_machine (Hw := Hw)); [|mprv0]; apply Hal; exact Hzone0
         | rewrite Haddr0; exact Hz0 | ].
       (* 3c : jalr ra, 0(t0) : la routine PMP du processus (C4c) *)
-      assert (Hz0b: 0 <= z0 < 2 ^ 32) by (destruct Hz0s as [-> | ->]; lia).
+      assert (Hz0b: 0 <= z0 < 2 ^ 32) by (destruct Hz0s as [-> | [-> | ->]]; lia).
       assert (Hz0w: getReg regs4 5 = ZToReg z0).
       { unfold regs4. rewrite getReg_setReg_same by lia. apply Zmod.unsigned_inj.
         rewrite (unsigned_int32ToReg (Hw := Hw) z0 Hb0). symmetry. exact (unsigned_ZToReg_w (Hw := Hw) z0 Hz0b). }
       assert (Hz0a: Zmod.unsigned (ZToReg z0 : word) mod 4 = 0)
-        by (rewrite (unsigned_ZToReg_w (Hw := Hw) z0 Hz0b); destruct Hz0s as [-> | ->]; reflexivity).
+        by (rewrite (unsigned_ZToReg_w (Hw := Hw) z0 Hz0b); destruct Hz0s as [-> | [-> | ->]]; reflexivity).
       destruct (jalr_target_aligned (Hw := Hw) (ZToReg z0) Hz0a) as [Et Ea].
       eapply (MT_jalr (Hw := Hw) (Zmod.add (Zmod.add (Zmod.add (Zmod.add ex 4) 4) 4) 4) regs4 mem0 xa0 lg h2 1 5 0 P
                 (conj Hx4b (conj Hl4b Hv4b))).

@@ -129,7 +129,7 @@ Section KernelSnipN.
 
   (** La routine du processus [c], forme introduction. *)
   Lemma MTN_snip c pc0 regs mem xa lg h P {n: nat} :
-    (c = cfgP0 \/ c = cfgP1) -> CodeAt mem pc0 (snip_prog c) -> XAt xa pc0 15 ->
+    (c = cfgP0 \/ c = cfgP1 \/ c = cfgP2) -> CodeAt mem pc0 (snip_prog c) -> XAt xa pc0 15 ->
     Zmod.unsigned (getReg regs 1) mod 4 = 0 ->
     RTsN n (St (getReg regs 1) (fst (exec_list (snip_head c) regs h)) mem xa lg (hs_pmp h c)) P ->
     RTsN (15 + n) (St pc0 regs mem xa lg h) P.

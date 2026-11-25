@@ -67,6 +67,16 @@ Definition cons_words : list Z :=
 Lemma cons_encodes : map encode cons_prog = cons_words.
 Proof. vm_compute. reflexivity. Qed.
 
+(** N = 3 : le processus 2 (sw/user/idle.s, à partir de 0x1C00) cède la main indéfiniment : [li a7, 0 ; ecall ; j _start]
+    (les trois instructions de [_halt] des deux autres programmes). *)
+Definition idle_prog : list Instruction :=
+  [ IInstruction (Addi 17 0 0); CSRInstruction Ecall; IInstruction (Jal 0 (-8)) ].                (* 1c00 _start *)
+
+Definition idle_words : list Z := [0x00000893; 0x00000073; 0xff9ff06f].
+
+Lemma idle_encodes : map encode idle_prog = idle_words.
+Proof. vm_compute. reflexivity. Qed.
+
 (** C6 : les octets de [msg] en 0x20a0 (« Hello from CompCert\n », terminé par 0) ; [msgz k] est l'octet [k]. *)
 Definition msg_z : list Z :=
   [72; 101; 108; 108; 111; 32; 102; 114; 111; 109; 32; 67; 111; 109; 112; 67; 101; 114; 116; 10; 0].
