@@ -97,7 +97,7 @@ Proof.
   assert (Hpc2 : RiscvMachine.getPc m2 = pcZ 0x2078) by (unfold reduce in Hpc2s; cbn [pc] in Hpc2s; exact Hpc2s).
   refine (conj eq_refl (conj HD2 (conj Hw2 (conj Hpc2 _)))).
   assert (Hcfg2 : h_pmpcfg0 h22 = cfgP0).
-  { apply (proj1 Hpp2). rewrite Hpc2. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
+  { apply (proj1 (proj2 Hpp2)). rewrite Hpc2. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
   assert (Hok2 : @hw_ok 32 h22) by exact (dyn_hw_ok _ _ _ _ _ _ _ _ HD2).
   pose proof (dyn_len imgP curp2 ctxs2 qs2 R2 m2 mc2 h22 HD2) as (_ & Hlt).
   assert (Hlt2 : (W2N curp2 < 2)%nat) by (vm_compute in Hlt; exact Hlt).

@@ -229,7 +229,7 @@ Proof.
                    ltac:(exists []; apply CRnil)
                    (diff_inv_hdiff _ (Wd 0) ctxs_img eq_refl ltac:(vm_compute in Hlt; exact Hlt) diff_inv_img)).
   assert (Hcfg : h_pmpcfg0 h2 = cfgP0).
-  { apply (proj1 Hpp). rewrite Hpc. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
+  { apply (proj1 (proj2 Hpp)). rewrite Hpc. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
   pose proof (UEnv_of_Dyn imgP (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 (stat2_img E_pcode_ex) HD Hhi2) as HE.
   destruct (ecall1_link_core_regs m (h_pmpcfg0 h2) h2 mc _ (dyn_hw_ok _ _ _ _ _ _ _ _ HD) HE Hcfg Hpc Hnpc HUT (fun v H => proj1 H))
     as (s' & mu & mcu & t & DS & Qt & TS & Rmu & Hz & Hpcmu & Hps & H8s & H1s & Eqs).

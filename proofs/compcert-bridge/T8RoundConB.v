@@ -128,7 +128,7 @@ Proof.
   subst s2.
   assert (Hpc : RiscvMachine.getPc m2 = pcZ 0x2078) by (unfold reduce in Hpcr; cbn [pc] in Hpcr; exact Hpcr).
   assert (Hcfg : h_pmpcfg0 h22 = cfgP0).
-  { apply (proj1 Hpp). rewrite Hpc. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
+  { apply (proj1 (proj2 Hpp)). rewrite Hpc. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
   assert (Hnpc' : RiscvMachine.getNextPc m2 = Utility.add (RiscvMachine.getPc m2) (ZToReg 4)) by exact Hnpc.
   assert (Hfet : forall mp0 : MPrivMachine, RiscvMachine.getPc (getMachine (mpbase mp0)) = ZToReg 0x2094 ->
             code_inv (RiscvMachine.getMem m2) (RiscvMachine.getXAddrs m2) mp0 ->
@@ -163,7 +163,7 @@ Proof.
   subst s2.
   assert (Hpc : RiscvMachine.getPc m2 = pcZ 0x2098) by (unfold reduce in Hpcr; cbn [pc] in Hpcr; exact Hpcr).
   assert (Hcfg : h_pmpcfg0 h22 = cfgP0).
-  { apply (proj1 Hpp). rewrite Hpc. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
+  { apply (proj1 (proj2 Hpp)). rewrite Hpc. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
   assert (Hnpc' : RiscvMachine.getNextPc m2 = Utility.add (RiscvMachine.getPc m2) (ZToReg 4)) by exact Hnpc.
   assert (Hfet : forall mp0 : MPrivMachine, RiscvMachine.getPc (getMachine (mpbase mp0)) = ZToReg 0x2074 ->
             code_inv (RiscvMachine.getMem m2) (RiscvMachine.getXAddrs m2) mp0 ->

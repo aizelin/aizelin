@@ -98,7 +98,7 @@ Proof.
   assert (Hq0' : KOut.q0of qs1 = [msgw 0]) by (rewrite Hq0; f_equal; exact Hn11).
   exists curp1, ctxs1, qs1, R1, m1, mc1, h21.
   rewrite KOut.img_npn in Hlen, Hcurlt, Hcur1. cbn in Hlen.
-  assert (Hlen72 : (Datatypes.length ctxs_img = 72)%nat) by exact Hlen.
+  assert (Hlen72 : (Datatypes.length ctxs_img = 108)%nat) by exact Hlen.
   assert (Hw0 : W2N (Wd 0) = 0%nat) by (vm_compute; reflexivity).
   assert (E1 : W2N curp1 = 1%nat) by (rewrite Hcur1, Hw0; reflexivity).
   assert (Hpq : W2N (Wd 0) <> W2N curp1 /\ (W2N curp1 < 2)%nat) by (rewrite Hw0, E1; split; lia).

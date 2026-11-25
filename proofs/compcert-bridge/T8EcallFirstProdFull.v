@@ -81,7 +81,7 @@ Proof.
   exists m, mc, h2. refine (conj Hs (conj HD _)).
   pose proof (dyn_len imgP (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 HD) as (_ & Hlt).
   assert (Hcfg : h_pmpcfg0 h2 = cfgP0).
-  { apply (proj1 Hpp). rewrite Hpc. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
+  { apply (proj1 (proj2 Hpp)). rewrite Hpc. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
   pose proof (UEnv_of_Dyn imgP (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 (stat2_img E_pcode_ex) HD Hhi2) as HE.
   assert (Hok2 : @hw_ok 32 h2) by exact (dyn_hw_ok _ _ _ _ _ _ _ _ HD).
   destruct (segment_main_prod m (h_pmpcfg0 h2) h2 mc HE Hcfg Hpc Hnpc) as (mp' & s' & Hd & HMC & Hinv & R & Hpc' & _ & Hz & _ & _ & _).
