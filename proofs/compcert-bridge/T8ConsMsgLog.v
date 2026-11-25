@@ -73,7 +73,7 @@ Proof.
   rewrite Hs.
   pose proof (dyn_len imgP (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 HD) as (Hlen & Hcurlt).
   pose proof (good2_stepC Hled_img imgP (stat2_img E_pcode_ex) ksafeGWA_img (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2
-                HD Hpa Hhi2 Hnpc Hu Hca Hpp) as U1.
+                HD Hpa Hhi2 Hnpc Hu Hca Hpp (or_introl Hpc)) as U1.
   refine (UT_XS _ _ _ U1 _).
   intros t1 (_ & HRT1).
   refine (RT_XS _ _ _ HRT1 _).

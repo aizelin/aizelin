@@ -73,7 +73,7 @@ Proof.
   cbn in Er, Em, Ex, El, Epc.
   assert (Hale : Zmod.unsigned (RiscvMachine.getPc me) mod 4 = 0).
   { rewrite Hpe. unfold pcZ.
-    destruct Hsite as [ (E & _) | [ (E & _) | [ (E & _) | (E & _) ] ] ]; subst pcE;
+    destruct Hsite as [ (E & _) | [ (E & _) | [ (E & _) | [ (E & _) | ([E | E] & _) ] ] ] ]; subst pcE;
       rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); reflexivity. }
   assert (Halu : Zmod.unsigned (RiscvMachine.getPc mu) mod 4 = 0).
   { rewrite Hpcmu. unfold pcZ. rewrite unsigned_ZToReg32 by lia. reflexivity. }

@@ -136,7 +136,7 @@ Section ChainL.
     (Hnpc : RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4))
     (Hu : USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8))
     (Hctx : CtxAll (pr_npn P) ctxs) (Hpcc : PmpPc (RiscvMachine.getPc m0) h0) (Habs : AbsRun P cs (cs_of curp ctxs qs))
-    (Hdiff : cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0))) <> cfg_of_snip (Zmod.unsigned (nth (36 * ((W2N curp + 1) mod pr_npn P)) ctxs (bits.of_Z 32 0))))
+    (Hdiff : Hd3 ctxs curp)
     (Hpc0 : Utility.reg_eqb (RiscvMachine.getPc m0) (pcZ 0x3068) = false) (Hcfg0 : h_pmpcfg0 h0 = cfgP1) :
     UT (G0 m0 mc0 h0)
       (fun t => mpmode t = Machine /\
@@ -156,7 +156,7 @@ Section ChainL.
     destruct HTA1 as (m & mc & HTS1 & pcE & Hpcm & Hsite & _).
     assert (Hal : Zmod.unsigned (RiscvMachine.getPc m) mod 4 = 0 /\ Zmod.unsigned (RiscvMachine.getPc m) + 4 < 4294967296).
     { rewrite Hpcm. unfold pcZ.
-      destruct Hsite as [ (E & _) | [ (E & _) | [ (E & _) | (E & _) ] ] ]; subst pcE;
+      destruct Hsite as [ (E & _) | [ (E & _) | [ (E & _) | [ (E & _) | ([E | E] & _) ] ] ] ]; subst pcE;
         rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); split; reflexivity || lia. }
     exists m, mc, pcE. refine (conj HTS1 (conj Hpcm (conj Hsite (conj (proj1 Hal) _)))).
     refine (RT_XS _ _ _ HRT1 _).
@@ -343,7 +343,7 @@ Theorem ecall_exec_tL_img : forall cs curp ctxs qs R m0 mc0 h0, Dyn imgP curp ct
   RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4) ->
   USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8) ->
   CtxAll (pr_npn imgP) ctxs -> PmpPc (RiscvMachine.getPc m0) h0 -> AbsRun imgP cs (cs_of curp ctxs qs) ->
-  cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0))) <> cfg_of_snip (Zmod.unsigned (nth (36 * ((W2N curp + 1) mod pr_npn imgP)) ctxs (bits.of_Z 32 0))) ->
+  Hd3 ctxs curp ->
   Utility.reg_eqb (RiscvMachine.getPc m0) (pcZ 0x3068) = false -> h_pmpcfg0 h0 = cfgP1 ->
   UT (G0 m0 mc0 h0)
     (fun t => mpmode t = Machine /\
@@ -364,8 +364,7 @@ Theorem round_genL cs curp ctxs qs R m0 mc0 h0
   (Hnpc : RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4))
   (Hu : USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8))
   (Hctx : CtxAll (pr_npn imgP) ctxs) (Hpcc : PmpPc (RiscvMachine.getPc m0) h0) (Habs : AbsRun imgP cs (cs_of curp ctxs qs))
-  (Hdiff : cfg_of_snip (Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0))) <>
-           cfg_of_snip (Zmod.unsigned (nth (36 * ((W2N curp + 1) mod pr_npn imgP)) ctxs (bits.of_Z 32 0))))
+  (Hdiff : Hd3 ctxs curp)
   (Hpc0 : Utility.reg_eqb (RiscvMachine.getPc m0) (pcZ 0x3068) = false) (Hcfg0 : h_pmpcfg0 h0 = cfgP1)
   (Hok : @hw_ok 32 h0) (s : st) n (mu : RiscvMachine.RiscvMachine) mcu
   (HDet : DetSteps KHwInv.XS n (G0 m0 mc0 h0) (mkMPrivMachine (mkMetricRiscvMachine mu mcu) (of_hw h0) User))
