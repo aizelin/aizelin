@@ -7,8 +7,7 @@ Usage : mk-image.py DOSSIER_COQ BOOT.bin PRODUCER.bin CONSUMER.bin SORTIE
         mk-image.py --n3 KImageWords.v IDLE.bin SORTIE
   Essai à trois processus (cadrage du projet 7, docs/n-processus-cadrage.md §5) : repart de l'image à deux
   processus (noyau, amorce, programmes pris tels quels), porte `np` à 3 et ajoute un processus 2 (IDLE.bin à 0x1C00,
-  pile [0x6000, 0x7000), routine PMP à 0x7C0, domaine 2 ; la routine du processus 1 débute son RW à 0x7000 ;
-  domaine 2 sans endpoint).  Aucun fichier Coq n'est lu ni recompilé.
+  sans pile, routine PMP à 0x7C0, domaine 2 sans endpoint ; les routines des processus 0 et 1 sont inchangées).  L'entrée KImageWords.v est celle de l'image à deux processus (git show 2e21599:proofs/kernel/KImageWords.v) ; la sortie, transcrite par hex-to-coq.py, est le KImageWords.v à trois processus.
 """
 import re
 import struct
@@ -29,7 +28,7 @@ def words(path):
     return [int(x) for x in m.group(1).replace("\n", " ").split(";")]
 
 
-N3_ENTRY, N3_TOP, N3_SNIP = 0x1C00, 0x7000, 0x7C0
+N3_ENTRY, N3_TOP, N3_SNIP = 0x1C00, 0, 0x7C0
 
 
 def li(rd, v):
@@ -50,35 +49,14 @@ def csrw(csr, rs):
 
 
 def snip3():
-    """Routine PMP du processus 2 : e1 TOR R-X [0x1C00, 0x1E00), e3 TOR RW [0x6000, 0x7000), e0 et e2 éteintes."""
-    adr = [0x1C00 >> 2, 0x1E00 >> 2, 0x6000 >> 2, 0x7000 >> 2]
-    ws = []
-    for i, a in enumerate(adr):
-        ws += li(5, a) + csrw(0x3B0 + i, 5)
-    ws += li(5, 0x0B000D00) + csrw(0x3A0, 5)
+    """Routine PMP du processus 2 (KernelPmpSnip.snip_head2, 14 instructions puis jalr) : pmpaddr0 = 0x700, pmpaddr1..3 = 0x780,
+    pmpcfg0 = cfgP2 = 0x0D00 (entrée 1 TOR R-X [0x1C00, 0x1E00), les trois autres éteintes ; aucun accès en écriture)."""
+    ws = li(5, 0x700) + csrw(0x3B0, 5) + li(5, 0x780) + csrw(0x3B1, 5) + csrw(0x3B2, 5)
+    ws += csrw(0x3B3, 5) * 4
+    ws += li(5, 0x0D00) + csrw(0x3A0, 5)
     ws += [0x00008067]                      # jalr x0, 0(ra)
+    assert len(ws) == 15, len(ws)
     return ws
-
-
-def retarget_snip1(ram, base, old=0x1800, new=0x1C00):
-    """Dans la routine du processus 1, pmpaddr2 passe de 0x1800 à 0x1C00 (mots : le RW du consommateur commence à
-    0x7000 au lieu de 0x6000) ; seule l'immédiate de l'addi change, la longueur reste la même."""
-    t, last = 0, None
-    for i in range(15):
-        w = struct.unpack("<I", ram[base + 4 * i:base + 4 * i + 4])[0]
-        op = w & 0x7F
-        if op == 0x37:
-            t = w & 0xFFFFF000
-        elif op == 0x13:
-            imm = (w >> 20) - 0x1000 if w >> 31 else w >> 20
-            t, last = (t + imm) & 0xFFFFFFFF, (i, imm, w)
-        elif op == 0x73 and (w >> 20) == 0x3B2:
-            assert t == old and last, (hex(t), "pmpaddr2 du processus 1 inattendu")
-            i0, imm, w0 = last
-            nw = (w0 & 0xFFFFF) | (((imm + new - old) & 0xFFF) << 20)
-            ram[base + 4 * i0:base + 4 * i0 + 4] = struct.pack("<I", nw)
-            return
-    raise AssertionError("pmpaddr2 absent de la routine du processus 1")
 
 
 def main_n3(wordsp, idlep, out):
@@ -95,7 +73,6 @@ def main_n3(wordsp, idlep, out):
         ram[addr:addr + len(data)] = data
     def putw(addr, ws_):
         ram[addr:addr + 4 * len(ws_)] = b"".join(struct.pack("<I", w & 0xFFFFFFFF) for w in ws_)
-    retarget_snip1(ram, SNIP[1])
     idle = open(idlep, "rb").read()
     assert len(idle) <= 0x200
     put(N3_ENTRY, idle)

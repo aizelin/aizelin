@@ -1,7 +1,8 @@
 (** * J8 / A2 (partie calculatoire) : contextes initiaux de l'image réelle.
 
     [ctxs_img] reproduit ce que [scripts/mk-image.py] écrit à 0x840 : pour chaque processus, 36 mots nuls sauf le
-    pc (slot 32 : 0x2000 / 0x3000), le sp utilisateur (slot 2 : 0x6000 / 0x8000) et la pile du noyau (slot 35 : 0x1800). *)
+    pc (slot 32 : 0x2000 / 0x3000 / 0x1C00), le sp utilisateur (slot 2 : 0x6000 / 0x8000 / 0, le processus 2 n'a pas de pile)
+    et la pile du noyau (slot 35 : 0x1800). *)
 
 Require Import Coq.Lists.List.
 Require Import Coq.Lists.List.
@@ -40,31 +41,34 @@ Existing Instance KCompile.RV32I_bitwidth.
 Local Notation word := (bits 32).
 
 (** Mot 0 : l'adresse de la routine de réglage PMP du processus (C4c : 0x60 pour le producteur, 0x9C pour le
-    consommateur, voir [KernelPmpSnip]). *)
+    consommateur, 0x7C0 pour le processus 2, voir [KernelPmpSnip]). *)
 Definition ctx_img (cfg pc sp : Z) : list word :=
   [Wd cfg; Wd 0] ++ [Wd sp] ++ List.repeat (Wd 0) 29 ++ [Wd pc; Wd 0; Wd 0; Wd 0x1800].
 
-Definition ctxs_img : list word := ctx_img 0x60 0x2000 0x6000 ++ ctx_img 0x9C 0x3000 0x8000.
+Definition ctxs_img : list word := ctx_img 0x60 0x2000 0x6000 ++ ctx_img 0x9C 0x3000 0x8000 ++ ctx_img 0x7C0 0x1C00 0.
 
-Lemma ctxs_img_length : length ctxs_img = (36 * 2)%nat.
+Lemma ctxs_img_length : length ctxs_img = (36 * 3)%nat.
 Proof. vm_compute. reflexivity. Qed.
 
-Lemma ctxs_img_shi : forall p, (p < 2)%nat -> nth (36 * p + 35) ctxs_img (bits.of_Z 32 0) = Wd 0x1800.
+Lemma ctxs_img_shi : forall p, (p < 3)%nat -> nth (36 * p + 35) ctxs_img (bits.of_Z 32 0) = Wd 0x1800.
 Proof.
-  intros p Hp. destruct p as [ | [ | p ] ]; try lia; vm_compute; reflexivity.
+  intros p Hp. destruct p as [ | [ | [ | p ] ] ]; try lia; vm_compute; reflexivity.
 Qed.
 
-Lemma ctxs_img_all : CtxAll 2 ctxs_img.
+Lemma ctxs_img_all : CtxAll 3 ctxs_img.
 Proof.
   split.
   - intros q Hq. cbv [ust UC_img USt3].
-    destruct q as [ | [ | q ] ]; try lia.
+    destruct q as [ | [ | [ | q ] ] ]; try lia.
     + left. vm_compute. reflexivity.
     + right; right; right; left. vm_compute. reflexivity.
-  - intros q Hq. unfold PcCfg.
-    destruct q as [ | [ | q ] ]; try lia.
-    + split; intros H; [ vm_compute; reflexivity | exfalso; apply H; vm_compute; reflexivity ].
-    + split; intros H; [ exfalso; vm_compute in H; discriminate | vm_compute; reflexivity ].
+    + right; right; right; right; right; right; left. vm_compute. reflexivity.
+  - intros q Hq. unfold PcCfg, SnipPc.
+    destruct q as [ | [ | [ | q ] ] ]; try lia;
+    refine (conj (fun H => _) (conj (fun H => _) (fun H => _)));
+    first [ (vm_compute; reflexivity)
+          | (exfalso; revert H; vm_compute; intros H;
+             first [ discriminate H | exact (H eq_refl) | (destruct H as [H _]; exact (H eq_refl)) | (destruct H as [_ H]; discriminate H) ]) ].
 Qed.
 
 Lemma ctxs_img_cfg0 : Zmod.unsigned (nth (36 * W2N (Wd 0)) ctxs_img (bits.of_Z 32 0)) = 0x60.

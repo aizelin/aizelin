@@ -1,8 +1,9 @@
-(** * J8 : les hypothèses de disposition [Stat] pour l'image réelle de [scripts/mk-image.py], par calcul.
+(** * J8, N = 3 : les hypothèses de disposition [Stat] pour l'image réelle de [scripts/mk-image.py], par calcul.
 
-    Adresses : entrée 0x100, sortie 0x1A8, tremplin 0x240, noyau compilé 0x280, bloc {cur, np} 0x800, contextes 0x840
-    (2 × 144 octets), files 0xA00, tables 0xA40/0xA50/0xA60, pile du noyau 0x1000–0x1800 (arguments à 0x1800),
-    code des programmes 0x2000 et 0x3000, rodata du producteur 0x20a0, [lo] = 0x4000. *)
+    Adresses : entrée 0x100, sortie 0x1A8, tremplin 0x240, noyau compilé 0x280, routines PMP 0x60, 0x9C et 0x7C0 (processus
+    0, 1 et 2), bloc {cur, np = 3} 0x800, contextes 0x840 (3 × 144 octets), files 0xA00, tables 0xA40/0xA50/0xA60, pile du
+    noyau 0x1000–0x1800 (arguments à 0x1800), code du processus 2 à 0x1C00 (boucle [yield], sans pile), code des programmes
+    0x2000 et 0x3000, rodata du producteur 0x20a0, [lo] = 0x4000. *)
 
 Require Import Coq.Lists.List.
 Import ListNotations.
@@ -34,7 +35,7 @@ Definition imgR00 : mem32 -> Prop := compiler.LowerPipeline.ptsto_bytes (Wd 0x20
 
 Definition imgP : Params :=
   mkParams (Wd 0x280) (Wd 0x1800) (Wd 0x1000) (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60)
-    (N2W 2) (N2W 4) [Wd 0; Wd 1] [Wd 0; Wd 1] [Wd 1; Wd 0] 2%nat 2%nat 4%nat imgR00 (Wd 0x100) 172 864 0x4000.
+    (N2W 2) (N2W 4) [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 1] [Wd 1; Wd 0] 3%nat 2%nat 4%nat imgR00 (Wd 0x100) 172 864 0x4000.
 
 Lemma unsigned_Wd n : 0 <= n < 2 ^ 32 -> Zmod.unsigned (Wd n) = n.
 Proof. intros H. exact (Zmod.unsigned_of_Z_small n H). Qed.
@@ -45,16 +46,17 @@ Ltac numlt := apply Z.ltb_lt; vm_compute; reflexivity.
 Lemma req_stack_ok : req_stack_size_kernel <= Zmod.unsigned (Wd 6144 - Wd 4096) / SeparationLogic.bytes_per_word.
 Proof. numle. Qed.
 
-Lemma disj_ok : forall p : nat, (p < 2)%nat ->
+Lemma disj_ok : forall p : nat, (p < 3)%nat ->
   Zmod.unsigned (ctx_of (Wd 2112) p) + 144 <= Zmod.unsigned (Wd 256) \/
   Zmod.unsigned (Wd 256) + 168 <= Zmod.unsigned (ctx_of (Wd 2112) p).
 Proof.
-  intros p Hp. destruct p as [|[|p]]; [|  |lia].
+  intros p Hp. destruct p as [|[|[|p]]]; [| | |lia].
+  - right. numle.
   - right. numle.
   - right. numle.
 Qed.
 
-Lemma pcode_avoid_img : Avoid 2112 2400 (Pcode (Wd 640) (Wd 256) 172 864).
+Lemma pcode_avoid_img : Avoid 2112 2544 (Pcode (Wd 640) (Wd 256) 172 864).
 Proof.
   apply Pcode_avoid; try numle.
   - left. numle.
@@ -62,6 +64,7 @@ Proof.
   - left. numle.
   - left. numle.
   - left. numle.
+  - right. numle.
   - right. numle.
   - right. numle.
 Qed.
@@ -92,8 +95,8 @@ Proof.
     pose proof (pcode_avoid_img m0 Hm0 b ltac:(rewrite Hv; discriminate)) as Hav.
     destruct Ho as [Ho1 Ho2].
     assert (Hcu : Zmod.unsigned (ctx_of (Wd 2112) p) = 2112 + 144 * Z.of_nat p).
-    { destruct p as [|[|p]]; [|  |lia]; vm_compute; reflexivity. }
-    assert (Hp2 : (Z.of_nat p <= 1)%Z) by lia.
+    { destruct p as [|[|[|p]]]; [| | |lia]; vm_compute; reflexivity. }
+    assert (Hp2 : (Z.of_nat p <= 2)%Z) by lia.
     assert (Hu : Zmod.unsigned b = 2112 + 144 * Z.of_nat p + o + Z.of_nat i).
     { pose proof (f_equal Zmod.unsigned Heq) as E.
       rewrite Zmod.unsigned_add, Zmod.unsigned_of_Z in E.
@@ -159,3 +162,38 @@ Proof.
   refine (conj (stat_img Hw) (conj _ msgR00_img)). cbn. lia.
 Qed.
 
+
+Lemma img_npn : pr_npn imgP = 3%nat. Proof. reflexivity. Qed.
+
+(** Séparation numérique des régions (intervalles [a, b[) : mémoire du noyau et du système, code, piles. *)
+Definition disjb (r s : Z * Z) : bool := (snd r <=? fst s) || (snd s <=? fst r).
+
+Fixpoint all_disjb (l : list (Z * Z)) : bool :=
+  match l with
+  | [] => true
+  | r :: l' => forallb (disjb r) l' && all_disjb l'
+  end.
+
+(** Mémoire du noyau et données : noyau et routines 0 et 1 ; routine 2 ; bloc cur/np ; contextes ; files ; tables ; pile et
+    arguments du noyau ; puis le code du processus 2, les codes des processus 0 et 1, les piles des processus 0 et 1. *)
+Definition layout3 : list (Z * Z) :=
+  [ (0, 0x7C0); (0x7C0, 0x800); (0x800, 0x808); (0x840, 0x9F0); (0xA00, 0xA28); (0xA40, 0xA4C); (0xA50, 0xA58);
+    (0xA60, 0xA68); (0x1000, 0x1820); (0x1C00, 0x1E00); (0x2000, 0x3000); (0x3000, 0x4000);
+    (0x4000, 0x6000); (0x6000, 0x8000) ].
+
+Lemma layout3_disjoint : all_disjb layout3 = true.
+Proof. vm_compute. reflexivity. Qed.
+
+(** Le noyau compilé tient sous 0x7C0 (routine du processus 2). *)
+Lemma kernel_below_snip2 : 0x280 + 4 * Z.of_nat (length instrs_kernel) <= 0x7C0.
+Proof. numle. Qed.
+
+(** Régions PMP des trois processus : les régions inscriptibles (producteur, consommateur ; le processus 2 n'en a pas) sont
+    au-dessus de [lo] = 0x4000, disjointes entre elles et des codes R-X de tous les processus. *)
+Definition pmp3_rx : list (Z * Z) := [ (0x2000, 0x3000); (0x3000, 0x4000); (0x1C00, 0x1E00) ].
+Definition pmp3_rw : list (Z * Z) := [ (0x4000, 0x6000); (0x6000, 0x10013000) ].
+
+Lemma pmp3_ok :
+  all_disjb pmp3_rx = true /\ all_disjb pmp3_rw = true /\ forallb (fun w => forallb (disjb w) pmp3_rx) pmp3_rw = true /\
+  forallb (fun w => 0x4000 <=? fst w) pmp3_rw = true.
+Proof. vm_compute. repeat split. Qed.

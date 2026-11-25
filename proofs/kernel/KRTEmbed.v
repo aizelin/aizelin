@@ -47,7 +47,7 @@ Section RTEmbed.
   Lemma PmpAny_eq (h h0 : HW) : h_pmpcfg0 h = h_pmpcfg0 h0 -> h_pmpaddr0 h = h_pmpaddr0 h0 -> h_pmpaddr1 h = h_pmpaddr1 h0 ->
     h_pmpaddr2 h = h_pmpaddr2 h0 -> h_pmpaddr3 h = h_pmpaddr3 h0 -> PmpAny h0 -> PmpAny h.
   Proof.
-    intros E0 E1 E2 E3 E4 [(C & A0 & A1 & A2 & A3) | (C & A0 & A1 & A2 & A3)]; [left | right]; unfold PmpC, PmpA;
+    intros E0 E1 E2 E3 E4 [(C & A0 & A1 & A2 & A3) | [(C & A0 & A1 & A2 & A3) | (C & A0 & A1 & A2 & A3)] ]; [left | right; left | right; right]; unfold PmpC, PmpA;
       rewrite E0, E1, E2, E3, E4; repeat split; assumption.
   Qed.
 
@@ -63,7 +63,7 @@ Section RTEmbed.
     cbn [CodeAt] in H |- *. destruct H as (H1 & H2 & H3).
     exact (conj (load_Z_ext mR m _ _ _ H1) (conj H2 (IH _ H3))).
   Qed.
-Lemma Snips_ext (mR m : mem32) xa : Snips m xa -> Snips (map.putmany mR m) xa.  Proof. intros (A & B & C & D). exact (conj (CodeAt_ext mR _ _ _ A) (conj B (conj (CodeAt_ext mR _ _ _ C) D))). Qed.
+Lemma Snips_ext (mR m : mem32) xa : Snips m xa -> Snips (map.putmany mR m) xa.  Proof. intros (A & B & C & D & E & F). exact (conj (CodeAt_ext mR _ _ _ A) (conj B (conj (CodeAt_ext mR _ _ _ C) (conj D (conj (CodeAt_ext mR _ _ _ E) F))))). Qed.
 
   (** La sortie du noyau, vue de la machine complète (mémoire restreinte + cadre [mR]) : [RT] jusqu'à [PostU]. *)
   Lemma exit_cont p_funcs ret_addr stack_lo stack_hi (Rdata0 Rx : mem32 -> Prop) (args : list word) (tramp_pc : word) (jal_imm : Z)

@@ -44,7 +44,7 @@ Section ImgFacts.
   Lemma USt3_align (w r1 r8 : word) : USt3 w r1 r8 -> ZToReg (Z.land (Zmod.unsigned w) (-4)) = w.
   Proof.
     unfold USt3.
-    intros [ H | [ (H & _) | [ (H & _) | [ H | [ (H & _) | (H & _) ] ] ] ] ]; rewrite H; unfold pcZ;
+    intros [ H | [ (H & _) | [ (H & _) | [ H | [ (H & _) | [ (H & _) | [ H | H ] ] ] ] ] ] ]; rewrite H; unfold pcZ;
       rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); reflexivity.
   Qed.
 
@@ -52,29 +52,31 @@ Section ImgFacts.
     TrapSite pcE r -> USt3 (Zmod.add (ZToReg pcE : word) (bits.of_Z 32 4)) (getReg r 1) (getReg r 8).
   Proof.
     unfold TrapSite, USt3.
-    intros [ ( -> & H) | [ ( -> & H) | [ ( -> & H) | ( -> & H) ] ] ].
+    intros [ ( -> & H) | [ ( -> & H) | [ ( -> & H) | [ ( -> & H) | ( -> & H) ] ] ] ].
     - destruct H as (_ & H1 & s & Hs & Hr). right; left. refine (conj _ (conj H1 (ex_intro _ s (conj Hs Hr)))). vm_compute; reflexivity.
     - destruct H as (_ & H1 & s & Hs & Hr). right; right; left. refine (conj _ (conj H1 (ex_intro _ s (conj Hs Hr)))). vm_compute; reflexivity.
     - destruct H as (_ & H1). right; right; right; right; left. refine (conj _ H1). vm_compute; reflexivity.
-    - destruct H as (_ & H1). right; right; right; right; right. refine (conj _ H1). vm_compute; reflexivity.
+    - destruct H as (_ & H1). right; right; right; right; right; left. refine (conj _ H1). vm_compute; reflexivity.
+    - right; right; right; right; right; right; right. vm_compute; reflexivity.
   Qed.
 
   Lemma pccfg_site pcE (r : regsT) (cfg : word) :
-    (pcE < 0x3000 -> Zmod.unsigned cfg = 0x60) -> (0x3000 <= pcE -> Zmod.unsigned cfg = 0x9C) -> TrapSite pcE r ->
+    SnipPc pcE (Zmod.unsigned cfg) -> TrapSite pcE r ->
     PcCfg cfg (Zmod.add (ZToReg pcE : word) (bits.of_Z 32 4)).
   Proof.
-    intros H0 H1 Hs. unfold PcCfg.
+    intros H Hs. unfold PcCfg, SnipPc.
     assert (Hu : forall v, 0 <= v -> v + 4 < 2 ^ 32 -> Zmod.unsigned (Zmod.add (ZToReg v : word) (bits.of_Z 32 4)) = v + 4).
     { intros v Hv Hv2. change (Zmod.add (ZToReg v : word) (bits.of_Z 32 4)) with (Utility.add (ZToReg v : word) (ZToReg 4)).
       rewrite add_ZToReg32. apply unsigned_ZToReg32. lia. }
     unfold TrapSite in Hs.
-    destruct Hs as [ (-> & _) | [ (-> & _) | [ (-> & _) | (-> & _) ] ] ];
-      rewrite Hu by (change (2 ^ 32) with 4294967296; lia); split; intros Hl;
-      first [ (apply H0; lia) | (apply H1; lia) | (exfalso; lia) ].
+    destruct H as (H2 & H0 & H1).
+    destruct Hs as [ (-> & _) | [ (-> & _) | [ (-> & _) | [ (-> & _) | (-> & _) ] ] ] ];
+      rewrite Hu by (change (2 ^ 32) with 4294967296; lia); refine (conj _ (conj _ _)); intros Hl;
+      first [ (apply H2; lia) | (apply H0; lia) | (apply H1; lia) | (exfalso; lia) ].
   Qed.
   Lemma site_range_img pcE (r : regsT) : TrapSite pcE r -> 0 <= pcE /\ pcE + 4 < 4294967296 /\ Z.land pcE (-4) = pcE.
   Proof.
-    unfold TrapSite. intros [ (-> & _) | [ (-> & _) | [ (-> & _) | (-> & _) ] ] ]; (split; [lia | split; [lia | reflexivity] ]).
+    unfold TrapSite. intros [ (-> & _) | [ (-> & _) | [ (-> & _) | [ (-> & _) | (-> & _) ] ] ] ]; (split; [lia | split; [lia | reflexivity] ]).
   Qed.
 End ImgFacts.
 

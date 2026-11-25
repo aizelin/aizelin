@@ -43,7 +43,8 @@ Definition word_at (l : list byte) (a : nat) : Z :=
   le_combine [nth a l Byte.x00; nth (a + 1) l Byte.x00; nth (a + 2) l Byte.x00; nth (a + 3) l Byte.x00].
 
 (** Les plages exécutables de [xs_img2] et, pour chacune, les débuts de fenêtres de 4 octets. *)
-Definition xranges : list (Z * Z) := [(0, 92); (96, 216); (256, 628); (640, 1820); (8192, 8348); (12288, 12412)].
+Definition xranges : list (Z * Z) :=
+  [(0, 92); (96, 216); (256, 628); (640, 1820); (1984, 2044); (7168, 7180); (8192, 8348); (12288, 12412)].
 
 Definition windows (r : Z * Z) : list nat := seq (Z.to_nat (fst r)) (Z.to_nat (snd r - fst r - 3)).
 
@@ -57,13 +58,9 @@ Proof. vm_compute. reflexivity. Qed.
 Lemma xs_img2_in x : In x xs_img2 -> exists r, In r xranges /\ fst r <= Zmod.unsigned x < snd r.
 Proof.
   unfold xs_img2, xs_img. rewrite !in_app_iff.
-  intros [H|[H|[H|[H|[H|H]]]]].
-  - exists (0, 92). split; [cbn; tauto|]. exact (In_rangeW_rev 0 92 x ltac:(lia) ltac:(lia) ltac:(lia) H).
-  - exists (96, 216). split; [cbn; tauto|]. exact (In_rangeW_rev 96 216 x ltac:(lia) ltac:(lia) ltac:(lia) H).
-  - exists (256, 628). split; [cbn; tauto|]. exact (In_rangeW_rev 256 628 x ltac:(lia) ltac:(lia) ltac:(lia) H).
-  - exists (640, 1820). split; [cbn; tauto|]. exact (In_rangeW_rev 640 1820 x ltac:(lia) ltac:(lia) ltac:(lia) H).
-  - exists (8192, 8348). split; [cbn; tauto|]. exact (In_rangeW_rev 8192 8348 x ltac:(lia) ltac:(lia) ltac:(lia) H).
-  - exists (12288, 12412). split; [cbn; tauto|]. exact (In_rangeW_rev 12288 12412 x ltac:(lia) ltac:(lia) ltac:(lia) H).
+  intros H. repeat match goal with H : _ \/ _ |- _ => destruct H as [H|H] end.
+  all: match goal with H : In ?y (rangeW ?lo ?hi) |- _ =>
+         exists (lo, hi); split; [cbn; tauto | exact (In_rangeW_rev lo hi y ltac:(lia) ltac:(lia) ltac:(lia) H)] end.
 Qed.
 
 Lemma unsigned_add_small (a : word) (k : Z) :
@@ -81,11 +78,11 @@ Proof.
   destruct (xs_img2_in a H0) as (r & Hr & Hb).
   destruct (xs_img2_in _ H3) as (r' & Hr' & Hb').
   assert (Hlt : Zmod.unsigned a < 12412).
-  { cbn in Hr. destruct Hr as [E|[E|[E|[E|[E|[E|[]]]]]]]; subst r; cbn [fst snd] in Hb; lia. }
+  { cbn in Hr. repeat (destruct Hr as [E|Hr]; [ subst r; cbn [fst snd] in Hb; lia | ]). contradiction. }
   rewrite unsigned_add_small in Hb' by lia.
   exists r. split; [exact Hr|]. split; [lia|].
   cbn in Hr, Hr'.
-  destruct Hr as [E|[E|[E|[E|[E|[E|[]]]]]]]; subst r; destruct Hr' as [E'|[E'|[E'|[E'|[E'|[E'|[]]]]]]]; subst r'; cbn [fst snd] in *; lia.
+  cbn in Hr'. repeat (destruct Hr as [E|Hr]; [ subst r; repeat (destruct Hr' as [E'|Hr']; [ subst r'; cbn [fst snd] in *; lia | ]); contradiction | ]). contradiction.
 Qed.
 
 Lemma check_window (a : word) :
@@ -123,7 +120,7 @@ Theorem img_fetch (a : word) :
 Proof.
   intros Hx. destruct (window_of_X4 a Hx) as (r & Hr & H1 & H2).
   assert (Hb : Zmod.unsigned a + 3 < 32768).
-  { cbn in Hr. destruct Hr as [E|[E|[E|[E|[E|[E|[]]]]]]]; subst r; cbn [fst snd] in H2; lia. }
+  { cbn in Hr. repeat (destruct Hr as [E|Hr]; [ subst r; cbn [fst snd] in H2; lia | ]). contradiction. }
   cbv [Map.Memory.load_Z]. rewrite (img_load4 a Hb).
   eexists. split; [reflexivity|].
   apply mieb_spec.

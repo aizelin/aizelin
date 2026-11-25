@@ -61,6 +61,12 @@ Section Loop2.
     repeat (destruct Hi as [ <- | Hi ]; [exact I|]). destruct Hi.
   Qed.
 
+  Lemma no_inv_idle : forall i, In i idle_prog -> GoFlatToRiscv.not_InvalidInstruction i.
+  Proof.
+    intros i Hi. unfold idle_prog in Hi.
+    repeat (destruct Hi as [ <- | Hi ]; [exact I|]). destruct Hi.
+  Qed.
+
   Lemma no_inv_cons : forall i, In i cons_prog -> GoFlatToRiscv.not_InvalidInstruction i.
   Proof.
     intros i Hi. unfold cons_prog in Hi.
@@ -111,6 +117,8 @@ Section Loop2.
     { eapply program_CodeAt; [exact no_inv_prod|]. unfold pcZ. unfold RexE, RexecKx, RexecK, RuserCode in HF0. ecancel_assumption. }
     assert (Hcons : CodeAt (RiscvMachine.getMem m0) (pcZ 0x3000) cons_prog).
     { eapply program_CodeAt; [exact no_inv_cons|]. unfold pcZ. unfold RexE, RexecKx, RexecK, RuserCode in HF0. ecancel_assumption. }
+    assert (Hidle : CodeAt (RiscvMachine.getMem m0) (pcZ 0x1C00) idle_prog).
+    { eapply program_CodeAt; [exact no_inv_idle|]. unfold pcZ. unfold RexE, RexecKx, RexecK, RuserCode in HF0. ecancel_assumption. }
     assert (Hmsg : MsgR00 (RiscvMachine.getMem m0)).
     { assert (HR : exists Rr, (R00 * Rr)%sep (RiscvMachine.getMem m0)) by (eexists; ecancel_assumption).
       destruct HR as [Rr HR]. exact (MsgR00_sep _ _ _ HR HR00). }
@@ -119,14 +127,16 @@ Section Loop2.
       pose proof (footpr_sep_subset_r _ _ _ H1) as H2.
       exact (footpr_sep_subset_r _ _ _ H2). }
     unfold RuserCode in H3.
-    refine (conj Hprod (conj _ (conj Hpmp (conj _ (conj _ (conj Hram (conj Hcons (conj _ Hled)))))))).
+    refine (conj Hprod (conj _ (conj Hpmp (conj _ (conj _ (conj Hram (conj Hcons (conj _ (conj Hled (conj Hidle _)))))))))).
     - assert (Hlen : length prod_prog = 39%nat) by reflexivity.
       rewrite <- Hlen. apply program_XAt. exact (footpr_sep_subset_l _ _ _ H3).
     - intros k Hk. rewrite (load1_of_get _ _ _ (Hmsg k Hk)), byte.unsigned_of_Z. unfold byte.wrap.
       rewrite Z.mod_small by (pose proof (msgz_range k); lia). reflexivity.
     - rewrite (load1_of_get _ _ _ (Hmsg 20 ltac:(lia))). vm_compute. reflexivity.
     - assert (Hlen : length cons_prog = 31%nat) by reflexivity.
-      rewrite <- Hlen. apply program_XAt. exact (footpr_sep_subset_r _ _ _ H3).
+      rewrite <- Hlen. apply program_XAt. exact (footpr_sep_subset_l _ _ _ (footpr_sep_subset_r _ _ _ H3)).
+    - assert (Hlen : length idle_prog = 3%nat) by reflexivity.
+      rewrite <- Hlen. apply program_XAt. exact (footpr_sep_subset_r _ _ _ (footpr_sep_subset_r _ _ _ H3)).
   Unshelve. all: try reflexivity.
   Qed.
   Lemma nodup_save_regs : NoDup save_regs.
@@ -234,16 +244,18 @@ Section Loop2.
 
   Lemma CtxAll_CtxCfg npn ctxs : CtxAll npn ctxs -> CtxCfg npn ctxs.
   Proof.
-    intros (_ & HB) q Hq. destruct (HB q Hq) as (B0 & B1).
-    destruct (Z_lt_dec (Zmod.unsigned (nth (36 * q + 32) ctxs (bits.of_Z 32 0))) 0x3000) as [Hl | Hge].
-    - left. exact (B0 Hl).
-    - right. apply B1. lia.
+    intros (_ & HB) q Hq. destruct (HB q Hq) as (B2 & B0 & B1).
+    destruct (Z_lt_dec (Zmod.unsigned (nth (36 * q + 32) ctxs (bits.of_Z 32 0))) 0x2000) as [Hl2 | Hge2].
+    - right; right. exact (B2 Hl2).
+    - destruct (Z_lt_dec (Zmod.unsigned (nth (36 * q + 32) ctxs (bits.of_Z 32 0))) 0x3000) as [Hl | Hge].
+      + left. exact (B0 (conj (proj1 (Z.nlt_ge _ _) Hge2) Hl)).
+      + right; left. apply B1. lia.
   Qed.
 
   Lemma PmpDyn_Any lo npn curp ctxs h0 : (W2N curp < npn)%nat -> PmpDyn lo npn curp ctxs h0 -> PmpAny h0.
   Proof.
     intros Hc (HC & HPA & Hl & _). unfold PmpAny, PmpC.
-    destruct (HC _ Hc) as [E | E]; rewrite E in Hl; [left | right]; exact (conj Hl HPA).
+    destruct (HC _ Hc) as [E | [E | E] ]; rewrite E in Hl; [left | right; left | right; right]; exact (conj Hl HPA).
   Qed.
 
   Definition Good2 (P : Params) (s : MPrivMachine) : Prop :=
@@ -303,7 +315,7 @@ Section Loop2.
   Proof. exact (site_ctx pcE r). Qed.
 
   Lemma pccfg_site pcE (r : regsT) (cfg : word) :
-    (pcE < 0x3000 -> Zmod.unsigned cfg = 0x60) -> (0x3000 <= pcE -> Zmod.unsigned cfg = 0x9C) -> TrapSite pcE r ->
+    SnipPc pcE (Zmod.unsigned cfg) -> TrapSite pcE r ->
     PcCfg cfg (Zmod.add (ZToReg pcE : word) (bits.of_Z 32 4)).
   Proof. exact (site_cfg pcE r cfg). Qed.
 
@@ -344,7 +356,7 @@ Section Loop2.
     h_pmpcfg0 h' = h_pmpcfg0 h0 -> h_pmpaddr0 h' = h_pmpaddr0 h0 -> h_pmpaddr1 h' = h_pmpaddr1 h0 ->
     h_pmpaddr2 h' = h_pmpaddr2 h0 -> h_pmpaddr3 h' = h_pmpaddr3 h0 ->
     KPostP P curp ctxs qs (eq mQ) (getRegs b_in) h' b' -> ExitP P curp h' b' sf ->
-    ((pcE < 0x3000 -> h_pmpcfg0 h0 = cfgP0) /\ (0x3000 <= pcE -> h_pmpcfg0 h0 = cfgP1)) ->
+    CfgOfPc pcE (h_pmpcfg0 h0) ->
     h_mepc h' = pcE -> TrapSite pcE (getRegs b_in) -> UHi (getMem b_in) ->
     (forall x, map.get mQ x <> None -> map.get mQ x = map.get (getMem b_in) x) ->
     (forall x : word, pr_lo P <= Zmod.unsigned x -> map.get (getMem b_in) x <> None -> map.get mQ x <> None) ->
@@ -420,9 +432,12 @@ Section Loop2.
         rewrite Htpc, nth_entry_32 by (rewrite Hl1; lia).
         rewrite Hmepc.
         destruct HPD as (HPDc & _ & HPDl & _).
-        refine (pccfg_site pcE (getRegs b_in) _ _ _ Hsite).
-        + intros Hlt. exact (snip_of_cfg0 _ (HPDc _ Hcur) (eq_trans (eq_sym HPDl) ((proj1 Hsc) Hlt))).
-        + intros Hge. exact (snip_of_cfg1 _ (HPDc _ Hcur) (eq_trans (eq_sym HPDl) ((proj2 Hsc) Hge))).
+        refine (pccfg_site pcE (getRegs b_in) _ _ Hsite).
+        destruct Hsc as (Hsc2 & Hsc0 & Hsc1).
+        refine (conj (fun Hlt => _) (conj (fun Hlt => _) (fun Hge => _))).
+        + exact (snip_of_cfg2 _ (HPDc _ Hcur) (eq_trans (eq_sym HPDl) (Hsc2 Hlt))).
+        + exact (snip_of_cfg0 _ (HPDc _ Hcur) (eq_trans (eq_sym HPDl) (Hsc0 Hlt))).
+        + exact (snip_of_cfg1 _ (HPDc _ Hcur) (eq_trans (eq_sym HPDl) (Hsc1 Hge))).
       - rewrite (Hslot q 32%nat ltac:(lia) ltac:(lia) ltac:(left; lia) Hq).
         rewrite (nth_entry_other p q 32%nat _ _ ctxs ltac:(rewrite Hl1; lia) Hpq ltac:(lia)).
         exact (HctxB q Hq). }
@@ -464,10 +479,11 @@ Section Loop2.
     { pose proof (HC'B (W2N curp') ltac:(lia)) as Hb.
       pose proof (HC'A (W2N curp') ltac:(lia)) as Hu.
       rewrite Hpc, (USt3_align _ _ _ Hu).
-      unfold PmpPc. rewrite Hf0. destruct Hb as (Hb0 & Hb1).
-      split.
-      - intros Hlt. rewrite (Hb0 Hlt). reflexivity.
-      - intros Hge. rewrite (Hb1 Hge). reflexivity. }
+      unfold PmpPc. rewrite Hf0. destruct Hb as (Hb2 & Hb0 & Hb1).
+      refine (conj (fun Hlt => _) (conj (fun Hlt => _) (fun Hge => _))).
+      - rewrite (Hb2 Hlt). reflexivity.
+      - rewrite (Hb0 Hlt). reflexivity.
+      - rewrite (Hb1 Hge). reflexivity. }
     refine (conj _ (conj _ (conj Hnp (conj Hu' (conj HC' (conj Hpcc Hlink)))))).
     - exact (PmpDyn_Any lo npn curp' ctxs' h2 Hcur' HPD').
     - split.
@@ -483,7 +499,7 @@ Section Loop2.
     h_pmpcfg0 h' = h_pmpcfg0 h0 -> h_pmpaddr0 h' = h_pmpaddr0 h0 -> h_pmpaddr1 h' = h_pmpaddr1 h0 ->
     h_pmpaddr2 h' = h_pmpaddr2 h0 -> h_pmpaddr3 h' = h_pmpaddr3 h0 ->
     KPostP P curp ctxs qs (eq mQ) (getRegs b_in) h' b' -> ExitP P curp h' b' sf ->
-    ((pcE < 0x3000 -> h_pmpcfg0 h0 = cfgP0) /\ (0x3000 <= pcE -> h_pmpcfg0 h0 = cfgP1)) ->
+    CfgOfPc pcE (h_pmpcfg0 h0) ->
     h_mepc h' = pcE -> TrapSite pcE (getRegs b_in) -> UHi (getMem b_in) ->
     (forall x, map.get mQ x <> None -> map.get mQ x = map.get (getMem b_in) x) ->
     (forall x : word, pr_lo P <= Zmod.unsigned x -> map.get (getMem b_in) x <> None -> map.get mQ x <> None) ->
@@ -566,7 +582,7 @@ Section Loop2.
     { pose proof (f_equal r_mepc Hcs2) as E. cbn in E. rewrite E. cbv [trap_hw_i]. cbn [h_mepc].
       rewrite Hpcm. unfold pcZ.
       pose proof (site_range _ _ Hsite) as (Hs1 & Hs2 & Hs3); rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); exact Hs3. }
-    destruct HUE as (_ & _ & _ & _ & _ & Hram & _ & _ & Hled0).
+    destruct HUE as (_ & _ & _ & _ & _ & Hram & _ & _ & Hled0 & _ & _).
     exists b_in, h'. split; [exact Ht|].
     exists b1. split; [exact Hb1pc|].
     eapply RT_bind; [exact Hrt1|].
@@ -661,9 +677,10 @@ Section Loop2.
     - left. exact (conj eq_refl (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))).
     - change (n0 = Zmod.add p0 (bits.of_Z 32 4)). rewrite Hpc, Hnp'. reflexivity.
     - cbn [RiscvMachine.getPc]. rewrite Hpc. exact (ust_init _ _).
-    - unfold PmpPc. cbn [RiscvMachine.getPc]. rewrite Hpc. split.
-      + intros _. reflexivity.
-      + intros Hge. exfalso. cbv in Hge. exact (Hge eq_refl).
+    - unfold PmpPc. cbn [RiscvMachine.getPc]. rewrite Hpc. refine (conj (fun Hl => _) (conj (fun _ => _) (fun Hge => _))).
+      + exfalso. vm_compute in Hl. discriminate Hl.
+      + reflexivity.
+      + exfalso. cbv in Hge. exact (Hge eq_refl).
   Qed.
 
   Theorem boot_live2 (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :

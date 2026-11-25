@@ -490,9 +490,10 @@ Proof.
   - left. exact (conj eq_refl (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))).
   - change (n0 = Zmod.add p0 (bits.of_Z 32 4)). rewrite Hpc, Hnp'. reflexivity.
   - cbv [ust UC_img USt3]. left. change (p0 = pcZ 0x2000). rewrite Hpc. reflexivity.
-  - unfold PmpPc. cbn [RiscvMachine.getPc]. rewrite Hpc. split.
-    + intros _. reflexivity.
-    + intros Hge. exfalso. cbv in Hge. exact (Hge eq_refl).
+  - unfold PmpPc. cbn [RiscvMachine.getPc]. rewrite Hpc. refine (conj (fun Hl => _) (conj (fun _ => _) (fun Hge => _))).
+    + exfalso. vm_compute in Hl. discriminate Hl.
+    + reflexivity.
+    + exfalso. cbv in Hge. exact (Hge eq_refl).
   - change (p0 = pcZ 0x2000). rewrite Hpc. reflexivity.
 Qed.
 

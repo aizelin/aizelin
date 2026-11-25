@@ -77,11 +77,12 @@ Section Cycle.
 
   (** Tout le code exécutable de la trap : tremplin, sortie et code d'entrée (que le noyau compilé laisse
       exécutable, pour que la trap suivante puisse y entrer). *)
-  (** Le code des deux programmes utilisateur (0x2000 et 0x3000, voir [KernelProgs.v]) : exécutable, donc conservé comme
+  (** Le code des trois programmes utilisateur (0x2000, 0x3000 et, pour le processus 2, 0x1C00 ; voir [KernelProgs.v]) : exécutable, donc conservé comme
       tel par le noyau compilé, et dans l'empreinte du noyau (la PMP de [boot.s] ne permet pas de l'écrire). *)
   Definition RuserCode : mem32 -> Prop :=
     (compiler.SeparationLogic.program RV32IM (ZToReg 0x2000 : word) prod_prog *
-     compiler.SeparationLogic.program RV32IM (ZToReg 0x3000 : word) cons_prog)%sep.
+     (compiler.SeparationLogic.program RV32IM (ZToReg 0x3000 : word) cons_prog *
+      compiler.SeparationLogic.program RV32IM (ZToReg 0x1C00 : word) idle_prog))%sep.
 
   Definition RexE (entry : word) (ie it : Z) : mem32 -> Prop :=
     RexecKx (tramp_of entry ie) it (ret_of entry)

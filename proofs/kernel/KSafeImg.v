@@ -40,7 +40,8 @@ Local Notation word := (bits 32).
 Local Notation mem32 := (@Interface.map.rep word Init.Byte.byte KCompile.mem32).
 
 Definition InImg (a : word) (n : Z) : Prop :=
-  Zmod.unsigned a + n <= 0x1820 \/ (0x2000 <= Zmod.unsigned a /\ Zmod.unsigned a + n <= 0x2800) \/
+  Zmod.unsigned a + n <= 0x1820 \/ (0x1C00 <= Zmod.unsigned a /\ Zmod.unsigned a + n <= 0x1E00) \/
+  (0x2000 <= Zmod.unsigned a /\ Zmod.unsigned a + n <= 0x2800) \/
   (0x3000 <= Zmod.unsigned a /\ Zmod.unsigned a + n <= 0x3100).
 
 Lemma dom_img_of_Rg a n P : Dom (Rg a n) P -> 0 <= n -> InImg a n -> Dom S_img P.
@@ -75,18 +76,21 @@ Lemma Havail : Zmod.unsigned (Zmod.sub (Wd 0x1800) (Wd 0x1000)) = 2048. Proof. v
 Ltac inimg :=
   unfold InImg; repeat rewrite unsigned_Wd' by lia;
   repeat first [ rewrite len_k | rewrite len_entry | rewrite len_tramp | rewrite len_exit | rewrite len_prod | rewrite len_cons
-               | rewrite len_snip0 | rewrite len_snip1 | rewrite len_args_img | rewrite len_msg | rewrite len_qs ];
-  first [ (left; lia) | (right; left; split; lia) | (right; right; split; lia) ].
+               | rewrite len_snip0 | rewrite len_snip1 | rewrite len_snip2 | rewrite len_idle
+               | rewrite len_args_img | rewrite len_msg | rewrite len_qs ];
+  first [ (left; lia) | (right; left; split; lia) | (right; right; left; split; lia) | (right; right; right; split; lia) ].
+
+Ltac dprog := eapply dom_img_of_Rg; [apply Dom_program|lia|inimg].
 
 Lemma Fk_dom_img (curp : word) (ctxs' : list word) (qs : list (list word * list word)) :
-  length ctxs' = 72%nat -> length qs = 2%nat -> (forall uf, In uf qs -> (length (fst uf) + length (snd uf) = 4)%nat) ->
+  length ctxs' = 108%nat -> length qs = 2%nat -> (forall uf, In uf qs -> (length (fst uf) + length (snd uf) = 4)%nat) ->
   Dom S_img (Fk (Wd 0x280) (Wd 0x1000) (Wd 0x1800) args_img (Wd 0x100) 172 864 imgR00
                (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) curp ctxs' qs
-               [Wd 0; Wd 1] [Wd 0; Wd 1] [Wd 1; Wd 0] 2%nat 4%nat).
+               [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 1] [Wd 1; Wd 0] 3%nat 4%nat).
 Proof.
   intros Hl Hlq Hq.
   unfold Fk, Aker, Bker, RdataK, RexE, RexecKx, RexecK, RuserCode, RsnipK.
-  rewrite Ht, Hr, Hu1, Hu2, Hs0, Hs1.
+  rewrite Ht, Hr, Hu1, Hu2, Hu3, Hs0, Hs1, Hs2.
   apply Dom_sep_same.
   - apply Dom_sep_same.
     + apply Dom_sep_same.
@@ -100,18 +104,18 @@ Proof.
     + apply Dom_sep_same.
       * apply Dom_sep_same.
         -- eapply dom_img_of_Rg; [apply Dom_program|lia|inimg].
-        -- apply Dom_sep_same; [eapply dom_img_of_Rg; [apply Dom_program|lia|inimg] | apply Dom_sep_same; eapply dom_img_of_Rg; [apply Dom_program|lia|inimg|apply Dom_program|lia|inimg] ].
+        -- apply Dom_sep_same; [dprog | apply Dom_sep_same; [dprog | apply Dom_sep_same; [dprog | dprog] ] ].
       * apply Dom_sep_same.
         -- eapply dom_img_of_Rg; [apply Dom_program|lia|inimg].
         -- apply Dom_sep_same.
            ++ eapply dom_img_of_Rg; [apply Dom_program|lia|inimg].
-           ++ eapply dom_img_of_Rg; [apply Dom_program|lia|inimg].
+           ++ apply Dom_sep_same; [dprog | dprog].
   - apply Dom_sep_same.
     + apply Dom_sep_same.
       * eapply dom_img_of_Rg; [apply Dom_scalar32|lia|inimg].
       * rewrite Hcur4. eapply dom_img_of_Rg; [apply Dom_scalar32|lia|inimg].
     +       eapply Dom_mono; [|exact (Dom_KArrs (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) 4 ctxs' qs
-                                [Wd 0; Wd 1] [Wd 0; Wd 1] [Wd 1; Wd 0] Hq ltac:(vm_compute; reflexivity))].
+                                [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 1] [Wd 1; Wd 0] Hq ltac:(vm_compute; reflexivity))].
       intros x Hx. destruct Hx as [ H | [ H | [ H | [ H | H ] ] ] ]; refine (Rg_img _ _ x _ _ H).
       all: first [ (rewrite ?Hlq; cbn [length]; lia) | (rewrite ?Hl; rewrite ?Hlq; cbn [length]; inimg) ].
 Qed.
