@@ -47,8 +47,8 @@ Section Sys.
   Context {mmio_spec: MMIOSpec}.
   Local Notation sP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md).
 
-  (** Les points de reprise sains : (pc, ra, s0).  Les deux derniers sont ceux du processus 2 (boucle [yield] à 0x1C00 :
-      départ, reprise après l'[ecall] de 0x1C04). *)
+  (** Les points de reprise sains : (pc, ra, s0).  Les trois derniers sont ceux du processus 2 (boucle [yield] à 0x1C00 :
+      départ, reprise après l'[ecall] de 0x1C04, reprise après celui de 0x1C0C). *)
   Definition USt3 (pc r1 r8: word) : Prop :=
     pc = pcZ 0x2000 \/
     (pc = pcZ 0x2078 /\ r1 = pcZ 0x2048 /\ exists s, r8 = ZToReg s /\ 0 <= s <= 19) \/
@@ -56,12 +56,12 @@ Section Sys.
     pc = pcZ 0x3000 \/
     (pc = pcZ 0x3068 /\ r1 = pcZ 0x3030) \/
     (pc = pcZ 0x3078 /\ r1 = pcZ 0x304c) \/
-    pc = pcZ 0x1C00 \/ pc = pcZ 0x1C08.
+    pc = pcZ 0x1C00 \/ pc = pcZ 0x1C08 \/ pc = pcZ 0x1C10.
 
   (** Les points d'arrêt : adresse de l'[ecall] et registres. *)
   Definition TrapSite (pcE: Z) (r: Registers) : Prop :=
     (pcE = 0x2074 /\ SendRp r) \/ (pcE = 0x2094 /\ YieldRp r) \/
-    (pcE = 0x3064 /\ RecvRp r) \/ (pcE = 0x3074 /\ CYieldRp r) \/ (pcE = 0x1C04 /\ IdleRp r).
+    (pcE = 0x3064 /\ RecvRp r) \/ (pcE = 0x3074 /\ CYieldRp r) \/ ((pcE = 0x1C04 \/ pcE = 0x1C0C) /\ IdleRp r).
 
   (** La table processus -> configuration PMP, lue dans le pc : code du processus 2 sous 0x2000, du producteur sous 0x3000,
       du consommateur au-dessus. *)
@@ -112,7 +112,7 @@ Section Sys.
       by (intros c m x Hc HH; rewrite Hc; exact HH).
     assert (Hu: forall v, 0 <= v < 2 ^ 32 -> Zmod.unsigned (pcZ v) = v)
       by (intros v Hv; unfold pcZ; apply unsigned_ZToReg32; exact Hv).
-    destruct H as [-> | [(-> & Hra & s & Hs & Hr) | [(-> & Hra & s & Hs & Hr) | [-> | [(-> & Hra) | [(-> & Hra) | [-> | ->]]]]]]].
+    destruct H as [-> | [(-> & Hra & s & Hs & Hr) | [(-> & Hra & s & Hs & Hr) | [-> | [(-> & Hra) | [(-> & Hra) | [-> | [-> | ->]]]]]]]].
     - assert (Hc0: h_pmpcfg0 h = cfgP0) by (apply Hp0; rewrite Hu by lia; lia).
       eapply UTs_weak; [exact (phase_start regs mem xa lg h (key _ Hc0))|].
       intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 H) _ _);
@@ -146,12 +146,17 @@ Section Sys.
     - assert (Hc2: h_pmpcfg0 h = cfgP2) by (apply Hp2; rewrite Hu by lia; lia).
       eapply UTs_weak; [exact (iphase_start regs mem xa lg h (key _ Hc2))|].
       intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
-      [ (intros r Hr'; right; right; right; right; exact (conj eq_refl Hr'))
+      [ (intros r Hr'; right; right; right; right; exact (conj (or_introl eq_refl) Hr'))
       | apply cfgpc2; [lia | exact Hc2] ].
     - assert (Hc2: h_pmpcfg0 h = cfgP2) by (apply Hp2; rewrite Hu by lia; lia).
       eapply UTs_weak; [exact (iphase_resume regs mem xa lg h (key _ Hc2))|].
       intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
-      [ (intros r Hr'; right; right; right; right; exact (conj eq_refl Hr'))
+      [ (intros r Hr'; right; right; right; right; exact (conj (or_intror eq_refl) Hr'))
+      | apply cfgpc2; [lia | exact Hc2] ].
+    - assert (Hc2: h_pmpcfg0 h = cfgP2) by (apply Hp2; rewrite Hu by lia; lia).
+      eapply UTs_weak; [exact (iphase_resume2 regs mem xa lg h (key _ Hc2))|].
+      intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
+      [ (intros r Hr'; right; right; right; right; exact (conj (or_introl eq_refl) Hr'))
       | apply cfgpc2; [lia | exact Hc2] ].
   Qed.
 End Sys.

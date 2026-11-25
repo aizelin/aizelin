@@ -135,7 +135,7 @@ Section Loop2.
     - rewrite (load1_of_get _ _ _ (Hmsg 20 ltac:(lia))). vm_compute. reflexivity.
     - assert (Hlen : length cons_prog = 31%nat) by reflexivity.
       rewrite <- Hlen. apply program_XAt. exact (footpr_sep_subset_l _ _ _ (footpr_sep_subset_r _ _ _ H3)).
-    - assert (Hlen : length idle_prog = 3%nat) by reflexivity.
+    - assert (Hlen : length idle_prog = 5%nat) by reflexivity.
       rewrite <- Hlen. apply program_XAt. exact (footpr_sep_subset_r _ _ _ (footpr_sep_subset_r _ _ _ H3)).
   Unshelve. all: try reflexivity.
   Qed.

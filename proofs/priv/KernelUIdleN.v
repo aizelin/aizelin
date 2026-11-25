@@ -49,10 +49,20 @@ Section IdleN.
 
   Lemma iphaseN_resume regs mem xa lg h :
     UEnv cfgP2 mem xa h ->
-    UTsN 3 (USt (pcZ 0x1C08) regs mem xa lg h) (TrapAt 0x1C04 IdleRp (EqEnv mem xa) lg h).
+    UTsN 2 (USt (pcZ 0x1C08) regs mem xa lg h) (TrapAt 0x1C0C IdleRp (EqEnv mem xa) lg h).
   Proof.
     intros HE. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0 & HCi & HXi).
-    eapply UTjal; [ifetch HCi HXi 2%nat | vm_compute; reflexivity | ]. pcnN 0x1C00.
+    eapply UTaddi; [ifetch HCi HXi 2%nat | ]. pcnN 0x1C0C.
+    eapply UTecall; [ifetch HCi HXi 3%nat | ].
+    ftrap. unfold IdleRp. rsimp. repeat rewrite add_ZToReg32. reflexivity.
+  Qed.
+
+  Lemma iphaseN_resume2 regs mem xa lg h :
+    UEnv cfgP2 mem xa h ->
+    UTsN 3 (USt (pcZ 0x1C10) regs mem xa lg h) (TrapAt 0x1C04 IdleRp (EqEnv mem xa) lg h).
+  Proof.
+    intros HE. pose proof HE as (HCp & HXp & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0 & HCi & HXi).
+    eapply UTjal; [ifetch HCi HXi 4%nat | vm_compute; reflexivity | ]. pcnN 0x1C00.
     apply iphaseN_start. exact HE.
   Qed.
 End IdleN.

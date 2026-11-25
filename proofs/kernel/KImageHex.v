@@ -102,7 +102,7 @@ Definition img_segs : list (Z * list byte) := [
   (0x1800, words_bytes args_img);
   (0x1820, slice 0x1820 0x1C00);
   (0x1C00, prog_bytes idle_prog);
-  (0x1C0C, slice 0x1C0C 0x2000);
+  (0x1C14, slice 0x1C14 0x2000);
   (0x2000, prog_bytes prod_prog);
   (0x209C, slice 0x209C 0x20A0);
   (0x20A0, msg_bytes);
@@ -329,7 +329,7 @@ Definition R_img : mem32 -> Prop :=
   (sep (bytes_at (slice 0xA58 0xA60) (Wd 0xA58))
   (sep (bytes_at (slice 0xA68 0x1000) (Wd 0xA68))
   (sep (bytes_at (slice 0x1820 0x1C00) (Wd 0x1820))
-  (sep (bytes_at (slice 0x1C0C 0x2000) (Wd 0x1C0C))
+  (sep (bytes_at (slice 0x1C14 0x2000) (Wd 0x1C14))
   (sep (bytes_at (slice 0x209C 0x20A0) (Wd 0x209C))
   (sep (bytes_at (slice 0x20B5 0x3000) (Wd 0x20B5))
        (bytes_at (slice 0x307C 0x8000) (Wd 0x307C))))))))))))))))).
@@ -400,7 +400,7 @@ Definition pieces : list (mem32 -> Prop) := [
   array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0x1800) args_img;
   at_ (slice 0x1820 0x1C00) (Wd 0x1820);
   compiler.SeparationLogic.program RV32IM (Wd 0x1C00) idle_prog;
-  at_ (slice 0x1C0C 0x2000) (Wd 0x1C0C);
+  at_ (slice 0x1C14 0x2000) (Wd 0x1C14);
   compiler.SeparationLogic.program RV32IM (Wd 0x2000) prod_prog;
   at_ (slice 0x209C 0x20A0) (Wd 0x209C);
   compiler.LowerPipeline.ptsto_bytes (Wd 0x20A0) msg_bytes;

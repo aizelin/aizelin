@@ -161,7 +161,7 @@ Proof.
   pose proof (ex_prog_at 12288 cons_prog cons_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_cons; lia)) as E.
   rewrite len_cons in E. exact E.
 Qed.
-Lemma E_idle : Ex (Ur 7168 7180) (compiler.SeparationLogic.program RV32IM (Wd 7168) idle_prog).
+Lemma E_idle : Ex (Ur 7168 7188) (compiler.SeparationLogic.program RV32IM (Wd 7168) idle_prog).
 Proof.
   pose proof (ex_prog_at 7168 idle_prog idle_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_idle; lia)) as E.
   rewrite len_idle in E. exact E.
@@ -189,7 +189,7 @@ Qed.
 
 Definition Scode (x : word) : Prop :=
   Ur 96 216 x \/ Ur 256 424 x \/ Ur 424 580 x \/ Ur 592 628 x \/ Ur 8192 8348 x \/ Ur 12288 12412 x \/
-  Ur 1984 2044 x \/ Ur 7168 7180 x.
+  Ur 1984 2044 x \/ Ur 7168 7188 x.
 
 Lemma E_rexe : Ex Scode (RexE (Wd 256) 172 864).
 Proof.
@@ -295,7 +295,7 @@ Qed.
 Definition rangeW (lo hi : Z) : list word := List.map (fun n => Wd (lo + Z.of_nat n)) (List.seq 0 (Z.to_nat (hi - lo))).
 
 Definition xs_img : list word :=
-  rangeW 96 216 ++ rangeW 256 628 ++ rangeW 640 1820 ++ rangeW 1984 2044 ++ rangeW 7168 7180 ++ rangeW 8192 8348 ++ rangeW 12288 12412.
+  rangeW 96 216 ++ rangeW 256 628 ++ rangeW 640 1820 ++ rangeW 1984 2044 ++ rangeW 7168 7188 ++ rangeW 8192 8348 ++ rangeW 12288 12412.
 
 Lemma In_rangeW lo hi x : Ur lo hi x -> In x (rangeW lo hi).
 Proof.

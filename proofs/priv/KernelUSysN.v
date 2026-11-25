@@ -63,7 +63,7 @@ Section SysN.
       by (intros c m x Hc HH; rewrite Hc; exact HH).
     assert (Hu: forall v, 0 <= v < 2 ^ 32 -> Zmod.unsigned (pcZ v) = v)
       by (intros v Hv; unfold pcZ; apply unsigned_ZToReg32; exact Hv).
-    destruct H as [-> | [(-> & Hra & s & Hs & Hr) | [(-> & Hra & s & Hs & Hr) | [-> | [(-> & Hra) | [(-> & Hra) | [-> | ->]]]]]]].
+    destruct H as [-> | [(-> & Hra & s & Hs & Hr) | [(-> & Hra & s & Hs & Hr) | [-> | [(-> & Hra) | [(-> & Hra) | [-> | [-> | ->]]]]]]]].
     - assert (Hc0: h_pmpcfg0 h = cfgP0) by (apply Hp0; rewrite Hu by lia; lia).
       eapply UTsN_wm; [exact (phaseN_start regs mem xa lg h (key _ Hc0)) | lia |].
       intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 H) _ _);
@@ -97,12 +97,17 @@ Section SysN.
     - assert (Hc2: h_pmpcfg0 h = cfgP2) by (apply Hp2; rewrite Hu by lia; lia).
       eapply UTsN_wm; [exact (iphaseN_start regs mem xa lg h (key _ Hc2)) | lia |].
       intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
-      [ (intros r Hr'; right; right; right; right; exact (conj eq_refl Hr'))
+      [ (intros r Hr'; right; right; right; right; exact (conj (or_introl eq_refl) Hr'))
       | apply cfgpc2; [lia | exact Hc2] ].
     - assert (Hc2: h_pmpcfg0 h = cfgP2) by (apply Hp2; rewrite Hu by lia; lia).
       eapply UTsN_wm; [exact (iphaseN_resume regs mem xa lg h (key _ Hc2)) | lia |].
       intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
-      [ (intros r Hr'; right; right; right; right; exact (conj eq_refl Hr'))
+      [ (intros r Hr'; right; right; right; right; exact (conj (or_intror eq_refl) Hr'))
+      | apply cfgpc2; [lia | exact Hc2] ].
+    - assert (Hc2: h_pmpcfg0 h = cfgP2) by (apply Hp2; rewrite Hu by lia; lia).
+      eapply UTsN_wm; [exact (iphaseN_resume2 regs mem xa lg h (key _ Hc2)) | lia |].
+      intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
+      [ (intros r Hr'; right; right; right; right; exact (conj (or_introl eq_refl) Hr'))
       | apply cfgpc2; [lia | exact Hc2] ].
   Qed.
 End SysN.

@@ -44,7 +44,7 @@ Section ImgFacts.
   Lemma USt3_align (w r1 r8 : word) : USt3 w r1 r8 -> ZToReg (Z.land (Zmod.unsigned w) (-4)) = w.
   Proof.
     unfold USt3.
-    intros [ H | [ (H & _) | [ (H & _) | [ H | [ (H & _) | [ (H & _) | [ H | H ] ] ] ] ] ] ]; rewrite H; unfold pcZ;
+    intros [ H | [ (H & _) | [ (H & _) | [ H | [ (H & _) | [ (H & _) | [ H | [ H | H ] ] ] ] ] ] ] ]; rewrite H; unfold pcZ;
       rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); reflexivity.
   Qed.
 
@@ -52,12 +52,13 @@ Section ImgFacts.
     TrapSite pcE r -> USt3 (Zmod.add (ZToReg pcE : word) (bits.of_Z 32 4)) (getReg r 1) (getReg r 8).
   Proof.
     unfold TrapSite, USt3.
-    intros [ ( -> & H) | [ ( -> & H) | [ ( -> & H) | [ ( -> & H) | ( -> & H) ] ] ] ].
+    intros [ ( -> & H) | [ ( -> & H) | [ ( -> & H) | [ ( -> & H) | ( [ -> | -> ] & H) ] ] ] ].
     - destruct H as (_ & H1 & s & Hs & Hr). right; left. refine (conj _ (conj H1 (ex_intro _ s (conj Hs Hr)))). vm_compute; reflexivity.
     - destruct H as (_ & H1 & s & Hs & Hr). right; right; left. refine (conj _ (conj H1 (ex_intro _ s (conj Hs Hr)))). vm_compute; reflexivity.
     - destruct H as (_ & H1). right; right; right; right; left. refine (conj _ H1). vm_compute; reflexivity.
     - destruct H as (_ & H1). right; right; right; right; right; left. refine (conj _ H1). vm_compute; reflexivity.
-    - right; right; right; right; right; right; right. vm_compute; reflexivity.
+    - right; right; right; right; right; right; right; left. vm_compute; reflexivity.
+    - right; right; right; right; right; right; right; right. vm_compute; reflexivity.
   Qed.
 
   Lemma pccfg_site pcE (r : regsT) (cfg : word) :
@@ -70,13 +71,13 @@ Section ImgFacts.
       rewrite add_ZToReg32. apply unsigned_ZToReg32. lia. }
     unfold TrapSite in Hs.
     destruct H as (H2 & H0 & H1).
-    destruct Hs as [ (-> & _) | [ (-> & _) | [ (-> & _) | [ (-> & _) | (-> & _) ] ] ] ];
+    destruct Hs as [ (-> & _) | [ (-> & _) | [ (-> & _) | [ (-> & _) | ([-> | ->] & _) ] ] ] ];
       rewrite Hu by (change (2 ^ 32) with 4294967296; lia); refine (conj _ (conj _ _)); intros Hl;
       first [ (apply H2; lia) | (apply H0; lia) | (apply H1; lia) | (exfalso; lia) ].
   Qed.
   Lemma site_range_img pcE (r : regsT) : TrapSite pcE r -> 0 <= pcE /\ pcE + 4 < 4294967296 /\ Z.land pcE (-4) = pcE.
   Proof.
-    unfold TrapSite. intros [ (-> & _) | [ (-> & _) | [ (-> & _) | [ (-> & _) | (-> & _) ] ] ] ]; (split; [lia | split; [lia | reflexivity] ]).
+    unfold TrapSite. intros [ (-> & _) | [ (-> & _) | [ (-> & _) | [ (-> & _) | ([-> | ->] & _) ] ] ] ]; (split; [lia | split; [lia | reflexivity] ]).
   Qed.
 End ImgFacts.
 
