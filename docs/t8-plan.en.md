@@ -132,6 +132,8 @@ The producer round (`producer.dis`, `main` 0x2018, `sys_send` 0x2070, `sys_yield
 
 ## Last replay
 
+Head `1c35735` (pc2, copy of the `n3-etape2` branch tree, three-process kernel already built in `~/n3w/kb` (76 files of `kernel-build.sh`), bridge fully recompiled by `scripts/t8-validate.sh`; 2026-11-25, 17:56 – 19:44, 1 h 48): `validate rc=0`, 167 `.vo`, 963 listings (449 and 514; 151 closed), the same ten axioms and no other, with the same totals as below (`Archi.ptr64` 556, `functional_extensionality_dep` 507, `classic`/`sig_not_dec`/`sig_forall_dec` 251, `Asm.high_half`/`low_half` 105, `propositional_extensionality` 96, `external_functions_sem`/`inline_assembly_sem` 44). The kernel has three processes (`pr_npn imgP = 3`): the round of an `ecall` has three phases (`ecall_exec`, `ecall_exec_t`, `ecall_exec_act`, `ecall_exec_tL`, `ctxs_roundtrip3`), `Hd3` replaces the difference of two configurations, `SixPc` is provided at pc 0x2000; no `Admitted`, no added axiom ([n-processus-cadrage.en.md](n-processus-cadrage.en.md) §6). No fresh clone and no kernel rebuild at this head.
+
 Head `505e0a7` (pc2, fresh clone, kernel rebuilt from `main` e5fd499; 2026-11-20, finished 20:34): `validate rc=0`, 167 `.vo` (ten `T8ConsMsg*` files), 151 closed listings, the same ten axioms and no other (`Archi.ptr64` 556, `functional_extensionality_dep` 507, `classic`/`sig_not_dec`/`sig_forall_dec` 251, `Asm.high_half`/`low_half` 105, `propositional_extensionality` 96, `external_functions_sem`/`inline_assembly_sem` 44). Contains the consumer's message path (`n = 0`, `T8ConsMsgFinalL`, `T8ConsMsgFinalReset`). Later commits only change docs.
 
 Previous head `3c4a99b` (main PC, fresh clone, kernel built from `main` e5fd499; 2026-11-19): `validate rc=0`, 157 `.vo`, 145 closed listings, the same ten axioms and no other (`Archi.ptr64` 548, `functional_extensionality_dep` 486, `classic`/`sig_not_dec`/`sig_forall_dec` 243, `Asm.high_half`/`low_half` 98, `propositional_extensionality` 84, `external_functions_sem`/`inline_assembly_sem` 40). Contains `T8ConsEmpty` (`consumer_Hq_vide`) and the corrected header of `T8ConsSimEnd`. Later commits only change docs.
@@ -148,7 +150,7 @@ Head `016b1b0` (pc2, kernel of `main` e5fd499, `KB=~/repro-e5fd499-out/kb`, 2026
 
 `rocqchk` on the `.vo` of `T8ProdSimEnd` and `T8LinkLoopEqC` (pc2, 20:52, 6 min, head `016b1b0`): `rc=0`, no type-in-type, no unsafe fixpoint, no assumed positivity. Its listing is that of the loaded context, not of T8’s theorems alone: besides the `Print Assumptions` axioms it lists the kernel `Int63` primitives, `Asm.low_high_half`, `Events.external_functions_properties` and `inline_assembly_properties` (CompCert), `proof_irrelevance` and `proof_irr`, `eq_rect_eq`, `map__putmany_spec` and `map__split_spec` (bedrock2 compiler) and `MetricMinimalSatisfiesMetricPrimitives` (riscv-coq); the latter do not appear in the `Print Assumptions` listings of T8’s theorems, and the exact correspondence is not checked.
 
-Nothing is due: head `505e0a7` is fully replayed (see above).
+Nothing is due: head `1c35735` is fully replayed (see above).
 
 Previous milestone: head `6508a47` (local, `KB=~/t8mm4-kb`, kernel of `main` e5fd499; `T8LinkLoop1`–`3`, `T8EcallSecond`, `T8EcallFirstConsFull`, `T8RoundGen`, `T8LoopRound`, `T8EcallLinkPRS` included): translation validation OK (`validate rc=0`, 449 theorems), 42 compilations, 56 constructors covered, six alterations refused. History: [tcb-journal.en.md](tcb-journal.en.md).
 
