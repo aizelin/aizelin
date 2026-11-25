@@ -1,0 +1,18 @@
+# Environnement figé : Ubuntu 24.04 + paquets Ubuntu + opam (OCaml/Rocq) + bsc au commit épinglé.
+# Les versions viennent de env/versions.env (source de vérité) via les scripts env/setup-*.sh.
+# Construction : scripts/repro-env.sh image   (ou : podman build -f env/Containerfile .)
+# Non épinglé par condensat : la base 24.04 et les paquets apt suivent les mises à jour d'Ubuntu ;
+# pour figer, remplacer BASE par ubuntu:24.04@sha256:<condensat> relevé au moment du build.
+ARG BASE=ubuntu:24.04
+FROM ${BASE}
+ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
+RUN apt-get update && apt-get install -y sudo && useradd -m -s /bin/bash aizelin \
+ && echo 'aizelin ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/aizelin
+COPY env/ /opt/aizelin/env/
+RUN bash /opt/aizelin/env/setup-ubuntu.sh apt && bash /opt/aizelin/env/setup-bsc.sh apt
+USER aizelin
+WORKDIR /home/aizelin
+RUN bash /opt/aizelin/env/setup-ubuntu.sh opam && JOBS=4 bash /opt/aizelin/env/setup-bsc.sh build
+ENV PATH=/home/aizelin/bsc-src/inst/bin:$PATH
+# Le dépôt est monté ou copié dans /work ; sous-modules : scripts/j0-build.sh.
+WORKDIR /work
