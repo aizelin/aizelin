@@ -26,7 +26,7 @@ cfg = {
               "  Variable dec_ECALL_h : forall (w: mword 32) (st: sstate), known w 0xFFFFFFFF 0x73 -> run (encdec_backwards w) st = Some (ECALL tt, st).\n"),
 }[fam]
 mod, oldname, newname, short, long_, extra_ctx = cfg
-src = open("proofs/sail/%s.v" % mod, encoding="utf-8").read()
+src = open(__import__("os").path.join(__import__("os").path.dirname(__import__("os").path.abspath(__file__)), "..", "proofs", "sail") + "/%s.v" % mod, encoding="utf-8").read()
 a = src.index("  Theorem %s " % oldname)
 b = src.index("  Qed.", a) + len("  Qed.\n")
 thm = src[a:b]

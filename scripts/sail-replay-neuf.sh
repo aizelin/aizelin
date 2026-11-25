@@ -27,8 +27,22 @@ echo "tête rejouée : $(git -C "$OUT/clone" log --oneline -1)" | tee "$OUT/repl
 test -z "$(git -C "$OUT/clone" status --porcelain --ignored | grep -E '\.(vo|glob|vos|vok)$' || true)" || { echo "ERREUR : le clone contient des .vo"; exit 1; }
 mkdir -p "$OUT/work"
 for d in sail-riscv gen lib model; do test -e "$CACHE/$d" && cp -a "$CACHE/$d" "$OUT/work/$d"; done
-for f in .stamp config-coeur.json; do test -e "$CACHE/$f" && cp -a "$CACHE/$f" "$OUT/work/$f"; done
+for f in .stamp .contenu config-coeur.json; do test -e "$CACHE/$f" && cp -a "$CACHE/$f" "$OUT/work/$f"; done
 ls "$OUT/work" | grep -E '\.log$' && { echo "ERREUR : journaux repris du cache"; exit 1; } || true
+# Cache : vide (la chaîne Sail refait tout), ou muni de .contenu dont l'empreinte (gen, lib, model) est RECALCULÉE ici et doit l'égaler ;
+# un cache sans .contenu, ou modifié depuis, est refusé (le .stamp seul ne contrôle que les entrées).
+if [ -e "$OUT/work/gen" ] || [ -e "$OUT/work/model" ] || [ -e "$OUT/work/lib" ]; then
+  test -f "$OUT/work/.contenu" || { echo "ERREUR : cache sans .contenu (empreinte du contenu) : refusé" | tee -a "$OUT/replay.log"; exit 1; }
+  mes="$( cd "$OUT/work" && find gen lib model -type f ! -name '*.aux' 2>/dev/null | LC_ALL=C sort | xargs -r sha256sum | sha256sum | cut -d' ' -f1 )"
+  test "$mes" = "$(cat "$OUT/work/.contenu")" || { echo "ERREUR : le cache n'a pas l'empreinte annoncée par .contenu ($mes)" | tee -a "$OUT/replay.log"; exit 1; }
+  echo "cache : $CACHE, empreinte gen+lib+model = $mes" | tee -a "$OUT/replay.log"
+else
+  echo "cache : VIDE (la chaîne Sail refait les étapes 1 à 3)" | tee -a "$OUT/replay.log"
+fi
+echo "BED : $BED" | tee -a "$OUT/replay.log"
+# variables de mise au point neutralisées : un rejeu ne reprend rien d'un autre, ne saute aucune contre-épreuve
+unset REUSE FORCE ARRET_MODELE
+export MUTANT=1
 start=$(date +%s)
 cd "$OUT/clone"
 export WORK="$OUT/work" BED="$BED" JOBS="$JOBS"
