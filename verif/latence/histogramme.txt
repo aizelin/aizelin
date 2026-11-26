@@ -1,0 +1,110 @@
+# délai (cycles) entre le fil du timer (cycle N) et le retrait du premier mot du gestionnaire
+# classe : instruction qui arrive au retrait à l'instant N dans l'exécution sans interruption
+# classe  exécutions  min  médiane  p90  p99  max
+ALU                              24    4    9   72   73   73
+branchement                       6   13   14   15   15   15
+chargement                        8    9   10   12   12   12
+dans le gestionnaire de trap    332   11   38   61   68   69
+div                              10    9   10   11   11   11
+mul                              10    9   69   71   71   71
+rangement                        12   65   67   70   70   70
+trap(faute ou ecall)             14   64   68   72   72   72
+TOUTES                          416    4   38   66   72   73
+# histogramme brut : classe délai nombre
+ALU	4	2
+ALU	5	2
+ALU	6	2
+ALU	8	2
+ALU	9	4
+ALU	10	4
+ALU	11	2
+ALU	71	2
+ALU	72	2
+ALU	73	2
+branchement	13	2
+branchement	14	2
+branchement	15	2
+chargement	9	2
+chargement	10	2
+chargement	11	2
+chargement	12	2
+dans le gestionnaire de trap	11	4
+dans le gestionnaire de trap	12	6
+dans le gestionnaire de trap	13	6
+dans le gestionnaire de trap	14	6
+dans le gestionnaire de trap	15	6
+dans le gestionnaire de trap	16	6
+dans le gestionnaire de trap	17	6
+dans le gestionnaire de trap	18	6
+dans le gestionnaire de trap	19	6
+dans le gestionnaire de trap	20	6
+dans le gestionnaire de trap	21	6
+dans le gestionnaire de trap	22	6
+dans le gestionnaire de trap	23	6
+dans le gestionnaire de trap	24	6
+dans le gestionnaire de trap	25	6
+dans le gestionnaire de trap	26	6
+dans le gestionnaire de trap	27	6
+dans le gestionnaire de trap	28	6
+dans le gestionnaire de trap	29	6
+dans le gestionnaire de trap	30	6
+dans le gestionnaire de trap	31	6
+dans le gestionnaire de trap	32	6
+dans le gestionnaire de trap	33	6
+dans le gestionnaire de trap	34	6
+dans le gestionnaire de trap	35	6
+dans le gestionnaire de trap	36	6
+dans le gestionnaire de trap	37	6
+dans le gestionnaire de trap	38	6
+dans le gestionnaire de trap	39	6
+dans le gestionnaire de trap	40	6
+dans le gestionnaire de trap	41	6
+dans le gestionnaire de trap	42	6
+dans le gestionnaire de trap	43	6
+dans le gestionnaire de trap	44	6
+dans le gestionnaire de trap	45	6
+dans le gestionnaire de trap	46	6
+dans le gestionnaire de trap	47	6
+dans le gestionnaire de trap	48	6
+dans le gestionnaire de trap	49	6
+dans le gestionnaire de trap	50	6
+dans le gestionnaire de trap	51	6
+dans le gestionnaire de trap	52	6
+dans le gestionnaire de trap	53	6
+dans le gestionnaire de trap	54	6
+dans le gestionnaire de trap	55	6
+dans le gestionnaire de trap	56	6
+dans le gestionnaire de trap	57	6
+dans le gestionnaire de trap	58	6
+dans le gestionnaire de trap	59	6
+dans le gestionnaire de trap	60	6
+dans le gestionnaire de trap	61	6
+dans le gestionnaire de trap	62	6
+dans le gestionnaire de trap	63	6
+dans le gestionnaire de trap	64	4
+dans le gestionnaire de trap	65	4
+dans le gestionnaire de trap	66	2
+dans le gestionnaire de trap	67	2
+dans le gestionnaire de trap	68	2
+dans le gestionnaire de trap	69	2
+div	9	4
+div	10	4
+div	11	2
+mul	9	2
+mul	10	2
+mul	69	2
+mul	70	2
+mul	71	2
+rangement	65	2
+rangement	66	2
+rangement	67	2
+rangement	68	2
+rangement	69	2
+rangement	70	2
+trap(faute ou ecall)	64	2
+trap(faute ou ecall)	66	2
+trap(faute ou ecall)	67	2
+trap(faute ou ecall)	68	2
+trap(faute ou ecall)	70	2
+trap(faute ou ecall)	71	2
+trap(faute ou ecall)	72	2

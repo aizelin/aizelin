@@ -34,5 +34,12 @@ The `IrqOff`/`HInv*` invariants are in the final theorems (`hw_system*`, `hw_out
 ## 6. Preliminary measurement (no proof)
 Verilator on `verif/lab/tb_lab.v` (`+mtimecmp`, `scripts/irq-async.sh`, `nproc-sim.sh`): program `async-u` (U under PMP), wire raised at each cycle N of a loop iteration; histogram of the wire → first handler word delay, by class of the instruction in progress (ALU, `mulh`/`div`, branch, load, store, trap); maximum, median, tail. Cost: half a day of scripting; the 416-run campaign already does this sweep, the delay only has to be extracted.
 
+### Result (2026-11-26, `scripts/irq-latence.sh`, `verif/latence/histogramme.txt`)
+- `async-u`, frozen Verilog of `verif/formal/gen`: 416 runs (wire at N = 1361 to 1776, two loop iterations), delay wire → retirement of the first handler word (`mcause` bit 31): **maximum 73 cycles**, median 38, p99 72; no check against the specification.
+- By class in flight: ALU 4–73, branch 13–15, load 9–12, `div` 9–11, `mul` 9–71, store 65–70, fault/`ecall` 64–72; during the trap handler (332 of 416 cases) 11–69 (interrupt taken at `mret`).
+- The 33 cycles of the scoping measured wire → replaced retirement; wire → handler adds entry and trampoline (≈ 40 more): target `L_pipe` ≥ 73 on this program, to confirm with others.
+- The high maxima (ALU, `mul`, store, fault) occur at positions near a load, a store or a fault (cause not isolated); loads alone are at 9–12 cycles.
+- Limit: one program, one pass at step 1, no slow loads (`f_lost` excluded); the order of magnitude of `L_pipe` (≈ 70–75) still needs a formal property.
+
 ## 7. Recommendation
 Run §6 first (half a day): the observed maximum sets the target `L_pipe` and shows whether the 33-cycle gap comes from loads. Then step 1 with a single test process opening `MTIE`, kernel unchanged; touch `IrqOff` only after deciding the statement's shape (non-interference with interrupts: the user's decision).

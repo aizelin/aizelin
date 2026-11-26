@@ -34,5 +34,12 @@ Les invariants `IrqOff`/`HInv*` sont dans les théorèmes finaux (`hw_system*`, 
 ## 6. Mesure préalable (sans preuve)
 Verilator sur `verif/lab/tb_lab.v` (`+mtimecmp`, `scripts/irq-async.sh`, `nproc-sim.sh`) : programme `async-u` (U sous PMP), fil levé à chaque cycle N d'un tour ; histogramme du délai fil → premier mot du gestionnaire, par classe d'instruction en cours (ALU, `mulh`/`div`, saut, chargement, rangement, trap) ; maximum, médiane, queue. Coût : ½ jour de script ; la campagne de 416 exécutions fait déjà ce balayage, il suffit de relever le délai.
 
+### Résultat (2026-11-26, `scripts/irq-latence.sh`, `verif/latence/histogramme.txt`)
+- `async-u`, Verilog figé de `verif/formal/gen` : 416 exécutions (fil de N = 1361 à 1776, deux tours), délai fil → retrait du premier mot du gestionnaire (`mcause` bit 31) : **maximum 73 cycles**, médiane 38, p99 72 ; sans contrôle contre la spécification.
+- Par classe en cours : ALU 4–73, branchement 13–15, chargement 9–12, `div` 9–11, `mul` 9–71, rangement 65–70, faute/`ecall` 64–72 ; pendant le gestionnaire de trap (332 cas sur 416) 11–69 (interruption prise dès `mret`).
+- Les 33 cycles du cadrage mesuraient le fil → retrait remplacé ; fil → gestionnaire ajoute entrée et tremplin (≈ 40 de plus) : `L_pipe` visé ≥ 73 sur ce programme, à confirmer par d'autres.
+- Les maxima élevés (ALU, `mul`, rangement, faute) tiennent aux positions voisines d'un chargement, d'un rangement ou d'une faute (cause non isolée) ; les chargements seuls sont à 9–12 cycles.
+- Limite : un seul programme, un seul tour de pas 1, pas de chargement lent (`f_lost` exclu) ; l'ordre de grandeur de `L_pipe` (≈ 70–75) doit encore être confirmé par une propriété formelle.
+
 ## 7. Recommandation
 Lancer d'abord §6 (½ jour) : le maximum observé fixe `L_pipe` visé et dit si l'écart de 33 cycles vient des chargements. Puis étape 1 avec un seul processus de test ouvrant `MTIE`, noyau inchangé ; ne toucher à `IrqOff` qu'après décision sur la forme de l'énoncé (non-interférence avec interruptions : décision de l'utilisateur).
