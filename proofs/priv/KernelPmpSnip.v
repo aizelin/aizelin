@@ -482,15 +482,29 @@ Definition snip_head1 : list Instruction :=
     IInstruction (Lui 5 0x4005000); IInstruction (Addi 5 5 (-1024)); CSRInstruction (Csrrw 0 5 0x3b3);
     IInstruction (Lui 5 0xB001000); IInstruction (Addi 5 5 (-760)); CSRInstruction (Csrrw 0 5 0x3a0) ].
 
-Definition snip_head (c: Z) : list Instruction := if Z.eqb c cfgP0 then snip_head0 else snip_head1.
+(** Processus 2 : [pmpaddr0 = 0x700], [pmpaddr1..3 = 0x780] (code R+X [0x1C00, 0x1E00)), [pmpcfg0 = cfgP2] ; trois écritures
+    répétées de [pmpaddr3] complètent la routine à 14 instructions, comme les deux autres. *)
+Definition snip_head2 : list Instruction :=
+  [ IInstruction (Lui 5 0); IInstruction (Addi 5 5 1792); CSRInstruction (Csrrw 0 5 0x3b0);
+    IInstruction (Lui 5 0); IInstruction (Addi 5 5 1920); CSRInstruction (Csrrw 0 5 0x3b1);
+    CSRInstruction (Csrrw 0 5 0x3b2); CSRInstruction (Csrrw 0 5 0x3b3);
+    CSRInstruction (Csrrw 0 5 0x3b3); CSRInstruction (Csrrw 0 5 0x3b3); CSRInstruction (Csrrw 0 5 0x3b3);
+    IInstruction (Lui 5 0x1000); IInstruction (Addi 5 5 (-768)); CSRInstruction (Csrrw 0 5 0x3a0) ].
+
+Definition snip_head (c: Z) : list Instruction :=
+  if Z.eqb c cfgP0 then snip_head0 else if Z.eqb c cfgP2 then snip_head2 else snip_head1.
+
+Lemma snip_head_0 : snip_head cfgP0 = snip_head0. Proof. reflexivity. Qed.
+Lemma snip_head_1 : snip_head cfgP1 = snip_head1. Proof. reflexivity. Qed.
+Lemma snip_head_2 : snip_head cfgP2 = snip_head2. Proof. reflexivity. Qed.
 Definition snip_prog (c: Z) : list Instruction := snip_head c ++ [IInstruction (Jalr 0 1 0)].
 
 (** Adresse de la routine du processus [c] (mot 0 de son contexte), et configuration désignée par une adresse. *)
-Definition snip_addr (c: Z) : Z := if Z.eqb c cfgP0 then 0x60 else 0x9C.
-Definition cfg_of_snip (a: Z) : Z := if Z.eqb a 0x60 then cfgP0 else cfgP1.
+Definition snip_addr (c: Z) : Z := if Z.eqb c cfgP0 then 0x60 else if Z.eqb c cfgP2 then 0x7C0 else 0x9C.
+Definition cfg_of_snip (a: Z) : Z := if Z.eqb a 0x60 then cfgP0 else if Z.eqb a 0x7C0 then cfgP2 else cfgP1.
 
-Lemma snip_addr_cfg c : c = cfgP0 \/ c = cfgP1 -> cfg_of_snip (snip_addr c) = c.
-Proof. intros [-> | ->]; reflexivity. Qed.
+Lemma snip_addr_cfg c : c = cfgP0 \/ c = cfgP1 \/ c = cfgP2 -> cfg_of_snip (snip_addr c) = c.
+Proof. intros [-> | [-> | ->]]; reflexivity. Qed.
 
 (** Les CSR après la routine du processus [c]. *)
 Definition hs_pmp (h: HW) (c: Z) : HW :=
@@ -538,21 +552,21 @@ Section KernelSnip.
       exact H.
   Qed.
 
-  Lemma snip_len c : (c = cfgP0 \/ c = cfgP1) -> length (snip_head c) = 14%nat.
-  Proof. intros [-> | ->]; reflexivity. Qed.
+  Lemma snip_len c : (c = cfgP0 \/ c = cfgP1 \/ c = cfgP2) -> length (snip_head c) = 14%nat.
+  Proof. intros [-> | [-> | ->]]; reflexivity. Qed.
 
   Lemma snip_simple c regs h : simple_all (snip_head c) regs h.
   Proof.
     apply (simple_all_uni (Hw := Hw)). intros i Hi. unfold snip_head in Hi.
-    destruct (Z.eqb c cfgP0); cbv [snip_head0 snip_head1] in Hi; cbn in Hi;
+    destruct (Z.eqb c cfgP0); [|destruct (Z.eqb c cfgP2)]; cbv [snip_head0 snip_head1 snip_head2] in Hi; cbn in Hi;
       repeat (destruct Hi as [<-|Hi]; [vm_compute; first [exact I | (split; [reflexivity | split; reflexivity])] | ]); try contradiction Hi.
   Qed.
 
-  Lemma snip_hw c regs h : (c = cfgP0 \/ c = cfgP1) -> snd (exec_list (snip_head c) regs h) = hs_pmp h c.
+  Lemma snip_hw c regs h : (c = cfgP0 \/ c = cfgP1 \/ c = cfgP2) -> snd (exec_list (snip_head c) regs h) = hs_pmp h c.
   Proof.
     assert (Hp: 2 ^ width = 4294967296) by (rewrite Hw; reflexivity).
-    intros [-> | ->]; unfold snip_head;
-      [ rewrite Z.eqb_refl; unfold snip_head0 | replace (Z.eqb cfgP1 cfgP0) with false by reflexivity; unfold snip_head1 ];
+    intros [-> | [-> | ->]];
+      [ rewrite snip_head_0; unfold snip_head0 | rewrite snip_head_1; unfold snip_head1 | rewrite snip_head_2; unfold snip_head2 ];
       cbv [exec_list exec1 fst snd negb Z.eqb];
       repeat first
         [ rewrite getReg_setReg_same by lia
@@ -562,29 +576,31 @@ Section KernelSnip.
       cbv; reflexivity.
   Qed.
 
-  Lemma snip_regs c regs h r : (c = cfgP0 \/ c = cfgP1) -> r <> 5 ->
+  Lemma snip_regs c regs h r : (c = cfgP0 \/ c = cfgP1 \/ c = cfgP2) -> r <> 5 ->
     getReg (fst (exec_list (snip_head c) regs h)) r = getReg regs r.
   Proof.
-    intros Hc Hr. destruct Hc as [-> | ->]; unfold snip_head;
-      [ rewrite Z.eqb_refl; unfold snip_head0 | replace (Z.eqb cfgP1 cfgP0) with false by reflexivity; unfold snip_head1 ];
+    intros Hc Hr. destruct Hc as [-> | [-> | ->]];
+      [ rewrite snip_head_0; unfold snip_head0 | rewrite snip_head_1; unfold snip_head1 | rewrite snip_head_2; unfold snip_head2 ];
       cbv [exec_list exec1 fst snd negb Z.eqb];
       repeat rewrite getReg_setReg_diff by lia; reflexivity.
   Qed.
 
-  (** Le code des deux routines est en mémoire et exécutable ; le mot 0 d'un contexte désigne l'une d'elles. *)
+  (** Le code des trois routines est en mémoire et exécutable ; le mot 0 d'un contexte désigne l'une d'elles. *)
   Definition Snips (mem: Mem) (xa: XAddrs) : Prop :=
     CodeAt mem (ZToReg 0x60) (snip_prog cfgP0) /\ XAt xa (ZToReg 0x60) 15 /\
-    CodeAt mem (ZToReg 0x9C) (snip_prog cfgP1) /\ XAt xa (ZToReg 0x9C) 15.
+    CodeAt mem (ZToReg 0x9C) (snip_prog cfgP1) /\ XAt xa (ZToReg 0x9C) 15 /\
+    CodeAt mem (ZToReg 0x7C0) (snip_prog cfgP2) /\ XAt xa (ZToReg 0x7C0) 15.
 
-  Definition SnipZ (z: Z) : Prop := z = 0x60 \/ z = 0x9C.
+  Definition SnipZ (z: Z) : Prop := z = 0x60 \/ z = 0x9C \/ z = 0x7C0.
 
   Lemma snip_of_z mem xa z : Snips mem xa -> SnipZ z ->
     CodeAt mem (ZToReg z) (snip_prog (cfg_of_snip z)) /\ XAt xa (ZToReg z) 15 /\
-    (cfg_of_snip z = cfgP0 \/ cfg_of_snip z = cfgP1).
+    (cfg_of_snip z = cfgP0 \/ cfg_of_snip z = cfgP1 \/ cfg_of_snip z = cfgP2).
   Proof.
-    intros (A & B & C & D) [-> | ->].
+    intros (A & B & C & D & E & F) [-> | [-> | ->]].
     - exact (conj A (conj B (or_introl eq_refl))).
-    - exact (conj C (conj D (or_intror eq_refl))).
+    - exact (conj C (conj D (or_intror (or_introl eq_refl)))).
+    - exact (conj E (conj F (or_intror (or_intror eq_refl)))).
   Qed.
 
   Lemma unsigned_ZToReg_w (z: Z) : 0 <= z < 2 ^ 32 -> Zmod.unsigned (ZToReg z : word) = z.
@@ -600,7 +616,7 @@ Section KernelSnip.
 
   (** La routine du processus [c] : 15 pas, retour à [ra] avec les registres PMP de [c]. *)
   Lemma Trip_snip c pc0 regs mem xa lg h :
-    (c = cfgP0 \/ c = cfgP1) -> CodeAt mem pc0 (snip_prog c) -> XAt xa pc0 15 ->
+    (c = cfgP0 \/ c = cfgP1 \/ c = cfgP2) -> CodeAt mem pc0 (snip_prog c) -> XAt xa pc0 15 ->
     Zmod.unsigned (getReg regs 1) mod 4 = 0 ->
     Trip 15 (St pc0 regs mem xa lg h) (St (getReg regs 1) (fst (exec_list (snip_head c) regs h)) mem xa lg (hs_pmp h c)).
   Proof.
@@ -711,7 +727,7 @@ Section KernelSnipRT.
 
   (** La routine du processus [c], forme introduction. *)
   Lemma MT_snip c pc0 regs mem xa lg h P :
-    (c = cfgP0 \/ c = cfgP1) -> CodeAt mem pc0 (snip_prog c) -> XAt xa pc0 15 ->
+    (c = cfgP0 \/ c = cfgP1 \/ c = cfgP2) -> CodeAt mem pc0 (snip_prog c) -> XAt xa pc0 15 ->
     Zmod.unsigned (getReg regs 1) mod 4 = 0 ->
     RTs (St (getReg regs 1) (fst (exec_list (snip_head c) regs h)) mem xa lg (hs_pmp h c)) P ->
     RTs (St pc0 regs mem xa lg h) P.
@@ -733,8 +749,8 @@ Section KernelSnipRT.
   Qed.
 End KernelSnipRT.
 
-Lemma cfg_of_snip_ok z : SnipZ z -> cfg_of_snip z = cfgP0 \/ cfg_of_snip z = cfgP1.
-Proof. intros [-> | ->]; [left | right]; reflexivity. Qed.
+Lemma cfg_of_snip_ok z : SnipZ z -> cfg_of_snip z = cfgP0 \/ cfg_of_snip z = cfgP1 \/ cfg_of_snip z = cfgP2.
+Proof. intros [-> | [-> | ->]]; [left | right; left | right; right]; reflexivity. Qed.
 
 (** Les champs que la routine ne touche pas. *)
 Lemma h_mpp_hs_pmp h c : h_mpp (hs_pmp h c) = h_mpp h. Proof. reflexivity. Qed.
@@ -744,6 +760,8 @@ Lemma h_mepc_hs_pmp h c : h_mepc (hs_pmp h c) = h_mepc h. Proof. reflexivity. Qe
 
 (** Une adresse de routine est déterminée par la configuration qu'elle désigne. *)
 Lemma snip_of_cfg0 w : SnipZ w -> cfg_of_snip w = cfgP0 -> w = 0x60.
-Proof. intros [-> | ->] H; [reflexivity | vm_compute in H; discriminate H]. Qed.
+Proof. intros [-> | [-> | ->]] H; [reflexivity | vm_compute in H; discriminate H | vm_compute in H; discriminate H]. Qed.
 Lemma snip_of_cfg1 w : SnipZ w -> cfg_of_snip w = cfgP1 -> w = 0x9C.
-Proof. intros [-> | ->] H; [vm_compute in H; discriminate H | reflexivity]. Qed.
+Proof. intros [-> | [-> | ->]] H; [vm_compute in H; discriminate H | reflexivity | vm_compute in H; discriminate H]. Qed.
+Lemma snip_of_cfg2 w : SnipZ w -> cfg_of_snip w = cfgP2 -> w = 0x7C0.
+Proof. intros [-> | [-> | ->]] H; [vm_compute in H; discriminate H | vm_compute in H; discriminate H | reflexivity]. Qed.

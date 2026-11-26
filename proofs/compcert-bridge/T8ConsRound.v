@@ -146,7 +146,7 @@ Theorem round_seg_cons cs curp ctxs qs R m2 mc2 h22
 Proof.
   assert (Hok2 : @hw_ok 32 h22) by exact (dyn_hw_ok _ _ _ _ _ _ _ _ HD).
   pose proof (dyn_len imgP curp ctxs qs R m2 mc2 h22 HD) as (_ & Hlt).
-  assert (Hlt2 : (W2N curp < 2)%nat) by (vm_compute in Hlt; exact Hlt).
+  assert (Hlt2 : (W2N curp < 2)%nat) by (first [lia | (vm_compute; lia)]).
   assert (Hdiff := diff_inv_hdiff _ curp ctxs eq_refl Hlt2 HDI).
   pose proof R' as R''.
   destruct (mp_as_sP DomU h22 _ mp' R') as (mu & mcu & Hmp). subst mp'.
@@ -171,7 +171,7 @@ Proof.
   assert (E1 : m2 = m2') by exact (f_equal (fun x => getMachine (mpbase x)) Es'). subst m2'.
   assert (Hpc : RiscvMachine.getPc m2 = pcZ 0x3068) by (unfold reduce in Hpcr; cbn [pc] in Hpcr; exact Hpcr).
   assert (Hcfg : h_pmpcfg0 h22 = cfgP1).
-  { apply (proj2 Hpp). rewrite Hpc. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
+  { apply (proj2 (proj2 Hpp)). rewrite Hpc. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
   assert (Hnpc' : RiscvMachine.getNextPc m2 = Utility.add (RiscvMachine.getPc m2) (ZToReg 4)) by exact Hnpc.
   assert (Ha1r : getr (reduce m2) 11 = ZToReg (-1)) by (cbv [getr reduce]; cbn; exact Ha1).
   assert (Hfet : forall mp0 : MPrivMachine, RiscvMachine.getPc (getMachine (mpbase mp0)) = ZToReg 0x3074 ->
@@ -194,7 +194,7 @@ Proof.
   subst s2.
   assert (Hpc : RiscvMachine.getPc m2 = pcZ 0x3078) by (unfold reduce in Hpcr; cbn [pc] in Hpcr; exact Hpcr).
   assert (Hcfg : h_pmpcfg0 h22 = cfgP1).
-  { apply (proj2 Hpp). rewrite Hpc. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
+  { apply (proj2 (proj2 Hpp)). rewrite Hpc. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
   assert (Hnpc' : RiscvMachine.getNextPc m2 = Utility.add (RiscvMachine.getPc m2) (ZToReg 4)) by exact Hnpc.
   assert (Hfet : forall mp0 : MPrivMachine, RiscvMachine.getPc (getMachine (mpbase mp0)) = ZToReg 0x3064 ->
             code_invC (RiscvMachine.getMem m2) (RiscvMachine.getXAddrs m2) mp0 ->

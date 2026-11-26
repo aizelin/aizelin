@@ -28,7 +28,8 @@ Section GateImg.
   Local Existing Instance FE310_mmio.
 
   Definition S_img (k: word) : Prop :=
-    Zmod.unsigned k < 0x1820 \/ (0x2000 <= Zmod.unsigned k < 0x2800) \/ (0x3000 <= Zmod.unsigned k < 0x3100).
+    Zmod.unsigned k < 0x1820 \/ (0x1C00 <= Zmod.unsigned k < 0x1E00) \/ (0x2000 <= Zmod.unsigned k < 0x2800) \/
+    (0x3000 <= Zmod.unsigned k < 0x3100).
 
   Lemma unsigned_add_of_Z_small (x: word) i :
     0 <= i -> Zmod.unsigned x + i < 4294967296 ->
@@ -43,7 +44,8 @@ Section GateImg.
   (** Une fenêtre de 1, 2 ou 4 octets dans [S_img] reste d'un seul côté du trou. *)
   Lemma window_img (x: word) n :
     (n = 1 \/ n = 2 \/ n = 4)%nat -> window_in (width := 32) S_img x n ->
-    Zmod.unsigned x + Z.of_nat n <= 0x1820 \/ (0x2000 <= Zmod.unsigned x /\ Zmod.unsigned x + Z.of_nat n <= 0x2800) \/
+    Zmod.unsigned x + Z.of_nat n <= 0x1820 \/ (0x1C00 <= Zmod.unsigned x /\ Zmod.unsigned x + Z.of_nat n <= 0x1E00) \/
+    (0x2000 <= Zmod.unsigned x /\ Zmod.unsigned x + Z.of_nat n <= 0x2800) \/
     (0x3000 <= Zmod.unsigned x /\ Zmod.unsigned x + Z.of_nat n <= 0x3100).
   Proof.
     intros Hn Hw.
@@ -55,10 +57,10 @@ Section GateImg.
     cbv [S_img] in H0, H1.
     assert (Hub : Zmod.unsigned x < 4294967296) by lia.
     rewrite (unsigned_add_of_Z_small x (Z.of_nat 0)) in H0 by lia.
-    assert (Hu0 : Zmod.unsigned x < 0x3100) by (destruct H0 as [H|[H|H]]; lia).
+    assert (Hu0 : Zmod.unsigned x < 0x3100) by (destruct H0 as [H|[H|[H|H]]]; lia).
     rewrite (unsigned_add_of_Z_small x (Z.of_nat (n - 1))) in H1 by lia.
     assert (Hz : Z.of_nat n = 1 \/ Z.of_nat n = 2 \/ Z.of_nat n = 4) by lia.
-    destruct H0 as [H0|[H0|H0]]; destruct H1 as [H1|[H1|H1]]; lia.
+    destruct H0 as [H0|[H0|[H0|H0]]]; destruct H1 as [H1|[H1|[H1|H1]]]; lia.
   Qed.
 
   (** La PMP de l'image laisse passer, en mode M, tout accès du noyau dans [S ⊆ S_img] et tout accès de
@@ -67,8 +69,9 @@ Section GateImg.
     PmpAny h -> h.(h_mprv) = 0 -> (forall k, S k -> S_img k) -> GateS S (of_hw h) Machine.
   Proof.
     intros Hp Hv0 Hsub at_ x n Hn Ha.
-    assert (HA : PmpA h /\ (h_pmpcfg0 h = cfgP0 \/ h_pmpcfg0 h = cfgP1)).
-    { destruct Hp as [(Hc & HA) | (Hc & HA)]; [split; [exact HA | left; exact Hc] | split; [exact HA | right; exact Hc]]. }
+    assert (HA : PmpA h /\ (h_pmpcfg0 h = cfgP0 \/ h_pmpcfg0 h = cfgP1 \/ h_pmpcfg0 h = cfgP2)).
+    { destruct Hp as [(Hc & HA) | [(Hc & HA) | (Hc & HA)]]; (split; [exact HA | ]);
+      [left; exact Hc | right; left; exact Hc | right; right; exact Hc]. }
     destruct HA as ((Ha0 & Ha1 & Ha2 & Ha3) & Hcc).
     cbv [pmp_gate]. rewrite (data_mode_0 (of_hw h) Machine Hv0).   (* isa-conf2 lot C *)
     cbv [pmp_okR of_hw]. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3].
@@ -76,8 +79,9 @@ Section GateImg.
     change (regToZ_unsigned x) with (Zmod.unsigned x).
     destruct Ha as [Hw | (Hm & Hal)].
     - assert (Hw' : window_in (width := 32) S_img x n) by (intros i Hi; apply Hsub; apply Hw; exact Hi).
-      pose proof (window_img x n Hn Hw') as [H | [(H1 & H2) | (H1 & H2)]].
+      pose proof (window_img x n Hn Hw') as [H | [(H1 & H2) | [(H1 & H2) | (H1 & H2)]]].
       + apply (pmp_p_machine_low (h_pmpcfg0 h) Hcc); [pose proof (Zmod.unsigned_range x); lia | lia | lia].
+      + apply (pmp_p_machine_idle (h_pmpcfg0 h) Hcc); lia.
       + apply (pmp_p_machine_mid0 (h_pmpcfg0 h) Hcc); lia.
       + apply (pmp_p_machine_mid1 (h_pmpcfg0 h) Hcc); lia.
     - cbv [isMMIOAligned FE310_mmio] in Hal. cbn in Hal. destruct Hal as (-> & Hal).

@@ -1,6 +1,6 @@
 (** * C7 : la sortie avance — vivacité, sur la machine de spécification.
 
-    [goodO_reach] : depuis [GoodO k], toute exécution (pas [XS] : un [run1]) atteint [GoodO (k + 1)] — au plus quatre
+    [goodO_reach] : depuis [GoodO k], toute exécution (pas [XS] : un [run1]) atteint [GoodO (k + 1)] — au plus six
     phases, la mesure [KOut.mu] décroissant strictement à chaque phase sans écriture ([KOut.goodO_step_m]).  [goodO_reach_n] :
     [GoodO (n + k)].  [system_output_live] : depuis le reset, pour tout [n], toute exécution atteint [GoodO n], donc un
     état dont le journal est [outlog n] : [n] caractères écrits sur le port.  [system_output] réunit sûreté ([SysInvO] en
@@ -70,7 +70,7 @@ Qed.
 (** Depuis [GoodO k], toute exécution atteint [GoodO (k + 1)] : un caractère de plus est écrit. *)
 Theorem goodO_reach k s : GoodO k s -> runsTo XS s (GoodO (S k)).
 Proof.
-  intros Hg. apply (goodO_reach_m 4 k s Hg).
+  intros Hg. apply (goodO_reach_m 6 k s Hg).
   pose proof (mu_bounds (RiscvMachine.getPc (getMachine (mpbase s)))) as Hb. unfold muS. lia.
 Qed.
 

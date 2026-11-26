@@ -133,7 +133,7 @@ Section KSafeH.
     { pose proof (f_equal r_mepc Hcs2) as E. cbn in E. rewrite E. cbv [trap_hw_i]. cbn [h_mepc].
       rewrite Hpcm. unfold pcZ.
       pose proof (site_range _ _ Hsite) as (Hs1 & Hs2 & Hs3); rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); exact Hs3. }
-    destruct HUE as (_ & _ & _ & _ & _ & Hram & _ & _ & Hled0).
+    destruct HUE as (_ & _ & _ & _ & _ & Hram & _ & _ & Hled0 & _ & _).
     split.
     2: {
       intros x Hx.

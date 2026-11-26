@@ -73,7 +73,7 @@ Proof.
   { exact (phaseS Hled_img imgP (stat2_img E_pcode_ex) ksafeGWS_img (cs_of (Wd 0) ctxs_img qs_img) (Wd 0) ctxs_img qs_img
              KImageHex.R_img m mc h2 HD Hpa Hhi2 Hnpc Hu Hca Hpp ltac:(exists []; apply CRnil)). }
   assert (Hcfg : h_pmpcfg0 h2 = cfgP0).
-  { apply (proj1 Hpp). rewrite Hpc. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
+  { apply (proj1 (proj2 Hpp)). rewrite Hpc. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
   pose proof (UEnv_of_Dyn imgP (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 (stat2_img E_pcode_ex) HD Hhi2) as HE.
   exact (ecall1_link_core m (h_pmpcfg0 h2) h2 mc (QS imgP (cs_of (Wd 0) ctxs_img qs_img) (Wd 0) ctxs_img qs_img m mc h2)
            (dyn_hw_ok _ _ _ _ _ _ _ _ HD) HE Hcfg Hpc Hnpc HUT (fun v H => proj1 H)).

@@ -46,15 +46,19 @@ Section UCon.
   Local Notation word := (bits 32).
   Local Notation regsT := (@Interface.map.rep Z word KCompile.localsL32).
 
-  (** Configuration PMP à poser au retour dans le processus dont le pc repris est [pc] : routine 0x60 sous 0x3000, 0x9C au-dessus. *)
-  Definition PcCfg (cfg pc : word) : Prop :=
-    (Zmod.unsigned pc < 0x3000 -> Zmod.unsigned cfg = 0x60) /\ (0x3000 <= Zmod.unsigned pc -> Zmod.unsigned cfg = 0x9C).
+  (** La table processus -> routine PMP, lue dans le pc : 0x7C0 sous 0x2000 (processus 2), 0x60 sous 0x3000 (producteur),
+      0x9C au-dessus (consommateur). *)
+  Definition SnipPc (pc z : Z) : Prop :=
+    (pc < 0x2000 -> z = 0x7C0) /\ (0x2000 <= pc < 0x3000 -> z = 0x60) /\ (0x3000 <= pc -> z = 0x9C).
+
+  (** Configuration PMP à poser au retour dans le processus dont le pc repris est [pc]. *)
+  Definition PcCfg (cfg pc : word) : Prop := SnipPc (Zmod.unsigned pc) (Zmod.unsigned cfg).
 
   (** Les états de trap d'un [ecall] en un [site] (même définition que [KernelUSys.TrapAny], le [site] en paramètre). *)
   Definition TrapAnyG (site : Z -> regsT -> Prop) (lg : list LogItem) (h : HW) : MPrivMachine -> Prop :=
     fun t => exists m mc, TrapState h (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h) User) t /\
       exists pcE, RiscvMachine.getPc m = pcZ pcE /\ site pcE (RiscvMachine.getRegs m) /\
-        ((pcE < 0x3000 -> h_pmpcfg0 h = cfgP0) /\ (0x3000 <= pcE -> h_pmpcfg0 h = cfgP1)) /\
+        CfgOfPc pcE (h_pmpcfg0 h) /\
         UEnv (h_pmpcfg0 h) (RiscvMachine.getMem m) (RiscvMachine.getXAddrs m) h /\
         RiscvMachine.getLog m = lg.
 
@@ -64,7 +68,7 @@ Section UCon.
     ust_align : forall w r1 r8, ust w r1 r8 -> ZToReg (Z.land (Zmod.unsigned w) (-4)) = w;
     site_ctx : forall pcE r, site pcE r -> ust (Zmod.add (ZToReg pcE : word) (bits.of_Z 32 4)) (getReg r 1) (getReg r 8);
     site_cfg : forall pcE r (cfg : word),
-      (pcE < 0x3000 -> Zmod.unsigned cfg = 0x60) -> (0x3000 <= pcE -> Zmod.unsigned cfg = 0x9C) -> site pcE r ->
+      SnipPc pcE (Zmod.unsigned cfg) -> site pcE r ->
       PcCfg cfg (Zmod.add (ZToReg pcE : word) (bits.of_Z 32 4));
     site_range : forall pcE r, site pcE r -> 0 <= pcE /\ pcE + 4 < 4294967296 /\ Z.land pcE (-4) = pcE;
     ust_init : forall r1 r8, ust (pcZ 0x2000) r1 r8;

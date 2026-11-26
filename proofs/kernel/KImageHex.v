@@ -83,22 +83,26 @@ Definition img_segs : list (Z * list byte) := [
   (0x250, prog_bytes (tramp_prog 864));
   (0x274, slice 0x274 0x280);
   (0x280, prog_bytes instrs_kernel);
-  (0x71C, slice 0x71C 0x800);
-  (0x800, words_bytes [Wd 0; N2W 2]);
+  (0x71C, slice 0x71C 0x7C0);
+  (0x7C0, prog_bytes (snip_prog cfgP2));
+  (0x7FC, slice 0x7FC 0x800);
+  (0x800, words_bytes [Wd 0; N2W 3]);
   (0x808, slice 0x808 0x840);
   (0x840, words_bytes ctxs_img);
-  (0x960, slice 0x960 0xA00);
+  (0x9F0, slice 0x9F0 0xA00);
   (0xA00, words_bytes (List.repeat (Wd 0) 10));
   (0xA28, slice 0xA28 0xA40);
-  (0xA40, words_bytes [Wd 0; Wd 1]);
-  (0xA48, slice 0xA48 0xA50);
+  (0xA40, words_bytes [Wd 0; Wd 1; Wd 2]);
+  (0xA4C, slice 0xA4C 0xA50);
   (0xA50, words_bytes [Wd 0; Wd 1]);
   (0xA58, slice 0xA58 0xA60);
   (0xA60, words_bytes [Wd 1; Wd 0]);
   (0xA68, slice 0xA68 0x1000);
   (0x1000, slice 0x1000 0x1800);
   (0x1800, words_bytes args_img);
-  (0x1820, slice 0x1820 0x2000);
+  (0x1820, slice 0x1820 0x1C00);
+  (0x1C00, prog_bytes idle_prog);
+  (0x1C14, slice 0x1C14 0x2000);
   (0x2000, prog_bytes prod_prog);
   (0x209C, slice 0x209C 0x20A0);
   (0x20A0, msg_bytes);
@@ -301,8 +305,8 @@ Proof.
 Qed.
 
 (** Le processus courant et le nombre de processus. *)
-Lemma cur_of_bytes : iff1 (bytes_at (words_bytes [Wd 0; N2W 2]) (Wd 0x800))
-  (sep (Scalars.scalar32 (Wd 0x800) (Wd 0)) (Scalars.scalar32 (Zmod.add (Wd 0x800) (bits.of_Z 32 4)) (N2W 2))).
+Lemma cur_of_bytes : iff1 (bytes_at (words_bytes [Wd 0; N2W 3]) (Wd 0x800))
+  (sep (Scalars.scalar32 (Wd 0x800) (Wd 0)) (Scalars.scalar32 (Zmod.add (Wd 0x800) (bits.of_Z 32 4)) (N2W 3))).
 Proof.
   etransitivity; [apply scalars_of_words; vm_compute; reflexivity|].
   cbn [array]. apply Proper_sep_iff1; [reflexivity|]. apply sep_emp_True_r.
@@ -316,17 +320,19 @@ Definition R_img : mem32 -> Prop :=
   (sep (bytes_at (slice 0xD8 0x100) (Wd 0xD8))
   (sep (bytes_at (slice 0x244 0x250) (Wd 0x244))
   (sep (bytes_at (slice 0x274 0x280) (Wd 0x274))
-  (sep (bytes_at (slice 0x71C 0x800) (Wd 0x71C))
+  (sep (bytes_at (slice 0x71C 0x7C0) (Wd 0x71C))
+  (sep (bytes_at (slice 0x7FC 0x800) (Wd 0x7FC))
   (sep (bytes_at (slice 0x808 0x840) (Wd 0x808))
-  (sep (bytes_at (slice 0x960 0xA00) (Wd 0x960))
+  (sep (bytes_at (slice 0x9F0 0xA00) (Wd 0x9F0))
   (sep (bytes_at (slice 0xA28 0xA40) (Wd 0xA28))
-  (sep (bytes_at (slice 0xA48 0xA50) (Wd 0xA48))
+  (sep (bytes_at (slice 0xA4C 0xA50) (Wd 0xA4C))
   (sep (bytes_at (slice 0xA58 0xA60) (Wd 0xA58))
   (sep (bytes_at (slice 0xA68 0x1000) (Wd 0xA68))
-  (sep (bytes_at (slice 0x1820 0x2000) (Wd 0x1820))
+  (sep (bytes_at (slice 0x1820 0x1C00) (Wd 0x1820))
+  (sep (bytes_at (slice 0x1C14 0x2000) (Wd 0x1C14))
   (sep (bytes_at (slice 0x209C 0x20A0) (Wd 0x209C))
   (sep (bytes_at (slice 0x20B5 0x3000) (Wd 0x20B5))
-       (bytes_at (slice 0x307C 0x8000) (Wd 0x307C))))))))))))))).
+       (bytes_at (slice 0x307C 0x8000) (Wd 0x307C))))))))))))))))).
 
 (** [Fk_img] où la pile du noyau est donnée par ses octets (au lieu de « n'importe quels octets »). *)
 Definition Aker_img' : mem32 -> Prop :=
@@ -336,7 +342,7 @@ Definition Aker_img' : mem32 -> Prop :=
    RexE (Wd 0x100) 172 864)%sep.
 Definition Fk_img' : mem32 -> Prop :=
   sep Aker_img' (Bker (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) (Wd 0) ctxs_img qs_img
-                      [Wd 0; Wd 1] [Wd 0; Wd 1] [Wd 1; Wd 0] 2%nat 4%nat).
+                      [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 1] [Wd 1; Wd 0] 3%nat 4%nat).
 
 Lemma Fk_img'_Fk_img : impl1 Fk_img' Fk_img.
 Proof.
@@ -349,14 +355,14 @@ Proof.
 Qed.
 
 Ltac prog_side := first [ exact instrs_kernel_valid | exact entry_valid | exact tramp_valid | exact exit_valid
-                        | exact snip_valid0 | exact snip_valid1
+                        | exact snip_valid0 | exact snip_valid1 | exact snip_valid2 | exact idle_valid
                         | exact prod_valid | exact cons_valid
                         | vm_compute; reflexivity | vm_compute; discriminate ].
 
 (** Sans cela, la recherche du motif à réécrire déplie [instrs_kernel] (le compilateur) et [slice] (toute l'image)
     pour comparer des segments distincts : la réécriture ne termine pas. *)
 Local Opaque instrs_kernel finfo_kernel req_stack_size_kernel.
-Local Opaque slice prog_bytes words_bytes img_bytes entry_prog exit_prog_a0 tramp_prog prod_prog cons_prog msg_bytes snip_prog
+Local Opaque slice prog_bytes words_bytes img_bytes entry_prog exit_prog_a0 tramp_prog prod_prog cons_prog idle_prog msg_bytes snip_prog
   ctxs_img args_img.
 
 (** Les segments, convertis en les prédicats de [Fk_img'] (même ordre que [img_segs]).  On évite la réécriture
@@ -375,22 +381,26 @@ Definition pieces : list (mem32 -> Prop) := [
   compiler.SeparationLogic.program RV32IM (Wd 0x250) (tramp_prog 864);
   at_ (slice 0x274 0x280) (Wd 0x274);
   compiler.SeparationLogic.program RV32IM (Wd 0x280) instrs_kernel;
-  at_ (slice 0x71C 0x800) (Wd 0x71C);
-  sep (Scalars.scalar32 (Wd 0x800) (Wd 0)) (Scalars.scalar32 (Zmod.add (Wd 0x800) (bits.of_Z 32 4)) (N2W 2));
+  at_ (slice 0x71C 0x7C0) (Wd 0x71C);
+  compiler.SeparationLogic.program RV32IM (Wd 0x7C0) (snip_prog cfgP2);
+  at_ (slice 0x7FC 0x800) (Wd 0x7FC);
+  sep (Scalars.scalar32 (Wd 0x800) (Wd 0)) (Scalars.scalar32 (Zmod.add (Wd 0x800) (bits.of_Z 32 4)) (N2W 3));
   at_ (slice 0x808 0x840) (Wd 0x808);
   array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0x840) ctxs_img;
-  at_ (slice 0x960 0xA00) (Wd 0x960);
+  at_ (slice 0x9F0 0xA00) (Wd 0x9F0);
   array q_el (bits.of_Z 32 (4 * (Z.of_nat 4 + 1))) (Wd 0xA00) qs_img;
   at_ (slice 0xA28 0xA40) (Wd 0xA28);
-  array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0xA40) [Wd 0; Wd 1];
-  at_ (slice 0xA48 0xA50) (Wd 0xA48);
+  array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0xA40) [Wd 0; Wd 1; Wd 2];
+  at_ (slice 0xA4C 0xA50) (Wd 0xA4C);
   array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0xA50) [Wd 0; Wd 1];
   at_ (slice 0xA58 0xA60) (Wd 0xA58);
   array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0xA60) [Wd 1; Wd 0];
   at_ (slice 0xA68 0x1000) (Wd 0xA68);
   at_ (slice 0x1000 0x1800) (Wd 0x1000);
   array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0x1800) args_img;
-  at_ (slice 0x1820 0x2000) (Wd 0x1820);
+  at_ (slice 0x1820 0x1C00) (Wd 0x1820);
+  compiler.SeparationLogic.program RV32IM (Wd 0x1C00) idle_prog;
+  at_ (slice 0x1C14 0x2000) (Wd 0x1C14);
   compiler.SeparationLogic.program RV32IM (Wd 0x2000) prod_prog;
   at_ (slice 0x209C 0x20A0) (Wd 0x209C);
   compiler.LowerPipeline.ptsto_bytes (Wd 0x20A0) msg_bytes;

@@ -80,5 +80,11 @@ Lemma snip_valid0 : forall i, In i (snip_prog cfgP0) -> verify i RV32IM.
 Proof. valid_list. Qed.
 Lemma snip_valid1 : forall i, In i (snip_prog cfgP1) -> verify i RV32IM.
 Proof. valid_list. Qed.
+Lemma snip_valid2 : forall i, In i (snip_prog cfgP2) -> verify i RV32IM.
+Proof. valid_list. Qed.
+Lemma idle_valid : forall i, In i idle_prog -> verify i RV32IM.
+Proof. valid_list. Qed.
+Lemma len_idle : length idle_prog = 5%nat. Proof. vm_compute. reflexivity. Qed.
+Lemma len_snip2 : length (snip_prog cfgP2) = 15%nat. Proof. vm_compute. reflexivity. Qed.
 Lemma len_snip0 : length (snip_prog cfgP0) = 15%nat. Proof. vm_compute. reflexivity. Qed.
 Lemma len_snip1 : length (snip_prog cfgP1) = 15%nat. Proof. vm_compute. reflexivity. Qed.

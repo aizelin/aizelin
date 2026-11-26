@@ -147,9 +147,10 @@ Theorem boot_good2L (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp 
     - left. exact (conj eq_refl (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))).
     - change (n0 = Zmod.add p0 (bits.of_Z 32 4)). rewrite Hpc, Hnp'. reflexivity.
     - cbn [RiscvMachine.getPc]. rewrite Hpc. exact (ust_init _ _).
-    - unfold PmpPc. cbn [RiscvMachine.getPc]. rewrite Hpc. split.
-      + intros _. reflexivity.
-      + intros Hge. exfalso. cbv in Hge. exact (Hge eq_refl).
+    - unfold PmpPc. cbn [RiscvMachine.getPc]. rewrite Hpc. refine (conj (fun Hl => _) (conj (fun _ => _) (fun Hge => _))).
+      + exfalso. vm_compute in Hl. discriminate Hl.
+      + reflexivity.
+      + exfalso. cbv in Hge. exact (Hge eq_refl).
     - exists []. apply CRnil.
   Qed.
 

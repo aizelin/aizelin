@@ -49,9 +49,10 @@ Section Q.
   Variable P : Params.
   Hypothesis HP_nen : pr_nen P = 2%nat.
   Hypothesis HP_capn : pr_capn P = 4%nat.
-  Hypothesis HP_npn : pr_npn P = 2%nat.
+  Hypothesis HP_npn : pr_npn P = 3%nat.
   Hypothesis HP_dom0 : W2N (nth 0 (pr_doms P) (bits.of_Z 32 0)) = 0%nat.
   Hypothesis HP_dom1 : W2N (nth 1 (pr_doms P) (bits.of_Z 32 0)) = 1%nat.
+  Hypothesis HP_dom2 : W2N (nth 2 (pr_doms P) (bits.of_Z 32 0)) = 2%nat.
   Hypothesis HP_src0 : W2N (nth 0 (pr_srcs P) (bits.of_Z 32 0)) = 0%nat.
   Hypothesis HP_src1 : W2N (nth 1 (pr_srcs P) (bits.of_Z 32 0)) = 1%nat.
   Hypothesis HP_dst0 : W2N (nth 0 (pr_dsts P) (bits.of_Z 32 0)) = 1%nat.
@@ -90,6 +91,33 @@ Section Q.
           -- right. exists m, r. split; [congruence | cbn [AbsKernel.mbox]; unfold AbsKernel.upd; cbn; reflexivity].
         * left. cbn [AbsKernel.step]. rewrite HP_dst1, HP_dom1. cbn [Nat.eqb]. reflexivity.
       + left. cbn [AbsKernel.step AbsKernel.mbox]. reflexivity.
+  Qed.
+
+  (** Le processus 2 (boucle idle) ne touche aucune file : son domaine n'est la source ni la destination d'aucun endpoint. *)
+  Lemma phase2_mbox0 (s : @AbsKernel.State word) (ctx : list word) :
+    AbsKernel.mbox (stpI s (decode ctx 2 (pr_nen P))) 0 = AbsKernel.mbox s 0.
+  Proof.
+    unfold decode. cbv zeta. rewrite HP_nen.
+    destruct (andb (Z.eqb (Zmod.unsigned (nth (36 * 2 + 17) ctx (bits.of_Z 32 0))) 1) (Nat.ltb (W2N (nth (36 * 2 + 10) ctx (bits.of_Z 32 0))) 2)) eqn:E1.
+    - apply Bool.andb_true_iff in E1. destruct E1 as (_ & E1). apply Nat.ltb_lt in E1.
+      destruct (W2N (nth (36 * 2 + 10) ctx (bits.of_Z 32 0))) as [ | [ | e ] ]; [ | | lia ].
+      + cbn [AbsKernel.step]. rewrite HP_src0, HP_dom2. cbn [Nat.eqb]. reflexivity.
+      + cbn [AbsKernel.step]. rewrite HP_src1, HP_dom2. cbn [Nat.eqb]. reflexivity.
+    - destruct (andb (Z.eqb (Zmod.unsigned (nth (36 * 2 + 17) ctx (bits.of_Z 32 0))) 2) (Nat.ltb (W2N (nth (36 * 2 + 10) ctx (bits.of_Z 32 0))) 2)) eqn:E2.
+      + apply Bool.andb_true_iff in E2. destruct E2 as (_ & E2). apply Nat.ltb_lt in E2.
+        destruct (W2N (nth (36 * 2 + 10) ctx (bits.of_Z 32 0))) as [ | [ | e ] ]; [ | | lia ].
+        * cbn [AbsKernel.step]. rewrite HP_dst0, HP_dom2. cbn [Nat.eqb]. reflexivity.
+        * cbn [AbsKernel.step]. rewrite HP_dst1, HP_dom2. cbn [Nat.eqb]. reflexivity.
+      + cbn [AbsKernel.step AbsKernel.mbox]. reflexivity.
+  Qed.
+
+  Lemma third_phase regsD h3 ctxs2 qs2 ctxs3 qs3 :
+    PhaseAg P 2 regsD h3 ctxs2 qs2 ctxs3 qs3 -> fst (nth 0 qs3 ([], [])) = fst (nth 0 qs2 ([], [])).
+  Proof.
+    intros [_ M3].
+    assert (Hn0 : (0 < pr_nen P)%nat) by (rewrite HP_nen; exact (Nat.lt_0_succ 1)).
+    specialize (M3 0%nat Hn0). cbn [AbsKernel.mbox absOf] in M3.
+    rewrite M3. exact (phase2_mbox0 (absOf (entry_ctxs 2 regsD h3 ctxs2) qs2) (entry_ctxs 2 regsD h3 ctxs2)).
   Qed.
 
   Lemma decode_entry_send (regs : regsT) h ctxs :
@@ -144,16 +172,18 @@ Section Q.
     - right. exists m, r. cbn [absOf AbsKernel.mbox] in Hm, Hr. refine (conj Hm _). rewrite M2. exact Hr.
   Qed.
 
-  Theorem msg_round_enq_gen curp ctxs qs (regs : regsT) ctxs2 qs2 :
+  Theorem msg_round_enq_gen curp ctxs qs (regs : regsT) ctxs3 qs3 :
     W2N curp = 0%nat -> (36 * 0 + 35 <= List.length ctxs)%nat ->
     Zmod.unsigned (getReg regs 17) = 1 -> W2N (getReg regs 10) = 0%nat ->
-    MsgExtra P curp ctxs qs regs ctxs2 qs2 ->
-    fst (nth 0 qs2 ([], [])) = enq_q qs (getReg regs 11) \/
-    exists m r, enq_q qs (getReg regs 11) = m :: r /\ fst (nth 0 qs2 ([], [])) = r.
+    MsgExtra P curp ctxs qs regs ctxs3 qs3 ->
+    fst (nth 0 qs3 ([], [])) = enq_q qs (getReg regs 11) \/
+    exists m r, enq_q qs (getReg regs 11) = m :: r /\ fst (nth 0 qs3 ([], [])) = r.
   Proof.
-    intros H0 Hl H17 H10 (h1 & ctxs1 & qs1 & curp1 & regsC & h2 & Hc1 & P1 & P2).
+    intros H0 Hl H17 H10 (h1 & ctxs1 & qs1 & curp1 & regsC & h2 & ctxs2 & qs2 & curp2 & regsD & h3 & Hc1 & Hc2 & P1 & P2 & P3).
     rewrite H0, HP_npn in Hc1. cbn in Hc1. rewrite Hc1 in P2. rewrite H0 in P1.
+    rewrite Hc1, HP_npn in Hc2. cbn in Hc2. rewrite Hc2 in P3.
     pose proof (first_phase regs h1 ctxs qs ctxs1 qs1 (getReg regs 11) Hl H17 H10 (ent11 regs h1 ctxs Hl) P1) as Hq1.
+    rewrite (third_phase regsD h3 ctxs2 qs2 ctxs3 qs3 P3).
     rewrite <- Hq1. exact (second_phase regsC h2 ctxs1 qs1 ctxs2 qs2 P2).
   Qed.
   Lemma ent17 (regs : regsT) h ctxs : (36 * 0 + 35 <= List.length ctxs)%nat ->
@@ -208,15 +238,16 @@ Section Q.
     exact (eq_trans (eq_sym X1) (eq_trans M2 (eq_trans Hd X3))).
   Qed.
 
-  Theorem msg_round_gen curp ctxs qs (regs : regsT) ctxs2 qs2 :
+  Theorem msg_round_gen curp ctxs qs (regs : regsT) ctxs3 qs3 :
     W2N curp = 0%nat -> (36 * 0 + 35 <= List.length ctxs)%nat ->
-    MsgExtra P curp ctxs qs regs ctxs2 qs2 ->
+    MsgExtra P curp ctxs qs regs ctxs3 qs3 ->
     let q' := (if andb (Z.eqb (Zmod.unsigned (getReg regs 17)) 1) (Nat.eqb (W2N (getReg regs 10)) 0)
                then enq_q qs (getReg regs 11) else fst (nth 0 qs ([], []))) in
-    fst (nth 0 qs2 ([], [])) = q' \/ exists m r, q' = m :: r /\ fst (nth 0 qs2 ([], [])) = r.
+    fst (nth 0 qs3 ([], [])) = q' \/ exists m r, q' = m :: r /\ fst (nth 0 qs3 ([], [])) = r.
   Proof.
-    intros H0 Hl (h1 & ctxs1 & qs1 & curp1 & regsC & h2 & Hc1 & P1 & P2) q'.
+    intros H0 Hl (h1 & ctxs1 & qs1 & curp1 & regsC & h2 & ctxs2 & qs2 & curp2 & regsD & h3 & Hc1 & Hc2 & P1 & P2 & P3) q'.
     rewrite H0, HP_npn in Hc1. cbn in Hc1. rewrite Hc1 in P2. rewrite H0 in P1.
+    rewrite Hc1, HP_npn in Hc2. cbn in Hc2. rewrite Hc2 in P3.
     assert (Hq1 : fst (nth 0 qs1 ([], [])) = q').
     { subst q'. destruct (Z.eqb (Zmod.unsigned (getReg regs 17)) 1) eqn:Ea; destruct (Nat.eqb (W2N (getReg regs 10)) 0) eqn:Eb; cbn [andb].
       - apply Z.eqb_eq in Ea. apply Nat.eqb_eq in Eb.
@@ -227,6 +258,7 @@ Section Q.
         intros (H & _); apply Z.eqb_neq in Ea; exact (Ea H).
       - apply (first_phase_other regs h1 ctxs qs ctxs1 qs1 Hl); [ | exact P1 ].
         intros (H & _); apply Z.eqb_neq in Ea; exact (Ea H). }
+    rewrite (third_phase regsD h3 ctxs2 qs2 ctxs3 qs3 P3).
     destruct (second_phase regsC h2 ctxs1 qs1 ctxs2 qs2 P2) as [Hu | (m & r & Hm & Hr)].
     - left. exact (eq_trans Hu Hq1).
     - right. exists m, r. exact (conj (eq_trans (eq_sym Hq1) Hm) Hr).
@@ -235,9 +267,10 @@ End Q.
 
 Lemma imgP_nen : pr_nen imgP = 2%nat. Proof. reflexivity. Qed.
 Lemma imgP_capn : pr_capn imgP = 4%nat. Proof. reflexivity. Qed.
-Lemma imgP_npn : pr_npn imgP = 2%nat. Proof. reflexivity. Qed.
+Lemma imgP_npn : pr_npn imgP = 3%nat. Proof. reflexivity. Qed.
 Lemma imgP_dom0 : W2N (nth 0 (pr_doms imgP) (bits.of_Z 32 0)) = 0%nat. Proof. vm_compute. reflexivity. Qed.
 Lemma imgP_dom1 : W2N (nth 1 (pr_doms imgP) (bits.of_Z 32 0)) = 1%nat. Proof. vm_compute. reflexivity. Qed.
+Lemma imgP_dom2 : W2N (nth 2 (pr_doms imgP) (bits.of_Z 32 0)) = 2%nat. Proof. vm_compute. reflexivity. Qed.
 Lemma imgP_src0 : W2N (nth 0 (pr_srcs imgP) (bits.of_Z 32 0)) = 0%nat. Proof. vm_compute. reflexivity. Qed.
 Lemma imgP_src1 : W2N (nth 1 (pr_srcs imgP) (bits.of_Z 32 0)) = 1%nat. Proof. vm_compute. reflexivity. Qed.
 Lemma imgP_dst0 : W2N (nth 0 (pr_dsts imgP) (bits.of_Z 32 0)) = 1%nat. Proof. vm_compute. reflexivity. Qed.
@@ -245,28 +278,28 @@ Lemma imgP_dst1 : W2N (nth 1 (pr_dsts imgP) (bits.of_Z 32 0)) = 0%nat. Proof. vm
 
 (** Le tour d'un [ecall] d'envoi du processus 0 sur l'endpoint 0 : la file 0 apres le tour est la file d'avant augmentee de l'octet
     envoye (le mot a1 des registres du site de l'[ecall]) si elle n'etait pas pleine ; en plus, le processus 1 a pu en retirer la tete. *)
-Theorem msg_round_enq curp ctxs qs (regs : regsT) ctxs2 qs2 :
+Theorem msg_round_enq curp ctxs qs (regs : regsT) ctxs3 qs3 :
   W2N curp = 0%nat -> (36 * 0 + 35 <= List.length ctxs)%nat ->
   Zmod.unsigned (getReg regs 17) = 1 -> W2N (getReg regs 10) = 0%nat ->
-  MsgExtra imgP curp ctxs qs regs ctxs2 qs2 ->
-  fst (nth 0 qs2 ([], [])) = enq_q qs (getReg regs 11) \/
-  exists m r, enq_q qs (getReg regs 11) = m :: r /\ fst (nth 0 qs2 ([], [])) = r.
+  MsgExtra imgP curp ctxs qs regs ctxs3 qs3 ->
+  fst (nth 0 qs3 ([], [])) = enq_q qs (getReg regs 11) \/
+  exists m r, enq_q qs (getReg regs 11) = m :: r /\ fst (nth 0 qs3 ([], [])) = r.
 Proof.
-  exact (msg_round_enq_gen imgP imgP_nen imgP_capn imgP_npn imgP_dom0 imgP_dom1 imgP_src0 imgP_src1 imgP_dst0 imgP_dst1 curp ctxs qs regs ctxs2 qs2).
+  exact (msg_round_enq_gen imgP imgP_nen imgP_capn imgP_npn imgP_dom0 imgP_dom1 imgP_dom2 imgP_src0 imgP_src1 imgP_dst0 imgP_dst1 curp ctxs qs regs ctxs3 qs3).
 Qed.
 
 Print Assumptions msg_round_enq.
 
 (** Version generale : file 0 apres le tour d'un processus 0 dont les registres au site de l'[ecall] sont [regs] : l'octet a1 est ajoute si
     c'est un envoi (a7 = 1) sur l'endpoint 0 (a0 = 0), sinon la file est inchangee par le processus 0 ; le processus 1 peut en retirer la tete. *)
-Theorem msg_round curp ctxs qs (regs : regsT) ctxs2 qs2 :
+Theorem msg_round curp ctxs qs (regs : regsT) ctxs3 qs3 :
   W2N curp = 0%nat -> (36 * 0 + 35 <= List.length ctxs)%nat ->
-  MsgExtra imgP curp ctxs qs regs ctxs2 qs2 ->
+  MsgExtra imgP curp ctxs qs regs ctxs3 qs3 ->
   let q' := (if andb (Z.eqb (Zmod.unsigned (getReg regs 17)) 1) (Nat.eqb (W2N (getReg regs 10)) 0)
              then enq_q qs (getReg regs 11) else fst (nth 0 qs ([], []))) in
-  fst (nth 0 qs2 ([], [])) = q' \/ exists m r, q' = m :: r /\ fst (nth 0 qs2 ([], [])) = r.
+  fst (nth 0 qs3 ([], [])) = q' \/ exists m r, q' = m :: r /\ fst (nth 0 qs3 ([], [])) = r.
 Proof.
-  exact (msg_round_gen imgP imgP_nen imgP_capn imgP_npn imgP_dom0 imgP_dom1 imgP_src0 imgP_src1 imgP_dst0 imgP_dst1 curp ctxs qs regs ctxs2 qs2).
+  exact (msg_round_gen imgP imgP_nen imgP_capn imgP_npn imgP_dom0 imgP_dom1 imgP_dom2 imgP_src0 imgP_src1 imgP_dst0 imgP_dst1 curp ctxs qs regs ctxs3 qs3).
 Qed.
 
 Print Assumptions msg_round.

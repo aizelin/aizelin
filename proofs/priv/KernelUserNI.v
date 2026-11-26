@@ -582,17 +582,28 @@ Section NI.
       [0x4000, 0x6000) ; consommateur [0x3000, 0x4000) et [0x6000, 0x10013000). *)
   Definition InReg (c v: Z) : Prop :=
     (c = cfgP0 /\ ((0x2000 <= v < 0x3000) \/ (0x4000 <= v < 0x6000))) \/
-    (c = cfgP1 /\ ((0x3000 <= v < 0x4000) \/ (0x6000 <= v < 0x10013000))).
+    (c = cfgP1 /\ ((0x3000 <= v < 0x4000) \/ (0x6000 <= v < 0x10013000))) \/
+    (c = cfgP2 /\ (0x1C00 <= v < 0x1E00)).
 
   Lemma pmpP_conf c at_ addr sz :
-    (c = cfgP0 \/ c = cfgP1) -> 1 <= sz -> pmpP c User at_ addr sz = true ->
+    (c = cfgP0 \/ c = cfgP1 \/ c = cfgP2) -> 1 <= sz -> pmpP c User at_ addr sz = true ->
     (c = cfgP0 /\ ((0x2000 <= addr /\ addr + sz <= 0x3000) \/ (0x4000 <= addr /\ addr + sz <= 0x6000))) \/
-    (c = cfgP1 /\ ((0x3000 <= addr /\ addr + sz <= 0x4000) \/ (0x6000 <= addr /\ addr + sz <= 0x10013000))).
+    (c = cfgP1 /\ ((0x3000 <= addr /\ addr + sz <= 0x4000) \/ (0x6000 <= addr /\ addr + sz <= 0x10013000))) \/
+    (c = cfgP2 /\ (0x1C00 <= addr /\ addr + sz <= 0x1E00)).
   Proof.
-    intros Hc Hsz H. destruct Hc as [-> | ->]; [left | right]; (split; [reflexivity|]); destruct at_;
-      first [ exact (pmp_p0_load_confined _ _ Hsz H) | exact (pmp_p1_load_confined _ _ Hsz H)
-            | (left; exact (pmp_p0_fetch_confined _ _ Hsz H)) | (left; exact (pmp_p1_fetch_confined _ _ Hsz H))
-            | (right; exact (pmp_p0_store_confined _ _ Hsz H)) | (right; exact (pmp_p1_store_confined _ _ Hsz H)) ].
+    intros Hc Hsz H. destruct Hc as [-> | [-> | ->]].
+    - left; (split; [reflexivity|]); destruct at_;
+      first [ exact (pmp_p0_load_confined _ _ Hsz H)
+            | (left; exact (pmp_p0_fetch_confined _ _ Hsz H))
+            | (right; exact (pmp_p0_store_confined _ _ Hsz H)) ].
+    - right; left; (split; [reflexivity|]); destruct at_;
+      first [ exact (pmp_p1_load_confined _ _ Hsz H)
+            | (left; exact (pmp_p1_fetch_confined _ _ Hsz H))
+            | (right; exact (pmp_p1_store_confined _ _ Hsz H)) ].
+    - right; right; (split; [reflexivity|]); destruct at_.
+      + exact (pmp_p2_load_confined _ _ Hsz H).
+      + exact (pmp_p2_fetch_confined _ _ Hsz H).
+      + exfalso. rewrite pmp_p2_store_none in H by exact Hsz. discriminate H.
   Qed.
 
   Lemma inwin_range (a x: word) n :
@@ -607,19 +618,21 @@ Section NI.
   Lemma Acc_InReg h x : PmpAny h -> Acc (of_hw h) x -> InReg (h_pmpcfg0 h) (Zmod.unsigned x).
   Proof.
     intros HP (at_ & a & n & Hn & Hok & Hin).
-    assert (Hc: h_pmpcfg0 h = cfgP0 \/ h_pmpcfg0 h = cfgP1) by (destruct HP as [(C & _) | (C & _)]; [left | right]; exact C).
+    assert (Hc: h_pmpcfg0 h = cfgP0 \/ h_pmpcfg0 h = cfgP1 \/ h_pmpcfg0 h = cfgP2)
+      by (destruct HP as [(C & _) | [(C & _) | (C & _)]]; [left | right; left | right; right]; exact C).
     assert (Hpm: pmpP (h_pmpcfg0 h) User at_ (regToZ_unsigned a) (Z.of_nat n) = true).
-    { destruct HP as [(C & A0 & A1 & A2 & A3) | (C & A0 & A1 & A2 & A3)];
+    { destruct HP as [(C & A0 & A1 & A2 & A3) | [(C & A0 & A1 & A2 & A3) | (C & A0 & A1 & A2 & A3)]];
         cbv [pmp_okR of_hw] in Hok; cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in Hok;
         rewrite A0, A1, A2, A3, C in Hok; rewrite C; exact Hok. }
     assert (Hn1: 1 <= Z.of_nat n) by (destruct Hn as [H | [H | H]]; subst n; simpl; lia).
     unfold regToZ_unsigned in Hpm.
-    destruct (pmpP_conf _ _ _ _ Hc Hn1 Hpm) as [(C & [(L & U) | (L & U)]) | (C & [(L & U) | (L & U)])];
+    destruct (pmpP_conf _ _ _ _ Hc Hn1 Hpm) as [(C & [(L & U) | (L & U)]) | [(C & [(L & U) | (L & U)]) | (C & L & U)]];
       pose proof (inwin_range a x n Hin ltac:(lia)) as R.
     - left. split; [exact C|]. left. lia.
     - left. split; [exact C|]. right. lia.
-    - right. split; [exact C|]. left. lia.
-    - right. split; [exact C|]. right. lia.
+    - right; left. split; [exact C|]. left. lia.
+    - right; left. split; [exact C|]. right. lia.
+    - right; right. split; [exact C|]. lia.
   Qed.
 
   (** ** Le théorème d'une phase utilisateur *)

@@ -95,14 +95,14 @@ Section KernelProt.
   (** Les deux configurations par processus (C4a) : on ne peut écrire qu'à partir de 0x4000 (la région [0x2000, 0x4000) est
       en lecture et exécution seulement). *)
   Lemma pmp_writable_P (cs: PrivRegs) :
-    (cs.(r_pmpcfg0) = cfgP0 \/ cs.(r_pmpcfg0) = cfgP1) ->
+    (cs.(r_pmpcfg0) = cfgP0 \/ cs.(r_pmpcfg0) = cfgP1 \/ cs.(r_pmpcfg0) = cfgP2) ->
     cs.(r_pmpaddr0) = adr0 cs.(r_pmpcfg0) -> cs.(r_pmpaddr1) = adr1 cs.(r_pmpcfg0) ->
     cs.(r_pmpaddr2) = adr2 cs.(r_pmpcfg0) -> cs.(r_pmpaddr3) = adr3 cs.(r_pmpcfg0) ->
     pmp_writable_from cs 0x4000.
   Proof.
     intros Hc H0 H1 H2 H3 i l h Hi Hreg Hwr.
     rewrite H0, H1, H2, H3 in Hreg.
-    destruct Hc as [Hc | Hc]; rewrite Hc in Hwr, Hreg; unfold adr0, adr1, adr2, adr3, cfgP0, cfgP1 in Hwr, Hreg;
+    destruct Hc as [Hc | [Hc | Hc]]; rewrite Hc in Hwr, Hreg; unfold adr0, adr1, adr2, adr3, cfgP0, cfgP1, cfgP2 in Hwr, Hreg;
       destruct i as [|[|[|[|i']]]]; try (exfalso; lia);
       first [ (vm_compute in Hwr; discriminate Hwr)
             | (vm_compute in Hreg; injection Hreg as <- <-; split; vm_compute; discriminate) ].

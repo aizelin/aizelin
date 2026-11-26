@@ -100,12 +100,13 @@ Section End2End.
   (** C4c : le code des deux routines de réglage PMP, appelées par le stub de sortie. *)
   Definition RsnipK : mem32 -> Prop :=
     Separation.sep (compiler.SeparationLogic.program RV32IM (ZToReg 0x60 : word) (snip_prog cfgP0))
-                   (compiler.SeparationLogic.program RV32IM (ZToReg 0x9C : word) (snip_prog cfgP1)).
+      (Separation.sep (compiler.SeparationLogic.program RV32IM (ZToReg 0x9C : word) (snip_prog cfgP1))
+                      (compiler.SeparationLogic.program RV32IM (ZToReg 0x7C0 : word) (snip_prog cfgP2))).
 
   Lemma no_inv_snip c : forall i, In i (snip_prog c) -> GoFlatToRiscv.not_InvalidInstruction i.
   Proof.
     intros i Hi. unfold snip_prog, snip_head in Hi.
-    destruct (Z.eqb c cfgP0); cbv [snip_head0 snip_head1] in Hi; cbn [app] in Hi;
+    destruct (Z.eqb c cfgP0); [|destruct (Z.eqb c cfgP2)]; cbv [snip_head0 snip_head1 snip_head2] in Hi; cbn [app] in Hi;
       repeat (destruct Hi as [<-|Hi]; [exact I|]); destruct Hi.
   Unshelve. all: try reflexivity.
   Qed.
@@ -114,11 +115,13 @@ Section End2End.
     (RsnipK * R)%sep m -> PropSet.subset (footpr.footpr RsnipK) (PropSet.of_list xa) -> Snips m xa.
   Proof.
     intros Hm Hs. unfold RsnipK in *.
-    refine (conj _ (conj _ (conj _ _))).
+    refine (conj _ (conj _ (conj _ (conj _ (conj _ _))))).
     - eapply program_CodeAt; [exact (no_inv_snip cfgP0)|]. ecancel_assumption.
     - exact (program_XAt (snip_prog cfgP0) _ _ (footpr.footpr_sep_subset_l _ _ _ Hs)).
     - eapply program_CodeAt; [exact (no_inv_snip cfgP1)|]. ecancel_assumption.
-    - exact (program_XAt (snip_prog cfgP1) _ _ (footpr.footpr_sep_subset_r _ _ _ Hs)).
+    - exact (program_XAt (snip_prog cfgP1) _ _ (footpr.footpr_sep_subset_l _ _ _ (footpr.footpr_sep_subset_r _ _ _ Hs))).
+    - eapply program_CodeAt; [exact (no_inv_snip cfgP2)|]. ecancel_assumption.
+    - exact (program_XAt (snip_prog cfgP2) _ _ (footpr.footpr_sep_subset_r _ _ _ (footpr.footpr_sep_subset_r _ _ _ Hs))).
   Unshelve. all: try reflexivity.
   Qed.
 

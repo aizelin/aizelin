@@ -216,6 +216,48 @@ Section Ctxs.
       + rewrite (mod36 p 32 ltac:(lia)); lia.
       + lia.
   Qed.
+
+  (** La trappe d'un autre processus [q] ne change pas le bloc de [p] (hors l'emplacement 11 : [a1]). *)
+  Lemma ctxs_other_trap (p q k npn: nat) regs h ctxs ctxs' :
+    p <> q -> (p < npn)%nat -> (q < npn)%nat -> length ctxs = (36 * npn)%nat -> (k < 36)%nat -> k <> 11%nat ->
+    ctxs_trap q (entry_ctxs q regs h ctxs) ctxs' ->
+    nth (36 * p + k) ctxs' (bits.of_Z 32 0) = nth (36 * p + k) ctxs (bits.of_Z 32 0).
+  Proof.
+    intros Hpq Hp Hq Hl Hk Hk11 (L & U & P).
+    assert (Hl1 : length (entry_ctxs q regs h ctxs) = length ctxs) by (apply length_entry_ctxs; lia).
+    rewrite (U (36 * p + k)%nat).
+    - apply (nth_entry_other q p k regs h ctxs); lia.
+    - rewrite Hl1; lia.
+    - rewrite (mod36 p k Hk); exact Hk11.
+    - lia.
+  Qed.
+
+  (** Comme [ctxs_roundtrip], avec la trappe d'un second autre processus [r] : trois processus. *)
+  Lemma ctxs_roundtrip3 (p q r npn: nat) regs h ctxs1 ctxs2 regs' h' ctxs3 regs'' h'' ctxs4 :
+    p <> q -> p <> r -> (p < npn)%nat -> (q < npn)%nat -> (r < npn)%nat -> length ctxs1 = (36 * npn)%nat ->
+    ctxs_trap p (entry_ctxs p regs h ctxs1) ctxs2 ->
+    ctxs_trap q (entry_ctxs q regs' h' ctxs2) ctxs3 ->
+    ctxs_trap r (entry_ctxs r regs'' h'' ctxs3) ctxs4 ->
+    (forall x, In x save_regs -> x <> 11 -> nth (36 * p + Z.to_nat x) ctxs4 (bits.of_Z 32 0) = MinimalMMIO.getReg regs x) /\
+    nth (36 * p + 32) ctxs4 (bits.of_Z 32 0) = Zmod.add (Utility.ZToReg (h_mepc h)) (bits.of_Z 32 4).
+  Proof.
+    intros Hpq Hpr Hp Hq Hr Hl H1 H2 H3.
+    destruct (ctxs_roundtrip p q npn regs h ctxs1 ctxs2 regs' h' ctxs3 Hpq Hp Hq Hl H1 H2) as (RR & RP).
+    destruct H1 as (L1 & _). destruct H2 as (L2 & _).
+    assert (Hl3 : length ctxs3 = (36 * npn)%nat).
+    { assert (Hle1 : length (entry_ctxs p regs h ctxs1) = length ctxs1) by (apply length_entry_ctxs; lia).
+      assert (Hle2 : length (entry_ctxs q regs' h' ctxs2) = length ctxs2)
+        by (apply length_entry_ctxs; rewrite L1, Hle1; lia).
+      rewrite L2, Hle2, L1, Hle1. exact Hl. }
+    split.
+    - intros x Hx N11.
+      pose proof (save_regs_lt x Hx) as Rg.
+      rewrite (ctxs_other_trap p r (Z.to_nat x) npn regs'' h'' ctxs3 ctxs4 Hpr Hp Hr Hl3 ltac:(lia)
+                 ltac:(intro E; apply N11; lia) H3).
+      exact (RR x Hx N11).
+    - rewrite (ctxs_other_trap p r 32 npn regs'' h'' ctxs3 ctxs4 Hpr Hp Hr Hl3 ltac:(lia) ltac:(lia) H3).
+      exact RP.
+  Qed.
 End Ctxs.
 
 (** * Côté noyau : deux cycles successifs ([KChain9.NextW], établi pour l'image par [ksafeGW_img]) *)
@@ -228,40 +270,57 @@ Existing Instance KCompile.mem32. Existing Instance KCompile.mem32_ok.
 Existing Instance KCompile.localsL32. Existing Instance KCompile.localsL32_ok.
 Existing Instance KCompile.RV32I_bitwidth.
 
-(** Un processus [p] trappe (premier cycle, [NextW] depuis sa trappe [t1]), l'autre [q] tourne puis trappe (second cycle,
-    [NextW] depuis l'état de reprise de [q]) : à la reprise de [p] (état [s2]), ses registres sauvegardés autres que [a1]
-    sont ceux qu'il avait à la trappe, et son [pc] est celui de l'[ecall] plus 4 (à l'alignement près).  Deux processus. *)
-Lemma roundtrip_regs (P: Params) (HnP: pr_npn P = 2%nat) curp ctxs qs t1 s1
-  (H1: NextW P curp ctxs qs t1 s1) (Hc: (W2N curp < 2)%nat) (Hl: length ctxs = 72%nat) :
+(** Les trois processus tournent à tour de rôle : les indices successifs, modulo 3. *)
+Lemma cur3_facts (c c1 c2 c3 : nat) : (c < 3)%nat -> c1 = ((c + 1) mod 3)%nat -> c2 = ((c1 + 1) mod 3)%nat -> c3 = ((c2 + 1) mod 3)%nat ->
+  (c1 < 3)%nat /\ (c2 < 3)%nat /\ c <> c1 /\ c <> c2 /\ c3 = c.
+Proof.
+  intros H H1 H2 H3.
+  assert (E : c = 0%nat \/ c = 1%nat \/ c = 2%nat) by lia.
+  destruct E as [E | [E | E]]; subst c; cbn in H1; subst c1; cbn in H2; subst c2; cbn in H3; subst c3; repeat split; lia.
+Qed.
+
+(** Un processus [p] trappe (premier cycle, [NextW] depuis sa trappe [t1]), puis les deux autres, [q] puis [r], tournent et
+    trappent chacun à leur tour (second et troisième cycles, [NextW]) : à la reprise de [p] (état [s3]), ses registres
+    sauvegardés autres que [a1] sont ceux qu'il avait à la trappe, et son [pc] est celui de l'[ecall] plus 4 (à
+    l'alignement près).  Trois processus. *)
+Lemma roundtrip_regs (P: Params) (HnP: pr_npn P = 3%nat) curp ctxs qs t1 s1
+  (H1: NextW P curp ctxs qs t1 s1) (Hc: (W2N curp < 3)%nat) (Hl: length ctxs = 108%nat) :
   exists b_in1 h1' curp1 ctxs1 qs1 R1 m1 mc1 h21,
     t1 = mkMPrivMachine b_in1 (of_hw h1') Machine /\
     s1 = mkMPrivMachine (mkMetricRiscvMachine m1 mc1) (of_hw h21) User /\
     Dyn P curp1 ctxs1 qs1 R1 m1 mc1 h21 /\
     (forall t2 s2, NextW P curp1 ctxs1 qs1 t2 s2 ->
-       exists m2 mc2 h22,
+       exists b_in2 h2' curp2 ctxs2 qs2 R2 m2 mc2 h22,
+         t2 = mkMPrivMachine b_in2 (of_hw h2') Machine /\
          s2 = mkMPrivMachine (mkMetricRiscvMachine m2 mc2) (of_hw h22) User /\
-         (forall r, In r save_regs -> r <> 11 -> getReg (RiscvMachine.getRegs m2) r = getReg (getRegs b_in1) r) /\
-         RiscvMachine.getPc m2 = ZToReg (Z.land (Zmod.unsigned (Zmod.add (ZToReg (h_mepc h1')) (bits.of_Z 32 4))) (-4))).
+         Dyn P curp2 ctxs2 qs2 R2 m2 mc2 h22 /\
+         (forall t3 s3, NextW P curp2 ctxs2 qs2 t3 s3 ->
+            exists m3 mc3 h23,
+              s3 = mkMPrivMachine (mkMetricRiscvMachine m3 mc3) (of_hw h23) User /\
+              (forall r, In r save_regs -> r <> 11 -> getReg (RiscvMachine.getRegs m3) r = getReg (getRegs b_in1) r) /\
+              RiscvMachine.getPc m3 = ZToReg (Z.land (Zmod.unsigned (Zmod.add (ZToReg (h_mepc h1')) (bits.of_Z 32 4))) (-4)))).
 Proof.
   destruct H1 as (b_in1 & h1' & curp1 & ctxs1 & qs1 & R1 & m1 & mc1 & h21 & Ht1 & (Hs1 & HD1 & _) & Hcur1 & _ & Htrap1 & _ & _).
   exists b_in1, h1', curp1, ctxs1, qs1, R1, m1, mc1, h21.
   refine (conj Ht1 (conj Hs1 (conj HD1 _))).
   intros t2 s2 H2.
-  destruct H2 as (b_in2 & h2' & curp2 & ctxs2 & qs2 & R2 & m2 & mc2 & h22 & Ht2 & (Hs2 & _) & Hcur2 & _ & Htrap2 & Hpc2 & Hregs2).
-  exists m2, mc2, h22. refine (conj Hs2 _).
-  rewrite HnP in Hcur1, Hcur2.
-  assert (Hall: (W2N curp1 < 2)%nat /\ W2N curp <> W2N curp1 /\ W2N curp2 = W2N curp).
-  { assert (Hp01: W2N curp = 0%nat \/ W2N curp = 1%nat) by lia.
-    destruct Hp01 as [E|E]; rewrite E in Hcur1; cbn in Hcur1; rewrite Hcur1 in Hcur2; cbn in Hcur2; rewrite E, Hcur1, Hcur2; lia. }
-  destruct Hall as (Hq & Hpq & Hp2).
-  pose proof (ctxs_roundtrip (W2N curp) (W2N curp1) 2 (getRegs b_in1) h1' ctxs ctxs1 (getRegs b_in2) h2' ctxs2
-                Hpq Hc Hq Hl Htrap1 Htrap2) as (RR & RP).
+  destruct H2 as (b_in2 & h2' & curp2 & ctxs2 & qs2 & R2 & m2 & mc2 & h22 & Ht2 & (Hs2 & HD2 & _) & Hcur2 & _ & Htrap2 & _ & _).
+  exists b_in2, h2', curp2, ctxs2, qs2, R2, m2, mc2, h22.
+  refine (conj Ht2 (conj Hs2 (conj HD2 _))).
+  intros t3 s3 H3.
+  destruct H3 as (b_in3 & h3' & curp3 & ctxs3 & qs3 & R3 & m3 & mc3 & h23 & Ht3 & (Hs3 & _) & Hcur3 & _ & Htrap3 & Hpc3 & Hregs3).
+  exists m3, mc3, h23. refine (conj Hs3 _).
+  rewrite HnP in Hcur1, Hcur2, Hcur3.
+  pose proof (cur3_facts (W2N curp) (W2N curp1) (W2N curp2) (W2N curp3) Hc Hcur1 Hcur2 Hcur3) as Hall.
+  destruct Hall as (Hq & Hr & Hpq & Hpr & Hp3).
+  pose proof (ctxs_roundtrip3 (W2N curp) (W2N curp1) (W2N curp2) 3 (getRegs b_in1) h1' ctxs ctxs1 (getRegs b_in2) h2' ctxs2
+                (getRegs b_in3) h3' ctxs3 Hpq Hpr Hc Hq Hr Hl Htrap1 Htrap2 Htrap3) as (RR & RP).
   split.
-  - intros r Hr N11. rewrite (Hregs2 r Hr), Hp2. exact (RR r Hr N11).
-  - rewrite Hpc2, Hp2, RP. reflexivity.
+  - intros r0 Hr0 N11. rewrite (Hregs3 r0 Hr0), Hp3. exact (RR r0 Hr0 N11).
+  - rewrite Hpc3, Hp3, RP. reflexivity.
 Qed.
 
-(** * Assemblage : de [NextW] (deux cycles) et [TrapState] à [ecall_contract] *)
+(** * Assemblage : de [NextW] (trois cycles) et [TrapState] à [ecall_contract] *)
 
 Lemma land_m4 (a: Z) : a mod 4 = 0 -> Z.land a (-4) = a.
 Proof.
@@ -296,31 +355,36 @@ Section Final.
       [Hsp] (le [sp] de la reprise est celui de l'[ecall] : le stub le restaure depuis [ctx+8], mais [NextW] ne dit rien de
       [sp]) et [Hmem] (la mémoire de la région utilisateur [UR] est inchangée entre la trappe et la reprise :
       [KIsoMem.PhaseIso] et [HighSame] le disent, par des théorèmes distincts de [NextW]). *)
-  Theorem ecall_contract_from_kernel (P: Params) (HnP: pr_npn P = 2%nat)
+  Theorem ecall_contract_from_kernel (P: Params) (HnP: pr_npn P = 3%nat)
     (Dom UR: W -> Prop) (addr: block -> Z -> Z)
     curp ctxs qs h0 sl t1 s1
     (H1: NextW P curp ctxs qs t1 s1) (HTS: TrapState h0 sl t1)
-    (Hc: (W2N curp < 2)%nat) (Hl: length ctxs = 72%nat)
+    (Hc: (W2N curp < 3)%nat) (Hl: length ctxs = 108%nat)
     (Hal: Zmod.unsigned (RiscvMachine.getPc (getMachine (mpbase sl))) mod 4 = 0)
     (Hlt: Zmod.unsigned (RiscvMachine.getPc (getMachine (mpbase sl))) + 4 < 4294967296) :
     exists curp1 ctxs1 qs1,
       forall t2 s2, NextW P curp1 ctxs1 qs1 t2 s2 ->
-      forall m2 mc2 h22, s2 = mkMPrivMachine (mkMetricRiscvMachine m2 mc2) (of_hw h22) User ->
+      exists curp2 ctxs2 qs2,
+      forall t3 s3, NextW P curp2 ctxs2 qs2 t3 s3 ->
+      forall m3 mc3 h23, s3 = mkMPrivMachine (mkMetricRiscvMachine m3 mc3) (of_hw h23) User ->
       (* manques : *)
-      MinimalMMIO.getReg (RiscvMachine.getRegs m2) 2 = MinimalMMIO.getReg (RiscvMachine.getRegs (getMachine (mpbase sl))) 2 ->
-      (forall a, UR a -> map.get (RiscvMachine.getMem m2) a = map.get (RiscvMachine.getMem (getMachine (mpbase sl))) a) ->
+      MinimalMMIO.getReg (RiscvMachine.getRegs m3) 2 = MinimalMMIO.getReg (RiscvMachine.getRegs (getMachine (mpbase sl))) 2 ->
+      (forall a, UR a -> map.get (RiscvMachine.getMem m3) a = map.get (RiscvMachine.getMem (getMachine (mpbase sl))) a) ->
       (forall a, UR a -> Dom a) ->
       forall s s',
-        Rm Dom s (getMachine (mpbase sl)) -> Rm Dom s' m2 -> Rz s -> Rz s' ->
+        Rm Dom s (getMachine (mpbase sl)) -> Rm Dom s' m3 -> Rz s -> Rz s' ->
         (forall m, mrel addr m s -> forall blk o n, Mem.load Mint8unsigned m blk o = Some (Vint n) -> UR (ZToReg (addr blk o))) ->
-        ecall_contract addr s (MinimalMMIO.getReg (RiscvMachine.getRegs m2) 11) s'.
+        ecall_contract addr s (MinimalMMIO.getReg (RiscvMachine.getRegs m3) 11) s'.
   Proof.
     destruct (roundtrip_regs P HnP curp ctxs qs t1 s1 H1 Hc Hl) as
       (b_in1 & h1' & curp1 & ctxs1 & qs1 & R1 & m1 & mc1 & h21 & Ht1 & _ & _ & K).
     exists curp1, ctxs1, qs1.
-    intros t2 s2 H2 m2 mc2 h22 Hs2 Hsp Hmem Hdom s s' Rs Rs' Z0 Z1 Hcov.
-    destruct (K t2 s2 H2) as (m2' & mc2' & h22' & Hs2' & Hr & Hpc).
-    rewrite Hs2 in Hs2'. pose proof (f_equal (fun x => getMachine (mpbase x)) Hs2') as Em. cbn in Em. subst m2'.
+    intros t2 s2 H2.
+    destruct (K t2 s2 H2) as (b_in2 & h2' & curp2 & ctxs2 & qs2 & R2 & m2 & mc2 & h22 & _ & _ & _ & K2).
+    exists curp2, ctxs2, qs2.
+    intros t3 s3 H3 m3 mc3 h23 Hs3 Hsp Hmem Hdom s s' Rs Rs' Z0 Z1 Hcov.
+    destruct (K2 t3 s3 H3) as (m3' & mc3' & h23' & Hs3' & Hr & Hpc).
+    rewrite Hs3 in Hs3'. pose proof (f_equal (fun x => getMachine (mpbase x)) Hs3') as Em. cbn in Em. subst m3'.
     destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & _ & _ & Ht & _ & _ & Hregs' & _ & _).
     rewrite Ht in Ht1. pose proof (f_equal mpbase Ht1) as Hb. pose proof (f_equal mpcsrs Ht1) as Hcs. cbn in Hb, Hcs. subst b_in1.
     cbn [getMachine] in Hr.
@@ -328,7 +392,7 @@ Section Final.
     { pose proof (f_equal r_mepc Hcs) as E. cbn in E. cbv [trap_hw_i] in E. cbn [h_mepc] in E.
       unfold regToZ_unsigned in E. rewrite <- E. apply land_m4. exact Hal. }
     refine (ecall_contract_from_roundtrip (MP := KCompile.mem32) (Regs := KCompile.localsL32) Dom UR addr s s'
-              (getMachine (mpbase sl)) m2 _ Rs Rs' Z0 Z1 _ Hdom Hcov).
+              (getMachine (mpbase sl)) m3 _ Rs Rs' Z0 Z1 _ Hdom Hcov).
     refine (conj _ (conj eq_refl (conj _ Hmem))).
     - intros r Hr0 N11.
       destruct (Z.eq_dec r 0) as [->|N0].

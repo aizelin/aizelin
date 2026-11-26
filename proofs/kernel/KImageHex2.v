@@ -46,7 +46,7 @@ Local Notation at_ l a := (sepclause_of_map (map.of_list_word_at a l)).
 (** Sans cela, l'unification déplie [instrs_kernel] (le compilateur) et [slice] (toute l'image) pour comparer des
     segments distincts. *)
 Local Opaque instrs_kernel finfo_kernel req_stack_size_kernel.
-Local Opaque slice prog_bytes words_bytes img_bytes entry_prog exit_prog_a0 tramp_prog prod_prog cons_prog msg_bytes snip_prog
+Local Opaque slice prog_bytes words_bytes img_bytes entry_prog exit_prog_a0 tramp_prog prod_prog cons_prog idle_prog msg_bytes snip_prog
   ctxs_img args_img.
 
 (** ** Chaque morceau de [Fk_img'] est son segment *)
@@ -63,6 +63,8 @@ Ltac prog_side2 :=
   | |- forall i, In i cons_prog -> _ => exact cons_valid
   | |- forall i, In i (snip_prog cfgP0) -> _ => exact snip_valid0
   | |- forall i, In i (snip_prog cfgP1) -> _ => exact snip_valid1
+  | |- forall i, In i (snip_prog cfgP2) -> _ => exact snip_valid2
+  | |- forall i, In i idle_prog -> _ => exact idle_valid
   | |- _ = _ => vm_compute; reflexivity
   | |- _ < _ => vm_compute; reflexivity
   | |- _ <= _ => vm_compute; discriminate
@@ -73,6 +75,12 @@ Lemma pc_snip0 : iff1 (at_ (prog_bytes (snip_prog cfgP0)) (Wd 0x60))
 Proof. apply program_of_bytes; prog_side2. Qed.
 Lemma pc_snip1 : iff1 (at_ (prog_bytes (snip_prog cfgP1)) (Wd 0x9C))
   (compiler.SeparationLogic.program RV32IM (Wd 0x9C) (snip_prog cfgP1)).
+Proof. apply program_of_bytes; prog_side2. Qed.
+Lemma pc_snip2 : iff1 (at_ (prog_bytes (snip_prog cfgP2)) (Wd 0x7C0))
+  (compiler.SeparationLogic.program RV32IM (Wd 0x7C0) (snip_prog cfgP2)).
+Proof. apply program_of_bytes; prog_side2. Qed.
+Lemma pc_idle : iff1 (at_ (prog_bytes idle_prog) (Wd 0x1C00))
+  (compiler.SeparationLogic.program RV32IM (Wd 0x1C00) idle_prog).
 Proof. apply program_of_bytes; prog_side2. Qed.
 Lemma pc_entry : iff1 (at_ (prog_bytes (entry_prog 172)) (Wd 0x100))
   (compiler.SeparationLogic.program RV32IM (Wd 0x100) (entry_prog 172)).
@@ -94,7 +102,7 @@ Lemma pc_cons : iff1 (at_ (prog_bytes cons_prog) (Wd 0x3000))
 Proof. apply program_of_bytes; prog_side2. Qed.
 Lemma pc_ctxs : iff1 (at_ (words_bytes ctxs_img) (Wd 0x840)) (array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0x840) ctxs_img).
 Proof. apply scalars_of_words. vm_compute. reflexivity. Qed.
-Lemma pc_doms : iff1 (at_ (words_bytes [Wd 0; Wd 1]) (Wd 0xA40)) (array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0xA40) [Wd 0; Wd 1]).
+Lemma pc_doms : iff1 (at_ (words_bytes [Wd 0; Wd 1; Wd 2]) (Wd 0xA40)) (array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0xA40) [Wd 0; Wd 1; Wd 2]).
 Proof. apply scalars_of_words. vm_compute. reflexivity. Qed.
 Lemma pc_srcs : iff1 (at_ (words_bytes [Wd 0; Wd 1]) (Wd 0xA50)) (array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0xA50) [Wd 0; Wd 1]).
 Proof. apply scalars_of_words. vm_compute. reflexivity. Qed.
@@ -119,6 +127,8 @@ Proof.
   constructor; [reflexivity|].
   constructor; [exact pc_kernel|].
   constructor; [reflexivity|].
+  constructor; [exact pc_snip2|].
+  constructor; [reflexivity|].
   constructor; [exact cur_of_bytes|].
   constructor; [reflexivity|].
   constructor; [exact pc_ctxs|].
@@ -134,6 +144,8 @@ Proof.
   constructor; [reflexivity|].
   constructor; [exact pc_args|].
   constructor; [reflexivity|].
+  constructor; [exact pc_idle|].
+  constructor; [reflexivity|].
   constructor; [exact pc_prod|].
   constructor; [reflexivity|].
   constructor; [exact pc_msg|].
@@ -148,7 +160,7 @@ Proof.
   etransitivity; [exact (segs_sep_as _ _ pieces_ok)|].
   cbv [plist pieces].
   unfold Fk_img', Aker_img', R_img, Bker, KArrs, RdataK, RexE, RexecKx, RexecK, RuserCode, RsnipK, imgR00.
-  rewrite Ht, Hr, Hu1, Hu2, Hs0, Hs1.
+  rewrite Ht, Hr, Hu1, Hu2, Hu3, Hs0, Hs1, Hs2.
   cancel.
 Qed.
 

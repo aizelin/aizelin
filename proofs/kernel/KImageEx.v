@@ -102,6 +102,7 @@ Proof.
 Qed.
 
 Definition qs_img : list (list word * list word) := [([], List.repeat (Wd 0) 4); ([], List.repeat (Wd 0) 4)].
+(* le bloc {cur, np} du noyau : np = 3 *)
 Definition args_img : list word := args8 (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) (N2W 2) (N2W 4).
 
 Lemma E_kprog : Ex (Ur 640 1820) (compiler.SeparationLogic.program RV32IM (Wd 640) instrs_kernel).
@@ -133,6 +134,7 @@ Lemma Ht : tramp_of (Wd 256) 172 = Wd 592. Proof. vm_compute. reflexivity. Qed.
 Lemma Hr : ret_of (Wd 256) = Wd 424. Proof. vm_compute. reflexivity. Qed.
 Lemma Hu1 : (ZToReg 0x2000 : word) = Wd 8192. Proof. vm_compute. reflexivity. Qed.
 Lemma Hu2 : (ZToReg 0x3000 : word) = Wd 12288. Proof. vm_compute. reflexivity. Qed.
+Lemma Hu3 : (ZToReg 0x1C00 : word) = Wd 7168. Proof. vm_compute. reflexivity. Qed.
 
 Lemma E_entry : Ex (Ur 256 424) (compiler.SeparationLogic.program RV32IM (Wd 256) (entry_prog 172)).
 Proof.
@@ -159,10 +161,16 @@ Proof.
   pose proof (ex_prog_at 12288 cons_prog cons_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_cons; lia)) as E.
   rewrite len_cons in E. exact E.
 Qed.
+Lemma E_idle : Ex (Ur 7168 7188) (compiler.SeparationLogic.program RV32IM (Wd 7168) idle_prog).
+Proof.
+  pose proof (ex_prog_at 7168 idle_prog idle_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_idle; lia)) as E.
+  rewrite len_idle in E. exact E.
+Qed.
 
 (** C4c : les deux routines de réglage PMP, [0x60, 0x9C) et [0x9C, 0xD8). *)
 Lemma Hs0 : (ZToReg 0x60 : word) = Wd 96. Proof. vm_compute. reflexivity. Qed.
 Lemma Hs1 : (ZToReg 0x9C : word) = Wd 156. Proof. vm_compute. reflexivity. Qed.
+Lemma Hs2 : (ZToReg 0x7C0 : word) = Wd 1984. Proof. vm_compute. reflexivity. Qed.
 Lemma E_snip0 : Ex (Ur 96 156) (compiler.SeparationLogic.program RV32IM (Wd 96) (snip_prog cfgP0)).
 Proof.
   pose proof (ex_prog_at 96 (snip_prog cfgP0) snip_valid0 ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_snip0; lia)) as E.
@@ -173,17 +181,25 @@ Proof.
   pose proof (ex_prog_at 156 (snip_prog cfgP1) snip_valid1 ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_snip1; lia)) as E.
   rewrite len_snip1 in E. exact E.
 Qed.
+Lemma E_snip2 : Ex (Ur 1984 2044) (compiler.SeparationLogic.program RV32IM (Wd 1984) (snip_prog cfgP2)).
+Proof.
+  pose proof (ex_prog_at 1984 (snip_prog cfgP2) snip_valid2 ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_snip2; lia)) as E.
+  rewrite len_snip2 in E. exact E.
+Qed.
 
 Definition Scode (x : word) : Prop :=
-  Ur 96 216 x \/ Ur 256 424 x \/ Ur 424 580 x \/ Ur 592 628 x \/ Ur 8192 8348 x \/ Ur 12288 12412 x.
+  Ur 96 216 x \/ Ur 256 424 x \/ Ur 424 580 x \/ Ur 592 628 x \/ Ur 8192 8348 x \/ Ur 12288 12412 x \/
+  Ur 1984 2044 x \/ Ur 7168 7188 x.
 
 Lemma E_rexe : Ex Scode (RexE (Wd 256) 172 864).
 Proof.
-  unfold RexE, RexecKx, RexecK, RuserCode, RsnipK. rewrite Ht, Hr, Hu1, Hu2, Hs0, Hs1.
-  pose proof (Ex_sep _ _ _ _ E_snip0 E_snip1 ltac:(dj)) as Es.
+  unfold RexE, RexecKx, RexecK, RuserCode, RsnipK. rewrite Ht, Hr, Hu1, Hu2, Hu3, Hs0, Hs1, Hs2.
+  pose proof (Ex_sep _ _ _ _ E_snip1 E_snip2 ltac:(dj)) as Es12.
+  pose proof (Ex_sep _ _ _ _ E_snip0 Es12 ltac:(dj)) as Es.
   pose proof (Ex_sep _ _ _ _ E_exit Es ltac:(dj)) as Ee.
   pose proof (Ex_sep _ _ _ _ E_tramp Ee ltac:(dj)) as Ea.
-  pose proof (Ex_sep _ _ _ _ E_prod E_cons ltac:(dj)) as Eb.
+  pose proof (Ex_sep _ _ _ _ E_cons E_idle ltac:(dj)) as Ebi.
+  pose proof (Ex_sep _ _ _ _ E_prod Ebi ltac:(dj)) as Eb.
   pose proof (Ex_sep _ _ _ _ E_entry Eb ltac:(dj)) as Ec.
   pose proof (Ex_sep _ _ _ _ Ea Ec ltac:(dj)) as Ed.
   eapply Ex_mono; [|exact Ed]. intros x Hx. unfold Scode. unfold Ur in *.
@@ -218,17 +234,17 @@ Proof.
 Qed.
 
 Lemma E_bker : Ex (Ur 2048 2664)
-  (Bker (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) (Wd 0) ctxs_img qs_img [Wd 0; Wd 1] [Wd 0; Wd 1] [Wd 1; Wd 0] 2%nat 4%nat).
+  (Bker (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) (Wd 0) ctxs_img qs_img [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 1] [Wd 1; Wd 0] 3%nat 4%nat).
 Proof.
   unfold Bker, KArrs.
   assert (Hc : (Wd 0x800 + bits.of_Z 32 4)%Zmod = Wd 0x804) by (vm_compute; reflexivity).
   rewrite Hc.
   pose proof (E_scal 0x800 (Wd 0) ltac:(lia) ltac:(lia)) as E1.
-  pose proof (E_scal 0x804 (N2W 2) ltac:(lia) ltac:(lia)) as E2.
+  pose proof (E_scal 0x804 (N2W 3) ltac:(lia) ltac:(lia)) as E2.
   pose proof (ex_scalars_at 0x840 ctxs_img ltac:(lia) ltac:(rewrite ctxs_img_length; lia)) as E3.
   rewrite ctxs_img_length in E3.
   pose proof E_qs as E4.
-  pose proof (ex_scalars_at 0xA40 [Wd 0; Wd 1] ltac:(lia) ltac:(cbn [length]; lia)) as E5.
+  pose proof (ex_scalars_at 0xA40 [Wd 0; Wd 1; Wd 2] ltac:(lia) ltac:(cbn [length]; lia)) as E5.
   pose proof (ex_scalars_at 0xA50 [Wd 0; Wd 1] ltac:(lia) ltac:(cbn [length]; lia)) as E6.
   pose proof (ex_scalars_at 0xA60 [Wd 1; Wd 0] ltac:(lia) ltac:(cbn [length]; lia)) as E7.
   cbn [length] in E5, E6, E7.
@@ -254,7 +270,7 @@ Qed.
 Definition Fk_img : mem32 -> Prop :=
   Fk (Wd 0x280) (Wd 0x1000) (Wd 0x1800) args_img (Wd 0x100) 172 864 imgR00
      (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) (Wd 0) ctxs_img qs_img
-     [Wd 0; Wd 1] [Wd 0; Wd 1] [Wd 1; Wd 0] 2%nat 4%nat.
+     [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 1] [Wd 1; Wd 0] 3%nat 4%nat.
 
 Lemma E_fk : Ex (Ur 0 16384) Fk_img.
 Proof.
@@ -279,7 +295,7 @@ Qed.
 Definition rangeW (lo hi : Z) : list word := List.map (fun n => Wd (lo + Z.of_nat n)) (List.seq 0 (Z.to_nat (hi - lo))).
 
 Definition xs_img : list word :=
-  rangeW 96 216 ++ rangeW 256 628 ++ rangeW 640 1820 ++ rangeW 8192 8348 ++ rangeW 12288 12412.
+  rangeW 96 216 ++ rangeW 256 628 ++ rangeW 640 1820 ++ rangeW 1984 2044 ++ rangeW 7168 7188 ++ rangeW 8192 8348 ++ rangeW 12288 12412.
 
 Lemma In_rangeW lo hi x : Ur lo hi x -> In x (rangeW lo hi).
 Proof.
@@ -294,14 +310,8 @@ Lemma Scode2_In x : Scode2 x -> In x xs_img.
 Proof.
   unfold Scode2, Scode, xs_img. intros H.
   repeat rewrite in_app_iff.
-  destruct H as [ H | [ H | [ H | [ H | [ H | [ H | H ] ] ] ] ] ].
-  - right; right; left. apply In_rangeW. exact H.
-  - left. apply In_rangeW. exact H.
-  - right; left. apply In_rangeW. unfold Ur in *. lia.
-  - right; left. apply In_rangeW. unfold Ur in *. lia.
-  - right; left. apply In_rangeW. unfold Ur in *. lia.
-  - right; right; right; left. apply In_rangeW. exact H.
-  - right; right; right; right. apply In_rangeW. exact H.
+  repeat match goal with H : _ \/ _ |- _ => destruct H as [H | H] end.
+  all: repeat first [ (apply In_rangeW; unfold Ur in *; lia) | (left; apply In_rangeW; unfold Ur in *; lia) | right ].
 Qed.
 
 Definition regs0 : @Interface.map.rep Z word KCompile.localsL32 :=
@@ -353,12 +363,9 @@ Qed.
 
 Lemma xs_img_lt x : In x xs_img -> Zmod.unsigned x < 32768.
 Proof.
-  unfold xs_img. repeat rewrite in_app_iff. intros [ H | [ H | [ H | [ H | H ] ] ] ].
-  - pose proof (In_rangeW_rev 96 216 x ltac:(lia) ltac:(lia) ltac:(lia) H); lia.
-  - pose proof (In_rangeW_rev 256 628 x ltac:(lia) ltac:(lia) ltac:(lia) H); lia.
-  - pose proof (In_rangeW_rev 640 1820 x ltac:(lia) ltac:(lia) ltac:(lia) H); lia.
-  - pose proof (In_rangeW_rev 8192 8348 x ltac:(lia) ltac:(lia) ltac:(lia) H); lia.
-  - pose proof (In_rangeW_rev 12288 12412 x ltac:(lia) ltac:(lia) ltac:(lia) H); lia.
+  unfold xs_img. repeat rewrite in_app_iff. intros H.
+  repeat match goal with H : _ \/ _ |- _ => destruct H as [H | H] end.
+  all: match goal with H : In ?y (rangeW ?lo ?hi) |- _ => pose proof (In_rangeW_rev lo hi y ltac:(lia) ltac:(lia) ltac:(lia) H); lia end.
 Qed.
 
 Lemma dynboot_img : exists m0 : RiscvMachine.RiscvMachine,

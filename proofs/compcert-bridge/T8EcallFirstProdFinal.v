@@ -62,9 +62,9 @@ Proof.
   assert (HUT := ecall_exec_t Hled_img imgP (stat2_img E_pcode_ex) ksafeGWS_img ltac:(vm_compute; reflexivity)
                    (cs_of (Wd 0) ctxs_img qs_img) (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 HD Hpa Hhi2 Hnpc Hu Hca Hpp
                    ltac:(exists []; apply CRnil)
-                   (diff_inv_hdiff _ (Wd 0) ctxs_img eq_refl ltac:(vm_compute in Hlt; exact Hlt) diff_inv_img)).
+                   (diff_inv_hdiff _ (Wd 0) ctxs_img eq_refl ltac:(first [lia | (vm_compute; lia)]) diff_inv_img)).
   assert (Hcfg : h_pmpcfg0 h2 = cfgP0).
-  { apply (proj1 Hpp). rewrite Hpc. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
+  { apply (proj1 (proj2 Hpp)). rewrite Hpc. unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia. }
   pose proof (UEnv_of_Dyn imgP (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 (stat2_img E_pcode_ex) HD Hhi2) as HE.
   destruct (ecall1_link_core m (h_pmpcfg0 h2) h2 mc _ (dyn_hw_ok _ _ _ _ _ _ _ _ HD) HE Hcfg Hpc Hnpc HUT (fun v H => proj1 H))
     as (s' & mu & mcu & t & DS & Qt & TS & Rmu & Hz & Hpcmu).
@@ -73,7 +73,7 @@ Proof.
   cbn in Er, Em, Ex, El, Epc.
   assert (Hale : Zmod.unsigned (RiscvMachine.getPc me) mod 4 = 0).
   { rewrite Hpe. unfold pcZ.
-    destruct Hsite as [ (E & _) | [ (E & _) | [ (E & _) | (E & _) ] ] ]; subst pcE;
+    destruct Hsite as [ (E & _) | [ (E & _) | [ (E & _) | [ (E & _) | ([E | E] & _) ] ] ] ]; subst pcE;
       rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); reflexivity. }
   assert (Halu : Zmod.unsigned (RiscvMachine.getPc mu) mod 4 = 0).
   { rewrite Hpcmu. unfold pcZ. rewrite unsigned_ZToReg32 by lia. reflexivity. }

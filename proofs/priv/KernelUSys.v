@@ -34,7 +34,7 @@ Require Import processor.KernelConf2.
 Require Import processor.KernelPhase.
 Require Import processor.KernelUT.
 Require Import processor.KernelUProd.
-Require Import processor.KernelUCons processor.KernelPmpProc.
+Require Import processor.KernelUCons processor.KernelPmpProc processor.KernelUIdle.
 Import ListNotations.
 
 Local Open Scope Z_scope.
@@ -47,31 +47,45 @@ Section Sys.
   Context {mmio_spec: MMIOSpec}.
   Local Notation sP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md).
 
-  (** Les points de reprise sains : (pc, ra, s0). *)
+  (** Les points de reprise sains : (pc, ra, s0).  Les trois derniers sont ceux du processus 2 (boucle [yield] à 0x1C00 :
+      départ, reprise après l'[ecall] de 0x1C04, reprise après celui de 0x1C0C). *)
   Definition USt3 (pc r1 r8: word) : Prop :=
     pc = pcZ 0x2000 \/
     (pc = pcZ 0x2078 /\ r1 = pcZ 0x2048 /\ exists s, r8 = ZToReg s /\ 0 <= s <= 19) \/
     (pc = pcZ 0x2098 /\ r1 = pcZ 0x206c /\ exists s, r8 = ZToReg s /\ 0 <= s <= 19) \/
     pc = pcZ 0x3000 \/
     (pc = pcZ 0x3068 /\ r1 = pcZ 0x3030) \/
-    (pc = pcZ 0x3078 /\ r1 = pcZ 0x304c).
+    (pc = pcZ 0x3078 /\ r1 = pcZ 0x304c) \/
+    pc = pcZ 0x1C00 \/ pc = pcZ 0x1C08 \/ pc = pcZ 0x1C10.
 
   (** Les points d'arrêt : adresse de l'[ecall] et registres. *)
   Definition TrapSite (pcE: Z) (r: Registers) : Prop :=
     (pcE = 0x2074 /\ SendRp r) \/ (pcE = 0x2094 /\ YieldRp r) \/
-    (pcE = 0x3064 /\ RecvRp r) \/ (pcE = 0x3074 /\ CYieldRp r).
+    (pcE = 0x3064 /\ RecvRp r) \/ (pcE = 0x3074 /\ CYieldRp r) \/ ((pcE = 0x1C04 \/ pcE = 0x1C0C) /\ IdleRp r).
+
+  (** La table processus -> configuration PMP, lue dans le pc : code du processus 2 sous 0x2000, du producteur sous 0x3000,
+      du consommateur au-dessus. *)
+  Definition CfgOfPc (pc c: Z) : Prop :=
+    (pc < 0x2000 -> c = cfgP2) /\ (0x2000 <= pc < 0x3000 -> c = cfgP0) /\ (0x3000 <= pc -> c = cfgP1).
+
+  Lemma cfgpc2 pc c : pc < 0x2000 -> c = cfgP2 -> CfgOfPc pc c.
+  Proof. intros H1 H2. repeat split; intros; first [lia | exact H2]. Qed.
+  Lemma cfgpc0 pc c : 0x2000 <= pc < 0x3000 -> c = cfgP0 -> CfgOfPc pc c.
+  Proof. intros H1 H2. repeat split; intros; first [lia | exact H2]. Qed.
+  Lemma cfgpc1 pc c : 0x3000 <= pc -> c = cfgP1 -> CfgOfPc pc c.
+  Proof. intros H1 H2. repeat split; intros; first [lia | exact H2]. Qed.
 
   (** Les états de trap, le journal valant [lg]. *)
   Definition TrapAny (lg: list LogItem) (h: HW) : MPrivMachine -> Prop :=
     fun t => exists m mc, TrapState h (sP m mc (of_hw h) User) t /\
       exists pcE, m.(RiscvMachine.getPc) = pcZ pcE /\ TrapSite pcE m.(RiscvMachine.getRegs) /\
-        ((pcE < 0x3000 -> h_pmpcfg0 h = cfgP0) /\ (0x3000 <= pcE -> h_pmpcfg0 h = cfgP1)) /\
+        CfgOfPc pcE (h_pmpcfg0 h) /\
         UEnv (h_pmpcfg0 h) m.(RiscvMachine.getMem) m.(RiscvMachine.getXAddrs) h /\
         m.(RiscvMachine.getLog) = lg.
 
   Lemma TrapAt_any pcE Rp E lg h t :
     TrapAt pcE Rp E lg h t -> (forall m x, E m x -> UEnv (h_pmpcfg0 h) m x h) -> (forall r, Rp r -> TrapSite pcE r) ->
-    ((pcE < 0x3000 -> h_pmpcfg0 h = cfgP0) /\ (0x3000 <= pcE -> h_pmpcfg0 h = cfgP1)) -> TrapAny lg h t.
+    CfgOfPc pcE (h_pmpcfg0 h) -> TrapAny lg h t.
   Proof.
     intros (m & mc & H1 & H2 & H3 & H4 & H5) HE HR Hsc. exists m, mc. refine (conj H1 _).
     exists pcE. refine (conj H2 (conj (HR _ H3) (conj Hsc (conj (HE _ _ H4) H5)))).
@@ -84,52 +98,66 @@ Section Sys.
 
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
 
-  (** La configuration PMP est celle du programme qui s'exécute : [pmpcfg0] vaut [cfgP0] dans le producteur
-      (pc < 0x3000) et [cfgP1] dans le consommateur. *)
-  Definition PmpPc (pc: word) (h: HW) : Prop :=
-    (Zmod.unsigned pc < 0x3000 -> h_pmpcfg0 h = cfgP0) /\ (0x3000 <= Zmod.unsigned pc -> h_pmpcfg0 h = cfgP1).
+  (** La configuration PMP est celle du programme qui s'exécute : [pmpcfg0] vaut [cfgP2] dans le processus 2 (pc < 0x2000),
+      [cfgP0] dans le producteur et [cfgP1] dans le consommateur. *)
+  Definition PmpPc (pc: word) (h: HW) : Prop := CfgOfPc (Zmod.unsigned pc) (h_pmpcfg0 h).
 
   Lemma user_UT regs pc mem xa lg h :
     UEnv (h_pmpcfg0 h) mem xa h -> PmpPc pc h -> USt3 pc (getReg regs 1) (getReg regs 8) ->
     UTs (USt pc regs mem xa lg h) (TrapAny (phase_log pc regs lg) h).
   Proof.
-    intros HE (Hp0 & Hp1) H.
+    intros HE (Hp2 & Hp0 & Hp1) H.
     assert (key: forall c, h_pmpcfg0 h = c -> UEnv c mem xa h) by (intros c Hc; rewrite <- Hc; exact HE).
     assert (lift: forall c m x, h_pmpcfg0 h = c -> UEnv c m x h -> UEnv (h_pmpcfg0 h) m x h)
       by (intros c m x Hc HH; rewrite Hc; exact HH).
     assert (Hu: forall v, 0 <= v < 2 ^ 32 -> Zmod.unsigned (pcZ v) = v)
       by (intros v Hv; unfold pcZ; apply unsigned_ZToReg32; exact Hv).
-    destruct H as [-> | [(-> & Hra & s & Hs & Hr) | [(-> & Hra & s & Hs & Hr) | [-> | [(-> & Hra) | (-> & Hra)]]]]].
+    destruct H as [-> | [(-> & Hra & s & Hs & Hr) | [(-> & Hra & s & Hs & Hr) | [-> | [(-> & Hra) | [(-> & Hra) | [-> | [-> | ->]]]]]]]].
     - assert (Hc0: h_pmpcfg0 h = cfgP0) by (apply Hp0; rewrite Hu by lia; lia).
       eapply UTs_weak; [exact (phase_start regs mem xa lg h (key _ Hc0))|].
       intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 H) _ _);
       [ (intros r Hr; left; exact (conj eq_refl (proj1 Hr)))
-      | split; [ intros _; exact Hc0 | intros Hge; exfalso; lia ] ].
+      | apply cfgpc0; [lia | exact Hc0] ].
     - assert (Hc0: h_pmpcfg0 h = cfgP0) by (apply Hp0; rewrite Hu by lia; lia).
       eapply UTs_weak; [exact (phase_send_resume regs mem xa lg h s (getReg regs 11) (key _ Hc0) Hra Hs Hr eq_refl)|].
       intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 (EqEnv_UEnv _ _ _ _ (key _ Hc0) m x H)) _ _);
       [ (intros r Hr'; right; left; exact (conj eq_refl (proj1 Hr')))
-      | split; [ intros _; exact Hc0 | intros Hge; exfalso; lia ] ].
+      | apply cfgpc0; [lia | exact Hc0] ].
     - assert (Hc0: h_pmpcfg0 h = cfgP0) by (apply Hp0; rewrite Hu by lia; lia).
       eapply UTs_weak; [exact (phase_yield_resume regs mem xa lg h s (key _ Hc0) Hra Hs Hr)|].
       intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc0 (EqEnv_UEnv _ _ _ _ (key _ Hc0) m x H)) _ _);
       [ (intros r Hr'; left; exact (conj eq_refl (proj1 Hr')))
-      | split; [ intros _; exact Hc0 | intros Hge; exfalso; lia ] ].
+      | apply cfgpc0; [lia | exact Hc0] ].
     - assert (Hc1: h_pmpcfg0 h = cfgP1) by (apply Hp1; rewrite Hu by lia; lia).
       eapply UTs_weak; [exact (cphase_start regs mem xa lg h (key _ Hc1))|].
       intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc1 H) _ _);
       [ (intros r Hr'; right; right; left; exact (conj eq_refl (proj1 Hr')))
-      | split; [ intros Hlt; exfalso; lia | intros _; exact Hc1 ] ].
+      | apply cfgpc1; [lia | exact Hc1] ].
     - assert (Hc1: h_pmpcfg0 h = cfgP1) by (apply Hp1; rewrite Hu by lia; lia).
       eapply UTs_weak; [exact (cphase_after_recv Hled regs mem xa lg h (key _ Hc1) Hra)|].
       intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc1 H) _ _);
-      [ (intros r Hr'; right; right; right; exact (conj eq_refl (proj1 Hr')))
-      | split; [ intros Hlt; exfalso; lia | intros _; exact Hc1 ] ].
+      [ (intros r Hr'; right; right; right; left; exact (conj eq_refl (proj1 Hr')))
+      | apply cfgpc1; [lia | exact Hc1] ].
     - assert (Hc1: h_pmpcfg0 h = cfgP1) by (apply Hp1; rewrite Hu by lia; lia).
       eapply UTs_weak; [exact (cphase_yield_resume regs mem xa lg h (key _ Hc1) Hra)|].
       intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc1 (EqEnv_UEnv _ _ _ _ (key _ Hc1) m x H)) _ _);
       [ (intros r Hr'; right; right; left; exact (conj eq_refl (proj1 Hr')))
-      | split; [ intros Hlt; exfalso; lia | intros _; exact Hc1 ] ].
+      | apply cfgpc1; [lia | exact Hc1] ].
+    - assert (Hc2: h_pmpcfg0 h = cfgP2) by (apply Hp2; rewrite Hu by lia; lia).
+      eapply UTs_weak; [exact (iphase_start regs mem xa lg h (key _ Hc2))|].
+      intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
+      [ (intros r Hr'; right; right; right; right; exact (conj (or_introl eq_refl) Hr'))
+      | apply cfgpc2; [lia | exact Hc2] ].
+    - assert (Hc2: h_pmpcfg0 h = cfgP2) by (apply Hp2; rewrite Hu by lia; lia).
+      eapply UTs_weak; [exact (iphase_resume regs mem xa lg h (key _ Hc2))|].
+      intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
+      [ (intros r Hr'; right; right; right; right; exact (conj (or_intror eq_refl) Hr'))
+      | apply cfgpc2; [lia | exact Hc2] ].
+    - assert (Hc2: h_pmpcfg0 h = cfgP2) by (apply Hp2; rewrite Hu by lia; lia).
+      eapply UTs_weak; [exact (iphase_resume2 regs mem xa lg h (key _ Hc2))|].
+      intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
+      [ (intros r Hr'; right; right; right; right; exact (conj (or_introl eq_refl) Hr'))
+      | apply cfgpc2; [lia | exact Hc2] ].
   Qed.
 End Sys.
 
@@ -142,11 +170,14 @@ Theorem user_store_confined (h: HW) (addr sz: Z) :
   (h_pmpcfg0 h = cfgP0 /\ 0x4000 <= addr /\ addr + sz <= 0x6000) \/
   (h_pmpcfg0 h = cfgP1 /\ 0x6000 <= addr /\ addr + sz <= 0x10013000).
 Proof.
-  intros [(C & A0 & A1 & A2 & A3) | (C & A0 & A1 & A2 & A3)] Hsz H.
+  intros [(C & A0 & A1 & A2 & A3) | [(C & A0 & A1 & A2 & A3) | (C & A0 & A1 & A2 & A3)]] Hsz H.
   - left. refine (conj C _). cbv [pmp_okR of_hw] in H. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in H.
     rewrite A0, A1, A2, A3, C in H. exact (pmp_p0_store_confined addr sz Hsz H).
   - right. refine (conj C _). cbv [pmp_okR of_hw] in H. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in H.
     rewrite A0, A1, A2, A3, C in H. exact (pmp_p1_store_confined addr sz Hsz H).
+  - exfalso. cbv [pmp_okR of_hw] in H. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in H.
+    rewrite A0, A1, A2, A3, C in H. fold (pmpP cfgP2 User Store addr sz) in H.
+    rewrite pmp_p2_store_none in H by exact Hsz. discriminate H.
 Qed.
 
 (** C4c : de même, un chargement permis en mode U tombe dans le code ou la pile du processus, et un fetch permis
@@ -154,25 +185,32 @@ Qed.
 Theorem user_load_confined (h: HW) (addr sz: Z) :
   PmpAny h -> 1 <= sz -> pmp_okR (of_hw h) User Load addr sz = true ->
   (h_pmpcfg0 h = cfgP0 /\ ((0x2000 <= addr /\ addr + sz <= 0x3000) \/ (0x4000 <= addr /\ addr + sz <= 0x6000))) \/
-  (h_pmpcfg0 h = cfgP1 /\ ((0x3000 <= addr /\ addr + sz <= 0x4000) \/ (0x6000 <= addr /\ addr + sz <= 0x10013000))).
+  (h_pmpcfg0 h = cfgP1 /\ ((0x3000 <= addr /\ addr + sz <= 0x4000) \/ (0x6000 <= addr /\ addr + sz <= 0x10013000))) \/
+  (h_pmpcfg0 h = cfgP2 /\ 0x1C00 <= addr /\ addr + sz <= 0x1E00).
 Proof.
-  intros [(C & A0 & A1 & A2 & A3) | (C & A0 & A1 & A2 & A3)] Hsz H.
+  intros [(C & A0 & A1 & A2 & A3) | [(C & A0 & A1 & A2 & A3) | (C & A0 & A1 & A2 & A3)]] Hsz H.
   - left. refine (conj C _). cbv [pmp_okR of_hw] in H. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in H.
     rewrite A0, A1, A2, A3, C in H. exact (pmp_p0_load_confined addr sz Hsz H).
-  - right. refine (conj C _). cbv [pmp_okR of_hw] in H. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in H.
+  - right; left. refine (conj C _). cbv [pmp_okR of_hw] in H. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in H.
     rewrite A0, A1, A2, A3, C in H. exact (pmp_p1_load_confined addr sz Hsz H).
+  - right; right. refine (conj C _). cbv [pmp_okR of_hw] in H. cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in H.
+    rewrite A0, A1, A2, A3, C in H. exact (pmp_p2_load_confined addr sz Hsz H).
 Qed.
 
 Theorem user_fetch_confined (h: HW) (addr: Z) :
   PmpAny h -> pmp_fetchR (of_hw h) User addr = true ->
   (h_pmpcfg0 h = cfgP0 /\ 0x2000 <= addr /\ addr + 4 <= 0x3000) \/
-  (h_pmpcfg0 h = cfgP1 /\ 0x3000 <= addr /\ addr + 4 <= 0x4000).
+  (h_pmpcfg0 h = cfgP1 /\ 0x3000 <= addr /\ addr + 4 <= 0x4000) \/
+  (h_pmpcfg0 h = cfgP2 /\ 0x1C00 <= addr /\ addr + 4 <= 0x1E00).
 Proof.
-  intros [(C & A0 & A1 & A2 & A3) | (C & A0 & A1 & A2 & A3)] H.
+  intros [(C & A0 & A1 & A2 & A3) | [(C & A0 & A1 & A2 & A3) | (C & A0 & A1 & A2 & A3)]] H.
   - left. refine (conj C _). cbv [pmp_fetchR pmp_gate pmp_okR of_hw] in H.
     cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in H.
     rewrite A0, A1, A2, A3, C in H. exact (pmp_p0_fetch_confined addr 4 ltac:(lia) H).
-  - right. refine (conj C _). cbv [pmp_fetchR pmp_gate pmp_okR of_hw] in H.
+  - right; left. refine (conj C _). cbv [pmp_fetchR pmp_gate pmp_okR of_hw] in H.
     cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in H.
     rewrite A0, A1, A2, A3, C in H. exact (pmp_p1_fetch_confined addr 4 ltac:(lia) H).
+  - right; right. refine (conj C _). cbv [pmp_fetchR pmp_gate pmp_okR of_hw] in H.
+    cbn [r_pmpcfg0 r_pmpaddr0 r_pmpaddr1 r_pmpaddr2 r_pmpaddr3] in H.
+    rewrite A0, A1, A2, A3, C in H. exact (pmp_p2_fetch_confined addr 4 ltac:(lia) H).
 Qed.

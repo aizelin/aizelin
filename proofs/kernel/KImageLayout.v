@@ -51,20 +51,25 @@ End Avoid.
 Section Snip.
   Local Notation word := (bits 32).
 
-  (** C4c : les deux routines de réglage PMP occupent [0x60, 0xD8). *)
+  (** C4c : les routines de réglage PMP des processus 0 et 1 occupent [0x60, 0xD8), celle du processus 2 [0x7C0, 0x800). *)
   Lemma snip_end0 : Zmod.unsigned (ZToReg 0x60 : word) + 4 * Z.of_nat (length (snip_prog cfgP0)) = 0x9C.
   Proof. vm_compute. reflexivity. Qed.
   Lemma snip_end1 : Zmod.unsigned (ZToReg 0x9C : word) + 4 * Z.of_nat (length (snip_prog cfgP1)) = 0xD8.
   Proof. vm_compute. reflexivity. Qed.
 
-  Lemma Below_snip lo : 0xD8 <= lo -> lo <= 2 ^ 32 -> Below lo RsnipK.
+  Lemma snip_end2 : Zmod.unsigned (ZToReg 0x7C0 : word) + 4 * Z.of_nat (length (snip_prog cfgP2)) = 0x7FC.
+  Proof. vm_compute. reflexivity. Qed.
+
+  Lemma Below_snip lo : 0x800 <= lo -> lo <= 2 ^ 32 -> Below lo RsnipK.
   Proof.
     intros H1 H2. unfold RsnipK. apply Below_sep.
     - eapply Below_of_Rg'; [apply Dom_program|lia| |exact H2]. match goal with |- ?a <= _ => replace a with 0x9C by (vm_compute; reflexivity) end. lia.
-    - eapply Below_of_Rg'; [apply Dom_program|lia| |exact H2]. match goal with |- ?a <= _ => replace a with 0xD8 by (vm_compute; reflexivity) end. lia.
+    - apply Below_sep.
+      + eapply Below_of_Rg'; [apply Dom_program|lia| |exact H2]. match goal with |- ?a <= _ => replace a with 0xD8 by (vm_compute; reflexivity) end. lia.
+      + eapply Below_of_Rg'; [apply Dom_program|lia| |exact H2]. match goal with |- ?a <= _ => replace a with 0x7FC by (vm_compute; reflexivity) end. lia.
   Qed.
 
-  Lemma Avoid_snip lo hi : 0xD8 <= lo \/ hi <= 0x60 -> Avoid lo hi RsnipK.
+  Lemma Avoid_snip lo hi : 0x800 <= lo \/ hi <= 0x60 -> Avoid lo hi RsnipK.
   Proof.
     intros H. unfold RsnipK. apply Avoid_sep.
     - eapply Avoid_of_Rg; [apply Dom_program|lia| |].
@@ -72,11 +77,17 @@ Section Snip.
       + lazymatch goal with |- ?x <= _ \/ _ <= ?y =>
           replace x with 0x9C by (vm_compute; reflexivity); replace y with 0x60 by (vm_compute; reflexivity) end.
         lia.
-    - eapply Avoid_of_Rg; [apply Dom_program|lia| |].
-      + match goal with |- ?a <= _ => replace a with 0xD8 by (vm_compute; reflexivity) end. lia.
-      + lazymatch goal with |- ?x <= _ \/ _ <= ?y =>
-          replace x with 0xD8 by (vm_compute; reflexivity); replace y with 0x9C by (vm_compute; reflexivity) end.
-        lia.
+    - apply Avoid_sep.
+      + eapply Avoid_of_Rg; [apply Dom_program|lia| |].
+        * match goal with |- ?a <= _ => replace a with 0xD8 by (vm_compute; reflexivity) end. lia.
+        * lazymatch goal with |- ?x <= _ \/ _ <= ?y =>
+            replace x with 0xD8 by (vm_compute; reflexivity); replace y with 0x9C by (vm_compute; reflexivity) end.
+          lia.
+      + eapply Avoid_of_Rg; [apply Dom_program|lia| |].
+        * match goal with |- ?a <= _ => replace a with 0x7FC by (vm_compute; reflexivity) end. lia.
+        * lazymatch goal with |- ?x <= _ \/ _ <= ?y =>
+            replace x with 0x7FC by (vm_compute; reflexivity); replace y with 0x7C0 by (vm_compute; reflexivity) end.
+          lia.
   Qed.
 End Snip.
 
@@ -93,10 +104,11 @@ Section FkBelow.
     Zmod.unsigned slo + Zmod.unsigned (Zmod.sub shi slo) <= lo ->
     Zmod.unsigned shi + 4 * 8 <= lo ->
     Zmod.unsigned (tramp_of entry ie) + 4 * Z.of_nat (length (tramp_prog it)) <= lo ->
-    Zmod.unsigned (ret_of entry) + 4 * Z.of_nat (length exit_prog_a0) <= lo -> 0xD8 <= lo ->
+    Zmod.unsigned (ret_of entry) + 4 * Z.of_nat (length exit_prog_a0) <= lo -> 0x800 <= lo ->
     Zmod.unsigned entry + 4 * Z.of_nat (length (entry_prog ie)) <= lo ->
     Zmod.unsigned (ZToReg 0x2000 : word) + 4 * Z.of_nat (length prod_prog) <= lo ->
     Zmod.unsigned (ZToReg 0x3000 : word) + 4 * Z.of_nat (length cons_prog) <= lo ->
+    Zmod.unsigned (ZToReg 0x1C00 : word) + 4 * Z.of_nat (length idle_prog) <= lo ->
     Zmod.unsigned cur + 4 <= lo -> Zmod.unsigned (Zmod.add cur (bits.of_Z 32 4)) + 4 <= lo ->
     Zmod.unsigned cbase + 4 * Z.of_nat (length ctxs) <= lo ->
     Zmod.unsigned qbase + 4 * (Z.of_nat capn + 1) * Z.of_nat (length qs) <= lo ->
@@ -105,7 +117,7 @@ Section FkBelow.
     Zmod.unsigned tdst + 4 * Z.of_nat (length dsts) <= lo ->
     Below lo (Fk pf slo shi args entry ie it R00 cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn capn).
   Proof.
-    intros Hlo Hargs HR00 Hq Hcap Hk Hst Hargsb Htr Hex Hsn Hen Hpr Hco Hc1 Hc2 Hcb Hqb Hdb Hsb Htb.
+    intros Hlo Hargs HR00 Hq Hcap Hk Hst Hargsb Htr Hex Hsn Hen Hpr Hco Hid Hc1 Hc2 Hcb Hqb Hdb Hsb Htb.
     assert (Hpos : forall n, 0 <= 4 * Z.of_nat n) by (intros; lia).
     unfold Fk, Aker, Bker, RdataK, RexE, RexecKx, RexecK, RuserCode.
     apply Below_sep.
@@ -125,7 +137,9 @@ Section FkBelow.
           -- eapply Below_of_Rg'; [apply Dom_program|lia|exact Hen|exact Hlo].
           -- apply Below_sep.
              ++ eapply Below_of_Rg'; [apply Dom_program|lia|exact Hpr|exact Hlo].
-             ++ eapply Below_of_Rg'; [apply Dom_program|lia|exact Hco|exact Hlo].
+             ++ apply Below_sep.
+                ** eapply Below_of_Rg'; [apply Dom_program|lia|exact Hco|exact Hlo].
+                ** eapply Below_of_Rg'; [apply Dom_program|lia|exact Hid|exact Hlo].
     - apply Below_sep.
       + apply Below_sep.
         * eapply Below_of_Rg'; [apply Dom_scalar32|lia|exact Hc1|exact Hlo].
@@ -137,13 +151,14 @@ Section FkBelow.
     lo <= 2 ^ 32 ->
     Zmod.unsigned pf + 4 * Z.of_nat (length instrs_kernel) <= lo ->
     Zmod.unsigned (tramp_of entry ie) + 4 * Z.of_nat (length (tramp_prog it)) <= lo ->
-    Zmod.unsigned (ret_of entry) + 4 * Z.of_nat (length exit_prog_a0) <= lo -> 0xD8 <= lo ->
+    Zmod.unsigned (ret_of entry) + 4 * Z.of_nat (length exit_prog_a0) <= lo -> 0x800 <= lo ->
     Zmod.unsigned entry + 4 * Z.of_nat (length (entry_prog ie)) <= lo ->
     Zmod.unsigned (ZToReg 0x2000 : word) + 4 * Z.of_nat (length prod_prog) <= lo ->
     Zmod.unsigned (ZToReg 0x3000 : word) + 4 * Z.of_nat (length cons_prog) <= lo ->
+    Zmod.unsigned (ZToReg 0x1C00 : word) + 4 * Z.of_nat (length idle_prog) <= lo ->
     Below lo (Pcode pf entry ie it).
   Proof.
-    intros Hlo Hk Htr Hex Hsn Hen Hpr Hco.
+    intros Hlo Hk Htr Hex Hsn Hen Hpr Hco Hid.
     unfold Pcode, RexE, RexecKx, RexecK, RuserCode.
     apply Below_sep.
     - eapply Below_of_Rg'; [apply Dom_program|lia|exact Hk|exact Hlo].
@@ -155,7 +170,9 @@ Section FkBelow.
         * eapply Below_of_Rg'; [apply Dom_program|lia|exact Hen|exact Hlo].
         * apply Below_sep.
           -- eapply Below_of_Rg'; [apply Dom_program|lia|exact Hpr|exact Hlo].
-          -- eapply Below_of_Rg'; [apply Dom_program|lia|exact Hco|exact Hlo].
+          -- apply Below_sep.
+             ++ eapply Below_of_Rg'; [apply Dom_program|lia|exact Hco|exact Hlo].
+             ++ eapply Below_of_Rg'; [apply Dom_program|lia|exact Hid|exact Hlo].
   Qed.
 
   (** La borne [Hklt] de [Stat] pour des données quelconques de bonne forme. *)
@@ -176,16 +193,18 @@ Section FkBelow.
     (Zmod.unsigned (tramp_of entry ie) + 4 * Z.of_nat (length (tramp_prog it)) <= lo \/ hi <= Zmod.unsigned (tramp_of entry ie)) ->
     Zmod.unsigned (ret_of entry) + 4 * Z.of_nat (length exit_prog_a0) <= 2 ^ 32 ->
     (Zmod.unsigned (ret_of entry) + 4 * Z.of_nat (length exit_prog_a0) <= lo \/ hi <= Zmod.unsigned (ret_of entry)) ->
-    (0xD8 <= lo \/ hi <= 0x60) ->
+    (0x800 <= lo \/ hi <= 0x60) ->
     Zmod.unsigned entry + 4 * Z.of_nat (length (entry_prog ie)) <= 2 ^ 32 ->
     (Zmod.unsigned entry + 4 * Z.of_nat (length (entry_prog ie)) <= lo \/ hi <= Zmod.unsigned entry) ->
     Zmod.unsigned (ZToReg 0x2000 : word) + 4 * Z.of_nat (length prod_prog) <= 2 ^ 32 ->
     (Zmod.unsigned (ZToReg 0x2000 : word) + 4 * Z.of_nat (length prod_prog) <= lo \/ hi <= Zmod.unsigned (ZToReg 0x2000 : word)) ->
     Zmod.unsigned (ZToReg 0x3000 : word) + 4 * Z.of_nat (length cons_prog) <= 2 ^ 32 ->
     (Zmod.unsigned (ZToReg 0x3000 : word) + 4 * Z.of_nat (length cons_prog) <= lo \/ hi <= Zmod.unsigned (ZToReg 0x3000 : word)) ->
+    Zmod.unsigned (ZToReg 0x1C00 : word) + 4 * Z.of_nat (length idle_prog) <= 2 ^ 32 ->
+    (Zmod.unsigned (ZToReg 0x1C00 : word) + 4 * Z.of_nat (length idle_prog) <= lo \/ hi <= Zmod.unsigned (ZToReg 0x1C00 : word)) ->
     Avoid lo hi (Pcode pf entry ie it).
   Proof.
-    intros W1 D1 W2 D2 W3 D3 Dsn W4 D4 W5 D5 W6 D6.
+    intros W1 D1 W2 D2 W3 D3 Dsn W4 D4 W5 D5 W6 D6 W7 D7.
     unfold Pcode, RexE, RexecKx, RexecK, RuserCode.
     apply Avoid_sep.
     - eapply Avoid_of_Rg; [apply Dom_program|lia|exact W1|exact D1].
@@ -197,6 +216,8 @@ Section FkBelow.
         * eapply Avoid_of_Rg; [apply Dom_program|lia|exact W4|exact D4].
         * apply Avoid_sep.
           -- eapply Avoid_of_Rg; [apply Dom_program|lia|exact W5|exact D5].
-          -- eapply Avoid_of_Rg; [apply Dom_program|lia|exact W6|exact D6].
+          -- apply Avoid_sep.
+             ++ eapply Avoid_of_Rg; [apply Dom_program|lia|exact W6|exact D6].
+             ++ eapply Avoid_of_Rg; [apply Dom_program|lia|exact W7|exact D7].
   Qed.
 End FkBelow.

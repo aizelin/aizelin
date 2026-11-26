@@ -12,7 +12,7 @@ Interpréteur : mode M/U, CSR mstatus/mtvec/mscratch/mepc/mcause/mtval + pmpcfg0
 ne contraint que le mode U (comme T-priv : pas de verrou), faute de fetch de cause 1 (C4b).  Aucune
 confiance accordée au processeur Kami : c'est un contrôle croisé, pas une preuve.
 
-Usage : image-emu.py [--instrs N] [KImageWords.v]"""
+Usage : image-emu.py [--instrs N] [KImageWords.v | DOSSIER_DE_program*.hex]"""
 import re
 import sys
 
@@ -35,6 +35,17 @@ def load_image(path):
     ram = bytearray(RAM)
     for i, w in enumerate(ws):
         ram[4 * i:4 * i + 4] = w.to_bytes(4, "little")
+    return ram
+
+
+def load_hex(d):
+    """Image au format de system.v : program0..3.hex (une ligne par octet, quatre voies)."""
+    ram = bytearray(RAM)
+    for k in range(4):
+        lines = open("%s/program%d.hex" % (d, k)).read().split()
+        assert len(lines) == RAM // 4
+        for i, l in enumerate(lines):
+            ram[4 * i + k] = int(l, 16)
     return ram
 
 
@@ -253,7 +264,7 @@ def main():
     if args[:1] == ["--instrs"]:
         n, args = int(args[1]), args[2:]
     path = args[0] if args else __file__.rsplit("/scripts/", 1)[0] + "/proofs/kernel/KImageWords.v"
-    cpu = Cpu(load_image(path))
+    cpu = Cpu(load_hex(path) if not path.endswith(".v") else load_image(path))
     marks = []
     try:
         for i in range(n):
@@ -284,4 +295,5 @@ def main():
     return 0 if ok else 1
 
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())

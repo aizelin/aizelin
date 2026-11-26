@@ -91,16 +91,16 @@ Section KernelExit.
   Proof. reflexivity. Qed.
 
   (** Les deux configurations du noyau sont légales : l'écriture les garde (isa-conf : ni octet W sans R). *)
-  Lemma land_cfgP z : z = cfgP0 \/ z = cfgP1 -> pmp_legal z = z.
-  Proof. intros [-> | ->]; vm_compute; reflexivity. Qed.
+  Lemma land_cfgP z : z = cfgP0 \/ z = cfgP1 \/ z = cfgP2 -> pmp_legal z = z.
+  Proof. intros [-> | [-> | ->]]; vm_compute; reflexivity. Qed.
 
-  Lemma hw_ok_pmpcfg h z : @hw_ok width h -> (z = cfgP0 \/ z = cfgP1) -> @hw_ok width (csr_set h (lookupCSR 928) z).
+  Lemma hw_ok_pmpcfg h z : @hw_ok width h -> (z = cfgP0 \/ z = cfgP1 \/ z = cfgP2) -> @hw_ok width (csr_set h (lookupCSR 928) z).
   Proof.
     intros Hok Hz. rewrite csr_set_pmpcfg0, (land_cfgP z Hz).
     destruct h as [a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17 a18 a19].
     cbv [hw_ok hs_pmpcfg0 u32] in *. cbn in *.
     destruct Hok as (A1 & A2 & A3 & A4 & A5 & A6 & A7 & A8 & A9 & A10 & A11 & A12 & A13 & A14 & A15 & A16 & A17 & A18 & A19 & A20).
-    destruct A17 as [A17a A17b]. repeat split; first [assumption | lia | (destruct Hz as [Hz | Hz]; rewrite Hz; unfold cfgP0, cfgP1; subst width; assert (HM: 2 ^ 32 = 4294967296) by reflexivity; lia)].
+    destruct A17 as [A17a A17b]. repeat split; first [assumption | lia | (destruct Hz as [Hz | [Hz | Hz]]; rewrite Hz; unfold cfgP0, cfgP1, cfgP2; subst width; assert (HM: 2 ^ 32 = 4294967296) by reflexivity; lia)].
   Qed.
 
   Theorem trap_exit_correct (ex ctx: word) (regs0: Registers) (mem0: Mem) (xa0: XAddrs) (lg: list LogItem) (h0: HW) z128 z8 z0 :
@@ -174,12 +174,12 @@ Section KernelExit.
     set (regs4 := setReg 5 (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z0)) regs1).
     (* 3c : jalr ra, 0(t0) : la routine PMP du processus (C4c) *)
     destruct (snip_of_z mem0 xa0 z0 Hsn Hz0s) as (HCs & HXs & Hc).
-    assert (Hz0b: 0 <= z0 < 2 ^ 32) by (destruct Hz0s as [-> | ->]; lia).
+    assert (Hz0b: 0 <= z0 < 2 ^ 32) by (destruct Hz0s as [-> | [-> | ->]]; lia).
     assert (Hz0w: getReg regs4 5 = ZToReg z0).
     { unfold regs4. rewrite getReg_setReg_same by lia. apply Zmod.unsigned_inj. rewrite (unsigned_int32ToReg z0 Hb0).
       symmetry. exact (unsigned_ZToReg_w (Hw := Hw) z0 Hz0b). }
     assert (Hz0a: Zmod.unsigned (ZToReg z0 : word) mod 4 = 0)
-      by (rewrite (unsigned_ZToReg_w (Hw := Hw) z0 Hz0b); destruct Hz0s as [-> | ->]; reflexivity).
+      by (rewrite (unsigned_ZToReg_w (Hw := Hw) z0 Hz0b); destruct Hz0s as [-> | [-> | ->]]; reflexivity).
     destruct (jalr_target_aligned (Hw := Hw) (ZToReg z0) Hz0a) as [Et Ea].
     assert (T3c: Trip 1 (St (Zmod.add (Zmod.add (Zmod.add (Zmod.add ex 4) 4) 4) 4) regs4 mem0 xa0 lg h2)
                   (St (ZToReg z0) (setReg 1 (Utility.add (Zmod.add (Zmod.add (Zmod.add (Zmod.add ex 4) 4) 4) 4) (ZToReg 4)) regs4)
