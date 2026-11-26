@@ -35,3 +35,9 @@ Total, preuve complète : 80–140 j, soit 4–7 mois. Seule l'étape 1 est cert
 ## 6. Ce qui se teste sans preuve, et départ recommandé
 Tests : étape 1 en entier (vecteurs RFC 8032 et signatures `openssl`, charge falsifiée refusée, faute de fetch observée dans le RTL), sans toucher à Rocq.
 Départ : **épingler l'empreinte SHA-512** de la charge dans l'image (pas de signature), vérifieur + porte, théorème « charge exécutée ⇒ le hachage calculé égale l'empreinte épinglée », SHA-512 prouvé contre FIPS 180-4. Cela fixe l'architecture (porte, verdict, immuabilité) et le coût de la preuve de hachage ; Ed25519 vient ensuite, seulement si la vérification de la courbe est jugée à portée.
+
+## 7. Résultat de l'étape 1 SHA-512 (sans preuve)
+- `sw/sha512/` : SHA-512 en C sans libc, sur paires de mots de 32 bits, compilé par CompCert (`-O1 -fno-fpu`, gardes flottant/gp/tp de `build-user.sh` rejouées) ; empreinte épinglée dans le rodata (`pinned`), verdict écrit à 0x3FF0 et sur le port.
+- `scripts/sha512-test.sh` + `sha512-emu.py` (interpréteur d'`image-emu.py`) : 17 cas passent, dont les trois vecteurs FIPS 180-4 (« abc », vide, 112 octets) et les frontières de bloc ; empreinte ou charge altérée d'un bit : refusée.
+- Taille : 2 608 octets (code 1 768 + constantes 768, dont 640 de `K`) ; pile ≈ 1,2 Kio (états, 160 mots de calendrier, tampon de 256). Tient dans une partition de 4 Kio.
+- Coût : ≈ 14 900 instructions par bloc de 128 octets (15,6 k pour la chaîne vide, 466 776 pour 4 Kio, ≈ 114 par octet) ; borne en cycles ×9 (un retrait au moins tous les 9 cycles, T14) : ≈ 134 k cycles par bloc, soit 18 ms à 7,3 MHz. Non mesuré en Verilator (image dédiée non construite) ni intégré à l'image ni à la porte.

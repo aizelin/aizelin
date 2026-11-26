@@ -35,3 +35,9 @@ Total, full proof: 80–140 d, i.e. 4–7 months. Only step 1 is certain.
 ## 6. What is tested without proof, and recommended start
 Tests: all of step 1 (RFC 8032 vectors and `openssl` signatures, tampered payload refused, fetch fault observed in the RTL), without touching Rocq.
 Start: **pin the SHA-512 digest** of the payload in the image (no signature), verifier + gate, theorem “payload executed ⇒ the computed hash equals the pinned digest”, SHA-512 proved against FIPS 180-4. This fixes the architecture (gate, verdict, immutability) and the cost of the hash proof; Ed25519 comes after, only if the curve verification is judged within reach.
+
+## 7. Result of step 1, SHA-512 (no proof)
+- `sw/sha512/`: libc-free C SHA-512 on pairs of 32-bit words, compiled by CompCert (`-O1 -fno-fpu`, the float/gp/tp guards of `build-user.sh` replayed); pinned digest in rodata (`pinned`), verdict written at 0x3FF0 and to the port.
+- `scripts/sha512-test.sh` + `sha512-emu.py` (the `image-emu.py` interpreter): 17 cases pass, including the three FIPS 180-4 vectors (“abc”, empty, 112 bytes) and block boundaries; a digest or payload altered by one bit is refused.
+- Size: 2,608 bytes (code 1,768 + constants 768, of which 640 for `K`); stack ≈ 1.2 KiB (state, 160 schedule words, 256-byte buffer). Fits a 4 KiB partition.
+- Cost: ≈ 14,900 instructions per 128-byte block (15.6 k for the empty string, 466,776 for 4 KiB, ≈ 114 per byte); cycle bound ×9 (a retirement at least every 9 cycles, T14): ≈ 134 k cycles per block, i.e. 18 ms at 7.3 MHz. Not measured in Verilator (no dedicated image built), not integrated into the image or the gate.
