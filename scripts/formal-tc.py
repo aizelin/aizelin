@@ -26,6 +26,7 @@ for f in flags:
 mut_div = "--mut-div" in flags
 no_contract = "--no-contract" in flags
 no_addr = "--no-addr" in flags
+no_priv = "--no-priv" in flags
 t = open(src, encoding="utf-8").read()
 if mut_div:
     # contre-épreuve : le tirage de execNm dépend de l'opérande val2 (diviseur nul = un cycle de plus)
@@ -66,6 +67,8 @@ DATA = {
     "rqs_s_data0": bits((31, 0)), "rqs_s_data1": bits((31, 0)),   # donnée écrite d'une requête
     "rss_s_data0": FULL("rss_s_data0"), "rss_s_data1": FULL("rss_s_data1"),   # donnée lue d'une réponse
 }
+if cls == "csr":   # mscratch, mcause, mtval : pur stockage, jamais lus par le contrôle
+    DATA["proc_m13_priv"] = bits((329, 298), (233, 170))
 states = [n for n in inputs if (n.startswith("proc_") or n.startswith("rqs_s_") or n.startswith("rss_s_") or n == "bram_s_data")
           and not n.endswith("$cut")]
 cuts = [n for n in inputs if n.endswith("$cut")]
@@ -146,6 +149,8 @@ def class_body(inst):
         return "(%s || %s)" % (alu, rr_m)
     if cls == "mem":
         return "(%s || %s || %s == 7'h03 || %s == 7'h23)" % (alu, rr_m, op, op)
+    if cls == "csr":   # + Zicsr, ecall/ebreak/mret/wfi (opcode système 0x73), fence (0x0f)
+        return "(%s || %s || %s == 7'h03 || %s == 7'h23 || %s == 7'h73 || %s == 7'h0f)" % (alu, rr_m, op, op, op, op)
     raise SystemExit("classe inconnue " + cls)
 
 
@@ -153,7 +158,7 @@ s += "  function in_cls(input [31:0] w);\n    in_cls = %s;\n  endfunction\n" % c
 
 
 s += "  function [1:0] op_of(input [31:0] w);\n    op_of = w[6:0] == 7'h03 ? 2'd0 : w[6:0] == 7'h23 ? 2'd1 : 2'd3;\n  endfunction\n"
-MEM = cls == "mem"
+MEM = cls in ("mem", "csr")
 
 
 def in_class(inst):
@@ -194,7 +199,8 @@ if not no_contract:
     if not no_addr:
       s += "    assume (!(%s && proc_m9_pff_rv_a[235:234] != 2'd3) || proc_m9_pff_rv_a[228:197] == proc_m9_pff_rv_b[228:197]);\n" % cur
     s += "    assume (!%s || (a_tc_need == b_tc_need && a_tc_npc == b_tc_npc));\n" % cur
-    s += ("    assume (!(%s && (%s || %s)) || ((na_proc_m13_priv ^ nb_proc_m13_priv) & %d'h%x) == %d'h0);\n"
+    if not no_priv:
+      s += ("    assume (!(%s && (%s || %s)) || ((na_proc_m13_priv ^ nb_proc_m13_priv) & %d'h%x) == %d'h0);\n"
           % (cur, esc("a_WILL_FIRE_RL_proc_m13_wbNm$o"), esc("a_WILL_FIRE_RL_proc_m13_wbNmZ$o"), 330, (1 << 330) - 1 - DATA["proc_m13_priv"], 330))
 s += "  end\n  always @(*) begin\n"
 # ---- assertions : tout ce qui est observable par le temps ou par le contrat est égal
@@ -237,7 +243,19 @@ s += "    cover (cv_w && cv_cur && proc_m9_pff_rv_a[192:161] != proc_m9_pff_rv_b
 s += "    cover (cv_w && cv_cur && proc_m9_pff_rv_a[192:161] != proc_m9_pff_rv_b[192:161] && !a_tc_need);  // retrait sans correction\n"
 s += "    cover (%s && proc_m6_pff_rv_a[128:97] != proc_m6_pff_rv_b[128:97] && proc_m6_pff_rv_a[96:65] != 32'd0);   // exécution, opérandes différents\n" % esc("a_WILL_FIRE_RL_proc_m12_execNm$o")
 s += "    cover (%s && proc_m4_rf_a != proc_m4_rf_b);   // décodage, registres différents\n" % ("a_WILL_FIRE_RL_proc_m11_decodeNm$o".replace("a_W", "\\a_W") + "  " if False else esc("a_WILL_FIRE_RL_proc_m11_decodeNm$o"))
-s += "  end\nendmodule\n"
+s += "  end\n"
+if cls == "csr":   # non-vacuité du système : chaque forme retire, opérandes différents
+    dif = "proc_m9_pff_rv_a[192:161] != proc_m9_pff_rv_b[192:161]"
+    s += "  wire [31:0] cv_i = proc_m9_pff_rv_a[128:97];\n"
+    s += "  always @(*) begin\n"
+    s += "    cover (cv_w && cv_cur && cv_i[6:0] == 7'h73 && cv_i[14:12] == 3'd1 && %s && %s);   // csrrw, opérandes différents, CSR modifiée\n" % (dif, esc("a_proc_m13_priv$EN"))
+    s += "    cover (cv_w && cv_cur && cv_i[6:0] == 7'h73 && (cv_i[14:12] == 3'd2 || cv_i[14:12] == 3'd3) && %s);   // csrrs/csrrc\n" % dif
+    s += "    cover (cv_w && cv_cur && cv_i == 32'h30200073);   // mret\n"
+    s += "    cover (cv_w && cv_cur && cv_i == 32'h00000073);   // ecall\n"
+    s += "    cover (cv_w && cv_cur && cv_i == 32'h10500073);   // wfi\n"
+    s += "    cover (cv_w && cv_cur && cv_i[6:0] == 7'h0f);   // fence\n"
+    s += "  end\n"
+s += "endmodule\n"
 open(dst, "w", encoding="utf-8", newline="\n").write(s)
 print("%s : classe %s, %d états, %d entrées de contrôle, %d décisions bouclées" % (dst, cls, len(states), len(free), len(loops)))
 open(dst + ".ns.v", "w", encoding="utf-8", newline="\n").write(t)

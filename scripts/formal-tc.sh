@@ -17,6 +17,7 @@ mk() { # nom classe options
   mv m_$1.v.ns.v ns_$1.v
 }
 mk alu alu ""; mk alum alum ""; mk mem mem ""
+mk csr csr ""; mk csr_np csr --no-priv; mk csr_na csr --no-addr
 mk alu_div alu --mut-div; mk alu_nc alu --no-contract; mk mem_na mem --no-addr; mk mem_div mem --mut-div
 cat > tc.sby <<EOS
 [tasks]
@@ -28,16 +29,24 @@ tc_cover
 tc_mem
 tc_mem_na
 tc_mem_div
+tc_csr
+tc_csr_cover
+tc_csr_np
+tc_csr_na
 
 [options]
 mode bmc
 tc_cover: mode cover
+tc_csr_cover: mode cover
 depth 1
 tc_alu_div: expect fail
 tc_cover: depth 3
+tc_csr_cover: depth 3
 tc_alu_nc: expect fail
 tc_mem_na: expect fail
 tc_mem_div: expect fail
+tc_csr_np: expect fail
+tc_csr_na: expect fail
 
 [engines]
 smtbmc yices
@@ -51,6 +60,10 @@ tc_cover: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS fifo2_ns.v bram_ns.v 
 tc_mem: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS fifo2_ns.v bram_ns.v ns_mem.v m_mem.v
 tc_mem_na: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS fifo2_ns.v bram_ns.v ns_mem_na.v m_mem_na.v
 tc_mem_div: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS fifo2_ns.v bram_ns.v ns_mem_div.v m_mem_div.v
+tc_csr_cover: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS fifo2_ns.v bram_ns.v ns_csr.v m_csr.v
+tc_csr: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS fifo2_ns.v bram_ns.v ns_csr.v m_csr.v
+tc_csr_np: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS fifo2_ns.v bram_ns.v ns_csr_np.v m_csr_np.v
+tc_csr_na: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS fifo2_ns.v bram_ns.v ns_csr_na.v m_csr_na.v
 prep -top tc_miter
 
 [files]
@@ -70,5 +83,13 @@ ns_mem_na.v
 m_mem_na.v
 ns_mem_div.v
 m_mem_div.v
+ns_csr.v
+m_csr.v
+ns_csr_np.v
+m_csr_np.v
+ns_csr_na.v
+m_csr_na.v
 EOS
-sby -f tc.sby ${@} 2>&1 | grep -E "DONE|Assert failed|ERROR|Elapsed" | sed 's/^SBY *[0-9:]* //'
+rc=0; sby -f tc.sby ${@} > sby.out 2>&1 || rc=$?
+grep -E "DONE|Assert failed|ERROR|Elapsed clock" sby.out | sed 's/^SBY *[0-9:]* //'
+exit $rc
