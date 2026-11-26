@@ -129,5 +129,10 @@ int main(void)
   }
   *VERDICT = (diff == 0) ? VERDICT_OK : VERDICT_BAD;
   *OUT_PORT = (u32) ((diff == 0) ? 'Y' : 'N') << 16;
+#ifdef GATE
+  /* Porte : la charge n'est atteinte que par ce saut, garde par diff == 0 ; sinon arret. */
+  if (diff == 0) ((void (*)(void)) DESC[0])();
+  for (;;) ;
+#endif
   return 0;
 }
