@@ -19,18 +19,18 @@
 
 ---
 
-Aizelin est une pile complète : un **processeur RISC-V pipeliné** décrit en Kami et prouvé conforme à l'ISA, un **micronoyau** bedrock2 prouvé contre sa spécification, **deux programmes C** compilés par CompCert dont le code machine est prouvé sûr, et l'**image réelle** qui les assemble, prouvée octet par octet depuis la mise sous tension. Le processeur est extrait en Verilog, synthétisé pour un FPGA ECP5 et étudié en ASIC sky130.
+Aizelin est une pile complète : un **processeur RISC-V pipeliné** décrit en Kami et prouvé conforme à l'ISA, un **micronoyau** bedrock2 prouvé contre sa spécification, **deux programmes C** compilés par CompCert dont le code machine est prouvé sûr (le noyau ordonnance trois processus : ces deux programmes et une boucle oisive), et l'**image réelle** qui les assemble, prouvée octet par octet depuis la mise sous tension. Le processeur est extrait en Verilog, synthétisé pour un FPGA ECP5 et étudié en ASIC sky130.
 
 La preuve s'arrête quelque part, et ce README dit où. La liste de référence de ce qui est supposé sans être démontré est [docs/tcb.md](docs/tcb.md).
 
 ## Le théorème
 
-> **Depuis la mise sous tension, avec l'image réelle en mémoire, toute exécution du processeur pipeliné est celle d'un système sûr : aucun processus n'écrit dans la mémoire de l'autre, le port de sortie ne reçoit qu'un préfixe de « Hello from CompCert » répété, et toute exécution se prolonge en une exécution qui en écrit autant de caractères qu'on veut.**
+> **Depuis la mise sous tension, avec l'image réelle en mémoire, toute exécution du processeur pipeliné est celle d'un système sûr : aucun processus n'écrit dans la mémoire d'un autre, le port de sortie ne reçoit qu'un préfixe de « Hello from CompCert » répété, et toute exécution se prolonge en une exécution qui en écrit autant de caractères qu'on veut.**
 
 | Énoncé Rocq | Ce qu'il dit |
 |---|---|
 | `KHw.hw_system` | toute trace du processeur Kami `p4mm` depuis le reset est le journal d'une machine qui satisfait l'invariant du système |
-| `KHwIso.hw_system_iso` | dans chaque phase, aucun processus n'écrit dans la RAM de l'autre |
+| `KHwIso.hw_system_iso` | dans chaque phase, aucun processus n'écrit dans la RAM d'un autre |
 | `KHwOut.hw_output` | le port 0x1001200c ne reçoit qu'un préfixe du message répété, rien d'autre |
 | `KHwProg.p4mm_output_progress` | toute trace se prolonge en une trace qui écrit au moins `n` caractères, pour tout `n` |
 | `KFinalC.system_from_reset_C` | partie logicielle : depuis le reset, toute exécution traverse `boot.s` et enchaîne autant de phases complètes qu'on veut |
@@ -52,10 +52,10 @@ flowchart TB
 
 | Couche | Garantie | Ce qui reste supposé |
 |---|---|---|
-| Programmes utilisateur | **prouvé** sur le code machine (`user_UT`) | le sens du C : CompCert n'est pas relié à riscv-coq (T7, T8) |
+| Programmes utilisateur | **prouvé** sur le code machine (`user_UT`) | le sens du C : CompCert n'est relié à riscv-coq que pour le producteur et la première réception du consommateur (T8, dix axiomes nommés) |
 | Micronoyau | **prouvé** contre `AbsKernel.step`, compilé par un compilateur prouvé | sa spécification abstraite |
 | Image et amorçage | **prouvé** sur les octets de `program0..3.hex` | la transcription `.hex` → Rocq (script) |
-| Spécification de l'ISA | supposée, **recoupée** avec Sail (55 tests, 1 000 programmes) | sa fidélité à l'ISA officielle (T2) |
+| Spécification de l'ISA | supposée, **recoupée** avec Sail (55 tests, 1 000 programmes) et démontrée équivalente au modèle Sail pour 37 instructions RV32IM sur 57 | sa fidélité à l'ISA officielle pour le reste (T2) |
 | Processeur Kami | **prouvé** : raffinement du pipeline, traps, CSR, PMP, progression | le noyau de Rocq (T1) |
 | Verilog engendré | **vérifié formellement**, pas prouvé de bout en bout : 24 règles sur 24 égales à celles de Kami, ordonnanceur de `bsc`, chaque étage contre l'ISA | `bsc`, la lecture du Verilog par Yosys, la sémantique SystemVerilog écrite ici (T3) |
 | Périphériques | **vérifié formellement** : RAM, CLINT, UART, décodage, composition avec le processeur | que `system.v` se comporte comme le modèle Kami `sysMem` (miter SymbiYosys prouvé à 256, 512 et 1 024 octets de RAM ; 32 Kio par argument d'uniformité non mécanisé), qui, lui, raffine `iom ++ mm` en Rocq (T6) |
@@ -83,7 +83,7 @@ Même tout cela fait, il resterait la physique et la spécification de référen
 ## Limites
 
 **Du théorème**
-- Il vaut pour **cette image** : ce noyau et ces deux programmes. Un autre programme demande sa propre preuve.
+- Il vaut pour **cette image** : ce noyau, ces deux programmes et la boucle oisive du troisième processus. Un autre programme demande sa propre preuve.
 - L'isolation démontrée dans l'exécution porte sur les **écritures**. Le confinement des lectures et du fetch est démontré localement, pas dans le théorème final.
 - L'image **désactive les interruptions** : pas de préemption, les processus se passent la main.
 - La progression est prouvée en **pas de Kami**. En cycles d'horloge, seul le Verilog engendré est borné (une instruction retirée au moins tous les 9 cycles) : aucune borne sur le temps de réponse du système.
@@ -100,6 +100,7 @@ Même tout cela fait, il resterait la physique et la spécification de référen
 
 **Du projet**
 - Reproduire les preuves demande Linux ou WSL2, ≈ 3 h et 11 Go de mémoire.
+- Second vérificateur : `rocqchk` accepte toutes les bibliothèques de preuves ([docs/trust-reduce/rocqchk-tout.txt](docs/trust-reduce/rocqchk-tout.txt)). Environnement figé : [env/Containerfile](env/Containerfile), image non construite.
 - Pas de licence choisie : tous droits réservés. CompCert, dépendance, est limité aux usages non commerciaux.
 
 ## Ce qui peut encore être amélioré
@@ -114,8 +115,8 @@ Par coût croissant. Rien ici ne demande d'idée nouvelle avant la ligne « rech
 | Borne en instructions sur le logiciel, à multiplier par les 9 cycles par instruction du matériel | le temps de réponse du système (T14) | semaines |
 | Lien `system.v` ↔ modèle Kami `sysMem` à la taille déployée de 32 Kio (fait à 256, 512 et 1 024 octets ; `bsc` dépasse 24 Go de mémoire à 32 Kio) | T6 | hors de portée de cette voie |
 | Diviseur multi-cycle | fréquence et surface | semaines, preuves à reprendre |
-| Spécification démontrée équivalente à Sail | T2 | mois |
-| CompCert relié à riscv-coq, assembleur vérifié | T7, T8 | mois, recherche |
+| Spécification démontrée équivalente à Sail pour les 20 instructions restantes et le pas complet | T2 | mois |
+| CompCert relié à riscv-coq au-delà de la première réception du consommateur (CompCert bloque au `sw` vers le port), assembleur vérifié | T7, T8 | mois, recherche |
 | Second noyau de preuve indépendant | T1 | non faisable aujourd'hui ([docs/second-noyau.md](docs/second-noyau.md)) |
 
 Irréductible : la fonderie, la physique de la puce, et le fait qu'une spécification de référence ne se prouve pas.

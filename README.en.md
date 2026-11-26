@@ -19,18 +19,18 @@
 
 ---
 
-Aizelin is a complete stack: a **pipelined RISC-V processor** described in Kami and proved to conform to the ISA, a bedrock2 **microkernel** proved against its specification, **two C programs** compiled by CompCert whose machine code is proved safe, and the **actual image** that assembles them, proved byte by byte from power-on. The processor is extracted to Verilog, synthesised for an ECP5 FPGA and studied as a sky130 ASIC.
+Aizelin is a complete stack: a **pipelined RISC-V processor** described in Kami and proved to conform to the ISA, a bedrock2 **microkernel** proved against its specification, **two C programs** compiled by CompCert whose machine code is proved safe (the kernel schedules three processes: these two programs and an idle loop), and the **actual image** that assembles them, proved byte by byte from power-on. The processor is extracted to Verilog, synthesised for an ECP5 FPGA and studied as a sky130 ASIC.
 
 The proof stops somewhere, and this README says where. The reference list of what is assumed without proof is [docs/tcb.en.md](docs/tcb.en.md).
 
 ## The theorem
 
-> **From power-on, with the actual image in memory, every execution of the pipelined processor is that of a safe system: no process writes into the other's memory, the output port only ever receives a prefix of "Hello from CompCert" repeated, and every execution extends to one that writes as many characters as desired.**
+> **From power-on, with the actual image in memory, every execution of the pipelined processor is that of a safe system: no process writes into another's memory, the output port only ever receives a prefix of "Hello from CompCert" repeated, and every execution extends to one that writes as many characters as desired.**
 
 | Rocq statement | What it says |
 |---|---|
 | `KHw.hw_system` | every trace of the Kami processor `p4mm` from reset is the log of a machine that satisfies the system invariant |
-| `KHwIso.hw_system_iso` | in each phase, no process writes into the other's RAM |
+| `KHwIso.hw_system_iso` | in each phase, no process writes into another's RAM |
 | `KHwOut.hw_output` | port 0x1001200c only receives a prefix of the repeated message, nothing else |
 | `KHwProg.p4mm_output_progress` | every trace extends to a trace that writes at least `n` characters, for every `n` |
 | `KFinalC.system_from_reset_C` | software part: from reset, every execution goes through `boot.s` and chains as many complete phases as desired |
@@ -52,10 +52,10 @@ flowchart TB
 
 | Layer | Guarantee | What remains assumed |
 |---|---|---|
-| User programs | **proved** on the machine code (`user_UT`) | the meaning of the C: CompCert is not linked to riscv-coq (T7, T8) |
+| User programs | **proved** on the machine code (`user_UT`) | the meaning of the C: CompCert is linked to riscv-coq only for the producer and the consumer's first receive (T8, ten named axioms) |
 | Microkernel | **proved** against `AbsKernel.step`, compiled by a proved compiler | its abstract specification |
 | Image and boot | **proved** on the bytes of `program0..3.hex` | the `.hex` → Rocq transcription (script) |
-| ISA specification | assumed, **cross-checked** against Sail (55 tests, 1,000 programs) | its fidelity to the official ISA (T2) |
+| ISA specification | assumed, **cross-checked** against Sail (55 tests, 1,000 programs) and proved equivalent to the Sail model for 37 of 57 RV32IM instructions | its fidelity to the official ISA for the rest (T2) |
 | Kami processor | **proved**: pipeline refinement, traps, CSRs, PMP, progress | the Rocq kernel (T1) |
 | Generated Verilog | **formally checked**, not proved end to end: 24 rules out of 24 equal to Kami's, `bsc`'s scheduler, each stage against the ISA | `bsc`, Yosys reading the Verilog, the SystemVerilog semantics written here (T3) |
 | Peripherals | **formally checked**: RAM, CLINT, UART, decoding, composition with the processor | that `system.v` behaves like the Kami model `sysMem` (SymbiYosys miter proved at 256, 512 and 1,024 bytes of RAM; 32 KiB by an uniformity argument, not mechanised), which itself refines `iom ++ mm` in Rocq (T6) |
@@ -83,7 +83,7 @@ Even with all of this done, physics and the reference specification would remain
 ## Limits
 
 **Of the theorem**
-- It holds for **this image**: this kernel and these two programs. Another program needs its own proof.
+- It holds for **this image**: this kernel, these two programs and the idle loop of the third process. Another program needs its own proof.
 - The isolation proved in the execution is about **writes**. Confinement of reads and of fetch is proved locally, not in the final theorem.
 - The image **disables interrupts**: no preemption, processes yield to each other.
 - Progress is proved in **Kami steps**. In clock cycles, only the generated Verilog is bounded (one instruction retired at least every 9 cycles): no bound on the system's response time.
@@ -100,6 +100,7 @@ Even with all of this done, physics and the reference specification would remain
 
 **Of the project**
 - Replaying the proofs needs Linux or WSL2, ≈ 3 h and 11 GB of memory.
+- Second checker: `rocqchk` accepts every proof library ([docs/trust-reduce/rocqchk-tout.txt](docs/trust-reduce/rocqchk-tout.txt)). Pinned environment: [env/Containerfile](env/Containerfile), image not built.
 - No licence chosen: all rights reserved. CompCert, a dependency, is limited to non-commercial use.
 
 ## What can still be improved
@@ -114,8 +115,8 @@ By increasing cost. Nothing here needs a new idea before the "research" line.
 | A bound in instructions on the software, to multiply by the hardware's 9 cycles per instruction | the system's response time (T14) | weeks |
 | Link `system.v` ↔ Kami model `sysMem` at the deployed size of 32 KiB (done at 256, 512 and 1,024 bytes; `bsc` exceeds 24 GB of memory at 32 KiB) | T6 | out of reach by this route |
 | Multi-cycle divider | frequency and area | weeks, proofs to redo |
-| Specification proved equivalent to Sail | T2 | months |
-| CompCert linked to riscv-coq, verified assembler | T7, T8 | months, research |
+| Specification proved equivalent to Sail for the remaining 20 instructions and the full step | T2 | months |
+| CompCert linked to riscv-coq beyond the consumer's first receive (CompCert is stuck at the `sw` to the port), verified assembler | T7, T8 | months, research |
 | Independent second proof kernel | T1 | not feasible today ([docs/second-noyau.en.md](docs/second-noyau.en.md)) |
 
 Irreducible: the foundry, the physics of the chip, and the fact that a reference specification cannot be proved.
