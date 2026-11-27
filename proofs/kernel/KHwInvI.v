@@ -16,7 +16,7 @@ Require Import riscv.Utility.Utility riscv.Spec.Machine.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Platform.MetricLogging.
 Require Import KCompile KImageStat KImageEx KImageHex KImageHex2 KReset KHwMem KHwMie.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelPhase processor.KernelUnch
-  processor.KernelMie processor.KernelMieRun processor.KernelConf2.
+  processor.KernelMie processor.KernelMieRun processor.KernelConf2 processor.KernelUserCsr.
 Require Import riscv.Platform.FE310ExtSpec.
 Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.MinimalMMIO riscv.Spec.Primitives.
 Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
@@ -78,4 +78,31 @@ Proof.
     + intros t [Hm | (b & Ht & ->)].
       * exact (IH t Hm Hc Hi).
       * exact (proj2 (Hi s b HUs Hmd Ht)).
+Qed.
+
+(** Avec les CSR suivis : tout état U de la dérivation a les CSR [C] du départ ([KernelUserCsr.run1_ucsr]). *)
+Theorem UT_XSI_C C s P Q :
+  UT s P -> UInv C s ->
+  (forall t, P t -> runsTo XSI t Q) ->
+  (forall u b, UT u P -> UInv C u -> irq_taken b u ->
+     r_mtvm (mpcsrs u) = 0 /\ runsTo XSI (irq_entry u) Q) ->
+  runsTo XSI s Q.
+Proof.
+  unfold UT. intros H. induction H as [s P HP | s P mid Hs Hmid IH]; intros HI Hc Hi.
+  - exact (Hc s HP).
+  - pose proof (runsToStep _ _ _ mid Hs Hmid) as HUs.
+    destruct Hs as [Hmd Hs].
+    pose proof (run1_ucsr (Hw := eq_refl) C s _ _ HI Hs) as H2.
+    apply (runsToStep _ _ _ (fun t => (mid t /\ (UInv C t \/ mpmode t = Machine)) \/
+                                      (exists b, irq_taken b s /\ t = irq_entry s))).
+    + intros b. split.
+      * intros Ht. destruct (Hi s b HUs HI Ht) as [Hv _]. split; [exact Hv|].
+        right. exists b. split; [exact Ht | reflexivity].
+      * unfold sat_step. eapply sat_weaken; [ | | exact H2 ];
+          [ intros r t (Ht & Hu); left; split; [exact Ht | left; exact Hu]
+          | intros t (Ht & Hm); left; split; [exact Ht | right; exact Hm] ].
+    + intros t [(Hm & [Hu | Hmach]) | (b & Ht & ->)].
+      * exact (IH t Hm Hu Hc Hi).
+      * exact (Hc t (UT_machine t P Hmach (Hmid t Hm))).
+      * exact (proj2 (Hi s b HUs HI Ht)).
 Qed.
