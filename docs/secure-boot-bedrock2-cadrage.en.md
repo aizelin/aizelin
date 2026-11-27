@@ -64,3 +64,8 @@ aizelin-secure-boot/
 Aizelin is not modified from this repository: if composition requires changing the image or the kernel (RAM size, entry point), that change goes into `aizelin/aizelin` and the tag moves forward.
 
 Sources: [Fiat Crypto README](https://github.com/mit-plv/fiat-crypto/blob/50cfe5014c6608955358cc56578a37c993d718ee/README.md), [HACL*](https://github.com/project-everest/hacl-star), [Rocq 9.2.0](https://rocq-prover.org/changelog/2026-03-30-rocq-9.2.0).
+
+## 6. Open points after milestone 3 (2026-11-27)
+- **One bedrock2 tree for SHA-512 and the field.** The SHA-512 proofs (milestone 2) are compiled against Aizelin's patched bedrock2 (`~/risc-v/deps/bedrock2`); the field proofs (milestone 3) against an unpatched bedrock2 of the same source (`f3d6551`) built inside the fiat-crypto tree (`~/sb3/fiat`). Their terms do not mix while the two trees differ: milestone 4 must rebuild fiat-crypto (`Field25519`, `AdditionChains`) against Aizelin's tree, or the reverse, before assembling the `functions` table of `verify`. Do not point fiat's `rupicola/bedrock2` at Aizelin's tree through a symlink: fiat's `make` rebuilds it in place (incident of 2026-11-27).
+- **Size.** The field alone is 18,600 bytes in RV32IM (16,732 without `carry_add` and `carry_sub`); SHA-512 is 4,476 bytes. These sizes are kept for now; reduction (dropping `carry_*`, sharing or unrolling `mul`/`square` less, 7,112 and 4,160 bytes) is decided once the whole of `verify` is measured, against the 32 KiB RAM and the memory map of milestone 6.
+- Details: `aizelin-secure-boot/docs/field25519.md`.

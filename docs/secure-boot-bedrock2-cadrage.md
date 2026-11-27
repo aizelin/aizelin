@@ -64,3 +64,8 @@ aizelin-secure-boot/
 Aizelin n'est pas modifié depuis ce dépôt : si la composition exige de changer l'image ou le noyau (taille de RAM, point d'entrée), ce changement va dans `aizelin/aizelin` et le tag avance.
 
 Sources : [README Fiat Crypto](https://github.com/mit-plv/fiat-crypto/blob/50cfe5014c6608955358cc56578a37c993d718ee/README.md), [HACL*](https://github.com/project-everest/hacl-star), [Rocq 9.2.0](https://rocq-prover.org/changelog/2026-03-30-rocq-9.2.0).
+
+## 6. Points ouverts après le jalon 3 (2026-11-27)
+- **Un seul arbre bedrock2 pour SHA-512 et le corps.** Les preuves SHA-512 (jalon 2) sont compilées contre le bedrock2 patché de l’Aizelin (`~/risc-v/deps/bedrock2`) ; celles du corps (jalon 3) contre un bedrock2 non patché de même source (`f3d6551`) compilé dans l’arbre de fiat-crypto (`~/sb3/fiat`). Les termes ne se mélangent pas tant que les deux arbres diffèrent : le jalon 4 doit recompiler fiat-crypto (`Field25519`, `AdditionChains`) contre l’arbre de l’Aizelin, ou l’inverse, avant d’assembler la table `functions` de `verify`. Ne pas faire pointer `rupicola/bedrock2` de fiat vers l’arbre de l’Aizelin par lien symbolique : le `make` de fiat y recompile en place (incident du 2026-11-27).
+- **Taille.** Le corps seul pèse 18 600 octets en RV32IM (16 732 sans `carry_add` et `carry_sub`) ; SHA-512 4 476 octets. Ces tailles sont gardées pour l’instant ; la réduction (retirer les `carry_*`, partager ou dérouler moins `mul`/`square`, 7 112 et 4 160 octets) se décide une fois tout `verify` mesuré, avec la RAM de 32 Kio et le plan mémoire du jalon 6.
+- Détail : `aizelin-secure-boot/docs/field25519.md`.
