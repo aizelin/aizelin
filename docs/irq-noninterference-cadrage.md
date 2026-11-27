@@ -81,3 +81,25 @@ L'option (b) ajoute 8–12 jours (CLINT dans le noyau, journal MMIO). Risque pri
 ```
 scripts/irq-noyau.sh    # variables : CLONE, GEN (Verilog à 4 096 mots), MTC (cycle du fil, hex), CYCLES, OUT
 ```
+
+## 7. Note de reprise (2026-11-27, branche `irq-phase2`)
+**État de `df26c5a`** (rebasée sur `main` 1871ba6, non fusionnée, rien poussé) : tremplin à 10 instructions (`csrw mie, zero`, `jal` 860), `boot.s` à deux blocs (saut en 0xd8, `mie`/`mstatus` armés, `mret`), image `KImageWords.v` régénérée, chaîne noyau compilée sur pc2 jusqu'à `KFinalC` et `KHwMem`, `make processor` complet passé. Ne compile pas : `KHwIrq.static_ok` (deux écritures de `mie`, en 0xdc et 0x270), donc tout ce qui dépend de `IrqOff`. Fichiers `T8*` non touchés. Le noyau de l'image est encore `kernel_trap`.
+
+**Tâches, dans l'ordre**
+1. `kernel_trap_i` (de `KTrapIrq`) à la place de `kernel_trap` dans `KCompile`, `KChain*`, `KKernelCost` et `KImageWords.v` (régénérer l'image, `scripts/hex-to-coq.py`, bornes de `KImageHex*`).
+2. `MIE = 0` en mode M dans `Good2` (pas d'écriture de `mstatus` hors `mret` et amorce ; contrôle statique sur l'image).
+3. `UT` avec une issue `irq_entry` (cause 2^31 + 7, `mepc` = pc utilisateur non retiré) ; phase à une seule action `Compute` (`ctxs_irq`).
+4. `SysInvI` sur `XSI` (`sat_step_irq`), puis `HInvI` et ses neuf variantes (`KHw`, `KHwL`, `KHwIso`, `KHwNI`, `KHwOut`, `KServed`, `KHwSimN`, `KHwCycles`, `KHwProg`), théorèmes finaux `*_I`. `static_ok`, `MieOk`, `KHwIrq` et `KernelIrqRun` ne servent plus avec le pas permissif.
+5. Fichiers `proofs/compcert-bridge/T8*.v` contre le nouveau boot (`boot_regs`, `hboot`, deux blocs de code, signature de `boot_RT`, `172 860`).
+6. `KCycleN`, `KSafeN`, `KBound*` (comptes +1 déjà propagés dans les sources, générateurs `mk-cyclen.py`/`mk-leafn.py`/`mk-mtn.py` à rejouer et comparer).
+7. `tcb.md` et `tcb-journal.md` (FR+EN), bloc `Print Assumptions` de `kernel-build.sh`, `check-docs.py`.
+8. Reproduction en clone neuf (pc2), axiomes revérifiés (trois standard) ; fusion seulement ensuite.
+
+**Pièges rencontrés**
+- Calcul sur pc2 (`~/coord/claim.sh`, `-j4`, `ulimit -v`) ; les `.vo` du PC principal ne valent pas sur pc2 ; tout changement de `processor` ou de `KernelBoot` invalide tous les `.vo` du noyau (relancer la liste entière).
+- `cbv [csr_set …]` avec `bitSlice` fait exploser la mémoire (20 Go) : utiliser des lemmes `h_*_hclr` démontrés par `reflexivity` et `rewrite`.
+- Une conversion sur des états liés par `let` explose : variables abstraites, équations, `clearbody`.
+- Le `jal` du tremplin vaut 860 (noyau en 0x5D0), pas 828.
+- Cibles de `Makefile.coq.all` en chemins absolus ; entrée périmée de `KernelBootIrq.v` (fichier vide factice sur pc2).
+- `pkill -f` tue ses propres sessions : tuer par PID. Pas de Python côté Windows (passer par WSL). `kernel-build.sh` : l'espace de `KIso KChain` se perd à l'édition.
+- Le `check-image.py` final sur l'image à trois processus échoue encore sur `cur` ; la preuve Coq de l'image fait référence.

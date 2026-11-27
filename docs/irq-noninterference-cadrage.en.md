@@ -81,3 +81,25 @@ Option (b) adds 8–12 days (CLINT in the kernel, MMIO log). Main risk: the size
 ```
 scripts/irq-noyau.sh    # variables: CLONE, GEN (4,096-word Verilog), MTC (wire cycle, hex), CYCLES, OUT
 ```
+
+## 7. Resume note (2026-11-27, branch `irq-phase2`)
+**State of `df26c5a`** (rebased on `main` 1871ba6, not merged, nothing pushed): 10-instruction trampoline (`csrw mie, zero`, `jal` 860), two-block `boot.s` (jump to 0xd8, `mie`/`mstatus` armed, `mret`), regenerated `KImageWords.v`, kernel chain compiled on pc2 through `KFinalC` and `KHwMem`, full `make processor` passed. Does not compile: `KHwIrq.static_ok` (two `mie` writes, at 0xdc and 0x270), hence everything depending on `IrqOff`. `T8*` files untouched. The kernel in the image is still `kernel_trap`.
+
+**Tasks, in order**
+1. `kernel_trap_i` (from `KTrapIrq`) in place of `kernel_trap` in `KCompile`, `KChain*`, `KKernelCost` and `KImageWords.v` (regenerate the image, `scripts/hex-to-coq.py`, bounds of `KImageHex*`).
+2. `MIE = 0` in M mode in `Good2` (no `mstatus` write except `mret` and the boot stub; static check on the image).
+3. `UT` with an `irq_entry` outcome (cause 2^31 + 7, `mepc` = unretired user pc); a phase with a single `Compute` action (`ctxs_irq`).
+4. `SysInvI` over `XSI` (`sat_step_irq`), then `HInvI` and its nine variants (`KHw`, `KHwL`, `KHwIso`, `KHwNI`, `KHwOut`, `KServed`, `KHwSimN`, `KHwCycles`, `KHwProg`), final theorems `*_I`. `static_ok`, `MieOk`, `KHwIrq` and `KernelIrqRun` are no longer needed with the permissive step.
+5. `proofs/compcert-bridge/T8*.v` files against the new boot (`boot_regs`, `hboot`, two code blocks, `boot_RT` signature, `172 860`).
+6. `KCycleN`, `KSafeN`, `KBound*` (+1 counts already propagated in the sources; generators `mk-cyclen.py`/`mk-leafn.py`/`mk-mtn.py` to rerun and compare).
+7. `tcb.md` and `tcb-journal.md` (FR+EN), the `Print Assumptions` block of `kernel-build.sh`, `check-docs.py`.
+8. Fresh-clone reproduction (pc2), axioms rechecked (three standard); merge only after.
+
+**Pitfalls met**
+- Compute on pc2 (`~/coord/claim.sh`, `-j4`, `ulimit -v`); the main PC's `.vo` are not valid on pc2; any change to `processor` or `KernelBoot` invalidates all kernel `.vo` (rerun the whole list).
+- `cbv [csr_set …]` with `bitSlice` blows up memory (20 GB): use `h_*_hclr` lemmas proved by `reflexivity`, and `rewrite`.
+- A conversion on `let`-bound states explodes: abstract variables, equations, `clearbody`.
+- The trampoline `jal` is 860 (kernel at 0x5D0), not 828.
+- `Makefile.coq.all` targets need absolute paths; stale entry for `KernelBootIrq.v` (empty dummy file on pc2).
+- `pkill -f` kills its own sessions: kill by PID. No Python on Windows (go through WSL). `kernel-build.sh`: the space in `KIso KChain` gets lost when editing.
+- The final `check-image.py` on the three-process image still fails on `cur`; the Coq proof of the image is the reference.
