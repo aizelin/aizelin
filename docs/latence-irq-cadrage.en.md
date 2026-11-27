@@ -38,8 +38,10 @@ Verilator on `verif/lab/tb_lab.v` (`+mtimecmp`, `scripts/irq-async.sh`, `nproc-s
 - `async-u`, frozen Verilog of `verif/formal/gen`: 416 runs (wire at N = 1361 to 1776, two loop iterations), delay wire → retirement of the first handler word (`mcause` bit 31): **maximum 73 cycles**, median 38, p99 72; no check against the specification.
 - By class in flight: ALU 4–73, branch 13–15, load 9–12, `div` 9–11, `mul` 9–71, store 65–70, fault/`ecall` 64–72; during the trap handler (332 of 416 cases) 11–69 (interrupt taken at `mret`).
 - The 33 cycles of the scoping measured wire → replaced retirement; wire → handler adds entry and trampoline (≈ 40 more): target `L_pipe` ≥ 73 on this program, to confirm with others.
-- The high maxima (ALU, `mul`, store, fault) occur at positions near a load, a store or a fault (cause not isolated); loads alone are at 9–12 cycles.
-- Limit: one program, one pass at step 1, no slow loads (`f_lost` excluded); the order of magnitude of `L_pipe` (≈ 70–75) still needs a formal property.
+- Cause of the `async-u` maxima (isolated): not the instruction in progress but the trap that follows it. Distance to the next trap: +1 (the instruction is the trap) 64–72, +2 64–71, +3 71–73; no nearby trap 9–15; the PMP fault or `ecall` is taken first (MIE = 0 in M) and the interrupt only at that handler's `mret` (≈ 60 cycles). No permitted load or store is involved.
+- Second program `async` (`verif/irq-async/async.s`, M mode, no fault or trap, `verif/latence/histogramme-async.txt`): 208 runs, **maximum 39**, median 10, p99 38. Maxima fall on bursts of consecutive memory accesses (`0x40`–`0x50`: `addi`, `sw`, `lw`, `lbu`, `sb`, then `lh`, `sh`): 37–39, 31–36, 27–30, 23–26, 17–22 cycles, i.e. ≈ 4 to 5 cycles per remaining access up to the first non-memory instruction; the interrupt waits for the burst to end. Outside a burst 8–15.
+- Targeted `L_pipe`: 39 cycles for a memory burst (here 6 consecutive accesses, longer for a longer burst); the fault path (≈ 73) belongs to `L_masque` (handler in progress), not `L_pipe`.
+- Limit: two programs, one pass at step 1 (`async-u` two passes), no slow loads (`f_lost` excluded); the burst bound still needs a formal property (`L_pipe` depends on burst length).
 
 ## 7. Recommendation
 Run §6 first (half a day): the observed maximum sets the target `L_pipe` and shows whether the 33-cycle gap comes from loads. Then step 1 with a single test process opening `MTIE`, kernel unchanged; touch `IrqOff` only after deciding the statement's shape (non-interference with interrupts: the user's decision).

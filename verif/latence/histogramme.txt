@@ -10,6 +10,15 @@ mul                              10    9   69   71   71   71
 rangement                        12   65   67   70   70   70
 trap(faute ou ecall)             14   64   68   72   72   72
 TOUTES                          416    4   38   66   72   73
+# hors gestionnaire, par distance au prochain trap (+d : le d-ième retrait depuis l'instruction en cours est
+# la première instruction d'un gestionnaire de trap ; +1 : l'instruction en cours est elle-même le trap)
+aucun trap dans les 6 suivantes      10    9   10   11   11   11
+trap à +1 instruction(s)             14   64   68   72   72   72
+trap à +2 instruction(s)             34    4   65   70   71   71
+trap à +3 instruction(s)              6   71   72   73   73   73
+trap à +4 instruction(s)              8    9   10   12   12   12
+trap à +5 instruction(s)              6   13   14   15   15   15
+trap à +6 instruction(s)              6    8    9   10   10   10
 # histogramme brut : classe délai nombre
 ALU	4	2
 ALU	5	2

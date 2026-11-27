@@ -33,6 +33,8 @@ def classe(w):
 
 import bisect
 hist = collections.defaultdict(collections.Counter)
+dist = collections.defaultdict(collections.Counter)
+gidx = [i for i, r in enumerate(R) if r[1] == g]
 for ln in open(res, encoding="utf-8"):
     f = ln.split()
     if len(f) < 2 or f[1] == "-":
@@ -47,6 +49,10 @@ for ln in open(res, encoding="utf-8"):
     else:
         c = classe(w)
     hist[c][e - n] += 1
+    if pc < g:
+        j = bisect.bisect_right(gidx, k)
+        d = gidx[j] - k if j < len(gidx) else 99
+        dist["trap à +%d instruction(s)" % d if d <= 6 else "aucun trap dans les 6 suivantes"][e - n] += 1
 
 
 def quant(cnt, q):
@@ -69,6 +75,12 @@ with open(out, "w", encoding="utf-8") as o:
                                                           quant(h, .99), max(h)))
     o.write("%-30s %4d  %3d  %3d  %3d  %3d  %3d\n" % ("TOUTES", sum(allc.values()), min(allc), quant(allc, .5),
                                                       quant(allc, .9), quant(allc, .99), max(allc)))
+    o.write("# hors gestionnaire, par distance au prochain trap (+d : le d-ième retrait depuis l'instruction en cours est\n")
+    o.write("# la première instruction d'un gestionnaire de trap ; +1 : l'instruction en cours est elle-même le trap)\n")
+    for c in sorted(dist):
+        h = dist[c]
+        o.write("%-34s %4d  %3d  %3d  %3d  %3d  %3d\n" % (c, sum(h.values()), min(h), quant(h, .5), quant(h, .9),
+                                                          quant(h, .99), max(h)))
     o.write("# histogramme brut : classe délai nombre\n")
     for c in sorted(hist):
         for d in sorted(hist[c]):
