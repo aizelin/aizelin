@@ -31,11 +31,11 @@ _boot:
 	csrw	pmpcfg0, t0
 	j	boot_irq
 # Fin de l'amorce (interruptions, option (a), tir unique) : au lieu de « csrw mstatus, zero ; mret », saut dans le vide
-# laissé après les routines PMP (0xd8, KernelBootIrq.v) : MTIE = 1 (mie), MPIE = 1 et MPP = U (mstatus), puis mret
-# (le mode U démarre avec MIE = 1, copie de MPIE).  Le premier trap (ecall ou interruption) désarme le minuteur.
+# laissé après les routines PMP (0xd8, KernelBoot.v) : MTIE = 1 (mie), mstatus = 0 (MPP = U, MIE = MPIE = 0), puis mret
+# (en mode U l'interruption est prise quel que soit MIE ; la seule écriture de mstatus de l'image passe par x0).  Le premier trap (ecall ou interruption) désarme le minuteur.
 	.section .text.boot2
 boot_irq:
 	li	t0, 0x80
 	csrw	mie, t0
-	csrw	mstatus, t0
+	csrw	mstatus, zero
 	mret

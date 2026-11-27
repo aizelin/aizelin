@@ -14,7 +14,7 @@ import sys
 PATCH = {0x54: 0x0840006F,   # jal x0, 0xd8 (à la place de csrw mstatus, zero)
          0xD8: 0x08000293,   # addi t0, x0, 0x80
          0xDC: 0x30429073,   # csrw mie, t0      (MTIE)
-         0xE0: 0x30029073,   # csrw mstatus, t0  (MPIE : MIE = 1 après mret, mode U)
+         0xE0: 0x30001073,   # csrw mstatus, zero  (MPP = U, MIE = MPIE = 0)
          0xE4: 0x30200073}   # mret
 
 

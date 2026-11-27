@@ -2,7 +2,7 @@
 
     [img_words] : les 8192 mots de 32 bits de la RAM (petit-boutiste, adresse 4·i pour le i-ième mot),
     tels que les écrit scripts/mk-image.py.  SHA-256 (16 premiers caractères) des quatre fichiers :
-    program0.hex 1ee8cebc9dbaa828, program1.hex b4b4ae73247b47e6, program2.hex 4beb22c34a4901c4, program3.hex e040a9e9ab661a2e.
+    program0.hex 1ee8cebc9dbaa828, program1.hex 4cc226240324224e, program2.hex 0ae98469341b18ae, program3.hex e040a9e9ab661a2e.
     Contrôle : hex-to-coq.py DOSSIER --check proofs/kernel/KImageWords.v. *)
 
 From Stdlib Require Import ZArith List.
@@ -17,7 +17,7 @@ Definition img_words : list Z := [
   0x000022b7; 0x80028293; 0x3b329073; 0x0b0012b7; 0xd0028293; 0x3a029073; 0x00008067; 0x000012b7;
   0xc0028293; 0x3b029073; 0x000012b7; 0x3b129073; 0x000022b7; 0x80028293; 0x3b229073; 0x040052b7;
   0xc0028293; 0x3b329073; 0x0b0012b7; 0xd0828293; 0x3a029073; 0x00008067; 0x08000293; 0x30429073;
-  0x30029073; 0x30200073; 0x00000000; 0x00000000; 0x00000000; 0x00000000; 0x00000000; 0x00000000;
+  0x30001073; 0x30200073; 0x00000000; 0x00000000; 0x00000000; 0x00000000; 0x00000000; 0x00000000;
   0x34011173; 0x00112223; 0x00312623; 0x00412823; 0x00512a23; 0x00612c23; 0x00712e23; 0x02812023;
   0x02912223; 0x02a12423; 0x02b12623; 0x02c12823; 0x02d12a23; 0x02e12c23; 0x02f12e23; 0x05012023;
   0x05112223; 0x05212423; 0x05312623; 0x05412823; 0x05512a23; 0x05612c23; 0x05712e23; 0x07812023;

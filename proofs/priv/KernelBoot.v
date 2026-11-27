@@ -3,8 +3,10 @@
     Le programme d'initialisation (22 instructions : [addi], [lui], [csrrw], [jal]) installe le vecteur de trap,
     [mscratch], le point d'entrée [mepc] et la configuration de la PMP, puis saute (adresse [pc2], 0xd8 dans l'image,
     dans le vide laissé après les routines de réglage PMP) au bloc final de quatre instructions
-    [li t0, 0x80 ; csrw mie, t0 ; csrw mstatus, t0 ; mret] : [MTIE = 1] (minuteur armé, interruptions, option (a),
-    tir unique), [MPIE = 1] et [MPP = U], de sorte que [mret] retombe en mode utilisateur avec [MIE = 1].
+    [li t0, 0x80 ; csrw mie, t0 ; csrw mstatus, zero ; mret] : [MTIE = 1] (minuteur armé, interruptions, option (a),
+    tir unique), [mstatus = 0] ([MIE = MPIE = 0], [MPP = U]), de sorte que [mret] retombe en mode utilisateur (où
+    l'interruption est prise quel que soit [MIE]).  Seule écriture de [mstatus] de l'image, et par [x0] : le mode M
+    garde [MIE = 0] (contrôle statique de [KHwMie]).
 
     - [Trip_simple] : une suite d'instructions « simples » ([addi], [lui], [csrrw] sur un CSR de classe
       [CFive] autorisé en mode M) s'exécute comme le calcule [exec_list] ;
@@ -87,7 +89,7 @@ Definition boot_prog : list Instruction := boot_head ++ [boot_jal].
 Definition boot_stub1 : list Instruction :=
   [IInstruction (Addi 5 0 0x80); CSRInstruction (Csrrw 0 5 0x304)].
 Definition boot_stub2 : list Instruction :=
-  [CSRInstruction (Csrrw 0 5 0x300); CSRInstruction Mret].
+  [CSRInstruction (Csrrw 0 0 0x300); CSRInstruction Mret].
 Definition boot_stub : list Instruction := boot_stub1 ++ boot_stub2.
 
 Definition boot_words : list Z :=
@@ -117,7 +119,7 @@ Definition boot_words : list Z :=
 Definition boot_stub_words : list Z :=
   [0x08000293;
    0x30429073;
-   0x30029073;
+   0x30001073;
    0x30200073].
 
 Lemma boot_encodes : map encode boot_prog = boot_words.
@@ -138,10 +140,10 @@ Section KernelBoot2.
   Local Notation sP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md).
 
   (** Les CSR après l'initialisation : [mscratch = 0x840], [mtvec = 0x100], [mepc = 0x2000], la PMP de [boot.s],
-      [mie = 0x80] ([mtie = 1], [msie = meie = 0]), [mstatus = 0x80] ([MIE = 0], [MPIE = 1], [MPP = U], [TW = 0],
+      [mie = 0x80] ([mtie = 1], [msie = meie = 0]), [mstatus = 0] ([MIE = 0], [MPIE = 0], [MPP = U], [TW = 0],
       [MPRV = 0]) ; [mcause], [mtval] et [msip] gardent leur valeur de reset. *)
   Definition hboot (h: HW) : HW :=
-    mkHW 0x840 0x100 0x2000 h.(h_mcause) h.(h_mtval) 0 1 0 1 0 0 h.(h_msip)
+    mkHW 0x840 0x100 0x2000 h.(h_mcause) h.(h_mtval) 0 0 0 1 0 0 h.(h_msip)
          0x0B000D00 0x800 0xC00 0x1000 0x1800 0 0.
 
   (** Les CSR après le bloc de tête (avant le bloc final). *)
@@ -187,20 +189,10 @@ Section KernelBoot2.
   Definition boot_hw2 (regs: Registers) (h: HW) : HW :=
     snd (exec_list boot_stub1 (boot_regs1 regs h) (boot_hw1 regs h)).
 
-  Lemma stub1_x5 regs h : getReg (boot_regs regs h) 5 = (ZToReg 0x80 : word).
-  Proof.
-    assert (Hp: 2 ^ width = 4294967296) by (rewrite Hw; reflexivity).
-    unfold boot_regs, boot_stub1.
-    cbv [exec_list exec1 fst snd negb Z.eqb].
-    repeat first
-      [ rewrite getReg_setReg_same by lia
-      | rewrite getReg_x0
-      | rewrite add_ZToReg
-      | rewrite regToZ_ZToReg by (rewrite Hp; lia) ].
-    reflexivity.
-  Qed.
+  Lemma stub1_x0 regs h : getReg (boot_regs regs h) 0 = (ZToReg 0 : word).
+  Proof. cbv [getReg]. reflexivity. Qed.
 
-  Lemma boot_hw_final regs h : csr_set (boot_hw2 regs h) (lookupCSR 0x300) 0x80 = hboot h.
+  Lemma boot_hw_final regs h : csr_set (boot_hw2 regs h) (lookupCSR 0x300) 0 = hboot h.
   Proof.
     assert (Hp: 2 ^ width = 4294967296) by (rewrite Hw; reflexivity).
     unfold boot_hw2, boot_regs1, boot_hw1.
@@ -217,8 +209,8 @@ Section KernelBoot2.
   Lemma mstatus_perm : perm_trap Machine true 0x300 = false. Proof. reflexivity. Qed.
   Lemma mstatus_ccls : ccls_of (lookupCSR 0x300) = CFive. Proof. reflexivity. Qed.
 
-  Lemma hw_okM_mstatus_80 (h: HW) :
-    @hw_okM width h -> @hw_okM width (csr_set h (lookupCSR 0x300) 0x80).
+  Lemma hw_okM_mstatus_0 (h: HW) :
+    @hw_okM width h -> @hw_okM width (csr_set h (lookupCSR 0x300) 0).
   Proof.
     intros Hok. split.
     - apply (hw_ok_csr_set (Hw := Hw)); [exact (proj1 Hok) | | exact mstatus_ccls].
@@ -236,7 +228,7 @@ Section KernelBoot2.
     r1 = boot_regs1 regs h -> h1 = boot_hw1 regs h ->
     r2 = fst (exec_list boot_stub1 r1 h1) -> h2 = snd (exec_list boot_stub1 r1 h1) ->
     Trip 26 (St pc regs mem xa lg h)
-         (StRet r2 mem xa lg (csr_set h2 (lookupCSR 0x300) 0x80)).
+         (StRet r2 mem xa lg (csr_set h2 (lookupCSR 0x300) 0)).
   Proof.
     intros HC1 HX1 HC2 HX2 Hpc2 Hal Hr1 Hh1 Hr2 Hh2.
     unfold boot_prog in HC1. apply CodeAt_app in HC1 as [HCa HCj].
@@ -256,14 +248,12 @@ Section KernelBoot2.
     change (length boot_stub1) with 2%nat in T3.
     cbn [CodeAt] in HCs2. destruct HCs2 as (Hlm & Hvm & HCs2). destruct HCs2 as (Hlr & Hvr & _).
     cbn [XAt] in HXs2. destruct HXs2 as (Hxm & Hxr & _).
-    assert (Hx5: regToZ_unsigned (getReg r2 5) = 0x80).
-    { pose proof (stub1_x5 regs h) as E. unfold boot_regs, boot_regs1, boot_hw1 in E.
-      rewrite <- Hr1, <- Hh1, <- Hr2 in E. rewrite E.
-      apply regToZ_ZToReg. rewrite Hw. split; [lia | reflexivity]. }
-    pose proof (Trip_csrrw (Hw := Hw) (adv pc2 2) r2 mem xa lg h2 0 5 0x300 mstatus_perm mstatus_ccls
-                  (ltac:(intros Hk; rewrite Hx5; exact (hw_okM_mstatus_80 h2 Hk))) (conj Hxm (conj Hlm Hvm))) as T4.
+    assert (Hx5: regToZ_unsigned (getReg r2 0) = 0).
+    { change (getReg r2 0) with (ZToReg 0 : word). apply regToZ_ZToReg. rewrite Hw. split; [lia | reflexivity]. }
+    pose proof (Trip_csrrw (Hw := Hw) (adv pc2 2) r2 mem xa lg h2 0 0 0x300 mstatus_perm mstatus_ccls
+                  (ltac:(intros Hk; rewrite Hx5; exact (hw_okM_mstatus_0 h2 Hk))) (conj Hxm (conj Hlm Hvm))) as T4.
     cbn [negb Z.eqb] in T4. rewrite Hx5 in T4.
-    pose proof (Trip_mret (Hw := Hw) (adv (adv pc2 2) 1) r2 mem xa lg (csr_set h2 (lookupCSR 0x300) 0x80)
+    pose proof (Trip_mret (Hw := Hw) (adv (adv pc2 2) 1) r2 mem xa lg (csr_set h2 (lookupCSR 0x300) 0)
                   (hw_ok_mret _) (conj Hxr (conj Hlr Hvr))) as T5.
     change (Zmod.add (adv pc2 2) 4) with (adv (adv pc2 2) 1) in T4.
     exact (Trip_seq _ _ _ _ _ T1 (Trip_seq _ _ _ _ _ T2 (Trip_seq _ _ _ _ _ T3 (Trip_seq _ _ _ _ _ T4 T5)))).
@@ -286,14 +276,14 @@ Section KernelBoot2.
 
       Les CSR du premier état utilisateur sont ceux de [mret_hw (hboot h)] : le vecteur de trap vaut
       [0x100] (donc [trap_target = 0x100]), [mscratch = 0x840] (le contexte du processus 0),
-      interruptions du minuteur armées ([mtie = 1]) et [MIE = 1] (copie de [MPIE]), et la PMP de [boot.s]
+      interruptions du minuteur armées ([mtie = 1]), [MIE = 0] (copie de [MPIE]), et la PMP de [boot.s]
       n'autorise l'écriture qu'à partir de [0x4000]. *)
   Definition hfirst (h: HW) : HW := mret_hw (hboot h).
 
   Lemma boot_first (h: HW) :
     h_mscratch (hfirst h) = 0x840 /\ trap_target (hfirst h) = (ZToReg 0x100 : word) /\
     h_mepc (hboot h) = 0x2000 /\ decodePrivMode (h_mpp (hboot h)) = User /\
-    h_mie (hfirst h) = 1 /\ h_mpp (hfirst h) = 0.
+    h_mie (hfirst h) = 0 /\ h_mpp (hfirst h) = 0.
   Proof. repeat split; reflexivity. Qed.
 
   Lemma boot_first_pmp (h: HW) : pmp_writable_from (of_hw (hfirst h)) 0x4000.

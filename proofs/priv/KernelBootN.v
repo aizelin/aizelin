@@ -63,8 +63,8 @@ Section KernelBootN.
     Utility.remu pc2 (ZToReg 4) = ZToReg 0 ->
     r1 = fst (exec_list boot_head regs h) -> h1 = snd (exec_list boot_head regs h) ->
     r2 = fst (exec_list boot_stub1 r1 h1) -> h2 = snd (exec_list boot_stub1 r1 h1) ->
-    regToZ_unsigned (getReg r2 5) = 0x80 ->
-    RTsN n (StRet r2 mem xa lg (csr_set h2 (lookupCSR 0x300) 0x80)) P ->
+    regToZ_unsigned (getReg r2 0) = 0 ->
+    RTsN n (StRet r2 mem xa lg (csr_set h2 (lookupCSR 0x300) 0)) P ->
     RTsN (length boot_head + S (length boot_stub1 + S (S n))) (St pc regs mem xa lg h) P.
   Proof.
     intros HC1 HX1 HC2 HX2 Hpc2 Hal Hr1 Hh1 Hr2 Hh2 Hx5 Hnext.
@@ -85,12 +85,12 @@ Section KernelBootN.
     apply (MTN_simple (Hw := Hw) boot_stub1 pc2 r1 mem xa lg h1 P HCs1 HXs1 (boot_stub1_simple (Hw := Hw) r1 h1)).
     rewrite <- Hr2, <- Hh2.
     change (length boot_stub1) with 2%nat.
-    eapply (MTN_csrrw (Hw := Hw) (adv pc2 2) r2 mem xa lg h2 0 5 0x300 P (conj Hxm (conj Hlm Hvm))
+    eapply (MTN_csrrw (Hw := Hw) (adv pc2 2) r2 mem xa lg h2 0 0 0x300 P (conj Hxm (conj Hlm Hvm))
               mstatus_perm mstatus_ccls
-              (ltac:(intros Hk; rewrite Hx5; exact (hw_okM_mstatus_80 (Hw := Hw) h2 Hk)))).
+              (ltac:(intros Hk; rewrite Hx5; exact (hw_okM_mstatus_0 (Hw := Hw) h2 Hk)))).
     cbn [negb Z.eqb]. rewrite Hx5.
     change (Zmod.add (adv pc2 2) 4) with (adv (adv pc2 2) 1).
-    exact (MTN_mret (adv (adv pc2 2) 1) r2 mem xa lg (csr_set h2 (lookupCSR 0x300) 0x80) P
+    exact (MTN_mret (adv (adv pc2 2) 1) r2 mem xa lg (csr_set h2 (lookupCSR 0x300) 0) P
              (conj Hxr (conj Hlr Hvr)) (hw_ok_mret _) Hnext).
   Qed.
 
@@ -106,7 +106,7 @@ Section KernelBootN.
     rewrite <- (boot_hw_final (Hw := Hw) regs h) in Hnext.
     refine (boot_RTN_core pc pc2 regs mem xa lg h P (boot_regs1 regs h) (boot_regs regs h) (boot_hw1 regs h) (boot_hw2 regs h)
               HC1 HX1 HC2 HX2 Hpc2 Hal eq_refl eq_refl eq_refl eq_refl _ Hnext).
-    pose proof (stub1_x5 (Hw := Hw) regs h) as E. unfold boot_regs in E |- *. rewrite E.
+    pose proof (stub1_x0 regs h) as E. unfold boot_regs in E |- *. rewrite E.
     apply regToZ_ZToReg. rewrite Hw. split; [lia | reflexivity].
   Qed.
 End KernelBootN.

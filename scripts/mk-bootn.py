@@ -13,8 +13,8 @@ t = s[i:j]
 t = t.replace('Lemma boot_RT_core (pc pc2', 'Lemma boot_RTN_core {n: nat} (pc pc2')
 t = t.replace('Theorem boot_RT (pc pc2', 'Theorem boot_RTN {n: nat} (pc pc2')
 t = t.replace('boot_RT_core pc pc2', 'boot_RTN_core pc pc2')
-old1 = '    RTs (StRet r2 mem xa lg (csr_set h2 (lookupCSR 0x300) 0x80)) P ->\n    RTs (St pc regs mem xa lg h) P.'
-new1 = '    RTsN n (StRet r2 mem xa lg (csr_set h2 (lookupCSR 0x300) 0x80)) P ->\n    RTsN (length boot_head + S (length boot_stub1 + S (S n))) (St pc regs mem xa lg h) P.'
+old1 = '    RTs (StRet r2 mem xa lg (csr_set h2 (lookupCSR 0x300) 0)) P ->\n    RTs (St pc regs mem xa lg h) P.'
+new1 = '    RTsN n (StRet r2 mem xa lg (csr_set h2 (lookupCSR 0x300) 0)) P ->\n    RTsN (length boot_head + S (length boot_stub1 + S (S n))) (St pc regs mem xa lg h) P.'
 assert old1 in t
 t = t.replace(old1, new1)
 old2 = '    RTs (StRet (boot_regs regs h) mem xa lg (hboot h)) P ->\n    RTs (St pc regs mem xa lg h) P.'
