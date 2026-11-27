@@ -32,16 +32,16 @@ Definition mstb (i : Instruction) : bool :=
   | _ => false
   end.
 
-Lemma mstb_spec (i : Instruction) : mstb i = false -> MstOK (width := 32) i.
+Lemma mstb_spec (i : Instruction) : mstb i = false -> MstOK i.
 Proof.
   intros Hb. destruct i as [ | | | | | | | | ci | ]; try (left; intros Hm; exact Hm).
   destruct ci; cbn [mstb] in Hb; try (left; intros Hm; exact Hm).
-  - (* Mret *) right. left. reflexivity.
-  - (* Csrrw *) destruct (Z.eqb_spec csr12 768) as [E|E].
-    + subst csr12. cbn [andb negb] in Hb. destruct (Z.eqb_spec rs1 0) as [E0|E0]; [|discriminate Hb].
-      subst rs1. right. right. exists rd, 768. split; reflexivity.
-    + left. intros Hm. cbn [MstA] in Hm. exact (E (lookupCSR_MStatus _ Hm)).
-  all: left; intros Hm; cbn [MstA] in Hm; apply lookupCSR_MStatus in Hm; subst; discriminate Hb.
+  all: try (right; left; reflexivity).
+  all: try (destruct (Z.eqb_spec csr12 768) as [E|E];
+    [ subst csr12; cbn [andb negb] in Hb; destruct (Z.eqb_spec rs1 0) as [E0|E0];
+      [ subst rs1; right; right; exists rd, 768; split; reflexivity | discriminate Hb ]
+    | left; intros Hm; cbn [MstA] in Hm; exact (E (lookupCSR_MStatus (Hw := eq_refl) _ Hm)) ]).
+  all: left; intros Hm; cbn [MstA] in Hm; apply (lookupCSR_MStatus (Hw := eq_refl)) in Hm; subst; discriminate Hb.
 Qed.
 
 (** ** Le contrôle sur les octets de l'image *)
@@ -50,7 +50,7 @@ Definition word_at (l : list byte) (a : nat) : Z :=
 
 (** Les plages exécutables de [xs_img2] et, pour chacune, les débuts de fenêtres de 4 octets. *)
 Definition xranges : list (Z * Z) :=
-  [(0, 92); (96, 216); (256, 628); (640, 1852); (1984, 2044); (7168, 7188); (8192, 8348); (12288, 12412)].
+  [(0, 88); (96, 232); (256, 632); (640, 1852); (1984, 2044); (7168, 7188); (8192, 8348); (12288, 12412)].
 
 Definition windows (r : Z * Z) : list nat := seq (Z.to_nat (fst r)) (Z.to_nat (snd r - fst r - 3)).
 
@@ -121,7 +121,7 @@ Qed.
 
 Theorem img_fetchm (a : word) :
   isXAddr4 a xs_img2 ->
-  exists v, Memory.load_bytes 4 img_mem a = Some v /\ MstOK (width := 32) (decode RV32IM (Zmod.unsigned v)).
+  exists v, Memory.load_bytes 4 img_mem a = Some v /\ MstOK (decode RV32IM (Zmod.unsigned v)).
 Proof.
   intros Hx. destruct (window_of_X4 a Hx) as (r & Hr & H1 & H2).
   assert (Hb : Zmod.unsigned a + 3 < 32768).
