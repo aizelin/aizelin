@@ -19,7 +19,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -79,8 +79,8 @@ Definition NextW (P : Params) (curp : word) (ctxs : list word) (qs : list (list 
        (AbsKernel.step (fun p => W2N (nth p (pr_doms P) (bits.of_Z 32 0))) (fun e => W2N (nth e (pr_srcs P) (bits.of_Z 32 0)))
           (fun e => W2N (nth e (pr_dsts P) (bits.of_Z 32 0))) (pr_capn P)
           (absOf (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) qs)
-          (decode (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) (W2N curp) (pr_nen P)))) /\
-    ctxs_trap (W2N curp) (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) ctxs' /\
+          (decode_k (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) (W2N curp) (pr_nen P)))) /\
+    ctxs_k (W2N curp) (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) ctxs' /\
     RiscvMachine.getPc m = ZToReg (Z.land (Zmod.unsigned (nth (36 * W2N curp' + 32) ctxs' (bits.of_Z 32 0))) (-4)) /\
     (forall r, In r save_regs -> getReg (RiscvMachine.getRegs m) r = nth (36 * W2N curp' + Z.to_nat r) ctxs' (bits.of_Z 32 0)).
 
@@ -103,8 +103,8 @@ Definition NextWA (P : Params) (curp : word) (ctxs : list word) (qs : list (list
        (AbsKernel.step (fun p => W2N (nth p (pr_doms P) (bits.of_Z 32 0))) (fun e => W2N (nth e (pr_srcs P) (bits.of_Z 32 0)))
           (fun e => W2N (nth e (pr_dsts P) (bits.of_Z 32 0))) (pr_capn P)
           (absOf (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) qs)
-          (decode (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) (W2N curp) (pr_nen P)))) /\
-    ctxs_trap (W2N curp) (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) ctxs' /\
+          (decode_k (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) (W2N curp) (pr_nen P)))) /\
+    ctxs_k (W2N curp) (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) ctxs' /\
     RiscvMachine.getPc m = ZToReg (Z.land (Zmod.unsigned (nth (36 * W2N curp' + 32) ctxs' (bits.of_Z 32 0))) (-4)) /\
     (forall r, In r save_regs -> getReg (RiscvMachine.getRegs m) r = nth (36 * W2N curp' + Z.to_nat r) ctxs' (bits.of_Z 32 0)) /\
     CRun (pr_npn P) (pr_nen P) (pr_capn P) (pr_doms P) (pr_srcs P) (pr_dsts P) (cs_of curp ctxs qs)
@@ -163,7 +163,7 @@ Section KSafeG.
     assert (Hmpp : h_mpp h' = 0) by exact (f_equal r_mpp Hcs).
     (* les informations du point d'arrêt *)
     destruct HTA as (m & mc & HTS2 & pcE & Hpcm & Hsite & Hsc & HUE & Hlg0).
-    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & _ & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2 & Hlg2).
+    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & Hc2 & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2 & Hlg2).
     cbn [mpbase getMachine] in Hr2, Hm2, Hx2, Ht2, Hlg2.
     pose proof (eq_trans (eq_sym Ht) Ht2) as Hbt.
     assert (Hbin : b_in = mkMetricRiscvMachine mach2 mc2) by exact (f_equal mpbase Hbt).
@@ -177,9 +177,10 @@ Section KSafeG.
     { destruct HE as (rr & hh & z1 & z2 & z3 & (_ & ms & mcs & -> & _ & _ & _ & _ & _ & HlS) & _).
       unfold logOf. cbn [mpbase getMachine]. rewrite HlS, HLk, Hbin. cbn [getMachine]. rewrite Hlg2. exact Hlg0. }
     refine (good2_after_cycle _ curp ctxs qs R m0 mc0 h0 h' b_in b' mQ sf pcE HS2c HD0 Hpmp Hctx Hmpp Hbase Hp0 Hp1 Hp2 Hp3 Hp4 HK HE
-              Hsc Hmepc _ _ HQ1 _).
+              Hsc Hmepc _ _ _ HQ1 _).
     - rewrite Hbin. change (TrapSite pcE (RiscvMachine.getRegs mach2)). rewrite Hr2. exact Hsite.
     - rewrite Hbin. change (UHi (RiscvMachine.getMem mach2)). rewrite Hm2. exact (conj Hram Hled0).
+    - exact (mci_of_trap _ _ _ _ _ _ Hcs2 Hc2).
     - intros x Hx Hn.
       apply (HQ2 x); [|exact Hn].
       intro Hov. pose proof (Hklt curp ctxs qs Hl1 Hl2 Hinv x (or_introl Hov)). change (lo <= Zmod.unsigned x) in Hx. lia.
@@ -223,7 +224,7 @@ Section KSafeG.
     assert (Hmpp : h_mpp h' = 0) by exact (f_equal r_mpp Hcs).
     (* les informations du point d'arrêt *)
     destruct HTA as (m & mc & HTS2 & pcE & Hpcm & Hsite & Hsc & HUE & Hlg0).
-    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & _ & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2 & Hlg2).
+    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & Hc2 & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2 & Hlg2).
     cbn [mpbase getMachine] in Hr2, Hm2, Hx2, Ht2, Hlg2.
     pose proof (eq_trans (eq_sym Ht) Ht2) as Hbt.
     assert (Hbin : b_in = mkMetricRiscvMachine mach2 mc2) by exact (f_equal mpbase Hbt).
@@ -245,7 +246,7 @@ Section KSafeG.
       apply (HQ2 x); [|exact Hn].
       intro Hov. pose proof (Hklt curp ctxs qs Hl1 Hl2 Hinv x (or_introl Hov)). change (lo <= Zmod.unsigned x) in Hx. lia. }
     destruct (good2_after_cycle_w _ curp ctxs qs R m0 mc0 h0 h' b_in b' mQ sf pcE HS2c HD0 Hpmp Hctx Hmpp Hbase
-                Hp0 Hp1 Hp2 Hp3 Hp4 HK HE Hsc Hmepc G1 G2 HQ1 G3)
+                Hp0 Hp1 Hp2 Hp3 Hp4 HK HE Hsc Hmepc G1 G2 (mci_of_trap _ _ _ _ _ _ Hcs2 Hc2) HQ1 G3)
       as (curp' & ctxs' & qs' & R' & mn & mcn & h2 & HG & Hrest).
     exists b_in, h', curp', ctxs', qs', R', mn, mcn, h2. exact (conj Ht (conj HG Hrest)).
   Qed.

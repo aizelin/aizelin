@@ -22,7 +22,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -124,7 +124,7 @@ Section KSafeH.
     assert (Hmpp : h_mpp h' = 0) by exact (f_equal r_mpp Hcs).
     (* les informations du point d'arrêt *)
     destruct HTA as (m & mc & HTS2 & pcE & Hpcm & Hsite & Hsc & HUE & Hlg0).
-    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & _ & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2 & _).
+    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & Hc2 & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2 & _).
     cbn [mpbase getMachine] in Hr2, Hm2, Hx2, Ht2.
     pose proof (eq_trans (eq_sym Ht) Ht2) as Hbt.
     assert (Hbin : b_in = mkMetricRiscvMachine mach2 mc2) by exact (f_equal mpbase Hbt).
@@ -150,9 +150,10 @@ Section KSafeH.
       - intro Hov. pose proof (Hklt curp ctxs qs Hl1 Hl2 Hinv x (or_introl Hov)). change (lo <= Zmod.unsigned x) in Hx. lia.
       - rewrite E2. discriminate. }
     refine (good2_after_cycle _ curp ctxs qs R m0 mc0 h0 h' b_in b' mQ sf pcE HS2c HD0 Hpmp Hctx Hmpp Hbase Hp0 Hp1 Hp2 Hp3 Hp4 HK HE
-              Hsc Hmepc _ _ HQ1 _).
+              Hsc Hmepc _ _ _ HQ1 _).
     - rewrite Hbin. change (TrapSite pcE (RiscvMachine.getRegs mach2)). rewrite Hr2. exact Hsite.
     - rewrite Hbin. change (UHi (RiscvMachine.getMem mach2)). rewrite Hm2. exact (conj Hram Hled0).
+    - exact (mci_of_trap _ _ _ _ _ _ Hcs2 Hc2).
     - intros x Hx Hn.
       apply (HQ2 x); [|exact Hn].
       intro Hov. pose proof (Hklt curp ctxs qs Hl1 Hl2 Hinv x (or_introl Hov)). change (lo <= Zmod.unsigned x) in Hx. lia.

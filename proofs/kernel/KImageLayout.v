@@ -12,7 +12,7 @@ Require Import coqutil.Word.Bitwidth coqutil.Word.Properties.
 Require Import riscv.Utility.Utility riscv.Spec.Decode riscv.Utility.Encode.
 Require Import bedrock2.Lift1Prop bedrock2.Map.Separation bedrock2.Map.SeparationLogic bedrock2.Array bedrock2.Scalars.
 Require compiler.SeparationLogic compiler.LowerPipeline.
-Require Import KSend KArr Kernel KCompile KLayout KEnd KChain KChain2 KChain4.
+Require Import KSend KArr Kernel KTrapIrq KCompile KLayout KEnd KChain KChain2 KChain4.
 Require Import processor.KernelProgs processor.KernelEntry processor.KernelExit processor.KernelTramp processor.KernelPmpProc processor.KernelPmpSnip.
 
 Open Scope Z_scope.

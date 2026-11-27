@@ -17,7 +17,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -105,7 +105,7 @@ Definition qs_img : list (list word * list word) := [([], List.repeat (Wd 0) 4);
 (* le bloc {cur, np} du noyau : np = 3 *)
 Definition args_img : list word := args8 (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) (N2W 2) (N2W 4).
 
-Lemma E_kprog : Ex (Ur 640 1820) (compiler.SeparationLogic.program RV32IM (Wd 640) instrs_kernel).
+Lemma E_kprog : Ex (Ur 640 1852) (compiler.SeparationLogic.program RV32IM (Wd 640) instrs_kernel).
 Proof.
   pose proof (ex_prog_at 640 instrs_kernel instrs_kernel_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_k; lia)) as E.
   rewrite len_k in E. exact E.
@@ -206,7 +206,7 @@ Proof.
   repeat match goal with H : _ \/ _ |- _ => destruct H end; lia.
 Qed.
 
-Definition Scode2 (x : word) : Prop := Ur 640 1820 x \/ Scode x.
+Definition Scode2 (x : word) : Prop := Ur 640 1852 x \/ Scode x.
 
 Lemma E_pcode : Ex Scode2 (Pcode (Wd 640) (Wd 256) 172 860).
 Proof.
@@ -295,7 +295,7 @@ Qed.
 Definition rangeW (lo hi : Z) : list word := List.map (fun n => Wd (lo + Z.of_nat n)) (List.seq 0 (Z.to_nat (hi - lo))).
 
 Definition xs_img : list word :=
-  rangeW 96 232 ++ rangeW 256 632 ++ rangeW 640 1820 ++ rangeW 1984 2044 ++ rangeW 7168 7188 ++ rangeW 8192 8348 ++ rangeW 12288 12412.
+  rangeW 96 232 ++ rangeW 256 632 ++ rangeW 640 1852 ++ rangeW 1984 2044 ++ rangeW 7168 7188 ++ rangeW 8192 8348 ++ rangeW 12288 12412.
 
 Lemma In_rangeW lo hi x : Ur lo hi x -> In x (rangeW lo hi).
 Proof.

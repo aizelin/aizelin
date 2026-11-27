@@ -23,7 +23,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -83,7 +83,7 @@ Definition img_segs : list (Z * list byte) := [
   (0x250, prog_bytes (tramp_prog 860));
   (0x278, slice 0x278 0x280);
   (0x280, prog_bytes instrs_kernel);
-  (0x71C, slice 0x71C 0x7C0);
+  (0x73C, slice 0x73C 0x7C0);
   (0x7C0, prog_bytes (snip_prog cfgP2));
   (0x7FC, slice 0x7FC 0x800);
   (0x800, words_bytes [Wd 0; N2W 3]);
@@ -320,7 +320,7 @@ Definition R_img : mem32 -> Prop :=
   (sep (bytes_at (slice 0xD8 0x100) (Wd 0xD8))
   (sep (bytes_at (slice 0x244 0x250) (Wd 0x244))
   (sep (bytes_at (slice 0x278 0x280) (Wd 0x278))
-  (sep (bytes_at (slice 0x71C 0x7C0) (Wd 0x71C))
+  (sep (bytes_at (slice 0x73C 0x7C0) (Wd 0x73C))
   (sep (bytes_at (slice 0x7FC 0x800) (Wd 0x7FC))
   (sep (bytes_at (slice 0x808 0x840) (Wd 0x808))
   (sep (bytes_at (slice 0x9F0 0xA00) (Wd 0x9F0))
@@ -381,7 +381,7 @@ Definition pieces : list (mem32 -> Prop) := [
   compiler.SeparationLogic.program RV32IM (Wd 0x250) (tramp_prog 860);
   at_ (slice 0x278 0x280) (Wd 0x278);
   compiler.SeparationLogic.program RV32IM (Wd 0x280) instrs_kernel;
-  at_ (slice 0x71C 0x7C0) (Wd 0x71C);
+  at_ (slice 0x73C 0x7C0) (Wd 0x73C);
   compiler.SeparationLogic.program RV32IM (Wd 0x7C0) (snip_prog cfgP2);
   at_ (slice 0x7FC 0x800) (Wd 0x7FC);
   sep (Scalars.scalar32 (Wd 0x800) (Wd 0)) (Scalars.scalar32 (Zmod.add (Wd 0x800) (bits.of_Z 32 4)) (N2W 3));

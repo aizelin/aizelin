@@ -3,7 +3,7 @@
 
     Copie de [T8KernelSpU.ecall_exec_t] (qui reste inchange) dont la conclusion remplace [NextRound] par [NextRoundA] :
     memes temoins, plus [MsgExtra] : pour chacune des deux phases du tour, la relation [agree_abs] entre l'etat
-    abstrait apres la phase et le pas abstrait [decode (entry_ctxs p regs h ctxs)] applique a l'etat avant la phase.
+    abstrait apres la phase et le pas abstrait [decode_k (entry_ctxs p regs h ctxs)] applique a l'etat avant la phase.
     Pour la phase du processus courant, [regs] est exactement le jeu de registres de la machine [m] du site de
     l'[ecall] (celui que [EcallLink] identifie a l'etat reduit de CompCert). *)
 Require Import Coq.Lists.List.
@@ -17,7 +17,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -122,7 +122,7 @@ Section Q.
 
   Lemma decode_entry_send (regs : regsT) h ctxs :
     (36 * 0 + 35 <= List.length ctxs)%nat -> Zmod.unsigned (getReg regs 17) = 1 -> W2N (getReg regs 10) = 0%nat ->
-    decode (entry_ctxs 0 regs h ctxs) 0 (pr_nen P) = AbsKernel.Act 0 (AbsKernel.Send 0).
+    decode_k (entry_ctxs 0 regs h ctxs) 0 (pr_nen P) = AbsKernel.Act 0 (AbsKernel.Send 0).
   Proof.
     intros Hl H17 H10.
     pose proof (nth_entry_saved 0 regs h ctxs 17 Hl (in_save_regs 17 ltac:(lia) ltac:(discriminate))) as E17.

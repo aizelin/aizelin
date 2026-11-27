@@ -14,7 +14,7 @@ Require Import coqutil.Byte.
 Require Import riscv.Utility.Utility riscv.Spec.Decode riscv.Utility.Encode.
 Require Import bedrock2.Lift1Prop bedrock2.Map.Separation bedrock2.Map.SeparationLogic bedrock2.Array bedrock2.Scalars.
 Require compiler.SeparationLogic compiler.LowerPipeline.
-Require Import KSend KArr Kernel KCompile KLayout KEnd KChain KChain2 KChain4 KChain6 KChain7 KChain8 KImageLayout.
+Require Import KSend KArr Kernel KTrapIrq KCompile KLayout KEnd KChain KChain2 KChain4 KChain6 KChain7 KChain8 KImageLayout.
 Require Import processor.KernelProgs processor.KernelEntry processor.KernelExit processor.KernelTramp processor.KernelUProd.
 
 Open Scope Z_scope.

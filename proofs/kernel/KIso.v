@@ -12,7 +12,7 @@
 Require Import AbsKernel.
 From Stdlib Require Import List ZArith Lia Relations.
 Import ListNotations.
-Require Import Kernel.
+Require Import Kernel KTrapIrq.
 Require Import coqutil.Map.Interface.
 From Stdlib Require Import Zmod.Bits.
 From Stdlib Require Import Zmod.ZmodBase.
@@ -38,8 +38,8 @@ Section Iso.
       CStep s (Act (ccur s) (Compute (fun _ => nth (36 * ccur s + 11) ctxs' d0))) (mkCS ctxs' (cqs s) (ccur s))
   | CTrap s ctxs' qs' :
       length ctxs' = length (cctxs s) -> length qs' = length (cqs s) ->
-      agree_abs npn nen (absOf ctxs' qs') (stp (absOf (cctxs s) (cqs s)) (decode (cctxs s) (ccur s) nen)) ->
-      CStep s (decode (cctxs s) (ccur s) nen) (mkCS ctxs' qs' ((ccur s + 1) mod npn)).
+      agree_abs npn nen (absOf ctxs' qs') (stp (absOf (cctxs s) (cqs s)) (decode_k (cctxs s) (ccur s) nen)) ->
+      CStep s (decode_k (cctxs s) (ccur s) nen) (mkCS ctxs' qs' ((ccur s + 1) mod npn)).
 
   Inductive CRun : CS -> list (Action (V := word)) -> CS -> Prop :=
   | CRnil s : CRun s [] s
@@ -60,7 +60,7 @@ Section Iso.
     - cbn [cctxs cqs ccur] in *.
       refine (conj (conj _ (conj _ (conj _ _))) (conj _ _)); cbn [cctxs cqs ccur]; try lia.
       + apply Nat.mod_upper_bound. lia.
-      + apply decode_valid. exact W3.
+      + apply decode_k_valid. exact W3.
       + exact Hag.
   Qed.
 

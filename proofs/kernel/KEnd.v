@@ -12,7 +12,7 @@ Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
 
 Open Scope Z_scope. Open Scope string_scope. Open Scope ilist_scope.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelPmpProc processor.KernelPmpSnip.
 Require Import bedrock2.Map.Separation bedrock2.Map.SeparationLogic bedrock2.Array bedrock2.Scalars.
@@ -141,13 +141,13 @@ Section End2End.
          (Scalars.scalar32 (cur + bits.of_Z 32 4)%Zmod (N2W npn)))
          (KArrs cbase qbase tdom tsrc tdst capn ctxs' qs' doms srcs dsts)) R) mH' /\
       nextctx = Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)) /\
-      ctxs_trap (W2N curp) ctxs ctxs' /\ length qs' = nen /\
+      ctxs_k (W2N curp) ctxs ctxs' /\ length qs' = nen /\
       (forall uf, In uf qs' -> (length (fst uf) + length (snd uf) = capn)%nat) /\
       agree_abs npn nen (absOf ctxs' qs')
              (AbsKernel.step (fun p => W2N (nth p doms (bits.of_Z 32 0)))
                    (fun e => W2N (nth e srcs (bits.of_Z 32 0)))
                    (fun e => W2N (nth e dsts (bits.of_Z 32 0))) capn
-                   (absOf ctxs qs) (decode ctxs (W2N curp) nen)) /\
+                   (absOf ctxs qs) (decode_k ctxs (W2N curp) nen)) /\
       LowerPipeline.machine_ok p_funcs stack_lo stack_hi instrs_kernel mH' Rdata Rexec final.
 
   Lemma getmany1 (regs : localsL32) (r : Z) (x : word) :
@@ -222,7 +222,8 @@ Section End2End.
       rewrite E. Z.div_mod_to_equations. lia.
     - pose proof (ctx_unsigned cbase npn ((W2N curp + 1) mod npn) ltac:(apply Nat.mod_upper_bound; lia) Hcb) as E.
       rewrite E. pose proof (Nat.mod_upper_bound (W2N curp + 1) npn ltac:(lia)) as Hlt. lia.
-    - intros b' (mH' & kH' & nextctx & ctxs' & qs' & Hargs' & Hlog & Htr' & Hod & Hpc' & Hsep & Hnx & (Hlc & Hunch) & Hlq & Hinv' & Hag & Hmok').
+    - intros b' (mH' & kH' & nextctx & ctxs' & qs' & Hargs' & Hlog & Htr' & Hod & Hpc' & Hsep & Hnx & Hck & Hlq & Hinv' & Hag & Hmok').
+      destruct (ctxs_k_unch _ _ _ Hck) as (Hlc & Hunch).
       destruct Hmok' as (Hmem & Hsub & Hal4 & Hnpc & _).
       subst nextctx.
       assert (Hpn: ((W2N curp + 1) mod npn < npn)%nat) by (apply Nat.mod_upper_bound; lia).
@@ -267,9 +268,10 @@ Section End2End.
       npn nen capn R initial final ->
     exists ctxs' qs',
       KIso.CStep npn nen capn doms srcs dsts (KIso.mkCS ctxs qs (W2N curp))
-        (decode ctxs (W2N curp) nen) (KIso.mkCS ctxs' qs' ((W2N curp + 1) mod npn)).
+        (decode_k ctxs (W2N curp) nen) (KIso.mkCS ctxs' qs' ((W2N curp + 1) mod npn)).
   Proof.
-    intros Hq (mH' & kH' & nextctx & ctxs' & qs' & _ & _ & _ & _ & _ & _ & _ & (Hl1 & Hunch) & Hl2 & _ & Hag & _).
+    intros Hq (mH' & kH' & nextctx & ctxs' & qs' & _ & _ & _ & _ & _ & _ & _ & Hck & Hl2 & _ & Hag & _).
+    pose proof (ctxs_k_len _ _ _ Hck) as Hl1.
     exists ctxs', qs'. refine (KIso.CTrap npn nen capn doms srcs dsts (mkCS ctxs qs (W2N curp)) ctxs' qs' _ _ Hag); cbn [cctxs cqs ccur]; lia.
   Qed.
 End End2End.

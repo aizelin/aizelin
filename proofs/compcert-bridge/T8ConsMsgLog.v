@@ -19,7 +19,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -94,7 +94,7 @@ Proof.
   pose proof (f_equal (fun f => f (bits.of_Z 32 0)) Ha) as Hg11. cbv beta in Hg11.
   pose proof (nth_entry_saved (W2N (Wd 0)) (getRegs b_in) h1' ctxs_img 11 HL In_save_regs_11) as Hnth.
   assert (Hn11 : nth 11 (entry_ctxs (W2N (Wd 0)) (getRegs b_in) h1' ctxs_img) (bits.of_Z 32 0) = msgw 0) by exact (eq_trans Hnth Hg11).
-  assert (Hb3 : decode (entry_ctxs (W2N (Wd 0)) (getRegs b_in) h1' ctxs_img) (W2N (Wd 0)) (pr_nen imgP) = AbsKernel.Act 0%nat (AbsKernel.Send 0%nat)) by exact Hb2.
+  assert (Hb3 : decode_k (entry_ctxs (W2N (Wd 0)) (getRegs b_in) h1' ctxs_img) (W2N (Wd 0)) (pr_nen imgP) = AbsKernel.Act 0%nat (AbsKernel.Send 0%nat)) by exact Hb2.
   rewrite Hb3 in Hag1.
   pose proof (KOut.agree_send ctxs1 (entry_ctxs (W2N (Wd 0)) (getRegs b_in) h1' ctxs_img) qs1 qs_img Hag1
                 ltac:(vm_compute; reflexivity)) as (Hq0 & _).

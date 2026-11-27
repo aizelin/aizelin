@@ -23,7 +23,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4.
 Require Import processor.KernelPmpProc processor.KernelUProd processor.KernelProt processor.KernelPmpSnip.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -226,8 +226,8 @@ Section Loop.
        agree_abs (pr_npn P) (pr_nen P) (absOf ctxs' qs')
          (AbsKernel.step (fun p => W2N (nth p (pr_doms P) (bits.of_Z 32 0))) (fun e => W2N (nth e (pr_srcs P) (bits.of_Z 32 0)))
             (fun e => W2N (nth e (pr_dsts P) (bits.of_Z 32 0))) (pr_capn P)
-            (absOf (entry_ctxs (W2N curp) regs_in h' ctxs) qs) (decode (entry_ctxs (W2N curp) regs_in h' ctxs) (W2N curp) (pr_nen P)))) /\
-      ctxs_trap (W2N curp) (entry_ctxs (W2N curp) regs_in h' ctxs) ctxs' /\
+            (absOf (entry_ctxs (W2N curp) regs_in h' ctxs) qs) (decode_k (entry_ctxs (W2N curp) regs_in h' ctxs) (W2N curp) (pr_nen P)))) /\
+      ctxs_k (W2N curp) (entry_ctxs (W2N curp) regs_in h' ctxs) ctxs' /\
       RiscvMachine.getPc m = ZToReg (Z.land (Zmod.unsigned (nth (36 * W2N curp' + 32) ctxs' (bits.of_Z 32 0))) (-4)) /\
       (forall r, In r save_regs -> getReg (RiscvMachine.getRegs m) r = nth (36 * W2N curp' + Z.to_nat r) ctxs' (bits.of_Z 32 0)) /\
       RiscvMachine.getNextPc m = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4) /\
@@ -257,7 +257,7 @@ Section Loop.
                       (cfg_of_snip z0))) = User).
     { rewrite h_mpp_hs_pmp. cbv [hs_mscratch hs_mepc]. cbn [h_mpp]. rewrite h_mpp_hclr. cbn [h_mpp]. rewrite Hmpp. reflexivity. }
     pose proof Hrel as Hrel0.
-    destruct Hrel as (Hrl & Hru & Hpcc).
+    destruct (ctxs_k_unch _ _ _ Hrel) as (Hrl & Hru).
     assert (Hlen_e : length (entry_ctxs (W2N curp) regs_in h' ctxs) = (36 * npn)%nat).
     { rewrite length_entry_ctxs by (rewrite Hl1; lia). exact Hl1. }
     pose proof (sep_eq_mem _ _ _ _ Hmem Hsep) as HM2'.
