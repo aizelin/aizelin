@@ -45,3 +45,5 @@ Verilator on `verif/lab/tb_lab.v` (`+mtimecmp`, `scripts/irq-async.sh`, `nproc-s
 
 ## 7. Recommendation
 Run §6 first (half a day): the observed maximum sets the target `L_pipe` and shows whether the 33-cycle gap comes from loads. Then step 1 with a single test process opening `MTIE`, kernel unchanged; touch `IrqOff` only after deciding the statement's shape (non-interference with interrupts: the user's decision).
+
+Phase 1 of non-interference with interrupts (observation, handler, target statement, estimate): `irq-noninterference-cadrage.en.md`.

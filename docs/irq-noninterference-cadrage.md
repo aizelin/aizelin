@@ -1,0 +1,73 @@
+# Non-interférence avec interruptions — phase 1 (2026-11-27)
+
+**Français** · [English](irq-noninterference-cadrage.en.md)
+
+Choix retenu (option b) : prouver l'isolation et la sortie **avec** les interruptions du minuteur, donc retirer à terme `IrqOff`. Phase 1 : observation, spécification du gestionnaire, énoncé visé, preuves à rouvrir. Aucun théorème ni fichier Rocq modifié ; l'image vérifiée est inchangée. Suite : `docs/latence-irq-cadrage.md` (borne de latence).
+
+## 1. Le noyau actuel traite une interruption comme un `yield` fautif
+Lecture : `kernel_trap` (`proofs/kernel/Kernel.v`) ne lit jamais `mcause`. Il avance toujours le `mepc` sauvé (contexte + 128) de 4, décode `a7`/`a0` du processus comme un appel système (`decode` : `Send`/`Recv` si `a7 ∈ {1, 2}`), puis passe au processus suivant. `ctxs_trap` le dit : « le processus reprend 4 octets après son `ecall` ».
+
+Observation en simulation (`scripts/irq-noyau.sh`, `scripts/irq-noyau.py`) : image réelle de `KImageWords.v`, noyau, stubs et processus inchangés ; seul `boot.s` est modifié (saut en 0xd8, dans le vide laissé après les routines PMP, vers `li t0,0x80 ; csrw mie,t0 ; csrw mstatus,t0 ; mret` : `MTIE = 1`, `MPIE = 1`). Banc du Lab, Verilog à mémoire d'instructions de 4 096 mots (celui de `verif/formal/gen` n'en a que 1 024 : 0x2000 s'y replie sur 0), `+mtimecmp = 0xbb8`.
+- 18 interruptions en 20 000 cycles, toutes de cause `0x80000007` ; **les 15 reprises mesurées sont à `mepc + 4`** : l'instruction interrompue n'est jamais exécutée (premier cas : `mepc = 0x2000`, reprise `0x2004`).
+- Le fil `MTIP` reste levé (le noyau ne réarme pas le comparateur) : chaque `mret` vers le mode U est suivi d'une nouvelle interruption avant tout retrait utilisateur. Chaque processus avance d'un mot par tour sans rien exécuter : livelock, plus de sortie.
+- Un `a7`/`a0` quelconque du processus interrompu serait de plus pris pour un `Send`/`Recv`.
+- Conclusion : le noyau actuel n'est pas sûr avec `MTIE` ouvert (instructions sautées, appel système fantôme, plus de progrès). C'est ce que `IrqOff` écarte aujourd'hui. Le `boot.s` modifié viole d'ailleurs `static_ok` (`KHwIrq` : aucun mot exécutable n'écrit `mie`).
+
+## 2. Spécification du gestionnaire d'interruption
+La cause se lit dans le contexte (`ctx + 132`, rangée par `trap_entry`) ; bit 31 levé = interruption. `kernel_trap'` (bedrock2, même signature) :
+```
+p = load4(cur); np = load4(cur + 4); c = cbase + 144 * p;
+cause = load4(c + 132);
+if (cause >> 31) == 0 {            // trap synchrone : inchangé
+  pc = load4(c + 128); store4(c + 128, pc + 4); syscall(...)
+}                                   // interruption : mepc intact (ni +4, ni appel système)
+p = p + 1; if p == np { p = 0 }; store4(cur, p); nextctx = cbase + 144 * p
+```
+- Côté abstrait : une interruption est `Act p (Compute id)` ; `AbsKernel.step` la laisse l'état inchangé et le noyau abstrait accepte déjà toute suite d'actions, donc `noninterference` et `abs_isolation` ne changent pas.
+- Côté concret : `ctxs_irq` = comme `ctxs_rel` (seules les cases `a1` bougent ; ici aucune) **sans** avance du pc sauvé ; `kernel_trap_ok` devient une disjonction selon le bit 31 de `mcause`.
+- Invariant à tenir : `MPIE = 1` après chaque `mret` (le noyau tourne avec `MIE = 0`, il n'est jamais interrompu).
+
+Armement du minuteur (décision à prendre : le gestionnaire doit faire tomber le fil, sinon le livelock du § 1) :
+- (a) tir unique : `csrw mie, zero` dans `trap_entry` sur cause d'interruption (asm, prouvé au niveau ISA comme `KernelEntry`). Après la première interruption l'état vérifie de nouveau `IrqOff`. Le moins cher ; l'instant d'arrivée est quelconque, mais il n'y en a qu'une.
+- (b) périodique : écrire `mtimecmp` (CLINT, 0x02004000) depuis le noyau. Événement MMIO de plus dans le journal (`outlog` perd « aucun autre événement » : `KHwOut`/C6 à rouvrir) et lecture de `mtime` (entrée oracle). Seul à donner des interruptions en nombre non borné.
+Recommandation : (a) d'abord (jalon vérifiable), (b) ensuite.
+
+## 3. Énoncé visé
+`HInvI` : `HInv` sans `IrqOff`, avec `MieOk` (`mie ∈ {0, MTIE}`, `msie = 0`), `MPIE = 1` hors du noyau, et `Unch`.
+1. `shadow_step_I` : pour tout `b` (fil `mtip` libre), `sat_step_irq b (run1) s0 (SysInvI ∧ Unch ∧ MieOk)`. Le cas `irq_taken` ajoute le pas `irq_entry` : `mepc = pc` aligné, `mcause = 0x80000007`, mode M, pc = `mtvec`, `MIE ← 0`.
+2. `SysInvI s := runsTo XSI s (Good2 imgP)` avec `XSI s Q := ∀ b, sat_step_irq b run1 s Q` (pas permissif du matériel : interruption prise ou instruction normale) : toute exécution, quel que soit le fil, atteint un bon état.
+3. Théorèmes finaux, mêmes formes, `HInv` → `HInvI` : `hw_system_I`, `hw_system_abs_I`, `hw_system_iso_I`, `hw_output_I` (journal = préfixe de « Hello from CompCert » répété, aucun autre événement), puis `hw_output_live_I`. Axiomes inchangés.
+4. Non-interférence : deux exécutions qui ne diffèrent que par le fil `mtip` et par des actions de domaines n'atteignant pas `d` donnent la même vue de `d` (états locaux, files entrantes), par `AbsKernel.noninterference` sur la suite d'actions, où chaque interruption est un `Compute id`.
+Ce que l'énoncé ne dit pas : quand l'interruption est prise (latence : `latence-irq-cadrage.md`) ; aucun canal temporel.
+
+## 4. Preuves à rouvrir
+| Zone | Fichiers | Travail |
+|---|---|---|
+| Invariant | `KHw.v` (`IrqOff`, `HInv`, `shadow_step`, `irq_off_not_taken`, `hinv_step`) | `MieOk` remplace `IrqOff` ; `irq_off_not_taken` devient le cas `irq_taken` |
+| Variantes du pas ombre | `KHwL`, `KHwIso`, `KHwNI`, `KHwOut`, `KServed`, `KHwSimN`, `KHwCycles` (`xs_step_inv`, `runsToN_inv`), `KHwProg` | 9 fichiers qui répètent `IrqOff` : même modification, mécanique (couche matérielle ≈ 1 560 lignes) |
+| `static_ok` | `KHwIrq`, `KernelIrq`, `KernelIrqRun` (`FetchOK`, `run1_irq`) | « aucune écriture de `mie` » devient « la seule écriture est celle de `boot.s` (`0x80`) » |
+| Image | `boot.s`, `KImageWords`, `KImageHex*`, `KImageStat`, `KernelBoot*` | `boot.s` ouvre `MTIE`/`MPIE` : reprouver `boot_correct`/`boot_RT`, adapter les segments |
+| Stubs | `KernelEntry`, `KernelExit`, `KernelTramp`, `KernelSaves` | entrée sur interruption (`mepc` = pc non retiré, `mcause ≥ 2³¹`) : lemmes déjà généraux en `mepc`/`mcause`, à vérifier ; option (a) : une instruction de plus |
+| Noyau | `Kernel.v` (`kernel_trap`, `ctxs_trap`), `KCompile`, `KChain*`, `KKernelCost`, `KBound*` | `kernel_trap'`, branche sur `mcause`, coût (quelques pas de plus), recompilation par `compiler_correct_wp` |
+| Pas utilisateur | `KernelUT*`, `KernelUser*`, `KernelU*N`, `KChain9` (`LiveC`) | un pas utilisateur peut être remplacé par `irq_entry` : chaque `runsTo` gagne un cas ; confinement mémoire inchangé (aucune écriture) |
+| Théorèmes finaux | `KHw`, `KHwL`, `KHwIso`, `KHwOut`, `KHwLive`, `KFinalC`, `KReset` | énoncés relus, preuves à la suite |
+| Matériel | `top_gap_props.v` (9 cycles par retrait), `irqSample` | `irqSample` tire déjà hors retrait ; l'entrée en trap au retrait est déjà vérifiée (`top_trap_props.v`) |
+Hors périmètre : T3, T4, T6.
+
+## 5. Estimation (jours de travail)
+| Étape | Jours |
+|---|---|
+| Décision (a)/(b), `kernel_trap'`, `ctxs_irq`, `boot.s` | 3–4 |
+| `Kernel.v`, `KCompile`, `KChain*`, `KBound*` (recompilation, coût) | 6–9 |
+| Pas utilisateur avec `irq_entry` (`KernelUT*`, `KernelUser*`, `KChain9`) | 8–12 |
+| `static_ok`, `boot_correct`, `KImage*` | 4–6 |
+| `HInvI`, 9 variantes, théorèmes finaux | 5–8 |
+| Vivacité (`KLive`, `KHwLive`, `KHwProg`) avec fil libre | 4–6 |
+| `tcb.md`, clones neufs, docs bilingues | 3–5 |
+| **Total, option (a)** | **33–50** |
+L'option (b) ajoute 8–12 jours (CLINT dans le noyau, journal MMIO). Risque principal : l'étendue du chaînage logiciel (136 fichiers, ≈ 31 000 lignes) qui suppose un pas `run1` sans interruption. Second : la vivacité avec un fil libre (le processus doit progresser malgré des interruptions répétées ; sans réarmement, livelock du § 1).
+
+## 6. Reproduction
+```
+scripts/irq-noyau.sh    # variables : CLONE, GEN (Verilog à 4 096 mots), MTC (cycle du fil, hex), CYCLES, OUT
+```

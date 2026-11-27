@@ -45,3 +45,5 @@ Verilator sur `verif/lab/tb_lab.v` (`+mtimecmp`, `scripts/irq-async.sh`, `nproc-
 
 ## 7. Recommandation
 Lancer d'abord §6 (½ jour) : le maximum observé fixe `L_pipe` visé et dit si l'écart de 33 cycles vient des chargements. Puis étape 1 avec un seul processus de test ouvrant `MTIE`, noyau inchangé ; ne toucher à `IrqOff` qu'après décision sur la forme de l'énoncé (non-interférence avec interruptions : décision de l'utilisateur).
+
+Phase 1 de la non-interférence avec interruptions (observation, gestionnaire, énoncé visé, estimation) : `irq-noninterference-cadrage.md`.
