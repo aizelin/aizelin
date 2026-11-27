@@ -2,7 +2,12 @@
 
 **Français** · [English](irq-noninterference-cadrage.en.md)
 
-Choix retenu (option b) : prouver l'isolation et la sortie **avec** les interruptions du minuteur, donc retirer à terme `IrqOff`. Phase 1 : observation, spécification du gestionnaire, énoncé visé, preuves à rouvrir. Aucun théorème ni fichier Rocq modifié ; l'image vérifiée est inchangée. Suite : `docs/latence-irq-cadrage.md` (borne de latence).
+Choix initial (option b) : prouver l'isolation et la sortie **avec** les interruptions du minuteur, donc retirer à terme `IrqOff`. Phase 1 : observation, spécification du gestionnaire, énoncé visé, preuves à rouvrir. Aucun théorème ni fichier Rocq modifié ; l'image vérifiée est inchangée. Suite : `docs/latence-irq-cadrage.md` (borne de latence).
+
+## État (2026-11-27)
+Décision de l'utilisateur : option (a) tir unique d'abord, puis (b) périodique. Travail sur la branche `irq-phase2`, par paliers du tableau § 5 ; chaque palier vérifié puis fusionné dans `main`.
+- **Palier 1 fait** (build sur pc2, `Print Assumptions` : « Closed under the global context », aucun axiome) : `proofs/kernel/KTrapIrq.v` définit `kernel_trap_i` (lit `mcause` en `ctx + 132` ; cause synchrone : appelle `kernel_trap` inchangé ; interruption : `mepc` intact, pas d'appel système, tourniquet) et démontre `kernel_trap_i_ok` : sa spécification est la disjonction du § 2 (`ctxs_irq` : contextes et files inchangés, ou `ctxs_trap` + `agree_abs` comme `kernel_trap`), borne `nb k' ≤ 20 + capn` (à resserrer). Ajouté à `scripts/kernel-build.sh`. `kernel_trap` et l'image vérifiée sont inchangés ; `boot.s` n'est pas encore modifié (avec l'image : palier « Image »).
+- Reste : `csrw mie, zero` dans `trap_entry` (a), `boot.s`/`static_ok`/`KImage*`, recompilation (`KCompile`, `KChain*`), pas utilisateur avec `irq_entry`, `HInvI` et variantes, vivacité, `tcb.md`.
 
 ## 1. Le noyau actuel traite une interruption comme un `yield` fautif
 Lecture : `kernel_trap` (`proofs/kernel/Kernel.v`) ne lit jamais `mcause`. Il avance toujours le `mepc` sauvé (contexte + 128) de 4, décode `a7`/`a0` du processus comme un appel système (`decode` : `Send`/`Recv` si `a7 ∈ {1, 2}`), puis passe au processus suivant. `ctxs_trap` le dit : « le processus reprend 4 octets après son `ecall` ».

@@ -4,6 +4,11 @@
 
 Chosen direction (option b): prove isolation and output **with** timer interrupts, hence eventually remove `IrqOff`. Phase 1: observation, handler specification, target statement, proofs to reopen. No theorem or Rocq file modified; the verified image is unchanged. Follow-up: `docs/latence-irq-cadrage.en.md` (latency bound).
 
+## Status (2026-11-27)
+User decision: option (a) single shot first, then (b) periodic. Work on branch `irq-phase2`, in steps following the § 5 table; each step verified then merged into `main`.
+- **Step 1 done** (built on pc2, `Print Assumptions`: "Closed under the global context", no axiom): `proofs/kernel/KTrapIrq.v` defines `kernel_trap_i` (reads `mcause` at `ctx + 132`; synchronous cause: calls the unchanged `kernel_trap`; interrupt: `mepc` untouched, no system call, round-robin) and proves `kernel_trap_i_ok`: its specification is the § 2 disjunction (`ctxs_irq`: contexts and queues unchanged, or `ctxs_trap` + `agree_abs` as for `kernel_trap`), bound `nb k' ≤ 20 + capn` (to be tightened). Added to `scripts/kernel-build.sh`. `kernel_trap` and the verified image are unchanged; `boot.s` is not modified yet (it comes with the image step).
+- Remaining: `csrw mie, zero` in `trap_entry` (a), `boot.s`/`static_ok`/`KImage*`, recompilation (`KCompile`, `KChain*`), user step with `irq_entry`, `HInvI` and variants, liveness, `tcb.md`.
+
 ## 1. The current kernel treats an interrupt as a faulty `yield`
 Reading: `kernel_trap` (`proofs/kernel/Kernel.v`) never reads `mcause`. It always advances the saved `mepc` (context + 128) by 4, decodes the process's `a7`/`a0` as a system call (`decode`: `Send`/`Recv` if `a7 ∈ {1, 2}`), then switches to the next process. `ctxs_trap` says so: "the process resumes 4 bytes after its `ecall`".
 
