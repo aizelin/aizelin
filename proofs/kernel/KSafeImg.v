@@ -84,7 +84,7 @@ Ltac dprog := eapply dom_img_of_Rg; [apply Dom_program|lia|inimg].
 
 Lemma Fk_dom_img (curp : word) (ctxs' : list word) (qs : list (list word * list word)) :
   length ctxs' = 108%nat -> length qs = 2%nat -> (forall uf, In uf qs -> (length (fst uf) + length (snd uf) = 4)%nat) ->
-  Dom S_img (Fk (Wd 0x280) (Wd 0x1000) (Wd 0x1800) args_img (Wd 0x100) 172 864 imgR00
+  Dom S_img (Fk (Wd 0x280) (Wd 0x1000) (Wd 0x1800) args_img (Wd 0x100) 172 860 imgR00
                (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) curp ctxs' qs
                [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 1] [Wd 1; Wd 0] 3%nat 4%nat).
 Proof.

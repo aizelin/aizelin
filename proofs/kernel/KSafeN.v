@@ -83,7 +83,7 @@ Section LeafN.
        Zmod.unsigned entry + 168 <= Zmod.unsigned (ctx_of cbase (W2N curp))) ->
       Utility.remu (tramp_of entry ie) (ZToReg 4) = ZToReg 0 ->
       Zmod.unsigned (tramp_of entry ie) mod 4 = 0 ->
-      Utility.add (adv (tramp_of entry ie) 8) (ZToReg it) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) ->
+      Utility.add (adv (tramp_of entry ie) 9) (ZToReg it) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) ->
       Utility.remu (Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel)) (ZToReg 4) = ZToReg 0 ->
       Zmod.unsigned (Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel)) mod 4 = 0 ->
       Zmod.unsigned (ret_of entry) mod 4 = 0 ->
@@ -125,9 +125,9 @@ Section LeafN.
              (RexE entry ie it) cur cbase qbase tdom tsrc tdst curp (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) qs doms srcs dsts
              npn nen capn (eq mQ) b' ->
            getLog b' = getLog b_in ->
-           ExitFinalA (ret_of entry) (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) (hs_mscratch h' 0) b' sf ->
+           ExitFinalA (ret_of entry) (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) (hclr (hs_mscratch h' 0)) b' sf ->
            Q sf) ->
-      runsToN RTstep (42 + (9 + KB capn))%nat t Q.
+      runsToN RTstep (42 + (10 + KB capn))%nat t Q.
   Proof.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
       R stack_lo Rdata00 m0 mc0 h0 entry ie it sl t Q Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 HCfg
@@ -190,7 +190,7 @@ Section LeafN.
                     (args8 (pr_cur P) (pr_cbase P) (pr_qbase P) (pr_tdom P) (pr_tsrc P) (pr_tdst P) (pr_ne P) (pr_cap P))
                     (pr_entry P) (pr_ie P) (pr_it P) (pr_R00 P) (pr_cur P) (pr_cbase P) (pr_qbase P) (pr_tdom P) (pr_tsrc P)
                     (pr_tdst P) curp ctxs qs (pr_doms P) (pr_srcs P) (pr_dsts P) (pr_npn P) (pr_capn P))) ->
-    KSafeGWAN P (42 + (9 + KB (pr_capn P)))%nat.
+    KSafeGWAN P (42 + (10 + KB (pr_capn P)))%nat.
   Proof.
     intros HS2 Hdomf curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA.
     pose proof HS2 as HS2c. pose proof HD as HD0.
@@ -249,14 +249,14 @@ Section LeafN.
   Qed.
 End LeafN.
 
-Theorem ksafeGWAN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWAN imgP (42 + (9 + KB (pr_capn imgP)))%nat.
+Theorem ksafeGWAN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWAN imgP (42 + (10 + KB (pr_capn imgP)))%nat.
 Proof.
   refine (ksafeGWAN_of_dom KB KE imgP (stat2_img E_pcode_ex) _).
   intros curp ctxs qs Hl Hlq Hq.
   exact (Fk_dom_img curp ctxs qs Hl Hlq Hq).
 Qed.
 
-Theorem ksafeGWN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWN imgP (42 + (9 + KB (pr_capn imgP)))%nat.
+Theorem ksafeGWN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWN imgP (42 + (10 + KB (pr_capn imgP)))%nat.
 Proof.
   intros curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA.
   eapply runsToN_weaken; [exact (ksafeGWAN_img KB KE curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA)|].
@@ -266,7 +266,7 @@ Qed.
 (** Le noyau compilé (lot 3a) suivi de la sortie (lot 3c) : [kernel_exit_RT_QN]. *)
 Definition KB_img : nat -> nat := fun capn => (Z.to_nat (KERNEL_COST_B capn) + 54)%nat.
 
-Definition Bk_img : nat := (42 + (9 + KB_img (pr_capn imgP)))%nat.
+Definition Bk_img : nat := (42 + (10 + KB_img (pr_capn imgP)))%nat.
 
 Theorem ksafeGWN_img_final : KSafeGWN imgP Bk_img.
 Proof. exact (ksafeGWN_img KB_img kernel_exit_RT_QN). Qed.

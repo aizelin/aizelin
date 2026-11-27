@@ -9,11 +9,13 @@ Usage : mk-image.py DOSSIER_COQ BOOT.bin PRODUCER.bin CONSUMER.bin SORTIE
   processus (noyau, amorce, programmes pris tels quels), porte `np` à 3 et ajoute un processus 2 (IDLE.bin à 0x1C00,
   sans pile, routine PMP à 0x7C0, domaine 2 sans endpoint ; les routines des processus 0 et 1 sont inchangées).  L'entrée KImageWords.v est celle de l'image à deux processus (git show 2e21599:proofs/kernel/KImageWords.v) ; la sortie, transcrite par hex-to-coq.py, est le KImageWords.v à trois processus.
 """
+import os
 import re
 import struct
 import sys
 
 RAM_BYTES = 1 << 15
+BOOT2_ADDR = 0xD8                # bloc final de l'amorce (boot_irq, KernelBootIrq.v), après les routines PMP
 ENTRY, EXIT_, TRAMP, KBASE = 0x100, 0x1A8, 0x250, 0x280
 CUR, CBASE, QBASE, TDOM, TSRC, TDST = 0x800, 0x840, 0xA00, 0xA40, 0xA50, 0xA60
 KSP, NP, NE, CAP = 0x1800, 2, 2, 4
@@ -123,6 +125,9 @@ def main():
     assert KBASE + 4 * len(kern) <= CUR
     putw(ENTRY, entry); putw(EXIT_, exit_); putw(TRAMP, tramp); putw(KBASE, kern)
     boot = open(bootp, "rb").read(); assert len(boot) <= SNIP[0]
+    boot2p = os.environ.get("BOOT2") or os.path.join(os.path.dirname(bootp) or ".", "boot2.bin")
+    boot2 = open(boot2p, "rb").read(); assert BOOT2_ADDR + len(boot2) <= ENTRY and SNIP[1] + 4 * 15 <= BOOT2_ADDR
+    put(BOOT2_ADDR, boot2)
     assert len(snip) == 30 and SNIP[0] + 4 * 15 == SNIP[1] and SNIP[1] + 4 * 15 <= ENTRY
     putw(SNIP[0], snip)
     put(0, boot)

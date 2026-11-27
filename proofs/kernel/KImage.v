@@ -28,10 +28,11 @@ Definition exit_words : list Z := List.map encode exit_prog_a0.
 
 (** Tremplin : les huit arguments de [kernel_trap] sont rangés au sommet de la pile du noyau
     ([sp] = pile du noyau juste après [trap_entry]) ; on les charge dans a0..a7 puis on saute au
-    noyau en gardant [ra] (qui pointe sur [exit_prog_a0]). *)
+    noyau en gardant [ra] (qui pointe sur [exit_prog_a0]) ; entre les deux, [csrw mie, zero] désarme le minuteur
+    (interruptions, option (a), tir unique). *)
 Definition tramp_prog : list Instruction :=
   List.map (fun i => IInstruction (Lw (10 + Z.of_nat i) 2 (4 * Z.of_nat i))) (List.seq 0 8)
-  ++ [IInstruction (Jal 0 ((KBASE + f_rel_pos_kernel) - (TRAMP + 4 * 8)))].
+  ++ [CSRInstruction (Csrrw 0 0 772); IInstruction (Jal 0 ((KBASE + f_rel_pos_kernel) - (TRAMP + 4 * 9)))].
 
 Definition tramp_words : list Z := List.map encode tramp_prog.
 Definition kernel_words : list Z := List.map encode instrs_kernel.

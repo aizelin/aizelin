@@ -141,9 +141,9 @@ Proof.
   pose proof (ex_prog_at 256 (entry_prog 172) entry_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_entry; lia)) as E.
   rewrite len_entry in E. exact E.
 Qed.
-Lemma E_tramp : Ex (Ur 592 628) (compiler.SeparationLogic.program RV32IM (Wd 592) (tramp_prog 864)).
+Lemma E_tramp : Ex (Ur 592 632) (compiler.SeparationLogic.program RV32IM (Wd 592) (tramp_prog 860)).
 Proof.
-  pose proof (ex_prog_at 592 (tramp_prog 864) tramp_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_tramp; lia)) as E.
+  pose proof (ex_prog_at 592 (tramp_prog 860) tramp_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_tramp; lia)) as E.
   rewrite len_tramp in E. exact E.
 Qed.
 Lemma E_exit : Ex (Ur 424 580) (compiler.SeparationLogic.program RV32IM (Wd 424) exit_prog_a0).
@@ -188,10 +188,10 @@ Proof.
 Qed.
 
 Definition Scode (x : word) : Prop :=
-  Ur 96 216 x \/ Ur 256 424 x \/ Ur 424 580 x \/ Ur 592 628 x \/ Ur 8192 8348 x \/ Ur 12288 12412 x \/
+  Ur 96 216 x \/ Ur 256 424 x \/ Ur 424 580 x \/ Ur 592 632 x \/ Ur 8192 8348 x \/ Ur 12288 12412 x \/
   Ur 1984 2044 x \/ Ur 7168 7188 x.
 
-Lemma E_rexe : Ex Scode (RexE (Wd 256) 172 864).
+Lemma E_rexe : Ex Scode (RexE (Wd 256) 172 860).
 Proof.
   unfold RexE, RexecKx, RexecK, RuserCode, RsnipK. rewrite Ht, Hr, Hu1, Hu2, Hu3, Hs0, Hs1, Hs2.
   pose proof (Ex_sep _ _ _ _ E_snip1 E_snip2 ltac:(dj)) as Es12.
@@ -208,7 +208,7 @@ Qed.
 
 Definition Scode2 (x : word) : Prop := Ur 640 1820 x \/ Scode x.
 
-Lemma E_pcode : Ex Scode2 (Pcode (Wd 640) (Wd 256) 172 864).
+Lemma E_pcode : Ex Scode2 (Pcode (Wd 640) (Wd 256) 172 860).
 Proof.
   unfold Pcode.
   pose proof (Ex_sep _ _ _ _ E_kprog E_rexe ltac:(unfold Scode; dj)) as E.
@@ -268,7 +268,7 @@ Proof.
 Qed.
 
 Definition Fk_img : mem32 -> Prop :=
-  Fk (Wd 0x280) (Wd 0x1000) (Wd 0x1800) args_img (Wd 0x100) 172 864 imgR00
+  Fk (Wd 0x280) (Wd 0x1000) (Wd 0x1800) args_img (Wd 0x100) 172 860 imgR00
      (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) (Wd 0) ctxs_img qs_img
      [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 1] [Wd 1; Wd 0] 3%nat 4%nat.
 
@@ -295,7 +295,7 @@ Qed.
 Definition rangeW (lo hi : Z) : list word := List.map (fun n => Wd (lo + Z.of_nat n)) (List.seq 0 (Z.to_nat (hi - lo))).
 
 Definition xs_img : list word :=
-  rangeW 96 216 ++ rangeW 256 628 ++ rangeW 640 1820 ++ rangeW 1984 2044 ++ rangeW 7168 7188 ++ rangeW 8192 8348 ++ rangeW 12288 12412.
+  rangeW 96 232 ++ rangeW 256 632 ++ rangeW 640 1820 ++ rangeW 1984 2044 ++ rangeW 7168 7188 ++ rangeW 8192 8348 ++ rangeW 12288 12412.
 
 Lemma In_rangeW lo hi x : Ur lo hi x -> In x (rangeW lo hi).
 Proof.
@@ -401,5 +401,5 @@ Proof.
       unfold pcZ in C. rewrite unsigned_ZToReg32 in C by lia. lia.
 Qed.
 
-Lemma E_pcode_ex : exists m, Pcode (Wd 640) (Wd 256) 172 864 m.
+Lemma E_pcode_ex : exists m, Pcode (Wd 640) (Wd 256) 172 860 m.
 Proof. destruct E_pcode as (_ & m & Hm). exists m. exact Hm. Qed.

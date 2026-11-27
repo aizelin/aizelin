@@ -114,7 +114,7 @@ Theorem boot_good2L (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp 
   pr_lo P = 0x4000 -> pr_entry P = ZToReg 0x100 -> ZToReg 0x840 = ctx_of (pr_cbase P) (W2N curp) ->
   @hw_okM 32 h -> DynBoot P curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) -> CtxAll (pr_npn P) ctxs ->
   Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = 0x60 ->
-  forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+  forall s0, StRet (boot_regs (RiscvMachine.getRegs mb) h) (RiscvMachine.getMem mb)
                (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 -> Good2L P (cs_of curp ctxs qs) s0.
   Proof.
     intros Hlo Hentry Hctx Hok DB Hhi Hctxall Hc0 s0 Hs0.
@@ -130,7 +130,7 @@ Theorem boot_good2L (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp 
     cbn [pr_lo pr_entry pr_cbase] in Hlo, Hentry, Hctx.
     cbv [DynBoot] in DB.
     destruct DB as (Hl1 & Hl2 & Hcur & Hinv & Hksp & HF0 & Hsub0 & Hregs0 & Hvalid0).
-    exists curp, ctxs, qs, R, (RiscvMachine.mkRiscvMachine (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) p0 n0
+    exists curp, ctxs, qs, R, (RiscvMachine.mkRiscvMachine (boot_regs (RiscvMachine.getRegs mb) h) p0 n0
                                  (RiscvMachine.getMem mb) (RiscvMachine.getXAddrs mb) l0 t0), mc, (hfirst h).
     split; [exact Hs|].
     refine (conj _ (conj _ (conj Hhi (conj _ (conj _ (conj Hctxall (conj _ _))))))).
@@ -139,7 +139,7 @@ Theorem boot_good2L (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp 
                 (conj _ (conj Hvalid0 (conj _ _))))))))))))).
       + rewrite Hentry. exact (eq_sym Htt).
       + rewrite Hscr. exact Hctx.
-      + exact (ri_exec_list boot_head _ _ Hregs0).
+      + exact (ri_boot_regs _ _ Hregs0).
       + rewrite Hlo. exact (boot_first_pmp (width := 32) h).
       + refine (conj (CtxAll_CtxCfg _ _ Hctxall) (conj (conj eq_refl (conj eq_refl (conj eq_refl eq_refl))) (conj _ _))).
         * rewrite Hc0. reflexivity.

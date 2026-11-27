@@ -63,7 +63,7 @@ Ltac valid_list :=
 
 Lemma entry_valid : forall i, In i (entry_prog 172) -> verify i RV32IM.
 Proof. valid_list. Qed.
-Lemma tramp_valid : forall i, In i (tramp_prog 864) -> verify i RV32IM.
+Lemma tramp_valid : forall i, In i (tramp_prog 860) -> verify i RV32IM.
 Proof. valid_list. Qed.
 Lemma exit_valid : forall i, In i exit_prog_a0 -> verify i RV32IM.
 Proof. valid_list. Qed.
@@ -72,7 +72,7 @@ Proof. valid_list. Qed.
 Lemma cons_valid : forall i, In i cons_prog -> verify i RV32IM.
 Proof. valid_list. Qed.
 Lemma len_entry : length (entry_prog 172) = 42%nat. Proof. vm_compute. reflexivity. Qed.
-Lemma len_tramp : length (tramp_prog 864) = 9%nat. Proof. vm_compute. reflexivity. Qed.
+Lemma len_tramp : length (tramp_prog 860) = 10%nat. Proof. vm_compute. reflexivity. Qed.
 Lemma len_exit : length exit_prog_a0 = 39%nat. Proof. vm_compute. reflexivity. Qed.
 Lemma len_prod : length prod_prog = 39%nat. Proof. vm_compute. reflexivity. Qed.
 Lemma len_cons : length cons_prog = 31%nat. Proof. vm_compute. reflexivity. Qed.

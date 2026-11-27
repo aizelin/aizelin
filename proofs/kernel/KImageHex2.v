@@ -88,8 +88,8 @@ Proof. apply program_of_bytes; prog_side2. Qed.
 Lemma pc_exit : iff1 (at_ (prog_bytes exit_prog_a0) (Wd 0x1A8))
   (compiler.SeparationLogic.program RV32IM (Wd 0x1A8) exit_prog_a0).
 Proof. apply program_of_bytes; prog_side2. Qed.
-Lemma pc_tramp : iff1 (at_ (prog_bytes (tramp_prog 864)) (Wd 0x250))
-  (compiler.SeparationLogic.program RV32IM (Wd 0x250) (tramp_prog 864)).
+Lemma pc_tramp : iff1 (at_ (prog_bytes (tramp_prog 860)) (Wd 0x250))
+  (compiler.SeparationLogic.program RV32IM (Wd 0x250) (tramp_prog 860)).
 Proof. apply program_of_bytes; prog_side2. Qed.
 Lemma pc_kernel : iff1 (at_ (prog_bytes instrs_kernel) (Wd 0x280))
   (compiler.SeparationLogic.program RV32IM (Wd 0x280) instrs_kernel).

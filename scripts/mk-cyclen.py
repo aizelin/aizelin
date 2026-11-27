@@ -46,7 +46,7 @@ spec = spec.replace('p_funcs stack_hi ret_addr\n', 'p_funcs stack_hi ret_addr\n'
 t = lemma('tramp_kernel_exit_RT_Q')
 t = once(t, 'Lemma tramp_kernel_exit_RT_Q p_funcs', 'Lemma tramp_kernel_exit_RT_QN (KB : nat -> nat) (KE : KernelExitQN_spec KB) p_funcs')
 t = once(t, '    RT (mkMPrivMachine b0 (of_hw h1) Machine) Q.\n  Proof.',
-         '    runsToN RTstep (9 + KB capn)%nat (mkMPrivMachine b0 (of_hw h1) Machine) Q.\n  Proof.')
+         '    runsToN RTstep (10 + KB capn)%nat (mkMPrivMachine b0 (of_hw h1) Machine) Q.\n  Proof.')
 t = once(t, 'destruct (tramp_RT (Hw', 'destruct (tramp_RTN (Hw')
 t = once(t, 'refine (HT Q _ (mkMPrivMachine', 'refine (HT Q (KB capn) _ (mkMPrivMachine')
 t = once(t, 'refine (kernel_exit_RT_Q p_funcs', 'refine (KE p_funcs')
@@ -55,16 +55,16 @@ t = once(t, 'refine (kernel_exit_RT_Q p_funcs', 'refine (KE p_funcs')
 c = lemma('trap_cycle_RT_Q', 'Theorem')
 c = once(c, 'Theorem trap_cycle_RT_Q :', 'Theorem trap_cycle_RT_QN (KB : nat -> nat) (KE : KernelExitQN_spec KB) :')
 c = once(c, '      RT (mkMPrivMachine b_in (of_hw h0) Machine) Q.\n  Proof.',
-         '      runsToN RTstep (42 + (9 + KB capn))%nat (mkMPrivMachine b_in (of_hw h0) Machine) Q.\n  Proof.')
+         '      runsToN RTstep (42 + (10 + KB capn))%nat (mkMPrivMachine b_in (of_hw h0) Machine) Q.\n  Proof.')
 c = once(c, 'destruct (trap_entry_RT (Hw', 'destruct (trap_entry_RTN (Hw')
-c = once(c, 'refine (HT Q _ (mkMPrivMachine', 'refine (HT Q (9 + KB capn)%nat _ (mkMPrivMachine')
+c = once(c, 'refine (HT Q _ (mkMPrivMachine', 'refine (HT Q (10 + KB capn)%nat _ (mkMPrivMachine')
 c = once(c, 'exact (tramp_kernel_exit_RT_Q p_funcs', 'exact (tramp_kernel_exit_RT_QN KB KE p_funcs')
 
 hdr = '''(** * T14 lot 3c bis : le cycle du noyau avec compte (engendré par scripts/mk-cyclen.py à partir de KRTEmbedQ.v).
 
     [exit_cont_QN] : la sortie (54 instructions) ; [KernelExitQN_spec KB] : énoncé du noyau compilé suivi de la sortie,
     en au plus [KB capn] pas (à démontrer côté coût du noyau : [KB capn = KERNEL_COST_B capn + 54]) ; [tramp_kernel_exit_RT_QN] :
-    tremplin (9) puis cet énoncé ; [trap_cycle_RT_QN] : entrée (42) puis le reste, soit [42 + (9 + KB capn)] pas du trap
+    tremplin (10) puis cet énoncé ; [trap_cycle_RT_QN] : entrée (42) puis le reste, soit [42 + (10 + KB capn)] pas du trap
     à l'état [ExitFinalA] (après le [mret]). *)
 
 '''

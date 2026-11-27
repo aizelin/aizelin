@@ -25,23 +25,23 @@ def once(t, old, new):
 
 leaf = block(q, '  Lemma leaf_safe_Q :', '\n  Qed.\n')
 leaf = once(leaf, 'Lemma leaf_safe_Q :', 'Lemma leaf_safe_QN (KB : nat -> nat) (KE : KernelExitQN_spec KB) :')
-leaf = once(leaf, '      RT t Q.\n  Proof.', '      runsToN RTstep (42 + (9 + KB capn))%nat t Q.\n  Proof.')
+leaf = once(leaf, '      RT t Q.\n  Proof.', '      runsToN RTstep (42 + (10 + KB capn))%nat t Q.\n  Proof.')
 leaf = once(leaf, 'refine (trap_cycle_RT_Q p_funcs', 'refine (trap_cycle_RT_QN KB KE p_funcs')
 
 of_dom = block(c9, '  Lemma ksafeGWA_of_dom (P : Params)', '\n  Qed.\n')
 of_dom = once(of_dom, 'Lemma ksafeGWA_of_dom (P : Params)', 'Lemma ksafeGWAN_of_dom (KB : nat -> nat) (KE : KernelExitQN_spec KB) (P : Params)')
-of_dom = once(of_dom, '    KSafeGWA P.\n  Proof.', '    KSafeGWAN P (42 + (9 + KB (pr_capn P)))%nat.\n  Proof.')
+of_dom = once(of_dom, '    KSafeGWA P.\n  Proof.', '    KSafeGWAN P (42 + (10 + KB (pr_capn P)))%nat.\n  Proof.')
 of_dom = once(of_dom, 'refine (leaf_safe_Q pf', 'refine (leaf_safe_QN KB KE pf')
 
 fin = '''
-Theorem ksafeGWAN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWAN imgP (42 + (9 + KB (pr_capn imgP)))%nat.
+Theorem ksafeGWAN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWAN imgP (42 + (10 + KB (pr_capn imgP)))%nat.
 Proof.
   refine (ksafeGWAN_of_dom KB KE imgP (stat2_img E_pcode_ex) _).
   intros curp ctxs qs Hl Hlq Hq.
   exact (Fk_dom_img curp ctxs qs Hl Hlq Hq).
 Qed.
 
-Theorem ksafeGWN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWN imgP (42 + (9 + KB (pr_capn imgP)))%nat.
+Theorem ksafeGWN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWN imgP (42 + (10 + KB (pr_capn imgP)))%nat.
 Proof.
   intros curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA.
   eapply runsToN_weaken; [exact (ksafeGWAN_img KB KE curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA)|].
@@ -51,7 +51,7 @@ Qed.
 (** Le noyau compilé (lot 3a) suivi de la sortie (lot 3c) : [kernel_exit_RT_QN]. *)
 Definition KB_img : nat -> nat := fun capn => (Z.to_nat (KERNEL_COST_B capn) + 54)%nat.
 
-Definition Bk_img : nat := (42 + (9 + KB_img (pr_capn imgP)))%nat.
+Definition Bk_img : nat := (42 + (10 + KB_img (pr_capn imgP)))%nat.
 
 Theorem ksafeGWN_img_final : KSafeGWN imgP Bk_img.
 Proof. exact (ksafeGWN_img KB_img kernel_exit_RT_QN). Qed.

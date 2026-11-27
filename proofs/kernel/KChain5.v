@@ -74,6 +74,10 @@ Section BootPhase.
     apply IH. apply ri_exec1. exact Hr.
   Qed.
 
+  Lemma ri_boot_regs (regs : @Interface.map.rep Z word KCompile.localsL32) h :
+    regs_initialized.regs_initialized regs -> regs_initialized.regs_initialized (boot_regs regs h).
+  Proof. intros Hr. unfold boot_regs, boot_regs1, boot_hw1. apply ri_exec_list. apply ri_exec_list. exact Hr. Qed.
+
   (** ** Le théorème *)
   Theorem boot_phase_cycle :
     forall p_funcs stack_hi,
@@ -103,7 +107,7 @@ Section BootPhase.
        Zmod.unsigned entry + 168 <= Zmod.unsigned (ctx_of cbase (W2N curp))) ->
       Utility.remu (tramp_of entry ie) (ZToReg 4) = ZToReg 0 ->
       Zmod.unsigned (tramp_of entry ie) mod 4 = 0 ->
-      Utility.add (adv (tramp_of entry ie) 8) (ZToReg it) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) ->
+      Utility.add (adv (tramp_of entry ie) 9) (ZToReg it) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) ->
       Utility.remu (Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel)) (ZToReg 4) = ZToReg 0 ->
       Zmod.unsigned (Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel)) mod 4 = 0 ->
       Zmod.unsigned (ret_of entry) mod 4 = 0 ->
@@ -127,10 +131,10 @@ Section BootPhase.
                    cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn capn x ->
                  Zmod.unsigned x < 0x4000) ->
       (* toute exécution du premier programme utilisateur est sûre jusqu'à un trap, dont la suite est sûre *)
-      (forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h))
+      (forall s0, StRet (boot_regs (RiscvMachine.getRegs mb) h)
                     (RiscvMachine.getMem mb) (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
          UT s0 (fun t => t.(mpmode) = Machine /\ RT t PostU)) ->
-      forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h))
+      forall s0, StRet (boot_regs (RiscvMachine.getRegs mb) h)
                    (RiscvMachine.getMem mb) (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
       Phase (Kset p_funcs stack_lo stack_hi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it Rdata00
                cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn capn) (hfirst h) s0 s0
@@ -153,7 +157,7 @@ Section BootPhase.
     assert (Hmprv1 : h_mprv (hfirst h) = 0) by reflexivity.
     pose proof (user_phase_cycle p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts
                   npn nen capn R stack_lo Rdata00
-                  (RiscvMachine.mkRiscvMachine (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) p0 n0
+                  (RiscvMachine.mkRiscvMachine (boot_regs (RiscvMachine.getRegs mb) h) p0 n0
                      (RiscvMachine.getMem mb) (RiscvMachine.getXAddrs mb) l0 t0)
                   mc (hfirst h) 0x4000 entry ie it
                   Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
@@ -162,7 +166,7 @@ Section BootPhase.
                   (eq_trans (f_equal ZToReg Hscr) Hmscr)
                   Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
                   HF0 Hsub0
-                  (ri_exec_list boot_head _ _ Hregs0)
+                  (ri_boot_regs _ _ Hregs0)
                   Hvalid0 (boot_first_pmp (width := 32) h) Hklt HUT0) as Hph.
     exact Hph.
   Qed.

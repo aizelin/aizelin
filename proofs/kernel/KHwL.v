@@ -64,7 +64,7 @@ Theorem system_from_reset_L (h : HW) (regs : @Interface.map.rep Z word KCompile.
   RTs (St (Wd 0) regs img_mem xs_img2 nil h) (Good2L imgP cs_img).
 Proof.
   intros Hok Hregs.
-  apply (boot_RT (Hw := eq_refl) (Wd 0) regs img_mem xs_img2 nil h _ img_CodeAt img_XAt).
+  apply (boot_RT (Hw := eq_refl) (Wd 0) (Wd 0xD8) regs img_mem xs_img2 nil h _ img_CodeAt img_XAt img_CodeAt_stub img_XAt_stub ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity)).
   intros s0 Hs0. apply RT_done. destruct (dynboot_hex2 regs Hregs) as (DB & Hhi).
   refine (boot_good2L imgP (mach_img2 regs) h (Wd 0) ctxs_img qs_img R_img eq_refl eq_refl _ Hok DB Hhi
             ctxs_img_all ctxs_img_cfg0 s0 Hs0).

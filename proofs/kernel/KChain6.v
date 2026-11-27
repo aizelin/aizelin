@@ -74,7 +74,7 @@ Section Loop.
        Zmod.unsigned entry + 168 <= Zmod.unsigned (ctx_of cbase p)) /\
     Utility.remu (tramp_of entry ie) (ZToReg 4) = ZToReg 0 /\
     Zmod.unsigned (tramp_of entry ie) mod 4 = 0 /\
-    Utility.add (adv (tramp_of entry ie) 8) (ZToReg it) = Zmod.add pf (bits.of_Z 32 f_rel_pos_kernel) /\
+    Utility.add (adv (tramp_of entry ie) 9) (ZToReg it) = Zmod.add pf (bits.of_Z 32 f_rel_pos_kernel) /\
     Utility.remu (Zmod.add pf (bits.of_Z 32 f_rel_pos_kernel)) (ZToReg 4) = ZToReg 0 /\
     Zmod.unsigned (Zmod.add pf (bits.of_Z 32 f_rel_pos_kernel)) mod 4 = 0 /\
     Zmod.unsigned (ret_of entry) mod 4 = 0 /\
@@ -133,8 +133,8 @@ Section Loop.
     exists b_in h', t = mkMPrivMachine b_in (of_hw h') Machine /\
       exists b1 : MetricRiscvMachine,
         getPc b1 = Zmod.add (pr_pf P) (bits.of_Z 32 f_rel_pos_kernel) /\
-        RT (mkMPrivMachine b1 (of_hw (hs_mscratch h' 0)) Machine)
-           (fun s => exists b' sf, s = mkMPrivMachine b' (of_hw (hs_mscratch h' 0)) Machine /\ G sf /\ RT sf PostU).
+        RT (mkMPrivMachine b1 (of_hw (hclr (hs_mscratch h' 0))) Machine)
+           (fun s => exists b' sf, s = mkMPrivMachine b' (of_hw (hclr (hs_mscratch h' 0))) Machine /\ G sf /\ RT sf PostU).
 
   Lemma Next_mono P (G G' : MPrivMachine -> Prop) t :
     (forall s, G s -> G' s) -> Next P G t -> Next P G' t.
@@ -209,7 +209,7 @@ Section Loop.
   Definition ExitP (P : Params) (curp : word) (h' : HW) (b' : MetricRiscvMachine) (sf : MPrivMachine) : Prop :=
     let 'mkParams pf shi slo cur cbase qbase tdom tsrc tdst ne cap doms srcs dsts npn nen capn R00 entry ie it lo := P in
     ExitFinalA (ret_of entry) (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)))
-      (hs_mscratch h' 0) b' sf.
+      (hclr (hs_mscratch h' 0)) b' sf.
 
   (** ** Le cycle du noyau rétablit les hypothèses de la phase suivante *)
   Lemma good_after_cycle_x (P : Params) curp ctxs qs R m0 mc0 h0 (h' : HW) (regs_in : regsT) R' (b' : MetricRiscvMachine) sf :
@@ -250,12 +250,12 @@ Section Loop.
     assert (Hpn : ((W2N curp + 1) mod npn < npn)%nat) by (apply Nat.mod_upper_bound; lia).
     assert (Hw2n : W2N (N2W ((W2N curp + 1) mod npn)) = ((W2N curp + 1) mod npn)%nat).
     { apply W2N_N2W. lia. }
-    assert (Hmode : decodePrivMode (h_mpp (hs_pmp (hs_mscratch (hs_mepc (hs_mscratch (hs_mscratch h' 0)
+    assert (Hmode : decodePrivMode (h_mpp (hs_pmp (hs_mscratch (hs_mepc (hs_mscratch (hclr (hs_mscratch h' 0))
                       (Zmod.unsigned (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)))))
                       (Z.land z128 (-4)))
                       (Zmod.unsigned (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)))))
                       (cfg_of_snip z0))) = User).
-    { rewrite h_mpp_hs_pmp. cbv [hs_mscratch hs_mepc]. cbn [h_mpp]. rewrite Hmpp. reflexivity. }
+    { rewrite h_mpp_hs_pmp. cbv [hs_mscratch hs_mepc]. cbn [h_mpp]. rewrite h_mpp_hclr. cbn [h_mpp]. rewrite Hmpp. reflexivity. }
     pose proof Hrel as Hrel0.
     destruct Hrel as (Hrl & Hru & Hpcc).
     assert (Hlen_e : length (entry_ctxs (W2N curp) regs_in h' ctxs) = (36 * npn)%nat).
@@ -289,11 +289,11 @@ Section Loop.
       + rewrite Hw2n. exact Hpn.
       + exact Hinv'.
       + split; [exact Hok1 |].   (* isa-conf2 lot C : mret vers U remet MPRV à 0 *)
-        cbv [mret_hw]. cbn [h_mprv]. cbv [mret_mprv]. rewrite h_mpp_hs_pmp. cbv [hs_mscratch hs_mepc]. cbn [h_mpp]. rewrite Hmpp. reflexivity.
+        cbv [mret_hw]. cbn [h_mprv]. cbv [mret_mprv]. rewrite h_mpp_hs_pmp. cbv [hs_mscratch hs_mepc]. cbn [h_mpp]. rewrite h_mpp_hclr. cbn [h_mpp]. rewrite Hmpp. reflexivity.
       + unfold trap_target.
-        change (h_mtvec (mret_hw (hs_pmp (hs_mscratch (hs_mepc (hs_mscratch (hs_mscratch h' 0) _) _) _) _))) with (h_mtvec h').
+        change (h_mtvec (mret_hw (hs_pmp (hs_mscratch (hs_mepc (hs_mscratch (hclr (hs_mscratch h' 0)) _) _) _) _))) with (h_mtvec h').
         rewrite Hbase, Hent. reflexivity.
-      + change (h_mscratch (mret_hw (hs_pmp (hs_mscratch (hs_mepc (hs_mscratch (hs_mscratch h' 0) _) _) _) _)))
+      + change (h_mscratch (mret_hw (hs_pmp (hs_mscratch (hs_mepc (hs_mscratch (hclr (hs_mscratch h' 0)) _) _) _) _)))
           with (Zmod.unsigned (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)))).
         rewrite (ZToReg_unsigned (Hw := eq_refl)). unfold ctx_of. rewrite Hw2n. reflexivity.
       + intros j Hj.
@@ -328,7 +328,7 @@ Section Loop.
         { pose proof (eq_trans (eq_sym Hl128) Hz128) as E. injection E as E. exact E. }
         rewrite Hw2n.
         refine (conj eq_refl (conj (conj Hlq Hag) (conj Hrel0 (conj _ (conj _ (conj _ _)))))).
-        - rewrite Hpc1. cbv [hs_mscratch hs_mepc]. cbn [h_mepc]. rewrite Hzz. reflexivity.
+        - rewrite Hpc1. cbv [hs_mscratch hs_mepc]. cbn [h_mepc]. rewrite h_mepc_hclr. cbn [h_mepc]. rewrite Hzz. reflexivity.
         - intros r Hr.
           assert (Hrg := save_regs_range (width := 32) r Hr).
           assert (Hzr : Memory.load_Z (getMem b') (slot (ctx_of cbase q) (4 * r)) 4

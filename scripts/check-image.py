@@ -42,7 +42,7 @@ t = re.findall(r"\[([^\]]*)\]", open(d + "/tabs.txt").read())
 for name, a, s in zip(("doms", "srcs", "dsts"), (0xA40, 0xA50, 0xA60), t):
     check(name, a, [int(x) for x in s.split(";")])
 check("args", 0x1800, words("args"))
-for env, addr in (("BOOT", 0), ("PROD", 0x2000), ("CONS", 0x3000)):
+for env, addr in (("BOOT", 0), ("BOOT2", 0xD8), ("PROD", 0x2000), ("CONS", 0x3000)):
     if os.environ.get(env):
         b = open(os.environ[env], "rb").read()
         assert bytes(ram[addr:addr + len(b)]) == b, "DIFFÉRENCE " + env
