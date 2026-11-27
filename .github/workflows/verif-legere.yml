@@ -59,6 +59,10 @@ jobs:
           ./oss-cad-suite/bin/yices-smt2 --version | head -1
       - name: "formal-system.sh : system.v (dix tâches) et mkTop.v (tâches rapides, verif/formal/gen)"
         run: RAPIDE=1 FORMAL_TOOLS="$PWD/oss-cad-suite" B="$PWD/deps/bedrock2" OUT="$PWD/tmp/formal" bash scripts/formal-system.sh
+      - name: "formal-tc.sh : temps constant (H), deux copies de mkTop.v figé, classes ALU, M, mémoire, système (12 tâches, contre-épreuves comprises)"
+        run: FORMAL_TOOLS="$PWD/oss-cad-suite" OUT="$PWD/tmp/formal-tc" bash scripts/formal-tc.sh
+      - name: "formal-tc-sys.sh : temps constant (H), deux copies de system.v (quatre tâches)"
+        run: FORMAL_TOOLS="$PWD/oss-cad-suite" B="$PWD/deps/bedrock2" OUT="$PWD/tmp/formal-tc-sys" bash scripts/formal-tc-sys.sh
       - name: "formal-m.sh : extension M compilée par bsc (cinq tâches)"
         run: FORMAL_TOOLS="$PWD/oss-cad-suite" KAMI="$PWD/deps/bedrock2/deps/kami" OUT="$PWD/tmp/formal-m" bash scripts/formal-m.sh
       - name: journaux sby et bsc en cas d'échec
