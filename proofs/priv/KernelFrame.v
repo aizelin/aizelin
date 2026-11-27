@@ -226,7 +226,7 @@ Section FrameMetric.
     intros Hf Hd H. unfold RT in H. revert Hd.
     induction H as [s0 P0 Hq | s0 P0 midset Hs Hm IH]; intros Hd.
     - apply RT_done. exists s0. split; [exact Hq|reflexivity].
-    - apply RT_step.
+    - destruct Hs as [Hmd Hs]. apply RT_step; [exact Hmd|].
       pose proof (mcomp_sat_priv_frame (run1 RV32IM : M unit) S m2 s0 (fun _ => midset) Hf Hd Hs) as F.
       eapply (free.interpret_weaken_post interp_action_priv interp_action_priv_weaken_post); [| | exact F].
       + intros r s'' (s' & Hs' & -> & Hd'). exact (IH s' Hs' Hd').

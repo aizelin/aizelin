@@ -217,16 +217,17 @@ Section CountRun.
   (** ** Enfouissement compté *)
 
   Lemma RTN_embed_S cs md S (Q: MPrivMachine -> Prop) (P: MetricRiscvMachine -> Prop) b n m :
+    md = Machine ->
     GateS S cs md -> dom_in S b.(getMachine) ->
     runsToN cstep n b P ->
     (forall b', P b' -> dom_in S b'.(getMachine) -> runsToN RTstep m (mkMPrivMachine b' cs md) Q) ->
     runsToN RTstep (n + m) (mkMPrivMachine b cs md) Q.
   Proof.
-    intros Hg Hd H HP. revert Hd.
+    intros Hmd Hg Hd H HP. revert Hd.
     induction H as [n0 s P0 HP0 | n0 s P0 mid Hs Hmid IH]; intros Hd.
     - eapply runsToN_mono; [| exact (HP _ HP0 Hd)]. lia.
     - refine (rtnStep RTstep (n0 + m) _ _ (fun s' => exists b', s' = mkMPrivMachine b' cs md /\ mid b' /\ dom_in S b'.(getMachine)) _ _).
-      + cbv [RTstep]. eapply mcomp_sat_embed_S; [exact Hg | exact Hd | | exact Hs].
+      + cbv [RTstep]. split; [exact Hmd|]. eapply mcomp_sat_embed_S; [exact Hg | exact Hd | | exact Hs].
         intros r b' Hb' Hd'. exists b'. split; [reflexivity | split; [exact Hb' | exact Hd']].
       + intros s' (b' & -> & Hb' & Hd'). exact (IH b' Hb' HP Hd').
   Qed.

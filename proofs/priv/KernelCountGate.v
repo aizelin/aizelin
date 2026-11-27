@@ -45,7 +45,7 @@ Section FrameCount.
     induction H as [n0 s0 P0 Hq | n0 s0 P0 midset Hs Hm IH]; intros Hd.
     - apply rtnDone. exists s0. split; [exact Hq|reflexivity].
     - refine (rtnStep RTstep n0 _ _ (fun s'' => exists s', midset s' /\ s'' = extMP m2 s' /\ dom_in S (getMachine (mpbase s'))) _ _).
-      + cbv [RTstep] in Hs |- *.
+      + cbv [RTstep] in Hs |- *. destruct Hs as [Hmd Hs]. split; [exact Hmd|].
         exact (mcomp_sat_priv_frame (run1 RV32IM : M unit) S m2 s0 (fun _ => midset) Hf Hd Hs).
       + intros s'' (s' & Hs' & -> & Hd'). exact (IH s' Hs' Hd').
   Qed.
@@ -73,7 +73,7 @@ Section RestrictedCount.
     assert (HG : GateS S (of_hw h) Machine) by exact (gate_img S h Hp Hv0 Hsub).
     pose proof (RTN_embed_S (of_hw h) Machine S
                   (fun s => exists b', s = mkMPrivMachine b' (of_hw h) Machine /\ P b' /\ dom_in S (getMachine b'))
-                  P b0 n 0 HG Hd0 Hrun) as H0.
+                  P b0 n 0 eq_refl HG Hd0 Hrun) as H0.
     assert (H1 : runsToN RTstep (n + 0) (mkMPrivMachine b0 (of_hw h) Machine)
                     (fun s => exists b', s = mkMPrivMachine b' (of_hw h) Machine /\ P b' /\ dom_in S (getMachine b'))).
     { apply H0. intros b' Hpb Hdb. apply rtnDone. exists b'. split; [reflexivity|]. split; assumption. }

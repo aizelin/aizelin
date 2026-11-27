@@ -157,7 +157,7 @@ Section RTRestricted.
     assert (HG : GateS S (of_hw h) Machine) by exact (gate_img S h Hp Hv0 Hsub).
     pose proof (RT_embed_S (of_hw h) Machine S
                   (fun s => exists b', s = mkMPrivMachine b' (of_hw h) Machine /\ P b' /\ dom_in S (getMachine b'))
-                  P b0 HG Hd0 Hrun) as H0.
+                  P b0 eq_refl HG Hd0 Hrun) as H0.
     assert (H1 : RT (mkMPrivMachine b0 (of_hw h) Machine)
                     (fun s => exists b', s = mkMPrivMachine b' (of_hw h) Machine /\ P b' /\ dom_in S (getMachine b'))).
     { apply H0. intros b' Hpb Hdb. apply RT_done. exists b'. split; [reflexivity|]. split; assumption. }

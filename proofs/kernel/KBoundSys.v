@@ -70,7 +70,7 @@ Proof. intros [_ H]. exact H. Qed.
 
 Lemma RTstep_XS s mid : RTstep s mid -> XS s mid.
 Proof.
-  unfold RTstep, XS, sat_step. intros Hs.
+  unfold RTstep, XS, sat_step. intros [_ Hs].
   eapply sat_weaken; [ | | exact Hs]; [intros r s' H'; exact H' | intros s' Hf; contradiction].
 Qed.
 
