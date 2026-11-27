@@ -1,6 +1,6 @@
 (** * T8 : [Hq] entraîne une exécution vide
 
-    [Hq] (chaque [sys_recv] du consommateur est suivi de [NM]) est celle de [T8ConsSimEnd.consumer_end_to_end]. Du démarrage réel de l image, [T8ConsQ.consumer_first_recv_not_nm] atteint la première reprise avec [~ NM] ; avec [Hq] cette reprise vérifie aussi [NM] : la postcondition est [False]. [consumer_Hq_vide] l énonce : sous [Hq], le démarrage réel [runsTo] [False], donc aucune exécution réelle n atteint une postcondition de [consumer_end_to_end] sans contradiction. *)
+    [Hq] (chaque [sys_recv] du consommateur est suivi de [NM]) est celle de [T8ConsSimEnd.loop_rounds_simx_c] (et de l ancien théorème final [consumer_end_to_end], retiré). Du démarrage réel de l image, [T8ConsQ.consumer_first_recv_not_nm] atteint la première reprise avec [~ NM] ; avec [Hq] cette reprise vérifie aussi [NM] : la postcondition est [False]. [consumer_Hq_vide] l énonce : sous [Hq], le démarrage réel [runsTo] [False], donc aucune exécution réelle n atteint une postcondition d un énoncé sous [Hq] sans contradiction. *)
 Require Import coqutil.Decidable.
 Require Import bedrock2.NotationsCustomEntry coqutil.Macros.WithBaseName.
 Require Import compiler.ExprImp compiler.NameGen compiler.Pipeline.

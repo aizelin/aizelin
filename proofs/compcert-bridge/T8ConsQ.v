@@ -1,6 +1,6 @@
-(** * T8 : la premiere reprise reelle du consommateur n est pas NM : consumer_end_to_end est vide
+(** * T8 : la premiere reprise reelle du consommateur n est pas NM : tout énoncé sous Hq est vide (consumer_end_to_end, retiré)
 
-    Du demarrage de l image, le premier [sys_recv] du consommateur rend [msgw 0] (le producteur a enfile son premier octet avant que le consommateur ne demarre : [kernel_switch_first_user_q]), pas 0xFFFFFFFF. L hypothese [Hq] de [consumer_end_to_end] est donc FAUSSE des la premiere reprise de toute execution reelle. *)
+    Du demarrage de l image, le premier [sys_recv] du consommateur rend [msgw 0] (le producteur a enfile son premier octet avant que le consommateur ne demarre : [kernel_switch_first_user_q]), pas 0xFFFFFFFF. L hypothese [Hq] de [T8ConsSimEnd.loop_rounds_simx_c] (et de l ancien [consumer_end_to_end]) est donc FAUSSE des la premiere reprise de toute execution reelle. *)
 Require Import Coq.Lists.List.
 Require Import coqutil.Decidable.
 Require Import bedrock2.NotationsCustomEntry coqutil.Macros.WithBaseName.
