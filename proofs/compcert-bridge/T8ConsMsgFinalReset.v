@@ -64,7 +64,7 @@ Import ListNotations.
 Local Open Scope Z_scope.
 
 Require Import KReset KFinalC.
-Require t8.T8ConsMsgFinalL.
+Require t8.T8ConsMsgFinalL t8.T8StRetWitness.
 Local Opaque KImageHex.img_mem.
 
 Section FinalReset.
@@ -93,6 +93,29 @@ Proof.
   exact (T8ConsMsgFinalL.consumer_msg_final_log Hp m0 Hm0 (mach_img2 regs) h Hok DB Hhi eq_refl s0 Hs0).
 Qed.
 
+(** Sans hypothese sur [s0] : [T8StRetWitness.stret_exists] fournit un [s0] qui verifie [StRet], et la conclusion tient pour lui. *)
+Theorem consumer_msg_final_reset_ex (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
+  @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
+  exists s0, StRet (fst (exec_list boot_head regs h)) KImageHex.img_mem xs_img2 nil (hboot h) s0 /\
+  exists m mc h2, s0 = G0 m mc h2 /\
+    runsToNonDet.runsTo XS s0 (fun s3 =>
+      (PRSC (cs_of (Wd 0) ctxs_img qs_img) 0x3068 0x3030 s3 /\
+       getr (reduce (getMachine (mpbase s3))) 11 = ZToReg (Int.unsigned (T8Prod.kb 0)) /\
+       exists R, RXD Hp m0 0 R /\ SIMSCm Hp m0 R (T8Prod.kb 0) s3 /\
+         PostCm Hp m0 R (T8Prod.kb 0) (sw_state (redR (Jalr 0 1 0) (redR (Addi 10 11 0) (reduce (getMachine (mpbase s3)))))) /\
+         getr (sw_state (redR (Jalr 0 1 0) (redR (Addi 10 11 0) (reduce (getMachine (mpbase s3)))))) 12 =
+           Utility.sll (ZToReg (Int.unsigned (T8Prod.kb 0)) : word) 16) /\
+      exists m2 mc2 h22, s3 = mkMPrivMachine (mkMetricRiscvMachine m2 mc2) (of_hw h22) User /\
+        RiscvMachine.getLog m2 = KOut.outlog 0 /\
+        UT s3 (TrapAt 0x3074 (fun r => CYieldRp r /\ getReg r 11 = ZToReg 268509196) (fun m x => UEnv cfgP1 m x h22)
+                 (KOut.outlog 1) h22)).
+Proof.
+  intros Hok Hregs.
+  destruct (t8.T8StRetWitness.stret_exists h regs Hok) as (s0 & Hs0).
+  exists s0. split; [exact Hs0 | exact (consumer_msg_final_reset h regs Hok Hregs s0 Hs0)].
+Qed.
+
 End FinalReset.
 
 Print Assumptions consumer_msg_final_reset.
+Print Assumptions consumer_msg_final_reset_ex.

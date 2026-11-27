@@ -61,6 +61,7 @@ Require Import compcert.lib.Integers compcert.common.AST compcert.common.Values 
 
 Require Import t8.T8ProdSimEnd.
 Require Import KReset KFinalC.
+Require t8.T8StRetWitness.
 Local Notation word := (bits 32).
 Local Opaque KImageHex.img_mem.
 
@@ -85,4 +86,27 @@ Proof.
   exact (producer_end_to_end Hp m0 Hm0 Hinst (mach_img2 regs) h Hok DB Hhi).
 Qed.
 
+(** Sans hypothese sur [s0] : [T8StRetWitness.stret_exists] fournit un [s0] qui verifie [StRet], et la conclusion tient pour lui. *)
+Theorem producer_end_to_end_reset_ex (Hp : Archi.ptr64 = false) (m0 : Memory.Mem.mem) (Hm0 : Genv.init_mem (T8Prod.prog Hp) = Some m0)
+  (Hinst : external_functions_sem = T8Sem.sys_sem)
+  (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
+  @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
+  exists s0, StRet (fst (exec_list boot_head regs h)) KImageHex.img_mem xs_img2 nil (hboot h) s0 /\
+  exists m mc h2, s0 = G0 m mc h2 /\ Dyn imgP (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 /\
+    exists s' mu mcu t,
+      DetSteps XS 16 (G0 m mc h2) (mkMPrivMachine (mkMetricRiscvMachine mu mcu) (of_hw h2) User) /\
+      TrapState h2 (mkMPrivMachine (mkMetricRiscvMachine mu mcu) (of_hw h2) User) t /\
+      EcallLink s' mu /\ RiscvMachine.getPc mu = ZToReg 0x2074 /\
+      forall n, runsToNonDet.runsTo XS t
+        (fun s => PRS (cs_of (Wd 0) ctxs_img qs_img) 0x2078 0x2048 (nxtn n 0) s /\
+                  exists S', T8Run2.runx_ok (T8Prod.ge Hp) (T8Prod.fmain Hp) T8Prod.bmain 8216 T8Producer.symtab T8Prod.symaddr
+                               T8Prod.stubv T8Prod.stubr T8Prod.rs0 m0 (6 + n * 15)%nat S' (T8Prod.mD m0) /\
+                             SIMS Hp m0 S' (nxtn n 0) s).
+Proof.
+  intros Hok Hregs.
+  destruct (t8.T8StRetWitness.stret_exists h regs Hok) as (s0 & Hs0).
+  exists s0. split; [exact Hs0 | exact (producer_end_to_end_reset Hp m0 Hm0 Hinst h regs Hok Hregs s0 Hs0)].
+Qed.
+
 Print Assumptions producer_end_to_end_reset.
+Print Assumptions producer_end_to_end_reset_ex.
