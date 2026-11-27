@@ -1,0 +1,76 @@
+# délai (cycles) entre le fil du timer (cycle N) et le retrait du premier mot du gestionnaire
+# classe : instruction qui arrive au retrait à l'instant N dans l'exécution sans interruption
+# classe  exécutions  min  médiane  p90  p99  max
+ALU                              67    8   10   11   39   39
+CSR                              12    9    9   11   11   11
+branchement                      16   10   13   19   20   20
+chargement                       37    9   16   29   30   30
+div                              16    8    8    9   13   13
+mul                              12    8    8    9    9    9
+rangement                        36    9   19   35   36   36
+saut                             12    8    9   10   10   10
+TOUTES                          208    8   10   29   38   39
+# hors gestionnaire, par distance au prochain trap (+d : le d-ième retrait depuis l'instruction en cours est
+# la première instruction d'un gestionnaire de trap ; +1 : l'instruction en cours est elle-même le trap)
+aucun trap dans les 6 suivantes     208    8   10   29   38   39
+# histogramme brut : classe délai nombre
+ALU	8	8
+ALU	9	22
+ALU	10	21
+ALU	11	10
+ALU	37	2
+ALU	38	2
+ALU	39	2
+CSR	9	6
+CSR	10	4
+CSR	11	2
+branchement	10	1
+branchement	11	3
+branchement	12	3
+branchement	13	3
+branchement	14	2
+branchement	15	1
+branchement	18	1
+branchement	19	1
+branchement	20	1
+chargement	9	2
+chargement	10	2
+chargement	11	2
+chargement	12	2
+chargement	13	3
+chargement	14	3
+chargement	15	3
+chargement	16	3
+chargement	17	1
+chargement	23	2
+chargement	24	2
+chargement	25	2
+chargement	26	2
+chargement	27	2
+chargement	28	2
+chargement	29	2
+chargement	30	2
+div	8	8
+div	9	7
+div	13	1
+mul	8	6
+mul	9	6
+rangement	9	4
+rangement	10	4
+rangement	11	2
+rangement	12	2
+rangement	17	2
+rangement	18	2
+rangement	19	2
+rangement	20	2
+rangement	21	2
+rangement	22	2
+rangement	31	2
+rangement	32	2
+rangement	33	2
+rangement	34	2
+rangement	35	2
+rangement	36	2
+saut	8	2
+saut	9	5
+saut	10	5
