@@ -101,7 +101,7 @@ Even with all of this done, physics and the reference specification would remain
 **Of the project**
 - Replaying the proofs needs Linux or WSL2, ≈ 3 h and 11 GB of memory.
 - Second checker: `rocqchk` accepts every proof library ([docs/trust-reduce/rocqchk-tout.txt](docs/trust-reduce/rocqchk-tout.txt)). Pinned environment: [env/Containerfile](env/Containerfile), image not built.
-- No licence chosen: all rights reserved. CompCert, a dependency, is limited to non-commercial use.
+- Licence: [PolyForm Noncommercial 1.0.0](LICENSE) (personal use, research, teaching; patent licence included). Commercial use: separate licence on request (see LICENSE). Dependencies (CompCert, itself non-commercial, bedrock2, Kami…) keep their own licences.
 
 ## What can still be improved
 

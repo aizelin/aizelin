@@ -101,7 +101,7 @@ Même tout cela fait, il resterait la physique et la spécification de référen
 **Du projet**
 - Reproduire les preuves demande Linux ou WSL2, ≈ 3 h et 11 Go de mémoire.
 - Second vérificateur : `rocqchk` accepte toutes les bibliothèques de preuves ([docs/trust-reduce/rocqchk-tout.txt](docs/trust-reduce/rocqchk-tout.txt)). Environnement figé : [env/Containerfile](env/Containerfile), image non construite.
-- Pas de licence choisie : tous droits réservés. CompCert, dépendance, est limité aux usages non commerciaux.
+- Licence : [PolyForm Noncommercial 1.0.0](LICENSE) (usage personnel, recherche, enseignement ; licence de brevets incluse). Usage commercial : licence séparée, à demander (voir LICENSE). Les dépendances (CompCert, lui aussi non commercial, bedrock2, Kami…) gardent leurs licences.
 
 ## Ce qui peut encore être amélioré
 
