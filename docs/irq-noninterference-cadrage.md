@@ -103,3 +103,10 @@ scripts/irq-noyau.sh    # variables : CLONE, GEN (Verilog à 4 096 mots), MTC (c
 - Cibles de `Makefile.coq.all` en chemins absolus ; entrée périmée de `KernelBootIrq.v` (fichier vide factice sur pc2).
 - `pkill -f` tue ses propres sessions : tuer par PID. Pas de Python côté Windows (passer par WSL). `kernel-build.sh` : l'espace de `KIso KChain` se perd à l'édition.
 - Le `check-image.py` final sur l'image à trois processus échoue encore sur `cur` ; la preuve Coq de l'image fait référence.
+
+**Reprise (2026-11-28 soir).** Dernier code : `ut_resume` relâché (`KUtRel.v`, `KIrqTransport.v`, 3cb7af0). `Good2I` reste à écrire, en quatre lots :
+- L1 : `Good2I` = `Good2` ou « repris » (pc et registres de `p0` = un nœud de l'UT interrompue, mémoire de `p0` égale à un instantané sur `Acc`, CSR reliés) ; `CtxAllI` sans `USt3` sur le slot 32 de `p0`. `loop_step2` n'utilise `USt3` que pour `user_ut` : le reste consomme `proj2 HP` (`TrapState`, `pcE`, `TrapSite`, `UEnv`, journal).
+- L2 : branche d'interruption de la phase (`good2_after_cycle_w` exige le bit 31 de `mcause` nul) : version fondée sur `irq_leaf_cycle` et `ctxs_k` (prouvés), puis phases de `p1` et `p2`.
+- L3 : `ut_rel` ne rend que `RelS`, et `CsrRel` efface `mepc`, `mtval`, `mcc`, `mci`, `mpie`, `mpp`, `mscratch`. Or `trap_final (raise_regs c pc code info)` fixe tous ces champs sauf `mscratch` : lemme `trap_final_scr` (et `pmp_fault_final`, chemin d'interruption), conjoint « mode M ⇒ CSR égaux à `mscratch` près » ajouté à `RelS`, `mscratch` égal par `Dyn` des deux côtés.
+- L4 : mémoire de `p0` conservée de l'interruption à la reprise (`PC K` et `HighSame` pour le noyau, `PhaseIso` pour `p1`/`p2`).
+Estimation : 1 à 3 jours par lot ; L1 et L3 d'abord. Compilation sur pc2 (`~/irqc.sh`).
