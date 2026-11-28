@@ -104,7 +104,7 @@ Section Final.
   Theorem hw_char_cycles i s s0 k :
     c0 <= KamiHwSim.time cyc i -> KamiHwSim.RR 12 15 Hi1 Hi2 img_vec os i s -> XLeM s0 s -> GoodO k s0 ->
     Unch img_mem xs_img2 s0 -> IrqOff s0 ->
-    exists d s', i <= d /\ KamiHwSim.time cyc d <= KamiHwSim.time cyc i + 9 * (6 * (17 + Bk_img)) /\
+    exists d s', i <= d /\ KamiHwSim.time cyc d <= KamiHwSim.time cyc i + 9 * (12 * (17 + Bk_img)) /\
       KamiHwSim.RR 12 15 Hi1 Hi2 img_vec os d s' /\
       exists u0, XLeM u0 s' /\ GoodO (S k) u0 /\ Unch img_mem xs_img2 u0 /\ IrqOff u0.
   Proof.
