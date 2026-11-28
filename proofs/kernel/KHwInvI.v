@@ -106,3 +106,33 @@ Proof.
       * exact (Hc t (UT_machine t P Hmach (Hmid t Hm))).
       * exact (proj2 (Hi s b HUs HI Ht)).
 Qed.
+
+(** Avec un invariant de nœud quelconque [Inv] (par exemple [PC K s0 /\ ValidB]) : [Hstep] dit que tout pas du mode U
+    depuis un état [Inv], pour toutes ses issues, aboutit à un état [Inv] ou en mode M.  [UT_XSI_C] est le cas
+    [Inv := UInv C] ([run1_ucsr]). *)
+Theorem UT_XSI_I (Inv : MPrivMachine -> Prop) s P Q :
+  UT s P -> Inv s ->
+  (forall u mid, Inv u -> mpmode u = User -> sat_step (run1 RV32IM : M unit) u mid ->
+     sat_step (run1 RV32IM : M unit) u (fun t => mid t /\ (Inv t \/ mpmode t = Machine))) ->
+  (forall t, P t -> runsTo XSI t Q) ->
+  (forall u b, UT u P -> Inv u -> irq_taken b u ->
+     r_mtvm (mpcsrs u) = 0 /\ runsTo XSI (irq_entry u) Q) ->
+  runsTo XSI s Q.
+Proof.
+  unfold UT. intros H. induction H as [s P HP | s P mid Hs Hmid IH]; intros HI Hstep Hc Hi.
+  - exact (Hc s HP).
+  - pose proof (runsToStep _ _ _ mid Hs Hmid) as HUs.
+    destruct Hs as [Hmd Hs].
+    pose proof (Hstep s mid HI Hmd Hs) as H2.
+    apply (runsToStep _ _ _ (fun t => (mid t /\ (Inv t \/ mpmode t = Machine)) \/
+                                      (exists b, irq_taken b s /\ t = irq_entry s))).
+    + intros b. split.
+      * intros Ht. destruct (Hi s b HUs HI Ht) as [Hv _]. split; [exact Hv|].
+        right. exists b. split; [exact Ht | reflexivity].
+      * unfold sat_step. eapply sat_weaken; [ | | exact H2 ];
+          [ intros r t Ht; left; exact Ht | intros t Ht; left; exact Ht ].
+    + intros t [(Hm & [Hu | Hmach]) | (b & Ht & ->)].
+      * exact (IH t Hm Hu Hstep Hc Hi).
+      * exact (Hc t (UT_machine t P Hmach (Hmid t Hm))).
+      * exact (proj2 (Hi s b HUs HI Ht)).
+Qed.
