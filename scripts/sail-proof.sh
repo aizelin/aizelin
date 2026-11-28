@@ -129,6 +129,24 @@ echo "   SailDecEbreak"
 compile "SailDecEbreak"
 echo "   SailDecWfi"
 compile "SailDecWfi"
+PYTHONIOENCODING=utf-8 python3 "$root/scripts/sail-gen-dec-csr.py" CSRRW | diff -q - "proofs/sail/SailDecCsr_CSRRW.v" >/dev/null || die "SailDecCsr_CSRRW.v n'est plus la sortie de sail-gen-dec-csr.py"
+echo "   SailDecCsr_CSRRW"
+compile "SailDecCsr_CSRRW"
+PYTHONIOENCODING=utf-8 python3 "$root/scripts/sail-gen-dec-csr.py" CSRRS | diff -q - "proofs/sail/SailDecCsr_CSRRS.v" >/dev/null || die "SailDecCsr_CSRRS.v n'est plus la sortie de sail-gen-dec-csr.py"
+echo "   SailDecCsr_CSRRS"
+compile "SailDecCsr_CSRRS"
+PYTHONIOENCODING=utf-8 python3 "$root/scripts/sail-gen-dec-csr.py" CSRRC | diff -q - "proofs/sail/SailDecCsr_CSRRC.v" >/dev/null || die "SailDecCsr_CSRRC.v n'est plus la sortie de sail-gen-dec-csr.py"
+echo "   SailDecCsr_CSRRC"
+compile "SailDecCsr_CSRRC"
+PYTHONIOENCODING=utf-8 python3 "$root/scripts/sail-gen-dec-csr.py" CSRRWI | diff -q - "proofs/sail/SailDecCsr_CSRRWI.v" >/dev/null || die "SailDecCsr_CSRRWI.v n'est plus la sortie de sail-gen-dec-csr.py"
+echo "   SailDecCsr_CSRRWI"
+compile "SailDecCsr_CSRRWI"
+PYTHONIOENCODING=utf-8 python3 "$root/scripts/sail-gen-dec-csr.py" CSRRSI | diff -q - "proofs/sail/SailDecCsr_CSRRSI.v" >/dev/null || die "SailDecCsr_CSRRSI.v n'est plus la sortie de sail-gen-dec-csr.py"
+echo "   SailDecCsr_CSRRSI"
+compile "SailDecCsr_CSRRSI"
+PYTHONIOENCODING=utf-8 python3 "$root/scripts/sail-gen-dec-csr.py" CSRRCI | diff -q - "proofs/sail/SailDecCsr_CSRRCI.v" >/dev/null || die "SailDecCsr_CSRRCI.v n'est plus la sortie de sail-gen-dec-csr.py"
+echo "   SailDecCsr_CSRRCI"
+compile "SailDecCsr_CSRRCI"
 # Décodage de Sail puis enchaînement décodage-exécution, un fichier par instruction (engendrés par
 # scripts/sail-gen-decode.py et scripts/sail-gen-full.py ; le dépôt doit contenir exactement leur sortie).
 for n in $(python3 "$root/scripts/sail-gen-decode.py"); do
@@ -204,8 +222,8 @@ badj2="$(grep -E '^[A-Za-z_][A-Za-z0-9_.]* *:' "$WORK/SailEquivJump2.log" | grep
 test -z "$badj2" || die "SailEquivJump2 : axiome inattendu : $badj2"
 echo "OK : equiv_JAL, equiv_JALR (cible alignée), axiome unique functional_extensionality_dep"
 # Fichiers de décodage et de ponts (sans le modèle) : « Axiomes : aucun » est contrôlé.
-{ echo "Require Import Aizelin.Sail.SailDecFence Aizelin.Sail.SailDecEcall Aizelin.Sail.SailDecEbreak Aizelin.Sail.SailDecWfi Aizelin.Sail.SailBits Aizelin.Sail.SailBitsZ Aizelin.Sail.SailDecodeZ Aizelin.Sail.SailDecodeZLemmas Aizelin.Sail.SailDecodeBridge Aizelin.Sail.SailDecodeZMem Aizelin.Sail.SailJump Aizelin.Sail.SailMemPmp Aizelin.Sail.SailMemPmpX Aizelin.Sail.SailMemPmpTor Aizelin.Sail.SailMemPmpTorM Aizelin.Sail.SailMemPmpTorC Aizelin.Sail.SailMemPmpSys Aizelin.Sail.SailPmpRel Aizelin.Sail.SailPmpRel2 Aizelin.Sail.SailPmpSys2 Aizelin.Sail.SailMemUser Aizelin.Sail.SailRegTac Aizelin.Sail.SailMemPma Aizelin.Sail.SailMemRead Aizelin.Sail.SailMemChecked Aizelin.Sail.SailMemWrite Aizelin.Sail.SailMemPmaS Aizelin.Sail.SailMemRam1 Aizelin.Sail.SailMemRam2 Aizelin.Sail.SailMemChecked1 Aizelin.Sail.SailMemChecked2."
-  for f in SailBitsZ SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailDecodeZMem SailMemPmp SailMemPmpX SailMemPmpTor SailMemPmpTorM SailMemPmpTorC SailMemPmpSys SailPmpRel SailPmpRel2 SailPmpSys2 SailDecFence SailDecEcall SailDecEbreak SailDecWfi SailMemUser SailMemPma SailMemRead SailMemChecked SailMemWrite SailMemPmaS SailMemRam1 SailMemRam2 SailMemChecked1 SailMemChecked2; do
+{ echo "Require Import Aizelin.Sail.SailDecFence Aizelin.Sail.SailDecEcall Aizelin.Sail.SailDecEbreak Aizelin.Sail.SailDecWfi Aizelin.Sail.SailDecCsr_CSRRW Aizelin.Sail.SailDecCsr_CSRRS Aizelin.Sail.SailDecCsr_CSRRC Aizelin.Sail.SailDecCsr_CSRRWI Aizelin.Sail.SailDecCsr_CSRRSI Aizelin.Sail.SailDecCsr_CSRRCI Aizelin.Sail.SailBits Aizelin.Sail.SailBitsZ Aizelin.Sail.SailDecodeZ Aizelin.Sail.SailDecodeZLemmas Aizelin.Sail.SailDecodeBridge Aizelin.Sail.SailDecodeZMem Aizelin.Sail.SailJump Aizelin.Sail.SailMemPmp Aizelin.Sail.SailMemPmpX Aizelin.Sail.SailMemPmpTor Aizelin.Sail.SailMemPmpTorM Aizelin.Sail.SailMemPmpTorC Aizelin.Sail.SailMemPmpSys Aizelin.Sail.SailPmpRel Aizelin.Sail.SailPmpRel2 Aizelin.Sail.SailPmpSys2 Aizelin.Sail.SailMemUser Aizelin.Sail.SailRegTac Aizelin.Sail.SailMemPma Aizelin.Sail.SailMemRead Aizelin.Sail.SailMemChecked Aizelin.Sail.SailMemWrite Aizelin.Sail.SailMemPmaS Aizelin.Sail.SailMemRam1 Aizelin.Sail.SailMemRam2 Aizelin.Sail.SailMemChecked1 Aizelin.Sail.SailMemChecked2."
+  for f in SailBitsZ SailDecodeZ SailDecodeZLemmas SailDecodeBridge SailDecodeZMem SailMemPmp SailMemPmpX SailMemPmpTor SailMemPmpTorM SailMemPmpTorC SailMemPmpSys SailPmpRel SailPmpRel2 SailPmpSys2 SailDecFence SailDecEcall SailDecEbreak SailDecWfi SailDecCsr_CSRRW SailDecCsr_CSRRS SailDecCsr_CSRRC SailDecCsr_CSRRWI SailDecCsr_CSRRSI SailDecCsr_CSRRCI SailMemUser SailMemPma SailMemRead SailMemChecked SailMemWrite SailMemPmaS SailMemRam1 SailMemRam2 SailMemChecked1 SailMemChecked2; do
     { grep -hoE "^(Lemma|Theorem) [A-Za-z0-9_']+" "proofs/sail/$f.v" || true; } | awk '{print "Print Assumptions " $2 "."}'
   done; } > "$WORK/Assump.v"
 rocq c $base -R "$mdl" Riscv -R "$root/proofs/sail" Aizelin.Sail "$WORK/Assump.v" >"$WORK/Assump.log" 2>&1 || die "Assump.v"
