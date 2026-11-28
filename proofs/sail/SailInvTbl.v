@@ -198,4 +198,79 @@ Section Gen.
     - rewrite (gen_Csrrsi cnum X g wr hX hGet hSet hPerm (ridx rd) (uint imm) s Hmode). reflexivity.
     - rewrite (gen_Csrrci cnum X g wr hX hGet hSet hPerm (ridx rd) (uint imm) s Hmode). reflexivity.
   Qed.
+
+  (** Cadre pour le pas complet : le Zicsr ne touche ni [PC], ni [nextPC], ni [minstret], ni [minstret_increment] côté Sail, ni le pc, le pc suivant, le mode, la mémoire
+      et les adresses exécutables côté spécification.  Hypothèse en plus : l'écriture du CSR ne touche pas [nextPC], [minstret], [minstret_increment] ([hNx]). *)
+  Hypothesis hNx : forall st v, wst st v nextPC = st nextPC /\ wst st v minstret = st minstret /\ wst st v minstret_increment = st minstret_increment.
+
+  Lemma fr_not_xreg (r: register) : (r = nextPC \/ r = minstret \/ r = minstret_increment) -> forall i, r <> R_bitvector_32 (xreg i).
+  Proof.
+    intros H i E. unfold xreg in E. repeat (match goal with H0: context [if ?c then _ else _] |- _ => destruct c end);
+      destruct H as [H|[H|H]]; rewrite H in E; discriminate E.
+  Qed.
+
+  Lemma xreg_neq_PC (i: Z) : 1 <= i < 32 -> R_bitvector_32 (xreg i) <> PC.
+  Proof.
+    intros Hi. unfold xreg.
+    repeat match goal with |- context [if Z.eqb i ?k then _ else _] => destruct (Z.eqb_spec i k) end;
+      first [ discriminate | (exfalso; lia) | idtac ].
+  Qed.
+
+  Lemma fr_not_xreg_PC (i: Z) : 1 <= i < 32 -> R_bitvector_32 PC <> R_bitvector_32 (xreg i).
+  Proof. intros Hi E. exact (xreg_neq_PC i Hi (eq_sym E)). Qed.
+
+  Lemma sset_fr (st: sstate) (n: Z) (v: mword 32) (r: register) : 0 <= n < 32 -> (forall i, 1 <= i < 32 -> r <> R_bitvector_32 (xreg i)) -> sset st n v r = st r.
+  Proof.
+    intros Hn H. unfold sset. destruct (Z.eqb n 0) eqn:E0; [reflexivity|]. apply supd_other. apply not_eq_sym. apply H. apply Z.eqb_neq in E0. lia.
+  Qed.
+
+  Lemma csr_res_fr (op: csrop) (v: mword 32) (rd: regidx) (isz: bool) (st: sstate) (r: register) :
+    (forall i, 1 <= i < 32 -> r <> R_bitvector_32 (xreg i)) -> (forall st v, wst st v r = st r) -> csr_res rdv wst op v rd isz st r = st r.
+  Proof.
+    intros Hx Hw. pose proof (ridx_range rd) as Hn. unfold csr_res. destruct op.
+    - rewrite (sset_fr _ _ _ r Hn Hx). apply Hw.
+    - destruct isz; rewrite (sset_fr _ _ _ r Hn Hx); [reflexivity | apply Hw].
+    - destruct isz; rewrite (sset_fr _ _ _ r Hn Hx); [reflexivity | apply Hw].
+  Qed.
+
+  Lemma spec_res_fr (op: csrop) (xm: W) (isz: bool) (rd: Z) (s: MPrivMachine) :
+    spc (spec_res g wr op xm isz rd s) = spc s /\ snpc (spec_res g wr op xm isz rd s) = snpc s /\ mpmode (spec_res g wr op xm isz rd s) = mpmode s
+    /\ getMem (MetricRiscvMachine.getMachine (mpbase (spec_res g wr op xm isz rd s))) = getMem (MetricRiscvMachine.getMachine (mpbase s))
+    /\ getXAddrs (MetricRiscvMachine.getMachine (mpbase (spec_res g wr op xm isz rd s))) = getXAddrs (MetricRiscvMachine.getMachine (mpbase s)).
+  Proof.
+    destruct s as [[m met] cs md]. destruct m. destruct op; cbv [spec_res setS upd_regs spc snpc sregs]; cbn [mpbase mpcsrs mpmode];
+      try destruct (Z.eqb rd 0); try destruct isz; cbn [negb mpbase mpcsrs mpmode]; repeat split; reflexivity.
+  Qed.
+
+  Theorem inv_CSR_reg_fr (op: csrop) (rs1 rd: regidx) (st: sstate) (s: MPrivMachine) :
+    InvM st s.(mpcsrs) -> rel st s -> st cur_privilege = Machine -> s.(mpmode) = Spec.Machine.Machine ->
+    (wr_needed op (generic_eq rs1 zreg) -> okw st (csr_nv op (rdv st) (sget st (ridx rs1)))) ->
+    exists st' s', run (execute_CSRReg c rs1 rd op) st = Some (RETIRE_SUCCESS, st')
+      /\ exec_free (Execute.execute (CSRInstruction (csr_ci_reg op (ridx rd) (ridx rs1) cnum))) s = ONormal tt s'
+      /\ rel st' s' /\ InvM st' s'.(mpcsrs) /\ st' cur_privilege = Machine
+      /\ st' PC = st PC /\ st' nextPC = st nextPC /\ st' minstret = st minstret /\ st' minstret_increment = st minstret_increment
+      /\ spc s' = spc s /\ snpc s' = snpc s /\ mpmode s' = mpmode s
+      /\ getMem (MetricRiscvMachine.getMachine (mpbase s')) = getMem (MetricRiscvMachine.getMachine (mpbase s))
+      /\ getXAddrs (MetricRiscvMachine.getMachine (mpbase s')) = getXAddrs (MetricRiscvMachine.getMachine (mpbase s)).
+  Proof.
+    intros HI Hrel Hpriv Hmode Hok.
+    rewrite (run_CSRReg_gen c rdv wres wst okw hRead hWrite hCheck hExt hCbW hCbR hn344 hn144 rs1 rd op st Hpriv Hok).
+    pose proof (sget_rel st s Hrel _ (ridx_range rs1)) as G1.
+    change (sgetr s (ridx rs1)) with (MinimalMMIO.getReg (sregs s) (ridx rs1)) in G1.
+    rewrite G1, (gz_regidx rs1).
+    rewrite G1, (gz_regidx rs1) in Hok.
+    destruct (inv_core op (MinimalMMIO.getReg (sregs s) (ridx rs1)) (Z.eqb (ridx rs1) 0) rd st s HI Hrel Hok) as (R & I & P).
+    eexists. eexists. split; [reflexivity|]. split.
+    2: { refine (conj R (conj I (conj (eq_trans P Hpriv) _))).
+         pose proof (spec_res_fr op (MinimalMMIO.getReg (sregs s) (ridx rs1)) (Z.eqb (ridx rs1) 0) (ridx rd) s) as SF.
+         refine (conj _ (conj _ (conj _ (conj _ SF)))).
+         - apply csr_res_fr; [exact fr_not_xreg_PC | intros; exact (proj2 (hWx _ _))].
+         - apply csr_res_fr; [intros i _; apply fr_not_xreg; left; reflexivity | intros; exact (proj1 (hNx _ _))].
+         - apply csr_res_fr; [intros i _; apply fr_not_xreg; right; left; reflexivity | intros; exact (proj1 (proj2 (hNx _ _)))].
+         - apply csr_res_fr; [intros i _; apply fr_not_xreg; right; right; reflexivity | intros; exact (proj2 (proj2 (hNx _ _)))]. }
+    destruct op; cbv [csr_ci_reg].
+    - rewrite (gen_Csrrw cnum X g wr hX hGet hSet hPerm (ridx rd) (ridx rs1) s Hmode). reflexivity.
+    - rewrite (gen_Csrrs cnum X g wr hX hGet hSet hPerm (ridx rd) (ridx rs1) s Hmode). reflexivity.
+    - rewrite (gen_Csrrc cnum X g wr hX hGet hSet hPerm (ridx rd) (ridx rs1) s Hmode). reflexivity.
+  Qed.
 End Gen.
