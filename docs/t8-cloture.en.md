@@ -2,7 +2,7 @@
 
 [Français](t8-cloture.md) · **English**
 
-State of branch `t8-compcert-riscv-coq` (nothing in `main`). Last green full replay: head `505e0a7` (pc2, fresh clone, 2026-11-20, `T8ProdReset`, `T8ConsEmpty` and the ten `T8ConsMsg*` files included), see [t8-plan.en.md](t8-plan.en.md) ("Last replay"). Since `6999e2a`: `T8ProdQueue3` and `T8ConsSimEnd` are added; `T8ConsSimRounds`, `T8EcallFirstCons`, `T8EcallFirstConsFull`, `T8LinkConsC1`, `T8LinkConsC2` and `T8LinkConsC3` are modified (`segment_main_cons` exports `s'`). Axiom audit and counts by name: same file.
+State of T8 (code in `main`). Last green full replay: head `505e0a7` (pc2, fresh clone, 2026-11-20, `T8ProdReset`, `T8ConsEmpty` and the ten `T8ConsMsg*` files included), see [t8-plan.en.md](t8-plan.en.md) ("Last replay"). Since `6999e2a`: `T8ProdQueue3` and `T8ConsSimEnd` are added; `T8ConsSimRounds`, `T8EcallFirstCons`, `T8EcallFirstConsFull`, `T8LinkConsC1`, `T8LinkConsC2` and `T8LinkConsC3` are modified (`segment_main_cons` exports `s'`). Axiom audit and counts by name: same file.
 
 ## Final statements
 
@@ -39,7 +39,7 @@ State of branch `t8-compcert-riscv-coq` (nothing in `main`). Last green full rep
 - The output port `0x1001200c` (option A of L5, project owner's decision, 2026-11-12): only the byte check (`T8Validate`) reaches it; option B would not close it either ([t8-l5-port-de-sortie.md](t8-l5-port-de-sortie.en.md)).
 - The consumer's real execution beyond start-up (`Hq`, above), and its message path, hence the link between what the kernel puts in the queue and what the consumer reads.
 - That messages are not lost for `n > 3`.
-- Consumer receives after the first (`n ≥ 1`): after the `sw` to `0x1001200c` CompCert is stuck (`T8Cons.sw_vint_stuck`), so the next resumption has no CompCert state to relate to; neither option B nor changing `consumer.c` lifts it (`T8Volatile.volatile_exec_store_stuck`). Only a machine-side statement with no CompCert link is possible (not done).
+- Consumer receives after the first (`n ≥ 1`): after the `sw` to `0x1001200c` CompCert is stuck (`T8Cons.sw_vint_stuck`), so the next resumption has no CompCert state to relate to; neither option B nor changing `consumer.c` lifts it (`T8Volatile.volatile_exec_store_stuck`, proven on the unmerged branch `t8-l5`: [t8-l5-port-de-sortie.en.md](t8-l5-port-de-sortie.en.md)). Only a machine-side statement with no CompCert link is possible: `T8ConsMsgAll.system_cons_write_all`.
 - Only `main` of each program is simulated (the `sys_*` stubs are not compiled C); `Ploadsymbol_high` is not simulated; the absence of inline assembly is not replayed by a theorem; the dumper's fidelity (Aizelin patch of `ccomp -sdump`) is checked only by the AST/`.s` cross-check and the 42 compilations.
 - Liveness (the program makes progress) and timing: T8 only speaks of step equivalence.
 
