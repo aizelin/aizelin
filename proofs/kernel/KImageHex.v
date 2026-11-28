@@ -94,15 +94,15 @@ Definition img_segs : list (Z * list byte) := [
   (0xA28, slice 0xA28 0xA40);
   (0xA40, words_bytes [Wd 0; Wd 1; Wd 2]);
   (0xA4C, slice 0xA4C 0xA50);
-  (0xA50, words_bytes [Wd 0; Wd 1]);
+  (0xA50, words_bytes [Wd 0; Wd 2]);
   (0xA58, slice 0xA58 0xA60);
-  (0xA60, words_bytes [Wd 1; Wd 0]);
+  (0xA60, words_bytes [Wd 2; Wd 1]);
   (0xA68, slice 0xA68 0x1000);
   (0x1000, slice 0x1000 0x1800);
   (0x1800, words_bytes args_img);
   (0x1820, slice 0x1820 0x1C00);
   (0x1C00, prog_bytes idle_prog);
-  (0x1C14, slice 0x1C14 0x2000);
+  (0x1C28, slice 0x1C28 0x2000);
   (0x2000, prog_bytes prod_prog);
   (0x209C, slice 0x209C 0x20A0);
   (0x20A0, msg_bytes);
@@ -329,7 +329,7 @@ Definition R_img : mem32 -> Prop :=
   (sep (bytes_at (slice 0xA58 0xA60) (Wd 0xA58))
   (sep (bytes_at (slice 0xA68 0x1000) (Wd 0xA68))
   (sep (bytes_at (slice 0x1820 0x1C00) (Wd 0x1820))
-  (sep (bytes_at (slice 0x1C14 0x2000) (Wd 0x1C14))
+  (sep (bytes_at (slice 0x1C28 0x2000) (Wd 0x1C28))
   (sep (bytes_at (slice 0x209C 0x20A0) (Wd 0x209C))
   (sep (bytes_at (slice 0x20B5 0x3000) (Wd 0x20B5))
        (bytes_at (slice 0x307C 0x8000) (Wd 0x307C))))))))))))))))).
@@ -342,7 +342,7 @@ Definition Aker_img' : mem32 -> Prop :=
    RexE (Wd 0x100) 172 864)%sep.
 Definition Fk_img' : mem32 -> Prop :=
   sep Aker_img' (Bker (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) (Wd 0) ctxs_img qs_img
-                      [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 1] [Wd 1; Wd 0] 3%nat 4%nat).
+                      [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 2] [Wd 2; Wd 1] 3%nat 4%nat).
 
 Lemma Fk_img'_Fk_img : impl1 Fk_img' Fk_img.
 Proof.
@@ -392,15 +392,15 @@ Definition pieces : list (mem32 -> Prop) := [
   at_ (slice 0xA28 0xA40) (Wd 0xA28);
   array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0xA40) [Wd 0; Wd 1; Wd 2];
   at_ (slice 0xA4C 0xA50) (Wd 0xA4C);
-  array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0xA50) [Wd 0; Wd 1];
+  array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0xA50) [Wd 0; Wd 2];
   at_ (slice 0xA58 0xA60) (Wd 0xA58);
-  array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0xA60) [Wd 1; Wd 0];
+  array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0xA60) [Wd 2; Wd 1];
   at_ (slice 0xA68 0x1000) (Wd 0xA68);
   at_ (slice 0x1000 0x1800) (Wd 0x1000);
   array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0x1800) args_img;
   at_ (slice 0x1820 0x1C00) (Wd 0x1820);
   compiler.SeparationLogic.program RV32IM (Wd 0x1C00) idle_prog;
-  at_ (slice 0x1C14 0x2000) (Wd 0x1C14);
+  at_ (slice 0x1C28 0x2000) (Wd 0x1C28);
   compiler.SeparationLogic.program RV32IM (Wd 0x2000) prod_prog;
   at_ (slice 0x209C 0x20A0) (Wd 0x209C);
   compiler.LowerPipeline.ptsto_bytes (Wd 0x20A0) msg_bytes;

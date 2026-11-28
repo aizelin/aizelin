@@ -161,7 +161,7 @@ Proof.
   pose proof (ex_prog_at 12288 cons_prog cons_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_cons; lia)) as E.
   rewrite len_cons in E. exact E.
 Qed.
-Lemma E_idle : Ex (Ur 7168 7188) (compiler.SeparationLogic.program RV32IM (Wd 7168) idle_prog).
+Lemma E_idle : Ex (Ur 7168 7208) (compiler.SeparationLogic.program RV32IM (Wd 7168) idle_prog).
 Proof.
   pose proof (ex_prog_at 7168 idle_prog idle_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_idle; lia)) as E.
   rewrite len_idle in E. exact E.
@@ -189,7 +189,7 @@ Qed.
 
 Definition Scode (x : word) : Prop :=
   Ur 96 216 x \/ Ur 256 424 x \/ Ur 424 580 x \/ Ur 592 628 x \/ Ur 8192 8348 x \/ Ur 12288 12412 x \/
-  Ur 1984 2044 x \/ Ur 7168 7188 x.
+  Ur 1984 2044 x \/ Ur 7168 7208 x.
 
 Lemma E_rexe : Ex Scode (RexE (Wd 256) 172 864).
 Proof.
@@ -234,7 +234,7 @@ Proof.
 Qed.
 
 Lemma E_bker : Ex (Ur 2048 2664)
-  (Bker (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) (Wd 0) ctxs_img qs_img [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 1] [Wd 1; Wd 0] 3%nat 4%nat).
+  (Bker (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) (Wd 0) ctxs_img qs_img [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 2] [Wd 2; Wd 1] 3%nat 4%nat).
 Proof.
   unfold Bker, KArrs.
   assert (Hc : (Wd 0x800 + bits.of_Z 32 4)%Zmod = Wd 0x804) by (vm_compute; reflexivity).
@@ -245,8 +245,8 @@ Proof.
   rewrite ctxs_img_length in E3.
   pose proof E_qs as E4.
   pose proof (ex_scalars_at 0xA40 [Wd 0; Wd 1; Wd 2] ltac:(lia) ltac:(cbn [length]; lia)) as E5.
-  pose proof (ex_scalars_at 0xA50 [Wd 0; Wd 1] ltac:(lia) ltac:(cbn [length]; lia)) as E6.
-  pose proof (ex_scalars_at 0xA60 [Wd 1; Wd 0] ltac:(lia) ltac:(cbn [length]; lia)) as E7.
+  pose proof (ex_scalars_at 0xA50 [Wd 0; Wd 2] ltac:(lia) ltac:(cbn [length]; lia)) as E6.
+  pose proof (ex_scalars_at 0xA60 [Wd 2; Wd 1] ltac:(lia) ltac:(cbn [length]; lia)) as E7.
   cbn [length] in E5, E6, E7.
   pose proof (Ex_sep _ _ _ _ E6 E7 ltac:(dj)) as F67.
   pose proof (Ex_sep _ _ _ _ E5 F67 ltac:(dj)) as F567.
@@ -270,7 +270,7 @@ Qed.
 Definition Fk_img : mem32 -> Prop :=
   Fk (Wd 0x280) (Wd 0x1000) (Wd 0x1800) args_img (Wd 0x100) 172 864 imgR00
      (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) (Wd 0) ctxs_img qs_img
-     [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 1] [Wd 1; Wd 0] 3%nat 4%nat.
+     [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 2] [Wd 2; Wd 1] 3%nat 4%nat.
 
 Lemma E_fk : Ex (Ur 0 16384) Fk_img.
 Proof.
@@ -295,7 +295,7 @@ Qed.
 Definition rangeW (lo hi : Z) : list word := List.map (fun n => Wd (lo + Z.of_nat n)) (List.seq 0 (Z.to_nat (hi - lo))).
 
 Definition xs_img : list word :=
-  rangeW 96 216 ++ rangeW 256 628 ++ rangeW 640 1820 ++ rangeW 1984 2044 ++ rangeW 7168 7188 ++ rangeW 8192 8348 ++ rangeW 12288 12412.
+  rangeW 96 216 ++ rangeW 256 628 ++ rangeW 640 1820 ++ rangeW 1984 2044 ++ rangeW 7168 7208 ++ rangeW 8192 8348 ++ rangeW 12288 12412.
 
 Lemma In_rangeW lo hi x : Ur lo hi x -> In x (rangeW lo hi).
 Proof.

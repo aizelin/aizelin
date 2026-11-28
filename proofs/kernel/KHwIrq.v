@@ -44,7 +44,7 @@ Definition word_at (l : list byte) (a : nat) : Z :=
 
 (** Les plages exécutables de [xs_img2] et, pour chacune, les débuts de fenêtres de 4 octets. *)
 Definition xranges : list (Z * Z) :=
-  [(0, 92); (96, 216); (256, 628); (640, 1820); (1984, 2044); (7168, 7188); (8192, 8348); (12288, 12412)].
+  [(0, 92); (96, 216); (256, 628); (640, 1820); (1984, 2044); (7168, 7208); (8192, 8348); (12288, 12412)].
 
 Definition windows (r : Z * Z) : list nat := seq (Z.to_nat (fst r)) (Z.to_nat (snd r - fst r - 3)).
 

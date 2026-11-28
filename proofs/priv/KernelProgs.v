@@ -48,7 +48,7 @@ Definition cons_prog : list Instruction :=
     IInstruction (Addi 17 0 0); CSRInstruction Ecall; IInstruction (Jal 0 (-8));                  (* 300c _halt *)
     IInstruction (Addi 30 2 0); IInstruction (Addi 2 2 (-16));                                    (* 3018 main *)
     IInstruction (Sw 2 30 0); IInstruction (Sw 2 1 4);
-    IInstruction (Addi 10 0 0); IInstruction (Jal 1 48);                                          (* 3028 .L100 *)
+    IInstruction (Addi 10 0 1); IInstruction (Jal 1 48);                                          (* 3028 .L100 *)
     IInstruction (Addi 31 0 (-1)); IInstruction (Beq 10 31 20);                                   (* 3030 *)
     IInstruction (Lui 11 0x10012000); IInstruction (Addi 11 11 12);                               (* 3038 *)
     IInstruction (Slli 12 10 16); IInstruction (Sw 11 12 0);                                      (* 3040 *)
@@ -60,20 +60,23 @@ Definition cons_prog : list Instruction :=
 
 Definition cons_words : list Z :=
   [0x00005117; 0x00010113; 0x010000ef; 0x00000893; 0x00000073; 0xff9ff06f; 0x00010f13; 0xff010113;
-   0x01e12023; 0x00112223; 0x00000513; 0x030000ef; 0xfff00f93; 0x01f50a63; 0x100125b7; 0x00c58593;
+   0x01e12023; 0x00112223; 0x00100513; 0x030000ef; 0xfff00f93; 0x01f50a63; 0x100125b7; 0x00c58593;
    0x01051613; 0x00c5a023; 0x028000ef; 0xfddff06f; 0x00100893; 0x00000073; 0x00008067; 0xfff00593;
    0x00200893; 0x00000073; 0x00058513; 0x00008067; 0x00000893; 0x00000073; 0x00008067].
 
 Lemma cons_encodes : map encode cons_prog = cons_words.
 Proof. vm_compute. reflexivity. Qed.
 
-(** N = 3 : le processus 2 (sw/user/idle.s, à partir de 0x1C00) cède la main indéfiniment : [li a7, 0 ; ecall ; li a7, 0 ; ecall ; j _start]
-    (deux sites [ecall], 0x1C04 et 0x1C0C, donc deux points de reprise, 0x1C08 et 0x1C10). *)
+(** Relais N = 3 : le processus 2 (sw/user/relay.s, à partir de 0x1C00, sans pile ni mémoire) reçoit sur l'endpoint 0 (sentinelle −1 dans a1) et,
+    si un message est arrivé, l'envoie sur l'endpoint 1 : [li a1,-1 ; li a0,0 ; li a7,2 ; ecall ; li t0,-1 ; beq a1,t0,_start ; li a0,1 ; li a7,1 ;
+    ecall ; j _start] (deux sites [ecall], 0x1C0C et 0x1C20, donc deux points de reprise, 0x1C10 et 0x1C24).  Le nom [idle_prog] est conservé. *)
 Definition idle_prog : list Instruction :=
-  [ IInstruction (Addi 17 0 0); CSRInstruction Ecall; IInstruction (Addi 17 0 0); CSRInstruction Ecall;
-    IInstruction (Jal 0 (-16)) ].                                                                   (* 1c00 _start *)
+  [ IInstruction (Addi 11 0 (-1)); IInstruction (Addi 10 0 0); IInstruction (Addi 17 0 2); CSRInstruction Ecall;   (* 1c00 _start, 1c0c recv *)
+    IInstruction (Addi 5 0 (-1)); IInstruction (Beq 11 5 (-20));                                                   (* 1c10, 1c14 *)
+    IInstruction (Addi 10 0 1); IInstruction (Addi 17 0 1); CSRInstruction Ecall; IInstruction (Jal 0 (-36)) ].   (* 1c18, 1c1c, 1c20 send, 1c24 *)
 
-Definition idle_words : list Z := [0x00000893; 0x00000073; 0x00000893; 0x00000073; 0xff1ff06f].
+Definition idle_words : list Z :=
+  [0xfff00593; 0x00000513; 0x00200893; 0x00000073; 0xfff00293; 0xfe5586e3; 0x00100513; 0x00100893; 0x00000073; 0xfddff06f].
 
 Lemma idle_encodes : map encode idle_prog = idle_words.
 Proof. vm_compute. reflexivity. Qed.
