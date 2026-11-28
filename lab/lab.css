@@ -72,7 +72,9 @@ header { position: sticky; top: env(safe-area-inset-top, 0px); z-index: 30; disp
   border-bottom: 1px solid var(--line); }
 .brand { display: flex; align-items: center; gap: 10px; }
 .mark { width: 18px; height: 18px; flex: none; border-radius: 5px;
-  background: linear-gradient(135deg, var(--c-kernel) 0 33%, var(--c-p0) 33% 66%, var(--c-p1) 66%); }
+  /* couleurs du logo de l'organisation : vert profond, jaune-vert, blanc (identiques dans les deux thèmes) */
+  background: linear-gradient(135deg, #00594f 0 33%, #cedc00 33% 66%, #ffffff 66%);
+  box-shadow: inset 0 0 0 1px #00352f; }
 .sub { display: none; }
 .hdr-tools { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .tracebar { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding: 12px 0 0; }
