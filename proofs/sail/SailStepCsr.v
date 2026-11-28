@@ -1,4 +1,4 @@
-(** * Le pas complet de CSRRW sur mscratch en mode Machine
+(** * Le pas complet de CSRRW, CSRRS ou CSRRC en mode Machine sur un CSR de table
 
     Pour tout mot [W] lu par le fetch en mode Machine dont les bits 0 à 14 sont ceux de [csrrw] (masque 0x707F, valeur 0x1073) et dont le numéro de CSR est 0x340 (mscratch), registres
     source et destination quelconques : [sail_step] (transcription du pas de Sail, [SailStepA]) et [exec_free (run1 RV32IM)] aboutissent à des états en relation, avec [InvM] conservé,
@@ -23,7 +23,7 @@ Require Import Riscv.rv32d_types Riscv.rv32d.
 Require Import Aizelin.Sail.SailRun Aizelin.Sail.SailBits Aizelin.Sail.SailBitsZ Aizelin.Sail.SailArith Aizelin.Sail.SailRegs Aizelin.Sail.SailSpec Aizelin.Sail.SailEquiv Aizelin.Sail.SailDecode Aizelin.Sail.SailDecodeZLemmas
   Aizelin.Sail.SailExec Aizelin.Sail.SailEquivJump
   Aizelin.Sail.SailRunMem Aizelin.Sail.SailMemRel Aizelin.Sail.SailFrame Aizelin.Sail.SailInv Aizelin.Sail.SailInvMs Aizelin.Sail.SailInvMsEv Aizelin.Sail.SailPmpDeny Aizelin.Sail.SailHiOff
-  Aizelin.Sail.SailDecCsr_CSRRW Aizelin.Sail.SailInvTblFr Aizelin.Sail.SailStepCsrDec Aizelin.Sail.SailDecodeZ Aizelin.Sail.SailDecodeBridge Aizelin.Sail.SailEquivCsrGen
+  Aizelin.Sail.SailInvTblFr Aizelin.Sail.SailDecodeZ Aizelin.Sail.SailDecodeBridge Aizelin.Sail.SailEquivCsrGen
   Aizelin.Sail.SailDecExecA Aizelin.Sail.SailStepSpec Aizelin.Sail.SailStepSpecRun Aizelin.Sail.SailFetchLinkM Aizelin.Sail.SailStepA Aizelin.Sail.SailStepB Aizelin.Sail.SailStepMret.
 Import Defs.
 Local Open Scope Z_scope.
@@ -54,8 +54,8 @@ Proof.
   - rewrite M3. rewrite !supd_other by discriminate. reflexivity.
 Qed.
 
-Lemma nwfr_leak_csrrw (rd rs1 c: Z) : nwfr (LeakageOfInstr.leakage_of_instr getRegister (CSRInstruction (Csrrw rd rs1 c))).
-Proof. cbn; nwfi. Qed.
+Lemma nwfr_leak_csr (op: csrop) (rd rs1 c: Z) : nwfr (LeakageOfInstr.leakage_of_instr getRegister (CSRInstruction (csr_ci_reg op rd rs1 c))).
+Proof. destruct op; cbn; nwfi. Qed.
 
 Lemma uint_ox340 : uint (Ox"340" : mword 12) = 832.
 Proof. vm_compute. reflexivity. Qed.
@@ -82,19 +82,27 @@ Section S.
   Variable c : mword 12.
   Variable cnum : Z.
   Variable pre : sstate -> regidx -> Prop.
+  (** L'opération [op] (CSRRW, CSRRS ou CSRRC), la valeur [kv] de l'instruction sous le masque 0x707F, et les décodages de Sail ([Hdec]) et de riscv-coq ([Hrdec]). *)
+  Variable op : csrop.
+  Variable kv : Z.
+  Hypothesis Hkv3 : Z.land kv 3 = 3.
+  Hypothesis Hdec : forall (w: mword 32) (st: sstate), known w 0x707F kv ->
+    run (encdec_backwards w) st = Some (CSRReg (subrange_vec_dec w 31 20, Regidx (subrange_vec_dec w 19 15), Regidx (subrange_vec_dec w 11 7), op), st).
+  Hypothesis Hrdec : forall z: Z, knownz z 0x707F kv ->
+    decode RV32IM z = CSRInstruction (csr_ci_reg op (bitSlice z 7 12) (bitSlice z 15 20) (bitSlice z 20 32)).
   Hypothesis Hcn : uint c = cnum.
   Hypothesis Hstab : forall rs1 st0 st1, (forall r: register, r <> nextPC -> r <> minstret_increment -> st1 r = st0 r) -> pre st0 rs1 -> pre st1 rs1.
   Hypothesis Hinst : forall (rs1 rd: regidx) (st0: sstate) (s0: MPrivMachine),
     InvM st0 s0.(mpcsrs) -> rel st0 s0 -> st0 cur_privilege = Machine -> s0.(mpmode) = Spec.Machine.Machine -> pre st0 rs1 ->
-    exists st' s', run (execute_CSRReg c rs1 rd CSRRW) st0 = Some (RETIRE_SUCCESS, st')
-      /\ exec_free (Execute.execute (CSRInstruction (csr_ci_reg CSRRW (ridx rd) (ridx rs1) cnum))) s0 = ONormal tt s'
+    exists st' s', run (execute_CSRReg c rs1 rd op) st0 = Some (RETIRE_SUCCESS, st')
+      /\ exec_free (Execute.execute (CSRInstruction (csr_ci_reg op (ridx rd) (ridx rs1) cnum))) s0 = ONormal tt s'
       /\ rel st' s' /\ InvM st' s'.(mpcsrs) /\ st' cur_privilege = Machine
       /\ st' PC = st0 PC /\ st' nextPC = st0 nextPC /\ st' minstret = st0 minstret /\ st' minstret_increment = st0 minstret_increment
       /\ spc s' = spc s0 /\ snpc s' = snpc s0 /\ mpmode s' = mpmode s0
       /\ getMem (MetricRiscvMachine.getMachine (mpbase s')) = getMem (MetricRiscvMachine.getMachine (mpbase s0))
       /\ getXAddrs (MetricRiscvMachine.getMachine (mpbase s')) = getXAddrs (MetricRiscvMachine.getMachine (mpbase s0)).
 
-  Theorem sail_step_csrrw_M (st: sstate) (mem: pmem) (s: MPrivMachine) (reg1 reg2: PMA_Region) (z: Z) :
+  Theorem sail_step_csr_M (st: sstate) (mem: pmem) (s: MPrivMachine) (reg1 reg2: PMA_Region) (z: Z) :
     InvM st (mpcsrs s) -> rel st s -> @mrel Mem mem (getMem s.(mpbase).(MetricRiscvMachine.getMachine)) ->
     st cur_privilege = Machine -> mpmode s = Spec.Machine.Machine -> uint (st PC) mod 4 = 0 -> st htif_tohost_base = None -> pmp_hi_off st ->
     matching_pma_region (st pma_regions) (Physaddr (zero_extend' 34 (st PC))) 2 = Some reg1 ->
@@ -107,7 +115,7 @@ Section S.
     isXAddr4B (spc s) (getXAddrs s.(mpbase).(MetricRiscvMachine.getMachine)) = true ->
     @coqutil.Map.Memory.load_Z 32 _ (getMem s.(mpbase).(MetricRiscvMachine.getMachine)) (spc s) 4 = Some z ->
     snpc s = Zmod.add (spc s) 4 ->
-    knownz z 0x707F 0x1073 -> bitSlice z 20 32 = cnum -> (forall rs1: regidx, ridx rs1 = bitSlice z 15 20 -> pre st rs1) ->
+    knownz z 0x707F kv -> bitSlice z 20 32 = cnum -> (forall rs1: regidx, ridx rs1 = bitSlice z 15 20 -> pre st rs1) ->
     eq_vec (st elp) (landing_pad_bits_backwards LP_EXPECTED) = false ->
     exists st'' s'', runm sail_step (st, mem) = Some (tt, (st'', mem))
       /\ exec_free (run1 RV32IM) s = ONormal tt s''
@@ -121,7 +129,7 @@ Section S.
     { assert (E: Z.land z 3 = Z.land (Z.land z 0x707F) 3) by (rewrite <- Z.land_assoc; reflexivity).
       unfold knownz in Hzk. rewrite Hzk in E.
       pose proof (Z.land_ones z 2 ltac:(lia)) as L. change (Z.ones 2) with 3 in L. change (2 ^ 2) with 4 in L.
-      change (Z.land 0x1073 3) with 3 in E. lia. }
+      rewrite Hkv3 in E. lia. }
     destruct (run_pro st) as (b & Hpro). set (st1 := supd st minstret_increment b) in *.
     assert (Hps1: prot_same st st1) by exact (prot_same_supd st minstret_increment b not_prot_minstret_increment).
     assert (HI1: InvM st1 (mpcsrs s)) by exact (invM_noncsr st st1 _ Hps1 HI).
@@ -141,7 +149,7 @@ Section S.
     set (W := (concat_vec ihi ilo : mword 32)) in *.
     rewrite (isRVC_false_of_concat ilo ihi z Hz Hz3) in Hrun.
     assert (HlW: Memory.load_Z (width := 32) (getMem (MetricRiscvMachine.getMachine (mpbase s))) (spc s) 4 = Some (uint W)) by exact (eq_trans Hl (f_equal Some (eq_sym Hz))).
-    assert (HkW: known W 0x707F 0x1073) by exact (eq_trans (f_equal (fun x => Z.land x 0x707F) Hz) Hzk).
+    assert (HkW: known W 0x707F kv) by exact (eq_trans (f_equal (fun x => Z.land x 0x707F) Hz) Hzk).
     assert (Hcsrw: subrange_vec_dec W 31 20 = c).
     { apply mw_ext_gen. exact (eq_trans (eq_trans (uint_slice W 31 20 ltac:(lia) ltac:(lia)) (f_equal (fun x => bitSlice x 20 32) Hz)) (eq_trans Hcsr (eq_sym Hcn))). }
     set (rs1 := Regidx (subrange_vec_dec W 19 15)). set (rd := Regidx (subrange_vec_dec W 11 7)).
@@ -162,12 +170,12 @@ Section S.
     assert (HIs3: forall s3, same5 s s3 -> InvM st2 (mpcsrs s3)).
     { intros s3 (_ & _ & A3 & _). rewrite A3. exact (invM_noncsr st st2 _ Hps12 HI). }
     assert (Hsm3: forall s3, same5 s s3 -> mpmode s3 = Spec.Machine.Machine) by (intros s3 (_ & _ & _ & A4 & _); rewrite A4; exact Hsm).
-    assert (Hdc: decode RV32IM (uint W) = CSRInstruction (Csrrw (ridx rd) (ridx rs1) cnum)).
-    { refine (eq_trans (f_equal (decode RV32IM) Hz) _). rewrite (rdec_CSRRW z Hzk), Hcsr, Hrd, Hrs1. reflexivity. }
-    assert (Hleak: nwfr (LeakageOfInstr.leakage_of_instr getRegister (decode RV32IM (uint W)))) by (rewrite Hdc; exact (nwfr_leak_csrrw _ _ _)).
+    assert (Hdc: decode RV32IM (uint W) = CSRInstruction (csr_ci_reg op (ridx rd) (ridx rs1) cnum)).
+    { refine (eq_trans (f_equal (decode RV32IM) Hz) _). rewrite (Hrdec z Hzk), Hcsr, Hrd, Hrs1. reflexivity. }
+    assert (Hleak: nwfr (LeakageOfInstr.leakage_of_instr getRegister (decode RV32IM (uint W)))) by (rewrite Hdc; exact (nwfr_leak_csr op _ _ _)).
     assert (Hex: forall s3, same5 s s3 -> sregs s3 = sregs s ->
-      exists st' s', run (execute_CSRReg c rs1 rd CSRRW) st2 = Some (RETIRE_SUCCESS, st')
-        /\ exec_free (Execute.execute (CSRInstruction (csr_ci_reg CSRRW (ridx rd) (ridx rs1) cnum))) s3 = ONormal tt s'
+      exists st' s', run (execute_CSRReg c rs1 rd op) st2 = Some (RETIRE_SUCCESS, st')
+        /\ exec_free (Execute.execute (CSRInstruction (csr_ci_reg op (ridx rd) (ridx rs1) cnum))) s3 = ONormal tt s'
         /\ rel st' s' /\ InvM st' s'.(mpcsrs) /\ st' cur_privilege = Machine
         /\ st' PC = st2 PC /\ st' nextPC = st2 nextPC /\ st' minstret = st2 minstret /\ st' minstret_increment = st2 minstret_increment
         /\ spc s' = spc s3 /\ snpc s' = snpc s3 /\ mpmode s' = mpmode s3
@@ -182,10 +190,10 @@ Section S.
     assert (Es': exec_free (Execute.execute (decode RV32IM (uint W))) s3 = ONormal tt s') by (rewrite Hdc; exact Es).
     assert (Es4: ONormal tt s4 = ONormal tt s') by exact (eq_trans (eq_sym E4) Es').
     injection Es4 as Hs4. subst s4.
-    assert (Rx: run (execute (CSRReg (subrange_vec_dec W 31 20, rs1, rd, CSRRW))) st2 = Some (RETIRE_SUCCESS, st')).
+    assert (Rx: run (execute (CSRReg (subrange_vec_dec W 31 20, rs1, rd, op))) st2 = Some (RETIRE_SUCCESS, st')).
     { rewrite Hcsrw. rewrite execute_CSRReg_dispatch. exact Rs. }
-    destruct (run_tail_csr W st1 st' (CSRReg (subrange_vec_dec W 31 20, rs1, rd, CSRRW)) ltac:(reflexivity)
-                (fun st => dec_CSRRW W st HkW) Hlp1 Rx) as (st3 & Rt & F3 & P3 & M3).
+    destruct (run_tail_csr W st1 st' (CSRReg (subrange_vec_dec W 31 20, rs1, rd, op)) ltac:(reflexivity)
+                (fun st => Hdec W st HkW) Hlp1 Rx) as (st3 & Rt & F3 & P3 & M3).
     exists st3, s5.
     refine (conj _ _).
     { unfold sail_step. unfold bind0. rewrite runm_bind. rewrite (run_to_runm sail_pro st st1 tt mem Hpro). cbv iota beta.
