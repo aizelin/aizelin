@@ -3,6 +3,7 @@
 
 Usage : sail-gen-csr-fr.py fr     > proofs/sail/SailInvTblFr.v      (InvM_CSR_<num>_reg_fr : instance de SailInvTbl.inv_CSR_reg_fr, d'après SailInvTblInst.v)
         sail-gen-csr-fr.py step   > proofs/sail/SailStepCsrInst.v   (sail_step_csrrw_<num>_M : instance de SailStepCsr.sail_step_csrrw_M)
+        sail-gen-csr-fr.py stepi  > proofs/sail/SailStepCsrImmInst.v (sail_step_<op>i_<num>_M : instance de SailStepCsrI.sail_step_csri_M)
 Le dépôt contient exactement la sortie (contrôle de sail-proof.sh)."""
 import os
 import re
@@ -24,27 +25,28 @@ NEW_CONCL = OLD_CONCL[:-1] + """
       /\\ getXAddrs (MetricRiscvMachine.getMachine (mpbase s')) = getXAddrs (MetricRiscvMachine.getMachine (mpbase s))."""
 
 
-def theorem(num):
-    a = inst.index("Theorem InvM_CSR_%s_reg " % num)
+def theorem(num, kind="reg"):
+    a = inst.index("Theorem InvM_CSR_%s_%s " % (num, kind))
     b = inst.index("Qed.", a) + 4
     return inst[a:b]
 
 
-def fr_text(num):
-    t = theorem(num)
-    t = t.replace("InvM_CSR_%s_reg" % num, "InvM_CSR_%s_reg_fr" % num, 1)
+def fr_text(num, kind="reg"):
+    t = theorem(num, kind)
+    t = t.replace("InvM_CSR_%s_%s" % (num, kind), "InvM_CSR_%s_%s_fr" % (num, kind), 1)
     assert OLD_CONCL in t
     t = t.replace(OLD_CONCL, NEW_CONCL, 1)
-    assert "exact (inv_CSR_reg " in t
-    t = t.replace("exact (inv_CSR_reg ", "exact (inv_CSR_reg_fr ", 1)
-    assert t.count(" op rs1 rd st s") == 1
-    t = t.replace(" op rs1 rd st s", " " + HNX + " op rs1 rd st s", 1)
+    assert "exact (inv_CSR_%s " % kind in t
+    t = t.replace("exact (inv_CSR_%s " % kind, "exact (inv_CSR_%s_fr " % kind, 1)
+    opnd = "rs1" if kind == "reg" else "imm"
+    assert t.count(" op %s rd st s" % opnd) == 1
+    t = t.replace(" op %s rd st s" % opnd, " " + HNX + " op %s rd st s" % opnd, 1)
     return t
 
 
-def precond(num, opname="CSRRW"):
+def precond(num, opname="CSRRW", kind="reg"):
     """Texte de la précondition d'écriture de l'instance (entre les hypothèses de mode et [exists]), avec op := CSRRW."""
-    t = theorem(num)
+    t = theorem(num, kind)
     m = re.search(r"s\.\(mpmode\) = Spec\.Machine\.Machine ->\n\s+(\(wr_needed op .*?\)) ->\n\s+exists", t, re.S)
     if m is None:
         return None
@@ -54,15 +56,15 @@ def precond(num, opname="CSRRW"):
 def gen_fr():
     hdr = open(d + "SailInvTblInst.v", encoding="utf-8").read()
     hdr = hdr[hdr.index("Set Default Timeout"):hdr.index("Section InstI.")]
-    top = """(** * Zicsr sur les CSR de table avec cadre (pas complet) : [InvM_CSR_<num>_reg_fr] (engendré par scripts/sail-gen-csr-fr.py)
+    top = """(** * Zicsr sur les CSR de table avec cadre (pas complet) : [InvM_CSR_<num>_reg_fr] et [InvM_CSR_<num>_imm_fr] (engendré par scripts/sail-gen-csr-fr.py)
 
     [InvM_CSR_<num>_reg] ([SailInvTblInst]) et, en plus, le cadre : [PC], [nextPC], [minstret], [minstret_increment] inchangés côté Sail ; pc, pc suivant, mode, mémoire et
-    adresses exécutables inchangés côté spécification.  Instances de [SailInvTbl.inv_CSR_reg_fr].
+    adresses exécutables inchangés côté spécification.  Instances de [SailInvTbl.inv_CSR_reg_fr] et [SailInvTbl.inv_CSR_imm_fr].
 
     Axiomes : ceux de [SailInvTbl] et [SailCsrInst]. *)
 
 """
-    body = "\n\n".join("  " + fr_text(n) for n, _ in NUMS)
+    body = "\n\n".join("  " + fr_text(n, k) for k in ("reg", "imm") for n, _ in NUMS)
     return top + hdr + "Section InstI.\n  Context {Mem: map.map W Init.Byte.byte} {Registers: map.map Register W}.\n  Context {Regs_ok: map.ok Registers}.\n\n" + body + "\nEnd InstI.\n"
 
 
@@ -124,6 +126,45 @@ Local Open Scope Z_scope.
     return top + "\n\n".join(out) + "\n\n" + sec
 
 
-if len(sys.argv) != 2 or sys.argv[1] not in ("fr", "step"):
+def gen_stepi():
+    step = gen_step()
+    top = step[:step.index("Lemma uint_ox_")]
+    top = top.replace("Le pas complet de CSRRW, CSRRS et CSRRC", "Le pas complet de CSRRWI, CSRRSI et CSRRCI")
+    top = top.replace("[sail_step_<op>_<num>_M] (<op> = csrrw, csrrs, csrrc) : instance de [SailStepCsr.sail_step_csr_M]",
+                      "[sail_step_<op>i_<num>_M] (<op> = csrrw, csrrs, csrrc) : instance de [SailStepCsrI.sail_step_csri_M]")
+    top = top.replace("[InvM_CSR_<num>_reg_fr]", "[InvM_CSR_<num>_imm_fr]")
+    top = top.replace("vérifiée sur la valeur du registre source", "vérifiée sur l'immédiat")
+    top = top.replace("Aizelin.Sail.SailStepCsr Aizelin.Sail.SailInvTblFr", "Aizelin.Sail.SailStepCsr Aizelin.Sail.SailStepCsrI Aizelin.Sail.SailStepCsrInst Aizelin.Sail.SailInvTblFr")
+    top = top.replace("Aizelin.Sail.SailDecCsr_CSRRW Aizelin.Sail.SailDecCsr_CSRRS Aizelin.Sail.SailDecCsr_CSRRC",
+                      "Aizelin.Sail.SailDecCsr_CSRRWI Aizelin.Sail.SailDecCsr_CSRRSI Aizelin.Sail.SailDecCsr_CSRRCI")
+    out = []
+    ops = [("CSRRW", "csrrw", "0x5073"), ("CSRRS", "csrrs", "0x6073"), ("CSRRC", "csrrc", "0x7073")]
+    for num, regs in NUMS:
+        for OP, op, kv in ops:
+            pc = precond(num, OP, "imm")
+            nm = "%s_%s" % (num, op)
+            if pc is None:
+                pre = "Definition prei_%s (_: sstate) (_: mword 5) : Prop := True." % nm
+                stab = "Lemma stabi_%s (imm: mword 5) (st0 st1: sstate) : (forall r: register, r <> nextPC -> r <> minstret_increment -> st1 r = st0 r) -> prei_%s st0 imm -> prei_%s st1 imm.\nProof. intros _ P. exact P. Qed." % (nm, nm, nm)
+            else:
+                pre = "Definition prei_%s (st: sstate) (imm: mword 5) : Prop := %s." % (nm, pc)
+                rw = ", ".join("(H %s ltac:(discriminate) ltac:(discriminate))" % r for r in regs)
+                stab = ("Lemma stabi_%s (imm: mword 5) (st0 st1: sstate) : (forall r: register, r <> nextPC -> r <> minstret_increment -> st1 r = st0 r) -> prei_%s st0 imm -> prei_%s st1 imm.\n"
+                        "Proof. intros H P. unfold prei_%s in *. rewrite %s. exact P. Qed.") % (nm, nm, nm, nm, rw)
+            out.append(pre + "\n\n" + stab)
+    sec = "Section InstSI.\n  Context {Mem: map.map W Init.Byte.byte} {Registers: map.map Register W}.\n  Context {Regs_ok: map.ok Registers} {Mem_ok: map.ok Mem}.\n\n"
+    for num, regs in NUMS:
+        dec = str(int(num, 16))
+        for OP, op, kv in ops:
+            nm = "%s_%s" % (num, op)
+            sec += ("  Definition sail_step_%si_%s_M := @sail_step_csri_M Mem Registers (Ox\"%s\") %s prei_%s %s %s (eq_refl : Z.land %s 3 = 3)\n"
+                    "    (fun w st Hk => dec_%sI w st Hk) (fun z Hk => rdec_%sI z Hk) uint_ox_%s stabi_%s\n"
+                    "    (fun imm rd st0 s0 HI Hr Hp Hm Hpre => InvM_CSR_%s_imm_fr %s imm rd st0 s0 HI Hr Hp Hm%s).\n\n") % (
+                        op, num, num, dec, nm, OP, kv, kv, OP, OP, num, nm, num, OP, "" if precond(num, OP, "imm") is None else " Hpre")
+    sec += "End InstSI.\n"
+    return top + "\n\n".join(out) + "\n\n" + sec
+
+
+if len(sys.argv) != 2 or sys.argv[1] not in ("fr", "step", "stepi"):
     sys.exit(__doc__)
-sys.stdout.write(gen_fr() if sys.argv[1] == "fr" else gen_step())
+sys.stdout.write({"fr": gen_fr, "step": gen_step, "stepi": gen_stepi}[sys.argv[1]]())

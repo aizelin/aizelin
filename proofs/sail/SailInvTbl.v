@@ -273,4 +273,33 @@ Section Gen.
     - rewrite (gen_Csrrs cnum X g wr hX hGet hSet hPerm (ridx rd) (ridx rs1) s Hmode). reflexivity.
     - rewrite (gen_Csrrc cnum X g wr hX hGet hSet hPerm (ridx rd) (ridx rs1) s Hmode). reflexivity.
   Qed.
+
+  Theorem inv_CSR_imm_fr (op: csrop) (imm: mword 5) (rd: regidx) (st: sstate) (s: MPrivMachine) :
+    InvM st s.(mpcsrs) -> rel st s -> st cur_privilege = Machine -> s.(mpmode) = Spec.Machine.Machine ->
+    (wr_needed op (eq_vec imm (zeros' 5)) -> okw st (csr_nv op (rdv st) (zero_extend' 32 imm))) ->
+    exists st' s', run (execute_CSRImm c imm rd op) st = Some (RETIRE_SUCCESS, st')
+      /\ exec_free (Execute.execute (CSRInstruction (csr_ci_imm op (ridx rd) (uint imm) cnum))) s = ONormal tt s'
+      /\ rel st' s' /\ InvM st' s'.(mpcsrs) /\ st' cur_privilege = Machine
+      /\ st' PC = st PC /\ st' nextPC = st nextPC /\ st' minstret = st minstret /\ st' minstret_increment = st minstret_increment
+      /\ spc s' = spc s /\ snpc s' = snpc s /\ mpmode s' = mpmode s
+      /\ getMem (MetricRiscvMachine.getMachine (mpbase s')) = getMem (MetricRiscvMachine.getMachine (mpbase s))
+      /\ getXAddrs (MetricRiscvMachine.getMachine (mpbase s')) = getXAddrs (MetricRiscvMachine.getMachine (mpbase s)).
+  Proof.
+    intros HI Hrel Hpriv Hmode Hok.
+    rewrite (run_CSRImm_gen c rdv wres wst okw hRead hWrite hCheck hExt hCbW hCbR hn344 hn144 imm rd op st Hpriv Hok).
+    rewrite zext5, gz_imm. rewrite zext5, gz_imm in Hok.
+    destruct (inv_core op (Zmod.of_Z (2 ^ 32) (uint imm) : W) (Z.eqb (uint imm) 0) rd st s HI Hrel Hok) as (R & I & P).
+    eexists. eexists. split; [reflexivity|]. split.
+    2: { refine (conj R (conj I (conj (eq_trans P Hpriv) _))).
+         pose proof (spec_res_fr op (Zmod.of_Z (2 ^ 32) (uint imm) : W) (Z.eqb (uint imm) 0) (ridx rd) s) as SF.
+         refine (conj _ (conj _ (conj _ (conj _ SF)))).
+         - apply csr_res_fr; [exact fr_not_xreg_PC | intros; exact (proj2 (hWx _ _))].
+         - apply csr_res_fr; [intros i _; apply fr_not_xreg; left; reflexivity | intros; exact (proj1 (hNx _ _))].
+         - apply csr_res_fr; [intros i _; apply fr_not_xreg; right; left; reflexivity | intros; exact (proj1 (proj2 (hNx _ _)))].
+         - apply csr_res_fr; [intros i _; apply fr_not_xreg; right; right; reflexivity | intros; exact (proj2 (proj2 (hNx _ _)))]. }
+    destruct op; cbv [csr_ci_imm].
+    - rewrite (gen_Csrrwi cnum X g wr hX hGet hSet hPerm (ridx rd) (uint imm) s Hmode). reflexivity.
+    - rewrite (gen_Csrrsi cnum X g wr hX hGet hSet hPerm (ridx rd) (uint imm) s Hmode). reflexivity.
+    - rewrite (gen_Csrrci cnum X g wr hX hGet hSet hPerm (ridx rd) (uint imm) s Hmode). reflexivity.
+  Qed.
 End Gen.
