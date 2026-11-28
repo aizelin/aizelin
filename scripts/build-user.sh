@@ -6,7 +6,8 @@
 #  - fanions ELF à 0 (aucune ABI flottante).
 # CompCert est lancé avec -fno-fpu : par défaut (-ffpu) il copie les agrégats alignés sur 8 par fld/fsd, même en C entier ;
 # l'assembleur en rv32im refuse alors le fichier, ce qui ne protège que par accident. Les binaires sont identiques avec et sans.
-# Usage : scripts/build-user.sh   (CCDIR = CompCert construit par setup-compcert.sh ; OUT = sortie)
+# Usage : scripts/build-user.sh   (CCDIR = CompCert construit par setup-compcert.sh ; OUT = sortie ;
+#   PROGS = programmes C, défaut « producer consumer » ; X-relais.c se lie avec X.ld)
 set -e
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CCDIR=${CCDIR:-$HOME/compcert}; OUT=${OUT:-$HOME/user-build}
@@ -14,11 +15,11 @@ P=riscv64-unknown-elf
 mkdir -p "$OUT"; cp "$root"/sw/user/* "$OUT"/; cd "$OUT"
 AS="$P-as -march=rv32im -mabi=ilp32"
 $AS -o sys.o sys.s; $AS -o crt0.o crt0.s
-for p in producer consumer; do
+for p in ${PROGS:-producer consumer}; do
   # -sdump : AST de l'Asm en JSON ($p.json, patch patches/compcert/0001-riscv-asmtojson.patch ; sans le patch, aucun fichier n'est écrit)
   "$CCDIR/ccomp" -O1 -S -fno-fpu -sdump -o $p.s $p.c
   $AS -o $p.o $p.s
-  $P-ld -m elf32lriscv -T $p.ld -o $p.elf crt0.o $p.o sys.o
+  $P-ld -m elf32lriscv -T ${p%-relais}.ld -o $p.elf crt0.o $p.o sys.o
   $P-objcopy -O binary $p.elf $p.bin
   $P-objdump -d $p.elf > $p.dis
   # Gardes : les mêmes fichiers awk sont rejoués par scripts/test-guards-fp.sh (auto-test sans CompCert).

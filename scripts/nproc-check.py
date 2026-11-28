@@ -9,10 +9,13 @@ Contrôles (cadrage du projet 7, docs/n-processus-cadrage.md §5) :
   B. dynamique : tout accès réussi en mode U tombe dans une région du processus qui l'a fait.
   C. ordonnancement : les trappes enchaînent les processus en tourniquet 0, 1, 2, 0, 1, 2, ...
   D. sortie : les écritures sur le port 0x1001200c sont le message répété.
+  Avec --relais (image de mk-image.py --relais, docs/n-processus-relais.md) :
+  R. flux : le producteur n'envoie que sur l'endpoint 0, le consommateur ne reçoit que sur l'endpoint 1, le relais
+     reçoit sur 0 et n'envoie que sur 1, et les valeurs qu'il envoie sont le message dans l'ordre.
   Avec --hostile : le processus 2 tente des accès interdits (sw/user/hostile.s) ; chaque tentative doit être
   refusée (causes 5 et 7), rien ne change hors de ses régions, la sortie reste correcte.
 
-Usage : nproc-check.py [--hostile] [--instrs N] DOSSIER   (DOSSIER contient program0..3.hex)"""
+Usage : nproc-check.py [--hostile | --relais] [--instrs N] DOSSIER   (DOSSIER contient program0..3.hex)"""
 import importlib.util
 import os
 import sys
@@ -50,6 +53,7 @@ class Probe(emu.Cpu):
         self.cfgs = {}          # processus -> ensemble de configurations PMP vues en mode U
         self.bad = []           # accès réussis hors région
         self.seq = []           # processus à chaque trappe
+        self.calls = []         # (processus, a7, a0, a1) à chaque ecall
         self.nacc = [0, 0, 0]
         self.cause_by = {}
 
@@ -83,6 +87,8 @@ class Probe(emu.Cpu):
         if self.priv == 0:
             q = proc_of(self.pc)
             self.seq.append((q, cause))
+            if cause == 8:
+                self.calls.append((q, self.x[17], self.x[10], self.x[11]))
         super().trap(cause, tval)
 
 
@@ -128,7 +134,8 @@ def static_pmp(cfgs):
 def main():
     args = sys.argv[1:]
     hostile = "--hostile" in args
-    args = [a for a in args if a != "--hostile"]
+    relais = "--relais" in args
+    args = [a for a in args if a not in ("--hostile", "--relais")]
     n = 600_000
     if args[:1] == ["--instrs"]:
         n, args = int(args[1]), args[2:]
@@ -165,6 +172,15 @@ def main():
     d_ok = cpu.out == mexp and len(cpu.out) > 20
     print("D  sortie : %d écritures sur le port, message répété : %s" % (len(cpu.out), "OK" if d_ok else "ÉCHEC"))
     ok &= d_ok
+    if relais:
+        bad = [c for c in cpu.calls if c[1] in (1, 2) and (c[0], c[1], c[2]) not in ((0, 1, 0), (2, 2, 0), (1, 2, 1), (2, 1, 1))]
+        fwd = [c[3] & 0xFF for c in cpu.calls if c[:3] == (2, 1, 1)]
+        r_ok = not bad and len(fwd) > 20 and fwd == [MSG[k % len(MSG)] for k in range(len(fwd))]             and len(fwd) >= len(cpu.out)
+        print("R  flux : %d envois du relais (endpoint 1), message dans l'ordre, %d appels hors du plan : %s" % (
+            len(fwd), len(bad), "OK" if r_ok else "ÉCHEC"))
+        if bad:
+            print("   ", bad[:4])
+        ok &= r_ok
     tr = cpu.traps
     if hostile:
         f5, f7 = tr.get(5, 0), tr.get(7, 0)
