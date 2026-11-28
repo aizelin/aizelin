@@ -54,6 +54,13 @@ Section UPC.
   Definition PPC (K: word -> Prop) (s s': PrivMachine) : Prop :=
     BC K s.(pbase) s'.(pbase) /\ s'.(pcsrs) = s.(pcsrs) /\ s'.(pmode) = s.(pmode).
 
+  Lemma BC_of_fields K (b b': RiscvMachine) :
+    getRegs b' = getRegs b -> getMem b' = getMem b -> getXAddrs b' = getXAddrs b -> BC K b b'.
+  Proof.
+    intros E1 E2 E3. destruct b as [r p n m x l t], b' as [r' p' n' m' x' l' t'].
+    cbn [getRegs getMem getXAddrs] in E1, E2, E3. subst r' m' x'. exact (BC_refl K _).
+  Qed.
+
   Lemma ia_BC K a b PF PA PA' :
     NotEarly a -> okp K a -> interpret_action a b PF PA ->
     interpret_action a b (fun r b' => PF r b' /\ BC K b b') PA'.
@@ -76,7 +83,7 @@ Section UPC.
   Lemma interpret_priv_pc K cs md a (s: PrivMachine) postF postA :
     (forall p, datap p -> data_gate cs md p = Some true -> okp K p) ->
     okUK a -> pcsrs s = cs -> pmode s = md -> interpret_priv a s postF postA ->
-    interpret_priv a s (fun r s' => postF r s' /\ PPC K s s') (fun s' => postA s' /\ pmode s' = Machine).
+    interpret_priv a s (fun r s' => postF r s' /\ PPC K s s') (fun s' => postA s' /\ pmode s' = Machine /\ BC K (pbase s) (pbase s')).
   Proof.
     intros Hprot Hok Hcs Hmd H. destruct s as [b cs0 md0]. cbn [pcsrs pmode] in Hcs, Hmd. subst cs0 md0.
     assert (HP: PPC K (mkPrivMachine b cs md) (mkPrivMachine b cs md))
@@ -85,11 +92,11 @@ Section UPC.
       try first
         [ contradiction
         | (destruct (regs_get cs _); [ exact (conj H HP) | contradiction ])
-        | (destruct H as [Hok' H]; exact (conj Hok' (conj H eq_refl)))
+        | (destruct H as [Hok' H]; refine (conj Hok' (conj H (conj eq_refl _))); destruct b; apply BC_of_fields; reflexivity)
         | exact (conj H HP) ].
     all: try (destruct s; try contradiction Hok).
     all: try (revert H; match goal with |- _ -> (if ?c then _ else _) => let Eg := fresh "Eg" in destruct c eqn:Eg; intro H end).
-    all: try exact (conj H eq_refl).
+    all: try (refine (conj H (conj eq_refl _)); destruct b; apply BC_of_fields; reflexivity).
     all: first
       [ (eapply interpret_action_anyA; [exact I|];
          eapply ia_post;
@@ -107,14 +114,44 @@ Section UPC.
     Unshelve. all: exact (fun _ => True).
   Qed.
 
+  Definition TrapOnlyB {A} (m: M A) : Prop :=
+    forall K (s: MPrivMachine) (PF: A -> MPrivMachine -> Prop) PA, mcomp_sat_priv m s PF PA ->
+      mcomp_sat_priv m s (fun _ _ => False)
+        (fun t => PA t /\ mpmode t = Machine /\ BC K (getMachine (mpbase s)) (getMachine (mpbase t))).
+
+  Lemma TrapOnlyB_raiseI {A} (x y z: word) : TrapOnlyB (raiseExceptionWithInfo x y z : M A).
+  Proof.
+    intros K [ [m mc] cs md] PF PA H.
+    pose proof (elim_raise_regs x y z m mc cs md PF PA H) as [Htr Hpa].
+    cbv [raiseExceptionWithInfo].
+    rewrite sat_bind, sat_getPC. cbn beta.
+    rewrite sat_bind, sat_get_mtvb.
+    rewrite sat_bind, sat_set_mtval.
+    rewrite sat_bind, sat_set_mpp.
+    rewrite sat_bind, sat_set_mpie.
+    rewrite sat_bind, sat_set_mepc.
+    rewrite sat_bind, sat_set_mcc.
+    rewrite sat_bind, sat_setPC.
+    rewrite sat_trap.
+    refine (conj Htr (conj Hpa (conj eq_refl _))).
+    destruct m. apply BC_of_fields; reflexivity.
+  Qed.
+
+  Lemma TrapOnlyB_bind {A B} (m: M A) (f: A -> M B) : TrapOnlyB m -> TrapOnlyB (free.bind m f).
+  Proof.
+    intros Hm K s PF PA H. apply sat_bindM in H. apply sat_bindM.
+    pose proof (Hm K s _ PA H) as H1.
+    exact (sat_weakenM _ _ _ _ _ (fun r s' (F: False) => match F with end) H1).
+  Qed.
   Fixpoint NoFUK {A} (m: M A) : Prop :=
     match m with
-    | free.act a k => (okUK (snd a) /\ forall r, NoFUK (k r)) \/ TrapOnly (free.act a k)
+    | free.act a k => (okUK (snd a) /\ forall r, NoFUK (k r)) \/ TrapOnlyB (free.act a k)
     | free.ret _ => True
     end.
 
   Definition HprotC (K: word -> Prop) (C: PrivRegs) : Prop :=
     forall p, datap p -> data_gate C User p = Some true -> okp K p.
+
 
   Lemma PC_mk K (s: MPrivMachine) a p :
     PPC K (mkPrivMachine (getMachine (mpbase s)) (mpcsrs s) (mpmode s)) p -> PC K s (rewrap a s p).
@@ -123,7 +160,7 @@ Section UPC.
   Lemma sat_pc {A} (m: M A) :
     forall K C (s: MPrivMachine) (PF: A -> MPrivMachine -> Prop) PA,
     HprotC K C -> NoFUK m -> UInv C s -> mcomp_sat_priv m s PF PA ->
-    mcomp_sat_priv m s (fun r s' => PF r s' /\ PC K s s') (fun s' => PA s' /\ mpmode s' = Machine).
+    mcomp_sat_priv m s (fun r s' => PF r s' /\ PC K s s') (fun s' => PA s' /\ mpmode s' = Machine /\ BC K (getMachine (mpbase s)) (getMachine (mpbase s'))).
   Proof.
     induction m as [a k IH | x]; intros K C s PF PA Hp Hn HI H.
     - cbn [NoFUK] in Hn. destruct Hn as [[Ha Hk] | Hab].
@@ -138,18 +175,19 @@ Section UPC.
           assert (HI' : UInv C (rewrap a s p)).
           { destruct Hp2 as (_ & E1 & E2). split; [cbn [mpmode rewrap]; rewrite E2; exact HIm | cbn [mpcsrs rewrap]; rewrite E1; exact HIc]. }
           pose proof (IH r K C (rewrap a s p) PF PA Hp (Hk r) HI' Hp1) as H3.
-          eapply sat_weaken; [ | intros s' Hf; exact Hf | exact H3 ].
-          intros r' s' (Hq & Hq2). refine (conj Hq _).
-          exact (PC_trans K _ _ _ (PC_mk K s a p Hp2) Hq2).
-        * intros p (Hp1 & Hp2). exact (conj Hp1 Hp2).
-      + pose proof (Hab s PF PA H) as H2.
+          eapply sat_weaken; [ | | exact H3 ].
+          -- intros r' s' (Hq & Hq2). refine (conj Hq _).
+             exact (PC_trans K _ _ _ (PC_mk K s a p Hp2) Hq2).
+          -- intros s' (Hq & Hm & Hb). refine (conj Hq (conj Hm _)). exact (BC_trans K _ _ _ (proj1 Hp2) Hb).
+        * intros p (Hp1 & Hp2 & Hp3). exact (conj Hp1 (conj Hp2 Hp3)).
+      + pose proof (Hab K s PF PA H) as H2.
         exact (sat_weakenM _ _ _ _ _ (fun r s' (F: False) => match F with end) H2).
     - exact (conj H (PC_refl _ _)).
   Qed.
 
   Definition PresK {A} (m: M A) : Prop :=
     forall K C s (PF: A -> MPrivMachine -> Prop) PA, HprotC K C -> UInv C s -> mcomp_sat_priv m s PF PA ->
-      mcomp_sat_priv m s (fun r s' => PF r s' /\ PC K s s') (fun s' => PA s' /\ mpmode s' = Machine).
+      mcomp_sat_priv m s (fun r s' => PF r s' /\ PC K s s') (fun s' => PA s' /\ mpmode s' = Machine /\ BC K (getMachine (mpbase s)) (getMachine (mpbase s'))).
 
   Lemma PresK_NoFUK {A} (m: M A) : NoFUK m -> PresK m.
   Proof. intros Hn K C s PF PA Hp HI H. exact (sat_pc m K C s PF PA Hp Hn HI H). Qed.
@@ -162,14 +200,15 @@ Section UPC.
     - intros x s' [Hx Hpc].
       assert (HI' : UInv C s') by (destruct Hpc as (_ & E1 & E2), HI as [A1 A2]; split; [rewrite E2; exact A1 | rewrite E1; exact A2]).
       pose proof (Hf x K C s' PF PA Hp HI' Hx) as H3.
-      eapply sat_weaken; [ | intros s'' Hf'; exact Hf' | exact H3 ].
-      intros r s'' (Hq & Hq2). exact (conj Hq (PC_trans K _ _ _ Hpc Hq2)).
+      eapply sat_weaken; [ | | exact H3 ].
+      + intros r s'' (Hq & Hq2). exact (conj Hq (PC_trans K _ _ _ Hpc Hq2)).
+      + intros s'' (Hq & Hm' & Hb). refine (conj Hq (conj Hm' _)). exact (BC_trans K _ _ _ (proj1 Hpc) Hb).
     - intros s' Hs'. exact Hs'.
   Qed.
   Lemma PresK_Bind {A B} (m: M A) (f: A -> M B) : PresK m -> (forall x, PresK (f x)) -> PresK (Bind m f).
   Proof. exact (PresK_bind m f). Qed.
 
-  Lemma NoFUK_of_TrapOnly {A} (m: M A) : TrapOnly m -> NoFUK m.
+  Lemma NoFUK_of_TrapOnly {A} (m: M A) : TrapOnlyB m -> NoFUK m.
   Proof. destruct m; cbn [NoFUK]; [intros H; right; exact H | intros; exact I]. Qed.
 
   Lemma NoFUK_bind {A B} (m: M A) (f: A -> M B) : NoFUK m -> (forall x, NoFUK (f x)) -> NoFUK (free.bind m f).
@@ -177,7 +216,7 @@ Section UPC.
     induction m as [a k IH | x]; intros Hm Hf; cbn [free.bind NoFUK] in *.
     - destruct Hm as [[Ha Hk] | Hab].
       + left. split; [exact Ha|]. intros r. exact (IH r (Hk r) Hf).
-      + right. exact (TrapOnly_bind (free.act a k) f Hab).
+      + right. exact (TrapOnlyB_bind (free.act a k) f Hab).
     - exact (Hf x).
   Qed.
   Lemma NoFUK_Bind {A B} (m: M A) (f: A -> M B) : NoFUK m -> (forall x, NoFUK (f x)) -> NoFUK (Bind m f).
@@ -194,10 +233,10 @@ Section UPC.
     | raiseExceptionWithInfo _ _ _ => idtac
     end.
   Ltac trapsK := lazymatch goal with
-    | |- TrapOnly (free.bind _ _) => apply TrapOnly_bind; trapsK
-    | |- TrapOnly (Bind _ _) => apply TrapOnly_bind; trapsK
-    | |- TrapOnly (raiseException _ _) => exact (TrapOnly_raiseI _ _ _)
-    | |- TrapOnly (raiseExceptionWithInfo _ _ _) => exact (TrapOnly_raiseI _ _ _)
+    | |- TrapOnlyB (free.bind _ _) => apply TrapOnlyB_bind; trapsK
+    | |- TrapOnlyB (Bind _ _) => apply TrapOnlyB_bind; trapsK
+    | |- TrapOnlyB (raiseException _ _) => exact (TrapOnlyB_raiseI _ _ _)
+    | |- TrapOnlyB (raiseExceptionWithInfo _ _ _) => exact (TrapOnlyB_raiseI _ _ _)
     end.
   Ltac raiseK := lazymatch goal with
     | |- NoFUK ?X => leftmost_raiseK X; apply NoFUK_of_TrapOnly; trapsK
@@ -235,7 +274,7 @@ Section UPC.
     cbv [ExecuteCSR.checkPermissions] in H |- *. cbv zeta in H |- *.
     rewrite sat_bind, sat_bind, sat_getPrivMode in H |- *. cbn [mpmode] in H |- *. cbn beta in H |- *.
     unfold perm_trap in Hp. rewrite Hp in H |- *. cbv [when] in H |- *.
-    pose proof (TrapOnly_raiseI (A := unit) (ZToReg 0) (ZToReg 2) (ZToReg 0) _ _ PA H) as H2.
+    pose proof (TrapOnlyB_raiseI (A := unit) (ZToReg 0) (ZToReg 2) (ZToReg 0) K _ _ PA H) as H2.
     exact (sat_weakenM _ _ _ _ _ (fun r s' (F: False) => match F with end) H2).
   Qed.
 
@@ -246,7 +285,7 @@ Section UPC.
     cbv [Execute.execute ExecuteCSR.execute] in H |- *.
     rewrite sat_bind, sat_getPrivMode in H |- *. cbn [mpmode] in H |- *. cbn beta in H |- *.
     rewrite sat_bind in H |- *. cbv [when] in H |- *. cbn [PrivMode_ltb encodePrivMode Z.ltb Z.compare] in H |- *.
-    pose proof (TrapOnly_raiseI (A := unit) (ZToReg 0) (ZToReg 2) (ZToReg 0) _ _ PA H) as H2.
+    pose proof (TrapOnlyB_raiseI (A := unit) (ZToReg 0) (ZToReg 2) (ZToReg 0) K _ _ PA H) as H2.
     exact (sat_weakenM _ _ _ _ _ (fun r s' (F: False) => match F with end) H2).
   Qed.
 
@@ -275,7 +314,7 @@ Section UPC.
 
   Theorem run1_upc K C (s: MPrivMachine) PF PA :
     HprotC K C -> UInv C s -> mcomp_sat_priv (run1 RV32IM : M unit) s PF PA ->
-    mcomp_sat_priv (run1 RV32IM : M unit) s (fun r s' => PF r s' /\ PC K s s') (fun s' => PA s' /\ mpmode s' = Machine).
+    mcomp_sat_priv (run1 RV32IM : M unit) s (fun r s' => PF r s' /\ PC K s s') (fun s' => PA s' /\ mpmode s' = Machine /\ BC K (getMachine (mpbase s)) (getMachine (mpbase s'))).
   Proof.
     intros HK HI H. destruct s as [ [ [regs pc npc mem xa lg tr] mc] cs md].
     cbv [run1] in H |- *.
@@ -290,10 +329,11 @@ Section UPC.
       eapply ia_post; [exact I | exact I | exact H | ].
       intros v b' Hv Hbc.
       unshelve epose proof (PresK_rest v K C _ PF PA HK _ Hv) as H3; [ exact HI | ].
-      eapply sat_weaken; [ | intros s'' Hf; exact Hf | exact H3 ].
-      intros r s'' (Hq & Hq2). refine (conj Hq _).
-      eapply PC_trans; [ | exact Hq2 ]. exact (conj Hbc (conj eq_refl eq_refl)).
-    - exact (conj H eq_refl).
+      eapply sat_weaken; [ | | exact H3 ].
+      + intros r s'' (Hq & Hq2). refine (conj Hq _).
+        eapply PC_trans; [ | exact Hq2 ]. exact (conj Hbc (conj eq_refl eq_refl)).
+      + intros s'' (Hq & Hm' & Hb). refine (conj Hq (conj Hm' _)). exact (BC_trans K _ _ _ Hbc Hb).
+    - refine (conj H (conj eq_refl _)); apply BC_of_fields; reflexivity.
     Unshelve. all: exact (fun _ => True).
   Qed.
 End UPC.

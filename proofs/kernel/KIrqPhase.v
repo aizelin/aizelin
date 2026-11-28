@@ -43,7 +43,7 @@ Proof.
     pose proof (sat_unch (Hw := eq_refl) mem0 xa0 (run1 RV32IM : M unit) u _ _ Hun H2) as H3.
     unfold sat_step. eapply sat_weaken; [ | | exact H3 ].
     + intros r t ((Ht & Hp) & Hu). split; [exact Ht | left; exact (conj (PC_trans K _ _ _ Hpc Hp) Hu)].
-    + intros t ((Ht & Hm') & Hu). split; [exact Ht | right; exact Hm'].
+    + intros t ((Ht & Hm' & _) & Hu). split; [exact Ht | right; exact Hm'].
   - intros u b _ (Hpc & Hun) Ht. exact (Hi u b Hpc Hun Ht).
 Qed.
 
@@ -69,4 +69,28 @@ Proof.
   split; [rewrite Hcs; exact Hmtv|].
   refine (RT_XSI _ _ _ Hrt (Unch_irq_entry _ _ _ Hun) (MieInv_irq_entry u (eq_trans Hmd Hm)) _).
   intros t Ht HU HI. exact (Hq t Ht HU HI).
+Qed.
+
+(** Une phase utilisateur ne modifie pas [K] : les états d'arrivée de la dérivation [UT] sont aussi en [BC K] de l'état initial. *)
+Theorem UT_BC K s0 P :
+  mpmode s0 = User -> HprotC K (mpcsrs s0) ->
+  UT s0 P -> UT s0 (fun t => P t /\ BC K (getMachine (mpbase s0)) (getMachine (mpbase t))).
+Proof.
+  intros Hm HK H0.
+  assert (G : forall s, PC K s0 s -> UT s P -> UT s (fun t => P t /\ BC K (getMachine (mpbase s0)) (getMachine (mpbase t)))).
+  { intros s Hpc HUT. clear H0. revert Hpc. unfold UT in *.
+    induction HUT as [s P HP | s P mid Hs Hmid IH]; intros Hpc.
+    - apply runsToNonDet.runsToDone. exact (conj HP (proj1 Hpc)).
+    - refine (runsToNonDet.runsToStep UStep s _ (fun t => mid t /\ (PC K s0 t \/ (mpmode t = Machine /\ BC K (getMachine (mpbase s0)) (getMachine (mpbase t))))) _ _).
+      + destruct Hs as [Hu Hsat]. split; [exact Hu|].
+        pose proof Hpc as (_ & Hcs & Hmd).
+        pose proof (run1_upc (Hw := eq_refl) K (mpcsrs s0) s (fun _ => mid) mid HK (conj Hu Hcs) Hsat) as H2.
+        eapply sat_weaken; [ | | exact H2 ].
+        * intros r t (Ht & Hp). split; [exact Ht | left; exact (PC_trans K _ _ _ Hpc Hp)].
+        * intros t (Ht & Hm' & Hb). split; [exact Ht | right; exact (conj Hm' (BC_trans K _ _ _ (proj1 Hpc) Hb))].
+      + intros t (Ht & [Hp | (Hmt & Hb)]).
+        * exact (IH t Ht Hp).
+        * apply runsToNonDet.runsToDone. exact (conj (UT_machine t P Hmt (Hmid t Ht)) Hb).
+  }
+  exact (G s0 (PC_refl K s0) H0).
 Qed.
