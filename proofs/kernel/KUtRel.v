@@ -50,6 +50,34 @@ Section URL.
 
   Hypothesis Hlogind : forall n l l' a v, MMIOReadOK n l a v -> MMIOReadOK n l' a v.
 
+  (** Égalité des CSR à [mscratch] près (états de mode M après un trap : [trap_final] fixe tous les autres champs). *)
+  Definition setscr (c: PrivRegs) (v: Z) : PrivRegs :=
+    mkPrivRegs v (r_mepc c) (r_mtval c) (r_mtvb c) (r_mtvm c) (r_mcc c) (r_mci c) (r_mie c) (r_mpie c) (r_mpp c)
+      (r_mtie c) (r_msie c) (r_meie c) (r_msip c) (r_pmpcfg0 c) (r_pmpaddr0 c) (r_pmpaddr1 c) (r_pmpaddr2 c)
+      (r_pmpaddr3 c) (r_tw c) (r_mprv c).
+  Definition CsrRelM (c1 c2: PrivRegs) : Prop := setscr c1 0 = setscr c2 0.
+
+  Lemma vmu md (c1 c2: PrivRegs) : md = User -> md = Machine -> CsrRelM c1 c2.
+  Proof. intros -> H. discriminate H. Qed.
+
+  Lemma CsrRelM_raise md c1 c2 pc code info : CsrRel c1 c2 ->
+    CsrRelM (trap_final md (raise_regs c1 pc code info)) (trap_final md (raise_regs c2 pc code info)).
+  Proof.
+    intros H. unfold CsrRel, erase in H. unfold raise_regs, CsrRelM. destruct c1, c2. cbn in H. injection H as. subst.
+    cbn. reflexivity.
+  Qed.
+
+  Lemma CsrRelM_pmp_fault_final md pc addr cause c1 c2 : CsrRel c1 c2 ->
+    CsrRelM (pmp_fault_final md pc addr cause c1) (pmp_fault_final md pc addr cause c2).
+  Proof.
+    intros H. unfold CsrRel, erase in H. unfold CsrRelM. destruct c1, c2. cbn in H. injection H as. subst.
+    cbn. reflexivity.
+  Qed.
+
+  Lemma CsrRelM_pf md pc1 pc2 addr cause c1 c2 : pc1 = pc2 -> CsrRel c1 c2 ->
+    CsrRelM (pmp_fault_final md pc1 addr cause c1) (pmp_fault_final md pc2 addr cause c2).
+  Proof. intros <- H. apply CsrRelM_pmp_fault_final. exact H. Qed.
+
   Definition XEq (x1 x2: list word) : Prop := forall a, List.In a x1 <-> List.In a x2.
 
   Definition BRel L1 L2 (b1 b2: RiscvMachine) : Prop :=
@@ -197,7 +225,7 @@ Section URL.
     end.
 
   Definition PRelC L1 L2 (p1 p2: PrivMachine) : Prop :=
-    BRel L1 L2 (pbase p1) (pbase p2) /\ pmode p1 = pmode p2 /\ CsrRel (pcsrs p1) (pcsrs p2).
+    BRel L1 L2 (pbase p1) (pbase p2) /\ pmode p1 = pmode p2 /\ CsrRel (pcsrs p1) (pcsrs p2) /\ (pmode p1 = Machine -> CsrRelM (pcsrs p1) (pcsrs p2)).
 
   Lemma gate_rel c1 c2 src at_ a n :
     CsrRel c1 c2 -> pmp_gate src c1 User at_ a n = pmp_gate src c2 User at_ a n.
@@ -218,18 +246,19 @@ Section URL.
   Proof.
     intros HB H. pose proof H as H0. unfold CsrRel, erase in H0. destruct c1, c2. cbn in H0. injection H0 as. subst.
     cbv [pmp_fault PRelC]. cbn [pbase pcsrs pmode r_mtvb]. rewrite <- (BRel_pc _ _ _ _ HB).
-    refine (conj _ (conj eq_refl _)).
+    refine (conj _ (conj eq_refl (conj _ _))).
     - apply BRel_updatePc. apply BRel_withNextPc. exact HB.
     - apply CsrRel_pmp_fault_final. exact H.
+    - intros _. apply CsrRelM_pmp_fault_final. exact H.
   Qed.
 
   Lemma interpret_priv_rel L1 L2 a (s1 s2: PrivMachine) PF PA :
     okRc a -> pmode s1 = User -> PRelC L1 L2 s1 s2 -> interpret_priv a s1 PF PA ->
     interpret_priv a s2 (fun r t2 => exists t1, PF r t1 /\ PRelC L1 L2 t1 t2 /\ pmode t1 = User) (fun t2 => exists t1, PA t1 /\ PRelC L1 L2 t1 t2).
   Proof.
-    intros Hok Hu (Hb & Hm & Hc) H.
+    intros Hok Hu (Hb & Hm & Hc & _) H.
     destruct s1 as [b1 c1 m1], s2 as [b2 c2 m2]. cbn [pbase pcsrs pmode] in *. subst m2 m1.
-    assert (HP : PRelC L1 L2 (mkPrivMachine b1 c1 User) (mkPrivMachine b2 c2 User)) by exact (conj Hb (conj eq_refl Hc)).
+    assert (HP : PRelC L1 L2 (mkPrivMachine b1 c1 User) (mkPrivMachine b2 c2 User)) by exact (conj Hb (conj eq_refl (conj Hc (vmu _ _ _ eq_refl)))).
     destruct a; cbn [interpret_priv okRc pcsrs pmode pbase] in H, Hok |- *; try contradiction.
     all: try (rewrite <- (get_rel c1 c2 _ Hc Hok);
               destruct (regs_get c1 _); [ exists (mkPrivMachine b1 c1 User); exact (conj H (conj HP eq_refl)) | exact H ]).
@@ -239,19 +268,19 @@ Section URL.
               destruct (pmp_gate _ c1 User _ _ _) eqn:Eg; intro H;
               [ (pose proof (ia_rel L1 L2 _ _ _ _ _ Hb H) as H1;
                  eapply interpret_action_weaken_post; [ | | exact H1 ];
-                 [ intros r b' (b1' & Hp & Hb'); exists (withBase b1' (mkPrivMachine b1 c1 User)); exact (conj Hp (conj (conj Hb' (conj eq_refl Hc)) eq_refl))
-                 | intros b' (b1' & Hp & Hb'); exists (withBase b1' (mkPrivMachine b1 c1 User)); exact (conj Hp (conj Hb' (conj eq_refl Hc))) ])
+                 [ intros r b' (b1' & Hp & Hb'); exists (withBase b1' (mkPrivMachine b1 c1 User)); exact (conj Hp (conj (conj Hb' (conj eq_refl (conj Hc (vmu _ _ _ eq_refl)))) eq_refl))
+                 | intros b' (b1' & Hp & Hb'); exists (withBase b1' (mkPrivMachine b1 c1 User)); exact (conj Hp (conj Hb' (conj eq_refl (conj Hc (vmu _ _ _ eq_refl))))) ])
               | (eexists; refine (conj H _); exact (pmp_fault_rel _ _ _ _ _ _ _ _ Hb Hc)) ]).
     all: try (pose proof (ia_rel L1 L2 _ _ _ _ _ Hb H) as H1;
               eapply interpret_action_weaken_post; [ | | exact H1 ];
-              [ intros r b' (b1' & Hp & Hb'); exists (withBase b1' (mkPrivMachine b1 c1 User)); exact (conj Hp (conj (conj Hb' (conj eq_refl Hc)) eq_refl))
-              | intros b' (b1' & Hp & Hb'); exists (withBase b1' (mkPrivMachine b1 c1 User)); exact (conj Hp (conj Hb' (conj eq_refl Hc))) ]).
+              [ intros r b' (b1' & Hp & Hb'); exists (withBase b1' (mkPrivMachine b1 c1 User)); exact (conj Hp (conj (conj Hb' (conj eq_refl (conj Hc (vmu _ _ _ eq_refl)))) eq_refl))
+              | intros b' (b1' & Hp & Hb'); exists (withBase b1' (mkPrivMachine b1 c1 User)); exact (conj Hp (conj Hb' (conj eq_refl (conj Hc (vmu _ _ _ eq_refl))))) ]).
   Qed.
 
   Local Notation sP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md).
 
   Definition RelS L1 L2 (s1 s2: MPrivMachine) : Prop :=
-    BRel L1 L2 (getMachine (mpbase s1)) (getMachine (mpbase s2)) /\ mpmode s1 = mpmode s2 /\ CsrRel (mpcsrs s1) (mpcsrs s2).
+    BRel L1 L2 (getMachine (mpbase s1)) (getMachine (mpbase s2)) /\ mpmode s1 = mpmode s2 /\ CsrRel (mpcsrs s1) (mpcsrs s2) /\ (mpmode s1 = Machine -> CsrRelM (mpcsrs s1) (mpcsrs s2)).
 
   Definition TrapOnlyR {A} L1 L2 (m: M A) : Prop :=
     forall s1 s2 (PF: A -> MPrivMachine -> Prop) PA, RelS L1 L2 s1 s2 -> mcomp_sat_priv m s1 PF PA ->
@@ -259,7 +288,7 @@ Section URL.
 
   Lemma TrapOnlyR_raiseI {A} L1 L2 (x y z: word) : TrapOnlyR L1 L2 (raiseExceptionWithInfo x y z : M A).
   Proof.
-    intros [ [m mc] c1 md] [ [m2 mc2] c2 md2] PF PA (Hb & Hm & Hc) H.
+    intros [ [m mc] c1 md] [ [m2 mc2] c2 md2] PF PA (Hb & Hm & Hc & _) H.
     cbn [mpbase getMachine getMetrics mpcsrs mpmode] in Hb, Hm, Hc.
     subst md2.
     pose proof (elim_raise_regs x y z m mc c1 md PF PA H) as [Htr Hpa].
@@ -277,9 +306,10 @@ Section URL.
     rewrite <- (BRel_pc _ _ _ _ Hb).
     refine (conj Htr _).
     eexists. refine (conj Hpa _).
-    cbn [mpbase mpcsrs mpmode]. refine (conj _ (conj eq_refl _)).
+    cbn [mpbase mpcsrs mpmode]. refine (conj _ (conj eq_refl (conj _ _))).
     - cbn [getMachine]. apply BRel_updatePc. apply BRel_withNextPc. exact Hb.
     - cbn [mpcsrs]. apply CsrRel_trap_final. apply CsrRel_raise_regs. exact Hc.
+    - intros _. cbn [mpcsrs]. apply CsrRelM_raise. exact Hc.
   Qed.
 
   Lemma TrapOnlyR_bind {A B} L1 L2 (m: M A) (f: A -> M B) : TrapOnlyR L1 L2 m -> TrapOnlyR L1 L2 (free.bind m f).
@@ -308,22 +338,22 @@ Section URL.
       + cbv [mcomp_sat_priv free.interpret] in H |- *.
         cbn [free.interpret_fix free.interpret_body] in H |- *.
         cbv [interp_action_priv] in H |- *.
-        destruct HR as (Hb & Hm & Hc).
+        destruct HR as (Hb & Hm & Hc & HMc).
         assert (HP : PRelC L1 L2 (mkPrivMachine (getMachine (mpbase s1)) (mpcsrs s1) (mpmode s1))
                            (mkPrivMachine (getMachine (mpbase s2)) (mpcsrs s2) (mpmode s2))).
-        { exact (conj Hb (conj Hm Hc)). }
+        { exact (conj Hb (conj Hm (conj Hc (vmu _ _ _ Hu)))). }
         pose proof (interpret_priv_rel L1 L2 (snd a) (mkPrivMachine (getMachine (mpbase s1)) (mpcsrs s1) (mpmode s1))
                       (mkPrivMachine (getMachine (mpbase s2)) (mpcsrs s2) (mpmode s2)) _ _ Ha Hu HP H) as H2.
         eapply (interpret_priv_weaken_post _ _ _ _ _); [ | | exact H2 ].
         * intros r p2 (p1 & Hp1 & Hrel & Hmo).
           assert (HR' : RelS L1 L2 (rewrap a s1 p1) (rewrap a s2 p2)).
-          { destruct Hrel as (R1 & R2 & R3). cbv [rewrap RelS]. cbn [mpbase mpcsrs mpmode getMachine getMetrics].
-            refine (conj R1 (conj R2 R3)). }
+          { destruct Hrel as (R1 & R2 & R3 & R4). cbv [rewrap RelS]. cbn [mpbase mpcsrs mpmode getMachine getMetrics].
+            refine (conj R1 (conj R2 (conj R3 R4))). }
           exact (IH r (Hk r) (rewrap a s1 p1) (rewrap a s2 p2) PF PA Hmo HR' Hp1).
         * intros p2 (p1 & Hp1 & Hrel).
           exists (rewrap a s1 p1). refine (conj Hp1 _).
-          destruct Hrel as (R1 & R2 & R3). cbv [rewrap RelS]. cbn [mpbase mpcsrs mpmode getMachine getMetrics].
-          refine (conj R1 (conj R2 R3)).
+          destruct Hrel as (R1 & R2 & R3 & R4). cbv [rewrap RelS]. cbn [mpbase mpcsrs mpmode getMachine getMetrics].
+          refine (conj R1 (conj R2 (conj R3 R4))).
       + pose proof (Hab s1 s2 PF PA HR H) as H2.
         exact (sat_weakenM _ _ _ _ _ (fun r s' (F: False) => match F with end) H2).
     - exists s1. exact (conj H (conj HR Hu)).
@@ -401,7 +431,7 @@ Section URL.
     PresR L1 L2 (Bind (ExecuteCSR.checkPermissions w c) k).
   Proof.
     intros Hp s1 s2 PF PA Hu HR H.
-    pose proof HR as HR0. destruct HR as (Hb & Hm & Hc).
+    pose proof HR as HR0. destruct HR as (Hb & Hm & Hc & _).
     destruct s1 as [ [m mc] c1 md], s2 as [ [m2 mc2] c2 md2]. cbn [mpmode mpcsrs mpbase getMachine getMetrics] in Hu, Hb, Hm, Hc.
     subst md2 md.
     cbv [ExecuteCSR.checkPermissions] in H |- *. cbv zeta in H |- *.
@@ -414,7 +444,7 @@ Section URL.
   Lemma presR_mret L1 L2 : PresR L1 L2 (Execute.execute (CSRInstruction Mret) : M unit).
   Proof.
     intros s1 s2 PF PA Hu HR H.
-    pose proof HR as HR0. destruct HR as (Hb & Hm & Hc).
+    pose proof HR as HR0. destruct HR as (Hb & Hm & Hc & _).
     destruct s1 as [ [m mc] c1 md], s2 as [ [m2 mc2] c2 md2]. cbn [mpmode mpcsrs mpbase getMachine getMetrics] in Hu, Hb, Hm, Hc.
     subst md2 md.
     cbv [Execute.execute ExecuteCSR.execute] in H |- *.
@@ -452,7 +482,7 @@ Section URL.
     mcomp_sat_priv (run1 RV32IM : M unit) s2 (fun r t2 => exists t1, PF r t1 /\ RelS L1 L2 t1 t2 /\ mpmode t1 = User)
                                             (fun t2 => exists t1, PA t1 /\ RelS L1 L2 t1 t2).
   Proof.
-    intros Hu HR H. destruct HR as (Hb & Hm & Hc).
+    intros Hu HR H. destruct HR as (Hb & Hm & Hc & _).
     destruct s1 as [ [ [regs pc npc mem xa lg tr] mc] c1 md], s2 as [ [m2 mc2] c2 md2].
     cbn [mpbase mpmode mpcsrs getMachine getMetrics] in Hu, Hb, Hm, Hc. subst md2 md.
     pose proof (BRel_pc _ _ _ _ Hb) as Epc. cbn [getPc] in Epc.
@@ -474,14 +504,15 @@ Section URL.
       eapply interpret_action_weaken_post; [ | | exact H1 ].
       + intros v b' (b1' & Hv & HBb).
         pose proof (PresR_rest L1 L2 v) as HRest.
-        refine (HRest _ _ _ _ _ _ Hv); [ reflexivity | exact (conj HBb (conj eq_refl Hc)) ].
+        refine (HRest _ _ _ _ _ _ Hv); [ reflexivity | exact (conj HBb (conj eq_refl (conj Hc (vmu _ _ _ eq_refl)))) ].
       + intros b' _. exact I.
     - eexists. refine (conj H _).
       pose proof Hc as H0. unfold CsrRel, erase in H0. destruct c1, c2. cbn in H0. injection H0 as. subst.
       cbv [RelS]. cbn [mpbase mpcsrs mpmode getMachine].
-      refine (conj _ (conj eq_refl _)).
+      refine (conj _ (conj eq_refl (conj _ _))).
       + apply BRel_updatePc. apply BRel_withNextPc. exact Hb2.
       + cbn [mpcsrs rewrap pcsrs pbase mpbase getMachine]. eapply CsrRel_pf; [ | exact Hc ]. destruct m2; cbn; reflexivity.
+      + intros _. cbn [mpcsrs rewrap pcsrs pbase mpbase getMachine]. eapply CsrRelM_pf; [ | exact Hc ]. destruct m2; cbn; reflexivity.
   Qed.
 
   (** Transport d'une phase utilisateur entière. *)

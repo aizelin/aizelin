@@ -58,7 +58,7 @@ Proof.
   pose proof (ut_ni (Hw := eq_refl) cs0 u P HUT sm HR) as H2.
   assert (HRel : RelS (RiscvMachine.getLog (getMachine (mpbase u))) (RiscvMachine.getLog (getMachine (mpbase r))) sm r).
   { cbv [RelS sm]. cbn [mpbase mpcsrs mpmode getMachine].
-    refine (conj _ (conj (eq_sym Hr) Hc)).
+    refine (conj _ (conj (eq_sym Hr) (conj Hc (vmu _ _ _ eq_refl)))).
     exact (BRel_of_withMem _ _ _ _ Hrg Hpc Hnpc Htr Hxa eq_refl eq_refl). }
   pose proof (ut_rel (Hw := eq_refl) hlog_fe _ _ sm _ H2 r HRel) as H3.
   eapply runsToNonDet.runsTo_weaken; [ exact H3 | ].
