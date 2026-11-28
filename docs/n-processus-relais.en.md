@@ -22,3 +22,11 @@ Compiles `consumer.c` and `consumer-relais.c` (`build-user.sh`, `PROGS`), assemb
 4. Output (`KOut`): the character goes through two queues; the automaton and the measure `mu` track queue 0 then queue 1, and the relay becomes a phase with an action (`Recv 0`, `Send 1`).
 5. T8: the consumer receives on endpoint 1 (`T8ConsMsg*`), `T8MsgQueue.phase2_mbox0` no longer holds (the relay drains queue 0).
 6. Isolation (`KIsoMem`, `KHwIso`, `KHwNI`): unchanged on memory (the relay stores nothing); non-interference must allow the policy's 0 → 2 → 1 flow.
+
+## Resumption (proofs: nothing compiled yet)
+Inventory taken on `baaf9d1` (process 2 = `idle_prog`, 5 words); build base: `~/main-neuf` on pc2 (processor built, `KernelUIdle*.vo` present), compiling modified files with an extra `-Q <dir> processor`.
+- **Relay words** (`relay_words`, 10): `0xfff00593 0x00000513 0x00200893 0x00000073 0xfff00293 0xfe5586e3 0x00100513 0x00100893 0x00000073 0xfddff06f`; `Addi 11 0 (-1)`, `Addi 10 0 0`, `Addi 17 0 2`, `Ecall`, `Addi 5 0 (-1)`, `Beq 11 5 (-20)`, `Addi 10 0 1`, `Addi 17 0 1`, `Ecall`, `Jal 0 (-36)`.
+- **To change for the image** (5 → 10 words, code end 0x1C14 → 0x1C28): `KernelProgs` (`idle_prog`, `idle_words`), `KernelUProd:268` (`XAt xa 0x1C00 5`), `KImageMem` (`len_idle`), `KImageEx` (7168..7188 → 7208, 5 occurrences), `KHwIrq:47`, `KImageHex` (0x1C14 segments, lines 105, 332, 403), `KImageHex2`, `KImageLayout`, `KChain2:85`, `KChain8` (`Hlen`), `KSafeImg`, `KImageWords.v` (regenerated from `relais-step0`), `mk-priv-bridge.sh` if a new file.
+- **Relay `UT`** (replaces `KernelUIdle`/`N`, `iphase_*`): start 0x1C00 → `ecall` 0x1C0C with `a7 = 2`, `a0 = 0`, `a1 = -1`; resume 0x1C10: `a1 = -1` (beq taken) → start, else `ecall` 0x1C20 with `a7 = 1`, `a0 = 1`, `a1` unchanged; resume 0x1C24: `j` → start. Tools: `UT_beq_taken`/`UT_beq_not` (model: `cphase_after_recv`, `KernelUCons`), empty `OwnSt cfgP2` unchanged.
+- **Follow-ups in `KernelUSys`**: `USt3` (0x1C00, 0x1C10, 0x1C24), `TrapSite` (0x1C0C recv, 0x1C20 send), `user_UT`, `KernelUSysN`, `KernelUSysR` (`iphase_*`, lines 368–507), `KOut` (GB/GD/GF: resumes 0x1C00/0x1C10/0x1C24, the relay becomes a phase with an action: 6 → about 8 phases; measure `mu`).
+- Neither lot (image, `UT`) is finished: they only compile together (changing `idle_prog` breaks `KernelUSys` until `iphase_*` is rewritten).
