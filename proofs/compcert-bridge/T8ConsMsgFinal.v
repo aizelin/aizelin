@@ -1,6 +1,6 @@
 (** * T8 : consommateur, theoreme final pour le premier message (n = 0) : de la simulation CompCert jusqu a l ecriture sur le port
 
-    consumer_msg_final : consumer_msg_first, plus l effet machine du sw : depuis la reprise 0x3068 avec a1 = msg[0], toute execution atteint le trap de l ecall sys_yield (0x3074) avec le journal mmioStoreEvent 0x1001200c (msgw 0 << 16) :: getLog (T8ConsMsgOut.cons_msg_out_b). Pas encore : le journal initial = outlog 0 (T8ConsMsgLog). *)
+    consumer_msg_final : consumer_msg_second (le premier caractere arrive a la seconde reprise du consommateur), plus l effet machine du sw : depuis la reprise 0x3068 avec a1 = msg[0], toute execution atteint le trap de l ecall sys_yield (0x3074) avec le journal mmioStoreEvent 0x1001200c (msgw 0 << 16) :: getLog (T8ConsMsgOut.cons_msg_out_b). Pas encore : le journal initial = outlog 0 (T8ConsMsgLog). *)
 Require Import Coq.Lists.List.
 Require Import coqutil.Decidable.
 Require Import bedrock2.NotationsCustomEntry coqutil.Macros.WithBaseName.
@@ -52,7 +52,7 @@ Require Import t8.T8KernelQ.
 Require KHwOut.
 Local Notation word := (bits 32).
 
-Require Import t8.T8ConsSimRounds t8.T8ConsSimEnd t8.T8ConsQ t8.T8ConsMsgSimW t8.T8ConsMsgSim t8.T8ConsMsgFirst t8.T8ConsMsgOut.
+Require Import t8.T8ConsSimRounds t8.T8ConsSimEnd t8.T8ConsQ t8.T8ConsMsgSimW t8.T8ConsMsgSim t8.T8ConsMsgFirst t8.T8ConsMsgOut t8.T8ConsRoundK.
 Require Import t8.T8Cons t8.T8Consumer.
 Require t8.T8Prod.
 Require Import compcert.lib.Integers compcert.common.Globalenvs compcert.common.Memory.
@@ -66,19 +66,21 @@ Section Final.
 Variable Hp : Archi.ptr64 = false.
 Variable m0 : Memory.Mem.mem.
 Variable Hm0 : Genv.init_mem (T8Cons.prog Hp) = Some m0.
+Variable Hinst : Events.external_functions_sem = T8Sem.sys_sem.
 
-(** [consumer_msg_final] : [consumer_msg_first] plus l'effet machine du [sw] : à la reprise 0x3068 avec a1 = msg[0], toute exécution
+(** [consumer_msg_final] : [consumer_msg_second] plus l'effet machine du [sw] : à la reprise 0x3068 avec a1 = msg[0], toute exécution
     de la machine privilégiée atteint le trap de l'[ecall] de [sys_yield] (0x3074) avec le journal
     [mmioStoreEvent 0x1001200c (msgw 0 << 16) :: getLog] : l'octet msg[0] décalé est écrit sur le port de sortie. *)
 Theorem consumer_msg_final (mb : RiscvMachine.RiscvMachine) (h : HW) :
   @hw_okM 32 h -> DynBoot imgP (Wd 0) ctxs_img qs_img KImageHex.R_img mb -> UHi (RiscvMachine.getMem mb) ->
+  RiscvMachine.getLog mb = [] ->
   forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
                (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
   exists m mc h2, s0 = G0 m mc h2 /\
     runsToNonDet.runsTo XS s0 (fun s3 =>
-      (PRSC (cs_of (Wd 0) ctxs_img qs_img) 0x3068 0x3030 s3 /\
+      (PRSCA (cs_of (Wd 0) ctxs_img qs_img) 0x3068 0x3030 0 s3 /\
        getr (reduce (getMachine (mpbase s3))) 11 = ZToReg (Int.unsigned (T8Prod.kb 0)) /\
-       exists R, RXD Hp m0 0 R /\ SIMSCm Hp m0 R (T8Prod.kb 0) s3 /\
+       exists R, RXD Hp m0 1 R /\ SIMSCm Hp m0 R (T8Prod.kb 0) s3 /\
          PostCm Hp m0 R (T8Prod.kb 0) (sw_state (redR (Jalr 0 1 0) (redR (Addi 10 11 0) (reduce (getMachine (mpbase s3)))))) /\
          getr (sw_state (redR (Jalr 0 1 0) (redR (Addi 10 11 0) (reduce (getMachine (mpbase s3)))))) 12 =
            Utility.sll (ZToReg (Int.unsigned (T8Prod.kb 0)) : word) 16) /\
@@ -86,13 +88,13 @@ Theorem consumer_msg_final (mb : RiscvMachine.RiscvMachine) (h : HW) :
         UT s3 (TrapAt 0x3074 (fun r => CYieldRp r /\ getReg r 11 = ZToReg 268509196) (fun m x => UEnv cfgP1 m x h22)
                  (mmioStoreEvent (n := 4) (pcZ 0x1001200c) (regToInt32 (Utility.sll (msgw 0) 16)) :: RiscvMachine.getLog m2) h22)).
 Proof.
-  intros Hok DB Hhi s0 Hs0.
-  destruct (consumer_msg_first Hp m0 Hm0 mb h Hok DB Hhi s0 Hs0) as (m & mc & h2 & Hs & HR).
+  intros Hok DB Hhi Hlog s0 Hs0.
+  destruct (consumer_msg_second Hp m0 Hm0 Hinst mb h Hok DB Hhi Hlog s0 Hs0) as (m & mc & h2 & Hs & HR).
   exists m, mc, h2. refine (conj Hs _).
   eapply runsToNonDet.runsTo_weaken; [exact HR|].
   intros s3 HF. destruct HF as (HP3 & H11 & Hrest).
   pose proof HP3 as HP3c.
-  destruct HP3c as (curp & ctxs & qs & R & m2 & mc2 & h22 & Es & HD & Hpa & Huh & Hnn & Hus & Hca & Hpp & Hab & E1 & HDI & HU & Hdom & Hpc & H1).
+  destruct HP3c as (curp & ctxs & qs & R & m2 & mc2 & h22 & Es & HD & Hpa & Huh & Hnn & Hus & Hca & Hpp & Hab & E1 & HDI & HU & Hdom & Hpc & H1 & _).
   refine (conj (conj HP3 (conj H11 Hrest)) _).
   exists m2, mc2, h22. refine (conj Es _).
   assert (Hok2 : @hw_ok 32 h22) by exact (dyn_hw_ok _ _ _ _ _ _ _ _ HD).
