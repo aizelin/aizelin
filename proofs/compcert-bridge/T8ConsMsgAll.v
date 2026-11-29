@@ -91,38 +91,54 @@ Proof.
   cbn [List.length] in H. lia.
 Qed.
 
+Lemma phase_log_nw (pc : word) regs lg :
+  (Utility.reg_eqb pc (pcZ 0x3068) = false \/ Utility.reg_eqb (getReg regs 11) (ZToReg (-1)) = true) -> phase_log pc regs lg = lg.
+Proof.
+  intros [H|H]; unfold phase_log.
+  - rewrite H. reflexivity.
+  - destruct (Utility.reg_eqb pc (pcZ 0x3068)); [|reflexivity]. unfold cons_out. rewrite H. reflexivity.
+Qed.
+
+(** On s'arrête au pc 0x3068 avec un caractère reçu (état S5) : la sentinelle (état T5, a1 = -1) est franchie. *)
 Theorem goodO_reach_D k d : forall s, GoodO k s -> (muS k s <= d)%nat ->
-  runsTo XS s (fun s' => GoodO k s' /\ pcm s' = pcZ 0x3068).
+  runsTo XS s (fun s' => GoodO k s' /\ pcm s' = pcZ 0x3068 /\ getReg (RiscvMachine.getRegs (getMachine (mpbase s'))) 11 <> ZToReg (-1)).
 Proof.
   induction d as [|d IH]; intros s Hg Hm.
   - exfalso. pose proof (mu_bounds k (RiscvMachine.getRegs (getMachine (mpbase s))) (pcm s)) as Hb. unfold muS in Hm. lia.
-  - destruct (Utility.reg_eqb (pcm s) (pcZ 0x3068)) eqn:E.
-    + apply runsToDone. split; [exact Hg|]. change (Utility.reg_eqb _ _) with (Zmod.eqb (pcm s) (pcZ 0x3068)) in E. apply Zmod.eqb_eq in E. exact E.
-    + refine (UT_XS s _ _ (goodO_step_log k s Hg) _). intros t (_ & Hrt).
+  - assert (Hstep : phase_log (pcm s) (RiscvMachine.getRegs (getMachine (mpbase s))) (outlog k) = outlog k ->
+      runsTo XS s (fun s' => GoodO k s' /\ pcm s' = pcZ 0x3068 /\ getReg (RiscvMachine.getRegs (getMachine (mpbase s'))) 11 <> ZToReg (-1))).
+    { intros Hp. refine (UT_XS s _ _ (goodO_step_log k s Hg) _). intros t (_ & Hrt).
       refine (RT_XS t _ _ Hrt _). intros u [ [ (Hu & Hlt) | Hu ] Hlu ].
-      * exact (IH u Hu ltac:(lia)).
-      * exfalso. pose proof (phase_log_not _ (RiscvMachine.getRegs (getMachine (mpbase s))) (outlog k) E) as Hp.
-        rewrite Hp in Hlu.
+      - exact (IH u Hu ltac:(lia)).
+      - exfalso. rewrite Hp in Hlu.
         destruct Hu as (_ & _ & _ & _ & m0 & mc0 & h0 & -> & _ & _ & _ & _ & _ & _ & _ & Hl & _).
         unfold logOf in Hlu. cbn [mpbase getMachine] in Hlu. rewrite Hl in Hlu.
-        exact (outlog_ne k Hlu).
+        exact (outlog_ne k Hlu). }
+    destruct (Utility.reg_eqb (pcm s) (pcZ 0x3068)) eqn:E.
+    + destruct (Utility.reg_eqb (getReg (RiscvMachine.getRegs (getMachine (mpbase s))) 11) (ZToReg (-1))) eqn:Ea.
+      * apply Hstep. apply phase_log_nw. right. exact Ea.
+      * apply runsToDone. refine (conj Hg (conj _ _)).
+        -- change (Utility.reg_eqb _ _) with (Zmod.eqb (pcm s) (pcZ 0x3068)) in E. apply Zmod.eqb_eq in E. exact E.
+        -- intros H. rewrite H in Ea. rewrite reg_eqb_refl32 in Ea. discriminate Ea.
+    + apply Hstep. apply phase_log_nw. left. exact E.
 Qed.
 
-Theorem cons_recv_write k s : GoodO k s -> pcm s = pcZ 0x3068 ->
+Theorem cons_recv_write k s : GoodO k s -> pcm s = pcZ 0x3068 -> getReg (RiscvMachine.getRegs (getMachine (mpbase s))) 11 <> ZToReg (-1) ->
   exists m2 mc2 h22, s = sP m2 mc2 (of_hw h22) User /\
     RiscvMachine.getLog m2 = outlog k /\
     getReg (RiscvMachine.getRegs m2) 11 = msgw (Z.of_nat (k mod 20)) /\
     UT s (TrapAt 0x3074 (fun r => CYieldRp r /\ getReg r 11 = ZToReg 268509196) (fun m x => UEnv cfgP1 m x h22)
             (outlog (S k)) h22).
 Proof.
-  intros Hg Hpc.
+  intros Hg Hpc Hne.
   destruct Hg as (curp & ctxs & qs & R & m0 & mc0 & h0 & Es & HD & Hpmp & Hhi & Hnpc & Hu & Hctx & Hpcc & Hlog & HA).
-  subst s. cbn [mpbase getMachine] in Hpc.
+  subst s. cbn [mpbase getMachine] in Hpc, Hne.
   assert (HD1 : getReg (RiscvMachine.getRegs m0) 11 = msgw (Z.of_nat (k mod 20)) /\ W2N curp = 1%nat).
-  { destruct HA as [A|[A|[A|[A|[A|[A|[A|[A|A] ] ] ] ] ] ] ];
-      first [ (destruct A as (Hc & Hp' & Hr & _); rewrite Hpc in Hp'; split; assumption)
-            | (exfalso; destruct A as (_ & Hp' & _); rewrite Hpc in Hp';
-               apply (f_equal Zmod.unsigned) in Hp'; vm_compute in Hp'; discriminate Hp') ]. }
+  { destruct HA as [A|[A|[A|[A|[A|[A|[A|[A|[A|[A|A] ] ] ] ] ] ] ] ] ];
+      first [ (exfalso; destruct A as (_ & Hp' & _); rewrite Hpc in Hp';
+               apply (f_equal Zmod.unsigned) in Hp'; vm_compute in Hp'; discriminate Hp')
+            | (exfalso; destruct A as (_ & _ & _ & Ha & _); exact (Hne Ha))
+            | (destruct A as (Hc & _ & Hr & _); split; assumption) ]. }
   destruct HD1 as (Hr11 & _).
   assert (Hr1 : getReg (RiscvMachine.getRegs m0) 1 = pcZ 0x3030).
   { unfold USt3 in Hu. rewrite Hpc in Hu.
@@ -165,8 +181,8 @@ Proof.
   intros t Ht.
   pose proof (mu_bounds k (RiscvMachine.getRegs (getMachine (mpbase t))) (pcm t)) as Hb.
   eapply runsTo_weaken; [exact (goodO_reach_D k 12 t Ht ltac:(unfold muS; lia))|].
-  intros u (Hu & Hpc).
-  destruct (cons_recv_write k u Hu Hpc) as (m2 & mc2 & h22 & Eu & Hl & Hr & HT).
+  intros u (Hu & Hpc & Hne).
+  destruct (cons_recv_write k u Hu Hpc Hne) as (m2 & mc2 & h22 & Eu & Hl & Hr & HT).
   subst u. cbn [mpbase getMachine] in Hpc. exists m2, mc2, h22.
   exact (conj eq_refl (conj Hpc (conj Hl (conj Hr HT)))).
 Qed.
