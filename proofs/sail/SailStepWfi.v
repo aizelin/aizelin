@@ -6,7 +6,8 @@
     l'énoncé, avec l'hypothèse [Hnop : wfi_is_nop = true].  Avec [wfi_is_nop = false] le pas entrerait dans [HART_WAITING] (non transcrit : branche [returnM tt] ici).
 
     [sail_tail_core_w] est [SailStepA.sail_tail_core] avec UNE branche de plus : [Enter_Wait WAIT_WFI] retiré comme [Retire_Success] (même épilogue : [tick_pc], [minstret]) quand [nop].  Les résultats
-    [Enter_Wait] des autres raisons (WRS, extension Zawrs absente) restent hors transcription.  [sail_tail_core] n'est pas modifiée.
+    [Enter_Wait] des autres raisons (WRS, extension Zawrs absente) restent hors transcription.  [sail_tail_core] n'est pas modifiée par cette branche ; la branche [Illegal_Instruction]
+    ajoutée à [sail_tail_core] le 2026-11-29 (voir [SailStepA]) figure aussi dans [sail_tail_core_w], pour que les deux transcriptions de [try_step] ne diffèrent que par [Enter_Wait].
 
     [sail_step_wfi_M_cond] : pour le mot 0x10500073 lu par le fetch en mode Machine, [sail_step_w wfi_is_nop] et [exec_free (run1 RV32IM)] aboutissent à des états en relation ; la spécification
     retire [wfi] sans effet ([SailWfi.exec_Wfi_M]) ; [minstret] s'incrémente côté Sail comme pour toute instruction retirée (écart déjà nommé avec la spécification qui lit 0).  Le décodage Sail
@@ -63,6 +64,8 @@ Definition sail_tail_core_w (nop: bool) (fp: Privilege) (w: mword 32) : M unit :
               instr_info_executed_instruction := Some ast; instr_info_instbits := w; instr_info_compressed := false |} >>= fun ctx' =>
          exception_handler priv ctx' pc >>= fun npc =>
          set_next_pc npc >> tick_pc tt
+     | Illegal_Instruction _ =>
+         handle_exception (make_instr_exception_context (E_Illegal_Instr tt) (zero_extend w 32)) >> tick_pc tt
      | _ => returnM tt
      end).
 
