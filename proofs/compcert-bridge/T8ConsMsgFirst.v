@@ -1,6 +1,6 @@
 (** * T8 : consommateur, premier message, chemin complet cote CompCert (n = 0) : du demarrage de l image jusqu a la reprise 0x3068 avec a1 = msg[0], simulation jusqu au sw
 
-    consumer_msg_first : depuis StRet (hypotheses de consumer_first_recv_not_nm), la reprise qui suit le premier sys_recv a a1 = msg[0] = T8Prod.kb 0 (different de 0xFFFFFFFF) ; CompCert est dans Q4 (RXD 0), SIMSCm Q4 kb0 (reprise), PostCm Q4 kb0 sur sw_state (l etat de riscv-coq juste avant le sw vers 0x1001200c, x12 = a1 << 16). Le sw lui-meme n a pas de semantique CompCert (sw_vint_stuck). *)
+    consumer_msg_first : depuis StRet (hypotheses de consumer_first_recv_nm), la reprise qui suit le premier sys_recv a a1 = msg[0] = T8Prod.kb 0 (different de 0xFFFFFFFF) ; CompCert est dans Q4 (RXD 0), SIMSCm Q4 kb0 (reprise), PostCm Q4 kb0 sur sw_state (l etat de riscv-coq juste avant le sw vers 0x1001200c, x12 = a1 << 16). Le sw lui-meme n a pas de semantique CompCert (sw_vint_stuck). *)
 Require Import Coq.Lists.List.
 Require Import coqutil.Decidable.
 Require Import bedrock2.NotationsCustomEntry coqutil.Macros.WithBaseName.
