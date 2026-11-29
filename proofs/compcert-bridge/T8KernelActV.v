@@ -64,18 +64,42 @@ Qed.
 Lemma NextRoundAK_NextRound P cs curp ctxs qs regs s2 k3 : NextRoundAK P cs curp ctxs qs regs s2 k3 -> NextRound P cs curp ctxs s2.
 Proof. intros H. exact (NextRoundA_NextRound _ _ _ _ _ _ _ (NextRoundAK_NextRoundA _ _ _ _ _ _ _ _ H)). Qed.
 
-(** Une tranche : de [GoodOW k] au début de la tranche, un [GoodOW k'] sur les témoins de [NextW]. *)
+(** Le journal de sortie grandit à chaque caractère. *)
+Lemma outlog_S_ne k : KOut.outlog (S k) <> KOut.outlog k.
+Proof.
+  intro H. assert (E : length (KOut.outlog (S k)) = length (KOut.outlog k)) by (rewrite H; reflexivity).
+  cbn [KOut.outlog] in E. unfold cons_out in E. rewrite KOut.msgw_ne_mod in E.
+  cbv beta iota in E. cbn [length] in E. lia.
+Qed.
+
+(** Hors du consommateur, une reprise n'est jamais au pc 0x3068 : [phase_log] ne change pas le journal. *)
+Lemma auto_nowrite_pc k curp ctxs qs m : KOut.Auto k curp ctxs qs m -> W2N curp <> 1%nat ->
+  Utility.reg_eqb (RiscvMachine.getPc m) (pcZ 0x3068) = false.
+Proof.
+  intros HA Hne. unfold KOut.Auto in HA. cbv zeta in HA.
+  destruct HA as [ H | [ H | [ H | [ H | [ H | [ H | [ H | [ H | [ H | [ H | H ] ] ] ] ] ] ] ] ] ];
+    destruct H as (Hw & Hpc & _);
+    first [ (exfalso; apply Hne; exact Hw) | (rewrite Hpc; vm_compute; reflexivity) ].
+Qed.
+
+(** Une tranche : de [GoodOW k] au début de la tranche, un [GoodOW k'] sur les témoins de [NextW] ; et si la tranche
+    n'écrit rien ([phase_log] neutre), [k' = k]. *)
 Lemma auto_next_k k curp ctxs qs R m0 mc0 h0 t s' b_in h' curp' ctxs' qs' R' m mc h2 :
   Dyn imgP curp ctxs qs R m0 mc0 h0 -> KOut.Auto k curp ctxs qs m0 -> RiscvMachine.getLog m0 = KOut.outlog k ->
   TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t ->
   logOf s' = phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0) ->
   NextWB imgP curp ctxs qs t s' b_in h' curp' ctxs' qs' R' m mc h2 ->
-  exists k', GoodOW k' curp' ctxs' qs' m.
+  exists k', GoodOW k' curp' ctxs' qs' m /\
+    (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (KOut.outlog k) = KOut.outlog k -> k' = k).
 Proof.
   intros HD HA Hlg HTV HL HB. rewrite Hlg in HL.
   destruct (auto_next_w k curp ctxs qs R m0 mc0 h0 t s' b_in h' curp' ctxs' qs' R' m mc h2 HD HA HTV HL HB) as [(H & _) | H].
-  - exists k. exact H.
-  - exists (S k). exact H.
+  - exists k. exact (conj H (fun _ => eq_refl)).
+  - exists (S k). refine (conj H _). intros Hnw. exfalso.
+    destruct HB as (_ & (Hs & _) & _).
+    assert (E : logOf s' = RiscvMachine.getLog m) by (rewrite Hs; reflexivity).
+    destruct H as (Hgl & _).
+    apply (outlog_S_ne k). rewrite <- Hgl, <- E, HL. exact Hnw.
 Qed.
 
 Section ChainSTV.
@@ -99,7 +123,8 @@ Section ChainSTV.
            Zmod.unsigned (RiscvMachine.getPc m) mod 4 = 0 /\
            runsToNonDet.runsTo XS t
              (fun s2 => (exists c1, ExecOut P (h_pmpcfg0 h0) (W2N curp) qs m s2 c1) /\
-                        exists k3, NextRoundAK P cs curp ctxs qs (RiscvMachine.getRegs m) s2 k3)).
+                        exists k3, NextRoundAK P cs curp ctxs qs (RiscvMachine.getRegs m) s2 k3 /\
+                          (W2N curp = 1%nat -> phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (KOut.outlog k) = KOut.outlog k -> k3 = k))).
   Proof.
     destruct Hdiff as (HDI0 & Hp2lt).
     pose proof (dyn_len imgP curp ctxs qs R m0 mc0 h0 HD) as (Hlen & Hcurlt).
@@ -118,7 +143,7 @@ Section ChainSTV.
     destruct HNW1 as (b_in1 & h1' & curp1 & ctxs1 & qs1 & R1 & m1 & mc1 & h21 & HB1).
     pose proof HB1 as HB1c.
     destruct HB1c as (Ht1 & (Hs1 & HD1 & Hpa1 & Huh1 & Hnn1 & Hus1 & Hca1 & Hpp1 & Hab1) & Hcur1 & (Hlq1 & Hag1) & Htrap1 & _).
-    destruct (auto_next_k k curp ctxs qs R m0 mc0 h0 t1 s1 b_in1 h1' curp1 ctxs1 qs1 R1 m1 mc1 h21 HD HA0 Hlog0 HTV1 HLG1 HB1) as (k1 & Hlog1 & HA1).
+    destruct (auto_next_k k curp ctxs qs R m0 mc0 h0 t1 s1 b_in1 h1' curp1 ctxs1 qs1 R1 m1 mc1 h21 HD HA0 Hlog0 HTV1 HLG1 HB1) as (k1 & (Hlog1 & HA1) & Hk1).
     pose proof (phaseSV Hled imgP HS2 HK cs curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1 Hpa1 Huh1 Hnn1 Hus1 Hca1 Hpp1 (AbsRun_trans _ _ _ _ Habs Hab1)) as U2.
     rewrite Hs1.
     refine (UT_XS _ _ _ U2 _).
@@ -128,7 +153,7 @@ Section ChainSTV.
     destruct HNW2 as (b_in2 & h2' & curp2 & ctxs2 & qs2 & R2 & m2 & mc2 & h22 & HB2).
     pose proof HB2 as HB2c.
     destruct HB2c as (Ht2 & (Hs2 & HD2 & Hpa2 & Huh2 & Hnn2 & Hus2 & Hca2 & Hpp2 & Hab2) & Hcur2 & (Hlq2 & Hag2) & Htrap2 & _).
-    destruct (auto_next_k k1 curp1 ctxs1 qs1 R1 m1 mc1 h21 t2 s2 b_in2 h2' curp2 ctxs2 qs2 R2 m2 mc2 h22 HD1 HA1 Hlog1 HTV2 HLG2 HB2) as (k2 & Hlog2 & HA2).
+    destruct (auto_next_k k1 curp1 ctxs1 qs1 R1 m1 mc1 h21 t2 s2 b_in2 h2' curp2 ctxs2 qs2 R2 m2 mc2 h22 HD1 HA1 Hlog1 HTV2 HLG2 HB2) as (k2 & (Hlog2 & HA2) & Hk2).
     pose proof (phaseSV Hled imgP HS2 HK cs curp2 ctxs2 qs2 R2 m2 mc2 h22 HD2 Hpa2 Huh2 Hnn2 Hus2 Hca2 Hpp2
                   (AbsRun_trans _ _ _ _ (AbsRun_trans _ _ _ _ Habs Hab1) Hab2)) as U3.
     rewrite Hs2.
@@ -140,7 +165,7 @@ Section ChainSTV.
     destruct HNW3 as (b_in3 & h3' & curp3 & ctxs3 & qs3 & R3 & m3 & mc3 & h23 & HB3).
     pose proof HB3 as HB3c.
     destruct HB3c as (Ht3 & (Hs3 & HD3 & Hpa3 & Huh3 & Hnn3 & Hus3 & Hca3 & Hpp3 & Hab3) & Hcur3 & (Hlq3 & Hag3) & Htrap3 & Hpc3 & Hregs3).
-    destruct (auto_next_k k2 curp2 ctxs2 qs2 R2 m2 mc2 h22 t3 s3 b_in3 h3' curp3 ctxs3 qs3 R3 m3 mc3 h23 HD2 HA2 Hlog2 HTV3 HLG3 HB3) as (k3 & HGo3).
+    destruct (auto_next_k k2 curp2 ctxs2 qs2 R2 m2 mc2 h22 t3 s3 b_in3 h3' curp3 ctxs3 qs3 R3 m3 mc3 h23 HD2 HA2 Hlog2 HTV3 HLG3 HB3) as (k3 & HGo3 & Hk3).
     pose proof (dyn_len imgP curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1) as (Hlen1 & Hc1lt).
     pose proof (dyn_len imgP curp2 ctxs2 qs2 R2 m2 mc2 h22 HD2) as (Hlen2 & Hc2lt).
     pose proof Hcur1 as Hcur1o. pose proof Hcur2 as Hcur2o.
@@ -160,7 +185,16 @@ Section ChainSTV.
         cbn [mpbase getMachine] in Hregs0.
         rewrite Ht0 in Ht1.
         pose proof (f_equal mpbase Ht1) as Hb0. cbn in Hb0. rewrite <- Hb0. cbn. exact Hregs0. }
-      exists k3, curp3, ctxs3, qs3, R3, m3, mc3, h23.
+      exists k3. refine (conj _ _).
+      2: { intros Hw1 Hnw.
+           assert (E1 : k1 = k) by exact (Hk1 Hnw). subst k1.
+           assert (Hc1 : W2N curp1 = 2%nat) by (rewrite Hcur1, Hw1; reflexivity).
+           assert (Hc2 : W2N curp2 = 0%nat) by (rewrite Hcur2, Hc1; reflexivity).
+           assert (E2 : k2 = k).
+           { apply Hk2. apply KOut.phase_log_not. exact (auto_nowrite_pc _ _ _ _ _ HA1 ltac:(rewrite Hc1; discriminate)). }
+           subst k2.
+           apply Hk3. apply KOut.phase_log_not. exact (auto_nowrite_pc _ _ _ _ _ HA2 ltac:(rewrite Hc2; discriminate)). }
+      exists curp3, ctxs3, qs3, R3, m3, mc3, h23.
       refine (conj Hs3 (conj HD3 (conj Hpa3 (conj Huh3 (conj Hnn3 (conj Hus3 (conj Hca3 (conj Hpp3 (conj _ (conj Hp3 (conj _ (conj _ HGo3)))))))))))).
       - exact (AbsRun_trans _ _ _ _ (AbsRun_trans _ _ _ _ (AbsRun_trans _ _ _ _ Habs Hab1) Hab2) Hab3).
       - intro D. refine (diff_step (W2N curp2) _ _ ctxs2 ctxs3 Hc2lt Hlen2 Htrap3 _).
@@ -292,7 +326,8 @@ Theorem ecall_exec_actV_img : forall k cs curp ctxs qs R m0 mc0 h0,
          Zmod.unsigned (RiscvMachine.getPc m) mod 4 = 0 /\
          runsToNonDet.runsTo XS t
            (fun s2 => (exists c1, ExecOut imgP (h_pmpcfg0 h0) (W2N curp) qs m s2 c1) /\
-                      exists k3, NextRoundAK imgP cs curp ctxs qs (RiscvMachine.getRegs m) s2 k3)).
+                      exists k3, NextRoundAK imgP cs curp ctxs qs (RiscvMachine.getRegs m) s2 k3 /\
+                        (W2N curp = 1%nat -> phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (KOut.outlog k) = KOut.outlog k -> k3 = k))).
 Proof.
   intros k cs curp ctxs qs R m0 mc0 h0 Hlg HA H H0 H1 H2 H3 H4 H5 H6 H7.
   refine (ecall_exec_actV Hled_img (stat2_img E_pcode_ex) ksafeGWS_img _ k cs curp ctxs qs R m0 mc0 h0 Hlg HA H H0 H1 H2 H3 H4 H5 H6 H7).
