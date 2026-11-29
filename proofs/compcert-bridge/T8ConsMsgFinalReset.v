@@ -56,7 +56,7 @@ Require KHwOut.
 Local Notation word := (bits 32).
 
 Require Import t8.T8ConsSimRounds t8.T8ConsSimEnd t8.T8ConsQ t8.T8ConsMsgSimW t8.T8ConsMsgSim t8.T8ConsMsgFirst t8.T8ConsMsgOut t8.T8ConsMsgFinal.
-Require Import t8.T8ConsMsgLog t8.T8ConsMsgLogR t8.T8EcallFirstSimC t8.T8RoundOk t8.T8RoundSimC.
+Require Import t8.T8ConsRoundK t8.T8EcallFirstSimC t8.T8RoundOk t8.T8RoundSimC.
 Require Import t8.T8Cons t8.T8Consumer.
 Require t8.T8Prod.
 Require Import compcert.lib.Integers compcert.common.Globalenvs compcert.common.Memory.
@@ -71,15 +71,16 @@ Section FinalReset.
 Variable Hp : Archi.ptr64 = false.
 Variable m0 : Memory.Mem.mem.
 Variable Hm0 : Genv.init_mem (T8Cons.prog Hp) = Some m0.
+Variable Hinst : Events.external_functions_sem = T8Sem.sys_sem.
 
 Theorem consumer_msg_final_reset (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
   forall s0, StRet (fst (exec_list boot_head regs h)) KImageHex.img_mem xs_img2 nil (hboot h) s0 ->
   exists m mc h2, s0 = G0 m mc h2 /\
     runsToNonDet.runsTo XS s0 (fun s3 =>
-      (PRSC (cs_of (Wd 0) ctxs_img qs_img) 0x3068 0x3030 s3 /\
+      (PRSCA (cs_of (Wd 0) ctxs_img qs_img) 0x3068 0x3030 0 s3 /\
        getr (reduce (getMachine (mpbase s3))) 11 = ZToReg (Int.unsigned (T8Prod.kb 0)) /\
-       exists R, RXD Hp m0 0 R /\ SIMSCm Hp m0 R (T8Prod.kb 0) s3 /\
+       exists R, RXD Hp m0 1 R /\ SIMSCm Hp m0 R (T8Prod.kb 0) s3 /\
          PostCm Hp m0 R (T8Prod.kb 0) (sw_state (redR (Jalr 0 1 0) (redR (Addi 10 11 0) (reduce (getMachine (mpbase s3)))))) /\
          getr (sw_state (redR (Jalr 0 1 0) (redR (Addi 10 11 0) (reduce (getMachine (mpbase s3)))))) 12 =
            Utility.sll (ZToReg (Int.unsigned (T8Prod.kb 0)) : word) 16) /\
@@ -90,7 +91,7 @@ Theorem consumer_msg_final_reset (h : HW) (regs : @Interface.map.rep Z word KCom
 Proof.
   intros Hok Hregs s0 Hs0.
   destruct (dynboot_hex2 regs Hregs) as (DB & Hhi).
-  exact (T8ConsMsgFinalL.consumer_msg_final_log Hp m0 Hm0 (mach_img2 regs) h Hok DB Hhi eq_refl s0 Hs0).
+  exact (T8ConsMsgFinalL.consumer_msg_final_log Hp m0 Hm0 Hinst (mach_img2 regs) h Hok DB Hhi eq_refl s0 Hs0).
 Qed.
 
 (** Sans hypothese sur [s0] : [T8StRetWitness.stret_exists] fournit un [s0] qui verifie [StRet], et la conclusion tient pour lui. *)
@@ -99,9 +100,9 @@ Theorem consumer_msg_final_reset_ex (h : HW) (regs : @Interface.map.rep Z word K
   exists s0, StRet (fst (exec_list boot_head regs h)) KImageHex.img_mem xs_img2 nil (hboot h) s0 /\
   exists m mc h2, s0 = G0 m mc h2 /\
     runsToNonDet.runsTo XS s0 (fun s3 =>
-      (PRSC (cs_of (Wd 0) ctxs_img qs_img) 0x3068 0x3030 s3 /\
+      (PRSCA (cs_of (Wd 0) ctxs_img qs_img) 0x3068 0x3030 0 s3 /\
        getr (reduce (getMachine (mpbase s3))) 11 = ZToReg (Int.unsigned (T8Prod.kb 0)) /\
-       exists R, RXD Hp m0 0 R /\ SIMSCm Hp m0 R (T8Prod.kb 0) s3 /\
+       exists R, RXD Hp m0 1 R /\ SIMSCm Hp m0 R (T8Prod.kb 0) s3 /\
          PostCm Hp m0 R (T8Prod.kb 0) (sw_state (redR (Jalr 0 1 0) (redR (Addi 10 11 0) (reduce (getMachine (mpbase s3)))))) /\
          getr (sw_state (redR (Jalr 0 1 0) (redR (Addi 10 11 0) (reduce (getMachine (mpbase s3)))))) 12 =
            Utility.sll (ZToReg (Int.unsigned (T8Prod.kb 0)) : word) 16) /\
