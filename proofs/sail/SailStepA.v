@@ -12,8 +12,8 @@
     - les triggers : [find_highest_priority_pending_trigger], [match_memory_trigger_before] (adresse et instruction), [prevent_reentrance], [match_icount_triggers],
       [fire_pending_before_triggers], [update_triggers] ;
     - les interruptions : [dispatchInterrupt] / [Step_Pending_Interrupt] / [handle_interrupt] (l. 130-133) : on suppose qu'aucune n'est prise ;
-    - les erreurs de fetch ([F_Error], [F_Ext_Error]), le fetch compressé ([F_RVC]), et tous les résultats d'exécution autres que [Retire_Success] (traps, [Illegal_Instruction],
-      [Virtual_Instruction], [Enter_Wait], extensions) : la transcription ne fait rien dans ces cas, ce que ne fait PAS [try_step] ;
+    - les erreurs de fetch ([F_Error], [F_Ext_Error]), le fetch compressé ([F_RVC]), et tous les résultats d'exécution autres que [Retire_Success], [Trap] et
+      [Illegal_Instruction] ([Virtual_Instruction], [Enter_Wait], extensions) : la transcription ne fait rien dans ces cas, ce que ne fait PAS [try_step] ;
     - la branche du landing pad (Zicfilp : [trap(make_landing_pad_exception())]) : l'hypothèse [elp] du théorème l'exclut ;
     - les fonctions d'observation sans effet sur l'état architectural : [sail_instr_announce], [fetch_callback], [print_log_instr], [pc_write_callback], [instret_callback],
       [dispatch_events], [clear_written_event_index], [rvfi_*], [ext_post_step_hook], et le [tick_clock] de la boucle [loop] (qui incrémente [mcycle] et [mtime] ; hors de [try_step]).
@@ -59,7 +59,11 @@ Definition sail_pro : M unit :=
       [tick_pc();]
       [let retired : bool = match step_val { Step_Execute(Retire_Success(), _) => true, ... };]
       [if retired & minstret_increment then minstret = minstret + 1;]
-    La branche du landing pad et les résultats autres que [Retire_Success] et [Trap] sont remplacés par [returnM tt] (hors transcription).  Le champ
+    La branche [Illegal_Instruction] (ajoutée 2026-11-29) transcrit, l. 326-327 :
+      [Step_Execute(Illegal_Instruction(), instr_info) => handle_exception(make_instr_exception_context(E_Illegal_Instr(), zero_extend(instr_info.instbits)))]
+    suivi du [tick_pc()] commun (l. 363), sans incrément de [minstret] (non retirée) ; [instr_info.instbits] est le mot [w] du fetch, et [zero_extend] de 32 à 32 bits est l'identité
+    ([zext32]).  Les résultats [Virtual_Instruction] (extension H absente), [Enter_Wait], [PendingTrigger], les erreurs d'extension et [ExecuteAs] chaîné restent remplacés par [returnM tt] (hors transcription).
+    La branche du landing pad et les résultats autres que [Retire_Success], [Trap] et [Illegal_Instruction] sont remplacés par [returnM tt] (hors transcription).  Le champ
     [fetch_trigger_reentrance] de [instr_info] vaut [false] ici : [prevent_reentrance] n'est pas transcrite ; ce champ n'est lu que par [match_icount_triggers] (omise)
     et [transform_exception_context] ne lit pas [instr_info] quand l'extension H est absente ([transform_exception_context_id] : la fonction rend son contexte). *)
 Definition sail_tail_core (fp: Privilege) (w: mword 32) : M unit :=
@@ -81,6 +85,8 @@ Definition sail_tail_core (fp: Privilege) (w: mword 32) : M unit :=
               instr_info_executed_instruction := Some ast; instr_info_instbits := w; instr_info_compressed := false |} >>= fun ctx' =>
          exception_handler priv ctx' pc >>= fun npc =>
          set_next_pc npc >> tick_pc tt
+     | Illegal_Instruction _ =>
+         handle_exception (make_instr_exception_context (E_Illegal_Instr tt) (zero_extend w 32)) >> tick_pc tt
      | _ => returnM tt
      end).
 
@@ -89,6 +95,14 @@ Definition sail_tail (w: mword 32) : M unit :=
 
 Lemma transform_exception_context_id (ctx: ExceptionContext) (info: instr_info) : transform_exception_context ctx info = returnM ctx.
 Proof. unfold transform_exception_context. assert (E: currentlyEnabled Ext_H = returnM false) by reflexivity. rewrite E. reflexivity. Qed.
+
+(** [zero_extend] de 32 à 32 bits (la branche [Illegal_Instruction] de [sail_tail_core]) est l'identité. *)
+Lemma zext32 (w: mword 32) : (zero_extend w 32 : mword 32) = w.
+Proof.
+  apply mw_ext_gen. rewrite !uint_bv'. unfold zero_extend, extz_vec. cbn.
+  unfold MachineWord.MachineWord.zero_extend.
+  apply bv_zero_extend_unsigned. zify. lia.
+Qed.
 
 Lemma run_sail_tail (w: mword 32) (st: sstate) : run (sail_tail w) st = run (sail_tail_core (st cur_privilege) w) st.
 Proof. unfold sail_tail. rewrite run_bind. reflexivity. Qed.
