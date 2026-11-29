@@ -1,6 +1,6 @@
 (** * T8 : consommateur, theoreme final avec le journal (n = 0) : outlog 0 a la reprise 0x3068, outlog 1 apres le sw
 
-    consumer_msg_final_log : consumer_msg_final, depuis un journal vide : le journal de la reprise est outlog 0 (T8ConsMsgLog, T8ConsMsgLogR : conservation par le segment et le tour ecall) et celui du trap de sys_yield est outlog 1 (forme de KHwOut.hw_output). *)
+    consumer_msg_final_log : consumer_msg_final, depuis un journal vide : le journal de la reprise est outlog 0 (le [GoodOW 0] de [PRSCA], produit par [T8ConsMsgFirst.consumer_msg_second] : la chaine K de [T8KernelActV] conserve le journal par le tour du relais) et celui du trap de sys_yield est outlog 1 (forme de KHwOut.hw_output). *)
 Require Import Coq.Lists.List.
 Require Import coqutil.Decidable.
 Require Import bedrock2.NotationsCustomEntry coqutil.Macros.WithBaseName.
@@ -53,7 +53,7 @@ Require KHwOut.
 Local Notation word := (bits 32).
 
 Require Import t8.T8ConsSimRounds t8.T8ConsSimEnd t8.T8ConsQ t8.T8ConsMsgSimW t8.T8ConsMsgSim t8.T8ConsMsgFirst t8.T8ConsMsgOut t8.T8ConsMsgFinal.
-Require Import t8.T8ConsMsgLog t8.T8ConsMsgLogR t8.T8EcallFirstSimC t8.T8RoundOk t8.T8RoundSimC.
+Require Import t8.T8ConsRoundK t8.T8EcallFirstSimC t8.T8RoundOk t8.T8RoundSimC.
 Require Import t8.T8Cons t8.T8Consumer.
 Require t8.T8Prod.
 Require Import compcert.lib.Integers compcert.common.Globalenvs compcert.common.Memory.
@@ -64,10 +64,11 @@ Section FinalL.
 Variable Hp : Archi.ptr64 = false.
 Variable m0 : Memory.Mem.mem.
 Variable Hm0 : Genv.init_mem (T8Cons.prog Hp) = Some m0.
+Variable Hinst : Events.external_functions_sem = T8Sem.sys_sem.
 
 (** [consumer_msg_final_log] : [consumer_msg_final] avec le journal : partant d'un journal vide, le journal à la reprise 0x3068 est
-    [outlog 0] ([T8ConsMsgLogR] : le tour ecall et la phase utilisateur conservent le journal) et, au trap de l'[ecall] de [sys_yield]
-    (0x3074), [outlog 1] : forme du journal de [KHwOut.hw_output]. *)
+    [outlog 0] (le [GoodOW 0] de [PRSCA] : le tour du relais et la phase utilisateur conservent le journal) et, au trap de l'[ecall] de
+    [sys_yield] (0x3074), [outlog 1] : forme du journal de [KHwOut.hw_output]. *)
 Theorem consumer_msg_final_log (mb : RiscvMachine.RiscvMachine) (h : HW) :
   @hw_okM 32 h -> DynBoot imgP (Wd 0) ctxs_img qs_img KImageHex.R_img mb -> UHi (RiscvMachine.getMem mb) ->
   RiscvMachine.getLog mb = [] ->
@@ -75,9 +76,9 @@ Theorem consumer_msg_final_log (mb : RiscvMachine.RiscvMachine) (h : HW) :
                (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
   exists m mc h2, s0 = G0 m mc h2 /\
     runsToNonDet.runsTo XS s0 (fun s3 =>
-      (PRSC (cs_of (Wd 0) ctxs_img qs_img) 0x3068 0x3030 s3 /\
+      (PRSCA (cs_of (Wd 0) ctxs_img qs_img) 0x3068 0x3030 0 s3 /\
        getr (reduce (getMachine (mpbase s3))) 11 = ZToReg (Int.unsigned (T8Prod.kb 0)) /\
-       exists R, RXD Hp m0 0 R /\ SIMSCm Hp m0 R (T8Prod.kb 0) s3 /\
+       exists R, RXD Hp m0 1 R /\ SIMSCm Hp m0 R (T8Prod.kb 0) s3 /\
          PostCm Hp m0 R (T8Prod.kb 0) (sw_state (redR (Jalr 0 1 0) (redR (Addi 10 11 0) (reduce (getMachine (mpbase s3)))))) /\
          getr (sw_state (redR (Jalr 0 1 0) (redR (Addi 10 11 0) (reduce (getMachine (mpbase s3)))))) 12 =
            Utility.sll (ZToReg (Int.unsigned (T8Prod.kb 0)) : word) 16) /\
@@ -87,79 +88,25 @@ Theorem consumer_msg_final_log (mb : RiscvMachine.RiscvMachine) (h : HW) :
                  (KOut.outlog 1) h22)).
 Proof.
   intros Hok DB Hhi Hlog s0 Hs0.
-  destruct (kernel_switch_first_user_log0 mb h Hok DB Hhi Hlog s0 Hs0) as (m & mc & h2 & Hs & HD & HR).
+  destruct (consumer_msg_second Hp m0 Hm0 Hinst mb h Hok DB Hhi Hlog s0 Hs0) as (m & mc & h2 & Hs & HR).
   exists m, mc, h2. refine (conj Hs _).
-  eapply runsToNonDet.runsTo_trans; [exact HR|].
-  intros s1 (curp1 & ctxs1 & qs1 & R1 & m1 & mc1 & h21 & Es1 & HD1 & Hpa1 & Huh1 & Hnn1 & Hus1 & Hca1 & Hpp1 & Hab1 & E1 & Hpc1 & Hcfg1 & HDI1 & Hq0 & Hlog1).
-  subst s1.
-  pose proof (UEnv_of_Dyn imgP curp1 ctxs1 qs1 R1 m1 mc1 h21 (stat2_img E_pcode_ex) HD1 Huh1) as HE.
-  rewrite Hcfg1 in HE.
-  assert (Hpc : RiscvMachine.getPc m1 = pcZ 0x3000) by exact Hpc1.
-  assert (Hnpc : RiscvMachine.getNextPc m1 = Utility.add (RiscvMachine.getPc m1) (ZToReg 4)) by exact Hnn1.
-  destruct (segment_main_cons m1 cfgP1 h21 mc1 HE eq_refl Hpc Hnpc) as (mp' & s' & Hd & HMC & Hinv & Rp & Hpc' & H17s & Hz & Hx1 & Heq).
-  assert (Hfet : forall mp0 : MPrivMachine, RiscvMachine.getPc (getMachine (mpbase mp0)) = ZToReg 0x3064 ->
-            code_invC (RiscvMachine.getMem m1) (RiscvMachine.getXAddrs m1) mp0 ->
-            ufetchable h21 (RiscvMachine.getPc (getMachine (mpbase mp0))) (RiscvMachine.getMem (getMachine (mpbase mp0)))
-              (RiscvMachine.getXAddrs (getMachine (mpbase mp0))) (CSRInstruction Ecall) /\
-            Zmod.unsigned (RiscvMachine.getPc (getMachine (mpbase mp0))) mod 4 = 0)
-    by (intros mp0 Hp0 Hi; exact (ufetchable_ecall_cons m1 cfgP1 h21 mp0 HE eq_refl Hi Hp0)).
-  assert (Hs'10 : getr s' 10 = ZToReg 0).
-  { rewrite Heq.
-    change [Auipc 2 20480; Addi 2 2 0; Jal 1 16; Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4; Addi 10 0 1; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2]
-      with (List.app [Auipc 2 20480; Addi 2 2 0; Jal 1 16; Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4] [Addi 10 0 1; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2]).
-    rewrite fold_left_app. exact (cons_tail_regs _). }
-  assert (Hpc0 : Utility.reg_eqb (RiscvMachine.getPc m1) (pcZ 0x3068) = false) by (rewrite Hpc; vm_compute; reflexivity).
-  eapply runsToNonDet.runsTo_weaken;
-    [exact (round_seg_consqL (cs_of (Wd 0) ctxs_img qs_img) curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1 Hpa1 Huh1 Hnn1 Hus1 Hca1 Hpp1 Hab1 HDI1 E1 Hcfg1 Hpc0
-              11 mp' s' 0x3064 0x3030 Hd HMC Hinv Rp Hz Hpc' Hx1 Hfet)|].
-  intros s3 (HP3 & Ec & Ew & Hlg).
-  pose proof Ew as Ew0.
-  destruct Ew as (m2 & mc2 & h22 & me & Es & Hl & Hps & H1s & Hw).
-  destruct (prsc_regs _ _ _ _ HP3) as (Hpc3 & H13).
-  assert (E4 : getMachine (mpbase s3) = m2) by (rewrite Es; reflexivity).
+  eapply runsToNonDet.runsTo_weaken; [exact HR|].
+  intros s3 HF. destruct HF as (HP3 & H11 & Hrest).
   pose proof HP3 as HP3c.
-  destruct HP3c as (curp & ctxs & qs & R & m2p & mc2p & h22p & Esp & HDp & Hpap & Huhp & Hnnp & Husp & Hcap & Hppp & Habp & E1p & HDIp & HUp & Hdomp & Hpcp & H1p).
-  assert (Hmeq : m2p = m2) by (rewrite <- E4; rewrite Esp; reflexivity).
-  subst m2p.
-  destruct Hl as ((n & Rm') & _). destruct Rm' as (Rr & _).
-  assert (Hme17 : getReg (RiscvMachine.getRegs me) 17 = ZToReg 2).
-  { exact (eq_trans (eq_sym (Rr 17 ltac:(lia))) H17s). }
-  assert (Hme10 : getReg (RiscvMachine.getRegs me) 10 = ZToReg 0).
-  { exact (eq_trans (eq_sym (Rr 10 ltac:(lia))) Hs'10). }
-  rewrite Hme17, Hme10, (wspec_cons_head qs1 _ (msgw 0) [] Hq0) in Hw.
-  assert (Hm : getReg (RiscvMachine.getRegs m2) 11 = ZToReg (Int.unsigned (T8Prod.kb 0))) by (rewrite Hw, kb0_msgw; reflexivity).
-  destruct (econc_mC Hp m0 Hm0 _ _ _ _ Ec) as (m2c & mc2c & h22c & E3 & Cy).
-  assert (Em : m2c = m2) by (rewrite Es in E3; exact (eq_sym (f_equal (fun x => getMachine (mpbase x)) E3))).
-  subst m2c.
-  rewrite Hm in Cy. rewrite Heq in Cy.
-  destruct (cons_ecall_sim_real Hp m0 Hm0 m1 _ _ h21 HE Hpc (T8Prod.kb 0)) as (_ & Hs1).
-  pose proof (Hs1 (reduce m2) Cy) as Hf.
-  rewrite (step_redS_one (Addi 10 11 0) (reduce m2) _ I) in Hf. cbv beta in Hf.
-  change (redS (Addi 10 11 0) (reduce m2)) with (redR (Addi 10 11 0) (reduce m2)) in Hf.
-  assert (HB1 : getr (redR (Addi 10 11 0) (reduce m2)) 1 = ZToReg 0x3030).
-  { rewrite x1_addi10. rewrite E4 in H13. exact H13. }
-  rewrite (step_jalr_redRC _ 0x3030 (or_introl eq_refl) HB1) in Hf.
-  assert (HX0 : RXD Hp m0 0 T8Cons.Q4)
-    by exact (T8Cons.cprelude Hp m0 Hm0 0%nat T8Cons.Q4 (T8Cons.mC m0) ltac:(apply T8Run2.XO0)).
-  assert (HSm : SIMSCm Hp m0 T8Cons.Q4 (T8Prod.kb 0) s3).
-  { unfold SIMSCm. rewrite E4. exact (conj (T8Cons.PC4 Hp) Hf). }
-  assert (H11 : getr (reduce (getMachine (mpbase s3))) 11 = ZToReg (Int.unsigned (T8Prod.kb 0))).
-  { rewrite E4, getr_reduce11. exact Hm. }
-  assert (Hlgm : RiscvMachine.getLog m2 = KOut.outlog 0).
-  { unfold logOf in Hlg. rewrite E4 in Hlg. rewrite Hlg. exact Hlog1. }
-  refine (conj (conj HP3 (conj H11 (ex_intro _ T8Cons.Q4 (conj HX0 (conj HSm (conj (msg_link Hp m0 T8Cons.Q4 (T8Prod.kb 0) kb0_ne_mone s3 HSm) _))))))
-              (ex_intro _ m2 (ex_intro _ mc2p (ex_intro _ h22p (conj Esp (conj Hlgm _)))))).
-  - rewrite sw_state_x12, getr10_after, E4, getr_reduce11, Hm. reflexivity.
-  - assert (Hok2 : @hw_ok 32 h22p) by exact (dyn_hw_ok _ _ _ _ _ _ _ _ HDp).
-    assert (Hpcb : RiscvMachine.getPc m2 = pcZ 0x3068) by exact Hpcp.
-    assert (Hcfg : h_pmpcfg0 h22p = cfgP1).
-    { destruct Hppp as (_ & Hp2). apply Hp2. rewrite Hpcb. vm_compute. intro E. discriminate E. }
-    rewrite Hcfg in HUp.
-    assert (Hv : getr (reduce m2) 11 = msgw 0) by (rewrite E4 in H11; rewrite H11; exact kb0_msgw).
-    assert (Hv' : Utility.reg_eqb (msgw 0) (ZToReg (-1)) = false) by (rewrite <- kb0_msgw; exact kb0_reg_ne_m1).
-    rewrite Esp.
-    pose proof (cons_msg_out_b m2 h22p mc2p (msgw 0) Hok2 HUp Hpcb Hnnp H1p Hv Hv') as Hu.
-    rewrite Hlgm in Hu. exact Hu.
+  destruct HP3c as (curp & ctxs & qs & R & m2 & mc2 & h22 & Es & HD & Hpa & Huh & Hnn & Hus & Hca & Hpp & Hab & E1 & HDI & HU & Hdom & Hpc & H1 & Hlgm & _).
+  refine (conj (conj HP3 (conj H11 Hrest)) _).
+  exists m2, mc2, h22. refine (conj Es (conj Hlgm _)).
+  assert (Hok2 : @hw_ok 32 h22) by exact (dyn_hw_ok _ _ _ _ _ _ _ _ HD).
+  assert (Hpcb : RiscvMachine.getPc m2 = pcZ 0x3068) by exact Hpc.
+  assert (Hcfg : h_pmpcfg0 h22 = cfgP1).
+  { destruct Hpp as (_ & Hp2). apply Hp2. rewrite Hpcb. vm_compute. intro E. discriminate E. }
+  rewrite Hcfg in HU.
+  rewrite Es in H11. cbn [mpbase getMachine] in H11.
+  assert (Hv : getr (reduce m2) 11 = msgw 0) by (rewrite H11; exact kb0_msgw).
+  assert (Hv' : Utility.reg_eqb (msgw 0) (ZToReg (-1)) = false) by (rewrite <- kb0_msgw; exact kb0_reg_ne_m1).
+  rewrite Es.
+  pose proof (cons_msg_out_b m2 h22 mc2 (msgw 0) Hok2 HU Hpcb Hnn H1 Hv Hv') as Hu.
+  rewrite Hlgm in Hu. exact Hu.
 Qed.
 
 End FinalL.
