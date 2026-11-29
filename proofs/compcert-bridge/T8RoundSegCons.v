@@ -28,9 +28,9 @@ Definition PostCa (R : regset) : st -> Prop := fun s2 =>
 Definition PostCb (R : regset) : st -> Prop := fun s2 =>
   srel addrc (C11 Hp R) s2 /\ mrel addrc (mC m0) s2 /\ Rz s2.
 
-Definition LICA : list (list InstructionI) := [[Addi 10 0 0]; [Jal 1 48]].
+Definition LICA : list (list InstructionI) := [[Addi 10 0 1]; [Jal 1 48]].
 Definition LLCA : list (Memory.Mem.mem * W * list InstructionI) :=
-  [ (mC m0, ZToReg 0, [Addi 10 0 0]); (mC m0, ZToReg 0, [Jal 1 48]) ].
+  [ (mC m0, ZToReg 0, [Addi 10 0 1]); (mC m0, ZToReg 0, [Jal 1 48]) ].
 Definition LcCA : list segc := toSegs LLCA ++ [(mC m0, ZToReg (Int.unsigned Int.mone), recv_code)].
 
 Local Ltac apx f := solve [ eapply f; try eassumption ].
@@ -43,9 +43,9 @@ Proof.
   intros s Hz S0 M0.
   vm_compute in HLay. injection HLay as Hls. subst ls.
   unfold LcCA, LLCA, toSegs. cbn [map app fst snd].
-  assert (A1 : ops_ok (ge Hp) addrc symtab R (Paddiw X10 X0 (Int.repr 0))) by exact (ch4 Hp R).
-  assert (A2 : exec_instr (ge Hp) (fmain Hp) (Paddiw X10 X0 (Int.repr 0)) R (mC m0) = Next (C5 R) (mC m0)) by exact (cs4 Hp m0 R).
-  refine (sx 4 R (mC m0) (Paddiw X10 X0 (Int.repr 0)) _ (C5 R) (mC m0) _ (PostCa R) HR ltac:(lia) eq_refl (or_introl A1)
+  assert (A1 : ops_ok (ge Hp) addrc symtab R (Paddiw X10 X0 (Int.repr 1))) by exact (ch4 Hp R).
+  assert (A2 : exec_instr (ge Hp) (fmain Hp) (Paddiw X10 X0 (Int.repr 1)) R (mC m0) = Next (C5 R) (mC m0)) by exact (cs4 Hp m0 R).
+  refine (sx 4 R (mC m0) (Paddiw X10 X0 (Int.repr 1)) _ (C5 R) (mC m0) _ (PostCa R) HR ltac:(lia) eq_refl (or_introl A1)
             ltac:(vm_compute; reflexivity) A2 _ s Hz S0 M0).
   intros s1 Hz1 S1 M1.
   assert (B0 : (C5 R) PC = Vptr bmain (Ptrofs.repr 5)) by exact (CPC5 Hp R HR).

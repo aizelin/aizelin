@@ -105,8 +105,8 @@ Proof.
     by (intros mp0 Hp0 Hi; exact (ufetchable_ecall_cons m1 cfgP1 h21 mp0 HE eq_refl Hi Hp0)).
   assert (Hs'10 : getr s' 10 = ZToReg 0).
   { rewrite Heq.
-    change [Auipc 2 20480; Addi 2 2 0; Jal 1 16; Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4; Addi 10 0 0; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2]
-      with (List.app [Auipc 2 20480; Addi 2 2 0; Jal 1 16; Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4] [Addi 10 0 0; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2]).
+    change [Auipc 2 20480; Addi 2 2 0; Jal 1 16; Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4; Addi 10 0 1; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2]
+      with (List.app [Auipc 2 20480; Addi 2 2 0; Jal 1 16; Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4] [Addi 10 0 1; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2]).
     rewrite fold_left_app. exact (cons_tail_regs _). }
   assert (Hpc0 : Utility.reg_eqb (RiscvMachine.getPc m1) (pcZ 0x3068) = false) by (rewrite Hpc; vm_compute; reflexivity).
   eapply runsToNonDet.runsTo_weaken;

@@ -44,7 +44,7 @@ Section C3.
       ModeChain User 11 (mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User) /\
       code_invC (RiscvMachine.getMem b) (RiscvMachine.getXAddrs b) mp' /\
       Rpm DomU (of_hw h) User (start s') mp' /\ pc s' = ZToReg 0x3064 /\ getr s' 17 = ZToReg 2 /\ Rz s' /\
-      getr s' 1 = ZToReg 0x3030 /\ s' = fold_left (fun s i => redS i s) [Auipc 2 20480; Addi 2 2 0; Jal 1 16; Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4; Addi 10 0 0; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2] (reduce b).
+      getr s' 1 = ZToReg 0x3030 /\ s' = fold_left (fun s i => redS i s) [Auipc 2 20480; Addi 2 2 0; Jal 1 16; Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4; Addi 10 0 1; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2] (reduce b).
   Proof.
     set (mp0 := mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User).
     set (mem0 := RiscvMachine.getMem b). set (xa0 := RiscvMachine.getXAddrs b).
@@ -96,7 +96,7 @@ Section C3.
       as (mp4 & s4 & Hd4 & Hi4 & R4 & Hpc4 & Hz4 & HM4 & Heq4).
     (* fin de main *)
     destruct (main_rest_cons DomU (of_hw h) User mem0 xa0 s4 mp4 Hpc4 Hz4 R4 Hi4
-                (conj (uenv_cons_fetchok b c xa0 h HU Hc 10 (Addi 10 0 0) eq_refl ltac:(lia)) I)
+                (conj (uenv_cons_fetchok b c xa0 h HU Hc 10 (Addi 10 0 1) eq_refl ltac:(lia)) I)
                 (uenv_cons_fetchok b c xa0 h HU Hc 11 (Jal 1 48) eq_refl ltac:(lia))
                 (conj (uenv_cons_fetchok b c xa0 h HU Hc 23 (Addi 11 0 (-1)) eq_refl ltac:(lia))
                    (conj (uenv_cons_fetchok b c xa0 h HU Hc 24 (Addi 17 0 2) eq_refl ltac:(lia)) I)))
@@ -108,8 +108,8 @@ Section C3.
       exact (chain_seq User (2 + 1 + 4) 4 mp0 mp4 Dp
                (chain_seq User (2 + 1) 4 mp0 mpJ Dc
                   (chain_seq User 2 1 mp0 mpA HdA HMA (chain_one User mpA (proj2 (proj2 RA)))) HM4) HM8).
-    - replace [Auipc 2 20480; Addi 2 2 0; Jal 1 16; Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4; Addi 10 0 0; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2]
-        with ([Auipc 2 20480; Addi 2 2 0; Jal 1 16] ++ [Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4] ++ [Addi 10 0 0; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2]) by reflexivity.
+    - replace [Auipc 2 20480; Addi 2 2 0; Jal 1 16; Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4; Addi 10 0 1; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2]
+        with ([Auipc 2 20480; Addi 2 2 0; Jal 1 16] ++ [Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4] ++ [Addi 10 0 1; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2]) by reflexivity.
       rewrite !fold_left_app, Heq8, Heq4. rewrite (crt0_eq (reduce b)).
       reflexivity.
   Qed.

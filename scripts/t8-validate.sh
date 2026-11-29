@@ -17,9 +17,10 @@ set -e
 ulimit -c 0
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$root/env/versions.env"; eval "$(opam env --switch="${OPAM_SWITCH}")"
+CONS=${CONS:-consumer-relais}   # consommateur de l'image : consumer-relais (reçoit sur l'endpoint 1, variante relais) ou consumer (endpoint 0)
 B=${1:-$HOME/risc-v/deps/bedrock2}; CC=${CCDIR:-$HOME/compcert}; OUT=${OUT:-$HOME/t8-validate}
 rm -rf "$OUT"; mkdir -p "$OUT/user" "$OUT/rocq"
-OUT="$OUT/user" bash "$root/scripts/build-user.sh" > "$OUT/build-user.log"
+OUT="$OUT/user" PROGS="producer $CONS" bash "$root/scripts/build-user.sh" > "$OUT/build-user.log"
 U="$OUT/user"; R="$OUT/rocq"
 flags=(-Q "$B/deps/coqutil/src/coqutil" coqutil -Q "$B/deps/riscv-coq/src/riscv" riscv
        -Q "$CC/lib" compcert.lib -Q "$CC/common" compcert.common -Q "$CC/riscV" compcert.riscV
@@ -35,11 +36,11 @@ for f in T8Sim T8Link T8Mem T8Step T8Run T8Ext T8Run2 T8ExtConf; do
   (cd "$R" && rocq c "${flags[@]}" $f.v > $f.log 2>&1) || { grep -v "^Warning" "$R/$f.log" | head -30; echo "ÉCHEC : $f" >&2; exit 1; }
 done
 gen Producer "$U/producer.json" "$U/producer.elf" "$U/producer.bin" "$R/T8Producer.v"
-gen Consumer "$U/consumer.json" "$U/consumer.elf" "$U/consumer.bin" "$R/T8Consumer.v"
+gen Consumer "$U/$CONS.json" "$U/$CONS.elf" "$U/$CONS.bin" "$R/T8Consumer.v"
 # Recoupement de l'imprimeur (TargetPrinter.ml) : le texte .s doit dire la même chose que l'AST ; sortie identique.
 gen Producer "$U/producer.json" "$U/producer.elf" "$U/producer.bin" "$R/T8Cross.v" --s "$U/producer.s"
 cmp "$R/T8Producer.v" "$R/T8Cross.v"
-gen Consumer "$U/consumer.json" "$U/consumer.elf" "$U/consumer.bin" "$R/T8Cross.v" --s "$U/consumer.s"
+gen Consumer "$U/$CONS.json" "$U/$CONS.elf" "$U/$CONS.bin" "$R/T8Cross.v" --s "$U/$CONS.s"
 cmp "$R/T8Consumer.v" "$R/T8Cross.v"
 # L3 (T8Real : ia contre MinimalMMIO / PrivPlatform) et L2 (T8Kernel : aller-retour du noyau -> ecall_contract).
 # Demandent le dossier processor de bedrock2 construit (PrivPlatform) ; T8Kernel demande en plus les .vo du noyau (KB, produits
@@ -246,8 +247,8 @@ cp "$U/producer.bin" "$R/producer.mut.bin"; printf 'p' | dd of="$R/producer.mut.
 gen Producer "$U/producer.json" "$U/producer.elf" "$R/producer.mut.bin" "$R/T8Neg.v" > /dev/null
 neg "octet de donnée du producteur modifié"
 # (d) le consommateur : un octet du code
-cp "$U/consumer.bin" "$R/consumer.mut.bin"; printf '\x13' | dd of="$R/consumer.mut.bin" bs=1 seek=$((0x3038 - 0x3000)) conv=notrunc 2>/dev/null
-gen Consumer "$U/consumer.json" "$U/consumer.elf" "$R/consumer.mut.bin" "$R/T8Neg.v" > /dev/null
+cp "$U/$CONS.bin" "$R/consumer.mut.bin"; printf '\x13' | dd of="$R/consumer.mut.bin" bs=1 seek=$((0x3038 - 0x3000)) conv=notrunc 2>/dev/null
+gen Consumer "$U/$CONS.json" "$U/$CONS.elf" "$R/consumer.mut.bin" "$R/T8Neg.v" > /dev/null
 neg "octet du code du consommateur modifié"
 # (e) une constante de l'AST dumpé : le premier `addi x8, x8, 1` du producteur devient `addi x8, x8, 2` ;
 #     la compilation Rocq DOIT échouer (le binaire dit 1), et le recoupement avec le .s DOIT donner un DIFF.

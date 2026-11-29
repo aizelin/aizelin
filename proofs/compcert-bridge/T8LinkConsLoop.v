@@ -5,7 +5,7 @@
       à l'[ecall] de [sys_yield] (0x3074) : 6 pas ([Addi 10 11 0], [Jalr 0 1 0], [Addi 31 0 -1], [Beq 10 31 20] pris, [Jal 1 40],
       [Addi 17 0 0]) ; [x17 = 0], [x1 = 0x304c].
     - [segment_cons_back] : de la reprise après [sys_yield] (pc 0x3078, [x1 = 0x304c]) à l'[ecall] de [sys_recv] (0x3064) : 6 pas
-      ([Jalr 0 1 0], [Jal 0 -36], [Addi 10 0 0], [Jal 1 48], [Addi 11 0 -1], [Addi 17 0 2]) ; [x17 = 2], [x10 = 0], [x11 = 0xFFFFFFFF],
+      ([Jalr 0 1 0], [Jal 0 -36], [Addi 10 0 1], [Jal 1 48], [Addi 11 0 -1], [Addi 17 0 2]) ; [x17 = 2], [x10 = 1], [x11 = 0xFFFFFFFF],
       [x1 = 0x3030].
     Aucun accès mémoire.  [ufetchable_ecall_cons_yield] : l'[ecall] de 0x3074 est lisible. *)
 From Coq Require Import ZArith List Lia Bool.
@@ -200,7 +200,7 @@ Section ConsLoop.
       ModeChain User 6 (mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User) /\
       code_invC (RiscvMachine.getMem b) (RiscvMachine.getXAddrs b) mp' /\
       Rpm DomU (of_hw h) User (start s') mp' /\ pc s' = ZToReg 0x3064 /\ getr s' 17 = ZToReg 2 /\
-      getr s' 10 = ZToReg 0 /\ getr s' 11 = ZToReg (-1) /\ getr s' 1 = ZToReg 0x3030 /\ Rz s' /\ s' = fredR Lcback (reduce b).
+      getr s' 10 = ZToReg 1 /\ getr s' 11 = ZToReg (-1) /\ getr s' 1 = ZToReg 0x3030 /\ Rz s' /\ s' = fredR Lcback (reduce b).
   Proof.
     set (mp0 := mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User).
     set (xa := RiscvMachine.getXAddrs b).
@@ -232,15 +232,15 @@ Section ConsLoop.
     set (sK := mkst (regs (setr sJ 0 (Utility.add (pc sJ) (ZToReg 4)))) (Utility.add (pc sJ) (ZToReg (-36))) (Utility.add (pc sJ) (ZToReg (-36)))) in *.
     assert (HpcK : pc sK = ZToReg 0x3028) by (subst sK; cbn [pc]; rewrite HpcJ, zadd_zreg; reflexivity).
     assert (HzK : Rz sK) by (subst sK; exact (Rz_mkst _ _ _ (Rz_setr _ 0 _ ltac:(lia) HzJ))).
-    (* Addi 10 0 0 *)
-    set (lA := [Addi 10 0 0]).
+    (* Addi 10 0 1 *)
+    set (lA := [Addi 10 0 1]).
     assert (HlA : all_rf lA) by (cbn; repeat split; lia).
     destruct (straight_lineC DomU (of_hw h) User (RiscvMachine.getMem b) xa lA 0x3028 sK mpK HlA ltac:(lia) ltac:(cbn; lia) HpcK RK HiK
-                (conj (uenv_cons_fetchok b c xa h HU Hc 10 (Addi 10 0 0) eq_refl ltac:(lia)) I))
+                (conj (uenv_cons_fetchok b c xa h HU Hc 10 (Addi 10 0 1) eq_refl ltac:(lia)) I))
       as (mpA & HdA & HiA & RA & HMA).
     set (sA := run_red lA sK) in *.
     assert (HpcA : pc sA = ZToReg 0x302c) by (subst sA lA; cbn [run_red fold_left red]; rewrite pc_adv, pc_setr, HpcK, zadd_zreg; reflexivity).
-    assert (H10A : getr sA 10 = ZToReg 0).
+    assert (H10A : getr sA 10 = ZToReg 1).
     { subst sA lA. cbn [run_red fold_left red]. rewrite gs_same by lia. rewrite getr_zero, zadd_zreg. reflexivity. }
     assert (HzA : Rz sA) by (subst sA; exact (Rz_run_red lA sK HlA HzK)).
     (* Jal 1 48 *)
@@ -251,7 +251,7 @@ Section ConsLoop.
       as (mpM & HdM & HiM & RM).
     set (sM := mkst (regs (setr sA 1 (Utility.add (pc sA) (ZToReg 4)))) (Utility.add (pc sA) (ZToReg 48)) (Utility.add (pc sA) (ZToReg 48))) in *.
     assert (HpcM : pc sM = ZToReg 0x305c) by (subst sM; cbn [pc]; rewrite HpcA, zadd_zreg; reflexivity).
-    assert (H10M : getr sM 10 = ZToReg 0) by (subst sM; rewrite getr_mkstset_o by lia; exact H10A).
+    assert (H10M : getr sM 10 = ZToReg 1) by (subst sM; rewrite getr_mkstset_o by lia; exact H10A).
     assert (H1M : getr sM 1 = ZToReg 0x3030) by (subst sM; rewrite getr_mkstset_s by lia; rewrite HpcA, zadd_zreg; reflexivity).
     assert (HzM : Rz sM) by (subst sM; exact (Rz_mkst _ _ _ (Rz_setr _ 1 _ ltac:(lia) HzA))).
     (* Addi 11 0 -1 ; Addi 17 0 2 *)
@@ -283,7 +283,7 @@ Section ConsLoop.
     - assert (EJ : redR (Jalr 0 1 0) s = sJ).
       { subst sJ. cbn [redR]. rewrite (jv_constC s 0x304c (or_intror eq_refl) H1), H1. reflexivity. }
       assert (EK : redR (Jal 0 (-36)) sJ = sK) by reflexivity.
-      assert (EA : redR (Addi 10 0 0) sK = sA) by reflexivity.
+      assert (EA : redR (Addi 10 0 1) sK = sA) by reflexivity.
       assert (EM : redR (Jal 1 48) sA = sM) by reflexivity.
       unfold fredR, Lcback. cbn [fold_left]. rewrite EJ, EK, EA, EM. subst lC. reflexivity.
   Qed.
