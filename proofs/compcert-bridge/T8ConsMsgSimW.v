@@ -56,20 +56,20 @@ Require KHwOut.
 Local Notation word := (bits 32).
 
 
-Lemma wspec_cons_head (qs : list (list word * list word)) (a w : word) (r : list word) (Hq : KOut.q0of qs = w :: r) :
-  Wspec imgP 1%nat qs a (ZToReg 2 : word) (ZToReg 0 : word) = w.
+Lemma wspec_cons_head (qs : list (list word * list word)) (a w : word) (r : list word) (Hq : KOut.q1of qs = w :: r) :
+  Wspec imgP 1%nat qs a (ZToReg 2 : word) (ZToReg 1 : word) = w.
 Proof.
   unfold Wspec.
-  replace (andb (Z.eqb (Zmod.unsigned (ZToReg 2 : word)) 2) (Nat.ltb (W2N (ZToReg 0 : word)) (pr_nen imgP))) with true by (vm_compute; reflexivity).
-  replace (Nat.eqb (W2N (nth (W2N (ZToReg 0 : word)) (pr_dsts imgP) (bits.of_Z 32 0))) (W2N (nth 1%nat (pr_doms imgP) (bits.of_Z 32 0)))) with true
+  replace (andb (Z.eqb (Zmod.unsigned (ZToReg 2 : word)) 2) (Nat.ltb (W2N (ZToReg 1 : word)) (pr_nen imgP))) with true by (vm_compute; reflexivity).
+  replace (Nat.eqb (W2N (nth (W2N (ZToReg 1 : word)) (pr_dsts imgP) (bits.of_Z 32 0))) (W2N (nth 1%nat (pr_doms imgP) (bits.of_Z 32 0)))) with true
     by (vm_compute; reflexivity).
-  replace (W2N (ZToReg 0 : word)) with 0%nat by (vm_compute; reflexivity).
-  unfold KOut.q0of in Hq. rewrite Hq. reflexivity.
+  replace (W2N (ZToReg 1 : word)) with 1%nat by (vm_compute; reflexivity).
+  unfold KOut.q1of in Hq. rewrite Hq. reflexivity.
 Qed.
 
 Lemma wspec_cons_log (qs : list (list word * list word)) (a : word) (lg del q : list word) (Hlg : lg = (del ++ q)%list)
-  (Hq : KOut.q0of qs = q) (w : word) (r : list word) (Hqw : q = w :: r) :
-  Wspec imgP 1%nat qs a (ZToReg 2 : word) (ZToReg 0 : word) = w /\ nth (Datatypes.length del) lg (ZToReg 0 : word) = w.
+  (Hq : KOut.q1of qs = q) (w : word) (r : list word) (Hqw : q = w :: r) :
+  Wspec imgP 1%nat qs a (ZToReg 2 : word) (ZToReg 1 : word) = w /\ nth (Datatypes.length del) lg (ZToReg 0 : word) = w.
 Proof.
   split.
   - exact (wspec_cons_head qs a w r (eq_trans Hq Hqw)).

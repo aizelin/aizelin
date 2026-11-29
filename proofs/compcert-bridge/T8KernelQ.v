@@ -1,4 +1,4 @@
-(** * T8 : le premier état utilisateur du consommateur a le premier octet du producteur dans la file 0 *)
+(** * T8 : le premier état utilisateur du consommateur a le premier octet du producteur dans la file 0 et la file 1 vide (relais N=3) *)
 Require Import Coq.Lists.List.
 Require Import coqutil.Decidable.
 Require Import bedrock2.NotationsCustomEntry coqutil.Macros.WithBaseName.
@@ -60,7 +60,7 @@ Theorem kernel_switch_first_user_q (mb : RiscvMachine.RiscvMachine) (h : HW) :
          CtxAll (pr_npn imgP) ctxs1 /\ PmpPc (RiscvMachine.getPc m1) h21 /\
          AbsRun imgP (cs_of (Wd 0) ctxs_img qs_img) (cs_of curp1 ctxs1 qs1) /\
          W2N curp1 = 1%nat /\ RiscvMachine.getPc m1 = ZToReg 0x3000 /\ h_pmpcfg0 h21 = cfgP1 /\ DiffInv ctxs1 /\
-         KOut.q0of qs1 = [msgw 0]).
+         KOut.q0of qs1 = [msgw 0] /\ KOut.q1of qs1 = []).
 Proof.
   intros Hok DB Hhi s0 Hs0.
   assert (Hc : ZToReg 0x840 = ctx_of (pr_cbase imgP) (W2N (Wd 0))) by (vm_compute; reflexivity).
@@ -94,7 +94,8 @@ Proof.
   assert (Hb3 : decode (entry_ctxs (W2N (Wd 0)) (getRegs b_in) h1' ctxs_img) (W2N (Wd 0)) (pr_nen imgP) = AbsKernel.Act 0%nat (AbsKernel.Send 0%nat)) by exact Hb2.
   rewrite Hb3 in Hag1.
   pose proof (KOut.agree_send ctxs1 (entry_ctxs (W2N (Wd 0)) (getRegs b_in) h1' ctxs_img) qs1 qs_img Hag1
-                ltac:(vm_compute; reflexivity)) as (Hq0 & _).
+                ltac:(vm_compute; reflexivity)) as (Hq0 & Hq1 & _).
+  assert (Hq1' : KOut.q1of qs1 = []) by (rewrite Hq1; vm_compute; reflexivity).
   assert (Hq0' : KOut.q0of qs1 = [msgw 0]) by (rewrite Hq0; f_equal; exact Hn11).
   exists curp1, ctxs1, qs1, R1, m1, mc1, h21.
   rewrite KOut.img_npn in Hlen, Hcurlt, Hcur1. cbn in Hlen.
@@ -115,7 +116,7 @@ Proof.
   rewrite Nat.add_0_r in Hoth.
   assert (Hn0 : nth (36 * W2N curp1) ctxs1 (bits.of_Z 32 0) = nth (36 * W2N curp1) ctxs_img (bits.of_Z 32 0)).
   { rewrite (Htu (36 * W2N curp1)%nat ltac:(rewrite Hle; lia) ltac:(rewrite Hm; discriminate) ltac:(lia)). exact (Hoth _ _). }
-  refine (conj Hs1 (conj HD1 (conj Hpa1 (conj Huh1 (conj Hnn1 (conj Hus1 (conj Hca1 (conj Hpp1 (conj Hab1 (conj E1 (conj _ (conj _ (conj HDI Hq0'))))))))))))).
+  refine (conj Hs1 (conj HD1 (conj Hpa1 (conj Huh1 (conj Hnn1 (conj Hus1 (conj Hca1 (conj Hpp1 (conj Hab1 (conj E1 (conj _ (conj _ (conj HDI (conj Hq0' Hq1')))))))))))))).
   - rewrite Hpc1, Hn, E1. vm_compute. reflexivity.
   - rewrite (dyn_pmpcfg imgP curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1), Hn0, E1. vm_compute. reflexivity.
 Qed.

@@ -71,7 +71,7 @@ Local Notation pcm s := (RiscvMachine.getPc (getMachine (mpbase s))).
 (** [goodO_step_m] (KOut) avec le journal de l'état suivant : [logOf s' = phase_log ...]. *)
 Lemma goodO_step_log k s : GoodO k s ->
   UT s (fun t => t.(mpmode) = Machine /\
-    RT t (fun s' => ((GoodO k s' /\ (muS s' < muS s)%nat) \/ GoodO (S k) s') /\
+    RT t (fun s' => ((GoodO k s' /\ (muS k s' < muS k s)%nat) \/ GoodO (S k) s') /\
                     logOf s' = phase_log (pcm s) (RiscvMachine.getRegs (getMachine (mpbase s))) (outlog k))).
 Proof.
   intros Hg. destruct Hg as (curp & ctxs & qs & R & m0 & mc0 & h0 & -> & HD & Hpmp & Hhi & Hnpc & Hu & Hctx & Hpcc & Hlog & HA).
@@ -91,11 +91,11 @@ Proof.
   cbn [List.length] in H. lia.
 Qed.
 
-Theorem goodO_reach_D k d : forall s, GoodO k s -> (muS s <= d)%nat ->
+Theorem goodO_reach_D k d : forall s, GoodO k s -> (muS k s <= d)%nat ->
   runsTo XS s (fun s' => GoodO k s' /\ pcm s' = pcZ 0x3068).
 Proof.
   induction d as [|d IH]; intros s Hg Hm.
-  - exfalso. pose proof (mu_bounds (pcm s)) as Hb. unfold muS in Hm. lia.
+  - exfalso. pose proof (mu_bounds k (RiscvMachine.getRegs (getMachine (mpbase s))) (pcm s)) as Hb. unfold muS in Hm. lia.
   - destruct (Utility.reg_eqb (pcm s) (pcZ 0x3068)) eqn:E.
     + apply runsToDone. split; [exact Hg|]. change (Utility.reg_eqb _ _) with (Zmod.eqb (pcm s) (pcZ 0x3068)) in E. apply Zmod.eqb_eq in E. exact E.
     + refine (UT_XS s _ _ (goodO_step_log k s Hg) _). intros t (_ & Hrt).
@@ -163,8 +163,8 @@ Proof.
   intros Hok Hregs k s Hs.
   eapply runsTo_trans; [exact (system_output_live h regs Hok Hregs k s Hs)|].
   intros t Ht.
-  pose proof (mu_bounds (pcm t)) as Hb.
-  eapply runsTo_weaken; [exact (goodO_reach_D k 6 t Ht ltac:(unfold muS; lia))|].
+  pose proof (mu_bounds k (RiscvMachine.getRegs (getMachine (mpbase t))) (pcm t)) as Hb.
+  eapply runsTo_weaken; [exact (goodO_reach_D k 12 t Ht ltac:(unfold muS; lia))|].
   intros u (Hu & Hpc).
   destruct (cons_recv_write k u Hu Hpc) as (m2 & mc2 & h22 & Eu & Hl & Hr & HT).
   subst u. cbn [mpbase getMachine] in Hpc. exists m2, mc2, h22.
