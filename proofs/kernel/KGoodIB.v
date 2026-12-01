@@ -31,7 +31,7 @@ Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT proce
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
   processor.KernelUser processor.KernelConf processor.KernelConf2 processor.KernelPhase processor.Transfer processor.KernelProt.
 Require Import processor.KernelProgs processor.KernelUT processor.KernelUProd processor.KernelUCons processor.KernelUSys processor.KernelUserNI processor.KernelUnch processor.KernelUSysR.
-Require Import KChain9 KStepIA KIrqCycle KNodeInv KUserAl KNodeInvA KLoopI KSafeGI KTrapAnyR KDynBC KStepIAA.
+Require Import KChain9 KStepIA KIrqCycle KNodeInv KUserAl KNodeInvA KLoopI KSafeGI KTrapAnyR KDynBC KStepIAA KExitCsr KSiteExt.
 Require Import riscv.Platform.FE310ExtSpec.
 Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.MinimalMMIO riscv.Spec.Primitives.
 Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
@@ -68,8 +68,13 @@ Proof.
   unfold cons_out. destruct (Utility.reg_eqb (getReg regs 11) (ZToReg (-1))); reflexivity.
 Qed.
 
+(** Le journal de phase ne lit que le registre 11 : deux tables qui s'accordent sur ses valeurs donnent le même journal. *)
+Lemma phase_log_agree pc (r1 r2 : @Interface.map.rep Z word KCompile.localsL32) lg :
+  getReg r1 11 = getReg r2 11 -> phase_log pc r1 lg = phase_log pc r2 lg.
+Proof. intros H. unfold phase_log, cons_out. rewrite H. reflexivity. Qed.
+
 Section GoodIB.
-  Context {UC : UCon}.
+  Context {UC : UCon} {SE : SiteExt UC}.
   Local Notation USt3 := (@ust UC).
   Local Notation slot ctxs q k := (nth (36 * q + k) ctxs (bits.of_Z 32 0)).
   Local Notation Regs u := (RiscvMachine.getRegs (getMachine (mpbase u))).
@@ -79,7 +84,7 @@ Section GoodIB.
   (** À la reprise de [p0] dans l'état [r] : mode U, même [C.erase] des CSR, mêmes registres, même pc et même [nextPc]. *)
   Definition ResumeRelB (u r : MPrivMachine) : Prop :=
     mpmode r = User /\ C.erase (mpcsrs u) = C.erase (mpcsrs r) /\
-    Regs u = Regs r /\ Pc u = Pc r /\ NPc u = NPc r.
+    C.RegAgree (Regs u) (Regs r) /\ Pc u = Pc r /\ NPc u = NPc r.
 
   (** La phase restante de l'état interrompu [u] (CSR [of_hw hu]) : elle s'arrête sur un trap du site, avec le journal
       de la phase depuis [u]. *)
@@ -95,7 +100,8 @@ Section GoodIB.
     NPc u = Zmod.add (Pc u) (bits.of_Z 32 4) /\
     (forall a, In a (RiscvMachine.getXAddrs (getMachine (mpbase u))) -> XProg a) /\
     (forall x, Acc cs0 x -> map.get (RiscvMachine.getMem (getMachine (mpbase u))) x = map.get (RiscvMachine.getMem m0) x) /\
-    PmpC (cfg_of_snip (Zmod.unsigned (nth (36 * p0) ctxs (bits.of_Z 32 0)))) hu.
+    PmpC (cfg_of_snip (Zmod.unsigned (nth (36 * p0) ctxs (bits.of_Z 32 0)))) hu /\
+    getReg (Regs u) 2 = slot ctxs p0 2.
 
   (** Le corps commun : un état [s] de mode U, bon pour le noyau, dont le contexte sauvé de [p0] est celui de [u].
       [CfgInj] : les configurations PMP des processus sont deux à deux distinctes (conservée par le noyau, [W0Same]). *)
@@ -105,7 +111,7 @@ Section GoodIB.
     PmpAny h0 /\ UHi (RiscvMachine.getMem m0) /\
     RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4) /\
     (p0 < pr_npn P)%nat /\ CtxAllI (pr_npn P) p0 ctxs /\ CfgInj (pr_npn P) ctxs /\
-    PendingB p0 ctxs m0 u cs0 hu.
+    PendingB p0 ctxs m0 u cs0 hu /\ CsrKeep (of_hw hu) (of_hw h0) /\ r_meie (of_hw h0) = 0.
 
   (** Processus courant [<> p0] : un point sain pour le pc courant. *)
   Definition GoodIBn (P : Params) (s : MPrivMachine) : Prop :=
