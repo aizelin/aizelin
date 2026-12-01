@@ -22,10 +22,10 @@ Require Import coqutil.Decidable.
 Require Import riscv.Spec.Decode riscv.Utility.Words32Naive riscv.Utility.DefaultMemImpl32 riscv.Utility.Monads.
 Require Import riscv.Utility.Utility riscv.Spec.Machine.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Platform.MetricLogging.
-Require Import KCompile KChain4 KChain6 KChain8 KReset KUCon KAccReg KSafeGI KSafeGOI.
+Require Import Kernel KCompile KChain4 KChain6 KChain8 KReset KUCon KAccReg KSafeGI KSafeGOI KCfgInj.
 Require KHwMie.
 Require Import processor.PrivPlatform processor.CsrSpec processor.PmpSpec processor.KernelConf processor.KernelUserNI
-  processor.KernelUProd processor.KernelPmpProc processor.KernelUSysR processor.KernelPhase.
+  processor.KernelUProd processor.KernelPmpProc processor.KernelPmpSnip processor.KernelUSysR processor.KernelPhase.
 Require Import riscv.Platform.FE310ExtSpec.
 Require Import coqutil.Map.Interface.
 
@@ -103,7 +103,7 @@ Section FrameL4.
     forall x : word, pr_lo P <= Zmod.unsigned x -> map.get tm x <> None -> map.get (Mm sf) x = map.get tm x.
   Proof.
     intros HS2 HD HC x Hx Hnn.
-    destruct HC as (curp' & ctxs' & qs' & R' & m' & mc' & h2 & Hs & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & Hfr).
+    destruct HC as (curp' & ctxs' & qs' & R' & m' & mc' & h2 & Hs & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & Hfr & _).
     assert (Hm : Mm sf = RiscvMachine.getMem m') by (rewrite Hs; reflexivity).
     rewrite Hm. apply Hfr; [ | exact Hnn ].
     intros HK. pose proof (kfoot_lt P curp ctxs qs R m mc h x HS2 HD HK). lia.
@@ -125,9 +125,74 @@ Section FrameL4.
     rewrite <- E1 in Hnn.
     exact (eq_trans (cyc_high_frame P p0 curp ctxs qs R m0 mc0 h0 (Mm t) sf HS2 HD HC x Hx Hnn) E1).
   Qed.
+  (** Au-dessus de [pr_lo P], aucune empreinte admissible du noyau. *)
+  Lemma kfoot_hi_not (P : Params) (HS2 : Stat2 P) curp2 ctxs2 qs2 (x : word) :
+    length ctxs2 = (36 * pr_npn P)%nat -> length qs2 = pr_nen P ->
+    (forall uf, In uf qs2 -> (length (fst uf) + length (snd uf) = pr_capn P)%nat) ->
+    pr_lo P <= Zmod.unsigned x -> ~ KFoot P curp2 ctxs2 qs2 x.
+  Proof.
+    intros Hl1 Hl2 Hinv Hx HK.
+    destruct HS2 as (HS & _ & _).
+    destruct P as [pf shi slo cur cbase qbase tdom tsrc tdst ne cap doms srcs dsts npn nen capn R00 entry ie it lo].
+    cbv [Stat] in HS. cbn [pr_lo pr_npn pr_nen pr_capn] in *.
+    destruct HS as (_ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & Hklt).
+    refine (Z.lt_irrefl _ (Z.le_lt_trans _ _ _ Hx (Hklt curp2 ctxs2 qs2 Hl1 Hl2 Hinv x _))).
+    unfold Kset. left. exact HK.
+  Qed.
+
+  (** Au-dessus de [pr_lo P], le cycle du noyau ne crée ni ne perd aucun octet défini : la mémoire d'arrivée est celle
+      du trap, domaine compris ([cyc_high_frame] ne couvrait que les octets définis). *)
+  Lemma cyc_hi_eq (P : Params) p0 curp ctxs qs R m mc h tm sf :
+    Stat2 P -> Dyn P curp ctxs qs R m mc h -> CycPostI P p0 curp ctxs qs tm sf ->
+    forall x : word, pr_lo P <= Zmod.unsigned x -> map.get (Mm sf) x = map.get tm x.
+  Proof.
+    intros HS2 HD HC x Hx.
+    destruct (map.get tm x) as [v|] eqn:E.
+    - pose proof (cyc_high_frame P p0 curp ctxs qs R m mc h tm sf HS2 HD HC x Hx ltac:(rewrite E; discriminate)) as H.
+      rewrite E in H. exact H.
+    - destruct (map.get (Mm sf) x) as [w|] eqn:E2; [ | reflexivity ].
+      exfalso.
+      destruct HC as (curp' & ctxs' & qs' & R' & m' & mc' & h2 & Hs & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & Hfr & Hdom & _).
+      assert (Hm : Mm sf = RiscvMachine.getMem m') by (rewrite Hs; reflexivity).
+      refine (Hdom x (fun c2 x2 q2 Hl1 Hl2 Hq => kfoot_hi_not P HS2 c2 x2 q2 x Hl1 Hl2 Hq Hx) _ E).
+      rewrite <- Hm, E2. discriminate.
+  Qed.
+
+  (** Phase d'un autre processus puis cycle du noyau : la partie de [Acc cs0] au-dessus de [pr_lo P] est celle de la
+      mémoire de départ, sans hypothèse de domaine. *)
+  Lemma acc_hi_after_cycle_eq (P : Params) p0 curp ctxs qs R (m0 : RiscvMachine.RiscvMachine) mc0 h0
+    (t sf : MPrivMachine) (hu : HW) c0 :
+    Stat2 P -> Dyn P curp ctxs qs R m0 mc0 h0 ->
+    TrapRam h0 (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) t ->
+    CycPostI P p0 curp ctxs qs (Mm t) sf ->
+    PmpC c0 hu -> (c0 = cfgP0 \/ c0 = cfgP1 \/ c0 = cfgP2) -> h_pmpcfg0 h0 <> c0 ->
+    forall x : word, Acc (of_hw hu) x -> pr_lo P <= Zmod.unsigned x ->
+      map.get (Mm sf) x = map.get (RiscvMachine.getMem m0) x.
+  Proof.
+    intros HS2 HD HT HC Hp Hc Hne x Hacc Hx.
+    pose proof (phase_acc_frame h0 hu _ _ t c0 HT Hp Hc Hne x Hacc) as E1.
+    exact (eq_trans (cyc_hi_eq P p0 curp ctxs qs R m0 mc0 h0 (Mm t) sf HS2 HD HC x Hx) E1).
+  Qed.
+
+  (** La même, la configuration de [p0] étant celle de son contexte et les configurations distinctes ([CfgInj]). *)
+  Lemma acc_hi_after_cycle_inj (P : Params) p0 curp ctxs qs R (m0 : RiscvMachine.RiscvMachine) mc0 h0
+    (t sf : MPrivMachine) (hu : HW) :
+    Stat2 P -> Dyn P curp ctxs qs R m0 mc0 h0 -> CfgInj (pr_npn P) ctxs -> (p0 < pr_npn P)%nat -> W2N curp <> p0 ->
+    PmpC (cfg_of_snip (Zmod.unsigned (nth (36 * p0) ctxs (bits.of_Z 32 0)))) hu ->
+    TrapRam h0 (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) t ->
+    CycPostI P p0 curp ctxs qs (Mm t) sf ->
+    forall x : word, Acc (of_hw hu) x -> pr_lo P <= Zmod.unsigned x ->
+      map.get (Mm sf) x = map.get (RiscvMachine.getMem m0) x.
+  Proof.
+    intros HS2 HD HI Hp0 Hne Hp HT HC.
+    destruct (Dyn_cfg_ne P curp ctxs qs R m0 mc0 h0 p0 HD HI Hp0 Hne) as (Hne' & Hc).
+    exact (acc_hi_after_cycle_eq P p0 curp ctxs qs R m0 mc0 h0 t sf hu _ HS2 HD HT HC Hp Hc Hne').
+  Qed.
 End FrameL4.
 
 Print Assumptions xs_img2_low.
 Print Assumptions phase_acc_frame.
 Print Assumptions phase_xa_eq.
 Print Assumptions acc_hi_after_cycle.
+Print Assumptions cyc_hi_eq.
+Print Assumptions acc_hi_after_cycle_inj.
