@@ -34,7 +34,7 @@ Theorem ut_resumeC cs0 u r P :
   RiscvMachine.getRegs (getMachine (mpbase u)) = RiscvMachine.getRegs (getMachine (mpbase r)) ->
   RiscvMachine.getPc (getMachine (mpbase u)) = RiscvMachine.getPc (getMachine (mpbase r)) ->
   RiscvMachine.getNextPc (getMachine (mpbase u)) = RiscvMachine.getNextPc (getMachine (mpbase r)) ->
-  XEq (RiscvMachine.getXAddrs (getMachine (mpbase u))) (RiscvMachine.getXAddrs (getMachine (mpbase r))) ->
+  C.XSub (RiscvMachine.getXAddrs (getMachine (mpbase u))) (RiscvMachine.getXAddrs (getMachine (mpbase r))) ->
   (forall x, Acc cs0 x -> map.get (RiscvMachine.getMem (getMachine (mpbase u))) x = map.get (RiscvMachine.getMem (getMachine (mpbase r))) x) ->
   UT r (fun t2 => exists t1', (exists t1, P t1 /\ MRel cs0 t1 t1') /\
           C.RelS (C.tieOf (mpcsrs u)) (C.tieOf (mpcsrs r))

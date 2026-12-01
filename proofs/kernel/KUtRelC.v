@@ -109,10 +109,23 @@ Section ALL.
   Local Notation M := (free action result).
 
   Hypothesis Hlogind : forall n l l' a v, MMIOReadOK n l a v -> MMIOReadOK n l' a v.
-  (** [BRelT] : comme [KUtRel.BRel], sans l'égalité des traces de fuite (l'exécution ne la lit jamais). *)
+  (** Inclusion des adresses exécutables : seule la direction [b1] -> [b2] sert (une lecture d'instruction permise dans
+      [b1] l'est dans [b2]). *)
+  Definition XSub (x1 x2: list word) : Prop := forall a, List.In a x1 -> List.In a x2.
+  Lemma XSub_remove (a: word) x1 x2 : XSub x1 x2 -> XSub (removeXAddr a x1) (removeXAddr a x2).
+  Proof.
+    intros H y. unfold removeXAddr. rewrite !List.filter_In. intros (H1 & H2). exact (conj (H y H1) H2).
+  Qed.
+  Lemma XSub_inval n (a: word) x1 x2 : XSub x1 x2 -> XSub (invalidateWrittenXAddrs n a x1) (invalidateWrittenXAddrs n a x2).
+  Proof.
+    revert a. induction n as [|n IH]; intros a H; cbn [invalidateWrittenXAddrs]; [exact H|].
+    apply XSub_remove. apply IH. exact H.
+  Qed.
+  (** [BRelT] : comme [KUtRel.BRel], sans l'égalité des traces de fuite (l'exécution ne la lit jamais), et avec
+      l'inclusion (et non l'égalité) des adresses exécutables. *)
   Definition BRelT L1 L2 (b1 b2: RiscvMachine) : Prop :=
     getRegs b1 = getRegs b2 /\ getPc b1 = getPc b2 /\ getNextPc b1 = getNextPc b2 /\ getMem b1 = getMem b2 /\
-    XEq (getXAddrs b1) (getXAddrs b2) /\ (exists d, getLog b1 = d ++ L1 /\ getLog b2 = d ++ L2).
+    XSub (getXAddrs b1) (getXAddrs b2) /\ (exists d, getLog b1 = d ++ L1 /\ getLog b2 = d ++ L2).
 
   Ltac brelt_intro b1 b2 :=
     destruct b1 as [r1 p1 n1 m1 x1 l1 t1], b2 as [r2 p2 n2 m2 x2 l2 t2]; cbn;
@@ -137,12 +150,12 @@ Section ALL.
   Lemma BRelT_pc L1 L2 b1 b2 : BRelT L1 L2 b1 b2 -> getPc b1 = getPc b2. Proof. intros H. exact (proj1 (proj2 H)). Qed.
   Lemma BRelT_mem L1 L2 b1 b2 : BRelT L1 L2 b1 b2 -> getMem b1 = getMem b2.
   Proof. intros H. exact (proj1 (proj2 (proj2 (proj2 H)))). Qed.
-  Lemma BRelT_xa L1 L2 b1 b2 : BRelT L1 L2 b1 b2 -> XEq (getXAddrs b1) (getXAddrs b2).
+  Lemma BRelT_xa L1 L2 b1 b2 : BRelT L1 L2 b1 b2 -> XSub (getXAddrs b1) (getXAddrs b2).
   Proof. intros H. exact (proj1 (proj2 (proj2 (proj2 (proj2 H))))). Qed.
 
   Lemma BRelT_of_withMem L1 L2 (bu br: RiscvMachine) :
     getRegs bu = getRegs br -> getPc bu = getPc br -> getNextPc bu = getNextPc br ->
-    XEq (getXAddrs bu) (getXAddrs br) -> getLog bu = L1 -> getLog br = L2 ->
+    XSub (getXAddrs bu) (getXAddrs br) -> getLog bu = L1 -> getLog br = L2 ->
     BRelT L1 L2 (withMem (getMem br) bu) br.
   Proof.
     destruct bu as [r1 p1 n1 m1 x1 l1 t1], br as [r2 p2 n2 m2 x2 l2 t2]; cbn.
@@ -153,7 +166,7 @@ Section ALL.
     BRelT L1 L2 b1 b2 -> BRelT L1 L2 (withXAddrs (invalidateWrittenXAddrs n a (getXAddrs b1)) (withMem m b1))
                                      (withXAddrs (invalidateWrittenXAddrs n a (getXAddrs b2)) (withMem m b2)).
   Proof.
-    intros HB. pose proof (XEq_inval n a _ _ (BRelT_xa _ _ _ _ HB)) as HX.
+    intros HB. pose proof (XSub_inval n a _ _ (BRelT_xa _ _ _ _ HB)) as HX.
     revert HB. brelt_intro b1 b2.
     refine (conj eq_refl (conj eq_refl (conj eq_refl (conj eq_refl (conj HX (ex_intro _ d (conj E6 E7))))))).
   Qed.
@@ -161,7 +174,7 @@ Section ALL.
     BRelT L1 L2 b1 b2 -> BRelT L1 L2 (withXAddrs (invalidateWrittenXAddrs n a (getXAddrs b1)) (withLogItem e b1))
                                      (withXAddrs (invalidateWrittenXAddrs n a (getXAddrs b2)) (withLogItem e b2)).
   Proof.
-    intros HB. pose proof (XEq_inval n a _ _ (BRelT_xa _ _ _ _ HB)) as HX.
+    intros HB. pose proof (XSub_inval n a _ _ (BRelT_xa _ _ _ _ HB)) as HX.
     revert HB. brelt_intro b1 b2. subst l1 l2.
     refine (conj eq_refl (conj eq_refl (conj eq_refl (conj eq_refl (conj HX (ex_intro _ (e :: d) (conj eq_refl eq_refl))))))).
   Qed.
@@ -179,7 +192,7 @@ Section ALL.
     intros HB [Hx H]. split.
     - intros Hf. destruct (Hx Hf) as (A & B & C & D).
       pose proof (BRelT_xa _ _ _ _ HB) as HX. unfold isXAddr4, isXAddr1.
-      refine (conj (proj1 (HX _) A) (conj (proj1 (HX _) B) (conj (proj1 (HX _) C) (proj1 (HX _) D)))).
+      refine (conj (HX _ A) (conj (HX _ B) (conj (HX _ C) (HX _ D)))).
     - rewrite <- (BRelT_mem _ _ _ _ HB).
       destruct (Memory.load_bytes n (getMem b1) a) as [v|].
       + exists b1. exact (conj H HB).
