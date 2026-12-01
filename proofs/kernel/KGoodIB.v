@@ -37,7 +37,8 @@ Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.Minimal
 Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
 Require Import riscv.Utility.runsToNonDet.
 Require Import coqutil.Map.Interface.
-Require Import KChain8 KUCon KUtCsr KUtRel KUtRelC KIrqTransport KIrqTransportC KGood2I KSafeGOI KXProg.
+Require Import KChain8 KUCon KUtCsr KUtRel KUtRelC KIrqTransport KIrqTransportC KGood2I KSafeGOI KXProg KCfgInj.
+Require Import processor.KernelPmpSnip processor.KernelPmpProc.
 
 Open Scope Z_scope.
 
@@ -93,22 +94,30 @@ Section GoodIB.
     (forall r, In r save_regs -> getReg (Regs u) r = slot ctxs p0 (Z.to_nat r)) /\
     NPc u = Zmod.add (Pc u) (bits.of_Z 32 4) /\
     (forall a, In a (RiscvMachine.getXAddrs (getMachine (mpbase u))) -> XProg a) /\
-    (forall x, Acc cs0 x -> map.get (RiscvMachine.getMem (getMachine (mpbase u))) x = map.get (RiscvMachine.getMem m0) x).
+    (forall x, Acc cs0 x -> map.get (RiscvMachine.getMem (getMachine (mpbase u))) x = map.get (RiscvMachine.getMem m0) x) /\
+    PmpC (cfg_of_snip (Zmod.unsigned (nth (36 * p0) ctxs (bits.of_Z 32 0)))) hu.
 
-  (** Le corps commun : un état [s] de mode U, bon pour le noyau, dont le contexte sauvé de [p0] est celui de [u]. *)
+  (** Le corps commun : un état [s] de mode U, bon pour le noyau, dont le contexte sauvé de [p0] est celui de [u].
+      [CfgInj] : les configurations PMP des processus sont deux à deux distinctes (conservée par le noyau, [W0Same]). *)
   Definition IBBody (P : Params) (s : MPrivMachine) (p0 : nat) (curp : word) (ctxs : list word)
     (qs : list (list word * list word)) R (m0 : RiscvMachine.RiscvMachine) mc0 (h0 : HW) (u : MPrivMachine) (cs0 : PrivRegs) (hu : HW) : Prop :=
     s = mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User /\ Dyn P curp ctxs qs R m0 mc0 h0 /\
     PmpAny h0 /\ UHi (RiscvMachine.getMem m0) /\
     RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4) /\
-    (p0 < pr_npn P)%nat /\ CtxAllI (pr_npn P) p0 ctxs /\ PmpPc (RiscvMachine.getPc m0) h0 /\
+    (p0 < pr_npn P)%nat /\ CtxAllI (pr_npn P) p0 ctxs /\ CfgInj (pr_npn P) ctxs /\
     PendingB p0 ctxs m0 u cs0 hu.
 
   (** Processus courant [<> p0] : un point sain pour le pc courant. *)
   Definition GoodIBn (P : Params) (s : MPrivMachine) : Prop :=
     exists p0 curp ctxs qs R m0 mc0 h0 u cs0 hu,
       IBBody P s p0 curp ctxs qs R m0 mc0 h0 u cs0 hu /\ W2N curp <> p0 /\
-      USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8).
+      USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8) /\
+      PmpPc (RiscvMachine.getPc m0) h0.
+
+  (** Le cycle du noyau ramène [p0] : le corps est établi, la relation de reprise [ResumeRelB] reste à fournir. *)
+  Definition GoodIBr0 (P : Params) (s : MPrivMachine) : Prop :=
+    exists p0 curp ctxs qs R m0 mc0 h0 u cs0 hu,
+      IBBody P s p0 curp ctxs qs R m0 mc0 h0 u cs0 hu /\ W2N curp = p0.
 
   (** Reprise de [p0] elle-même. *)
   Definition GoodIBr (P : Params) (s : MPrivMachine) : Prop :=

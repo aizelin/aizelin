@@ -46,9 +46,9 @@ Section StepIB.
   Proof.
     intros HS2 HKS Hn s Hg HU HO.
     destruct Hg as (p0 & curp & ctxs & qs & R & m0 & mc0 & h0 & u & cs0 & hu & Hbody & Hcurp & Hres).
-    destruct Hbody as (Hs & HD & Hpmp & Hhi & Hnpc & Hp0 & Hctx & Hpcc & Hpend).
+    destruct Hbody as (Hs & HD & Hpmp & Hhi & Hnpc & Hp0 & Hctx & Hcfg & Hpend).
     subst s.
-    destruct Hpend as (Hu & Hcsu & HUTu & Hsm & Hpcu & Hregu & Hnpcu & Hxa & HM).
+    destruct Hpend as (Hu & Hcsu & HUTu & Hsm & Hpcu & Hregu & Hnpcu & Hxa & HM & Hpmpu).
     destruct Hres as (_ & Herase & Hrg & Hpcr & Hnpcr).
     cbn [mpbase mpcsrs mpmode getMachine] in Herase, Hrg, Hpcr, Hnpcr.
     pose proof Herase as Her. rewrite Hcsu in Her.
