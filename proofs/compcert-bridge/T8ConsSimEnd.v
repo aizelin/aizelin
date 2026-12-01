@@ -1,9 +1,9 @@
 (** * T8 : le consommateur de bout en bout, du démarrage de l image aux rondes sans message, relié à CompCert (Asm)
 
     PÉRIMÈTRE ET LIMITES. Ce fichier démontre [loop_rounds_simx_c] SOUS l hypothèse [Hq] : tout [ecall] de [sys_recv] (états
-    [ECONC]) est suivi de [NM] (registre a1 = -1 à la reprise). [Hq] est FAUSSE dès la première reprise réelle : du démarrage de
-    l image, le premier [sys_recv] du consommateur rend [msgw 0] et non 0xFFFFFFFF ([T8ConsQ.consumer_first_recv_not_nm]). Donc
-    tout énoncé sous [Hq] est VIDE pour toute exécution réelle (vrai ex falso : [T8ConsEmpty.consumer_Hq_vide]). L ancien théorème
+    [ECONC]) est suivi de [NM] (registre a1 = -1 à la reprise). Au relais N=3 la première reprise du consommateur est [NM]
+    ([T8ConsQ.consumer_first_recv_nm]) et le premier caractère n arrive à la deuxième : [Hq] est fausse dès celle-ci, donc
+    tout énoncé sous [Hq] ne vaut que pour les rondes sans message qui précèdent (l ancien [T8ConsEmpty.consumer_Hq_vide], valable pour N=2, est retiré). L ancien théorème
     final [consumer_end_to_end] (démarrage puis rondes, sous [Hq]) a été RETIRÉ pour cette raison : il n établissait rien de
     l exécution réelle du consommateur. Ce qui est établi sans [Hq] est dans [T8ConsMsgFinalL] (première réception avec message).
     Le chemin avec message ([sw] vers 0x1001200c) n a pas de sémantique CompCert ([sw_vint_stuck], docs/t8-plan.md).

@@ -215,7 +215,7 @@ Definition mA : mem := fst (Mem.alloc m0 0 16).
 Definition mB : mem := sto mA bfr 0 (Vptr bstk Ptrofs.zero).
 Definition mC : mem := sto mB bfr 4 (Vptr bcrt Ptrofs.zero).
 
-Definition n0 : int := Int.add Int.zero (Int.repr 0).
+Definition n0 : int := Int.add Int.zero (Int.repr 1).
 Definition nm1 : int := Int.add Int.zero (Int.repr (-1)).
 
 Definition Q0 : regset := rs0.
@@ -223,7 +223,7 @@ Definition Q1 : regset := nextinstr (Q0 # (IR X30) <- (Q0 (IR X2)) # (IR X2) <- 
 Definition Q2 : regset := nextinstr Q1.
 Definition Q3 : regset := nextinstr Q2.
 Definition Q4 : regset := nextinstr Q3.
-Definition Q5 : regset := nextinstr (Q4 # (IR X10) <- (Val.add (Q4 ## X0) (Vint (Int.repr 0)))).
+Definition Q5 : regset := nextinstr (Q4 # (IR X10) <- (Val.add (Q4 ## X0) (Vint (Int.repr 1)))).
 Definition Q6 : regset := (Q5 # PC <- (Genv.symbol_address ge 1%positive Ptrofs.zero)) # (IR X1) <- (Val.offset_ptr (Q5 PC) Ptrofs.one).
 Definition Q7 : regset := (set_pair (loc_external_result (ef_sig ef_recv)) (Vint Int.mone) (undef_caller_save_regs Q6)) # PC <- (Q6 (IR X1)).
 Definition Q8 : regset := nextinstr (Q7 # (IR X31) <- (Val.add (Q7 ## X0) (Vint (Int.repr (-1))))).
@@ -352,10 +352,10 @@ Proof.
 Qed.
 Lemma step2 : exec_instr ge fmain (Pcfi_rel_offset (Int.repr 4)) Q2 mC = Next Q3 mC. Proof. reflexivity. Qed.
 Lemma step3 : exec_instr ge fmain (Plabel 9%positive) Q3 mC = Next Q4 mC. Proof. reflexivity. Qed.
-Lemma step4 : exec_instr ge fmain (Paddiw X10 X0 (Int.repr 0)) Q4 mC = Next Q5 mC. Proof. reflexivity. Qed.
+Lemma step4 : exec_instr ge fmain (Paddiw X10 X0 (Int.repr 1)) Q4 mC = Next Q5 mC. Proof. reflexivity. Qed.
 Lemma step5 : exec_instr ge fmain (Pjal_s 1%positive signature_main) Q5 mC = Next Q6 mC. Proof. reflexivity. Qed.
 
-Lemma h4 : ops_ok ge addrf symtab Q4 (Paddiw X10 X0 (Int.repr 0)).
+Lemma h4 : ops_ok ge addrf symtab Q4 (Paddiw X10 X0 (Int.repr 1)).
 Proof. cbn [ops_ok]. exists Int.zero. reflexivity. Qed.
 Lemma h5 : ops_ok ge addrf symtab Q5 (Pjal_s 1%positive signature_main).
 Proof.
@@ -445,7 +445,7 @@ Proof.
   refine (xos 1 Q1 mB (Psw X1 X2 (Ofsimm p4)) Q2 mC 9%nat Qend mC PC1 ltac:(lia) eq_refl (or_intror h1) step1 _).
   refine (xos 2 Q2 mC (Pcfi_rel_offset (Int.repr 4)) Q3 mC 8%nat Qend mC PC2 ltac:(lia) eq_refl (or_introl I) step2 _).
   refine (xos 3 Q3 mC (Plabel 9%positive) Q4 mC 7%nat Qend mC PC3 ltac:(lia) eq_refl (or_introl I) step3 _).
-  refine (xos 4 Q4 mC (Paddiw X10 X0 (Int.repr 0)) Q5 mC 6%nat Qend mC PC4 ltac:(lia) eq_refl (or_introl h4) step4 _).
+  refine (xos 4 Q4 mC (Paddiw X10 X0 (Int.repr 1)) Q5 mC 6%nat Qend mC PC4 ltac:(lia) eq_refl (or_introl h4) step4 _).
   refine (xos 5 Q5 mC (Pjal_s 1%positive signature_main) Q6 mC 5%nat Qend mC PC5 ltac:(lia) eq_refl (or_introl h5) step5 _).
   refine (XOR ge fmain bmain 12312 symtab symaddr stubv stubr Q6 mC ef_recv [Vint n0] t1 brecv (Ptrofs.repr 6) Int.mone 4%nat Qend mC
             Q6_PC fun_recv args_recv res_recv Hext1 (conj eq_refl stub_recv_ok) Q6_X1 _ _ _).
@@ -531,7 +531,7 @@ Proof.
   refine (xos 1 Q1 mB (Psw X1 X2 (Ofsimm p4)) Q2 mC 10%nat (Qv12 v) mC PC1 ltac:(lia) eq_refl (or_intror h1) step1 _).
   refine (xos 2 Q2 mC (Pcfi_rel_offset (Int.repr 4)) Q3 mC 9%nat (Qv12 v) mC PC2 ltac:(lia) eq_refl (or_introl I) step2 _).
   refine (xos 3 Q3 mC (Plabel 9%positive) Q4 mC 8%nat (Qv12 v) mC PC3 ltac:(lia) eq_refl (or_introl I) step3 _).
-  refine (xos 4 Q4 mC (Paddiw X10 X0 (Int.repr 0)) Q5 mC 7%nat (Qv12 v) mC PC4 ltac:(lia) eq_refl (or_introl h4) step4 _).
+  refine (xos 4 Q4 mC (Paddiw X10 X0 (Int.repr 1)) Q5 mC 7%nat (Qv12 v) mC PC4 ltac:(lia) eq_refl (or_introl h4) step4 _).
   refine (xos 5 Q5 mC (Pjal_s 1%positive signature_main) Q6 mC 6%nat (Qv12 v) mC PC5 ltac:(lia) eq_refl (or_introl h5) step5 _).
   refine (XOR ge fmain bmain 12312 symtab symaddr stubv stubr Q6 mC ef_recv [Vint n0] t1 brecv (Ptrofs.repr 6) v 5%nat (Qv12 v) mC
             Q6_PC fun_recv args_recv res_recv Hext1 (conj eq_refl stub_recv_ok) Q6_X1 _ _ _).
@@ -577,7 +577,7 @@ Qed.
 
 (** * Les tours suivants du consommateur (chemin « aucun message ») : un tour est un invariant ([PC] à l'étiquette 9) *)
 
-Definition C5 (R: regset) : regset := nextinstr (R # (IR X10) <- (Val.add (R ## X0) (Vint (Int.repr 0)))).
+Definition C5 (R: regset) : regset := nextinstr (R # (IR X10) <- (Val.add (R ## X0) (Vint (Int.repr 1)))).
 Definition C6 (R: regset) : regset :=
   ((C5 R) # PC <- (Genv.symbol_address ge 1%positive Ptrofs.zero)) # (IR X1) <- (Val.offset_ptr ((C5 R) PC) Ptrofs.one).
 Definition C7 (R: regset) : regset :=
@@ -615,8 +615,8 @@ Proof. unfold C10. rewrite Pregmap.gss. rewrite CPC9. simpl. f_equal. rewrite (p
 Lemma CPC11 : C11 R PC = Vptr bmain (Ptrofs.repr 14). Proof. unfold C11. rewrite Pregmap.gss. exact CX1_10. Qed.
 Lemma CPC12 : C12 R PC = Vptr bmain (Ptrofs.repr 4). Proof. unfold C12. rewrite Pregmap.gss. reflexivity. Qed.
 
-Lemma cs4 : exec_instr ge fmain (Paddiw X10 X0 (Int.repr 0)) R mC = Next (C5 R) mC. Proof. reflexivity. Qed.
-Lemma ch4 : ops_ok ge addrf symtab R (Paddiw X10 X0 (Int.repr 0)). Proof. cbn [ops_ok]. exists Int.zero. reflexivity. Qed.
+Lemma cs4 : exec_instr ge fmain (Paddiw X10 X0 (Int.repr 1)) R mC = Next (C5 R) mC. Proof. reflexivity. Qed.
+Lemma ch4 : ops_ok ge addrf symtab R (Paddiw X10 X0 (Int.repr 1)). Proof. cbn [ops_ok]. exists Int.zero. reflexivity. Qed.
 Lemma ch5 : ops_ok ge addrf symtab (C5 R) (Pjal_s 1%positive signature_main).
 Proof.
   cbn [ops_ok]. exists brecv, 12380. split; [exact sym_recv|]. split; [reflexivity|].

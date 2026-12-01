@@ -35,7 +35,7 @@ Definition imgR00 : mem32 -> Prop := compiler.LowerPipeline.ptsto_bytes (Wd 0x20
 
 Definition imgP : Params :=
   mkParams (Wd 0x280) (Wd 0x1800) (Wd 0x1000) (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60)
-    (N2W 2) (N2W 4) [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 1] [Wd 1; Wd 0] 3%nat 2%nat 4%nat imgR00 (Wd 0x100) 172 864 0x4000.
+    (N2W 2) (N2W 4) [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 2] [Wd 2; Wd 1] 3%nat 2%nat 4%nat imgR00 (Wd 0x100) 172 864 0x4000.
 
 Lemma unsigned_Wd n : 0 <= n < 2 ^ 32 -> Zmod.unsigned (Wd n) = n.
 Proof. intros H. exact (Zmod.unsigned_of_Z_small n H). Qed.

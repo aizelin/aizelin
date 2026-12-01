@@ -19,10 +19,10 @@ Local Open Scope Z_scope.
 Definition cons11 : list InstructionI :=
   [Auipc 2 20480; Addi 2 2 0; Jal 1 16;
    Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4;
-   Addi 10 0 0; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2].
+   Addi 10 0 1; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2].
 
 Definition LIca : list (list InstructionI) :=
-  [[Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0]; [Sw 2 1 4]; []; []; [Addi 10 0 0]].
+  [[Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0]; [Sw 2 1 4]; []; []; [Addi 10 0 1]].
 
 Definition LIc : list (list InstructionI) := LIca ++ [[Jal 1 48]].
 
@@ -109,7 +109,7 @@ Definition LLc0 : list (Memory.Mem.mem * W * list InstructionI) :=
     (mB m0, ZToReg 0, [Sw 2 1 4]);
     (mC m0, ZToReg 0, []);
     (mC m0, ZToReg 0, []);
-    (mC m0, ZToReg 0, [Addi 10 0 0]);
+    (mC m0, ZToReg 0, [Addi 10 0 1]);
     (mC m0, ZToReg 0, [Jal 1 48]) ].
 
 Definition Lcc (nn : Int.int) : list segc := toSegs LLc0 ++ [(mC m0, ZToReg (Int.unsigned nn), recv_code)].
@@ -134,7 +134,7 @@ Proof.
   refine (sx 3 Q3 (mC m0) (Plabel 9%positive) _ Q4 (mC m0) _ (PostC nn) ltac:(ap PC3) ltac:(lia) eq_refl (or_introl I)
             ltac:(vm_compute; reflexivity) ltac:(ap step3) _ s3 Hz3 S3 M3).
   intros s4 Hz4 S4 M4.
-  refine (sx 4 Q4 (mC m0) (Paddiw X10 X0 (Int.repr 0)) _ Q5 (mC m0) _ (PostC nn) ltac:(ap PC4) ltac:(lia) eq_refl (or_introl ltac:(ap h4))
+  refine (sx 4 Q4 (mC m0) (Paddiw X10 X0 (Int.repr 1)) _ Q5 (mC m0) _ (PostC nn) ltac:(ap PC4) ltac:(lia) eq_refl (or_introl ltac:(ap h4))
             ltac:(vm_compute; reflexivity) ltac:(ap step4) _ s4 Hz4 S4 M4).
   intros s5 Hz5 S5 M5.
   refine (sx 5 Q5 (mC m0) (Pjal_s 1%positive signature_main) _ (Q6 Hp) (mC m0) _ (PostC nn) ltac:(ap PC5) ltac:(lia) eq_refl (or_introl ltac:(ap h5))

@@ -71,7 +71,7 @@ Section ChainST.
     destruct HTA1 as (m & mc & HTS1 & pcE & Hpcm & Hsite & _).
     assert (Hal : Zmod.unsigned (RiscvMachine.getPc m) mod 4 = 0 /\ Zmod.unsigned (RiscvMachine.getPc m) + 4 < 4294967296).
     { rewrite Hpcm. unfold pcZ.
-      destruct Hsite as [ (E & _) | [ (E & _) | [ (E & _) | [ (E & _) | ([E | E] & _) ] ] ] ]; subst pcE;
+      destruct Hsite as [ (E & _) | [ (E & _) | [ (E & _) | [ (E & _) | [ (E & _) | (E & _) ] ] ] ] ]; subst pcE;
         rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); split; reflexivity || lia. }
     exists m, mc, pcE. refine (conj HTS1 (conj Hpcm (conj Hsite (conj (proj1 Hal) _)))).
     refine (RT_XS _ _ _ HRT1 _).

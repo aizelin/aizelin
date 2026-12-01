@@ -1,6 +1,6 @@
-(** * T8 : la premiere reprise reelle du consommateur n est pas NM : tout énoncé sous Hq est vide (consumer_end_to_end, retiré)
+(** * T8 : la premiere reprise reelle du consommateur du relais est NM (file 1 vide)
 
-    Du demarrage de l image, le premier [sys_recv] du consommateur rend [msgw 0] (le producteur a enfile son premier octet avant que le consommateur ne demarre : [kernel_switch_first_user_q]), pas 0xFFFFFFFF. L hypothese [Hq] de [T8ConsSimEnd.loop_rounds_simx_c] (et de l ancien [consumer_end_to_end]) est donc FAUSSE des la premiere reprise de toute execution reelle. *)
+    Du demarrage de l image, le premier [sys_recv] du consommateur (endpoint 1, source le relais) rend 0xFFFFFFFF : le producteur a enfile son premier octet dans la file 0 (destination le relais), la file 1 est vide ([kernel_switch_first_user_q]). L hypothese [Hq] de [T8ConsSimEnd.loop_rounds_simx_c] est donc VRAIE a la premiere reprise ([consumer_first_recv_nm]) ; sur la variante a deux processus elle etait fausse des cette reprise. *)
 Require Import Coq.Lists.List.
 Require Import coqutil.Decidable.
 Require Import bedrock2.NotationsCustomEntry coqutil.Macros.WithBaseName.
@@ -104,38 +104,39 @@ Proof.
 Qed.
 
 Lemma cons_tail_regs (u1 : st) :
-  getr (fold_left (fun s i => redS i s) [Addi 10 0 0; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2] u1) 10 = ZToReg 0.
+  getr (fold_left (fun s i => redS i s) [Addi 10 0 1; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2] u1) 10 = ZToReg 1.
 Proof. vm_compute. reflexivity. Qed.
 
-Lemma wspec_cons_first (qs1 : list (list word * list word)) (a : word) (Hq : KOut.q0of qs1 = [msgw 0]) :
-  Wspec imgP 1%nat qs1 a (ZToReg 2 : word) (ZToReg 0 : word) = msgw 0.
+Lemma cons_tail_regs11 (u1 : st) :
+  getr (fold_left (fun s i => redS i s) [Addi 10 0 1; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2] u1) 11 = ZToReg (-1).
+Proof. vm_compute. reflexivity. Qed.
+
+(** Le consommateur du relais reçoit sur l endpoint 1 (source le relais, destination le consommateur) : tant que la file 1 est vide,
+    le noyau laisse [a1] inchange. *)
+Lemma wspec_cons_first (qs1 : list (list word * list word)) (a : word) (Hq : KOut.q1of qs1 = []) :
+  Wspec imgP 1%nat qs1 a (ZToReg 2 : word) (ZToReg 1 : word) = a.
 Proof.
   unfold Wspec.
-  replace (andb (Z.eqb (Zmod.unsigned (ZToReg 2 : word)) 2) (Nat.ltb (W2N (ZToReg 0 : word)) (pr_nen imgP))) with true by (vm_compute; reflexivity).
-  replace (Nat.eqb (W2N (nth (W2N (ZToReg 0 : word)) (pr_dsts imgP) (bits.of_Z 32 0))) (W2N (nth 1%nat (pr_doms imgP) (bits.of_Z 32 0)))) with true
+  replace (andb (Z.eqb (Zmod.unsigned (ZToReg 2 : word)) 2) (Nat.ltb (W2N (ZToReg 1 : word)) (pr_nen imgP))) with true by (vm_compute; reflexivity).
+  replace (Nat.eqb (W2N (nth (W2N (ZToReg 1 : word)) (pr_dsts imgP) (bits.of_Z 32 0))) (W2N (nth 1%nat (pr_doms imgP) (bits.of_Z 32 0)))) with true
     by (vm_compute; reflexivity).
-  replace (W2N (ZToReg 0 : word)) with 0%nat by (vm_compute; reflexivity).
-  unfold KOut.q0of in Hq. rewrite Hq. reflexivity.
+  replace (W2N (ZToReg 1 : word)) with 1%nat by (vm_compute; reflexivity).
+  unfold KOut.q1of in Hq. rewrite Hq. reflexivity.
 Qed.
 
-Lemma msgw0_ne : msgw 0 <> (ZToReg (-1) : word).
-Proof.
-  intro E. pose proof (KHwOut.msgw_not_m1 0 ltac:(lia)) as H. rewrite E in H. revert H. vm_compute. discriminate.
-Qed.
-
-Theorem consumer_first_recv_not_nm (mb : RiscvMachine.RiscvMachine) (h : HW) :
+Theorem consumer_first_recv_nm (mb : RiscvMachine.RiscvMachine) (h : HW) :
   @hw_okM 32 h -> DynBoot imgP (Wd 0) ctxs_img qs_img KImageHex.R_img mb -> UHi (RiscvMachine.getMem mb) ->
   forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
                (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
   exists m mc h2, s0 = G0 m mc h2 /\
     runsToNonDet.runsTo XS s0 (fun s3 => PRSC (cs_of (Wd 0) ctxs_img qs_img) 0x3068 0x3030 s3 /\
-      (exists sE, ECONC 0x3064 0x3030 sE s3) /\ ~ NM s3).
+      (exists sE, ECONC 0x3064 0x3030 sE s3) /\ NM s3).
 Proof.
   intros Hok DB Hhi s0 Hs0.
   destruct (kernel_switch_first_user_q mb h Hok DB Hhi s0 Hs0) as (m & mc & h2 & Hs & HD & HR).
   exists m, mc, h2. refine (conj Hs _).
   eapply runsToNonDet.runsTo_trans; [exact HR|].
-  intros s1 (curp1 & ctxs1 & qs1 & R1 & m1 & mc1 & h21 & Es1 & HD1 & Hpa1 & Huh1 & Hnn1 & Hus1 & Hca1 & Hpp1 & Hab1 & E1 & Hpc1 & Hcfg1 & HDI1 & Hq0).
+  intros s1 (curp1 & ctxs1 & qs1 & R1 & m1 & mc1 & h21 & Es1 & HD1 & Hpa1 & Huh1 & Hnn1 & Hus1 & Hca1 & Hpp1 & Hab1 & E1 & Hpc1 & Hcfg1 & HDI1 & Hq0 & Hq1).
   subst s1.
   pose proof (UEnv_of_Dyn imgP curp1 ctxs1 qs1 R1 m1 mc1 h21 (stat2_img E_pcode_ex) HD1 Huh1) as HE.
   rewrite Hcfg1 in HE.
@@ -148,25 +149,28 @@ Proof.
               (RiscvMachine.getXAddrs (getMachine (mpbase mp0))) (CSRInstruction Ecall) /\
             Zmod.unsigned (RiscvMachine.getPc (getMachine (mpbase mp0))) mod 4 = 0)
     by (intros mp0 Hp0 Hi; exact (ufetchable_ecall_cons m1 cfgP1 h21 mp0 HE eq_refl Hi Hp0)).
-  assert (Hs'10 : getr s' 10 = ZToReg 0).
+  assert (Hs'10 : getr s' 10 = ZToReg 1).
   { rewrite Heq.
-    change [Auipc 2 20480; Addi 2 2 0; Jal 1 16; Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4; Addi 10 0 0; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2]
-      with (List.app [Auipc 2 20480; Addi 2 2 0; Jal 1 16; Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4] [Addi 10 0 0; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2]).
+    change [Auipc 2 20480; Addi 2 2 0; Jal 1 16; Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4; Addi 10 0 1; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2]
+      with (List.app [Auipc 2 20480; Addi 2 2 0; Jal 1 16; Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4] [Addi 10 0 1; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2]).
     rewrite fold_left_app. exact (cons_tail_regs _). }
+  assert (Hs'11 : getr s' 11 = ZToReg (-1)).
+  { rewrite Heq.
+    change [Auipc 2 20480; Addi 2 2 0; Jal 1 16; Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4; Addi 10 0 1; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2]
+      with (List.app [Auipc 2 20480; Addi 2 2 0; Jal 1 16; Addi 30 2 0; Addi 2 2 (-16); Sw 2 30 0; Sw 2 1 4] [Addi 10 0 1; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2]).
+    rewrite fold_left_app. exact (cons_tail_regs11 _). }
   eapply runsToNonDet.runsTo_weaken;
     [exact (round_seg_consq (cs_of (Wd 0) ctxs_img qs_img) curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1 Hpa1 Huh1 Hnn1 Hus1 Hca1 Hpp1 Hab1 HDI1 E1 Hcfg1
               11 mp' s' 0x3064 0x3030 Hd HMC Hinv Rp Hz Hpc' Hx1 Hfet)|].
   intros s3 (HP3 & Ec & Ew).
   refine (conj HP3 (conj (ex_intro _ s' Ec) _)).
-  intros (m2' & mc' & h' & E' & Ha).
   destruct Ew as (m2 & mc2 & h22 & me & Es & Hl & Hps & H1s & Hw).
-  assert (Em : m2 = m2') by (rewrite Es in E'; exact (f_equal (fun x => getMachine (mpbase x)) E')).
-  subst m2'.
   destruct Hl as ((n & Rm') & _). destruct Rm' as (Rr & _).
   assert (Hme17 : getReg (RiscvMachine.getRegs me) 17 = ZToReg 2) by exact (eq_trans (eq_sym (Rr 17 ltac:(lia))) H17s).
-  assert (Hme10 : getReg (RiscvMachine.getRegs me) 10 = ZToReg 0) by exact (eq_trans (eq_sym (Rr 10 ltac:(lia))) Hs'10).
-  rewrite Hme17, Hme10, (wspec_cons_first qs1 _ Hq0) in Hw.
-  rewrite Ha in Hw. exact (msgw0_ne (eq_sym Hw)).
+  assert (Hme10 : getReg (RiscvMachine.getRegs me) 10 = ZToReg 1) by exact (eq_trans (eq_sym (Rr 10 ltac:(lia))) Hs'10).
+  assert (Hme11 : getReg (RiscvMachine.getRegs me) 11 = ZToReg (-1)) by exact (eq_trans (eq_sym (Rr 11 ltac:(lia))) Hs'11).
+  rewrite Hme17, Hme10, (wspec_cons_first qs1 _ Hq1), Hme11 in Hw.
+  exists m2, mc2, h22. exact (conj Es Hw).
 Qed.
 
-Print Assumptions consumer_first_recv_not_nm.
+Print Assumptions consumer_first_recv_nm.

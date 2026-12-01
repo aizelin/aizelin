@@ -74,15 +74,16 @@ Section TwoRunVals.
   (** Les registres a0, a1, a7 à la trap d'un des six points de reprise : le numéro d'appel est fixé par le point de
       reprise, a1 par a1 (ou s0) au départ de la phase, et a0 pour les appels qui le lisent. *)
   Lemma valsat_regs (pc : word) (regs1 regs2 : regsT) pcE1 pcE2 (r1 r2 : regsT) :
-    (pc = pcZ 0x2000 \/ pc = pcZ 0x2078 \/ pc = pcZ 0x2098 \/ pc = pcZ 0x3000 \/ pc = pcZ 0x3068 \/ pc = pcZ 0x3078) ->
+    (pc = pcZ 0x2000 \/ pc = pcZ 0x2078 \/ pc = pcZ 0x2098 \/ pc = pcZ 0x3000 \/ pc = pcZ 0x3068 \/ pc = pcZ 0x3078 \/
+     pc = pcZ 0x1C00 \/ pc = pcZ 0x1C10 \/ pc = pcZ 0x1C24) ->
     getReg regs1 8 = getReg regs2 8 -> getReg regs1 11 = getReg regs2 11 ->
     ValsAt pc regs1 pcE1 r1 -> ValsAt pc regs2 pcE2 r2 ->
     getReg r1 17 = getReg r2 17 /\ getReg r1 11 = getReg r2 11 /\
     (Zmod.unsigned (getReg r1 17) = 1 \/ Zmod.unsigned (getReg r1 17) = 2 -> getReg r1 10 = getReg r2 10).
   Proof.
     intros Hpc H8 H11 V1 V2.
-    destruct V1 as (a1 & b1 & c1 & d1 & e1 & _ & _). destruct V2 as (a2 & b2 & c2 & d2 & e2 & _ & _).
-    destruct Hpc as [E | [E | [E | [E | [E | E] ] ] ] ].
+    destruct V1 as (a1 & b1 & c1 & d1 & e1 & f1 & g1). destruct V2 as (a2 & b2 & c2 & d2 & e2 & f2 & g2).
+    destruct Hpc as [E | [E | [E | [E | [E | [E | [E | [E | E] ] ] ] ] ] ] ].
     - destruct (a1 E) as (_ & (R17a & _) & (_ & R10a & R11a)). destruct (a2 E) as (_ & (R17b & _) & (_ & R10b & R11b)).
       refine (conj _ (conj _ _)); [congruence | congruence | intros _; congruence].
     - destruct (b1 E) as (_ & (R17a & _) & (_ & R11a)). destruct (b2 E) as (_ & (R17b & _) & (_ & R11b)).
@@ -96,6 +97,19 @@ Section TwoRunVals.
       refine (conj _ (conj _ _)); [congruence | congruence | ].
       intros [H | H]; rewrite R17a in H; vm_compute in H; discriminate H.
     - destruct (d1 (or_intror E)) as (_ & (R17a & _) & (R10a & R11a)). destruct (d2 (or_intror E)) as (_ & (R17b & _) & (R10b & R11b)).
+      refine (conj _ (conj _ _)); [congruence | congruence | intros _; congruence].
+    - destruct (f1 (or_introl E)) as (_ & R17a & R10a & R11a). destruct (f2 (or_introl E)) as (_ & R17b & R10b & R11b).
+      refine (conj _ (conj _ _)); [congruence | congruence | intros _; congruence].
+    - destruct (Utility.reg_eqb (getReg regs1 11) (ZToReg (-1))) eqn:Hb.
+      + destruct ((proj1 (g1 E)) ltac:(first [exact Hb | reflexivity])) as (_ & R17a & R10a & R11a).
+        assert (Hb2 : Utility.reg_eqb (getReg regs2 11) (ZToReg (-1)) = true) by (rewrite <- H11; exact Hb).
+        destruct ((proj1 (g2 E)) Hb2) as (_ & R17b & R10b & R11b).
+        refine (conj _ (conj _ _)); [congruence | congruence | intros _; congruence].
+      + destruct ((proj2 (g1 E)) ltac:(first [exact Hb | reflexivity])) as (_ & R17a & R10a & R11a).
+        assert (Hb2 : Utility.reg_eqb (getReg regs2 11) (ZToReg (-1)) = false) by (rewrite <- H11; exact Hb).
+        destruct ((proj2 (g2 E)) Hb2) as (_ & R17b & R10b & R11b).
+        refine (conj _ (conj _ _)); [congruence | congruence | intros _; congruence].
+    - destruct (f1 (or_intror E)) as (_ & R17a & R10a & R11a). destruct (f2 (or_intror E)) as (_ & R17b & R10b & R11b).
       refine (conj _ (conj _ _)); [congruence | congruence | intros _; congruence].
   Qed.
 
@@ -155,8 +169,10 @@ Section TwoRunCanon.
     if Z.eqb z 0x2000 then (ZToReg 1, ZToReg 0, msgw 0)
     else if Z.eqb z 0x2078 then (ZToReg 0, ZToReg 0, r11)
     else if Z.eqb z 0x2098 then (ZToReg 1, ZToReg 0, msgw (Zmod.unsigned r8))
-    else if orb (Z.eqb z 0x3000) (Z.eqb z 0x3078) then (ZToReg 2, ZToReg 0, ZToReg (-1))
+    else if orb (Z.eqb z 0x3000) (Z.eqb z 0x3078) then (ZToReg 2, ZToReg 1, ZToReg (-1))
     else if Z.eqb z 0x3068 then (ZToReg 0, ZToReg 0, cy_a r11)
+    else if orb (Z.eqb z 0x1C00) (Z.eqb z 0x1C24) then (ZToReg 2, ZToReg 0, ZToReg (-1))
+    else if Z.eqb z 0x1C10 then (if Utility.reg_eqb r11 (ZToReg (-1)) then (ZToReg 2, ZToReg 0, ZToReg (-1)) else (ZToReg 1, ZToReg 1, r11))
     else (ZToReg 0, ZToReg 0, ZToReg 0).
 
   Definition canon_acts (p : nat) (pc r8 r11 : word) (nen : nat) : list (AbsKernel.Action (V := word)) :=
@@ -168,15 +184,16 @@ Section TwoRunCanon.
   (** Aux six points de reprise, les actions d'une phase sont celles du canon : elles ne dépendent que de [pc], s0 et a1
       au départ de la phase. *)
   Lemma phase_acts_canon (pc : word) (regs0 : regsT) pcE (r : regsT) p (h : HW) (ctxs : list word) nen :
-    (pc = pcZ 0x2000 \/ pc = pcZ 0x2078 \/ pc = pcZ 0x2098 \/ pc = pcZ 0x3000 \/ pc = pcZ 0x3068 \/ pc = pcZ 0x3078) ->
+    (pc = pcZ 0x2000 \/ pc = pcZ 0x2078 \/ pc = pcZ 0x2098 \/ pc = pcZ 0x3000 \/ pc = pcZ 0x3068 \/ pc = pcZ 0x3078 \/
+     pc = pcZ 0x1C00 \/ pc = pcZ 0x1C10 \/ pc = pcZ 0x1C24) ->
     ValsAt pc regs0 pcE r -> (36 * p + 35 <= length ctxs)%nat ->
     phase_acts p r h ctxs nen = canon_acts p pc (getReg regs0 8) (getReg regs0 11) nen.
   Proof.
     intros Hpc V L. rewrite (phase_acts_C p r h ctxs nen L). unfold canon_acts.
-    destruct V as (a1 & b1 & c1 & d1 & e1 & _ & _).
+    destruct V as (a1 & b1 & c1 & d1 & e1 & f1 & g1).
     assert (Hu : forall v, 0 <= v < 2 ^ 32 -> Zmod.unsigned (pcZ v) = v)
       by (intros v Hv; unfold pcZ; apply unsigned_ZToReg32; exact Hv).
-    destruct Hpc as [E | [E | [E | [E | [E | E] ] ] ] ].
+    destruct Hpc as [E | [E | [E | [E | [E | [E | [E | [E | E] ] ] ] ] ] ] ].
     - destruct (a1 E) as (_ & (R17 & _) & (_ & R10 & R11)).
       subst pc. unfold canon_regs. rewrite (Hu 0x2000 ltac:(lia)). cbv [Z.eqb Pos.eqb orb actsC]. rewrite R17, R10, R11. reflexivity.
     - destruct (b1 E) as (_ & (R17 & _) & (_ & R11)).
@@ -189,6 +206,17 @@ Section TwoRunCanon.
       subst pc. unfold canon_regs. rewrite (Hu 0x3068 ltac:(lia)). cbv [Z.eqb Pos.eqb orb actsC]. rewrite R17, R11. rewrite (decode_v_a7_0 p (getReg r 10) (ZToReg 0) nen). reflexivity.
     - destruct (d1 (or_intror E)) as (_ & (R17 & _) & (R10 & R11)).
       subst pc. unfold canon_regs. rewrite (Hu 0x3078 ltac:(lia)). cbv [Z.eqb Pos.eqb orb actsC]. rewrite R17, R10, R11. reflexivity.
+    - destruct (f1 (or_introl E)) as (_ & R17 & R10 & R11).
+      subst pc. unfold canon_regs. rewrite (Hu 0x1C00 ltac:(lia)). cbv [Z.eqb Pos.eqb orb actsC]. rewrite R17, R10, R11. reflexivity.
+    - destruct (g1 E) as (G1t & G1f).
+      subst pc. unfold canon_regs. rewrite (Hu 0x1C10 ltac:(lia)).
+      destruct (Utility.reg_eqb (getReg regs0 11) (ZToReg (-1))) eqn:Hb.
+      + destruct (G1t ltac:(first [exact Hb | reflexivity])) as (_ & R17 & R10 & R11).
+        cbv [Z.eqb Pos.eqb orb actsC]. rewrite R17, R10, R11. reflexivity.
+      + destruct (G1f ltac:(first [exact Hb | reflexivity])) as (_ & R17 & R10 & R11).
+        cbv [Z.eqb Pos.eqb orb actsC]. rewrite R17, R10, R11. reflexivity.
+    - destruct (f1 (or_intror E)) as (_ & R17 & R10 & R11).
+      subst pc. unfold canon_regs. rewrite (Hu 0x1C24 ltac:(lia)). cbv [Z.eqb Pos.eqb orb actsC]. rewrite R17, R10, R11. reflexivity.
   Qed.
 End TwoRunCanon.
 
@@ -198,7 +226,8 @@ Section TwoRunPhase.
   (** Les six points de reprise des processus 0 et 1 (le processus 2 n'a pas d'action canonique : son a1 n'est pas fixé
       par le point de reprise). *)
   Definition SixPc (pc : word) : Prop :=
-    pc = pcZ 0x2000 \/ pc = pcZ 0x2078 \/ pc = pcZ 0x2098 \/ pc = pcZ 0x3000 \/ pc = pcZ 0x3068 \/ pc = pcZ 0x3078.
+    pc = pcZ 0x2000 \/ pc = pcZ 0x2078 \/ pc = pcZ 0x2098 \/ pc = pcZ 0x3000 \/ pc = pcZ 0x3068 \/ pc = pcZ 0x3078 \/
+    pc = pcZ 0x1C00 \/ pc = pcZ 0x1C10 \/ pc = pcZ 0x1C24.
 
   Lemma dyn_len (P : Params) curp ctxs qs R m0 mc0 h0 : Dyn P curp ctxs qs R m0 mc0 h0 ->
     Datatypes.length ctxs = (36 * pr_npn P)%nat /\ (W2N curp < pr_npn P)%nat.

@@ -1,6 +1,6 @@
 (** * T8 : [segment_main_cons], du reset utilisateur du consommateur à l'[ecall] de [sys_recv] (11 pas)
 
-    [main_rest_cons] : de [pc s4 = 0x3028] : [Addi 10 0 0 ; Jal 1 48 ; Addi 11 0 (-1) ; Addi 17 0 2] (4 pas) mènent à
+    [main_rest_cons] : de [pc s4 = 0x3028] : [Addi 10 0 1 ; Jal 1 48 ; Addi 11 0 (-1) ; Addi 17 0 2] (4 pas) mènent à
     [pc = 0x3064] (l'[ecall] de [sys_recv]), [a7 = 2].
     [segment_main_cons] : pour [UEnv c … h] ([c = cfgP1]) au [pc] 0x3000 en début de cycle : 11 pas déterministes
     ([runN 11] : crt0 (3), prologue (4), reste (4)), tous les états intermédiaires en mode utilisateur ([ModeChain]), [code_invC]
@@ -36,20 +36,20 @@ Section C2g.
 
   Theorem main_rest_cons Dom cs md (mem0 : Mem) xa0 (s4 : st) (mp : MPrivMachine) :
     pc s4 = ZToReg 0x3028 -> Rz s4 -> Rpm Dom cs md (start s4) mp -> code_invC mem0 xa0 mp ->
-    FetchAll cs md mem0 xa0 0x3028 [Addi 10 0 0] ->
+    FetchAll cs md mem0 xa0 0x3028 [Addi 10 0 1] ->
     FetchOK cs md mem0 xa0 0x302c (Jal 1 48) ->
     FetchAll cs md mem0 xa0 0x305c [Addi 11 0 (-1); Addi 17 0 2] ->
     exists mp' s', det_run interp_action_priv (runN 4) mp tt mp' /\ code_invC mem0 xa0 mp' /\
       Rpm Dom cs md (start s') mp' /\ pc s' = ZToReg 0x3064 /\ getr s' 17 = ZToReg 2 /\ Rz s' /\ ModeChain md 4 mp /\
-      getr s' 1 = ZToReg 0x3030 /\ s' = fold_left (fun s i => redS i s) [Addi 10 0 0; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2] s4.
+      getr s' 1 = ZToReg 0x3030 /\ s' = fold_left (fun s i => redS i s) [Addi 10 0 1; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2] s4.
   Proof.
     intros Hpc HRz R Hinv FA FJ FC.
-    set (lA := [Addi 10 0 0]).
+    set (lA := [Addi 10 0 1]).
     assert (HlA : all_rf lA) by (cbn; repeat split; lia).
     destruct (straight_lineC Dom cs md mem0 xa0 lA 0x3028 s4 mp HlA ltac:(lia) ltac:(cbn; lia) Hpc R Hinv FA)
       as (mpA & HdA & HiA & RA & HMA).
     set (sA := run_red lA s4) in *.
-    assert (HpcA : pc sA = ZToReg 0x302c) by exact (red_pc (Addi 10 0 0) _ _ ltac:(cbn; lia) Hpc).
+    assert (HpcA : pc sA = ZToReg 0x302c) by exact (red_pc (Addi 10 0 1) _ _ ltac:(cbn; lia) Hpc).
     assert (Hal : Zmod.unsigned (Utility.add (pc sA) (ZToReg 48)) mod 4 = 0).
     { rewrite HpcA, zadd_zreg, unsigned_zreg. rewrite (Z.mod_small (0x302c + 48) 4294967296) by lia. reflexivity. }
     destruct (jal_stepC Dom cs md mem0 xa0 1 48 0x302c sA mpA ltac:(lia) ltac:(lia) ltac:(lia) HpcA RA HiA FJ Hal)

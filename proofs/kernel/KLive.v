@@ -57,10 +57,10 @@ Local Notation word := (bits 32).
 Local Notation M := (free action result).
 
 (** Récurrence sur la mesure : depuis [GoodO k] de mesure au plus [d], toute exécution atteint [GoodO (k + 1)]. *)
-Lemma goodO_reach_m d : forall k s, GoodO k s -> (muS s <= d)%nat -> runsTo XS s (GoodO (S k)).
+Lemma goodO_reach_m d : forall k s, GoodO k s -> (muS k s <= d)%nat -> runsTo XS s (GoodO (S k)).
 Proof.
   induction d as [|d IH]; intros k s Hg Hm.
-  - exfalso. pose proof (mu_bounds (RiscvMachine.getPc (getMachine (mpbase s)))) as Hb. unfold muS in Hm. lia.
+  - exfalso. pose proof (mu_bounds k (RiscvMachine.getRegs (getMachine (mpbase s))) (RiscvMachine.getPc (getMachine (mpbase s)))) as Hb. unfold muS in Hm. lia.
   - refine (UT_XS s _ _ (goodO_step_m Hled_img k s Hg) _). intros t (_ & Hrt).
     refine (RT_XS t _ _ Hrt _). intros u [(Hu & Hlt) | Hu].
     + exact (IH k u Hu ltac:(lia)).
@@ -70,8 +70,8 @@ Qed.
 (** Depuis [GoodO k], toute exécution atteint [GoodO (k + 1)] : un caractère de plus est écrit. *)
 Theorem goodO_reach k s : GoodO k s -> runsTo XS s (GoodO (S k)).
 Proof.
-  intros Hg. apply (goodO_reach_m 6 k s Hg).
-  pose proof (mu_bounds (RiscvMachine.getPc (getMachine (mpbase s)))) as Hb. unfold muS. lia.
+  intros Hg. apply (goodO_reach_m 12 k s Hg).
+  pose proof (mu_bounds k (RiscvMachine.getRegs (getMachine (mpbase s))) (RiscvMachine.getPc (getMachine (mpbase s)))) as Hb. unfold muS. lia.
 Qed.
 
 Theorem goodO_reach_n n : forall k s, GoodO k s -> runsTo XS s (GoodO (n + k)).

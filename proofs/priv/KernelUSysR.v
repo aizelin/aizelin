@@ -368,19 +368,23 @@ Section SysR.
       eapply UTs_weak; [exact (iphase_start regs mem xa lg h (key _ Hc2))|].
       intros t Ht. split; [|exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))].
       refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
-      [ (intros r Hr'; right; right; right; right; exact (conj (or_introl eq_refl) Hr'))
+      [ (intros r Hr'; right; right; right; right; left; exact (conj eq_refl Hr'))
       | apply cfgpc2; [lia | exact Hc2] ].
     - assert (Hc2: h_pmpcfg0 h = cfgP2) by (apply Hp2; rewrite Hu by lia; lia).
       eapply UTs_weak; [exact (iphase_resume regs mem xa lg h (key _ Hc2))|].
-      intros t Ht. split; [|exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))].
-      refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
-      [ (intros r Hr'; right; right; right; right; exact (conj (or_intror eq_refl) Hr'))
-      | apply cfgpc2; [lia | exact Hc2] ].
+      intros t Ht. unfold RelAfter in Ht. split; [|destruct (Utility.reg_eqb (getReg regs 11) (ZToReg (-1))); exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))].
+      destruct (Utility.reg_eqb (getReg regs 11) (ZToReg (-1))).
+      + refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
+        [ (intros r Hr'; right; right; right; right; left; exact (conj eq_refl Hr'))
+        | apply cfgpc2; [lia | exact Hc2] ].
+      + refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
+        [ (intros r Hr'; right; right; right; right; right; exact (conj eq_refl (ex_intro (fun v => RelSendRp v r) _ Hr')))
+        | apply cfgpc2; [lia | exact Hc2] ].
     - assert (Hc2: h_pmpcfg0 h = cfgP2) by (apply Hp2; rewrite Hu by lia; lia).
       eapply UTs_weak; [exact (iphase_resume2 regs mem xa lg h (key _ Hc2))|].
       intros t Ht. split; [|exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))].
       refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
-      [ (intros r Hr'; right; right; right; right; exact (conj (or_introl eq_refl) Hr'))
+      [ (intros r Hr'; right; right; right; right; left; exact (conj eq_refl Hr'))
       | apply cfgpc2; [lia | exact Hc2] ].
   Qed.
 
@@ -391,8 +395,9 @@ Section SysR.
     (pc = pcZ 0x2098 -> pcE = 0x2074 /\ SendRp r /\ SendV (Zmod.unsigned (getReg regs 8)) r) /\
     (pc = pcZ 0x3000 \/ pc = pcZ 0x3078 -> pcE = 0x3064 /\ RecvRp r /\ RecvV r) /\
     (pc = pcZ 0x3068 -> pcE = 0x3074 /\ CYieldRp r /\ getReg r 11 = cy_a (getReg regs 11)) /\
-    (pc = pcZ 0x1C00 \/ pc = pcZ 0x1C10 -> pcE = 0x1C04 /\ IdleRp r) /\
-    (pc = pcZ 0x1C08 -> pcE = 0x1C0C /\ IdleRp r).
+    (pc = pcZ 0x1C00 \/ pc = pcZ 0x1C24 -> pcE = 0x1C0C /\ RelRecvRp r) /\
+    (pc = pcZ 0x1C10 -> (Utility.reg_eqb (getReg regs 11) (ZToReg (-1)) = true -> pcE = 0x1C0C /\ RelRecvRp r) /\
+                        (Utility.reg_eqb (getReg regs 11) (ZToReg (-1)) = false -> pcE = 0x1C20 /\ RelSendRp (getReg regs 11) r)).
 
   Definition TrapVal (pc: word) (regs: Registers) (h: HW) (t: MPrivMachine) : Prop :=
     exists m mc pcE, TrapState h (sP m mc (of_hw h) User) t /\ m.(RiscvMachine.getPc) = pcZ pcE /\
@@ -433,6 +438,21 @@ Section SysR.
     | vals_neq
     | intros [?E | ?E]; exfalso; revert E; apply pcZ_neq; lia
     | intros _; (split; [reflexivity | exact Hv]) ].
+
+  Ltac valsJt Hb Hv :=
+    refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _))))));
+    [ vals_neq | vals_neq | vals_neq
+    | intros [?E | ?E]; exfalso; revert E; apply pcZ_neq; lia
+    | vals_neq
+    | intros [?E | ?E]; exfalso; revert E; apply pcZ_neq; lia
+    | intros _; split; [ intros _; split; [reflexivity | exact Hv] | intros Hb'; rewrite Hb in Hb'; discriminate Hb' ] ].
+  Ltac valsJf Hb Hv :=
+    refine (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _))))));
+    [ vals_neq | vals_neq | vals_neq
+    | intros [?E | ?E]; exfalso; revert E; apply pcZ_neq; lia
+    | vals_neq
+    | intros [?E | ?E]; exfalso; revert E; apply pcZ_neq; lia
+    | intros _; split; [ intros Hb'; rewrite Hb in Hb'; discriminate Hb' | intros _; split; [reflexivity | exact Hv] ] ].
 
   (** [user_UTR] avec, en plus, les valeurs des registres à la trap ([TrapVal]). *)
   Lemma user_UTRV regs pc mem xa lg h :
@@ -494,21 +514,27 @@ Section SysR.
       intros t Ht. split; [|split; [exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))
                                    | refine (TrapAt_val _ _ _ _ _ _ _ _ Ht _); intros r Hv; valsI Hv ] ].
       refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
-      [ (intros r Hr'; right; right; right; right; exact (conj (or_introl eq_refl) Hr'))
+      [ (intros r Hr'; right; right; right; right; left; exact (conj eq_refl Hr'))
       | apply cfgpc2; [lia | exact Hc2] ].
     - assert (Hc2: h_pmpcfg0 h = cfgP2) by (apply Hp2; rewrite Hu by lia; lia).
       eapply UTs_weak; [exact (iphase_resume regs mem xa lg h (key _ Hc2))|].
-      intros t Ht. split; [|split; [exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))
-                                   | refine (TrapAt_val _ _ _ _ _ _ _ _ Ht _); intros r Hv; valsJ Hv ] ].
-      refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
-      [ (intros r Hr'; right; right; right; right; exact (conj (or_intror eq_refl) Hr'))
-      | apply cfgpc2; [lia | exact Hc2] ].
+      intros t Ht. unfold RelAfter in Ht. destruct (Utility.reg_eqb (getReg regs 11) (ZToReg (-1))) eqn:Hb.
+      + split; [|split; [exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))
+                        | refine (TrapAt_val _ _ _ _ _ _ _ _ Ht _); intros r Hv; valsJt Hb Hv ] ].
+        refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
+        [ (intros r Hr'; right; right; right; right; left; exact (conj eq_refl Hr'))
+        | apply cfgpc2; [lia | exact Hc2] ].
+      + split; [|split; [exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))
+                        | refine (TrapAt_val _ _ _ _ _ _ _ _ Ht _); intros r Hv; valsJf Hb Hv ] ].
+        refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
+        [ (intros r Hr'; right; right; right; right; right; exact (conj eq_refl (ex_intro (fun v => RelSendRp v r) _ Hr')))
+        | apply cfgpc2; [lia | exact Hc2] ].
     - assert (Hc2: h_pmpcfg0 h = cfgP2) by (apply Hp2; rewrite Hu by lia; lia).
       eapply UTs_weak; [exact (iphase_resume2 regs mem xa lg h (key _ Hc2))|].
       intros t Ht. split; [|split; [exact (TrapAt_ram _ _ _ _ _ _ _ _ Ht (EqEnv_RamOnly _ mem xa))
                                    | refine (TrapAt_val _ _ _ _ _ _ _ _ Ht _); intros r Hv; valsI Hv ] ].
       refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
-      [ (intros r Hr'; right; right; right; right; exact (conj (or_introl eq_refl) Hr'))
+      [ (intros r Hr'; right; right; right; right; left; exact (conj eq_refl Hr'))
       | apply cfgpc2; [lia | exact Hc2] ].
   Qed.
 End SysR.

@@ -46,39 +46,54 @@ Fixpoint outlog (k : nat) : list LogItem :=
 (** ** L'automate des bons états *)
 Definition ctxw (ctxs : list word) (q i : nat) : word := nth (36 * q + i) ctxs (bits.of_Z 32 0).
 Definition q0of (qs : list (list word * list word)) : list word := fst (nth 0 qs ([], [])).
+Definition q1of (qs : list (list word * list word)) : list word := fst (nth 1 qs ([], [])).
 
+(** Le flux est producteur (0) -> relais (2) -> consommateur (1).  Un tour du noyau = trois traps (0, 1, 2), période de
+    six traps en régime établi.  Notations : [i = k mod 20], [i1 = (k+1) mod 20], [i2 = (k+2) mod 20], [msgw] le caractère.
+    A, B, GB, T4, T5 : démarrage (le consommateur reçoit d'abord la sentinelle −1, rien n'est écrit) ;
+    S6 (relais à 0x1C10 : envoie), S1 (producteur à 0x2098 : envoie), S2 (consommateur à 0x3078 : reçoit),
+    S3 (relais à 0x1C24 : reçoit), S4 (producteur à 0x2078 : cède), S5 (consommateur à 0x3068 : écrit puis cède). *)
 Definition Auto (k : nat) (curp : word) (ctxs : list word) (qs : list (list word * list word))
   (m0 : RiscvMachine.RiscvMachine) : Prop :=
   let pc := RiscvMachine.getPc m0 in
   let rg := RiscvMachine.getRegs m0 in
   let i := Z.of_nat (k mod 20) in
+  let i1 := Z.of_nat (S k mod 20) in
+  let i2 := Z.of_nat (S (S k) mod 20) in
   (* A : le producteur démarre *)
-  (W2N curp = 0%nat /\ pc = pcZ 0x2000 /\ k = 0%nat /\ q0of qs = [] /\ ctxw ctxs 1 32 = pcZ 0x3000 /\
-   ctxw ctxs 2 32 = pcZ 0x1C00) \/
-  (* B : le consommateur démarre, le premier caractère est dans la file *)
-  (W2N curp = 1%nat /\ pc = pcZ 0x3000 /\ k = 0%nat /\ q0of qs = [msgw 0] /\
-   ctxw ctxs 0 32 = pcZ 0x2078 /\ ctxw ctxs 0 8 = ZToReg 0 /\ ctxw ctxs 2 32 = pcZ 0x1C00) \/
-  (* GB : le processus 2 démarre (0x1C00) ; le consommateur a reçu [msg[i]] *)
-  (W2N curp = 2%nat /\ pc = pcZ 0x1C00 /\ q0of qs = [] /\
-   ctxw ctxs 0 32 = pcZ 0x2078 /\ ctxw ctxs 0 8 = ZToReg i /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = msgw i) \/
-  (* C : le producteur reprend après [send] ; le consommateur a reçu [msg[i]] *)
-  (W2N curp = 0%nat /\ pc = pcZ 0x2078 /\ getReg rg 8 = ZToReg i /\ q0of qs = [] /\
-   ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = msgw i /\ ctxw ctxs 2 32 = pcZ 0x1C08) \/
-  (* D : le consommateur reprend après [recv] avec [msg[i]] ; le producteur a avancé son indice *)
-  (W2N curp = 1%nat /\ pc = pcZ 0x3068 /\ getReg rg 11 = msgw i /\ q0of qs = [] /\
-   ctxw ctxs 0 32 = pcZ 0x2098 /\ ctxw ctxs 0 8 = ZToReg (nextz i) /\ ctxw ctxs 2 32 = pcZ 0x1C08) \/
-  (* GD : le processus 2 reprend (0x1C08) ; l'indice a avancé *)
-  (W2N curp = 2%nat /\ pc = pcZ 0x1C08 /\ q0of qs = [] /\
-   ctxw ctxs 0 32 = pcZ 0x2098 /\ ctxw ctxs 0 8 = ZToReg i /\ ctxw ctxs 1 32 = pcZ 0x3078) \/
-  (* E : le producteur reprend après [yield], indice [i] *)
-  (W2N curp = 0%nat /\ pc = pcZ 0x2098 /\ getReg rg 8 = ZToReg i /\ q0of qs = [] /\
-   ctxw ctxs 1 32 = pcZ 0x3078 /\ ctxw ctxs 2 32 = pcZ 0x1C10) \/
-  (* F : le consommateur reprend après [yield], [msg[i]] est dans la file *)
-  (W2N curp = 1%nat /\ pc = pcZ 0x3078 /\ q0of qs = [msgw i] /\ ctxw ctxs 0 32 = pcZ 0x2078 /\ ctxw ctxs 0 8 = ZToReg i /\
-   ctxw ctxs 2 32 = pcZ 0x1C10) \/
-  (* GF : le processus 2 reprend (0x1C10) ; le consommateur a reçu [msg[i]] *)
-  (W2N curp = 2%nat /\ pc = pcZ 0x1C10 /\ q0of qs = [] /\
-   ctxw ctxs 0 32 = pcZ 0x2078 /\ ctxw ctxs 0 8 = ZToReg i /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = msgw i).
+  (W2N curp = 0%nat /\ pc = pcZ 0x2000 /\ k = 0%nat /\ q0of qs = [] /\ q1of qs = [] /\
+   ctxw ctxs 1 32 = pcZ 0x3000 /\ ctxw ctxs 2 32 = pcZ 0x1C00) \/
+  (* B : le consommateur démarre, le premier caractère est dans la file 0 *)
+  (W2N curp = 1%nat /\ pc = pcZ 0x3000 /\ k = 0%nat /\ q0of qs = [msgw i] /\ q1of qs = [] /\
+   ctxw ctxs 0 32 = pcZ 0x2078 /\ ctxw ctxs 0 8 = ZToReg i /\ ctxw ctxs 2 32 = pcZ 0x1C00) \/
+  (* GB : le relais démarre (0x1C00), la file 0 porte le premier caractère ; le consommateur a reçu la sentinelle *)
+  (W2N curp = 2%nat /\ pc = pcZ 0x1C00 /\ k = 0%nat /\ q0of qs = [msgw i] /\ q1of qs = [] /\
+   ctxw ctxs 0 32 = pcZ 0x2078 /\ ctxw ctxs 0 8 = ZToReg i /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = ZToReg (-1)) \/
+  (* T4 : le producteur cède (0x2078) ; le relais tient le premier caractère *)
+  (W2N curp = 0%nat /\ pc = pcZ 0x2078 /\ k = 0%nat /\ getReg rg 8 = ZToReg i /\ q0of qs = [] /\ q1of qs = [] /\
+   ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = ZToReg (-1) /\ ctxw ctxs 2 32 = pcZ 0x1C10 /\ ctxw ctxs 2 11 = msgw i) \/
+  (* T5 : le consommateur reprend avec la sentinelle (rien à écrire) *)
+  (W2N curp = 1%nat /\ pc = pcZ 0x3068 /\ k = 0%nat /\ getReg rg 11 = ZToReg (-1) /\ q0of qs = [] /\ q1of qs = [] /\
+   ctxw ctxs 0 32 = pcZ 0x2098 /\ ctxw ctxs 0 8 = ZToReg i1 /\ ctxw ctxs 2 32 = pcZ 0x1C10 /\ ctxw ctxs 2 11 = msgw i) \/
+  (* S6 : le relais (0x1C10) a reçu [msgw i] et l'envoie *)
+  (W2N curp = 2%nat /\ pc = pcZ 0x1C10 /\ getReg rg 11 = msgw i /\ q0of qs = [] /\ q1of qs = [] /\
+   ctxw ctxs 0 32 = pcZ 0x2098 /\ ctxw ctxs 0 8 = ZToReg i1 /\ ctxw ctxs 1 32 = pcZ 0x3078) \/
+  (* S1 : le producteur (0x2098) envoie [msgw i1] ; la file 1 porte [msgw i] *)
+  (W2N curp = 0%nat /\ pc = pcZ 0x2098 /\ getReg rg 8 = ZToReg i1 /\ q0of qs = [] /\ q1of qs = [msgw i] /\
+   ctxw ctxs 1 32 = pcZ 0x3078 /\ ctxw ctxs 2 32 = pcZ 0x1C24) \/
+  (* S2 : le consommateur (0x3078) reçoit [msgw i] ; la file 0 porte [msgw i1] *)
+  (W2N curp = 1%nat /\ pc = pcZ 0x3078 /\ q0of qs = [msgw i1] /\ q1of qs = [msgw i] /\
+   ctxw ctxs 0 32 = pcZ 0x2078 /\ ctxw ctxs 0 8 = ZToReg i1 /\ ctxw ctxs 2 32 = pcZ 0x1C24) \/
+  (* S3 : le relais (0x1C24) reçoit [msgw i1] ; le consommateur a reçu [msgw i] *)
+  (W2N curp = 2%nat /\ pc = pcZ 0x1C24 /\ q0of qs = [msgw i1] /\ q1of qs = [] /\
+   ctxw ctxs 0 32 = pcZ 0x2078 /\ ctxw ctxs 0 8 = ZToReg i1 /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = msgw i) \/
+  (* S4 : le producteur (0x2078) cède ; le relais tient [msgw i1] *)
+  (W2N curp = 0%nat /\ pc = pcZ 0x2078 /\ getReg rg 8 = ZToReg i1 /\ q0of qs = [] /\ q1of qs = [] /\
+   ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = msgw i /\ ctxw ctxs 2 32 = pcZ 0x1C10 /\ ctxw ctxs 2 11 = msgw i1) \/
+  (* S5 : le consommateur (0x3068) écrit [msgw i] puis cède *)
+  (W2N curp = 1%nat /\ pc = pcZ 0x3068 /\ getReg rg 11 = msgw i /\ q0of qs = [] /\ q1of qs = [] /\
+   ctxw ctxs 0 32 = pcZ 0x2098 /\ ctxw ctxs 0 8 = ZToReg i2 /\ ctxw ctxs 2 32 = pcZ 0x1C10 /\ ctxw ctxs 2 11 = msgw i1).
+
 
 Definition GoodO (k : nat) (s : MPrivMachine) : Prop :=
   exists curp ctxs qs R m0 mc0 h0,
@@ -101,20 +116,41 @@ Notation stepI := (AbsKernel.step (fun p => W2N (nth p (pr_doms imgP) (bits.of_Z
 
 Lemma img_dom0 : W2N (nth 0 (pr_doms imgP) (bits.of_Z 32 0)) = 0%nat. Proof. vm_compute. reflexivity. Qed.
 Lemma img_dom1 : W2N (nth 1 (pr_doms imgP) (bits.of_Z 32 0)) = 1%nat. Proof. vm_compute. reflexivity. Qed.
+Lemma img_dom2 : W2N (nth 2 (pr_doms imgP) (bits.of_Z 32 0)) = 2%nat. Proof. vm_compute. reflexivity. Qed.
 Lemma img_src0 : W2N (nth 0 (pr_srcs imgP) (bits.of_Z 32 0)) = 0%nat. Proof. vm_compute. reflexivity. Qed.
-Lemma img_dst0 : W2N (nth 0 (pr_dsts imgP) (bits.of_Z 32 0)) = 1%nat. Proof. vm_compute. reflexivity. Qed.
+Lemma img_src1 : W2N (nth 1 (pr_srcs imgP) (bits.of_Z 32 0)) = 2%nat. Proof. vm_compute. reflexivity. Qed.
+Lemma img_dst0 : W2N (nth 0 (pr_dsts imgP) (bits.of_Z 32 0)) = 2%nat. Proof. vm_compute. reflexivity. Qed.
+Lemma img_dst1 : W2N (nth 1 (pr_dsts imgP) (bits.of_Z 32 0)) = 1%nat. Proof. vm_compute. reflexivity. Qed.
 Lemma img_capn : pr_capn imgP = 4%nat. Proof. reflexivity. Qed.
 Lemma img_npn : pr_npn imgP = 3%nat. Proof. reflexivity. Qed.
 Lemma img_nen : pr_nen imgP = 2%nat. Proof. reflexivity. Qed.
+
+Lemma msgw_ne (i : nat) : (i < 20)%nat -> Utility.reg_eqb (msgw (Z.of_nat i)) (ZToReg (-1)) = false.
+Proof.
+  intros H. do 20 (destruct i as [|i]; [vm_compute; reflexivity|]). lia.
+Qed.
+
+Lemma msgw_ne_mod (k : nat) : Utility.reg_eqb (msgw (Z.of_nat (k mod 20))) (ZToReg (-1)) = false.
+Proof. apply msgw_ne. apply Nat.mod_upper_bound. lia. Qed.
 
 Lemma decode_send (E : list word) :
   nth 17 E (bits.of_Z 32 0) = ZToReg 1 -> nth 10 E (bits.of_Z 32 0) = ZToReg 0 ->
   decode E 0 2 = AbsKernel.Act 0 (AbsKernel.Send 0).
 Proof. intros H17 H10. unfold decode. cbn [Nat.mul Nat.add]. rewrite H17, H10. vm_compute. reflexivity. Qed.
 
+Lemma decode_send_r (E : list word) :
+  nth 89 E (bits.of_Z 32 0) = ZToReg 1 -> nth 82 E (bits.of_Z 32 0) = ZToReg 1 ->
+  decode E 2 2 = AbsKernel.Act 2 (AbsKernel.Send 1).
+Proof. intros H17 H10. unfold decode. cbn [Nat.mul Nat.add]. rewrite H17, H10. vm_compute. reflexivity. Qed.
+
 Lemma decode_recv (E : list word) :
-  nth 53 E (bits.of_Z 32 0) = ZToReg 2 -> nth 46 E (bits.of_Z 32 0) = ZToReg 0 ->
-  decode E 1 2 = AbsKernel.Act 1 (AbsKernel.Recv 0).
+  nth 53 E (bits.of_Z 32 0) = ZToReg 2 -> nth 46 E (bits.of_Z 32 0) = ZToReg 1 ->
+  decode E 1 2 = AbsKernel.Act 1 (AbsKernel.Recv 1).
+Proof. intros H17 H10. unfold decode. cbn [Nat.mul Nat.add]. rewrite H17, H10. vm_compute. reflexivity. Qed.
+
+Lemma decode_recv_r (E : list word) :
+  nth 89 E (bits.of_Z 32 0) = ZToReg 2 -> nth 82 E (bits.of_Z 32 0) = ZToReg 0 ->
+  decode E 2 2 = AbsKernel.Act 2 (AbsKernel.Recv 0).
 Proof. intros H17 H10. unfold decode. cbn [Nat.mul Nat.add]. rewrite H17, H10. vm_compute. reflexivity. Qed.
 
 Lemma decode_yield (E : list word) p :
@@ -122,38 +158,81 @@ Lemma decode_yield (E : list word) p :
   decode E p 2 = AbsKernel.Act p (AbsKernel.Compute (fun v => v)).
 Proof. intros H17. unfold decode. rewrite H17. vm_compute. reflexivity. Qed.
 
+Ltac absH H := cbv [absOf AbsKernel.step AbsKernel.upd] in H; cbn [AbsKernel.mbox AbsKernel.locals] in H;
+  rewrite ?img_src0, ?img_src1, ?img_dom0, ?img_dom1, ?img_dom2, ?img_dst0, ?img_dst1, ?img_capn in H.
+
+(** Le producteur envoie sur l'endpoint 0 (file 0 vide) *)
 Lemma agree_send (C' E : list word) (Q' qs : list (list word * list word)) :
   agree_abs 3 2 (absOf C' Q') (stepI (absOf E qs) (AbsKernel.Act 0 (AbsKernel.Send 0))) -> q0of qs = [] ->
-  q0of Q' = [nth 11 E (bits.of_Z 32 0)] /\
+  q0of Q' = [nth 11 E (bits.of_Z 32 0)] /\ q1of Q' = q1of qs /\
   (forall q, (q < 3)%nat -> nth (36 * q + 11) C' (bits.of_Z 32 0) = nth (36 * q + 11) E (bits.of_Z 32 0)).
 Proof.
-  intros (Hl & Hm) Hq. unfold q0of in *. split.
-  - pose proof (Hm 0%nat ltac:(lia)) as H. cbv [absOf AbsKernel.step] in H. cbn [AbsKernel.mbox AbsKernel.locals] in H.
-    rewrite img_src0, img_dom0, img_capn, Hq in H. cbn in H. exact H.
-  - intros q Hq2. pose proof (Hl q Hq2) as H. cbv [absOf AbsKernel.step] in H. cbn [AbsKernel.mbox AbsKernel.locals] in H.
-    rewrite img_src0, img_dom0, img_capn, Hq in H. cbn in H. exact H.
+  intros (Hl & Hm) Hq. unfold q0of, q1of in *. refine (conj _ (conj _ _)).
+  - pose proof (Hm 0%nat ltac:(lia)) as H. absH H. rewrite Hq in H. cbn in H. exact H.
+  - pose proof (Hm 1%nat ltac:(lia)) as H. absH H. rewrite Hq in H. cbn in H. exact H.
+  - intros q Hq2. pose proof (Hl q Hq2) as H. absH H. rewrite Hq in H. cbn in H. exact H.
 Qed.
 
-Lemma agree_recv (C' E : list word) (Q' qs : list (list word * list word)) v :
-  agree_abs 3 2 (absOf C' Q') (stepI (absOf E qs) (AbsKernel.Act 1 (AbsKernel.Recv 0))) -> q0of qs = [v] ->
-  q0of Q' = [] /\ nth 47 C' (bits.of_Z 32 0) = v /\ nth 11 C' (bits.of_Z 32 0) = nth 11 E (bits.of_Z 32 0).
+(** Le relais envoie sur l'endpoint 1 (file 1 vide) *)
+Lemma agree_send_r (C' E : list word) (Q' qs : list (list word * list word)) :
+  agree_abs 3 2 (absOf C' Q') (stepI (absOf E qs) (AbsKernel.Act 2 (AbsKernel.Send 1))) -> q1of qs = [] ->
+  q1of Q' = [nth 83 E (bits.of_Z 32 0)] /\ q0of Q' = q0of qs /\
+  (forall q, (q < 3)%nat -> nth (36 * q + 11) C' (bits.of_Z 32 0) = nth (36 * q + 11) E (bits.of_Z 32 0)).
 Proof.
-  intros (Hl & Hm) Hq. unfold q0of in *. split; [|split].
-  - pose proof (Hm 0%nat ltac:(lia)) as H. cbv [absOf AbsKernel.step] in H. cbn [AbsKernel.mbox AbsKernel.locals] in H.
-    rewrite img_dst0, img_dom1, Hq in H. cbn in H. exact H.
-  - pose proof (Hl 1%nat ltac:(lia)) as H. cbv [absOf AbsKernel.step] in H. cbn [AbsKernel.mbox AbsKernel.locals] in H.
-    rewrite img_dst0, img_dom1, Hq in H. cbn in H. exact H.
-  - pose proof (Hl 0%nat ltac:(lia)) as H. cbv [absOf AbsKernel.step] in H. cbn [AbsKernel.mbox AbsKernel.locals] in H.
-    rewrite img_dst0, img_dom1, Hq in H. cbn in H. exact H.
+  intros (Hl & Hm) Hq. unfold q0of, q1of in *. refine (conj _ (conj _ _)).
+  - pose proof (Hm 1%nat ltac:(lia)) as H. absH H. rewrite Hq in H. cbn in H. exact H.
+  - pose proof (Hm 0%nat ltac:(lia)) as H. absH H. rewrite Hq in H. cbn in H. exact H.
+  - intros q Hq2. pose proof (Hl q Hq2) as H. absH H. rewrite Hq in H. cbn in H. exact H.
+Qed.
+
+(** Le consommateur reçoit sur l'endpoint 1, file [v] *)
+Lemma agree_recv (C' E : list word) (Q' qs : list (list word * list word)) v :
+  agree_abs 3 2 (absOf C' Q') (stepI (absOf E qs) (AbsKernel.Act 1 (AbsKernel.Recv 1))) -> q1of qs = [v] ->
+  q1of Q' = [] /\ q0of Q' = q0of qs /\ nth 47 C' (bits.of_Z 32 0) = v /\
+  (forall q, (q < 3)%nat -> q <> 1%nat -> nth (36 * q + 11) C' (bits.of_Z 32 0) = nth (36 * q + 11) E (bits.of_Z 32 0)).
+Proof.
+  intros (Hl & Hm) Hq. unfold q0of, q1of in *. refine (conj _ (conj _ (conj _ _))).
+  - pose proof (Hm 1%nat ltac:(lia)) as H. absH H. rewrite Hq in H. cbn in H. exact H.
+  - pose proof (Hm 0%nat ltac:(lia)) as H. absH H. rewrite Hq in H. cbn in H. exact H.
+  - pose proof (Hl 1%nat ltac:(lia)) as H. absH H. rewrite Hq in H. cbn in H. exact H.
+  - intros q Hq2 Hne. pose proof (Hl q Hq2) as H. absH H. rewrite Hq in H. cbn in H.
+    destruct (Nat.eqb_spec q 1) as [E1|E1]; [contradiction|exact H].
+Qed.
+
+(** Le consommateur reçoit sur une file vide : rien ne change *)
+Lemma agree_recv_empty (C' E : list word) (Q' qs : list (list word * list word)) :
+  agree_abs 3 2 (absOf C' Q') (stepI (absOf E qs) (AbsKernel.Act 1 (AbsKernel.Recv 1))) -> q1of qs = [] ->
+  q1of Q' = [] /\ q0of Q' = q0of qs /\
+  (forall q, (q < 3)%nat -> nth (36 * q + 11) C' (bits.of_Z 32 0) = nth (36 * q + 11) E (bits.of_Z 32 0)).
+Proof.
+  intros (Hl & Hm) Hq. unfold q0of, q1of in *. refine (conj _ (conj _ _)).
+  - pose proof (Hm 1%nat ltac:(lia)) as H. absH H. rewrite Hq in H. cbn in H. exact (eq_trans H Hq).
+  - pose proof (Hm 0%nat ltac:(lia)) as H. absH H. rewrite Hq in H. cbn in H. try (rewrite Hq in H). exact H.
+  - intros q Hq2. pose proof (Hl q Hq2) as H. absH H. rewrite Hq in H. cbn in H. try (rewrite Hq in H). exact H.
+Qed.
+
+(** Le relais reçoit sur l'endpoint 0, file [v] *)
+Lemma agree_recv_r (C' E : list word) (Q' qs : list (list word * list word)) v :
+  agree_abs 3 2 (absOf C' Q') (stepI (absOf E qs) (AbsKernel.Act 2 (AbsKernel.Recv 0))) -> q0of qs = [v] ->
+  q0of Q' = [] /\ q1of Q' = q1of qs /\ nth 83 C' (bits.of_Z 32 0) = v /\
+  (forall q, (q < 3)%nat -> q <> 2%nat -> nth (36 * q + 11) C' (bits.of_Z 32 0) = nth (36 * q + 11) E (bits.of_Z 32 0)).
+Proof.
+  intros (Hl & Hm) Hq. unfold q0of, q1of in *. refine (conj _ (conj _ (conj _ _))).
+  - pose proof (Hm 0%nat ltac:(lia)) as H. absH H. rewrite Hq in H. cbn in H. exact H.
+  - pose proof (Hm 1%nat ltac:(lia)) as H. absH H. rewrite Hq in H. cbn in H. exact H.
+  - pose proof (Hl 2%nat ltac:(lia)) as H. absH H. rewrite Hq in H. cbn in H. exact H.
+  - intros q Hq2 Hne. pose proof (Hl q Hq2) as H. absH H. rewrite Hq in H. cbn in H.
+    destruct (Nat.eqb_spec q 2) as [E1|E1]; [contradiction|exact H].
 Qed.
 
 Lemma agree_yield (C' E : list word) (Q' qs : list (list word * list word)) p :
   agree_abs 3 2 (absOf C' Q') (stepI (absOf E qs) (AbsKernel.Act p (AbsKernel.Compute (fun v => v)))) ->
-  q0of Q' = q0of qs /\
+  q0of Q' = q0of qs /\ q1of Q' = q1of qs /\
   (forall q, (q < 3)%nat -> nth (36 * q + 11) C' (bits.of_Z 32 0) = nth (36 * q + 11) E (bits.of_Z 32 0)).
 Proof.
-  intros (Hl & Hm). unfold q0of. split.
+  intros (Hl & Hm). unfold q0of, q1of. refine (conj _ (conj _ _)).
   - exact (Hm 0%nat ltac:(lia)).
+  - exact (Hm 1%nat ltac:(lia)).
   - intros q Hq. pose proof (Hl q Hq) as H. cbv [absOf AbsKernel.step AbsKernel.upd] in H. cbn [AbsKernel.locals] in H.
     destruct (Nat.eqb_spec q p) as [->|]; exact H.
 Qed.
@@ -227,24 +306,50 @@ Lemma phase_log_not (pc : word) regs lg :
   Utility.reg_eqb pc (pcZ 0x3068) = false -> phase_log pc regs lg = lg.
 Proof. intros H. unfold phase_log. rewrite H. reflexivity. Qed.
 
-(** C7 : la mesure d'un bon état, d'après le pc du processus courant : le nombre de phases avant la prochaine écriture
-    (D : 1 ; C : 2 ; GB, GF : 3 ; B, F : 4 ; A, E : 5 ; GD : 6).  Le processus 2 a deux sites [ecall] (0x1C04 et 0x1C0C), donc
-    trois points de reprise : GB (0x1C00), GD (0x1C08), GF (0x1C10). *)
-Definition mu (pc : word) : nat :=
-  if Utility.reg_eqb pc (pcZ 0x3068) then 1
-  else if Utility.reg_eqb pc (pcZ 0x2078) then 2
-  else if Utility.reg_eqb pc (pcZ 0x1C00) then 3
-  else if Utility.reg_eqb pc (pcZ 0x1C10) then 3
+(** C7 : la mesure d'un bon état : le nombre de phases avant la prochaine écriture.  Régime établi (période de six traps) :
+    S6 (0x1C10) 6, S1 (0x2098) 5, S2 (0x3078) 4, S3 (0x1C24) 3, S4 (0x2078) 2, S5 (0x3068) 1 ; la trap de S5 écrit.
+    Démarrage : A (0x2000) 11, B (0x3000) 10, GB (0x1C00) 9, T4 (0x2078, [k = 0], a0 = 0) 8, T5 (0x3068, sentinelle −1 : rien
+    à écrire) 7, puis S6.  T4 et S4 ont le même pc : on les distingue par [k = 0] et le registre 8 ; T5 et S5 par le registre 11. *)
+Definition mu (k : nat) (rg : @Interface.map.rep Z word KCompile.localsL32) (pc : word) : nat :=
+  if Utility.reg_eqb pc (pcZ 0x3068) then (if Utility.reg_eqb (getReg rg 11) (ZToReg (-1)) then 7 else 1)
+  else if Utility.reg_eqb pc (pcZ 0x2078) then (if andb (Nat.eqb k 0) (Utility.reg_eqb (getReg rg 8) (ZToReg 0)) then 8 else 2)
+  else if Utility.reg_eqb pc (pcZ 0x1C24) then 3
   else if Utility.reg_eqb pc (pcZ 0x3078) then 4
-  else if Utility.reg_eqb pc (pcZ 0x3000) then 4
-  else if Utility.reg_eqb pc (pcZ 0x2000) then 5
   else if Utility.reg_eqb pc (pcZ 0x2098) then 5
-  else 6.
+  else if Utility.reg_eqb pc (pcZ 0x1C10) then 6
+  else if Utility.reg_eqb pc (pcZ 0x1C00) then 9
+  else if Utility.reg_eqb pc (pcZ 0x3000) then 10
+  else if Utility.reg_eqb pc (pcZ 0x2000) then 11
+  else 12.
 
-Definition muS (s : MPrivMachine) : nat := mu (RiscvMachine.getPc (getMachine (mpbase s))).
+Definition muS (k : nat) (s : MPrivMachine) : nat :=
+  mu k (RiscvMachine.getRegs (getMachine (mpbase s))) (RiscvMachine.getPc (getMachine (mpbase s))).
 
-Lemma mu_bounds pc : (1 <= mu pc <= 6)%nat.
-Proof. unfold mu. repeat destruct (Utility.reg_eqb _ _); lia. Qed.
+Lemma mu_bounds k rg pc : (1 <= mu k rg pc <= 12)%nat.
+Proof. unfold mu. repeat destruct (Utility.reg_eqb _ _); try destruct (andb _ _); lia. Qed.
+
+Lemma mu_3068_n k rg : getReg rg 11 = ZToReg (-1) -> mu k rg (pcZ 0x3068) = 7%nat.
+Proof. intros H. unfold mu. rewrite reg_eqb_refl32, H, reg_eqb_refl32. reflexivity. Qed.
+Lemma mu_3068_s k rg i : getReg rg 11 = msgw (Z.of_nat (i mod 20)) -> mu k rg (pcZ 0x3068) = 1%nat.
+Proof. intros H. unfold mu. rewrite reg_eqb_refl32, H, msgw_ne_mod. reflexivity. Qed.
+Lemma mu_2078_t k rg : k = 0%nat -> getReg rg 8 = ZToReg 0 -> mu k rg (pcZ 0x2078) = 8%nat.
+Proof. intros -> H. unfold mu. rewrite H. vm_compute. reflexivity. Qed.
+Lemma mu_2078_s k rg : (k <> 0%nat \/ Utility.reg_eqb (getReg rg 8) (ZToReg 0) = false) -> mu k rg (pcZ 0x2078) = 2%nat.
+Proof.
+  intros H. unfold mu.
+  assert (E1 : Utility.reg_eqb (pcZ 0x2078) (pcZ 0x3068) = false) by (vm_compute; reflexivity).
+  assert (E2 : Utility.reg_eqb (pcZ 0x2078) (pcZ 0x2078) = true) by apply reg_eqb_refl32.
+  rewrite E1, E2. destruct H as [H|H].
+  - destruct (Nat.eqb_spec k 0) as [E3|E3]; [contradiction|reflexivity].
+  - rewrite H. destruct (Nat.eqb k 0); reflexivity.
+Qed.
+Lemma mu_1C24 k rg : mu k rg (pcZ 0x1C24) = 3%nat. Proof. unfold mu. vm_compute. reflexivity. Qed.
+Lemma mu_3078 k rg : mu k rg (pcZ 0x3078) = 4%nat. Proof. unfold mu. vm_compute. reflexivity. Qed.
+Lemma mu_2098 k rg : mu k rg (pcZ 0x2098) = 5%nat. Proof. unfold mu. vm_compute. reflexivity. Qed.
+Lemma mu_1C10 k rg : mu k rg (pcZ 0x1C10) = 6%nat. Proof. unfold mu. vm_compute. reflexivity. Qed.
+Lemma mu_1C00 k rg : mu k rg (pcZ 0x1C00) = 9%nat. Proof. unfold mu. vm_compute. reflexivity. Qed.
+Lemma mu_3000 k rg : mu k rg (pcZ 0x3000) = 10%nat. Proof. unfold mu. vm_compute. reflexivity. Qed.
+Lemma mu_2000 k rg : mu k rg (pcZ 0x2000) = 11%nat. Proof. unfold mu. vm_compute. reflexivity. Qed.
 
 (** ** Le pas de l'automate : de la trap prise depuis [GoodO k] au bon état suivant ; sans écriture, la mesure
     décroît strictement *)
@@ -252,7 +357,8 @@ Lemma auto_next k curp ctxs qs R m0 mc0 h0 t s' :
   Dyn imgP curp ctxs qs R m0 mc0 h0 -> Auto k curp ctxs qs m0 ->
   TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t ->
   logOf s' = phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (outlog k) ->
-  NextW imgP curp ctxs qs t s' -> (GoodO k s' /\ (muS s' < mu (RiscvMachine.getPc m0))%nat) \/ GoodO (S k) s'.
+  NextW imgP curp ctxs qs t s' ->
+  (GoodO k s' /\ (muS k s' < mu k (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0))%nat) \/ GoodO (S k) s'.
 Proof.
   intros HD HA HTV Hlog HNW.
   destruct (nextw_digest _ _ _ _ _ _ _ _ _ HD HTV HNW) as
@@ -273,165 +379,269 @@ Proof.
     match goal with |- GoodO _ _ =>
       eexists _, _, _, _, _, _, _;
       refine (conj Hs' (conj HD' (conj Hpm (conj Hhi (conj Hnp (conj Hu (conj HC (conj Hpp (conj _ _))))))))) end.
-  (* la mesure décroît : [mu] du pc du processus suivant, lu dans son contexte *)
-  Ltac mudec Hs' Hpc0 Hpc Hcur' Hkeep HEo q Hcq :=
-    rewrite Hs'; unfold muS; cbn [mpbase getMachine]; rewrite Hpc0, Hpc, Hcur'; kp Hkeep q 32%nat;
-    rewrite (HEo q 32%nat ltac:(lia) ltac:(lia)), Hcq; apply Nat.ltb_lt; vm_compute; reflexivity.
-  destruct HA as [ (Hc & Hpc0 & Hk & Hq0 & Hc1 & Hc2)
-               | [ (Hc & Hpc0 & Hk & Hq0 & Hc0 & Hc8 & Hc2)
-               | [ (Hc & Hpc0 & Hq0 & Hc0 & Hc8 & Hc1 & Hc11)
-               | [ (Hc & Hpc0 & Hr8 & Hq0 & Hc1 & Hc11 & Hc2)
-               | [ (Hc & Hpc0 & Hr11 & Hq0 & Hc0 & Hc8 & Hc2)
-               | [ (Hc & Hpc0 & Hq0 & Hc0 & Hc8 & Hc1)
-               | [ (Hc & Hpc0 & Hr8 & Hq0 & Hc1 & Hc2)
-               | [ (Hc & Hpc0 & Hq0 & Hc0 & Hc8 & Hc2)
-               |   (Hc & Hpc0 & Hq0 & Hc0 & Hc8 & Hc1 & Hc11) ] ] ] ] ] ] ] ].
+  (* le contexte [q] (autre que le processus courant) garde sa valeur de la case [j] *)
+  Ltac cold Hkeep HEo q j Hcq :=
+    kp Hkeep q j; rewrite (HEo q j ltac:(lia) ltac:(lia)), Hcq; reflexivity.
+  (* le pc du processus suivant, lu dans son contexte *)
+  Ltac pcn Hpc Hcur' Hkeep HEo q Hcq := rewrite Hpc, Hcur'; cold Hkeep HEo q 32%nat Hcq.
+  (* la case a1 d'un autre processus, par l'accord abstrait *)
+  Ltac cone HEo Hloc q Hcq := exact (eq_trans (Hloc q ltac:(lia)) (eq_trans (HEo q 11%nat ltac:(lia) ltac:(lia)) Hcq)).
+  Ltac cone2 HEo Hloc q Hcq := exact (eq_trans (Hloc q ltac:(lia) ltac:(lia)) (eq_trans (HEo q 11%nat ltac:(lia) ltac:(lia)) Hcq)).
+  Ltac mudec Hs' := rewrite Hs'; unfold muS; cbn [mpbase getMachine].
+  destruct HA as
+    [ (Hc & Hpc0 & Hk & Hq0 & Hq1 & Hc1 & Hc2)
+    | [ (Hc & Hpc0 & Hk & Hq0 & Hq1 & Hc0 & Hc8 & Hc2)
+    | [ (Hc & Hpc0 & Hk & Hq0 & Hq1 & Hc0 & Hc8 & Hc1 & Hc111)
+    | [ (Hc & Hpc0 & Hk & Hr8 & Hq0 & Hq1 & Hc1 & Hc111 & Hc2 & Hc211)
+    | [ (Hc & Hpc0 & Hk & Hr11 & Hq0 & Hq1 & Hc0 & Hc8 & Hc2 & Hc211)
+    | [ (Hc & Hpc0 & Hr11 & Hq0 & Hq1 & Hc0 & Hc8 & Hc1)
+    | [ (Hc & Hpc0 & Hr8 & Hq0 & Hq1 & Hc1 & Hc2)
+    | [ (Hc & Hpc0 & Hq0 & Hq1 & Hc0 & Hc8 & Hc2)
+    | [ (Hc & Hpc0 & Hq0 & Hq1 & Hc0 & Hc8 & Hc1 & Hc111)
+    | [ (Hc & Hpc0 & Hr8 & Hq0 & Hq1 & Hc1 & Hc111 & Hc2 & Hc211)
+    |   (Hc & Hpc0 & Hr11 & Hq0 & Hq1 & Hc0 & Hc8 & Hc2 & Hc211) ] ] ] ] ] ] ] ] ] ].
   - (* A -> B : send du producteur *)
-    destruct (V1 Hpc0) as (-> & (H17 & _) & (_ & H10 & H11)).
+    subst k.
+    destruct (V1 Hpc0) as (-> & (H17 & _) & (H8 & H10 & H11)).
     rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
     assert (Hcur' : W2N curp' = 1%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_send E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
-    destruct (agree_send ctxs' E qs' qs Hag Hq0) as (Hq0' & _).
+    destruct (agree_send ctxs' E qs' qs Hag Hq0) as (Hq0' & Hq1' & Hl).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x3000) by (pcn Hpc Hcur' Hkeep HEo 1%nat Hc1).
     left. split; cycle 1.
-    { mudec Hs' Hpc0 Hpc Hcur' Hkeep HEo 1%nat Hc1. }
+    { mudec Hs'. rewrite Hpcn, Hpc0, mu_3000, mu_2000. lia. }
     good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
-    + rewrite Hlg, Hk, Hpc0. apply phase_log_not. vm_compute. reflexivity.
-    + right; left. refine (conj Hcur' (conj _ (conj Hk (conj _ (conj _ (conj _ _)))))).
-      * rewrite Hpc, Hcur'. kp Hkeep 1%nat 32%nat. rewrite (HEo 1%nat 32%nat ltac:(lia) ltac:(lia)), Hc1. reflexivity.
+    + rewrite Hlg, Hpc0. apply phase_log_not. vm_compute. reflexivity.
+    + right; left. repeat split.
+      * exact Hcur'.
+      * exact Hpcn.
       * rewrite Hq0'. f_equal. exact (eq_trans E11 H11).
+      * rewrite Hq1'. exact Hq1.
       * rewrite H32, HE32. reflexivity.
-      * kp Hkeep 0%nat 8%nat. rewrite E8. rewrite Hk in *. exact (proj1 (proj2 (proj2 (V1 Hpc0)))).
-      * kp Hkeep 2%nat 32%nat. rewrite (HEo 2%nat 32%nat ltac:(lia) ltac:(lia)), Hc2. reflexivity.
-  - (* B -> GB : recv du consommateur *)
+      * kp Hkeep 0%nat 8%nat. rewrite E8. exact H8.
+      * cold Hkeep HEo 2%nat 32%nat Hc2.
+  - (* B -> GB : recv du consommateur sur une file vide (sentinelle) *)
+    subst k.
     destruct (V4 (or_introl Hpc0)) as (-> & (H17 & _) & (H10 & H11)).
     rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
     assert (Hcur' : W2N curp' = 2%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_recv E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
-    destruct (agree_recv ctxs' E qs' qs (msgw 0) Hag Hq0) as (Hq0' & H47 & _).
+    destruct (agree_recv_empty ctxs' E qs' qs Hag Hq1) as (Hq1' & Hq0' & Hl).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x1C00) by (pcn Hpc Hcur' Hkeep HEo 2%nat Hc2).
     left. split; cycle 1.
-    { mudec Hs' Hpc0 Hpc Hcur' Hkeep HEo 2%nat Hc2. }
-    good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
-    + rewrite Hlg, Hk, Hpc0. apply phase_log_not. vm_compute. reflexivity.
-    + right; right; left. refine (conj Hcur' (conj _ (conj Hq0' (conj _ (conj _ (conj _ _)))))).
-      * rewrite Hpc, Hcur'. kp Hkeep 2%nat 32%nat. rewrite (HEo 2%nat 32%nat ltac:(lia) ltac:(lia)), Hc2. reflexivity.
-      * kp Hkeep 0%nat 32%nat. rewrite (HEo 0%nat 32%nat ltac:(lia) ltac:(lia)), Hc0. reflexivity.
-      * kp Hkeep 0%nat 8%nat. rewrite (HEo 0%nat 8%nat ltac:(lia) ltac:(lia)), Hc8, Hk. reflexivity.
-      * rewrite H32, HE32. reflexivity.
-      * rewrite Hk. exact H47.
-  - (* GB -> C : le processus 2 cède la main *)
-    destruct (V6 (or_introl Hpc0)) as (-> & H17). unfold IdleRp in H17.
-    rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
-    assert (Hcur' : W2N curp' = 0%nat) by (rewrite Hq'; reflexivity).
-    rewrite (decode_yield E 2 (eq_trans E17 H17)) in Hag.
-    destruct (agree_yield ctxs' E qs' qs 2 Hag) as (Hq0' & Hloc).
-    left. split; cycle 1.
-    { mudec Hs' Hpc0 Hpc Hcur' Hkeep HEo 0%nat Hc0. }
+    { mudec Hs'. rewrite Hpcn, Hpc0, mu_1C00, mu_3000. lia. }
     good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
     + rewrite Hlg, Hpc0. apply phase_log_not. vm_compute. reflexivity.
-    + right; right; right; left. refine (conj Hcur' (conj _ (conj _ (conj _ (conj _ (conj _ _)))))).
-      * rewrite Hpc, Hcur'. kp Hkeep 0%nat 32%nat. rewrite (HEo 0%nat 32%nat ltac:(lia) ltac:(lia)), Hc0. reflexivity.
-      * rewrite R8, Hcur'. kp Hkeep 0%nat 8%nat. rewrite (HEo 0%nat 8%nat ltac:(lia) ltac:(lia)), Hc8. reflexivity.
+    + right; right; left. repeat split.
+      * exact Hcur'.
+      * exact Hpcn.
       * rewrite Hq0'. exact Hq0.
-      * kp Hkeep 1%nat 32%nat. rewrite (HEo 1%nat 32%nat ltac:(lia) ltac:(lia)), Hc1. reflexivity.
-      * exact (eq_trans (Hloc 1%nat ltac:(lia)) (eq_trans (HEo 1%nat 11%nat ltac:(lia) ltac:(lia)) Hc11)).
+      * exact Hq1'.
+      * cold Hkeep HEo 0%nat 32%nat Hc0.
+      * cold Hkeep HEo 0%nat 8%nat Hc8.
       * rewrite H32, HE32. reflexivity.
-  - (* C -> D : yield du producteur *)
+      * exact (eq_trans (Hl 1%nat ltac:(lia)) (eq_trans E11 H11)).
+  - (* GB -> T4 : recv du relais, la file 0 porte le premier caractère *)
+    subst k.
+    destruct (V6 (or_introl Hpc0)) as (-> & H17 & H10 & H11).
+    rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
+    assert (Hcur' : W2N curp' = 0%nat) by (rewrite Hq'; reflexivity).
+    rewrite (decode_recv_r E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
+    destruct (agree_recv_r ctxs' E qs' qs _ Hag Hq0) as (Hq0' & Hq1' & H83 & Hl).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x2078) by (pcn Hpc Hcur' Hkeep HEo 0%nat Hc0).
+    assert (Hrn : getReg (RiscvMachine.getRegs m) 8 = ZToReg 0) by (rewrite R8, Hcur'; cold Hkeep HEo 0%nat 8%nat Hc8).
+    left. split; cycle 1.
+    { mudec Hs'. rewrite Hpcn, Hpc0, (mu_2078_t _ _ eq_refl Hrn), mu_1C00. lia. }
+    good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
+    + rewrite Hlg, Hpc0. apply phase_log_not. vm_compute. reflexivity.
+    + right; right; right; left. repeat split.
+      * exact Hcur'.
+      * exact Hpcn.
+      * exact Hrn.
+      * rewrite Hq0'. reflexivity.
+      * rewrite Hq1'. exact Hq1.
+      * cold Hkeep HEo 1%nat 32%nat Hc1.
+      * cone2 HEo Hl 1%nat Hc111.
+      * rewrite H32, HE32. reflexivity.
+      * exact H83.
+  - (* T4 -> T5 : yield du producteur *)
+    subst k.
     destruct (V2 Hpc0) as (-> & (H17 & _) & (HY & HY11)).
     rewrite Hr8, unsigned_imod in HY.
     rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
     assert (Hcur' : W2N curp' = 1%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_yield E 0 (eq_trans E17 H17)) in Hag.
-    destruct (agree_yield ctxs' E qs' qs 0 Hag) as (Hq0' & Hloc).
+    destruct (agree_yield ctxs' E qs' qs 0 Hag) as (Hq0' & Hq1' & Hloc).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x3068) by (pcn Hpc Hcur' Hkeep HEo 1%nat Hc1).
+    assert (Hrn : getReg (RiscvMachine.getRegs m) 11 = ZToReg (-1)).
+    { rewrite R11, Hcur'. cone HEo Hloc 1%nat Hc111. }
     left. split; cycle 1.
-    { mudec Hs' Hpc0 Hpc Hcur' Hkeep HEo 1%nat Hc1. }
+    { mudec Hs'. rewrite Hpcn, Hpc0, (mu_3068_n _ _ Hrn), (mu_2078_t _ _ eq_refl Hr8). lia. }
     good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
     + rewrite Hlg, Hpc0. apply phase_log_not. vm_compute. reflexivity.
-    + right; right; right; right; left. refine (conj Hcur' (conj _ (conj _ (conj _ (conj _ (conj _ _)))))).
-      * rewrite Hpc, Hcur'. kp Hkeep 1%nat 32%nat. rewrite (HEo 1%nat 32%nat ltac:(lia) ltac:(lia)), Hc1. reflexivity.
-      * rewrite R11, Hcur'. exact (eq_trans (Hloc 1%nat ltac:(lia)) (eq_trans (HEo 1%nat 11%nat ltac:(lia) ltac:(lia)) Hc11)).
+    + right; right; right; right; left. repeat split.
+      * exact Hcur'.
+      * exact Hpcn.
+      * exact Hrn.
       * rewrite Hq0'. exact Hq0.
+      * rewrite Hq1'. exact Hq1.
       * rewrite H32, HE32. reflexivity.
-      * kp Hkeep 0%nat 8%nat. rewrite E8. exact HY.
-      * kp Hkeep 2%nat 32%nat. rewrite (HEo 2%nat 32%nat ltac:(lia) ltac:(lia)), Hc2. reflexivity.
-  - (* D -> GD : écriture sur le port, puis yield du consommateur *)
+      * kp Hkeep 0%nat 8%nat. rewrite E8. rewrite nextz_mod in HY. exact HY.
+      * cold Hkeep HEo 2%nat 32%nat Hc2.
+      * cone HEo Hloc 2%nat Hc211.
+  - (* T5 -> S6 : le consommateur cède (la sentinelle ne s'écrit pas) *)
+    subst k.
     destruct (V5 Hpc0) as (-> & (H17 & _) & _).
     rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
     assert (Hcur' : W2N curp' = 2%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_yield E 1 (eq_trans E17 H17)) in Hag.
-    destruct (agree_yield ctxs' E qs' qs 1 Hag) as (Hq0' & Hloc).
-    right. good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
-    + rewrite Hlg, Hpc0. unfold phase_log. rewrite reg_eqb_refl32, Hr11. reflexivity.
-    + right; right; right; right; right; left. refine (conj Hcur' (conj _ (conj _ (conj _ (conj _ _))))).
-      * rewrite Hpc, Hcur'. kp Hkeep 2%nat 32%nat. rewrite (HEo 2%nat 32%nat ltac:(lia) ltac:(lia)), Hc2. reflexivity.
+    destruct (agree_yield ctxs' E qs' qs 1 Hag) as (Hq0' & Hq1' & Hloc).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x1C10) by (pcn Hpc Hcur' Hkeep HEo 2%nat Hc2).
+    left. split; cycle 1.
+    { mudec Hs'. rewrite Hpcn, Hpc0, mu_1C10, (mu_3068_n _ _ Hr11). lia. }
+    good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
+    + rewrite Hlg, Hpc0. unfold phase_log. rewrite reg_eqb_refl32, Hr11. unfold cons_out. rewrite reg_eqb_refl32. reflexivity.
+    + right; right; right; right; right; left. repeat split.
+      * exact Hcur'.
+      * exact Hpcn.
+      * rewrite R11, Hcur'. cone HEo Hloc 2%nat Hc211.
       * rewrite Hq0'. exact Hq0.
-      * kp Hkeep 0%nat 32%nat. rewrite (HEo 0%nat 32%nat ltac:(lia) ltac:(lia)), Hc0. reflexivity.
-      * kp Hkeep 0%nat 8%nat. rewrite (HEo 0%nat 8%nat ltac:(lia) ltac:(lia)), Hc8, nextz_mod. reflexivity.
+      * rewrite Hq1'. exact Hq1.
+      * cold Hkeep HEo 0%nat 32%nat Hc0.
+      * cold Hkeep HEo 0%nat 8%nat Hc8.
       * rewrite H32, HE32. reflexivity.
-  - (* GD -> E : le processus 2 cède la main (second [ecall]) *)
-    destruct (V7 Hpc0) as (-> & H17). unfold IdleRp in H17.
+  - (* S6 -> S1 : le relais envoie [msgw i] sur l'endpoint 1 *)
+    assert (Hne : Utility.reg_eqb (getReg rg 11) (ZToReg (-1)) = false) by (rewrite Hr11; apply msgw_ne_mod).
+    destruct (V7 Hpc0) as (_ & Hf). destruct (Hf Hne) as (-> & H17 & H10 & H11).
     rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
     assert (Hcur' : W2N curp' = 0%nat) by (rewrite Hq'; reflexivity).
-    rewrite (decode_yield E 2 (eq_trans E17 H17)) in Hag.
-    destruct (agree_yield ctxs' E qs' qs 2 Hag) as (Hq0' & Hloc).
+    rewrite (decode_send_r E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
+    destruct (agree_send_r ctxs' E qs' qs Hag Hq1) as (Hq1' & Hq0' & Hl).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x2098) by (pcn Hpc Hcur' Hkeep HEo 0%nat Hc0).
     left. split; cycle 1.
-    { mudec Hs' Hpc0 Hpc Hcur' Hkeep HEo 0%nat Hc0. }
+    { mudec Hs'. rewrite Hpcn, Hpc0, mu_2098, mu_1C10. lia. }
     good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
     + rewrite Hlg, Hpc0. apply phase_log_not. vm_compute. reflexivity.
-    + right; right; right; right; right; right; left. refine (conj Hcur' (conj _ (conj _ (conj _ (conj _ _))))).
-      * rewrite Hpc, Hcur'. kp Hkeep 0%nat 32%nat. rewrite (HEo 0%nat 32%nat ltac:(lia) ltac:(lia)), Hc0. reflexivity.
-      * rewrite R8, Hcur'. kp Hkeep 0%nat 8%nat. rewrite (HEo 0%nat 8%nat ltac:(lia) ltac:(lia)), Hc8. reflexivity.
+    + right; right; right; right; right; right; left. repeat split.
+      * exact Hcur'.
+      * exact Hpcn.
+      * rewrite R8, Hcur'. cold Hkeep HEo 0%nat 8%nat Hc8.
       * rewrite Hq0'. exact Hq0.
-      * kp Hkeep 1%nat 32%nat. rewrite (HEo 1%nat 32%nat ltac:(lia) ltac:(lia)), Hc1. reflexivity.
+      * rewrite Hq1'. f_equal. exact (eq_trans E11 (eq_trans H11 Hr11)).
+      * cold Hkeep HEo 1%nat 32%nat Hc1.
       * rewrite H32, HE32. reflexivity.
-  - (* E -> F : send du producteur *)
+  - (* S1 -> S2 : le producteur envoie [msgw i1] sur l'endpoint 0 *)
     destruct (V3 Hpc0) as (-> & (H17 & _) & HSV).
     unfold SendV in HSV. rewrite Hr8, unsigned_imod in HSV. destruct HSV as (H8 & H10 & H11).
     rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
     assert (Hcur' : W2N curp' = 1%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_send E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
-    destruct (agree_send ctxs' E qs' qs Hag Hq0) as (Hq0' & _).
+    destruct (agree_send ctxs' E qs' qs Hag Hq0) as (Hq0' & Hq1' & Hl).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x3078) by (pcn Hpc Hcur' Hkeep HEo 1%nat Hc1).
     left. split; cycle 1.
-    { mudec Hs' Hpc0 Hpc Hcur' Hkeep HEo 1%nat Hc1. }
+    { mudec Hs'. rewrite Hpcn, Hpc0, mu_3078, mu_2098. lia. }
     good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
     + rewrite Hlg, Hpc0. apply phase_log_not. vm_compute. reflexivity.
-    + right; right; right; right; right; right; right; left. refine (conj Hcur' (conj _ (conj _ (conj _ (conj _ _))))).
-      * rewrite Hpc, Hcur'. kp Hkeep 1%nat 32%nat. rewrite (HEo 1%nat 32%nat ltac:(lia) ltac:(lia)), Hc1. reflexivity.
+    + right; right; right; right; right; right; right; left. repeat split.
+      * exact Hcur'.
+      * exact Hpcn.
       * rewrite Hq0'. f_equal. exact (eq_trans E11 H11).
+      * rewrite Hq1'. exact Hq1.
       * rewrite H32, HE32. reflexivity.
       * kp Hkeep 0%nat 8%nat. rewrite E8. exact H8.
-      * kp Hkeep 2%nat 32%nat. rewrite (HEo 2%nat 32%nat ltac:(lia) ltac:(lia)), Hc2. reflexivity.
-  - (* F -> GF : recv du consommateur *)
+      * cold Hkeep HEo 2%nat 32%nat Hc2.
+  - (* S2 -> S3 : le consommateur reçoit [msgw i] sur l'endpoint 1 *)
     destruct (V4 (or_intror Hpc0)) as (-> & (H17 & _) & (H10 & H11)).
     rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
     assert (Hcur' : W2N curp' = 2%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_recv E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
-    destruct (agree_recv ctxs' E qs' qs _ Hag Hq0) as (Hq0' & H47 & _).
+    destruct (agree_recv ctxs' E qs' qs _ Hag Hq1) as (Hq1' & Hq0' & H47 & Hl).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x1C24) by (pcn Hpc Hcur' Hkeep HEo 2%nat Hc2).
     left. split; cycle 1.
-    { mudec Hs' Hpc0 Hpc Hcur' Hkeep HEo 2%nat Hc2. }
+    { mudec Hs'. rewrite Hpcn, Hpc0, mu_1C24, mu_3078. lia. }
     good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
     + rewrite Hlg, Hpc0. apply phase_log_not. vm_compute. reflexivity.
-    + right; right; right; right; right; right; right; right. refine (conj Hcur' (conj _ (conj Hq0' (conj _ (conj _ (conj _ _)))))).
-      * rewrite Hpc, Hcur'. kp Hkeep 2%nat 32%nat. rewrite (HEo 2%nat 32%nat ltac:(lia) ltac:(lia)), Hc2. reflexivity.
-      * kp Hkeep 0%nat 32%nat. rewrite (HEo 0%nat 32%nat ltac:(lia) ltac:(lia)), Hc0. reflexivity.
-      * kp Hkeep 0%nat 8%nat. rewrite (HEo 0%nat 8%nat ltac:(lia) ltac:(lia)), Hc8. reflexivity.
+    + right; right; right; right; right; right; right; right; left. repeat split.
+      * exact Hcur'.
+      * exact Hpcn.
+      * rewrite Hq0'. exact Hq0.
+      * exact Hq1'.
+      * cold Hkeep HEo 0%nat 32%nat Hc0.
+      * cold Hkeep HEo 0%nat 8%nat Hc8.
       * rewrite H32, HE32. reflexivity.
       * exact H47.
-  - (* GF -> C : le processus 2 cède la main *)
-    destruct (V6 (or_intror Hpc0)) as (-> & H17). unfold IdleRp in H17.
+  - (* S3 -> S4 : le relais reçoit [msgw i1] sur l'endpoint 0 *)
+    destruct (V6 (or_intror Hpc0)) as (-> & H17 & H10 & H11).
     rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
     assert (Hcur' : W2N curp' = 0%nat) by (rewrite Hq'; reflexivity).
-    rewrite (decode_yield E 2 (eq_trans E17 H17)) in Hag.
-    destruct (agree_yield ctxs' E qs' qs 2 Hag) as (Hq0' & Hloc).
+    rewrite (decode_recv_r E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
+    destruct (agree_recv_r ctxs' E qs' qs _ Hag Hq0) as (Hq0' & Hq1' & H83 & Hl).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x2078) by (pcn Hpc Hcur' Hkeep HEo 0%nat Hc0).
+    assert (Hrn : getReg (RiscvMachine.getRegs m) 8 = ZToReg (Z.of_nat (S k mod 20))).
+    { rewrite R8, Hcur'. cold Hkeep HEo 0%nat 8%nat Hc8. }
     left. split; cycle 1.
-    { mudec Hs' Hpc0 Hpc Hcur' Hkeep HEo 0%nat Hc0. }
+    { mudec Hs'. rewrite Hpcn, Hpc0, mu_1C24.
+      rewrite (mu_2078_s _ _).
+      - lia.
+      - destruct k as [|k']; [right | left; lia].
+        rewrite Hrn. vm_compute. reflexivity. }
     good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
     + rewrite Hlg, Hpc0. apply phase_log_not. vm_compute. reflexivity.
-    + right; right; right; left. refine (conj Hcur' (conj _ (conj _ (conj _ (conj _ (conj _ _)))))).
-      * rewrite Hpc, Hcur'. kp Hkeep 0%nat 32%nat. rewrite (HEo 0%nat 32%nat ltac:(lia) ltac:(lia)), Hc0. reflexivity.
-      * rewrite R8, Hcur'. kp Hkeep 0%nat 8%nat. rewrite (HEo 0%nat 8%nat ltac:(lia) ltac:(lia)), Hc8. reflexivity.
+    + right; right; right; right; right; right; right; right; right; left. repeat split.
+      * exact Hcur'.
+      * exact Hpcn.
+      * exact Hrn.
+      * rewrite Hq0'. reflexivity.
+      * rewrite Hq1'. exact Hq1.
+      * cold Hkeep HEo 1%nat 32%nat Hc1.
+      * cone2 HEo Hl 1%nat Hc111.
+      * rewrite H32, HE32. reflexivity.
+      * exact H83.
+  - (* S4 -> S5 : yield du producteur *)
+    destruct (V2 Hpc0) as (-> & (H17 & _) & (HY & HY11)).
+    rewrite Hr8, unsigned_imod in HY.
+    rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
+    assert (Hcur' : W2N curp' = 1%nat) by (rewrite Hq'; reflexivity).
+    rewrite (decode_yield E 0 (eq_trans E17 H17)) in Hag.
+    destruct (agree_yield ctxs' E qs' qs 0 Hag) as (Hq0' & Hq1' & Hloc).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x3068) by (pcn Hpc Hcur' Hkeep HEo 1%nat Hc1).
+    assert (Hrn : getReg (RiscvMachine.getRegs m) 11 = msgw (Z.of_nat (k mod 20))).
+    { rewrite R11, Hcur'. cone HEo Hloc 1%nat Hc111. }
+    left. split; cycle 1.
+    { mudec Hs'. rewrite Hpcn, Hpc0, (mu_3068_s _ _ _ Hrn).
+      rewrite (mu_2078_s _ _).
+      - lia.
+      - destruct k as [|k']; [right | left; lia].
+        rewrite Hr8. vm_compute. reflexivity. }
+    good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
+    + rewrite Hlg, Hpc0. apply phase_log_not. vm_compute. reflexivity.
+    + right; right; right; right; right; right; right; right; right; right. repeat split.
+      * exact Hcur'.
+      * exact Hpcn.
+      * exact Hrn.
       * rewrite Hq0'. exact Hq0.
-      * kp Hkeep 1%nat 32%nat. rewrite (HEo 1%nat 32%nat ltac:(lia) ltac:(lia)), Hc1. reflexivity.
-      * exact (eq_trans (Hloc 1%nat ltac:(lia)) (eq_trans (HEo 1%nat 11%nat ltac:(lia) ltac:(lia)) Hc11)).
+      * rewrite Hq1'. exact Hq1.
+      * rewrite H32, HE32. reflexivity.
+      * kp Hkeep 0%nat 8%nat. rewrite E8. rewrite nextz_mod in HY. exact HY.
+      * cold Hkeep HEo 2%nat 32%nat Hc2.
+      * cone HEo Hloc 2%nat Hc211.
+  - (* S5 -> S6 : le consommateur écrit [msgw i] puis cède *)
+    destruct (V5 Hpc0) as (-> & (H17 & _) & _).
+    rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
+    assert (Hcur' : W2N curp' = 2%nat) by (rewrite Hq'; reflexivity).
+    rewrite (decode_yield E 1 (eq_trans E17 H17)) in Hag.
+    destruct (agree_yield ctxs' E qs' qs 1 Hag) as (Hq0' & Hq1' & Hloc).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x1C10) by (pcn Hpc Hcur' Hkeep HEo 2%nat Hc2).
+    right. good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
+    + rewrite Hlg, Hpc0. unfold phase_log. rewrite reg_eqb_refl32, Hr11. reflexivity.
+    + right; right; right; right; right; left. repeat split.
+      * exact Hcur'.
+      * exact Hpcn.
+      * rewrite R11, Hcur'. cone HEo Hloc 2%nat Hc211.
+      * rewrite Hq0'. exact Hq0.
+      * rewrite Hq1'. exact Hq1.
+      * cold Hkeep HEo 0%nat 32%nat Hc0.
+      * cold Hkeep HEo 0%nat 8%nat Hc8.
       * rewrite H32, HE32. reflexivity.
 Qed.
 
@@ -494,7 +704,7 @@ Section Step.
       [GoodO (k + 1)], ou [GoodO k] avec une mesure strictement plus petite (C7). *)
   Theorem goodO_step_m k s : GoodO k s ->
     UT s (fun t => t.(mpmode) = Machine /\
-                   RT t (fun s' => (GoodO k s' /\ (muS s' < muS s)%nat) \/ GoodO (S k) s')).
+                   RT t (fun s' => (GoodO k s' /\ (muS k s' < muS k s)%nat) \/ GoodO (S k) s')).
   Proof.
     intros (curp & ctxs & qs & R & m0 & mc0 & h0 & -> & HD & Hpmp & Hhi & Hnpc & Hu & Hctx & Hpcc & Hlog & HA).
     unfold UT. eapply runsToNonDet.runsTo_weaken;
@@ -586,7 +796,7 @@ Proof.
   exists (Wd 0), ctxs_img, qs_img, R_img, m, mc, h2.
   refine (conj Hs (conj HD (conj H1 (conj H2 (conj H3 (conj H4 (conj H5 (conj H6 (conj _ _))))))))).
   - rewrite Hlg, Hl. reflexivity.
-  - left. refine (conj _ (conj Hpc (conj eq_refl (conj _ (conj _ _))))); vm_compute; reflexivity.
+  - left. refine (conj _ (conj Hpc (conj eq_refl (conj _ (conj _ (conj _ _)))))); vm_compute; reflexivity.
 Qed.
 
 (** Depuis le reset (pc 0, mode M, CSR valides, registres définis, RAM = l'image, journal vide), toute exécution

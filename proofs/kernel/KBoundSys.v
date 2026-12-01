@@ -82,7 +82,7 @@ Qed.
     s'arrête dès que la postcondition tient).  [KernelBound b] : à la fin de toute phase utilisateur depuis un bon état,
     l'état de trap vérifie [Bounded]. *)
 Definition CyclePost (k : nat) (s : MPrivMachine) : MPrivMachine -> Prop :=
-  fun s' => (GoodO k s' /\ (muS s' < muS s)%nat) \/ GoodO (S k) s'.
+  fun s' => (GoodO k s' /\ (muS k s' < muS k s)%nat) \/ GoodO (S k) s'.
 
 Definition Bounded (b : nat) (k : nat) (s t : MPrivMachine) : Prop :=
   RT t (CyclePost k s) -> runsToN RTstep b t (CyclePost k s).
@@ -117,10 +117,10 @@ Section Count.
     exact (runsToN_step_mono _ _ RTstep_XS _ _ _ (HB HRT)).
   Qed.
 
-  Lemma goodO_reach_mN d : forall k s, GoodO k s -> (muS s <= d)%nat -> runsToN XS (d * (17 + Bk)) s (GoodO (S k)).
+  Lemma goodO_reach_mN d : forall k s, GoodO k s -> (muS k s <= d)%nat -> runsToN XS (d * (17 + Bk)) s (GoodO (S k)).
   Proof.
     induction d as [|d IH]; intros k s Hg Hm.
-    - exfalso. pose proof (mu_bounds (RiscvMachine.getPc (getMachine (mpbase s)))) as Hb. unfold muS in Hm. lia.
+    - exfalso. pose proof (mu_bounds k (RiscvMachine.getRegs (getMachine (mpbase s))) (RiscvMachine.getPc (getMachine (mpbase s)))) as Hb. unfold muS in Hm. lia.
     - change (S d * (17 + Bk)) with ((17 + Bk) + d * (17 + Bk)).
       refine (runsToN_trans XS (17 + Bk) (d * (17 + Bk)) s _ _ (goodO_step_cnt k s Hg) _).
       intros u [(Hu & Hlt) | Hu].
@@ -128,18 +128,18 @@ Section Count.
       + exact (rtnDone _ _ _ _ Hu).
   Qed.
 
-  (** Au plus six phases (mesure [mu]) : un caractère de plus en au plus [6 (17 + Bk)] pas de la spécification. *)
-  Theorem goodO_reach_cnt k s : GoodO k s -> runsToN XS (6 * (17 + Bk)) s (GoodO (S k)).
+  (** Au plus douze phases (mesure [mu]) : un caractère de plus en au plus [6 (17 + Bk)] pas de la spécification. *)
+  Theorem goodO_reach_cnt k s : GoodO k s -> runsToN XS (12 * (17 + Bk)) s (GoodO (S k)).
   Proof.
-    intros Hg. apply (goodO_reach_mN 6 k s Hg).
-    pose proof (mu_bounds (RiscvMachine.getPc (getMachine (mpbase s)))) as Hb. unfold muS. lia.
+    intros Hg. apply (goodO_reach_mN 12 k s Hg).
+    pose proof (mu_bounds k (RiscvMachine.getRegs (getMachine (mpbase s))) (RiscvMachine.getPc (getMachine (mpbase s)))) as Hb. unfold muS. lia.
   Qed.
 
-  Theorem goodO_reach_n_cnt n : forall k s, GoodO k s -> runsToN XS (n * (6 * (17 + Bk))) s (GoodO (n + k)).
+  Theorem goodO_reach_n_cnt n : forall k s, GoodO k s -> runsToN XS (n * (12 * (17 + Bk))) s (GoodO (n + k)).
   Proof.
     induction n as [|n IH]; intros k s Hg; [exact (rtnDone _ _ _ _ Hg)|].
-    change (S n * (6 * (17 + Bk))) with ((6 * (17 + Bk)) + n * (6 * (17 + Bk))).
-    refine (runsToN_trans XS (6 * (17 + Bk)) (n * (6 * (17 + Bk))) s _ _ (goodO_reach_cnt k s Hg) _).
+    change (S n * (12 * (17 + Bk))) with ((12 * (17 + Bk)) + n * (12 * (17 + Bk))).
+    refine (runsToN_trans XS (12 * (17 + Bk)) (n * (12 * (17 + Bk))) s _ _ (goodO_reach_cnt k s Hg) _).
     intros t Ht. replace (S n + k)%nat with (n + S k)%nat by lia. exact (IH (S k) t Ht).
   Qed.
 
@@ -150,11 +150,11 @@ Section Count.
   Theorem output_char_cycles (ret : nat -> Prop) :
     (forall i, exists j, i <= j /\ j <= i + 8 /\ ret j) ->
     forall k s, GoodO k s ->
-      runsToN XS (6 * (17 + Bk)) s (GoodO (S k)) /\
-      forall c, exists d, Retire ret c (6 * (17 + Bk)) d /\ d <= c + 9 * (6 * (17 + Bk)).
+      runsToN XS (12 * (17 + Bk)) s (GoodO (S k)) /\
+      forall c, exists d, Retire ret c (12 * (17 + Bk)) d /\ d <= c + 9 * (12 * (17 + Bk)).
   Proof.
     intros Hgap k s Hg. split; [exact (goodO_reach_cnt k s Hg)|].
-    intros c. exact (gap_deadline ret Hgap (6 * (17 + Bk)) c).
+    intros c. exact (gap_deadline ret Hgap (12 * (17 + Bk)) c).
   Qed.
 End Count.
 

@@ -212,7 +212,7 @@ Section Common.
   Definition nextz (s: Z) : Z := if Z.eqb s 19 then 0 else s + 1.
   Definition SendV (s: Z) (r: Registers) : Prop := getReg r 8 = ZToReg s /\ getReg r 10 = ZToReg 0 /\ getReg r 11 = msgw s.
   Definition YieldV (s: Z) (a: word) (r: Registers) : Prop := getReg r 8 = ZToReg (nextz s) /\ getReg r 11 = a.
-  Definition RecvV (r: Registers) : Prop := getReg r 10 = ZToReg 0 /\ getReg r 11 = ZToReg (-1).
+  Definition RecvV (r: Registers) : Prop := getReg r 10 = ZToReg 1 /\ getReg r 11 = ZToReg (-1).
 
   Lemma msgw_next_zero s : 0 <= s <= 19 -> Utility.reg_eqb (msgw (s + 1)) (ZToReg 0) = Z.eqb s 19.
   Proof.
@@ -265,7 +265,7 @@ Section Common.
     (forall k, 0 <= k <= 20 -> Memory.load_Z mem (pcZ (0x20a0 + k)) 1 = Some (msgz k)) /\
     Memory.load_Z mem (pcZ (0x20a0 + 20)) 1 = Some 0 /\ RamMapped mem /\
     CodeAt mem (pcZ 0x3000) cons_prog /\ XAt xa (pcZ 0x3000) 31 /\ map.get mem (pcZ 0x1001200c) = None /\
-    CodeAt mem (pcZ 0x1C00) idle_prog /\ XAt xa (pcZ 0x1C00) 5.
+    CodeAt mem (pcZ 0x1C00) idle_prog /\ XAt xa (pcZ 0x1C00) 10.
 
   (** Un rangement de 4 octets dans la RAM utilisateur conserve l'environnement. *)
   Lemma UEnv_store c (mem: Mem) (xa: XAddrs) h (a: word) bs :
@@ -274,8 +274,8 @@ Section Common.
     UEnv c (Map.Memory.unchecked_store_bytes mem a bs) (invalidateWrittenXAddrs 4 a xa) h.
   Proof.
     intros (HC & HX & Hpmp & Hmsg & Hz & Hram & HCc & HXc & Hl0 & HCi & HXi) Hl Ha Hlo Hhi.
-    assert (Hf3: FarCode a (pcZ 0x1C00) 5).
-    { refine (FarCode_of_Z (Hw := eq_refl) a Ha 5 (pcZ 0x1C00) _ _ _).
+    assert (Hf3: FarCode a (pcZ 0x1C00) 10).
+    { refine (FarCode_of_Z (Hw := eq_refl) a Ha 10 (pcZ 0x1C00) _ _ _).
       - unfold pcZ. rewrite unsigned_ZToReg32 by lia. reflexivity.
       - unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia.
       - unfold pcZ. rewrite unsigned_ZToReg32 by lia. right. lia. }
@@ -305,7 +305,7 @@ Section Common.
     - rewrite (get_store_above mem a _ bs Hl); [exact Hl0|].
       unfold pcZ. rewrite unsigned_ZToReg32 by lia. lia.
     - exact (CodeAt_store_far (Hw := eq_refl) mem a bs idle_prog Hl _ Hf3 HCi).
-    - exact (XAt_invalidate_far (Hw := eq_refl) a xa 5 _ Hf3 HXi).
+    - exact (XAt_invalidate_far (Hw := eq_refl) a xa 10 _ Hf3 HXi).
   Qed.
 
   (** La PMP de [boot.s] permet d'écrire un mot sur le port de sortie. *)
@@ -345,7 +345,7 @@ Section Common.
     refine (conj HC (conj _ (conj Hpmp (conj Hmsg (conj Hz (conj Hram (conj HCc (conj _ (conj Hl0 (conj HCi _)))))))))).
     - exact (XAt_invalidate_far (Hw := eq_refl) _ xa 39 _ (Hf 39%nat 0x2000 ltac:(lia) ltac:(lia) ltac:(reflexivity)) HX).
     - exact (XAt_invalidate_far (Hw := eq_refl) _ xa 31 _ (Hf 31%nat 0x3000 ltac:(lia) ltac:(lia) ltac:(reflexivity)) HXc).
-    - exact (XAt_invalidate_far (Hw := eq_refl) _ xa 5 _ (Hf 5%nat 0x1C00 ltac:(lia) ltac:(lia) ltac:(reflexivity)) HXi).
+    - exact (XAt_invalidate_far (Hw := eq_refl) _ xa 10 _ (Hf 10%nat 0x1C00 ltac:(lia) ltac:(lia) ltac:(reflexivity)) HXi).
   Qed.
 
   Lemma TrapAt_weak pcE Rp (E E': Mem -> @XAddrs 32 -> Prop) lg h t :

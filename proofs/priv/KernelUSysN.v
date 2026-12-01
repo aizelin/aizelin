@@ -97,17 +97,21 @@ Section SysN.
     - assert (Hc2: h_pmpcfg0 h = cfgP2) by (apply Hp2; rewrite Hu by lia; lia).
       eapply UTsN_wm; [exact (iphaseN_start regs mem xa lg h (key _ Hc2)) | lia |].
       intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
-      [ (intros r Hr'; right; right; right; right; exact (conj (or_introl eq_refl) Hr'))
+      [ (intros r Hr'; right; right; right; right; left; exact (conj eq_refl Hr'))
       | apply cfgpc2; [lia | exact Hc2] ].
     - assert (Hc2: h_pmpcfg0 h = cfgP2) by (apply Hp2; rewrite Hu by lia; lia).
       eapply UTsN_wm; [exact (iphaseN_resume regs mem xa lg h (key _ Hc2)) | lia |].
-      intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
-      [ (intros r Hr'; right; right; right; right; exact (conj (or_intror eq_refl) Hr'))
-      | apply cfgpc2; [lia | exact Hc2] ].
+      intros t Ht. unfold RelAfter in Ht. destruct (Utility.reg_eqb (getReg regs 11) (ZToReg (-1))).
+      + refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
+        [ (intros r Hr'; right; right; right; right; left; exact (conj eq_refl Hr'))
+        | apply cfgpc2; [lia | exact Hc2] ].
+      + refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
+        [ (intros r Hr'; right; right; right; right; right; exact (conj eq_refl (ex_intro (fun v => RelSendRp v r) _ Hr')))
+        | apply cfgpc2; [lia | exact Hc2] ].
     - assert (Hc2: h_pmpcfg0 h = cfgP2) by (apply Hp2; rewrite Hu by lia; lia).
       eapply UTsN_wm; [exact (iphaseN_resume2 regs mem xa lg h (key _ Hc2)) | lia |].
       intros t Ht. refine (TrapAt_any _ _ _ _ _ _ Ht (fun m x H => lift _ m x Hc2 (EqEnv_UEnv _ _ _ _ (key _ Hc2) m x H)) _ _);
-      [ (intros r Hr'; right; right; right; right; exact (conj (or_introl eq_refl) Hr'))
+      [ (intros r Hr'; right; right; right; right; left; exact (conj eq_refl Hr'))
       | apply cfgpc2; [lia | exact Hc2] ].
   Qed.
 End SysN.

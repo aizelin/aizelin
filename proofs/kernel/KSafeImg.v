@@ -86,7 +86,7 @@ Lemma Fk_dom_img (curp : word) (ctxs' : list word) (qs : list (list word * list 
   length ctxs' = 108%nat -> length qs = 2%nat -> (forall uf, In uf qs -> (length (fst uf) + length (snd uf) = 4)%nat) ->
   Dom S_img (Fk (Wd 0x280) (Wd 0x1000) (Wd 0x1800) args_img (Wd 0x100) 172 864 imgR00
                (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) curp ctxs' qs
-               [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 1] [Wd 1; Wd 0] 3%nat 4%nat).
+               [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 2] [Wd 2; Wd 1] 3%nat 4%nat).
 Proof.
   intros Hl Hlq Hq.
   unfold Fk, Aker, Bker, RdataK, RexE, RexecKx, RexecK, RuserCode, RsnipK.
@@ -115,7 +115,7 @@ Proof.
       * eapply dom_img_of_Rg; [apply Dom_scalar32|lia|inimg].
       * rewrite Hcur4. eapply dom_img_of_Rg; [apply Dom_scalar32|lia|inimg].
     +       eapply Dom_mono; [|exact (Dom_KArrs (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) 4 ctxs' qs
-                                [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 1] [Wd 1; Wd 0] Hq ltac:(vm_compute; reflexivity))].
+                                [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 2] [Wd 2; Wd 1] Hq ltac:(vm_compute; reflexivity))].
       intros x Hx. destruct Hx as [ H | [ H | [ H | [ H | H ] ] ] ]; refine (Rg_img _ _ x _ _ H).
       all: first [ (rewrite ?Hlq; cbn [length]; lia) | (rewrite ?Hl; rewrite ?Hlq; cbn [length]; inimg) ].
 Qed.

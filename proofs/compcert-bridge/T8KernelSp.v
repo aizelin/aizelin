@@ -183,7 +183,7 @@ Section KSafeGS.
     assert (Hmepc : h_mepc h' = pcE).
     { pose proof (f_equal r_mepc Hcs2) as E. cbn in E. rewrite E. cbv [trap_hw_i]. cbn [h_mepc].
       rewrite Hpcm. unfold pcZ.
-      destruct Hsite as [ ( -> & _) | [ ( -> & _) | [ ( -> & _) | [ ( -> & _) | ( [ -> | -> ] & _) ] ] ] ]; rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); reflexivity. }
+      destruct Hsite as [ ( -> & _) | [ ( -> & _) | [ ( -> & _) | [ ( -> & _) | [ ( -> & _) | ( -> & _) ] ] ] ] ]; rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); reflexivity. }
     destruct HUE as (_ & _ & _ & _ & _ & Hram & _ & _ & Hled0 & _).
     split.
     { destruct HE as (rr & hh & z1 & z2 & z3 & (_ & ms & mcs & -> & _ & _ & _ & _ & _ & HlS) & _).
@@ -773,7 +773,7 @@ Section ChainS.
     cbn in Hb, Hcs. subst b_in1.
     assert (Hal : Zmod.unsigned (RiscvMachine.getPc m) mod 4 = 0 /\ Zmod.unsigned (RiscvMachine.getPc m) + 4 < 4294967296).
     { rewrite Hpcm. unfold pcZ.
-      destruct Hsite as [ (E & _) | [ (E & _) | [ (E & _) | [ (E & _) | ([E | E] & _) ] ] ] ]; subst pcE;
+      destruct Hsite as [ (E & _) | [ (E & _) | [ (E & _) | [ (E & _) | [ (E & _) | (E & _) ] ] ] ] ]; subst pcE;
         rewrite unsigned_ZToReg32 by (change (2 ^ 32) with 4294967296; lia); split; reflexivity || lia. }
     assert (Hmepc : h_mepc h1' = Zmod.unsigned (RiscvMachine.getPc m)).
     { pose proof (f_equal r_mepc Hcs) as E. cbn in E. cbv [trap_hw_i] in E. cbn [h_mepc] in E.

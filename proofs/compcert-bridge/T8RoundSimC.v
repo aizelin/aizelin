@@ -15,7 +15,7 @@ Definition Lcnm : list InstructionI :=
   [Addi 10 11 0; Jalr 0 1 0; Addi 31 0 (-1); Beq 10 31 20; Jal 1 40; Addi 17 0 0].
 
 Definition Lcback : list InstructionI :=
-  [Jalr 0 1 0; Jal 0 (-36); Addi 10 0 0; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2].
+  [Jalr 0 1 0; Jal 0 (-36); Addi 10 0 1; Jal 1 48; Addi 11 0 (-1); Addi 17 0 2].
 
 Lemma jv_constC u a : (a = 0x3030 \/ a = 0x304c) -> getr u 1 = ZToReg a -> jv u 1 = ZToReg a.
 Proof.

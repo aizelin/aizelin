@@ -8,6 +8,11 @@ Usage : mk-image.py DOSSIER_COQ BOOT.bin PRODUCER.bin CONSUMER.bin SORTIE
   Essai à trois processus (cadrage du projet 7, docs/n-processus-cadrage.md §5) : repart de l'image à deux
   processus (noyau, amorce, programmes pris tels quels), porte `np` à 3 et ajoute un processus 2 (IDLE.bin à 0x1C00,
   sans pile, routine PMP à 0x7C0, domaine 2 sans endpoint ; les routines des processus 0 et 1 sont inchangées).  L'entrée KImageWords.v est celle de l'image à deux processus (git show 2e21599:proofs/kernel/KImageWords.v) ; la sortie, transcrite par hex-to-coq.py, est le KImageWords.v à trois processus.
+        mk-image.py --relais KImageWords.v CONSUMER.bin RELAY.bin CONSUMER_RELAIS.bin SORTIE
+  Variante relais (docs/n-processus-relais.md) : repart de l'image à trois processus, contrôle que la région du
+  consommateur contient CONSUMER.bin, puis y met CONSUMER_RELAIS.bin (reçoit sur l'endpoint 1), met RELAY.bin à
+  0x1C00 à la place de la boucle idle, et fait de l'endpoint 0 le lien producteur -> relais (domaine 2) et de
+  l'endpoint 1 le lien relais -> consommateur (TSRC = [0, 2], TDST = [2, 1]).
 """
 import re
 import struct
@@ -98,7 +103,37 @@ def main_n3(wordsp, idlep, out):
         N3_ENTRY, len(idle), N3_SNIP, len(sn)))
 
 
+def main_relais(wordsp, consp, relayp, consrp, out):
+    txt = open(wordsp).read()
+    m = re.search(r"img_words : list Z := \[(.*?)\]\.", txt, re.S)
+    ws = [int(x, 16) for x in re.findall(r"0x[0-9a-fA-F]+", m.group(1))]
+    assert len(ws) == RAM_BYTES // 4
+    ram = bytearray(RAM_BYTES)
+    for i, w in enumerate(ws):
+        ram[4 * i:4 * i + 4] = struct.pack("<I", w)
+    rd = lambda a: struct.unpack("<I", bytes(ram[a:a + 4]))[0]
+    assert rd(CUR + 4) == 3, "l'image d'entrée doit être à trois processus"
+    assert [rd(TSRC), rd(TSRC + 4)] == [0, 1] and [rd(TDST), rd(TDST + 4)] == [1, 0]
+    cons, consr, relay = (open(f, "rb").read() for f in (consp, consrp, relayp))
+    C0, C1 = PARTS[1], PARTS[1] + 0x1000
+    assert bytes(ram[C0:C0 + len(cons)]) == cons and not any(ram[C0 + len(cons):C1]),         "la région du consommateur ne contient pas CONSUMER.bin"
+    assert len(consr) <= C1 - C0 and len(relay) <= 0x200
+    ram[C0:C1] = consr + bytes(C1 - C0 - len(consr))
+    ram[N3_ENTRY:N3_ENTRY + 0x200] = relay + bytes(0x200 - len(relay))
+    ram[TSRC:TSRC + 8] = struct.pack("<2I", 0, 2)
+    ram[TDST:TDST + 8] = struct.pack("<2I", 2, 1)
+    for k in range(4):
+        with open("%s/program%d.hex" % (out, k), "w") as f:
+            for i in range(0, RAM_BYTES, 4):
+                f.write("%02x\n" % ram[i + k])
+    diff = [i for i in range(len(cons)) if i >= len(consr) or cons[i] != consr[i]]
+    print("image relais : relais à %#x (%d octets), consommateur %d -> %d octets (%d octets changés)" % (
+        N3_ENTRY, len(relay), len(cons), len(consr), len(diff) + max(0, len(consr) - len(cons))))
+
+
 def main():
+    if sys.argv[1] == "--relais":
+        return main_relais(*sys.argv[2:7])
     if sys.argv[1] == "--n3":
         return main_n3(*sys.argv[2:5])
     d, bootp, prodp, consp, out = sys.argv[1:6]

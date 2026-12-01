@@ -104,9 +104,9 @@ Lemma pc_ctxs : iff1 (at_ (words_bytes ctxs_img) (Wd 0x840)) (array Scalars.scal
 Proof. apply scalars_of_words. vm_compute. reflexivity. Qed.
 Lemma pc_doms : iff1 (at_ (words_bytes [Wd 0; Wd 1; Wd 2]) (Wd 0xA40)) (array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0xA40) [Wd 0; Wd 1; Wd 2]).
 Proof. apply scalars_of_words. vm_compute. reflexivity. Qed.
-Lemma pc_srcs : iff1 (at_ (words_bytes [Wd 0; Wd 1]) (Wd 0xA50)) (array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0xA50) [Wd 0; Wd 1]).
+Lemma pc_srcs : iff1 (at_ (words_bytes [Wd 0; Wd 2]) (Wd 0xA50)) (array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0xA50) [Wd 0; Wd 2]).
 Proof. apply scalars_of_words. vm_compute. reflexivity. Qed.
-Lemma pc_dsts : iff1 (at_ (words_bytes [Wd 1; Wd 0]) (Wd 0xA60)) (array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0xA60) [Wd 1; Wd 0]).
+Lemma pc_dsts : iff1 (at_ (words_bytes [Wd 2; Wd 1]) (Wd 0xA60)) (array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0xA60) [Wd 2; Wd 1]).
 Proof. apply scalars_of_words. vm_compute. reflexivity. Qed.
 Lemma pc_args : iff1 (at_ (words_bytes args_img) (Wd 0x1800)) (array Scalars.scalar32 (bits.of_Z 32 4) (Wd 0x1800) args_img).
 Proof. apply scalars_of_words. vm_compute. reflexivity. Qed.
