@@ -3,7 +3,7 @@
     [goodIBn_step_off] : d'un état [GoodIBn imgP] (le processus courant n'est pas [p0], qui reste interrompu en [u]),
     de mémoire image [img_mem] et d'adresses exécutables [xs_img2] ([Unch]), interruptions désarmées ([IrqOffI]), toute
     exécution du pas permissif [XSI] atteint un état de même nature : [GoodIBn imgP] (le processus suivant n'est pas
-    [p0]) ou [GoodIBr0 imgP] (le cycle du noyau ramène [p0] : corps établi, [ResumeRelB] reste à fournir).
+    [p0]) ou [GoodIBr imgP] (le cycle du noyau ramène [p0] : corps établi et [ResumeRelB] par [KResumeB.resumeB_of_cycle]).
 
     Preuve : la phase utilisateur est [user_ut] (arrivée [TrapAny /\ TrapRam]) conduite jusqu'au trap par
     [UT_XSI_TAUP] (aucune interruption ne peut être prise, [IrqOffI_not_taken]) ; le noyau, sûr avec [CtxAllI]
