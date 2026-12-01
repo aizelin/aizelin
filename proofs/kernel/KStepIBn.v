@@ -29,7 +29,7 @@ Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.Mater
 Require Import riscv.Utility.runsToNonDet.
 Require Import coqutil.Map.Interface.
 Require Import KStepI KGood2I KSafeGOI KStepIAA KUtRel KUtRelC KIrqTransportC KTrapAnyR KGoodIB KNodeInv KUserAl KNodeInvA KXProg
-  KCfgInj KFrameL4c.
+  KCfgInj KFrameL4c KSiteExt KExitCsr KResumeB.
 
 Open Scope Z_scope.
 
@@ -71,49 +71,56 @@ Proof.
 Qed.
 
 Section StepIBn.
-  Context {UC : UCon}.
+  Context {UC : UCon} {SE : SiteExt UC}.
   Local Notation USt3 := (@ust UC).
   Local Notation TrapAny := (TrapAnyG (@site UC)).
   Local Notation Mm t := (RiscvMachine.getMem (getMachine (mpbase t))).
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
 
-  (** L'état d'arrivée du cycle du noyau est [GoodIBn] (processus suivant [<> p0]) ou [GoodIBr0] (il ramène [p0]). *)
+  (** L'état d'arrivée du cycle du noyau est [GoodIBn] (processus suivant [<> p0]) ou [GoodIBr] (il ramène [p0]). *)
   Lemma goodIBn_after_cycle p0 curp ctxs qs R (m0 : RiscvMachine.RiscvMachine) mc0 h0 (t sf u : MPrivMachine) cs0 hu :
     Stat2 imgP -> Dyn imgP curp ctxs qs R m0 mc0 h0 -> UHi (RiscvMachine.getMem m0) ->
     (p0 < pr_npn imgP)%nat -> CfgInj (pr_npn imgP) ctxs -> PendingB p0 ctxs m0 u cs0 hu -> W2N curp <> p0 ->
+    CsrKeep (of_hw hu) (of_hw h0) -> r_meie (of_hw h0) = 0 ->
     TrapRam h0 (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) t ->
     CycPostI imgP p0 curp ctxs qs (Mm t) sf ->
-    GoodIBn imgP sf \/ GoodIBr0 imgP sf.
+    CsrKeepN (of_hw h0) (mpcsrs sf) -> X2Fact (pr_cbase imgP) (pr_npn imgP) curp sf ->
+    GoodIBn imgP sf \/ GoodIBr imgP sf.
   Proof.
-    intros HS2 HD Hhi Hp0 Hcfg Hpend Hne HT HC.
+    intros HS2 HD Hhi Hp0 Hcfg Hpend Hne HCK0 Hmeie0 HT HC HCKN HX2.
     pose proof HC as HC0.
     destruct HC as (curp' & ctxs' & qs' & R' & m & mc & h2 & Hsf & HD' & Hpmp' & Hhi' & Hnpc' & Hust' & Hctx' & HCall
                     & HPc' & Hslots & Habs & Hcur' & Hpc' & Hregs' & Hf1 & Hf2 & HW0).
     subst sf.
-    destruct Hpend as (Hu & Hcsu & HUTu & Hsm & Hpcu & Hregu & Hnpcu & Hxa & HM & Hpmpu).
+    destruct Hpend as (Hu & Hcsu & HUTu & Hsm & Hpcu & Hregu & Hnpcu & Hxa & HM & Hpmpu & Hx2u).
     pose proof (Hslots Hne) as Hsl.
     assert (HPend' : PendingB p0 ctxs' m u cs0 hu).
-    { refine (conj Hu (conj Hcsu (conj HUTu (conj Hsm (conj _ (conj _ (conj Hnpcu (conj Hxa (conj _ _))))))))).
+    { refine (conj Hu (conj Hcsu (conj HUTu (conj Hsm (conj _ (conj _ (conj Hnpcu (conj Hxa (conj _ (conj _ _)))))))))).
       - rewrite (Hsl 32%nat ltac:(lia)). exact Hpcu.
       - intros r Hr. rewrite (Hregu r Hr). rewrite <- (Hsl (Z.to_nat r) (save_regs_lt r Hr)). reflexivity.
       - exact (pendingB_mem_step p0 curp ctxs qs R m0 mc0 h0 t _ u hu cs0 HS2 HD Hhi Hcfg Hp0 Hne Hpmpu HT HC0 Hcsu Hsm HM).
-      - pose proof (Hsl 0%nat ltac:(lia)) as E. rewrite Nat.add_0_r in E. rewrite E. exact Hpmpu. }
+      - pose proof (Hsl 0%nat ltac:(lia)) as E. rewrite Nat.add_0_r in E. rewrite E. exact Hpmpu.
+      - refine (eq_trans Hx2u _). exact (eq_sym (Hsl 2%nat ltac:(lia))). }
+    cbn [mpcsrs] in HCKN.
+    assert (HCK' : CsrKeep (of_hw hu) (of_hw h2)) by exact (CsrKeep_cycle _ _ _ HCK0 Hmeie0 HCKN).
+    assert (Hmeie' : r_meie (of_hw h2) = 0) by exact (proj2 (proj2 (proj2 (proj2 (proj2 (proj2 HCKN)))))).
     assert (HIB : IBBody imgP (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h2) User) p0 curp' ctxs' qs' R' m mc h2 u cs0 hu).
-    { refine (conj eq_refl (conj HD' (conj Hpmp' (conj Hhi' (conj Hnpc' (conj Hp0 (conj Hctx' (conj _ HPend')))))))).
+    { refine (conj eq_refl (conj HD' (conj Hpmp' (conj Hhi' (conj Hnpc' (conj Hp0 (conj Hctx' (conj _ (conj HPend' (conj HCK' Hmeie')))))))))).
       exact (CfgInj_W0Same _ ctxs ctxs' HW0 Hcfg). }
     destruct (Nat.eq_dec (W2N curp') p0) as [Heq | Hne'].
-    - right. exists p0, curp', ctxs', qs', R', m, mc, h2, u, cs0, hu. exact (conj HIB Heq).
+    - right. exists p0, curp', ctxs', qs', R', m, mc, h2, u, cs0, hu.
+      exact (conj HIB (conj Heq (resumeB_of_cycle imgP p0 curp curp' ctxs' qs' R' m mc h2 u cs0 hu HD' Hp0 Heq Hcur' HPend' HCK' Hpc' Hnpc' Hregs' HX2))).
     - left. exists p0, curp', ctxs', qs', R', m, mc, h2, u, cs0, hu.
       exact (conj HIB (conj Hne' (conj (Hust' Hne') (HPc' Hne')))).
   Qed.
 
   Theorem goodIBn_step_off : Stat2 imgP -> KSafeGOI imgP ->
     forall s, GoodIBn imgP s -> Unch img_mem xs_img2 s -> IrqOffI s ->
-      runsTo XSI s (fun s' => (GoodIBn imgP s' \/ GoodIBr0 imgP s') /\ Unch img_mem xs_img2 s' /\ IrqOffI s').
+      runsTo XSI s (fun s' => (GoodIBn imgP s' \/ GoodIBr imgP s') /\ Unch img_mem xs_img2 s' /\ IrqOffI s').
   Proof.
     intros HS2 HKS s Hg HU HO.
     destruct Hg as (p0 & curp & ctxs & qs & R & m0 & mc0 & h0 & u & cs0 & hu & Hbody & Hne & Hust & Hpcc).
-    destruct Hbody as (Hs & HD & Hpmp & Hhi & Hnpc & Hp0 & Hctx & Hcfg & Hpend).
+    destruct Hbody as (Hs & HD & Hpmp & Hhi & Hnpc & Hp0 & Hctx & Hcfg & Hpend & HCKb & Hmeie).
     subst s.
     pose proof (UEnv_of_Dyn imgP curp ctxs qs R m0 mc0 h0 HS2 HD Hhi) as HE0.
     pose proof (prot_Dyn imgP curp ctxs qs R m0 mc0 h0 HS2 HD) as Hprot.
@@ -136,9 +143,9 @@ Section StepIBn.
     - intros sl t HPC HTS HTA HPt HUt.
       pose proof (HKS p0 curp ctxs qs R m0 mc0 h0 sl _ t Hp0 HD Hpmp Hctx HPC HTS HTA) as HRT.
       refine (RT_XSI t _ _ HRT HUt (MieInv_trap _ _ _ HTS) _).
-      intros t' (HC & _ & Hoff) HUt' _.
+      intros t' (HC & _ & Hoff & HCKN & HX2) HUt' _.
       apply runsToNonDet.runsToDone.
-      exact (conj (goodIBn_after_cycle p0 curp ctxs qs R m0 mc0 h0 t t' u cs0 hu HS2 HD Hhi Hp0 Hcfg Hpend Hne (proj2 HPt) HC)
+      exact (conj (goodIBn_after_cycle p0 curp ctxs qs R m0 mc0 h0 t t' u cs0 hu HS2 HD Hhi Hp0 Hcfg Hpend Hne HCKb Hmeie (proj2 HPt) HC HCKN HX2)
                   (conj HUt' Hoff)).
     - intros u' b _ Hpc _ _ _ Ht. exfalso.
       destruct Hpc as (_ & Hcs & _).
