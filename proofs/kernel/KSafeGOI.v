@@ -37,7 +37,7 @@ Require Import processor.KernelUSysR.
 Require Import KChain9 KStepIA.
 Require Import KIrqCycle KGood2I KNodeInv KUserAl KNodeInvA.
 Require Import processor.KernelPmpProc processor.KernelPmpSnip.
-Require Import KLoopI KSafeGI.
+Require Import KLoopI KSafeGI KCfgInj.
 
 Open Scope Z_scope.
 
@@ -60,6 +60,17 @@ Proof.
   - destruct (Nat.eqb (dst e) (dom p)); [|reflexivity].
     destruct (AbsKernel.mbox s e) as [|m r]; [reflexivity|].
     cbn [AbsKernel.locals]. unfold AbsKernel.upd. destruct (Nat.eqb_spec q p); [congruence | reflexivity].
+Qed.
+
+(** Un octet défini de la mémoire d un cadre [eq mQ] hors de [mQ] vient de la partie séparée. *)
+Lemma sep_eq_dom (A : mem32 -> Prop) (mQ mm : mem32) (x : word) :
+  Separation.sep A (eq mQ) mm -> map.get mm x <> None -> map.get mQ x = None ->
+  exists mp v, A mp /\ map.get mp x = Some v.
+Proof.
+  intros (mp & mq & (Hsp & Hd) & HA & Hq) Hn Hq0. subst mq.
+  rewrite Hsp, map.get_putmany_dec, Hq0 in Hn.
+  destruct (map.get mp x) as [v|] eqn:E; [ | contradiction (Hn eq_refl) ].
+  exists mp, v. exact (conj HA E).
 Qed.
 
 (** L action décodée [decode_k] est une action du processus [p]. *)
@@ -125,7 +136,12 @@ Section Gen.
       W2N curp' = ((W2N curp + 1) mod pr_npn P)%nat /\
       RiscvMachine.getPc m = ZToReg (Z.land (Zmod.unsigned (nth (36 * W2N curp' + 32) ctxs' (bits.of_Z 32 0))) (-4)) /\
       (forall r, In r save_regs -> getReg (RiscvMachine.getRegs m) r = nth (36 * W2N curp' + Z.to_nat r) ctxs' (bits.of_Z 32 0)) /\
-      (forall x, ~ KFoot P curp ctxs qs x -> map.get tm x <> None -> map.get (RiscvMachine.getMem m) x = map.get tm x).
+      (forall x, ~ KFoot P curp ctxs qs x -> map.get tm x <> None -> map.get (RiscvMachine.getMem m) x = map.get tm x) /\
+      (forall x : word,
+         (forall curp2 ctxs2 qs2, length ctxs2 = (36 * pr_npn P)%nat -> length qs2 = pr_nen P ->
+            (forall uf, In uf qs2 -> (length (fst uf) + length (snd uf) = pr_capn P)%nat) -> ~ KFoot P curp2 ctxs2 qs2 x) ->
+         map.get (RiscvMachine.getMem m) x <> None -> map.get tm x <> None) /\
+      W0Same (pr_npn P) ctxs ctxs'.
 
   (** Comme [KSafeGO] avec [CtxAllI] : depuis un trap (non interruption) de [curp], le noyau rend un état [CycPostI],
       de même journal, interruptions désarmées. *)
@@ -208,7 +224,7 @@ Section Gen.
                   curp ctxs qs R m0 mc0 h0 h' (RiscvMachine.getRegs (getMachine b_in)) (eq mQ) b' sf HS0 HD0 Hmpp Hbase Hp0 Hp1 Hp2 Hp3 Hp4 HK HE)
         as (curp1 & ctxs1 & qs1 & m1 & mc1 & h21 & Hsf1 & HD1 & _).
       cbv [Dyn] in HD1.
-      destruct HD1 as (_ & _ & _ & _ & _ & _ & _ & _ & HF1 & _).
+      destruct HD1 as (Hl1' & Hl2' & _ & Hinv' & _ & _ & _ & _ & HF1 & _).
       destruct (good2_after_cycle_wI (mkParams pf shi slo cur cbase qbase tdom tsrc tdst ne cap doms srcs dsts npn nen capn R00 entry ie it lo)
                   p0 curp ctxs qs R m0 mc0 h0 h' b_in b' mQ sf pcE Hp0lt HS2c HD0 Hpmp Hctx Hmpp Hbase Hp0 Hp1 Hp2 Hp3 Hp4 HK HE
                   Hsc Hmepc Hsite' Hhi' Hmci HQ1 HQ2')
@@ -219,11 +235,29 @@ Section Gen.
       subst m1.
       assert (Hfr : forall x, map.get mQ x <> None -> map.get (RiscvMachine.getMem mf) x = map.get mQ x).
       { intros x Hx. exact (sep_eq_get _ mQ _ x HF1 Hx). }
+      assert (Hdomhi : forall x : word,
+                (forall curp2 ctxs2 qs2, length ctxs2 = (36 * npn)%nat -> length qs2 = nen ->
+                   (forall uf, In uf qs2 -> (length (fst uf) + length (snd uf) = capn)%nat) ->
+                   ~ footprint_overapprox (Fk pf slo shi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it R00
+                       cur cbase qbase tdom tsrc tdst curp2 ctxs2 qs2 doms srcs dsts npn capn) x) ->
+                map.get (RiscvMachine.getMem mf) x <> None -> map.get (getMem b_in) x <> None).
+      { intros x Hnf Hn.
+        destruct (map.get mQ x) as [v|] eqn:Eq.
+        - assert (Hq : map.get mQ x <> None) by (rewrite Eq; discriminate).
+          rewrite <- (HQ1 x Hq). exact Hq.
+        - destruct (sep_eq_dom _ mQ _ x HF1 Hn Eq) as (mp & v & HA & Hv).
+          exfalso.
+          assert (Hov : footprint_overapprox (Fk pf slo shi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it R00
+                          cur cbase qbase tdom tsrc tdst curp1 ctxs1 qs1 doms srcs dsts npn capn) x)
+            by (exists mp, v; split; [exact HA | exact Hv]).
+          exact (Hnf curp1 ctxs1 qs1 Hl1' Hl2' Hinv' Hov). }
+      assert (HW0 : W0Same npn ctxs ctxs').
+      { exact (ctxs_k_W0Same npn (W2N curp) (getRegs b_in) h' ctxs ctxs' Hcur Hl1 Hctxs_k). }
       rewrite Ht. cbn [mpbase getMachine].
       refine (conj _ (conj Hlogeq HOff)).
       exists curp', ctxs', qs', R', mf, mcf, h2.
       refine (conj Hsf (conj HD' (conj Hpmp' (conj Hhi2 (conj Hnpc (conj Hust (conj HCI (conj HCA (conj Hpp' _))))))))).
-      refine (conj _ (conj Habs (conj Hcp (conj Hpc (conj Hsave _))))).
+      refine (conj _ (conj Habs (conj Hcp (conj Hpc (conj Hsave (conj _ (conj Hdomhi HW0))))))).
       - intros Hnp0e k Hk.
         exact (slots_p0_same npn nen (W2N curp) p0 ctxs ctxs' (getRegs b_in) h' qs qs'
                  (fun p => W2N (nth p doms (bits.of_Z 32 0))) (fun e => W2N (nth e srcs (bits.of_Z 32 0)))
