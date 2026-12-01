@@ -24,7 +24,7 @@ Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.Minimal
 Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
 Require Import riscv.Utility.runsToNonDet.
 Require Import coqutil.Map.Interface.
-Require Import KStepI KGood2I KSafeGOI KStepIAA KUtRel KUtRelC KIrqTransportC KTrapAnyR KGoodIB KNodeInv KUserAl KNodeInvA.
+Require Import KStepI KGood2I KSafeGOI KStepIAA KUtRel KUtRelC KIrqTransportC KTrapAnyR KGoodIB KNodeInv KUserAl KNodeInvA KXProg.
 
 Open Scope Z_scope.
 
@@ -53,7 +53,9 @@ Section StepIB.
     cbn [mpbase mpcsrs mpmode getMachine] in Herase, Hrg, Hpcr, Hnpcr.
     pose proof Herase as Her. rewrite Hcsu in Her.
     set (r := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
-    pose proof (ut_resumeC cs0 u r (PuB hu u) HUTu Hu eq_refl Herase Hsm Hrg Hpcr Hnpcr Hxa HM) as HUT.
+    assert (Hxsub : C.XSub (RiscvMachine.getXAddrs (getMachine (mpbase u))) (RiscvMachine.getXAddrs (getMachine (mpbase r)))).
+    { intros a Ha. exact (UEnv_xprog _ _ _ _ (UEnv_of_Dyn P curp ctxs qs R m0 mc0 h0 HS2 HD Hhi) a (Hxa a Ha)). }
+    pose proof (ut_resumeC cs0 u r (PuB hu u) HUTu Hu eq_refl Herase Hsm Hrg Hpcr Hnpcr Hxsub HM) as HUT.
     assert (Hnn : NN r) by exact Hnpc.
     assert (Hal : AlPc r).
     { unfold AlPc. cbn [mpbase getMachine r]. rewrite <- Hpcr. rewrite Hpcu. apply al_land4. }

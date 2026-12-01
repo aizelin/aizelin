@@ -7,7 +7,8 @@
       [nextPc] ;
     - [PendingB] : l'état interrompu [u] porte ses CSR [of_hw hu], sa phase restante est le prédicat explicite
       [PuB hu u] (mode M et [TrapAnyG site (phase_log (pc u) (regs u) (journal u)) hu]) et la trace de fuite n'est plus
-      comparée (l'exécution ne la lit pas) ;
+      comparée (l'exécution ne la lit pas) ; ses adresses exécutables sont des octets de programme ([XProg]) : la
+      machine reprise les a toujours ([UEnv_xprog]), sans égalité des deux listes ;
     - deux prédicats, [GoodIBn] (processus courant [<> p0]) et [GoodIBr] (reprise de [p0]).
 
     [Good2_of_CycPostI] : la postcondition d'un cycle du noyau depuis le trap de [p0] est un bon état [Good2]
@@ -36,7 +37,7 @@ Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.Minimal
 Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
 Require Import riscv.Utility.runsToNonDet.
 Require Import coqutil.Map.Interface.
-Require Import KChain8 KUCon KUtCsr KUtRel KUtRelC KIrqTransport KIrqTransportC KGood2I KSafeGOI.
+Require Import KChain8 KUCon KUtCsr KUtRel KUtRelC KIrqTransport KIrqTransportC KGood2I KSafeGOI KXProg.
 
 Open Scope Z_scope.
 
@@ -91,7 +92,7 @@ Section GoodIB.
     Pc u = ZToReg (Z.land (Zmod.unsigned (slot ctxs p0 32)) (-4)) /\
     (forall r, In r save_regs -> getReg (Regs u) r = slot ctxs p0 (Z.to_nat r)) /\
     NPc u = Zmod.add (Pc u) (bits.of_Z 32 4) /\
-    XEq (RiscvMachine.getXAddrs (getMachine (mpbase u))) (RiscvMachine.getXAddrs m0) /\
+    (forall a, In a (RiscvMachine.getXAddrs (getMachine (mpbase u))) -> XProg a) /\
     (forall x, Acc cs0 x -> map.get (RiscvMachine.getMem (getMachine (mpbase u))) x = map.get (RiscvMachine.getMem m0) x).
 
   (** Le corps commun : un état [s] de mode U, bon pour le noyau, dont le contexte sauvé de [p0] est celui de [u]. *)
