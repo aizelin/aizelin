@@ -37,7 +37,7 @@ Require Import processor.KernelUSysR.
 Require Import KChain9 KStepIA.
 Require Import KIrqCycle KGood2I KNodeInv KUserAl KNodeInvA.
 Require Import processor.KernelPmpProc processor.KernelPmpSnip.
-Require Import KLoopI KSafeGI KCfgInj.
+Require Import KLoopI KSafeGI KCfgInj KExitCsr.
 
 Open Scope Z_scope.
 
@@ -112,6 +112,12 @@ Proof.
   - apply Htu; [rewrite Hlen; lia | lia | lia].
 Qed.
 
+(** [x2] de l'état d'arrivée du cycle : la valeur lue dans le slot 2 du contexte du processus suivant (restaurée par le
+    stub de sortie, qui n'est pas dans [save_regs]). *)
+Definition X2Fact (cbase : word) (npn : nat) (curp : word) (s : MPrivMachine) : Prop :=
+  exists z8, Memory.load_Z (RiscvMachine.getMem (getMachine (mpbase s))) (slot (ctx_of cbase ((W2N curp + 1) mod npn)) 8) 4 = Some z8 /\
+    getReg (RiscvMachine.getRegs (getMachine (mpbase s))) 2 = int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z8).
+
 Section Gen.
   Context {UC : UCon}.
   Local Notation USt3 := (@ust UC).
@@ -151,7 +157,8 @@ Section Gen.
       Dyn P curp ctxs qs R m0 mc0 h0 -> PmpAny h0 -> CtxAllI (pr_npn P) p0 ctxs ->
       PC (Kset_of P curp ctxs qs) (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User) sl ->
       TrapState h0 sl t -> TrapAny lg h0 t ->
-      RT t (fun s => CycPostI P p0 curp ctxs qs (RiscvMachine.getMem (getMachine (mpbase t))) s /\ logOf s = lg /\ IrqOffI s).
+      RT t (fun s => CycPostI P p0 curp ctxs qs (RiscvMachine.getMem (getMachine (mpbase t))) s /\ logOf s = lg /\ IrqOffI s /\
+                     CsrKeepN (of_hw h0) (mpcsrs s) /\ X2Fact (pr_cbase P) (pr_npn P) curp s).
 
   Section KSafeGOI.
     Local Opaque instrs_kernel finfo_kernel req_stack_size_kernel.
@@ -253,8 +260,22 @@ Section Gen.
           exact (Hnf curp1 ctxs1 qs1 Hl1' Hl2' Hinv' Hov). }
       assert (HW0 : W0Same npn ctxs ctxs').
       { exact (ctxs_k_W0Same npn (W2N curp) (getRegs b_in) h' ctxs ctxs' Hcur Hl1 Hctxs_k). }
+      (* le lien des CSR de départ et d'arrivée, et le x2 restauré par le stub de sortie *)
+      assert (Hmtvm : bitSlice (h_mtvec h') 0 2 = bitSlice (h_mtvec h0) 0 2) by exact (f_equal r_mtvm Hcs).
+      assert (Hmpie : h_mpie h' = h_mie h0) by exact (f_equal r_mpie Hcs).
+      assert (Hmsip : h_msip h' = h_msip h0) by exact (f_equal r_msip Hcs).
+      assert (Htw : h_tw h' = h_tw h0) by exact (f_equal r_tw Hcs).
+      destruct HE as (rr & hh & z1 & z2 & z3 & (Hok1 & ms & mcs & Hsf2 & Hpc2 & Hnp2 & Hrr & Hmm & Hxx & Hll)
+                      & Hl128 & Hl8 & Hl0 & Hcfg0 & Hhh & Hsp & Hregs & Hinit).
+      assert (HCK : CsrKeepN (of_hw h0) (mpcsrs sf)).
+      { rewrite Hsf2. cbn [mpcsrs]. rewrite Hhh.
+        exact (exit_csr_keepN h0 h' _ _ _ Hmpp Hbase Hmtvm Hmpie Hmsip Htw (proj2 Hok0)). }
+      assert (HX2 : X2Fact cbase npn curp sf).
+      { exists z2. rewrite Hsf2. cbn [mpbase getMachine]. refine (conj _ _).
+        - rewrite Hmm. exact Hl8.
+        - rewrite Hrr. exact Hsp. }
       rewrite Ht. cbn [mpbase getMachine].
-      refine (conj _ (conj Hlogeq HOff)).
+      refine (conj _ (conj Hlogeq (conj HOff (conj HCK HX2)))).
       exists curp', ctxs', qs', R', mf, mcf, h2.
       refine (conj Hsf (conj HD' (conj Hpmp' (conj Hhi2 (conj Hnpc (conj Hust (conj HCI (conj HCA (conj Hpp' _))))))))).
       refine (conj _ (conj Habs (conj Hcp (conj Hpc (conj Hsave (conj _ (conj Hdomhi HW0))))))).

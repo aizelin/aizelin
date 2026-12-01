@@ -27,7 +27,7 @@ Require Import riscv.Platform.FE310ExtSpec.
 Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.MinimalMMIO riscv.Spec.Primitives.
 Require Import riscv.Utility.runsToNonDet riscv.Spec.Machine riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
 Require Import coqutil.Map.Interface.
-Require Import KChain8 KUCon KUtCsr KUtRel KUtRelC KDynBC.
+Require Import KChain8 KUCon KUtCsr KUtRel KUtRelC KDynBC KSiteExt.
 
 Open Scope Z_scope.
 
@@ -74,7 +74,7 @@ Proof.
 Qed.
 
 Section TrapAnyR.
-  Context {UC : UCon}.
+  Context {UC : UCon} {SE : SiteExt UC}.
 
   Theorem TrapAnyG_resume P curp ctxs qs R m_r mc_r h_r h0 lg0 t1 t1' t2 (Lu Lr : list LogItem) cs0 X1 :
     Stat2 P -> Dyn P curp ctxs qs R m_r mc_r h_r -> UHi (RiscvMachine.getMem m_r) -> @hw_ok 32 h_r ->
@@ -102,7 +102,7 @@ Section TrapAnyR.
     destruct b2 as [r2 p2 n2 mm2 x2 l2 tr2].
     destruct HB as (B1 & B2 & B3 & B4 & B5 & (d & B6 & B7)).
     cbn in B1, B2, B3, B4, B5, B6, B7.
-    subst r2 p2 n2 mm2.
+    subst p2 n2 mm2.
     cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hp1, Hn1, Hr1, Hm1, Hx1, Hl1.
     assert (Hmd : md2 = Machine) by (rewrite <- HMd, <- HM2; reflexivity).
     subst md2.
@@ -115,16 +115,16 @@ Section TrapAnyR.
     exists d. split.
     { rewrite <- Hlog1, <- Hl1. exact B6. }
     subst md1'.
-    set (m2 := RiscvMachine.mkRiscvMachine r1 (RiscvMachine.getPc m1) (RiscvMachine.getNextPc m1) mm1' x2 l2 tr2).
+    set (m2 := RiscvMachine.mkRiscvMachine r2 (RiscvMachine.getPc m1) (RiscvMachine.getNextPc m1) mm1' x2 l2 tr2).
     refine (ex_intro _ m2 (ex_intro _ mc2 (conj _ _))).
-    - exists cause, info, (RiscvMachine.mkRiscvMachine r1 p1 n1 mm1' x2 l2 tr2), mc2.
+    - exists cause, info, (RiscvMachine.mkRiscvMachine r2 p1 n1 mm1' x2 l2 tr2), mc2.
       refine (conj Hok (conj eq_refl (conj eq_refl (conj Hc1 (conj Hi1 (conj _ (conj _ (conj _ (conj eq_refl (conj eq_refl (conj eq_refl eq_refl))))))))))).
       + cbn [m2 RiscvMachine.getPc]. rewrite Hcsr. reflexivity.
       + rewrite Hp1. exact (erase_trap_target _ _ Her).
       + rewrite Hn1, (erase_trap_target _ _ Her). reflexivity.
     - exists pcE. cbn [m2 RiscvMachine.getPc RiscvMachine.getRegs RiscvMachine.getLog RiscvMachine.getMem RiscvMachine.getXAddrs].
       refine (conj Hpc1 (conj _ (conj _ (conj _ _)))).
-      + rewrite <- Hr1 in *. exact Hsite1.
+      + rewrite Hr1 in B1. exact (site_agree pcE _ _ B1 Hsite1).
       + rewrite <- (erase_pmpcfg0 _ _ Her). exact Hcfg1.
       + exact (UEnv_of_BC P curp ctxs qs R m_r mc_r h_r _ HS HD Hhi HBC).
       + exact B7.

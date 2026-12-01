@@ -123,30 +123,46 @@ Section ALL.
   Qed.
   (** [BRelT] : comme [KUtRel.BRel], sans l'égalité des traces de fuite (l'exécution ne la lit jamais), et avec
       l'inclusion (et non l'égalité) des adresses exécutables. *)
+  (** Les registres ne sont comparés que par leurs valeurs lues ([getReg]) : deux tables qui ne diffèrent que par des
+      clés hors de 1..31 (jamais lues ni écrites par l'exécution) sont équivalentes. *)
+  Definition RegAgree (r1 r2 : Registers) : Prop := forall k, MinimalMMIO.getReg r1 k = MinimalMMIO.getReg r2 k.
+
+  Lemma RegAgree_setReg r1 r2 reg v : RegAgree r1 r2 -> RegAgree (MinimalMMIO.setReg reg v r1) (MinimalMMIO.setReg reg v r2).
+  Proof.
+    intros H k. unfold MinimalMMIO.setReg.
+    destruct ((0 <? reg) && (reg <? 32))%bool eqn:E; [ | exact (H k) ].
+    pose proof (H k) as Hk. unfold MinimalMMIO.getReg in Hk |- *.
+    revert Hk. destruct ((0 <? k) && (k <? 32))%bool eqn:Ek; [ | reflexivity ]. intros Hk.
+    destruct (Z.eq_dec reg k) as [<- | Hne].
+    - rewrite !map.get_put_same. reflexivity.
+    - rewrite !map.get_put_diff by (intro Hc; apply Hne; congruence). exact Hk.
+  Qed.
+
   Definition BRelT L1 L2 (b1 b2: RiscvMachine) : Prop :=
-    getRegs b1 = getRegs b2 /\ getPc b1 = getPc b2 /\ getNextPc b1 = getNextPc b2 /\ getMem b1 = getMem b2 /\
+    RegAgree (getRegs b1) (getRegs b2) /\ getPc b1 = getPc b2 /\ getNextPc b1 = getNextPc b2 /\ getMem b1 = getMem b2 /\
     XSub (getXAddrs b1) (getXAddrs b2) /\ (exists d, getLog b1 = d ++ L1 /\ getLog b2 = d ++ L2).
 
   Ltac brelt_intro b1 b2 :=
     destruct b1 as [r1 p1 n1 m1 x1 l1 t1], b2 as [r2 p2 n2 m2 x2 l2 t2]; cbn;
     intros (E1 & E2 & E3 & E4 & E5 & (d & E6 & E7)); cbn in E1, E2, E3, E4, E5, E6, E7;
-    subst r2 p2 n2 m2.
-  Ltac brelt_fin E5 d E6 E7 := refine (conj eq_refl (conj eq_refl (conj eq_refl (conj eq_refl (conj E5 (ex_intro _ d (conj E6 E7))))))).
+    subst p2 n2 m2.
+  Ltac brelt_fin E1 E5 d E6 E7 := refine (conj E1 (conj eq_refl (conj eq_refl (conj eq_refl (conj E5 (ex_intro _ d (conj E6 E7))))))).
 
-  Lemma BRelT_withRegs L1 L2 b1 b2 r : BRelT L1 L2 b1 b2 -> BRelT L1 L2 (withRegs r b1) (withRegs r b2).
-  Proof. brelt_intro b1 b2. brelt_fin E5 d E6 E7. Qed.
+  Lemma BRelT_setReg L1 L2 b1 b2 reg v : BRelT L1 L2 b1 b2 ->
+    BRelT L1 L2 (withRegs (MinimalMMIO.setReg reg v (getRegs b1)) b1) (withRegs (MinimalMMIO.setReg reg v (getRegs b2)) b2).
+  Proof. brelt_intro b1 b2. brelt_fin (RegAgree_setReg _ _ reg v E1) E5 d E6 E7. Qed.
   Lemma BRelT_withNextPc L1 L2 b1 b2 r : BRelT L1 L2 b1 b2 -> BRelT L1 L2 (withNextPc r b1) (withNextPc r b2).
-  Proof. brelt_intro b1 b2. brelt_fin E5 d E6 E7. Qed.
+  Proof. brelt_intro b1 b2. brelt_fin E1 E5 d E6 E7. Qed.
   Lemma BRelT_updatePc L1 L2 b1 b2 : BRelT L1 L2 b1 b2 -> BRelT L1 L2 (updatePc b1) (updatePc b2).
-  Proof. brelt_intro b1 b2. brelt_fin E5 d E6 E7. Qed.
+  Proof. brelt_intro b1 b2. brelt_fin E1 E5 d E6 E7. Qed.
   Lemma BRelT_withLeak L1 L2 b1 b2 e : BRelT L1 L2 b1 b2 -> BRelT L1 L2 (withLeakageEvent e b1) (withLeakageEvent e b2).
-  Proof. brelt_intro b1 b2. brelt_fin E5 d E6 E7. Qed.
+  Proof. brelt_intro b1 b2. brelt_fin E1 E5 d E6 E7. Qed.
   Lemma BRelT_withLog L1 L2 b1 b2 e : BRelT L1 L2 b1 b2 -> BRelT L1 L2 (withLogItem e b1) (withLogItem e b2).
   Proof.
     brelt_intro b1 b2. subst l1 l2.
-    refine (conj eq_refl (conj eq_refl (conj eq_refl (conj eq_refl (conj E5 (ex_intro _ (e :: d) (conj eq_refl eq_refl))))))).
+    refine (conj E1 (conj eq_refl (conj eq_refl (conj eq_refl (conj E5 (ex_intro _ (e :: d) (conj eq_refl eq_refl))))))).
   Qed.
-  Lemma BRelT_regs L1 L2 b1 b2 : BRelT L1 L2 b1 b2 -> getRegs b1 = getRegs b2. Proof. intros H. exact (proj1 H). Qed.
+  Lemma BRelT_regs L1 L2 b1 b2 : BRelT L1 L2 b1 b2 -> RegAgree (getRegs b1) (getRegs b2). Proof. intros H. exact (proj1 H). Qed.
   Lemma BRelT_pc L1 L2 b1 b2 : BRelT L1 L2 b1 b2 -> getPc b1 = getPc b2. Proof. intros H. exact (proj1 (proj2 H)). Qed.
   Lemma BRelT_mem L1 L2 b1 b2 : BRelT L1 L2 b1 b2 -> getMem b1 = getMem b2.
   Proof. intros H. exact (proj1 (proj2 (proj2 (proj2 H)))). Qed.
@@ -154,12 +170,12 @@ Section ALL.
   Proof. intros H. exact (proj1 (proj2 (proj2 (proj2 (proj2 H))))). Qed.
 
   Lemma BRelT_of_withMem L1 L2 (bu br: RiscvMachine) :
-    getRegs bu = getRegs br -> getPc bu = getPc br -> getNextPc bu = getNextPc br ->
+    RegAgree (getRegs bu) (getRegs br) -> getPc bu = getPc br -> getNextPc bu = getNextPc br ->
     XSub (getXAddrs bu) (getXAddrs br) -> getLog bu = L1 -> getLog br = L2 ->
     BRelT L1 L2 (withMem (getMem br) bu) br.
   Proof.
     destruct bu as [r1 p1 n1 m1 x1 l1 t1], br as [r2 p2 n2 m2 x2 l2 t2]; cbn.
-    intros E1 E2 E3 E5 E6 E7. subst. refine (conj eq_refl (conj eq_refl (conj eq_refl (conj eq_refl (conj E5 (ex_intro _ [] (conj eq_refl eq_refl))))))).
+    intros E1 E2 E3 E5 E6 E7. subst. refine (conj E1 (conj eq_refl (conj eq_refl (conj eq_refl (conj E5 (ex_intro _ [] (conj eq_refl eq_refl))))))).
   Qed.
 
   Lemma BRelT_xm L1 L2 b1 b2 n (a: word) m :
@@ -168,7 +184,7 @@ Section ALL.
   Proof.
     intros HB. pose proof (XSub_inval n a _ _ (BRelT_xa _ _ _ _ HB)) as HX.
     revert HB. brelt_intro b1 b2.
-    refine (conj eq_refl (conj eq_refl (conj eq_refl (conj eq_refl (conj HX (ex_intro _ d (conj E6 E7))))))).
+    refine (conj E1 (conj eq_refl (conj eq_refl (conj eq_refl (conj HX (ex_intro _ d (conj E6 E7))))))).
   Qed.
   Lemma BRelT_xl L1 L2 b1 b2 n (a: word) e :
     BRelT L1 L2 b1 b2 -> BRelT L1 L2 (withXAddrs (invalidateWrittenXAddrs n a (getXAddrs b1)) (withLogItem e b1))
@@ -176,7 +192,7 @@ Section ALL.
   Proof.
     intros HB. pose proof (XSub_inval n a _ _ (BRelT_xa _ _ _ _ HB)) as HX.
     revert HB. brelt_intro b1 b2. subst l1 l2.
-    refine (conj eq_refl (conj eq_refl (conj eq_refl (conj eq_refl (conj HX (ex_intro _ (e :: d) (conj eq_refl eq_refl))))))).
+    refine (conj E1 (conj eq_refl (conj eq_refl (conj eq_refl (conj HX (ex_intro _ (e :: d) (conj eq_refl eq_refl))))))).
   Qed.
 
   Lemma load_relT L1 L2 n ctxid (a: word) b1 b2 (PF: bits (8 * Z.of_nat n) -> RiscvMachine -> Prop) :
@@ -232,8 +248,8 @@ Section ALL.
       | exact (load_relT _ _ 4 _ _ _ _ _ HB H) | exact (load_relT _ _ 8 _ _ _ _ _ HB H)
       | exact (store_relT _ _ 1 _ _ _ _ _ _ HB H) | exact (store_relT _ _ 2 _ _ _ _ _ _ HB H)
       | exact (store_relT _ _ 4 _ _ _ _ _ _ HB H) | exact (store_relT _ _ 8 _ _ _ _ _ _ HB H)
-      | (rewrite <- ER; exists b1; exact (conj H HB))
-      | (rewrite <- ER; eexists; split; [exact H|]; apply BRelT_withRegs; exact HB)
+      | (rewrite <- (ER _); exists b1; exact (conj H HB))
+      | (eexists; split; [exact H|]; apply BRelT_setReg; exact HB)
       | (rewrite <- EP; exists b1; exact (conj H HB))
       | (rewrite <- EP; eexists; split; [exact H|]; apply BRelT_withNextPc; exact HB)
       | (eexists; split; [exact H|]; first [ apply BRelT_withNextPc | apply BRelT_updatePc | apply BRelT_withLeak ]; exact HB) ].

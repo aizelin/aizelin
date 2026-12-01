@@ -31,7 +31,7 @@ Local Notation M := (free action result).
 
 Theorem ut_resumeC cs0 u r P :
   UT u P -> mpmode u = User -> mpmode r = User -> C.erase (mpcsrs u) = C.erase (mpcsrs r) -> pmpsame (mpcsrs u) cs0 ->
-  RiscvMachine.getRegs (getMachine (mpbase u)) = RiscvMachine.getRegs (getMachine (mpbase r)) ->
+  C.RegAgree (RiscvMachine.getRegs (getMachine (mpbase u))) (RiscvMachine.getRegs (getMachine (mpbase r))) ->
   RiscvMachine.getPc (getMachine (mpbase u)) = RiscvMachine.getPc (getMachine (mpbase r)) ->
   RiscvMachine.getNextPc (getMachine (mpbase u)) = RiscvMachine.getNextPc (getMachine (mpbase r)) ->
   C.XSub (RiscvMachine.getXAddrs (getMachine (mpbase u))) (RiscvMachine.getXAddrs (getMachine (mpbase r))) ->
