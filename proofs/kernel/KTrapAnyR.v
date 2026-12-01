@@ -1,8 +1,8 @@
 (** * Interruptions, phase 2, lot L3 : conversion de l'arrivée d'une phase reprise en [TrapAnyG].
 
     [ut_resumeB] livre, à l'arrêt de la phase reprise [r], un état [t2] relié à un état de trap [t1] de la phase
-    interrompue ([MRel cs0 t1 t1'], [B.RelS … t1' t2]).  [TrapAnyG_resume] en tire [TrapAnyG site (d ++ Lr) h_r t2] :
-    l'état de trap de [h_r] (CSR de trap égaux à [of_hw (trap_hw_i h_r …)], par [B.CsrRelM] et les trois champs
+    interrompue ([MRel cs0 t1 t1'], [C.RelS … t1' t2]).  [TrapAnyG_resume] en tire [TrapAnyG site (d ++ Lr) h_r t2] :
+    l'état de trap de [h_r] (CSR de trap égaux à [of_hw (trap_hw_i h_r …)], par [C.CsrRelM] et les trois champs
     [mscratch], [mtie], [msie] de [r]), le site, la configuration PMP du pc, et l'environnement [UEnv] reconstruit
     par [UEnv_of_BC] depuis la conformité [BC K] de l'état d'arrêt à [r]. *)
 
@@ -27,7 +27,7 @@ Require Import riscv.Platform.FE310ExtSpec.
 Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.MinimalMMIO riscv.Spec.Primitives.
 Require Import riscv.Utility.runsToNonDet riscv.Spec.Machine riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
 Require Import coqutil.Map.Interface.
-Require Import KChain8 KUCon KUtCsr KUtRel KUtRelB KDynBC.
+Require Import KChain8 KUCon KUtCsr KUtRel KUtRelC KDynBC.
 
 Open Scope Z_scope.
 
@@ -38,16 +38,16 @@ Existing Instance KCompile.RV32I_bitwidth.
 Local Notation word := (bits 32).
 
 (** Deux CSR qui ont même image par [setscr _ 0] et mêmes [mscratch], [mtie], [msie] sont égaux. *)
-Lemma csr_ext (a b : PrivRegs) : B.setscr a 0 = B.setscr b 0 -> B.tieOf a = B.tieOf b -> a = b.
+Lemma csr_ext (a b : PrivRegs) : C.setscr a 0 = C.setscr b 0 -> C.tieOf a = C.tieOf b -> a = b.
 Proof.
-  destruct a, b; unfold B.setscr, B.tieOf; cbn. intros E T.
+  destruct a, b; unfold C.setscr, C.tieOf; cbn. intros E T.
   inversion E; inversion T; subst; reflexivity.
 Qed.
 
 (** Deux HW de même [erase] : les CSR de leurs traps coïncident hors [mscratch], [mtie], [msie]. *)
 Lemma setscr_trap (h h' : HW) md pc cause info :
-  B.erase (of_hw h) = B.erase (of_hw h') ->
-  B.setscr (of_hw (trap_hw_i h md pc cause info)) 0 = B.setscr (of_hw (trap_hw_i h' md pc cause info)) 0.
+  C.erase (of_hw h) = C.erase (of_hw h') ->
+  C.setscr (of_hw (trap_hw_i h md pc cause info)) 0 = C.setscr (of_hw (trap_hw_i h' md pc cause info)) 0.
 Proof.
   intros E.
   pose proof (f_equal r_mtvb E) as H1. pose proof (f_equal r_mtvm E) as H2. pose proof (f_equal r_mie E) as H3.
@@ -55,20 +55,20 @@ Proof.
   pose proof (f_equal r_pmpaddr0 E) as H7. pose proof (f_equal r_pmpaddr1 E) as H8. pose proof (f_equal r_pmpaddr2 E) as H9.
   pose proof (f_equal r_pmpaddr3 E) as H10. pose proof (f_equal r_tw E) as H11. pose proof (f_equal r_mprv E) as H12.
   cbn in H1, H2, H3, H4, H5, H6, H7, H8, H9, H10, H11, H12.
-  unfold B.setscr, of_hw, trap_hw_i. cbn.
+  unfold C.setscr, of_hw, trap_hw_i. cbn.
   rewrite H1, H2, H3, H4, H5, H6, H7, H8, H9, H10, H11, H12. reflexivity.
 Qed.
 
 Lemma tie_trap_hw (h : HW) md pc cause info :
-  B.tieOf (of_hw (trap_hw_i h md pc cause info)) = B.tieOf (of_hw h).
+  C.tieOf (of_hw (trap_hw_i h md pc cause info)) = C.tieOf (of_hw h).
 Proof. reflexivity. Qed.
 
-Lemma erase_trap_target (h h' : HW) : B.erase (of_hw h) = B.erase (of_hw h') -> trap_target h = trap_target h'.
+Lemma erase_trap_target (h h' : HW) : C.erase (of_hw h) = C.erase (of_hw h') -> trap_target h = trap_target h'.
 Proof.
   intros E. pose proof (f_equal r_mtvb E) as H1. cbn in H1. unfold trap_target. cbn. rewrite H1. reflexivity.
 Qed.
 
-Lemma erase_pmpcfg0 (h h' : HW) : B.erase (of_hw h) = B.erase (of_hw h') -> h_pmpcfg0 h = h_pmpcfg0 h'.
+Lemma erase_pmpcfg0 (h h' : HW) : C.erase (of_hw h) = C.erase (of_hw h') -> h_pmpcfg0 h = h_pmpcfg0 h'.
 Proof.
   intros E. exact (f_equal r_pmpcfg0 E).
 Qed.
@@ -79,8 +79,8 @@ Section TrapAnyR.
   Theorem TrapAnyG_resume P curp ctxs qs R m_r mc_r h_r h0 lg0 t1 t1' t2 (Lu Lr : list LogItem) cs0 X1 :
     Stat2 P -> Dyn P curp ctxs qs R m_r mc_r h_r -> UHi (RiscvMachine.getMem m_r) -> @hw_ok 32 h_r ->
     TrapAnyG (@site UC) lg0 h0 t1 -> MRel cs0 t1 t1' ->
-    B.RelS X1 (B.tieOf (of_hw h_r)) Lu Lr t1' t2 ->
-    B.erase (of_hw h0) = B.erase (of_hw h_r) ->
+    C.RelS X1 (C.tieOf (of_hw h_r)) Lu Lr t1' t2 ->
+    C.erase (of_hw h0) = C.erase (of_hw h_r) ->
     BC (Kset_of P curp ctxs qs) m_r (getMachine (mpbase t2)) ->
     mpmode t2 = Machine /\ exists d, lg0 = (d ++ Lu)%list /\ TrapAnyG (@site UC) ((d ++ Lr)%list) h_r t2.
   Proof.
@@ -100,8 +100,8 @@ Section TrapAnyR.
     destruct HCR as (HCRe & HCRt1 & HCRt2).
     cbn [mpbase mpcsrs mpmode getMachine getMetrics] in HCRt2.
     destruct b2 as [r2 p2 n2 mm2 x2 l2 tr2].
-    destruct HB as (B1 & B2 & B3 & B4 & B5 & (d & B6 & B7) & B8).
-    cbn in B1, B2, B3, B4, B5, B6, B7, B8.
+    destruct HB as (B1 & B2 & B3 & B4 & B5 & (d & B6 & B7)).
+    cbn in B1, B2, B3, B4, B5, B6, B7.
     subst r2 p2 n2 mm2.
     cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hp1, Hn1, Hr1, Hm1, Hx1, Hl1.
     assert (Hmd : md2 = Machine) by (rewrite <- HMd, <- HM2; reflexivity).
