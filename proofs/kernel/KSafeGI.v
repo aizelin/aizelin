@@ -37,6 +37,7 @@ Require Import processor.KernelUSysR.
 Require Import KChain9 KStepIA.
 Require Import KIrqCycle KGood2I KNodeInv KUserAl KNodeInvA.
 Require Import processor.KernelPmpProc processor.KernelPmpSnip.
+Require Import KCfgInj KExitCsr.
 
 Open Scope Z_scope.
 
@@ -144,7 +145,8 @@ Section Gen.
       (forall r, In r save_regs -> getReg (RiscvMachine.getRegs (getMachine (mpbase sl))) r = nth (36 * W2N curp + Z.to_nat r) ctxs' (bits.of_Z 32 0)) /\
       RiscvMachine.getLog m = RiscvMachine.getLog (getMachine (mpbase sl)) /\ IrqOffI sf /\
       (forall x, ~ KFoot P curp ctxs qs x -> map.get (RiscvMachine.getMem (getMachine (mpbase sl))) x <> None ->
-         map.get (RiscvMachine.getMem m) x = map.get (RiscvMachine.getMem (getMachine (mpbase sl))) x).
+         map.get (RiscvMachine.getMem m) x = map.get (RiscvMachine.getMem (getMachine (mpbase sl))) x) /\
+      W0Same (pr_npn P) ctxs ctxs' /\ CsrKeepN (mpcsrs sl) (mpcsrs sf).
 
   (** Comme [KSafeGO], pour la branche d interruption : depuis un nœud [sl] de la phase ([PC K], pc aligné,
       [nextPc = pc + 4], configuration PMP du pc), l entrée d interruption rend un état [IrqPostG]. *)
@@ -245,9 +247,22 @@ Section Gen.
         destruct HE2 as (rr & hh & z1 & z2 & z3 & (_ & ms & mcs & Hsfe & _ & _ & _ & _ & _ & HlS) & _).
         pose proof (f_equal (fun s => RiscvMachine.getLog (getMachine (mpbase s))) (eq_trans (eq_sym Hsf) Hsfe)) as E3.
         cbn in E3. rewrite E3. rewrite HlS, HLk. exact Hlog_in. }
+      (* les mots 0 des contextes sont conservés par l entrée de trap *)
+      assert (HW0 : W0Same npn ctxs ctxs').
+      { rewrite Hctxs'. exact (entry_W0Same npn (W2N curp) (RiscvMachine.getRegs (getMachine b_in)) h' ctxs Hcur Hl1). }
+      (* le lien des CSR de départ [h0] et d arrivée : l entrée d interruption donne les champs de [h0] *)
+      assert (Hmtvm : bitSlice (h_mtvec h') 0 2 = bitSlice (h_mtvec h0) 0 2) by exact (f_equal r_mtvm E').
+      assert (Hmpie : h_mpie h' = h_mie h0) by exact (f_equal r_mpie E').
+      assert (Hmsip : h_msip h' = h_msip h0) by exact (f_equal r_msip E').
+      assert (Htw : h_tw h' = h_tw h0) by exact (f_equal r_tw E').
+      assert (HCK : CsrKeepN (of_hw h0) (mpcsrs sf)).
+      { pose proof HE as HE3.
+        destruct HE3 as (rr & hh & z1 & z2 & z3 & (Hok1 & ms & mcs & Hsf2 & _) & _ & _ & _ & _ & Hhh & _).
+        rewrite Hsf2. cbn [mpcsrs]. rewrite Hhh.
+        exact (exit_csr_keepN h0 h' _ _ _ Hmpp Hbase Hmtvm Hmpie Hmsip Htw (proj2 Hok0)). }
       exists curp', ctxs', qs', R', m, mc, h2.
       refine (conj Hsf (conj HD' (conj Hpmp' (conj Hhi2 (conj Hnpc (conj Hust (conj HCI (conj Hpp' (conj Habs (conj Hcp _)))))))))).
-      refine (conj _ (conj _ (conj Hlogsf (conj HOff _)))).
+      refine (conj _ (conj _ (conj Hlogsf (conj HOff (conj _ (conj HW0 HCK)))))).
       - cbn [mpbase getMachine]. rewrite Hctxs', nth_entry_mepc by (rewrite Hl1; lia).
         rewrite Halign, Hme, ZToReg_unsigned_id. reflexivity.
       - cbn [mpbase getMachine]. intros r Hr. rewrite Hctxs'.
