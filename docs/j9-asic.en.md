@@ -168,3 +168,54 @@ LibreLane steps skipped by `asic-flow.sh`: `KLayout.Render` (PNG thumbnail; fail
 *What this DRC does not cover:* the inside of the 8 SRAM macros and their junction with the rest (macros removed; see the next paragraph); the rules between the removed decap, fill, tie and diode cells and their neighbourhood (the KLayout DRC of the full GDS, 0 violations, covers them); errors with a dimension above the 4 µm overlap (density or antenna rules, not checked by this deck); errors cut by a tile edge are assigned to the tile of their centre. A "clean" Magic DRC of the layout to be fabricated therefore remains to be done on a bigger machine.
 
 *SRAM macro alone.* Magic's DRC on the PDK's OpenRAM file (`sky130_sram_2kbyte_1rw1r_32x512_8.gds`, hierarchy kept, no tiling) completes in 502 s with at most 4.3 GB of memory: **2,235,078 violations** of 30 rules, of which 2,181,378 in the bit-cell array (most hit rules: `diff/tap.9`, `li.1`, `licon.8`, `poly.8`, `diff/tap.1`, `licon.5a`). These are Magic's ordinary rules applied to a memory layout designed for the foundry's own memory-cell rules (`poly.8` explicitly names the "SRAM core transistor"); this result is neither an error of our flow nor an agreement of the foundry: it only says that Magic's DRC cannot validate these macros and that only their supplier can. The figure was not matched against a list of PDK waivers.
+
+## 10. core10: 2^10-word instruction memory
+
+Measured on 2026-11-28, run `j9c`. **The flow runs to the end (step 59, `Checker.XOR`) but is not clean**: the detailed router leaves 45 DRC errors. The result gives an order of magnitude for the area and power of the core with the 4 KiB of instructions of the ECP5 synthesis; it is not a layout to fabricate.
+
+**Input and configuration.** Same tools (LibreLane 3.0.16, sky130A `8afc834…`), same memory wrapper (`scripts/asic-bram.py`) and same clock period (120 ns) as for `core12`. Generated Verilog from the frozen copy `verif/formal/gen/` (regenerated on 2026-11-03, later than the one in §5; `mkTop.v` without comments `ad4fe64c…`), instruction memory of 2^10 words in 2 SRAM macros of 2 KiB side by side at the bottom of the floorplan. Configuration `hw/asic/core10/config.json`: die of 1,900 × 1,300 µm, placement density 22 %, congestion tolerated at global routing (`GRT_ALLOW_CONGESTION`), antennas not repaired (`GRT_REPAIR_ANTENNAS` false, `DRT_ANTENNA_REPAIR_ITERS` 0), routing up to met5. Command: `GEN=$PWD/verif/formal/gen CFG=core10 TAG=j9c bash scripts/asic-flow.sh`; summary `hw/asic/core10/resultats.txt` (`scripts/asic-report.py`, same format as the one for `core12`).
+
+**Results** (`core12` repeated from §5):
+
+| Measure | core10 (`j9c`) | core12 |
+|---|---|---|
+| Die | 1.9 × 1.3 mm = **2.47 mm²** (core 2.41 mm²) | 5.83 mm² (core 5.73 mm²) |
+| SRAM macros | 2 × 2 KiB: 0.569 mm² (23 % of the die) | 8 × 2 KiB: 2.28 mm² (39 %) |
+| Standard cells (logic, taps, clock, diodes) | 76,494, 0.531 mm², i.e. 28.8 % of the area outside the macros | 100,383, 0.580 mm², 16.8 % |
+| of which | 35,963 combinational, 2,837 flip-flops, 1,108 inverters, 10,310 timing-repair buffers, 601 clock-tree cells, 25,675 tap cells, no diode | 36,199, 2,841, 1,055, 12,040, 725, 46,275, 1,248 diodes |
+| After synthesis (Yosys) | 0.396 mm² of standard cells | 0.399 mm² |
+| Cells, fill and decap included | 432,742 | 846,072 |
+| Routing | 5.06 m of wire, 492,958 vias | 5.30 m, 487,516 vias |
+| **Detailed-router DRC errors** | **45** | 0 |
+| Magic/KLayout XOR differences | 0 | 0 |
+| Antennas | 1,353 nets in violation (1,874 pins) | 523 nets |
+| Max slew, max capacitance, max fanout | 23,211, 947, 59 violations | 24,510, 877, 61 |
+| Estimated power (OpenROAD, default activity) | 3.58 mW: 2.59 internal, 0.95 switching, 0.037 leakage | 6.7 mW |
+
+**Timing** (OpenSTA after RC extraction, requested period 120 ns, `nom_*` corners):
+
+| Corner | Setup slack | Frequency reached | Hold slack |
+|---|---|---|---|
+| typical (tt, 25 °C, 1.80 V) | −20.1 ns | **7.1 MHz** | +0.282 ns |
+| slow (ss, 100 °C, 1.60 V) | −161.2 ns | 3.6 MHz | +0.875 ns |
+| fast (ff, −40 °C, 1.95 V) | +31.7 ns | 11.3 MHz | +0.037 ns |
+
+The frequency reached is the inverse of (period − slack). Worst typical corner (`max_tt`): −23.8 ns; worst corner of all (`max_ss`): **−167.2 ns**; 192 paths in setup violation, sum of the negative slacks −5,301.6 ns. Hold: −0.087 ns at the `max_ff` corner, 2 paths in violation.
+
+**Routing errors.** The 45 detailed-router errors are short circuits (`Short`) on met5, between a signal net and VPWR or VGND. Their number goes from 44,335 (iteration 0) to 279 (iteration 12) and then to 45 (iteration 62). A trial with `RT_MAX_LAYER` set to met4 (`j9d`, met5 reserved for the power grid) gave a worse routing, about 900 violations: it is abandoned and the setting is not in the configuration.
+
+**Comparison with `core12`.** The die is 42 % of the area of `core12` (2.47 against 5.83 mm²): 2 SRAM macros instead of 8, for logic of the same order (2,837 flip-flops and 35,963 combinational cells against 2,841 and 36,199). At the nominal typical corner, 7.1 MHz against 7.3 MHz; at the worst typical corner, −23.8 ns of slack against −20.2 ns; at the slow corner, 3.6 MHz in both cases. The comparison does not separate the effect of the memory size from that of the Verilog (regenerated in between) or of the floorplan.
+
+**Accepted deviations.**
+
+- Antennas not repaired, neither at global routing nor at detailed routing: 1,353 nets in violation, against 523 for `core12` (repair at global routing only).
+- Placement density of 22 %: standard cells occupy only 28.8 % of the area outside the macros, to spread out highly connected logic (same choice as `core12`, §4).
+- Congestion tolerated at global routing: detailed routing must absorb it, and leaves 45 errors here.
+- Negative setup slack at the typical and slow corners (120 ns period not met) and negative hold slack at the `max_ff` corner, as for `core12`.
+
+**Limits.**
+
+- **45 routing DRC errors unresolved**: the layout is not clean as far as the router is concerned. The XOR comparison with no difference only says that Magic and KLayout write the same GDS, not that this GDS respects the rules.
+- The `j9d` trial (met4 ceiling) improves nothing.
+- The measurement covers neither the KLayout DRC of the full GDS, nor the LVS, nor the gate-level simulation of the routed netlist: not done for `core10`, unlike `core12` (§5, §9).
+- Same outside-the-proofs status as the rest of section 7; no gap of `docs/tcb.md` is changed.

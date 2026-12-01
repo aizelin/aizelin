@@ -168,3 +168,54 @@ NL=<netlist routée> GEN=<Verilog> IMG=<image> SYSV=<system.v> bash scripts/asic
 *Ce que cette DRC ne couvre pas :* l'intérieur des 8 macros SRAM et leur jonction avec le reste (macros retirées ; voir le paragraphe suivant) ; les règles entre les cellules de découplage, de remplissage, à constante et diodes retirées et leur voisinage (la DRC KLayout du GDS complet, 0 violation, les couvre) ; les erreurs dont une dimension dépasse le recouvrement de 4 µm (règles de densité ou d'antenne, non vérifiées par ce jeu) ; les erreurs coupées par une arête de tuile sont attribuées à la tuile de leur centre. Un DRC Magic « propre » du dessin à fabriquer reste donc à faire sur une machine plus grande.
 
 *Macro SRAM seule.* La DRC de Magic sur le fichier OpenRAM du PDK (`sky130_sram_2kbyte_1rw1r_32x512_8.gds`, hiérarchie conservée, sans découpage) aboutit en 502 s avec 4,3 Go de mémoire au plus : **2 235 078 violations** de 30 règles, dont 2 181 378 dans la matrice de cellules binaires (règles les plus touchées : `diff/tap.9`, `li.1`, `licon.8`, `poly.8`, `diff/tap.1`, `licon.5a`). Ce sont les règles ordinaires de Magic appliquées à un dessin de mémoire conçu pour les règles propres aux cellules mémoire de la fonderie (`poly.8` nomme explicitement le « SRAM core transistor ») ; ce résultat n'est ni une erreur de notre flux, ni un accord de la fonderie : il dit seulement que la DRC de Magic ne peut pas valider ces macros et qu'elles ne peuvent l'être que par leur fournisseur. Le chiffre n'a pas été rapproché d'une liste de dérogations du PDK.
+
+## 10. core10 : mémoire d'instructions de 2^10 mots
+
+Relevé du 2026-11-28, exécution `j9c`. **Le flux va jusqu'au bout (étape 59, `Checker.XOR`) mais n'est pas propre** : le routeur détaillé laisse 45 erreurs DRC. Le résultat donne un ordre de grandeur de la surface et de la puissance du cœur avec les 4 Kio d'instructions de la synthèse ECP5 ; ce n'est pas un dessin à fabriquer.
+
+**Entrée et configuration.** Mêmes outils (LibreLane 3.0.16, sky130A `8afc834…`), même enveloppe de mémoire (`scripts/asic-bram.py`) et même période d'horloge (120 ns) que pour `core12`. Verilog engendré de la copie figée `verif/formal/gen/` (régénéré le 2026-11-03, postérieur à celui de la §5 ; `mkTop.v` sans commentaires `ad4fe64c…`), mémoire d'instructions de 2^10 mots en 2 macros SRAM de 2 Kio côte à côte en bas du plan de masse. Configuration `hw/asic/core10/config.json` : puce de 1 900 × 1 300 µm, densité de placement de 22 %, congestion tolérée au routage global (`GRT_ALLOW_CONGESTION`), antennes non réparées (`GRT_REPAIR_ANTENNAS` faux, `DRT_ANTENNA_REPAIR_ITERS` 0), routage jusqu'à met5. Commande : `GEN=$PWD/verif/formal/gen CFG=core10 TAG=j9c bash scripts/asic-flow.sh` ; résumé `hw/asic/core10/resultats.txt` (`scripts/asic-report.py`, même format que celui de `core12`).
+
+**Résultats** (`core12` rappelé de la §5) :
+
+| Mesure | core10 (`j9c`) | core12 |
+|---|---|---|
+| Puce (die) | 1,900 × 1,300 mm = **2,47 mm²** (cœur 2,41 mm²) | 5,83 mm² (cœur 5,73 mm²) |
+| Macros SRAM | 2 × 2 Kio : 0,569 mm² (23 % de la puce) | 8 × 2 Kio : 2,28 mm² (39 %) |
+| Cellules standard (logique, puits, horloge, diodes) | 76 494, 0,531 mm², soit 28,8 % de la surface hors macros | 100 383, 0,580 mm², 16,8 % |
+| dont | 35 963 combinatoires, 2 837 bascules, 1 108 inverseurs, 10 310 tampons de réparation des temps, 601 cellules de l'arbre d'horloge, 25 675 puits, aucune diode | 36 199, 2 841, 1 055, 12 040, 725, 46 275, 1 248 diodes |
+| Après synthèse (Yosys) | 0,396 mm² de cellules standard | 0,399 mm² |
+| Cellules, remplissage et découplage compris | 432 742 | 846 072 |
+| Routage | 5,06 m de fils, 492 958 vias | 5,30 m, 487 516 vias |
+| **Erreurs DRC du routeur détaillé** | **45** | 0 |
+| Différences XOR Magic/KLayout | 0 | 0 |
+| Antennes | 1 353 réseaux en violation (1 874 broches) | 523 réseaux |
+| Pente, capacité, sortance maximales | 23 211, 947, 59 violations | 24 510, 877, 61 |
+| Puissance estimée (OpenROAD, activité par défaut) | 3,58 mW : 2,59 interne, 0,95 de commutation, 0,037 de fuite | 6,7 mW |
+
+**Temps** (OpenSTA après extraction RC, période demandée 120 ns, coins `nom_*`) :
+
+| Coin | Marge de setup | Fréquence atteinte | Marge de hold |
+|---|---|---|---|
+| typique (tt, 25 °C, 1,80 V) | −20,1 ns | **7,1 MHz** | +0,282 ns |
+| lent (ss, 100 °C, 1,60 V) | −161,2 ns | 3,6 MHz | +0,875 ns |
+| rapide (ff, −40 °C, 1,95 V) | +31,7 ns | 11,3 MHz | +0,037 ns |
+
+La fréquence atteinte est l'inverse de (période − marge). Pire coin typique (`max_tt`) : −23,8 ns ; pire coin de tous (`max_ss`) : **−167,2 ns** ; 192 chemins en violation de setup, somme des marges négatives −5 301,6 ns. Hold : −0,087 ns au coin `max_ff`, 2 chemins en violation.
+
+**Erreurs de routage.** Les 45 erreurs du routeur détaillé sont des courts-circuits (`Short`) sur met5, entre un réseau de signal et VPWR ou VGND. Leur nombre passe de 44 335 (itération 0) à 279 (itération 12) puis à 45 (itération 62). Un essai avec `RT_MAX_LAYER` à met4 (`j9d`, met5 réservée à l'alimentation) a donné un routage pire, environ 900 violations : il est abandonné et le réglage ne figure pas dans la configuration.
+
+**Comparaison à `core12`.** La puce fait 42 % de la surface de `core12` (2,47 contre 5,83 mm²) : 2 macros SRAM au lieu de 8, pour une logique du même ordre (2 837 bascules et 35 963 cellules combinatoires contre 2 841 et 36 199). Au coin typique nominal, 7,1 MHz contre 7,3 MHz ; au pire coin typique, −23,8 ns de marge contre −20,2 ns ; au coin lent, 3,6 MHz dans les deux cas. La comparaison ne sépare pas l'effet de la taille de la mémoire de celui du Verilog (régénéré entre-temps) ni de celui du plan de masse.
+
+**Écarts assumés.**
+
+- Antennes non réparées, ni au routage global ni au routage détaillé : 1 353 réseaux en violation, contre 523 pour `core12` (réparation au routage global seulement).
+- Densité de placement de 22 % : les cellules standard n'occupent que 28,8 % de la surface hors macros, pour étaler une logique très connectée (même choix que `core12`, §4).
+- Congestion tolérée au routage global : le routage détaillé doit la résorber, et laisse ici 45 erreurs.
+- Marges de setup négatives aux coins typique et lent (période de 120 ns non tenue) et marge de hold négative au coin `max_ff`, comme pour `core12`.
+
+**Limites.**
+
+- **45 erreurs DRC de routage non résolues** : le dessin n'est pas propre au sens du routeur. La comparaison XOR sans différence dit seulement que Magic et KLayout écrivent le même GDS, pas que ce GDS respecte les règles.
+- L'essai `j9d` (plafond met4) n'améliore rien.
+- Le relevé ne couvre ni la DRC KLayout du GDS complet, ni le LVS, ni la simulation aux portes de la netlist routée : non faits pour `core10`, contrairement à `core12` (§5, §9).
+- Même statut hors preuve que le reste de la section 7 ; aucun écart de `docs/tcb.md` n'est modifié.
