@@ -24,7 +24,7 @@ Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.Minimal
 Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
 Require Import riscv.Utility.runsToNonDet.
 Require Import coqutil.Map.Interface.
-Require Import KStepI KGood2I KSafeGOI KStepIAA KUtRel KUtRelC KIrqTransportC KTrapAnyR KGoodIB KNodeInv KUserAl KNodeInvA KXProg.
+Require Import KStepI KGood2I KSafeGOI KStepIAA KUtRel KUtRelC KIrqTransportC KTrapAnyR KGoodIB KNodeInv KUserAl KNodeInvA KXProg KSiteExt KExitCsr.
 
 Open Scope Z_scope.
 
@@ -36,7 +36,7 @@ Local Notation word := (bits 32).
 Local Notation M := (free action result).
 
 Section StepIB.
-  Context {UC : UCon}.
+  Context {UC : UCon} {SE : SiteExt UC}.
   Local Notation USt3 := (@ust UC).
   Local Notation TrapAny := (TrapAnyG (@site UC)).
 
@@ -46,9 +46,9 @@ Section StepIB.
   Proof.
     intros HS2 HKS Hn s Hg HU HO.
     destruct Hg as (p0 & curp & ctxs & qs & R & m0 & mc0 & h0 & u & cs0 & hu & Hbody & Hcurp & Hres).
-    destruct Hbody as (Hs & HD & Hpmp & Hhi & Hnpc & Hp0 & Hctx & Hcfg & Hpend).
+    destruct Hbody as (Hs & HD & Hpmp & Hhi & Hnpc & Hp0 & Hctx & Hcfg & Hpend & HCKb & Hmeie).
     subst s.
-    destruct Hpend as (Hu & Hcsu & HUTu & Hsm & Hpcu & Hregu & Hnpcu & Hxa & HM & Hpmpu).
+    destruct Hpend as (Hu & Hcsu & HUTu & Hsm & Hpcu & Hregu & Hnpcu & Hxa & HM & Hpmpu & Hx2u).
     destruct Hres as (_ & Herase & Hrg & Hpcr & Hnpcr).
     cbn [mpbase mpcsrs mpmode getMachine] in Herase, Hrg, Hpcr, Hnpcr.
     pose proof Herase as Her. rewrite Hcsu in Her.
@@ -76,7 +76,7 @@ Section StepIB.
       refine (conj Hmode _).
       assert (Hd' : phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog (getMachine (mpbase u)))
                     = (d ++ RiscvMachine.getLog (getMachine (mpbase u)))%list).
-      { rewrite <- Hpcr, <- Hrg. exact Hd. }
+      { rewrite <- Hpcr. exact (eq_trans (phase_log_agree _ _ _ _ (eq_sym (Hrg 11))) Hd). }
       rewrite (phase_log_app (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog (getMachine (mpbase u)))) in Hd'.
       pose proof (app_inv_tail _ _ _ Hd') as Hdd.
       rewrite (phase_log_app (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)).
@@ -84,7 +84,7 @@ Section StepIB.
     - intros sl t HPC HTS HTA _ HUt.
       pose proof (HKS p0 curp ctxs qs R m0 mc0 h0 sl _ t Hp0 HD0 Hpmp Hctx HPC HTS HTA) as HRT.
       refine (RT_XSI t _ _ HRT HUt (MieInv_trap _ _ _ HTS) _).
-      intros t' (Hg & _ & Hoff) HUt' _.
+      intros t' (Hg & _ & Hoff & _ & _) HUt' _.
       apply runsToNonDet.runsToDone.
       exact (conj (Good2_of_CycPostI _ p0 curp ctxs qs _ _ Hn Hp0 Hcurp Hg) (conj HUt' Hoff)).
     - intros u' b _ Hpc _ _ _ Ht. exfalso.
