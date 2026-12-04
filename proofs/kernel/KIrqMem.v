@@ -10,8 +10,10 @@
       programme de sa région accessible.
 
     Deux entrées sont fournies par l'appelant : [Hdom] (le cycle du noyau ne crée aucun octet défini hors de
-    l'empreinte : c'est le conjoint de domaine de [IrqPostG], de la forme du [Hdom] de [CycPostI]) et [Hprog] (invariant de nœud « UEnv » pour
-    [u], ou [Unch] sur les octets exécutables plus la non-inscriptibilité des octets de programme). *)
+    l'empreinte : c'est le conjoint de domaine de [IrqPostG], de la forme du [Hdom] de [CycPostI]) et [Hprog].
+
+    [irq_acc_mem_lo] : [Hprog] se déduit de [LoSame m0 u] (l'invariant de nœud [KNodeInvL.MemLo] de [UT_XSI_PCNAL] : le
+    mode U ne range jamais sous 0x4000, [KMemU.run1_lo]), car [S_fine] est sous 0x307C. *)
 
 Require Import Coq.Lists.List.
 Import ListNotations.
@@ -26,7 +28,7 @@ Require Import processor.PrivPlatform processor.CsrSpec processor.PmpSpec proces
   processor.KernelSaves processor.KernelProgs.
 Require Import riscv.Platform.FE310ExtSpec.
 Require Import coqutil.Map.Interface.
-Require Import KImageStat KFootFine KFrameL4b KProgBytes KFrameL4c.
+Require Import KImageStat KFootFine KFrameL4b KProgBytes KFrameL4c KMemU.
 
 Open Scope Z_scope.
 
@@ -80,6 +82,29 @@ Section IrqMem.
         refine (KFoot_img_fine c2 x2 q2 x _ _ _ HK); [ rewrite Hl1'; reflexivity | rewrite Hl2'; reflexivity | ].
         intros uf Huf. exact (Hq' uf Huf).
   Qed.
+
+  Lemma S_fine_low (x : word) : S_fine x -> Low x.
+  Proof. unfold S_fine, Low. lia. Qed.
+
+  (** Même énoncé, [Hprog] remplacé par l'invariant de nœud : [u] a, sous 0x4000, les octets de la mémoire de départ [m0]. *)
+  Lemma irq_acc_mem_lo curp ctxs qs R (m0 : RiscvMachine.RiscvMachine) mc0 h0
+    curp' ctxs' qs' R' (m : RiscvMachine.RiscvMachine) mc h2 (u : MPrivMachine) :
+    Stat2 imgP -> Dyn imgP curp ctxs qs R m0 mc0 h0 -> UHi (RiscvMachine.getMem m0) -> PmpAny h0 ->
+    Dyn imgP curp' ctxs' qs' R' m mc h2 -> UHi (RiscvMachine.getMem m) ->
+    (forall x, ~ KFoot imgP curp ctxs qs x -> map.get (Mm u) x <> None ->
+       map.get (RiscvMachine.getMem m) x = map.get (Mm u) x) ->
+    (forall x : word,
+       (forall curp2 ctxs2 qs2, length ctxs2 = (36 * pr_npn imgP)%nat -> length qs2 = pr_nen imgP ->
+          (forall uf, In uf qs2 -> (length (fst uf) + length (snd uf) = pr_capn imgP)%nat) -> ~ KFoot imgP curp2 ctxs2 qs2 x) ->
+       map.get (RiscvMachine.getMem m) x <> None -> map.get (Mm u) x <> None) ->
+    LoSame m0 (getMachine (mpbase u)) ->
+    forall x, Acc (of_hw h0) x -> map.get (Mm u) x = map.get (RiscvMachine.getMem m) x.
+  Proof.
+    intros HS2 HD Hhi HPmp HD' Hhi2 Hfr Hdom HL.
+    exact (irq_acc_mem curp ctxs qs R m0 mc0 h0 curp' ctxs' qs' R' m mc h2 u HS2 HD Hhi HPmp HD' Hhi2 Hfr Hdom
+             (fun x _ Hs => HL x (S_fine_low x Hs))).
+  Qed.
 End IrqMem.
 
 Print Assumptions irq_acc_mem.
+Print Assumptions irq_acc_mem_lo.
