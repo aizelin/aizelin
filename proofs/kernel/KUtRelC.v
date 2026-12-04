@@ -29,6 +29,7 @@ Require Import processor.PmpSpec processor.PrivPlatform processor.CsrSpec proces
   processor.Transfer processor.KernelUT processor.KernelMie processor.KernelMieRun processor.KernelPhase
   processor.KernelUserCsr processor.KernelUserNI.
 Require Import KUtRel.
+Require KUserPC.
 Import ListNotations.
 
 Local Open Scope Z_scope.
@@ -111,15 +112,19 @@ Section ALL.
   Hypothesis Hlogind : forall n l l' a v, MMIOReadOK n l a v -> MMIOReadOK n l' a v.
   (** Inclusion des adresses exécutables : seule la direction [b1] -> [b2] sert (une lecture d'instruction permise dans
       [b1] l'est dans [b2]). *)
-  Definition XSub (x1 x2: list word) : Prop := forall a, List.In a x1 -> List.In a x2.
-  Lemma XSub_remove (a: word) x1 x2 : XSub x1 x2 -> XSub (removeXAddr a x1) (removeXAddr a x2).
+  (** Variante (W) : l'inclusion ne porte que sur les octets de programme ([XProgG], générique en largeur, convertible
+      avec [KXProg.XProg] quand [width = 32]) : le noyau ne dit rien des autres adresses exécutables. *)
+  Definition XProgG (a: word) : Prop :=
+    (0x1C00 <= Zmod.unsigned a < 0x1C14) \/ (0x2000 <= Zmod.unsigned a < 0x209C) \/ (0x3000 <= Zmod.unsigned a < 0x307C).
+  Definition XSubP (x1 x2: list word) : Prop := forall a, XProgG a -> List.In a x1 -> List.In a x2.
+  Lemma XSubP_remove (a: word) x1 x2 : XSubP x1 x2 -> XSubP (removeXAddr a x1) (removeXAddr a x2).
   Proof.
-    intros H y. unfold removeXAddr. rewrite !List.filter_In. intros (H1 & H2). exact (conj (H y H1) H2).
+    intros H y HP. unfold removeXAddr. rewrite !List.filter_In. intros (H1 & H2). exact (conj (H y HP H1) H2).
   Qed.
-  Lemma XSub_inval n (a: word) x1 x2 : XSub x1 x2 -> XSub (invalidateWrittenXAddrs n a x1) (invalidateWrittenXAddrs n a x2).
+  Lemma XSubP_inval n (a: word) x1 x2 : XSubP x1 x2 -> XSubP (invalidateWrittenXAddrs n a x1) (invalidateWrittenXAddrs n a x2).
   Proof.
     revert a. induction n as [|n IH]; intros a H; cbn [invalidateWrittenXAddrs]; [exact H|].
-    apply XSub_remove. apply IH. exact H.
+    apply XSubP_remove. apply IH. exact H.
   Qed.
   (** [BRelT] : comme [KUtRel.BRel], sans l'égalité des traces de fuite (l'exécution ne la lit jamais), et avec
       l'inclusion (et non l'égalité) des adresses exécutables. *)
@@ -140,7 +145,7 @@ Section ALL.
 
   Definition BRelT L1 L2 (b1 b2: RiscvMachine) : Prop :=
     RegAgree (getRegs b1) (getRegs b2) /\ getPc b1 = getPc b2 /\ getNextPc b1 = getNextPc b2 /\ getMem b1 = getMem b2 /\
-    XSub (getXAddrs b1) (getXAddrs b2) /\ (exists d, getLog b1 = d ++ L1 /\ getLog b2 = d ++ L2).
+    XSubP (getXAddrs b1) (getXAddrs b2) /\ (exists d, getLog b1 = d ++ L1 /\ getLog b2 = d ++ L2).
 
   Ltac brelt_intro b1 b2 :=
     destruct b1 as [r1 p1 n1 m1 x1 l1 t1], b2 as [r2 p2 n2 m2 x2 l2 t2]; cbn;
@@ -166,12 +171,12 @@ Section ALL.
   Lemma BRelT_pc L1 L2 b1 b2 : BRelT L1 L2 b1 b2 -> getPc b1 = getPc b2. Proof. intros H. exact (proj1 (proj2 H)). Qed.
   Lemma BRelT_mem L1 L2 b1 b2 : BRelT L1 L2 b1 b2 -> getMem b1 = getMem b2.
   Proof. intros H. exact (proj1 (proj2 (proj2 (proj2 H)))). Qed.
-  Lemma BRelT_xa L1 L2 b1 b2 : BRelT L1 L2 b1 b2 -> XSub (getXAddrs b1) (getXAddrs b2).
+  Lemma BRelT_xa L1 L2 b1 b2 : BRelT L1 L2 b1 b2 -> XSubP (getXAddrs b1) (getXAddrs b2).
   Proof. intros H. exact (proj1 (proj2 (proj2 (proj2 (proj2 H))))). Qed.
 
   Lemma BRelT_of_withMem L1 L2 (bu br: RiscvMachine) :
     RegAgree (getRegs bu) (getRegs br) -> getPc bu = getPc br -> getNextPc bu = getNextPc br ->
-    XSub (getXAddrs bu) (getXAddrs br) -> getLog bu = L1 -> getLog br = L2 ->
+    XSubP (getXAddrs bu) (getXAddrs br) -> getLog bu = L1 -> getLog br = L2 ->
     BRelT L1 L2 (withMem (getMem br) bu) br.
   Proof.
     destruct bu as [r1 p1 n1 m1 x1 l1 t1], br as [r2 p2 n2 m2 x2 l2 t2]; cbn.
@@ -182,7 +187,7 @@ Section ALL.
     BRelT L1 L2 b1 b2 -> BRelT L1 L2 (withXAddrs (invalidateWrittenXAddrs n a (getXAddrs b1)) (withMem m b1))
                                      (withXAddrs (invalidateWrittenXAddrs n a (getXAddrs b2)) (withMem m b2)).
   Proof.
-    intros HB. pose proof (XSub_inval n a _ _ (BRelT_xa _ _ _ _ HB)) as HX.
+    intros HB. pose proof (XSubP_inval n a _ _ (BRelT_xa _ _ _ _ HB)) as HX.
     revert HB. brelt_intro b1 b2.
     refine (conj E1 (conj eq_refl (conj eq_refl (conj eq_refl (conj HX (ex_intro _ d (conj E6 E7))))))).
   Qed.
@@ -190,12 +195,23 @@ Section ALL.
     BRelT L1 L2 b1 b2 -> BRelT L1 L2 (withXAddrs (invalidateWrittenXAddrs n a (getXAddrs b1)) (withLogItem e b1))
                                      (withXAddrs (invalidateWrittenXAddrs n a (getXAddrs b2)) (withLogItem e b2)).
   Proof.
-    intros HB. pose proof (XSub_inval n a _ _ (BRelT_xa _ _ _ _ HB)) as HX.
+    intros HB. pose proof (XSubP_inval n a _ _ (BRelT_xa _ _ _ _ HB)) as HX.
     revert HB. brelt_intro b1 b2. subst l1 l2.
     refine (conj E1 (conj eq_refl (conj eq_refl (conj eq_refl (conj HX (ex_intro _ (e :: d) (conj eq_refl eq_refl))))))).
   Qed.
 
+  (** Les quatre octets de [a] sont des octets de programme ; le fetch d'un mot exécutable de [b1] n'est repris par
+      [b2] que s'ils le sont (inclusion [XSubP]). *)
+  Definition XProg4 (a: word) : Prop :=
+    XProgG a /\ XProgG (Zmod.add a 1) /\ XProgG (Zmod.add a 2) /\ XProgG (Zmod.add a 3).
+  Definition FQp (xa: list word) (p: riscv_primitive) : Prop :=
+    match p with
+    | LoadByte c a | LoadHalf c a | LoadWord c a | LoadDouble c a => c = Fetch -> isXAddr4 a xa -> XProg4 a
+    | _ => True
+    end.
+
   Lemma load_relT L1 L2 n ctxid (a: word) b1 b2 (PF: bits (8 * Z.of_nat n) -> RiscvMachine -> Prop) :
+    (ctxid = Fetch -> isXAddr4 a (getXAddrs b1) -> XProg4 a) ->
     BRelT L1 L2 b1 b2 ->
     ((ctxid = Fetch -> isXAddr4 a (getXAddrs b1)) /\
        match Memory.load_bytes n (getMem b1) a with
@@ -205,10 +221,11 @@ Section ALL.
        | Some v => exists b1', PF v b1' /\ BRelT L1 L2 b1' b2
        | None => MinimalMMIO.nonmem_load n ctxid a b2 (fun v b' => exists b1', PF v b1' /\ BRelT L1 L2 b1' b') end).
   Proof.
-    intros HB [Hx H]. split.
-    - intros Hf. destruct (Hx Hf) as (A & B & C & D).
+    intros FQ HB [Hx H]. split.
+    - intros Hf. pose proof (Hx Hf) as Hx4. destruct Hx4 as (A & B & C & D).
+      destruct (FQ Hf (Hx Hf)) as (QA & QB & QC & QD).
       pose proof (BRelT_xa _ _ _ _ HB) as HX. unfold isXAddr4, isXAddr1.
-      refine (conj (HX _ A) (conj (HX _ B) (conj (HX _ C) (HX _ D)))).
+      refine (conj (HX _ QA A) (conj (HX _ QB B) (conj (HX _ QC C) (HX _ QD D)))).
     - rewrite <- (BRelT_mem _ _ _ _ HB).
       destruct (Memory.load_bytes n (getMem b1) a) as [v|].
       + exists b1. exact (conj H HB).
@@ -235,17 +252,17 @@ Section ALL.
   Qed.
 
   Lemma ia_relT L1 L2 p b1 b2 PF PA :
-    BRelT L1 L2 b1 b2 ->
+    BRelT L1 L2 b1 b2 -> FQp (getXAddrs b1) p ->
     MinimalMMIO.interpret_action p b1 PF PA ->
     MinimalMMIO.interpret_action p b2 (fun r b' => exists b1', PF r b1' /\ BRelT L1 L2 b1' b')
                                       (fun b' => exists b1', PA b1' /\ BRelT L1 L2 b1' b').
   Proof.
-    intros HB H.
+    intros HB FQ H.
     pose proof (BRelT_regs _ _ _ _ HB) as ER. pose proof (BRelT_pc _ _ _ _ HB) as EP.
-    destruct p; cbn [MinimalMMIO.interpret_action] in *; try contradiction.
+    destruct p; cbn [MinimalMMIO.interpret_action FQp] in *; try contradiction.
     all: first
-      [ exact (load_relT _ _ 1 _ _ _ _ _ HB H) | exact (load_relT _ _ 2 _ _ _ _ _ HB H)
-      | exact (load_relT _ _ 4 _ _ _ _ _ HB H) | exact (load_relT _ _ 8 _ _ _ _ _ HB H)
+      [ exact (load_relT _ _ 1 _ _ _ _ _ FQ HB H) | exact (load_relT _ _ 2 _ _ _ _ _ FQ HB H)
+      | exact (load_relT _ _ 4 _ _ _ _ _ FQ HB H) | exact (load_relT _ _ 8 _ _ _ _ _ FQ HB H)
       | exact (store_relT _ _ 1 _ _ _ _ _ _ HB H) | exact (store_relT _ _ 2 _ _ _ _ _ _ HB H)
       | exact (store_relT _ _ 4 _ _ _ _ _ _ HB H) | exact (store_relT _ _ 8 _ _ _ _ _ _ HB H)
       | (rewrite <- (ER _); exists b1; exact (conj H HB))
@@ -266,8 +283,16 @@ Section ALL.
     match p with
     | SetCSRField _ _ | SetPrivMode _ | EndCycleEarly _ => False
     | GetCSRField f => readable f
+    | LoadByte c _ | LoadHalf c _ | LoadWord c _ | LoadDouble c _ => match c with Fetch => False | _ => True end
     | _ => True
     end.
+
+  (** Hors du fetch de [run1_rel], aucun chargement n'a la source [Fetch] : l'inclusion [XSubP] suffit. *)
+  Lemma FQp_of_okRc xa p : okRc p -> FQp xa p.
+  Proof.
+    destruct p; cbn [okRc FQp]; intros H; try exact I.
+    all: intros Hc; subst; cbn in H; contradiction.
+  Qed.
 
   Definition PRelC L1 L2 (p1 p2: PrivMachine) : Prop :=
     BRelT L1 L2 (pbase p1) (pbase p2) /\ pmode p1 = pmode p2 /\ CsrRel (pcsrs p1) (pcsrs p2) /\ (pmode p1 = Machine -> CsrRelM (pcsrs p1) (pcsrs p2)).
@@ -304,6 +329,7 @@ Section ALL.
     intros Hok Hu (Hb & Hm & Hc & _) H.
     destruct s1 as [b1 c1 m1], s2 as [b2 c2 m2]. cbn [pbase pcsrs pmode] in *. subst m2 m1.
     assert (HP : PRelC L1 L2 (mkPrivMachine b1 c1 User) (mkPrivMachine b2 c2 User)) by exact (conj Hb (conj eq_refl (conj Hc (vmu _ _ _ eq_refl)))).
+    pose proof Hok as Hok0.
     destruct a; cbn [interpret_priv okRc pcsrs pmode pbase] in H, Hok |- *; try contradiction.
     all: try (rewrite <- (get_rel c1 c2 _ Hc Hok);
               destruct (regs_get c1 _); [ exists (mkPrivMachine b1 c1 User); exact (conj H (conj HP eq_refl)) | exact H ]).
@@ -311,12 +337,12 @@ Section ALL.
     all: try (revert H; match goal with |- _ -> (if ?c then _ else _) => idtac end;
               rewrite <- (gate_rel c1 c2 _ _ _ _ Hc);
               destruct (pmp_gate _ c1 User _ _ _) eqn:Eg; intro H;
-              [ (pose proof (ia_relT L1 L2 _ _ _ _ _ Hb H) as H1;
+              [ (pose proof (ia_relT L1 L2 _ _ _ _ _ Hb (FQp_of_okRc _ _ Hok0) H) as H1;
                  eapply interpret_action_weaken_post; [ | | exact H1 ];
                  [ intros r b' (b1' & Hp & Hb'); exists (withBase b1' (mkPrivMachine b1 c1 User)); exact (conj Hp (conj (conj Hb' (conj eq_refl (conj Hc (vmu _ _ _ eq_refl)))) eq_refl))
                  | intros b' (b1' & Hp & Hb'); exists (withBase b1' (mkPrivMachine b1 c1 User)); exact (conj Hp (conj Hb' (conj eq_refl (conj Hc (vmu _ _ _ eq_refl))))) ])
               | (eexists; refine (conj H _); exact (pmp_fault_rel _ _ _ _ _ _ _ _ Hb Hc)) ]).
-    all: try (pose proof (ia_relT L1 L2 _ _ _ _ _ Hb H) as H1;
+    all: try (pose proof (ia_relT L1 L2 _ _ _ _ _ Hb (FQp_of_okRc _ _ Hok0) H) as H1;
               eapply interpret_action_weaken_post; [ | | exact H1 ];
               [ intros r b' (b1' & Hp & Hb'); exists (withBase b1' (mkPrivMachine b1 c1 User)); exact (conj Hp (conj (conj Hb' (conj eq_refl (conj Hc (vmu _ _ _ eq_refl)))) eq_refl))
               | intros b' (b1' & Hp & Hb'); exists (withBase b1' (mkPrivMachine b1 c1 User)); exact (conj Hp (conj Hb' (conj eq_refl (conj Hc (vmu _ _ _ eq_refl))))) ]).
@@ -522,14 +548,32 @@ Section ALL.
     apply PresR_NoFUR. cbv [endCycleNormal MetricMaterialize]. cbn [NoFUR fst snd okRc]. left. split; [exact I | intros; exact I].
   Qed.
 
+  (** Les octets exécutables accessibles (PMP des CSR [c]) sont des octets de programme. *)
+  Definition XAccProg (c: PrivRegs) (xa: list word) : Prop := forall x, Acc c x -> List.In x xa -> XProgG x.
+
+  Lemma inwin_self (a: word) : inwin a a 4.
+  Proof. unfold inwin. rewrite Zmod.sub_same. rewrite Zmod.unsigned_0. lia. Qed.
+
+  Lemma XAccProg_FQ c xa (a: word) : XAccProg c xa -> pmp_gate Fetch c User Instr (regToZ_unsigned a) 4 = true ->
+    isXAddr4 a xa -> XProg4 a.
+  Proof.
+    intros HX Hg (A & B & C & D). cbv [pmp_gate] in Hg.
+    assert (Hac : forall x, inwin a x 4 -> Acc c x).
+    { intros x Hx. exists Instr, a, 4%nat. exact (conj (or_intror (or_intror eq_refl)) (conj Hg Hx)). }
+    refine (conj (HX a (Hac a (inwin_self a)) A) (conj (HX _ (Hac _ _) B) (conj (HX _ (Hac _ _) C) (HX _ (Hac _ _) D)))).
+    - exact (footprint_inwin (Hw := Hw) a _ 4 1 ltac:(lia) ltac:(lia) eq_refl).
+    - exact (footprint_inwin (Hw := Hw) a _ 4 2 ltac:(lia) ltac:(lia) eq_refl).
+    - exact (footprint_inwin (Hw := Hw) a _ 4 3 ltac:(lia) ltac:(lia) eq_refl).
+  Qed.
+
   Theorem run1_rel L1 L2 (s1 s2: MPrivMachine) PF PA :
-    mpmode s1 = User -> RelS L1 L2 s1 s2 -> mcomp_sat_priv (run1 RV32IM : M unit) s1 PF PA ->
+    mpmode s1 = User -> XAccProg (mpcsrs s1) (getXAddrs (getMachine (mpbase s1))) -> RelS L1 L2 s1 s2 -> mcomp_sat_priv (run1 RV32IM : M unit) s1 PF PA ->
     mcomp_sat_priv (run1 RV32IM : M unit) s2 (fun r t2 => exists t1, PF r t1 /\ RelS L1 L2 t1 t2 /\ mpmode t1 = User)
                                             (fun t2 => exists t1, PA t1 /\ RelS L1 L2 t1 t2).
   Proof.
-    intros Hu HR H. destruct HR as (Hb & Hm & Hc & _).
+    intros Hu XA HR H. destruct HR as (Hb & Hm & Hc & _).
     destruct s1 as [ [ [regs pc npc mem xa lg tr] mc] c1 md], s2 as [ [m2 mc2] c2 md2].
-    cbn [mpbase mpmode mpcsrs getMachine getMetrics] in Hu, Hb, Hm, Hc. subst md2 md.
+    cbn [mpbase mpmode mpcsrs getMachine getMetrics getXAddrs] in Hu, Hb, Hm, Hc, XA. subst md2 md.
     pose proof (BRelT_pc _ _ _ _ Hb) as Epc. cbn [getPc] in Epc.
     cbv [run1] in H |- *.
     cbv [Bind free.Monad_free getPC leakEvent loadWord MetricMaterialize MetricMaterializeWithLeakage RVP] in H |- *.
@@ -544,7 +588,8 @@ Section ALL.
     pose proof (BRelT_withLeak L1 L2 _ _ (Some (fetchInstr pc)) Hb) as Hb2.
     rewrite <- (gate_rel c1 c2 Fetch _ _ _ Hc).
     revert H. destruct (pmp_gate _ c1 User _ _ _) eqn:Eg; intro H.
-    - pose proof (ia_relT L1 L2 _ _ _ _ _ Hb2 H) as H1.
+    - assert (FQf : FQp xa (LoadWord Fetch pc)) by (cbn [FQp]; intros _; exact (XAccProg_FQ c1 xa pc XA Eg)).
+      pose proof (ia_relT L1 L2 _ _ _ _ _ Hb2 FQf H) as H1.
       eapply interpret_action_anyA; [exact I|].
       eapply interpret_action_weaken_post; [ | | exact H1 ].
       + intros v b' (b1' & Hv & HBb).
@@ -560,21 +605,43 @@ Section ALL.
       + intros _. cbn [mpcsrs rewrap pcsrs pbase mpbase getMachine]. eapply CsrRelM_pf; [ | exact Hc ]. destruct m2; cbn; reflexivity.
   Qed.
 
+  (** Invariant de [ut_rel] : en mode U, les octets exécutables accessibles (PMP de l'état) sont des octets de
+      programme.  Les CSR sont constants le long d'une phase (pas sans trap : [KUserPC.run1_upc], [PC K]) et
+      les adresses exécutables ne font que diminuer ([BC]). *)
+  Definition XInv (s: MPrivMachine) : Prop :=
+    mpmode s = User -> XAccProg (mpcsrs s) (getXAddrs (getMachine (mpbase s))).
+
+  Lemma HprotC_triv C : KUserPC.HprotC (fun _ => False) C.
+  Proof. intros p _ _. destruct p; cbn [okp]; try exact I; intros x Hx; destruct Hx. Qed.
+
+  Lemma XInv_PC s t : XInv s -> mpmode s = User -> PC (fun _ => False) s t -> XInv t.
+  Proof.
+    intros HI Hu (BCt & Hcs & Hm) Hmt. unfold XAccProg. rewrite Hcs. intros x Hx Hin.
+    destruct BCt as (_ & _ & H3 & _ & _).
+    exact (HI Hu x Hx (H3 x Hin)).
+  Qed.
+
   (** Transport d'une phase utilisateur entière. *)
-  Lemma ut_rel L1 L2 s1 P : UT s1 P -> forall s2, RelS L1 L2 s1 s2 ->
+  Lemma ut_rel L1 L2 s1 P : UT s1 P -> XInv s1 -> forall s2, RelS L1 L2 s1 s2 ->
     UT s2 (fun t2 => exists t1, P t1 /\ RelS L1 L2 t1 t2).
   Proof.
-    unfold UT. induction 1 as [s1 P HP | s1 P mid Hs Hmid IH]; intros s2 HR.
+    unfold UT. induction 1 as [s1 P HP | s1 P mid Hs Hmid IH]; intros HI s2 HR.
     - apply runsToNonDet.runsToDone. exists s1. exact (conj HP HR).
-    - refine (runsToNonDet.runsToStep UStep s2 _ (fun t2 => exists t1, mid t1 /\ RelS L1 L2 t1 t2) _ _).
+    - refine (runsToNonDet.runsToStep UStep s2 _ (fun t2 => exists t1, mid t1 /\ XInv t1 /\ RelS L1 L2 t1 t2) _ _).
       + destruct Hs as [Hu Hsat]. split.
         * rewrite <- (proj1 (proj2 HR)). exact Hu.
-        * pose proof (run1_rel L1 L2 s1 s2 _ _ Hu HR Hsat) as H1.
+        * pose proof (KUserPC.run1_upc (Hw := Hw) (fun _ => False) (mpcsrs s1) s1 (fun _ => mid) mid (HprotC_triv _)
+                        (conj Hu eq_refl) Hsat) as H0.
+          pose proof (run1_rel L1 L2 s1 s2 _ _ Hu (HI Hu) HR H0) as H1.
           eapply (free.interpret_weaken_post interp_action_priv interp_action_priv_weaken_post); [ | | exact H1 ].
-          -- intros v s' (t1 & Hm & HR1 & _). exists t1. exact (conj Hm HR1).
-          -- intros s' (t1 & Hm & HR1). exists t1. exact (conj Hm HR1).
-      + intros s2' (t1 & Hm1 & HR1). exact (IH t1 Hm1 s2' HR1).
+          -- intros v s' (t1 & (Hm & Hpc) & HR1 & _). exists t1. exact (conj Hm (conj (XInv_PC s1 t1 HI Hu Hpc) HR1)).
+          -- intros s' (t1 & (Hm & Hmach & _) & HR1). exists t1. refine (conj Hm (conj _ HR1)).
+             intros Hc. rewrite Hmach in Hc. discriminate Hc.
+      + intros s2' (t1 & Hm1 & HIt & HR1). exact (IH t1 Hm1 HIt s2' HR1).
   Qed.
   End URL.
 End ALL.
 End C.
+
+Print Assumptions C.ut_rel.
+Print Assumptions C.run1_rel.
