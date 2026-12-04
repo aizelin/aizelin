@@ -133,6 +133,17 @@ Proof.
   destruct (map.get mQ x) as [v|]; [reflexivity | contradiction (Hn eq_refl)].
 Qed.
 
+(** Un octet défini de la mémoire d un cadre [eq mQ] hors de [mQ] vient de la partie séparée. *)
+Lemma sep_eq_dom (A : mem32 -> Prop) (mQ mm : mem32) (x : word) :
+  Separation.sep A (eq mQ) mm -> map.get mm x <> None -> map.get mQ x = None ->
+  exists mp v, A mp /\ map.get mp x = Some v.
+Proof.
+  intros (mp & mq & (Hsp & Hd) & HA & Hq) Hn Hq0. subst mq.
+  rewrite Hsp, map.get_putmany_dec, Hq0 in Hn.
+  destruct (map.get mp x) as [v|] eqn:E; [ | contradiction (Hn eq_refl) ].
+  exists mp, v. exact (conj HA E).
+Qed.
+
 Section Gen.
   Context {UC : UCon}.
   Local Notation USt3 := (@ust UC).
@@ -162,6 +173,10 @@ Section Gen.
       RiscvMachine.getLog m = RiscvMachine.getLog (getMachine (mpbase sl)) /\ IrqOffI sf /\
       (forall x, ~ KFoot P curp ctxs qs x -> map.get (RiscvMachine.getMem (getMachine (mpbase sl))) x <> None ->
          map.get (RiscvMachine.getMem m) x = map.get (RiscvMachine.getMem (getMachine (mpbase sl))) x) /\
+      (forall x : word,
+         (forall curp2 ctxs2 qs2, length ctxs2 = (36 * pr_npn P)%nat -> length qs2 = pr_nen P ->
+            (forall uf, In uf qs2 -> (length (fst uf) + length (snd uf) = pr_capn P)%nat) -> ~ KFoot P curp2 ctxs2 qs2 x) ->
+         map.get (RiscvMachine.getMem m) x <> None -> map.get (RiscvMachine.getMem (getMachine (mpbase sl))) x <> None) /\
       W0Same (pr_npn P) ctxs ctxs' /\ CsrKeepN (mpcsrs sl) (mpcsrs sf).
 
   (** Comme [KSafeGO], pour la branche d interruption : depuis un nœud [sl] de la phase ([PC K], pc aligné,
@@ -247,7 +262,7 @@ Section Gen.
                   curp ctxs qs R m0 mc0 h0 h' (RiscvMachine.getRegs (getMachine b_in)) (eq mQ) b' sf HS0 HD0 Hmpp Hbase Hp0 Hp1 Hp2 Hp3 Hp4 HK HE)
         as (curp1 & ctxs1 & qs1 & m1 & mc1 & h21 & Hsf1 & HD1 & _).
       cbv [Dyn] in HD1.
-      destruct HD1 as (_ & _ & _ & _ & _ & _ & _ & _ & HF1 & _).
+      destruct HD1 as (Hl1' & Hl2' & _ & Hinv' & _ & _ & _ & _ & HF1 & _).
       destruct (good2_after_cycle_irq (UC := UC) (mkParams pf shi slo cur cbase qbase tdom tsrc tdst ne cap doms srcs dsts npn nen capn R00 entry ie it lo)
                   curp ctxs qs R m0 mc0 h0 h' b_in b' mQ sf HS2c HD0 Hpmp (CtxAll_CtxAllI _ _ _ Hctx) Hmpp Hbase Hp0 Hp1 Hp2 Hp3 Hp4 HK HE
                   Hcfgm Halign Hhi_in Hmci HQ1 HQ2')
@@ -263,6 +278,22 @@ Section Gen.
         destruct HE2 as (rr & hh & z1 & z2 & z3 & (_ & ms & mcs & Hsfe & _ & _ & _ & _ & _ & HlS) & _).
         pose proof (f_equal (fun s => RiscvMachine.getLog (getMachine (mpbase s))) (eq_trans (eq_sym Hsf) Hsfe)) as E3.
         cbn in E3. rewrite E3. rewrite HlS, HLk. exact Hlog_in. }
+      assert (Hdomhi : forall x : word,
+                (forall curp2 ctxs2 qs2, length ctxs2 = (36 * npn)%nat -> length qs2 = nen ->
+                   (forall uf, In uf qs2 -> (length (fst uf) + length (snd uf) = capn)%nat) ->
+                   ~ footprint_overapprox (Fk pf slo shi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it R00
+                       cur cbase qbase tdom tsrc tdst curp2 ctxs2 qs2 doms srcs dsts npn capn) x) ->
+                map.get (RiscvMachine.getMem m) x <> None -> map.get (RiscvMachine.getMem ml) x <> None).
+      { intros x Hnf Hn.
+        destruct (map.get mQ x) as [v|] eqn:Eq.
+        - assert (Hq : map.get mQ x <> None) by (rewrite Eq; discriminate).
+          rewrite <- Hmem_in, <- (HQ1 x Hq). exact Hq.
+        - destruct (sep_eq_dom _ mQ _ x HF1 Hn Eq) as (mp & v & HA & Hv).
+          exfalso.
+          assert (Hov : footprint_overapprox (Fk pf slo shi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it R00
+                          cur cbase qbase tdom tsrc tdst curp1 ctxs1 qs1 doms srcs dsts npn capn) x)
+            by (exists mp, v; split; [exact HA | exact Hv]).
+          exact (Hnf curp1 ctxs1 qs1 Hl1' Hl2' Hinv' Hov). }
       (* les mots 0 des contextes sont conservés par l entrée de trap *)
       assert (HW0 : W0Same npn ctxs ctxs').
       { rewrite Hctxs'. exact (entry_W0Same npn (W2N curp) (RiscvMachine.getRegs (getMachine b_in)) h' ctxs Hcur Hl1). }
@@ -278,7 +309,7 @@ Section Gen.
         exact (exit_csr_keepN h0 h' _ _ _ Hmpp Hbase Hmtvm Hmpie Hmsip Htw (proj2 Hok0)). }
       exists curp', ctxs', qs', R', m, mc, h2.
       refine (conj Hsf (conj HD' (conj Hpmp' (conj Hhi2 (conj Hnpc (conj Hust (conj HCI (conj Hpp' (conj Habs (conj Hcp _)))))))))).
-      refine (conj _ (conj _ (conj _ (conj Hlogsf (conj HOff (conj _ (conj HW0 HCK))))))).
+      refine (conj _ (conj _ (conj _ (conj Hlogsf (conj HOff (conj _ (conj Hdomhi (conj HW0 HCK)))))))).
       - cbn [mpbase getMachine]. rewrite Hctxs', nth_entry_mepc by (rewrite Hl1; lia).
         rewrite Halign, Hme, ZToReg_unsigned_id. reflexivity.
       - cbn [mpbase getMachine]. intros r Hr. rewrite Hctxs'.

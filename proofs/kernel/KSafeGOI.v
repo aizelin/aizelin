@@ -62,17 +62,6 @@ Proof.
     cbn [AbsKernel.locals]. unfold AbsKernel.upd. destruct (Nat.eqb_spec q p); [congruence | reflexivity].
 Qed.
 
-(** Un octet défini de la mémoire d un cadre [eq mQ] hors de [mQ] vient de la partie séparée. *)
-Lemma sep_eq_dom (A : mem32 -> Prop) (mQ mm : mem32) (x : word) :
-  Separation.sep A (eq mQ) mm -> map.get mm x <> None -> map.get mQ x = None ->
-  exists mp v, A mp /\ map.get mp x = Some v.
-Proof.
-  intros (mp & mq & (Hsp & Hd) & HA & Hq) Hn Hq0. subst mq.
-  rewrite Hsp, map.get_putmany_dec, Hq0 in Hn.
-  destruct (map.get mp x) as [v|] eqn:E; [ | contradiction (Hn eq_refl) ].
-  exists mp, v. exact (conj HA E).
-Qed.
-
 (** L action décodée [decode_k] est une action du processus [p]. *)
 Lemma decode_k_actor ctxs p ne : AbsKernel.actor (decode_k ctxs p ne) = p.
 Proof.
