@@ -92,7 +92,7 @@ Proof.
 Qed.
 
 (** Un rangement visé par la primitive tient dans [0x4000, 2^32). *)
-Definition fpl (p : riscv_primitive) : Prop :=
+Definition fpm (p : riscv_primitive) : Prop :=
   match p with
   | StoreByte _ a _ => Bnd a 1
   | StoreHalf _ a _ => Bnd a 2
@@ -101,18 +101,18 @@ Definition fpl (p : riscv_primitive) : Prop :=
   end.
 
 Lemma interpret_action_lo p (b : RiscvMachine) PF PA :
-  okP p -> fpl p -> MinimalMMIO.interpret_action p b PF PA ->
+  okP p -> fpm p -> MinimalMMIO.interpret_action p b PF PA ->
   MinimalMMIO.interpret_action p b (fun r b' => PF r b' /\ LoSame b b') (fun b' => PA b' /\ LoSame b b').
 Proof.
   intros Hok Hfp H.
-  destruct p; cbn [okP fpl MinimalMMIO.interpret_action] in *; try contradiction;
+  destruct p; cbn [okP fpm MinimalMMIO.interpret_action] in *; try contradiction;
     first [ exact (load_lo _ _ _ _ _ H)
           | exact (store_lo _ _ _ _ _ _ Hfp H)
           | (refine (conj H _); destruct b; intros x _; reflexivity) ].
 Qed.
 
 Lemma def_lo cs0 a (b : RiscvMachine) c m PF PA :
-  okP a -> fpl a -> pmpsame c cs0 ->
+  okP a -> fpm a -> pmpsame c cs0 ->
   MinimalMMIO.interpret_action a b (fun r b' => PF r (mkPrivMachine b' c m)) (fun b' => PA (mkPrivMachine b' c m)) ->
   MinimalMMIO.interpret_action a b
     (fun r b' => PF r (mkPrivMachine b' c m) /\ pmpsame c cs0 /\ LoSame b b' /\ m = m)
@@ -125,7 +125,7 @@ Proof.
 Qed.
 
 Lemma gated_lo cs0 (P : riscv_primitive) src at_ (a : word) (n : nat) (b : RiscvMachine) c PF PA :
-  srcok src -> (n = 1 \/ n = 2 \/ n = 4)%nat -> okP P -> ((at_ = Store -> Bnd a n) -> fpl P) -> pmpsame c cs0 -> NoLoSt cs0 ->
+  srcok src -> (n = 1 \/ n = 2 \/ n = 4)%nat -> okP P -> ((at_ = Store -> Bnd a n) -> fpm P) -> pmpsame c cs0 -> NoLoSt cs0 ->
   (if pmp_gate src c User at_ (regToZ_unsigned a) (Z.of_nat n)
    then MinimalMMIO.interpret_action P b (fun r b' => PF r (mkPrivMachine b' c User)) (fun b' => PA (mkPrivMachine b' c User))
    else PA (pmp_fault (mkPrivMachine b c User) at_ a)) ->
@@ -178,14 +178,14 @@ Proof.
     cbv [finalize_trap]. cbn [pbase]. destruct b. intros x _. reflexivity.
 Qed.
 
-(** [MRel cs0 s t] : [t] est un état utilisateur qui a, sur [Low], les octets de [s], aux registres PMP de [cs0]. *)
-Definition MRel (cs0 : PrivRegs) (s t : MPrivMachine) : Prop :=
+(** [LoRel cs0 s t] : [t] est un état utilisateur qui a, sur [Low], les octets de [s], aux registres PMP de [cs0]. *)
+Definition LoRel (cs0 : PrivRegs) (s t : MPrivMachine) : Prop :=
   pmpsame (mpcsrs t) cs0 /\ LoSame (getMachine (mpbase s)) (getMachine (mpbase t)) /\ mpmode t = mpmode s.
 
-Lemma MRel_refl cs0 s : pmpsame (mpcsrs s) cs0 -> MRel cs0 s s.
+Lemma LoRel_refl cs0 s : pmpsame (mpcsrs s) cs0 -> LoRel cs0 s s.
 Proof. intros H. exact (conj H (conj (LoSame_refl _) eq_refl)). Qed.
 
-Lemma MRel_trans cs0 s1 s2 s3 : MRel cs0 s1 s2 -> MRel cs0 s2 s3 -> MRel cs0 s1 s3.
+Lemma LoRel_trans cs0 s1 s2 s3 : LoRel cs0 s1 s2 -> LoRel cs0 s2 s3 -> LoRel cs0 s1 s3.
 Proof.
   intros (A1 & A2 & A3) (B1 & B2 & B3). exact (conj B1 (conj (LoSame_trans _ _ _ A2 B2) (eq_trans B3 A3))).
 Qed.
@@ -193,10 +193,10 @@ Qed.
 Lemma sat_lo cs0 {A} Q (m : M A) : OkQ Q m -> NoLoSt cs0 ->
   forall s (PF : A -> MPrivMachine -> Prop) PA, mpmode s = User -> pmpsame (mpcsrs s) cs0 ->
   mcomp_sat_priv m s PF PA ->
-  mcomp_sat_priv m s (fun r t => PF r t /\ MRel cs0 s t) (fun t => PA t /\ LoSame (getMachine (mpbase s)) (getMachine (mpbase t))).
+  mcomp_sat_priv m s (fun r t => PF r t /\ LoRel cs0 s t) (fun t => PA t /\ LoSame (getMachine (mpbase s)) (getMachine (mpbase t))).
 Proof.
   intros Hm Hnl. induction Hm as [x Hx | f p k Hp Hk IH | f k Hk IH | f e k]; intros s PF PA Hu Hs H.
-  - exact (conj H (MRel_refl cs0 s Hs)).
+  - exact (conj H (LoRel_refl cs0 s Hs)).
   - cbv [mcomp_sat_priv free.interpret] in H |- *. cbn [free.interpret_fix free.interpret_body] in H |- *.
     cbv [interp_action_priv] in H |- *.
     pose proof (interpret_priv_lo cs0 (snd (f, p)) (mkPrivMachine (getMachine (mpbase s)) (mpcsrs s) (mpmode s)) _ _ Hu (okP_okA p Hp) Hs Hnl H) as H1.
@@ -231,7 +231,7 @@ Qed.
 Lemma run1_lo cs0 (s : MPrivMachine) PF PA :
   NoLoSt cs0 -> mpmode s = User -> pmpsame (mpcsrs s) cs0 ->
   mcomp_sat_priv (run1 RV32IM : M unit) s PF PA ->
-  mcomp_sat_priv (run1 RV32IM : M unit) s (fun r t => PF r t /\ MRel cs0 s t)
+  mcomp_sat_priv (run1 RV32IM : M unit) s (fun r t => PF r t /\ LoRel cs0 s t)
     (fun t => PA t /\ LoSame (getMachine (mpbase s)) (getMachine (mpbase t))).
 Proof.
   intros Hnl Hu Hs H. exact (sat_lo cs0 _ _ (OK_run1 (Hw := eq_refl)) Hnl s PF PA Hu Hs H).
