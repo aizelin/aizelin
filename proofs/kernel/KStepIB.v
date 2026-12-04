@@ -24,7 +24,7 @@ Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.Minimal
 Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
 Require Import riscv.Utility.runsToNonDet.
 Require Import coqutil.Map.Interface.
-Require Import KStepI KGood2I KSafeGOI KStepIAA KUtRel KUtRelC KIrqTransportC KTrapAnyR KGoodIB KNodeInv KUserAl KNodeInvA KXProg KSiteExt KExitCsr.
+Require Import KStepI KGood2I KSafeGOI KStepIAA KUtRel KUtRelC KIrqTransportC KTrapAnyR KGoodIB KNodeInv KUserAl KNodeInvA KXProg KSiteExt KExitCsr KFrameL4c.
 
 Open Scope Z_scope.
 
@@ -56,7 +56,11 @@ Section StepIB.
     assert (Hxsub : C.XSubP (RiscvMachine.getXAddrs (getMachine (mpbase u))) (RiscvMachine.getXAddrs (getMachine (mpbase r)))).
     { intros a Hpa _. exact (UEnv_xprog _ _ _ _ (UEnv_of_Dyn P curp ctxs qs R m0 mc0 h0 HS2 HD Hhi) a Hpa). }
     assert (HXA : C.XAccProg (mpcsrs u) (RiscvMachine.getXAddrs (getMachine (mpbase u)))).
-    { intros x _ Hx. exact (Hxa x Hx). }
+    { intros x Hacc Hx.
+      assert (Hsm' : pmpsame cs0 (mpcsrs u)).
+      { destruct Hsm as (A1 & A2 & A3 & A4 & A5).
+        exact (conj (eq_sym A1) (conj (eq_sym A2) (conj (eq_sym A3) (conj (eq_sym A4) (eq_sym A5))))). }
+      exact (Hxa x Hx (Acc_pmpsame _ _ x Hsm' Hacc)). }
     pose proof (ut_resumeC cs0 u r (PuB hu u) HUTu Hu eq_refl Herase Hsm Hrg Hpcr Hnpcr Hxsub HXA HM) as HUT.
     assert (Hnn : NN r) by exact Hnpc.
     assert (Hal : AlPc r).

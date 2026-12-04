@@ -7,7 +7,7 @@
       [nextPc] ;
     - [PendingB] : l'état interrompu [u] porte ses CSR [of_hw hu], sa phase restante est le prédicat explicite
       [PuB hu u] (mode M et [TrapAnyG site (phase_log (pc u) (regs u) (journal u)) hu]) et la trace de fuite n'est plus
-      comparée (l'exécution ne la lit pas) ; ses adresses exécutables sont des octets de programme ([XProg]) : la
+      comparée (l'exécution ne la lit pas) ; ses adresses exécutables accessibles sous [cs0] sont des octets de programme ([XProg]) : la
       machine reprise les a toujours ([UEnv_xprog]), sans égalité des deux listes ;
     - deux prédicats, [GoodIBn] (processus courant [<> p0]) et [GoodIBr] (reprise de [p0]).
 
@@ -98,7 +98,7 @@ Section GoodIB.
     Pc u = ZToReg (Z.land (Zmod.unsigned (slot ctxs p0 32)) (-4)) /\
     (forall r, In r save_regs -> getReg (Regs u) r = slot ctxs p0 (Z.to_nat r)) /\
     NPc u = Zmod.add (Pc u) (bits.of_Z 32 4) /\
-    (forall a, In a (RiscvMachine.getXAddrs (getMachine (mpbase u))) -> XProg a) /\
+    (forall a, In a (RiscvMachine.getXAddrs (getMachine (mpbase u))) -> Acc cs0 a -> XProg a) /\
     (forall x, Acc cs0 x -> map.get (RiscvMachine.getMem (getMachine (mpbase u))) x = map.get (RiscvMachine.getMem m0) x) /\
     PmpC (cfg_of_snip (Zmod.unsigned (nth (36 * p0) ctxs (bits.of_Z 32 0)))) hu /\
     getReg (Regs u) 2 = slot ctxs p0 2.
