@@ -110,6 +110,21 @@ Proof.
   apply nth_setn_same. solve_len2.
 Qed.
 
+(** La case 2 du contexte de [p] après l entrée de trap est le [x2] (sp) utilisateur : le stub d entrée le range
+    (il n est pas dans [save_regs]). *)
+Lemma nth_entry_sp (p : nat) (regs : @Interface.map.rep Z word KCompile.localsL32) (h : HW) (ctxs : list word) :
+  (36 * p + 35 <= length ctxs)%nat ->
+  nth (36 * p + 2) (entry_ctxs p regs h ctxs) (bits.of_Z 32 0) = getReg regs 2.
+Proof.
+  intros Hl.
+  pose proof (length_saves_save_list p regs ctxs Hl) as Hl1.
+  unfold entry_ctxs.
+  rewrite nth_setn_other by solve_len2.
+  rewrite nth_setn_other by solve_len2.
+  rewrite nth_setn_other by solve_len2.
+  apply nth_setn_same. solve_len2.
+Qed.
+
 (** Un cadre de séparation [eq mQ] est conservé tel quel dans la mémoire. *)
 Lemma sep_eq_get (A : mem32 -> Prop) (mQ mm : mem32) (x : word) :
   Separation.sep A (eq mQ) mm -> map.get mQ x <> None -> map.get mm x = map.get mQ x.
@@ -143,6 +158,7 @@ Section Gen.
       W2N curp' = ((W2N curp + 1) mod pr_npn P)%nat /\
       RiscvMachine.getPc (getMachine (mpbase sl)) = ZToReg (Z.land (Zmod.unsigned (nth (36 * W2N curp + 32) ctxs' (bits.of_Z 32 0))) (-4)) /\
       (forall r, In r save_regs -> getReg (RiscvMachine.getRegs (getMachine (mpbase sl))) r = nth (36 * W2N curp + Z.to_nat r) ctxs' (bits.of_Z 32 0)) /\
+      getReg (RiscvMachine.getRegs (getMachine (mpbase sl))) 2 = nth (36 * W2N curp + 2) ctxs' (bits.of_Z 32 0) /\
       RiscvMachine.getLog m = RiscvMachine.getLog (getMachine (mpbase sl)) /\ IrqOffI sf /\
       (forall x, ~ KFoot P curp ctxs qs x -> map.get (RiscvMachine.getMem (getMachine (mpbase sl))) x <> None ->
          map.get (RiscvMachine.getMem m) x = map.get (RiscvMachine.getMem (getMachine (mpbase sl))) x) /\
@@ -262,12 +278,14 @@ Section Gen.
         exact (exit_csr_keepN h0 h' _ _ _ Hmpp Hbase Hmtvm Hmpie Hmsip Htw (proj2 Hok0)). }
       exists curp', ctxs', qs', R', m, mc, h2.
       refine (conj Hsf (conj HD' (conj Hpmp' (conj Hhi2 (conj Hnpc (conj Hust (conj HCI (conj Hpp' (conj Habs (conj Hcp _)))))))))).
-      refine (conj _ (conj _ (conj Hlogsf (conj HOff (conj _ (conj HW0 HCK)))))).
+      refine (conj _ (conj _ (conj _ (conj Hlogsf (conj HOff (conj _ (conj HW0 HCK))))))).
       - cbn [mpbase getMachine]. rewrite Hctxs', nth_entry_mepc by (rewrite Hl1; lia).
         rewrite Halign, Hme, ZToReg_unsigned_id. reflexivity.
       - cbn [mpbase getMachine]. intros r Hr. rewrite Hctxs'.
         rewrite (nth_entry_saved (W2N curp) (RiscvMachine.getRegs (getMachine b_in)) h' ctxs r) by (first [ exact Hr | (rewrite Hl1; lia) ]).
         exact (f_equal (fun rg => getReg rg r) (eq_sym Hregs_in)).
+      - cbn [mpbase getMachine]. rewrite Hctxs', nth_entry_sp by (rewrite Hl1; lia).
+        exact (f_equal (fun rg => getReg rg 2) (eq_sym Hregs_in)).
       - cbn [mpbase getMachine]. intros x Hx Hn.
         assert (Hn' : map.get (RiscvMachine.getMem (getMachine b_in)) x <> None) by (rewrite Hmem_in; exact Hn).
         pose proof (HQ2 x Hx Hn') as Hq.
