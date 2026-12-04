@@ -9,8 +9,8 @@
       et [m] (toutes deux sous [Dyn]), plus l'hypothèse [Hprog] : le nœud interrompu [u] n'a pas modifié les octets de
       programme de sa région accessible.
 
-    Restent donc deux entrées à fournir par l'appelant : [Hdom] (le cycle du noyau ne crée aucun octet défini hors de
-    l'empreinte : à ajouter à [IrqPostG] depuis le [Hdom] de [CycPostI]) et [Hprog] (invariant de nœud « UEnv » pour
+    Deux entrées sont fournies par l'appelant : [Hdom] (le cycle du noyau ne crée aucun octet défini hors de
+    l'empreinte : c'est le conjoint de domaine de [IrqPostG], de la forme du [Hdom] de [CycPostI]) et [Hprog] (invariant de nœud « UEnv » pour
     [u], ou [Unch] sur les octets exécutables plus la non-inscriptibilité des octets de programme). *)
 
 Require Import Coq.Lists.List.
@@ -47,7 +47,10 @@ Section IrqMem.
     Dyn imgP curp' ctxs' qs' R' m mc h2 -> UHi (RiscvMachine.getMem m) ->
     (forall x, ~ KFoot imgP curp ctxs qs x -> map.get (Mm u) x <> None ->
        map.get (RiscvMachine.getMem m) x = map.get (Mm u) x) ->
-    (forall x, Acc (of_hw h0) x -> map.get (RiscvMachine.getMem m) x <> None -> map.get (Mm u) x <> None) ->
+    (forall x : word,
+       (forall curp2 ctxs2 qs2, length ctxs2 = (36 * pr_npn imgP)%nat -> length qs2 = pr_nen imgP ->
+          (forall uf, In uf qs2 -> (length (fst uf) + length (snd uf) = pr_capn imgP)%nat) -> ~ KFoot imgP curp2 ctxs2 qs2 x) ->
+       map.get (RiscvMachine.getMem m) x <> None -> map.get (Mm u) x <> None) ->
     (forall x, Acc (of_hw h0) x -> S_fine x -> map.get (Mm u) x = map.get (RiscvMachine.getMem m0) x) ->
     forall x, Acc (of_hw h0) x -> map.get (Mm u) x = map.get (RiscvMachine.getMem m) x.
   Proof.
@@ -57,23 +60,25 @@ Section IrqMem.
       - exact (acc_ge_1C00 h0 cfgP0 x H (or_introl eq_refl) Hacc).
       - exact (acc_ge_1C00 h0 cfgP1 x H (or_intror (or_introl eq_refl)) Hacc).
       - exact (acc_ge_1C00 h0 cfgP2 x H (or_intror (or_intror eq_refl)) Hacc). }
-    assert (Hcase : ~ KFoot imgP curp ctxs qs x -> map.get (Mm u) x = map.get (RiscvMachine.getMem m) x).
-    { intros Hnk.
+    pose proof HD as HD0.
+    cbv [Dyn] in HD. destruct HD as (Hl1 & Hl2 & Hcur & Hinv & _).
+    assert (Hcase : (forall curp2 ctxs2 qs2, length ctxs2 = (36 * pr_npn imgP)%nat -> length qs2 = pr_nen imgP ->
+                       (forall uf, In uf qs2 -> (length (fst uf) + length (snd uf) = pr_capn imgP)%nat) ->
+                       ~ KFoot imgP curp2 ctxs2 qs2 x) -> map.get (Mm u) x = map.get (RiscvMachine.getMem m) x).
+    { intros Hnk'. pose proof (Hnk' curp ctxs qs Hl1 Hl2 Hinv) as Hnk.
       destruct (map.get (Mm u) x) as [v|] eqn:Eu.
       - pose proof (Hfr x Hnk ltac:(rewrite Eu; discriminate)) as H. rewrite Eu in H. exact (eq_sym H).
       - destruct (map.get (RiscvMachine.getMem m) x) as [w|] eqn:Em; [ | reflexivity ].
-        exfalso. refine (Hdom x Hacc _ Eu). rewrite Em. discriminate. }
-    pose proof HD as HD0.
-    cbv [Dyn] in HD. destruct HD as (Hl1 & Hl2 & Hcur & Hinv & _).
+        exfalso. refine (Hdom x Hnk' _ Eu). rewrite Em. discriminate. }
     destruct (Z_le_dec (pr_lo imgP) (Zmod.unsigned x)) as [Hhigh | Hlow].
-    - exact (Hcase (kfoot_hi_not imgP HS2 curp ctxs qs x Hl1 Hl2 Hinv Hhigh)).
+    - exact (Hcase (fun c2 x2 q2 Hl1' Hl2' Hq' => kfoot_hi_not imgP HS2 c2 x2 q2 x Hl1' Hl2' Hq' Hhigh)).
     - destruct (S_fine_dec x) as [Hs | Hs].
       + rewrite (Hprog x Hacc Hs).
         exact (UEnv_bytes_agree _ _ _ _ _ _ _ _ (UEnv_of_Dyn imgP curp ctxs qs R m0 mc0 h0 HS2 HD0 Hhi)
                  (UEnv_of_Dyn imgP curp' ctxs' qs' R' m mc h2 HS2 HD' Hhi2) x Hge Hs).
-      + apply Hcase. intro HK. apply Hs.
-        refine (KFoot_img_fine curp ctxs qs x _ _ _ HK); [ rewrite Hl1; reflexivity | rewrite Hl2; reflexivity | ].
-        intros uf Huf. exact (Hinv uf Huf).
+      + apply Hcase. intros c2 x2 q2 Hl1' Hl2' Hq' HK. apply Hs.
+        refine (KFoot_img_fine c2 x2 q2 x _ _ _ HK); [ rewrite Hl1'; reflexivity | rewrite Hl2'; reflexivity | ].
+        intros uf Huf. exact (Hq' uf Huf).
   Qed.
 End IrqMem.
 
