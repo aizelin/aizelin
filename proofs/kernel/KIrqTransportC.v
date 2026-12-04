@@ -34,13 +34,14 @@ Theorem ut_resumeC cs0 u r P :
   C.RegAgree (RiscvMachine.getRegs (getMachine (mpbase u))) (RiscvMachine.getRegs (getMachine (mpbase r))) ->
   RiscvMachine.getPc (getMachine (mpbase u)) = RiscvMachine.getPc (getMachine (mpbase r)) ->
   RiscvMachine.getNextPc (getMachine (mpbase u)) = RiscvMachine.getNextPc (getMachine (mpbase r)) ->
-  C.XSub (RiscvMachine.getXAddrs (getMachine (mpbase u))) (RiscvMachine.getXAddrs (getMachine (mpbase r))) ->
+  C.XSubP (RiscvMachine.getXAddrs (getMachine (mpbase u))) (RiscvMachine.getXAddrs (getMachine (mpbase r))) ->
+  C.XAccProg (mpcsrs u) (RiscvMachine.getXAddrs (getMachine (mpbase u))) ->
   (forall x, Acc cs0 x -> map.get (RiscvMachine.getMem (getMachine (mpbase u))) x = map.get (RiscvMachine.getMem (getMachine (mpbase r))) x) ->
   UT r (fun t2 => exists t1', (exists t1, P t1 /\ MRel cs0 t1 t1') /\
           C.RelS (C.tieOf (mpcsrs u)) (C.tieOf (mpcsrs r))
                  (RiscvMachine.getLog (getMachine (mpbase u))) (RiscvMachine.getLog (getMachine (mpbase r))) t1' t2).
 Proof.
-  intros HUT Hu Hr Hc Hs Hrg Hpc Hnpc Hxa HM.
+  intros HUT Hu Hr Hc Hs Hrg Hpc Hnpc Hxa HXA HM.
   set (sm := mkMPrivMachine (mkMetricRiscvMachine (RiscvMachine.withMem (RiscvMachine.getMem (getMachine (mpbase r))) (getMachine (mpbase u)))
                               (getMetrics (mpbase u))) (mpcsrs u) User).
   assert (HR : MRel cs0 u sm).
@@ -53,7 +54,10 @@ Proof.
   { cbv [C.RelS sm]. cbn [mpbase mpcsrs mpmode getMachine].
     refine (conj _ (conj (eq_sym Hr) (conj (conj Hc (conj eq_refl eq_refl)) (C.vmu _ _ _ eq_refl)))).
     exact (C.BRelT_of_withMem _ _ _ _ Hrg Hpc Hnpc Hxa eq_refl eq_refl). }
-  pose proof (C.ut_rel (Hw := eq_refl) _ _ hlog_fe _ _ sm _ H2 r HRel) as H3.
+  assert (HI : C.XInv sm).
+  { intros _. cbv [sm]. cbn [mpbase mpcsrs getMachine]. revert HXA. cbn [mpbase getMachine].
+    generalize (getMachine (mpbase u)) as bu. intros bu. destruct bu. cbn. intros HXA. exact HXA. }
+  pose proof (C.ut_rel (Hw := eq_refl) _ _ hlog_fe _ _ sm _ H2 HI r HRel) as H3.
   eapply runsToNonDet.runsTo_weaken; [ exact H3 | ].
   intros t2 (t1' & Hp & HR1). exists t1'. exact (conj Hp HR1).
 Qed.
