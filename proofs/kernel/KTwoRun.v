@@ -51,11 +51,28 @@ Section TwoRun.
   Lemma In_save_regs_17 : In 17 save_regs.
   Proof. vm_compute. repeat (try (left; reflexivity); right). Qed.
 
+  Lemma irq_of_entry_val p (regs : regsT) (h : HW) (c : list word) :
+    (36 * p + 35 <= length c)%nat -> irq_of (entry_ctxs p regs h c) p = is_irq (ZToReg (h_mcause h)).
+  Proof.
+    intros Hc. pose proof (length_saves_save_list p regs c Hc) as Hl1.
+    unfold irq_of, entry_ctxs.
+    rewrite nth_setn_other by solve_len2.
+    rewrite nth_setn_same by solve_len2.
+    reflexivity.
+  Qed.
+
+  Lemma irq_of_entry_eq p (regs : regsT) (h : HW) (ctxs1 ctxs2 : list word) :
+    (36 * p + 35 <= length ctxs1)%nat -> (36 * p + 35 <= length ctxs2)%nat ->
+    irq_of (entry_ctxs p regs h ctxs1) p = irq_of (entry_ctxs p regs h ctxs2) p.
+  Proof.
+    intros H1 H2. rewrite (irq_of_entry_val p regs h ctxs1 H1), (irq_of_entry_val p regs h ctxs2 H2). reflexivity.
+  Qed.
+
   Lemma phase_acts_congr p (regs : regsT) (h : HW) (ctxs1 ctxs2 : list word) nen :
     (36 * p + 35 <= length ctxs1)%nat -> (36 * p + 35 <= length ctxs2)%nat ->
     phase_acts p regs h ctxs1 nen = phase_acts p regs h ctxs2 nen.
   Proof.
-    intros H1 H2. unfold phase_acts, decode.
+    intros H1 H2. unfold phase_acts, decode_k. rewrite (irq_of_entry_eq p regs h ctxs1 ctxs2 H1 H2). unfold decode.
     pose proof (nth_entry_saved p regs h ctxs1 11 H1 In_save_regs_11) as A1.
     pose proof (nth_entry_saved p regs h ctxs2 11 H2 In_save_regs_11) as A2.
     pose proof (nth_entry_saved p regs h ctxs1 10 H1 In_save_regs_10) as B1.
@@ -102,11 +119,13 @@ Section TwoRunVals.
   (** Les actions de la phase ne dépendent que de a1, a7 et, pour les appels, de a0 aux registres de la trap. *)
   Lemma phase_acts_regs p (regs1 regs2 : regsT) (h1 h2 : HW) (ctxs1 ctxs2 : list word) nen :
     (36 * p + 35 <= length ctxs1)%nat -> (36 * p + 35 <= length ctxs2)%nat ->
+    is_irq (ZToReg (h_mcause h1)) = is_irq (ZToReg (h_mcause h2)) ->
     getReg regs1 11 = getReg regs2 11 -> getReg regs1 17 = getReg regs2 17 ->
     (Zmod.unsigned (getReg regs1 17) = 1 \/ Zmod.unsigned (getReg regs1 17) = 2 -> getReg regs1 10 = getReg regs2 10) ->
     phase_acts p regs1 h1 ctxs1 nen = phase_acts p regs2 h2 ctxs2 nen.
   Proof.
-    intros L1 L2 E11 E17 E10. unfold phase_acts, decode.
+    intros L1 L2 Eirq E11 E17 E10. unfold phase_acts, decode_k.
+    rewrite (irq_of_entry_val p regs1 h1 ctxs1 L1), (irq_of_entry_val p regs2 h2 ctxs2 L2), Eirq. unfold decode.
     pose proof (nth_entry_saved p regs1 h1 ctxs1 11 L1 In_save_regs_11) as A1.
     pose proof (nth_entry_saved p regs2 h2 ctxs2 11 L2 In_save_regs_11) as A2.
     pose proof (nth_entry_saved p regs1 h1 ctxs1 10 L1 In_save_regs_10) as B1.
@@ -138,10 +157,10 @@ Section TwoRunCanon.
     [AbsKernel.Act p (AbsKernel.Compute (fun _ => a1)); decode_v p a7 a0 nen].
 
   Lemma phase_acts_C p (regs : regsT) (h : HW) (ctxs : list word) nen :
-    (36 * p + 35 <= length ctxs)%nat ->
+    (36 * p + 35 <= length ctxs)%nat -> is_irq (ZToReg (h_mcause h)) = false ->
     phase_acts p regs h ctxs nen = actsC p (getReg regs 17) (getReg regs 10) (getReg regs 11) nen.
   Proof.
-    intros L. unfold phase_acts, decode, actsC, decode_v.
+    intros L Hni. unfold phase_acts, decode_k, actsC, decode_v. rewrite (irq_of_entry_val p regs h ctxs L), Hni. unfold decode.
     pose proof (nth_entry_saved p regs h ctxs 11 L In_save_regs_11) as A.
     pose proof (nth_entry_saved p regs h ctxs 10 L In_save_regs_10) as B.
     pose proof (nth_entry_saved p regs h ctxs 17 L In_save_regs_17) as C.
@@ -169,10 +188,10 @@ Section TwoRunCanon.
       au départ de la phase. *)
   Lemma phase_acts_canon (pc : word) (regs0 : regsT) pcE (r : regsT) p (h : HW) (ctxs : list word) nen :
     (pc = pcZ 0x2000 \/ pc = pcZ 0x2078 \/ pc = pcZ 0x2098 \/ pc = pcZ 0x3000 \/ pc = pcZ 0x3068 \/ pc = pcZ 0x3078) ->
-    ValsAt pc regs0 pcE r -> (36 * p + 35 <= length ctxs)%nat ->
+    ValsAt pc regs0 pcE r -> (36 * p + 35 <= length ctxs)%nat -> is_irq (ZToReg (h_mcause h)) = false ->
     phase_acts p r h ctxs nen = canon_acts p pc (getReg regs0 8) (getReg regs0 11) nen.
   Proof.
-    intros Hpc V L. rewrite (phase_acts_C p r h ctxs nen L). unfold canon_acts.
+    intros Hpc V L Hni. rewrite (phase_acts_C p r h ctxs nen L Hni). unfold canon_acts.
     destruct V as (a1 & b1 & c1 & d1 & e1 & _ & _).
     assert (Hu : forall v, 0 <= v < 2 ^ 32 -> Zmod.unsigned (pcZ v) = v)
       by (intros v Hv; unfold pcZ; apply unsigned_ZToReg32; exact Hv).
@@ -234,13 +253,17 @@ Section TwoRunPhase.
     destruct HN as (b_in & h' & curp' & ctxs' & qs' & R' & m & mc & h2 & Ht & _).
     exists b_in, h'. refine (conj Ht _).
     destruct HTV as (m1 & mc1 & pcE & HTS & Hpcm & HV).
-    destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & _ & _ & Ht2 & _ & _ & Hregs' & _).
+    destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & Hcr & _ & Ht2 & _ & _ & Hregs' & _).
     pose proof (eq_trans (eq_sym Ht) Ht2) as Hbt.
     assert (Hbin : b_in = mkMetricRiscvMachine mach' mc') by exact (f_equal mpbase Hbt).
     assert (Hr : getRegs b_in = RiscvMachine.getRegs m1) by (rewrite Hbin; cbn; exact Hregs').
     rewrite Hr.
     assert (Hlen : (36 * W2N curp + 35 <= Datatypes.length ctxs)%nat) by (rewrite Hl1; lia).
+    assert (Hni : is_irq (ZToReg (h_mcause h')) = false).
+    { pose proof (mci_of_trap h' _ _ _ cause info (f_equal mpcsrs Hbt) Hcr) as Hc31.
+      apply is_irq_small. pose proof (bit31_small _ Hc31) as Hs.
+      change (Zmod.unsigned (Zmod.of_Z (2 ^ 32) (h_mcause h')) < 2 ^ 31). rewrite Zmod.unsigned_of_Z. exact Hs. }
     exact (phase_acts_canon (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) pcE (RiscvMachine.getRegs m1)
-             (W2N curp) h' ctxs (pr_nen P) Hsix HV Hlen).
+             (W2N curp) h' ctxs (pr_nen P) Hsix HV Hlen Hni).
   Qed.
 End TwoRunPhase.
