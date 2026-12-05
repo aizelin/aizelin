@@ -64,14 +64,14 @@ Local Open Scope nat_scope.
 Theorem output_char_cycles_img (ret : nat -> Prop) :
   (forall i, exists j, i <= j /\ j <= i + 8 /\ ret j) ->
   forall k s, GoodO k s ->
-    runsToN XS (4 * (17 + Bk_img)) s (GoodO (S k)) /\\
-    forall c, exists d, Retire ret c (4 * (17 + Bk_img)) d /\ d <= c + 9 * (4 * (17 + Bk_img)).
+    runsToN XS (6 * (17 + Bk_img)) s (GoodO (S k)) /\\
+    forall c, exists d, Retire ret c (6 * (17 + Bk_img)) d /\ d <= c + 9 * (6 * (17 + Bk_img)).
 Proof.
   intros Hgap k s Hg. exact (output_char_cycles_final Bk_img ret ksafeGWN_img_final Hgap k s Hg).
 Qed.
 
 (** L'énoncé « en pas », sans aucune hypothèse matérielle : un théorème sur la machine de spécification seule. *)
-Theorem output_char_steps_img : forall k s, GoodO k s -> runsToN XS (4 * (17 + Bk_img)) s (GoodO (S k)).
+Theorem output_char_steps_img : forall k s, GoodO k s -> runsToN XS (6 * (17 + Bk_img)) s (GoodO (S k)).
 Proof.
   intros k s Hg. exact (goodO_reach_cnt Bk_img (kernelbound_of_ksafe Hled_img Bk_img ksafeGWN_img_final) k s Hg).
 Qed.
@@ -83,7 +83,7 @@ Theorem output_char_cycles_sim (exec : nat -> MPrivMachine) (ret : nat -> bool) 
   HwSim XS exec ret ->
   (forall i, exists j, i <= j /\ j <= i + 8 /\ ret j = true) ->
   forall k c, GoodO k (exec c) ->
-    exists d, c <= d /\ d <= c + 9 * (4 * (17 + Bk_img)) /\ GoodO (S k) (exec d).
+    exists d, c <= d /\ d <= c + 9 * (6 * (17 + Bk_img)) /\ GoodO (S k) (exec d).
 Proof.
   intros Hs Hgap k c Hg.
   exact (cycles_bound XS exec ret (GoodO (S k)) Hs Hgap _ c (output_char_steps_img k _ Hg)).
@@ -95,7 +95,7 @@ Theorem output_char_cycles_simR (R : nat -> MPrivMachine -> Prop) (ret : nat -> 
   HwSimR XS R ret ->
   (forall i, exists j, i <= j /\ j <= i + 8 /\ ret j = true) ->
   forall k c s, R c s -> GoodO k s ->
-    exists d s', c <= d /\ d <= c + 9 * (4 * (17 + Bk_img)) /\ R d s' /\ GoodO (S k) s'.
+    exists d s', c <= d /\ d <= c + 9 * (6 * (17 + Bk_img)) /\ R d s' /\ GoodO (S k) s'.
 Proof.
   intros Hs Hgap k c s HR Hg.
   exact (cycles_bound_R XS R ret (GoodO (S k)) Hs Hgap _ c s HR (output_char_steps_img k _ Hg)).

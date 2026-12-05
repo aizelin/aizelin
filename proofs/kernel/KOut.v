@@ -182,10 +182,10 @@ Lemma nextw_digest curp ctxs qs R m0 mc0 h0 t s' :
     (forall x, In x save_regs -> getReg (RiscvMachine.getRegs m) x = ctxw ctxs' (W2N curp') (Z.to_nat x)).
 Proof.
   intros HD (mu & mcu & pcE & HTS & Hpcu & HV)
-    (b_in & h' & curp' & ctxs' & qs' & R' & m & mc & h2 & Ht & HG & Hq' & (Hlq & Hag) & (Htl & Htu & Htpc) & Hpc & Hregs).
+    (b_in & h' & curp' & ctxs' & qs' & R' & m & mc & h2 & Ht & HG & Hq' & (Hlq & Hag) & Hck & Hpc & Hregs).
   pose proof HD as HD0. cbv [Dyn imgP] in HD.
   destruct HD as (Hl1 & Hl2 & Hcur & _).
-  destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & _ & _ & Ht' & _ & _ & Hr' & _ & _ & _).
+  destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & (Hc0 & Hc1) & _ & Ht' & _ & _ & Hr' & _ & _ & _).
   rewrite Ht in Ht'. injection Ht' as Hb. cbn [mpbase getMachine] in Hr'.
   assert (Hbr : getRegs b_in = RiscvMachine.getRegs mu) by (rewrite Hb; exact Hr').
   assert (Hmepc : h_mepc h' = Z.land (Zmod.unsigned (pcZ pcE)) (-4)).
@@ -193,6 +193,12 @@ Proof.
   set (p := W2N curp) in *.
   assert (Hp : (p < 3)%nat) by exact Hcur.
   assert (HlE : (36 * p + 35 <= length ctxs)%nat) by (rewrite Hl1; lia).
+  assert (Hirq : irq_of (entry_ctxs p (getRegs b_in) h' ctxs) p = false).
+  { apply irq_of_entry; [exact HlE|]. match goal with H : bitSlice (h_mcause h') 31 32 = _ |- _ => rewrite H end.
+    rewrite riscv.Utility.BitSlice.bitSlice_alt by lia. change (2 ^ (32 - 31)) with 2. change (2 ^ 31) with 2147483648 in Hc1.
+    Z.div_mod_to_equations. lia. }
+    pose proof (ctxs_k_sync _ _ _ Hirq Hck) as (Htl & Htu & Htpc).
+  rewrite (decode_k_sync _ _ _ Hirq) in Hag.
   assert (HlenE : length (entry_ctxs p (getRegs b_in) h' ctxs) = 108%nat) by (rewrite length_entry_ctxs by exact HlE; exact Hl1).
   destruct HG as (Hs & HD' & Hpm & Hhi & Hnp & Hu & HC & Hpp & _).
   exists (RiscvMachine.getRegs mu), pcE, (entry_ctxs p (getRegs b_in) h' ctxs), curp', ctxs', qs', R', m, mc, h2.
