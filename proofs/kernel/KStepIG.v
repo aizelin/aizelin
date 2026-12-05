@@ -498,3 +498,132 @@ Section StepIG.
   Qed.
 
 End StepIG.
+
+Lemma phase_isoL cs s : QQL cs s -> HiNone s -> runsTo XSI s (PreM (fun s' => QQL cs s' /\ PhaseIso imgP s s')).
+Proof.
+  intros [(Hg & HU & HO) | ([Hg | Hg] & HU & HO)] Hh.
+  - eapply pre_weaken; [ | exact (good2L_pre_offI Hled_img imgP cs (stat2_img E_pcode_ex) ksafeHO_img s Hg HU HO)].
+    intros t (H & HP). exact (conj (or_introl H) HP).
+  - eapply pre_weaken; [ | exact (goodIBnL_preI Hled_img cs (stat2_img E_pcode_ex) ksafeGOI_img s Hg HU HO)].
+    intros t (H & HP). exact (conj (or_intror H) HP).
+  - assert (Hn : (1 < pr_npn imgP)%nat) by (vm_compute; repeat constructor).
+    eapply pre_weaken; [ | exact (goodIBL_res_preI imgP cs (stat2_img E_pcode_ex) ksafeGOI_img Hn s Hg HU HO Hh)].
+    intros t (H & HP). exact (conj (or_introl H) HP).
+Qed.
+
+Definition IsoNextQ (cs : CS) (s : MPrivMachine) : Prop :=
+  runsTo XSI s (PreM (fun s' => QQL cs s' /\ PhaseIso imgP s s')).
+
+(** Un état [QQL] sans octet de RAM au-dessus de 0x8000, dont toute phase respecte [PhaseIso]. *)
+Definition QQI (cs : CS) (s : MPrivMachine) : Prop := QQL cs s /\ HiNone s /\ IsoNextQ cs s.
+
+Lemma qqi_of cs s : QQL cs s -> HiNone s -> QQI cs s.
+Proof. intros Hq Hh. exact (conj Hq (conj Hh (phase_isoL cs s Hq Hh))). Qed.
+
+Definition SysInvQI (s : MPrivMachine) : Prop := runsTo XSI s (QQI cs_img).
+
+Lemma phase_qqi s : HiNone s -> runsTo XSI s (PreM (fun s' => QQL cs_img s' /\ PhaseIso imgP s s')) ->
+  runsTo XSI s (PreM (QQI cs_img)).
+Proof.
+  intros Hh H. eapply pre_weaken; [ | exact H].
+  intros t (H1 & H2). exact (qqi_of _ t H1 (hinone_phase s t Hh H2)).
+Qed.
+
+Theorem sysinvQI_step s : SysInvQI s -> XSI s SysInvQI.
+Proof.
+  intros H. destruct H as [Hq | mid Hs Hmid].
+  - destruct Hq as (Hq & Hh & HI). pose proof (QQL_user _ s Hq) as Hm.
+    destruct HI as [HP | mid Hs Hmid].
+    + exfalso. destruct HP as [Hm' _]. rewrite Hm in Hm'. discriminate Hm'.
+    + refine (XSI_weaken s mid _ Hs _). intros t Ht.
+      apply pre_done. eapply pre_weaken; [ | exact (Hmid t Ht)].
+      intros s' (H1 & H2). exact (qqi_of _ s' H1 (hinone_phase s s' Hh H2)).
+  - exact (XSI_weaken s mid _ Hs Hmid).
+Qed.
+
+Lemma sysinvQI_armedAr s : Good2LAr cs_img imgP s -> Unch img_mem xs_img2 s -> HiNone s -> SysInvQI s.
+Proof.
+  intros Hg HU Hh.
+  apply pre_done. apply phase_qqi; [exact Hh|].
+  exact (good2L_pre_armedArI Hled_img cs_img (stat2_img E_pcode_ex) ksafeHO_img ksafeGI_img s Hg HU Hh).
+Qed.
+
+Theorem boot_sysinvQI (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
+  @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
+  forall s0, StRet (boot_regs regs h) img_mem xs_img2 nil (hboot h) s0 -> SysInvQI s0.
+Proof.
+  intros Hok Hregs s0 Hs0. destruct (dynboot_hex2 regs Hregs) as (DB & Hhi).
+  assert (HU : Unch img_mem xs_img2 s0).
+  { destruct Hs0 as (_ & m & mc & -> & Hpc & Hnp & Hr & Hm & Hx & Hlg).
+    unfold Unch, UnchB. cbn [getMachine mpbase]. rewrite Hm, Hx. split; [intros x Hx'; exact Hx' | intros x _; reflexivity]. }
+  refine (sysinvQI_armedAr s0 _ HU (hinone_StRet _ _ _ _ _ Hs0)).
+  refine (boot_good2LAr imgP (mach_img2 regs) h (Wd 0) ctxs_img qs_img R_img eq_refl eq_refl _ Hok DB Hhi _ _ ctxs_img_cfginj s0 Hs0).
+  - vm_compute. reflexivity.
+  - exact ctxs_img_all.
+  - exact ctxs_img_cfg0.
+Qed.
+
+(** Du reset : [MieR] est la seule hypothèse sur les CSR hors [hw_okM] (le reset de Kami la vérifie). *)
+Theorem sysinvQI_reset (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
+  @hw_okM 32 h -> MieR (of_hw h) Machine -> compiler.regs_initialized.regs_initialized regs ->
+  forall s, St (Wd 0) regs img_mem xs_img2 nil h s -> SysInvQI s.
+Proof.
+  intros Hok Hmie Hregs s Hs.
+  assert (HRT : RTs (St (Wd 0) regs img_mem xs_img2 nil h) SysInvQI).
+  { apply (boot_RT (Hw := eq_refl) (Wd 0) (Wd 0xD8) regs img_mem xs_img2 nil h _ img_CodeAt img_XAt img_CodeAt_stub img_XAt_stub
+             ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity)).
+    intros s0 Hs0. apply RT_done. exact (boot_sysinvQI h regs Hok Hregs s0 Hs0). }
+  assert (HU : Unch img_mem xs_img2 s).
+  { destruct Hs as (_ & m & mc & -> & Hpc & Hnp & Hr & Hm & Hx & Hlg).
+    unfold Unch, UnchB. cbn [getMachine mpbase]. rewrite Hm, Hx. split; [intros x Hx'; exact Hx' | intros x _; reflexivity]. }
+  assert (HM : MieInv s).
+  { destruct Hs as (_ & m & mc & -> & _). exact Hmie. }
+  refine (RT_XSI s SysInvQI (QQI cs_img) (HRT s Hs) HU HM _).
+  intros t Ht _ _. exact Ht.
+Qed.
+
+
+Definition HInvQI (s : MPrivMachine) : Prop := exists s0, XLeM s0 s /\ SysInvQI s0.
+
+Theorem hinvQI_step (s : MPrivMachine) : HInvQI s -> forall b, sat_step_irq b (run1 RV32IM : M unit) s HInvQI.
+Proof.
+  intros (s0 & Hl & HS) b.
+  pose proof (sysinvQI_step s0 HS b) as H0.
+  pose proof (step_irq_xle b _ s0 s _ Hl H0) as H1.
+  destruct H1 as [Hirq Hs]. split.
+  - intros Ht. destruct (Hirq Ht) as [Hv (t0 & Ht0 & HP)]. split; [exact Hv|]. exists t0. exact (conj Ht0 HP).
+  - unfold sat_step in *. eapply sat_weaken; [ | | exact Hs ];
+      [ intros r t (t0 & Ht0 & HP); exists t0; exact (conj Ht0 HP) | intros t (t0 & Ht0 & HP); exists t0; exact (conj Ht0 HP) ].
+Qed.
+
+
+
+Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 12 15 img_vec).
+
+Theorem hinvQI_reset : HInvQI kreset.
+Proof.
+  exists s_shadow. split.
+  - split; [ | split; [ reflexivity | split; reflexivity ] ].
+    split; [ reflexivity | exact xs_img2_kami ].
+  - refine (sysinvQI_reset h_reset riscvRegsInit (conj hw_ok_reset (eq_refl : h_mprv h_reset = 0)) mie_reset regs_init_kami s_shadow _).
+    split; [ exact (conj hw_ok_reset (eq_refl : h_mprv h_reset = 0)) | ].
+    eexists _, _. split; [ reflexivity | ].
+    cbn [getMachine withXAddrs m_reset RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs RiscvMachine.getMem
+         RiscvMachine.getXAddrs RiscvMachine.getLog].
+    exact (conj eq_refl (conj eq_refl (conj eq_refl (conj riscvMemInit_img (conj eq_refl eq_refl))))).
+Qed.
+
+(** ** Le théorème : le processeur pipeliné, depuis la mise sous tension, avec interruptions armées *)
+Theorem hw_system_Q_iso :
+  forall (t : list LabelT) (mFinal : KamiImplMachine),
+    Behavior (KamiRiscv.p4mm 12 15 Hi1Q Hi2Q img_vec) mFinal t ->
+    exists (t' : list KamiRiscvStep.Event) (s : MPrivMachine),
+      KamiLabelSeqR t t' /\ HInvQI s /\ KamiRiscvStep.traces_related t' (RiscvMachine.getLog (getMachine (mpbase s))).
+Proof.
+  intros t mFinal Hb.
+  exact (p4mm_priv_sound 12 15 Hi1Q Hi2Q Hm1Q Hm2Q Hm3Q img_vec KCompile.localsL32_ok KCompile.mem32_ok
+           HInvQI hinvQI_reset (fun s Hs b => hinvQI_step s Hs b) t mFinal Hb).
+Qed.
+
+
+Print Assumptions hw_system_Q_iso.
