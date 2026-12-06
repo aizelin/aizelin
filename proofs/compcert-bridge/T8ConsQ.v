@@ -49,7 +49,7 @@ Existing Instance FE310ExtSpec.FE310_mmio.
 Local Notation sP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md).
 Require Import t8.T8ConsRound t8.T8KernelSp KTwoRun t8.T8StepsRed.
 Require Import t8.T8KernelQ.
-Require KHwOut.
+Require KHwOutCore.
 Local Notation word := (bits 32).
 
 Definition ECONW (qs : list (list word * list word)) (e x1 : Z) (sE : st) (s2 : MPrivMachine) : Prop :=
@@ -120,7 +120,7 @@ Qed.
 
 Lemma msgw0_ne : msgw 0 <> (ZToReg (-1) : word).
 Proof.
-  intro E. pose proof (KHwOut.msgw_not_m1 0 ltac:(lia)) as H. rewrite E in H. revert H. vm_compute. discriminate.
+  intro E. pose proof (KHwOutCore.msgw_not_m1 0 ltac:(lia)) as H. rewrite E in H. revert H. vm_compute. discriminate.
 Qed.
 
 Theorem consumer_first_recv_not_nm (mb : RiscvMachine.RiscvMachine) (h : HW) :

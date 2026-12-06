@@ -50,7 +50,7 @@ Existing Instance FE310ExtSpec.FE310_mmio.
 Local Notation sP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md).
 Require Import t8.T8ConsRound t8.T8KernelSp KTwoRun t8.T8StepsRed.
 Require Import t8.T8KernelQ.
-Require KHwOut.
+Require KHwOutCore.
 Local Notation word := (bits 32).
 
 Require Import t8.T8ConsSimRounds.
