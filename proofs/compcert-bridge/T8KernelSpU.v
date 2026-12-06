@@ -81,7 +81,7 @@ Section ChainST.
     pose proof (phaseS Hled P HS2 HK cs curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1 Hpa1 Huh1 Hnn1 Hus1 Hca1 Hpp1 (AbsRun_trans _ _ _ _ Habs Hab1)) as U2.
     rewrite Hs1.
     refine (UT_XS _ _ _ U2 _).
-    intros t2 (_ & _ & _ & HRT2).
+    intros t2 (_ & _ & (m2x & mc2x & HTS2x & _) & HRT2).
     refine (RT_XS _ _ _ HRT2 _).
     intros s2 (HG2 & HNW2 & HSP2 & HHI2 & HISO2).
     pose proof HNW2 as HNW2c.
@@ -90,7 +90,7 @@ Section ChainST.
                   (AbsRun_trans _ _ _ _ (AbsRun_trans _ _ _ _ Habs Hab1) Hab2)) as U3.
     rewrite Hs2.
     refine (UT_XS _ _ _ U3 _).
-    intros t3 (_ & _ & _ & HRT3).
+    intros t3 (_ & _ & (m3x & mc3x & HTS3x & _) & HRT3).
     refine (RT_XS _ _ _ HRT3 _).
     intros s3 (_ & HNW3 & HSP3 & HHI3 & HISO3).
     apply runsToNonDet.runsToDone.
@@ -101,6 +101,12 @@ Section ChainST.
     assert (Hlen' : (Datatypes.length ctxs = 108)%nat) by exact Hlen.
     assert (Hlen1' : (Datatypes.length ctxs1 = 108)%nat) by exact Hlen1.
     assert (Hlen2' : (Datatypes.length ctxs2 = 108)%nat) by exact Hlen2.
+    apply (ctxs_k_trap_of (W2N curp) (getRegs b_in1) h1' ctxs ctxs1 (lenok _ 3 _ _ Hlen eq_refl Hcurlt) (trapstate_nomci _ _ _ HTS1x b_in1 h1' Ht1)) in Htrap1.
+    apply (ctxs_k_trap_of (W2N curp1) (getRegs b_in2) h2' ctxs1 ctxs2 (lenok _ 3 _ _ Hlen1 eq_refl Hc1lt) (trapstate_nomci _ _ _ HTS2x b_in2 h2' Ht2)) in Htrap2.
+    apply (ctxs_k_trap_of (W2N curp2) (getRegs b_in3) h3' ctxs2 ctxs3 (lenok _ 3 _ _ Hlen2 eq_refl Hc2lt) (trapstate_nomci _ _ _ HTS3x b_in3 h3' Ht3)) in Htrap3.
+    rewrite (decode_k_sync _ _ _ (irq_of_entry (W2N curp) (getRegs b_in1) h1' ctxs (lenok _ 3 _ _ Hlen eq_refl Hcurlt) (trapstate_nomci _ _ _ HTS1x b_in1 h1' Ht1))) in Hag1.
+    rewrite (decode_k_sync _ _ _ (irq_of_entry (W2N curp1) (getRegs b_in2) h2' ctxs1 (lenok _ 3 _ _ Hlen1 eq_refl Hc1lt) (trapstate_nomci _ _ _ HTS2x b_in2 h2' Ht2))) in Hag2.
+    rewrite (decode_k_sync _ _ _ (irq_of_entry (W2N curp2) (getRegs b_in3) h3' ctxs2 (lenok _ 3 _ _ Hlen2 eq_refl Hc2lt) (trapstate_nomci _ _ _ HTS3x b_in3 h3' Ht3))) in Hag3.
     pose proof (cur3_facts (W2N curp) (W2N curp1) (W2N curp2) (W2N curp3) Hcurlt Hcur1 Hcur2 Hcur3) as Hall.
     destruct Hall as (Hq & Hr & Hpq & Hpr & Hp3).
     assert (HDI1 : DiffInv ctxs1) by exact (diff_step (W2N curp) _ _ ctxs ctxs1 Hcurlt Hlen Htrap1 HDI0).
