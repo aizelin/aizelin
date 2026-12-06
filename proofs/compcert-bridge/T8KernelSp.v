@@ -134,6 +134,9 @@ Definition KSafeGWS (P : Params) : Prop :=
     TrapState h0 sl t -> TrapAny lg h0 t ->
     RT t (fun s => logOf s = lg /\ NextW P curp ctxs qs t s /\ SpResume P curp ctxs s /\ HighSame P t s).
 
+Lemma lenok p n L (ctxs : list word) : length ctxs = L -> L = (36 * n)%nat -> (p < n)%nat -> (36 * p + 35 <= length ctxs)%nat.
+Proof. intros -> -> H. lia. Qed.
+
 Section KSafeGS.
   Local Opaque instrs_kernel finfo_kernel req_stack_size_kernel.
 
@@ -160,7 +163,7 @@ Section KSafeGS.
     refine (leaf_safe_Q pf shi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
              R slo R00 m0 mc0 h0 entry ie it sl t _ Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 (proj1 HPD)
              Hok0 Hent Hmscr (Hksp _ Hcur) Hea Her (Hdisj _ Hcur) Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
-             (Hcodefar _ Hcur) Hca Hcb HF0 Hsub0 Hregs0 Hvalid0 HPC HTS Hpmp
+             (Hcodefar _ Hcur) Hca Hcb HF0 Hsub0 Hregs0 Hvalid0 HPC (KTrapG.TrapState_G _ _ _ HTS) Hpmp
              (fun ctxs' Hl' m Hm k Hk => Hdomf curp ctxs' qs (eq_trans Hl' Hl1) Hl2 Hinv m Hm k Hk) _).
     intros b_in h' mQ Ht HQ1 HQ2 b' sf HK HLk HE.
     (* les CSR de l'arrivée du trap : ceux de [h0] après l'entrée de trap *)
@@ -175,7 +178,7 @@ Section KSafeGS.
     assert (Hmpp : h_mpp h' = 0) by exact (f_equal r_mpp Hcs).
     (* les informations du point d'arrêt *)
     destruct HTA as (m & mc & HTS2 & pcE & Hpcm & Hsite & Hsc & HUE & Hlg0).
-    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & _ & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2 & Hlg2).
+    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & Hc2 & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2 & Hlg2).
     cbn [mpbase getMachine] in Hr2, Hm2, Hx2, Ht2, Hlg2.
     pose proof (eq_trans (eq_sym Ht) Ht2) as Hbt.
     assert (Hbin : b_in = mkMetricRiscvMachine mach2 mc2) by exact (f_equal mpbase Hbt).
@@ -197,7 +200,7 @@ Section KSafeGS.
       apply (HQ2 x); [|exact Hn].
       intro Hov. pose proof (Hklt curp ctxs qs Hl1 Hl2 Hinv x (or_introl Hov)). change (lo <= Zmod.unsigned x) in Hx. lia. }
     destruct (good2_after_cycle_w _ curp ctxs qs R m0 mc0 h0 h' b_in b' mQ sf pcE HS2c HD0 Hpmp Hctx Hmpp Hbase
-                Hp0 Hp1 Hp2 Hp3 Hp4 HK HE Hsc Hmepc G1 G2 HQ1 G3)
+                Hp0 Hp1 Hp2 Hp3 Hp4 HK HE Hsc Hmepc G1 G2 (mci_of_trap _ _ _ _ _ _ Hcs2 Hc2) HQ1 G3)
       as (curp' & ctxs' & qs' & R' & mn & mcn & h2 & HG & Hrest).
     cbn [pr_npn] in Hn2.
     pose proof HG as HG0. pose proof Hrest as Hrest0.
@@ -225,6 +228,7 @@ Section KSafeGS.
       unfold SpResume. rewrite Hsfn. cbn [mpbase getMachine]. rewrite Hr1, Hsp, Hz8.
       change (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) (Zmod.unsigned (nth (36 * W2N curp' + 2) ctxs' (bits.of_Z 32 0)))) with (Zmod.of_Z (2 ^ 32) (Zmod.unsigned (nth (36 * W2N curp' + 2) ctxs' (bits.of_Z 32 0)))).
       cbn [pr_npn].
+      apply (ctxs_k_sync _ _ _ (irq_of_entry (W2N curp) (getRegs b_in) h' ctxs (lenok _ _ _ _ Hl1 eq_refl Hcur) (mci_of_trap _ _ _ _ _ _ Hcs2 Hc2))) in Htrap.
       destruct Htrap as (Htl & Htu & Htp).
       assert (Hlen_e : length (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) = (36 * npn)%nat).
       { rewrite length_entry_ctxs by (rewrite Hl1; lia). exact Hl1. }
@@ -677,6 +681,7 @@ Section ChainS.
     intros s1 (HG1 & HNW1 & HSP1 & HHI1 & HISO1).
     apply runsToNonDet.runsToDone.
     destruct HNW1 as (b_in1 & h1' & curp1 & ctxs1 & qs1 & R1 & m1 & mc1 & h21 & Ht1 & (Hs1 & HD1 & Hpa1 & Huh1 & Hnn1 & Hus1 & Hca1 & Hpp1 & Hab1) & Hcur1 & (Hlq1 & Hag1) & Htrap1 & Hpc1 & _).
+    apply (ctxs_k_trap_of (W2N curp) (getRegs b_in1) h1' ctxs ctxs1 (lenok _ _ _ _ Hlen eq_refl Hcurlt) (trapstate_nomci _ _ _ HTS1x b_in1 h1' Ht1)) in Htrap1.
     exists curp1, ctxs1, qs1, R1, m1, mc1, h21.
     refine (conj Hs1 (conj HD1 (conj Hpa1 (conj Huh1 (conj Hnn1 (conj Hus1 (conj Hca1 (conj Hpp1 (conj (AbsRun_trans _ _ _ _ Habs Hab1) _))))))))).
     pose proof Hcur1 as Hcur1o.
@@ -729,7 +734,7 @@ Section ChainS.
     pose proof (phaseS Hled P HS2 HK cs curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1 Hpa1 Huh1 Hnn1 Hus1 Hca1 Hpp1 (AbsRun_trans _ _ _ _ Habs Hab1)) as U2.
     rewrite Hs1.
     refine (UT_XS _ _ _ U2 _).
-    intros t2 (_ & _ & _ & HRT2).
+    intros t2 (_ & _ & (m2x & mc2x & HTS2x & _) & HRT2).
     refine (RT_XS _ _ _ HRT2 _).
     intros s2 (HG2 & HNW2 & HSP2 & HHI2 & HISO2).
     pose proof HNW2 as HNW2c.
@@ -738,7 +743,7 @@ Section ChainS.
                   (AbsRun_trans _ _ _ _ (AbsRun_trans _ _ _ _ Habs Hab1) Hab2)) as U3.
     rewrite Hs2.
     refine (UT_XS _ _ _ U3 _).
-    intros t3 (_ & _ & _ & HRT3).
+    intros t3 (_ & _ & (m3x & mc3x & HTS3x & _) & HRT3).
     refine (RT_XS _ _ _ HRT3 _).
     intros s3 (_ & HNW3 & HSP3 & HHI3 & HISO3).
     apply runsToNonDet.runsToDone.
@@ -750,6 +755,12 @@ Section ChainS.
     assert (Hlen' : (Datatypes.length ctxs = 108)%nat) by exact Hlen.
     assert (Hlen1' : (Datatypes.length ctxs1 = 108)%nat) by exact Hlen1.
     assert (Hlen2' : (Datatypes.length ctxs2 = 108)%nat) by exact Hlen2.
+    apply (ctxs_k_trap_of (W2N curp) (getRegs b_in1) h1' ctxs ctxs1 (lenok _ 3 _ _ Hlen eq_refl Hcurlt) (trapstate_nomci _ _ _ HTS1x b_in1 h1' Ht1)) in Htrap1.
+    apply (ctxs_k_trap_of (W2N curp1) (getRegs b_in2) h2' ctxs1 ctxs2 (lenok _ 3 _ _ Hlen1 eq_refl Hc1lt) (trapstate_nomci _ _ _ HTS2x b_in2 h2' Ht2)) in Htrap2.
+    apply (ctxs_k_trap_of (W2N curp2) (getRegs b_in3) h3' ctxs2 ctxs3 (lenok _ 3 _ _ Hlen2 eq_refl Hc2lt) (trapstate_nomci _ _ _ HTS3x b_in3 h3' Ht3)) in Htrap3.
+    rewrite (decode_k_sync _ _ _ (irq_of_entry (W2N curp) (getRegs b_in1) h1' ctxs (lenok _ 3 _ _ Hlen eq_refl Hcurlt) (trapstate_nomci _ _ _ HTS1x b_in1 h1' Ht1))) in Hag1.
+    rewrite (decode_k_sync _ _ _ (irq_of_entry (W2N curp1) (getRegs b_in2) h2' ctxs1 (lenok _ 3 _ _ Hlen1 eq_refl Hc1lt) (trapstate_nomci _ _ _ HTS2x b_in2 h2' Ht2))) in Hag2.
+    rewrite (decode_k_sync _ _ _ (irq_of_entry (W2N curp2) (getRegs b_in3) h3' ctxs2 (lenok _ 3 _ _ Hlen2 eq_refl Hc2lt) (trapstate_nomci _ _ _ HTS3x b_in3 h3' Ht3))) in Hag3.
     pose proof (cur3_facts (W2N curp) (W2N curp1) (W2N curp2) (W2N curp3) Hcurlt Hcur1 Hcur2 Hcur3) as Hall.
     destruct Hall as (Hq & Hr & Hpq & Hpr & Hp3).
     assert (HDI1 : DiffInv ctxs1) by exact (diff_step (W2N curp) _ _ ctxs ctxs1 Hcurlt Hlen Htrap1 HDI0).
@@ -930,7 +941,7 @@ Qed.
 Require KOut KImageHex.
 Theorem ecall_exec_boot (mb : RiscvMachine.RiscvMachine) (h : HW) :
   @hw_okM 32 h -> DynBoot imgP (Wd 0) ctxs_img qs_img KImageHex.R_img mb -> UHi (RiscvMachine.getMem mb) ->
-  forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+  forall s0, StRet (boot_regs (RiscvMachine.getRegs mb) h) (RiscvMachine.getMem mb)
                (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
   exists m mc h2, s0 = G0 m mc h2 /\ Dyn imgP (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 /\
     runsToNonDet.runsTo XS s0
@@ -1117,7 +1128,7 @@ Qed.
     avec son [Dyn imgP (Wd 1) …]. *)
 Theorem kernel_switch_first_user (mb : RiscvMachine.RiscvMachine) (h : HW) :
   @hw_okM 32 h -> DynBoot imgP (Wd 0) ctxs_img qs_img KImageHex.R_img mb -> UHi (RiscvMachine.getMem mb) ->
-  forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+  forall s0, StRet (boot_regs (RiscvMachine.getRegs mb) h) (RiscvMachine.getMem mb)
                (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
   exists m mc h2, s0 = G0 m mc h2 /\ Dyn imgP (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 /\
     runsToNonDet.runsTo XS s0
