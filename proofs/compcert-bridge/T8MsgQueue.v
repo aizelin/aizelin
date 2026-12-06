@@ -111,13 +111,21 @@ Section Q.
       + cbn [AbsKernel.step AbsKernel.mbox]. reflexivity.
   Qed.
 
+  Lemma phase2_mbox0_k (s : @AbsKernel.State word) (ctx : list word) :
+    AbsKernel.mbox (stpI s (decode_k ctx 2 (pr_nen P))) 0 = AbsKernel.mbox s 0.
+  Proof.
+    unfold decode_k. destruct (irq_of ctx 2).
+    - cbn [AbsKernel.step AbsKernel.mbox]. reflexivity.
+    - apply phase2_mbox0.
+  Qed.
+
   Lemma third_phase regsD h3 ctxs2 qs2 ctxs3 qs3 :
     PhaseAg P 2 regsD h3 ctxs2 qs2 ctxs3 qs3 -> fst (nth 0 qs3 ([], [])) = fst (nth 0 qs2 ([], [])).
   Proof.
     intros [_ M3].
     assert (Hn0 : (0 < pr_nen P)%nat) by (rewrite HP_nen; exact (Nat.lt_0_succ 1)).
     specialize (M3 0%nat Hn0). cbn [AbsKernel.mbox absOf] in M3.
-    rewrite M3. exact (phase2_mbox0 (absOf (entry_ctxs 2 regsD h3 ctxs2) qs2) (entry_ctxs 2 regsD h3 ctxs2)).
+    rewrite M3. exact (phase2_mbox0_k (absOf (entry_ctxs 2 regsD h3 ctxs2) qs2) (entry_ctxs 2 regsD h3 ctxs2)).
   Qed.
 
   Lemma decode_entry_send (regs : regsT) h ctxs :
