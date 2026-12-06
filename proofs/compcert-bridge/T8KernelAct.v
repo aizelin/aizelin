@@ -58,7 +58,8 @@ Definition MsgExtra (P : Params) (curp : word) (ctxs : list word) (qs : list (li
     (W2N curp2 = (W2N curp1 + 1) mod pr_npn P)%nat /\
     PhaseAg P (W2N curp) regs h1 ctxs qs ctxs1 qs1 /\
     PhaseAg P (W2N curp1) regsC h2 ctxs1 qs1 ctxs2 qs2 /\
-    PhaseAg P (W2N curp2) regsD h3 ctxs2 qs2 ctxs3 qs3.
+    PhaseAg P (W2N curp2) regsD h3 ctxs2 qs2 ctxs3 qs3 /\
+    (irq_of (entry_ctxs (W2N curp) regs h1 ctxs) (W2N curp) = false)%bool.
 
 
 (** [NextRound] avec les memes temoins, plus les phases abstraites ; [regs] : registres du site de l'[ecall]. *)
@@ -165,10 +166,11 @@ Section ChainST.
         refine (diff_step (W2N curp1) _ _ ctxs1 ctxs2 Hc1lt Hlen1 Htrap2 _).
         exact (diff_step (W2N curp) _ _ ctxs ctxs1 Hcurlt Hlen Htrap1 D).
       - exists h1', ctxs1, qs1, curp1, (getRegs b_in2), h2', ctxs2, qs2, curp2, (getRegs b_in3), h3'.
-        refine (conj Hcur1o (conj Hcur2o (conj _ (conj _ _)))).
+        refine (conj Hcur1o (conj Hcur2o (conj _ (conj _ (conj _ _))))).
         + unfold PhaseAg. rewrite <- Hbr. exact Hag1k.
         + unfold PhaseAg. exact Hag2k.
-        + unfold PhaseAg. exact Hag3k. }
+        + unfold PhaseAg. exact Hag3k.
+        + rewrite <- Hbr. exact (irq_of_entry (W2N curp) (getRegs b_in1) h1' ctxs (lenok _ 3 _ _ Hlen eq_refl Hcurlt) (trapstate_nomci _ _ _ HTS1x b_in1 h1' Ht1)). }
     exists (c1_of (W2N curp)).
     exists m3, mc3, h23. refine (conj Hs3 _).
     (* le trap du premier cycle *)
