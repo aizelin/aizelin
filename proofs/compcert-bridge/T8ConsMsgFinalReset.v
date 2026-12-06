@@ -74,7 +74,7 @@ Variable Hm0 : Genv.init_mem (T8Cons.prog Hp) = Some m0.
 
 Theorem consumer_msg_final_reset (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
-  forall s0, StRet (fst (exec_list boot_head regs h)) KImageHex.img_mem xs_img2 nil (hboot h) s0 ->
+  forall s0, StRet (boot_regs regs h) KImageHex.img_mem xs_img2 nil (hboot h) s0 ->
   exists m mc h2, s0 = G0 m mc h2 /\
     runsToNonDet.runsTo XS s0 (fun s3 =>
       (PRSC (cs_of (Wd 0) ctxs_img qs_img) 0x3068 0x3030 s3 /\
@@ -96,7 +96,7 @@ Qed.
 (** Sans hypothese sur [s0] : [T8StRetWitness.stret_exists] fournit un [s0] qui verifie [StRet], et la conclusion tient pour lui. *)
 Theorem consumer_msg_final_reset_ex (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
-  exists s0, StRet (fst (exec_list boot_head regs h)) KImageHex.img_mem xs_img2 nil (hboot h) s0 /\
+  exists s0, StRet (boot_regs regs h) KImageHex.img_mem xs_img2 nil (hboot h) s0 /\
   exists m mc h2, s0 = G0 m mc h2 /\
     runsToNonDet.runsTo XS s0 (fun s3 =>
       (PRSC (cs_of (Wd 0) ctxs_img qs_img) 0x3068 0x3030 s3 /\
