@@ -20,7 +20,7 @@
   // n'a qu'une requête de donnée en vol, et les requêtes du chargement initial sont toutes des requêtes RAM).
   always @(*) if (f_ram_req_prev && f_req) assume (rq_addr_is_bram);
   always @(*) begin
-    // la fenêtre RAM : les adresses d'octets 0 .. 2^(LGSZW+2) - 1 (32 Kio pour LGSZW = 13)
+    // la fenêtre RAM : les adresses d'octets 0 .. 2^(LGSZW+2) - 1 (64 Kio pour LGSZW = 14)
     assert (rq_addr_is_bram == (mem_rq_addr < (32'd1 << (LGSZW + 2))));
     // les registres MMIO et la RAM sont disjoints
     assert (!(f_known_mmio && rq_addr_is_bram));

@@ -1,10 +1,10 @@
   // ---- Composition avec le vrai system.v (scripts/formal-system.py --compose, tâche full_prove) ----
   // Les trois hypothèses de top_props.v sur system.v deviennent des assertions. Pour l'induction, le compteur f_pend
   // (requêtes retirées, pas encore répondues) est relié à l'histoire visible depuis mkTop : une requête de la fenêtre
-  // RAM (32 Kio, LGSZW = 13 dans system.v) est servie le cycle suivant, un registre MMIO connu le cycle même, une
+  // RAM (64 Kio, LGSZW = 14 dans system.v) est servie le cycle suivant, un registre MMIO connu le cycle même, une
   // adresse hors des deux n'est jamais servie (f_lost : le cœur attend alors pour toujours — constat T6).
   wire [31:0] f_addr = rqs$D_OUT[68:37];
-  wire f_is_ram  = f_addr < 32'h00008000;
+  wire f_is_ram  = f_addr < 32'h00010000;
   wire f_is_mmio = (f_addr == 32'h10012008 || f_addr == 32'h1001200c || f_addr == 32'h10024018 ||
                     f_addr == 32'h10024048 || f_addr == 32'h1002404c || f_addr == 32'h10012038 ||
                     f_addr == 32'h02004000 || f_addr == 32'h02004004 ||
