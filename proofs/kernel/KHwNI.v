@@ -90,7 +90,7 @@ Definition HInvN (s : MPrivMachine) : Prop :=
 
 Theorem hw_system_ni :
   forall (t : list LabelT) (mFinal : KamiImplMachine),
-    Behavior (KamiRiscv.p4mm 12 15 Hi1 Hi2 img_vec) mFinal t ->
+    Behavior (KamiRiscv.p4mm 14 16 Hi1 Hi2 img_vec) mFinal t ->
     exists (t' : list KamiRiscvStep.Event) (s : MPrivMachine),
       KamiLabelSeqR t t' /\ HInvN s /\
       KamiRiscvStep.traces_related t' (RiscvMachine.getLog (getMachine (mpbase s))).

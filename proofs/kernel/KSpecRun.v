@@ -40,7 +40,7 @@ Existing Instance KCompile.mem32. Existing Instance KCompile.mem32_ok.
 Existing Instance KCompile.localsL32. Existing Instance KCompile.localsL32_ok.
 Existing Instance KCompile.RV32I_bitwidth.
 
-Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 12 15 img_vec).
+Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 14 16 img_vec).
 
 Theorem spec_run_inv (n : nat) (b : bool) (s' : MPrivMachine) :
   exec_steps n b kreset = Some s' -> HInvO s'.

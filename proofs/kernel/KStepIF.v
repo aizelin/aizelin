@@ -606,7 +606,7 @@ Qed.
 
 
 
-Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 12 15 img_vec).
+Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 14 16 img_vec).
 
 Theorem hinvQL_reset : HInvQL kreset.
 Proof.
@@ -624,12 +624,12 @@ Qed.
 (** ** Le théorème : le processeur pipeliné, depuis la mise sous tension, avec interruptions armées *)
 Theorem hw_system_Q_abs :
   forall (t : list LabelT) (mFinal : KamiImplMachine),
-    Behavior (KamiRiscv.p4mm 12 15 Hi1Q Hi2Q img_vec) mFinal t ->
+    Behavior (KamiRiscv.p4mm 14 16 Hi1Q Hi2Q img_vec) mFinal t ->
     exists (t' : list KamiRiscvStep.Event) (s : MPrivMachine),
       KamiLabelSeqR t t' /\ HInvQL s /\ KamiRiscvStep.traces_related t' (RiscvMachine.getLog (getMachine (mpbase s))).
 Proof.
   intros t mFinal Hb.
-  exact (p4mm_priv_sound 12 15 Hi1Q Hi2Q Hm1Q Hm2Q Hm3Q img_vec KCompile.localsL32_ok KCompile.mem32_ok
+  exact (p4mm_priv_sound 14 16 Hi1Q Hi2Q Hm1Q Hm2Q Hm3Q img_vec KCompile.localsL32_ok KCompile.mem32_ok
            HInvQL hinvQL_reset (fun s Hs b => hinvQL_step s Hs b) t mFinal Hb).
 Qed.
 Print Assumptions sysinvQL_reset.

@@ -107,13 +107,13 @@ Qed.
     caractères du message, et rien d'autre. *)
 Theorem p4mm_output_progress :
   forall (n : nat) (o : RegsT) (t : list LabelT),
-    Behavior (KamiRiscv.p4mm 12 15 Hi1 Hi2 img_vec) o t ->
+    Behavior (KamiRiscv.p4mm 14 16 Hi1 Hi2 img_vec) o t ->
     exists (o' : RegsT) (t' : list LabelT) (t2 : list KamiRiscvStep.Event) (j : nat),
-      Multistep (KamiRiscv.p4mm 12 15 Hi1 Hi2 img_vec) o o' t' /\
+      Multistep (KamiRiscv.p4mm 14 16 Hi1 Hi2 img_vec) o o' t' /\
       KamiLabelSeqR (t' ++ t) t2 /\ KamiRiscvStep.traces_related t2 (outlog j) /\ (n <= j)%nat.
 Proof.
   intros n o t Hb.
-  destruct (KamiHwProg.p4mm_spec_progress 12 15 Hi1 Hi2 Hm1 Hm2 Hm3 img_vec KCompile.localsL32_ok KCompile.mem32_ok
+  destruct (KamiHwProg.p4mm_spec_progress 14 16 Hi1 Hi2 Hm1 Hm2 Hm3 img_vec KCompile.localsL32_ok KCompile.mem32_ok
               HInvO (fun u => exists k, (n <= k)%nat /\ logOf u = outlog k)
               hinvO_reset (fun s Hs b => hinvO_step s Hs b) (fun s Hs => hinvO_ev n s Hs) o t Hb)
     as (o' & t' & s' & te & Hms & Hseq & Htr & k & Hk & Hlog).
@@ -126,11 +126,11 @@ Qed.
     caractères, pour tout [n]. *)
 Theorem hw_output_progress :
   forall (o : RegsT) (t : list LabelT),
-    Behavior (KamiRiscv.p4mm 12 15 Hi1 Hi2 img_vec) o t ->
+    Behavior (KamiRiscv.p4mm 14 16 Hi1 Hi2 img_vec) o t ->
     (exists (t2 : list KamiRiscvStep.Event) (j : nat),
         KamiLabelSeqR t t2 /\ KamiRiscvStep.traces_related t2 (outlog j)) /\
     (forall n : nat, exists (o' : RegsT) (t' : list LabelT) (t2 : list KamiRiscvStep.Event) (j : nat),
-        Multistep (KamiRiscv.p4mm 12 15 Hi1 Hi2 img_vec) o o' t' /\
+        Multistep (KamiRiscv.p4mm 14 16 Hi1 Hi2 img_vec) o o' t' /\
         KamiLabelSeqR (t' ++ t) t2 /\ KamiRiscvStep.traces_related t2 (outlog j) /\ (n <= j)%nat).
 Proof.
   intros o t Hb. split.

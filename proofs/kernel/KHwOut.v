@@ -165,7 +165,7 @@ Proof.
       [ intros r t (t0 & Ht0 & HP); exists t0; exact (conj Ht0 HP) | intros t (t0 & Ht0 & HP); exists t0; exact (conj Ht0 HP) ].
 Qed.
 
-Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 12 15 img_vec).
+Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 14 16 img_vec).
 
 Theorem hinvO_reset : HInvO kreset.
 Proof.
@@ -195,14 +195,14 @@ Qed.
 (** ** Le théorème : la sortie du processeur pipeliné, depuis la mise sous tension *)
 Theorem hw_output :
   forall (t : list LabelT) (mFinal : KamiImplMachine),
-    Behavior (KamiRiscv.p4mm 12 15 Hi1 Hi2 img_vec) mFinal t ->
+    Behavior (KamiRiscv.p4mm 14 16 Hi1 Hi2 img_vec) mFinal t ->
     exists (t' : list KamiRiscvStep.Event) (s : MPrivMachine) (j : nat),
       KamiLabelSeqR t t' /\ HInvO s /\
       KamiRiscvStep.traces_related t' (RiscvMachine.getLog (getMachine (mpbase s))) /\
       RiscvMachine.getLog (getMachine (mpbase s)) = outlog j.
 Proof.
   intros t mFinal Hb.
-  destruct (p4mm_priv_sound 12 15 Hi1 Hi2 Hm1 Hm2 Hm3 img_vec KCompile.localsL32_ok KCompile.mem32_ok
+  destruct (p4mm_priv_sound 14 16 Hi1 Hi2 Hm1 Hm2 Hm3 img_vec KCompile.localsL32_ok KCompile.mem32_ok
               HInvO hinvO_reset (fun s Hs b => hinvO_step s Hs b) t mFinal Hb) as (t' & s & Ht & Hs & Hr).
   destruct (hinvO_log s Hs) as (j & Hj).
   exists t', s, j. exact (conj Ht (conj Hs (conj Hr Hj))).

@@ -221,7 +221,7 @@ Proof.
   intros t Ht _ _. exact Ht.
 Qed.
 
-Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 12 15 img_vec).
+Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 14 16 img_vec).
 
 Definition s_shadow : MPrivMachine :=
   mkMPrivMachine (mkMetricRiscvMachine (withXAddrs xs_img2 (getMachine (mpbase kreset))) (getMetrics (mpbase kreset)))
@@ -260,20 +260,20 @@ Proof.
 Qed.
 
 (** ** Le théorème : le processeur pipeliné, depuis la mise sous tension, avec interruptions armées *)
-Lemma Hi1Q : 3 <= 12. Proof. lia. Qed.
-Lemma Hi2Q : 12 <= KamiProc.width - 2. Proof. cbv. discriminate. Qed.
-Lemma Hm1Q : 2 + 12 < 15. Proof. lia. Qed.
-Lemma Hm2Q : 15 <= KamiProc.width. Proof. cbv. discriminate. Qed.
-Lemma Hm3Q : 15 <= 16. Proof. lia. Qed.
+Lemma Hi1Q : 3 <= 14. Proof. lia. Qed.
+Lemma Hi2Q : 14 <= KamiProc.width - 2. Proof. cbv. discriminate. Qed.
+Lemma Hm1Q : 2 + 14 <= 16. Proof. lia. Qed.
+Lemma Hm2Q : 16 <= KamiProc.width. Proof. cbv. discriminate. Qed.
+Lemma Hm3Q : 16 <= 16. Proof. lia. Qed.
 
 Theorem hw_system_Q :
   forall (t : list LabelT) (mFinal : KamiImplMachine),
-    Behavior (KamiRiscv.p4mm 12 15 Hi1Q Hi2Q img_vec) mFinal t ->
+    Behavior (KamiRiscv.p4mm 14 16 Hi1Q Hi2Q img_vec) mFinal t ->
     exists (t' : list KamiRiscvStep.Event) (s : MPrivMachine),
       KamiLabelSeqR t t' /\ HInvQ s /\ KamiRiscvStep.traces_related t' (RiscvMachine.getLog (getMachine (mpbase s))).
 Proof.
   intros t mFinal Hb.
-  exact (p4mm_priv_sound 12 15 Hi1Q Hi2Q Hm1Q Hm2Q Hm3Q img_vec KCompile.localsL32_ok KCompile.mem32_ok
+  exact (p4mm_priv_sound 14 16 Hi1Q Hi2Q Hm1Q Hm2Q Hm3Q img_vec KCompile.localsL32_ok KCompile.mem32_ok
            HInvQ hinvQ_reset (fun s Hs b => hinvQ_step s Hs b) t mFinal Hb).
 Qed.
 

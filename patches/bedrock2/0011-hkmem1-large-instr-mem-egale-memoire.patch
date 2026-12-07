@@ -111,3 +111,12 @@ diff --git a/processor/src/processor/KamiRiscvStep.v b/processor/src/processor/K
      }
  
      intros.
+@@ -5060,7 +5060,7 @@
+              apply kamiXAddrs_isXAddr1_bound in H; apply N2Z.inj_lt in H
+            end.
+     apply combineBytes_word_removeXAddr with (xaddrs:= xaddrs); try assumption.
+-    all: rewrite <-Z_of_N_wordToN; etransitivity; eassumption.
++    all: rewrite <-Z_of_N_wordToN; eapply Z.lt_le_trans; eassumption.
+   Qed.
+ 
+   Lemma RiscvXAddrsSafe_removeXAddr_sound:

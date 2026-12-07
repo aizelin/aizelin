@@ -111,7 +111,7 @@ Qed.
     et, pour tout [n], toute exécution de la spécification depuis [s] atteint un état de journal [outlog k], [k >= n]. *)
 Theorem hw_output_live :
   forall (t : list LabelT) (mFinal : KamiImplMachine),
-    Behavior (KamiRiscv.p4mm 12 15 Hi1 Hi2 img_vec) mFinal t ->
+    Behavior (KamiRiscv.p4mm 14 16 Hi1 Hi2 img_vec) mFinal t ->
     exists (t' : list KamiRiscvStep.Event) (s : MPrivMachine) (j : nat),
       KamiLabelSeqR t t' /\ HInvO s /\
       KamiRiscvStep.traces_related t' (RiscvMachine.getLog (getMachine (mpbase s))) /\

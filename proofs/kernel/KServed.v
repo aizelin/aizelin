@@ -57,7 +57,7 @@ Existing Instance KCompile.RV32I_bitwidth.
 Local Notation word := (bits 32).
 Local Notation M := (free action result).
 
-Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 12 15 img_vec).
+Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 14 16 img_vec).
 
 Definition HInvOD (s : MPrivMachine) : Prop :=
   exists s0, XLeM s0 s /\ SysInvO s0 /\ Unch img_mem xs_img2 s0 /\ IrqOff s0 /\ Dom img_mem s0.
@@ -125,7 +125,7 @@ Qed.
     et dont le journal n'a que des écritures au port 0x1001200c. *)
 Theorem hw_served :
   forall (t : list LabelT) (mFinal : KamiImplMachine),
-    Behavior (KamiRiscv.p4mm 12 15 Hi1 Hi2 img_vec) mFinal t ->
+    Behavior (KamiRiscv.p4mm 14 16 Hi1 Hi2 img_vec) mFinal t ->
     exists (t' : list KamiRiscvStep.Event) (s : MPrivMachine) (j : nat),
       KamiLabelSeqR t t' /\ HInvOD s /\
       KamiRiscvStep.traces_related t' (RiscvMachine.getLog (getMachine (mpbase s))) /\
@@ -133,7 +133,7 @@ Theorem hw_served :
       (forall x : word, map.get (RiscvMachine.getMem (getMachine (mpbase s))) x <> None -> Zmod.unsigned x < 32768).
 Proof.
   intros t mFinal Hb.
-  destruct (p4mm_priv_sound 12 15 Hi1 Hi2 Hm1 Hm2 Hm3 img_vec KCompile.localsL32_ok KCompile.mem32_ok
+  destruct (p4mm_priv_sound 14 16 Hi1 Hi2 Hm1 Hm2 Hm3 img_vec KCompile.localsL32_ok KCompile.mem32_ok
               HInvOD hinvOD_reset (fun s Hs b => hinvOD_step s Hs b) t mFinal Hb) as (t' & s & Ht & Hs & Hr).
   assert (Hs' : HInvO s). { destruct Hs as (s0 & A & B & C & D & _). exists s0. exact (conj A (conj B (conj C D))). }
   destruct (hinvO_log s Hs') as (j & Hj).

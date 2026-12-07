@@ -115,7 +115,7 @@ Lemma get_riscvMemInit_img (k : word) :
 Proof.
   pose proof (bits.unsigned_range k ltac:(lia)) as R.
   destruct (Zmod.unsigned k <? 32768) eqn:E.
-  2: { refine (riscvMemInit_get_None 12 15 ltac:(lia) ltac:(lia) ltac:(cbv; discriminate) img_vec KCompile.mem32_ok k _). exact E. }
+  2: { refine (riscvMemInit_get_None 14 16 ltac:(lia) ltac:(lia) ltac:(cbv; discriminate) img_vec KCompile.mem32_ok k _). exact E. }
   apply Z.ltb_lt in E.
   assert (HN : Z.of_nat (2 ^ Z.to_nat 15) = 32768) by (vm_compute; reflexivity).
   cbv [riscvMemInit].

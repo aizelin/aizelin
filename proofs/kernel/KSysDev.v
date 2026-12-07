@@ -1,6 +1,6 @@
 (** * T6 : la fenêtre RAM et les registres de périphériques que [system.v] sert, comme prédicats Kami.
 
-    [inRamD] : tout ce qui n'est pas MMIO pour le processeur du projet, c'est-à-dire les adresses sous 2^15.
+    [inRamD] : tout ce qui n'est pas MMIO pour le processeur du projet, c'est-à-dire les adresses sous 2^16.
     [isDevD] : les dix registres de verif/formal/system_props.v (GPIO, SPI, CLINT). [HramD], [HdevD] : les deux
     hypothèses de [KSysMem.sysMem_refines_memAsync]. *)
 Require Import Coq.ZArith.ZArith Coq.Lists.List.
@@ -9,9 +9,9 @@ Require Import Kami.Syntax Kami.Semantics Kami.Notations.
 Require Import Kami.Ex.MemTypes Kami.Ex.SC.
 Require Import processor.KamiProc.
 
-Definition ammioD : AbsMMIO 32 := kami_AbsMMIO (Z.to_N 15).
+Definition ammioD : AbsMMIO 32 := kami_AbsMMIO (Z.to_N 16).
 
-(** La RAM : tout ce qui n'est pas MMIO, c'est-à-dire les adresses sous 2^15 (la fenêtre de [system.v]). *)
+(** La RAM : tout ce qui n'est pas MMIO, c'est-à-dire les adresses sous 2^16 (la fenêtre de [system.v]). *)
 Definition inRamD : IsMMIOT 32 := fun ty a => (!(@isMMIO _ ammioD ty a))%kami_expr.
 
 (** Les dix registres que [system.v] sert (verif/formal/system_props.v) : GPIO, SPI, CLINT. *)

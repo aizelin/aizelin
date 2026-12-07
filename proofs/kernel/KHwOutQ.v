@@ -477,7 +477,7 @@ Qed.
 
 
 
-Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 12 15 img_vec).
+Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 14 16 img_vec).
 
 Theorem hinvQO_reset (HP : H_prol_irqoff) : HInvQO kreset.
 Proof.
@@ -506,14 +506,14 @@ Qed.
     Même énoncé que [KHwOut.hw_output], sans [IrqOff] ; seule hypothèse ajoutée : [H_prol_irqoff] (prologue). *)
 Theorem hw_system_Q_out (HP : H_prol_irqoff) :
   forall (t : list LabelT) (mFinal : KamiImplMachine),
-    Behavior (KamiRiscv.p4mm 12 15 Hi1Q Hi2Q img_vec) mFinal t ->
+    Behavior (KamiRiscv.p4mm 14 16 Hi1Q Hi2Q img_vec) mFinal t ->
     exists (t' : list KamiRiscvStep.Event) (s : MPrivMachine) (j : nat),
       KamiLabelSeqR t t' /\ HInvQO s /\
       KamiRiscvStep.traces_related t' (RiscvMachine.getLog (getMachine (mpbase s))) /\
       RiscvMachine.getLog (getMachine (mpbase s)) = outlog j.
 Proof.
   intros t mFinal Hb.
-  destruct (p4mm_priv_sound 12 15 Hi1Q Hi2Q Hm1Q Hm2Q Hm3Q img_vec KCompile.localsL32_ok KCompile.mem32_ok
+  destruct (p4mm_priv_sound 14 16 Hi1Q Hi2Q Hm1Q Hm2Q Hm3Q img_vec KCompile.localsL32_ok KCompile.mem32_ok
               HInvQO (hinvQO_reset HP) (fun s Hs b => hinvQO_step s Hs b) t mFinal Hb) as (t' & s & Ht & Hs & Hr).
   destruct (hinvQO_log s Hs) as (j & Hj).
   exists t', s, j. exact (conj Ht (conj Hs (conj Hr Hj))).
