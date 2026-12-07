@@ -31,8 +31,8 @@ Existing Instance KCompile.RV32I_bitwidth.
 Lemma trapsite_agree pcE (r r' : @Interface.map.rep Z (bits 32) KCompile.localsL32) :
   C.RegAgree r r' -> TrapSite pcE r -> TrapSite pcE r'.
 Proof.
-  intros H Hs. unfold TrapSite, SendRp, YieldRp, RecvRp, CYieldRp, IdleRp in Hs |- *.
-  try rewrite <- (H 17); try rewrite <- (H 1); try rewrite <- (H 8).
+  intros H Hs. unfold TrapSite, SendRp, YieldRp, RecvRp, CYieldRp, RelRecvRp, RelSendRp in Hs |- *.
+  try rewrite <- (H 17); try rewrite <- (H 1); try rewrite <- (H 8); try rewrite <- (H 10); try rewrite <- (H 11).
   exact Hs.
 Qed.
 

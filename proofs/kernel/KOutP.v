@@ -89,7 +89,7 @@ Lemma site_match pcE n (r : regsT) :
   pcE = psite n /\ (psite n = 0x2074 -> SendRp r) /\ (psite n = 0x2094 -> YieldRp r).
 Proof.
   intros E HS. destruct (psite_cases n) as [Hq | Hq]; rewrite Hq in E |- *;
-  destruct HS as [(-> & Hs) | [(-> & Hs) | [(-> & Hs) | [(-> & Hs) | ([-> | ->] & Hs)] ] ] ];
+  destruct HS as [(-> & Hs) | [(-> & Hs) | [(-> & Hs) | [(-> & Hs) | [(-> & Hs) | (-> & Hs)] ] ] ] ];
   unfold regToZ_unsigned, pcZ in E; rewrite !unsigned_ZToReg32 in E by lia; vm_compute in E;
   first [ (exfalso; lia) | (refine (conj eq_refl (conj _ _)); intro Hc; first [exact Hs | (exfalso; lia)]) ].
 Qed.
