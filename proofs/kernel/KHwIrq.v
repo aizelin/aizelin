@@ -98,7 +98,7 @@ Qed.
 
 (** ** Les 4 octets de l'image à une adresse exécutable *)
 Lemma img_load4 (a : word) :
-  Zmod.unsigned a + 3 < 32768 ->
+  Zmod.unsigned a + 3 < 65536 ->
   Map.Memory.load_bytes img_mem a 4 =
     Some [img_byte (Z.to_nat (Zmod.unsigned a)); img_byte (Z.to_nat (Zmod.unsigned a) + 1);
           img_byte (Z.to_nat (Zmod.unsigned a) + 2); img_byte (Z.to_nat (Zmod.unsigned a) + 3)].
@@ -108,7 +108,7 @@ Proof.
   assert (G : forall k, (k < 4)%nat ->
             map.get img_mem (Zmod.add a (Zmod.of_Z _ (Z.of_nat k))) = Some (img_byte (Z.to_nat (Zmod.unsigned a) + k))).
   { intros k Hk. rewrite get_img_mem, unsigned_add_small by lia.
-    destruct (Zmod.unsigned a + Z.of_nat k <? 32768) eqn:E; [|apply Z.ltb_ge in E; lia].
+    destruct (Zmod.unsigned a + Z.of_nat k <? 65536) eqn:E; [|apply Z.ltb_ge in E; lia].
     f_equal. f_equal. lia. }
   rewrite (G 0%nat), (G 1%nat), (G 2%nat), (G 3%nat) by lia.
   rewrite Nat.add_0_r. reflexivity.
@@ -119,7 +119,7 @@ Theorem img_fetch (a : word) :
   exists v, Memory.load_bytes 4 img_mem a = Some v /\ ~ MieW (decode RV32IM (Zmod.unsigned v)).
 Proof.
   intros Hx. destruct (window_of_X4 a Hx) as (r & Hr & H1 & H2).
-  assert (Hb : Zmod.unsigned a + 3 < 32768).
+  assert (Hb : Zmod.unsigned a + 3 < 65536).
   { cbn in Hr. repeat (destruct Hr as [E|Hr]; [ subst r; cbn [fst snd] in H2; lia | ]). contradiction. }
   cbv [Map.Memory.load_Z]. rewrite (img_load4 a Hb).
   eexists. split; [reflexivity|].
