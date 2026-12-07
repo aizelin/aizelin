@@ -1,3 +1,26 @@
+diff --git a/processor/src/processor/Consistency.v b/processor/src/processor/Consistency.v
+--- a/processor/src/processor/Consistency.v
++++ b/processor/src/processor/Consistency.v
+@@ -181,7 +181,7 @@
+     reflexivity.
+   Qed.
+ 
+-  Hypothesis (Hkmem: 2 + instrMemSizeLg < memSizeLg <= width).
++  Hypothesis (Hkmem: 2 + instrMemSizeLg <= memSizeLg <= width).
+ 
+   Lemma getmany_of_tuple_combineBytes_consistent:
+     forall kmem rmem rpc,
+@@ -193,8 +193,8 @@
+   Proof.
+     intros.
+ 
+-    assert (Z.pow 2 (Z.of_nat (2 + ninstrMemSizeLg)) < Z.pow 2 memSizeLg) as Hkmemp
+-        by (apply Z.pow_lt_mono_r; lia).
++    assert (Z.pow 2 (Z.of_nat (2 + ninstrMemSizeLg)) <= Z.pow 2 memSizeLg) as Hkmemp
++        by (apply Z.pow_le_mono_r; lia).
+ 
+     assert (Z.ltb (Zmod.unsigned rpc) (Z.pow 2 memSizeLg) = true) as Hrpc0.
+     { destruct H0 as [? _].
 diff --git a/processor/src/processor/KamiHwProg.v b/processor/src/processor/KamiHwProg.v
 --- a/processor/src/processor/KamiHwProg.v
 +++ b/processor/src/processor/KamiHwProg.v
