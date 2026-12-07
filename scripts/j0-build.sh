@@ -112,6 +112,8 @@ echo "==> bedrock2 : fence n'écrit pas rd (x0 côté Kami), le cas fence/CSR de
 apply_patch "$bdir" "$root/patches/bedrock2/0009-isa-conf-fence-sans-rd-dans-t-user.patch"
 echo "==> bedrock2 : RAM du système de 64 Kio, LGSZW = 14 (jalon 6b, décision D1)"
 apply_patch "$bdir" "$root/patches/bedrock2/0010-ram-systeme-lgszw-14.patch"
+echo "==> bedrock2 : instrMemSizeLg + 2 <= memSizeLg (Hkmem1 affaiblie, memoire d instructions = memoire, jalon 6b)"
+apply_patch "$bdir" "$root/patches/bedrock2/0011-hkmem1-large-instr-mem-egale-memoire.patch"
 echo "==> bedrock2 : plateforme privilégiée, spécification des traps et recollement T-priv (J3b/A2, proofs/priv)"
 bash "$root/scripts/mk-priv-bridge.sh" "$root"
 
