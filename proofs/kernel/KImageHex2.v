@@ -183,7 +183,7 @@ Qed.
 
 Lemma W32 : 0 < 32. Proof. lia. Qed.
 
-Lemma img_dom : forall k, map.get img_mem k <> None -> Zmod.unsigned k < 32768.
+Lemma img_dom : forall k, map.get img_mem k <> None -> Zmod.unsigned k < 65536.
 Proof.
   intros k Hk. unfold img_mem in Hk.
   pose proof (proj1 (@map.get_of_list_word_at_domain 32 W32 _ _ KCompile.mem32_ok (Wd 0) img_bytes k) Hk) as H.
@@ -238,7 +238,7 @@ Proof.
         intros k Hk. transitivity (@None byte).
         -- apply get_none_of_not. intros Hn. exact (notMMIO k (img_dom k Hn) Hk).
         -- symmetry. apply map.get_empty.
-      * intros k. destruct (Z_lt_dec (Zmod.unsigned k) 32768) as [Hlt|Hge].
+      * intros k. destruct (Z_lt_dec (Zmod.unsigned k) 65536) as [Hlt|Hge].
         -- right. exact (notMMIO k Hlt).
         -- left. intro Hk. exact (Hge (xs_img_lt k Hk)).
   - exact img_UHi.

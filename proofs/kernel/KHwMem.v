@@ -55,32 +55,32 @@ Qed.
 (** ** Le contenu initial de la mémoire de Kami : les octets de l'image *)
 Definition img_byte (i : nat) : byte := nth i img_bytes Byte.x00.
 
-Definition img_vec : Vec (ConstT (Bit MemTypes.BitsPerByte)) 15 :=
-  vec_of_fun 15 (fun i => ConstBit (Zmod.of_Z _ (byte.unsigned (img_byte i)))).
+Definition img_vec : Vec (ConstT (Bit MemTypes.BitsPerByte)) 16 :=
+  vec_of_fun 16 (fun i => ConstBit (Zmod.of_Z _ (byte.unsigned (img_byte i)))).
 
-Lemma eval_img_vec (w : Kami.Lib.Word.word 15) :
-  evalConstT (kamiMemInit 15 img_vec) w = Zmod.of_Z _ (byte.unsigned (img_byte (Z.to_nat (Zmod.unsigned w)))).
+Lemma eval_img_vec (w : Kami.Lib.Word.word 16) :
+  evalConstT (kamiMemInit 16 img_vec) w = Zmod.of_Z _ (byte.unsigned (img_byte (Z.to_nat (Zmod.unsigned w)))).
 Proof.
   cbv [kamiMemInit img_vec]. cbn [evalConstT].
   rewrite mapVec_vec_of_fun, evalVec_vec_of_fun. reflexivity.
 Qed.
 
-Lemma img_byte_nth (i : nat) : Z.of_nat i < 32768 -> nth_error img_bytes i = Some (img_byte i).
+Lemma img_byte_nth (i : nat) : Z.of_nat i < 65536 -> nth_error img_bytes i = Some (img_byte i).
 Proof.
   intros Hi. unfold img_byte. apply nth_error_nth'.
   pose proof img_bytes_length. lia.
 Qed.
 
-Lemma img_byte_none (i : nat) : 32768 <= Z.of_nat i -> nth_error img_bytes i = None.
+Lemma img_byte_none (i : nat) : 65536 <= Z.of_nat i -> nth_error img_bytes i = None.
 Proof. intros Hi. apply nth_error_None. pose proof img_bytes_length. lia. Qed.
 
 (** La RAM de l'image, adresse par adresse. *)
 Lemma get_img_mem (k : word) :
-  map.get img_mem k = if Zmod.unsigned k <? 32768 then Some (img_byte (Z.to_nat (Zmod.unsigned k))) else None.
+  map.get img_mem k = if Zmod.unsigned k <? 65536 then Some (img_byte (Z.to_nat (Zmod.unsigned k))) else None.
 Proof.
   unfold img_mem. rewrite (@map.get_of_list_word_at 32 W32 _ _ KCompile.mem32_ok (Wd 0) img_bytes k), sub_Wd0.
   pose proof (bits.unsigned_range k ltac:(lia)) as R.
-  destruct (Zmod.unsigned k <? 32768) eqn:E.
+  destruct (Zmod.unsigned k <? 65536) eqn:E.
   - apply Z.ltb_lt in E. apply img_byte_nth. lia.
   - apply Z.ltb_ge in E. apply img_byte_none. lia.
 Qed.
@@ -102,29 +102,29 @@ Proof.
 Qed.
 
 Lemma unsigned_natToWord15 (z : Z) :
-  0 <= z < 32768 -> Zmod.unsigned (Kami.Lib.Word.natToWord (Z.to_nat 15) (Z.to_nat z)) = z.
+  0 <= z < 65536 -> Zmod.unsigned (Kami.Lib.Word.natToWord (Z.to_nat 16) (Z.to_nat z)) = z.
 Proof.
   intros Hz. cbv [Kami.Lib.Word.natToWord]. rewrite Zmod.unsigned_of_Z, Z2Nat.id by lia.
-  apply Z.mod_small. change (2 ^ Z.of_nat (Z.to_nat 15)) with 32768. lia.
+  apply Z.mod_small. change (2 ^ Z.of_nat (Z.to_nat 16)) with 65536. lia.
 Qed.
 
 (** La mémoire riscv-coq associée à [img_vec], adresse par adresse. *)
 Lemma get_riscvMemInit_img (k : word) :
-  map.get (riscvMemInit 15 img_vec) k =
-    if Zmod.unsigned k <? 32768 then Some (img_byte (Z.to_nat (Zmod.unsigned k))) else None.
+  map.get (riscvMemInit 16 img_vec) k =
+    if Zmod.unsigned k <? 65536 then Some (img_byte (Z.to_nat (Zmod.unsigned k))) else None.
 Proof.
   pose proof (bits.unsigned_range k ltac:(lia)) as R.
-  destruct (Zmod.unsigned k <? 32768) eqn:E.
+  destruct (Zmod.unsigned k <? 65536) eqn:E.
   2: { refine (riscvMemInit_get_None 14 16 ltac:(lia) ltac:(lia) ltac:(cbv; discriminate) img_vec KCompile.mem32_ok k _). exact E. }
   apply Z.ltb_lt in E.
-  assert (HN : Z.of_nat (2 ^ Z.to_nat 15) = 32768) by (vm_compute; reflexivity).
+  assert (HN : Z.of_nat (2 ^ Z.to_nat 16) = 65536) by (vm_compute; reflexivity).
   cbv [riscvMemInit].
   erewrite map.get_of_list_In_NoDup; [reflexivity | | ].
   - rewrite map_map. cbn [fst].
     apply NoDup_map_on; [| apply seq_NoDup].
     intros x y Hx Hy Hxy. apply in_seq in Hx, Hy.
-    assert (Hx2 : Z.of_nat x < 32768) by (rewrite <- HN; apply Nat2Z.inj_lt; lia).
-    assert (Hy2 : Z.of_nat y < 32768) by (rewrite <- HN; apply Nat2Z.inj_lt; lia).
+    assert (Hx2 : Z.of_nat x < 65536) by (rewrite <- HN; apply Nat2Z.inj_lt; lia).
+    assert (Hy2 : Z.of_nat y < 65536) by (rewrite <- HN; apply Nat2Z.inj_lt; lia).
     assert (H232 : 2 ^ Z.of_nat (Z.to_nat width) = 4294967296) by reflexivity.
     apply (f_equal Zmod.unsigned) in Hxy. rewrite !Zmod.unsigned_of_Z in Hxy.
     rewrite !Z.mod_small in Hxy by (rewrite H232; lia). lia.
@@ -140,7 +140,7 @@ Proof.
     + apply in_seq. split; [lia|]. apply Nat2Z.inj_lt. rewrite Nat2Z.inj_add, HN, Z2Nat.id by lia. lia.
 Qed.
 
-Theorem riscvMemInit_img : riscvMemInit 15 img_vec = img_mem.
+Theorem riscvMemInit_img : riscvMemInit 16 img_vec = img_mem.
 Proof.
   apply map.map_ext. intros k. rewrite get_riscvMemInit_img, get_img_mem. reflexivity.
 Qed.

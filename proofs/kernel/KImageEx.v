@@ -2,7 +2,7 @@
 
     On assemble, pièce par pièce (voir [KExist.v]), une mémoire qui satisfait [Fk imgP … * R] avec les adresses de
     [scripts/mk-image.py] : code du noyau, pile, arguments, code d'entrée / tremplin / sortie, code des programmes
-    utilisateur, structures de données de l'ordonnanceur ; [R] est la RAM utilisateur [0x4000, 0x8000). *)
+    utilisateur, structures de données de l'ordonnanceur ; [R] est la RAM utilisateur [0x4000, 0x10000). *)
 
 Require Import Coq.Lists.List.
 Require Import Coq.Lists.List.
@@ -258,12 +258,12 @@ Proof.
   repeat match goal with H : _ \/ _ |- _ => destruct H end; lia.
 Qed.
 
-Definition Rimg : mem32 -> Prop := compiler.LowerPipeline.ptsto_bytes (Wd 0x4000) (List.repeat (byte.of_Z 0) 16384).
+Definition Rimg : mem32 -> Prop := compiler.LowerPipeline.ptsto_bytes (Wd 0x4000) (List.repeat (byte.of_Z 0) 49152).
 
-Lemma E_Rimg : Ex (Ur 16384 32768) Rimg.
+Lemma E_Rimg : Ex (Ur 16384 65536) Rimg.
 Proof.
   unfold Rimg.
-  pose proof (ex_bytes_at 16384 (List.repeat (byte.of_Z 0) 16384) ltac:(lia) ltac:(rewrite repeat_length; vm_compute; reflexivity)) as E.
+  pose proof (ex_bytes_at 16384 (List.repeat (byte.of_Z 0) 49152) ltac:(lia) ltac:(rewrite repeat_length; vm_compute; reflexivity)) as E.
   rewrite repeat_length in E. exact E.
 Qed.
 
@@ -284,7 +284,7 @@ Proof.
   repeat match goal with H : _ \/ _ |- _ => destruct H end; lia.
 Qed.
 
-Lemma E_boot_mem : Ex (Ur 0 32768) (sep Fk_img Rimg).
+Lemma E_boot_mem : Ex (Ur 0 65536) (sep Fk_img Rimg).
 Proof.
   pose proof (Ex_sep _ _ _ _ E_fk E_Rimg ltac:(dj)) as E.
   eapply Ex_mono; [|exact E]. intros x Hx. unfold Ur in *.
@@ -331,17 +331,17 @@ Proof.
     + destruct (IH H) as [v Hv]. exists v. rewrite map.get_put_diff by (intro Hc; apply Hne; symmetry; exact Hc). exact Hv.
 Qed.
 
-Lemma notMMIO x : Zmod.unsigned x < 32768 -> ~ isMMIOAddr x.
+Lemma notMMIO x : Zmod.unsigned x < 65536 -> ~ isMMIOAddr x.
 Proof.
   intros H. cbv [isMMIOAddr]. cbn [FE310CSemantics.isMMIOAddr]. unfold isOTP, isPRCI, isGPIO0, isUART0, isSPI1.
   intros Hd. destruct Hd as [ Hd | [ Hd | [ Hd | [ Hd | Hd ] ] ] ];
     destruct Hd as [Hlo Hhi]; pose proof (Z.le_lt_trans _ _ _ Hlo H) as C; lia.
 Qed.
 
-Lemma get_Rimg : forall (m2 : mem32) k, Rimg m2 -> 0 <= k < 16384 -> exists v, map.get m2 (Zmod.add (Wd 0x4000) (Zmod.of_Z (2 ^ 32) k)) = Some v.
+Lemma get_Rimg : forall (m2 : mem32) k, Rimg m2 -> 0 <= k < 49152 -> exists v, map.get m2 (Zmod.add (Wd 0x4000) (Zmod.of_Z (2 ^ 32) k)) = Some v.
 Proof.
   intros m2 k H Hk. unfold Rimg in H.
-  pose proof (get_ptsto_bytes _ _ m2 H k ltac:(rewrite repeat_length; change (Z.of_nat 16384) with 16384; lia)) as G.
+  pose proof (get_ptsto_bytes _ _ m2 H k ltac:(rewrite repeat_length; change (Z.of_nat 49152) with 49152; lia)) as G.
   eexists. exact G.
 Qed.
 
@@ -361,7 +361,7 @@ Proof.
   apply in_seq in Hn. pose proof (Z2Nat.id (hi - lo) ltac:(lia)). rewrite unsigned_Wd' by lia. lia.
 Qed.
 
-Lemma xs_img_lt x : In x xs_img -> Zmod.unsigned x < 32768.
+Lemma xs_img_lt x : In x xs_img -> Zmod.unsigned x < 65536.
 Proof.
   unfold xs_img. repeat rewrite in_app_iff. intros H.
   repeat match goal with H : _ \/ _ |- _ => destruct H as [H | H] end.
@@ -372,7 +372,7 @@ Lemma dynboot_img : exists m0 : RiscvMachine.RiscvMachine,
   DynBoot imgP (Wd 0) ctxs_img qs_img Rimg m0 /\ UHi (RiscvMachine.getMem m0).
 Proof.
   destruct E_boot_mem as (Hdom & m & Hm).
-  assert (Hdm : forall x, map.get m x <> None -> Zmod.unsigned x < 32768).
+  assert (Hdm : forall x, map.get m x <> None -> Zmod.unsigned x < 65536).
   { intros x Hx. pose proof (Hdom m Hm x Hx) as H. unfold Ur in H. lia. }
   destruct Hm as (m1 & m2 & Hsp & H1 & H2).
   assert (Hm : (sep Fk_img Rimg) m) by (exists m1, m2; exact (conj Hsp (conj H1 H2))).
@@ -391,7 +391,7 @@ Proof.
     + cbn [RiscvMachine.getMem RiscvMachine.getXAddrs]. split.
       * intros k Hk. rewrite map.get_empty. cbn [RiscvMachine.getMem]. destruct (map.get m k) eqn:E; [|reflexivity].
         exfalso. apply (notMMIO k); [apply Hdm; rewrite E; discriminate|exact Hk].
-      * intros k. destruct (Z_lt_dec (Zmod.unsigned k) 32768) as [Hlt|Hge].
+      * intros k. destruct (Z_lt_dec (Zmod.unsigned k) 65536) as [Hlt|Hge].
         -- right. exact (notMMIO k Hlt).
         -- left. intro Hk. exact (Hge (xs_img_lt k Hk)).
   - cbn [RiscvMachine.getMem]. split.

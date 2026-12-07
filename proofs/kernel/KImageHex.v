@@ -56,7 +56,7 @@ Local Notation bytes_at l a := (map.of_list_word_at a l).
 Definition img_bytes : list byte := List.concat (List.map (fun w => le_split 4 w) img_words).
 
 (** (énoncé dans Z : un littéral [nat] de cette taille fait déborder la pile du vérificateur) *)
-Lemma img_bytes_length : Z.of_nat (length img_bytes) = 32768.
+Lemma img_bytes_length : Z.of_nat (length img_bytes) = 65536.
 Proof. vm_compute. reflexivity. Qed.
 
 (** La RAM remplie avec l'image, à partir de l'adresse 0. *)
@@ -71,7 +71,7 @@ Definition words_bytes (ws : list word) : list byte :=
 (** Les octets [a, b) de l'image elle-même (pour les parties qui ne sont pas décrites par [Fk]). *)
 Definition slice (a b : Z) : list byte := List.firstn (Z.to_nat (b - a)) (List.skipn (Z.to_nat a) img_bytes).
 
-(** Le découpage, dans l'ordre des adresses, de 0 à 0x8000 : les morceaux de [Fk_img] et les trous. *)
+(** Le découpage, dans l'ordre des adresses, de 0 à 0x10000 : les morceaux de [Fk_img] et les trous. *)
 Definition img_segs : list (Z * list byte) := [
   (0x000, slice 0 0x60);
   (0x60, prog_bytes (snip_prog cfgP0));
@@ -108,7 +108,7 @@ Definition img_segs : list (Z * list byte) := [
   (0x20A0, msg_bytes);
   (0x20B5, slice 0x20B5 0x3000);
   (0x3000, prog_bytes cons_prog);
-  (0x307C, slice 0x307C 0x8000) ].
+  (0x307C, slice 0x307C 0x10000) ].
 
 (** Égalité booléenne de deux listes d'octets, récursive terminale : [vm_compute] ne produit alors qu'un
     booléen (une liste normalisée de 32 768 octets ferait déborder la pile à la lecture du résultat). *)
@@ -332,7 +332,7 @@ Definition R_img : mem32 -> Prop :=
   (sep (bytes_at (slice 0x1C14 0x2000) (Wd 0x1C14))
   (sep (bytes_at (slice 0x209C 0x20A0) (Wd 0x209C))
   (sep (bytes_at (slice 0x20B5 0x3000) (Wd 0x20B5))
-       (bytes_at (slice 0x307C 0x8000) (Wd 0x307C))))))))))))))))).
+       (bytes_at (slice 0x307C 0x10000) (Wd 0x307C))))))))))))))))).
 
 (** [Fk_img] où la pile du noyau est donnée par ses octets (au lieu de « n'importe quels octets »). *)
 Definition Aker_img' : mem32 -> Prop :=
@@ -406,7 +406,7 @@ Definition pieces : list (mem32 -> Prop) := [
   compiler.LowerPipeline.ptsto_bytes (Wd 0x20A0) msg_bytes;
   at_ (slice 0x20B5 0x3000) (Wd 0x20B5);
   compiler.SeparationLogic.program RV32IM (Wd 0x3000) cons_prog;
-  at_ (slice 0x307C 0x8000) (Wd 0x307C) ].
+  at_ (slice 0x307C 0x10000) (Wd 0x307C) ].
 
 Fixpoint plist (ps : list (mem32 -> Prop)) : mem32 -> Prop :=
   match ps with

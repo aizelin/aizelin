@@ -126,7 +126,7 @@ Qed.
 
 Definition xs_img2 : list word := rangeW 0 88 ++ xs_img.
 
-Lemma xs_img2_lt x : In x xs_img2 -> Zmod.unsigned x < 32768.
+Lemma xs_img2_lt x : In x xs_img2 -> Zmod.unsigned x < 65536.
 Proof.
   unfold xs_img2. rewrite in_app_iff. intros [H|H].
   - pose proof (In_rangeW_rev 0 88 x ltac:(lia) ltac:(lia) ltac:(lia) H). lia.
@@ -187,7 +187,7 @@ Proof.
       * intros k Hk. transitivity (@None byte).
         -- apply get_none_of_not. intros Hn. exact (notMMIO k (img_dom k Hn) Hk).
         -- symmetry. apply map.get_empty.
-      * intros k. destruct (Z_lt_dec (Zmod.unsigned k) 32768) as [Hlt|Hge].
+      * intros k. destruct (Z_lt_dec (Zmod.unsigned k) 65536) as [Hlt|Hge].
         -- right. exact (notMMIO k Hlt).
         -- left. intro Hk. exact (Hge (xs_img2_lt k Hk)).
   - exact img_UHi.
