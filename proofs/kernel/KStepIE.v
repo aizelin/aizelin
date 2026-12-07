@@ -227,14 +227,14 @@ Definition s_shadow : MPrivMachine :=
   mkMPrivMachine (mkMetricRiscvMachine (withXAddrs xs_img2 (getMachine (mpbase kreset))) (getMetrics (mpbase kreset)))
                  (mpcsrs kreset) (mpmode kreset).
 
-Lemma xs_img2_kami : incl xs_img2 (kamiXAddrs 12).
+Lemma xs_img2_kami : incl xs_img2 (kamiXAddrs 14).
 Proof.
   intros x Hx. destruct (KHwMie.xs_img2_in x Hx) as (r & Hr & Hb).
   assert (Hlt : Zmod.unsigned x < 12412).
   { cbn in Hr. repeat (destruct Hr as [E|Hr]; [ subst r; cbn [fst snd] in Hb; lia | ]). contradiction. }
   apply alignedXAddrsRange_zero_bound_in.
-  assert (E : N.of_nat (instrMemSize 12) = 16384%N) by (vm_compute; reflexivity).
-  rewrite E. assert (H16 : (Z.to_N (Zmod.unsigned x) < 16384)%N) by (pose proof (bits.unsigned_range x ltac:(lia)); lia). exact H16.
+  assert (E : N.of_nat (instrMemSize 14) = 65536%N) by (vm_compute; reflexivity).
+  rewrite E. assert (H16 : (Z.to_N (Zmod.unsigned x) < 65536)%N) by (pose proof (bits.unsigned_range x ltac:(lia)); lia). exact H16.
 Qed.
 
 Lemma regs_init_kami : compiler.regs_initialized.regs_initialized (@riscvRegsInit KCompile.localsL32).
