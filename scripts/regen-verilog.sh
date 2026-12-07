@@ -54,8 +54,12 @@ python3 "$root/scripts/patch-top-bsv.py" "$work/bsv/Top.bsv" "$work/bsv/Proc.bsv
 ( cd "$work/bsv" && mkdir -p Kami/Ext/BluespecFrontEnd/verilog && cp MulDiv.bsv Kami/Ext/BluespecFrontEnd/verilog/   && patch -p1 < "$root/patches/kami/0005-muldiv-diviseurs-de-largeur-n.patch" > /dev/null   && cp Kami/Ext/BluespecFrontEnd/verilog/MulDiv.bsv MulDiv.bsv && rm -rf Kami )
 # NON VÉRIFIÉ : SimpleBRAM.bsv est absent de la branche rv32i (le Makefile de Kami l'exige) ; on le
 # prend dans l'historique de Kami, version qui ne charge pas de fichier .hex.
+# SIMPLEBRAM_SRC : copie locale de ce fichier (clone sans historique Git de Kami, p. ex. arbre copié hors du dépôt).
+if [ -n "${SIMPLEBRAM_SRC-}" ]; then cp "$SIMPLEBRAM_SRC" "$work/bsv/SimpleBRAM.bsv"
+else
 git -C "$kami" cat-file -e "${KAMI_SIMPLEBRAM_REV}^{commit}" 2>/dev/null || git -C "$kami" fetch -q --unshallow || true
 git -C "$kami" show "${KAMI_SIMPLEBRAM_REV}:Kami/Ext/BluespecFrontEnd/verilog/SimpleBRAM.bsv" > "$work/bsv/SimpleBRAM.bsv"
+fi
 sed -i "s/Bram#(Bit#(10), Bit#(32))/Bram#(Bit#(${IADDR}), Bit#(32))/" "$work/bsv/SimpleBRAM.bsv"
 
 echo "==> bsc ${BSC_TAG}"
@@ -65,7 +69,7 @@ cp "$work/bsv/mkTop.v" "$work/bsv/mkBramInst.v" "$out/"
 {
   echo "Verilog régénéré le $(date -u +%Y-%m-%dT%H:%MZ)"
   echo "bsc : $(bsc -v 2>&1 | head -1)"
-  echo "Kami (sous-module) : $(git -C "$kami" rev-parse HEAD)"
+  echo "Kami (sous-module) : $(git -C "$kami" rev-parse HEAD 2>/dev/null || echo "${KAMI_REV_FALLBACK:-inconnu}")"
   echo "SimpleBRAM.bsv : Kami ${KAMI_SIMPLEBRAM_REV}"
   ( cd "$out" && sha256sum mkTop.v mkBramInst.v )
   ( cd "$work/bsv" && sha256sum Proc.bsv Top.bsv SimpleBRAM.bsv )
