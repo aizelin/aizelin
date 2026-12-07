@@ -18,7 +18,7 @@ Require Import riscv.Utility.Utility riscv.Spec.Machine.
 Require Import riscv.Platform.Memory riscv.Platform.RiscvMachine.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Platform.MetricLogging.
 Require Import KCompile KImageStat KImageEx KImageHex KImageHex2 KReset KHwMem KHwMie KHwInvI KUserPC KIrqPhase KIrqDrive.
-Require Import KChain6 KChain8 KUCon KStepIA KNodeInv KUserAl KNodeInvA KLogU KMemU KNodeInvL.
+Require Import KOwnHi KChain6 KChain8 KUCon KStepIA KNodeInv KUserAl KNodeInvA KLogU KMemU KNodeInvL.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelPhase processor.KernelUnch
   processor.KernelMie processor.KernelMieRun processor.KernelConf2 processor.KernelConf processor.KernelUserCsr
   processor.KernelUProd processor.KernelUSys processor.KernelUSysR processor.Transfer processor.KernelUserNI
@@ -58,9 +58,9 @@ Proof.
   rewrite Eu in H. unfold Win. cbv [of_hw r_pmpcfg0]. exact H.
 Qed.
 
-(** [m'] a le domaine de [m] et, hors de [OwnSt c], ses octets. *)
+(** [m'] a le domaine de [m] et, hors de [OwnStH c] (la pile du processus et la RAM haute de 6b), ses octets. *)
 Definition RelM (c : Z) (m m' : mem32) : Prop :=
-  map.same_domain m m' /\ forall x : word, ~ OwnSt c x -> map.get m' x = map.get m x.
+  map.same_domain m m' /\ forall x : word, ~ OwnStH c x -> map.get m' x = map.get m x.
 
 Lemma RelM_refl c m : RelM c m m.
 Proof. exact (conj (map.same_domain_refl _) (fun _ _ => eq_refl)). Qed.
@@ -82,8 +82,8 @@ Proof. intros E. unfold Rel. rewrite E. exact (RelM_refl _ _). Qed.
 Lemma Rel_trans c b1 b2 b3 : Rel c b1 b2 -> Rel c b2 b3 -> Rel c b1 b3.
 Proof. exact (RelM_trans c _ _ _). Qed.
 
-(** Aucun octet de RAM au-dessus de 0x8000. *)
-Definition HiNoneM (m : mem32) : Prop := forall x : word, 0x8000 <= Zmod.unsigned x -> map.get m x = None.
+(** Aucun octet de RAM à partir de 0x10000 (la RAM de 6b fait 64 Kio). *)
+Definition HiNoneM (m : mem32) : Prop := forall x : word, 0x10000 <= Zmod.unsigned x -> map.get m x = None.
 
 Lemma HiNone_dom m m' : map.same_domain m m' -> HiNoneM m -> HiNoneM m'.
 Proof.
@@ -92,7 +92,7 @@ Proof.
 Qed.
 
 (** [MemHi s0 u] : [u] a le domaine de [s0] et, hors de la pile du processus de [s0], ses octets (donc, sur [Low], ceux de
-    [s0] : [MemHi_MemLo]).  [HiNone s] : [s] n'a aucun octet de RAM au-dessus de 0x8000. *)
+    [s0] : [MemHi_MemLo]).  [HiNone s] : [s] n'a aucun octet de RAM à partir de 0x10000. *)
 Definition MemHi (s0 u : MPrivMachine) : Prop :=
   RelM (r_pmpcfg0 (mpcsrs s0)) (getMem (getMachine (mpbase s0))) (getMem (getMachine (mpbase u))).
 
@@ -100,10 +100,10 @@ Definition HiNone (s : MPrivMachine) : Prop := HiNoneM (getMem (getMachine (mpba
 
 Lemma MemHi_MemLo s0 u : MemHi s0 u -> MemLo s0 u.
 Proof.
-  intros (_ & H) x Hx. apply H. intros [(_ & A & _) | (_ & A & _)]; unfold Low in Hx; lia.
+  intros (_ & H) x Hx. apply H. intros [[(_ & A & _) | (_ & A & _)] | [A _]]; unfold Low in Hx; lia.
 Qed.
 
-(** Un rangement de [n] octets dans la fenêtre [Win c0], hors de [OwnSt c0], vise un octet absent du domaine. *)
+(** Un rangement de [n] octets dans la fenêtre [Win c0], hors de [OwnStH c0], vise un octet absent du domaine. *)
 Lemma store_bytes_in n (m m' : mem32) (a : word) (v : bits (8 * Z.of_nat n)) x :
   Memory.store_bytes n m a v = Some m' -> inwin (width := 32) a x n -> map.get m x <> None.
 Proof.
@@ -137,16 +137,19 @@ Proof.
 Qed.
 
 Lemma win_hi c0 (a x : word) n :
-  Win c0 a n -> inwin (width := 32) a x n -> ~ OwnSt c0 x -> 0x8000 <= Zmod.unsigned x.
+  Win c0 a n -> inwin (width := 32) a x n -> ~ OwnStH c0 x -> 0x10000 <= Zmod.unsigned x.
 Proof.
   intros Hw Hin Hx. unfold inwin in Hin. rewrite Zmod.unsigned_sub in Hin.
   pose proof (Zmod.unsigned_range x) as Rx. pose proof (Zmod.unsigned_range a) as Ra.
   destruct Hw as [(C & A1 & A2) | (C & A1 & A2)].
-  - exfalso. apply Hx. left. refine (conj C (conj _ _));
+  - exfalso. apply Hx. left. left. refine (conj C (conj _ _));
     match type of Hin with (?X - ?Y) mod ?M < _ => pose proof (mod_win M X Y (Z.of_nat n) ltac:(lia) ltac:(lia) ltac:(lia) Hin) end; lia.
-  - destruct (Z_lt_ge_dec (Zmod.unsigned x) 0x8000) as [H | H]; [|lia].
-    exfalso. apply Hx. right. refine (conj C (conj _ _));
-    match type of Hin with (?X - ?Y) mod ?M < _ => pose proof (mod_win M X Y (Z.of_nat n) ltac:(lia) ltac:(lia) ltac:(lia) Hin) end; lia.
+  - destruct (Z_lt_ge_dec (Zmod.unsigned x) 0x10000) as [H | H]; [|lia].
+    exfalso.
+    match type of Hin with (?X - ?Y) mod ?M < _ => pose proof (mod_win M X Y (Z.of_nat n) ltac:(lia) ltac:(lia) ltac:(lia) Hin) as Hw end.
+    apply Hx. destruct (Z_lt_ge_dec (Zmod.unsigned x) 0x8000) as [H8 | H8].
+    + left. right. refine (conj C (conj _ _)); lia.
+    + right. unfold HiRam. lia.
 Qed.
 
 Lemma store_hi c0 n cc (a : word) (v : bits (8 * Z.of_nat n)) (b : RiscvMachine) Q :

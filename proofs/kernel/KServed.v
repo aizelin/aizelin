@@ -111,7 +111,7 @@ Lemma getMem_withX (b : RiscvMachine) (x : list word) : RiscvMachine.getMem (wit
 Proof. destruct b; reflexivity. Qed.
 
 (** La mémoire d'un état qui vérifie [HInvOD] n'a que des adresses de la fenêtre RAM de [system.v]. *)
-Lemma hinvOD_dom s : HInvOD s -> forall x : word, map.get (RiscvMachine.getMem (getMachine (mpbase s))) x <> None -> Zmod.unsigned x < 32768.
+Lemma hinvOD_dom s : HInvOD s -> forall x : word, map.get (RiscvMachine.getMem (getMachine (mpbase s))) x <> None -> Zmod.unsigned x < 65536.
 Proof.
   intros (s0 & ((Hb & _) & _) & _ & _ & _ & HD) x Hn. apply img_dom.
   pose proof (f_equal RiscvMachine.getMem Hb) as E. rewrite getMem_withX in E.
@@ -130,7 +130,7 @@ Theorem hw_served :
       KamiLabelSeqR t t' /\ HInvOD s /\
       KamiRiscvStep.traces_related t' (RiscvMachine.getLog (getMachine (mpbase s))) /\
       RiscvMachine.getLog (getMachine (mpbase s)) = outlog j /\
-      (forall x : word, map.get (RiscvMachine.getMem (getMachine (mpbase s))) x <> None -> Zmod.unsigned x < 32768).
+      (forall x : word, map.get (RiscvMachine.getMem (getMachine (mpbase s))) x <> None -> Zmod.unsigned x < 65536).
 Proof.
   intros t mFinal Hb.
   destruct (p4mm_priv_sound 14 16 Hi1 Hi2 Hm1 Hm2 Hm3 img_vec KCompile.localsL32_ok KCompile.mem32_ok

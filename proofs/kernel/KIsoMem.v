@@ -35,7 +35,7 @@ Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.Minimal
 Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
 Require Import KChain8 KLayout KExist KImageMem.
 Require Import processor.KernelMT processor.KernelMT2 processor.KernelEmbedS processor.KernelFrame processor.KernelGateImg.
-Require Import KImageLayout KImageStat KImageBoot KImageEx KRTEmbed KRTEmbedQ KSafeImg.
+Require Import KOwnHi KImageLayout KImageStat KImageBoot KImageEx KRTEmbed KRTEmbedQ KSafeImg.
 Require Import processor.KernelUSysR.
 
 Open Scope Z_scope.
@@ -161,9 +161,9 @@ Section KSafeH.
 End KSafeH.
 
 (** [s'] ne diffère de [s] au-dessus de [pr_lo P] que dans la pile du processus dont la configuration PMP est
-    celle de [s]. *)
+    celle de [s], et dans la RAM haute [0x8000, 0x10000) ([OwnStH], [KOwnHi]). *)
 Definition PhaseIso (P : Params) (s s' : MPrivMachine) : Prop :=
-  forall x : word, pr_lo P <= Zmod.unsigned x -> ~ OwnSt (r_pmpcfg0 (mpcsrs s)) x ->
+  forall x : word, pr_lo P <= Zmod.unsigned x -> ~ OwnStH (r_pmpcfg0 (mpcsrs s)) x ->
     map.get (RiscvMachine.getMem (getMachine (mpbase s'))) x = map.get (RiscvMachine.getMem (getMachine (mpbase s))) x.
 
 Section IsoStep.
@@ -214,7 +214,7 @@ Section IsoStep.
     split.
     2: {
       intros x Hx Hown. rewrite (Hhi' x Hx), Ht. cbn [mpbase getMachine]. rewrite Hmem'. cbn [mpbase getMachine].
-      exact (proj2 (proj2 (proj2 (proj2 HR))) x Hown). }
+      exact (proj2 (proj2 (proj2 (proj2 HR))) x (notOwnStH _ _ Hown)). }
     exists c1, c2, c3, c4, c5, c6, c7. refine (conj c8 (conj c9 (conj c10 (conj c11 (conj c12 (conj c13 (conj c14 (conj c15 _)))))))).
     exact (AbsRun_trans _ _ _ _ Habs Hab').
   Qed.

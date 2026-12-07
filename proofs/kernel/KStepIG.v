@@ -32,7 +32,7 @@ Require Import processor.KernelXLe.
 
 Require Import KChain8 KLayout KExist KImageMem KImageLayout KImageBoot KRTEmbed KRTEmbedQ KSafeImg KChain7 KLink KEnd KChain.
 Require Import processor.KernelMT processor.KernelMT2 processor.KernelEmbedS processor.KernelFrame processor.KernelGateImg.
-Require Import KStepIF KIsoMem KMemHi KHiNone KFrameL4 KSafeO KSafeGI KSafeGOI KNodeInvL KStepIAA KUserPC KIrqPhase KStepID.
+Require Import KOwnHi KStepIF KIsoMem KMemHi KHiNone KFrameL4 KSafeO KSafeGI KSafeGOI KNodeInvL KStepIAA KUserPC KIrqPhase KStepID.
 
 Require Import KStepIGH KNodeInv KNodeInvA KUserAl KLogU KMemU KXsProg KHwInvI KStepIA KUtRel KUtRelC KIrqTransportC KTrapAnyR KGoodIB.
 Require Import processor.KernelUserNI processor.KernelUSysR.
@@ -91,7 +91,7 @@ Section GenI.
   Qed.
 
   Lemma phiso_of (P : Params) (s0 t s' : MPrivMachine) :
-    (forall x : word, ~ OwnSt (r_pmpcfg0 (mpcsrs s0)) x -> map.get (Mm t) x = map.get (Mm s0) x) ->
+    (forall x : word, ~ OwnStH (r_pmpcfg0 (mpcsrs s0)) x -> map.get (Mm t) x = map.get (Mm s0) x) ->
     HighSame P t s' -> PhaseIso P s0 s'.
   Proof. intros H1 H2 x Hx Hown. exact (eq_trans (H2 x Hx) (H1 x Hown)). Qed.
 
@@ -100,14 +100,14 @@ Section GenI.
     HighSame P t s' -> PhaseIso P s0 s'.
   Proof.
     intros Hc HT Hh. refine (phiso_of P s0 t s' _ Hh). intros x Hown.
-    destruct (trapram_mem_xa h0 _ _ t HT) as (_ & _ & H3 & _ & _). apply H3. rewrite Hc in Hown. exact Hown.
+    destruct (trapram_mem_xa h0 _ _ t HT) as (_ & _ & H3 & _ & _). apply H3. rewrite Hc in Hown. exact (notOwnStH _ _ Hown).
   Qed.
 
   Lemma hinone_phase (s s' : MPrivMachine) : HiNone s -> PhaseIso imgP s s' -> HiNone s'.
   Proof.
     intros Hn Hp x Hx.
     assert (Hlo : pr_lo imgP <= Zmod.unsigned x) by (cbn [pr_lo imgP]; lia).
-    assert (Hown : ~ OwnSt (r_pmpcfg0 (mpcsrs s)) x) by (intros [(_ & A & B) | (_ & A & B)]; lia).
+    assert (Hown : ~ OwnStH (r_pmpcfg0 (mpcsrs s)) x) by (intros [[(_ & A & B) | (_ & A & B)] | [A B]]; unfold HiRam in *; lia).
     exact (eq_trans (Hp x Hlo Hown) (Hn x Hx)).
   Qed.
 
@@ -514,7 +514,7 @@ Qed.
 Definition IsoNextQ (cs : CS) (s : MPrivMachine) : Prop :=
   runsTo XSI s (PreM (fun s' => QQL cs s' /\ PhaseIso imgP s s')).
 
-(** Un état [QQL] sans octet de RAM au-dessus de 0x8000, dont toute phase respecte [PhaseIso]. *)
+(** Un état [QQL] sans octet de RAM à partir de 0x10000, dont toute phase respecte [PhaseIso]. *)
 Definition QQI (cs : CS) (s : MPrivMachine) : Prop := QQL cs s /\ HiNone s /\ IsoNextQ cs s.
 
 Lemma qqi_of cs s : QQL cs s -> HiNone s -> QQI cs s.

@@ -368,7 +368,7 @@ Qed.
 Definition IsoNextQF (cs : CS) (s : MPrivMachine) : Prop :=
   runsTo XSI s (PreM (fun s' => QQLF cs s' /\ PhaseIso imgP s s')).
 
-(** Un état [QQLF] sans octet de RAM au-dessus de 0x8000, dont toute phase respecte [PhaseIso]. *)
+(** Un état [QQLF] sans octet de RAM à partir de 0x10000, dont toute phase respecte [PhaseIso]. *)
 Definition QQIF (cs : CS) (s : MPrivMachine) : Prop := QQLF cs s /\ HiNone s /\ IsoNextQF cs s.
 
 Lemma qqiF_of cs s : QQLF cs s -> HiNone s -> QQIF cs s.

@@ -1,11 +1,11 @@
 (** * Interruptions, phase 2, lot L4 (c1) : [HiNone] au reset et sous le noyau.
 
-    [HiNone s] ([KMemHi]) : aucun octet de RAM au-dessus de 0x8000.
-    - [hinone_img] : l'image [img_mem] n'a aucun octet à partir de 0x8000 ([KImageHex2.img_dom]) ; donc tout état de
+    [HiNone s] ([KMemHi]) : aucun octet de RAM à partir de 0x10000 (RAM de 64 Kio, jalon 6b).
+    - [hinone_img] : l'image [img_mem] n'a aucun octet à partir de 0x10000 ([KImageHex2.img_dom]) ; donc tout état de
       reset ([St … img_mem …]) et tout état de retour de [boot.s] ([StRet … img_mem …], mémoire égale à celle du
       reset) vérifie [HiNone] : [hinone_St], [hinone_StRet].
     - [hinone_ramonly] : [RamOnly] (pas de la phase utilisateur, trap compris : [TrapRam]) garde le domaine.
-    - [hinone_highsame] : [HighSame] ([KIsoMem], égalité au-dessus de [pr_lo imgP] = 0x4000 ≤ 0x8000) transporte
+    - [hinone_highsame] : [HighSame] ([KIsoMem], égalité au-dessus de [pr_lo imgP] = 0x4000 ≤ 0x10000) transporte
       [HiNone] du départ à l'arrivée d'un cycle du noyau ; [highsame_of_frame] : [HighSame] se déduit du cadre
       « [tm x <> None -> m x = tm x] » et « [m x <> None -> tm x <> None] » au-dessus de [pr_lo]. *)
 
@@ -73,7 +73,7 @@ Qed.
 
 (** Sans [HighSame] : si le cadre ne crée pas de domaine, [HiNone] se conserve. *)
 Lemma hinone_of_frame (m tm : mem32) :
-  (forall x : word, 0x8000 <= Zmod.unsigned x -> map.get m x <> None -> map.get tm x <> None) ->
+  (forall x : word, 0x10000 <= Zmod.unsigned x -> map.get m x <> None -> map.get tm x <> None) ->
   HiNoneM tm -> HiNoneM m.
 Proof.
   intros H Ht x Hx. destruct (map.get m x) eqn:E; [|reflexivity].
