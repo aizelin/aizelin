@@ -25,23 +25,23 @@ def once(t, old, new):
 
 leaf = block(q, '  Lemma leaf_safe_Q :', '\n  Qed.\n')
 leaf = once(leaf, 'Lemma leaf_safe_Q :', 'Lemma leaf_safe_QN (KB : nat -> nat) (KE : KernelExitQN_spec KB) :')
-leaf = once(leaf, '      RT t Q.\n  Proof.', '      runsToN RTstep (42 + (9 + KB capn))%nat t Q.\n  Proof.')
+leaf = once(leaf, '      RT t Q.\n  Proof.', '      runsToN RTstep (42 + (10 + KB capn))%nat t Q.\n  Proof.')
 leaf = once(leaf, 'refine (trap_cycle_RT_Q p_funcs', 'refine (trap_cycle_RT_QN KB KE p_funcs')
 
 of_dom = block(c9, '  Lemma ksafeGWA_of_dom (P : Params)', '\n  Qed.\n')
 of_dom = once(of_dom, 'Lemma ksafeGWA_of_dom (P : Params)', 'Lemma ksafeGWAN_of_dom (KB : nat -> nat) (KE : KernelExitQN_spec KB) (P : Params)')
-of_dom = once(of_dom, '    KSafeGWA P.\n  Proof.', '    KSafeGWAN P (42 + (9 + KB (pr_capn P)))%nat.\n  Proof.')
+of_dom = once(of_dom, '    KSafeGWA P.\n  Proof.', '    KSafeGWAN P (42 + (10 + KB (pr_capn P)))%nat.\n  Proof.')
 of_dom = once(of_dom, 'refine (leaf_safe_Q pf', 'refine (leaf_safe_QN KB KE pf')
 
 fin = '''
-Theorem ksafeGWAN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWAN imgP (42 + (9 + KB (pr_capn imgP)))%nat.
+Theorem ksafeGWAN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWAN imgP (42 + (10 + KB (pr_capn imgP)))%nat.
 Proof.
   refine (ksafeGWAN_of_dom KB KE imgP (stat2_img E_pcode_ex) _).
   intros curp ctxs qs Hl Hlq Hq.
   exact (Fk_dom_img curp ctxs qs Hl Hlq Hq).
 Qed.
 
-Theorem ksafeGWN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWN imgP (42 + (9 + KB (pr_capn imgP)))%nat.
+Theorem ksafeGWN_img (KB : nat -> nat) (KE : KernelExitQN_spec KB) : KSafeGWN imgP (42 + (10 + KB (pr_capn imgP)))%nat.
 Proof.
   intros curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA.
   eapply runsToN_weaken; [exact (ksafeGWAN_img KB KE curp ctxs qs R m0 mc0 h0 sl lg t HD Hpmp Hctx HPC HTS HTA)|].
@@ -51,7 +51,7 @@ Qed.
 (** Le noyau compilé (lot 3a) suivi de la sortie (lot 3c) : [kernel_exit_RT_QN]. *)
 Definition KB_img : nat -> nat := fun capn => (Z.to_nat (KERNEL_COST_B capn) + 54)%nat.
 
-Definition Bk_img : nat := (42 + (9 + KB_img (pr_capn imgP)))%nat.
+Definition Bk_img : nat := (42 + (10 + KB_img (pr_capn imgP)))%nat.
 
 Theorem ksafeGWN_img_final : KSafeGWN imgP Bk_img.
 Proof. exact (ksafeGWN_img KB_img kernel_exit_RT_QN). Qed.
@@ -64,14 +64,14 @@ Local Open Scope nat_scope.
 Theorem output_char_cycles_img (ret : nat -> Prop) :
   (forall i, exists j, i <= j /\ j <= i + 8 /\ ret j) ->
   forall k s, GoodO k s ->
-    runsToN XS (4 * (17 + Bk_img)) s (GoodO (S k)) /\\
-    forall c, exists d, Retire ret c (4 * (17 + Bk_img)) d /\ d <= c + 9 * (4 * (17 + Bk_img)).
+    runsToN XS (6 * (17 + Bk_img)) s (GoodO (S k)) /\\
+    forall c, exists d, Retire ret c (6 * (17 + Bk_img)) d /\ d <= c + 9 * (6 * (17 + Bk_img)).
 Proof.
   intros Hgap k s Hg. exact (output_char_cycles_final Bk_img ret ksafeGWN_img_final Hgap k s Hg).
 Qed.
 
 (** L'énoncé « en pas », sans aucune hypothèse matérielle : un théorème sur la machine de spécification seule. *)
-Theorem output_char_steps_img : forall k s, GoodO k s -> runsToN XS (4 * (17 + Bk_img)) s (GoodO (S k)).
+Theorem output_char_steps_img : forall k s, GoodO k s -> runsToN XS (6 * (17 + Bk_img)) s (GoodO (S k)).
 Proof.
   intros k s Hg. exact (goodO_reach_cnt Bk_img (kernelbound_of_ksafe Hled_img Bk_img ksafeGWN_img_final) k s Hg).
 Qed.
@@ -83,7 +83,7 @@ Theorem output_char_cycles_sim (exec : nat -> MPrivMachine) (ret : nat -> bool) 
   HwSim XS exec ret ->
   (forall i, exists j, i <= j /\ j <= i + 8 /\ ret j = true) ->
   forall k c, GoodO k (exec c) ->
-    exists d, c <= d /\ d <= c + 9 * (4 * (17 + Bk_img)) /\ GoodO (S k) (exec d).
+    exists d, c <= d /\ d <= c + 9 * (6 * (17 + Bk_img)) /\ GoodO (S k) (exec d).
 Proof.
   intros Hs Hgap k c Hg.
   exact (cycles_bound XS exec ret (GoodO (S k)) Hs Hgap _ c (output_char_steps_img k _ Hg)).
@@ -95,7 +95,7 @@ Theorem output_char_cycles_simR (R : nat -> MPrivMachine -> Prop) (ret : nat -> 
   HwSimR XS R ret ->
   (forall i, exists j, i <= j /\ j <= i + 8 /\ ret j = true) ->
   forall k c s, R c s -> GoodO k s ->
-    exists d s', c <= d /\ d <= c + 9 * (4 * (17 + Bk_img)) /\ R d s' /\ GoodO (S k) s'.
+    exists d s', c <= d /\ d <= c + 9 * (6 * (17 + Bk_img)) /\ R d s' /\ GoodO (S k) s'.
 Proof.
   intros Hs Hgap k c s HR Hg.
   exact (cycles_bound_R XS R ret (GoodO (S k)) Hs Hgap _ c s HR (output_char_steps_img k _ Hg)).

@@ -12,7 +12,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import KChain8 KImageStat.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
@@ -32,7 +32,7 @@ Existing Instance KCompile.mem32. Existing Instance KCompile.mem32_ok.
 Existing Instance KCompile.localsL32. Existing Instance KCompile.localsL32_ok.
 Existing Instance KCompile.RV32I_bitwidth.
 
-Lemma len_k : length instrs_kernel = 295%nat.
+Lemma len_k : length instrs_kernel = 303%nat.
 Proof. unfold instrs_kernel. vm_compute. reflexivity. Qed.
 
 Ltac solve_verify :=
@@ -63,7 +63,7 @@ Ltac valid_list :=
 
 Lemma entry_valid : forall i, In i (entry_prog 172) -> verify i RV32IM.
 Proof. valid_list. Qed.
-Lemma tramp_valid : forall i, In i (tramp_prog 864) -> verify i RV32IM.
+Lemma tramp_valid : forall i, In i (tramp_prog 860) -> verify i RV32IM.
 Proof. valid_list. Qed.
 Lemma exit_valid : forall i, In i exit_prog_a0 -> verify i RV32IM.
 Proof. valid_list. Qed.
@@ -72,7 +72,7 @@ Proof. valid_list. Qed.
 Lemma cons_valid : forall i, In i cons_prog -> verify i RV32IM.
 Proof. valid_list. Qed.
 Lemma len_entry : length (entry_prog 172) = 42%nat. Proof. vm_compute. reflexivity. Qed.
-Lemma len_tramp : length (tramp_prog 864) = 9%nat. Proof. vm_compute. reflexivity. Qed.
+Lemma len_tramp : length (tramp_prog 860) = 10%nat. Proof. vm_compute. reflexivity. Qed.
 Lemma len_exit : length exit_prog_a0 = 39%nat. Proof. vm_compute. reflexivity. Qed.
 Lemma len_prod : length prod_prog = 39%nat. Proof. vm_compute. reflexivity. Qed.
 Lemma len_cons : length cons_prog = 31%nat. Proof. vm_compute. reflexivity. Qed.

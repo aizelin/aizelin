@@ -17,7 +17,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -114,7 +114,7 @@ Proof.
       [ intros r t (t0 & Ht0 & HP); exists t0; exact (conj Ht0 HP) | intros t (t0 & Ht0 & HP); exists t0; exact (conj Ht0 HP) ].
 Qed.
 
-Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 12 15 img_vec).
+Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 14 16 img_vec).
 
 Theorem hinvI_reset : HInvI kreset.
 Proof.
@@ -137,12 +137,12 @@ Qed.
 (** ** Le théorème : le processeur pipeliné, depuis la mise sous tension, avec l'isolation mémoire de chaque phase *)
 Theorem hw_system_iso :
   forall (t : list LabelT) (mFinal : KamiImplMachine),
-    Behavior (KamiRiscv.p4mm 12 15 Hi1 Hi2 img_vec) mFinal t ->
+    Behavior (KamiRiscv.p4mm 14 16 Hi1 Hi2 img_vec) mFinal t ->
     exists (t' : list KamiRiscvStep.Event) (s : MPrivMachine),
       KamiLabelSeqR t t' /\ HInvI s /\
       KamiRiscvStep.traces_related t' (RiscvMachine.getLog (getMachine (mpbase s))).
 Proof.
   intros t mFinal Hb.
-  exact (p4mm_priv_sound 12 15 Hi1 Hi2 Hm1 Hm2 Hm3 img_vec KCompile.localsL32_ok KCompile.mem32_ok
+  exact (p4mm_priv_sound 14 16 Hi1 Hi2 Hm1 Hm2 Hm3 img_vec KCompile.localsL32_ok KCompile.mem32_ok
            HInvI hinvI_reset (fun s Hs b => hinvI_step s Hs b) t mFinal Hb).
 Qed.

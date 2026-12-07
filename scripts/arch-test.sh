@@ -56,8 +56,8 @@ cp "$h/model_common.h" "$w/qemu/"; cp "$h/model_test_qemu.h" "$w/qemu/model_test
 # simulateur du système complet (RAM de system.v corrigée, T13)
 cp "$h/tb.v" "$w/tb.v"
 python3 "$root/scripts/fix-system-ram.py" "$integ/system.v" "$w/system.v" > /dev/null
-# taille de la RAM : 2^LGSZW mots (13 = 32 Ko dans la démo)
-sed -i "s/parameter integer LGSZW = 13;/parameter integer LGSZW = ${LGSZW:-13};/" "$w/system.v"
+# taille de la RAM : 2^LGSZW mots (14 = 64 Kio depuis le jalon 6b)
+sed -i "s/parameter integer LGSZW = [0-9]*;/parameter integer LGSZW = ${LGSZW:-14};/" "$w/system.v"
 ( cd "$w" && verilator --binary --timing -Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-UNOPTFLAT \
     -Wno-MULTIDRIVEN -Wno-CASEINCOMPLETE --x-assign 0 --x-initial 0 -DSYNTHESIS -j "${JOBS:-6}" \
     --top-module tb -Mdir obj -o sim tb.v system.v "$gen/mkTop.v" "$gen/mkBramInst.v" \

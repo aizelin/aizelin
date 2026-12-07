@@ -19,7 +19,8 @@ P=riscv64-unknown-elf
 echo "==> initialisation"
 $P-as -march=rv32im_zicsr -mabi=ilp32 -o boot.o "$root/sw/boot/boot.s"
 $P-ld -m elf32lriscv -T "$root/sw/boot/boot.ld" -o boot.elf boot.o
-$P-objcopy -O binary boot.elf boot.bin
+$P-objcopy -O binary -j .text boot.elf boot.bin
+$P-objcopy -O binary -j .text2 boot.elf boot2.bin
 
 echo "==> mots machine des morceaux venus de Coq (KImage.v)"
 cp "$root"/proofs/kernel/KImage.v "$KB"/
@@ -27,7 +28,7 @@ cp "$root"/proofs/kernel/KImage.v "$KB"/
   && eval rocq c $flags KImage.v 2>&1 | grep -v -e '^Warning' -e deprecated -e '^\[' -e Abbrev || true )
 for f in entry exit tramp kernel snip consts ctxs args tabs cur; do cp "$KB/$f.txt.out" "$OUT/$f.txt"; done
 python3 "$root/scripts/mk-image.py" "$OUT" boot.bin "$UB/producer.bin" "$UB/consumer.bin" "$OUT"
-BOOT=boot.bin PROD="$UB/producer.bin" CONS="$UB/consumer.bin" python3 "$root/scripts/check-image.py" "$OUT"
+BOOT=boot.bin BOOT2=boot2.bin PROD="$UB/producer.bin" CONS="$UB/consumer.bin" python3 "$root/scripts/check-image.py" "$OUT"
 # l'image est aussi l'objet formel de proofs/kernel/KImageHex.v : elle doit coïncider avec sa transcription Coq
 python3 "$root/scripts/hex-to-coq.py" "$OUT" --check "$root/proofs/kernel/KImageWords.v"
 

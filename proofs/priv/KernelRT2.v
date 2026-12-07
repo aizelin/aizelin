@@ -107,7 +107,7 @@ Section KernelRT2.
       { intros Hq. exact (HQ _ Hq eq_refl). }
       pose proof (RT_step_inv _ _ HR Hn) as A.
       pose proof (mcomp_sat_priv_base_and _ _ _ _ _ _ A Hs) as C.
-      apply RT_step.
+      apply RT_step; [reflexivity|].
       eapply (free.interpret_weaken_post interp_action_priv interp_action_priv_weaken_post); [| | exact C].
       + intros r s' (HRs & b' & -> & Hmb'). exact (IH b' Hmb' HRs).
       + intros s' Hf. exact Hf.

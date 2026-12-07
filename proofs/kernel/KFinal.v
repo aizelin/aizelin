@@ -18,7 +18,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -43,7 +43,7 @@ Local Notation mem32 := (@Interface.map.rep word Init.Byte.byte KCompile.mem32).
 Theorem system_runs (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
   curp = Wd 0 -> ctxs = ctxs_img -> @hw_okM 32 h ->
   DynBoot imgP curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) ->
-  forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+  forall s0, StRet (boot_regs (RiscvMachine.getRegs mb) h) (RiscvMachine.getMem mb)
                (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
   forall n, Live imgP n s0.
 Proof.
@@ -58,7 +58,7 @@ Qed.
 Theorem system_runs_abs (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
   curp = Wd 0 -> ctxs = ctxs_img -> @hw_okM 32 h ->
   DynBoot imgP curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) ->
-  forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+  forall s0, StRet (boot_regs (RiscvMachine.getRegs mb) h) (RiscvMachine.getMem mb)
                (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
   exists cs, forall n, LiveA imgP n cs s0.
 Proof.
@@ -97,7 +97,7 @@ Qed.
     des registres définis, et le fait que l'exécution de [boot.s] mène à [StRet] ([KernelBoot.boot_correct]). *)
 Theorem system_runs_hex (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
-  forall s0, StRet (fst (exec_list boot_head regs h)) img_mem xs_img nil (hboot h) s0 ->
+  forall s0, StRet (boot_regs regs h) img_mem xs_img nil (hboot h) s0 ->
   forall n, Live imgP n s0.
 Proof.
   intros Hok Hregs s0 Hs0 n. destruct (dynboot_hex regs Hregs) as (DB & Hhi).
@@ -106,7 +106,7 @@ Qed.
 
 Theorem system_runs_abs_hex (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
-  forall s0, StRet (fst (exec_list boot_head regs h)) img_mem xs_img nil (hboot h) s0 ->
+  forall s0, StRet (boot_regs regs h) img_mem xs_img nil (hboot h) s0 ->
   exists cs, forall n, LiveA imgP n cs s0.
 Proof.
   intros Hok Hregs s0 Hs0. destruct (dynboot_hex regs Hregs) as (DB & Hhi).

@@ -18,7 +18,7 @@
   reg        f_mtip_prev = 1'b0;
   reg        f_rst_prev = 1'b0;    // RST_N au cycle précédent
   wire [2:0] f_inflight = f_rq_occ + f_pend + f_rs_occ;   // requêtes émises par le cœur, pas encore consommées
-  wire [10:0] f_issued = proc_m10_pinitRq ? 11'd1024 : {1'b0, proc_m10_pinitRqOfs};   // requêtes du chargement émises
+  wire [14:0] f_issued = proc_m10_pinitRq ? 15'd16384 : {1'b0, proc_m10_pinitRqOfs};   // requêtes du chargement émises
   always @(posedge CLK) f_init <= 1'b1;
   // mise sous tension : reset actif au premier cycle (bsc : RST_N à 0)
   always @(*) if (!f_init) assume (RST_N == 1'b0);
@@ -57,9 +57,9 @@
     if (!proc_m10_pinit) begin
       assert (!proc_m13_stall && !proc_m1_readRq);
       assert (!proc_m3_pff_rv[97] && !proc_m6_pff_rv[204] && !proc_m9_pff_rv[236]);
-      assert ({8'd0, f_inflight} == f_issued - {1'b0, proc_m10_pinitRsOfs});
-      if (rqs$ENQ) assert (rqs$D_IN[68:37] < 32'd4096 && !rqs$D_IN[36]);
-      if (rqs$DEQ) assert (rqs$D_OUT[68:37] < 32'd4096 && !rqs$D_OUT[36]);
+      assert ({12'd0, f_inflight} == f_issued - {1'b0, proc_m10_pinitRsOfs});
+      if (rqs$ENQ) assert (rqs$D_IN[68:37] < 32'd65536 && !rqs$D_IN[36]);
+      if (rqs$DEQ) assert (rqs$D_OUT[68:37] < 32'd65536 && !rqs$D_OUT[36]);
     end else begin
       // exécution : une seule requête en vol, marquée par `stall`
       assert ({2'd0, f_inflight} == {2'd0, proc_m13_stall});

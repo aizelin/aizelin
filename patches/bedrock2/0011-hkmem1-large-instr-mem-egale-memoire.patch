@@ -1,0 +1,145 @@
+diff --git a/processor/src/processor/Consistency.v b/processor/src/processor/Consistency.v
+--- a/processor/src/processor/Consistency.v
++++ b/processor/src/processor/Consistency.v
+@@ -181,7 +181,7 @@
+     reflexivity.
+   Qed.
+ 
+-  Hypothesis (Hkmem: 2 + instrMemSizeLg < memSizeLg <= width).
++  Hypothesis (Hkmem: 2 + instrMemSizeLg <= memSizeLg <= width).
+ 
+   Lemma getmany_of_tuple_combineBytes_consistent:
+     forall kmem rmem rpc,
+@@ -193,8 +193,8 @@
+   Proof.
+     intros.
+ 
+-    assert (Z.pow 2 (Z.of_nat (2 + ninstrMemSizeLg)) < Z.pow 2 memSizeLg) as Hkmemp
+-        by (apply Z.pow_lt_mono_r; lia).
++    assert (Z.pow 2 (Z.of_nat (2 + ninstrMemSizeLg)) <= Z.pow 2 memSizeLg) as Hkmemp
++        by (apply Z.pow_le_mono_r; lia).
+ 
+     assert (Z.ltb (Zmod.unsigned rpc) (Z.pow 2 memSizeLg) = true) as Hrpc0.
+     { destruct H0 as [? _].
+diff --git a/processor/src/processor/KamiHwProg.v b/processor/src/processor/KamiHwProg.v
+--- a/processor/src/processor/KamiHwProg.v
++++ b/processor/src/processor/KamiHwProg.v
+@@ -119,7 +119,7 @@
+   Variable (instrMemSizeLg memSizeLg: Z).
+   Hypotheses (Hinstr1: 3 <= instrMemSizeLg)
+              (Hinstr2: instrMemSizeLg <= width - 2)
+-             (Hkmem1: 2 + instrMemSizeLg < memSizeLg)
++             (Hkmem1: 2 + instrMemSizeLg <= memSizeLg)
+              (Hkmem2: memSizeLg <= width)
+              (Hkmemdisj: memSizeLg <= 16).
+   Local Notation Hinstr := (conj Hinstr1 Hinstr2).
+diff --git a/processor/src/processor/KamiHwSim.v b/processor/src/processor/KamiHwSim.v
+--- a/processor/src/processor/KamiHwSim.v
++++ b/processor/src/processor/KamiHwSim.v
+@@ -59,7 +59,7 @@
+   Variable (instrMemSizeLg memSizeLg: Z).
+   Hypotheses (Hinstr1: 3 <= instrMemSizeLg)
+              (Hinstr2: instrMemSizeLg <= width - 2)
+-             (Hkmem1: 2 + instrMemSizeLg < memSizeLg)
++             (Hkmem1: 2 + instrMemSizeLg <= memSizeLg)
+              (Hkmem2: memSizeLg <= width)
+              (Hkmemdisj: memSizeLg <= 16).
+   Local Notation Hinstr := (conj Hinstr1 Hinstr2).
+diff --git a/processor/src/processor/KamiPrivEnd.v b/processor/src/processor/KamiPrivEnd.v
+--- a/processor/src/processor/KamiPrivEnd.v
++++ b/processor/src/processor/KamiPrivEnd.v
+@@ -59,7 +59,7 @@
+   Variable (instrMemSizeLg memSizeLg: Z).
+   Hypotheses (Hinstr1: 3 <= instrMemSizeLg)
+              (Hinstr2: instrMemSizeLg <= width - 2)
+-             (Hkmem1: 2 + instrMemSizeLg < memSizeLg)
++             (Hkmem1: 2 + instrMemSizeLg <= memSizeLg)
+              (Hkmem2: memSizeLg <= width)
+              (Hkmemdisj: memSizeLg <= 16).
+   Local Notation Hinstr := (conj Hinstr1 Hinstr2).
+diff --git a/processor/src/processor/KamiProgress.v b/processor/src/processor/KamiProgress.v
+--- a/processor/src/processor/KamiProgress.v
++++ b/processor/src/processor/KamiProgress.v
+@@ -57,7 +57,7 @@
+   Variable (instrMemSizeLg memSizeLg: Z).
+   Hypotheses (Hinstr1: 3 <= instrMemSizeLg)
+              (Hinstr2: instrMemSizeLg <= width - 2)
+-             (Hkmem1: 2 + instrMemSizeLg < memSizeLg)
++             (Hkmem1: 2 + instrMemSizeLg <= memSizeLg)
+              (Hkmem2: memSizeLg <= width)
+              (Hkmemdisj: memSizeLg <= 16).
+   Local Notation Hinstr := (conj Hinstr1 Hinstr2).
+diff --git a/processor/src/processor/KamiRiscv.v b/processor/src/processor/KamiRiscv.v
+--- a/processor/src/processor/KamiRiscv.v
++++ b/processor/src/processor/KamiRiscv.v
+@@ -84,7 +84,7 @@
+   Variable (instrMemSizeLg memSizeLg: Z).
+   Hypotheses (Hinstr1: 3 <= instrMemSizeLg)
+              (Hinstr2: instrMemSizeLg <= width - 2)
+-             (Hkmem1: 2 + instrMemSizeLg < memSizeLg)
++             (Hkmem1: 2 + instrMemSizeLg <= memSizeLg)
+              (Hkmem2: memSizeLg <= width)
+              (* 16 used to be disjoint to MMIO addresses.
+               * [Hkmem2] is meaningless assuming this [Hkmemdisj]
+@@ -516,8 +516,8 @@
+       apply kamiXAddrs_isXAddr1_bound in Hx.
+       apply N2Z.inj_lt in Hx.
+       rewrite NatLib.Z_of_N_Npow2 in Hx.
+-      assert (2 ^ BinInt.Z.of_nat (2 + Z.to_nat instrMemSizeLg) < 2 ^ memSizeLg)
+-        by (apply Z.pow_lt_mono_r; lia).
++      assert (2 ^ BinInt.Z.of_nat (2 + Z.to_nat instrMemSizeLg) <= 2 ^ memSizeLg)
++        by (apply Z.pow_le_mono_r; lia).
+       rewrite <-Z_of_N_wordToN in *.
+       lia.
+   Qed.
+diff --git a/processor/src/processor/KamiRiscvStep.v b/processor/src/processor/KamiRiscvStep.v
+--- a/processor/src/processor/KamiRiscvStep.v
++++ b/processor/src/processor/KamiRiscvStep.v
+@@ -4479,7 +4479,7 @@
+   Variable (instrMemSizeLg memSizeLg: Z).
+   Hypotheses (Hinstr1: 3 <= instrMemSizeLg)
+              (Hinstr2: instrMemSizeLg <= width - 2)
+-             (Hkmem1: 2 + instrMemSizeLg < memSizeLg)
++             (Hkmem1: 2 + instrMemSizeLg <= memSizeLg)
+              (Hkmem2: memSizeLg <= width)
+              (* 16 used to be disjoint to MMIO addresses.
+               * [Hkmem2] is meaningless assuming this [Hkmemdisj]
+@@ -4749,7 +4749,7 @@
+     rewrite ?wordToN_combine, ?wordToN_0.
+     rewrite N.mul_0_r, N.add_0_l, N.add_0_r.
+ 
+-    transitivity (2 ^ (2 + instrMemSizeLg)).
++    eapply Z.lt_le_trans with (m := 2 ^ (2 + instrMemSizeLg)).
+     - replace (2 + instrMemSizeLg) with (Z.of_nat (2 + Z.to_nat instrMemSizeLg)).
+       + rewrite <-NatLib.Z_of_N_Npow2.
+         apply N2Z.inj_lt.
+@@ -4762,7 +4762,7 @@
+       + rewrite Nat2Z.inj_add.
+         rewrite Z2Nat.id by lia.
+         reflexivity.
+-    - apply Z.pow_lt_mono_r; lia.
++    - apply Z.pow_le_mono_r; lia.
+   Qed.
+ 
+   Lemma kamiStep_sound_case_pgmInit:
+@@ -5046,9 +5046,9 @@
+     specialize (H _ H2); clear H2; destruct H as [? ?].
+     split; [assumption|].
+ 
+-    assert (BinInt.Z.of_N (NatLib.Npow2 (2 + Z.to_nat instrMemSizeLg)) < 2 ^ memSizeLg).
++    assert (BinInt.Z.of_N (NatLib.Npow2 (2 + Z.to_nat instrMemSizeLg)) <= 2 ^ memSizeLg).
+     { rewrite NatLib.Z_of_N_Npow2.
+-      apply Z.pow_lt_mono_r; lia.
++      apply Z.pow_le_mono_r; lia.
+     }
+ 
+     intros.
+@@ -5060,7 +5060,7 @@
+              apply kamiXAddrs_isXAddr1_bound in H; apply N2Z.inj_lt in H
+            end.
+     apply combineBytes_word_removeXAddr with (xaddrs:= xaddrs); try assumption.
+-    all: rewrite <-Z_of_N_wordToN; etransitivity; eassumption.
++    all: rewrite <-Z_of_N_wordToN; eapply Z.lt_le_trans; eassumption.
+   Qed.
+ 
+   Lemma RiscvXAddrsSafe_removeXAddr_sound:

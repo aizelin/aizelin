@@ -214,11 +214,12 @@ Section KernelMT3.
 
   (** Le tremplin, forme « introduction » : mêmes hypothèses et mêmes faits que [tramp_correct]. *)
   Theorem tramp_RT (pc ksp: word) (regs: Registers) (mem: Mem) (xa: XAddrs) (lg: list LogItem) (h: HW) (jal_imm: Z) :
+    @hw_okM width h ->
     Zmod.unsigned ksp mod 4 = 0 -> Zmod.unsigned ksp + 144 <= 2 ^ 32 ->
     getReg regs 2 = ksp ->
     (forall p, In p tramp_loads -> exists z, Memory.load_Z mem (slot ksp (snd p)) 4 = Some z) ->
-    CodeAt mem pc (tramp_prog jal_imm) -> XAt xa pc 9 ->
-    Utility.remu (Utility.add (adv pc 8) (ZToReg jal_imm)) (ZToReg 4) = ZToReg 0 ->
+    CodeAt mem pc (tramp_prog jal_imm) -> XAt xa pc 10 ->
+    Utility.remu (Utility.add (adv pc 9) (ZToReg jal_imm)) (ZToReg 4) = ZToReg 0 ->
     let regs' := loads_regs ksp tramp_loads regs mem in
     (getReg regs' 2 = ksp /\
      (forall r z i, (i < 8)%nat -> r = 10 + Z.of_nat i ->
@@ -229,9 +230,9 @@ Section KernelMT3.
         Memory.load_Z mem (slot ksp (4 * Z.of_nat i)) 4 = Some z ->
         map.get regs' r = Some (int32ToReg (Zmod.of_Z (2 ^ (8 * Z.of_nat 4)) z))) /\
      (forall r, (r < 10 \/ 18 <= r) -> map.get regs' r = map.get regs r)) /\
-    (forall P, RTs (St (Utility.add (adv pc 8) (ZToReg jal_imm)) regs' mem xa lg h) P -> RTs (St pc regs mem xa lg h) P).
+    (forall P, RTs (St (Utility.add (adv pc 9) (ZToReg jal_imm)) regs' mem xa lg (hclr h)) P -> RTs (St pc regs mem xa lg h) P).
   Proof.
-    intros Hca Hcr Hr2 Hrd Hcode Hxa Hal regs'.
+    intros Hok Hca Hcr Hr2 Hrd Hcode Hxa Hal regs'.
     destruct (zone_slot (Hw := Hw) ksp Hca Hcr) as [Hzal _].
     pose proof (loads_regs_facts 2 ksp tramp_loads regs mem Hr2 (nodup_tramp_loads (width := width)) (tramp_loads_range (width := width)) Hrd)
       as (Hb & Hother & Hval & Hmap & Hset).
@@ -246,15 +247,24 @@ Section KernelMT3.
       + intros r Hr. apply Hmap. intros p Hp. cbv [tramp_loads] in Hp. apply in_map_iff in Hp as [i [<- Hi]].
         cbn [fst]. apply in_seq in Hi. lia.
     - intros P Hnext.
-      unfold tramp_prog in Hcode. apply CodeAt_app in Hcode as [Hlds Hjal].
-      rewrite length_map, length_tramp_loads in Hjal.
-      change (adv pc 8) with (adv pc (length tramp_loads)) in Hal |- *.
-      change 9%nat with (length tramp_loads + 1)%nat in Hxa. apply XAt_add in Hxa as [Hxl Hxj].
-      cbn [CodeAt] in Hjal. destruct Hjal as (Hlj & Hvj & _).
-      cbn [XAt] in Hxj. destruct Hxj as (Hxj & _).
+      unfold tramp_prog in Hcode. apply CodeAt_app in Hcode as [Hlds Hrest].
+      rewrite length_map, length_tramp_loads in Hrest.
+      change 10%nat with (length tramp_loads + 2)%nat in Hxa. apply XAt_add in Hxa as [Hxl Hxr].
+      change (adv pc 8) with (adv pc (length tramp_loads)) in Hxr, Hrest.
+      change (adv pc 9) with (adv pc (length tramp_loads + 1)) in Hal |- *.
+      cbn [CodeAt] in Hrest. destruct Hrest as (Hlc & Hvc & Hrest). destruct Hrest as (Hlj & Hvj & _).
+      cbn [XAt] in Hxr. destruct Hxr as (Hxc & Hxj & _).
+      assert (HzZ: regToZ_unsigned (ZToReg 0 : word) = 0).
+      { apply regToZ_ZToReg. split; [lia | rewrite Hw; reflexivity]. }
+      assert (Hadv: Zmod.add (adv pc (length tramp_loads)) 4 = adv pc (length tramp_loads + 1)).
+      { rewrite <- adv_add. reflexivity. }
       eapply (MT_loads (Hw := Hw) 2 ksp zone_p tramp_loads pc regs mem xa lg h P Hr2 (nodup_tramp_loads (width := width)) (tramp_loads_range (width := width))
                 (tramp_loads_zone (width := width) (Hw := Hw)) Hzal Hrd Hlds Hxl).
-      eapply (MT_jal (adv pc (length tramp_loads)) (loads_regs ksp tramp_loads regs mem) mem xa lg h 0 jal_imm P);
+      eapply (MT_csrrw (Hw := Hw) (adv pc (length tramp_loads)) (loads_regs ksp tramp_loads regs mem) mem xa lg h 0 0 772 P
+                (conj Hxc (conj Hlc Hvc)) mie_perm mie_ccls
+                (ltac:(intros Hk; rewrite getReg_0, HzZ; exact (hw_okM_hclr (Hw := Hw) h Hk)))).
+      cbn [negb Z.eqb]. rewrite getReg_0, HzZ, Hadv. rewrite Hadv in Hxj, Hlj.
+      eapply (MT_jal (adv pc (length tramp_loads + 1)) (loads_regs ksp tramp_loads regs mem) mem xa lg (csr_set h (lookupCSR 772) 0) 0 jal_imm P);
         [ exact (conj Hxj (conj Hlj Hvj)) | exact Hal | rewrite setReg_zero; exact Hnext ].
 
   Qed.

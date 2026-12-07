@@ -4,3 +4,4 @@ Kami (sous-module) : 9217329eb4e1d751f28ab175ebab230b1e8fd4da
 c2ddf119247557af4b88c759645b5ee82eb5aa21498409fc46fa9f428ddd3caa  SysMem_15.bsv
 d896dfcb58ce09525ff5d62443af09d89327335efdab9d1f0c2007588633dfd7  SysMem_8.bsv
 01998a8f98c2f300e0a2acd164a36c90d6585b17da18aa4486955fa62e4ed17e  SysMem_9.bsv
+SysMem_16.bsv (jalon 6b, 2026-12-07) : dérivé de SysMem_15.bsv par les trois constantes de taille (vecteur 65536, initialisation à zéro, fenêtre 32'h10000) ; scripts/t6-param.py le contrôle ; à réimprimer par t6-gen.sh quand KSysMem aura une fenêtre déployée de 2^16 (points C/D).

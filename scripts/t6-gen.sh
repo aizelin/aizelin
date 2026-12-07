@@ -31,7 +31,7 @@ patch -p1 < "$root/patches/kami/0004-imprimeur-bluespec-extensions-typees.patch"
 cp Kami/Ext/Ocaml/PP.ml PP.ml
 sed -i 's/(match targetB iAddrSize with/(match targetB with/' Main.ml
 rc=0
-for pair in sysMemX:8 sysMemY:9 sysMemW:10 sysMemZ:15; do
+for pair in sysMemX:8 sysMemY:9 sysMemW:10 sysMemZ:16; do
   name=${pair%%:*}; lg=${pair##*:}
   echo "== extraction et impression de $name (mémoire de 2^$lg octets)"
   d="$out/ex$lg"; mkdir -p "$d"

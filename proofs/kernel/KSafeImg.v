@@ -15,7 +15,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7 KTrapG.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -84,7 +84,7 @@ Ltac dprog := eapply dom_img_of_Rg; [apply Dom_program|lia|inimg].
 
 Lemma Fk_dom_img (curp : word) (ctxs' : list word) (qs : list (list word * list word)) :
   length ctxs' = 108%nat -> length qs = 2%nat -> (forall uf, In uf qs -> (length (fst uf) + length (snd uf) = 4)%nat) ->
-  Dom S_img (Fk (Wd 0x280) (Wd 0x1000) (Wd 0x1800) args_img (Wd 0x100) 172 864 imgR00
+  Dom S_img (Fk (Wd 0x280) (Wd 0x1000) (Wd 0x1800) args_img (Wd 0x100) 172 860 imgR00
                (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) curp ctxs' qs
                [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 2] [Wd 2; Wd 1] 3%nat 4%nat).
 Proof.
@@ -143,7 +143,7 @@ Section KSafe.
     exact (leaf_safe pf shi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
              R slo R00 m0 mc0 h0 entry ie it sl t Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 (proj1 HPD)
              Hok0 Hent Hmscr (Hksp _ Hcur) Hea Her (Hdisj _ Hcur) Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
-             (Hcodefar _ Hcur) Hca Hcb HF0 Hsub0 Hregs0 Hvalid0 HPC HTS Hpmp
+             (Hcodefar _ Hcur) Hca Hcb HF0 Hsub0 Hregs0 Hvalid0 HPC (TrapState_G _ _ _ HTS) Hpmp
              (fun ctxs' Hl' m Hm k Hk => Hdomf curp ctxs' qs (eq_trans Hl' Hl1) Hl2 Hinv m Hm k Hk)).
   Qed.
 End KSafe.

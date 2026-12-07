@@ -19,7 +19,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -64,7 +64,7 @@ Theorem system_from_reset_L (h : HW) (regs : @Interface.map.rep Z word KCompile.
   RTs (St (Wd 0) regs img_mem xs_img2 nil h) (Good2L imgP cs_img).
 Proof.
   intros Hok Hregs.
-  apply (boot_RT (Hw := eq_refl) (Wd 0) regs img_mem xs_img2 nil h _ img_CodeAt img_XAt).
+  apply (boot_RT (Hw := eq_refl) (Wd 0) (Wd 0xD8) regs img_mem xs_img2 nil h _ img_CodeAt img_XAt img_CodeAt_stub img_XAt_stub ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity)).
   intros s0 Hs0. apply RT_done. destruct (dynboot_hex2 regs Hregs) as (DB & Hhi).
   refine (boot_good2L imgP (mach_img2 regs) h (Wd 0) ctxs_img qs_img R_img eq_refl eq_refl _ Hok DB Hhi
             ctxs_img_all ctxs_img_cfg0 s0 Hs0).
@@ -125,7 +125,7 @@ Proof.
       [ intros r t (t0 & Ht0 & HP); exists t0; exact (conj Ht0 HP) | intros t (t0 & Ht0 & HP); exists t0; exact (conj Ht0 HP) ].
 Qed.
 
-Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 12 15 img_vec).
+Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 14 16 img_vec).
 
 Theorem hinvL_reset : HInvL kreset.
 Proof.
@@ -148,12 +148,12 @@ Qed.
 (** ** Le théorème : le processeur pipeliné, depuis la mise sous tension, avec le lien abstrait *)
 Theorem hw_system_abs :
   forall (t : list LabelT) (mFinal : KamiImplMachine),
-    Behavior (KamiRiscv.p4mm 12 15 Hi1 Hi2 img_vec) mFinal t ->
+    Behavior (KamiRiscv.p4mm 14 16 Hi1 Hi2 img_vec) mFinal t ->
     exists (t' : list KamiRiscvStep.Event) (s : MPrivMachine),
       KamiLabelSeqR t t' /\ HInvL s /\
       KamiRiscvStep.traces_related t' (RiscvMachine.getLog (getMachine (mpbase s))).
 Proof.
   intros t mFinal Hb.
-  exact (p4mm_priv_sound 12 15 Hi1 Hi2 Hm1 Hm2 Hm3 img_vec KCompile.localsL32_ok KCompile.mem32_ok
+  exact (p4mm_priv_sound 14 16 Hi1 Hi2 Hm1 Hm2 Hm3 img_vec KCompile.localsL32_ok KCompile.mem32_ok
            HInvL hinvL_reset (fun s Hs b => hinvL_step s Hs b) t mFinal Hb).
 Qed.

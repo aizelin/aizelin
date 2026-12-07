@@ -2,7 +2,7 @@
 
     Copie de [T8KernelSpU.ecall_exec_t] (qui reste inchange) dont la conclusion remplace [NextRound] par [NextRoundA] :
     memes temoins, plus [MsgExtra] : pour chacune des trois phases du tour, la relation [agree_abs] entre l'etat
-    abstrait apres la phase et le pas abstrait [decode (entry_ctxs p regs h ctxs)] applique a l'etat avant la phase.
+    abstrait apres la phase et le pas abstrait [decode_k (entry_ctxs p regs h ctxs)] applique a l'etat avant la phase.
     Pour la phase du processus courant, [regs] est exactement le jeu de registres de la machine [m] du site de
     l'[ecall] (celui que [EcallLink] identifie a l'etat reduit de CompCert). *)
 Require Import Coq.Lists.List.
@@ -16,7 +16,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -48,7 +48,7 @@ Definition PhaseAg (P : Params) (p : nat) (regs : regsT) (h : HW) (ctxs : list w
     (AbsKernel.step (fun p => W2N (nth p (pr_doms P) (bits.of_Z 32 0))) (fun e => W2N (nth e (pr_srcs P) (bits.of_Z 32 0)))
        (fun e => W2N (nth e (pr_dsts P) (bits.of_Z 32 0))) (pr_capn P)
        (absOf (entry_ctxs p regs h ctxs) qs)
-       (decode (entry_ctxs p regs h ctxs) p (pr_nen P))).
+       (decode_k (entry_ctxs p regs h ctxs) p (pr_nen P))).
 
 Definition MsgExtra (P : Params) (curp : word) (ctxs : list word) (qs : list (list word * list word)) (regs : regsT)
   (ctxs3 : list word) (qs3 : list (list word * list word)) : Prop :=
@@ -58,7 +58,8 @@ Definition MsgExtra (P : Params) (curp : word) (ctxs : list word) (qs : list (li
     (W2N curp2 = (W2N curp1 + 1) mod pr_npn P)%nat /\
     PhaseAg P (W2N curp) regs h1 ctxs qs ctxs1 qs1 /\
     PhaseAg P (W2N curp1) regsC h2 ctxs1 qs1 ctxs2 qs2 /\
-    PhaseAg P (W2N curp2) regsD h3 ctxs2 qs2 ctxs3 qs3.
+    PhaseAg P (W2N curp2) regsD h3 ctxs2 qs2 ctxs3 qs3 /\
+    (irq_of (entry_ctxs (W2N curp) regs h1 ctxs) (W2N curp) = false)%bool.
 
 
 (** [NextRound] avec les memes temoins, plus les phases abstraites ; [regs] : registres du site de l'[ecall]. *)
@@ -118,7 +119,7 @@ Section ChainST.
     pose proof (phaseS Hled P HS2 HK cs curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1 Hpa1 Huh1 Hnn1 Hus1 Hca1 Hpp1 (AbsRun_trans _ _ _ _ Habs Hab1)) as U2.
     rewrite Hs1.
     refine (UT_XS _ _ _ U2 _).
-    intros t2 (_ & _ & _ & HRT2).
+    intros t2 (_ & _ & (m2x & mc2x & HTS2x & _) & HRT2).
     refine (RT_XS _ _ _ HRT2 _).
     intros s2 (HG2 & HNW2 & HSP2 & HHI2 & HISO2).
     pose proof HNW2 as HNW2c.
@@ -127,7 +128,7 @@ Section ChainST.
                   (AbsRun_trans _ _ _ _ (AbsRun_trans _ _ _ _ Habs Hab1) Hab2)) as U3.
     rewrite Hs2.
     refine (UT_XS _ _ _ U3 _).
-    intros t3 (_ & _ & _ & HRT3).
+    intros t3 (_ & _ & (m3x & mc3x & HTS3x & _) & HRT3).
     refine (RT_XS _ _ _ HRT3 _).
     intros s3 (_ & HNW3 & HSP3 & HHI3 & HISO3).
     apply runsToNonDet.runsToDone.
@@ -139,6 +140,13 @@ Section ChainST.
     assert (Hlen' : (Datatypes.length ctxs = 108)%nat) by exact Hlen.
     assert (Hlen1' : (Datatypes.length ctxs1 = 108)%nat) by exact Hlen1.
     assert (Hlen2' : (Datatypes.length ctxs2 = 108)%nat) by exact Hlen2.
+    pose proof Hag1 as Hag1k. pose proof Hag2 as Hag2k. pose proof Hag3 as Hag3k.
+    apply (ctxs_k_trap_of (W2N curp) (getRegs b_in1) h1' ctxs ctxs1 (lenok _ 3 _ _ Hlen eq_refl Hcurlt) (trapstate_nomci _ _ _ HTS1x b_in1 h1' Ht1)) in Htrap1.
+    apply (ctxs_k_trap_of (W2N curp1) (getRegs b_in2) h2' ctxs1 ctxs2 (lenok _ 3 _ _ Hlen1 eq_refl Hc1lt) (trapstate_nomci _ _ _ HTS2x b_in2 h2' Ht2)) in Htrap2.
+    apply (ctxs_k_trap_of (W2N curp2) (getRegs b_in3) h3' ctxs2 ctxs3 (lenok _ 3 _ _ Hlen2 eq_refl Hc2lt) (trapstate_nomci _ _ _ HTS3x b_in3 h3' Ht3)) in Htrap3.
+        rewrite (decode_k_sync _ _ _ (irq_of_entry (W2N curp) (getRegs b_in1) h1' ctxs (lenok _ 3 _ _ Hlen eq_refl Hcurlt) (trapstate_nomci _ _ _ HTS1x b_in1 h1' Ht1))) in Hag1.
+    rewrite (decode_k_sync _ _ _ (irq_of_entry (W2N curp1) (getRegs b_in2) h2' ctxs1 (lenok _ 3 _ _ Hlen1 eq_refl Hc1lt) (trapstate_nomci _ _ _ HTS2x b_in2 h2' Ht2))) in Hag2.
+    rewrite (decode_k_sync _ _ _ (irq_of_entry (W2N curp2) (getRegs b_in3) h3' ctxs2 (lenok _ 3 _ _ Hlen2 eq_refl Hc2lt) (trapstate_nomci _ _ _ HTS3x b_in3 h3' Ht3))) in Hag3.
     pose proof (cur3_facts (W2N curp) (W2N curp1) (W2N curp2) (W2N curp3) Hcurlt Hcur1 Hcur2 Hcur3) as Hall.
     destruct Hall as (Hq & Hr & Hpq & Hpr & Hp3).
     assert (HDI1 : DiffInv ctxs1) by exact (diff_step (W2N curp) _ _ ctxs ctxs1 Hcurlt Hlen Htrap1 HDI0).
@@ -158,10 +166,11 @@ Section ChainST.
         refine (diff_step (W2N curp1) _ _ ctxs1 ctxs2 Hc1lt Hlen1 Htrap2 _).
         exact (diff_step (W2N curp) _ _ ctxs ctxs1 Hcurlt Hlen Htrap1 D).
       - exists h1', ctxs1, qs1, curp1, (getRegs b_in2), h2', ctxs2, qs2, curp2, (getRegs b_in3), h3'.
-        refine (conj Hcur1o (conj Hcur2o (conj _ (conj _ _)))).
-        + unfold PhaseAg. rewrite <- Hbr. exact Hag1.
-        + unfold PhaseAg. exact Hag2.
-        + unfold PhaseAg. exact Hag3. }
+        refine (conj Hcur1o (conj Hcur2o (conj _ (conj _ (conj _ _))))).
+        + unfold PhaseAg. rewrite <- Hbr. exact Hag1k.
+        + unfold PhaseAg. exact Hag2k.
+        + unfold PhaseAg. exact Hag3k.
+        + rewrite <- Hbr. exact (irq_of_entry (W2N curp) (getRegs b_in1) h1' ctxs (lenok _ 3 _ _ Hlen eq_refl Hcurlt) (trapstate_nomci _ _ _ HTS1x b_in1 h1' Ht1)). }
     exists (c1_of (W2N curp)).
     exists m3, mc3, h23. refine (conj Hs3 _).
     (* le trap du premier cycle *)

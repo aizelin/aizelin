@@ -28,7 +28,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KTrapG.
 Require Import processor.KernelPmpProc.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -104,15 +104,15 @@ Section SystemCycle.
                  map.get (getMem b_in) x <> None -> map.get mQ x <> None) /\
       exists b1 : MetricRiscvMachine,
         getPc b1 = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) /\
-        RT (mkMPrivMachine b1 (of_hw (hs_mscratch h' 0)) Machine)
-           (fun s => exists b', s = mkMPrivMachine b' (of_hw (hs_mscratch h' 0)) Machine /\
+        RT (mkMPrivMachine b1 (of_hw (hclr (hs_mscratch h' 0))) Machine)
+           (fun s => exists b', s = mkMPrivMachine b' (of_hw (hclr (hs_mscratch h' 0))) Machine /\
               KPostM p_funcs (ret_of entry) stack_lo stack_hi
                 (RdataK stack_hi (args8 cur cbase qbase tdom tsrc tdst ne cap) Rdata00)
                 (RexE entry ie it) cur cbase qbase tdom tsrc tdst curp
                 (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) qs doms srcs dsts npn nen capn (eq mQ) b' /\
               exists sf, ExitFinalA (ret_of entry)
                 (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)))
-                (hs_mscratch h' 0) b' sf /\
+                (hclr (hs_mscratch h' 0)) b' sf /\
                 RT sf PostU).
 
 
@@ -143,7 +143,7 @@ Section SystemCycle.
        Zmod.unsigned entry + 168 <= Zmod.unsigned (ctx_of cbase (W2N curp))) ->
       Utility.remu (tramp_of entry ie) (ZToReg 4) = ZToReg 0 ->
       Zmod.unsigned (tramp_of entry ie) mod 4 = 0 ->
-      Utility.add (adv (tramp_of entry ie) 8) (ZToReg it) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) ->
+      Utility.add (adv (tramp_of entry ie) 9) (ZToReg it) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) ->
       Utility.remu (Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel)) (ZToReg 4) = ZToReg 0 ->
       Zmod.unsigned (Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel)) mod 4 = 0 ->
       Zmod.unsigned (ret_of entry) mod 4 = 0 ->
@@ -166,7 +166,7 @@ Section SystemCycle.
       PC (Kset p_funcs stack_lo stack_hi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it Rdata00
             cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn capn)
          (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User) sl ->
-      TrapState h0 sl t ->
+      TrapStateG h0 sl t ->
       RT t PostU ->
       Qcycle p_funcs stack_hi stack_lo cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
         Rdata00 entry ie it t.
@@ -194,7 +194,7 @@ Section SystemCycle.
     assert (Hpcw: 0 <= regToZ_unsigned (RiscvMachine.getPc ml) < 2 ^ 32).
     { pose proof (bits.unsigned_range (RiscvMachine.getPc ml) ltac:(lia)) as R0. exact R0. }
     assert (Hhw': @hw_okM 32 h').
-    { split; [exact (hw_ok_trap_i_user (Hw := eq_refl) h0 _ cause info (proj1 Hok0) Hpcw Hc Hi) | exact (proj2 Hok0)]. }
+    { split; [exact (hw_ok_trap_i_userG (Hw := eq_refl) h0 _ cause info (proj1 Hok0) Hpcw Hc Hi) | exact (proj2 Hok0)]. }
     assert (Hvl: ValidB mach').
     { pose proof (ValidB_BC _ _ _ Hvalid0 Hbc0) as V. unfold ValidB in *. rewrite Hmem', Hxa'. exact V. }
     assert (Hmok': machine_ok_in p_funcs stack_lo stack_hi instrs_kernel mH'
@@ -251,7 +251,7 @@ Section SystemCycle.
        Zmod.unsigned entry + 168 <= Zmod.unsigned (ctx_of cbase (W2N curp))) ->
       Utility.remu (tramp_of entry ie) (ZToReg 4) = ZToReg 0 ->
       Zmod.unsigned (tramp_of entry ie) mod 4 = 0 ->
-      Utility.add (adv (tramp_of entry ie) 8) (ZToReg it) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) ->
+      Utility.add (adv (tramp_of entry ie) 9) (ZToReg it) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) ->
       Utility.remu (Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel)) (ZToReg 4) = ZToReg 0 ->
       Zmod.unsigned (Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel)) mod 4 = 0 ->
       Zmod.unsigned (ret_of entry) mod 4 = 0 ->
@@ -298,6 +298,6 @@ Section SystemCycle.
     exact (leaf_cycle p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
              R stack_lo Rdata00 m0 mc0 h0 entry ie it sl t Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
              HCfg Hok0 Hent Hmscr Hksp Hea Her Hdisj Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4 Hcodefar Hca Hcb
-             HF0 Hsub0 Hregs0 Hvalid0 HPC HTS (proj2 HP)).
+             HF0 Hsub0 Hregs0 Hvalid0 HPC (TrapState_G _ _ _ HTS) (proj2 HP)).
   Qed.
 End SystemCycle.

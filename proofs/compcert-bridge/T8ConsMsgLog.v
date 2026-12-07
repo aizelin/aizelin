@@ -19,7 +19,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -51,7 +51,7 @@ Require Import t8.T8KernelQ KReset.
 
 Theorem kernel_switch_first_user_log (mb : RiscvMachine.RiscvMachine) (h : HW) :
   @hw_okM 32 h -> DynBoot imgP (Wd 0) ctxs_img qs_img KImageHex.R_img mb -> UHi (RiscvMachine.getMem mb) ->
-  forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+  forall s0, StRet (boot_regs (RiscvMachine.getRegs mb) h) (RiscvMachine.getMem mb)
                (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
   exists m mc h2, s0 = G0 m mc h2 /\ Dyn imgP (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 /\
     runsToNonDet.runsTo XS s0
@@ -84,8 +84,22 @@ Proof.
   assert (Hb : b_in = b_in1) by exact (f_equal mpbase (eq_trans (eq_sym Ht) Ht1)).
   subst b_in1.
   assert (HL : (36 * W2N (Wd 0) + 35 <= Datatypes.length ctxs_img)%nat) by (rewrite Hlen; vm_compute; lia).
-  pose proof (phase_acts_C (W2N (Wd 0)) (getRegs b_in) h1' ctxs_img (pr_nen imgP) HL) as C1.
-  pose proof (phase_acts_C (W2N (Wd 0)) (getRegs b_in) h' ctxs_img (pr_nen imgP) HL) as C2.
+  assert (Hacts0 : phase_acts (W2N (Wd 0)) (getRegs b_in) h' ctxs_img (pr_nen imgP) =
+                   [AbsKernel.Act 0%nat (AbsKernel.Compute (fun _ => msgw 0)); AbsKernel.Act 0%nat (AbsKernel.Send 0%nat)])
+    by (rewrite Hacts, Hpc; exact (canon0 _ _)).
+  assert (Hirq' : irq_of (entry_ctxs (W2N (Wd 0)) (getRegs b_in) h' ctxs_img) (W2N (Wd 0)) = false).
+  { unfold phase_acts in Hacts0. injection Hacts0 as _ Hd.
+    destruct (irq_of (entry_ctxs (W2N (Wd 0)) (getRegs b_in) h' ctxs_img) (W2N (Wd 0))) eqn:Ei; [ | reflexivity ].
+    unfold decode_k in Hd. rewrite Ei in Hd. discriminate Hd. }
+  assert (Hni : is_irq (ZToReg (h_mcause h')) = false)
+    by (rewrite <- (irq_of_entry_val (W2N (Wd 0)) (getRegs b_in) h' ctxs_img HL); exact Hirq').
+  assert (Hhw : of_hw h1' = of_hw h') by exact (f_equal mpcsrs (eq_trans (eq_sym Ht1) Ht)).
+  assert (Hni1 : is_irq (ZToReg (h_mcause h1')) = false) by (rewrite (is_irq_of_hw h1' h' Hhw); exact Hni).
+  assert (Hirq1 : irq_of (entry_ctxs (W2N (Wd 0)) (getRegs b_in) h1' ctxs_img) (W2N (Wd 0)) = false)
+    by (rewrite (irq_of_entry_val (W2N (Wd 0)) (getRegs b_in) h1' ctxs_img HL); exact Hni1).
+  apply (ctxs_k_sync _ _ _ Hirq1) in Htrap1.
+  pose proof (phase_acts_C (W2N (Wd 0)) (getRegs b_in) h1' ctxs_img (pr_nen imgP) HL Hni1) as C1.
+  pose proof (phase_acts_C (W2N (Wd 0)) (getRegs b_in) h' ctxs_img (pr_nen imgP) HL Hni) as C2.
   assert (Hp1 : phase_acts (W2N (Wd 0)) (getRegs b_in) h1' ctxs_img (pr_nen imgP) =
                 [AbsKernel.Act 0%nat (AbsKernel.Compute (fun _ => msgw 0)); AbsKernel.Act 0%nat (AbsKernel.Send 0%nat)]).
   { rewrite C1, <- C2, Hacts, Hpc. exact (canon0 _ _). }
@@ -94,7 +108,7 @@ Proof.
   pose proof (f_equal (fun f => f (bits.of_Z 32 0)) Ha) as Hg11. cbv beta in Hg11.
   pose proof (nth_entry_saved (W2N (Wd 0)) (getRegs b_in) h1' ctxs_img 11 HL In_save_regs_11) as Hnth.
   assert (Hn11 : nth 11 (entry_ctxs (W2N (Wd 0)) (getRegs b_in) h1' ctxs_img) (bits.of_Z 32 0) = msgw 0) by exact (eq_trans Hnth Hg11).
-  assert (Hb3 : decode (entry_ctxs (W2N (Wd 0)) (getRegs b_in) h1' ctxs_img) (W2N (Wd 0)) (pr_nen imgP) = AbsKernel.Act 0%nat (AbsKernel.Send 0%nat)) by exact Hb2.
+  assert (Hb3 : decode_k (entry_ctxs (W2N (Wd 0)) (getRegs b_in) h1' ctxs_img) (W2N (Wd 0)) (pr_nen imgP) = AbsKernel.Act 0%nat (AbsKernel.Send 0%nat)) by exact Hb2.
   rewrite Hb3 in Hag1.
   pose proof (KOut.agree_send ctxs1 (entry_ctxs (W2N (Wd 0)) (getRegs b_in) h1' ctxs_img) qs1 qs_img Hag1
                 ltac:(vm_compute; reflexivity)) as (Hq0 & _).
@@ -132,7 +146,7 @@ Qed.
 Theorem kernel_switch_first_user_log0 (mb : RiscvMachine.RiscvMachine) (h : HW) :
   @hw_okM 32 h -> DynBoot imgP (Wd 0) ctxs_img qs_img KImageHex.R_img mb -> UHi (RiscvMachine.getMem mb) ->
   RiscvMachine.getLog mb = [] ->
-  forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+  forall s0, StRet (boot_regs (RiscvMachine.getRegs mb) h) (RiscvMachine.getMem mb)
                (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
   exists m mc h2, s0 = G0 m mc h2 /\ Dyn imgP (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 /\
     runsToNonDet.runsTo XS s0
@@ -156,7 +170,7 @@ Qed.
 
 Theorem kernel_switch_first_user_log0_reset (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
-  forall s0, StRet (fst (exec_list boot_head regs h)) KImageHex.img_mem xs_img2 nil (hboot h) s0 ->
+  forall s0, StRet (boot_regs regs h) KImageHex.img_mem xs_img2 nil (hboot h) s0 ->
   exists m mc h2, s0 = G0 m mc h2 /\ Dyn imgP (Wd 0) ctxs_img qs_img KImageHex.R_img m mc h2 /\
     runsToNonDet.runsTo XS s0
       (fun s1 => exists curp1 ctxs1 qs1 R1 m1 mc1 h21,

@@ -2,7 +2,7 @@
   // Référence écrite d'après les règles de Kami (`instFetchRq`, `instFetchRs`, `instFetchRsIgnore`, `modifyPc`) et la
   // définition de son prédicteur de branchement (module BTB : huit entrées indexées par pc[4:2], étiquette {pc[1:0],
   // pc[31:5]}, cible ; prédiction = cible si l'entrée est valide et l'étiquette égale, sinon pc + 4), appliquée à la copie
-  // inlinée dans le Verilog engendré. Propriétés : la requête à la mémoire d'instructions porte pc[11:2] ; la réponse est
+  // inlinée dans le Verilog engendré. Propriétés : la requête à la mémoire d'instructions porte pc[15:2] (IADDR = 14) ; la réponse est
   // déposée dans f2d avec {instruction lue, pc, pc prédit, époque} et le pc avance au pc prédit ; après une correction la
   // réponse en attente est ignorée sans toucher au pc ; la correction (file w2d = {pc, pc suivant réel}) écrit le pc réel,
   // bascule l'époque, vide f2d et met le prédicteur à jour comme Kami l'écrit (quand elle tire le même cycle qu'une
@@ -26,7 +26,7 @@
   always @(*) begin
     // requête d'instruction : l'adresse de mot du pc ; la réponse n'est pas (encore) à ignorer
     if (ff_rq) begin
-      assert (proc_m10_pinit && proc_m1_bram$EN_readRq && proc_m1_bram$readRq_idx == ff_pc[11:2]);
+      assert (proc_m10_pinit && proc_m1_bram$EN_readRq && proc_m1_bram$readRq_idx == ff_pc[15:2]);
       assert (proc_m10_pcUpdated$EN && proc_m10_pcUpdated$D_IN == ff_mod);   // modifyPc, s'il tire aussi, l'emporte
     end
     // réponse : f2d reçoit l'instruction lue, le pc, la prédiction et l'époque ; le pc avance à la prédiction

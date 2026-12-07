@@ -10,31 +10,33 @@ import hashlib
 import re
 import sys
 
-RAM_BYTES = 1 << 15
+RAM_BYTES = 1 << 15  # image de 32 Kio ; 1 << 16 pour le jalon 6b (taille déduite de program0.hex par read_image)
 
 
 def read_image(d):
-    ram = bytearray(RAM_BYTES)
+    n = len(open("%s/program0.hex" % d, "rb").read().decode().split())
+    assert n in (8192, 16384), "taille d'image inattendue : %d octets par voie" % n
+    ram = bytearray(4 * n)
     digests = []
     for k in range(4):
         data = open("%s/program%d.hex" % (d, k), "rb").read()
         digests.append(hashlib.sha256(data).hexdigest()[:16])
         lines = data.decode().split()
-        assert len(lines) == RAM_BYTES // 4, (k, len(lines))
+        assert len(lines) == n, (k, len(lines))
         for i, l in enumerate(lines):
             ram[4 * i + k] = int(l, 16)
     return ram, digests
 
 
 def words_of(ram):
-    return [int.from_bytes(ram[4 * i: 4 * i + 4], "little") for i in range(RAM_BYTES // 4)]
+    return [int.from_bytes(ram[4 * i: 4 * i + 4], "little") for i in range(len(ram) // 4)]
 
 
 def render(words, digests):
     out = []
     out.append("(** * Image système réelle, transcrite de program0..3.hex par scripts/hex-to-coq.py — NE PAS ÉDITER.")
     out.append("")
-    out.append("    [img_words] : les 8192 mots de 32 bits de la RAM (petit-boutiste, adresse 4·i pour le i-ième mot),")
+    out.append("    [img_words] : les %d mots de 32 bits de la RAM" % len(words) + " (petit-boutiste, adresse 4·i pour le i-ième mot),")
     out.append("    tels que les écrit scripts/mk-image.py.  SHA-256 (16 premiers caractères) des quatre fichiers :")
     out.append("    program0.hex %s, program1.hex %s, program2.hex %s, program3.hex %s." % tuple(digests))
     out.append("    Contrôle : hex-to-coq.py DOSSIER --check proofs/kernel/KImageWords.v. *)")

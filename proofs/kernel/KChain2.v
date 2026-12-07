@@ -18,7 +18,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom.
 Require Import processor.KernelProgs.
 Require Import processor.KernelPmpProc.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
@@ -172,7 +172,7 @@ Section Cycle.
       Utility.remu (tramp_of entry ie) (ZToReg 4) = ZToReg 0 ->
       Zmod.unsigned (tramp_of entry ie) mod 4 = 0 ->
       (* le tremplin et le noyau *)
-      Utility.add (adv (tramp_of entry ie) 8) (ZToReg it) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) ->
+      Utility.add (adv (tramp_of entry ie) 9) (ZToReg it) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) ->
       Utility.remu (Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel)) (ZToReg 4) = ZToReg 0 ->
       Zmod.unsigned (Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel)) mod 4 = 0 ->
       Zmod.unsigned (ret_of entry) mod 4 = 0 ->
@@ -191,15 +191,15 @@ Section Cycle.
       RT (mkMPrivMachine b_in (of_hw h0) Machine) PostU ->
       exists b1 : RiscvMachine,
         getPc b1 = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) /\
-        RT (mkMPrivMachine b1 (of_hw (hs_mscratch h0 0)) Machine)
-           (fun s => exists b', s = mkMPrivMachine b' (of_hw (hs_mscratch h0 0)) Machine /\
+        RT (mkMPrivMachine b1 (of_hw (hclr (hs_mscratch h0 0))) Machine)
+           (fun s => exists b', s = mkMPrivMachine b' (of_hw (hclr (hs_mscratch h0 0))) Machine /\
               KPostM p_funcs (ret_of entry) stack_lo stack_hi
                 (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] Rdata00)
                 (RexE entry ie it) cur cbase qbase tdom tsrc tdst curp
                 (entry_ctxs (W2N curp) (getRegs b_in) h0 ctxs) qs doms srcs dsts npn nen capn R b' /\
               exists sf, ExitFinalA (ret_of entry)
                 (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)))
-                (hs_mscratch h0 0) b' sf /\
+                (hclr (hs_mscratch h0 0)) b' sf /\
                 RT sf PostU).
   Proof.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn

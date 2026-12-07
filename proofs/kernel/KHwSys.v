@@ -2,7 +2,7 @@
 
     [KHw.hw_system] porte sur [p4mm = (p4st ++ iom) ++ mm]. Seul [p4st] est extrait en Verilog. [p4sysD] est [p4st]
     composé avec [KSysMem.sysMem] : deux files de deux places ([Top.bsv]), le relais de [iom], et une mémoire qui
-    ne répond que pour la RAM (les adresses sous 2^15) et pour les dix registres que [system.v] sert.
+    ne répond que pour la RAM (les adresses sous 2^16) et pour les dix registres que [system.v] sert.
     [p4sysD_refines] : toute trace de [p4sysD] est une trace de [p4mm]. [hw_system_sys] : la conclusion de
     [hw_system] vaut pour toute exécution de [p4sysD].
 
@@ -18,7 +18,7 @@ Require Import riscv.Utility.Utility riscv.Platform.RiscvMachine riscv.Platform.
 Require Import processor.PrivPlatform processor.CsrSpec.
 Require Import KHwMem KHw KSysMem KSysProc KSysDev.
 
-Definition p4mmD : Modules := KamiRiscv.p4mm 12 15 Hi1 Hi2 img_vec.
+Definition p4mmD : Modules := KamiRiscv.p4mm 14 16 Hi1 Hi2 img_vec.
 
 (** [p4st] de [p4mm], composé avec le système mémoire : files de deux places ([qsz = 0]). *)
 Definition p4sysD : Modules :=

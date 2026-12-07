@@ -88,6 +88,7 @@ Section KernelMTN.
   Proof.
     intros (Hx & Hl & Hv) Htail HQ s (Hok & m & mc & -> & Hpc & Hnp & Hr & Hm & Hxa & Hlg).
     eapply rtnStep with (mid := Q); [|exact HQ].
+    split; [reflexivity|].
     destruct m as [r0 p0 n0 m0 x0 l0 t0]. cbn [RiscvMachine.getPc RiscvMachine.getNextPc RiscvMachine.getRegs
       RiscvMachine.getMem RiscvMachine.getXAddrs RiscvMachine.getLog] in Hpc, Hnp, Hr, Hm, Hxa, Hlg. subst.
     apply (proj2 (run1_pre RV32IM (RiscvMachine.mkRiscvMachine regs pc (Zmod.add pc 4) mem xa lg t0) mc _ Machine (encode i) i _ _ eq_refl Hx Hl (decode_fetched _ _ Hv eq_refl))).

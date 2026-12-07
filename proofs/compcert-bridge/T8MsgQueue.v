@@ -3,7 +3,7 @@
 
     Copie de [T8KernelSpU.ecall_exec_t] (qui reste inchange) dont la conclusion remplace [NextRound] par [NextRoundA] :
     memes temoins, plus [MsgExtra] : pour chacune des deux phases du tour, la relation [agree_abs] entre l'etat
-    abstrait apres la phase et le pas abstrait [decode (entry_ctxs p regs h ctxs)] applique a l'etat avant la phase.
+    abstrait apres la phase et le pas abstrait [decode_k (entry_ctxs p regs h ctxs)] applique a l'etat avant la phase.
     Pour la phase du processus courant, [regs] est exactement le jeu de registres de la machine [m] du site de
     l'[ecall] (celui que [EcallLink] identifie a l'etat reduit de CompCert). *)
 Require Import Coq.Lists.List.
@@ -17,7 +17,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -112,6 +112,14 @@ Section Q.
       + left. cbn [AbsKernel.step AbsKernel.mbox]. reflexivity.
   Qed.
 
+  Lemma phase2_mbox0_k (s : @AbsKernel.State word) (ctx : list word) :
+    AbsKernel.mbox (stpI s (decode_k ctx 2 (pr_nen P))) 0 = AbsKernel.mbox s 0.
+  Proof.
+    unfold decode_k. destruct (irq_of ctx 2).
+    - cbn [AbsKernel.step AbsKernel.mbox]. reflexivity.
+    - apply phase2_mbox0.
+  Qed.
+
   Lemma third_phase regsD h3 ctxs2 qs2 ctxs3 qs3 :
     PhaseAg P 2 regsD h3 ctxs2 qs2 ctxs3 qs3 ->
     fst (nth 0 qs3 ([], [])) = fst (nth 0 qs2 ([], [])) \/
@@ -126,10 +134,10 @@ Section Q.
   Qed.
 
   Lemma decode_entry_send (regs : regsT) h ctxs :
-    (36 * 0 + 35 <= List.length ctxs)%nat -> Zmod.unsigned (getReg regs 17) = 1 -> W2N (getReg regs 10) = 0%nat ->
-    decode (entry_ctxs 0 regs h ctxs) 0 (pr_nen P) = AbsKernel.Act 0 (AbsKernel.Send 0).
+    (36 * 0 + 35 <= List.length ctxs)%nat -> irq_of (entry_ctxs 0 regs h ctxs) 0 = false -> Zmod.unsigned (getReg regs 17) = 1 -> W2N (getReg regs 10) = 0%nat ->
+    decode_k (entry_ctxs 0 regs h ctxs) 0 (pr_nen P) = AbsKernel.Act 0 (AbsKernel.Send 0).
   Proof.
-    intros Hl H17 H10.
+    intros Hl Hirq H17 H10. rewrite (decode_k_sync _ _ _ Hirq).
     pose proof (nth_entry_saved 0 regs h ctxs 17 Hl (in_save_regs 17 ltac:(lia) ltac:(discriminate))) as E17.
     pose proof (nth_entry_saved 0 regs h ctxs 10 Hl (in_save_regs 10 ltac:(lia) ltac:(discriminate))) as E10.
     change (Z.to_nat 17) with 17%nat in E17. change (Z.to_nat 10) with 10%nat in E10.
@@ -147,12 +155,12 @@ Section Q.
   Qed.
 
   Lemma first_phase (regs : regsT) h1 ctxs qs ctxs1 qs1 (b : word) :
-    (36 * 0 + 35 <= List.length ctxs)%nat -> Zmod.unsigned (getReg regs 17) = 1 -> W2N (getReg regs 10) = 0%nat ->
+    (36 * 0 + 35 <= List.length ctxs)%nat -> irq_of (entry_ctxs 0 regs h1 ctxs) 0 = false -> Zmod.unsigned (getReg regs 17) = 1 -> W2N (getReg regs 10) = 0%nat ->
     nth (36 * 0 + 11) (entry_ctxs 0 regs h1 ctxs) (bits.of_Z 32 0) = b ->
     PhaseAg P 0 regs h1 ctxs qs ctxs1 qs1 ->
     fst (nth 0 qs1 ([], [])) = enq_q qs b.
   Proof.
-    intros Hl H17 H10 Hb [_ M1]. subst b.
+    intros Hl Hirq H17 H10 Hb [_ M1]. subst b.
     pose proof (M1 0%nat (ltac:(rewrite HP_nen; exact (Nat.lt_0_succ 1)) : (0 < pr_nen P)%nat)) as M2.
     assert (X1 : AbsKernel.mbox (absOf ctxs1 qs1) 0 = fst (nth 0 qs1 ([], []))) by reflexivity.
     assert (X2 : AbsKernel.locals (absOf (entry_ctxs 0 regs h1 ctxs) qs) 0 = nth (36 * 0 + 11) (entry_ctxs 0 regs h1 ctxs) (bits.of_Z 32 0)) by reflexivity.
@@ -160,7 +168,7 @@ Section Q.
     pose proof (stp_send0 (absOf (entry_ctxs 0 regs h1 ctxs) qs)) as S0.
     rewrite X3, X2 in S0.
     assert (X4 : fst (nth 0 qs1 ([], [])) = AbsKernel.mbox (stpI (absOf (entry_ctxs 0 regs h1 ctxs) qs) (AbsKernel.Act 0 (AbsKernel.Send 0))) 0)
-      by (rewrite <- X1; exact (eq_trans M2 (f_equal (fun a => AbsKernel.mbox (stpI (absOf (entry_ctxs 0 regs h1 ctxs) qs) a) 0) (decode_entry_send regs h1 ctxs Hl H17 H10)))).
+      by (rewrite <- X1; exact (eq_trans M2 (f_equal (fun a => AbsKernel.mbox (stpI (absOf (entry_ctxs 0 regs h1 ctxs) qs) a) 0) (decode_entry_send regs h1 ctxs Hl Hirq H17 H10)))).
     exact (eq_trans X4 S0).
   Qed.
 
@@ -181,8 +189,8 @@ Section Q.
     fst (nth 0 qs3 ([], [])) = enq_q qs (getReg regs 11) \/
     exists m r, enq_q qs (getReg regs 11) = m :: r /\ fst (nth 0 qs3 ([], [])) = r.
   Proof.
-    intros H0 Hl H17 H10 (h1 & ctxs1 & qs1 & curp1 & regsC & h2 & ctxs2 & qs2 & curp2 & regsD & h3 & Hc1 & Hc2 & P1 & P2 & P3).
-    rewrite H0, HP_npn in Hc1. cbn in Hc1. rewrite Hc1 in P2. rewrite H0 in P1.
+    intros H0 Hl H17 H10 (h1 & ctxs1 & qs1 & curp1 & regsC & h2 & ctxs2 & qs2 & curp2 & regsD & h3 & Hc1 & Hc2 & P1 & P2 & P3 & Hirq).
+    rewrite H0, HP_npn in Hc1. cbn in Hc1. rewrite Hc1 in P2. rewrite H0 in P1. rewrite H0 in Hirq.
     rewrite Hc1, HP_npn in Hc2. cbn in Hc2. rewrite Hc2 in P3.
     pose proof (first_phase regs h1 ctxs qs ctxs1 qs1 (getReg regs 11) Hl H17 H10 (ent11 regs h1 ctxs Hl) P1) as Hq1.
     pose proof (second_phase regsC h2 ctxs1 qs1 ctxs2 qs2 P2) as S2.
@@ -226,6 +234,15 @@ Section Q.
       + cbn [AbsKernel.step AbsKernel.mbox]. reflexivity.
   Qed.
 
+  Lemma phase0_other_k (s : @AbsKernel.State word) (ctx : list word) :
+    ~ (Zmod.unsigned (nth (36 * 0 + 17) ctx (bits.of_Z 32 0)) = 1 /\ W2N (nth (36 * 0 + 10) ctx (bits.of_Z 32 0)) = 0%nat) ->
+    AbsKernel.mbox (stpI s (decode_k ctx 0 (pr_nen P))) 0 = AbsKernel.mbox s 0.
+  Proof.
+    intros Hn. unfold decode_k. destruct (irq_of ctx 0).
+    - cbn [AbsKernel.step AbsKernel.mbox]. reflexivity.
+    - exact (phase0_other s ctx Hn).
+  Qed.
+
   Lemma first_phase_other (regs : regsT) h1 ctxs qs ctxs1 qs1 :
     (36 * 0 + 35 <= List.length ctxs)%nat ->
     ~ (Zmod.unsigned (getReg regs 17) = 1 /\ W2N (getReg regs 10) = 0%nat) ->
@@ -236,7 +253,7 @@ Section Q.
     pose proof (M1 0%nat (ltac:(rewrite HP_nen; exact (Nat.lt_0_succ 1)) : (0 < pr_nen P)%nat)) as M2.
     assert (X1 : AbsKernel.mbox (absOf ctxs1 qs1) 0 = fst (nth 0 qs1 ([], []))) by reflexivity.
     assert (X3 : AbsKernel.mbox (absOf (entry_ctxs 0 regs h1 ctxs) qs) 0 = fst (nth 0 qs ([], []))) by reflexivity.
-    pose proof (phase0_other (absOf (entry_ctxs 0 regs h1 ctxs) qs) (entry_ctxs 0 regs h1 ctxs)
+    pose proof (phase0_other_k (absOf (entry_ctxs 0 regs h1 ctxs) qs) (entry_ctxs 0 regs h1 ctxs)
       (fun H => Hn (conj (eq_trans (f_equal Zmod.unsigned (eq_sym (ent17 regs h1 ctxs Hl))) (proj1 H))
                          (eq_trans (f_equal W2N (eq_sym (ent10 regs h1 ctxs Hl))) (proj2 H))))) as Hd.
     exact (eq_trans (eq_sym X1) (eq_trans M2 (eq_trans Hd X3))).
@@ -249,13 +266,13 @@ Section Q.
                then enq_q qs (getReg regs 11) else fst (nth 0 qs ([], []))) in
     fst (nth 0 qs3 ([], [])) = q' \/ exists m r, q' = m :: r /\ fst (nth 0 qs3 ([], [])) = r.
   Proof.
-    intros H0 Hl (h1 & ctxs1 & qs1 & curp1 & regsC & h2 & ctxs2 & qs2 & curp2 & regsD & h3 & Hc1 & Hc2 & P1 & P2 & P3) q'.
-    rewrite H0, HP_npn in Hc1. cbn in Hc1. rewrite Hc1 in P2. rewrite H0 in P1.
+    intros H0 Hl (h1 & ctxs1 & qs1 & curp1 & regsC & h2 & ctxs2 & qs2 & curp2 & regsD & h3 & Hc1 & Hc2 & P1 & P2 & P3 & Hirq) q'.
+    rewrite H0, HP_npn in Hc1. cbn in Hc1. rewrite Hc1 in P2. rewrite H0 in P1. rewrite H0 in Hirq.
     rewrite Hc1, HP_npn in Hc2. cbn in Hc2. rewrite Hc2 in P3.
     assert (Hq1 : fst (nth 0 qs1 ([], [])) = q').
     { subst q'. destruct (Z.eqb (Zmod.unsigned (getReg regs 17)) 1) eqn:Ea; destruct (Nat.eqb (W2N (getReg regs 10)) 0) eqn:Eb; cbn [andb].
       - apply Z.eqb_eq in Ea. apply Nat.eqb_eq in Eb.
-        exact (first_phase regs h1 ctxs qs ctxs1 qs1 (getReg regs 11) Hl Ea Eb (ent11 regs h1 ctxs Hl) P1).
+        exact (first_phase regs h1 ctxs qs ctxs1 qs1 (getReg regs 11) Hl Hirq Ea Eb (ent11 regs h1 ctxs Hl) P1).
       - apply (first_phase_other regs h1 ctxs qs ctxs1 qs1 Hl); [ | exact P1 ].
         intros (_ & H); apply Nat.eqb_neq in Eb; exact (Eb H).
       - apply (first_phase_other regs h1 ctxs qs ctxs1 qs1 Hl); [ | exact P1 ].

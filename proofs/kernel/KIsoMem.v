@@ -22,7 +22,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7 KTrapG.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -35,7 +35,7 @@ Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.Minimal
 Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
 Require Import KChain8 KLayout KExist KImageMem.
 Require Import processor.KernelMT processor.KernelMT2 processor.KernelEmbedS processor.KernelFrame processor.KernelGateImg.
-Require Import KImageLayout KImageStat KImageBoot KImageEx KRTEmbed KRTEmbedQ KSafeImg.
+Require Import KOwnHi KImageLayout KImageStat KImageBoot KImageEx KRTEmbed KRTEmbedQ KSafeImg.
 Require Import processor.KernelUSysR.
 
 Open Scope Z_scope.
@@ -109,7 +109,7 @@ Section KSafeH.
     refine (leaf_safe_Q pf shi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
              R slo R00 m0 mc0 h0 entry ie it sl t _ Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 (proj1 HPD)
              Hok0 Hent Hmscr (Hksp _ Hcur) Hea Her (Hdisj _ Hcur) Hrem_t Hal_t Hjal Halr Halu Hra4 Hca4 Hcr4
-             (Hcodefar _ Hcur) Hca Hcb HF0 Hsub0 Hregs0 Hvalid0 HPC HTS Hpmp
+             (Hcodefar _ Hcur) Hca Hcb HF0 Hsub0 Hregs0 Hvalid0 HPC (TrapState_G _ _ _ HTS) Hpmp
              (fun ctxs' Hl' m Hm k Hk => Hdomf curp ctxs' qs (eq_trans Hl' Hl1) Hl2 Hinv m Hm k Hk) _).
     intros b_in h' mQ Ht HQ1 HQ2 b' sf HK HLk HE.
     (* les CSR de l'arrivée du trap : ceux de [h0] après l'entrée de trap *)
@@ -124,7 +124,7 @@ Section KSafeH.
     assert (Hmpp : h_mpp h' = 0) by exact (f_equal r_mpp Hcs).
     (* les informations du point d'arrêt *)
     destruct HTA as (m & mc & HTS2 & pcE & Hpcm & Hsite & Hsc & HUE & Hlg0).
-    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & _ & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2 & _).
+    destruct HTS2 as (cause2 & info2 & mach2 & mc2 & _ & _ & _ & Hc2 & _ & Ht2 & _ & _ & Hr2 & Hm2 & Hx2 & _).
     cbn [mpbase getMachine] in Hr2, Hm2, Hx2, Ht2.
     pose proof (eq_trans (eq_sym Ht) Ht2) as Hbt.
     assert (Hbin : b_in = mkMetricRiscvMachine mach2 mc2) by exact (f_equal mpbase Hbt).
@@ -150,9 +150,10 @@ Section KSafeH.
       - intro Hov. pose proof (Hklt curp ctxs qs Hl1 Hl2 Hinv x (or_introl Hov)). change (lo <= Zmod.unsigned x) in Hx. lia.
       - rewrite E2. discriminate. }
     refine (good2_after_cycle _ curp ctxs qs R m0 mc0 h0 h' b_in b' mQ sf pcE HS2c HD0 Hpmp Hctx Hmpp Hbase Hp0 Hp1 Hp2 Hp3 Hp4 HK HE
-              Hsc Hmepc _ _ HQ1 _).
+              Hsc Hmepc _ _ _ HQ1 _).
     - rewrite Hbin. change (TrapSite pcE (RiscvMachine.getRegs mach2)). rewrite Hr2. exact Hsite.
     - rewrite Hbin. change (UHi (RiscvMachine.getMem mach2)). rewrite Hm2. exact (conj Hram Hled0).
+    - exact (mci_of_trap _ _ _ _ _ _ Hcs2 Hc2).
     - intros x Hx Hn.
       apply (HQ2 x); [|exact Hn].
       intro Hov. pose proof (Hklt curp ctxs qs Hl1 Hl2 Hinv x (or_introl Hov)). change (lo <= Zmod.unsigned x) in Hx. lia.
@@ -160,9 +161,9 @@ Section KSafeH.
 End KSafeH.
 
 (** [s'] ne diffère de [s] au-dessus de [pr_lo P] que dans la pile du processus dont la configuration PMP est
-    celle de [s]. *)
+    celle de [s], et dans la RAM haute [0x8000, 0x10000) ([OwnStH], [KOwnHi]). *)
 Definition PhaseIso (P : Params) (s s' : MPrivMachine) : Prop :=
-  forall x : word, pr_lo P <= Zmod.unsigned x -> ~ OwnSt (r_pmpcfg0 (mpcsrs s)) x ->
+  forall x : word, pr_lo P <= Zmod.unsigned x -> ~ OwnStH (r_pmpcfg0 (mpcsrs s)) x ->
     map.get (RiscvMachine.getMem (getMachine (mpbase s'))) x = map.get (RiscvMachine.getMem (getMachine (mpbase s))) x.
 
 Section IsoStep.
@@ -213,7 +214,7 @@ Section IsoStep.
     split.
     2: {
       intros x Hx Hown. rewrite (Hhi' x Hx), Ht. cbn [mpbase getMachine]. rewrite Hmem'. cbn [mpbase getMachine].
-      exact (proj2 (proj2 (proj2 (proj2 HR))) x Hown). }
+      exact (proj2 (proj2 (proj2 (proj2 HR))) x (notOwnStH _ _ Hown)). }
     exists c1, c2, c3, c4, c5, c6, c7. refine (conj c8 (conj c9 (conj c10 (conj c11 (conj c12 (conj c13 (conj c14 (conj c15 _)))))))).
     exact (AbsRun_trans _ _ _ _ Habs Hab').
   Qed.

@@ -211,15 +211,16 @@ Section EmbedSMetric.
   (** Un [runsTo] de bedrock2 sur [MetricMinimalMMIO] donne un [RT] sur la plateforme privilégiée, pourvu que
       la mémoire ait son domaine dans [S] et que la PMP laisse passer les accès dans [S]. *)
   Lemma RT_embed_S cs md S (Q: MPrivMachine -> Prop) (P: MetricRiscvMachine -> Prop) b :
+    md = Machine ->
     GateS S cs md -> dom_in S b.(getMachine) ->
     runsToNonDet.runsTo (fun (b: MetricRiscvMachine) (mid: MetricRiscvMachine -> Prop) =>
                            free.interp interp_action (run1 RV32IM : M unit) b (fun _ => mid)) b P ->
     (forall b', P b' -> dom_in S b'.(getMachine) -> RT (mkMPrivMachine b' cs md) Q) ->
     RT (mkMPrivMachine b cs md) Q.
   Proof.
-    intros Hg Hd H HP. revert Hd. induction H as [b0 P0 Hb | b0 P0 midset Hs Hm IH]; intros Hd.
+    intros Hmd Hg Hd H HP. revert Hd. induction H as [b0 P0 Hb | b0 P0 midset Hs Hm IH]; intros Hd.
     - exact (HP _ Hb Hd).
-    - apply RT_step. eapply mcomp_sat_embed_S; [exact Hg | exact Hd | | exact Hs].
+    - apply RT_step; [exact Hmd|]. eapply mcomp_sat_embed_S; [exact Hg | exact Hd | | exact Hs].
       intros r b' Hb' Hd'. exact (IH b' Hb' HP Hd').
   Qed.
 End EmbedSMetric.

@@ -178,10 +178,11 @@ def mktop(args):
         open(dst, "w", encoding="utf-8", newline="\n").write(s)
         return print(f"{dst} : propriétés du contrôle du pipeline insérées dans mkTop" + (" ; garde mutée" if "--mute-ctl" in args else ""))
     if "--mute-fetch" in args:
-        # la requête d'instruction porte pc[12:3] au lieu de pc[11:2]
-        old = "assign proc_m1_bram$readRq_idx = proc_m10_pc[11:2] ;"
-        assert s.count(old) == 1, "adresse de la requête d'instruction introuvable"
-        s = s.replace(old, "assign proc_m1_bram$readRq_idx = proc_m10_pc[12:3] ;")
+        # la requête d'instruction porte pc[IADDR+2:3] au lieu de pc[IADDR+1:2]
+        m = re.findall(r"assign proc_m1_bram\$readRq_idx = proc_m10_pc\[(\d+):2\] ;", s)   # pc[IADDR+1:2] (IADDR = 14 depuis le jalon 6b)
+        assert len(m) == 1, "adresse de la requête d'instruction introuvable"
+        old = "assign proc_m1_bram$readRq_idx = proc_m10_pc[%s:2] ;" % m[0]
+        s = s.replace(old, "assign proc_m1_bram$readRq_idx = proc_m10_pc[%d:3] ;" % (int(m[0]) + 1))
     if "--fetch-inline" in args:
         s = insert_props(s, "mkTop", props_file("top_fetch_props.v"))
         open(dst, "w", encoding="utf-8", newline="\n").write(s)

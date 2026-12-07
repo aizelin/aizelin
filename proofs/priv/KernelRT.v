@@ -37,7 +37,10 @@ Section KernelRT.
   Context {Hw: width = 32}.
   Local Notation M := (free action result).
 
+  (** Un pas du mode M (interruptions, palier 3 : le mode de départ est exigé, pour que [RT] ne fasse jamais de pas
+      depuis un état utilisateur, où une interruption pourrait être prise). *)
   Definition RTstep (s: MPrivMachine) (mid: MPrivMachine -> Prop) : Prop :=
+    mpmode s = Machine /\
     mcomp_sat_priv (run1 RV32IM : M unit) s (fun _ => mid) (fun _ => False).
 
   Definition RT (s: MPrivMachine) (post: MPrivMachine -> Prop) : Prop :=
@@ -51,14 +54,16 @@ Section KernelRT.
     mcomp_sat_priv (run1 RV32IM : M unit) s (fun _ s' => RT s' post) (fun _ => False).
   Proof.
     intros H Hn. destruct H as [H | mid Hs Hm]; [contradiction|].
+    destruct Hs as [_ Hs].
     eapply (free.interpret_weaken_post interp_action_priv interp_action_priv_weaken_post); [| | exact Hs].
     - intros r s' Hs'. exact (Hm _ Hs').
     - intros s' Hf. exact Hf.
   Qed.
 
   Lemma RT_step s post :
+    mpmode s = Machine ->
     mcomp_sat_priv (run1 RV32IM : M unit) s (fun _ s' => RT s' post) (fun _ => False) -> RT s post.
-  Proof. intros H. eapply runsToStep; [exact H|]. intros mid Hm. exact Hm. Qed.
+  Proof. intros Hmd H. eapply runsToStep; [exact (conj Hmd H)|]. intros mid Hm. exact Hm. Qed.
 
   (** La conjonction de deux sûretés (sans trap) est une sûreté. *)
   Lemma interpret_priv_and a s (P1 P2: primitive_result a -> PrivMachine -> Prop) :
@@ -98,15 +103,16 @@ Section KernelRT.
   (** Un [runsTo] de bedrock2 sur [MetricMinimalMMIO] (par exemple celui de [compiler_correct]) donne
       un [RT] sur la plateforme privilégiée, à registres privilégiés et mode fixes. *)
   Lemma RT_embed cs md (Q: MPrivMachine -> Prop) (P: MetricRiscvMachine -> Prop) b :
+    md = Machine ->
     (forall src at_ x n, pmp_gate src cs md at_ x n = true) ->
     runsToNonDet.runsTo (fun (b: MetricRiscvMachine) (mid: MetricRiscvMachine -> Prop) =>
                            free.interp interp_action (run1 RV32IM : M unit) b (fun _ => mid)) b P ->
     (forall b', P b' -> RT (mkMPrivMachine b' cs md) Q) ->
     RT (mkMPrivMachine b cs md) Q.
   Proof.
-    intros Hpmp H HP. induction H as [b0 P0 Hb | b0 P0 midset Hs Hm IH].
+    intros Hmd Hpmp H HP. induction H as [b0 P0 Hb | b0 P0 midset Hs Hm IH].
     - exact (HP _ Hb).
-    - apply RT_step. eapply mcomp_sat_embed; [exact Hpmp | | exact Hs].
+    - apply RT_step; [exact Hmd|]. eapply mcomp_sat_embed; [exact Hpmp | | exact Hs].
       intros r b' Hb'. exact (IH b' Hb' HP).
   Qed.
 
@@ -129,7 +135,7 @@ Section KernelRT.
       { eapply mcomp_sat_embed; [exact Hpmp | | exact Hs].
         intros r b' Hb'. exists b'. split; [reflexivity|exact Hb']. }
       pose proof (mcomp_sat_priv_and _ _ _ _ A B) as C.
-      apply RT_step.
+      apply RT_step; [reflexivity|].
       eapply (free.interpret_weaken_post interp_action_priv interp_action_priv_weaken_post); [| | exact C].
       + intros r s' (HRs & b' & -> & Hmb'). exact (IH b' Hmb' HRs).
       + intros s' Hf. exact Hf.

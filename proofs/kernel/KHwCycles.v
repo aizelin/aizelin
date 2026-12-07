@@ -20,7 +20,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -90,8 +90,8 @@ Local Open Scope nat_scope.
 
 Section Final.
   Variables (os us : nat -> RegsT) (ls : nat -> LabelT) (cyc : nat -> nat) (c0 : nat).
-  Local Notation P4 := (KamiRiscv.p4mm 12 15 Hi1 Hi2 img_vec).
-  Let Hloaded : KamiHwSim.LoadedStable 12 15 Hi1 Hi2 img_vec := processor.KamiHwLoaded.loaded_stable 12 15 Hi1 Hi2 img_vec.
+  Local Notation P4 := (KamiRiscv.p4mm 14 16 Hi1 Hi2 img_vec).
+  Let Hloaded : KamiHwSim.LoadedStable 14 16 Hi1 Hi2 img_vec := processor.KamiHwLoaded.loaded_stable 14 16 Hi1 Hi2 img_vec.
   Hypotheses (Hstep : forall i, Step P4 (os i) (us i) (ls i))
              (Hnext : forall i, os (S i) = FMap.M.union (us i) (os i))
              (Hre0 : Kami.Semantics.reachable (os 0) P4)
@@ -102,16 +102,16 @@ Section Final.
       processeur écrit un caractère de plus avant le cycle [time i + 9 · 12 480] : l'état [os d] est relié à une
       machine au-dessus d'une machine ombre [GoodO (S k)]. *)
   Theorem hw_char_cycles i s s0 k :
-    c0 <= KamiHwSim.time cyc i -> KamiHwSim.RR 12 15 Hi1 Hi2 img_vec os i s -> XLeM s0 s -> GoodO k s0 ->
+    c0 <= KamiHwSim.time cyc i -> KamiHwSim.RR 14 16 Hi1 Hi2 img_vec os i s -> XLeM s0 s -> GoodO k s0 ->
     Unch img_mem xs_img2 s0 -> IrqOff s0 ->
     exists d s', i <= d /\ KamiHwSim.time cyc d <= KamiHwSim.time cyc i + 9 * (12 * (17 + Bk_img)) /\
-      KamiHwSim.RR 12 15 Hi1 Hi2 img_vec os d s' /\
+      KamiHwSim.RR 14 16 Hi1 Hi2 img_vec os d s' /\
       exists u0, XLeM u0 s' /\ GoodO (S k) u0 /\ Unch img_mem xs_img2 u0 /\ IrqOff u0.
   Proof.
     intros Hc HR Hl Hg HU HI.
     pose proof (runsToN_inv _ _ _ (output_char_steps_img k s0 Hg) HU HI) as Hxs.
     pose proof (liveI_evN _ _ _ Hxs s Hl HU HI) as Hps.
-    destruct (KamiHwSim.p4mm_cycles_bound 12 15 Hi1 Hi2 Hm1 Hm2 Hm3 img_vec KCompile.localsL32_ok KCompile.mem32_ok
+    destruct (KamiHwSim.p4mm_cycles_bound 14 16 Hi1 Hi2 Hm1 Hm2 Hm3 img_vec KCompile.localsL32_ok KCompile.mem32_ok
                 Hloaded os us ls Hstep Hnext cyc Hcyc_mono c0 Hgap_K _ _ i s Hc HR Hps)
       as (d & s' & H1 & H2 & H3 & u0 & Hl' & (Hg' & HU' & HI')).
     exact (ex_intro _ d (ex_intro _ s' (conj H1 (conj H2 (conj H3 (ex_intro _ u0 (conj Hl' (conj Hg' (conj HU' HI'))))))))).

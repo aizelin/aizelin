@@ -54,7 +54,7 @@ Proof.
   unfold RT. intros H Hc. induction H as [s P HP | s P mid Hs Hmid IH].
   - exact (Hc s HP).
   - apply (runsToStep _ _ _ mid).
-    + unfold XS, sat_step. eapply sat_weaken; [ | | exact Hs]; [intros r s' H'; exact H' | intros s' Hf; contradiction].
+    + unfold XS, sat_step. eapply sat_weaken; [ | | exact (proj2 Hs)]; [intros r s' H'; exact H' | intros s' Hf; contradiction].
     + intros s' Hm. exact (IH s' Hm Hc).
 Qed.
 

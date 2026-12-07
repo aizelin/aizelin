@@ -14,7 +14,7 @@ Require Import riscv.Utility.Utility riscv.Spec.Decode riscv.Utility.Encode.
 Require Import bedrock2.Lift1Prop bedrock2.Map.Separation bedrock2.Map.SeparationLogic bedrock2.Array bedrock2.Scalars.
 Require compiler.SeparationLogic.
 Require Import compiler.LowerPipeline.
-Require Import KSend KArr Kernel KCompile.
+Require Import KSend KArr Kernel KTrapIrq KCompile.
 
 Open Scope Z_scope.
 

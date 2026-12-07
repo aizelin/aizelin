@@ -1,6 +1,6 @@
 (** * T8 : consommateur, theoreme final avec le journal (n = 0) : outlog 0 a la reprise 0x3068, outlog 1 apres le sw
 
-    consumer_msg_final_log : consumer_msg_final, depuis un journal vide : le journal de la reprise est outlog 0 (le [GoodOW 0] de [PRSCA], produit par [T8ConsMsgFirst.consumer_msg_second] : la chaine K de [T8KernelActV] conserve le journal par le tour du relais) et celui du trap de sys_yield est outlog 1 (forme de KHwOut.hw_output). *)
+    consumer_msg_final_log : consumer_msg_final, depuis un journal vide : le journal de la reprise est outlog 0 (le [GoodOW 0] de [PRSCA], produit par [T8ConsMsgFirst.consumer_msg_second] : la chaine K de [T8KernelActV] conserve le journal par le tour du relais) et celui du trap de sys_yield est outlog 1 (forme de KHwOutCore.hw_output). *)
 Require Import Coq.Lists.List.
 Require Import coqutil.Decidable.
 Require Import bedrock2.NotationsCustomEntry coqutil.Macros.WithBaseName.
@@ -12,7 +12,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -49,7 +49,7 @@ Existing Instance FE310ExtSpec.FE310_mmio.
 Local Notation sP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md).
 Require Import t8.T8ConsRound t8.T8KernelSp KTwoRun t8.T8StepsRed.
 Require Import t8.T8KernelQ.
-Require KHwOut.
+Require KHwOutCore.
 Local Notation word := (bits 32).
 
 Require Import t8.T8ConsSimRounds t8.T8ConsSimEnd t8.T8ConsQ t8.T8ConsMsgSimW t8.T8ConsMsgSim t8.T8ConsMsgFirst t8.T8ConsMsgOut t8.T8ConsMsgFinal.
@@ -68,11 +68,11 @@ Variable Hinst : Events.external_functions_sem = T8Sem.sys_sem.
 
 (** [consumer_msg_final_log] : [consumer_msg_final] avec le journal : partant d'un journal vide, le journal à la reprise 0x3068 est
     [outlog 0] (le [GoodOW 0] de [PRSCA] : le tour du relais et la phase utilisateur conservent le journal) et, au trap de l'[ecall] de
-    [sys_yield] (0x3074), [outlog 1] : forme du journal de [KHwOut.hw_output]. *)
+    [sys_yield] (0x3074), [outlog 1] : forme du journal de [KHwOutCore.hw_output]. *)
 Theorem consumer_msg_final_log (mb : RiscvMachine.RiscvMachine) (h : HW) :
   @hw_okM 32 h -> DynBoot imgP (Wd 0) ctxs_img qs_img KImageHex.R_img mb -> UHi (RiscvMachine.getMem mb) ->
   RiscvMachine.getLog mb = [] ->
-  forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+  forall s0, StRet (boot_regs (RiscvMachine.getRegs mb) h) (RiscvMachine.getMem mb)
                (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
   exists m mc h2, s0 = G0 m mc h2 /\
     runsToNonDet.runsTo XS s0 (fun s3 =>

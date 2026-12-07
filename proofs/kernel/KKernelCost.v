@@ -2,18 +2,18 @@
 
     On rejoue [KCompile.kernel_trap_compiled] (section [Compiled2]) en prenant pour [post] de
     [compiler_correct_wp] une postcondition qui porte AUSSI la borne de coût source : [KCost.cost_call]
-    transforme la preuve fonctionnelle de [kernel_trap_ok] (dans [LeakageProgramLogic], sans métriques,
+    transforme la preuve fonctionnelle de [KTrapIrq.kernel_trap_i_ok] (dans [LeakageProgramLogic], sans métriques,
     reliée à [MetricLeakageSemantics] par [metricleakage_to_leakage_call]) en un [call] qui ajoute à la
     postcondition « instructions finales <= instructions initiales + S + P * (croissance de nb) », avec
-    [(S, P) = (1074, 133)] calculés par [cbnd] sur le code de [kernel_trap] (carburant 3 : appels
-    [kernel_trap] -> [syscall] -> [send]/[recv]).  La croissance de [nb] (événements booléens de la
-    trace de fuite : conditions et tours de boucle) est bornée par [9 + capn] par la spécification
-    [Kernel.spec_of_kernel_trap] (la seule boucle, celle de [recv], fait au plus [capn - 1] tours).
+    [(S, P) = (1118, 133)] calculés par [cbnd] sur le code de [kernel_trap_i] (carburant 3 : appels
+    [kernel_trap_i] -> [syscall] -> [send]/[recv]).  La croissance de [nb] (événements booléens de la
+    trace de fuite : conditions et tours de boucle) est bornée par [10 + capn] par la spécification
+    [KTrapIrq.spec_of_kernel_trap_i] (la seule boucle, celle de [recv], fait au plus [capn - 1] tours).
     Puis [compiler_correct_wp] relie ce coût source aux instructions de la machine :
     [raiseMetrics final.metrics - (initial.metrics + 95) <= mcH' - mcH] avec [cost_spill_spec] = +100.
 
-    Résultat : l'exécution compilée de [kernel_trap] retire au plus [KERNEL_COST_B capn] instructions,
-    [KERNEL_COST_B capn = 2466 + 133 * capn] (95 + 100 + 1074 + 133 * (9 + capn)). *)
+    Résultat : l'exécution compilée de [kernel_trap_i] retire au plus [KERNEL_COST_B capn] instructions,
+    [KERNEL_COST_B capn = 2643 + 133 * capn] (95 + 100 + 1118 + 133 * (10 + capn)). *)
 
 Require Import Coq.Lists.List.
 Import ListNotations.
@@ -27,7 +27,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KCost KSend KRecv Kernel KCompile.
+Require Import KCost KSend KRecv Kernel KTrapIrq KCompile.
 Require processor.KernelCountRun processor.KernelCount.
 
 Open Scope Z_scope. Open Scope string_scope. Open Scope ilist_scope.
@@ -42,15 +42,15 @@ Local Instance localsH32: map.map string (bits 32) := SortedListString.map (bits
 Existing Instance KCompile.localsH32_ok.
 Local Instance RV32I_bitwidth: FlatToRiscvCommon.bitwidth_iset 32 RV32IM := eq_refl.
 
-(** Bornes syntaxiques de [kernel_trap] : calculées. *)
+(** Bornes syntaxiques de [kernel_trap_i] : calculées. *)
 Lemma kernel_trap_bnd :
-  (match map.get (map.of_list fs_kernel) "kernel_trap" with
+  (match map.get (map.of_list fs_kernel) "kernel_trap_i" with
    | Some (_, _, body) => cbnd (map.of_list fs_kernel) 3 body
    | None => None
-   end) = Some (1074, 133).
+   end) = Some (1118, 133).
 Proof. vm_compute. reflexivity. Qed.
 
-Definition KERNEL_COST_B (capn : nat) : Z := 2466 + 133 * Z.of_nat capn.
+Definition KERNEL_COST_B (capn : nat) : Z := 2643 + 133 * Z.of_nat capn.
 
 Section Compiled3.
   Local Notation word := (bits 32).
@@ -92,13 +92,13 @@ Section Compiled3.
                 (Scalars.scalar32 (cur + bits.of_Z 32 4)%Zmod (N2W npn)))
                 (KArrs cbase qbase tdom tsrc tdst capn ctxs' qs' doms srcs dsts)) R) mH' /\
              nextctx = Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)) /\
-             ctxs_trap (W2N curp) ctxs ctxs' /\ length qs' = nen /\
+             ctxs_k (W2N curp) ctxs ctxs' /\ length qs' = nen /\
              (forall uf, In uf qs' -> (length (fst uf) + length (snd uf) = capn)%nat) /\
              agree_abs npn nen (absOf ctxs' qs')
                     (AbsKernel.step (fun p => W2N (nth p doms (bits.of_Z 32 0)))
                           (fun e => W2N (nth e srcs (bits.of_Z 32 0)))
                           (fun e => W2N (nth e dsts (bits.of_Z 32 0))) capn
-                          (absOf ctxs qs) (decode ctxs (W2N curp) nen)) /\
+                          (absOf ctxs qs) (decode_k ctxs (W2N curp) nen)) /\
              LowerPipeline.machine_ok p_funcs stack_lo stack_hi instrs_kernel mH' Rdata Rexec final) /\
            (riscv.Platform.MetricLogging.instructions (getMetrics final)
               <= riscv.Platform.MetricLogging.instructions (getMetrics initial) + KERNEL_COST_B capn)).
@@ -108,7 +108,7 @@ Section Compiled3.
     exists f_. intros cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn R mH stack_lo Rdata Rexec initial.
     intros HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpc Htr Hra Hra4 Hargs Hmok.
     pose proof (kernel_specs pick_sp_) as spec.
-    cbv [spec_of_kernel_trap] in spec.
+    cbv [spec_of_kernel_trap_i] in spec.
     specialize (spec cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn R).
     pose (POST := fun (k_ : LeakageSemantics.leakage) (t_ : trace) (m_ : mem32) (r_ : list word) (mc : MetricLog) =>
        (exists nextctx ctxs' qs', r_ = [nextctx] /\ t_ = getLog initial /\
@@ -117,14 +117,14 @@ Section Compiled3.
                 (Scalars.scalar32 (cur + bits.of_Z 32 4)%Zmod (N2W npn)))
                 (KArrs cbase qbase tdom tsrc tdst capn ctxs' qs' doms srcs dsts)) R) m_ /\
              nextctx = Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)) /\
-             ctxs_trap (W2N curp) ctxs ctxs' /\ length qs' = nen /\
+             ctxs_k (W2N curp) ctxs ctxs' /\ length qs' = nen /\
              (forall uf, In uf qs' -> (length (fst uf) + length (snd uf) = capn)%nat) /\
              agree_abs npn nen (absOf ctxs' qs')
                     (AbsKernel.step (fun p => W2N (nth p doms (bits.of_Z 32 0)))
                           (fun e => W2N (nth e srcs (bits.of_Z 32 0)))
                           (fun e => W2N (nth e dsts (bits.of_Z 32 0))) capn
-                          (absOf ctxs qs) (decode ctxs (W2N curp) nen))) /\
-       (instructions mc <= 100 + 1074 + 133 * (9 + Z.of_nat capn))).
+                          (absOf ctxs qs) (decode_k ctxs (W2N curp) nen))) /\
+       (instructions mc <= 100 + 1118 + 133 * (10 + Z.of_nat capn))).
     eapply runsToNonDet.runsTo_weaken.
     1: refine (H (getLog initial) mH [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] EmptyMetricLog _ POST
                  stack_lo Rdata Rexec initial ?[nodup] ?[call] ?[fpos] Hstk1 Hstk2 Hpc Hra Hra4 Hargs eq_refl Htr eq_refl Hmok).
@@ -188,13 +188,13 @@ Section Compiled3.
                 (Scalars.scalar32 (cur + bits.of_Z 32 4)%Zmod (N2W npn)))
                 (KArrs cbase qbase tdom tsrc tdst capn ctxs' qs' doms srcs dsts)) R) mH' /\
              nextctx = Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat)) /\
-             ctxs_trap (W2N curp) ctxs ctxs' /\ length qs' = nen /\
+             ctxs_k (W2N curp) ctxs ctxs' /\ length qs' = nen /\
              (forall uf, In uf qs' -> (length (fst uf) + length (snd uf) = capn)%nat) /\
              agree_abs npn nen (absOf ctxs' qs')
                     (AbsKernel.step (fun p => W2N (nth p doms (bits.of_Z 32 0)))
                           (fun e => W2N (nth e srcs (bits.of_Z 32 0)))
                           (fun e => W2N (nth e dsts (bits.of_Z 32 0))) capn
-                          (absOf ctxs qs) (decode ctxs (W2N curp) nen)) /\
+                          (absOf ctxs qs) (decode_k ctxs (W2N curp) nen)) /\
              LowerPipeline.machine_ok p_funcs stack_lo stack_hi instrs_kernel mH' Rdata Rexec final)).
   Proof.
     intros p_funcs stack_hi ret_addr kL.

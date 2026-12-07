@@ -17,7 +17,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -47,7 +47,7 @@ Local Notation word := (bits 32).
 Theorem system_runs_C (mb : RiscvMachine.RiscvMachine) (h : HW) curp ctxs qs R :
   curp = Wd 0 -> ctxs = ctxs_img -> @hw_okM 32 h ->
   DynBoot imgP curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) ->
-  forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+  forall s0, StRet (boot_regs (RiscvMachine.getRegs mb) h) (RiscvMachine.getMem mb)
                (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
   forall n, LiveC imgP n s0.
 Proof.
@@ -62,7 +62,7 @@ Qed.
 (** Pour la mémoire réelle de l'image. *)
 Theorem system_runs_hex_C (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
-  forall s0, StRet (fst (exec_list boot_head regs h)) img_mem xs_img2 nil (hboot h) s0 ->
+  forall s0, StRet (boot_regs regs h) img_mem xs_img2 nil (hboot h) s0 ->
   forall n, LiveC imgP n s0.
 Proof.
   intros Hok Hregs s0 Hs0 n. destruct (dynboot_hex2 regs Hregs) as (DB & Hhi).
@@ -75,6 +75,6 @@ Theorem system_from_reset_C (h : HW) (regs : @Interface.map.rep Z word KCompile.
   RTs (St (Wd 0) regs img_mem xs_img2 nil h) (fun s0 => forall n, LiveC imgP n s0).
 Proof.
   intros Hok Hregs.
-  apply (boot_RT (Hw := eq_refl) (Wd 0) regs img_mem xs_img2 nil h _ img_CodeAt img_XAt).
+  apply (boot_RT (Hw := eq_refl) (Wd 0) (Wd 0xD8) regs img_mem xs_img2 nil h _ img_CodeAt img_XAt img_CodeAt_stub img_XAt_stub ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity)).
   intros s0 Hs0. apply RT_done. exact (system_runs_hex_C h regs Hok Hregs s0 Hs0).
 Qed.

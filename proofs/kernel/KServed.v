@@ -20,7 +20,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -57,7 +57,7 @@ Existing Instance KCompile.RV32I_bitwidth.
 Local Notation word := (bits 32).
 Local Notation M := (free action result).
 
-Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 12 15 img_vec).
+Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 14 16 img_vec).
 
 Definition HInvOD (s : MPrivMachine) : Prop :=
   exists s0, XLeM s0 s /\ SysInvO s0 /\ Unch img_mem xs_img2 s0 /\ IrqOff s0 /\ Dom img_mem s0.
@@ -111,7 +111,7 @@ Lemma getMem_withX (b : RiscvMachine) (x : list word) : RiscvMachine.getMem (wit
 Proof. destruct b; reflexivity. Qed.
 
 (** La mémoire d'un état qui vérifie [HInvOD] n'a que des adresses de la fenêtre RAM de [system.v]. *)
-Lemma hinvOD_dom s : HInvOD s -> forall x : word, map.get (RiscvMachine.getMem (getMachine (mpbase s))) x <> None -> Zmod.unsigned x < 32768.
+Lemma hinvOD_dom s : HInvOD s -> forall x : word, map.get (RiscvMachine.getMem (getMachine (mpbase s))) x <> None -> Zmod.unsigned x < 65536.
 Proof.
   intros (s0 & ((Hb & _) & _) & _ & _ & _ & HD) x Hn. apply img_dom.
   pose proof (f_equal RiscvMachine.getMem Hb) as E. rewrite getMem_withX in E.
@@ -125,15 +125,15 @@ Qed.
     et dont le journal n'a que des écritures au port 0x1001200c. *)
 Theorem hw_served :
   forall (t : list LabelT) (mFinal : KamiImplMachine),
-    Behavior (KamiRiscv.p4mm 12 15 Hi1 Hi2 img_vec) mFinal t ->
+    Behavior (KamiRiscv.p4mm 14 16 Hi1 Hi2 img_vec) mFinal t ->
     exists (t' : list KamiRiscvStep.Event) (s : MPrivMachine) (j : nat),
       KamiLabelSeqR t t' /\ HInvOD s /\
       KamiRiscvStep.traces_related t' (RiscvMachine.getLog (getMachine (mpbase s))) /\
       RiscvMachine.getLog (getMachine (mpbase s)) = outlog j /\
-      (forall x : word, map.get (RiscvMachine.getMem (getMachine (mpbase s))) x <> None -> Zmod.unsigned x < 32768).
+      (forall x : word, map.get (RiscvMachine.getMem (getMachine (mpbase s))) x <> None -> Zmod.unsigned x < 65536).
 Proof.
   intros t mFinal Hb.
-  destruct (p4mm_priv_sound 12 15 Hi1 Hi2 Hm1 Hm2 Hm3 img_vec KCompile.localsL32_ok KCompile.mem32_ok
+  destruct (p4mm_priv_sound 14 16 Hi1 Hi2 Hm1 Hm2 Hm3 img_vec KCompile.localsL32_ok KCompile.mem32_ok
               HInvOD hinvOD_reset (fun s Hs b => hinvOD_step s Hs b) t mFinal Hb) as (t' & s & Ht & Hs & Hr).
   assert (Hs' : HInvO s). { destruct Hs as (s0 & A & B & C & D & _). exists s0. exact (conj A (conj B (conj C D))). }
   destruct (hinvO_log s Hs') as (j & Hj).

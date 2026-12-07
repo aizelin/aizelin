@@ -10,7 +10,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -261,10 +261,10 @@ Lemma nextw_digest curp ctxs qs R m0 mc0 h0 t s' :
     (forall x, In x save_regs -> getReg (RiscvMachine.getRegs m) x = ctxw ctxs' (W2N curp') (Z.to_nat x)).
 Proof.
   intros HD (mu & mcu & pcE & HTS & Hpcu & HV)
-    (b_in & h' & curp' & ctxs' & qs' & R' & m & mc & h2 & Ht & HG & Hq' & (Hlq & Hag) & (Htl & Htu & Htpc) & Hpc & Hregs).
+    (b_in & h' & curp' & ctxs' & qs' & R' & m & mc & h2 & Ht & HG & Hq' & (Hlq & Hag) & Hck & Hpc & Hregs).
   pose proof HD as HD0. cbv [Dyn imgP] in HD.
   destruct HD as (Hl1 & Hl2 & Hcur & _).
-  destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & _ & _ & Ht' & _ & _ & Hr' & _ & _ & _).
+  destruct HTS as (cause & info & mach' & mc' & _ & _ & _ & (Hc0 & Hc1) & _ & Ht' & _ & _ & Hr' & _ & _ & _).
   rewrite Ht in Ht'. injection Ht' as Hb. cbn [mpbase getMachine] in Hr'.
   assert (Hbr : getRegs b_in = RiscvMachine.getRegs mu) by (rewrite Hb; exact Hr').
   assert (Hmepc : h_mepc h' = Z.land (Zmod.unsigned (pcZ pcE)) (-4)).
@@ -272,6 +272,12 @@ Proof.
   set (p := W2N curp) in *.
   assert (Hp : (p < 3)%nat) by exact Hcur.
   assert (HlE : (36 * p + 35 <= length ctxs)%nat) by (rewrite Hl1; lia).
+  assert (Hirq : irq_of (entry_ctxs p (getRegs b_in) h' ctxs) p = false).
+  { apply irq_of_entry; [exact HlE|]. match goal with H : bitSlice (h_mcause h') 31 32 = _ |- _ => rewrite H end.
+    rewrite riscv.Utility.BitSlice.bitSlice_alt by lia. change (2 ^ (32 - 31)) with 2. change (2 ^ 31) with 2147483648 in Hc1.
+    Z.div_mod_to_equations. lia. }
+    pose proof (ctxs_k_sync _ _ _ Hirq Hck) as (Htl & Htu & Htpc).
+  rewrite (decode_k_sync _ _ _ Hirq) in Hag.
   assert (HlenE : length (entry_ctxs p (getRegs b_in) h' ctxs) = 108%nat) by (rewrite length_entry_ctxs by exact HlE; exact Hl1).
   destruct HG as (Hs & HD' & Hpm & Hhi & Hnp & Hu & HC & Hpp & _).
   exists (RiscvMachine.getRegs mu), pcE, (entry_ctxs p (getRegs b_in) h' ctxs), curp', ctxs', qs', R', m, mc, h2.
@@ -735,7 +741,7 @@ Theorem boot_good2_w (P : Params) (mb : RiscvMachine.RiscvMachine) (h : HW) curp
   pr_lo P = 0x4000 -> pr_entry P = ZToReg 0x100 -> ZToReg 0x840 = ctx_of (pr_cbase P) (W2N curp) ->
   @hw_okM 32 h -> DynBoot P curp ctxs qs R mb -> UHi (RiscvMachine.getMem mb) -> CtxAll (pr_npn P) ctxs ->
   Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = 0x60 ->
-  forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+  forall s0, StRet (boot_regs (RiscvMachine.getRegs mb) h) (RiscvMachine.getMem mb)
                (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
   exists m mc h2,
     s0 = mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h2) User /\ Dyn P curp ctxs qs R m mc h2 /\
@@ -758,7 +764,7 @@ Proof.
   cbn [pr_lo pr_entry pr_cbase] in Hlo, Hentry, Hctx.
   cbv [DynBoot] in DB.
   destruct DB as (Hl1 & Hl2 & Hcur & Hinv & Hksp & HF0 & Hsub0 & Hregs0 & Hvalid0).
-  exists (RiscvMachine.mkRiscvMachine (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) p0 n0
+  exists (RiscvMachine.mkRiscvMachine (boot_regs (RiscvMachine.getRegs mb) h) p0 n0
             (RiscvMachine.getMem mb) (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) t0), mc, (hfirst h).
   split; [exact Hs|].
   refine (conj _ (conj _ (conj Hhi (conj _ (conj _ (conj Hctxall (conj _ (conj _ eq_refl)))))))).
@@ -767,7 +773,7 @@ Proof.
               (conj _ (conj Hvalid0 (conj _ _))))))))))))).
     + rewrite Hentry. exact (eq_sym Htt).
     + rewrite Hscr. exact Hctx.
-    + exact (ri_exec_list boot_head _ _ Hregs0).
+    + exact (ri_boot_regs _ _ Hregs0).
     + rewrite Hlo. exact (boot_first_pmp (width := 32) h).
     + refine (conj (CtxAll_CtxCfg _ _ Hctxall) (conj (conj eq_refl (conj eq_refl (conj eq_refl eq_refl))) (conj _ _))).
       * rewrite Hc0. reflexivity.
@@ -786,7 +792,7 @@ Qed.
 Theorem boot_goodO (mb : RiscvMachine.RiscvMachine) (h : HW) :
   @hw_okM 32 h -> DynBoot imgP (Wd 0) ctxs_img qs_img R_img mb -> UHi (RiscvMachine.getMem mb) ->
   RiscvMachine.getLog mb = [] ->
-  forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+  forall s0, StRet (boot_regs (RiscvMachine.getRegs mb) h) (RiscvMachine.getMem mb)
                (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 -> GoodO 0 s0.
 Proof.
   intros Hok DB Hhi Hl s0 Hs0.
@@ -806,7 +812,7 @@ Theorem system_from_reset_O (h : HW) (regs : @Interface.map.rep Z word KCompile.
   RTs (St (Wd 0) regs img_mem xs_img2 nil h) (GoodO 0).
 Proof.
   intros Hok Hregs.
-  apply (boot_RT (Hw := eq_refl) (Wd 0) regs img_mem xs_img2 nil h _ img_CodeAt img_XAt).
+  apply (boot_RT (Hw := eq_refl) (Wd 0) (Wd 0xD8) regs img_mem xs_img2 nil h _ img_CodeAt img_XAt img_CodeAt_stub img_XAt_stub ltac:(vm_compute; reflexivity) ltac:(vm_compute; reflexivity)).
   intros s0 Hs0. apply RT_done. destruct (dynboot_hex2 regs Hregs) as (DB & Hhi).
   exact (boot_goodO (mach_img2 regs) h Hok DB Hhi eq_refl s0 Hs0).
 Qed.

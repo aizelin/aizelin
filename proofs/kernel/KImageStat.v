@@ -14,7 +14,7 @@ Require Import coqutil.Byte.
 Require Import riscv.Utility.Utility riscv.Spec.Decode riscv.Utility.Encode.
 Require Import bedrock2.Lift1Prop bedrock2.Map.Separation bedrock2.Map.SeparationLogic bedrock2.Array bedrock2.Scalars.
 Require compiler.SeparationLogic compiler.LowerPipeline.
-Require Import KSend KArr Kernel KCompile KLayout KEnd KChain KChain2 KChain4 KChain6 KChain7 KChain8 KImageLayout.
+Require Import KSend KArr Kernel KTrapIrq KCompile KLayout KEnd KChain KChain2 KChain4 KChain6 KChain7 KChain8 KImageLayout.
 Require Import processor.KernelProgs processor.KernelEntry processor.KernelExit processor.KernelTramp processor.KernelUProd.
 
 Open Scope Z_scope.
@@ -35,7 +35,7 @@ Definition imgR00 : mem32 -> Prop := compiler.LowerPipeline.ptsto_bytes (Wd 0x20
 
 Definition imgP : Params :=
   mkParams (Wd 0x280) (Wd 0x1800) (Wd 0x1000) (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60)
-    (N2W 2) (N2W 4) [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 2] [Wd 2; Wd 1] 3%nat 2%nat 4%nat imgR00 (Wd 0x100) 172 864 0x4000.
+    (N2W 2) (N2W 4) [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 2] [Wd 2; Wd 1] 3%nat 2%nat 4%nat imgR00 (Wd 0x100) 172 860 0x4000.
 
 Lemma unsigned_Wd n : 0 <= n < 2 ^ 32 -> Zmod.unsigned (Wd n) = n.
 Proof. intros H. exact (Zmod.unsigned_of_Z_small n H). Qed.
@@ -56,7 +56,7 @@ Proof.
   - right. numle.
 Qed.
 
-Lemma pcode_avoid_img : Avoid 2112 2544 (Pcode (Wd 640) (Wd 256) 172 864).
+Lemma pcode_avoid_img : Avoid 2112 2544 (Pcode (Wd 640) (Wd 256) 172 860).
 Proof.
   apply Pcode_avoid; try numle.
   - left. numle.
@@ -69,7 +69,7 @@ Proof.
   - right. numle.
 Qed.
 
-Lemma pcode_below_img : Below 16384 (Pcode (Wd 640) (Wd 256) 172 864).
+Lemma pcode_below_img : Below 16384 (Pcode (Wd 640) (Wd 256) 172 860).
 Proof. apply Pcode_below; try numle. Qed.
 
 Lemma below_R00_img : Below 16384 imgR00.
@@ -80,7 +80,7 @@ Proof.
   - numle.
 Qed.
 
-Lemma stat_img (Hw : exists m, Pcode (Wd 640) (Wd 256) 172 864 m) : Stat imgP.
+Lemma stat_img (Hw : exists m, Pcode (Wd 640) (Wd 256) 172 860 m) : Stat imgP.
 Proof.
   cbv [Stat imgP].
   repeat split.
@@ -157,7 +157,7 @@ Proof.
   repeat (destruct E as [-> | E]; [vm_compute; reflexivity|]). subst k. vm_compute. reflexivity.
 Qed.
 
-Lemma stat2_img (Hw : exists m, Pcode (Wd 640) (Wd 256) 172 864 m) : Stat2 imgP.
+Lemma stat2_img (Hw : exists m, Pcode (Wd 640) (Wd 256) 172 860 m) : Stat2 imgP.
 Proof.
   refine (conj (stat_img Hw) (conj _ msgR00_img)). cbn. lia.
 Qed.

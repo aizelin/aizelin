@@ -18,7 +18,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
   processor.KernelUser processor.KernelConf processor.KernelConf2 processor.KernelPhase processor.Transfer processor.KernelProt processor.KernelBoot.
@@ -66,7 +66,7 @@ Section Boot.
     pr_lo P = 0x4000 -> pr_entry P = ZToReg 0x100 -> ZToReg 0x840 = ctx_of (pr_cbase P) (W2N curp) ->
     @hw_okM 32 h -> DynBoot P curp ctxs qs R mb ->
     CtxCfg (pr_npn P) ctxs -> Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = 0x60 ->
-    forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+    forall s0, StRet (boot_regs (RiscvMachine.getRegs mb) h) (RiscvMachine.getMem mb)
                  (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 -> Good P s0.
   Proof.
     intros Hlo Hentry Hctx Hok DB HCfg Hc0 s0 Hs0.
@@ -82,7 +82,7 @@ Section Boot.
     cbn [pr_lo pr_entry pr_cbase] in Hlo, Hentry, Hctx.
     cbv [DynBoot] in DB.
     destruct DB as (Hl1 & Hl2 & Hcur & Hinv & Hksp & HF0 & Hsub0 & Hregs0 & Hvalid0).
-    exists curp, ctxs, qs, R, (RiscvMachine.mkRiscvMachine (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) p0 n0
+    exists curp, ctxs, qs, R, (RiscvMachine.mkRiscvMachine (boot_regs (RiscvMachine.getRegs mb) h) p0 n0
                                  (RiscvMachine.getMem mb) (RiscvMachine.getXAddrs mb) l0 t0), mc, (hfirst h).
     split; [exact Hs|].
     cbv [Dyn].
@@ -90,7 +90,7 @@ Section Boot.
               (conj _ (conj Hvalid0 (conj _ _))))))))))))).
     - rewrite Hentry. exact (eq_sym Htt).
     - rewrite Hscr. exact Hctx.
-    - exact (ri_exec_list boot_head _ _ Hregs0).
+    - exact (ri_boot_regs _ _ Hregs0).
     - rewrite Hlo. exact (boot_first_pmp (width := 32) h).
     - refine (conj HCfg (conj (conj eq_refl (conj eq_refl (conj eq_refl eq_refl))) (conj _ _))).
       + rewrite Hc0. reflexivity.
@@ -103,7 +103,7 @@ Section Boot.
     @hw_okM 32 h -> DynBoot P curp ctxs qs R mb ->
     CtxCfg (pr_npn P) ctxs -> Zmod.unsigned (nth (36 * W2N curp) ctxs (bits.of_Z 32 0)) = 0x60 ->
     (forall s, Good P s -> UT s (fun t => t.(mpmode) = Machine /\ RT t PostU)) ->
-    forall s0, StRet (fst (exec_list boot_head (RiscvMachine.getRegs mb) h)) (RiscvMachine.getMem mb)
+    forall s0, StRet (boot_regs (RiscvMachine.getRegs mb) h) (RiscvMachine.getMem mb)
                  (RiscvMachine.getXAddrs mb) (RiscvMachine.getLog mb) (hboot h) s0 ->
     forall n, Live P n s0.
   Proof.

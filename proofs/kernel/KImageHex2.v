@@ -16,7 +16,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -88,8 +88,8 @@ Proof. apply program_of_bytes; prog_side2. Qed.
 Lemma pc_exit : iff1 (at_ (prog_bytes exit_prog_a0) (Wd 0x1A8))
   (compiler.SeparationLogic.program RV32IM (Wd 0x1A8) exit_prog_a0).
 Proof. apply program_of_bytes; prog_side2. Qed.
-Lemma pc_tramp : iff1 (at_ (prog_bytes (tramp_prog 864)) (Wd 0x250))
-  (compiler.SeparationLogic.program RV32IM (Wd 0x250) (tramp_prog 864)).
+Lemma pc_tramp : iff1 (at_ (prog_bytes (tramp_prog 860)) (Wd 0x250))
+  (compiler.SeparationLogic.program RV32IM (Wd 0x250) (tramp_prog 860)).
 Proof. apply program_of_bytes; prog_side2. Qed.
 Lemma pc_kernel : iff1 (at_ (prog_bytes instrs_kernel) (Wd 0x280))
   (compiler.SeparationLogic.program RV32IM (Wd 0x280) instrs_kernel).
@@ -183,7 +183,7 @@ Qed.
 
 Lemma W32 : 0 < 32. Proof. lia. Qed.
 
-Lemma img_dom : forall k, map.get img_mem k <> None -> Zmod.unsigned k < 32768.
+Lemma img_dom : forall k, map.get img_mem k <> None -> Zmod.unsigned k < 65536.
 Proof.
   intros k Hk. unfold img_mem in Hk.
   pose proof (proj1 (@map.get_of_list_word_at_domain 32 W32 _ _ KCompile.mem32_ok (Wd 0) img_bytes k) Hk) as H.
@@ -238,7 +238,7 @@ Proof.
         intros k Hk. transitivity (@None byte).
         -- apply get_none_of_not. intros Hn. exact (notMMIO k (img_dom k Hn) Hk).
         -- symmetry. apply map.get_empty.
-      * intros k. destruct (Z_lt_dec (Zmod.unsigned k) 32768) as [Hlt|Hge].
+      * intros k. destruct (Z_lt_dec (Zmod.unsigned k) 65536) as [Hlt|Hge].
         -- right. exact (notMMIO k Hlt).
         -- left. intro Hk. exact (Hge (xs_img_lt k Hk)).
   - exact img_UHi.

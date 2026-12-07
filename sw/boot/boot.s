@@ -1,6 +1,7 @@
 # Initialisation en mode M (point d'entrée : adresse 0) -- code prouvé au niveau ISA (KernelBoot.boot_correct,
 # KernelBootRT.boot_RT ; scripts/check-boot.sh compare l'assemblage à boot_words).
 # Plan mémoire : voir docs/j6-programmes-utilisateur.md (§ Image du système).
+#   0x00D8 bloc final de l amorce (boot_irq : MTIE, MPIE, mret)
 #   0x0060 / 0x009C routines de réglage PMP du producteur / du consommateur (C4c, KernelPmpSnip)
 #   0x0100 trap_entry (mtvec)   0x01A8 trap_exit   0x0250 tremplin   0x0280 noyau compilé
 #   0x0800 bloc {cur, np}   0x0840 contextes   0x0A00 files   0x0A40/50/60 tables
@@ -28,5 +29,13 @@ _boot:
 	csrw	pmpaddr3, t0
 	li	t0, 0x0B000D00
 	csrw	pmpcfg0, t0
+	j	boot_irq
+# Fin de l'amorce (interruptions, option (a), tir unique) : au lieu de « csrw mstatus, zero ; mret », saut dans le vide
+# laissé après les routines PMP (0xd8, KernelBoot.v) : MTIE = 1 (mie), mstatus = 0 (MPP = U, MIE = MPIE = 0), puis mret
+# (en mode U l'interruption est prise quel que soit MIE ; la seule écriture de mstatus de l'image passe par x0).  Le premier trap (ecall ou interruption) désarme le minuteur.
+	.section .text.boot2
+boot_irq:
+	li	t0, 0x80
+	csrw	mie, t0
 	csrw	mstatus, zero
 	mret

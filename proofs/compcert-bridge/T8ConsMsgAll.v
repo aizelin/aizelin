@@ -10,7 +10,9 @@
       au consommateur le [k]-ième octet du producteur, tête de la file 0), le journal est [outlog k], et toute exécution atteint le
       trap de l'[ecall] de [sys_yield] (0x3074) avec le journal [outlog (k+1)] : un [sw] de [msgw (k mod 20) << 16] sur le port,
       une seule écriture de plus ;
-    - [system_cons_write_all] : depuis le reset, pour tout [k], toute exécution atteint un tel état.
+    - [system_cons_write_all] : depuis le reset, pour tout [k], toute exécution atteint un tel état, sous l'hypothèse nommée
+      [H_output_live] (vivacité de la sortie : depuis le reset, toute exécution atteint [GoodO n]). Cette vivacité n'est PAS
+      démontrée sur la famille Q (celle de la famille IrqOff, [KLive.system_output_live], est abandonnée) : elle est passée en argument.
 
     Ne dit rien de l'exécution au-delà du trap, ni du temps ; la machine est celle de la spécification ([XS]). *)
 Require Import Coq.Lists.List.
@@ -24,7 +26,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -61,7 +63,7 @@ Existing Instance FE310ExtSpec.FE310_mmio.
 Local Notation sP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md).
 Local Notation word := (bits 32).
 Require Import riscv.Utility.runsToNonDet.
-Require Import KHwInv KHwMem KHwIrq KHw KChain10 KOut KHwOut KLive KReset KFinalC.
+Require Import KHwInv KHwMem KChain10 KOut KHwOutCore KReset KFinalC.
 Require Import t8.T8ConsMsgOut.
 Require KImageHex.
 Import ListNotations.
@@ -87,7 +89,7 @@ Qed.
 Lemma outlog_ne k : outlog (S k) <> outlog k.
 Proof.
   intros H. apply (f_equal (@List.length _)) in H. cbn [outlog] in H. unfold cons_out in H.
-  rewrite (KHwOut.msgw_not_m1 (Z.of_nat (k mod 20))) in H by (pose proof (Nat.mod_upper_bound k 20 ltac:(lia)); lia).
+  rewrite (KHwOutCore.msgw_not_m1 (Z.of_nat (k mod 20))) in H by (pose proof (Nat.mod_upper_bound k 20 ltac:(lia)); lia).
   cbn [List.length] in H. lia.
 Qed.
 
@@ -166,7 +168,12 @@ Qed.
 
 (** Depuis le reset : pour tout [k], toute exécution atteint la reprise du consommateur recevant [msgw (k mod 20)], avec le journal
     [outlog k], puis le trap de [sys_yield] avec [outlog (k+1)]. *)
-Theorem system_cons_write_all (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
+Definition H_output_live : Prop :=
+  forall (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32),
+  @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
+  forall n s, St (Wd 0) regs KImageHex.img_mem xs_img2 nil h s -> runsTo XS s (GoodO n).
+
+Theorem system_cons_write_all (HL : H_output_live) (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
   forall k s, St (Wd 0) regs KImageHex.img_mem xs_img2 nil h s ->
   runsTo XS s (fun s' => exists m2 mc2 h22, s' = sP m2 mc2 (of_hw h22) User /\
@@ -177,7 +184,7 @@ Theorem system_cons_write_all (h : HW) (regs : @Interface.map.rep Z word KCompil
              (outlog (S k)) h22)).
 Proof.
   intros Hok Hregs k s Hs.
-  eapply runsTo_trans; [exact (system_output_live h regs Hok Hregs k s Hs)|].
+  eapply runsTo_trans; [exact (HL h regs Hok Hregs k s Hs)|].
   intros t Ht.
   pose proof (mu_bounds k (RiscvMachine.getRegs (getMachine (mpbase t))) (pcm t)) as Hb.
   eapply runsTo_weaken; [exact (goodO_reach_D k 12 t Ht ltac:(unfold muS; lia))|].

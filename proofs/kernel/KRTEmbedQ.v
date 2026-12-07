@@ -18,7 +18,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7 KTrapG.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -262,7 +262,7 @@ Section RTEmbedQ.
     req_stack_size_kernel <= Zmod.unsigned (Zmod.sub stack_hi stack_lo) / SeparationLogic.bytes_per_word ->
     Zmod.unsigned (Zmod.sub stack_hi stack_lo) mod SeparationLogic.bytes_per_word = 0 ->
     getPc b0 = tramp_pc ->
-    Utility.add (adv tramp_pc 8) (ZToReg jal_imm) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) ->
+    Utility.add (adv tramp_pc 9) (ZToReg jal_imm) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) ->
     Utility.remu (Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel)) (ZToReg 4) = ZToReg 0 ->
     Zmod.unsigned (Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel)) mod 4 = 0 ->
     map.get (getRegs b0) RegisterNames.ra = Some ret_addr ->
@@ -284,7 +284,7 @@ Section RTEmbedQ.
     (forall b' sf, KPostM p_funcs ret_addr stack_lo stack_hi (RdataK stack_hi [cur; cbase; qbase; tdom; tsrc; tdst; ne; cap] Rdata0)
         (RexecKx tramp_pc jal_imm ret_addr Rx) cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn nen capn R b' ->
       getLog b' = getLog b0 ->
-      ExitFinalA ret_addr (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) h1 b' sf -> Q sf) ->
+      ExitFinalA ret_addr (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) (hclr h1) b' sf -> Q sf) ->
     RT (mkMPrivMachine b0 (of_hw h1) Machine) Q.
   Proof.
     intros HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2
@@ -295,8 +295,8 @@ Section RTEmbedQ.
     destruct Hmok as (Hmem & Hsub & Hal4 & Hnpc & Hinit & Hsp & Hvalid).
     assert (Hcode_t: CodeAt (getMem b0) tramp_pc (tramp_prog jal_imm)).
     { eapply program_CodeAt; [apply no_inv_tramp|]. unfold RexecKx, RexecK in Hmem. ecancel_assumption. }
-    assert (Hxa_t: XAt (getXAddrs b0) tramp_pc 9).
-    { change 9%nat with (length (tramp_prog jal_imm)).
+    assert (Hxa_t: XAt (getXAddrs b0) tramp_pc 10).
+    { change 10%nat with (length (tramp_prog jal_imm)).
       refine (program_XAt (tramp_prog jal_imm) tramp_pc _ _).
       eapply footpr.footpr_sep_subset_l. eapply footpr.footpr_sep_subset_l. eapply footpr.footpr_sep_subset_r. exact Hsub. }
     assert (Hlds: forall p, In p tramp_loads -> exists z, Memory.load_Z (getMem b0) (slot stack_hi (snd p)) 4 = Some z).
@@ -306,7 +306,7 @@ Section RTEmbedQ.
     assert (Hsp2: getReg (getRegs b0) 2 = stack_hi).
     { assert (Hsp': map.get (getRegs b0) 2 = Some stack_hi) by exact Hsp. unfold getReg. rewrite Hsp'. reflexivity. }
     destruct (tramp_RT (Hw := eq_refl) tramp_pc stack_hi (getRegs b0) (getMem b0) (getXAddrs b0) (getLog b0) h1 jal_imm
-                Hca4 Hcr4 Hsp2 Hlds Hcode_t Hxa_t ltac:(rewrite Hjal; exact Halr))
+                Hhw Hca4 Hcr4 Hsp2 Hlds Hcode_t Hxa_t ltac:(rewrite Hjal; exact Halr))
       as ((Hsp1 & Hval1 & Hoth1 & Hset1 & Hmapoth1) & HT).
     set (regs1 := loads_regs stack_hi tramp_loads (getRegs b0) (getMem b0)) in *.
     destruct b0 as [ m0 mc0 ].
@@ -370,8 +370,8 @@ Section RTEmbedQ.
         + replace (getMem (mkMetricRiscvMachine m1 mc1)) with m0.(RiscvMachine.getMem) by (symmetry; exact Hm1). exact V1.
         + replace (getXAddrs (mkMetricRiscvMachine m1 mc1)) with m0.(RiscvMachine.getXAddrs) by (symmetry; exact Hx1). exact V2. }
     refine (kernel_exit_RT_Q p_funcs stack_hi ret_addr cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs
-              doms srcs dsts npn nen capn R mH stack_lo Rdata0 Rx (mkMetricRiscvMachine m1 mc1) h1 tramp_pc jal_imm Q
-              HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpcb1 _ Hra4 _ Hmok1 HCfg Hhw Hpmp Hmpp Hcbm Hcb Hdom
+              doms srcs dsts npn nen capn R mH stack_lo Rdata0 Rx (mkMetricRiscvMachine m1 mc1) (hclr h1) tramp_pc jal_imm Q
+              HM Hne Hcap Hnp Hl1 Hl2 Hl3 Hl4 Hl5 Hcur Hinv Hbig Hstk1 Hstk2 Hpcb1 _ Hra4 _ Hmok1 HCfg (hw_okM_hclr (Hw := eq_refl) h1 Hhw) (PmpAny_hclr h1 Hpmp) (eq_trans (mpp_hclr h1) Hmpp) Hcbm Hcb Hdom
               (fun b' sf HK HL HE => HQk b' sf HK (eq_trans HL Hlg1) HE)).
     - replace (getRegs (mkMetricRiscvMachine m1 mc1)) with regs1 by (symmetry; exact Hr1). exact Hra1.
     - replace (getRegs (mkMetricRiscvMachine m1 mc1)) with regs1 by (symmetry; exact Hr1). exact Hargs1.
@@ -404,7 +404,7 @@ Section RTEmbedQ.
        Zmod.unsigned entry + 168 <= Zmod.unsigned (ctx_of cbase (W2N curp))) ->
       Utility.remu (tramp_of entry ie) (ZToReg 4) = ZToReg 0 ->
       Zmod.unsigned (tramp_of entry ie) mod 4 = 0 ->
-      Utility.add (adv (tramp_of entry ie) 8) (ZToReg it) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) ->
+      Utility.add (adv (tramp_of entry ie) 9) (ZToReg it) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) ->
       Utility.remu (Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel)) (ZToReg 4) = ZToReg 0 ->
       Zmod.unsigned (Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel)) mod 4 = 0 ->
       Zmod.unsigned (ret_of entry) mod 4 = 0 ->
@@ -431,7 +431,7 @@ Section RTEmbedQ.
           (RexecKx (tramp_of entry ie) it (ret_of entry) (compiler.SeparationLogic.program RV32IM entry (entry_prog ie) * RuserCode)%sep)
           cur cbase qbase tdom tsrc tdst curp (entry_ctxs (W2N curp) (getRegs b_in) h0 ctxs) qs doms srcs dsts npn nen capn R b' ->
         getLog b' = getLog b_in ->
-        ExitFinalA (ret_of entry) (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) (hs_mscratch h0 0) b' sf -> Q sf) ->
+        ExitFinalA (ret_of entry) (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) (hclr (hs_mscratch h0 0)) b' sf -> Q sf) ->
       RT (mkMPrivMachine b_in (of_hw h0) Machine) Q.
   Proof.
     intros p_funcs stack_hi cur cbase qbase tdom tsrc tdst ne cap curp ctxs qs doms srcs dsts npn nen capn
@@ -602,7 +602,7 @@ Section RTEmbedQ.
        Zmod.unsigned entry + 168 <= Zmod.unsigned (ctx_of cbase (W2N curp))) ->
       Utility.remu (tramp_of entry ie) (ZToReg 4) = ZToReg 0 ->
       Zmod.unsigned (tramp_of entry ie) mod 4 = 0 ->
-      Utility.add (adv (tramp_of entry ie) 8) (ZToReg it) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) ->
+      Utility.add (adv (tramp_of entry ie) 9) (ZToReg it) = Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel) ->
       Utility.remu (Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel)) (ZToReg 4) = ZToReg 0 ->
       Zmod.unsigned (Zmod.add p_funcs (bits.of_Z 32 f_rel_pos_kernel)) mod 4 = 0 ->
       Zmod.unsigned (ret_of entry) mod 4 = 0 ->
@@ -625,7 +625,7 @@ Section RTEmbedQ.
       PC (Kset p_funcs stack_lo stack_hi (args8 cur cbase qbase tdom tsrc tdst ne cap) entry ie it Rdata00
             cur cbase qbase tdom tsrc tdst curp ctxs qs doms srcs dsts npn capn)
          (mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User) sl ->
-      TrapState h0 sl t -> PmpAny h0 ->
+      TrapStateG h0 sl t -> PmpAny h0 ->
       (forall ctxs', length ctxs' = length ctxs -> forall m,
          (compiler.SeparationLogic.program RV32IM p_funcs instrs_kernel *
           LowerPipeline.mem_available stack_lo stack_hi *
@@ -644,7 +644,7 @@ Section RTEmbedQ.
              (RexE entry ie it) cur cbase qbase tdom tsrc tdst curp (entry_ctxs (W2N curp) (getRegs b_in) h' ctxs) qs doms srcs dsts
              npn nen capn (eq mQ) b' ->
            getLog b' = getLog b_in ->
-           ExitFinalA (ret_of entry) (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) (hs_mscratch h' 0) b' sf ->
+           ExitFinalA (ret_of entry) (Zmod.add cbase (bits.of_Z 32 (144 * Z.of_nat ((W2N curp + 1) mod npn)%nat))) (hclr (hs_mscratch h' 0)) b' sf ->
            Q sf) ->
       RT t Q.
   Proof.
@@ -671,7 +671,7 @@ Section RTEmbedQ.
     assert (Hpcw: 0 <= regToZ_unsigned (RiscvMachine.getPc ml) < 2 ^ 32).
     { pose proof (bits.unsigned_range (RiscvMachine.getPc ml) ltac:(lia)) as R0. exact R0. }
     assert (Hhw': @hw_okM 32 h').
-    { split; [exact (hw_ok_trap_i_user (Hw := eq_refl) h0 _ cause info (proj1 Hok0) Hpcw Hc Hi) | exact (proj2 Hok0)]. }
+    { split; [exact (hw_ok_trap_i_userG (Hw := eq_refl) h0 _ cause info (proj1 Hok0) Hpcw Hc Hi) | exact (proj2 Hok0)]. }
     assert (Hvl: ValidB mach').
     { pose proof (ValidB_BC _ _ _ Hvalid0 Hbc0) as V. unfold ValidB in *. rewrite Hmem', Hxa'. exact V. }
     assert (Hmok': machine_ok_in p_funcs stack_lo stack_hi instrs_kernel mH'

@@ -76,26 +76,26 @@ Proof.
 Qed.
 
 (** ** La machine de reset de Kami *)
-Lemma Hi1 : 3 <= 12. Proof. lia. Qed.
-Lemma Hi2 : 12 <= KamiProc.width - 2. Proof. cbv. discriminate. Qed.
-Lemma Hm1 : 2 + 12 < 15. Proof. lia. Qed.
-Lemma Hm2 : 15 <= KamiProc.width. Proof. cbv. discriminate. Qed.
-Lemma Hm3 : 15 <= 16. Proof. lia. Qed.
+Lemma Hi1 : 3 <= 14. Proof. lia. Qed.
+Lemma Hi2 : 14 <= KamiProc.width - 2. Proof. cbv. discriminate. Qed.
+Lemma Hm1 : 2 + 14 <= 16. Proof. lia. Qed.
+Lemma Hm2 : 16 <= KamiProc.width. Proof. cbv. discriminate. Qed.
+Lemma Hm3 : 16 <= 16. Proof. lia. Qed.
 
-Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 12 15 img_vec).
+Local Notation kreset := (@s_reset KCompile.localsL32 KCompile.mem32 14 16 img_vec).
 
 Definition s_shadow : MPrivMachine :=
   mkMPrivMachine (mkMetricRiscvMachine (withXAddrs xs_img2 (getMachine (mpbase kreset))) (getMetrics (mpbase kreset)))
                  (mpcsrs kreset) (mpmode kreset).
 
-Lemma xs_img2_kami : incl xs_img2 (kamiXAddrs 12).
+Lemma xs_img2_kami : incl xs_img2 (kamiXAddrs 14).
 Proof.
   intros x Hx. destruct (xs_img2_in x Hx) as (r & Hr & Hb).
   assert (Hlt : Zmod.unsigned x < 12412).
   { cbn in Hr. repeat (destruct Hr as [E|Hr]; [ subst r; cbn [fst snd] in Hb; lia | ]). contradiction. }
   apply alignedXAddrsRange_zero_bound_in.
-  assert (E : N.of_nat (instrMemSize 12) = 16384%N) by (vm_compute; reflexivity).
-  rewrite E. assert (H16 : (Z.to_N (Zmod.unsigned x) < 16384)%N) by (pose proof (bits.unsigned_range x ltac:(lia)); lia). exact H16.
+  assert (E : N.of_nat (instrMemSize 14) = 65536%N) by (vm_compute; reflexivity).
+  rewrite E. assert (H16 : (Z.to_N (Zmod.unsigned x) < 65536)%N) by (pose proof (bits.unsigned_range x ltac:(lia)); lia). exact H16.
 Qed.
 
 Lemma regs_init_kami : compiler.regs_initialized.regs_initialized (@riscvRegsInit KCompile.localsL32).
@@ -125,12 +125,12 @@ Qed.
 (** ** Le théorème : le processeur pipeliné, depuis la mise sous tension *)
 Theorem hw_system :
   forall (t : list LabelT) (mFinal : KamiImplMachine),
-    Behavior (KamiRiscv.p4mm 12 15 Hi1 Hi2 img_vec) mFinal t ->
+    Behavior (KamiRiscv.p4mm 14 16 Hi1 Hi2 img_vec) mFinal t ->
     exists (t' : list KamiRiscvStep.Event) (s : MPrivMachine),
       KamiLabelSeqR t t' /\ HInv s /\
       KamiRiscvStep.traces_related t' (RiscvMachine.getLog (getMachine (mpbase s))).
 Proof.
   intros t mFinal Hb.
-  exact (p4mm_priv_sound 12 15 Hi1 Hi2 Hm1 Hm2 Hm3 img_vec KCompile.localsL32_ok KCompile.mem32_ok
+  exact (p4mm_priv_sound 14 16 Hi1 Hi2 Hm1 Hm2 Hm3 img_vec KCompile.localsL32_ok KCompile.mem32_ok
            HInv hinv_reset (fun s Hs b => hinv_step s Hs b) t mFinal Hb).
 Qed.

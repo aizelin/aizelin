@@ -33,17 +33,18 @@ Section KernelEmbedN.
   Local Notation M := (free action result).
 
   Lemma RTN_embed cs md (Q: MPrivMachine -> Prop) (P: MetricRiscvMachine -> Prop) b n m :
+    md = Machine ->
     (forall src at_ x k, pmp_gate src cs md at_ x k = true) ->
     runsToN (fun (b: MetricRiscvMachine) (mid: MetricRiscvMachine -> Prop) =>
                free.interp interp_action (run1 RV32IM : M unit) b (fun _ => mid)) n b P ->
     (forall b', P b' -> runsToN RTstep m (mkMPrivMachine b' cs md) Q) ->
     runsToN RTstep (n + m) (mkMPrivMachine b cs md) Q.
   Proof.
-    intros Hpmp H HP. induction H as [n0 b0 P0 Hb | n0 b0 P0 midset Hs Hm IH].
+    intros Hmd Hpmp H HP. induction H as [n0 b0 P0 Hb | n0 b0 P0 midset Hs Hm IH].
     - exact (runsToN_mono _ m (n0 + m) _ Q ltac:(lia) (HP _ Hb)).
     - cbn [Nat.add].
       refine (rtnStep _ (n0 + m) _ Q (fun s' => exists b', s' = mkMPrivMachine b' cs md /\ midset b') _ _).
-      + eapply mcomp_sat_embed; [exact Hpmp | | exact Hs].
+      + split; [exact Hmd|]. eapply mcomp_sat_embed; [exact Hpmp | | exact Hs].
         intros r b' Hb'. exists b'. split; [reflexivity | exact Hb'].
       + intros s' (b' & -> & Hb'). exact (IH b' Hb' HP).
   Qed.

@@ -1,0 +1,108 @@
+# Chiffres de bilan de docs/tcb.md, chacun lié à une commande rejouable.
+# cmd : liste blanche (grep, wc, git ls-files/log, python -c, ...) ; la première valeur numérique de la sortie est comparée.
+# {kb} : kernel-build.summary d'un clone neuf construit (variable CLAIMS_KB).
+
+[[claim]]
+id = "kb-construits"
+file = "docs/tcb.md"
+quote = "150 modules construits"
+expected = 150
+cmd = "grep -E '^construits' {kb}"
+
+[[claim]]
+id = "kb-echoues"
+file = "docs/tcb.md"
+quote = "0 échec"
+expected = 0
+cmd = "grep -E '^échoués' {kb}"
+
+[[claim]]
+id = "kb-exclus"
+file = "docs/tcb.md"
+quote = "19 exclus (famille `IrqOff`)"
+expected = 19
+cmd = "grep -E '^exclus' {kb}"
+
+[[claim]]
+id = "t8-fichiers"
+file = "docs/tcb.md"
+quote = "les 166 fichiers `T8*` compilent"
+expected = 166
+cmd = "git ls-files proofs | grep -E '/T8[A-Za-z0-9_]*[.]v$' | wc -l"
+
+[[claim]]
+id = "fid-regles"
+file = "docs/tcb.md"
+quote = "24 règles sur 24 égales à celles de Kami"
+expected = 24
+cmd = "python -c \"import re;print(len(re.search(r'RULES:-([^}]*)',open('scripts/fid-all.sh').read()).group(1).split()))\""
+
+[[claim]]
+id = "postpnr-cycles"
+file = "docs/tcb.md"
+quote = "simulée sur 12 000 000 cycles"
+expected = 12000000
+cmd = "grep -oE 'CYCLES=[$][{]CYCLES:-[0-9]+' scripts/fpga-postpnr-sim.sh | grep -oE '[0-9]+$'"
+
+[[claim]]
+id = "borne-9x12480"
+file = "docs/tcb.md"
+quote = "`9 · 12 480 = 112 320` cycles"
+expected = 112320
+cmd = "python -c \"print(9*12480)\""
+
+[[claim]]
+id = "borne-12480-t14"
+file = "docs/tcb.md"
+quote = "`9 · 12 480 = 112 320` cycles (12 480 dans docs/t14-borne-cycles.md)"
+expected = 12480
+cmd = "grep -oE '12 ?480' docs/t14-borne-cycles.md | head -1"
+
+[[claim]]
+id = "plage-uart"
+file = "docs/tcb.md"
+quote = "`[0x6000, 0x10013000)` (268 488 704 octets)"
+expected = 268488704
+cmd = "python -c \"print(0x10013000-0x6000)\""
+
+[[claim]]
+id = "tcb-lignes-ecarts"
+file = "docs/tcb.md"
+quote = "tableau « En bref » : un écart T1..T16"
+expected = 16
+cmd = "grep -cE '^[|] T[0-9]+ ' docs/tcb.md"
+
+[[claim]]
+id = "tcb-en-ecarts"
+file = "docs/tcb.en.md"
+quote = "même tableau en anglais"
+expected = 16
+cmd = "grep -cE '^[|] T[0-9]+ ' docs/tcb.en.md"
+
+[[claim]]
+id = "tcb-en-150"
+file = "docs/tcb.en.md"
+quote = "150 modules built"
+expected = 150
+cmd = "grep -oE '[0-9]+ modules built' docs/tcb.en.md | head -1"
+
+[[claim]]
+id = "tcb-166-en"
+file = "docs/tcb.en.md"
+quote = "166 `T8*` files compile"
+expected = 166
+cmd = "grep -oE '[0-9]+ .T8.{1,3} files' docs/tcb.en.md | head -1"
+
+[[claim]]
+id = "t8-replay-167"
+file = "docs/tcb.md"
+quote = "rejeu complet vert sur pc2 (… `validate rc=0`, 167 `…`"
+expected = 167
+cmd = "grep -oE 'validate rc=0`, [0-9]+' docs/tcb.md | grep -oE '[0-9]+$'"
+
+[[claim]]
+id = "sail-tests"
+file = "docs/tcb.md"
+quote = "55 tests, 1 000 programmes"
+expected = 55
+cmd = "grep -oE '[0-9]+ tests, 1 000' docs/tcb.md | head -1"

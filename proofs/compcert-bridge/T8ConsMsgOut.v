@@ -8,7 +8,7 @@
     [cons_msg_out_b] : même énoncé pour la machine [mkMPrivMachine (mkMetricRiscvMachine b mc) (of_hw h) User] et les hypothèses de
     départ de [T8ConsMsgSeg.segment_cons_msg] (plus [hw_ok h]) : même état de départ que ce segment.
     [cons_msg_out_first] : pour [v = msgw 0] (premier octet de [msg]) et le journal [outlog 0], le journal après le [sw] est
-    [outlog 1] ([KOut.outlog], forme du journal de [KHwOut.hw_output]) ; [wk_0_msgw] : [T8ProdQueue.wk 0 = msgw 0].
+    [outlog 1] ([KOut.outlog], forme du journal de [KHwOutCore.hw_output]) ; [wk_0_msgw] : [T8ProdQueue.wk 0 = msgw 0].
     NON FAIT : le lien du journal initial à celui d'une exécution du système ([HInvO] de [KHwOut] : [getLog = outlog j] à la
     première reprise du consommateur). *)
 Require Import Coq.Lists.List.
@@ -23,7 +23,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp

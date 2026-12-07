@@ -14,7 +14,7 @@ Require Import coqutil.Map.SortedListZ coqutil.Word.LittleEndianList.
 Require Import coqutil.Map.Memory.
 Require Import bedrock2.Map.Separation bedrock2.Map.SeparationLogic bedrock2.Array bedrock2.Scalars.
 Require Import riscv.Platform.MinimalMMIO riscv.Platform.RiscvMachine riscv.Spec.Primitives.
-Require Import KArr Kernel KCompile.
+Require Import KArr Kernel KTrapIrq KCompile.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelTrip processor.KernelSaves processor.KernelEntry.
 
 Open Scope Z_scope.

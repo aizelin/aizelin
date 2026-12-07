@@ -5,6 +5,7 @@
 [tasks]
 ram_prove
 ram_prove13
+ram_prove14
 ram_bmc
 ram_old
 clint_mut
@@ -19,6 +20,8 @@ ram_prove: mode prove
 ram_prove: depth 3
 ram_prove13: mode prove
 ram_prove13: depth 3
+ram_prove14: mode prove
+ram_prove14: depth 3
 ram_bmc: mode bmc
 ram_bmc: depth 10
 ram_old: mode bmc
@@ -48,6 +51,9 @@ ram_prove: prep -top ram
 ram_prove13: read_verilog -formal -sv -DSYNTHESIS system_formal.v
 ram_prove13: chparam -set LGSZW 13 ram
 ram_prove13: prep -top ram
+ram_prove14: read_verilog -formal -sv -DSYNTHESIS system_formal.v
+ram_prove14: chparam -set LGSZW 14 ram
+ram_prove14: prep -top ram
 ram_bmc: read_verilog -formal -sv -DSYNTHESIS system_formal.v
 ram_bmc: prep -top ram
 ram_old: read_verilog -formal -sv -DSYNTHESIS system_old.v

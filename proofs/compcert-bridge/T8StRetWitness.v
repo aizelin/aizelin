@@ -1,7 +1,7 @@
 (** * T8 : témoin de [StRet] à la fin du boot
 
     [stret_exists] : pour tout [h] avec [hw_okM h], il existe un état [s0] qui vérifie
-    [StRet (fst (exec_list boot_head regs h)) img_mem xs_img2 nil (hboot h) s0] (celui de [KFinalC.system_runs_hex_C]).  [StRet] ne
+    [StRet (boot_regs regs h) img_mem xs_img2 nil (hboot h) s0] (celui de [KFinalC.system_runs_hex_C]).  [StRet] ne
     fixe ni le compteur de métriques ni la trace de fuite : l'état se construit à la main ([mkRiscvMachine], [EmptyMetricLog]).
     [hw_ok_hboot] : [hw_okM h] entraîne [hw_ok (hboot h)] (les CSR de [boot.s] sont des constantes valides, le reste vient de [h]).
     Sert à rendre inconditionnels en [s0] les énoncés `_reset` de T8. *)
@@ -32,11 +32,11 @@ Proof.
 Qed.
 
 Lemma stret_exists (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
-  @hw_okM 32 h -> exists s0, StRet (fst (exec_list boot_head regs h)) KImageHex.img_mem xs_img2 nil (hboot h) s0.
+  @hw_okM 32 h -> exists s0, StRet (boot_regs regs h) KImageHex.img_mem xs_img2 nil (hboot h) s0.
 Proof.
   intros Hok.
   pose proof (hw_ok_mret (width := 32) (hboot h) (hw_ok_hboot h Hok)) as Hm.
-  eexists (sP (RiscvMachine.mkRiscvMachine (fst (exec_list boot_head regs h)) (ZToReg (h_mepc (hboot h)))
+  eexists (sP (RiscvMachine.mkRiscvMachine (boot_regs regs h) (ZToReg (h_mepc (hboot h)))
               (Zmod.add (ZToReg (h_mepc (hboot h))) 4) KImageHex.img_mem xs_img2 nil (Some nil))
             riscv.Platform.MetricLogging.EmptyMetricLog (of_hw (mret_hw (hboot h))) _).
   split; [exact Hm|].

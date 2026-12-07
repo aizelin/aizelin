@@ -2,7 +2,7 @@
 
     On assemble, pièce par pièce (voir [KExist.v]), une mémoire qui satisfait [Fk imgP … * R] avec les adresses de
     [scripts/mk-image.py] : code du noyau, pile, arguments, code d'entrée / tremplin / sortie, code des programmes
-    utilisateur, structures de données de l'ordonnanceur ; [R] est la RAM utilisateur [0x4000, 0x8000). *)
+    utilisateur, structures de données de l'ordonnanceur ; [R] est la RAM utilisateur [0x4000, 0x10000). *)
 
 Require Import Coq.Lists.List.
 Require Import Coq.Lists.List.
@@ -17,7 +17,7 @@ Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList
 Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
 Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
 Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
-Require Import KSend KRecv KArr Kernel KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
 Require Import processor.KernelBoot.
 Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
   processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
@@ -105,7 +105,7 @@ Definition qs_img : list (list word * list word) := [([], List.repeat (Wd 0) 4);
 (* le bloc {cur, np} du noyau : np = 3 *)
 Definition args_img : list word := args8 (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) (N2W 2) (N2W 4).
 
-Lemma E_kprog : Ex (Ur 640 1820) (compiler.SeparationLogic.program RV32IM (Wd 640) instrs_kernel).
+Lemma E_kprog : Ex (Ur 640 1852) (compiler.SeparationLogic.program RV32IM (Wd 640) instrs_kernel).
 Proof.
   pose proof (ex_prog_at 640 instrs_kernel instrs_kernel_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_k; lia)) as E.
   rewrite len_k in E. exact E.
@@ -141,9 +141,9 @@ Proof.
   pose proof (ex_prog_at 256 (entry_prog 172) entry_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_entry; lia)) as E.
   rewrite len_entry in E. exact E.
 Qed.
-Lemma E_tramp : Ex (Ur 592 628) (compiler.SeparationLogic.program RV32IM (Wd 592) (tramp_prog 864)).
+Lemma E_tramp : Ex (Ur 592 632) (compiler.SeparationLogic.program RV32IM (Wd 592) (tramp_prog 860)).
 Proof.
-  pose proof (ex_prog_at 592 (tramp_prog 864) tramp_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_tramp; lia)) as E.
+  pose proof (ex_prog_at 592 (tramp_prog 860) tramp_valid ltac:(reflexivity) ltac:(lia) ltac:(rewrite len_tramp; lia)) as E.
   rewrite len_tramp in E. exact E.
 Qed.
 Lemma E_exit : Ex (Ur 424 580) (compiler.SeparationLogic.program RV32IM (Wd 424) exit_prog_a0).
@@ -188,10 +188,10 @@ Proof.
 Qed.
 
 Definition Scode (x : word) : Prop :=
-  Ur 96 216 x \/ Ur 256 424 x \/ Ur 424 580 x \/ Ur 592 628 x \/ Ur 8192 8348 x \/ Ur 12288 12412 x \/
+  Ur 96 216 x \/ Ur 256 424 x \/ Ur 424 580 x \/ Ur 592 632 x \/ Ur 8192 8348 x \/ Ur 12288 12412 x \/
   Ur 1984 2044 x \/ Ur 7168 7208 x.
 
-Lemma E_rexe : Ex Scode (RexE (Wd 256) 172 864).
+Lemma E_rexe : Ex Scode (RexE (Wd 256) 172 860).
 Proof.
   unfold RexE, RexecKx, RexecK, RuserCode, RsnipK. rewrite Ht, Hr, Hu1, Hu2, Hu3, Hs0, Hs1, Hs2.
   pose proof (Ex_sep _ _ _ _ E_snip1 E_snip2 ltac:(dj)) as Es12.
@@ -206,9 +206,9 @@ Proof.
   repeat match goal with H : _ \/ _ |- _ => destruct H end; lia.
 Qed.
 
-Definition Scode2 (x : word) : Prop := Ur 640 1820 x \/ Scode x.
+Definition Scode2 (x : word) : Prop := Ur 640 1852 x \/ Scode x.
 
-Lemma E_pcode : Ex Scode2 (Pcode (Wd 640) (Wd 256) 172 864).
+Lemma E_pcode : Ex Scode2 (Pcode (Wd 640) (Wd 256) 172 860).
 Proof.
   unfold Pcode.
   pose proof (Ex_sep _ _ _ _ E_kprog E_rexe ltac:(unfold Scode; dj)) as E.
@@ -258,17 +258,17 @@ Proof.
   repeat match goal with H : _ \/ _ |- _ => destruct H end; lia.
 Qed.
 
-Definition Rimg : mem32 -> Prop := compiler.LowerPipeline.ptsto_bytes (Wd 0x4000) (List.repeat (byte.of_Z 0) 16384).
+Definition Rimg : mem32 -> Prop := compiler.LowerPipeline.ptsto_bytes (Wd 0x4000) (List.repeat (byte.of_Z 0) 49152).
 
-Lemma E_Rimg : Ex (Ur 16384 32768) Rimg.
+Lemma E_Rimg : Ex (Ur 16384 65536) Rimg.
 Proof.
   unfold Rimg.
-  pose proof (ex_bytes_at 16384 (List.repeat (byte.of_Z 0) 16384) ltac:(lia) ltac:(rewrite repeat_length; vm_compute; reflexivity)) as E.
+  pose proof (ex_bytes_at 16384 (List.repeat (byte.of_Z 0) 49152) ltac:(lia) ltac:(rewrite repeat_length; vm_compute; reflexivity)) as E.
   rewrite repeat_length in E. exact E.
 Qed.
 
 Definition Fk_img : mem32 -> Prop :=
-  Fk (Wd 0x280) (Wd 0x1000) (Wd 0x1800) args_img (Wd 0x100) 172 864 imgR00
+  Fk (Wd 0x280) (Wd 0x1000) (Wd 0x1800) args_img (Wd 0x100) 172 860 imgR00
      (Wd 0x800) (Wd 0x840) (Wd 0xA00) (Wd 0xA40) (Wd 0xA50) (Wd 0xA60) (Wd 0) ctxs_img qs_img
      [Wd 0; Wd 1; Wd 2] [Wd 0; Wd 2] [Wd 2; Wd 1] 3%nat 4%nat.
 
@@ -284,7 +284,7 @@ Proof.
   repeat match goal with H : _ \/ _ |- _ => destruct H end; lia.
 Qed.
 
-Lemma E_boot_mem : Ex (Ur 0 32768) (sep Fk_img Rimg).
+Lemma E_boot_mem : Ex (Ur 0 65536) (sep Fk_img Rimg).
 Proof.
   pose proof (Ex_sep _ _ _ _ E_fk E_Rimg ltac:(dj)) as E.
   eapply Ex_mono; [|exact E]. intros x Hx. unfold Ur in *.
@@ -295,7 +295,7 @@ Qed.
 Definition rangeW (lo hi : Z) : list word := List.map (fun n => Wd (lo + Z.of_nat n)) (List.seq 0 (Z.to_nat (hi - lo))).
 
 Definition xs_img : list word :=
-  rangeW 96 216 ++ rangeW 256 628 ++ rangeW 640 1820 ++ rangeW 1984 2044 ++ rangeW 7168 7208 ++ rangeW 8192 8348 ++ rangeW 12288 12412.
+  rangeW 96 232 ++ rangeW 256 632 ++ rangeW 640 1852 ++ rangeW 1984 2044 ++ rangeW 7168 7208 ++ rangeW 8192 8348 ++ rangeW 12288 12412.
 
 Lemma In_rangeW lo hi x : Ur lo hi x -> In x (rangeW lo hi).
 Proof.
@@ -331,17 +331,17 @@ Proof.
     + destruct (IH H) as [v Hv]. exists v. rewrite map.get_put_diff by (intro Hc; apply Hne; symmetry; exact Hc). exact Hv.
 Qed.
 
-Lemma notMMIO x : Zmod.unsigned x < 32768 -> ~ isMMIOAddr x.
+Lemma notMMIO x : Zmod.unsigned x < 65536 -> ~ isMMIOAddr x.
 Proof.
   intros H. cbv [isMMIOAddr]. cbn [FE310CSemantics.isMMIOAddr]. unfold isOTP, isPRCI, isGPIO0, isUART0, isSPI1.
   intros Hd. destruct Hd as [ Hd | [ Hd | [ Hd | [ Hd | Hd ] ] ] ];
     destruct Hd as [Hlo Hhi]; pose proof (Z.le_lt_trans _ _ _ Hlo H) as C; lia.
 Qed.
 
-Lemma get_Rimg : forall (m2 : mem32) k, Rimg m2 -> 0 <= k < 16384 -> exists v, map.get m2 (Zmod.add (Wd 0x4000) (Zmod.of_Z (2 ^ 32) k)) = Some v.
+Lemma get_Rimg : forall (m2 : mem32) k, Rimg m2 -> 0 <= k < 49152 -> exists v, map.get m2 (Zmod.add (Wd 0x4000) (Zmod.of_Z (2 ^ 32) k)) = Some v.
 Proof.
   intros m2 k H Hk. unfold Rimg in H.
-  pose proof (get_ptsto_bytes _ _ m2 H k ltac:(rewrite repeat_length; change (Z.of_nat 16384) with 16384; lia)) as G.
+  pose proof (get_ptsto_bytes _ _ m2 H k ltac:(rewrite repeat_length; change (Z.of_nat 49152) with 49152; lia)) as G.
   eexists. exact G.
 Qed.
 
@@ -361,7 +361,7 @@ Proof.
   apply in_seq in Hn. pose proof (Z2Nat.id (hi - lo) ltac:(lia)). rewrite unsigned_Wd' by lia. lia.
 Qed.
 
-Lemma xs_img_lt x : In x xs_img -> Zmod.unsigned x < 32768.
+Lemma xs_img_lt x : In x xs_img -> Zmod.unsigned x < 65536.
 Proof.
   unfold xs_img. repeat rewrite in_app_iff. intros H.
   repeat match goal with H : _ \/ _ |- _ => destruct H as [H | H] end.
@@ -372,7 +372,7 @@ Lemma dynboot_img : exists m0 : RiscvMachine.RiscvMachine,
   DynBoot imgP (Wd 0) ctxs_img qs_img Rimg m0 /\ UHi (RiscvMachine.getMem m0).
 Proof.
   destruct E_boot_mem as (Hdom & m & Hm).
-  assert (Hdm : forall x, map.get m x <> None -> Zmod.unsigned x < 32768).
+  assert (Hdm : forall x, map.get m x <> None -> Zmod.unsigned x < 65536).
   { intros x Hx. pose proof (Hdom m Hm x Hx) as H. unfold Ur in H. lia. }
   destruct Hm as (m1 & m2 & Hsp & H1 & H2).
   assert (Hm : (sep Fk_img Rimg) m) by (exists m1, m2; exact (conj Hsp (conj H1 H2))).
@@ -391,7 +391,7 @@ Proof.
     + cbn [RiscvMachine.getMem RiscvMachine.getXAddrs]. split.
       * intros k Hk. rewrite map.get_empty. cbn [RiscvMachine.getMem]. destruct (map.get m k) eqn:E; [|reflexivity].
         exfalso. apply (notMMIO k); [apply Hdm; rewrite E; discriminate|exact Hk].
-      * intros k. destruct (Z_lt_dec (Zmod.unsigned k) 32768) as [Hlt|Hge].
+      * intros k. destruct (Z_lt_dec (Zmod.unsigned k) 65536) as [Hlt|Hge].
         -- right. exact (notMMIO k Hlt).
         -- left. intro Hk. exact (Hge (xs_img_lt k Hk)).
   - cbn [RiscvMachine.getMem]. split.
@@ -401,5 +401,5 @@ Proof.
       unfold pcZ in C. rewrite unsigned_ZToReg32 in C by lia. lia.
 Qed.
 
-Lemma E_pcode_ex : exists m, Pcode (Wd 640) (Wd 256) 172 864 m.
+Lemma E_pcode_ex : exists m, Pcode (Wd 640) (Wd 256) 172 860 m.
 Proof. destruct E_pcode as (_ & m & Hm). exists m. exact Hm. Qed.
