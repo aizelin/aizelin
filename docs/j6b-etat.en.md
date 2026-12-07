@@ -16,6 +16,8 @@ Branch `j6b` (worktree `D:\<racine>\RISC-V-j6b`), cut from `irq-phase2` (d7f3212
 ## Next step
 1. D (64 KiB image: `img_vec 16`, `KImageWords` 16384 words, 32768 bounds) so that C compiles (64 KiB image), F, G; `KSysExtr.sysMemZ` to 16, `t6-gen.sh --update`. E deferred to milestone 7.
 
+- Not rerun at `IADDR=14`: `bram_ns.v` (10-bit index) and the sched/NI/fid-miter tasks (`formal-sched*.sh`, `formal-ni.sh`, `fid-miter.sh`); `formal-system.sh` RAPIDE and `formal-t6.sh` (2^8, 2^9) pass.
+
 ## Pitfalls
 - `formal-system.sh` needs `FORMAL_TOOLS=~/oss-cad-suite`, `B=` a built bedrock2 tree, and a copy of `scripts`, `verif`, `hw` (the script looks for `hw/rtl/clint.v`); under git-bash, put `MSYS_NO_PATHCONV=1` before `wsl`.
 - bedrock2 tree copied outside the repo: submodule `.git` broken; use `SIMPLEBRAM_SRC=<SimpleBRAM.bsv>` for `regen-verilog.sh`.

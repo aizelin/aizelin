@@ -17,6 +17,8 @@ Branche `j6b` (worktree `D:\<racine>\RISC-V-j6b`), partie de `irq-phase2` (d7f32
 ## Prochain pas
 1. D (image 64 Kio : `img_vec 16`, `KImageWords` 16384 mots, bornes 32768) pour que C compile (image 64 Kio), F, G ; `KSysExtr.sysMemZ` à 16, `t6-gen.sh --update`. E reporté au jalon 7.
 
+- Non relancés à `IADDR=14` : `bram_ns.v` (index de 10 bits) et les tâches sched/NI/fid-miter (`formal-sched*.sh`, `formal-ni.sh`, `fid-miter.sh`) ; `formal-system.sh` RAPIDE et `formal-t6.sh` (2^8, 2^9) passent.
+
 ## Pièges
 - `formal-system.sh` demande `FORMAL_TOOLS=~/oss-cad-suite`, `B=` un arbre bedrock2 construit, et une copie de `scripts`, `verif`, `hw` (le script cherche `hw/rtl/clint.v`) ; sous git-bash, `MSYS_NO_PATHCONV=1` devant `wsl`.
 - Arbre bedrock2 copié hors dépôt : `.git` des sous-modules cassé ; `SIMPLEBRAM_SRC=<SimpleBRAM.bsv>` pour `regen-verilog.sh`.
