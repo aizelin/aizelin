@@ -110,6 +110,8 @@ echo "==> bedrock2 : RAM du système conforme à Kami pour les écritures partie
 apply_patch "$bdir" "$root/patches/bedrock2/0008-ram-systeme-ecritures-partielles-non-alignees.patch"
 echo "==> bedrock2 : fence n'écrit pas rd (x0 côté Kami), le cas fence/CSR de T-user s'en sert (isa-conf)"
 apply_patch "$bdir" "$root/patches/bedrock2/0009-isa-conf-fence-sans-rd-dans-t-user.patch"
+echo "==> bedrock2 : RAM du système de 64 Kio, LGSZW = 14 (jalon 6b, décision D1)"
+apply_patch "$bdir" "$root/patches/bedrock2/0010-ram-systeme-lgszw-14.patch"
 echo "==> bedrock2 : plateforme privilégiée, spécification des traps et recollement T-priv (J3b/A2, proofs/priv)"
 bash "$root/scripts/mk-priv-bridge.sh" "$root"
 

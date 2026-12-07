@@ -1,0 +1,12 @@
+diff --git a/processor/integration/system.v b/processor/integration/system.v
+--- a/processor/integration/system.v
++++ b/processor/integration/system.v
+@@ -103,7 +103,7 @@
+ 
+   reg resetn = 1'b0; always @(posedge clk) begin resetn <= 1'b1; end
+ 
+-  parameter integer LGSZW = 13;
++  parameter integer LGSZW = 14;
+   wire [31:0] ram_read;
+   wire [68:0] obtain_rq_get;
+   wire rdy_obtain_rq_get;
