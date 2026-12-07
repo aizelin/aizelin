@@ -12,6 +12,9 @@
 #   ONLY     si non vide : ne construire que ces modules et leurs dépendances locales
 #   JOBS     parallélisme de make (défaut 3)
 #   PA=1     lance ensuite `Print Assumptions` (lignes dont les modules sont construits)
+#   TIMING=1 écrit $OUT/<module>.time : durée de chaque commande (`rocq c -time-file`)
+# Reprise : les .v sont copiés par le contenu ; relancé sur le même OUT, le script ne reconstruit que
+# les modules modifiés et leurs dépendants. Validation finale : OUT neuf (clone neuf), jamais un OUT réutilisé.
 # --dry-run : affiche l'ordre et le résumé (construits/exclus), ne compile rien.
 # Résumé final : $OUT/kernel-build.summary (construits, échoués, non construits, exclus).
 # Code de sortie 1 si au moins un échec.
@@ -27,7 +30,10 @@ ONLY=${ONLY:-}
 HERE=$(cd "$(dirname "$0")" && pwd)
 ulimit -c 0
 source "$ROOT/env/versions.env"; eval "$(opam env --switch="${OPAM_SWITCH}")"
-mkdir -p "$OUT"; cp "$HERE"/../proofs/kernel/*.v "$OUT"/
+mkdir -p "$OUT"
+# copie par le contenu : un .v inchangé garde sa date, donc make ne reconstruit que les fichiers modifiés
+# et leurs dépendants (un `cp` seul réécrivait tous les .v, donc tout se reconstruisait à chaque lancement)
+for f in "$HERE"/../proofs/kernel/*.v; do cmp -s "$f" "$OUT/${f##*/}" || cp "$f" "$OUT/"; done
 cd "$OUT"
 flags="-Q $B/deps/coqutil/src/coqutil coqutil -Q $B/deps/riscv-coq/src/riscv riscv -Q $B/bedrock2/src/bedrock2 bedrock2 -Q $B/bedrock2/src/bedrock2Examples bedrock2Examples -Q $B/compiler/src/compiler compiler -Q $B/LiveVerif/src/LiveVerif LiveVerif -Q $B/processor/src/processor processor -Q $B/deps/kami/Kami Kami -Q . ''"
 eval rocq dep $flags *.v > deps.mk 2> dep.err || { cat dep.err; exit 2; }
@@ -86,7 +92,7 @@ mapfile -t ORDER < <(grep . plan.order); mapfile -t EXCL < <(grep . plan.exclude
 echo "== ordre :"; printf '  %s\n' "${ORDER[@]}"
 echo "== exclus (${#EXCL[@]}) : ${EXCL[*]}"
 if [ $DRY = 1 ]; then echo "(--dry-run : rien compilé)"; exit 0; fi
-{ echo 'include deps.mk'; echo '%.vo: %.v'; printf '\t@echo "== $*"; rocq c %s $< > $*.log 2>&1 || echo "ECHEC $*"\n' "$flags"; } > Makefile
+{ echo 'include deps.mk'; echo '%.vo: %.v'; printf '\t@echo "== $*"; rocq c %s $(if $(TIMING),-time-file $*.time,) $< > $*.log 2>&1 || echo "ECHEC $*"\n' "$flags"; } > Makefile
 rm -f ECHEC.list
 targets=(); for m in "${ORDER[@]}"; do targets+=("$m.vo"); done
 guard=""; [ -f "$HERE/rocq-guard.py" ] && guard="python3 $HERE/rocq-guard.py 20000000"
