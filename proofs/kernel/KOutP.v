@@ -124,9 +124,10 @@ Definition AutoPC (k : nat) (curp : word) (ctxs : list word) (qs : list (list wo
   (m0 : RiscvMachine.RiscvMachine) : Prop :=
   exists n j, RiscvMachine.getPc m0 = pcZ n /\ ProdPcOK n (getReg (RiscvMachine.getRegs m0) 8) j /\
     ProdRegsV n (RiscvMachine.getRegs m0) j /\ W2N curp = 0%nat /\ q0of qs = [] /\
-    ((psite n = 0x2094 /\ j = ic k /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = msgw (ic k) /\
-      ctxw ctxs 2 32 = pcZ 0x1C08) \/
-     (psite n = 0x2074 /\ px8 n j = ic k /\ ctxw ctxs 1 32 = pcZ 0x3078 /\ ctxw ctxs 2 32 = pcZ 0x1C10)).
+    ((psite n = 0x2094 /\ j = ic (S k) /\ q1of qs = [] /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = msgw (ic k) /\
+      ctxw ctxs 2 32 = pcZ 0x1C10 /\ ctxw ctxs 2 11 = msgw (ic (S k))) \/
+     (psite n = 0x2074 /\ px8 n j = ic (S k) /\ q1of qs = [msgw (ic k)] /\ ctxw ctxs 1 32 = pcZ 0x3078 /\
+      ctxw ctxs 2 32 = pcZ 0x1C24)).
 
 Definition AutoP k curp ctxs qs m0 : Prop := Auto k curp ctxs qs m0 \/ AutoPC k curp ctxs qs m0.
 
@@ -213,9 +214,10 @@ Qed.
 (** ** Le pas : de la trap d'un producteur courant à un pc de boucle au bon état suivant *)
 Lemma autoPC_next k curp ctxs qs R m0 mc0 h0 t s' n j :
   Dyn imgP curp ctxs qs R m0 mc0 h0 -> W2N curp = 0%nat -> q0of qs = [] ->
-  ((psite n = 0x2094 /\ j = ic k /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = msgw (ic k) /\
-    ctxw ctxs 2 32 = pcZ 0x1C08) \/
-   (psite n = 0x2074 /\ px8 n j = ic k /\ ctxw ctxs 1 32 = pcZ 0x3078 /\ ctxw ctxs 2 32 = pcZ 0x1C10)) ->
+  ((psite n = 0x2094 /\ j = ic (S k) /\ q1of qs = [] /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = msgw (ic k) /\
+    ctxw ctxs 2 32 = pcZ 0x1C10 /\ ctxw ctxs 2 11 = msgw (ic (S k))) \/
+   (psite n = 0x2074 /\ px8 n j = ic (S k) /\ q1of qs = [msgw (ic k)] /\ ctxw ctxs 1 32 = pcZ 0x3078 /\
+    ctxw ctxs 2 32 = pcZ 0x1C24)) ->
   (exists mu mcu, TrapState h0 (sPP mu mcu (of_hw h0) User) t /\ RiscvMachine.getPc mu = pcZ (psite n) /\
      PW n j (psite n) (RiscvMachine.getRegs mu)) ->
   logOf s' = outlog k -> NextW imgP curp ctxs qs t s' -> GoodO k s' \/ GoodO (S k) s'.
@@ -232,7 +234,7 @@ Proof.
   pose proof (Hregs 8 In_save_regs_8) as R8. pose proof (Hregs 11 In_sr11) as R11.
   change (Z.to_nat 17) with 17%nat in E17. change (Z.to_nat 10) with 10%nat in E10.
   change (Z.to_nat 11) with 11%nat in E11, R11. change (Z.to_nat 8) with 8%nat in E8, R8.
-  destruct Hcase as [ (Hps & Hj & Hc1 & Hc11 & Hc2) | (Hps & Hpx & Hc1 & Hc2) ].
+  destruct Hcase as [ (Hps & Hj & Hq1 & Hc1 & Hc11 & Hc2 & Hc211) | (Hps & Hpx & Hq1 & Hc1 & Hc2) ].
   - (* le producteur reprend après son envoi : yield (0x2094) *)
     destruct (HVy Hps) as (H17 & _).
     pose proof HV8 as HY. rewrite (px8_of_psite n j Hps), Hj in HY.
@@ -240,28 +242,33 @@ Proof.
     rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
     assert (Hcur' : W2N curp' = 1%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_yield E 0 (eq_trans E17 H17)) in Hag.
-    destruct (agree_yield ctxs' E qs' qs 0 Hag) as (Hq0' & Hloc).
+    destruct (agree_yield ctxs' E qs' qs 0 Hag) as (Hq0' & Hq1' & Hloc).
     left. good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
     + exact Hlg.
-    + right; right; right; right; left. refine (conj Hcur' (conj _ (conj _ (conj _ (conj _ (conj _ _)))))).
+    + right; right; right; right; right; right; right; right; right; right.
+      refine (conj Hcur' (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ (conj _ _)))))))).
       * rewrite Hpc, Hcur'. kp Hkeep 1%nat 32%nat. rewrite (HEo 1%nat 32%nat ltac:(lia) ltac:(lia)), Hc1. reflexivity.
       * rewrite R11, Hcur'. exact (eq_trans (Hloc 1%nat ltac:(lia)) (eq_trans (HEo 1%nat 11%nat ltac:(lia) ltac:(lia)) Hc11)).
       * rewrite Hq0'. exact Hq0.
+      * rewrite Hq1'. exact Hq1.
       * rewrite H32, HE32. reflexivity.
-      * kp Hkeep 0%nat 8%nat. rewrite E8. exact HY.
+      * kp Hkeep 0%nat 8%nat. rewrite E8, HY. f_equal. exact (nextz_mod (S k)).
       * kp Hkeep 2%nat 32%nat. rewrite (HEo 2%nat 32%nat ltac:(lia) ltac:(lia)), Hc2. reflexivity.
+      * exact (eq_trans (Hloc 2%nat ltac:(lia)) (eq_trans (HEo 2%nat 11%nat ltac:(lia) ltac:(lia)) Hc211)).
   - (* le producteur envoie : send (0x2074) *)
     destruct (HVs Hps) as ((H17 & _) & HSV). rewrite Hpx in HSV. unfold SendV in HSV. destruct HSV as (H8 & H10 & H11).
     rewrite Hps in HE32.
     rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
     assert (Hcur' : W2N curp' = 1%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_send E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
-    destruct (agree_send ctxs' E qs' qs Hag Hq0) as (Hq0' & _).
+    destruct (agree_send ctxs' E qs' qs Hag Hq0) as (Hq0' & Hq1' & _).
     left. good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
     + exact Hlg.
-    + right; right; right; right; right; right; right; left. refine (conj Hcur' (conj _ (conj _ (conj _ (conj _ _))))).
+    + right; right; right; right; right; right; right; left.
+      refine (conj Hcur' (conj _ (conj _ (conj _ (conj _ (conj _ _)))))).
       * rewrite Hpc, Hcur'. kp Hkeep 1%nat 32%nat. rewrite (HEo 1%nat 32%nat ltac:(lia) ltac:(lia)), Hc1. reflexivity.
       * rewrite Hq0'. f_equal. exact (eq_trans E11 H11).
+      * rewrite Hq1'. exact Hq1.
       * rewrite H32, HE32. reflexivity.
       * kp Hkeep 0%nat 8%nat. rewrite E8. exact H8.
       * kp Hkeep 2%nat 32%nat. rewrite (HEo 2%nat 32%nat ltac:(lia) ltac:(lia)), Hc2. reflexivity.
