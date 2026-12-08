@@ -84,7 +84,7 @@ Section GenW.
     (curp' : word) (ctxs' : list word) (qs' : list (list word * list word)) (m : RiscvMachine.RiscvMachine) : Prop :=
     ctxw ctxs' (W2N curp) 32 = RiscvMachine.getPc (getMachine (mpbase sl)) /\
     (forall q k, q <> W2N curp -> (k < 36)%nat -> ctxw ctxs' q k = ctxw ctxs q k) /\
-    q0of qs' = q0of qs /\
+    q0of qs' = q0of qs /\ q1of qs' = q1of qs /\
     (W2N curp' <> W2N curp ->
        RiscvMachine.getPc m = ctxw ctxs' (W2N curp') 32 /\ getReg (RiscvMachine.getRegs m) 11 = ctxw ctxs' (W2N curp') 11).
 
@@ -236,6 +236,15 @@ Section GenW.
           rewrite Hctxs' in Hm.
           rewrite (decode_k_irq _ _ _ (irq_of_entry_true (W2N curp) (RiscvMachine.getRegs (getMachine b_in)) h' ctxs Hl35 Hmci)) in Hm.
           cbv [AbsKernel.step absOf AbsKernel.mbox] in Hm. exact Hm. }
+      assert (HEx3b : q1of qs' = q1of qs).
+      { unfold q1of. assert (Hqq : length qs' = length qs) by (cbn in Hlq; exact (eq_trans Hlq (eq_sym Hl2))).
+        destruct (Nat.lt_ge_cases (length qs) 2) as [Hn2 | Hn2].
+        - rewrite (nth_overflow qs); [ | lia ]. rewrite (nth_overflow qs'); [ | lia ]. reflexivity.
+        - cbn [pr_npn pr_nen pr_doms pr_srcs pr_dsts pr_capn] in Hag.
+          pose proof (proj2 Hag 1%nat ltac:(cbn; lia)) as Hm.
+          rewrite Hctxs' in Hm.
+          rewrite (decode_k_irq _ _ _ (irq_of_entry_true (W2N curp) (RiscvMachine.getRegs (getMachine b_in)) h' ctxs Hl35 Hmci)) in Hm.
+          cbv [AbsKernel.step absOf AbsKernel.mbox] in Hm. exact Hm. }
       assert (HEx4 : W2N curp' <> W2N curp ->
                 RiscvMachine.getPc m = ctxw ctxs' (W2N curp') 32 /\ getReg (RiscvMachine.getRegs m) 11 = ctxw ctxs' (W2N curp') 11).
       { intros Hne'. split.
@@ -243,7 +252,7 @@ Section GenW.
           pose proof Hpc as Hpc'. unfold ctxw. rewrite Hpc'. exact (ust_align _ _ _ Hu).
         - pose proof (Hsave 11 In_sr11) as H11. change (Z.to_nat 11) with 11%nat in H11. exact H11. }
       exists curp', ctxs', qs', R', m, mc, h2.
-      refine (conj _ (conj HEx1 (conj HEx2 (conj HEx3 HEx4)))).
+      refine (conj _ (conj HEx1 (conj HEx2 (conj HEx3 (conj HEx3b HEx4))))).
       unfold IrqBody.
       refine (conj Hsf (conj HD' (conj Hpmp' (conj Hhi2 (conj Hnpc (conj Hust (conj HCI (conj Hpp' (conj Habs (conj Hcp _)))))))))).
       refine (conj _ (conj _ (conj _ (conj Hlogsf (conj HOff (conj _ (conj Hdomhi (conj HW0 HCK)))))))).
@@ -276,17 +285,18 @@ Theorem irq_post_autoQI k curp ctxs qs sl sf curp' ctxs' qs' R' m mc h2 :
   IrqBody imgP curp ctxs qs sl sf curp' ctxs' qs' R' m mc h2 -> IrqExtra curp ctxs qs sl curp' ctxs' qs' m ->
   AutoQI k curp' ctxs' qs' m.
 Proof.
-  intros HA H0 HB (E1 & E2 & E3 & E4).
+  intros HA H0 HB (E1 & E2 & E3 & E3b & E4).
   destruct HB as (_ & _ & _ & _ & _ & _ & _ & _ & _ & Hcp & _ & Hsv & _).
   assert (Hn3 : pr_npn imgP = 3%nat) by reflexivity.
   rewrite Hn3, H0 in Hcp. change ((0 + 1) mod 3)%nat with 1%nat in Hcp.
   rewrite H0 in E1, E2, E4, Hsv.
   destruct (E4 ltac:(lia)) as (Hpc & Hr11). rewrite Hcp in Hpc, Hr11.
-  refine (autoQI_irq k curp ctxs qs (getMachine (mpbase sl)) curp' ctxs' qs' m HA H0 Hcp E1 _ _ _ _ E3 Hpc Hr11).
+  refine (autoQI_irq k curp ctxs qs (getMachine (mpbase sl)) curp' ctxs' qs' m HA H0 Hcp E1 _ _ _ _ E3 E3b _ Hpc Hr11).
   - intros r Hr. rewrite (Hsv r Hr). unfold ctxw. rewrite Nat.mul_0_r. reflexivity.
   - rewrite (E2 1%nat 32%nat ltac:(lia) ltac:(lia)). reflexivity.
   - rewrite (E2 1%nat 11%nat ltac:(lia) ltac:(lia)). reflexivity.
   - rewrite (E2 2%nat 32%nat ltac:(lia) ltac:(lia)). reflexivity.
+  - rewrite (E2 2%nat 11%nat ltac:(lia) ltac:(lia)). reflexivity.
 Qed.
 
 Print Assumptions ksafeGIW_img.

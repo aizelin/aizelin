@@ -115,10 +115,10 @@ Section StepQM.
       exact (al_land4 _). }
     destruct (Nat.eq_dec (W2N curp) 0%nat) as [Hc | Hne0].
     - (* producteur courant *)
-      destruct HA as (cp & hv & qn & py & pp & HR & HQ).
+      destruct HA as (py & cp & hv & rp & rv & q0n & q1n & HR & HQ).
       rewrite Hc in HR.
       pose proof HQ as HQ0.
-      destruct HQ0 as (Q1 & Q2 & Q3 & Q4 & Q5 & Q6 & Q7).
+      destruct HQ0 as (Q1 & Q2 & Q3 & Q4 & Q5 & Q6 & Q7 & Q8).
       destruct (Q5 Hc) as (n & j & Hpc & HOK & HRW & Hsite & Hpx).
       assert (Hpc2 : RiscvMachine.getPc m0 = pcZ n) by exact Hpc. clear Hpc. rename Hpc2 into Hpc.
       destruct (ProdPcOK_range _ _ _ HOK) as (Hnr & Hjr).
@@ -151,7 +151,7 @@ Section StepQM.
         refine (conj (conj (conj (Good2L_of_CycPostI _ cs 0%nat curp ctxs qs _ _ ltac:(rewrite img_npn; lia) ltac:(rewrite img_npn; lia) Hc Habs HC)
                     (conj HUt' Hoff)) (phiso_trapram imgP s0 t t' h0 eq_refl (proj1 (proj2 HPt)) (highsame_cycpost imgP 0%nat curp ctxs qs R m0 mc0 h0 t t' HS2 HD HC)))
                     _).
-        left. exact (GoodOQIbase_QInfoI _ _ (prod_next k curp ctxs qs R m0 mc0 h0 t t' n j cp hv qn py pp HD Hc HR HQ Hlog Hpc HOK Hsite Hpx (proj2 (proj2 HPt)) Hl HNW)).
+        left. exact (GoodOQIbase_QInfoI _ _ (prod_next k curp ctxs qs R m0 mc0 h0 t t' n j py cp hv rp rv q0n q1n HD Hc HR HQ Hlog Hpc HOK Hsite Hpx (proj2 (proj2 HPt)) Hl HNW)).
       + intros u' b _ Hpc' _ _ _ Ht. exfalso.
         destruct Hpc' as (_ & Hcs & _).
         refine (IrqOffI_not_taken b u' _ Ht).
