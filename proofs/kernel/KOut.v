@@ -389,7 +389,7 @@ Proof.
   Ltac cold Hkeep HEo q j Hcq :=
     kp Hkeep q j; rewrite (HEo q j ltac:(lia) ltac:(lia)), Hcq; reflexivity.
   (* le pc du processus suivant, lu dans son contexte *)
-  Ltac pcn Hpc Hcur' Hkeep HEo q Hcq := rewrite Hpc, Hcur'; cold Hkeep HEo q 32%nat Hcq.
+  Ltac pcn5 Hpc Hcur' Hkeep HEo q Hcq := rewrite Hpc, Hcur'; cold Hkeep HEo q 32%nat Hcq.
   (* la case a1 d'un autre processus, par l'accord abstrait *)
   Ltac cone HEo Hloc q Hcq := exact (eq_trans (Hloc q ltac:(lia)) (eq_trans (HEo q 11%nat ltac:(lia) ltac:(lia)) Hcq)).
   Ltac cone2 HEo Hloc q Hcq := exact (eq_trans (Hloc q ltac:(lia) ltac:(lia)) (eq_trans (HEo q 11%nat ltac:(lia) ltac:(lia)) Hcq)).
@@ -413,7 +413,7 @@ Proof.
     assert (Hcur' : W2N curp' = 1%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_send E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
     destruct (agree_send ctxs' E qs' qs Hag Hq0) as (Hq0' & Hq1' & Hl).
-    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x3000) by (pcn Hpc Hcur' Hkeep HEo 1%nat Hc1).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x3000) by (pcn5 Hpc Hcur' Hkeep HEo 1%nat Hc1).
     left. split; cycle 1.
     { mudec Hs'. rewrite Hpcn, Hpc0, mu_3000, mu_2000. lia. }
     good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
@@ -433,7 +433,7 @@ Proof.
     assert (Hcur' : W2N curp' = 2%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_recv E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
     destruct (agree_recv_empty ctxs' E qs' qs Hag Hq1) as (Hq1' & Hq0' & Hl).
-    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x1C00) by (pcn Hpc Hcur' Hkeep HEo 2%nat Hc2).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x1C00) by (pcn5 Hpc Hcur' Hkeep HEo 2%nat Hc2).
     left. split; cycle 1.
     { mudec Hs'. rewrite Hpcn, Hpc0, mu_1C00, mu_3000. lia. }
     good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
@@ -454,7 +454,7 @@ Proof.
     assert (Hcur' : W2N curp' = 0%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_recv_r E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
     destruct (agree_recv_r ctxs' E qs' qs _ Hag Hq0) as (Hq0' & Hq1' & H83 & Hl).
-    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x2078) by (pcn Hpc Hcur' Hkeep HEo 0%nat Hc0).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x2078) by (pcn5 Hpc Hcur' Hkeep HEo 0%nat Hc0).
     assert (Hrn : getReg (RiscvMachine.getRegs m) 8 = ZToReg 0) by (rewrite R8, Hcur'; cold Hkeep HEo 0%nat 8%nat Hc8).
     left. split; cycle 1.
     { mudec Hs'. rewrite Hpcn, Hpc0, (mu_2078_t _ _ eq_refl Hrn), mu_1C00. lia. }
@@ -478,7 +478,7 @@ Proof.
     assert (Hcur' : W2N curp' = 1%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_yield E 0 (eq_trans E17 H17)) in Hag.
     destruct (agree_yield ctxs' E qs' qs 0 Hag) as (Hq0' & Hq1' & Hloc).
-    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x3068) by (pcn Hpc Hcur' Hkeep HEo 1%nat Hc1).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x3068) by (pcn5 Hpc Hcur' Hkeep HEo 1%nat Hc1).
     assert (Hrn : getReg (RiscvMachine.getRegs m) 11 = ZToReg (-1)).
     { rewrite R11, Hcur'. cone HEo Hloc 1%nat Hc111. }
     left. split; cycle 1.
@@ -502,7 +502,7 @@ Proof.
     assert (Hcur' : W2N curp' = 2%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_yield E 1 (eq_trans E17 H17)) in Hag.
     destruct (agree_yield ctxs' E qs' qs 1 Hag) as (Hq0' & Hq1' & Hloc).
-    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x1C10) by (pcn Hpc Hcur' Hkeep HEo 2%nat Hc2).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x1C10) by (pcn5 Hpc Hcur' Hkeep HEo 2%nat Hc2).
     left. split; cycle 1.
     { mudec Hs'. rewrite Hpcn, Hpc0, mu_1C10, (mu_3068_n _ _ Hr11). lia. }
     good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
@@ -523,7 +523,7 @@ Proof.
     assert (Hcur' : W2N curp' = 0%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_send_r E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
     destruct (agree_send_r ctxs' E qs' qs Hag Hq1) as (Hq1' & Hq0' & Hl).
-    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x2098) by (pcn Hpc Hcur' Hkeep HEo 0%nat Hc0).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x2098) by (pcn5 Hpc Hcur' Hkeep HEo 0%nat Hc0).
     left. split; cycle 1.
     { mudec Hs'. rewrite Hpcn, Hpc0, mu_2098, mu_1C10. lia. }
     good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
@@ -543,7 +543,7 @@ Proof.
     assert (Hcur' : W2N curp' = 1%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_send E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
     destruct (agree_send ctxs' E qs' qs Hag Hq0) as (Hq0' & Hq1' & Hl).
-    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x3078) by (pcn Hpc Hcur' Hkeep HEo 1%nat Hc1).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x3078) by (pcn5 Hpc Hcur' Hkeep HEo 1%nat Hc1).
     left. split; cycle 1.
     { mudec Hs'. rewrite Hpcn, Hpc0, mu_3078, mu_2098. lia. }
     good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
@@ -562,7 +562,7 @@ Proof.
     assert (Hcur' : W2N curp' = 2%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_recv E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
     destruct (agree_recv ctxs' E qs' qs _ Hag Hq1) as (Hq1' & Hq0' & H47 & Hl).
-    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x1C24) by (pcn Hpc Hcur' Hkeep HEo 2%nat Hc2).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x1C24) by (pcn5 Hpc Hcur' Hkeep HEo 2%nat Hc2).
     left. split; cycle 1.
     { mudec Hs'. rewrite Hpcn, Hpc0, mu_1C24, mu_3078. lia. }
     good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
@@ -582,7 +582,7 @@ Proof.
     assert (Hcur' : W2N curp' = 0%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_recv_r E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
     destruct (agree_recv_r ctxs' E qs' qs _ Hag Hq0) as (Hq0' & Hq1' & H83 & Hl).
-    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x2078) by (pcn Hpc Hcur' Hkeep HEo 0%nat Hc0).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x2078) by (pcn5 Hpc Hcur' Hkeep HEo 0%nat Hc0).
     assert (Hrn : getReg (RiscvMachine.getRegs m) 8 = ZToReg (Z.of_nat (S k mod 20))).
     { rewrite R8, Hcur'. cold Hkeep HEo 0%nat 8%nat Hc8. }
     left. split; cycle 1.
@@ -610,7 +610,7 @@ Proof.
     assert (Hcur' : W2N curp' = 1%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_yield E 0 (eq_trans E17 H17)) in Hag.
     destruct (agree_yield ctxs' E qs' qs 0 Hag) as (Hq0' & Hq1' & Hloc).
-    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x3068) by (pcn Hpc Hcur' Hkeep HEo 1%nat Hc1).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x3068) by (pcn5 Hpc Hcur' Hkeep HEo 1%nat Hc1).
     assert (Hrn : getReg (RiscvMachine.getRegs m) 11 = msgw (Z.of_nat (k mod 20))).
     { rewrite R11, Hcur'. cone HEo Hloc 1%nat Hc111. }
     left. split; cycle 1.
@@ -637,7 +637,7 @@ Proof.
     assert (Hcur' : W2N curp' = 2%nat) by (rewrite Hq'; reflexivity).
     rewrite (decode_yield E 1 (eq_trans E17 H17)) in Hag.
     destruct (agree_yield ctxs' E qs' qs 1 Hag) as (Hq0' & Hq1' & Hloc).
-    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x1C10) by (pcn Hpc Hcur' Hkeep HEo 2%nat Hc2).
+    assert (Hpcn : RiscvMachine.getPc m = pcZ 0x1C10) by (pcn5 Hpc Hcur' Hkeep HEo 2%nat Hc2).
     right. good Hs' HD' Hpm Hhi Hnp Hu HC Hpp.
     + rewrite Hlg, Hpc0. unfold phase_log. rewrite reg_eqb_refl32, Hr11. reflexivity.
     + right; right; right; right; right; left. repeat split.
