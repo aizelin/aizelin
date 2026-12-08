@@ -127,7 +127,7 @@ Irréductible : la fonderie, la physique de la puce, et le fait qu'une spécific
 
 | Chantier | État |
 |---|---|
-| Interruptions asynchrones et mémoire de 64 Kio (`irq-phase2`) | vérifié en clone neuf à `6a74c10` : 151 modules, 0 échec, seuls axiomes `functional_extensionality_dep` et `propositional_extensionality` ; les 19 fichiers de la famille « interruptions désactivées » sont écartés. Fusion avec le relais à trois processus de `main` en cours : la preuve de sortie de bout en bout est en cours de portage au relais |
+| Interruptions asynchrones et mémoire de 64 Kio (`irq-phase2`) | vérifié en clone neuf à `6a74c10` : 151 modules, 0 échec, seuls axiomes `functional_extensionality_dep` et `propositional_extensionality` ; les 19 fichiers de la famille « interruptions désactivées » sont écartés, et avec eux les théorèmes de tête ci-dessus (`KHw.hw_system`, `KHwOut.hw_output`, `KHwProg.p4mm_output_progress`…), **non reconstruits sur cette branche**. Les remplacent l'isolation avec interruptions (`KStepIG.hw_system_Q_iso`, prouvée) et le journal de sortie (`KHwOutQ.hw_system_Q_out`, sous l'hypothèse nommée `H_prol_irqoff`, non démontrée) ; vivacité et borne en cycles ne sont pas reconstruites. Fusion avec le relais à trois processus de `main` en cours : `main` garde le théorème ci-dessus tant que la sortie de bout en bout n'est pas portée au relais |
 | Démarrage sécurisé Ed25519 | vérification de signature prouvée (31 160 octets RV32IM, 760 tests croisés) ; composition avec le noyau en cours |
 | Contrôles du dépôt | `claims-check` : 40 chiffres de `docs/tcb.md` liés à leur source, 0 écart (3 se vérifient seulement en clone neuf) ; mutation du Verilog engendré : 52 mutants sur 53 rejetés à l'étage d'exécution, le dernier est équivalent |
 
