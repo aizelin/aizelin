@@ -121,6 +121,16 @@ By increasing cost. Nothing here needs a new idea before the "research" line.
 
 Irreducible: the foundry, the physics of the chip, and the fact that a reference specification cannot be proved.
 
+## Development status
+
+`main` carries the theorem above, verified in a fresh clone. Ongoing work lives on branches and enters `main` only after a fresh-clone verification:
+
+| Workstream | Status |
+|---|---|
+| Asynchronous interrupts and 64 KiB memory (`irq-phase2`) | verified in a fresh clone at `6a74c10`: 151 modules, 0 failures, only the axioms `functional_extensionality_dep` and `propositional_extensionality`; the 19 files of the "interrupts disabled" family are set aside. Merge with `main`'s three-process relay in progress: the end-to-end output proof is being ported to the relay |
+| Ed25519 secure boot | signature verification proved (31,160 RV32IM bytes, 760 cross-checked tests); composition with the kernel in progress |
+| Repository checks | `claims-check`: 40 figures of `docs/tcb.md` tied to their source, 0 discrepancies (3 can only be checked in a fresh clone); mutation of the generated Verilog: 52 of 53 mutants rejected at the execute stage, the last one is equivalent |
+
 ## In numbers
 
 | | |
