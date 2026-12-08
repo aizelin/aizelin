@@ -108,27 +108,42 @@ Definition AutoPCW (k : nat) (curp : word) (ctxs : list word) (qs : list (list w
     ((psite n = 0x2094 /\ j = ic (S k) /\ q1of qs = [] /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = msgw (ic k) /\
       ctxw ctxs 2 32 = pcZ 0x1C10 /\ ctxw ctxs 2 11 = msgw (ic (S k))) \/
      (psite n = 0x2074 /\ px8 n j = ic (S k) /\ q1of qs = [msgw (ic k)] /\ ctxw ctxs 1 32 = pcZ 0x3078 /\
-      ctxw ctxs 2 32 = pcZ 0x1C24)).
+      ctxw ctxs 2 32 = pcZ 0x1C24) \/
+     (* T4 : démarrage, le producteur (à un pc quelconque de site 0x2094) reprend avec la sentinelle dans le consommateur *)
+     (psite n = 0x2094 /\ k = 0%nat /\ j = ic k /\ q1of qs = [] /\ ctxw ctxs 1 32 = pcZ 0x3068 /\
+      ctxw ctxs 1 11 = ZToReg (-1) /\ ctxw ctxs 2 32 = pcZ 0x1C10 /\ ctxw ctxs 2 11 = msgw (ic k))).
+
+Lemma pok_2078 x8 i : 0 <= i <= 19 -> x8 = ZToReg i -> ProdPcOK 0x2078 x8 i.
+Proof. intros Hi H8. refine (conj Hi (or_introl (conj _ H8))). lia. Qed.
+
+Lemma prodregsw_2078 (r : regsT) i : getReg r 1 = pcZ 0x2048 -> ProdRegsW 0x2078 r i.
+Proof.
+  intros H. unfold ProdRegsW, ProdRegs, SendPc. repeat split; intros; first [exact H | (exfalso; lia)].
+Qed.
 
 Definition AutoQW0 (k : nat) (curp : word) (ctxs : list word) (qs : list (list word * list word))
   (m0 : RiscvMachine.RiscvMachine) : Prop :=
   let pc := RiscvMachine.getPc m0 in
   let rg := RiscvMachine.getRegs m0 in
   let i := ic k in
-  (W2N curp = 0%nat /\ pc = pcZ 0x2000 /\ k = 0%nat /\ q0of qs = [] /\ ctxw ctxs 1 32 = pcZ 0x3000 /\
+  let i1 := ic (S k) in
+  let i2 := ic (S (S k)) in
+  (W2N curp = 0%nat /\ pc = pcZ 0x2000 /\ k = 0%nat /\ q0of qs = [] /\ q1of qs = [] /\ ctxw ctxs 1 32 = pcZ 0x3000 /\
    ctxw ctxs 2 32 = pcZ 0x1C00) \/
-  (W2N curp = 1%nat /\ pc = pcZ 0x3000 /\ k = 0%nat /\ q0of qs = [msgw 0] /\
+  (W2N curp = 1%nat /\ pc = pcZ 0x3000 /\ k = 0%nat /\ q0of qs = [msgw 0] /\ q1of qs = [] /\
    PSavedAfterW ctxs 0 /\ ctxw ctxs 2 32 = pcZ 0x1C00) \/
-  (W2N curp = 2%nat /\ pc = pcZ 0x1C00 /\ q0of qs = [] /\
-   PSavedAfterW ctxs i /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = msgw i) \/
-  (W2N curp = 1%nat /\ pc = pcZ 0x3068 /\ getReg rg 11 = msgw i /\ q0of qs = [] /\
-   PSavedBeforeW ctxs (nextz i) /\ ctxw ctxs 2 32 = pcZ 0x1C08) \/
-  (W2N curp = 2%nat /\ pc = pcZ 0x1C08 /\ q0of qs = [] /\
-   PSavedBeforeW ctxs i /\ ctxw ctxs 1 32 = pcZ 0x3078) \/
-  (W2N curp = 1%nat /\ pc = pcZ 0x3078 /\ q0of qs = [msgw i] /\ PSavedAfterW ctxs i /\
-   ctxw ctxs 2 32 = pcZ 0x1C10) \/
-  (W2N curp = 2%nat /\ pc = pcZ 0x1C10 /\ q0of qs = [] /\
-   PSavedAfterW ctxs i /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = msgw i).
+  (W2N curp = 2%nat /\ pc = pcZ 0x1C00 /\ k = 0%nat /\ q0of qs = [msgw 0] /\ q1of qs = [] /\
+   PSavedAfterW ctxs 0 /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = ZToReg (-1)) \/
+  (W2N curp = 1%nat /\ pc = pcZ 0x3068 /\ k = 0%nat /\ getReg rg 11 = ZToReg (-1) /\ q0of qs = [] /\ q1of qs = [] /\
+   PSavedBeforeW ctxs i1 /\ ctxw ctxs 2 32 = pcZ 0x1C10 /\ ctxw ctxs 2 11 = msgw i) \/
+  (W2N curp = 2%nat /\ pc = pcZ 0x1C10 /\ getReg rg 11 = msgw i /\ q0of qs = [] /\ q1of qs = [] /\
+   PSavedBeforeW ctxs i1 /\ ctxw ctxs 1 32 = pcZ 0x3078) \/
+  (W2N curp = 1%nat /\ pc = pcZ 0x3078 /\ q0of qs = [msgw i1] /\ q1of qs = [msgw i] /\
+   PSavedAfterW ctxs i1 /\ ctxw ctxs 2 32 = pcZ 0x1C24) \/
+  (W2N curp = 2%nat /\ pc = pcZ 0x1C24 /\ q0of qs = [msgw i1] /\ q1of qs = [] /\
+   PSavedAfterW ctxs i1 /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = msgw i) \/
+  (W2N curp = 1%nat /\ pc = pcZ 0x3068 /\ getReg rg 11 = msgw i /\ q0of qs = [] /\ q1of qs = [] /\
+   PSavedBeforeW ctxs i2 /\ ctxw ctxs 2 32 = pcZ 0x1C10 /\ ctxw ctxs 2 11 = msgw i1).
 
 Definition AutoQW k curp ctxs qs m0 : Prop := AutoQW0 k curp ctxs qs m0 \/ AutoPCW k curp ctxs qs m0.
 
@@ -164,8 +179,10 @@ Proof. intros (n & H & _). exact (proj2 (PCtxW_range ctxs n j H)). Qed.
 (** ** Passage de l'ancien énoncé au nouveau (l'ancien est plus fort) *)
 Lemma AutoPC_W k curp ctxs qs m0 : AutoPC k curp ctxs qs m0 -> AutoPCW k curp ctxs qs m0.
 Proof.
-  intros (n & j & H1 & H2 & H3 & H4). exists n, j. refine (conj H1 (conj H2 (conj _ H4))).
-  exact (ProdRegsV_W _ _ _ H3).
+  intros (n & j & H1 & H2 & H3 & H4). exists n, j. refine (conj H1 (conj H2 (conj _ _))).
+  - exact (ProdRegsV_W _ _ _ H3).
+  - destruct H4 as (H4a & H4b & H4c). refine (conj H4a (conj H4b _)).
+    destruct H4c as [H | H]; [left | right; left]; exact H.
 Qed.
 
 Lemma PSavedAfter_W ctxs j : PSavedAfter ctxs j -> PSavedAfterW ctxs j.
@@ -174,17 +191,27 @@ Proof. intros (n & H & E). exists n. exact (conj (PCtx_PCtxW _ _ _ H) E). Qed.
 Lemma PSavedBefore_W ctxs x : PSavedBefore ctxs x -> PSavedBeforeW ctxs x.
 Proof. intros (n & j & H & E & F). exists n, j. exact (conj (PCtx_PCtxW _ _ _ H) (conj E F)). Qed.
 
+Ltac conv_split := repeat match goal with H : _ /\ _ |- _ => destruct H end;
+  repeat split; first [assumption | (apply PSavedAfter_W; assumption) | (apply PSavedBefore_W; assumption)].
+
 Lemma AutoQ_W k curp ctxs qs m0 : AutoQ k curp ctxs qs m0 -> AutoQW k curp ctxs qs m0.
 Proof.
-  intros [H | H]; [left | right; exact (AutoPC_W _ _ _ _ _ H)].
-  destruct H as [H | [H | [H | [H | [H | [H | H] ] ] ] ] ]; unfold AutoQW0.
-  - left. exact H.
-  - right; left. destruct H as (A & B & C & D & E & F). exact (conj A (conj B (conj C (conj D (conj (PSavedAfter_W _ _ E) F))))).
-  - right; right; left. destruct H as (A & B & C & D & E & F). exact (conj A (conj B (conj C (conj (PSavedAfter_W _ _ D) (conj E F))))).
-  - right; right; right; left. destruct H as (A & B & C & D & E & F). exact (conj A (conj B (conj C (conj D (conj (PSavedBefore_W _ _ E) F))))).
-  - right; right; right; right; left. destruct H as (A & B & C & D & E). exact (conj A (conj B (conj C (conj (PSavedBefore_W _ _ D) E)))).
-  - right; right; right; right; right; left. destruct H as (A & B & C & D & E). exact (conj A (conj B (conj C (conj (PSavedAfter_W _ _ D) E)))).
-  - right; right; right; right; right; right. destruct H as (A & B & C & D & E & F). exact (conj A (conj B (conj C (conj (PSavedAfter_W _ _ D) (conj E F))))).
+  intros [H | H]; [|right; exact (AutoPC_W _ _ _ _ _ H)].
+  unfold AutoQ0 in H. cbv zeta in H. unfold AutoQW, AutoQW0. cbv zeta.
+  destruct H as [H | [H | [H | [H | [H | [H | [H | [H | H] ] ] ] ] ] ] ].
+  - left; left. conv_split.
+  - left; right; left. conv_split.
+  - left; right; right; left. conv_split.
+  - right. destruct H as (Hc & Hpc & Hk & H8 & H1 & Hq0 & Hq1 & Hc1 & Hc11 & Hc2 & Hc211).
+    pose proof (Nat.mod_upper_bound k 20 ltac:(lia)) as Hb.
+    exists 0x2078, (ic k).
+    refine (conj Hpc (conj (pok_2078 _ (ic k) ltac:(lia) H8) (conj (prodregsw_2078 _ (ic k) H1) (conj Hc (conj Hq0 _))))).
+    right; right. exact (conj eq_refl (conj Hk (conj eq_refl (conj Hq1 (conj Hc1 (conj Hc11 (conj Hc2 Hc211))))))).
+  - left; right; right; right; left. conv_split.
+  - left; right; right; right; right; left. conv_split.
+  - left; right; right; right; right; right; left. conv_split.
+  - left; right; right; right; right; right; right; left. conv_split.
+  - left; right; right; right; right; right; right; right. conv_split.
 Qed.
 
 Lemma GoodOQ_W k s : GoodOQ k s -> GoodOQW k s.

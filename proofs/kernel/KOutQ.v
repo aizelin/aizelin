@@ -60,26 +60,32 @@ Definition PSavedBefore (ctxs : list word) (x : Z) : Prop := exists n j, PCtx ct
 (** ** L'automate avec le producteur sauvé à un pc quelconque
 
     Mêmes neuf états que [Auto] ; A (départ) est inchangé, C et E (producteur courant) sont [AutoPC], et le
-    producteur sauvé en 0x2078 (B, GB, F, GF) / 0x2098 (D, GD) devient [PSavedAfter] / [PSavedBefore]. *)
+    producteur sauvé en 0x2078 (B, GB, F, GF) /\ 0x2098 (D, GD) devient [PSavedAfter] /\ [PSavedBefore]. *)
 Definition AutoQ0 (k : nat) (curp : word) (ctxs : list word) (qs : list (list word * list word))
   (m0 : RiscvMachine.RiscvMachine) : Prop :=
   let pc := RiscvMachine.getPc m0 in
   let rg := RiscvMachine.getRegs m0 in
   let i := ic k in
-  (W2N curp = 0%nat /\ pc = pcZ 0x2000 /\ k = 0%nat /\ q0of qs = [] /\ ctxw ctxs 1 32 = pcZ 0x3000 /\
-   ctxw ctxs 2 32 = pcZ 0x1C00) \/
-  (W2N curp = 1%nat /\ pc = pcZ 0x3000 /\ k = 0%nat /\ q0of qs = [msgw 0] /\
-   PSavedAfter ctxs 0 /\ ctxw ctxs 2 32 = pcZ 0x1C00) \/
-  (W2N curp = 2%nat /\ pc = pcZ 0x1C00 /\ q0of qs = [] /\
-   PSavedAfter ctxs i /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = msgw i) \/
-  (W2N curp = 1%nat /\ pc = pcZ 0x3068 /\ getReg rg 11 = msgw i /\ q0of qs = [] /\
-   PSavedBefore ctxs (nextz i) /\ ctxw ctxs 2 32 = pcZ 0x1C08) \/
-  (W2N curp = 2%nat /\ pc = pcZ 0x1C08 /\ q0of qs = [] /\
-   PSavedBefore ctxs i /\ ctxw ctxs 1 32 = pcZ 0x3078) \/
-  (W2N curp = 1%nat /\ pc = pcZ 0x3078 /\ q0of qs = [msgw i] /\ PSavedAfter ctxs i /\
-   ctxw ctxs 2 32 = pcZ 0x1C10) \/
-  (W2N curp = 2%nat /\ pc = pcZ 0x1C10 /\ q0of qs = [] /\
-   PSavedAfter ctxs i /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = msgw i).
+  let i1 := ic (S k) in
+  let i2 := ic (S (S k)) in
+  (* A : le producteur démarre *)
+  (W2N curp = 0%nat /\ pc = pcZ 0x2000 /\ k = 0%nat /\ q0of qs = [] /\ q1of qs = [] /\ ctxw ctxs 1 32 = pcZ 0x3000 /\ ctxw ctxs 2 32 = pcZ 0x1C00) \/
+  (* B : le consommateur démarre *)
+  (W2N curp = 1%nat /\ pc = pcZ 0x3000 /\ k = 0%nat /\ q0of qs = [msgw 0] /\ q1of qs = [] /\ PSavedAfter ctxs 0 /\ ctxw ctxs 2 32 = pcZ 0x1C00) \/
+  (* GB : le relais démarre (0x1C00) *)
+  (W2N curp = 2%nat /\ pc = pcZ 0x1C00 /\ k = 0%nat /\ q0of qs = [msgw 0] /\ q1of qs = [] /\ PSavedAfter ctxs 0 /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = ZToReg (-1)) \/
+  (* T4 : le producteur cède en 0x2078 exactement (k = 0) *)
+  (W2N curp = 0%nat /\ pc = pcZ 0x2078 /\ k = 0%nat /\ getReg rg 8 = ZToReg i /\ getReg rg 1 = pcZ 0x2048 /\ q0of qs = [] /\ q1of qs = [] /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = ZToReg (-1) /\ ctxw ctxs 2 32 = pcZ 0x1C10 /\ ctxw ctxs 2 11 = msgw i) \/
+  (* T5 : le consommateur reprend avec la sentinelle *)
+  (W2N curp = 1%nat /\ pc = pcZ 0x3068 /\ k = 0%nat /\ getReg rg 11 = ZToReg (-1) /\ q0of qs = [] /\ q1of qs = [] /\ PSavedBefore ctxs i1 /\ ctxw ctxs 2 32 = pcZ 0x1C10 /\ ctxw ctxs 2 11 = msgw i) \/
+  (* S6 : le relais (0x1C10) envoie [msgw i] *)
+  (W2N curp = 2%nat /\ pc = pcZ 0x1C10 /\ getReg rg 11 = msgw i /\ q0of qs = [] /\ q1of qs = [] /\ PSavedBefore ctxs i1 /\ ctxw ctxs 1 32 = pcZ 0x3078) \/
+  (* S2 : le consommateur (0x3078) reçoit *)
+  (W2N curp = 1%nat /\ pc = pcZ 0x3078 /\ q0of qs = [msgw i1] /\ q1of qs = [msgw i] /\ PSavedAfter ctxs i1 /\ ctxw ctxs 2 32 = pcZ 0x1C24) \/
+  (* S3 : le relais (0x1C24) reçoit [msgw i1] *)
+  (W2N curp = 2%nat /\ pc = pcZ 0x1C24 /\ q0of qs = [msgw i1] /\ q1of qs = [] /\ PSavedAfter ctxs i1 /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = msgw i) \/
+  (* S5 : le consommateur (0x3068) écrit [msgw i] puis cède *)
+  (W2N curp = 1%nat /\ pc = pcZ 0x3068 /\ getReg rg 11 = msgw i /\ q0of qs = [] /\ q1of qs = [] /\ PSavedBefore ctxs i2 /\ ctxw ctxs 2 32 = pcZ 0x1C10 /\ ctxw ctxs 2 11 = msgw i1).
 
 Definition AutoQ k curp ctxs qs m0 : Prop := AutoQ0 k curp ctxs qs m0 \/ AutoPC k curp ctxs qs m0.
 
