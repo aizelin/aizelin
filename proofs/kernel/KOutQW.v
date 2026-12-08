@@ -105,9 +105,10 @@ Definition AutoPCW (k : nat) (curp : word) (ctxs : list word) (qs : list (list w
   (m0 : RiscvMachine.RiscvMachine) : Prop :=
   exists n j, RiscvMachine.getPc m0 = pcZ n /\ ProdPcOK n (getReg (RiscvMachine.getRegs m0) 8) j /\
     ProdRegsW n (RiscvMachine.getRegs m0) j /\ W2N curp = 0%nat /\ q0of qs = [] /\
-    ((psite n = 0x2094 /\ j = ic k /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = msgw (ic k) /\
-      ctxw ctxs 2 32 = pcZ 0x1C08) \/
-     (psite n = 0x2074 /\ px8 n j = ic k /\ ctxw ctxs 1 32 = pcZ 0x3078 /\ ctxw ctxs 2 32 = pcZ 0x1C10)).
+    ((psite n = 0x2094 /\ j = ic (S k) /\ q1of qs = [] /\ ctxw ctxs 1 32 = pcZ 0x3068 /\ ctxw ctxs 1 11 = msgw (ic k) /\
+      ctxw ctxs 2 32 = pcZ 0x1C10 /\ ctxw ctxs 2 11 = msgw (ic (S k))) \/
+     (psite n = 0x2074 /\ px8 n j = ic (S k) /\ q1of qs = [msgw (ic k)] /\ ctxw ctxs 1 32 = pcZ 0x3078 /\
+      ctxw ctxs 2 32 = pcZ 0x1C24)).
 
 Definition AutoQW0 (k : nat) (curp : word) (ctxs : list word) (qs : list (list word * list word))
   (m0 : RiscvMachine.RiscvMachine) : Prop :=
