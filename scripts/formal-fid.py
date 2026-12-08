@@ -190,13 +190,13 @@ def main():
         _fv, _fsl, _ = KMAP["full_" + MUT.split(":")[1]]
         gx += " && !S_%s[%s]" % (_fv, _fsl)
     L.append("  wire G = %s;" % gx)
-    # mémoire programme : le tableau bram.pgm de Kami (1024 mots de 32 bits) est le banc RegFile de mkTop, extérieur à
+    # mémoire programme : le tableau bram.pgm de Kami (16384 mots de 32 bits) est le banc RegFile de mkTop, extérieur à
     # mkTop_ns (ports bram_rf_*) ; modèle de mémoire : lecture combinatoire à l'adresse demandée, écriture à l'adresse
     # donnée, comparée mot par mot par un indice quelconque J (jamais par copie du tableau)
-    L.append("  (* anyconst *) reg [32767:0] S_bram_pgm;")
-    L.append("  (* anyconst *) reg [9:0] J_bram;")
+    L.append("  (* anyconst *) reg [524287:0] S_bram_pgm;")
+    L.append("  (* anyconst *) reg [13:0] J_bram;")
     L.append("  always @* assume (F_bram_rf_D_OUT_1 == S_bram_pgm[%s * 32 +: 32]);"
-             % ("(H_bram_rf_ADDR_1 + 10'd1)" if MUT == "bramdecal" else "H_bram_rf_ADDR_1"))
+             % ("(H_bram_rf_ADDR_1 + 14'd1)" if MUT == "bramdecal" else "H_bram_rf_ADDR_1"))
     L.append("  always @* begin")
     L.append("    a_guard: assert (G == fire_h);")
     if COVER:
