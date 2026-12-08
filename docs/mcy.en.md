@@ -1,6 +1,6 @@
 # RTL non-vacuity by mutation (`top_exec_prove`)
 
-[Français](mcy.md)
+[Français](mcy.md) · **English**
 
 Home-made variant of mcy (`mcy` ships in the OSS CAD Suite but is not used: operators are mutated by a Python script, the formal task is unchanged). Checks that task `top_exec_prove` (`verif/formal/top_exec_props.v`) rejects faults injected into the generated Verilog.
 
