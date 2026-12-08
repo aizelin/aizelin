@@ -12,7 +12,7 @@ while dq:
         t=step(s,lost)
         if t not in seen: seen.add(t);dq.append(t)
 assert init not in seen
-def q1s(q): return '['+'; '.join('true' if b else 'false' for b in q)+']'
+def q1s(q): return '%d%%nat'%len(q)
 def b(x): return 'true' if x else 'false'
 rows=sorted(seen,key=lambda s:(s[0],str(s)))
 print('(* %d etats *)'%len(rows))

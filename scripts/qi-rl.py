@@ -15,12 +15,12 @@ def step(s,lost):
             if q1: return (nx,py,0x3068,q1[0],rp,rv,q0,q1[1:])
             return (nx,py,0x3068,False,rp,rv,q0,q1)
         return (nx,py,0x3078,False,rp,rv,q0,q1)
-    # relais
-    if rp in(0x1C00,0x1C24):
-        if q0: return (nx,py,cp,hv,0x1C10,True,0,q1)
-        return (nx,py,cp,hv,0x1C10,False,q0,q1)
-    assert q1==(),('send q1',s)
-    return (nx,py,cp,hv,0x1C24,False,q0,(rv,))
+    # relais : 0x1C10 avec a1 reel = envoi (ecall 0x1C20) ; sinon (0x1C00, 0x1C24, ou 0x1C10 avec sentinelle) = recv (ecall 0x1C0C)
+    if rp==0x1C10 and rv:
+        assert q1==(),('send q1',s)
+        return (nx,py,cp,hv,0x1C24,False,q0,(True,))
+    if q0: return (nx,py,cp,hv,0x1C10,True,0,q1)
+    return (nx,py,cp,hv,0x1C10,False,q0,q1)
 seen={init};dq=deque([init])
 while dq:
     s=dq.popleft()

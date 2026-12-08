@@ -53,83 +53,101 @@ Local Notation sPP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs 
 
 (** * L'automate étendu [AutoQI] (producteur → file 0 → relais → file 1 → consommateur)
 
-    Un état est un multiplet [(t, py, cp, hv, rp, rv, q0n, q1)] : [t] = processus courant ; [py] = le prochain [ecall] du producteur
+    Un état est un multiplet [(t, py, cp, hv, rp, rv, q0n, q1n)] : [t] = processus courant ; [py] = le prochain [ecall] du producteur
     est le [yield] (0x2094), sinon l'envoi (0x2074) ; [cp] = pc de reprise du consommateur (0x3000 au début, 0x3078 avant [recv],
     0x3068 après) ; [hv] = le consommateur tient un message à imprimer (r11 = [msgw]), sinon la sentinelle −1 ; [rp] = pc de reprise
     du relais (0x1C00 au début, 0x1C10 après [recv] : envoie, 0x1C24 après l'envoi : reçoit) ; [rv] = le relais tient un message réel
-    dans a1 (au pc 0x1C10), sinon la sentinelle ; [q0n] = longueur de la file 0 (0 ou 1) ; [q1] = file 1 (au plus un élément ;
+    dans a1 (au pc 0x1C10), sinon la sentinelle ; [q0n] = longueur de la file 0 (0 ou 1) ; [q1n] = file 1 (au plus un élément ;
     [true] = message réel, [false] = sentinelle).  Les messages réels en vol sont rangés dans l'ordre consommateur, file 1, relais,
-    file 0 : l'indice du prochain message du producteur vaut [k + (hv + #réels de q1 + rv + q0n)].  [RL] est calculée par parcours
+    file 0 : l'indice du prochain message du producteur vaut [k + (hv + #réels de q1n + rv + q0n)].  [RL] est calculée par parcours
     (script [scripts/qi-rl-coq.py] : producteur interrompu à un pc quelconque = tour perdu ; l'état initial A en est exclu). *)
 
-Definition TT := (nat * bool * Z * bool * Z * bool * nat * list bool)%type.
+Definition TT := (nat * bool * Z * bool * Z * bool * nat * nat)%type.
 
 Definition RL : list TT := [
-  (0%nat, false, 0x3068, false, 0x1C10, false, 0%nat, []);
-  (0%nat, false, 0x3068, false, 0x1C10, true, 0%nat, []);
-  (0%nat, false, 0x3068, true, 0x1C10, false, 0%nat, []);
-  (0%nat, false, 0x3068, true, 0x1C10, true, 0%nat, []);
-  (0%nat, false, 0x3078, false, 0x1C24, false, 0%nat, [false]);
-  (0%nat, false, 0x3078, false, 0x1C24, false, 0%nat, [true]);
-  (0%nat, true, 0x3068, false, 0x1C10, false, 0%nat, []);
-  (0%nat, true, 0x3068, false, 0x1C10, true, 0%nat, []);
-  (0%nat, true, 0x3068, true, 0x1C10, false, 0%nat, []);
-  (0%nat, true, 0x3068, true, 0x1C10, true, 0%nat, []);
-  (0%nat, true, 0x3078, false, 0x1C24, false, 0%nat, [false]);
-  (0%nat, true, 0x3078, false, 0x1C24, false, 0%nat, [true]);
-  (0%nat, true, 0x3078, false, 0x1C24, false, 1%nat, [false]);
-  (0%nat, true, 0x3078, false, 0x1C24, false, 1%nat, [true]);
-  (1%nat, false, 0x3068, false, 0x1C10, false, 0%nat, []);
-  (1%nat, false, 0x3068, false, 0x1C10, true, 0%nat, []);
-  (1%nat, false, 0x3068, true, 0x1C10, false, 0%nat, []);
-  (1%nat, false, 0x3068, true, 0x1C10, true, 0%nat, []);
-  (1%nat, false, 0x3078, false, 0x1C24, false, 0%nat, [false]);
-  (1%nat, false, 0x3078, false, 0x1C24, false, 0%nat, [true]);
-  (1%nat, false, 0x3078, false, 0x1C24, false, 1%nat, [false]);
-  (1%nat, false, 0x3078, false, 0x1C24, false, 1%nat, [true]);
-  (1%nat, true, 0x3000, false, 0x1C00, false, 1%nat, []);
-  (1%nat, true, 0x3068, false, 0x1C10, false, 0%nat, []);
-  (1%nat, true, 0x3068, false, 0x1C10, false, 1%nat, []);
-  (1%nat, true, 0x3068, false, 0x1C10, true, 0%nat, []);
-  (1%nat, true, 0x3068, false, 0x1C10, true, 1%nat, []);
-  (1%nat, true, 0x3068, true, 0x1C10, false, 0%nat, []);
-  (1%nat, true, 0x3068, true, 0x1C10, false, 1%nat, []);
-  (1%nat, true, 0x3068, true, 0x1C10, true, 0%nat, []);
-  (1%nat, true, 0x3068, true, 0x1C10, true, 1%nat, []);
-  (1%nat, true, 0x3078, false, 0x1C24, false, 0%nat, [false]);
-  (1%nat, true, 0x3078, false, 0x1C24, false, 0%nat, [true]);
-  (1%nat, true, 0x3078, false, 0x1C24, false, 1%nat, [false]);
-  (1%nat, true, 0x3078, false, 0x1C24, false, 1%nat, [true]);
-  (2%nat, false, 0x3068, false, 0x1C24, false, 0%nat, []);
-  (2%nat, false, 0x3068, false, 0x1C24, false, 1%nat, []);
-  (2%nat, false, 0x3068, true, 0x1C24, false, 0%nat, []);
-  (2%nat, false, 0x3068, true, 0x1C24, false, 1%nat, []);
-  (2%nat, false, 0x3078, false, 0x1C10, false, 0%nat, []);
-  (2%nat, false, 0x3078, false, 0x1C10, true, 0%nat, []);
-  (2%nat, true, 0x3068, false, 0x1C00, false, 1%nat, []);
-  (2%nat, true, 0x3068, false, 0x1C24, false, 0%nat, []);
-  (2%nat, true, 0x3068, false, 0x1C24, false, 1%nat, []);
-  (2%nat, true, 0x3068, true, 0x1C24, false, 0%nat, []);
-  (2%nat, true, 0x3068, true, 0x1C24, false, 1%nat, []);
-  (2%nat, true, 0x3078, false, 0x1C10, false, 0%nat, []);
-  (2%nat, true, 0x3078, false, 0x1C10, false, 1%nat, []);
-  (2%nat, true, 0x3078, false, 0x1C10, true, 0%nat, []);
-  (2%nat, true, 0x3078, false, 0x1C10, true, 1%nat, []) ].
+  (0%nat, false, 0x3068, false, 0x1C10, false, 0%nat, 0%nat);
+  (0%nat, false, 0x3068, false, 0x1C24, false, 0%nat, 1%nat);
+  (0%nat, false, 0x3068, true, 0x1C10, false, 0%nat, 0%nat);
+  (0%nat, false, 0x3068, true, 0x1C24, false, 0%nat, 1%nat);
+  (0%nat, false, 0x3078, false, 0x1C10, false, 0%nat, 0%nat);
+  (0%nat, false, 0x3078, false, 0x1C10, false, 0%nat, 1%nat);
+  (0%nat, false, 0x3078, false, 0x1C24, false, 0%nat, 1%nat);
+  (0%nat, true, 0x3068, false, 0x1C10, false, 0%nat, 0%nat);
+  (0%nat, true, 0x3068, false, 0x1C10, true, 0%nat, 0%nat);
+  (0%nat, true, 0x3068, false, 0x1C24, false, 0%nat, 1%nat);
+  (0%nat, true, 0x3068, true, 0x1C10, false, 0%nat, 0%nat);
+  (0%nat, true, 0x3068, true, 0x1C10, true, 0%nat, 0%nat);
+  (0%nat, true, 0x3068, true, 0x1C24, false, 0%nat, 1%nat);
+  (0%nat, true, 0x3078, false, 0x1C10, false, 0%nat, 0%nat);
+  (0%nat, true, 0x3078, false, 0x1C10, false, 0%nat, 1%nat);
+  (0%nat, true, 0x3078, false, 0x1C10, true, 0%nat, 0%nat);
+  (0%nat, true, 0x3078, false, 0x1C10, true, 0%nat, 1%nat);
+  (0%nat, true, 0x3078, false, 0x1C24, false, 0%nat, 1%nat);
+  (1%nat, false, 0x3068, false, 0x1C10, false, 0%nat, 0%nat);
+  (1%nat, false, 0x3068, false, 0x1C10, true, 0%nat, 0%nat);
+  (1%nat, false, 0x3068, false, 0x1C24, false, 0%nat, 1%nat);
+  (1%nat, false, 0x3068, true, 0x1C10, false, 0%nat, 0%nat);
+  (1%nat, false, 0x3068, true, 0x1C10, true, 0%nat, 0%nat);
+  (1%nat, false, 0x3068, true, 0x1C24, false, 0%nat, 1%nat);
+  (1%nat, false, 0x3078, false, 0x1C10, false, 0%nat, 0%nat);
+  (1%nat, false, 0x3078, false, 0x1C10, false, 0%nat, 1%nat);
+  (1%nat, false, 0x3078, false, 0x1C10, true, 0%nat, 0%nat);
+  (1%nat, false, 0x3078, false, 0x1C10, true, 0%nat, 1%nat);
+  (1%nat, false, 0x3078, false, 0x1C24, false, 0%nat, 1%nat);
+  (1%nat, true, 0x3000, false, 0x1C00, false, 1%nat, 0%nat);
+  (1%nat, true, 0x3068, false, 0x1C10, false, 0%nat, 0%nat);
+  (1%nat, true, 0x3068, false, 0x1C10, false, 1%nat, 0%nat);
+  (1%nat, true, 0x3068, false, 0x1C10, true, 0%nat, 0%nat);
+  (1%nat, true, 0x3068, false, 0x1C24, false, 0%nat, 1%nat);
+  (1%nat, true, 0x3068, false, 0x1C24, false, 1%nat, 1%nat);
+  (1%nat, true, 0x3068, true, 0x1C10, false, 0%nat, 0%nat);
+  (1%nat, true, 0x3068, true, 0x1C10, false, 1%nat, 0%nat);
+  (1%nat, true, 0x3068, true, 0x1C10, true, 0%nat, 0%nat);
+  (1%nat, true, 0x3068, true, 0x1C24, false, 0%nat, 1%nat);
+  (1%nat, true, 0x3068, true, 0x1C24, false, 1%nat, 1%nat);
+  (1%nat, true, 0x3078, false, 0x1C10, false, 0%nat, 0%nat);
+  (1%nat, true, 0x3078, false, 0x1C10, false, 0%nat, 1%nat);
+  (1%nat, true, 0x3078, false, 0x1C10, false, 1%nat, 0%nat);
+  (1%nat, true, 0x3078, false, 0x1C10, false, 1%nat, 1%nat);
+  (1%nat, true, 0x3078, false, 0x1C10, true, 0%nat, 0%nat);
+  (1%nat, true, 0x3078, false, 0x1C10, true, 0%nat, 1%nat);
+  (1%nat, true, 0x3078, false, 0x1C24, false, 0%nat, 1%nat);
+  (1%nat, true, 0x3078, false, 0x1C24, false, 1%nat, 1%nat);
+  (2%nat, false, 0x3068, false, 0x1C10, false, 0%nat, 0%nat);
+  (2%nat, false, 0x3068, false, 0x1C10, true, 0%nat, 0%nat);
+  (2%nat, false, 0x3068, true, 0x1C10, false, 0%nat, 0%nat);
+  (2%nat, false, 0x3068, true, 0x1C10, true, 0%nat, 0%nat);
+  (2%nat, false, 0x3068, true, 0x1C24, false, 0%nat, 0%nat);
+  (2%nat, false, 0x3078, false, 0x1C10, false, 0%nat, 0%nat);
+  (2%nat, false, 0x3078, false, 0x1C10, true, 0%nat, 0%nat);
+  (2%nat, false, 0x3078, false, 0x1C24, false, 0%nat, 1%nat);
+  (2%nat, true, 0x3068, false, 0x1C00, false, 1%nat, 0%nat);
+  (2%nat, true, 0x3068, false, 0x1C10, false, 0%nat, 0%nat);
+  (2%nat, true, 0x3068, false, 0x1C10, false, 1%nat, 0%nat);
+  (2%nat, true, 0x3068, false, 0x1C10, true, 0%nat, 0%nat);
+  (2%nat, true, 0x3068, true, 0x1C10, false, 0%nat, 0%nat);
+  (2%nat, true, 0x3068, true, 0x1C10, false, 1%nat, 0%nat);
+  (2%nat, true, 0x3068, true, 0x1C10, true, 0%nat, 0%nat);
+  (2%nat, true, 0x3068, true, 0x1C24, false, 0%nat, 0%nat);
+  (2%nat, true, 0x3068, true, 0x1C24, false, 1%nat, 0%nat);
+  (2%nat, true, 0x3078, false, 0x1C10, false, 0%nat, 0%nat);
+  (2%nat, true, 0x3078, false, 0x1C10, false, 1%nat, 0%nat);
+  (2%nat, true, 0x3078, false, 0x1C10, true, 0%nat, 0%nat);
+  (2%nat, true, 0x3078, false, 0x1C24, false, 0%nat, 1%nat);
+  (2%nat, true, 0x3078, false, 0x1C24, false, 1%nat, 1%nat) ].
 
-Definition Rch (t : nat) (py : bool) (cp : Z) (hv : bool) (rp : Z) (rv : bool) (q0n : nat) (q1 : list bool) : Prop :=
-  In (t, py, cp, hv, rp, rv, q0n, q1) RL.
-
-Definition hdb (l : list bool) : bool := match l with b :: _ => b | [] => false end.
+Definition Rch (t : nat) (py : bool) (cp : Z) (hv : bool) (rp : Z) (rv : bool) (q0n : nat) (q1n : nat) : Prop :=
+  In (t, py, cp, hv, rp, rv, q0n, q1n) RL.
 
 (** Un tour sans interruption. *)
 Definition nxt (a : TT) : TT :=
-  match a with (t, py, cp, hv, rp, rv, q0n, q1) =>
+  match a with (t, py, cp, hv, rp, rv, q0n, q1n) =>
     match t with
-    | O => (1%nat, negb py, cp, hv, rp, rv, (if py then q0n else 1%nat), q1)
-    | S O => if Z.eqb cp 0x3068 then (2%nat, py, 0x3078, false, rp, rv, q0n, q1)
-             else (2%nat, py, 0x3068, hdb q1, rp, rv, q0n, tl q1)
-    | _ => if Z.eqb rp 0x1C10 then (0%nat, py, cp, hv, 0x1C24, false, q0n, [rv])
-           else (0%nat, py, cp, hv, 0x1C10, Nat.ltb 0 q0n, 0%nat, q1)
+    | O => (1%nat, negb py, cp, hv, rp, rv, (if py then q0n else 1%nat), q1n)
+    | S O => if Z.eqb cp 0x3068 then (2%nat, py, 0x3078, false, rp, rv, q0n, q1n)
+             else (2%nat, py, 0x3068, Nat.ltb 0 q1n, rp, rv, q0n, 0%nat)
+    | _ => if Z.eqb rp 0x1C10 && rv then (0%nat, py, cp, hv, 0x1C24, false, q0n, 1%nat)
+           else (0%nat, py, cp, hv, 0x1C10, Nat.ltb 0 q0n, 0%nat, q1n)
     end
   end.
 
@@ -142,38 +160,40 @@ Proof.
   contradiction.
 Qed.
 
-Lemma Rch_P py cp hv rp rv q0n q1 : Rch 0%nat py cp hv rp rv q0n q1 ->
-  Rch 1%nat (negb py) cp hv rp rv (if py then q0n else 1%nat) q1.
+Lemma Rch_P py cp hv rp rv q0n q1n : Rch 0%nat py cp hv rp rv q0n q1n ->
+  Rch 1%nat (negb py) cp hv rp rv (if py then q0n else 1%nat) q1n.
 Proof. intros H. exact (RL_closed _ H). Qed.
 
-(** Consommateur à 0x3000 ou 0x3078 : [recv] sur la file 1. *)
-Lemma Rch_CR py cp hv rp rv q0n q1 : Rch 1%nat py cp hv rp rv q0n q1 -> cp <> 0x3068 ->
-  Rch 2%nat py 0x3068 (hdb q1) rp rv q0n (tl q1).
+(** Consommateur � 0x3000 ou 0x3078 : [recv] sur la file 1. *)
+Lemma Rch_CR py cp hv rp rv q0n q1n : Rch 1%nat py cp hv rp rv q0n q1n -> cp <> 0x3068 ->
+  Rch 2%nat py 0x3068 (Nat.ltb 0 q1n) rp rv q0n 0%nat.
 Proof.
   intros H Hn. pose proof (RL_closed _ H) as H'. cbn [nxt] in H'.
   assert (E : Z.eqb cp 0x3068 = false) by (apply Z.eqb_neq; exact Hn). rewrite E in H'. exact H'.
 Qed.
 
-(** Consommateur à 0x3068 : imprime puis cède. *)
-Lemma Rch_CH py hv rp rv q0n q1 : Rch 1%nat py 0x3068 hv rp rv q0n q1 -> Rch 2%nat py 0x3078 false rp rv q0n q1.
+(** Consommateur � 0x3068 : imprime puis c�de. *)
+Lemma Rch_CH py hv rp rv q0n q1n : Rch 1%nat py 0x3068 hv rp rv q0n q1n -> Rch 2%nat py 0x3078 false rp rv q0n q1n.
 Proof. intros H. exact (RL_closed _ H). Qed.
 
-(** Relais à 0x1C00 ou 0x1C24 : [recv] sur la file 0. *)
-Lemma Rch_RR py cp hv rp rv q0n q1 : Rch 2%nat py cp hv rp rv q0n q1 -> rp <> 0x1C10 ->
-  Rch 0%nat py cp hv 0x1C10 (Nat.ltb 0 q0n) 0%nat q1.
+(** Relais � 0x1C00, 0x1C24, ou 0x1C10 sans message (sentinelle) : [recv] sur la file 0. *)
+Lemma Rch_RR py cp hv rp rv q0n q1n : Rch 2%nat py cp hv rp rv q0n q1n -> (rp <> 0x1C10 \/ rv = false) ->
+  Rch 0%nat py cp hv 0x1C10 (Nat.ltb 0 q0n) 0%nat q1n.
 Proof.
   intros H Hn. pose proof (RL_closed _ H) as H'. cbn [nxt] in H'.
-  assert (E : Z.eqb rp 0x1C10 = false) by (apply Z.eqb_neq; exact Hn). rewrite E in H'. exact H'.
+  assert (E : Z.eqb rp 0x1C10 && rv = false).
+  { destruct Hn as [Hn | ->]; [rewrite (proj2 (Z.eqb_neq _ _) Hn); reflexivity | apply Bool.andb_false_r]. }
+  rewrite E in H'. exact H'.
 Qed.
 
-(** Relais à 0x1C10 : envoie sur la file 1. *)
-Lemma Rch_RS py cp hv rv q0n q1 : Rch 2%nat py cp hv 0x1C10 rv q0n q1 -> Rch 0%nat py cp hv 0x1C24 false q0n [rv].
+(** Relais � 0x1C10 avec un message : envoie sur la file 1. *)
+Lemma Rch_RS py cp hv q0n q1n : Rch 2%nat py cp hv 0x1C10 true q0n q1n -> Rch 0%nat py cp hv 0x1C24 false q0n 1%nat.
 Proof. intros H. exact (RL_closed _ H). Qed.
 
 (** Faits purs, contrôlés par calcul sur [RL]. *)
 Definition factb (a : TT) : bool :=
-  match a with (t, py, cp, hv, rp, rv, q0n, q1) =>
-    Nat.ltb t 3 && (Nat.eqb q0n 0 || Nat.eqb q0n 1) && (Nat.leb (length q1) 1) &&
+  match a with (t, py, cp, hv, rp, rv, q0n, q1n) =>
+    Nat.ltb t 3 && (Nat.eqb q0n 0 || Nat.eqb q0n 1) && (Nat.leb q1n 1) &&
     (Z.eqb cp 0x3000 || Z.eqb cp 0x3068 || Z.eqb cp 0x3078) &&
     (Z.eqb rp 0x1C00 || Z.eqb rp 0x1C10 || Z.eqb rp 0x1C24) &&
     (Z.eqb cp 0x3068 || negb hv) && (Z.eqb rp 0x1C10 || negb rv) &&
@@ -183,8 +203,8 @@ Definition factb (a : TT) : bool :=
 Lemma RL_facts : forallb factb RL = true.
 Proof. vm_compute. reflexivity. Qed.
 
-Lemma Rch_facts t py cp hv rp rv q0n q1 : Rch t py cp hv rp rv q0n q1 ->
-  (t < 3)%nat /\ (q0n = 0%nat \/ q0n = 1%nat) /\ (length q1 <= 1)%nat /\
+Lemma Rch_facts t py cp hv rp rv q0n q1n : Rch t py cp hv rp rv q0n q1n ->
+  (t < 3)%nat /\ (q0n = 0%nat \/ q0n = 1%nat) /\ (q1n <= 1)%nat /\
   (cp = 0x3000 \/ cp = 0x3068 \/ cp = 0x3078) /\ (rp = 0x1C00 \/ rp = 0x1C10 \/ rp = 0x1C24) /\
   (cp <> 0x3068 -> hv = false) /\ (rp <> 0x1C10 -> rv = false) /\ (t = 0%nat -> py = false -> q0n = 0%nat).
 Proof.
@@ -201,33 +221,31 @@ Proof.
 Qed.
 
 Definition b2n (b : bool) : nat := if b then 1%nat else 0%nat.
-Definition nr (l : list bool) : nat := length (filter (fun b => b) l).
 Definition hvreg (k : nat) (hv : bool) : word := if hv then msgw (ic k) else ZToReg (-1).
-Definition rvreg (k : nat) (hv : bool) (q1 : list bool) (rv : bool) : word :=
-  if rv then msgw (ic (k + (b2n hv + nr q1))) else ZToReg (-1).
+Definition rvreg (k : nat) (hv : bool) (q1n : nat) (rv : bool) : word :=
+  if rv then msgw (ic (k + (b2n hv + q1n))) else ZToReg (-1).
 Definition siteI (py : bool) : Z := if py then 0x2094 else 0x2074.
-Definition pidx (k : nat) (hv : bool) (q1 : list bool) (rv : bool) (q0n : nat) : nat := k + (b2n hv + nr q1 + b2n rv + q0n).
+Definition pidx (k : nat) (hv : bool) (q1n : nat) (rv : bool) (q0n : nat) : nat := k + (b2n hv + q1n + b2n rv + q0n).
 
-Fixpoint q1wf (idx : nat) (l : list bool) : list word :=
-  match l with [] => [] | true :: r => msgw (ic idx) :: q1wf (S idx) r | false :: r => ZToReg (-1) :: q1wf idx r end.
-Definition q1w (k : nat) (hv : bool) (q1 : list bool) : list word := q1wf (k + b2n hv) q1.
-Definition q0cont (k : nat) (hv : bool) (q1 : list bool) (rv : bool) (q0n : nat) : list word :=
-  match q0n with O => [] | S _ => [msgw (ic (k + (b2n hv + nr q1 + b2n rv)))] end.
+Definition q1w (k : nat) (hv : bool) (q1n : nat) : list word :=
+  match q1n with O => [] | S _ => [msgw (ic (k + b2n hv))] end.
+Definition q0cont (k : nat) (hv : bool) (q1n : nat) (rv : bool) (q0n : nat) : list word :=
+  match q0n with O => [] | S _ => [msgw (ic (k + (b2n hv + q1n + b2n rv)))] end.
 
 Definition QIfld (k : nat) (curp : word) (ctxs : list word) (qs : list (list word * list word))
-  (m0 : RiscvMachine.RiscvMachine) (py : bool) (cp : Z) (hv : bool) (rp : Z) (rv : bool) (q0n : nat) (q1 : list bool) : Prop :=
+  (m0 : RiscvMachine.RiscvMachine) (py : bool) (cp : Z) (hv : bool) (rp : Z) (rv : bool) (q0n : nat) (q1n : nat) : Prop :=
   (W2N curp = 1%nat -> RiscvMachine.getPc m0 = pcZ cp /\ (cp = 0x3068 -> getReg (RiscvMachine.getRegs m0) 11 = hvreg k hv)) /\
   (W2N curp <> 1%nat -> ctxw ctxs 1 32 = pcZ cp /\ (cp = 0x3068 -> ctxw ctxs 1 11 = hvreg k hv)) /\
-  (W2N curp = 2%nat -> RiscvMachine.getPc m0 = pcZ rp /\ (rp = 0x1C10 -> getReg (RiscvMachine.getRegs m0) 11 = rvreg k hv q1 rv)) /\
-  (W2N curp <> 2%nat -> ctxw ctxs 2 32 = pcZ rp /\ (rp = 0x1C10 -> ctxw ctxs 2 11 = rvreg k hv q1 rv)) /\
+  (W2N curp = 2%nat -> RiscvMachine.getPc m0 = pcZ rp /\ (rp = 0x1C10 -> getReg (RiscvMachine.getRegs m0) 11 = rvreg k hv q1n rv)) /\
+  (W2N curp <> 2%nat -> ctxw ctxs 2 32 = pcZ rp /\ (rp = 0x1C10 -> ctxw ctxs 2 11 = rvreg k hv q1n rv)) /\
   (W2N curp = 0%nat -> exists n j, RiscvMachine.getPc m0 = pcZ n /\ ProdPcOK n (getReg (RiscvMachine.getRegs m0) 8) j /\
-       ProdRegsW n (RiscvMachine.getRegs m0) j /\ psite n = siteI py /\ px8 n j = ic (pidx k hv q1 rv q0n)) /\
-  (W2N curp <> 0%nat -> exists n j, PCtxW ctxs n j /\ psite n = siteI py /\ px8 n j = ic (pidx k hv q1 rv q0n)) /\
-  q0of qs = q0cont k hv q1 rv q0n /\ q1of qs = q1w k hv q1.
+       ProdRegsW n (RiscvMachine.getRegs m0) j /\ psite n = siteI py /\ px8 n j = ic (pidx k hv q1n rv q0n)) /\
+  (W2N curp <> 0%nat -> exists n j, PCtxW ctxs n j /\ psite n = siteI py /\ px8 n j = ic (pidx k hv q1n rv q0n)) /\
+  q0of qs = q0cont k hv q1n rv q0n /\ q1of qs = q1w k hv q1n.
 
 Definition AutoQI (k : nat) (curp : word) (ctxs : list word) (qs : list (list word * list word))
   (m0 : RiscvMachine.RiscvMachine) : Prop :=
-  exists py cp hv rp rv q0n q1, Rch (W2N curp) py cp hv rp rv q0n q1 /\ QIfld k curp ctxs qs m0 py cp hv rp rv q0n q1.
+  exists py cp hv rp rv q0n q1n, Rch (W2N curp) py cp hv rp rv q0n q1n /\ QIfld k curp ctxs qs m0 py cp hv rp rv q0n q1n.
 
 Definition QInfoI (k : nat) (s : MPrivMachine) : Prop :=
   exists curp ctxs qs R m0 mc0 h0,
@@ -252,51 +270,51 @@ Proof.
   exists curp, ctxs, qs, R, m0, mc0, h0. exact (conj Hs (conj HD (conj Hl HA))).
 Qed.
 
-Lemma mk_goodI k' curp' ctxs' qs' R' m mc h2 py cp hv rp rv q0n q1 :
+Lemma mk_goodI k' curp' ctxs' qs' R' m mc h2 py cp hv rp rv q0n q1n :
   Dyn imgP curp' ctxs' qs' R' m mc h2 -> PmpAny h2 -> UHi (RiscvMachine.getMem m) ->
   RiscvMachine.getNextPc m = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4) ->
   CtxAllI (pr_npn imgP) 0%nat ctxs' -> PmpPc (RiscvMachine.getPc m) h2 ->
   (W2N curp' <> 0%nat -> USt3 (RiscvMachine.getPc m) (getReg (RiscvMachine.getRegs m) 1) (getReg (RiscvMachine.getRegs m) 8)) ->
-  RiscvMachine.getLog m = outlog k' -> Rch (W2N curp') py cp hv rp rv q0n q1 -> QIfld k' curp' ctxs' qs' m py cp hv rp rv q0n q1 ->
+  RiscvMachine.getLog m = outlog k' -> Rch (W2N curp') py cp hv rp rv q0n q1n -> QIfld k' curp' ctxs' qs' m py cp hv rp rv q0n q1n ->
   GoodOQIbase k' (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h2) User).
 Proof.
   intros H1 H2 H3 H4 H5 H6 H7 H8 H9 H10. exists curp', ctxs', qs', R', m, mc, h2.
   refine (conj eq_refl (conj H1 (conj H2 (conj H3 (conj H4 (conj H5 (conj H6 (conj H7 (conj H8 _))))))))).
-  exists py, cp, hv, rp, rv, q0n, q1. exact (conj H9 H10).
+  exists py, cp, hv, rp, rv, q0n, q1n. exact (conj H9 H10).
 Qed.
 
 (** * Assemblage de [QIfld] selon le processus courant *)
 
-Lemma QI_c1 k curp ctxs qs m0 py cp hv rp rv q0n q1 :
+Lemma QI_c1 k curp ctxs qs m0 py cp hv rp rv q0n q1n :
   W2N curp = 1%nat -> RiscvMachine.getPc m0 = pcZ cp ->
   (cp = 0x3068 -> getReg (RiscvMachine.getRegs m0) 11 = hvreg k hv) ->
-  ctxw ctxs 2 32 = pcZ rp -> (rp = 0x1C10 -> ctxw ctxs 2 11 = rvreg k hv q1 rv) ->
-  (exists n j, PCtxW ctxs n j /\ psite n = siteI py /\ px8 n j = ic (pidx k hv q1 rv q0n)) ->
-  q0of qs = q0cont k hv q1 rv q0n -> q1of qs = q1w k hv q1 -> QIfld k curp ctxs qs m0 py cp hv rp rv q0n q1.
+  ctxw ctxs 2 32 = pcZ rp -> (rp = 0x1C10 -> ctxw ctxs 2 11 = rvreg k hv q1n rv) ->
+  (exists n j, PCtxW ctxs n j /\ psite n = siteI py /\ px8 n j = ic (pidx k hv q1n rv q0n)) ->
+  q0of qs = q0cont k hv q1n rv q0n -> q1of qs = q1w k hv q1n -> QIfld k curp ctxs qs m0 py cp hv rp rv q0n q1n.
 Proof.
   intros Hc Hpc Hr Hc2 Hr2 HP Hq0 Hq1. unfold QIfld.
   refine (conj (fun _ => conj Hpc Hr) (conj (fun H => False_ind _ (H Hc)) (conj (fun E => _) (conj (fun _ => conj Hc2 Hr2)
     (conj (fun E => _) (conj (fun _ => HP) (conj Hq0 Hq1))))))); exfalso; lia.
 Qed.
 
-Lemma QI_c2 k curp ctxs qs m0 py cp hv rp rv q0n q1 :
-  W2N curp = 2%nat -> RiscvMachine.getPc m0 = pcZ rp -> (rp = 0x1C10 -> getReg (RiscvMachine.getRegs m0) 11 = rvreg k hv q1 rv) ->
+Lemma QI_c2 k curp ctxs qs m0 py cp hv rp rv q0n q1n :
+  W2N curp = 2%nat -> RiscvMachine.getPc m0 = pcZ rp -> (rp = 0x1C10 -> getReg (RiscvMachine.getRegs m0) 11 = rvreg k hv q1n rv) ->
   ctxw ctxs 1 32 = pcZ cp -> (cp = 0x3068 -> ctxw ctxs 1 11 = hvreg k hv) ->
-  (exists n j, PCtxW ctxs n j /\ psite n = siteI py /\ px8 n j = ic (pidx k hv q1 rv q0n)) ->
-  q0of qs = q0cont k hv q1 rv q0n -> q1of qs = q1w k hv q1 -> QIfld k curp ctxs qs m0 py cp hv rp rv q0n q1.
+  (exists n j, PCtxW ctxs n j /\ psite n = siteI py /\ px8 n j = ic (pidx k hv q1n rv q0n)) ->
+  q0of qs = q0cont k hv q1n rv q0n -> q1of qs = q1w k hv q1n -> QIfld k curp ctxs qs m0 py cp hv rp rv q0n q1n.
 Proof.
   intros Hc Hpc Hr2 Hc1 Hr HP Hq0 Hq1. unfold QIfld.
   refine (conj (fun E => _) (conj (fun _ => conj Hc1 Hr) (conj (fun _ => conj Hpc Hr2) (conj (fun H => False_ind _ (H Hc))
     (conj (fun E => _) (conj (fun _ => HP) (conj Hq0 Hq1))))))); exfalso; lia.
 Qed.
 
-Lemma QI_c0 k curp ctxs qs m0 py cp hv rp rv q0n q1 :
+Lemma QI_c0 k curp ctxs qs m0 py cp hv rp rv q0n q1n :
   W2N curp = 0%nat ->
   (exists n j, RiscvMachine.getPc m0 = pcZ n /\ ProdPcOK n (getReg (RiscvMachine.getRegs m0) 8) j /\
-       ProdRegsW n (RiscvMachine.getRegs m0) j /\ psite n = siteI py /\ px8 n j = ic (pidx k hv q1 rv q0n)) ->
+       ProdRegsW n (RiscvMachine.getRegs m0) j /\ psite n = siteI py /\ px8 n j = ic (pidx k hv q1n rv q0n)) ->
   ctxw ctxs 1 32 = pcZ cp -> (cp = 0x3068 -> ctxw ctxs 1 11 = hvreg k hv) ->
-  ctxw ctxs 2 32 = pcZ rp -> (rp = 0x1C10 -> ctxw ctxs 2 11 = rvreg k hv q1 rv) ->
-  q0of qs = q0cont k hv q1 rv q0n -> q1of qs = q1w k hv q1 -> QIfld k curp ctxs qs m0 py cp hv rp rv q0n q1.
+  ctxw ctxs 2 32 = pcZ rp -> (rp = 0x1C10 -> ctxw ctxs 2 11 = rvreg k hv q1n rv) ->
+  q0of qs = q0cont k hv q1n rv q0n -> q1of qs = q1w k hv q1n -> QIfld k curp ctxs qs m0 py cp hv rp rv q0n q1n.
 Proof.
   intros Hc HR Hc1 Hr Hc2 Hr2 Hq0 Hq1. unfold QIfld.
   refine (conj (fun E => _) (conj (fun _ => conj Hc1 Hr) (conj (fun E => _) (conj (fun _ => conj Hc2 Hr2)
@@ -321,11 +339,12 @@ Proof. intros ->. reflexivity. Qed.
 Lemma msgw_ic_cong (a b : nat) : a = b -> msgw (ic a) = msgw (ic b).
 Proof. intros ->. reflexivity. Qed.
 
-Ltac eqr H := unfold hvreg, rvreg, b2n, nr; cbn [filter length];
-  first [ exact H | (rewrite H; reflexivity) | (rewrite H; apply msgw_ic_cong; lia) ].
-Ltac eqq H := unfold q0cont, q1w, pidx, b2n, nr; cbn [filter length q1wf]; rewrite H;
-  first [ reflexivity | (f_equal; apply msgw_ic_cong; lia) ].
-Ltac eqp := unfold pidx, b2n, nr; cbn [filter length]; lia.
+Ltac qsimp := cbv beta iota delta [hvreg rvreg b2n q0cont q1w pidx]; rewrite ?Nat.add_0_r.
+Ltac eqr H := qsimp;
+  first [ exact H | (rewrite H; solve [ reflexivity | (apply msgw_ic_cong; lia) ]) | rewrite H ].
+Ltac eqq H := qsimp;
+  first [ (rewrite H; solve [ reflexivity | (f_equal; apply msgw_ic_cong; lia) ]) | rewrite H ].
+Ltac eqp := cbv beta iota delta [pidx b2n]; lia.
 
 (** * Passage depuis [AutoQW] (hors de l'état A) *)
 Lemma AutoQW_QI k curp ctxs qs m0 : AutoQW k curp ctxs qs m0 ->
@@ -337,72 +356,72 @@ Proof.
     destruct H as [H | [H | [H | [H | [H | [H | [H | H] ] ] ] ] ] ].
     + left. exact H.
     + (* B *) right. destruct H as (Hc & Hpc & Hk & Hq0 & Hq1 & HPS & Hc2). subst k.
-      exists true, 0x3000, false, 0x1C00, false, 1%nat, []. rewrite Hc. split; [rch|].
-      refine (QI_c1 0%nat curp ctxs qs m0 true 0x3000 false 0x1C00 false 1%nat [] Hc Hpc (fun E => ltac:(exfalso; lia)) Hc2
+      exists true, 0x3000, false, 0x1C00, false, 1%nat, 0%nat. rewrite Hc. split; [rch|].
+      refine (QI_c1 0%nat curp ctxs qs m0 true 0x3000 false 0x1C00 false 1%nat 0%nat Hc Hpc (fun E => ltac:(exfalso; lia)) Hc2
                 (fun E => ltac:(exfalso; lia)) _ _ _).
       * refine (SA_fld ctxs _ 0%nat _ HPS eq_refl _). eqp.
       * eqq Hq0.
       * eqq Hq1.
     + (* GB *) right. destruct H as (Hc & Hpc & Hk & Hq0 & Hq1 & HPS & Hc1 & Hc11). subst k.
-      exists true, 0x3068, false, 0x1C00, false, 1%nat, []. rewrite Hc. split; [rch|].
-      refine (QI_c2 0%nat curp ctxs qs m0 true 0x3068 false 0x1C00 false 1%nat [] Hc Hpc (fun E => ltac:(exfalso; lia)) Hc1
+      exists true, 0x3068, false, 0x1C00, false, 1%nat, 0%nat. rewrite Hc. split; [rch|].
+      refine (QI_c2 0%nat curp ctxs qs m0 true 0x3068 false 0x1C00 false 1%nat 0%nat Hc Hpc (fun E => ltac:(exfalso; lia)) Hc1
                 (fun _ => ltac:(eqr Hc11)) _ _ _).
       * refine (SA_fld ctxs _ 0%nat _ HPS eq_refl _). eqp.
       * eqq Hq0.
       * eqq Hq1.
     + (* T5 *) right. destruct H as (Hc & Hpc & Hk & Hr11 & Hq0 & Hq1 & HPS & Hc2 & Hc211). subst k.
-      exists false, 0x3068, false, 0x1C10, true, 0%nat, []. rewrite Hc. split; [rch|].
-      refine (QI_c1 0%nat curp ctxs qs m0 false 0x3068 false 0x1C10 true 0%nat [] Hc Hpc (fun _ => ltac:(eqr Hr11)) Hc2
+      exists false, 0x3068, false, 0x1C10, true, 0%nat, 0%nat. rewrite Hc. split; [rch|].
+      refine (QI_c1 0%nat curp ctxs qs m0 false 0x3068 false 0x1C10 true 0%nat 0%nat Hc Hpc (fun _ => ltac:(eqr Hr11)) Hc2
                 (fun _ => ltac:(eqr Hc211)) _ _ _).
       * refine (SB_fld ctxs _ 1%nat _ HPS _ _); [reflexivity | eqp].
       * eqq Hq0.
       * eqq Hq1.
     + (* S6 *) right. destruct H as (Hc & Hpc & Hr11 & Hq0 & Hq1 & HPS & Hc1).
-      exists false, 0x3078, false, 0x1C10, true, 0%nat, []. rewrite Hc. split; [rch|].
-      refine (QI_c2 k curp ctxs qs m0 false 0x3078 false 0x1C10 true 0%nat [] Hc Hpc (fun _ => ltac:(eqr Hr11)) Hc1
+      exists false, 0x3078, false, 0x1C10, true, 0%nat, 0%nat. rewrite Hc. split; [rch|].
+      refine (QI_c2 k curp ctxs qs m0 false 0x3078 false 0x1C10 true 0%nat 0%nat Hc Hpc (fun _ => ltac:(eqr Hr11)) Hc1
                 (fun E => ltac:(exfalso; lia)) _ _ _).
       * refine (SB_fld ctxs _ (S k) _ HPS eq_refl _). eqp.
       * eqq Hq0.
       * eqq Hq1.
     + (* S2 *) right. destruct H as (Hc & Hpc & Hq0 & Hq1 & HPS & Hc2).
-      exists true, 0x3078, false, 0x1C24, false, 1%nat, [true]. rewrite Hc. split; [rch|].
-      refine (QI_c1 k curp ctxs qs m0 true 0x3078 false 0x1C24 false 1%nat [true] Hc Hpc (fun E => ltac:(exfalso; lia)) Hc2
+      exists true, 0x3078, false, 0x1C24, false, 1%nat, 1%nat. rewrite Hc. split; [rch|].
+      refine (QI_c1 k curp ctxs qs m0 true 0x3078 false 0x1C24 false 1%nat 1%nat Hc Hpc (fun E => ltac:(exfalso; lia)) Hc2
                 (fun E => ltac:(exfalso; lia)) _ _ _).
       * refine (SA_fld ctxs _ (S k) _ HPS eq_refl _). eqp.
       * eqq Hq0.
       * eqq Hq1.
     + (* S3 *) right. destruct H as (Hc & Hpc & Hq0 & Hq1 & HPS & Hc1 & Hc11).
-      exists true, 0x3068, true, 0x1C24, false, 1%nat, []. rewrite Hc. split; [rch|].
-      refine (QI_c2 k curp ctxs qs m0 true 0x3068 true 0x1C24 false 1%nat [] Hc Hpc (fun E => ltac:(exfalso; lia)) Hc1
+      exists true, 0x3068, true, 0x1C24, false, 1%nat, 0%nat. rewrite Hc. split; [rch|].
+      refine (QI_c2 k curp ctxs qs m0 true 0x3068 true 0x1C24 false 1%nat 0%nat Hc Hpc (fun E => ltac:(exfalso; lia)) Hc1
                 (fun _ => ltac:(eqr Hc11)) _ _ _).
       * refine (SA_fld ctxs _ (S k) _ HPS eq_refl _). eqp.
       * eqq Hq0.
       * eqq Hq1.
     + (* S5 *) right. destruct H as (Hc & Hpc & Hr11 & Hq0 & Hq1 & HPS & Hc2 & Hc211).
-      exists false, 0x3068, true, 0x1C10, true, 0%nat, []. rewrite Hc. split; [rch|].
-      refine (QI_c1 k curp ctxs qs m0 false 0x3068 true 0x1C10 true 0%nat [] Hc Hpc (fun _ => ltac:(eqr Hr11)) Hc2
+      exists false, 0x3068, true, 0x1C10, true, 0%nat, 0%nat. rewrite Hc. split; [rch|].
+      refine (QI_c1 k curp ctxs qs m0 false 0x3068 true 0x1C10 true 0%nat 0%nat Hc Hpc (fun _ => ltac:(eqr Hr11)) Hc2
                 (fun _ => ltac:(eqr Hc211)) _ _ _).
       * refine (SB_fld ctxs _ (S (S k)) _ HPS eq_refl _). eqp.
       * eqq Hq0.
       * eqq Hq1.
   - right. destruct H as (n & j & Hpc & HOK & HRW & Hc & Hq0 & Hcase).
     destruct Hcase as [ (Hps & Hj & Hq1 & Hc1 & Hc11 & Hc2 & Hc211) | [ (Hps & Hpx & Hq1 & Hc1 & Hc2) | (Hps & Hk & Hj & Hq1 & Hc1 & Hc11 & Hc2 & Hc211) ] ].
-    + (* S1/S4 yield *) exists true, 0x3068, true, 0x1C10, true, 0%nat, []. rewrite Hc. split; [rch|].
-      refine (QI_c0 k curp ctxs qs m0 true 0x3068 true 0x1C10 true 0%nat [] Hc _ Hc1 (fun _ => ltac:(eqr Hc11)) Hc2
+    + (* S1/S4 yield *) exists true, 0x3068, true, 0x1C10, true, 0%nat, 0%nat. rewrite Hc. split; [rch|].
+      refine (QI_c0 k curp ctxs qs m0 true 0x3068 true 0x1C10 true 0%nat 0%nat Hc _ Hc1 (fun _ => ltac:(eqr Hc11)) Hc2
                 (fun _ => ltac:(eqr Hc211)) _ _).
       * exists n, j. refine (conj Hpc (conj HOK (conj HRW (conj Hps _)))).
         refine (eq_trans (px8_of_psite n j Hps) (eq_trans (f_equal nextz Hj) (eq_trans (nextz_mod (S k)) (ic_cong _ _ _)))). eqp.
       * eqq Hq0.
       * eqq Hq1.
-    + (* S1/S4 send *) exists false, 0x3078, false, 0x1C24, false, 0%nat, [true]. rewrite Hc. split; [rch|].
-      refine (QI_c0 k curp ctxs qs m0 false 0x3078 false 0x1C24 false 0%nat [true] Hc _ Hc1 (fun E => ltac:(exfalso; lia)) Hc2
+    + (* S1/S4 send *) exists false, 0x3078, false, 0x1C24, false, 0%nat, 1%nat. rewrite Hc. split; [rch|].
+      refine (QI_c0 k curp ctxs qs m0 false 0x3078 false 0x1C24 false 0%nat 1%nat Hc _ Hc1 (fun E => ltac:(exfalso; lia)) Hc2
                 (fun E => ltac:(exfalso; lia)) _ _).
       * exists n, j. refine (conj Hpc (conj HOK (conj HRW (conj Hps _)))).
         refine (eq_trans Hpx (ic_cong _ _ _)). eqp.
       * eqq Hq0.
       * eqq Hq1.
-    + (* T4 *) subst k. exists true, 0x3068, false, 0x1C10, true, 0%nat, []. rewrite Hc. split; [rch|].
-      refine (QI_c0 0%nat curp ctxs qs m0 true 0x3068 false 0x1C10 true 0%nat [] Hc _ Hc1 (fun _ => ltac:(eqr Hc11)) Hc2
+    + (* T4 *) subst k. exists true, 0x3068, false, 0x1C10, true, 0%nat, 0%nat. rewrite Hc. split; [rch|].
+      refine (QI_c0 0%nat curp ctxs qs m0 true 0x3068 false 0x1C10 true 0%nat 0%nat Hc _ Hc1 (fun _ => ltac:(eqr Hc11)) Hc2
                 (fun _ => ltac:(eqr Hc211)) _ _).
       * exists n, j. refine (conj Hpc (conj HOK (conj HRW (conj Hps _)))).
         refine (eq_trans (px8_of_psite n j Hps) (eq_trans (f_equal nextz Hj) (eq_trans (nextz_mod 0%nat) (ic_cong _ _ _)))). eqp.
