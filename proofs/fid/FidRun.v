@@ -15,7 +15,7 @@ Import ListNotations.
 Local Open Scope string_scope.
 
 (** Largeur d'adresse d'instruction de la mémoire programme déployée : 2^10 mots (bram_pgm, pc[11:2]). *)
-Definition Hiaddr : (3 <= 10 <= 30)%Z := ltac:(lia).
+Definition Hiaddr : (3 <= 14 <= 30)%Z := ltac:(lia).
 
 Definition tgt : Modules :=
   ProcMemCorrect.p4st
