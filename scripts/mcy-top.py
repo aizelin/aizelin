@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Mutation du Verilog engendré (variante maison de mcy) pour la tâche top_exec_prove.
-usage : mcy-top.py gen  mkTop_exec.v DIR      écrit DIR/m0001.v … et DIR/list.txt
+usage : mcy-top.py gen  mkTop_<étage>.v DIR [exec|dec|fetch]      écrit DIR/m0001.v … et DIR/list.txt
 Domaine : les `assign` dans le cône combinatoire de x_6__h38590 (la valeur d'execNm que la propriété compare)
 et dans le texte de la propriété exclu (le bloc de propriétés est après `// ---`/le module ajouté)."""
 import re, sys, os
@@ -19,8 +19,11 @@ for m in re.finditer(r"^  always@\([^)]*\)\n(?:.*\n)*?  end\n", src, re.M):
     for n in set(re.findall(r"^\s*(?:\w+\s*:\s*)?([\w$]+)\s*=[^=]", m.group(0), re.M)):
         if n not in body: body[n] = B(m.start(), m.end())
 ids = lambda t: set(re.findall(r"[A-Za-z_][\w$]*", t))
+ROOTS = {"exec": ["x_6__h38590"],
+         "dec": ["MUX_proc_m6_pff_rv$port1__write_1__VAL_1", "MUX_proc_m6_pff_rv$port1__write_1__VAL_2", "MUX_proc_m6_pff_rv$port1__write_1__VAL_3"],
+         "fetch": ["proc_m10_pc$D_IN", "proc_m10_pcUpdated$D_IN"]}
 root = "x_6__h38590"   # valeur de execNm déposée dans e2w (MUX_proc_m9_pff_rv$port1__write_1__VAL_1, bits 31:0)
-cone, todo = set(), [root]
+cone, todo = set(), list(ROOTS[sys.argv[4] if len(sys.argv) > 4 else 'exec'])
 while todo:
     n = todo.pop()
     if n in cone or n not in body: continue
@@ -30,6 +33,16 @@ OPS = [(r"(?<![+\-])\+(?![+])", "-"), (r"(?<![\-])\-(?![\-])", "+"), (r"(?<!&)&(
        (r"\^", "&"), (r"==", "!="), (r"!=", "=="), (r"<<", ">>"), (r">>>", ">>"), (r"(?<![<>])>>(?!>)", "<<"),
        (r"(?<![<>=!])<(?![<=])", ">="), (r"(?<![<>=!-])>(?![>=])", "<="), (r"1'b1", "1'b0"), (r"1'b0", "1'b1"),
        (r"\*", "+"), (r"\?", "?")]
+# entrées de la propriété (lues comme registres/valeurs données, pas vérifiées ici) : leur cône est exclu
+STOPS = {"fetch": ["proc_m7_pff_rv$port1__read"]}
+def fanin(rs):
+    c, t = set(), list(rs)
+    while t:
+        n = t.pop()
+        if n in c or n not in body: continue
+        c.add(n); t += [i for i in ids(body[n].group(2 if not isinstance(body[n], B) else 0)) if i in body]
+    return c
+cone -= fanin(STOPS.get(sys.argv[4] if len(sys.argv) > 4 else 'exec', []))
 out = sys.argv[3]; os.makedirs(out, exist_ok=True)
 k = 0; lst = []; seen = set()
 for n in sorted(cone, key=lambda n: body[n].start()):
