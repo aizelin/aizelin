@@ -104,10 +104,10 @@ Section StepQI.
     assert (Hl0 : forall pc0 : word, pc0 <> pcZ 0x3068 -> forall s', logOf s' = phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0) ->
                     RiscvMachine.getPc m0 = pc0 -> logOf s' = outlog k).
     { intros pc0 Hne s' Hl Hpc. rewrite Hl, Hlog, Hpc. unfold phase_log. rewrite (Hnot3 _ Hne). reflexivity. }
-    destruct HA as (cp & hv & qn & py & pp & HR & HQ).
-    destruct (Rch_facts _ _ _ _ _ _ HR) as (Ht3 & Hqn & Hcp3 & HP3 & Hhv & Hq0 & Hq2).
+    destruct HA as (py & cp & hv & rp & rv & q0n & q1n & HR & HQ).
+    destruct (Rch_facts _ _ _ _ _ _ _ _ HR) as (Ht3 & Hq0n & Hq1n & Hcp3 & HP3 & Hhv & Hrvf & Hq0z).
     pose proof HQ as HQ0.
-    destruct HQ0 as (Q1 & Q2 & Q3 & Q4 & Q5 & Q6 & Q7).
+    destruct HQ0 as (Q1 & Q2 & Q3 & Q4 & Q5 & Q6 & Q7 & Q8).
     assert (Hcur3 : (W2N curp = 0%nat \/ W2N curp = 1%nat \/ W2N curp = 2%nat)%nat) by lia.
     destruct Hcur3 as [Hc | [Hc | Hc] ].
     - (* le producteur courant *)
@@ -119,14 +119,14 @@ Section StepQI.
       + assert (Hps : psite n = 0x2094) by exact Hsite.
         refine (step_core _ _ curp ctxs qs R m0 mc0 h0 HD Hpmp HCI Hpcc (Hprod n j Hc Hpc HOK HRW) _).
         intros t s' (mu & mcu & HQt) Hl HN.
-        left; refine (case_QPY k curp ctxs qs R m0 mc0 h0 t s' n j cp hv qn pp HD Hc HR HQ Hps Hpx Hjr _ _ HN).
+        left; refine (case_QPY k curp ctxs qs R m0 mc0 h0 t s' n j cp hv rp rv q0n q1n HD Hc HR HQ Hps Hpx Hjr _ _ HN).
         * exists mu, mcu. exact HQt.
         * refine (Hl0 _ _ s' Hl Hpc). exact Hnotn.
       + assert (Hps : psite n = 0x2074) by exact Hsite.
-        pose proof (Hq0 Hc eq_refl) as Hqn0. subst qn.
+        pose proof (Hq0z Hc eq_refl) as Hqn0. subst q0n.
         refine (step_core _ _ curp ctxs qs R m0 mc0 h0 HD Hpmp HCI Hpcc (Hprod n j Hc Hpc HOK HRW) _).
         intros t s' (mu & mcu & HQt) Hl HN.
-        left; refine (case_QPS k curp ctxs qs R m0 mc0 h0 t s' n j cp hv pp HD Hc HR HQ Hps Hpx _ _ HN).
+        left; refine (case_QPS k curp ctxs qs R m0 mc0 h0 t s' n j cp hv rp rv q1n HD Hc HR HQ Hps Hpx _ _ HN).
         * exists mu, mcu. exact HQt.
         * refine (Hl0 _ _ s' Hl Hpc). exact Hnotn.
     - (* le consommateur *)
@@ -137,7 +137,7 @@ Section StepQI.
         destruct (Q1 Hc) as (Hpc0 & _).
         refine (step_core _ _ curp ctxs qs R m0 mc0 h0 HD Hpmp HCI Hpcc (Hcons Hne) _).
         intros t s' HQt Hl HN.
-        pose proof (case_QH k curp ctxs qs R m0 mc0 h0 t s' hv qn py pp HD Hc HR HQ Hlog HQt Hl HN) as Hg.
+        pose proof (case_QH k curp ctxs qs R m0 mc0 h0 t s' py hv rp rv q0n q1n HD Hc HR HQ Hlog HQt Hl HN) as Hg.
         destruct hv; cbn [b2n] in Hg.
         * right. replace (k + 1)%nat with (S k) in Hg by lia. exact Hg.
         * left. rewrite Nat.add_0_r in Hg. exact Hg.
@@ -146,18 +146,23 @@ Section StepQI.
         { rewrite Hpc0. apply pcZ_neq; destruct Hcp3 as [E | [E | E] ]; lia. }
         refine (step_core _ _ curp ctxs qs R m0 mc0 h0 HD Hpmp HCI Hpcc (Hcons Hne) _).
         intros t s' HQt Hl HN.
-        left; refine (case_QR k curp ctxs qs R m0 mc0 h0 t s' cp hv qn py pp HD Hc HR Hcp HQ HQt _ HN).
+        left; refine (case_QR k curp ctxs qs R m0 mc0 h0 t s' py cp hv rp rv q0n q1n HD Hc HR Hcp HQ HQt _ HN).
         refine (Hl0 _ _ s' Hl eq_refl). exact Hnot.
     - (* le processus 2 *)
       rewrite Hc in HR.
       assert (Hne : W2N curp <> 0%nat) by lia.
-      pose proof (Q3 Hc) as Hpc0.
+      destruct (Q3 Hc) as (Hpc0 & _).
       assert (Hnot : RiscvMachine.getPc m0 <> pcZ 0x3068).
       { rewrite Hpc0. apply pcZ_neq; destruct HP3 as [E | [E | E] ]; lia. }
       refine (step_core _ _ curp ctxs qs R m0 mc0 h0 HD Hpmp HCI Hpcc (Hcons Hne) _).
       intros t s' HQt Hl HN.
-      left; refine (case_QI k curp ctxs qs R m0 mc0 h0 t s' cp hv qn py pp HD Hc HR HQ HQt _ HN).
-      refine (Hl0 _ _ s' Hl eq_refl). exact Hnot.
+      destruct (Z.eq_dec rp 0x1C10) as [Hrp | Hrp]; [ destruct rv eqn:Hrv | ].
+      + subst rp. left; refine (case_QRS k curp ctxs qs R m0 mc0 h0 t s' py cp hv q0n q1n HD Hc HR HQ HQt _ HN).
+        refine (Hl0 _ _ s' Hl eq_refl). exact Hnot.
+      + left; refine (case_QRR k curp ctxs qs R m0 mc0 h0 t s' py cp hv rp false q0n q1n HD Hc HR (or_intror eq_refl) HQ HQt _ HN).
+        refine (Hl0 _ _ s' Hl eq_refl). exact Hnot.
+      + left; refine (case_QRR k curp ctxs qs R m0 mc0 h0 t s' py cp hv rp rv q0n q1n HD Hc HR (or_introl Hrp) HQ HQt _ HN).
+        refine (Hl0 _ _ s' Hl eq_refl). exact Hnot.
   Qed.
 End StepQI.
 

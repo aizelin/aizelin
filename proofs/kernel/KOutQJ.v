@@ -55,7 +55,7 @@ Local Notation sPP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs 
 
 
 (** * Tour perdu par interruption : fermeture de [Rch] *)
-Lemma Rch_irq cp hv qn py pp : Rch 0%nat cp hv qn py pp -> Rch 1%nat cp hv qn py pp.
+Lemma Rch_irq py cp hv rp rv q0n q1n : Rch 0%nat py cp hv rp rv q0n q1n -> Rch 1%nat py cp hv rp rv q0n q1n.
 Proof.
   unfold Rch, RL. intro H. cbn [In] in H.
   repeat (destruct H as [E | H]; [ inversion E; subst; rch | ]). contradiction.
@@ -71,25 +71,27 @@ Theorem autoQI_irq k curp ctxs qs m0 curp' ctxs' qs' m :
   ctxw ctxs' 0 32 = RiscvMachine.getPc m0 ->
   (forall r, In r save_regs -> getReg (RiscvMachine.getRegs m0) r = ctxw ctxs' 0 (Z.to_nat r)) ->
   ctxw ctxs' 1 32 = ctxw ctxs 1 32 -> ctxw ctxs' 1 11 = ctxw ctxs 1 11 -> ctxw ctxs' 2 32 = ctxw ctxs 2 32 ->
-  q0of qs' = q0of qs ->
+  q0of qs' = q0of qs -> q1of qs' = q1of qs -> ctxw ctxs' 2 11 = ctxw ctxs 2 11 ->
   RiscvMachine.getPc m = ctxw ctxs' 1 32 -> getReg (RiscvMachine.getRegs m) 11 = ctxw ctxs' 1 11 ->
   AutoQI k curp' ctxs' qs' m.
 Proof.
-  intros HA H0 H1 Hs0 Hr0 Hs1 Hs11 Hs2 Hq Hpc Hr11.
-  destruct HA as (cp & hv & qn & py & pp & HR & HQ).
-  destruct HQ as (Q1 & Q2 & Q3 & Q4 & Q5 & Q6 & Q7).
+  intros HA H0 H1 Hs0 Hr0 Hs1 Hs11 Hs2 Hq Hq1 Hs211 Hpc Hr11.
+  destruct HA as (py & cp & hv & rp & rv & q0n & q1n & HR & HQ).
+  destruct HQ as (Q1 & Q2 & Q3 & Q4 & Q5 & Q6 & Q7 & Q8).
   destruct (Q5 H0) as (n & j & Hpc0 & HOK & HRW & Hsite & Hpx).
-  destruct (Q2 ltac:(lia)) as (Q2a & Q2b).
-  exists cp, hv, qn, py, pp. rewrite H1. rewrite H0 in HR.
-  split; [ exact (Rch_irq _ _ _ _ _ HR) | ].
-  refine (QI_c1 k curp' ctxs' qs' m cp hv qn py pp H1 _ _ _ _ _).
+  destruct (Q2 ltac:(lia)) as (Q2a & Q2b). destruct (Q4 ltac:(lia)) as (Q4a & Q4b).
+  exists py, cp, hv, rp, rv, q0n, q1n. rewrite H1. rewrite H0 in HR.
+  split; [ exact (Rch_irq _ _ _ _ _ _ _ HR) | ].
+  refine (QI_c1 k curp' ctxs' qs' m py cp hv rp rv q0n q1n H1 _ _ _ _ _ _ _).
   - rewrite Hpc, Hs1. exact Q2a.
   - intros E. rewrite Hr11, Hs11. exact (Q2b E).
-  - rewrite Hs2. exact (Q4 ltac:(lia)).
+  - rewrite Hs2. exact Q4a.
+  - intros E. rewrite Hs211. exact (Q4b E).
   - exists n, j. refine (conj _ (conj Hsite Hpx)).
     refine (conj _ (ex_intro _ (RiscvMachine.getRegs m0) (conj Hr0 (conj HOK HRW)))).
     rewrite Hs0. exact Hpc0.
   - rewrite Hq. exact Q7.
+  - rewrite Hq1. exact Q8.
 Qed.
 
 Print Assumptions Rch_irq.
