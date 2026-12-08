@@ -121,6 +121,16 @@ Par coût croissant. Rien ici ne demande d'idée nouvelle avant la ligne « rech
 
 Irréductible : la fonderie, la physique de la puce, et le fait qu'une spécification de référence ne se prouve pas.
 
+## État du développement
+
+`main` porte le théorème ci-dessus, vérifié en clone neuf. Les chantiers en cours vivent sur des branches et n'entrent dans `main` qu'après vérification en clone neuf :
+
+| Chantier | État |
+|---|---|
+| Interruptions asynchrones et mémoire de 64 Kio (`irq-phase2`) | vérifié en clone neuf à `6a74c10` : 151 modules, 0 échec, seuls axiomes `functional_extensionality_dep` et `propositional_extensionality` ; les 19 fichiers de la famille « interruptions désactivées » sont écartés. Fusion avec le relais à trois processus de `main` en cours : la preuve de sortie de bout en bout est en cours de portage au relais |
+| Démarrage sécurisé Ed25519 | vérification de signature prouvée (31 160 octets RV32IM, 760 tests croisés) ; composition avec le noyau en cours |
+| Contrôles du dépôt | `claims-check` : 40 chiffres de `docs/tcb.md` liés à leur source, 0 écart (3 se vérifient seulement en clone neuf) ; mutation du Verilog engendré : 52 mutants sur 53 rejetés à l'étage d'exécution, le dernier est équivalent |
+
 ## En chiffres
 
 | | |
