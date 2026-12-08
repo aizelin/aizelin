@@ -292,14 +292,14 @@ Proof. intros H. unfold pcZ, ZToReg. rewrite Zmod.unsigned_of_Z. apply Z.mod_sma
 Lemma armed_prod k curp ctxs qs m0 h0 :
   AutoQI k curp ctxs qs m0 -> h_pmpcfg0 h0 = cfgP0 -> PmpPc (RiscvMachine.getPc m0) h0 -> W2N curp = 0%nat.
 Proof.
-  intros (cp & hv & qn & py & pp & HR & Q1 & Q2 & Q3 & Q4 & Q5 & Q6 & Q7) Hc Hp.
-  destruct (Rch_facts _ _ _ _ _ _ HR) as (Ht3 & _ & Hcp3 & HP3 & _).
+  intros (py & cp & hv & rp & rv & q0n & q1n & HR & Q1 & Q2 & Q3 & Q4 & Q5 & Q6 & Q7 & Q8) Hc Hp.
+  destruct (Rch_facts _ _ _ _ _ _ _ _ HR) as (Ht3 & _ & _ & Hcp3 & HP3 & _).
   unfold PmpPc, CfgOfPc in Hp. rewrite Hc in Hp. destruct Hp as (A & B & C).
   destruct (W2N curp) as [ | [ | [ | x ] ] ] eqn:E.
   - reflexivity.
   - exfalso. destruct (Q1 eq_refl) as (Hpc & _). rewrite Hpc, unsigned_pcZ in C by (destruct Hcp3 as [Za | [Zb | Zc] ]; lia).
     specialize (C ltac:(destruct Hcp3 as [Za | [Zb | Zc] ]; lia)). unfold cfgP0, cfgP1 in C. lia.
-  - exfalso. rewrite (Q3 eq_refl), unsigned_pcZ in A by (destruct HP3 as [Za | [Zb | Zc] ]; lia).
+  - exfalso. rewrite (proj1 (Q3 eq_refl)), unsigned_pcZ in A by (destruct HP3 as [Za | [Zb | Zc] ]; lia).
     specialize (A ltac:(destruct HP3 as [Za | [Zb | Zc] ]; lia)). unfold cfgP0, cfgP2 in A. lia.
   - lia.
 Qed.
@@ -336,10 +336,10 @@ Section StepQO.
     assert (Hal : AlPc s0).
     { pose proof (ust_align _ _ _ Hust) as Ha. unfold AlPc. cbn [mpbase getMachine s0]. rewrite <- Ha.
       exact (al_land4 _). }
-    destruct HA as (cp & hv & qn & py & pp & HR & HQ).
+    destruct HA as (py & cp & hv & rp & rv & q0n & q1n & HR & HQ).
     rewrite Hc in HR.
     pose proof HQ as HQ0.
-    destruct HQ0 as (Q1 & Q2 & Q3 & Q4 & Q5 & Q6 & Q7).
+    destruct HQ0 as (Q1 & Q2 & Q3 & Q4 & Q5 & Q6 & Q7 & Q8).
     destruct (Q5 Hc) as (n & j & Hpc & HOK & HRW & Hsite & Hpx).
     assert (Hpc2 : RiscvMachine.getPc m0 = pcZ n) by exact Hpc. clear Hpc. rename Hpc2 into Hpc.
     destruct (ProdPcOK_range _ _ _ HOK) as (Hnr & Hjr).
@@ -372,12 +372,12 @@ Section StepQO.
     pose proof (node_pmppc_A _ h0 s0 HPP Hok Hpmp eq_refl eq_refl Hal HUTw) as HPc0.
     assert (HE0c : UEnv cfgP0 (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) h0) by (rewrite <- Hc0; exact HE0).
     assert (HInv0 : ProdNodeQ (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) (RiscvMachine.getLog m0) h0
-                      (siteI py) (ic (k + (b2n hv + qn))) s0).
+                      (siteI py) (ic (pidx k hv q1n rv q0n)) s0).
     { exists n, j, (RiscvMachine.getRegs m0). exact (conj HOK (conj HRW (conj HUst (conj Hsite Hpx)))). }
     refine (UT_XSI_TAULHQI (UC := UC_img) _ img_mem xs_img2 s0 h0
               (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) _ _
               (ProdNodeQ (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) (RiscvMachine.getLog m0) h0
-                      (siteI py) (ic (k + (b2n hv + qn))))
+                      (siteI py) (ic (pidx k hv q1n rv q0n)))
               eq_refl eq_refl Hprot HU Hnn Hal (nommio_P0 h0 Hpmp Hc0) (StConf_of_hw h0 Hpmp) Hhn HInv0
               (fun u mid HI Hmu Hs => prodnodeq_step _ _ _ _ _ _ u mid HE0c HI Hmu Hs) HUT _ _ _).
     - intros t (HTA & _) _ _. exact (conj (TrapAny_mode _ _ _ HTA) HTA).
@@ -390,7 +390,7 @@ Section StepQO.
       refine (conj (conj (or_introl (conj (Good2L_of_CycPostI _ cs 0%nat curp ctxs qs _ _ ltac:(rewrite img_npn; lia) ltac:(rewrite img_npn; lia) Hc Habs HC)
                   (conj HUt' Hoff))) (phiso_trapram imgP s0 t t' h0 eq_refl (proj1 (proj2 HPt)) (highsame_cycpost imgP 0%nat curp ctxs qs R m0 mc0 h0 t t' HS2 HD HC)))
                   _).
-      left. exact (GoodOQIbase_QInfoI _ _ (prod_next k curp ctxs qs R m0 mc0 h0 t t' n j cp hv qn py pp HD Hc HR HQ Hlog Hpc HOK Hsite Hpx (proj2 (proj2 HPt)) Hl HNW)).
+      left. exact (GoodOQIbase_QInfoI _ _ (prod_next k curp ctxs qs R m0 mc0 h0 t t' n j py cp hv rp rv q0n q1n HD Hc HR HQ Hlog Hpc HOK Hsite Hpx (proj2 (proj2 HPt)) Hl HNW)).
     - intros u b HUu Hpc' Hun Hnn' Hal' Hl Hlo HMH HHN HIu Ht.
       pose proof Hpc' as (Hbc & Hcs & Hmd).
       assert (Hcs' : mpcsrs u = of_hw h0) by exact Hcs.
@@ -405,8 +405,8 @@ Section StepQO.
       destruct HIu as (nu & iu & regsu & HOKu & HRWu & (_ & mu & mcu & Hueq & Hpcu_ & _ & Hrgu_ & _ & _ & Hlgu_) & Hpsu & Hpxu).
       assert (Hmu : getMachine (mpbase u) = mu) by (rewrite Hueq; reflexivity).
       assert (HAu : AutoQI k curp ctxs qs (getMachine (mpbase u))).
-      { rewrite Hmu. exists cp, hv, qn, py, pp. refine (conj (eq_ind_r (fun z => Rch z cp hv qn py pp) HR Hc) _).
-        refine (conj (fun E => _) (conj Q2 (conj (fun E => _) (conj Q4 (conj (fun _ => _) (conj (fun E => _) Q7)))))).
+      { rewrite Hmu. exists py, cp, hv, rp, rv, q0n, q1n. refine (conj (eq_ind_r (fun z => Rch z py cp hv rp rv q0n q1n) HR Hc) _).
+        refine (conj (fun E => _) (conj Q2 (conj (fun E => _) (conj Q4 (conj (fun _ => _) (conj (fun E => _) (conj Q7 Q8))))))).
         - exfalso. lia.
         - exfalso. lia.
         - exists nu, iu. refine (conj Hpcu_ (conj _ (conj _ (conj Hpsu Hpxu)))); rewrite Hrgu_; assumption.
