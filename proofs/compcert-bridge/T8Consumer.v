@@ -1,4 +1,4 @@
-(* Engendré par scripts/t8-asm-to-coq.py à partir de consumer.json et consumer.elf : ne pas éditer. *)
+(* Engendré par scripts/t8-asm-to-coq.py à partir de consumer-relais.json et consumer-relais.elf : ne pas éditer. *)
 From Coq Require Import ZArith List Bool.
 Require Import compcert.lib.Integers compcert.common.AST compcert.riscV.Asm.
 Require Import t8.T8Validate t8.T8Sim t8.T8Link.
@@ -8,7 +8,7 @@ Local Open Scope Z_scope.
 Section Consumer.
 Variable Hp : Archi.ptr64 = false.
 
-Definition img : list Z := [23; 81; 0; 0; 19; 1; 1; 0; 239; 0; 0; 1; 147; 8; 0; 0; 115; 0; 0; 0; 111; 240; 159; 255; 19; 15; 1; 0; 19; 1; 1; 255; 35; 32; 225; 1; 35; 34; 17; 0; 19; 5; 0; 0; 239; 0; 0; 3; 147; 15; 240; 255; 99; 10; 245; 1; 183; 37; 1; 16; 147; 133; 197; 0; 19; 22; 5; 1; 35; 160; 197; 0; 239; 0; 128; 2; 111; 240; 223; 253; 147; 8; 16; 0; 115; 0; 0; 0; 103; 128; 0; 0; 147; 5; 240; 255; 147; 8; 32; 0; 115; 0; 0; 0; 19; 133; 5; 0; 103; 128; 0; 0; 147; 8; 0; 0; 115; 0; 0; 0; 103; 128; 0; 0; 16; 0; 0; 0; 0; 0; 0; 0; 3; 122; 82; 0; 1; 124; 1; 1; 27; 13; 2; 0; 20; 0; 0; 0; 24; 0; 0; 0; 128; 255; 255; 255; 56; 0; 0; 0; 0; 72; 14; 16; 72; 129; 3; 0].
+Definition img : list Z := [23; 81; 0; 0; 19; 1; 1; 0; 239; 0; 0; 1; 147; 8; 0; 0; 115; 0; 0; 0; 111; 240; 159; 255; 19; 15; 1; 0; 19; 1; 1; 255; 35; 32; 225; 1; 35; 34; 17; 0; 19; 5; 16; 0; 239; 0; 0; 3; 147; 15; 240; 255; 99; 10; 245; 1; 183; 37; 1; 16; 147; 133; 197; 0; 19; 22; 5; 1; 35; 160; 197; 0; 239; 0; 128; 2; 111; 240; 223; 253; 147; 8; 16; 0; 115; 0; 0; 0; 103; 128; 0; 0; 147; 5; 240; 255; 147; 8; 32; 0; 115; 0; 0; 0; 19; 133; 5; 0; 103; 128; 0; 0; 147; 8; 0; 0; 115; 0; 0; 0; 103; 128; 0; 0; 16; 0; 0; 0; 0; 0; 0; 0; 3; 122; 82; 0; 1; 124; 1; 1; 27; 13; 2; 0; 20; 0; 0; 0; 24; 0; 0; 0; 128; 255; 255; 255; 56; 0; 0; 0; 0; 72; 14; 16; 72; 129; 3; 0].
 Definition base : Z := 12288.
 Definition symtab : list (positive * Z) := [(1%positive, 12380); (2%positive, 12400)].
 (* symboles : 1=sys_recv, 2=sys_yield *)
@@ -18,7 +18,7 @@ Definition code_main : list instruction :=
     Psw X1 X2 (Ofsimm (pofs Hp 4 eq_refl));
     Pcfi_rel_offset (Int.repr (4));
     Plabel 9%positive;
-    Paddiw X10 X0 (Int.repr (0));
+    Paddiw X10 X0 (Int.repr (1));
     Pjal_s 1%positive signature_main;
     Paddiw X31 X0 (Int.repr (-1));
     Pbeqw (X X10) (X X31) 2%positive;
