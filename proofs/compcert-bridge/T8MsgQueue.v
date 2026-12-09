@@ -90,6 +90,14 @@ Section Q.
   Qed.
 
   (** Une action du processus 2 (le relais) : la file 0 est inchangee, ou perd sa tete (reception sur l'endpoint 0) ; l'envoi sur l'endpoint 1 ne touche que la file 1. *)
+  Lemma phase1_mbox0_k (s : @AbsKernel.State word) (ctx : list word) :
+    AbsKernel.mbox (stpI s (decode_k ctx 1 (pr_nen P))) 0 = AbsKernel.mbox s 0.
+  Proof.
+    unfold decode_k. destruct (irq_of ctx 1).
+    - cbn [AbsKernel.step AbsKernel.mbox]. reflexivity.
+    - apply phase1_mbox0.
+  Qed.
+
   Lemma phase2_mbox0 (s : @AbsKernel.State word) (ctx : list word) :
     AbsKernel.mbox (stpI s (decode ctx 2 (pr_nen P))) 0 = AbsKernel.mbox s 0 \/
     exists m r, AbsKernel.mbox s 0 = m :: r /\ AbsKernel.mbox (stpI s (decode ctx 2 (pr_nen P))) 0 = r.
@@ -113,10 +121,11 @@ Section Q.
   Qed.
 
   Lemma phase2_mbox0_k (s : @AbsKernel.State word) (ctx : list word) :
-    AbsKernel.mbox (stpI s (decode_k ctx 2 (pr_nen P))) 0 = AbsKernel.mbox s 0.
+    AbsKernel.mbox (stpI s (decode_k ctx 2 (pr_nen P))) 0 = AbsKernel.mbox s 0 \/
+    exists m r, AbsKernel.mbox s 0 = m :: r /\ AbsKernel.mbox (stpI s (decode_k ctx 2 (pr_nen P))) 0 = r.
   Proof.
     unfold decode_k. destruct (irq_of ctx 2).
-    - cbn [AbsKernel.step AbsKernel.mbox]. reflexivity.
+    - left. cbn [AbsKernel.step AbsKernel.mbox]. reflexivity.
     - apply phase2_mbox0.
   Qed.
 
@@ -128,7 +137,7 @@ Section Q.
     intros [_ M3].
     assert (Hn0 : (0 < pr_nen P)%nat) by (rewrite HP_nen; exact (Nat.lt_0_succ 1)).
     specialize (M3 0%nat Hn0). cbn [AbsKernel.mbox absOf] in M3.
-    destruct (phase2_mbox0 (absOf (entry_ctxs 2 regsD h3 ctxs2) qs2) (entry_ctxs 2 regsD h3 ctxs2)) as [Hu | (m & r & Hm & Hr)].
+    destruct (phase2_mbox0_k (absOf (entry_ctxs 2 regsD h3 ctxs2) qs2) (entry_ctxs 2 regsD h3 ctxs2)) as [Hu | (m & r & Hm & Hr)].
     - left. rewrite M3. cbn [absOf AbsKernel.mbox] in Hu. exact Hu.
     - right. exists m, r. cbn [absOf AbsKernel.mbox] in Hm, Hr. refine (conj Hm _). rewrite M3. exact Hr.
   Qed.
@@ -179,7 +188,7 @@ Section Q.
     intros [_ M2].
     assert (Hn0 : (0 < pr_nen P)%nat) by (rewrite HP_nen; exact (Nat.lt_0_succ 1)).
     specialize (M2 0%nat Hn0). cbn [AbsKernel.mbox absOf] in M2.
-    rewrite M2. exact (phase1_mbox0 (absOf (entry_ctxs 1 regsC h2 ctxs1) qs1) (entry_ctxs 1 regsC h2 ctxs1)).
+    rewrite M2. exact (phase1_mbox0_k (absOf (entry_ctxs 1 regsC h2 ctxs1) qs1) (entry_ctxs 1 regsC h2 ctxs1)).
   Qed.
 
   Theorem msg_round_enq_gen curp ctxs qs (regs : regsT) ctxs3 qs3 :
@@ -192,7 +201,7 @@ Section Q.
     intros H0 Hl H17 H10 (h1 & ctxs1 & qs1 & curp1 & regsC & h2 & ctxs2 & qs2 & curp2 & regsD & h3 & Hc1 & Hc2 & P1 & P2 & P3 & Hirq).
     rewrite H0, HP_npn in Hc1. cbn in Hc1. rewrite Hc1 in P2. rewrite H0 in P1. rewrite H0 in Hirq.
     rewrite Hc1, HP_npn in Hc2. cbn in Hc2. rewrite Hc2 in P3.
-    pose proof (first_phase regs h1 ctxs qs ctxs1 qs1 (getReg regs 11) Hl H17 H10 (ent11 regs h1 ctxs Hl) P1) as Hq1.
+    pose proof (first_phase regs h1 ctxs qs ctxs1 qs1 (getReg regs 11) Hl Hirq H17 H10 (ent11 regs h1 ctxs Hl) P1) as Hq1.
     pose proof (second_phase regsC h2 ctxs1 qs1 ctxs2 qs2 P2) as S2.
     rewrite <- Hq1.
     destruct (third_phase regsD h3 ctxs2 qs2 ctxs3 qs3 P3) as [Hu | (m & r & Hm & Hr)].

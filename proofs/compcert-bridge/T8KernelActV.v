@@ -147,7 +147,7 @@ Section ChainSTV.
     pose proof (phaseSV Hled imgP HS2 HK cs curp1 ctxs1 qs1 R1 m1 mc1 h21 HD1 Hpa1 Huh1 Hnn1 Hus1 Hca1 Hpp1 (AbsRun_trans _ _ _ _ Habs Hab1)) as U2.
     rewrite Hs1.
     refine (UT_XS _ _ _ U2 _).
-    intros t2 (_ & HTV2 & _ & _ & HRT2).
+    intros t2 (_ & HTV2 & _ & (m2x & mc2x & HTS2x & _) & HRT2).
     refine (RT_XS _ _ _ HRT2 _).
     intros s2 (HLG2 & HG2 & HNW2 & HSP2 & HHI2 & HISO2).
     destruct HNW2 as (b_in2 & h2' & curp2 & ctxs2 & qs2 & R2 & m2 & mc2 & h22 & HB2).
@@ -158,7 +158,7 @@ Section ChainSTV.
                   (AbsRun_trans _ _ _ _ (AbsRun_trans _ _ _ _ Habs Hab1) Hab2)) as U3.
     rewrite Hs2.
     refine (UT_XS _ _ _ U3 _).
-    intros t3 (_ & HTV3 & _ & _ & HRT3).
+    intros t3 (_ & HTV3 & _ & (m3x & mc3x & HTS3x & _) & HRT3).
     refine (RT_XS _ _ _ HRT3 _).
     intros s3 (HLG3 & _ & HNW3 & HSP3 & HHI3 & HISO3).
     apply runsToNonDet.runsToDone.
@@ -173,6 +173,13 @@ Section ChainSTV.
     assert (Hlen' : (Datatypes.length ctxs = 108)%nat) by exact Hlen.
     assert (Hlen1' : (Datatypes.length ctxs1 = 108)%nat) by exact Hlen1.
     assert (Hlen2' : (Datatypes.length ctxs2 = 108)%nat) by exact Hlen2.
+    apply (ctxs_k_trap_of (W2N curp) (getRegs b_in1) h1' ctxs ctxs1 (lenok _ 3 _ _ Hlen eq_refl Hcurlt) (trapstate_nomci _ _ _ HTS1x b_in1 h1' Ht1)) in Htrap1.
+    apply (ctxs_k_trap_of (W2N curp1) (getRegs b_in2) h2' ctxs1 ctxs2 (lenok _ 3 _ _ Hlen1 eq_refl Hc1lt) (trapstate_nomci _ _ _ HTS2x b_in2 h2' Ht2)) in Htrap2.
+    apply (ctxs_k_trap_of (W2N curp2) (getRegs b_in3) h3' ctxs2 ctxs3 (lenok _ 3 _ _ Hlen2 eq_refl Hc2lt) (trapstate_nomci _ _ _ HTS3x b_in3 h3' Ht3)) in Htrap3.
+    pose proof Hag1 as Hag1k. pose proof Hag2 as Hag2k. pose proof Hag3 as Hag3k.
+    rewrite (decode_k_sync _ _ _ (irq_of_entry (W2N curp) (getRegs b_in1) h1' ctxs (lenok _ 3 _ _ Hlen eq_refl Hcurlt) (trapstate_nomci _ _ _ HTS1x b_in1 h1' Ht1))) in Hag1.
+    rewrite (decode_k_sync _ _ _ (irq_of_entry (W2N curp1) (getRegs b_in2) h2' ctxs1 (lenok _ 3 _ _ Hlen1 eq_refl Hc1lt) (trapstate_nomci _ _ _ HTS2x b_in2 h2' Ht2))) in Hag2.
+    rewrite (decode_k_sync _ _ _ (irq_of_entry (W2N curp2) (getRegs b_in3) h3' ctxs2 (lenok _ 3 _ _ Hlen2 eq_refl Hc2lt) (trapstate_nomci _ _ _ HTS3x b_in3 h3' Ht3))) in Hag3.
     pose proof (cur3_facts (W2N curp) (W2N curp1) (W2N curp2) (W2N curp3) Hcurlt Hcur1 Hcur2 Hcur3) as Hall.
     destruct Hall as (Hq & Hr & Hpq & Hpr & Hp3).
     assert (HDI1 : DiffInv ctxs1) by exact (diff_step (W2N curp) _ _ ctxs ctxs1 Hcurlt Hlen Htrap1 HDI0).
@@ -201,10 +208,11 @@ Section ChainSTV.
         refine (diff_step (W2N curp1) _ _ ctxs1 ctxs2 Hc1lt Hlen1 Htrap2 _).
         exact (diff_step (W2N curp) _ _ ctxs ctxs1 Hcurlt Hlen Htrap1 D).
       - exists h1', ctxs1, qs1, curp1, (getRegs b_in2), h2', ctxs2, qs2, curp2, (getRegs b_in3), h3'.
-        refine (conj Hcur1o (conj Hcur2o (conj _ (conj _ _)))).
-        + unfold PhaseAg. rewrite <- Hbr. exact Hag1.
-        + unfold PhaseAg. exact Hag2.
-        + unfold PhaseAg. exact Hag3. }
+        refine (conj Hcur1o (conj Hcur2o (conj _ (conj _ (conj _ _))))).
+        + unfold PhaseAg. rewrite <- Hbr. exact Hag1k.
+        + unfold PhaseAg. exact Hag2k.
+        + unfold PhaseAg. exact Hag3k.
+        + rewrite <- Hbr. exact (irq_of_entry (W2N curp) (getRegs b_in1) h1' ctxs (lenok _ 3 _ _ Hlen eq_refl Hcurlt) (trapstate_nomci _ _ _ HTS1x b_in1 h1' Ht1)). }
     exists (c1_of (W2N curp)).
     exists m3, mc3, h23. refine (conj Hs3 _).
     (* le trap du premier cycle *)
@@ -240,9 +248,9 @@ Section ChainSTV.
       + lia.
     - refine (eq_trans Hpc3 _). rewrite Hp3, RP, Hmepc. exact (pc_plus4 _ (proj1 Hal) (proj2 Hal)).
     - intros x Hx Hown.
-      destruct (Hoc1 x Hown) as (Hnq & Hnr).
-      pose proof (HISO3 x Hx ltac:(change (~ OwnSt (h_pmpcfg0 h22) x); rewrite Hc2; exact Hnr)) as H3. rewrite Hs3 in H3. cbn [mpbase getMachine] in H3.
-      pose proof (HISO2 x Hx ltac:(change (~ OwnSt (h_pmpcfg0 h21) x); rewrite Hc1; exact Hnq)) as H2. rewrite Hs2 in H2. cbn [mpbase getMachine] in H2.
+      destruct (Hoc1 x (KOwnHi.notOwnStH _ _ Hown)) as (Hnq & Hnr).
+      pose proof (HISO3 x Hx ltac:(change (~ KOwnHi.OwnStH (h_pmpcfg0 h22) x); rewrite Hc2; exact (nOH _ _ _ Hown Hnr))) as H3. rewrite Hs3 in H3. cbn [mpbase getMachine] in H3.
+      pose proof (HISO2 x Hx ltac:(change (~ KOwnHi.OwnStH (h_pmpcfg0 h21) x); rewrite Hc1; exact (nOH _ _ _ Hown Hnq))) as H2. rewrite Hs2 in H2. cbn [mpbase getMachine] in H2.
       pose proof (HHI1 x Hx) as H1. rewrite Hs1, Ht in H1. cbn [mpbase getMachine] in H1.
       exact (eq_trans H3 (eq_trans H2 (eq_trans H1 (f_equal (fun mm => map.get mm x) Hmem')))).
     - intros x Hx.
