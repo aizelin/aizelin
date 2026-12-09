@@ -267,9 +267,9 @@ Section ChainL.
       + lia.
     - refine (eq_trans Hpc3 _). rewrite Hp3, RP, Hmepc. exact (pc_plus4 _ (proj1 Hal) (proj2 Hal)).
     - intros x Hx Hown.
-      destruct (Hoc1 x Hown) as (Hnq & Hnr).
-      pose proof (HISO3 x Hx ltac:(change (~ OwnSt (h_pmpcfg0 h22) x); rewrite Hc2; exact Hnr)) as H3. rewrite Hs3 in H3. cbn [mpbase getMachine] in H3.
-      pose proof (HISO2 x Hx ltac:(change (~ OwnSt (h_pmpcfg0 h21) x); rewrite Hc1; exact Hnq)) as H2. rewrite Hs2 in H2. cbn [mpbase getMachine] in H2.
+      destruct (Hoc1 x (KOwnHi.notOwnStH _ _ Hown)) as (Hnq & Hnr).
+      pose proof (HISO3 x Hx ltac:(change (~ KOwnHi.OwnStH (h_pmpcfg0 h22) x); rewrite Hc2; exact (nOH _ _ _ Hown Hnr))) as H3. rewrite Hs3 in H3. cbn [mpbase getMachine] in H3.
+      pose proof (HISO2 x Hx ltac:(change (~ KOwnHi.OwnStH (h_pmpcfg0 h21) x); rewrite Hc1; exact (nOH _ _ _ Hown Hnq))) as H2. rewrite Hs2 in H2. cbn [mpbase getMachine] in H2.
       pose proof (HHI1 x Hx) as H1. rewrite Hs1, Ht in H1. cbn [mpbase getMachine] in H1.
       exact (eq_trans H3 (eq_trans H2 (eq_trans H1 (f_equal (fun mm => map.get mm x) Hmem')))).
     - intros x Hx.
