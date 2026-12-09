@@ -64,6 +64,9 @@ Invariant visé, par famille : `HInvQ* s := ∃ s0, XLeM s0 s ∧ SysInvQ* s0`, 
 | F (optionnel) | Bornes de cycles sous la même hypothèse : `KSafeNQ` partie sortie, `KBound*`, `KHwCycles` | `KSafeNQ.ksafeGWN_img_final`, `KBoundDischarge.output_char_cycles_final`, `KHwCycles.hw_char_cycles` (`Hgap_K`) | 2 à 3 sessions, après E |
 | Fin | Mettre à jour `DEFAULT_EXCLUDE`, tcb/tcb-journal, relancer le build en clone neuf | `scripts/kernel-build.sh` | 0,5 session |
 
+
+**Lot A (2026-12-09) : fait.** `proofs/kernel/KHwSysQ.v` : `p4sysQ`, `p4sysQ_refines`, `sys_transferQ`, `hw_system_Q_sys` (sur `HInvQI`), `hw_output_Q_sys` (sur `HInvQO`, sous `H_prol_irqoff`) ; non-vacuité `hinvQI_kreset`, `hinvQO_kreset`. Ajouté au build par défaut.
+
 Ordre de valeur/coût : A → C (hors `HP`) → B → D → fin ; E et F seulement sur décision (voir §4). Les lots A, B, C sont indépendants de D. Total A–D + fin : 8 à 12 sessions ; avec E–F : 13 à 19.
 
 Sort des modules à la fin : les remplacés (KHwIrq, KHw, KHwOut, KHwIso) restent dans l'arbre sous un en-tête « OBSOLÈTE : remplacé par… » et dans `DEFAULT_EXCLUDE` (le tag `avant-fusion-irq-2026-12-09` garde leur état compilable) ; ceux de E/F idem si abandonnés. Aucun n'est supprimé.
