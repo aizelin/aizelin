@@ -134,6 +134,12 @@ Definition KSafeGWS (P : Params) : Prop :=
     TrapState h0 sl t -> TrapAny lg h0 t ->
     RT t (fun s => logOf s = lg /\ NextW P curp ctxs qs t s /\ SpResume P curp ctxs s /\ HighSame P t s).
 
+Lemma nOH c c' x : ~ KOwnHi.OwnStH c x -> ~ OwnSt c' x -> ~ KOwnHi.OwnStH c' x.
+Proof. intros H H' [A | B]; [exact (H' A) | exact (H (or_intror B))]. Qed.
+
+Lemma nOHlow c x : Zmod.unsigned x < 0x8000 -> ~ OwnSt c x -> ~ KOwnHi.OwnStH c x.
+Proof. intros Hl H [A | [B C] ]; [exact (H A) | lia]. Qed.
+
 Lemma lenok p n L (ctxs : list word) : length ctxs = L -> L = (36 * n)%nat -> (p < n)%nat -> (36 * p + 35 <= length ctxs)%nat.
 Proof. intros -> -> H. lia. Qed.
 
@@ -493,7 +499,7 @@ Section PhaseS.
       refine (conj Hs' (conj HDn (conj Hpa (conj Huh (conj Hnn (conj Hus (conj Hcn (conj Hpp _)))))))).
       exact (AbsRun_trans _ _ _ _ Habs Hab').
     - intros x Hx Hown. rewrite (HHI x Hx), Ht. cbn [mpbase getMachine]. rewrite Hmem'. cbn [mpbase getMachine].
-      exact (proj2 (proj2 (proj2 (proj2 HR))) x Hown).
+      exact (proj2 (proj2 (proj2 (proj2 HR))) x (KOwnHi.notOwnStH _ _ Hown)).
   Qed.
 End PhaseS.
 
@@ -630,7 +636,7 @@ Definition ExecOut (P : Params) (c0 : Z) (p : nat) (qs : list (list word * list 
     (forall r, In r save_regs -> r <> 11 -> getReg (RiscvMachine.getRegs m2) r = getReg (RiscvMachine.getRegs m) r) /\
     getReg (RiscvMachine.getRegs m2) 2 = getReg (RiscvMachine.getRegs m) 2 /\
     RiscvMachine.getPc m2 = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4) /\
-    (forall x, pr_lo P <= Zmod.unsigned x -> ~ OwnSt c1 x ->
+    (forall x, pr_lo P <= Zmod.unsigned x -> ~ KOwnHi.OwnStH c1 x ->
        map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x) /\
     (forall x, CodeReg x -> map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x) /\
     (forall x, OwnSt c0 x -> ~ OwnSt c1 x) /\
@@ -812,9 +818,9 @@ Section ChainS.
       + lia.
     - refine (eq_trans Hpc3 _). rewrite Hp3, RP, Hmepc. exact (pc_plus4 _ (proj1 Hal) (proj2 Hal)).
     - intros x Hx Hown.
-      destruct (Hoc1 x Hown) as (Hnq & Hnr).
-      pose proof (HISO3 x Hx ltac:(change (~ OwnSt (h_pmpcfg0 h22) x); rewrite Hc2; exact Hnr)) as H3. rewrite Hs3 in H3. cbn [mpbase getMachine] in H3.
-      pose proof (HISO2 x Hx ltac:(change (~ OwnSt (h_pmpcfg0 h21) x); rewrite Hc1; exact Hnq)) as H2. rewrite Hs2 in H2. cbn [mpbase getMachine] in H2.
+      destruct (Hoc1 x (KOwnHi.notOwnStH _ _ Hown)) as (Hnq & Hnr).
+      pose proof (HISO3 x Hx ltac:(change (~ KOwnHi.OwnStH (h_pmpcfg0 h22) x); rewrite Hc2; exact (nOH _ _ _ Hown Hnr))) as H3. rewrite Hs3 in H3. cbn [mpbase getMachine] in H3.
+      pose proof (HISO2 x Hx ltac:(change (~ KOwnHi.OwnStH (h_pmpcfg0 h21) x); rewrite Hc1; exact (nOH _ _ _ Hown Hnq))) as H2. rewrite Hs2 in H2. cbn [mpbase getMachine] in H2.
       pose proof (HHI1 x Hx) as H1. rewrite Hs1, Ht in H1. cbn [mpbase getMachine] in H1.
       exact (eq_trans H3 (eq_trans H2 (eq_trans H1 (f_equal (fun mm => map.get mm x) Hmem')))).
     - intros x Hx.
@@ -978,7 +984,7 @@ Theorem ecall_contract_exec (P : Params) (Hlo : pr_lo P <= 0x4000) (Hlo4 : 0x400
   (Hr : forall r, In r save_regs -> r <> 11 -> getReg (RiscvMachine.getRegs m2) r = getReg (RiscvMachine.getRegs m) r)
   (Hsp : getReg (RiscvMachine.getRegs m2) 2 = getReg (RiscvMachine.getRegs m) 2)
   (Hpc : RiscvMachine.getPc m2 = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4))
-  (Hmem : forall x, pr_lo P <= Zmod.unsigned x -> ~ OwnSt c1 x -> map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x)
+  (Hmem : forall x, pr_lo P <= Zmod.unsigned x -> ~ KOwnHi.OwnStH c1 x -> map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x)
   (Hcode : forall x, CodeReg x -> map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x)
   (Hdisj : forall x, OwnSt c0 x -> ~ OwnSt c1 x)
   {mmio_spec : MMIOSpec} (addr : compcert.common.Values.block -> Z -> Z) (s s' : st)
@@ -996,7 +1002,7 @@ Proof.
       destruct (Z.eq_dec r 0) as [->|N0]; [reflexivity|].
       destruct (Z.eq_dec r 2) as [->|N2]; [exact Hsp|].
       exact (Hr r (in_save_regs r ltac:(lia) N2) N11).
-    + intros a [ (Ha1 & _ & Ha2) | Hc ]; [exact (Hmem a Ha1 Ha2) | exact (Hcode a Hc)].
+    + intros a [ (Ha1 & Hlt & Ha2) | Hc ]; [exact (Hmem a Ha1 (nOHlow _ _ Hlt Ha2)) | exact (Hcode a Hc)].
   - intros a [ (Ha1 & Ha2 & _) | Hc ]; [left; split; [lia | exact Ha2] | right; exact Hc].
   - intros mm M blk o n Hl. destruct (Hread mm M blk o n Hl) as [Ho | Hc].
     + left. refine (conj _ (conj _ (Hdisj _ Ho))).
@@ -1049,7 +1055,7 @@ Theorem ecall_contract_conf_exec (P : Params) (Hlo : pr_lo P <= 0x4000) (Hlo4 : 
   (Hr : forall r, In r save_regs -> r <> 11 -> getReg (RiscvMachine.getRegs m2) r = getReg (RiscvMachine.getRegs m) r)
   (Hsp : getReg (RiscvMachine.getRegs m2) 2 = getReg (RiscvMachine.getRegs m) 2)
   (Hpc : RiscvMachine.getPc m2 = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4))
-  (Hmem : forall x, pr_lo P <= Zmod.unsigned x -> ~ OwnSt c1 x -> map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x)
+  (Hmem : forall x, pr_lo P <= Zmod.unsigned x -> ~ KOwnHi.OwnStH c1 x -> map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x)
   (Hcode : forall x, CodeReg x -> map.get (RiscvMachine.getMem m2) x = map.get (RiscvMachine.getMem m) x)
   (Hdisj : forall x, OwnSt c0 x -> ~ OwnSt c1 x)
   {mmio_spec : MMIOSpec} (addr : compcert.common.Values.block -> Z -> Z) (s s' : st)
@@ -1070,7 +1076,7 @@ Proof.
         destruct (Z.eq_dec r 0) as [->|N0]; [reflexivity|].
         destruct (Z.eq_dec r 2) as [->|N2]; [exact Hsp|].
         exact (Hr r (in_save_regs r ltac:(lia) N2) N11).
-      * intros a [ (Ha1 & _ & Ha2) | Hc ]; [exact (Hmem a Ha1 Ha2) | exact (Hcode a Hc)].
+      * intros a [ (Ha1 & Hlt & Ha2) | Hc ]; [exact (Hmem a Ha1 (nOHlow _ _ Hlt Ha2)) | exact (Hcode a Hc)].
     + intros a [ (Ha1 & Ha2 & _) | Hc ]; [left; split; [lia | exact Ha2] | right; exact Hc].
 Qed.
 

@@ -97,6 +97,6 @@ Section PhaseSV.
       refine (conj Hs' (conj HDn (conj Hpa (conj Huh (conj Hnn (conj Hus (conj Hcn (conj Hpp _)))))))).
       exact (AbsRun_trans _ _ _ _ Habs Hab').
     - intros x Hx Hown. rewrite (HHI x Hx), Ht. cbn [mpbase getMachine]. rewrite Hmem'. cbn [mpbase getMachine].
-      exact (proj2 (proj2 (proj2 (proj2 HR))) x Hown).
+      exact (proj2 (proj2 (proj2 (proj2 HR))) x (KOwnHi.notOwnStH _ _ Hown)).
   Qed.
 End PhaseSV.
