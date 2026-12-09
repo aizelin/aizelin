@@ -79,3 +79,23 @@ Sort des modules à la fin : les remplacés (KHwIrq, KHw, KHwOut, KHwIso) resten
 ## 5. Vérification
 
 Ce document ne compile rien. Le build par défaut (152 modules) n'est pas touché. Contrôle : `scripts/check-docs.py`.
+
+## 6. Lot D : revue de conception de `H_prol_irqoff` (2026-12-09, session `port-khw-d`)
+
+**Constat : l'hypothèse est démontrable seulement si l'on change `SysInvQO`, pas en resserrant `ProlIrqU`.** `SysInvQO s := runsTo XSI s QOfin` demande d'atteindre `QOfin` (`∃ k, GoodOQI k`) en un nombre fini de pas pour toute ligne `b`. Après une interruption prise dans le prologue, le système repasse par le consommateur (0x3000), le relais (0x1C00), puis le producteur reprend **dans le prologue** (`QInfoAX`), où `b` peut tirer de nouveau aussitôt ; la branche infinie (interruption à chaque reprise) ne rencontre jamais `QOfin`, car (i) un contexte sauvé à un pc de `ProlPc` (0x2000..0x202c) n'est pas un `PCtxW` (`ProdPcOK` commence à 0x2030 : `r8` n'existe pas encore), donc `QIfld` ne tient pas, et (ii) le multiplet `(1, f, 0x3000, f, 0x1C00, f, 0, 0)` n'est pas dans `RL`. Dans le cas ordinaire (producteur interrompu après le premier envoi) l'état d'arrivée est dans `QOfin` tout de suite, d'où le succès de `runsTo` ; ici il ne l'est pas. Resserrer `ProlIrqU` aux états atteignables ne change rien : l'obstruction est dans le but, pas dans l'ensemble des `u`. (Le défaut n'est pas mécanisé comme réfutation ; l'argument est structurel, par lecture de `KOutQO.good2L_pre_armedQIFI`, `KOutQJ.autoQI_irq`, `KOutQN.irq_post_autoQI`.)
+
+**Invariant juste.** `QOfinD := QOfin ∨ AX0 ∨ AXs`, `SysInvQOD s := runsTo XSI s QOfinD`, avec :
+- `AX0` : producteur courant dans le prologue, avant le premier envoi : `QInfoAX cs_img` plus `QQIF` ; il contient l'état initial.
+- `AXs` : consommateur (t = 1) ou relais (t = 2) courant, producteur sauvé dans le prologue (`ctxw ctxs 0 32 = pcZ n`, `ProlPc n`, registres sauvés avec `ProlRegs`), journal `outlog 0`, files vides, multiplet dans `RchX t f cp f rp f 0 0`.
+
+Multiplets (module `proofs/kernel/KHwOutD.v`, **compilé, sans axiome**) : `RLX0` = {`(0,f,0x3000,f,0x1C00,f,0,0)`, `(1,f,0x3000,f,0x1C00,f,0,0)`, `(2,f,0x3068,f,0x1C00,f,0,0)`}, aucun dans `RL` (`RLX0_not_in_RL`) ; `RchX_nxt` : un tour sans interruption mène dans `RL ++ RLX0` ; `RchX_irq` : un tour perdu du producteur envoie `RchX 0` sur `RchX 1` ; `init_in_RchX`, `RchA_RchX` : non-vacuité sur l'état initial (`init_not_in_RL` contourné).
+
+Transitions à démontrer : `AX0` →(interruption)→ `AXs` t=1 ; `AX0` →(premier envoi)→ `QOfin` (existe : `KUConProlQI.case_QPSAX`, `prolA_preQIFX`) ; `AXs` t=1 → `AXs` t=2 (`nxt` : `(2,f,0x3068,f,0x1C00)`) ; `AXs` t=2 → `AX0` avec `RchA cp rp` (`(0,f,0x3068,f,0x1C10,f,0,0)` est la première ligne de `RL`). Le résultat final se déduit sans `H_prol_irqoff` : `hinvQOD_reset` (état initial déjà dans `AX0`), `sysinvQOD_step`, `sysinvQOD_log`, puis `hw_system_Q_out` sans hypothèse ; les lots A et C se rebranchent en renommant `HInvQO` en `HInvQOD`.
+
+**Reste (état de la passation, rien de ce qui suit n'est écrit)** :
+1. `irq_post_AXs` : l'entrée d'interruption sur `QInfoAX` mène à `AXs` t=1. Modèle : `KOutQJ.autoQI_irq` (l.69) et `KOutQN.irq_post_autoQI` (l.283) ; les contrats `IrqBody`/`IrqExtra` sont déjà fournis par `irq_obligation` (voir `KOutQO.good2L_pre_armedQIFI`, branche `irq`) ; le champ producteur `PCtxW` est remplacé par le contexte de prologue.
+2. Tours du consommateur et du relais depuis `AXs` : copies de `KOutQL.cons_next` (l.209) et du lemme du relais, avec la donnée du producteur remplacée ; les `UT` sont ceux de `KHwOutQ.good2L_pre_offQIF` (branche consommateur, l.171).
+3. Reprise du producteur : depuis l'état d'arrivée du relais, `QInfoAX` (`PmpAny`, `UHi`, `NextPc`, `ProlRegs` depuis le contexte sauvé) ; puis `prolA_QO` sans `HP` (interruption → 1, envoi → `QOfin`).
+4. `sysinvQOD_step` (modèle `KHwOutQ.sysinvQO_step`, l.224), `sysinvQOD_log` (l.265), `hinvQOD_*`, `hw_system_Q_out_D`, `Print Assumptions`.
+5. Seconde partie : `KResetN` recompté (`KernelBootN`, `KResetN.boot_RTN`, 26 pas, amorce 0xDC) : non commencée.
+Estimation : 3 à 4 sessions ; le module des tours de `AXs` est le plus lourd (Qed de 10 à 30 minutes).

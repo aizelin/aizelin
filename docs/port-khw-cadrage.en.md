@@ -79,3 +79,23 @@ Fate of modules at the end: the replaced ones (KHwIrq, KHw, KHwOut, KHwIso) stay
 ## 5. Verification
 
 This document compiles nothing. The default build (152 modules) is untouched. Check: `scripts/check-docs.py`.
+
+## 6. Lot D: design review of `H_prol_irqoff` (2026-12-09, session `port-khw-d`)
+
+**Finding: the hypothesis can only be proved by changing `SysInvQO`, not by tightening `ProlIrqU`.** `SysInvQO s := runsTo XSI s QOfin` requires reaching `QOfin` (`∃ k, GoodOQI k`) in finitely many steps for every line `b`. After an interrupt taken in the prologue the system goes through the consumer (0x3000), the relay (0x1C00), then the producer resumes **in the prologue** (`QInfoAX`), where `b` may fire again at once; the infinite branch (an interrupt at every resumption) never meets `QOfin`, because (i) a context saved at a `ProlPc` pc (0x2000..0x202c) is not a `PCtxW` (`ProdPcOK` starts at 0x2030: `r8` does not exist yet), so `QIfld` fails, and (ii) the tuple `(1, f, 0x3000, f, 0x1C00, f, 0, 0)` is not in `RL`. In the ordinary case (producer interrupted after the first send) the arrival state is in `QOfin` immediately, hence `runsTo` succeeds; here it is not. Tightening `ProlIrqU` to reachable states changes nothing: the obstruction is in the goal, not in the set of `u`. (The defect is not mechanised as a refutation; the argument is structural, from reading `KOutQO.good2L_pre_armedQIFI`, `KOutQJ.autoQI_irq`, `KOutQN.irq_post_autoQI`.)
+
+**The right invariant.** `QOfinD := QOfin ∨ AX0 ∨ AXs`, `SysInvQOD s := runsTo XSI s QOfinD`, where:
+- `AX0`: producer current in the prologue, before the first send: `QInfoAX cs_img` plus `QQIF`; it contains the initial state.
+- `AXs`: consumer (t = 1) or relay (t = 2) current, producer saved in the prologue (`ctxw ctxs 0 32 = pcZ n`, `ProlPc n`, saved registers with `ProlRegs`), log `outlog 0`, empty queues, tuple in `RchX t f cp f rp f 0 0`.
+
+Tuples (module `proofs/kernel/KHwOutD.v`, **compiled, axiom-free**): `RLX0` = {`(0,f,0x3000,f,0x1C00,f,0,0)`, `(1,f,0x3000,f,0x1C00,f,0,0)`, `(2,f,0x3068,f,0x1C00,f,0,0)`}, none in `RL` (`RLX0_not_in_RL`); `RchX_nxt`: an interrupt-free turn leads into `RL ++ RLX0`; `RchX_irq`: a lost producer turn maps `RchX 0` to `RchX 1`; `init_in_RchX`, `RchA_RchX`: non-vacuity on the initial state (`init_not_in_RL` bypassed).
+
+Transitions to prove: `AX0` →(interrupt)→ `AXs` t=1; `AX0` →(first send)→ `QOfin` (exists: `KUConProlQI.case_QPSAX`, `prolA_preQIFX`); `AXs` t=1 → `AXs` t=2 (`nxt`: `(2,f,0x3068,f,0x1C00)`); `AXs` t=2 → `AX0` with `RchA cp rp` (`(0,f,0x3068,f,0x1C10,f,0,0)` is the first line of `RL`). The final result follows without `H_prol_irqoff`: `hinvQOD_reset` (the initial state is already in `AX0`), `sysinvQOD_step`, `sysinvQOD_log`, then `hw_system_Q_out` with no hypothesis; lots A and C plug back in by renaming `HInvQO` to `HInvQOD`.
+
+**Remaining (hand-over state; none of the following is written):**
+1. `irq_post_AXs`: the interrupt entry on `QInfoAX` leads to `AXs` t=1. Model: `KOutQJ.autoQI_irq` (l.69) and `KOutQN.irq_post_autoQI` (l.283); the `IrqBody`/`IrqExtra` contracts are already supplied by `irq_obligation` (see `KOutQO.good2L_pre_armedQIFI`, `irq` branch); the producer `PCtxW` field is replaced by the prologue context.
+2. Consumer and relay turns from `AXs`: copies of `KOutQL.cons_next` (l.209) and of the relay lemma, with the producer datum replaced; the `UT`s are those of `KHwOutQ.good2L_pre_offQIF` (consumer branch, l.171).
+3. Producer resumption: from the relay's arrival state, `QInfoAX` (`PmpAny`, `UHi`, `NextPc`, `ProlRegs` from the saved context); then `prolA_QO` without `HP` (interrupt → 1, send → `QOfin`).
+4. `sysinvQOD_step` (model `KHwOutQ.sysinvQO_step`, l.224), `sysinvQOD_log` (l.265), `hinvQOD_*`, `hw_system_Q_out_D`, `Print Assumptions`.
+5. Second part: `KResetN` recounted (`KernelBootN`, `KResetN.boot_RTN`, 26 steps, entry stub 0xDC): not started.
+Estimate: 3 to 4 sessions; the `AXs` turns module is the heaviest (Qed of 10 to 30 minutes).
