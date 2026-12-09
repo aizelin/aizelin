@@ -14,7 +14,7 @@ Open Scope Z_scope.
     Calcul sur la liste de mots seulement (jamais la carte de 32 768 octets). *)
 Definition wat (a : Z) : Z := nth (Z.to_nat (a / 4)) img_words (-1).
 
-Example smoke_img_len : Z.of_nat (length img_words) = 8192 := ltac:(vm_compute; reflexivity).
+Example smoke_img_len : Z.of_nat (length img_words) = 16384 := ltac:(vm_compute; reflexivity).
 (* boot.s, adresse 0 : addi sp, zero, 0x100 *)
 Example smoke_img_boot : wat 0 = 268436115 := ltac:(vm_compute; reflexivity). (* MUT:image-mot-boot *)
 (* tremplin (0x250..0x278), mot de 0x270 *)
@@ -31,15 +31,15 @@ Example smoke_reset_pmp : h_pmpcfg0 h_reset = 0 /\ h_pmpaddr0 h_reset = 0 := con
 Theorem smoke_reset_premises :
   @hw_okM 32 h_reset /\ MieR (of_hw h_reset) Machine /\
   compiler.regs_initialized.regs_initialized (@riscvRegsInit KCompile.localsL32) /\
-  List.incl xs_img2 (Consistency.kamiXAddrs 12) (* MUT:xaddrs-taille *) /\
-  riscvMemInit 15 img_vec = img_mem.
+  List.incl xs_img2 (Consistency.kamiXAddrs 14) (* MUT:xaddrs-taille *) /\
+  riscvMemInit 16 img_vec = img_mem.
 Proof.
   refine (conj (conj hw_ok_reset eq_refl) (conj mie_reset (conj regs_init_kami (conj xs_img2_kami riscvMemInit_img)))).
 Qed.
 
 (** ** D. La conclusion de [hw_system_Q_out] au reset réel : [HInvQO] de l'état de reset, sous la seule [H_prol_irqoff].
     Si cette hypothèse était fausse, le théorème serait vide : on ne peut pas l'instancier ici (voir la doc). *)
-Definition smoke_kreset := @s_reset KCompile.localsL32 KCompile.mem32 12 15 img_vec.
+Definition smoke_kreset := @s_reset KCompile.localsL32 KCompile.mem32 14 16 img_vec.
 
 Theorem smoke_hinvQO_reset (HP : H_prol_irqoff) : HInvQO smoke_kreset.
 Proof. exact (hinvQO_reset HP). Qed.
