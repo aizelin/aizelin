@@ -30,7 +30,8 @@ Branche `j6b` (worktree `D:\<racine>\RISC-V-j6b`), partie de `irq-phase2` (d7f32
 ## Prochain pas
 1. F (conception puis `KMemHi`/`KHiNone`/...), puis lever `KHwIrq.static_ok` (lot irq) pour compiler C ; `t6-gen.sh --update` déjà fait. E reporté au jalon 7.
 
-- Non relancés à `IADDR=14` : `bram_ns.v` (index de 10 bits) et les tâches sched/NI/fid-miter (`formal-sched*.sh`, `formal-ni.sh`, `fid-miter.sh`) ; `formal-system.sh` RAPIDE et `formal-t6.sh` (2^8, 2^9) passent.
+- Formel à `IADDR=14` (2026-12-09, branche `formal-iaddr14`, outils : `scripts/formal-sched-parts.sh`, `scripts/fid-miter.sh`, `SAT_TMO=10800`, `T=5400`) : l'ordonnanceur de `bsc` est prouvé par parties — les 7 parties SAT passent (`B:proc_m8_eEpoch` 2 036 s, `A:proc_m10_modifyPc` 2 766 s, `B:proc_m7_pff_rv` 923 s, `B:proc_m10_pc` 1 563 s, `B:proc_m2_btbTags` 2 467 s, `B:proc_m2_btbTargets` 3 361 s, `B:proc_m2_btbValid` 4 182 s) ; les parties yices passent (journal `~/f14-parts.log`). Miters de fidélité : les règles `pgmInitRs`, `pgmInitRsEnd` et `instFetchRq` n'ont pas de verdict (`sby` interrompu par `T=5400`, rc=124, deux essais, ~5 710 s) ; les autres règles relancées passent. Restent à faire : ces trois miters avec un budget plus grand (ou découpage des assertions) ; `formal-ni.sh` et `bram_ns.v` (index de 10 bits) non relancés.
+- Passent aussi : `formal-system.sh` RAPIDE et `formal-t6.sh` (2^8, 2^9).
 
 ## Pièges
 - `formal-system.sh` demande `FORMAL_TOOLS=~/oss-cad-suite`, `B=` un arbre bedrock2 construit, et une copie de `scripts`, `verif`, `hw` (le script cherche `hw/rtl/clint.v`) ; sous git-bash, `MSYS_NO_PATHCONV=1` devant `wsl`.

@@ -29,7 +29,8 @@ Branch `j6b` (worktree `D:\<racine>\RISC-V-j6b`), cut from `irq-phase2` (d7f3212
 ## Next step
 1. F (design, then `KMemHi`/`KHiNone`/...), then lift `KHwIrq.static_ok` (irq batch) so that C compiles; `t6-gen.sh --update` already done. E deferred to milestone 7.
 
-- Not rerun at `IADDR=14`: `bram_ns.v` (10-bit index) and the sched/NI/fid-miter tasks (`formal-sched*.sh`, `formal-ni.sh`, `fid-miter.sh`); `formal-system.sh` RAPIDE and `formal-t6.sh` (2^8, 2^9) pass.
+- Formal at `IADDR=14` (2026-12-09, branch `formal-iaddr14`; tools: `scripts/formal-sched-parts.sh`, `scripts/fid-miter.sh`, `SAT_TMO=10800`, `T=5400`): the `bsc` scheduler is proved by parts — all 7 SAT parts pass (`B:proc_m8_eEpoch` 2,036 s, `A:proc_m10_modifyPc` 2,766 s, `B:proc_m7_pff_rv` 923 s, `B:proc_m10_pc` 1,563 s, `B:proc_m2_btbTags` 2,467 s, `B:proc_m2_btbTargets` 3,361 s, `B:proc_m2_btbValid` 4,182 s); the yices parts pass (log `~/f14-parts.log`). Fidelity miters: rules `pgmInitRs`, `pgmInitRsEnd` and `instFetchRq` have no verdict (`sby` stopped by `T=5400`, rc=124, two attempts, ~5,710 s); the other rules rerun pass. To do: these three miters with a larger budget (or split assertions); `formal-ni.sh` and `bram_ns.v` (10-bit index) not rerun.
+- Also passing: `formal-system.sh` RAPIDE and `formal-t6.sh` (2^8, 2^9).
 
 ## Pitfalls
 - `formal-system.sh` needs `FORMAL_TOOLS=~/oss-cad-suite`, `B=` a built bedrock2 tree, and a copy of `scripts`, `verif`, `hw` (the script looks for `hw/rtl/clint.v`); under git-bash, put `MSYS_NO_PATHCONV=1` before `wsl`.
