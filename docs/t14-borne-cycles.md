@@ -19,7 +19,7 @@ La composition (cycle d'horloge → règle de Kami → pas de la spécification)
 | `kernel_trap_compiled_N` | `KKernelCost`, `KKernelCostLog` | le noyau compilé s'exécute en `KERNEL_COST_B capn = 2 466 + 133 · capn` pas de la plateforme de base (borne du modèle de coût de bedrock2, large : mesure 331 au plus) |
 | `p4mm_hwsimR`, `p4mm_cycles_bound` | `KamiHwSim`, `KernelHwSim` | une trace de `p4mm` est une simulation de la spécification (`HwSimR`) ; avec un cycle `cyc` par pas et `Hgap_K`, un état de la spécification qui atteint `P` en `n` pas est atteint en `9 n` cycles |
 | `loaded_stable` | `KamiHwLoaded` | « chargé reste chargé » : `pgmInit`/`pgmInitEnd` exigent `pinit` faux, les sept règles d'exécution et `irqSample` ne le changent pas |
-| `reset_boot_steps` | `KResetN` | de tout état de reset, `boot.s` atteint `GoodO 0` en 23 pas de spécification |
+| `reset_boot_steps` | `KResetN` | de tout état de reset, `boot.s` atteint `GoodO 0` en 26 pas de spécification |
 | `hw_served` | `KServed` | toute trace de `p4mm` depuis la mise sous tension est reliée à une machine dont la mémoire n'a que des adresses < 32 768 (fenêtre RAM de `system.v`) et dont le journal est un `outlog j` (écritures au port seulement) ; `KernelDom.sat_dom` en est le cœur |
 | `hw_char_cycles` | `KHwCycles` | voir §3 |
 | `full_gap_prove` | `verif/formal/top_gap_props.v` | (M), induction sur `mkTop.v` avec le vrai `system.v` : `f_gap ≤ 8` après le chargement, tant qu'aucune requête ne vise une adresse non servie par `system.v` (`f_lost`) |
@@ -41,7 +41,7 @@ Le timer est un oracle : la machine ombre a les interruptions désactivées, la 
 
 ## 4. Ce qui reste ouvert
 
-**Du reset au premier caractère.** Aucun théorème unique ne compose démarrage, chargement et `hw_char_cycles`. Les morceaux : `boot.s` compté en 23 pas (Rocq) ; le chargement, borné par `full_load_prove` (intervalle entre deux événements de chargement, pas le chargement comme théorème Rocq) composé à la main avec la mesure `MuIs` de `KamiHwProg` (au plus `2 · 4096 + 2` règles), soit au plus `4 · (2 · 4096 + 2)` cycles (mesuré : ≈ 4 105) ; puis `hw_char_cycles`. Le lien de ces propriétés Verilog avec les mesures Rocq est de même nature que `Hgap_K` (T3).
+**Du reset au premier caractère.** Aucun théorème unique ne compose démarrage, chargement et `hw_char_cycles`. Les morceaux : `boot.s` compté en 26 pas (Rocq) ; le chargement, borné par `full_load_prove` (intervalle entre deux événements de chargement, pas le chargement comme théorème Rocq) composé à la main avec la mesure `MuIs` de `KamiHwProg` (au plus `2 · 4096 + 2` règles), soit au plus `4 · (2 · 4096 + 2)` cycles (mesuré : ≈ 4 105) ; puis `hw_char_cycles`. Le lien de ces propriétés Verilog avec les mesures Rocq est de même nature que `Hgap_K` (T3).
 
 **`Hgap_K`.** L'écart avec la propriété SymbiYosys n'est pas un renommage : `f_retire` de `top_gap_props.v` compte `repLd`, `repLdZ`, `repSt`, `reqLdF`, `reqStF`, `wbNm`, `wbNmZ` (règles de `mkTop.v`), alors que le `retiring` de Kami (`KamiPipeProg`) compte `wbNm`, `wbNmZ`, `reqLdF`, `reqStF`, `processLd`, `processSt` ; les deux dernières sont des règles de la mémoire, que `system.v` réalise et que `mkTop.v` n'a pas. `Hgap_K` se réduit à un énoncé unique `HgapHw`, conjonction de :
 

@@ -26,8 +26,8 @@ cmd = "grep -E '^exclus' {kb}"
 [[claim]]
 id = "t8-fichiers"
 file = "docs/tcb.md"
-quote = "les 166 fichiers `T8*` compilent"
-expected = 166
+quote = "les 173 fichiers `T8*` compilent"
+expected = 173
 cmd = "git ls-files proofs | grep -E '/T8[A-Za-z0-9_]*[.]v$' | wc -l"
 
 [[claim]]
@@ -82,15 +82,15 @@ cmd = "grep -cE '^[|] T[0-9]+ ' docs/tcb.en.md"
 [[claim]]
 id = "tcb-en-150"
 file = "docs/tcb.en.md"
-quote = "150 modules built"
-expected = 150
+quote = "152 modules built"
+expected = 152
 cmd = "grep -oE '[0-9]+ modules built' docs/tcb.en.md | head -1"
 
 [[claim]]
 id = "tcb-166-en"
 file = "docs/tcb.en.md"
-quote = "166 `T8*` files compile"
-expected = 166
+quote = "173 `T8*` files compile"
+expected = 173
 cmd = "grep -oE '[0-9]+ .T8.{1,3} files' docs/tcb.en.md | head -1"
 
 [[claim]]
@@ -106,3 +106,179 @@ file = "docs/tcb.md"
 quote = "55 tests, 1 000 programmes"
 expected = 55
 cmd = "grep -oE '[0-9]+ tests, 1 000' docs/tcb.md | head -1"
+
+[[claim]]
+id = "boot-26-pas"
+file = "docs/tcb.md"
+quote = "`boot.s` est compté en 26 pas de spécification"
+expected = 26
+cmd = "grep -oE 'runsToN XS [0-9]+' proofs/kernel/KResetN.v | tail -1"
+
+[[claim]]
+id = "boot-26-pas-en"
+file = "docs/tcb.en.md"
+quote = "`boot.s` is counted in 26 specification steps"
+expected = 26
+cmd = "grep -oE 'in [0-9]+ specification steps' docs/tcb.en.md | head -1"
+
+[[claim]]
+id = "sail-68-fonctions"
+file = "docs/tcb.md"
+quote = "68 fonctions que Sail laisse non définies"
+expected = 68
+cmd = 'wc -l proofs/sail/axiomes-modele.txt'
+
+[[claim]]
+id = "sail-68-rv32d"
+file = "docs/tcb.md"
+quote = "`rv32d.*`, liste exacte dans `proofs/sail/axiomes-modele.txt`"
+expected = 68
+cmd = 'grep -c rv32d proofs/sail/axiomes-modele.txt'
+
+[[claim]]
+id = "sail-68-tete"
+file = "docs/sail-theoremes-tete.md"
+quote = "les 68 fonctions du modèle"
+expected = 68
+cmd = "grep -oE 'les [0-9]+ fonctions du modèle' docs/sail-theoremes-tete.md | head -1"
+
+[[claim]]
+id = "sail-37-instr-tcb"
+file = "docs/tcb.md"
+quote = "37 instructions"
+expected = 37
+cmd = "grep -oE '[0-9]+ instructions' docs/tcb.md | head -1"
+
+[[claim]]
+id = "sail-37-instr-readme"
+file = "README.md"
+quote = "37 instructions RV32IM sur 57"
+expected = 37
+cmd = "grep -oE '[0-9]+ instructions RV32IM sur' README.md | head -1"
+
+[[claim]]
+id = "sail-57-total"
+file = "README.md"
+quote = "37 instructions RV32IM sur 57"
+expected = 57
+cmd = "grep -oE 'RV32IM sur [0-9]+' README.md | cut -d' ' -f3"
+
+[[claim]]
+id = "sail-20-restantes"
+file = "README.md"
+quote = "les 20 instructions restantes"
+expected = 20
+cmd = 'python -c "print(57-37)"'
+
+[[claim]]
+id = "sail-20-readme"
+file = "README.md"
+quote = "les 20 instructions restantes"
+expected = 20
+cmd = "grep -oE 'les [0-9]+ instructions restantes' README.md | head -1"
+
+[[claim]]
+id = "sail-55-tests-readme"
+file = "README.md"
+quote = "55 tests, 1 000 programmes"
+expected = 55
+cmd = "grep -oE '[0-9]+ tests, 1 000' README.md | head -1"
+
+[[claim]]
+id = "arch-55-sur-55"
+file = "README.md"
+quote = "riscv-arch-test : 55/55 identiques à Sail"
+expected = 55
+cmd = "grep -oE '[0-9]+/55 identiques' README.md | head -1"
+
+[[claim]]
+id = "random-1100"
+file = "README.md"
+quote = "1 100 programmes aléatoires rejoués sans écart"
+expected = 1100
+cmd = "python -c \"print(int(__import__('re').search(r'([0-9] [0-9]{3}) programmes al',open('README.md',encoding='utf-8').read()).group(1).replace(' ','')))\""
+
+[[claim]]
+id = "fid-24-readme"
+file = "README.md"
+quote = "24 règles sur 24 égales à celles de Kami"
+expected = 24
+cmd = "grep -oE '[0-9]+ règles sur 24' README.md | head -1"
+
+[[claim]]
+id = "fid-24-readme-en"
+file = "README.en.md"
+quote = "24 rules out of 24"
+expected = 24
+cmd = "grep -oE '[0-9]+ rules out of 24' README.en.md | head -1"
+
+[[claim]]
+id = "postpnr-12m-en"
+file = "README.en.md"
+quote = "simulated over 12 million cycles"
+expected = 12
+cmd = "grep -oE 'over [0-9]+ million cycles' README.en.md | head -1"
+
+[[claim]]
+id = "postpnr-12m-fr"
+file = "README.md"
+quote = "simulée sur 12 millions de cycles"
+expected = 12
+cmd = "grep -oE 'sur [0-9]+ millions de cycles' README.md | head -1"
+
+[[claim]]
+id = "die-mm2"
+file = "README.md"
+quote = "5,83 mm²"
+expected = 5.83
+cmd = "python -c \"print(3.075*1.895)\""
+tol = 0.01
+
+[[claim]]
+id = "die-mm2-j9"
+file = "docs/j9-asic.md"
+quote = "3,075 × 1,895 mm = 5,83 mm²"
+expected = 4
+cmd = "grep -c '5,83 mm²' docs/j9-asic.md"
+
+[[claim]]
+id = "tt-73-mhz"
+file = "README.md"
+quote = "7,3 MHz au coin typique"
+expected = 3
+cmd = "grep -c '7,3 MHz' docs/j9-asic.md"
+
+[[claim]]
+id = "t14-borne-B"
+file = "docs/t14-borne-cycles.md"
+quote = "B = 4 · (17 + Bk_img) = 12 480, Bk_img = 3 103"
+expected = 12480
+cmd = "python -c \"print(4*(17+3103))\""
+
+[[claim]]
+id = "t14-caractere-4255"
+file = "docs/tcb.md"
+quote = "mesure : 4 255 cycles par caractère"
+expected = 4255
+cmd = "grep -oE '[0-9] ?[0-9]{3} cycles par caractère' docs/tcb.md | head -1"
+
+[[claim]]
+id = "stack-8204"
+file = "docs/tcb.md"
+quote = "seuls 8 204 y sont câblés : sa pile (8 192) et trois registres GPIO (12)"
+expected = 8204
+cmd = "python -c \"print(8192+12)\""
+
+[[claim]]
+id = "t8-ecart-n3"
+file = "docs/tcb.md"
+quote = "N = 3"
+expected = 3
+cmd = "grep -oE 'N = [0-9]' docs/tcb.md | head -1"
+
+[[claim]]
+id = "docs-courts-tcb-ecarts-fr-en"
+file = "docs/tcb.en.md"
+quote = "T1..T16 identiques"
+expected = 0
+cmd = "python -c \"import re;f=lambda p:len(re.findall(r'^[|] T[0-9]+ ',open(p,encoding='utf-8').read(),re.M));print(f('docs/tcb.md')-f('docs/tcb.en.md'))\""

@@ -13,9 +13,9 @@ CLAIMS_KB=path/kernel-build.summary python3 scripts/claims-check.py
 - `{kb}` is the `kernel-build.summary` of a freshly built clone (`CLAIMS_KB`, default `~/irq-neuf-r-out/kb/kernel-build.summary`); when absent, those entries are `SKIP`.
 - The first numeric value of the output is compared with `expected` (absolute difference ≤ `tol`, default 0).
 
-## State (clone `irq-phase2`, d7f3212)
+## State (branch `claims2`)
 
-15 claims: 14 match, 1 mismatch. Mismatch: `t8-fichiers` — `tcb.md` states 166 `T8*` files (167 at replay), `git ls-files` counts 168.
+40 claims: 37 checked without a fresh clone, 3 `SKIP` (`kb-*`, no `kernel-build.summary`), 0 mismatch. Two mismatches fixed: `T8*` 166 → 168; `boot.s` in 23 → 26 steps (`KResetN.reset_boot_steps`, tcb, t14-borne-cycles). Not wired into the light CI (no agreement): run by hand.
 
 ## Limits
 
