@@ -5,6 +5,7 @@
 #   OPAM=<clone dont env/versions.env donne le switch opam, défaut ~/risc-v-mf>
 # Usage : scripts/fid-gen.sh [--coq-seul | --controle | --retraits]   (--retraits : + FidARwb et FidComposeWb)
 set -e
+set -o pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 FID=${FID:-$HOME/fid-dev}; R=${R:-$HOME/risc-v-fresh17}; OPAM=${OPAM:-$HOME/risc-v-mf}
 B=$R/deps/bedrock2
@@ -20,7 +21,7 @@ done
 # (FidSVCheck) non plus.
 for f in FidReadTable FidReadDecl FidReadLine FidReadProg FidSVCheck; do
   ok="^$"; [ "$f" = FidReadProg ] && ok="^Eqdep.Eq_rect_eq.eq_rect_eq :"
-  if grep -E "^[A-Za-z_.0-9']+ :" "$f.log" | grep -Ev "$ok" | grep -q .; then
+  if [ -n "$(grep -E "^[A-Za-z_.0-9']+ :" "$f.log" | grep -Ev "$ok" || true)" ]; then
     echo "axiome inattendu dans $f :"; grep -A6 "^Axioms:" "$f.log"; exit 1; fi
   grep -q "Closed under the global context" "$f.log" || { echo "$f : pas de « Closed under the global context »"; exit 1; }
 done

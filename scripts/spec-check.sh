@@ -14,6 +14,7 @@
 # STAMP=1 : écrit dans chaque trace qui concorde une ligne d'en-tête « # spec … », affichée par Aizelin Lab.
 # Sortie 0 si toutes les traces concordent.
 set -e
+set -o pipefail
 ROOT=${1:-$HOME/risc-v}
 shift || true
 B=$ROOT/deps/bedrock2

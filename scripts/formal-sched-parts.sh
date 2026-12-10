@@ -10,6 +10,7 @@
 # Résultat : $OUT/parts.txt, une ligne « verdict durée assertion [solveur] » par tâche (PASS, FAIL, TIMEOUT) ; code de sortie 1
 # si une tâche n'est pas PASS (hors MUTE).
 set -e
+set -o pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 w=${OUT:-$root/tmp/formal-sched-parts}
 FORMAL_TOOLS=${FORMAL_TOOLS:-$HOME/formal-tools/inst}

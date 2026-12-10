@@ -3,6 +3,7 @@
 # (scripts/formal-sched.py), voir scripts/formal-tc.py et docs/temps-constant-cadrage.md.
 # Usage : scripts/formal-tc.sh [taches]   GEN=<dossier de mkTop.v> OUT=<dossier>   taches : tc_alu tc_alu_mut_div tc_alu_nocontract ...
 set -e
+set -o pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 w=${OUT:-$root/tmp/formal-tc}
 export PATH="${FORMAL_TOOLS:-$HOME/formal-tools/inst}/bin:$PATH"
@@ -91,5 +92,5 @@ ns_csr_na.v
 m_csr_na.v
 EOS
 rc=0; sby -f tc.sby ${@} > sby.out 2>&1 || rc=$?
-grep -E "DONE|Assert failed|ERROR|Elapsed clock" sby.out | sed 's/^SBY *[0-9:]* //'
+{ grep -E "DONE|Assert failed|ERROR|Elapsed clock" sby.out || true; } | sed 's/^SBY *[0-9:]* //'
 exit $rc

@@ -15,6 +15,7 @@
 #   LONG=1 : ajoute m_patch12 (égalité patché/origine à 12 bits, neuf minutes)
 #   Sortie : OUT/mkMCheck_formal.v, OUT/mkMCheck_mut.v, OUT/mkMulDivW_*.v, OUT/m_<tâche>/, résumé sur stdout.
 set -e
+set -o pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 w=${OUT:-$root/tmp/formal-m}
 FORMAL_TOOLS=${FORMAL_TOOLS:-$HOME/formal-tools/inst}
@@ -71,7 +72,8 @@ cp "$root/verif/formal/m.sby" "$root/verif/formal/divdef.v" "$root/verif/formal/
 echo "== sby $(date +%T) (yosys $(yosys -V | cut -d' ' -f2), $(yices-smt2 --version | head -1)) : $tasks"
 rc=0
 # shellcheck disable=SC2086
-sby -f m.sby $tasks 2>&1 | grep -E "^SBY.*(DONE|FAIL|PASS|ERROR|Assert|summary|BMC|Checking)|^(ERROR|Error)" | sed 's/^SBY *[0-9:]* //' || rc=${PIPESTATUS[0]}
+sby -f m.sby $tasks > sby.out 2>&1 || rc=$?   # le code de sby est le verdict (jamais celui de grep/sed)
+{ grep -E "^SBY.*(DONE|FAIL|PASS|ERROR|Assert|summary|BMC|Checking)|^(ERROR|Error)" sby.out || true; } | sed 's/^SBY *[0-9:]* //'
 echo "== résumé"
 for d in m_*; do test -d "$d" && printf "%-12s %s\n" "$d" "$(grep -h "DONE\|^summary: \(Elapsed\|engine\)" "$d/logfile.txt" 2>/dev/null | tail -1 | sed 's/^SBY *[0-9:]* //')"; done
 exit $rc

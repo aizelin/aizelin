@@ -10,6 +10,7 @@ ulimit -c 0
 # tests/dump/constructeurs-elimines.txt avec la raison).  Un constructeur attendu et absent est un trou de test.
 # Prérequis : CompCert patché (scripts/setup-compcert.sh).  Usage : scripts/t8-dump-coverage.sh   (CCDIR, OUT)
 set -e
+set -o pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CCDIR=${CCDIR:-$HOME/compcert}; OUT=${OUT:-$HOME/t8-dump-coverage}
 rm -rf "$OUT"; mkdir -p "$OUT"; cp "$root"/tests/dump/*.c "$root"/sw/user/*.c "$root"/sw/user/*.h "$OUT"/; cd "$OUT"

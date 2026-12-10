@@ -13,4 +13,4 @@ W=$(mktemp -d); cp "$root/verif/t4/MulModel.v" "$W/"
 cd "$W" && out=$("$ROCQ" compile MulModel.v 2>&1); rc=$?
 echo "$out" | grep -v "^Warning\|deprecated\|^Use \"From\|^for compat\|^File \""
 rm -rf "$W"
-[ $rc -eq 0 ] && echo "$out" | grep -q "Closed under the global context" && echo "PASS" || { echo "FAIL"; exit 1; }
+[ $rc -eq 0 ] && grep -q "Closed under the global context" <<<"$out" && echo "PASS" || { echo "FAIL"; exit 1; }
