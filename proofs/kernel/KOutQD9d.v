@@ -144,5 +144,5 @@ Section StepQD9d.
       refine (IrqOffI_not_taken b u' _ Ht).
       destruct HO as (HO1 & HO2).
       exact (conj (eq_trans (f_equal r_mtie Hcs) HO1) (eq_trans (f_equal r_msie Hcs) HO2)).
-  Admitted.
+  Qed.
 End StepQD9d.
