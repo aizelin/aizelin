@@ -121,6 +121,31 @@ Definition GoodXbase (k : nat) (s : MPrivMachine) : Prop :=
     (W2N curp <> 0%nat -> USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8)) /\
     RiscvMachine.getLog m0 = outlog k /\ AutoXI k curp ctxs qs m0.
 
+(** Lien d'arrivée : le multiplet [a] de [RchX] est celui du couple (processus courant, état) ; [GoodXbaseT k a s] = [GoodXbase k s] avec le multiplet nommé.
+    Les lemmes de tour concluent avec [a = nxt (multiplet de départ)] (cf. [RchX_nxt] de KHwOutD : [nxt a] reste dans [RL ++ RLX0]). *)
+Definition AutoXT (k : nat) (curp : word) (ctxs : list word) (qs : list (list word * list word))
+  (m0 : RiscvMachine.RiscvMachine) (a : TT) : Prop :=
+  match a with (t, py, cp, hv, rp, rv, q0n, q1n) =>
+    t = W2N curp /\ RchX t py cp hv rp rv q0n q1n /\ QIfldX k curp ctxs qs m0 py cp hv rp rv q0n q1n end.
+
+Definition GoodXbaseT (k : nat) (a : TT) (s : MPrivMachine) : Prop :=
+  exists curp ctxs qs R m0 mc0 h0,
+    s = mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User /\ Dyn imgP curp ctxs qs R m0 mc0 h0 /\
+    PmpAny h0 /\ UHi (RiscvMachine.getMem m0) /\
+    RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4) /\
+    CtxAllI (pr_npn imgP) 0%nat ctxs /\ PmpPc (RiscvMachine.getPc m0) h0 /\
+    (W2N curp <> 0%nat -> USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8)) /\
+    RiscvMachine.getLog m0 = outlog k /\ AutoXT k curp ctxs qs m0 a.
+
+Lemma GoodXbaseT_GoodXbase k a s : GoodXbaseT k a s -> GoodXbase k s.
+Proof.
+  intros (curp & ctxs & qs & R & m0 & mc0 & h0 & H1 & H2 & H3 & H4 & H5 & H6 & H7 & H8 & H9 & H10).
+  destruct a as [ [ [ [ [ [ [t py] cp] hv] rp] rv] q0n] q1n]. destruct H10 as (Ht & HR & HQ). subst t.
+  exists curp, ctxs, qs, R, m0, mc0, h0.
+  refine (conj H1 (conj H2 (conj H3 (conj H4 (conj H5 (conj H6 (conj H7 (conj H8 (conj H9 _))))))))).
+  exists py, cp, hv, rp, rv, q0n, q1n. exact (conj HR HQ).
+Qed.
+
 Lemma mk_goodX k' curp' ctxs' qs' R' m mc h2 py cp hv rp rv q0n q1n :
   Dyn imgP curp' ctxs' qs' R' m mc h2 -> PmpAny h2 -> UHi (RiscvMachine.getMem m) ->
   RiscvMachine.getNextPc m = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4) ->
@@ -133,6 +158,24 @@ Proof.
   refine (conj eq_refl (conj H1 (conj H2 (conj H3 (conj H4 (conj H5 (conj H6 (conj H7 (conj H8 _))))))))).
   exists py, cp, hv, rp, rv, q0n, q1n. exact (conj H9 H10).
 Qed.
+
+Lemma mk_goodXT {a} k' curp' ctxs' qs' R' m mc h2 py cp hv rp rv q0n q1n :
+  Dyn imgP curp' ctxs' qs' R' m mc h2 -> PmpAny h2 -> UHi (RiscvMachine.getMem m) ->
+  RiscvMachine.getNextPc m = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4) ->
+  CtxAllI (pr_npn imgP) 0%nat ctxs' -> PmpPc (RiscvMachine.getPc m) h2 ->
+  (W2N curp' <> 0%nat -> USt3 (RiscvMachine.getPc m) (getReg (RiscvMachine.getRegs m) 1) (getReg (RiscvMachine.getRegs m) 8)) ->
+  RiscvMachine.getLog m = outlog k' -> RchX (W2N curp') py cp hv rp rv q0n q1n -> QIfldX k' curp' ctxs' qs' m py cp hv rp rv q0n q1n ->
+  (W2N curp', py, cp, hv, rp, rv, q0n, q1n) = a ->
+  GoodXbaseT k' a (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h2) User).
+Proof.
+  intros H1 H2 H3 H4 H5 H6 H7 H8 H9 H10 Ha. subst a. exists curp', ctxs', qs', R', m, mc, h2.
+  refine (conj eq_refl (conj H1 (conj H2 (conj H3 (conj H4 (conj H5 (conj H6 (conj H7 (conj H8 _))))))))).
+  exact (conj eq_refl (conj H9 H10)).
+Qed.
+
+Ltac lkX Hc Hcur := rewrite ?Hcur, ?Hc; cbv beta iota delta [nxt];
+  first [ reflexivity | rewrite ?Bool.andb_false_r; reflexivity
+        | (match goal with H : ?c <> _ |- context [Z.eqb ?c _] => rewrite (proj2 (Z.eqb_neq _ _) H); reflexivity end) ].
 
 Lemma QIX_c2 k curp ctxs qs m0 py cp hv rp rv q0n q1n :
   W2N curp = 2%nat -> RiscvMachine.getPc m0 = pcZ rp -> (rp = 0x1C10 -> getReg (RiscvMachine.getRegs m0) 11 = rvreg k hv q1n rv) ->
@@ -223,7 +266,7 @@ Lemma case_XR k curp ctxs qs R m0 mc0 h0 t s' py cp hv rp rv q0n q1n :
   Dyn imgP curp ctxs qs R m0 mc0 h0 -> W2N curp = 1%nat -> RchX 1%nat py cp hv rp rv q0n q1n -> cp <> 0x3068 ->
   QIfldX k curp ctxs qs m0 py cp hv rp rv q0n q1n ->
   TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t ->
-  logOf s' = outlog k -> NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbase k s'.
+  logOf s' = outlog k -> NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbaseT k (nxt (W2N curp, py, cp, hv, rp, rv, q0n, q1n)) s'.
 Proof.
   intros HD Hc HR Hcp HQ HTV Hlog HNW.
   destruct (RchX_facts _ _ _ _ _ _ _ _ HR) as (_ & Hq0n & Hq1n & Hcp3 & HP3 & Hhv & _).
@@ -256,8 +299,8 @@ Proof.
       destruct (agree_recv ctxs' E qs' qs (msgw (ic k)) Hag Hq1v) as (A & B & C & D). exact (conj A (conj B (conj C D))). }
   destruct Hnew as (Hq1' & Hq0' & H11' & Hl).
   subst s'.
-  refine (mk_goodX k curp' ctxs' qs' R' m mc h2 py 0x3068 (Nat.ltb 0 q1n) rp rv q0n 0%nat HD' Hpm Hhi Hnp HCI
-            (Hpp ltac:(rewrite Hcur'; lia)) Hu Hlg _ _).
+  match goal with |- GoodXbaseT _ ?a0 _ => refine (mk_goodXT (a := a0) k curp' ctxs' qs' R' m mc h2 py 0x3068 (Nat.ltb 0 q1n) rp rv q0n 0%nat HD' Hpm Hhi Hnp HCI
+            (Hpp ltac:(rewrite Hcur'; lia)) Hu Hlg _ _ ltac:(lkX Hc Hcur')) end.
   - rewrite Hcur'. exact (RchX_CR py cp hv rp rv q0n q1n HR Hcp).
   - refine (QIX_c2 k curp' ctxs' qs' m py 0x3068 (Nat.ltb 0 q1n) rp rv q0n 0%nat Hcur' _ _ _ _ _ _ _).
     + rewrite Hpc, Hcur'. kp Hkeep 2%nat 32%nat. rewrite (HEo 2%nat 32%nat ltac:(lia) ltac:(lia)), Hc2. exact (al_pp rp HP3).
@@ -274,7 +317,7 @@ Lemma case_XH k curp ctxs qs R m0 mc0 h0 t s' py hv rp rv q0n q1n :
   QIfldX k curp ctxs qs m0 py 0x3068 hv rp rv q0n q1n -> RiscvMachine.getLog m0 = outlog k ->
   TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t ->
   logOf s' = phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0) ->
-  NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbase (k + b2n hv) s'.
+  NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbaseT (k + b2n hv) (nxt (W2N curp, py, 0x3068, hv, rp, rv, q0n, q1n)) s'.
 Proof.
   intros HD Hc HR HQ Hl0 HTV Hlog HNW.
   destruct (RchX_facts _ _ _ _ _ _ _ _ HR) as (_ & Hq0n & Hq1n & Hcp3 & HP3 & _).
@@ -299,8 +342,8 @@ Proof.
   rewrite (decode_yield E 1 (eq_trans E17 H17)) in Hag.
   destruct (agree_yield ctxs' E qs' qs 1 Hag) as (Hq0' & Hq1' & Hloc).
   subst s'.
-  refine (mk_goodX (k + b2n hv) curp' ctxs' qs' R' m mc h2 py 0x3078 false rp rv q0n q1n HD' Hpm Hhi Hnp HCI
-            (Hpp ltac:(rewrite Hcur'; lia)) Hu Hlg _ _).
+  match goal with |- GoodXbaseT _ ?a0 _ => refine (mk_goodXT (a := a0) (k + b2n hv) curp' ctxs' qs' R' m mc h2 py 0x3078 false rp rv q0n q1n HD' Hpm Hhi Hnp HCI
+            (Hpp ltac:(rewrite Hcur'; lia)) Hu Hlg _ _ ltac:(lkX Hc Hcur')) end.
   - rewrite Hcur'. exact (RchX_CH py hv rp rv q0n q1n HR).
   - assert (Hn78 : (0x3078 = 0x3068 -> False)%Z) by (intro E0; lia).
     refine (QIX_c2 (k + b2n hv) curp' ctxs' qs' m py 0x3078 false rp rv q0n q1n Hcur' _ _ _ (fun E0 => False_ind _ (Hn78 E0)) _ _ _).
@@ -317,7 +360,7 @@ Lemma case_XRR k curp ctxs qs R m0 mc0 h0 t s' py cp hv rp rv q0n q1n :
   Dyn imgP curp ctxs qs R m0 mc0 h0 -> W2N curp = 2%nat -> RchX 2%nat py cp hv rp rv q0n q1n -> (rp <> 0x1C10 \/ rv = false) ->
   QIfldX k curp ctxs qs m0 py cp hv rp rv q0n q1n ->
   TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t ->
-  logOf s' = outlog k -> NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbase k s'.
+  logOf s' = outlog k -> NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbaseT k (nxt (W2N curp, py, cp, hv, rp, rv, q0n, q1n)) s'.
 Proof.
   intros HD Hc HR Hn HQ HTV Hlog HNW.
   destruct (RchX_facts _ _ _ _ _ _ _ _ HR) as (_ & Hq0n & Hq1n & Hcp3 & HP3 & Hhv & Hrvf & _).
@@ -360,8 +403,8 @@ Proof.
   destruct (resume_prod ctxs ctxs' n j (RiscvMachine.getRegs m) (RiscvMachine.getPc m) Hsame HPS Hpc Hregs) as (Hpcn & Hok & Hrw).
   pose proof (PCtxW_range ctxs n j HPS) as (Hnr & _).
   subst s'.
-  refine (mk_goodX k curp' ctxs' qs' R' m mc h2 py cp hv 0x1C10 (Nat.ltb 0 q0n) 0%nat q1n HD' Hpm Hhi Hnp HCI _
-            (fun H => False_ind _ (H Hcur')) Hlg _ _).
+  match goal with |- GoodXbaseT _ ?a0 _ => refine (mk_goodXT (a := a0) k curp' ctxs' qs' R' m mc h2 py cp hv 0x1C10 (Nat.ltb 0 q0n) 0%nat q1n HD' Hpm Hhi Hnp HCI _
+            (fun H => False_ind _ (H Hcur')) Hlg _ _ ltac:(lkX Hc Hcur')) end.
   - rewrite Hpcn. exact (resume_pmp ctxs' curp' qs' R' m mc h2 n HD' Hcur' HCI (proj1 HP') ltac:(lia)).
   - rewrite Hcur'. exact (RchX_RR py cp hv rp false q0n q1n HR Hn).
   - refine (QIX_c0 k curp' ctxs' qs' m py cp hv 0x1C10 (Nat.ltb 0 q0n) 0%nat q1n Hcur' _ _ _ _ _ _ _).
@@ -379,8 +422,8 @@ Proof.
   destruct (resume_prol ctxs ctxs' n (RiscvMachine.getRegs m) (RiscvMachine.getPc m) Hsame HPC Hpc Hregs) as (Hpcn & Hpn & R0 & HR0 & Hag0).
   assert (Hnr : 0x2000 <= n < 0x3000) by (unfold ProlPc in Hpn; lia).
   subst s'.
-  refine (mk_goodX k curp' ctxs' qs' R' m mc h2 py cp hv 0x1C10 (Nat.ltb 0 q0n) 0%nat q1n HD' Hpm Hhi Hnp HCI _
-            (fun H => False_ind _ (H Hcur')) Hlg _ _).
+  match goal with |- GoodXbaseT _ ?a0 _ => refine (mk_goodXT (a := a0) k curp' ctxs' qs' R' m mc h2 py cp hv 0x1C10 (Nat.ltb 0 q0n) 0%nat q1n HD' Hpm Hhi Hnp HCI _
+            (fun H => False_ind _ (H Hcur')) Hlg _ _ ltac:(lkX Hc Hcur')) end.
   - rewrite Hpcn. exact (resume_pmp ctxs' curp' qs' R' m mc h2 n HD' Hcur' HCI (proj1 HP') ltac:(lia)).
   - rewrite Hcur'. exact (RchX_RR py cp hv rp false q0n q1n HR Hn).
   - refine (QIX_c0 k curp' ctxs' qs' m py cp hv 0x1C10 (Nat.ltb 0 q0n) 0%nat q1n Hcur' _ _ _ _ _ _ _).
@@ -398,7 +441,7 @@ Lemma case_XRS k curp ctxs qs R m0 mc0 h0 t s' py cp hv q0n q1n :
   Dyn imgP curp ctxs qs R m0 mc0 h0 -> W2N curp = 2%nat -> RchX 2%nat py cp hv 0x1C10 true q0n q1n ->
   QIfldX k curp ctxs qs m0 py cp hv 0x1C10 true q0n q1n ->
   TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t ->
-  logOf s' = outlog k -> NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbase k s'.
+  logOf s' = outlog k -> NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbaseT k (nxt (W2N curp, py, cp, hv, 0x1C10, true, q0n, q1n)) s'.
 Proof.
   intros HD Hc HR HQ HTV Hlog HNW.
   pose proof (RchX_send py cp hv q0n q1n HR) as Hq1z. subst q1n.
@@ -428,8 +471,8 @@ Proof.
   pose proof (PCtxW_range ctxs n j HPS) as (Hnr & _).
   subst s'.
   assert (Hn24 : (0x1C24 = 0x1C10 -> False)%Z) by (intro E0; lia).
-  refine (mk_goodX k curp' ctxs' qs' R' m mc h2 py cp hv 0x1C24 false q0n 1%nat HD' Hpm Hhi Hnp HCI _
-            (fun H => False_ind _ (H Hcur')) Hlg _ _).
+  match goal with |- GoodXbaseT _ ?a0 _ => refine (mk_goodXT (a := a0) k curp' ctxs' qs' R' m mc h2 py cp hv 0x1C24 false q0n 1%nat HD' Hpm Hhi Hnp HCI _
+            (fun H => False_ind _ (H Hcur')) Hlg _ _ ltac:(lkX Hc Hcur')) end.
   - rewrite Hpcn. exact (resume_pmp ctxs' curp' qs' R' m mc h2 n HD' Hcur' HCI (proj1 HP') ltac:(lia)).
   - rewrite Hcur'. exact (RchX_RS py cp hv q0n 0%nat HR).
   - refine (QIX_c0 k curp' ctxs' qs' m py cp hv 0x1C24 false q0n 1%nat Hcur' _ _ _ _ (fun E0 => False_ind _ (Hn24 E0)) _ _).
@@ -448,8 +491,8 @@ Proof.
   assert (Hnr : 0x2000 <= n < 0x3000) by (unfold ProlPc in Hpn; lia).
   subst s'.
   assert (Hn24 : (0x1C24 = 0x1C10 -> False)%Z) by (intro E0; lia).
-  refine (mk_goodX k curp' ctxs' qs' R' m mc h2 py cp hv 0x1C24 false q0n 1%nat HD' Hpm Hhi Hnp HCI _
-            (fun H => False_ind _ (H Hcur')) Hlg _ _).
+  match goal with |- GoodXbaseT _ ?a0 _ => refine (mk_goodXT (a := a0) k curp' ctxs' qs' R' m mc h2 py cp hv 0x1C24 false q0n 1%nat HD' Hpm Hhi Hnp HCI _
+            (fun H => False_ind _ (H Hcur')) Hlg _ _ ltac:(lkX Hc Hcur')) end.
   - rewrite Hpcn. exact (resume_pmp ctxs' curp' qs' R' m mc h2 n HD' Hcur' HCI (proj1 HP') ltac:(lia)).
   - rewrite Hcur'. exact (RchX_RS py cp hv q0n 0%nat HR).
   - refine (QIX_c0 k curp' ctxs' qs' m py cp hv 0x1C24 false q0n 1%nat Hcur' _ _ _ _ (fun E0 => False_ind _ (Hn24 E0)) _ _).
@@ -463,11 +506,11 @@ Proof.
   }
 Qed.
 
-Lemma cons_nextX k curp ctxs qs R m0 mc0 h0 t s' :
-  Dyn imgP curp ctxs qs R m0 mc0 h0 -> (W2N curp <> 0)%nat -> AutoXI k curp ctxs qs m0 -> RiscvMachine.getLog m0 = outlog k ->
+Lemma cons_nextXT k curp ctxs qs R m0 mc0 h0 t s' a :
+  Dyn imgP curp ctxs qs R m0 mc0 h0 -> (W2N curp <> 0)%nat -> AutoXT k curp ctxs qs m0 a -> RiscvMachine.getLog m0 = outlog k ->
   TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t ->
   logOf s' = phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0) ->
-  NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbase k s' \/ GoodXbase (S k) s'.
+  NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbaseT k (nxt a) s' \/ GoodXbaseT (S k) (nxt a) s'.
 Proof.
   intros HD Hne HA Hlog HQt Hl HN.
   assert (Hnot3 : forall pc, pc <> pcZ 0x3068 -> Utility.reg_eqb pc (pcZ 0x3068) = false).
@@ -476,7 +519,7 @@ Proof.
     exfalso. apply Hne'. exact (proj1 (Zmod.eqb_eq _ _) E). }
   assert (Hl0 : forall pc0 : word, pc0 <> pcZ 0x3068 -> RiscvMachine.getPc m0 = pc0 -> logOf s' = outlog k).
   { intros pc0 Hne' Hpc. rewrite Hl, Hlog, Hpc. unfold phase_log. rewrite (Hnot3 _ Hne'). reflexivity. }
-  destruct HA as (py & cp & hv & rp & rv & q0n & q1n & HR & HQ).
+  destruct a as [ [ [ [ [ [ [t0 py] cp] hv] rp] rv] q0n] q1n]. destruct HA as (Ht0 & HR & HQ). subst t0.
   destruct (RchX_facts _ _ _ _ _ _ _ _ HR) as (Ht3 & Hq0n & Hq1n & Hcp3 & HP3 & Hhv & Hrvf & Hq0z).
   pose proof HQ as HQ0.
   destruct HQ0 as (Q1 & Q2 & Q3 & Q4 & Q5 & Q6 & Q7 & Q8).
@@ -507,8 +550,20 @@ Proof.
       refine (Hl0 _ _ eq_refl). exact Hnot.
 Qed.
 
+Lemma cons_nextX k curp ctxs qs R m0 mc0 h0 t s' :
+  Dyn imgP curp ctxs qs R m0 mc0 h0 -> (W2N curp <> 0)%nat -> AutoXI k curp ctxs qs m0 -> RiscvMachine.getLog m0 = outlog k ->
+  TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t ->
+  logOf s' = phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0) ->
+  NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbase k s' \/ GoodXbase (S k) s'.
+Proof.
+  intros HD Hne (py & cp & hv & rp & rv & q0n & q1n & HR & HQ) Hlog HQt Hl HN.
+  destruct (cons_nextXT k curp ctxs qs R m0 mc0 h0 t s' (W2N curp, py, cp, hv, rp, rv, q0n, q1n) HD Hne (conj eq_refl (conj HR HQ)) Hlog HQt Hl HN) as [H | H];
+    [ left | right ]; exact (GoodXbaseT_GoodXbase _ _ _ H).
+Qed.
+
 Print Assumptions case_XR.
 Print Assumptions case_XH.
 Print Assumptions case_XRR.
 Print Assumptions case_XRS.
+Print Assumptions cons_nextXT.
 Print Assumptions cons_nextX.
