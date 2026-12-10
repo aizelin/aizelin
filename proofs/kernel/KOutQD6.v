@@ -41,15 +41,69 @@ Open Scope Z_scope. Open Scope string_scope. Open Scope ilist_scope.
 Require Import KUConProl KUConProlQI KOutQJ KOutQN KHwOutD KOutQD KOutQL.
 Open Scope Z_scope. Close Scope ilist_scope. Close Scope string_scope.
 Local Notation word := (bits 32).
-Local Notation regsT := (@Interface.map.rep Z word KCompile.localsL32).
+Require Import KOutQD2 KOutQD3 KOutQO KHwOutQ KOutQD7.
+Local Notation sPP m mc cs md := (mkMPrivMachine (mkMetricRiscvMachine m mc) cs md).
 
-(** * Lot D, étape 3 : squelette (session khw-d6bis).  Voir la Passation 7 de docs/port-khw-cadrage.md. *)
+(** * Lot D, étape 3 : les lemmes de pas de [SysInvQOD] (session khw-d12).
+    Conception (Passation 11) : après une interruption prise dans le prologue le système est SANS interruption (MTIE = MSIE = 0, [IrqOffI]) :
+    [AXs] (consommateur/relais courant, producteur sauvé dans le prologue) n'est donc jamais interrompu ; le relais rend la main au
+    producteur DANS le prologue ([QInfoAX], sans interruption), et [KUConProlQI.prolA_preQIFX] mène alors à [QOfin].  L'alternative [AX0]
+    de la cadrage §6 est superflue dans [QOfinD] : l'état initial (armé) n'apparaît que comme but de [prolA_QOD]. *)
+Definition QOfinD (s : MPrivMachine) : Prop := QOfin s \/ AXs s.
+Definition SysInvQOD (s : MPrivMachine) : Prop := runsTo XSI s QOfinD.
 
-(** (a) Fait manquant pour [QInfoAX] : après la sortie du noyau, [sp] (registre 2) vaut le mot 2 du contexte du processus repris.
-    [KernelExit.trap_exit_correct] le livre (dernier [lw sp, 8(sp)]), mais [NextWI] (digest de [nextwi_digestW]) ne reprend que
-    [save_regs] (sans [sp]) : l'énoncé est à remonter par [KernelRoundtrip.kernel_then_exit] jusqu'à [KSafeGWI]. *)
-Lemma nextwi_sp curp ctxs qs t s' curp' ctxs' qs' R' m mc h2 :
-  NextWI imgP 0%nat curp ctxs qs t s' ->
-  s' = mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h2) User -> Dyn imgP curp' ctxs' qs' R' m mc h2 ->
-  getReg (RiscvMachine.getRegs m) 2 = ctxw ctxs' (W2N curp') 2.
+(** [AXs] avec le numéro du processus courant. *)
+Definition AXst (t : nat) (s : MPrivMachine) : Prop :=
+  AXs s /\ exists curp ctxs qs R m0 mc0 h0, s = mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User /\
+    Dyn imgP curp ctxs qs R m0 mc0 h0 /\ W2N curp = t.
+
+Lemma axs_split s : AXs s -> AXst 1%nat s \/ AXst 2%nat s.
+Proof.
+  intros H. pose proof H as (_ & curp & ctxs & qs & R & m0 & mc0 & h0 & cp & rp & Hs & HD & _ & Hc & _).
+  destruct Hc as [Hc | Hc]; [left | right]; (refine (conj H _); exists curp, ctxs, qs, R, m0, mc0, h0; exact (conj Hs (conj HD Hc))).
+Qed.
+
+(** Un [runsTo XSI] vers un [PreM P] depuis un état utilisateur donne un pas [XSI] vers [runsTo _ P]. *)
+Lemma pre_step_XSI s P : mpmode s = User -> runsTo XSI s (PreM P) -> XSI s (fun t => runsTo XSI t P).
+Proof.
+  intros Hm H. destruct H as [HP | mid Hs Hmid].
+  - exfalso. destruct HP as [Hm' _]. rewrite Hm in Hm'. discriminate Hm'.
+  - refine (XSI_weaken s mid _ Hs _). intros t Ht. exact (pre_done t P (Hmid t Ht)).
+Qed.
+
+Section StepQD6.
+  Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
+
+  (** (a1) Tour du consommateur depuis [AXs] : le résultat est [AXs] au relais (multiplet [nxt] dans [RLX0]).
+      Le champ [sp] du processus repris s'obtient par [KOutQD7.x2fact_sp] (garde [X2Fact] de [ksafeGWI2_img] + [W2N curp' = (W2N curp + 1) mod 3]). *)
+  Theorem axs_cons s : AXst 1%nat s ->
+    runsTo XSI s (PreM (fun s' => AXst 2%nat s' /\ PhaseIso imgP s s')).
+  Proof. Admitted.
+
+  (** (a2) Tour du relais depuis [AXs] : le producteur reprend DANS le prologue ([QInfoAX]), sans interruption ([IrqOffI]). *)
+  Theorem axs_relay s : AXst 2%nat s ->
+    runsTo XSI s (PreM (fun s' => (((Good2L imgP cs_img s' /\ Unch img_mem xs_img2 s' /\ IrqOffI s') /\ ArmedS s' /\ HiNone s') /\
+                                   QInfoAX cs_img s') /\ PhaseIso imgP s s')).
+  Proof. Admitted.
+
+  (** (b1) Reprise du producteur depuis le prologue sans interruption : on atteint [QOfin]. *)
+  Theorem axs_prol s : Good2L imgP cs_img s -> Unch img_mem xs_img2 s -> IrqOffI s -> ArmedS s -> HiNone s -> QInfoAX cs_img s ->
+    runsTo XSI s QOfin.
+  Proof. Admitted.
+
+  (** (b2) L'état initial armé (producteur au prologue, interruption possible) : [SysInvQOD], sans [H_prol_irqoff] ([irq_AX0] fournit
+      la branche interruption, [prolA_QO] le reste). *)
+  Theorem prolA_QOD : forall s, QInfoAX cs_img s -> Unch img_mem xs_img2 s -> ArmedS s -> HiNone s -> SysInvQOD s.
+  Proof. Admitted.
+
+  (** (c) Le pas de l'invariant. *)
+  Theorem sysinvQOD_step s : SysInvQOD s -> XSI s SysInvQOD.
+  Proof. Admitted.
+End StepQD6.
+
+(** Le journal de tout état [SysInvQOD] est [outlog j] ([AXs] : journal [outlog 0]). *)
+Theorem sysinvQOD_log s : SysInvQOD s -> exists j, logOf s = outlog j.
 Proof. Admitted.
+
+Print Assumptions axs_split.
+Print Assumptions pre_step_XSI.
