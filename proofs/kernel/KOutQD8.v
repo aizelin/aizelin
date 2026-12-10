@@ -193,11 +193,105 @@ Section StepQD8.
     tt_hv a = false ->
     runsTo XSI s (PreM (fun s' => (((GoodIBnLF imgP cs s' \/ GoodIBrLF imgP cs s') /\ Unch img_mem xs_img2 s' /\ IrqOffI s') /\ PhaseIso imgP s s') /\
                                   QInfoXT k (nxt a) s')).
-  Proof. Admitted.
+  Proof. intros s Hg HQI HU HO Hhv.
+    pose proof (stat2_img E_pcode_ex) as HS2.
+    destruct Hg as (p0 & curp & ctxs & qs & R & m0 & mc0 & h0 & u & cs0 & hu & Hbody & Hne & Hust & Hpcc & Habs & Hf).
+    destruct Hbody as (Hs & HD & Hpmp & Hhi & Hnpc & Hp0 & Hctx & Hcfg & Hpend & HCKb & Hmeie).
+    subst s.
+    destruct HQI as (curp2 & ctxs2 & qs2 & R2 & m2 & mc2 & h2 & Hs2 & HD2 & Hlog & HA).
+    injection Hs2 as Hm2 Hmc2 Hh. subst m2 mc2.
+    destruct (Dyn_wit_uniq _ _ _ _ _ _ _ _ _ _ _ _ _ HD HD2) as (E1 & E2 & E3). subst curp2 ctxs2 qs2.
+    clear HD2.
+    assert (Hp03 : (p0 < 3)%nat) by (rewrite img_npn in Hp0; exact Hp0).
+    pose proof Hpend as Hpend0.
+    destruct Hpend as (Hu & Hcsu & HUTu & Hsm & Hpcu & Hregu & Hnpcu & Hxa & HM & Hpmpu & Hx2u).
+    assert (Hp00 : p0 = 0%nat).
+    { refine (p0_zero_nX k curp ctxs qs m0 p0 hu (AutoXT_AutoXI _ _ _ _ _ _ HA) Hp03 Hne Hf Hpmpu _).
+      exact (proj2 Hctx p0 Hp0). }
+    subst p0.
+    pose proof (UEnv_of_Dyn imgP curp ctxs qs R m0 mc0 h0 HS2 HD Hhi) as HE0.
+    pose proof (prot_Dyn imgP curp ctxs qs R m0 mc0 h0 HS2 HD) as Hprot.
+    pose proof (Dyn_hwok imgP curp ctxs qs R m0 mc0 h0 HD) as Hok.
+    set (s0 := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
+    assert (HUT : UT s0 (fun t => TrapAny (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) h0 t /\
+                                  TrapRam h0 (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) t /\
+                                  TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t)).
+    { refine (user_UTRV Hled (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0) (RiscvMachine.getMem m0)
+                (RiscvMachine.getXAddrs m0) (RiscvMachine.getLog m0) h0 HE0 Hpcc Hust s0 _).
+      refine (conj Hok (ex_intro _ m0 (ex_intro _ mc0 _))).
+      refine (conj eq_refl (conj eq_refl (conj Hnpc (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))))). }
+    assert (Hnn : NN s0) by exact Hnpc.
+    assert (Hal : AlPc s0).
+    { pose proof (ust_align _ _ _ Hust) as Ha. unfold AlPc. cbn [mpbase getMachine s0]. rewrite <- Ha.
+      exact (al_land4 _). }
+    assert (Hne0 : (W2N curp <> 0)%nat) by exact Hne.
+    refine (UT_XSI_TAUP _ img_mem xs_img2 s0 h0
+              (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) _ _
+              eq_refl eq_refl Hprot HU Hnn Hal HUT _ _ _).
+    - intros t (HTA & _). exact (conj (TrapAny_mode _ _ _ HTA) HTA).
+    - intros sl t HPC HTS HTA HPt HUt.
+      pose proof (ksafeGWI2_img 0%nat curp ctxs qs R m0 mc0 h0 sl _ t ltac:(rewrite img_npn; lia) HD Hpmp Hctx HPC HTS HTA) as HRT.
+      apply runsToNonDet.runsToDone. refine (conj (TrapAny_mode _ _ _ HTA) _).
+      refine (RT_XSI t _ _ HRT HUt (MieInv_trap _ _ _ HTS) _).
+      intros t' (Hl & HNW & HC & Hoff & HCKN & HX2) HUt' _.
+      apply runsToNonDet.runsToDone.
+      refine (conj (conj (conj (goodIBnL_after_cycleF cs 0%nat curp ctxs qs R m0 mc0 h0 t t' u cs0 hu HS2 HD Hhi Hp0 Hcfg Hpend0 Hne HCKb Hmeie (proj1 (proj2 HPt)) HC HCKN HX2 Hf Habs)
+                  (conj HUt' Hoff)) (phiso_trapram imgP s0 t t' h0 eq_refl (proj1 (proj2 HPt)) (highsame_cycpost imgP 0%nat curp ctxs qs R m0 mc0 h0 t t' HS2 HD HC)))
+                  _).
+      pose proof (cons_nextXT0 k curp ctxs qs R m0 mc0 h0 t t' a HD Hne0 HA Hhv Hlog (proj2 (proj2 HPt)) Hl HNW HX2) as Hg.
+      exact (GoodXbaseT_QInfoXT _ _ _ Hg).
+    - intros u' b _ Hpc _ _ _ Ht. exfalso.
+      destruct Hpc as (_ & Hcs & _).
+      refine (IrqOffI_not_taken b u' _ Ht).
+      destruct HO as (HO1 & HO2).
+      exact (conj (eq_trans (f_equal r_mtie Hcs) HO1) (eq_trans (f_equal r_msie Hcs) HO2)).
+  Qed.
 
   (** [GoodIBrLF] avec un processus courant non nul est impossible. *)
-  Lemma goodIBrLF_curp0 (cs : CS) k a s : GoodIBrLF imgP cs s -> QInfoXT k a s -> tt_t a <> 0%nat -> False.
-  Proof. Admitted.
+  Lemma goodIBrLF_curp0 (cs : CS) k a s : GoodIBrLF imgP cs s -> QInfoXT k a s -> Unch img_mem xs_img2 s -> IrqOffI s -> HiNone s -> tt_t a <> 0%nat -> False.
+  Proof.
+    intros Hg HQI HU HO Hhn Hnz.
+    pose proof (stat2_img E_pcode_ex) as HS2.
+    destruct Hg as (p0 & curp & ctxs & qs & R & m0 & mc0 & h0 & u & cs0 & hu & Hbody & Hcurp & Hres & Habs & Hf).
+    destruct Hbody as (Hs & HD & Hpmp & Hhi & Hnpc & Hp0 & Hctx & Hcfg & Hpend & HCKb & Hmeie).
+    subst s.
+    destruct HQI as (curp2 & ctxs2 & qs2 & R2 & m2 & mc2 & h2 & Hs2 & HD2 & Hlog & HA).
+    injection Hs2 as Hm2 Hmc2 Hh. subst m2 mc2.
+    destruct (Dyn_wit_uniq _ _ _ _ _ _ _ _ _ _ _ _ _ HD HD2) as (E1 & E2 & E3). subst curp2 ctxs2 qs2.
+    clear HD2.
+    destruct Hpend as (Hu & Hcsu & HUTu & Hsm & Hpcu & Hregu & Hnpcu & Hxa & HM & Hpmpu & Hx2u).
+    destruct Hres as (_ & Herase & Hrg & Hpcr & Hnpcr).
+    cbn [mpbase getMachine] in Hpcr.
+    destruct Hpmpu as (Hcu & _).
+    assert (Hc0 : h_pmpcfg0 h0 = cfgP0).
+    { pose proof HD as HD0. cbv [Dyn imgP] in HD0.
+      destruct HD0 as (_ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & (_ & _ & Hcd & _)).
+      rewrite Hcd, Hcurp, <- Hcu. exact Hf. }
+    pose proof (snip_P0 _ (eq_trans (eq_sym Hcu) Hf)) as Hz.
+    pose proof (proj2 Hctx p0 Hp0) as Hpc0. unfold PcCfg in Hpc0. rewrite Hz in Hpc0.
+    pose proof (pccfg_P0 _ Hpc0) as Hxr.
+    pose proof (Zmod.unsigned_range (nth (36 * p0 + 32) ctxs (bits.of_Z 32 0))) as Hxr2.
+    change (2 ^ 32) with 4294967296 in Hxr2.
+    pose proof (land4_ge (Zmod.unsigned (nth (36 * p0 + 32) ctxs (bits.of_Z 32 0))) ltac:(lia)) as Hland.
+    assert (Hpcm : Zmod.unsigned (RiscvMachine.getPc m0) = Z.land (Zmod.unsigned (nth (36 * p0 + 32) ctxs (bits.of_Z 32 0))) (-4)).
+    { rewrite <- Hpcr, Hpcu. apply unsigned_ZToReg32. lia. }
+    destruct a as [ [ [ [ [ [ [t0 py] cp] hv] rp] rv] q0n] q1n]. destruct HA as (Ht0 & HR & HQ). subst t0. cbn [tt_t] in Hnz.
+    destruct (RchX_facts _ _ _ _ _ _ _ _ HR) as (Ht3 & Hq0n & Hq1n & Hcp3 & HP3 & Hhv & Hrvf & Hq0z).
+    pose proof HQ as HQ0.
+    destruct HQ0 as (Q1 & Q2 & Q3 & Q4 & Q5 & Q6 & Q7 & Q8).
+    assert (Hc : W2N curp = 0%nat).
+    { destruct (Nat.eq_dec (W2N curp) 0%nat) as [E | E]; [exact E|].
+      exfalso.
+      assert (Hcur12 : (W2N curp = 1%nat \/ W2N curp = 2%nat)%nat) by lia.
+      destruct Hcur12 as [Hc1 | Hc2].
+      - destruct (Q1 Hc1) as (Hpc1 & _). pose proof (eq_trans (f_equal Zmod.unsigned (eq_sym Hpc1)) Hpcm) as Hpcm'. clear Hpcm. rename Hpcm' into Hpcm. unfold pcZ in Hpcm.
+        rewrite unsigned_ZToReg32 in Hpcm by (destruct Hcp3 as [E3 | [E3 | E3] ]; lia).
+        destruct Hcp3 as [E3 | [E3 | E3] ]; lia.
+      - pose proof (proj1 (Q3 Hc2)) as Hpc2. pose proof (eq_trans (f_equal Zmod.unsigned (eq_sym Hpc2)) Hpcm) as Hpcm'. clear Hpcm. rename Hpcm' into Hpcm. unfold pcZ in Hpcm.
+        rewrite unsigned_ZToReg32 in Hpcm by (destruct HP3 as [E3 | [E3 | E3] ]; lia).
+        destruct HP3 as [E3 | [E3 | E3] ]; lia. }
+    exact (Hnz Hc).
+  Qed.
 
   Theorem axs_cons_ok s : AXst 1%nat s ->
     runsTo XSI s (PreM (fun s' => AXst 2%nat s' /\ PhaseIso imgP s s')).
