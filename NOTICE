@@ -1,0 +1,6 @@
+aizelin
+Copyright 2026 The aizelin Authors
+
+Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Third-party components (CompCert, bedrock2, Kami, riscv-coq, coqutil, Sail and other submodules or vendored code) keep their own licences.
