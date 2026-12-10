@@ -56,11 +56,44 @@ Definition tt_hv (a : TT) : bool := match a with (_, _, _, hv, _, _, _, _) => hv
 
 (** [AXst] ⇒ [QInfoXT 0] au multiplet [(t, f, cp, f, rp, f, 0, 0)]. *)
 Lemma AXst_QInfoXT t s : AXst t s -> exists cp rp, QInfoXT 0%nat (t, false, cp, false, rp, false, 0%nat, 0%nat) s.
-Proof. Admitted.
+Proof.
+  intros (Hax & curp & ctxs & qs & R & m0 & mc0 & h0 & Hs & HD & Ht).
+  destruct Hax as (_ & curp1 & ctxs1 & qs1 & R1 & m1 & mc1 & h1 & cp & rp & Hs1 & HD1 & Hlog & Hc12 & HR & HX).
+  rewrite Hs in Hs1. injection Hs1 as Hm Hmc Hh. subst m1 mc1.
+  destruct (Dyn_wit_uniq _ _ _ _ _ _ _ _ _ _ _ _ _ HD HD1) as (E1 & E2 & E3). subst curp1 ctxs1 qs1.
+  exists cp, rp. exists curp, ctxs, qs, R, m0, mc0, h0.
+  refine (conj Hs (conj HD (conj Hlog _))).
+  subst t. refine (conj eq_refl (conj HR _)).
+  destruct HX as (X1 & X2 & X3 & X4 & X5 & X6 & X7).
+  refine (conj X1 (conj X2 (conj X3 (conj X4 (conj _ (conj _ (conj _ _))))))).
+  - intros Hz. exfalso. lia.
+  - intros _. destruct X5 as [ (n & j & Hp & Hsi & Hpx) | (n & Hp) ].
+    + left. exists n, j. refine (conj Hp (conj _ _)).
+      * rewrite Hsi. reflexivity.
+      * rewrite Hpx. reflexivity.
+    + right. exists n. exact Hp.
+  - rewrite X6. reflexivity.
+  - rewrite X7. reflexivity.
+Qed.
 
 (** Réciproque pour le relais. *)
 Lemma QInfoXT_AXsInfo cp rp s : QInfoXT 0%nat (2%nat, false, cp, false, rp, false, 0%nat, 0%nat) s -> AXsInfo s.
-Proof. Admitted.
+Proof.
+  intros (curp & ctxs & qs & R & m0 & mc0 & h0 & Hs & HD & Hlog & Ht & HR & HQ).
+  exists curp, ctxs, qs, R, m0, mc0, h0, cp, rp.
+  refine (conj Hs (conj HD (conj Hlog (conj _ (conj _ _))))).
+  - right. lia.
+  - rewrite <- Ht. exact HR.
+  - destruct HQ as (X1 & X2 & X3 & X4 & X5 & X6 & X7 & X8).
+    refine (conj X1 (conj X2 (conj X3 (conj X4 (conj _ (conj _ _)))))).
+    + destruct (X6 ltac:(lia)) as [ (n & j & Hp & Hsi & Hpx) | (n & Hp) ].
+      * left. exists n, j. refine (conj Hp (conj _ _)).
+        -- rewrite Hsi. reflexivity.
+        -- rewrite Hpx. reflexivity.
+      * right. exists n. exact Hp.
+    + rewrite X7. reflexivity.
+    + rewrite X8. reflexivity.
+Qed.
 
 Lemma good2L_of_nextX (cs : CS) curp ctxs qs t s' j a :
   W2N curp <> 0%nat -> CtxAll (pr_npn imgP) ctxs -> AbsRun imgP cs (cs_of curp ctxs qs) ->
