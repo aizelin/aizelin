@@ -14,7 +14,7 @@ Dans un PowerShell **administrateur** :
 wsl --install -d Ubuntu-24.04
 ```
 
-Redémarrer si demandé, créer l'utilisateur Linux au premier lancement, puis vérifier :
+Redémarrer si demandé, créer le compte Linux au premier lancement, puis vérifier :
 
 ```powershell
 wsl -l -v
