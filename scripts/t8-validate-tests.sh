@@ -6,6 +6,7 @@ ulimit -c 0
 # Les données des programmes ne sont pas contrôlées (--no-data).  Les symboles externes sont fournis par tests/dump/stubs.s.
 # Usage : scripts/t8-validate-tests.sh [racine-bedrock2] [niveau d'optimisation, défaut -O1]   (CCDIR, OUT)
 set -e
+set -o pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 B=${1:-$HOME/risc-v/deps/bedrock2}; O=${2:--O1}; CC=${CCDIR:-$HOME/compcert}; OUT=${OUT:-$HOME/t8-validate-tests}
 rm -rf "$OUT"; mkdir -p "$OUT"; cd "$OUT"

@@ -28,4 +28,6 @@ $FID/ns/fifo2_ns.v
 $FID/ns/bram_ns.v
 fid_miter_$r.v
 Y
-timeout "${T:-1200}" sby -f m.sby > sby.log 2>&1; echo "sby rc=$?"; grep -E "DONE|Assert failed|summary:.*(failed|PASS)|ERROR" sby.log | head -12
+rc=0; timeout "${T:-1200}" sby -f m.sby > sby.log 2>&1 || rc=$?; echo "sby rc=$rc"
+{ grep -E "DONE|Assert failed|summary:.*(failed|PASS)|ERROR" sby.log || true; } | head -12
+exit $rc   # 0 seulement si sby conclut PASS (fid-mut*.sh attendent un échec et lisent la sortie, pas ce code)

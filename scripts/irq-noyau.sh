@@ -21,4 +21,5 @@ if [ ! -x obj/sim ] || ! cmp -s tb_lab.v obj/tb_lab.v; then
   cp tb_lab.v obj/tb_lab.v
 fi
 ./obj/sim +cycles=$CYCLES +trace=raw.txt +mtimecmp=$MTC > sim.out
-python3 "$root/scripts/irq-noyau.py" analyse raw.txt | tee analyse.txt | head -${LIGNES:-12}
+python3 "$root/scripts/irq-noyau.py" analyse raw.txt > analyse.txt   # son échec arrête le script (set -e)
+head -"${LIGNES:-12}" analyse.txt

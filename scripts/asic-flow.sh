@@ -17,7 +17,7 @@ cfg="${CFG:-core12}"; work="${WORK:-$HOME/j9-work/asic}/$cfg"; tag="${TAG:-j9}"
 gen="${GEN:?GEN : Verilog engendré}"
 case "$work" in /mnt/*) echo "WORK sous /mnt : refusé (construire sous ~)" >&2; exit 1;; esac
 [ -f "$root/hw/asic/$cfg/config.json" ] || { echo "Configuration absente : hw/asic/$cfg" >&2; exit 1; }
-avail=$(free -m | awk '/^Mem:/ {print $7}')
+avail=$(awk '/^MemAvailable:/ {printf "%d", $2 / 1024}' /proc/meminfo)
 [ "$avail" -ge "${MIN_FREE_MB:-4000}" ] || { echo "Mémoire disponible insuffisante : $avail Mo" >&2; exit 1; }
 
 mkdir -p "$work"

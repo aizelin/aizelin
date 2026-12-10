@@ -31,8 +31,8 @@ REPO=${REPO:-$(git -C "$here" remote get-url origin)}
 mkdir -p "$WORK"; LOG="$WORK/rejeu.log"
 exec > >(tee -a "$LOG") 2>&1
 t0=$(date +%s)
-free -m | sed -n 1,2p
-avail=$(free -m | awk '/^Mem:/{print $7}')
+grep -E '^(MemTotal|MemAvailable):' /proc/meminfo
+avail=$(awk '/^MemAvailable:/ {printf "%d", $2 / 1024}' /proc/meminfo)
 [ "${avail:-0}" -ge 5000 ] || echo "ATTENTION : moins de 5 Go disponibles (${avail} Mo) ; les autres sessions partagent la mémoire de WSL"
 
 echo "== 1. clone neuf de $REPO à $REF"

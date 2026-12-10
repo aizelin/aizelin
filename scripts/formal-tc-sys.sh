@@ -5,6 +5,7 @@
 # Usage : scripts/formal-tc-sys.sh [taches]   B=<bedrock2 avec processor/integration/system.v> OUT=<dossier>
 #   taches : tcs_prove tcs_cover tcs_addr tcs_clint (défaut : toutes)
 set -e
+set -o pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 B=${B:-$root/deps/bedrock2}
 w=${OUT:-$root/tmp/formal-tc-sys}
@@ -50,5 +51,5 @@ tcs_addr.v
 tcs_clint.v
 EOF
 rc=0; sby -f tcs.sby ${@} > sby.out 2>&1 || rc=$?
-grep -E "DONE|Assert failed|ERROR|Elapsed clock" sby.out | sed 's/^SBY *[0-9:]* //'
+{ grep -E "DONE|Assert failed|ERROR|Elapsed clock" sby.out || true; } | sed 's/^SBY *[0-9:]* //'
 exit $rc
