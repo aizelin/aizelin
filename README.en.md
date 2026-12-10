@@ -13,7 +13,7 @@
 ![FPGA ECP5](https://img.shields.io/badge/FPGA-ECP5--85k-555555)
 ![ASIC sky130 (study)](https://img.shields.io/badge/ASIC-sky130%20(study)-555555)
 
-[The theorem](#the-theorem) · [The chain](#the-chain) · [Silicon to software?](#silicon-to-software) · [Limits](#limits) · [What can still improve](#what-can-still-be-improved) · [Getting started](#getting-started) · [Documentation](#documentation)
+[The theorem](#the-theorem) · [The chain](#the-chain) · [Silicon to software?](#silicon-to-software) · [Limits](#limits) · [What can still improve](#what-can-still-be-improved) · [Installation](#installation) · [Usage](#usage) · [Documentation](#documentation)
 
 </div>
 
@@ -142,9 +142,23 @@ Irreducible: the foundry, the physics of the chip, and the fact that a reference
 | Co-simulation | 1,100 random programs replayed without discrepancy against the specification extracted from the theorems |
 | Reproduction | from scratch: 2 h 53 on 6 cores |
 
-## Getting started
+## Installation
 
-**Watch the processor work** (Python 3 only):
+**Requirements**: Linux or WSL2 with **Ubuntu 24.04** (`env/setup-ubuntu.sh` refuses other releases), x86-64, at least 11 GB of RAM for WSL (values in `env/wslconfig.example`), several GB of disk, network access. On Windows, follow [docs/setup-wsl.en.md](docs/setup-wsl.en.md) first, and clone into WSL's ext4 (`~/…`), never under `/mnt/c`: `scripts/j0-build.sh` refuses to run there.
+
+Every version is pinned in [`env/versions.env`](env/versions.env): OCaml **4.14.2**, Rocq **9.2.0** (`rocq-core` + `rocq-stdlib`) in the opam switch **`riscv-verified`**, bedrock2 `f3d6551`, CompCert 3.18 (`14d6160`), Bluespec `bsc` 2026.07.1. Never run `opam upgrade` in that switch.
+
+```bash
+git clone https://github.com/aizelin/aizelin.git ~/risc-v
+cd ~/risc-v
+bash env/setup-ubuntu.sh       # apt packages (asks for sudo), opam, switch riscv-verified, Rocq 9.2.0
+```
+
+The two phases can also run separately: `sudo bash env/setup-ubuntu.sh apt`, then `bash env/setup-ubuntu.sh opam` as a normal user.
+
+## Usage
+
+**Watch the processor work** (Python 3 only, no build):
 
 ```bash
 python3 -m http.server 8765 --directory lab
@@ -152,15 +166,25 @@ python3 -m http.server 8765 --directory lab
 
 then open `http://localhost:8765`. [Aizelin Lab](lab/README.en.md) replays a real execution of the Verilog: the board in 3D, the pipeline cycle by cycle, and for each event the Rocq statements that cover it.
 
-**Replay the proofs** (Linux or WSL2, Ubuntu 24.04):
+**Check the proofs** (from the clone, in this order):
+
+| Step | Command | Time (6 cores) | Expected result |
+|---|---|---|---|
+| 1. Base: Kami, bedrock2, processor, `patches/` | `bash scripts/j0-build.sh` (`JOBS=4` if memory is short) | ≈ 1 h 45 | ends with `Print Assumptions end2end_lightbulb`: the 3 standard axioms; logs in `tmp/` |
+| 2. Kernel, image, final theorems | `bash scripts/kernel-build.sh ~/risc-v` | ≈ 1 h | one `Print Assumptions` per main result; summary in `~/kernel-build/kernel-build.summary`; exit code 0 |
+| 3. Fidelity of the generated Verilog | `bash scripts/fid-gen.sh --controle` | minutes | `fid_check: 24 règles, 23 traduites par tosv, 0 échec(s) de rule_ok` |
+
+By default `kernel-build.sh` skips the modules listed in `DEFAULT_EXCLUDE` at the top of the script (the `KHw*` hardware-level family, which does not build on the current `main`); `EXCLUDE="" bash scripts/kernel-build.sh ~/risc-v` tries everything. `bash scripts/kernel-build.sh --dry-run ~/risc-v` lists what would be built. Each result's axioms must match [docs/tcb.en.md](docs/tcb.en.md).
+
+**Quick checks** (under a minute):
 
 ```bash
-bash env/setup-ubuntu.sh       # OCaml, Rocq 9.2, tools
-bash scripts/j0-build.sh       # bedrock2, Kami, processor
-bash scripts/kernel-build.sh   # kernel, image, final theorem, with the axioms of each result
+make check                        # consistency of the repository and of env/versions.env
+bash scripts/repro-env.sh check   # versions of Rocq, bsc, Yosys… = env/versions.env; compiles and rocqchk-checks one kernel file
+python3 scripts/check-docs.py     # bilingual documentation and links
 ```
 
-Clone under WSL's ext4, not under `/mnt/c`: [docs/setup-wsl.en.md](docs/setup-wsl.en.md).
+**Run the system in simulation**: after steps 1–2, `bash scripts/demo.sh` assembles the image and runs it on the regenerated Verilog under Verilator (prerequisites in the script header). FPGA and ASIC flows: [docs/README.en.md](docs/README.en.md). A container recipe is in `env/Containerfile` (`bash scripts/repro-env.sh image`).
 
 ## Documentation
 
