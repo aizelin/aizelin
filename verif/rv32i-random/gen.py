@@ -112,6 +112,12 @@ def sx(v, bits):
     return v - (1 << bits) if v >> (bits - 1) else v
 
 
+def ld_rd(rd, off, sz):
+    """Destination d'un chargement : x30 tiré avec un déplacement de rang pair devient x0 (règle repLdZ du cœur,
+    jamais exercée sinon : docs/couverture.md). Aucun tirage en plus : la suite aléatoire de chaque graine est inchangée."""
+    return 0 if rd == 30 and (off // sz) % 2 == 0 else rd
+
+
 def r_type(f7, rs2, rs1, f3, rd, op):
     return (f7 << 25) | (rs2 << 20) | (rs1 << 15) | (f3 << 12) | (rd << 7) | op
 
@@ -223,7 +229,8 @@ def user_inst(rnd, reg, src):
         return r_type(0x20 if f3 in (0, 5) and rnd.random() < 0.5 else 0, src(), src(), f3, reg(), OP_OP)
     if k < 0.90:
         f3, sz = rnd.choice([(0, 1), (1, 2), (2, 4), (4, 1), (5, 2)])
-        return i_type(rnd.randrange(-2048, 2048) // sz * sz, 31, f3, reg(), OP_LD)
+        off = rnd.randrange(-2048, 2048) // sz * sz
+        return i_type(off, 31, f3, ld_rd(reg(), off, sz), OP_LD)
     f3, sz = rnd.choice([(0, 1), (1, 2), (2, 4)])
     return s_type(rnd.randrange(-2048, 2048) // sz * sz, src(), 31, f3, OP_ST)
 
@@ -441,7 +448,7 @@ def gen(seed, n, cut=None, m_ext=True):
         elif k < 0.67:
             f3, sz = rnd.choice([(0, 1), (1, 2), (2, 4), (4, 1), (5, 2)])
             off = rnd.randrange(-2048, 2048) // sz * sz
-            prog.append(i_type(off, 31, f3, reg(), OP_LD))
+            prog.append(i_type(off, 31, f3, ld_rd(reg(), off, sz), OP_LD))
         elif k < 0.79:
             f3, sz = rnd.choice([(0, 1), (1, 2), (2, 4)])
             off = rnd.randrange(-2048, 2048) // sz * sz

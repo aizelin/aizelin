@@ -43,7 +43,7 @@ With `COV=1`, the simulator is built by `--cc --exe --build` with `verif/cov/mai
 
 ## Areas never exercised
 
-- **Rule `repLdZ`** never fired, in A or B: response of a load whose destination is x0 (by analogy with `wbNmZ`); `gen.py` does not generate this case. In B alone, `reqLdF` and `reqStF` (faulting accesses) do not fire either: only the `TRAP` and `PMP` variants exercise them.
+- **Rule `repLdZ`** (response of a load whose destination is x0, by analogy with `wbNmZ`): never fired in measurements A and B above, as `gen.py` did not generate this case. `gen.py` now turns part of the loads to x30 into loads to x0 (`ld_rd`, no extra random draw): on 50 base seeds, 50/50 agree and `repLdZ` fires. In B alone, `reqLdF` and `reqStF` (faulting accesses) do not fire either: only the `TRAP` and `PMP` variants exercise them.
 - **Pending instruction (`proc_m13_stalled`)**: the next-pc computation for a pending branch, `JAL` or `JALR` (`mkTop.v` 4111-4143), the rs1 read for x1 to x28 except x10 (3887-3970) and the resulting redirection (`w2d` write through port 0, epoch flip: 1077-1079, 1363-1364) were never used. Only a load waits there: these paths are presumably unreachable (not proved).
 - **CSRs** (toggles of `proc_m13_priv`, 319 / 330 bits): `MSIP` never (read-only since isa-conf), 8 bits of `pmpcfg0`, bit 0 of `mepc` (always zero), 1 bit of `mscratch` or `mtvec`. `pmpaddr0` to `pmpaddr3`, `mcause`, `mtval`, `MIE`, `MPIE`, `MPP`, U mode, `TW` and `MPRV` all toggled.
 - **`system.v`**: SPI (165-180) and LED register (188-191) never written by the random programs; `mtime` write in the CLINT (282-283) never done (the programs only write `mtimecmp`).
