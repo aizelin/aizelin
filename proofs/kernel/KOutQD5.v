@@ -287,7 +287,7 @@ Section StepQD5.
       refine (conj (conj (conj (goodIBnL_after_cycleF cs 0%nat curp ctxs qs R m0 mc0 h0 t t' u cs0 hu HS2 HD Hhi Hp0 Hcfg Hpend0 Hne HCKb Hmeie (proj1 (proj2 HPt)) HC HCKN HX2 Hf Habs)
                   (conj HUt' Hoff)) (phiso_trapram imgP s0 t t' h0 eq_refl (proj1 (proj2 HPt)) (highsame_cycpost imgP 0%nat curp ctxs qs R m0 mc0 h0 t t' HS2 HD HC)))
                   _).
-      pose proof (cons_nextXT k curp ctxs qs R m0 mc0 h0 t t' a HD Hne0 HA Hlog (proj2 (proj2 HPt)) Hl HNW) as [Hg | Hg].
+      pose proof (cons_nextXT k curp ctxs qs R m0 mc0 h0 t t' a HD Hne0 HA Hlog (proj2 (proj2 HPt)) Hl HNW HX2) as [Hg | Hg].
       + left. exact (GoodXbaseT_QInfoXT _ _ _ Hg).
       + right. exact (GoodXbaseT_QInfoXT _ _ _ Hg).
     - intros u' b _ Hpc _ _ _ Ht. exfalso.
@@ -297,12 +297,33 @@ Section StepQD5.
       exact (conj (eq_trans (f_equal r_mtie Hcs) HO1) (eq_trans (f_equal r_msie Hcs) HO2)).
   Qed.
 
-  #[local] Existing Instance Words32Naive.
-  Theorem goodIBL_res_preXIF (cs : CS) k a : forall s, GoodIBrLF imgP cs s -> QInfoXT k a s -> Unch img_mem xs_img2 s -> IrqOffI s ->
-    runsTo XSI s (PreM (fun s' => ((Good2L imgP cs s' /\ Unch img_mem xs_img2 s' /\ IrqOffI s') /\ PhaseIso imgP s s') /\
-                                  (QInfoXT k (nxt a) s' \/ QInfoXT (S k) (nxt a) s'))).
+  (** Forme faible de [GoodXbase] (sans [AutoXI]) : après un producteur sauvé en 0x2078 avec [px8 = 0], le lien [px8 = ic (pidx ...)] n'est pas garanti. *)
+  Definition GoodXweak (k : nat) (s : MPrivMachine) : Prop :=
+    exists curp ctxs qs R m0 mc0 h0,
+      s = mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User /\ Dyn imgP curp ctxs qs R m0 mc0 h0 /\
+      PmpAny h0 /\ UHi (RiscvMachine.getMem m0) /\
+      RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4) /\
+      CtxAllI (pr_npn imgP) 0%nat ctxs /\ PmpPc (RiscvMachine.getPc m0) h0 /\
+      (W2N curp <> 0%nat -> USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8)) /\
+      RiscvMachine.getLog m0 = outlog k.
+
+  Lemma nextwi_weak k curp ctxs qs t s' :
+    W2N curp = 0%nat -> logOf s' = outlog k -> NextWI imgP 0%nat curp ctxs qs t s' -> GoodXweak k s'.
   Proof.
-    intros s Hg HQI HU HO.
+    intros Hc Hl (b_in & h' & curp' & ctxs' & qs' & R' & m & mc & h2 & Ht & (Hs' & HD' & Hpm & Hhi & Hnp & Hu & HCI & HCA & Hpp & Hsl & Habs) & Hq' & _).
+    rewrite img_npn, Hc in Hq'.
+    assert (Hne : W2N curp' <> 0%nat) by (change ((0 + 1) mod 3)%nat with 1%nat in Hq'; lia).
+    exists curp', ctxs', qs', R', m, mc, h2.
+    refine (conj Hs' (conj HD' (conj Hpm (conj Hhi (conj Hnp (conj HCI (conj (Hpp Hne) (conj Hu _)))))))).
+    rewrite <- Hl, Hs'. reflexivity.
+  Qed.
+
+  #[local] Existing Instance Words32Naive.
+  Theorem goodIBL_res_preXIF (cs : CS) k a : forall s, GoodIBrLF imgP cs s -> QInfoXT k a s -> Unch img_mem xs_img2 s -> IrqOffI s -> HiNone s ->
+    runsTo XSI s (PreM (fun s' => ((Good2L imgP cs s' /\ Unch img_mem xs_img2 s' /\ IrqOffI s') /\ PhaseIso imgP s s') /\
+                                  (QInfoXT k (nxt a) s' \/ QInfoXT (S k) (nxt a) s' \/ GoodXweak k s'))).
+  Proof.
+    intros s Hg HQI HU HO Hhn.
     pose proof (stat2_img E_pcode_ex) as HS2.
     destruct Hg as (p0 & curp & ctxs & qs & R & m0 & mc0 & h0 & u & cs0 & hu & Hbody & Hcurp & Hres & Habs & Hf).
     destruct Hbody as (Hs & HD & Hpmp & Hhi & Hnpc & Hp0 & Hctx & Hcfg & Hpend & HCKb & Hmeie).
@@ -345,7 +366,62 @@ Section StepQD5.
     assert (Hp00 : p0 = 0%nat) by lia.
     rewrite Hp00 in Hctx, Hp0, Hcurp.
     rewrite Hc in HR.
-    destruct (Q5 Hc) as [(n & j & Hpc & HOK & HRW & Hsite & Hpx) | (n & regs & Hpc & Hpl & Hregs & Hag)]; [ | admit (* ADMIS : producteur courant dans le prologue ; attend le fait sp (session khw-sp) ; le lien nxt de cette branche s'y traitera *) ].
+    destruct (Q5 Hc) as [(n & j & Hpc & HOK & HRW & Hsite & Hpx) | (n & regs & Hpc & Hpl & Hregs & Hag & Hsp)].
+    2: {
+      assert (Hpc2 : RiscvMachine.getPc m0 = pcZ n) by exact Hpc. clear Hpc. rename Hpc2 into Hpc.
+      assert (Hrg0 : ProlRegs n (RiscvMachine.getRegs m0)).
+      { destruct Hregs as (Pa & Pb). split; intros E; [exact (eq_trans (eq_sym Hsp) (Pa E)) | exact (eq_trans (eq_sym Hsp) (Pb E))]. }
+      pose proof (UEnv_of_Dyn imgP curp ctxs qs R m0 mc0 h0 HS2 HD Hhi) as HE0.
+      assert (HEc : UEnv cfgP0 (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) h0) by (rewrite <- Hc0; exact HE0).
+      pose proof (prot_Dyn imgP curp ctxs qs R m0 mc0 h0 HS2 HD) as Hprot.
+      set (s0 := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
+      assert (Hnn : NN s0) by exact Hnpc.
+      pose proof (Dyn_hwok imgP curp ctxs qs R m0 mc0 h0 HD) as Hok.
+      assert (Hnr : 0x2000 <= n <= 0x202c) by (unfold ProlPc in Hpl; lia).
+      assert (Hal : AlPc s0).
+      { unfold AlPc. cbn [mpbase getMachine s0]. rewrite Hpc.
+        destruct Hpl as [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | ->] ] ] ] ] ] ] ]; vm_compute; reflexivity. }
+      assert (Hnot : Utility.reg_eqb (RiscvMachine.getPc m0) (pcZ 0x3068) = false).
+      { rewrite Hpc. apply reg_eqb_pcZ_false; lia. }
+      assert (HUst : USt (pcZ n) (RiscvMachine.getRegs m0) (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0)
+                        (RiscvMachine.getLog m0) h0 s0).
+      { refine (conj Hok (ex_intro _ m0 (ex_intro _ mc0 _))).
+        refine (conj eq_refl (conj Hpc (conj _ (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))))).
+        rewrite Hnpc, Hpc. reflexivity. }
+      assert (HUT : UT s0 (fun t => TrapAny (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) h0 t)).
+      { unfold UT. eapply runsToNonDet.runsTo_weaken;
+          [ exact (prol_run n (RiscvMachine.getRegs m0) (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0)
+                     (RiscvMachine.getLog m0) h0 HEc Hpl Hrg0 s0 HUst) | ].
+        intros t Hq.
+        assert (Htany : TrapAny (RiscvMachine.getLog m0) h0 t).
+        { refine (TrapAt_any _ _ _ _ _ _ Hq (fun m x H => eq_rect _ (fun c => UEnv c m x h0) H _ (eq_sym Hc0)) _ _).
+          - intros r Hr'. left. exact (conj eq_refl (proj1 Hr')).
+          - apply cfgpc0; [lia | exact Hc0]. }
+        unfold phase_log. rewrite Hnot. exact Htany. }
+      pose proof (UT_rel _ s0 _ eq_refl Hprot (StConf_of_hw h0 Hpmp) Hhn HUT) as HUTr.
+      refine (UT_XSI_TAUP _ img_mem xs_img2 s0 h0
+                (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) _ _
+                eq_refl eq_refl Hprot HU Hnn Hal HUTr _ _ _).
+      - intros t (HTA & _). exact (conj (TrapAny_mode _ _ _ HTA) HTA).
+      - intros sl t HPC HTS HTA HPt HUt.
+        destruct HPt as (_ & HRel).
+        pose proof (ksafeGWI2_img 0%nat curp ctxs qs R m0 mc0 h0 sl _ t ltac:(rewrite img_npn; lia) HD Hpmp Hctx HPC HTS HTA) as HRT.
+        apply runsToNonDet.runsToDone. refine (conj (TrapAny_mode _ _ _ HTA) _).
+        refine (RT_XSI t _ _ HRT HUt (MieInv_trap _ _ _ HTS) _).
+        intros t' (Hl & HNW & HC & Hoff & HCKN & HX2) HUt' _.
+        apply runsToNonDet.runsToDone.
+        assert (Hl0 : logOf t' = outlog k) by (rewrite Hl; unfold phase_log; rewrite Hnot; exact Hlog).
+        refine (conj (conj (conj (Good2L_of_CycPostI _ cs 0%nat curp ctxs qs _ _ ltac:(rewrite img_npn; lia) Hp0 Hcurp Habs HC)
+                    (conj HUt' Hoff))
+                    (phiso_of imgP s0 t t' (fun x Hown => proj2 HRel x Hown) (highsame_cycpost imgP 0%nat curp ctxs qs R m0 mc0 h0 t t' HS2 HD HC)))
+                    _).
+        right. right. exact (nextwi_weak k curp ctxs qs t t' Hc Hl0 HNW).
+      - intros u' b _ Hpc' _ _ _ Ht. exfalso.
+        destruct Hpc' as (_ & Hcs & _).
+        refine (IrqOffI_not_taken b u' _ Ht).
+        destruct HO as (HO1 & HO2).
+        exact (conj (eq_trans (f_equal r_mtie Hcs) HO1) (eq_trans (f_equal r_msie Hcs) HO2)).
+    }
     assert (Hpc2 : RiscvMachine.getPc m0 = pcZ n) by exact Hpc. clear Hpc. rename Hpc2 into Hpc.
     destruct (ProdPcOK_range _ _ _ HOK) as (Hnr & Hjr).
     pose proof (ProdPcOK_al _ _ _ HOK) as Hnal.
@@ -394,5 +470,5 @@ Section StepQD5.
       refine (IrqOffI_not_taken b u' _ Ht).
       destruct HO as (HO1 & HO2).
       exact (conj (eq_trans (f_equal r_mtie Hcs) HO1) (eq_trans (f_equal r_msie Hcs) HO2)).
-  Admitted.
+  Qed.
 End StepQD5.
