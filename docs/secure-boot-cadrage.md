@@ -18,7 +18,7 @@ Projet 12 (le cadrage voie bedrock2 d'Ed25519 seul : [secure-boot-bedrock2-cadra
 ## 3. Théorème visé
 Depuis le reset, pour tout instant `t` : si le matériel exécute en mode U une instruction à une adresse de la charge, alors le mot de verdict valait `OK`, écrit par le vérifieur, et `Ed25519.verify(pk, sig, octets_de_la_charge)` = vrai, pour la spécification RFC 8032 écrite en Rocq. « Code non signé jamais exécuté ». Il ne dit **pas** que la signature est infalsifiable (hypothèse cryptographique, hors preuve) ni que la clé n'a pas fuité.
 
-## 4. Étapes (jours de travail ; sous-sessions en parallèle ≈ ×0,6)
+## 4. Étapes (jours de travail ; travail parallèle en parallèle ≈ ×0,6)
 1. Sans preuve : vérifieur en C (SHA-512 sur paires de mots, Ed25519 par double-et-ajoute), compilé par CompCert, comparé à `openssl pkeyutl` (signatures valides, une par octet altéré) en `image-emu.py` et en Verilator ; porte en assembleur dans la routine. 5–8 j.
 2. Périmètre minimal (voir §6) : porte + empreinte épinglée, théorème « charge exécutée ⇒ verdict OK » : 10–15 j.
 3. SHA-512 en bedrock2 avec preuve contre la spécification FIPS 180-4 en Rocq : 15–25 j.

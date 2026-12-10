@@ -1,0 +1,34 @@
+Aizelin — NOTICE
+
+Le code et les preuves propres à Aizelin sont sous la licence du fichier LICENSE
+(PolyForm Noncommercial 1.0.0). Les composants ci-dessous gardent leur licence
+d'origine ; ce dépôt n'en modifie ni les termes ni les avis de copyright.
+
+Composants tiers
+- bedrock2 et coqutil (MIT/Apache-2.0, MIT CSAIL PLV) : sous-module `deps/bedrock2`
+  (pointeur de commit, non copié). Les fichiers de `patches/bedrock2/` sont des
+  œuvres dérivées et restent sous la licence d'origine de bedrock2.
+- Kami (MIT, MIT CSAIL) : non copié ; seuls les correctifs `patches/kami/` sont
+  fournis, œuvres dérivées sous la licence d'origine de Kami.
+- riscv-coq (MIT, MIT CSAIL) : non copié ; correctifs `patches/riscv-coq/`, œuvres
+  dérivées sous la licence d'origine.
+- CompCert (INRIA / AbsInt, licence non commerciale ou commerciale selon l'usage) :
+  sous-module `deps/compcert` (pointeur de commit). Il n'est pas redistribué ici ;
+  le correctif `patches/compcert/` est une œuvre dérivée sous la licence de CompCert.
+- sail-riscv (BSD-2-Clause, RISC-V International / Sail contributors) : modèle utilisé
+  comme référence et extrait en Rocq par `scripts/sail-proof.sh` ; correctifs
+  `patches/sail-riscv/` sous la licence d'origine.
+- Bluespec Compiler bsc (BSD-3-Clause, Bluespec Inc) : outil, non redistribué ;
+  l'avis de licence est copié dans `verif/formal/gen/LICENSE-bsc.txt`, à côté du
+  Verilog qu'il engendre.
+- fiat-crypto (MIT / Apache-2.0 / BSD-1-Clause, MIT PLV) : code de corps premiers
+  engendré, utilisé dans le dépôt aizelin-secure-boot ; avis à conserver avec ce code.
+- Extraits cités d'OpenCores et d'autres projets sous licence MIT (voir
+  `docs/etat-de-l-art.md`) : droits de leurs auteurs respectifs.
+- Outils d'exécution non redistribués : Rocq, OCaml, Yosys, SymbiYosys, eqy, Yices,
+  nextpnr, Verilator, riscv-arch-test, riscv-formal, QEMU : chacun sous sa licence.
+
+English: Aizelin's own code and proofs are under the LICENSE file (PolyForm
+Noncommercial 1.0.0). Third-party components above keep their original licences;
+submodules are pointers only (CompCert is not redistributed); the files under
+`patches/` are derivative works under the licence of the project they patch.

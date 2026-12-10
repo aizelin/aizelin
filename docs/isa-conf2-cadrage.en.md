@@ -42,12 +42,12 @@ interrupt there).
   `PmpSpec`), T-priv, and the kernel's invariant (MPRV = 0 in the whole system). The biggest.
 
 Out of scope: `mip.MTIP` read as 0 (the timer wire is an oracle of the specification), `mcycle`/`minstret` read as 0
-(the user's choice), `wfi` without effect (permitted).
+(the project owner's choice), `wfi` without effect (permitted).
 
 ## 3. Order and cost
 
 Batch A first (a few hours, including the build and the verification from a fresh clone), then B, then C (one to two
-days), each merged after verification. Accepted by the user on 2026-10-30 (“Yes, isa-conf 2”). Adding a field to the
+days), each merged after verification. Accepted by the project owner on 2026-10-30 (“Yes, isa-conf 2”). Adding a field to the
 state touches about 150 places (constructors of `PrivRegs`, `HW` and of Kami's structure, the relation `hw_rel`, the
 kernel's proofs): batch B therefore adds **two** fields, `TW` and `MPRV`, the latter fixed at 0 until batch C.
 

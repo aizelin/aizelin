@@ -6,7 +6,7 @@
 
 ## 1. The tool
 
-`sail_riscv_sim`, the official binary of version **0.16** (16 October 2026), downloaded with the user's agreement (`sail-riscv-Linux-x86_64.tar.gz`, sha256 `f9bb8a32b8f3eddbdf69b3a29d96dff4ba1e77f45877165e0478418367da6bee`), installed under WSL in `~/ext/sail-0.16`; it only depends on the C library.
+`sail_riscv_sim`, the official binary of version **0.16** (16 October 2026), downloaded with the project owner's agreement (`sail-riscv-Linux-x86_64.tar.gz`, sha256 `f9bb8a32b8f3eddbdf69b3a29d96dff4ba1e77f45877165e0478418367da6bee`), installed under WSL in `~/ext/sail-0.16`; it only depends on the C library.
 
 **Configuration of the core**: `scripts/sail-config.py` starts from Sail's default RV32 configuration (`--rv32 --print-default-config`) and restricts it to what the core implements. Resulting ISA string: `rv32im_zicsr_zifencei`.
 
@@ -48,18 +48,18 @@ To find the cause of a divergence, the trace alignment tool `scripts/sail-diff.p
 
 ## 4. Deviations of the core from the ISA brought to light
 
-The directed test `verif/sail/ecarts-isa.S` (`EXTS="" EXTRA=verif/sail/ecarts-isa.S scripts/arch-test.sh`) triggers each case and stores what it observes; the hardware and the specification of the theorems give the same result everywhere (they are linked by T-priv): **these deviations were in the specification itself**, not only in the Verilog. The user asked to fix them in the hardware and the specification, proofs redone (branch `isa-conf`, 2026-10-28, the way `misa-fence` was done); the middle column says what the core and the specification do since.
+The directed test `verif/sail/ecarts-isa.S` (`EXTS="" EXTRA=verif/sail/ecarts-isa.S scripts/arch-test.sh`) triggers each case and stores what it observes; the hardware and the specification of the theorems give the same result everywhere (they are linked by T-priv): **these deviations were in the specification itself**, not only in the Verilog. The project owner asked to fix them in the hardware and the specification, proofs redone (branch `isa-conf`, 2026-10-28, the way `misa-fence` was done); the middle column says what the core and the specification do since.
 
 | Case | ISA (and Sail) | Core and specification | Fix |
 |---|---|---|---|
 | Non-existent CSRs: `ustatus` (0x000), `sedeleg` (0x102), `sstatus`, `sie`, `sip` (no S mode), any address outside the map | illegal instruction | **fixed**: illegal instruction (before: read `0xFFFFFFFF` or 0, write ignored) | map of the existing CSRs taken from Sail (`csr_exists`, 129 addresses), checked by riscv-coq's `ExecuteCSR.checkPermissions` (`patches/riscv-coq/0004`) and by the hardware (`rv32CsrExists`, `patches/kami/0015`) |
 | Existing CSRs without a register in the core: `mhpmcounter3..31` and their high halves, `mhpmevent3..31`, `mcounteren`, `menvcfg(h)`, `mstatush`, `pmpcfg1..3`, `pmpaddr4..15`, `mvendorid`, `marchid`, `mimpid`, `mconfigptr` | read as 0 | **fixed**: read as 0, write ignored (before: `mhpmcounter3` read `0xFFFFFFFF`, the others read -1 or undefined in the specification) | read 0 by default in `CSRGetSet` (`patches/riscv-coq/0004`), class `CZero` of `CsrSpec` |
-| `mip.MSIP` | read-only, set by an `msip` register in memory; a single-core system may freeze it at 0 (ISA, §3.1.9) | **fixed**: read-only, always 0 (before: set and cleared by a CSR instruction); no more software interrupt | the user's choice; `regs_set MSIP` without effect, `rv32NxMsip` |
+| `mip.MSIP` | read-only, set by an `msip` register in memory; a single-core system may freeze it at 0 (ISA, §3.1.9) | **fixed**: read-only, always 0 (before: set and cleared by a CSR instruction); no more software interrupt | the project owner's choice; `regs_set MSIP` without effect, `rv32NxMsip` |
 | `mtvec.MODE` = 1 (vectored, not implemented) or reserved | legalised (reads back 0) | **fixed**: reads back 0 (before: read back as written, traps still going to the base) | `mtvec` aligned on 4 on write |
 | `fence` with non-zero `rd`, `rs1` or `fm`; `fence.i` with a non-zero immediate, `rs1` or `rd` | executed (reserved fields, to be ignored) | **fixed**: executed without writing `rd` (before: illegal instruction) | riscv-coq's decoder (`Decode.v`, `patches/riscv-coq/0003`) and Kami's, `rv32GetDst` (x0 for MISC-MEM, `patches/kami/0014`) |
 | `mtval` of an illegal instruction whose two low bits are not 11 | the 16 bits of the instruction (encoding of a 16-bit instruction) | **fixed**: the 16 bits (before: the 32-bit word) | riscv-coq's `Execute.v`, `CsrSpec` and Kami |
 | `pmpcfg` with W without R (reserved) | legalised (Sail: R, W and X cleared) | **fixed**: R, W and X cleared (before: kept) | `pmp_legal` (`PmpSpec`), `rv32PmpLegal` |
-| `mcycle`, `minstret` and their high halves | count | read as 0, write ignored (before: read -1 or undefined) | **remaining deviation**, the user's choice: real counters need a notion of cycle that the specification does not have |
+| `mcycle`, `minstret` and their high halves | count | read as 0, write ignored (before: read -1 or undefined) | **remaining deviation**, the project owner's choice: real counters need a notion of cycle that the specification does not have |
 | `sfence.vma` without S mode | illegal instruction | **fixed** (`isa-conf2`, 2026-10-30): illegal instruction, `mtval` 0 (before: nop, listed deliberate deviation) | `ExecuteCSR.execute` of riscv-coq (`patches/riscv-coq/0005`), `rv32TrapNow` (`patches/kami/0016`) |
 | `uret` (N extension withdrawn from the ISA) | illegal instruction | **fixed** (`isa-conf2`): illegal instruction, `mtval` 0 (before: nop; brought to light by case 44 of the catalogue) | same; `uret` becomes a privileged word for the core (`rv32PrivIs`) |
 | `sret` in M mode (no S mode) | illegal instruction | **fixed** (`isa-conf2`): illegal instruction, `mtval` 0, in both modes; before, the core already took this trap but the specification did not define the instruction (riscv-coq, raising nothing when the mode is at least S, read `SPP`, an absent field: case 55) | `patches/riscv-coq/0005` |

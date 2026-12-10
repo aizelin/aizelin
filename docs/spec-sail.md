@@ -13,7 +13,7 @@ Rocq du même modèle est commencée (2026-11-10, instructions de calcul) : [spe
 ## 1. L'outil
 
 `sail_riscv_sim`, binaire officiel de la version **0.16** (16 octobre 2026), téléchargé avec l'accord de
-l'utilisateur (`sail-riscv-Linux-x86_64.tar.gz`, sha256 `f9bb8a32b8f3eddbdf69b3a29d96dff4ba1e77f45877165e0478418367da6bee`),
+le propriétaire du projet (`sail-riscv-Linux-x86_64.tar.gz`, sha256 `f9bb8a32b8f3eddbdf69b3a29d96dff4ba1e77f45877165e0478418367da6bee`),
 installé sous WSL dans `~/ext/sail-0.16` ; il ne dépend que de la bibliothèque C.
 
 **Configuration du cœur** : `scripts/sail-config.py` part de la configuration RV32 par défaut de Sail
@@ -89,19 +89,19 @@ illégale, et seul `mtval` diffère (0 pour le cœur, le mot pour Sail : choix l
 Le test dirigé `verif/sail/ecarts-isa.S` (`EXTS="" EXTRA=verif/sail/ecarts-isa.S scripts/arch-test.sh`) provoque
 chaque cas et range ce qu'il observe ; le matériel et la spécification des théorèmes donnent partout la même chose
 (ils sont reliés par T-priv) : **ces écarts étaient dans la spécification même**, pas seulement dans le Verilog.
-L'utilisateur a demandé de les corriger dans le matériel et la spécification, preuves reprises (branche `isa-conf`,
+Le propriétaire du projet a demandé de les corriger dans le matériel et la spécification, preuves reprises (branche `isa-conf`,
 2026-10-28, à la manière de `misa-fence`) ; la colonne du milieu dit ce que font le cœur et la spécification depuis.
 
 | Cas | ISA (et Sail) | Cœur et spécification | Correction |
 |---|---|---|---|
 | CSR inexistantes : `ustatus` (0x000), `sedeleg` (0x102), `sstatus`, `sie`, `sip` (pas de mode S), toute adresse hors de la carte | instruction illégale | **corrigé** : instruction illégale (avant : lues `0xFFFFFFFF` ou 0, écriture ignorée) | carte des CSR existantes relevée sur Sail (`csr_exists`, 129 adresses), vérifiée par `ExecuteCSR.checkPermissions` de riscv-coq (`patches/riscv-coq/0004`) et par le matériel (`rv32CsrExists`, `patches/kami/0015`) |
 | CSR existantes sans registre dans le cœur : `mhpmcounter3..31` et leurs moitiés hautes, `mhpmevent3..31`, `mcounteren`, `menvcfg(h)`, `mstatush`, `pmpcfg1..3`, `pmpaddr4..15`, `mvendorid`, `marchid`, `mimpid`, `mconfigptr` | lues 0 | **corrigé** : lues 0, écriture ignorée (avant : `mhpmcounter3` lu `0xFFFFFFFF`, les autres lus -1 ou indéfinis dans la spécification) | lecture 0 par défaut dans `CSRGetSet` (`patches/riscv-coq/0004`), classe `CZero` de `CsrSpec` |
-| `mip.MSIP` | lecture seule, posé par un registre `msip` en mémoire ; un système à un seul cœur peut le figer à 0 (ISA, §3.1.9) | **corrigé** : lecture seule, toujours 0 (avant : posé et effacé par instruction CSR) ; plus d'interruption logicielle | choix de l'utilisateur ; `regs_set MSIP` sans effet, `rv32NxMsip` |
+| `mip.MSIP` | lecture seule, posé par un registre `msip` en mémoire ; un système à un seul cœur peut le figer à 0 (ISA, §3.1.9) | **corrigé** : lecture seule, toujours 0 (avant : posé et effacé par instruction CSR) ; plus d'interruption logicielle | choix du propriétaire du projet ; `regs_set MSIP` sans effet, `rv32NxMsip` |
 | `mtvec.MODE` = 1 (vectorisé, non implémenté) ou réservé | légalisé (relu 0) | **corrigé** : relu 0 (avant : relu tel quel, les traps allant pourtant à la base) | `mtvec` aligné sur 4 à l'écriture |
 | `fence` avec `rd`, `rs1` ou `fm` non nuls ; `fence.i` avec immédiat, `rs1` ou `rd` non nuls | exécutée (champs réservés, à ignorer) | **corrigé** : exécutée sans écrire `rd` (avant : instruction illégale) | décodeur de riscv-coq (`Decode.v`, `patches/riscv-coq/0003`) et de Kami, `rv32GetDst` (x0 pour MISC-MEM, `patches/kami/0014`) |
 | `mtval` d'une instruction illégale dont les deux bits bas ne valent pas 11 | les 16 bits de l'instruction (codage d'une instruction de 16 bits) | **corrigé** : les 16 bits (avant : le mot de 32 bits) | `Execute.v` de riscv-coq, `CsrSpec` et Kami |
 | `pmpcfg` avec W sans R (réservé) | légalisé (Sail : R, W et X effacés) | **corrigé** : R, W et X effacés (avant : gardé) | `pmp_legal` (`PmpSpec`), `rv32PmpLegal` |
-| `mcycle`, `minstret` et leurs moitiés hautes | comptent | lus 0, écriture ignorée (avant : lus -1 ou indéfinis) | **écart restant**, choix de l'utilisateur : de vrais compteurs demandent une notion de cycle que la spécification n'a pas |
+| `mcycle`, `minstret` et leurs moitiés hautes | comptent | lus 0, écriture ignorée (avant : lus -1 ou indéfinis) | **écart restant**, choix du propriétaire du projet : de vrais compteurs demandent une notion de cycle que la spécification n'a pas |
 | `sfence.vma` sans mode S | instruction illégale | **corrigé** (`isa-conf2`, 2026-10-30) : instruction illégale, `mtval` 0 (avant : nop, écart volontaire listé) | `ExecuteCSR.execute` de riscv-coq (`patches/riscv-coq/0005`), `rv32TrapNow` (`patches/kami/0016`) |
 | `uret` (extension N retirée de l'ISA) | instruction illégale | **corrigé** (`isa-conf2`) : instruction illégale, `mtval` 0 (avant : nop ; mis au jour par le cas 44 du catalogue) | idem ; `uret` devient un mot privilégié pour le cœur (`rv32PrivIs`) |
 | `sret` en mode M (pas de mode S) | instruction illégale | **corrigé** (`isa-conf2`) : instruction illégale, `mtval` 0, dans les deux modes ; avant, le cœur prenait déjà ce trap mais la spécification ne définissait pas l'instruction (riscv-coq, ne levant rien quand le mode est au moins S, lisait `SPP`, champ absent : cas 55) | `patches/riscv-coq/0005` |

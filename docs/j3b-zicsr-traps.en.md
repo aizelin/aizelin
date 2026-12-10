@@ -185,7 +185,7 @@ Read for this scoping: riscv-coq's `Machine.v`, `CSRGetSet.v`, `CSRField.v`, `CS
 
 ### 8.4 Steps
 
-Each step lasts more than an hour: **each will be announced to the user before being started** (`feedback-long-tasks-ask-first`).
+Each step lasts more than an hour: **each will be announced to the project owner before being started** (`feedback-long-tasks-ask-first`).
 
 | Step | Contents | Proofs | Tests | Estimated duration |
 |---|---|---|---|---|
@@ -203,7 +203,7 @@ Each step lasts more than an hour: **each will be announced to the user before b
 ### 8.6 Risks and fallback criteria
 
 - **R1 — T-user (D5)**: the conjunct `priv_init` touches every case of `kamiStep_sound`, whose goal numbers are fragile. Criterion: if the addition does not close within a day, switch to a variant where `irqNow` is only true if a separate Kami register `irqOn` is true, and prove `irqOn = false` by an internal Kami invariant (without touching T-user).
-- **R2 — step A3.2 (D6)**: if the experiment shows that E1 and E2 redo more than half of `ProcThreeStInv.v` (abandonment criterion (2) of §4), **we stop at A3.1**: software interrupts (`MSIP`) exist, the timer becomes polling in a loop (no preemption) and the kernel's scheduler is cooperative plus `MSIP`; decision B/C of ADR-0005 to re-examine with the user.
+- **R2 — step A3.2 (D6)**: if the experiment shows that E1 and E2 redo more than half of `ProcThreeStInv.v` (abandonment criterion (2) of §4), **we stop at A3.1**: software interrupts (`MSIP`) exist, the timer becomes polling in a loop (no preemption) and the kernel's scheduler is cooperative plus `MSIP`; decision B/C of ADR-0005 to re-examine with the project owner.
 - **R3 — the whole `ccls_of`/`HW`**: the gluing depends on the 82 lemmas of `CsrSpec.v`; the new fields are added **at the end** of the structure so that the 60 projections `hfN` of `KamiCsr.v` remain valid.
 - **R4 — already known pitfalls**: `cbn … in H` on a sequence of `Bind`s (§7), keyed `rewrite` (A2.3), development files to delete from `processor/` before `make` (`Kami*Dev*`, `KamiDbg*`, `TransferProbe*`, `JProbe*`).
 
@@ -259,7 +259,7 @@ Last palier of option A: the kernel must be able to **forbid** a process in U mo
 
 | # | Decision | Reason |
 |---|---|---|
-| **E1** | **Loads and stores only**; the instruction access is not checked by the hardware (a jump outside the partition remains allowed). The platform declares it a **platform failure** (like the reserved encodings of A2.3), hence excluded from the theorems. | Avoids touching the fetch. The kernel can prevent jumps outside the partition in other ways (verified process code, or placed in non-executable memory by construction). To re-examine with the user. **Lifted by C4b (2026-10-24, §9.10)**: the hardware now checks the fetch (cause-1 fault) and T-priv proves it. |
+| **E1** | **Loads and stores only**; the instruction access is not checked by the hardware (a jump outside the partition remains allowed). The platform declares it a **platform failure** (like the reserved encodings of A2.3), hence excluded from the theorems. | Avoids touching the fetch. The kernel can prevent jumps outside the partition in other ways (verified process code, or placed in non-executable memory by construction). To re-examine with the project owner. **Lifted by C4b (2026-10-24, §9.10)**: the hardware now checks the fetch (cause-1 fault) and T-priv proves it. |
 | **E2** | **A fixed number of regions** (e.g. 4), modes `NAPOT` and `TOR` only, no lock `L` (the kernel runs in M mode, which is not constrained). | Reduces the proof and the hardware surface; enough for 2 to 4 static partitions (plan, §J4). |
 | **E3** | **Specification first**: a pure function `pmp_ok regs mode accessType addr` in `PrivPlatform.v`, plugged into `translate`; the hardware must equal it on loads and stores. | Same method as for interrupts (specification, then `hw_matches`, then glue). |
 | **E4** | **Permissive faults** as for interrupts: the specification allows the trap, and the tests require the hardware to take it when the PMP imposes it. | Avoids imposing a timing behaviour. |
@@ -275,7 +275,7 @@ Last palier of option A: the kernel must be able to **forbid** a process in U mo
 
 ### 9.4 Fallback criteria
 
-- If A4.2 redoes more than half of `ProcThreeStInv.v` (criterion (2) of §4): stop at A4.1 and move the isolation into the memory glue (option B of ADR-0005), to re-examine with the user.
+- If A4.2 redoes more than half of `ProcThreeStInv.v` (criterion (2) of §4): stop at A4.1 and move the isolation into the memory glue (option B of ADR-0005), to re-examine with the project owner.
 - If the check turns out too costly in LUTs (the chip is already at ≈ 60 %): reduce to 2 regions.
 
 **Each step lasts more than an hour: they will be announced before being started** (project rule).

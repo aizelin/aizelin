@@ -2,7 +2,7 @@
 
 [Français](misa-fence-cadrage.md) · **English** — translation of the French document, which remains the reference.
 
-2026-10-28. Scoping written before the work (sections 1 to 4, unchanged); the user started it the same day, on a single branch, with the variant “`MXL` = 1, extensions I and M”. What was done, and how it departs from the scoping (including the U bit of `misa`, forgotten by the variant `0x40001100`): section 5.
+2026-10-28. Scoping written before the work (sections 1 to 4, unchanged); the project owner started it the same day, on a single branch, with the variant “`MXL` = 1, extensions I and M”. What was done, and how it departs from the scoping (including the U bit of `misa`, forgotten by the variant `0x40001100`): section 5.
 
 ## 1. The finding
 

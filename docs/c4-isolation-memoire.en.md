@@ -2,7 +2,7 @@
 
 [Français](c4-isolation-memoire.md) · **English** — translation of the French document, which remains the reference.
 
-Order decided with the user: everything else first, **the board test (C1/C2) last of all**. This document scopes C4; at the time of writing, nothing was implemented (the implementation follows in §6 to §12).
+Order decided with the project owner: everything else first, **the board test (C1/C2) last of all**. This document scopes C4; at the time of writing, nothing was implemented (the implementation follows in §6 to §12).
 
 ## 1. Current state
 - `PmpBoot`: `pmpcfg0 = 0x0B0B0D08`, TOR entries: [0,0x2000) forbidden, [0x2000,0x4000) R+X, [0x4000,0x10012000) R+W, [0x10012000,0x10013000) R+W (MMIO). **Both processes see the same window**: they can read and write each other's memory. The proved confinement (`CUser`, `KConf*`) protects the kernel, not one process from the other.

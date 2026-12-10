@@ -6,7 +6,7 @@ T9 (`docs/tcb.md`): “equivalence of calling conventions (CompCert's ILP32D ABI
 
 ## 1. What T9 is about
 
-The two user programs (`sw/user/producer.c`, `consumer.c`) are compiled by CompCert, which assumes a calling convention: integer arguments in `a0`–`a7` then on the stack, result in `a0`, `sp` and registers `s0`–`s11` preserved by every call, external calls included. These programs call the kernel only through three hand-written assembly functions (`sw/user/sys.s`: `sys_send`, `sys_recv`, `sys_yield`) that perform an `ecall`: number in `a7`, endpoint in `a0`, value in `a1`. The kernel (compiled by bedrock2, with its own convention) is never called as a function by the user: only the `ecall` boundary is involved, and bedrock2's convention does not cross it.
+The two user programs (`sw/user/producer.c`, `consumer.c`) are compiled by CompCert, which assumes a calling convention: integer arguments in `a0`–`a7` then on the stack, result in `a0`, `sp` and registers `s0`–`s11` preserved by every call, external calls included. These programs call the kernel only through three hand-written assembly functions (`sw/user/sys.s`: `sys_send`, `sys_recv`, `sys_yield`) that perform an `ecall`: number in `a7`, endpoint in `a0`, value in `a1`. The kernel (compiled by bedrock2, with its own convention) is never called as a function by user code: only the `ecall` boundary is involved, and bedrock2's convention does not cross it.
 
 **T9 is the hypothesis of no theorem.** `hw_system` rests on the bytes of the two binaries, and `UT` is proved on decoded machine words, without CompCert's semantics. T9 only conditions the link between the C and the binary, which goes through CompCert's semantics and is therefore not separable from T8.
 

@@ -2,7 +2,7 @@
 
 **Français** · [English](ADR-0005-isolation-apres-j3a.en.md)
 
-- Statut : **A retenue le 2026-10-14** par l'utilisateur (« full focus sur A, on changera le plan si ça ne fonctionne vraiment pas »). B et C restent les replis documentés ; voir la section « Décision » en fin de document
+- Statut : **A retenue le 2026-10-14** par le propriétaire du projet (« full focus sur A, on changera le plan si ça ne fonctionne vraiment pas »). B et C restent les replis documentés ; voir la section « Décision » en fin de document
 - Date : 2026-10-14
 
 ## Contexte
@@ -31,7 +31,7 @@ Coût : quelques semaines. Ne touche ni à la spécification riscv-coq ni aux pr
 ## Recommandation
 **B, précédée de D (diviseur multi-cycle) si la fréquence compte, puis C comme première livraison.** Raison : c'est le chemin qui donne le plus vite un système exécutable de bout en bout (noyau prouvé en bedrock2, processus CompCert, isolation par une unité simple et testable) en gardant intacts les 3 axiomes du théorème. Les traps (A) restent le but à long terme, mais ils exigent de refaire la spécification des traps avant d'écrire une ligne de matériel ; ce travail peut commencer par corriger riscv-coq (écarts 1 à 5) et un modèle de plateforme `MinimalCSRs`, sans toucher au cœur.
 
-## Ce qu'il faut de l'utilisateur
+## Ce qu'il faut du propriétaire du projet
 Choisir A, B ou C (ou autre). Le choix change J3 à J8 : A = plan actuel ; B/C = réécriture des jalons J3-J5 (les jalons J6-J8 : programmes CompCert, pont, théorème, restent).
 
 ## Décision (2026-10-14)

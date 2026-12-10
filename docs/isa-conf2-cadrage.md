@@ -2,7 +2,7 @@
 
 **Français** · [English](isa-conf2-cadrage.en.md)
 
-Suite d'`isa-conf` ([spec-sail.md](spec-sail.md) §4), lancée le 2026-10-30 sans demande explicite de l'utilisateur
+Suite d'`isa-conf` ([spec-sail.md](spec-sail.md) §4), lancée le 2026-10-30 sans demande explicite du propriétaire du projet
 (annoncée, conformément à la règle « avancer sans solliciter, annoncer avant toute tâche longue »). Branche
 `isa-conf2`.
 
@@ -41,12 +41,12 @@ et y exécute `sret` : le catalogue le lance avec `-cpu rv32,c=false,h=false,s=f
   données (matériel et `PmpSpec`), T-priv, et l'invariant du noyau (MPRV = 0 dans tout le système). Le plus gros.
 
 Hors champ : `mip.MTIP` lu 0 (le fil du timer est un oracle de la spécification), `mcycle`/`minstret` lus 0
-(choix de l'utilisateur), `wfi` sans effet (permis).
+(choix du propriétaire du projet), `wfi` sans effet (permis).
 
 ## 3. Ordre et coût
 
 Lot A d'abord (quelques heures, dont la construction et la vérification en clone neuf), puis B, puis C (une à
-deux journées), chacun fusionné après vérification. Accepté par l'utilisateur le 2026-10-30 (« Oui, isa-conf 2 »).
+deux journées), chacun fusionné après vérification. Accepté par le propriétaire du projet le 2026-10-30 (« Oui, isa-conf 2 »).
 Ajouter un champ à l'état touche environ 150 endroits (constructeurs de `PrivRegs`, `HW` et de la structure de
 Kami, relation `hw_rel`, preuves du noyau) : le lot B ajoute donc **deux** champs, `TW` et `MPRV`, ce dernier figé
 à 0 jusqu'au lot C.

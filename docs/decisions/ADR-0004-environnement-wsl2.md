@@ -17,7 +17,7 @@ Les versions d'OCaml et de Rocq sont fixées en J0 d'après la CI de bedrock2, d
 
 ## Conséquences
 - (+) Outillage nativement supporté, builds reproductibles.
-- (−) L'installation de WSL demande des droits administrateur et un redémarrage : action de l'utilisateur.
+- (−) L'installation de WSL demande des droits administrateur et un redémarrage : action du propriétaire du projet.
 - (−) Le disque (29 Go libres sur D:) est serré ; purge régulière nécessaire.
 - (−) 15,6 Go de RAM : plafond WSL ≈ 11 Go (`.wslconfig`), builds en parallélisme limité.
 

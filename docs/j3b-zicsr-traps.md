@@ -2,7 +2,7 @@
 
 **Français** · [English](j3b-zicsr-traps.en.md)
 
-Décision de l'utilisateur le 2026-10-14 : « full focus sur A », repli possible sur B ou C ([ADR-0005](decisions/ADR-0005-isolation-apres-j3a.md)). Ce document est le plan de travail ; il est mis à jour à chaque étape.
+Décision du propriétaire du projet le 2026-10-14 : « full focus sur A », repli possible sur B ou C ([ADR-0005](decisions/ADR-0005-isolation-apres-j3a.md)). Ce document est le plan de travail ; il est mis à jour à chaque étape.
 
 ## 1. Architecture de preuve retenue
 
@@ -185,7 +185,7 @@ Lu pour ce cadrage : `Machine.v`, `CSRGetSet.v`, `CSRField.v`, `CSR.v`, `Execute
 
 ### 8.4 Étapes
 
-Chaque étape dure plus d'une heure : **chacune sera annoncée à l'utilisateur avant d'être lancée** (`feedback-long-tasks-ask-first`).
+Chaque étape dure plus d'une heure : **chacune sera annoncée au propriétaire du projet avant d'être lancée** (`feedback-long-tasks-ask-first`).
 
 | Étape | Contenu | Preuves | Tests | Durée estimée |
 |---|---|---|---|---|
@@ -203,7 +203,7 @@ Chaque étape dure plus d'une heure : **chacune sera annoncée à l'utilisateur 
 ### 8.6 Risques et critères de repli
 
 - **R1 — T-user (D5)** : le conjoint `priv_init` touche chaque cas de `kamiStep_sound`, dont les numéros de buts sont fragiles. Critère : si l'ajout ne se ferme pas en une journée, passer à une variante où `irqNow` n'est vrai que si un registre Kami séparé `irqOn` vaut vrai, et prouver `irqOn = faux` par un invariant Kami interne (sans toucher T-user).
-- **R2 — étape A3.2 (D6)** : si l'expérience montre que E1 et E2 reprennent plus de la moitié de `ProcThreeStInv.v` (critère d'abandon (2) de §4), **on arrête à A3.1** : les interruptions logicielles (`MSIP`) existent, le timer devient une interrogation en boucle (pas de préemption) et l'ordonnanceur du noyau est coopératif plus `MSIP` ; décision B/C de l'ADR-0005 à réexaminer avec l'utilisateur.
+- **R2 — étape A3.2 (D6)** : si l'expérience montre que E1 et E2 reprennent plus de la moitié de `ProcThreeStInv.v` (critère d'abandon (2) de §4), **on arrête à A3.1** : les interruptions logicielles (`MSIP`) existent, le timer devient une interrogation en boucle (pas de préemption) et l'ordonnanceur du noyau est coopératif plus `MSIP` ; décision B/C de l'ADR-0005 à réexaminer avec le propriétaire du projet.
 - **R3 — l'ensemble `ccls_of`/`HW`** : le recollement dépend des 82 lemmes de `CsrSpec.v` ; les nouveaux champs sont ajoutés **en fin** de structure pour que les 60 projections `hfN` de `KamiCsr.v` restent valides.
 - **R4 — pièges déjà connus** : `cbn … in H` sur une suite de `Bind` (§7), `rewrite` à clés (A2.3), fichiers de dev à supprimer de `processor/` avant `make` (`Kami*Dev*`, `KamiDbg*`, `TransferProbe*`, `JProbe*`).
 
@@ -259,7 +259,7 @@ Dernier palier de l'option A : le noyau doit pouvoir **interdire** à un process
 
 | # | Décision | Raison |
 |---|---|---|
-| **E1** | **Chargements et rangements seulement** ; l'accès instruction n'est pas vérifié par le matériel (un saut hors de la partition reste permis). La plateforme le déclare **échec de plateforme** (comme les encodages réservés de l'A2.3), donc exclu des théorèmes. | Évite de toucher au fetch. Le noyau peut empêcher les sauts hors partition autrement (code des processus vérifié ou mis en mémoire non exécutable par construction). À réexaminer avec l'utilisateur. **Levée par C4b (2026-10-24, §9.10)** : le matériel vérifie maintenant le fetch (faute de cause 1) et T-priv le démontre. |
+| **E1** | **Chargements et rangements seulement** ; l'accès instruction n'est pas vérifié par le matériel (un saut hors de la partition reste permis). La plateforme le déclare **échec de plateforme** (comme les encodages réservés de l'A2.3), donc exclu des théorèmes. | Évite de toucher au fetch. Le noyau peut empêcher les sauts hors partition autrement (code des processus vérifié ou mis en mémoire non exécutable par construction). À réexaminer avec le propriétaire du projet. **Levée par C4b (2026-10-24, §9.10)** : le matériel vérifie maintenant le fetch (faute de cause 1) et T-priv le démontre. |
 | **E2** | **Un nombre fixe de régions** (ex. 4), mode `NAPOT` et `TOR` seulement, pas de verrouillage `L` (le noyau tourne en mode M, qui n'est pas contraint). | Réduit la preuve et la surface matérielle ; suffit pour 2 à 4 partitions statiques (plan, §J4). |
 | **E3** | **Spécification d'abord** : une fonction pure `pmp_ok regs mode accessType addr` dans `PrivPlatform.v`, branchée sur `translate` ; le matériel doit lui être égal sur les chargements et rangements. | Même méthode que pour les interruptions (spécification, puis `hw_matches`, puis glue). |
 | **E4** | **Fautes permissives** comme pour les interruptions : la spécification autorise le trap, et les tests exigent que le matériel le prenne quand la PMP l'impose. | Évite d'imposer un comportement temporel. |
@@ -275,7 +275,7 @@ Dernier palier de l'option A : le noyau doit pouvoir **interdire** à un process
 
 ### 9.4 Critères de repli
 
-- Si A4.2 reprend plus de la moitié de `ProcThreeStInv.v` (critère (2) du §4) : s'arrêter à A4.1 et déplacer l'isolation dans la colle mémoire (option B de l'ADR-0005), à réexaminer avec l'utilisateur.
+- Si A4.2 reprend plus de la moitié de `ProcThreeStInv.v` (critère (2) du §4) : s'arrêter à A4.1 et déplacer l'isolation dans la colle mémoire (option B de l'ADR-0005), à réexaminer avec le propriétaire du projet.
 - Si la vérification se révèle trop coûteuse en LUT (la puce est déjà à ≈ 60 %) : réduire à 2 régions.
 
 **Chaque étape dure plus d'une heure : elles seront annoncées avant lancement** (règle du projet).

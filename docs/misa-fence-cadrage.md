@@ -2,7 +2,7 @@
 
 **Français** · [English](misa-fence-cadrage.en.md)
 
-2026-10-28. Cadrage écrit avant le chantier (sections 1 à 4, inchangées) ; l'utilisateur l'a lancé le même jour,
+2026-10-28. Cadrage écrit avant le chantier (sections 1 à 4, inchangées) ; le propriétaire du projet l'a lancé le même jour,
 sur une seule branche, avec la variante « `MXL` = 1, extensions I et M ». Ce qui a été fait, et en quoi cela
 s'écarte du cadrage (dont le bit U de `misa`, oublié par la variante `0x40001100`) : section 5.
 

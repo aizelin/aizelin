@@ -18,7 +18,7 @@ Project 12 (the Ed25519-only bedrock2 scoping: [secure-boot-bedrock2-cadrage.en.
 ## 3. Target theorem
 From reset, for every time `t`: if the hardware executes in U mode an instruction at an address of the payload, then the verdict word was `OK`, written by the verifier, and `Ed25519.verify(pk, sig, payload_bytes)` = true, for the RFC 8032 specification written in Rocq. “Unsigned code is never executed”. It does **not** say the signature is unforgeable (cryptographic assumption, outside the proof) nor that the key has not leaked.
 
-## 4. Steps (working days; parallel sub-sessions ≈ ×0.6)
+## 4. Steps (working days; parallel parallel workstreams ≈ ×0.6)
 1. No proof: verifier in C (SHA-512 on word pairs, Ed25519 by double-and-add), compiled by CompCert, compared with `openssl pkeyutl` (valid signatures, one per altered byte) in `image-emu.py` and Verilator; gate in assembly in the routine. 5–8 d.
 2. Minimal scope (see §6): gate + pinned digest, theorem “payload executed ⇒ verdict OK”: 10–15 d.
 3. SHA-512 in bedrock2 with a proof against the FIPS 180-4 specification in Rocq: 15–25 d.

@@ -2,7 +2,7 @@
 
 [Français](ADR-0005-isolation-apres-j3a.md) · **English** — translation; the French document remains the reference.
 
-- Status: **A chosen on 2026-10-14** by the user (“full focus on A, we will change the plan if it really does not work”). B and C remain the documented fallbacks; see the “Decision” section at the end of the document
+- Status: **A chosen on 2026-10-14** by the project owner (“full focus on A, we will change the plan if it really does not work”). B and C remain the documented fallbacks; see the “Decision” section at the end of the document
 - Date: 2026-10-14
 
 ## Context

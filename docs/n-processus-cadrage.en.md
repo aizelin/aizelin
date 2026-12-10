@@ -28,7 +28,7 @@ Project 7: kernel and final theorems for N processes instead of 2. Scoping only:
 5. Output: `KOut` automaton, `mu`, `KLive`, `KHwOut`, `KHwLive` (4–6 d).
 6. Final theorems, T8, `tcb.md`, clean-clone verification (once or twice, 1 to 12 h each) (5–8 d).
 
-Total for N = 3: 22–32 working days, 3–5 weeks with parallel sub-sessions. T8: 5–8 more days if the consumer is replayed over three-process rounds; otherwise the gap is named in `tcb.md`. **Main risk.** The process identity read from the pc and the per-binary `UT_*`: one change (the table) touches about 90 files and invalidates the `processor` layer. Second risk: the output automaton and T8 assume the producer's successor is the consumer.
+Total for N = 3: 22–32 working days, 3–5 weeks with parallel parallel workstreams. T8: 5–8 more days if the consumer is replayed over three-process rounds; otherwise the gap is named in `tcb.md`. **Main risk.** The process identity read from the pc and the per-binary `UT_*`: one change (the table) touches about 90 files and invalidates the `processor` layer. Second risk: the output automaton and T8 assume the producer's successor is the consumer.
 
 ## 4. Recommendation
 N = 3 first, with a trivial third process (`yield`): it forces the table, per-index PMP, isolation and the round robin without touching the proved binaries or the output. Write the definitions indexed by `p` (not by "0 or 1") from this step, so that arbitrary N then needs only parameters and a larger RAM. A relay (N = 3 with a real flow) comes afterwards, separately: [relay variant](n-processus-relais.en.md). Arbitrary N from the start is rejected: output and T8 cannot be stated for it, and the isolation gain is the same.

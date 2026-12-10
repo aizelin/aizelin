@@ -2,7 +2,7 @@
 
 **Français** · [English](c4-isolation-memoire.en.md)
 
-Ordre décidé avec l'utilisateur : tout le reste d'abord, **l'essai sur carte (C1/C2) en tout dernier**. Ce document cadre C4, rien n'est implémenté.
+Ordre décidé avec le propriétaire du projet : tout le reste d'abord, **l'essai sur carte (C1/C2) en tout dernier**. Ce document cadre C4, rien n'est implémenté.
 
 ## 1. État actuel
 - `PmpBoot` : `pmpcfg0 = 0x0B0B0D08`, entrées TOR : [0,0x2000) interdit, [0x2000,0x4000) R+X, [0x4000,0x10012000) R+W, [0x10012000,0x10013000) R+W (MMIO). **Les deux processus voient la même fenêtre** : ils peuvent lire et écrire la mémoire l'un de l'autre. Le confinement prouvé (`CUser`, `KConf*`) protège le noyau, pas un processus de l'autre.
