@@ -1,0 +1,53 @@
+# Scripts robustes : un échec d'outil ne devient jamais un succès
+
+**Français** · [English](scripts-robustes.en.md)
+
+Un script de vérification rend 0 seulement si l'outil qu'il appelle a réussi. Le cas typique du défaut : `sby … | grep | sed` rend le code de `sed`, donc 0 quand `sby` échoue ; `verifier-tout.sh` juge au code de sortie.
+
+## Outils
+
+| Outil | Rôle |
+|---|---|
+| `scripts/lint-scripts.py` | repère : tube sans `set -o pipefail`, `| grep -q` ou `| head` sous `pipefail` (SIGPIPE, code 141), `.sh` en CRLF, `ulimit -v`, chemin en dur `/home/<nom>` ou `D:/aizelin`, `pgrep` sur `rocq c` sans `rocqworker`. Code 1 s'il reste une trouvaille. Exceptions motivées (motif obligatoire) : `scripts/lint-scripts.allow`. |
+| `scripts/test-echecs-forces.sh [RACINE]` | échecs forcés rapides (bouchons `sby`, miter, `rocqchk` qui échouent, aucune preuve lancée) ; code 0 si tous remontent. Pour l'état d'avant : `git archive main scripts verif env \| tar -x -C D`, puis `RACINE=D`. |
+| `scripts/build-lock.sh` | à sourcer : N places `flock` (`~/.cache/aizelin/slot-K.lock`, N = 3), refus d'un doublon de la même cible, attente de `MemAvailable`. Test : `scripts/test-build-lock.sh` (WSL). Branché dans `formal-sched-parts.sh`. |
+
+`pgrep -f "rocq c"` ne voit pas `rocqworker --kind=compile` : le verrou par nom de cible remplace ce contrôle.
+
+## Mesures du lint
+
+| | avant (`main` fc24fd2) | après |
+|---|---|---|
+| fichiers `.sh` suivis | 113 | 113 |
+| fichiers avec tube sans `pipefail` | 52 (la mesure à 61 compte aussi les `|` des chaînes et des programmes `awk`) | 0 non excusé ; 29 excusés avec motif (affichage, mesure, construction ; verdict pris ailleurs) |
+| `ulimit -v` | 1 (`hw/asic/drc/run_tiles.sh`) | excusé (motif) |
+| CRLF, chemin en dur, `pgrep` sans `rocqworker` | 0 | 0 |
+| `\| grep -q` sous `pipefail` (règle ajoutée) | 4 corrigés (`setup-bsc`, `setup-ubuntu`, `sail-setup`, `t4-mul-preuve`) | 0 ; 10 excusés (producteur d'une ligne, affichage) |
+| lecture de `free -m` | 2 | 0 (`/proc/meminfo`, `MemAvailable`) |
+
+## Échecs forcés (avant → après)
+
+Code de sortie quand l'outil appelé échoue.
+
+| Script | Échec forcé | Avant | Après |
+|---|---|---|---|
+| `formal-ni.sh` | `sby` rend 3 | **0** | 3 |
+| `formal-tc.sh` | `sby` rend 3 | 3 | 3 |
+| `fid-all.sh` | le miter d'une règle rend une erreur | **0** | 1 |
+| `fid-mut.sh` | un mutant n'est pas réfuté | **0** | 1 |
+| `coqchk-all.sh` | `rocqchk` rend 1 | **0** | 1 |
+| `verifier-tout.sh --rapide` | `check-docs.py` rend 1 | 1 | 1 |
+
+`verifier-tout.sh` agrège bien : chaque critère est jugé au code de sortie de sa commande (`crit`), le résumé compte les critères non OK et sort 1 s'il en reste ; C2 est jugé au résumé de `kernel-build.sh`.
+
+Corrections de même patron, non éprouvées par échec forcé (elles demandent un Verilog engendré, bedrock2 ou une chaîne de compilation) : `formal-m.sh`, `formal-sched.sh`, `formal-system.sh` (`sby > sby.out`, `rc=$?`, le filtre ne juge plus), `formal-tc-sys.sh` (`exit $rc` ajouté), `formal-sched-parts.sh`, `fid-gen.sh`, `fid-ns.sh`, `fid-ops.sh`, `fid-miter.sh` (code de `sby`), `abi-compcert.sh`, `t8-validate*.sh`, `t8-replay.sh`, `t8-dump-coverage.sh`, `validate-user.sh`, `nproc-sim.sh`, `relais-step0.sh`, `spec-check.sh`, `irq-noyau.sh`.
+
+Gardes de `build-user.sh`, `boot-porte-test.sh`, `sha512-test.sh` : `{ awk …; } | grep -q .` rendait « rien trouvé » quand `awk` échouait (fichier `.dis` absent) ; chaque `awk` est maintenant capturé seul (`g1=$(awk …)`), l'échec arrête le script. Même correction pour les contrôles d'axiomes (`abi-compcert.sh`, `fid-gen.sh`, `t8-validate.sh`).
+
+## Pièges
+
+- `cmd | grep -q` sous `pipefail` : `grep -q` ferme le tube, `cmd` meurt par SIGPIPE, le tube rend 141 et le test est faux. Écrire dans un fichier ou une variable.
+- `cmd | filtre || rc=${PIPESTATUS[0]}` ne voit un échec de `cmd` que si le filtre échoue aussi : écrire `cmd > f.out 2>&1 || rc=$?`, puis filtrer `f.out`.
+- Hors périmètre (session `ledger`) : `kernel-build.sh` (excusé dans le lint, motif).
+
+Ligne proposée pour la CI légère : `python3 scripts/lint-scripts.py` (quelques centaines de ms, sans outil).
