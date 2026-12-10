@@ -228,11 +228,42 @@ Section StepQD11.
   Definition SysInvQODC (s : MPrivMachine) : Prop := runsTo XSI s QOfinDC.
 
   Lemma AXs_UOH s : AXs s -> Unch img_mem xs_img2 s /\ IrqOffI s /\ HiNone s.
-  Proof. Admitted.
+  Proof.
+    intros H. destruct H as (Hqq & _). destruct Hqq as (Hq & Hhn & _).
+    destruct Hq as [(Hg & HU & HO) | ([Hg | Hg] & HU & HO)]; exact (conj HU (conj HO Hhn)).
+  Qed.
 
   Theorem sysinvQOD_step_ok s : SysInvQODC s -> XSI s SysInvQODC.
-  Proof. Admitted.
+  Proof.
+    intros H. destruct H as [HP | mid Hs Hmid].
+    - destruct HP as [HQ | (HA & HAC & HCS)].
+      + assert (HQ' : SysInvQO s) by (apply runsToNonDet.runsToDone; exact HQ).
+        refine (XSI_weaken s _ _ (sysinvQO_step s HQ') _). intros t Ht.
+        eapply runsToNonDet.runsTo_weaken; [exact Ht|]. intros t' H'. left. exact H'.
+      + assert (Hm : mpmode s = User).
+        { destruct HA as (_ & curp & ctxs & qs & R & m0 & mc0 & h0 & cp & rp & Hs0 & _). rewrite Hs0. reflexivity. }
+        destruct (AXs_UOH s HA) as (HU & HO & Hhn).
+        destruct (axs_split s HA) as [H1 | H2].
+        * refine (XSI_weaken s _ _ (pre_step_XSI s _ Hm (axs_cons_okC s H1 HAC HCS)) _). intros t Ht.
+          eapply runsToNonDet.runsTo_weaken; [exact Ht|]. intros t' ((H' & _) & HA' & HC').
+          right. exact (conj (proj1 H') (conj HA' HC')).
+        * refine (XSI_weaken s _ _ (pre_step_XSI s _ Hm (axs_relay_okC_full s H2 HU HO HAC HCS Hhn)) _). intros t Ht.
+          eapply runsToNonDet.runsTo_trans; [exact Ht|]. intros t' (((Hq & HU' & HO') & Hd) & HP).
+          destruct Hd as [(Harm & Hhn' & HQA) | (HAc & HQ0)].
+          -- eapply runsToNonDet.runsTo_weaken; [exact (axs_prol t' HU' HO' Harm Hhn' HQA)|]. intros t'' H'. left. exact H'.
+          -- apply runsToNonDet.runsToDone. left. exists 0%nat.
+             exact (conj (qqiF_of _ t' Hq (hinone_phase s t' Hhn HP)) HQ0).
+    - exact (XSI_weaken s mid _ Hs Hmid).
+  Qed.
 
   Theorem sysinvQOD_log_ok s : SysInvQODC s -> exists j, logOf s = outlog j.
-  Proof. Admitted.
+  Proof.
+    intros H. destruct (runsTo_existsI s _ (runsTo_LEI s _ H)) as (t & [(k & (_ & HQ)) | (HA & _)] & Hle).
+    - destruct HQ as (curp & ctxs & qs & R & m0 & mc0 & h0 & -> & _ & Hlog & _).
+      assert (Hle' : LogExt (logOf s) (outlog k)) by (rewrite <- Hlog; exact Hle).
+      exact (outlog_suffix k _ Hle').
+    - destruct HA as (_ & curp & ctxs & qs & R & m0 & mc0 & h0 & cp & rp & -> & _ & Hlog & _).
+      assert (Hle' : LogExt (logOf s) (outlog 0)) by (rewrite <- Hlog; exact Hle).
+      exact (outlog_suffix 0%nat _ Hle').
+  Qed.
 End StepQD11.
