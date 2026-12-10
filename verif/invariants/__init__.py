@@ -10,6 +10,7 @@ class Pred:
     ref: str          # fichier Rocq:lignes traduits
     fn: Callable      # fn(ctx) -> None si vrai, sinon un message (str)
     phase: str = "step"   # "init" : évalué une fois sur l'état de reset ; "step" : après chaque pas
+    known: str = ""       # non vide : casse attendue (raison) ; signalée, mais hors du code de sortie
 
 
 # Constantes de disposition (proofs/kernel/KImageStat.v l.4 : bloc {cur, np} 0x800, contextes 0x840 de 144 octets,

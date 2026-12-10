@@ -14,7 +14,7 @@
 python3 scripts/exec-invariants.py [--instrs N] [--scenario S]... [--only NOM,...] [--list]
 ```
 
-Code de sortie 1 si un prédicat casse. Défaut : 200 000 pas, sept scénarios.
+Code de sortie 1 si un prédicat casse, hors casses attendues (champ `known` : `static_ok`, `mie_write_anywhere`, `ArmedHW_user`), signalées « attendu ». Défaut : 200 000 pas, sept scénarios.
 
 ## Prédicats
 

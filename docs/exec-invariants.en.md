@@ -14,7 +14,7 @@
 python3 scripts/exec-invariants.py [--instrs N] [--scenario S]... [--only NAME,...] [--list]
 ```
 
-Exit code 1 if a predicate breaks. Default: 200,000 steps, seven scenarios.
+Exit code 1 if a predicate breaks, except expected breaks (field `known`: `static_ok`, `mie_write_anywhere`, `ArmedHW_user`), reported as "expected". Default: 200,000 steps, seven scenarios.
 
 ## Predicates
 

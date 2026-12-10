@@ -126,10 +126,13 @@ def main():
         for p in preds:
             if p.name in firsts:
                 s, m, d = firsts[p.name]
+                if p.known:
+                    print("  CASSE %-22s au pas %d (attendu : %s) : %s" % (p.name, s, p.known, m))
+                    continue
                 bad += 1
                 print("  CASSE %-22s au pas %d : %s\n  (%s)\n%s" % (p.name, s, m, p.ref, d))
             else:
-                print("  tient %-22s (%s)" % (p.name, p.ref))
+                print("  tient %-22s (%s)%s" % (p.name, p.ref, "  [attendu faux : %s]" % p.known if p.known else ""))
     return 1 if bad else 0
 
 

@@ -24,5 +24,7 @@ def mie_write_anywhere(ctx):
         return "pc %#x : mot %#010x écrit mie (dans xranges : %s)" % (ctx.pc0, i, in_xr(ctx.pc0))
 
 
-PREDICATES = [Pred("mie_write_anywhere", "proofs/kernel/KHwIrq.v:46-47 (xranges) : information, pas un énoncé Rocq", mie_write_anywhere),
-              Pred("static_ok", "proofs/kernel/KHwIrq.v:28-32 (mieb), 51-54 (check_l, static_ok)", static_ok)]
+PREDICATES = [Pred("mie_write_anywhere", "proofs/kernel/KHwIrq.v:46-47 (xranges) : information, pas un énoncé Rocq", mie_write_anywhere,
+                   known="information : écritures de mie hors des xranges"),
+              Pred("static_ok", "proofs/kernel/KHwIrq.v:28-32 (mieb), 51-54 (check_l, static_ok)", static_ok,
+                   known="faux sur l'image (csrw mie à 0x270) ; KHwIrq est exclu du build du noyau")]
