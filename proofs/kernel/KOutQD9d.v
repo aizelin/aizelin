@@ -51,10 +51,57 @@ Require Import KOutQD9a KOutQD9b KOutQD9c.
     Consommateur 2 courant : un tour de trap mène à [Good2L s'] ([good2L_pre_offXIF]) ; [QQLF] en découle ; la disjonction vient de [relay_conv] ;
     [ArmedS s'] dans la branche [QInfoAX] se tire de [ArmedC s'] (CsrKeepN + [CfgInj_W0Same]) et de [PmpPc] du producteur repris. *)
 Section StepQD9d.
+  Local Notation TrapAny := (TrapAnyG (@site UC_img)).
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
 
   Theorem axs_relay_okC_good2L s : Good2L imgP cs_img s -> AXst 2%nat s -> Unch img_mem xs_img2 s -> IrqOffI s -> ArmedC s -> CtxAllS s -> HiNone s ->
     runsTo XSI s (PreM (fun s' => (((QQLF cs_img s' /\ Unch img_mem xs_img2 s' /\ IrqOffI s') /\
                                     ((ArmedS s' /\ HiNone s' /\ QInfoAX cs_img s') \/ (ArmedC s' /\ QInfoI 0 s'))) /\ PhaseIso imgP s s'))).
-  Proof. Admitted.
+  Proof.
+    intros Hg0 Hax HU HO HArm HCA HHn.
+    destruct (AXst_QInfoXT 2%nat s Hax) as (cp & rp & HQI).
+    pose proof (stat2_img E_pcode_ex) as HS2.
+    pose proof Hg0 as Hg1.
+    destruct Hg0 as (curp & ctxs & qs & R & m0 & mc0 & h0 & Hs & HD & Hpmp & Hhi & Hnpc & Hust & Hctx & Hpcc & Habs).
+    subst s.
+    destruct HQI as (curp2 & ctxs2 & qs2 & R2 & m2 & mc2 & h2 & Hs2 & HD2 & Hlog & HA).
+    injection Hs2 as Hm2 Hmc2 Hh. subst m2 mc2.
+    destruct (Dyn_wit_uniq _ _ _ _ _ _ _ _ _ _ _ _ _ HD HD2) as (E1 & E2 & E3). subst curp2 ctxs2 qs2.
+    clear HD2.
+    pose proof (HArm curp ctxs qs R m0 mc0 h0 eq_refl HD) as HAC.
+    pose proof (UEnv_of_Dyn imgP curp ctxs qs R m0 mc0 h0 HS2 HD Hhi) as HE0.
+    pose proof (prot_Dyn imgP curp ctxs qs R m0 mc0 h0 HS2 HD) as Hprot.
+    pose proof (Dyn_hwok imgP curp ctxs qs R m0 mc0 h0 HD) as Hok.
+    set (s0 := mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User).
+    assert (Hnn : NN s0) by exact Hnpc.
+    assert (Hal : AlPc s0).
+    { pose proof (ust_align _ _ _ Hust) as Ha. unfold AlPc. cbn [mpbase getMachine s0]. rewrite <- Ha.
+      exact (al_land4 _). }
+    assert (Hne0 : (W2N curp <> 0)%nat).
+    { revert HA. intros [Ht0 _]. cbn in Ht0. lia. }
+    assert (Hhv : tt_hv (2%nat, false, cp, false, rp, false, 0%nat, 0%nat) = false) by reflexivity.
+    assert (HUT : UT s0 (fun t => TrapAny (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) h0 t /                                  TrapRam h0 (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) t /                                  TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t)).
+    { refine (user_UTRV Hled (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0) (RiscvMachine.getMem m0)
+                (RiscvMachine.getXAddrs m0) (RiscvMachine.getLog m0) h0 HE0 Hpcc Hust s0 _).
+      refine (conj Hok (ex_intro _ m0 (ex_intro _ mc0 _))).
+      refine (conj eq_refl (conj eq_refl (conj Hnpc (conj eq_refl (conj eq_refl (conj eq_refl eq_refl)))))). }
+    refine (UT_XSI_TAUP _ img_mem xs_img2 s0 h0
+              (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) _ _
+              eq_refl eq_refl Hprot HU Hnn Hal HUT _ _ _).
+    - intros t (HTA & _). exact (conj (TrapAny_mode _ _ _ HTA) HTA).
+    - intros sl t HPC HTS HTA HPt HUt.
+      pose proof (ksafeGWI2_img 0%nat curp ctxs qs R m0 mc0 h0 sl _ t ltac:(rewrite img_npn; lia) HD Hpmp (CtxAll_CtxAllI _ 0%nat _ Hctx) HPC HTS HTA) as HRT.
+      apply runsToNonDet.runsToDone. refine (conj (TrapAny_mode _ _ _ HTA) _).
+      refine (RT_XSI t _ _ HRT HUt (MieInv_trap _ _ _ HTS) _).
+      intros t' (Hl & HNW & HC & Hoff & HCKN & HX2) HUt' _.
+      apply runsToNonDet.runsToDone.
+      match type of HCKN with ?T => idtac "HCKN:" T end.
+      match type of HC with ?T => idtac "HC:" T end.
+      admit.
+    - intros u' b _ Hpc' _ _ _ Ht. exfalso.
+      destruct Hpc' as (_ & Hcs & _).
+      refine (IrqOffI_not_taken b u' _ Ht).
+      destruct HO as (HO1 & HO2).
+      exact (conj (eq_trans (f_equal r_mtie Hcs) HO1) (eq_trans (f_equal r_msie Hcs) HO2)).
+  Admitted.
 End StepQD9d.
