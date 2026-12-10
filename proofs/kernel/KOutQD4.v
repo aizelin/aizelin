@@ -1,0 +1,167 @@
+Require Import coqutil.Decidable.
+Require Import bedrock2.NotationsCustomEntry coqutil.Macros.WithBaseName.
+Require Import compiler.ExprImp compiler.NameGen compiler.Pipeline.
+Require Import riscv.Spec.Decode riscv.Utility.Words32Naive riscv.Utility.DefaultMemImpl32 riscv.Utility.Monads.
+Require Import compiler.util.Common.
+Require Import riscv.Platform.MinimalLogging bedrock2.MetricLogging riscv.Platform.MetricMinimal.
+Require Import riscv.Utility.Utility riscv.Utility.Encode coqutil.Map.SortedList coqutil.Tactics.fwd.
+Require Import compiler.MemoryLayout compiler.StringNameGen riscv.Utility.InstructionCoercions.
+Require Import riscv.Platform.MetricRiscvMachine riscv.Spec.LeakageOfInstr.
+Require Import compiler.MMIO bedrock2.FE310CSemantics coqutil.Map.SortedListZ.
+Require Import KSend KRecv KArr Kernel KTrapIrq KCompile KLink KIso KEnd KChain KStore KDom KChain2 KConf KChain4 KChain5 KChain6 KChain7.
+Require Import processor.KernelBoot.
+Require Import processor.PrivPlatform processor.CsrSpec processor.KernelRT processor.KernelTrip processor.KernelSaves
+  processor.KernelEntry processor.KernelExit processor.KernelRoundtrip processor.KernelForget processor.KernelTramp
+  processor.KernelUser processor.KernelConf processor.KernelConf2 processor.KernelPhase processor.Transfer processor.KernelProt.
+Require Import processor.KernelProgs processor.KernelUT processor.KernelUProd processor.KernelUCons processor.KernelUSys processor.KernelUIdle.
+Require Import bedrock2.Map.Separation bedrock2.Map.SeparationLogic bedrock2.Array bedrock2.Scalars bedrock2.footpr.
+Require compiler.SeparationLogic compiler.regs_initialized.
+Require Import riscv.Platform.FE310ExtSpec.
+Require Import riscv.Platform.Run riscv.Utility.FreeMonad riscv.Platform.MinimalMMIO riscv.Spec.Primitives.
+Require Import riscv.Platform.MetricMaterializeRiscvProgram riscv.Platform.MaterializeRiscvProgram.
+Require Import KChain8 KLayout KExist KImageMem.
+Require Import processor.KernelMT processor.KernelMT2 processor.KernelEmbedS processor.KernelFrame processor.KernelGateImg.
+Require Import KImageLayout KImageStat KImageBoot KImageEx KRTEmbed KRTEmbedQ KSafeImg.
+Require Import processor.KernelUSysR processor.KernelPmpProc coqutil.Byte riscv.Utility.runsToNonDet.
+
+Require Import processor.KernelPmpProc processor.KernelUSysR processor.KernelProg processor.KernelAnd.
+Require Import riscv.Spec.Machine riscv.Spec.Execute riscv.Spec.ExecuteI.
+Require Import KChain8 KLayout KExist KImageMem.
+Require Import processor.KernelMT processor.KernelMT2 processor.KernelEmbedS processor.KernelFrame processor.KernelGateImg.
+Require Import KImageLayout KImageStat KImageBoot KImageEx KRTEmbed KRTEmbedQ KSafeImg.
+Require Import KStepIGF KChain9 KUCon KUConImg KOut KUConPcP KUConPcPV KUConNodeP KOutP KOutQ KStepIF KGoodIB KHwInvI.
+
+Require Import KLoopI KSafeGI KCfgInj KExitCsr KIrqCycle KGood2I KNodeInv KUserAl KNodeInvA KSafeGOI KStepIA KTrapG KChain6. 
+Require Import KSiteExt KCfgInj KUserPC.
+Require Import KImageHex KImageHex2 KReset KFinalC KStepIAA KUtRel KUtRelC KIrqTransportC KTrapAnyR KStepIB KStepIC KSiteExtImg KIrqMem KIrqPend KMemU KNodeInvL KResumeB KFrameL4c KStepID KStepIBn KStepIF KStepIG KIsoMem KMemHi KHiNone KFrameL4 KSafeO KSafeGI KSafeGOI KGoodIB KNodeInv KNodeInvA KUserAl KXProg KStepIGH KLogU KXsProg KTrapG KStepI KStepIA KGood2I KLoopI KHwInvI KHwMem KHwMie KIrqPhase KIrqDrive.
+Require Import processor.KernelUnch processor.KernelUserNI processor.KernelPmpSnip.
+Require Import KOutQW.
+Require Import KOutQS KOutQT KOutQI KOutQI2 KOutQI3 KOutQK.
+Open Scope Z_scope. Open Scope string_scope. Open Scope ilist_scope.
+Require Import KUConProl KUConProlQI KOutQJ KOutQN KHwOutD KOutQD KOutQL.
+Open Scope Z_scope.
+Local Notation word := (bits 32).
+Local Notation regsT := (@Interface.map.rep Z word KCompile.localsL32).
+Local Notation ic k := (Z.of_nat (k mod 20)).
+
+(** * Lot D, étape 2 : les cas de tour de [AutoQI] sur [RchX]/[QIfldX] (avant le premier envoi). *)
+
+(** ** [RchX] : copies de [Rch_facts], [Rch_CR/CH/RR/RS], [Rch_send] *)
+Lemma RchX_facts t py cp hv rp rv q0n q1n : RchX t py cp hv rp rv q0n q1n ->
+  (t < 3)%nat /\ (q0n = 0%nat \/ q0n = 1%nat) /\ (q1n <= 1)%nat /\
+  (cp = 0x3000 \/ cp = 0x3068 \/ cp = 0x3078) /\ (rp = 0x1C00 \/ rp = 0x1C10 \/ rp = 0x1C24) /\
+  (cp <> 0x3068 -> hv = false) /\ (rp <> 0x1C10 -> rv = false) /\ (t = 0%nat -> py = false -> q0n = 0%nat).
+Admitted.
+Lemma RchX_CR py cp hv rp rv q0n q1n : RchX 1%nat py cp hv rp rv q0n q1n -> cp <> 0x3068 ->
+  RchX 2%nat py 0x3068 (Nat.ltb 0 q1n) rp rv q0n 0%nat.
+Admitted.
+Lemma RchX_CH py hv rp rv q0n q1n : RchX 1%nat py 0x3068 hv rp rv q0n q1n -> RchX 2%nat py 0x3078 false rp rv q0n q1n.
+Admitted.
+Lemma RchX_RR py cp hv rp rv q0n q1n : RchX 2%nat py cp hv rp rv q0n q1n -> (rp <> 0x1C10 \/ rv = false) ->
+  RchX 0%nat py cp hv 0x1C10 (Nat.ltb 0 q0n) 0%nat q1n.
+Admitted.
+Lemma RchX_RS py cp hv q0n q1n : RchX 2%nat py cp hv 0x1C10 true q0n q1n -> RchX 0%nat py cp hv 0x1C24 false q0n 1%nat.
+Admitted.
+Lemma RchX_send py cp hv q0n q1n : RchX 2%nat py cp hv 0x1C10 true q0n q1n -> q1n = 0%nat.
+Admitted.
+
+(** ** [QIfldX] : [QIfld] où le producteur (sauvé ou courant) peut être dans le prologue *)
+Definition ProdFldX (k : nat) (ctxs : list word) (py : bool) (hv : bool) (q1n : nat) (rv : bool) (q0n : nat) : Prop :=
+  (exists n j, PCtxW ctxs n j /\ psite n = siteI py /\ px8 n j = ic (pidx k hv q1n rv q0n)) \/ (exists n, PrologCtx ctxs n).
+
+Definition QIfldX (k : nat) (curp : word) (ctxs : list word) (qs : list (list word * list word))
+  (m0 : RiscvMachine.RiscvMachine) (py : bool) (cp : Z) (hv : bool) (rp : Z) (rv : bool) (q0n : nat) (q1n : nat) : Prop :=
+  (W2N curp = 1%nat -> RiscvMachine.getPc m0 = pcZ cp /\ (cp = 0x3068 -> getReg (RiscvMachine.getRegs m0) 11 = hvreg k hv)) /\
+  (W2N curp <> 1%nat -> ctxw ctxs 1 32 = pcZ cp /\ (cp = 0x3068 -> ctxw ctxs 1 11 = hvreg k hv)) /\
+  (W2N curp = 2%nat -> RiscvMachine.getPc m0 = pcZ rp /\ (rp = 0x1C10 -> getReg (RiscvMachine.getRegs m0) 11 = rvreg k hv q1n rv)) /\
+  (W2N curp <> 2%nat -> ctxw ctxs 2 32 = pcZ rp /\ (rp = 0x1C10 -> ctxw ctxs 2 11 = rvreg k hv q1n rv)) /\
+  (W2N curp = 0%nat -> (exists n j, RiscvMachine.getPc m0 = pcZ n /\ ProdPcOK n (getReg (RiscvMachine.getRegs m0) 8) j /\
+       ProdRegsW n (RiscvMachine.getRegs m0) j /\ psite n = siteI py /\ px8 n j = ic (pidx k hv q1n rv q0n)) \/
+       (exists n, RiscvMachine.getPc m0 = pcZ n /\ ProlPc n /\ ProlRegs n (RiscvMachine.getRegs m0))) /\
+  (W2N curp <> 0%nat -> ProdFldX k ctxs py hv q1n rv q0n) /\
+  q0of qs = q0cont k hv q1n rv q0n /\ q1of qs = q1w k hv q1n.
+
+Definition AutoXI (k : nat) (curp : word) (ctxs : list word) (qs : list (list word * list word))
+  (m0 : RiscvMachine.RiscvMachine) : Prop :=
+  exists py cp hv rp rv q0n q1n, RchX (W2N curp) py cp hv rp rv q0n q1n /\ QIfldX k curp ctxs qs m0 py cp hv rp rv q0n q1n.
+
+Definition GoodXbase (k : nat) (s : MPrivMachine) : Prop :=
+  exists curp ctxs qs R m0 mc0 h0,
+    s = mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User /\ Dyn imgP curp ctxs qs R m0 mc0 h0 /\
+    PmpAny h0 /\ UHi (RiscvMachine.getMem m0) /\
+    RiscvMachine.getNextPc m0 = Zmod.add (RiscvMachine.getPc m0) (bits.of_Z 32 4) /\
+    CtxAllI (pr_npn imgP) 0%nat ctxs /\ PmpPc (RiscvMachine.getPc m0) h0 /\
+    (W2N curp <> 0%nat -> USt3 (RiscvMachine.getPc m0) (getReg (RiscvMachine.getRegs m0) 1) (getReg (RiscvMachine.getRegs m0) 8)) /\
+    RiscvMachine.getLog m0 = outlog k /\ AutoXI k curp ctxs qs m0.
+
+Lemma mk_goodX k' curp' ctxs' qs' R' m mc h2 py cp hv rp rv q0n q1n :
+  Dyn imgP curp' ctxs' qs' R' m mc h2 -> PmpAny h2 -> UHi (RiscvMachine.getMem m) ->
+  RiscvMachine.getNextPc m = Zmod.add (RiscvMachine.getPc m) (bits.of_Z 32 4) ->
+  CtxAllI (pr_npn imgP) 0%nat ctxs' -> PmpPc (RiscvMachine.getPc m) h2 ->
+  (W2N curp' <> 0%nat -> USt3 (RiscvMachine.getPc m) (getReg (RiscvMachine.getRegs m) 1) (getReg (RiscvMachine.getRegs m) 8)) ->
+  RiscvMachine.getLog m = outlog k' -> RchX (W2N curp') py cp hv rp rv q0n q1n -> QIfldX k' curp' ctxs' qs' m py cp hv rp rv q0n q1n ->
+  GoodXbase k' (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h2) User).
+Admitted.
+
+Lemma QIX_c2 k curp ctxs qs m0 py cp hv rp rv q0n q1n :
+  W2N curp = 2%nat -> RiscvMachine.getPc m0 = pcZ rp -> (rp = 0x1C10 -> getReg (RiscvMachine.getRegs m0) 11 = rvreg k hv q1n rv) ->
+  ctxw ctxs 1 32 = pcZ cp -> (cp = 0x3068 -> ctxw ctxs 1 11 = hvreg k hv) ->
+  ProdFldX k ctxs py hv q1n rv q0n ->
+  q0of qs = q0cont k hv q1n rv q0n -> q1of qs = q1w k hv q1n -> QIfldX k curp ctxs qs m0 py cp hv rp rv q0n q1n.
+Admitted.
+
+Lemma QIX_c1 k curp ctxs qs m0 py cp hv rp rv q0n q1n :
+  W2N curp = 1%nat -> RiscvMachine.getPc m0 = pcZ cp ->
+  (cp = 0x3068 -> getReg (RiscvMachine.getRegs m0) 11 = hvreg k hv) ->
+  ctxw ctxs 2 32 = pcZ rp -> (rp = 0x1C10 -> ctxw ctxs 2 11 = rvreg k hv q1n rv) ->
+  ProdFldX k ctxs py hv q1n rv q0n ->
+  q0of qs = q0cont k hv q1n rv q0n -> q1of qs = q1w k hv q1n -> QIfldX k curp ctxs qs m0 py cp hv rp rv q0n q1n.
+Admitted.
+
+(** ** Le contexte du prologue survit à un tour qui ne touche pas au processus 0 *)
+Lemma PrologCtx_same ctxs ctxs' n :
+  (forall k, (k < 36)%nat -> nth (36 * 0 + k) ctxs' (bits.of_Z 32 0) = nth (36 * 0 + k) ctxs (bits.of_Z 32 0)) ->
+  PrologCtx ctxs n -> PrologCtx ctxs' n.
+Admitted.
+
+Lemma ProdFldX_same k ctxs ctxs' py hv q1n rv q0n :
+  (forall k, (k < 36)%nat -> nth (36 * 0 + k) ctxs' (bits.of_Z 32 0) = nth (36 * 0 + k) ctxs (bits.of_Z 32 0)) ->
+  ProdFldX k ctxs py hv q1n rv q0n -> ProdFldX k ctxs' py hv q1n rv q0n.
+Admitted.
+
+(** ** Les cas de tour *)
+Lemma case_XR k curp ctxs qs R m0 mc0 h0 t s' py cp hv rp rv q0n q1n :
+  Dyn imgP curp ctxs qs R m0 mc0 h0 -> W2N curp = 1%nat -> RchX 1%nat py cp hv rp rv q0n q1n -> cp <> 0x3068 ->
+  QIfldX k curp ctxs qs m0 py cp hv rp rv q0n q1n ->
+  TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t ->
+  logOf s' = outlog k -> NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbase k s'.
+Admitted.
+
+Lemma case_XH k curp ctxs qs R m0 mc0 h0 t s' py hv rp rv q0n q1n :
+  Dyn imgP curp ctxs qs R m0 mc0 h0 -> W2N curp = 1%nat -> RchX 1%nat py 0x3068 hv rp rv q0n q1n ->
+  QIfldX k curp ctxs qs m0 py 0x3068 hv rp rv q0n q1n -> RiscvMachine.getLog m0 = outlog k ->
+  TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t ->
+  logOf s' = phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0) ->
+  NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbase (k + b2n hv) s'.
+Admitted.
+
+Lemma case_XRR k curp ctxs qs R m0 mc0 h0 t s' py cp hv rp rv q0n q1n :
+  Dyn imgP curp ctxs qs R m0 mc0 h0 -> W2N curp = 2%nat -> RchX 2%nat py cp hv rp rv q0n q1n -> (rp <> 0x1C10 \/ rv = false) ->
+  QIfldX k curp ctxs qs m0 py cp hv rp rv q0n q1n ->
+  TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t ->
+  logOf s' = outlog k -> NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbase k s'.
+Admitted.
+
+Lemma case_XRS k curp ctxs qs R m0 mc0 h0 t s' py cp hv q0n q1n :
+  Dyn imgP curp ctxs qs R m0 mc0 h0 -> W2N curp = 2%nat -> RchX 2%nat py cp hv 0x1C10 true q0n q1n ->
+  QIfldX k curp ctxs qs m0 py cp hv 0x1C10 true q0n q1n ->
+  TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t ->
+  logOf s' = outlog k -> NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbase k s'.
+Admitted.
+
+Lemma cons_nextX k curp ctxs qs R m0 mc0 h0 t s' :
+  Dyn imgP curp ctxs qs R m0 mc0 h0 -> (W2N curp <> 0)%nat -> AutoXI k curp ctxs qs m0 -> RiscvMachine.getLog m0 = outlog k ->
+  TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t ->
+  logOf s' = phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0) ->
+  NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbase k s' \/ GoodXbase (S k) s'.
+Admitted.
