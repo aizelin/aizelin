@@ -167,6 +167,17 @@ Proof.
       refine (Hl0 _ _ eq_refl). exact Hnot.
 Qed.
 
+Lemma nxt_shape1 cp rp : exists cp', nxt (1%nat, false, cp, false, rp, false, 0%nat, 0%nat) = (2%nat, false, cp', false, rp, false, 0%nat, 0%nat).
+Proof. cbn [nxt]. destruct (Z.eqb cp 0x3068); eexists; reflexivity. Qed.
+
+Lemma mkAXst2 cp rp s' : QQLF cs_img s' -> HiNone s' -> QInfoXT 0%nat (2%nat, false, cp, false, rp, false, 0%nat, 0%nat) s' -> AXst 2%nat s'.
+Proof.
+  intros Hq Hh HQ. pose proof HQ as HQ0.
+  destruct HQ0 as (curp & ctxs & qs & R & m0 & mc0 & h0 & Hs & HD & Hlog & Ht & _).
+  refine (conj (conj (qqiF_of _ s' Hq Hh) (QInfoXT_AXsInfo cp rp s' HQ)) _).
+  exists curp, ctxs, qs, R, m0, mc0, h0. exact (conj Hs (conj HD (eq_sym Ht))).
+Qed.
+
 Section StepQD8.
   Local Notation TrapAny := (TrapAnyG (@site UC_img)).
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
@@ -328,5 +339,19 @@ Section StepQD8.
 
   Theorem axs_cons_ok s : AXst 1%nat s ->
     runsTo XSI s (PreM (fun s' => AXst 2%nat s' /\ PhaseIso imgP s s')).
-  Proof. Admitted.
+  Proof.
+    intros H1. destruct (AXst_QInfoXT 1%nat s H1) as (cp & rp & HQ).
+    destruct H1 as ((Hqq & _) & _). destruct Hqq as (Hq & Hhn & _).
+    destruct (nxt_shape1 cp rp) as (cp' & Esh).
+    assert (Hfin : forall t, QQLF cs_img t -> PhaseIso imgP s t -> QInfoXT 0%nat (nxt (1%nat, false, cp, false, rp, false, 0%nat, 0%nat)) t ->
+                       AXst 2%nat t /\ PhaseIso imgP s t).
+    { intros t Ht HP HQt. rewrite Esh in HQt. exact (conj (mkAXst2 cp' rp t Ht (hinone_phase s t Hhn HP) HQt) HP). }
+    destruct Hq as [(Hg & HU & HO) | ([Hg | Hg] & HU & HO)].
+    - eapply pre_weaken; [ | exact (good2L_pre_offXIF cs_img 0%nat _ s Hg HQ HU HO ltac:(cbn; discriminate) eq_refl)].
+      intros t ((H1 & HP) & HQ'). exact (Hfin t (or_introl H1) HP HQ').
+    - eapply pre_weaken; [ | exact (goodIBnL_preXIF0 cs_img 0%nat _ s Hg HQ HU HO eq_refl)].
+      intros t ((H1 & HP) & HQ'). exact (Hfin t (or_intror H1) HP HQ').
+    - exfalso. exact (goodIBrLF_curp0 cs_img 0%nat _ s Hg HQ HU HO Hhn ltac:(cbn; discriminate)).
+  Qed.
 End StepQD8.
+
