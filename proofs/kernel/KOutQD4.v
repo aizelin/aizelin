@@ -177,6 +177,16 @@ Proof.
   - right. exists n. exact (PrologCtx_same ctxs ctxs' n Hs HP).
 Qed.
 
+Lemma ProdFldX_conv k1 k2 ctxs ctxs' py hv1 q1n1 rv1 q0n1 hv2 q1n2 rv2 q0n2 :
+  (forall k, (k < 36)%nat -> nth (36 * 0 + k) ctxs' (bits.of_Z 32 0) = nth (36 * 0 + k) ctxs (bits.of_Z 32 0)) ->
+  (forall n j, px8 n j = ic (pidx k1 hv1 q1n1 rv1 q0n1) -> px8 n j = ic (pidx k2 hv2 q1n2 rv2 q0n2)) ->
+  ProdFldX k1 ctxs py hv1 q1n1 rv1 q0n1 -> ProdFldX k2 ctxs' py hv2 q1n2 rv2 q0n2.
+Proof.
+  intros Hs Hc [(n & j & HP & Hsite & Hpx) | (n & HP)].
+  - left. exists n, j. exact (conj (PCtxW_same ctxs ctxs' n j Hs HP) (conj Hsite (Hc _ _ Hpx))).
+  - right. exists n. exact (PrologCtx_same ctxs ctxs' n Hs HP).
+Qed.
+
 (** Reprise du producteur dans le prologue (analogue de [KOutQS.resume_prod]). *)
 Lemma resume_prol ctxs ctxs' n (regs : regsT) pc :
   (forall k, (k < 36)%nat -> nth (36 * 0 + k) ctxs' (bits.of_Z 32 0) = nth (36 * 0 + k) ctxs (bits.of_Z 32 0)) ->
@@ -204,7 +214,50 @@ Lemma case_XR k curp ctxs qs R m0 mc0 h0 t s' py cp hv rp rv q0n q1n :
   QIfldX k curp ctxs qs m0 py cp hv rp rv q0n q1n ->
   TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t ->
   logOf s' = outlog k -> NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbase k s'.
-Admitted.
+Proof.
+  intros HD Hc HR Hcp HQ HTV Hlog HNW.
+  destruct (RchX_facts _ _ _ _ _ _ _ _ HR) as (_ & Hq0n & Hq1n & Hcp3 & HP3 & Hhv & _).
+  pose proof (Hhv Hcp) as Hhv'.
+  destruct HQ as (Q1 & Q2 & Q3 & Q4 & Q5 & Q6 & Q7 & Q8).
+  destruct (Q1 Hc) as (Hpc0 & _). destruct (Q4 ltac:(lia)) as (Hc2 & Hr2).
+  pose proof (Q6 ltac:(lia)) as HPS.
+  destruct (nextwi_digestW (ValsAt (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0)) curp ctxs qs R m0 mc0 h0 t s' HD HTV HNW) as
+    (r & pcE & E & curp' & ctxs' & qs' & R' & m & mc & h2 & HV & HEs & HE32 & HEo & HG & Hp & Hq' & Hag & Hkeep & H32 & Hpc & Hregs).
+  destruct HG as (Hs' & HD' & Hpm & Hhi & Hnp & Hu & HCI & HCA & Hpp & Hsl).
+  assert (Hlg : RiscvMachine.getLog m = outlog k) by (rewrite <- Hlog, Hs'; reflexivity).
+  pose proof (Hsl ltac:(rewrite Hc; lia)) as Hsame.
+  destruct HV as (V1 & V2 & V3 & V4 & V5 & V6 & V7).
+  pre_case HEs Hregs.
+  assert (Hpc3 : RiscvMachine.getPc m0 = pcZ 0x3000 \/ RiscvMachine.getPc m0 = pcZ 0x3078).
+  { rewrite Hpc0. destruct Hcp3 as [-> | [-> | ->] ]; [left; reflexivity | exfalso; apply Hcp; reflexivity | right; reflexivity]. }
+  destruct (V4 Hpc3) as (-> & (H17 & _) & (H10 & H11)).
+  rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
+  assert (Hcur' : W2N curp' = 2%nat) by (rewrite Hq'; reflexivity).
+  rewrite (decode_recv E (eq_trans E17 H17) (eq_trans E10 H10)) in Hag.
+  assert (Hnew : q1of qs' = [] /\ q0of qs' = q0of qs /\ ctxw ctxs' 1 11 = hvreg k (Nat.ltb 0 q1n) /\
+      (forall q, (q < 3)%nat -> q <> 1%nat -> ctxw ctxs' q 11 = ctxw E q 11)).
+  { subst hv. assert (Hq1o : q1n = 0%nat \/ q1n = 1%nat) by lia. destruct Hq1o as [Hz | Hz].
+    - subst q1n.
+      destruct (agree_recv_empty ctxs' E qs' qs Hag Q8) as (A & B & C). refine (conj A (conj B (conj _ _))).
+      + exact (eq_trans (C 1%nat ltac:(lia)) (eq_trans E11 H11)).
+      + intros q Hq Hne. exact (C q Hq).
+    - subst q1n.
+      assert (Hq1v : q1of qs = [msgw (ic k)]) by (rewrite Q8; cbv [q1w b2n]; rewrite Nat.add_0_r; reflexivity).
+      destruct (agree_recv ctxs' E qs' qs (msgw (ic k)) Hag Hq1v) as (A & B & C & D). exact (conj A (conj B (conj C D))). }
+  destruct Hnew as (Hq1' & Hq0' & H11' & Hl).
+  subst s'.
+  refine (mk_goodX k curp' ctxs' qs' R' m mc h2 py 0x3068 (Nat.ltb 0 q1n) rp rv q0n 0%nat HD' Hpm Hhi Hnp HCI
+            (Hpp ltac:(rewrite Hcur'; lia)) Hu Hlg _ _).
+  - rewrite Hcur'. exact (RchX_CR py cp hv rp rv q0n q1n HR Hcp).
+  - refine (QIX_c2 k curp' ctxs' qs' m py 0x3068 (Nat.ltb 0 q1n) rp rv q0n 0%nat Hcur' _ _ _ _ _ _ _).
+    + rewrite Hpc, Hcur'. kp Hkeep 2%nat 32%nat. rewrite (HEo 2%nat 32%nat ltac:(lia) ltac:(lia)), Hc2. exact (al_pp rp HP3).
+    + intros Hrp. rewrite R11, Hcur'. rewrite <- (rvreg_CR k hv q1n rv Hhv' Hq1n). exact (eq_trans (Hl 2%nat ltac:(lia) ltac:(lia)) (eq_trans (HEo 2%nat 11%nat ltac:(lia) ltac:(lia)) (Hr2 Hrp))).
+    + rewrite H32, HE32. try reflexivity.
+    + intros _. exact H11'.
+    + refine (ProdFldX_conv _ _ ctxs ctxs' _ _ _ _ _ _ _ _ _ Hsame _ HPS). intros n0 j0 Hpx0. rewrite <- (pidx_CR k hv q1n rv q0n Hhv' Hq1n). exact Hpx0.
+    + rewrite Hq0', Q7. exact (q0cont_CR k hv q1n rv q0n Hhv' Hq1n).
+    + rewrite Hq1'. reflexivity.
+Qed.
 
 Lemma case_XH k curp ctxs qs R m0 mc0 h0 t s' py hv rp rv q0n q1n :
   Dyn imgP curp ctxs qs R m0 mc0 h0 -> W2N curp = 1%nat -> RchX 1%nat py 0x3068 hv rp rv q0n q1n ->
@@ -212,7 +265,43 @@ Lemma case_XH k curp ctxs qs R m0 mc0 h0 t s' py hv rp rv q0n q1n :
   TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t ->
   logOf s' = phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0) ->
   NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbase (k + b2n hv) s'.
-Admitted.
+Proof.
+  intros HD Hc HR HQ Hl0 HTV Hlog HNW.
+  destruct (RchX_facts _ _ _ _ _ _ _ _ HR) as (_ & Hq0n & Hq1n & Hcp3 & HP3 & _).
+  destruct HQ as (Q1 & Q2 & Q3 & Q4 & Q5 & Q6 & Q7 & Q8).
+  destruct (Q1 Hc) as (Hpc0 & Hr11'). pose proof (Hr11' eq_refl) as Hr11. destruct (Q4 ltac:(lia)) as (Hc2 & Hr2).
+  pose proof (Q6 ltac:(lia)) as HPS.
+  destruct (nextwi_digestW (ValsAt (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0)) curp ctxs qs R m0 mc0 h0 t s' HD HTV HNW) as
+    (r & pcE & E & curp' & ctxs' & qs' & R' & m & mc & h2 & HV & HEs & HE32 & HEo & HG & Hp & Hq' & Hag & Hkeep & H32 & Hpc & Hregs).
+  destruct HG as (Hs' & HD' & Hpm & Hhi & Hnp & Hu & HCI & HCA & Hpp & Hsl).
+  assert (Hlg : RiscvMachine.getLog m = outlog (k + b2n hv)).
+  { assert (E1 : RiscvMachine.getLog m = logOf s') by (rewrite Hs'; reflexivity).
+    rewrite E1, Hlog, Hl0. unfold phase_log. rewrite Hpc0, reg_eqb_refl32, Hr11.
+    destruct hv; cbn [hvreg b2n].
+    - replace (k + 1)%nat with (S k) by lia. reflexivity.
+    - rewrite Nat.add_0_r. unfold cons_out. rewrite reg_eqb_refl32. reflexivity. }
+  pose proof (Hsl ltac:(rewrite Hc; lia)) as Hsame.
+  destruct HV as (V1 & V2 & V3 & V4 & V5 & V6 & V7).
+  pre_case HEs Hregs.
+  destruct (V5 Hpc0) as (-> & (H17 & _) & _).
+  rewrite Hc in HEs, HE32, HEo, Hq', Hag, Hkeep, H32, E17, E10, E11, E8.
+  assert (Hcur' : W2N curp' = 2%nat) by (rewrite Hq'; reflexivity).
+  rewrite (decode_yield E 1 (eq_trans E17 H17)) in Hag.
+  destruct (agree_yield ctxs' E qs' qs 1 Hag) as (Hq0' & Hq1' & Hloc).
+  subst s'.
+  refine (mk_goodX (k + b2n hv) curp' ctxs' qs' R' m mc h2 py 0x3078 false rp rv q0n q1n HD' Hpm Hhi Hnp HCI
+            (Hpp ltac:(rewrite Hcur'; lia)) Hu Hlg _ _).
+  - rewrite Hcur'. exact (RchX_CH py hv rp rv q0n q1n HR).
+  - assert (Hn78 : (0x3078 = 0x3068 -> False)%Z) by (intro E0; lia).
+    refine (QIX_c2 (k + b2n hv) curp' ctxs' qs' m py 0x3078 false rp rv q0n q1n Hcur' _ _ _ (fun E0 => False_ind _ (Hn78 E0)) _ _ _).
+    + rewrite Hpc, Hcur'. kp Hkeep 2%nat 32%nat. rewrite (HEo 2%nat 32%nat ltac:(lia) ltac:(lia)), Hc2. exact (al_pp rp HP3).
+    + intros Hrp. rewrite R11, Hcur', <- rvreg_shift.
+      exact (eq_trans (Hloc 2%nat ltac:(lia)) (eq_trans (HEo 2%nat 11%nat ltac:(lia) ltac:(lia)) (Hr2 Hrp))).
+    + rewrite H32, HE32. try reflexivity.
+    + refine (ProdFldX_conv _ _ ctxs ctxs' _ _ _ _ _ _ _ _ _ Hsame _ HPS). intros n0 j0 Hpx0. rewrite <- pidx_shift. exact Hpx0.
+    + rewrite Hq0', Q7. exact (q0cont_shift k hv q1n rv q0n).
+    + rewrite Hq1', Q8. exact (q1w_shift k hv q1n).
+Qed.
 
 Lemma case_XRR k curp ctxs qs R m0 mc0 h0 t s' py cp hv rp rv q0n q1n :
   Dyn imgP curp ctxs qs R m0 mc0 h0 -> W2N curp = 2%nat -> RchX 2%nat py cp hv rp rv q0n q1n -> (rp <> 0x1C10 \/ rv = false) ->
