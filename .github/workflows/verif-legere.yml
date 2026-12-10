@@ -7,6 +7,8 @@
 # l'extension M (scripts/formal-m.sh, cinq tâches) : MulDiv.bsv patché reconstruit depuis le Kami épinglé (sous-module de
 # bedrock2) et patches/kami/0005, enveloppes compilées par le bsc publié par B-Lang-org (BSC_TAG, même version que ~/bsc-src).
 # Les builds Rocq, la synthèse et les simulations restent hors CI (heures).
+# Durcissement : jeton en lecture seule, exécution périmée annulée, durée bornée par tâche, action tierce épinglée par SHA
+# de commit (version en commentaire) et jeton non conservé dans la copie de travail.
 name: Vérification légère
 
 on:
@@ -14,12 +16,22 @@ on:
     branches: [main, 'ci-*']
   workflow_dispatch:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   docs:
     name: Documentation bilingue
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: check-docs.py
         run: python3 scripts/check-docs.py
       - name: gardes de build-user.sh (T9, sans CompCert)
@@ -28,13 +40,16 @@ jobs:
   formel:
     name: system.v, mkTop.v et extension M formels (SymbiYosys, bsc)
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     env:
       # Publication d'OSS CAD Suite (yosys, sby, yices) : AAAAMMJJ ; à relever à la main
       SUITE: "20261031"
       # Publication de bsc (B-Lang-org/bsc) : la version de env/setup-bsc.sh
       BSC_TAG: "2026.07.1"
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
       - name: bedrock2 (system.v) au commit épinglé, patch 0008 (RAM, T13)
         run: |
           git submodule update --init --depth 1 deps/bedrock2
