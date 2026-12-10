@@ -4,6 +4,8 @@
 
 Status on 2026-11-10. This document gathers what milestones J4 to J8 established, where it lives in `proofs/`, under which assumptions, and what remains. The trust gaps are kept up to date in [tcb.md](tcb.en.md); the logs of each step are [j4-modele-noyau.md](j4-modele-noyau.en.md), [j5-micronoyau.md](j5-micronoyau.en.md), [j6-programmes-utilisateur.md](j6-programmes-utilisateur.en.md) and [c4-isolation-memoire.md](c4-isolation-memoire.en.md) (in French).
 
+> **Scope.** The `KHw*` theorems of this document hold on the version before interrupts were added (tag `v0.5-t9-abi`); `kernel-build.sh` excludes them from the default build. Current theorems: `KStepIG.hw_system_Q_iso` (no hypothesis) and `KHwOutQ.hw_system_Q_out` (under `H_prol_irqoff`), see [tcb.en.md](tcb.en.md) T16.
+
 ## 0. The hardware theorem
 
 `KHw.hw_system` (`proofs/kernel/KHw.v`, 2026-10-25):
