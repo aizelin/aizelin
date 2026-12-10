@@ -10,7 +10,7 @@ A verification script returns 0 only if the tool it calls succeeded. The typical
 |---|---|
 | `scripts/lint-scripts.py` | flags: a pipe without `set -o pipefail`, `| grep -q` or `| head` under `pipefail` (SIGPIPE, status 141), CRLF `.sh` files, `ulimit -v`, hard-coded `/home/<name>` or `D:/aizelin` paths, `pgrep` on `rocq c` without `rocqworker`. Exit 1 if anything is left. Justified exceptions (a reason is mandatory): `scripts/lint-scripts.allow`. |
 | `scripts/test-echecs-forces.sh [ROOT]` | quick forced failures (stub `sby`, miter and `rocqchk` that fail; no proof is run); exit 0 if every failure propagates. For the "before" state: `git archive main scripts verif env \| tar -x -C D`, then `ROOT=D`. |
-| `scripts/build-lock.sh` | to be sourced: N `flock` slots (`~/.cache/aizelin/slot-K.lock`, N = 3), refusal of a duplicate of the same target, wait for `MemAvailable`. Test: `scripts/test-build-lock.sh` (WSL). Wired into `formal-sched-parts.sh`. |
+| `scripts/build-lock.sh` | to be sourced: N `flock` slots (`~/.cache/aizelin/slot-K.lock`, N = 3), refusal of a duplicate of the same target, wait for `MemAvailable`. Test: `scripts/test-build-lock.sh` (WSL). Wired into `formal-sched-parts.sh` and `kernel-build.sh` (one target per `OUT`; `BUILD_LOCK=0` to skip it). |
 
 `pgrep -f "rocq c"` does not see `rocqworker --kind=compile`: the per-target lock replaces that check.
 
@@ -48,6 +48,6 @@ Guards in `build-user.sh`, `boot-porte-test.sh`, `sha512-test.sh`: `{ awk …; }
 
 - `cmd | grep -q` under `pipefail`: `grep -q` closes the pipe, `cmd` dies of SIGPIPE, the pipe returns 141 and the test is wrong. Write to a file or a variable.
 - `cmd | filter || rc=${PIPESTATUS[0]}` sees a failure of `cmd` only if the filter fails too: write `cmd > f.out 2>&1 || rc=$?`, then filter `f.out`.
-- Out of scope (`ledger` session): `kernel-build.sh` (excused in the lint, with a reason).
+- `kernel-build.sh`: excused in the lint (the `make | tee | grep` pipe is meant to tolerate failures; the verdict is read from `kernel-build.summary`).
 
 Proposed line for the light CI: `python3 scripts/lint-scripts.py` (a few hundred ms, no tool needed).

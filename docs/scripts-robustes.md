@@ -10,7 +10,7 @@ Un script de vérification rend 0 seulement si l'outil qu'il appelle a réussi. 
 |---|---|
 | `scripts/lint-scripts.py` | repère : tube sans `set -o pipefail`, `| grep -q` ou `| head` sous `pipefail` (SIGPIPE, code 141), `.sh` en CRLF, `ulimit -v`, chemin en dur `/home/<nom>` ou `D:/aizelin`, `pgrep` sur `rocq c` sans `rocqworker`. Code 1 s'il reste une trouvaille. Exceptions motivées (motif obligatoire) : `scripts/lint-scripts.allow`. |
 | `scripts/test-echecs-forces.sh [RACINE]` | échecs forcés rapides (bouchons `sby`, miter, `rocqchk` qui échouent, aucune preuve lancée) ; code 0 si tous remontent. Pour l'état d'avant : `git archive main scripts verif env \| tar -x -C D`, puis `RACINE=D`. |
-| `scripts/build-lock.sh` | à sourcer : N places `flock` (`~/.cache/aizelin/slot-K.lock`, N = 3), refus d'un doublon de la même cible, attente de `MemAvailable`. Test : `scripts/test-build-lock.sh` (WSL). Branché dans `formal-sched-parts.sh`. |
+| `scripts/build-lock.sh` | à sourcer : N places `flock` (`~/.cache/aizelin/slot-K.lock`, N = 3), refus d'un doublon de la même cible, attente de `MemAvailable`. Test : `scripts/test-build-lock.sh` (WSL). Branché dans `formal-sched-parts.sh` et `kernel-build.sh` (cible propre à chaque `OUT` ; `BUILD_LOCK=0` pour s'en passer). |
 
 `pgrep -f "rocq c"` ne voit pas `rocqworker --kind=compile` : le verrou par nom de cible remplace ce contrôle.
 
@@ -48,6 +48,6 @@ Gardes de `build-user.sh`, `boot-porte-test.sh`, `sha512-test.sh` : `{ awk …; 
 
 - `cmd | grep -q` sous `pipefail` : `grep -q` ferme le tube, `cmd` meurt par SIGPIPE, le tube rend 141 et le test est faux. Écrire dans un fichier ou une variable.
 - `cmd | filtre || rc=${PIPESTATUS[0]}` ne voit un échec de `cmd` que si le filtre échoue aussi : écrire `cmd > f.out 2>&1 || rc=$?`, puis filtrer `f.out`.
-- Hors périmètre (session `ledger`) : `kernel-build.sh` (excusé dans le lint, motif).
+- `kernel-build.sh` : excusé dans le lint (tube `make | tee | grep` voulu tolérant, verdict lu dans `kernel-build.summary`).
 
 Ligne proposée pour la CI légère : `python3 scripts/lint-scripts.py` (quelques centaines de ms, sans outil).

@@ -13,6 +13,7 @@
 #   JOBS     parallélisme de make (défaut 3)
 #   PA=1     lance ensuite `Print Assumptions` (lignes dont les modules sont construits)
 #   TIMING=1 écrit $OUT/<module>.time : durée de chaque commande (`rocq c -time-file`)
+#   BUILD_LOCK=0  sans le verrou de scripts/build-lock.sh (pris par défaut, sauf --dry-run)
 # Reprise : les .v sont copiés par le contenu ; relancé sur le même OUT, le script ne reconstruit que
 # les modules modifiés et leurs dépendants. Validation finale : OUT neuf (clone neuf), jamais un OUT réutilisé.
 # --dry-run : affiche l'ordre et le résumé (construits/exclus), ne compile rien.
@@ -29,6 +30,8 @@ EXCLUDE=${EXCLUDE-$DEFAULT_EXCLUDE}
 ONLY=${ONLY:-}
 HERE=$(cd "$(dirname "$0")" && pwd)
 ulimit -c 0
+# verrou (scripts/build-lock.sh) : places limitées, mémoire libre, refus d'un second build vers le même OUT ; BUILD_LOCK=0 pour s'en passer
+if [ "$DRY" = 0 ] && [ "${BUILD_LOCK-1}" != 0 ]; then . "$HERE/build-lock.sh"; build_lock_or_exit "kernel-build-$(printf %s "$OUT" | md5sum | cut -c1-8)"; fi
 source "$ROOT/env/versions.env"; eval "$(opam env --switch="${OPAM_SWITCH}")"
 mkdir -p "$OUT"
 # copie par le contenu : un .v inchangé garde sa date, donc make ne reconstruit que les fichiers modifiés

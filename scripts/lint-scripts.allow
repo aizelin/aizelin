@@ -32,7 +32,7 @@ scripts/t8-rejeu-neuf.sh:pipe # affichage ; le verdict est le code de t8-validat
 scripts/t9-sondes.sh:pipe # sondes de compilation affichées
 scripts/tc-mesure.sh:pipe # mesure
 scripts/kernel-build-vos.sh:pipe # construction ; verdict = kernel-build.summary
-scripts/kernel-build.sh:pipe # propriété de la session ledger (hors périmètre) ; verdict = kernel-build.summary lu par verifier-tout.sh
+scripts/kernel-build.sh:pipe # make|tee|grep voulu tolérant ; verdict = kernel-build.summary lu par verifier-tout.sh
 
 # --- ulimit -v
 hw/asic/drc/run_tiles.sh:ulimit-v # limite de 4 Go posée sur Magic dans un sous-shell dédié pour le DRC par tuiles ; le garde-fou RSS ne s'applique pas à un processus lancé par ll_run
