@@ -50,4 +50,4 @@ Chaque document existe en français, qui fait référence, et en anglais. Retour
 
 ## Environnement et références
 
-[setup-wsl.md](setup-wsl.md) — installation · [migration-nouveau-pc.md](migration-nouveau-pc.md) — changer de machine · [references.md](references.md) — références · [axioms/](axioms/) — listes d'axiomes relevées
+[setup-wsl.md](setup-wsl.md) — installation · [references.md](references.md) — références · [axioms/](axioms/) — listes d'axiomes relevées

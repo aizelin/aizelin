@@ -2,7 +2,7 @@
 
 **Français** · [English](t8-cloture.en.md)
 
-État de T8 (code dans `main`). Dernier rejeu complet vert : tête `505e0a7` (pc2, clone neuf, 2026-11-20, `T8ProdReset`, `T8ConsEmpty` et les dix fichiers `T8ConsMsg*` compris), voir [t8-plan.md](t8-plan.md) (« Dernier rejeu »). Depuis `6999e2a` : `T8ProdQueue3` et `T8ConsSimEnd` sont ajoutés ; `T8ConsSimRounds`, `T8EcallFirstCons`, `T8EcallFirstConsFull`, `T8LinkConsC1`, `T8LinkConsC2` et `T8LinkConsC3` sont modifiés (`segment_main_cons` exporte `s'`). Audit des axiomes et décompte par nom : même fichier.
+État de T8 (code dans `main`). Dernier rejeu complet vert : tête `505e0a7` (la machine de calcul secondaire, clone neuf, 2026-11-20, `T8ProdReset`, `T8ConsEmpty` et les dix fichiers `T8ConsMsg*` compris), voir [t8-plan.md](t8-plan.md) (« Dernier rejeu »). Depuis `6999e2a` : `T8ProdQueue3` et `T8ConsSimEnd` sont ajoutés ; `T8ConsSimRounds`, `T8EcallFirstCons`, `T8EcallFirstConsFull`, `T8LinkConsC1`, `T8LinkConsC2` et `T8LinkConsC3` sont modifiés (`segment_main_cons` exporte `s'`). Audit des axiomes et décompte par nom : même fichier.
 
 ## Énoncés finaux
 

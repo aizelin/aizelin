@@ -50,4 +50,4 @@ Every document exists in French, which is the reference, and in English. Back to
 
 ## Environment and references
 
-[setup-wsl.en.md](setup-wsl.en.md) — installation · [migration-nouveau-pc.en.md](migration-nouveau-pc.en.md) — moving to a new machine · [references.en.md](references.en.md) — references · [axioms/](axioms/) — recorded axiom lists
+[setup-wsl.en.md](setup-wsl.en.md) — installation · [references.en.md](references.en.md) — references · [axioms/](axioms/) — recorded axiom lists

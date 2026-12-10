@@ -2,7 +2,7 @@
 
 [Français](j6b-etat.md) · **English**
 
-Branch `j6b` (worktree `D:\<racine>\RISC-V-j6b`), cut from `irq-phase2` (d7f3212). Plan: [j6b-cadrage.en.md](j6b-cadrage.en.md).
+Branch `j6b`, cut from `irq-phase2` (d7f3212). Plan: [j6b-cadrage.en.md](j6b-cadrage.en.md).
 
 ## Done
 - Design review (scoping): "xaddrs" is the hardware window `kamiXAddrs`, `xs_img2` stays < 0x3100 ⇒ reading point no. 1 needs no new proof; the `mret` to hook is at `0xE4` (stub `0xD8`), not `0x58`.

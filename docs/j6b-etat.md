@@ -2,7 +2,7 @@
 
 **Français** · [English](j6b-etat.en.md)
 
-Branche `j6b` (worktree `D:\<racine>\RISC-V-j6b`), partie de `irq-phase2` (d7f3212). Plan : [j6b-cadrage.md](j6b-cadrage.md).
+Branche `j6b`, partie de `irq-phase2` (d7f3212). Plan : [j6b-cadrage.md](j6b-cadrage.md).
 
 ## Fait
 - Revue de conception (cadrage) : le « xaddrs » est la fenêtre `kamiXAddrs` du matériel, `xs_img2` reste < 0x3100 ⇒ point de lecture n° 1 sans preuve nouvelle ; l'`mret` à rattacher est à `0xE4` (stub `0xD8`), pas à `0x58`.

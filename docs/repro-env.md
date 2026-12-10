@@ -6,7 +6,7 @@
 - `env/Containerfile` : Ubuntu 24.04 + `env/setup-ubuntu.sh` + `env/setup-bsc.sh` (mêmes scripts que sur les machines de travail).
 - `scripts/repro-env.sh image | shell | check | check-image` : construit l'image (podman ou docker), ouvre un shell, ou lance le contrôle court.
 - Contrôle court (~1 min) : versions des outils = `versions.env`, compilation de `proofs/kernel/AbsKernel.v`, `rocqchk`.
-- Vérifié le 2026-11-25 sur pc2 (Ubuntu 24.04, switch `riscv-verified`) : `check` = OK.
-- Non testé : la construction de l'image (ni podman, ni docker, ni Nix sur pc2).
+- Vérifié le 2026-11-25 sur la machine de calcul secondaire (Ubuntu 24.04, switch `riscv-verified`) : `check` = OK.
+- Non testé : la construction de l'image (ni podman, ni docker, ni Nix sur la machine de calcul secondaire).
 - Limites : la base `ubuntu:24.04` et les paquets apt (Yosys 0.33, nextpnr, Verilator, Icarus) ne sont pas épinglés par condensat ; les outils formels (eqy, sby, yices, rIC3 de `versions.env`, `scripts/eqy-env.sh`) et le switch opam `sail` ne sont pas dans l'image.
 - Le build complet des preuves reste `scripts/j0-build.sh` puis `scripts/kernel-build.sh` (~12 h).

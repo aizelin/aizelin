@@ -51,3 +51,4 @@ Thumbs.db
 tmp/
 dist/
 __pycache__/
+.claude/

@@ -2,7 +2,7 @@
 
 [Français](t8-cloture.md) · **English**
 
-State of T8 (code in `main`). Last green full replay: head `505e0a7` (pc2, fresh clone, 2026-11-20, `T8ProdReset`, `T8ConsEmpty` and the ten `T8ConsMsg*` files included), see [t8-plan.en.md](t8-plan.en.md) ("Last replay"). Since `6999e2a`: `T8ProdQueue3` and `T8ConsSimEnd` are added; `T8ConsSimRounds`, `T8EcallFirstCons`, `T8EcallFirstConsFull`, `T8LinkConsC1`, `T8LinkConsC2` and `T8LinkConsC3` are modified (`segment_main_cons` exports `s'`). Axiom audit and counts by name: same file.
+State of T8 (code in `main`). Last green full replay: head `505e0a7` (the secondary compute machine, fresh clone, 2026-11-20, `T8ProdReset`, `T8ConsEmpty` and the ten `T8ConsMsg*` files included), see [t8-plan.en.md](t8-plan.en.md) ("Last replay"). Since `6999e2a`: `T8ProdQueue3` and `T8ConsSimEnd` are added; `T8ConsSimRounds`, `T8EcallFirstCons`, `T8EcallFirstConsFull`, `T8LinkConsC1`, `T8LinkConsC2` and `T8LinkConsC3` are modified (`segment_main_cons` exports `s'`). Axiom audit and counts by name: same file.
 
 ## Final statements
 

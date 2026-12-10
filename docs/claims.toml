@@ -96,7 +96,7 @@ cmd = "grep -oE '[0-9]+ .T8.{1,3} files' docs/tcb.en.md | head -1"
 [[claim]]
 id = "t8-replay-167"
 file = "docs/tcb.md"
-quote = "rejeu complet vert sur pc2 (… `validate rc=0`, 167 `…`"
+quote = "rejeu complet vert sur la machine de calcul secondaire (… `validate rc=0`, 167 `…`"
 expected = 167
 cmd = "grep -oE 'validate rc=0`, [0-9]+' docs/tcb.md | grep -oE '[0-9]+$'"
 

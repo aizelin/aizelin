@@ -1,4 +1,4 @@
-rocqchk sur main b9885e3 (pc2, 2026-11-25), script scripts/coqchk-all.sh
+rocqchk sur main b9885e3 (la machine de calcul secondaire, 2026-11-25), script scripts/coqchk-all.sh
 bridge : OK — 167 modules, 1276 s, 81 axiomes
 fid : OK — 51 modules, 409 s, 11 axiomes
 kernel : OK — 76 modules, 1686 s, 69 axiomes
