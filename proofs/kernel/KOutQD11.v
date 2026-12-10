@@ -220,4 +220,19 @@ Section StepQD11.
       intros t ((H1 & HP) & HQ' & Ha & Hc). exact (Hfin t (or_intror H1) HP HQ' Ha Hc).
     - exfalso. exact (goodIBrLF_curp0 cs_img 0%nat _ s Hg HQ HU HO Hhn ltac:(cbn; discriminate)).
   Qed.
+
+  (** Étape 3 (variante C de [KOutQD6.SysInvQOD]) : l'invariant porte [ArmedC] et [CtxAllS] sur la branche [AXs].
+      L'état [AXs] n'est atteint dans le pas que par [axs_cons_okC] (qui fournit ces deux faits) ; l'état initial
+      armé devra venir d'un [irq_AX0C] (non fait ici : [prolA_QOD_okC]). *)
+  Definition QOfinDC (s : MPrivMachine) : Prop := QOfin s \/ (AXs s /\ ArmedC s /\ CtxAllS s).
+  Definition SysInvQODC (s : MPrivMachine) : Prop := runsTo XSI s QOfinDC.
+
+  Lemma AXs_UOH s : AXs s -> Unch img_mem xs_img2 s /\ IrqOffI s /\ HiNone s.
+  Proof. Admitted.
+
+  Theorem sysinvQOD_step_ok s : SysInvQODC s -> XSI s SysInvQODC.
+  Proof. Admitted.
+
+  Theorem sysinvQOD_log_ok s : SysInvQODC s -> exists j, logOf s = outlog j.
+  Proof. Admitted.
 End StepQD11.
