@@ -82,3 +82,12 @@ Sort des modules à la fin : les remplacés (KHwIrq, KHw, KHwOut, KHwIso) resten
 ## 5. Vérification
 
 Ce document ne compile rien. Le build par défaut (152 modules) n'est pas touché. Contrôle : `scripts/check-docs.py`.
+
+## 6. Lot B : fait (branche `port-khw-b`)
+
+Module `proofs/kernel/KHwLQ.v`, compilé sur le clone de référence (152 modules) ; axiomes de `hw_system_abs_Q` et `hw_system_ni_Q` : `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq` (les trois habituels).
+
+- **Lien abstrait** : `QQI cs_img` contient déjà `QQL cs_img` (chaque branche porte `AbsRun imgP cs_img _`) ; `hinvQI_QL : HInvQI → HInvQL` et `hw_system_abs_Q` (les deux invariants sur la trace de `p4mm` depuis le reset). `KStepIF.hw_system_Q_abs` existait déjà pour `HInvQL` seul.
+- **Non-interférence** : `UTI g P` = `UT` avec le pas permissif `XSI` (toute ligne `b` du minuteur) ; `uti_ni` généralise `ut_ni` : `MRel` est conservée par `irq_entry` (n'écrit que CSR et pc). `NIPhaseQ`, `GoodNQ := QQI cs_img ∧ NIPhaseQ`, `SysInvNQ`, `HInvNQ`, `hw_system_ni_Q` ; `NIPhaseQ` vaut en tout état `QQL` (`qql_csr`, `niQ_of`), sans hypothèse.
+- **Énoncé exact, non affaibli** : pour toute exécution utilisateur depuis `g`, interrompue ou non (même `b` des deux côtés), l'exécution depuis `g` avec la mémoire de l'autre processus remplacée a son pendant, au premier état de mode M (trap ou entrée d'interruption) : mêmes journal, registres, pc, CSR, mémoire égale sur la région accessible. L'instant de l'interruption ne dépend pas de la mémoire (le minuteur n'est pas lu en mémoire). Écart avec `KHwNI` : aucun, sauf que la phase se termine aussi à l'entrée d'une interruption. Le gestionnaire (mode M) est couvert par `PhaseIso` (déjà dans `QQI`), pas par la NI des lectures.
+- Non-vacuité : `hinvQI_nonvac`, `hinvNQ_nonvac` sur l'état de reset réel.
