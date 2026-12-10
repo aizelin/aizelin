@@ -20,7 +20,8 @@ mkdir -p "$OUT"; cd "$OUT"
 python3 "$root/scripts/fix-system-ram.py" "$CLONE/deps/bedrock2/processor/integration/system.v" system.v > /dev/null
 cp "$root/verif/lab/tb_lab.v" tb_lab.v
 echo "==> simulateur (Verilator, banc du Lab)"
-verilator --binary --timing -Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-UNOPTFLAT -Wno-MULTIDRIVEN \
+mode=(--binary); [ "${COV:-0}" != 1 ] || { mode=(--cc --exe --build "$root/verif/cov/main.cpp" --coverage-line --coverage-toggle --coverage-max-width 1024); rm -f run-*/coverage.dat; }
+verilator "${mode[@]}" --timing -Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-UNOPTFLAT -Wno-MULTIDRIVEN \
   -Wno-CASEINCOMPLETE --x-assign 0 --x-initial 0 -DSYNTHESIS -j "${JOBS:-2}" --top-module tb -Mdir obj -o sim \
   tb_lab.v system.v "$GEN/mkTop.v" "$GEN/mkBramInst.v" "$lib/FIFO2.v" "$lib/SizedFIFO.v" "$lib/RegFile.v" \
   > build.log 2>&1 || { tail -20 build.log; exit 1; }
@@ -47,4 +48,5 @@ for v in $VARIANTS; do
   done
 done
 echo "bilan : $((total - bad)) / $total exécutions sans écart au moniteur RVFI"
+[ "${COV:-0}" != 1 ] || python3 "$root/scripts/cov-report.py" "$OUT/cov" run-*/coverage.dat
 [ "$bad" -eq 0 ]

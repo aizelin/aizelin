@@ -4,6 +4,8 @@
 # système complet (system.v + mkTop), comparaison de la mémoire finale avec celle de l'interpréteur.
 # Usage : scripts/rv32i-random.sh [nombre_de_graines=50] [instructions_par_programme=600] [graine_initiale=1]
 # Sortie : tmp/rv32i-random/ ; code 0 si toutes les graines concordent.
+# COV=1 : simulateur compilé avec la couverture Verilator (lignes et bascules) ; couverture cumulée des graines dans
+# tmp/rv32i-random/cov/ (coverage.dat, annotate/, resume.txt : voir docs/couverture.md).
 set -euo pipefail
 
 count="${1:-50}"; ninst="${2:-600}"; first="${3:-1}"
@@ -18,7 +20,8 @@ w="$root/tmp/rv32i-random"; rm -rf "$w"; mkdir -p "$w/obj"; cd "$w"
 # STOCK=1 pour reprendre la RAM d'origine de bedrock2 (avant le patch 0008) et constater l'écart.
 if [ "${STOCK:-0}" = 1 ]; then git -C "$root/deps/bedrock2" show HEAD:processor/integration/system.v > system.v; else python3 "$root/scripts/fix-system-ram.py" "$integ"/system.v system.v > /dev/null; fi
 cp "$root"/verif/rv32i-random/tb.v .
-verilator --binary --timing -Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-UNOPTFLAT -Wno-MULTIDRIVEN \
+mode=(--binary); [ "${COV:-0}" != 1 ] || mode=(--cc --exe --build "$root/verif/cov/main.cpp" --coverage-line --coverage-toggle --coverage-max-width 1024)
+verilator "${mode[@]}" --timing -Wno-fatal -Wno-lint -Wno-style -Wno-WIDTH -Wno-UNOPTFLAT -Wno-MULTIDRIVEN \
   -Wno-CASEINCOMPLETE --x-assign 0 --x-initial 0 -DSYNTHESIS -j "${JOBS:-6}" --top-module tb -Mdir obj -o sim \
   tb.v system.v "$gen/mkTop.v" "$gen/mkBramInst.v" "$lib/FIFO2.v" "$lib/SizedFIFO.v" "$lib/RegFile.v" \
   > build.log 2>&1 || { tail -20 build.log; exit 1; }
@@ -44,4 +47,5 @@ for ((s = first; s < first + count; s++)); do
   fi
 done
 echo "bilan : $((count - bad)) / $count graines concordantes"
+[ "${COV:-0}" != 1 ] || python3 "$root/scripts/cov-report.py" "$w/cov" seed-*/coverage.dat
 [ "$bad" -eq 0 ]
