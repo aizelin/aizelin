@@ -45,6 +45,25 @@ Require Import KOutQD2 KOutQD3 KOutQO KHwOutQ KOutQD7.
 Require Import KOutQD6.
 Require Import KChain10 KOutQM KOutQD4 KOutQD5 KOutQD8 KOutQD9.
 
+Lemma unsigned_pcZ_b a : 0 <= a < 2 ^ 32 -> Zmod.unsigned (pcZ a) = a.
+Proof. intros H. unfold pcZ, ZToReg. rewrite Zmod.unsigned_of_Z. apply Z.mod_small. exact H. Qed.
+
+(** Le consommateur (processus 2) courant et [pmpcfg0 = cfgP0] (c.-à-d. [ArmedHW]) sont incompatibles : [PmpPc] du pc de [rp]. *)
+Lemma armed_not_cons k curp ctxs qs m0 h0 a :
+  AutoXT k curp ctxs qs m0 a -> tt_t a = 2%nat -> h_pmpcfg0 h0 = cfgP0 -> PmpPc (RiscvMachine.getPc m0) h0 -> False.
+Proof.
+  destruct a as [ [ [ [ [ [ [t py] cp] hv] rp] rv] q0n] q1n].
+  intros (Ht & HR & Q1 & Q2 & Q3 & Q4 & Q5 & Q6 & Q7 & Q8) Ht2 Hc Hp. cbn [tt_t] in Ht2. subst t.
+  assert (Hrp : rp = 0x1C00 \/ rp = 0x1C10 \/ rp = 0x1C24).
+  { destruct HR as [HR | HR].
+    - exact (proj1 (proj2 (proj2 (proj2 (proj2 (Rch_facts _ _ _ _ _ _ _ _ HR)))))).
+    - cbn [In] in HR. repeat (destruct HR as [HR | HR]; [ inversion HR; subst; left; reflexivity | ]). contradiction. }
+  unfold PmpPc, CfgOfPc in Hp. rewrite Hc in Hp. destruct Hp as (A & B & C).
+  assert (Hw : W2N curp = 2%nat) by lia.
+  rewrite (proj1 (Q3 Hw)), unsigned_pcZ_b in A by (destruct Hrp as [Za | [Zb | Zc] ]; lia).
+  specialize (A ltac:(destruct Hrp as [Za | [Zb | Zc] ]; lia)). unfold cfgP0, cfgP2 in A. lia.
+Qed.
+
 Section StepQD9b.
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
 
@@ -52,5 +71,15 @@ Section StepQD9b.
     exists cp, runsTo XSI s (PreM (fun s' => (((Good2L imgP cs_img s' /\ Unch img_mem xs_img2 s' /\ IrqOffI s') /\ PhaseIso imgP s s') /\
                                     ArmedS s' /\ HiNone s') /\
                                     QInfoXT 0%nat (0%nat, false, cp, false, 0x1C10, false, 0%nat, 0%nat) s')).
-  Proof. Admitted.
+  Proof.
+    intros Hg HAX HU HO Harm Hhn.
+    destruct (AXst_QInfoXT 2%nat s HAX) as (cp & rp & HQ).
+    exfalso.
+    destruct Hg as (curp & ctxs & qs & R & m0 & mc0 & h0 & Hs & HD & Hpmp & Hhi & Hnpc & Hust & Hctx & Hpcc & Habs).
+    destruct HQ as (curp2 & ctxs2 & qs2 & R2 & m2 & mc2 & h2 & Hs2 & HD2 & Hlog & HA).
+    rewrite Hs in Hs2. injection Hs2 as Hm2 Hmc2 Hh. subst m2 mc2.
+    destruct (Dyn_wit_uniq _ _ _ _ _ _ _ _ _ _ _ _ _ HD HD2) as (E1 & E2 & E3). subst curp2 ctxs2 qs2.
+    pose proof (Harm curp ctxs qs R m0 mc0 h0 Hs HD) as ((Hc0 & _) & _).
+    exact (armed_not_cons 0%nat curp ctxs qs m0 h0 _ HA eq_refl Hc0 Hpcc).
+  Qed.
 End StepQD9b.
