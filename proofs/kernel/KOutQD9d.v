@@ -45,7 +45,7 @@ Require Import KOutQD2 KOutQD3 KOutQO KHwOutQ KOutQD7.
 Require Import KOutQD6.
 Require Import KChain10 KOutQM KOutQD4 KOutQD5 KOutQD8 KOutQD9.
 Require Import KOutQD9a KOutQD9b.
-Require Import KOutQD9a KOutQD9b KOutQD9c.
+Require Import KOutQD9a KOutQD9b KOutQD9c KOutQD9e.
 
 (** * Lot D, khw-d20 : cas [Good2L imgP cs_img s] de [KOutQD9c.axs_relay_okC] (voir docs/port-khw-conception-armed.md).
     Consommateur 2 courant : un tour de trap mène à [Good2L s'] ([good2L_pre_offXIF]) ; [QQLF] en découle ; la disjonction vient de [relay_conv] ;
@@ -80,7 +80,9 @@ Section StepQD9d.
     assert (Hne0 : (W2N curp <> 0)%nat).
     { revert HA. intros [Ht0 _]. cbn in Ht0. lia. }
     assert (Hhv : tt_hv (2%nat, false, cp, false, rp, false, 0%nat, 0%nat) = false) by reflexivity.
-    assert (HUT : UT s0 (fun t => TrapAny (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) h0 t /                                  TrapRam h0 (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) t /                                  TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t)).
+    assert (HUT : UT s0 (fun t => TrapAny (phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0)) h0 t /\
+                                    TrapRam h0 (RiscvMachine.getMem m0) (RiscvMachine.getXAddrs m0) t /\
+                                    TrapVal (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) h0 t)).
     { refine (user_UTRV Hled (RiscvMachine.getRegs m0) (RiscvMachine.getPc m0) (RiscvMachine.getMem m0)
                 (RiscvMachine.getXAddrs m0) (RiscvMachine.getLog m0) h0 HE0 Hpcc Hust s0 _).
       refine (conj Hok (ex_intro _ m0 (ex_intro _ mc0 _))).
@@ -95,9 +97,48 @@ Section StepQD9d.
       refine (RT_XSI t _ _ HRT HUt (MieInv_trap _ _ _ HTS) _).
       intros t' (Hl & HNW & HC & Hoff & HCKN & HX2) HUt' _.
       apply runsToNonDet.runsToDone.
-      match type of HCKN with ?T => idtac "HCKN:" T end.
-      match type of HC with ?T => idtac "HC:" T end.
-      admit.
+      pose proof (cons_nextXT0 _ curp ctxs qs R m0 mc0 h0 t t' _ HD Hne0 HA Hhv Hlog (proj2 (proj2 HPt)) Hl HNW HX2) as Hg.
+      assert (HPI : PhaseIso imgP s0 t')
+        by exact (phiso_trapram imgP s0 t t' h0 eq_refl (proj1 (proj2 HPt)) (highsame_cycpost imgP 0%nat curp ctxs qs R m0 mc0 h0 t t' HS2 HD HC)).
+      pose proof (good2L_of_nextX cs_img curp ctxs qs t t' _ _ Hne0 Hctx Habs HNW Hg) as HG'.
+      assert (Hn : nxt (2%nat, false, cp, false, rp, false, 0%nat, 0%nat) = (0%nat, false, cp, false, 0x1C10, false, 0%nat, 0%nat))
+        by (cbn [nxt]; rewrite Bool.andb_false_r; reflexivity).
+      pose proof (GoodXbaseT_QInfoXT _ _ _ Hg) as HQ'. rewrite Hn in HQ'.
+      pose proof (relay_conv cp t' HG' HQ') as Hdisj.
+      destruct HC as (curp' & ctxs' & qs' & R' & m & mc & hc & Hs' & HD' & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & _ & HW0).
+      assert (HAC' : ArmedC t').
+      { destruct HAC as (Ame & Amv & Aci).
+        intros c1 x1 q1 R1 m1 mc1 h1 Hs1 HD1.
+        rewrite Hs' in Hs1.
+        pose proof (f_equal (fun s => mpcsrs s) Hs1) as Eh. change (of_hw hc = of_hw h1) in Eh.
+        injection Hs1 as Em Emc _. subst m1 mc1.
+        destruct (Dyn_wit_uniq _ _ _ _ _ _ _ _ _ _ _ _ _ HD' HD1) as (E1 & E2 & E3). subst c1 x1 q1.
+        rewrite Hs' in HCKN. cbn in HCKN.
+        destruct HCKN as (_ & B2 & _ & _ & _ & _ & B7).
+        rewrite <- Eh.
+        refine (conj B7 (conj (eq_trans B2 Amv) _)).
+        exact (CfgInj_W0Same _ _ _ HW0 Aci). }
+      assert (HGc : Good2L imgP cs_img t') by exact HG'.
+      refine (conj (conj (conj (or_introl (conj HG' (conj HUt' Hoff))) (conj HUt' Hoff)) _) HPI).
+      destruct Hdisj as [HQA | HQI].
+      + left. refine (conj _ (conj (hinone_phase _ _ HHn HPI) HQA)).
+        apply ArmedS_of_C; [exact HAC' | ].
+        destruct HG' as (c1 & x1 & q1 & R1 & m1 & mc1 & h1 & Hs1 & HD1 & _ & _ & _ & _ & _ & Hpcc1 & _).
+        destruct HQA as (c2 & x2 & q2 & R2a & m2 & mc2 & h2' & n & cp' & rp' & Hs2 & HD2 & _ & _ & _ & _ & _ & _ & _ & Hn2 & Hpc2 & _).
+        intros c3 x3 q3 R3 m3 mc3 h3 Hs3 HD3.
+        rewrite Hs1 in Hs2, Hs3.
+        pose proof (f_equal (fun s => r_pmpcfg0 (mpcsrs s)) Hs2) as Eh2.
+        pose proof (f_equal (fun s => r_pmpcfg0 (mpcsrs s)) Hs3) as Eh3.
+        injection Hs2 as Em2 Emc2 _. injection Hs3 as Em3 Emc3 _. subst m2 mc2 m3 mc3.
+        destruct (Dyn_wit_uniq _ _ _ _ _ _ _ _ _ _ _ _ _ HD1 HD2) as (F1 & F2 & F3).
+        assert (Hcfg2 : h_pmpcfg0 h2' = h_pmpcfg0 h1) by (exact (eq_sym Eh2)).
+        assert (Hcfg3 : h_pmpcfg0 h3 = h_pmpcfg0 h1) by (exact (eq_sym Eh3)).
+        rewrite Hcfg3.
+        pose proof Hpcc1 as Hpcc'. unfold PmpPc, CfgOfPc in Hpcc'. rewrite Hpc2, unsigned_pcZ in Hpcc'.
+        * destruct Hpcc' as (_ & B & _). apply B.
+          unfold ProlPc in Hn2; repeat (destruct Hn2 as [E | Hn2]; [ lia | ]); lia.
+        * unfold ProlPc in Hn2; repeat (destruct Hn2 as [E | Hn2]; [ lia | ]); lia.
+      + right. exact (conj HAC' HQI).
     - intros u' b _ Hpc' _ _ _ Ht. exfalso.
       destruct Hpc' as (_ & Hcs & _).
       refine (IrqOffI_not_taken b u' _ Ht).
