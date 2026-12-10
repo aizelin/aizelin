@@ -104,7 +104,7 @@ Definition QIfldX (k : nat) (curp : word) (ctxs : list word) (qs : list (list wo
   (W2N curp <> 2%nat -> ctxw ctxs 2 32 = pcZ rp /\ (rp = 0x1C10 -> ctxw ctxs 2 11 = rvreg k hv q1n rv)) /\
   (W2N curp = 0%nat -> (exists n j, RiscvMachine.getPc m0 = pcZ n /\ ProdPcOK n (getReg (RiscvMachine.getRegs m0) 8) j /\
        ProdRegsW n (RiscvMachine.getRegs m0) j /\ psite n = siteI py /\ px8 n j = ic (pidx k hv q1n rv q0n)) \/
-       (exists n, RiscvMachine.getPc m0 = pcZ n /\ ProlPc n /\ ProlRegs n (RiscvMachine.getRegs m0))) /\
+       (exists n regs, RiscvMachine.getPc m0 = pcZ n /\ ProlPc n /\ ProlRegs n regs /\ (forall r, In r save_regs -> getReg regs r = getReg (RiscvMachine.getRegs m0) r))) /\
   (W2N curp <> 0%nat -> ProdFldX k ctxs py hv q1n rv q0n) /\
   q0of qs = q0cont k hv q1n rv q0n /\ q1of qs = q1w k hv q1n.
 
@@ -157,6 +157,19 @@ Proof.
     (conj (fun E => _) (conj (fun _ => HP) (conj Hq0 Hq1))))))); exfalso; lia.
 Qed.
 
+Lemma QIX_c0 k curp ctxs qs m0 py cp hv rp rv q0n q1n :
+  W2N curp = 0%nat ->
+  ((exists n j, RiscvMachine.getPc m0 = pcZ n /\ ProdPcOK n (getReg (RiscvMachine.getRegs m0) 8) j /\ ProdRegsW n (RiscvMachine.getRegs m0) j /\ psite n = siteI py /\ px8 n j = ic (pidx k hv q1n rv q0n)) \/
+   (exists n regs, RiscvMachine.getPc m0 = pcZ n /\ ProlPc n /\ ProlRegs n regs /\ (forall r, In r save_regs -> getReg regs r = getReg (RiscvMachine.getRegs m0) r))) ->
+  ctxw ctxs 1 32 = pcZ cp -> (cp = 0x3068 -> ctxw ctxs 1 11 = hvreg k hv) ->
+  ctxw ctxs 2 32 = pcZ rp -> (rp = 0x1C10 -> ctxw ctxs 2 11 = rvreg k hv q1n rv) ->
+  q0of qs = q0cont k hv q1n rv q0n -> q1of qs = q1w k hv q1n -> QIfldX k curp ctxs qs m0 py cp hv rp rv q0n q1n.
+Proof.
+  intros Hc HR Hc1 Hr Hc2 Hr2 Hq0 Hq1. unfold QIfldX.
+  refine (conj (fun E => _) (conj (fun _ => conj Hc1 Hr) (conj (fun E => _) (conj (fun _ => conj Hc2 Hr2)
+    (conj (fun _ => HR) (conj (fun H => False_ind _ (H Hc)) (conj Hq0 Hq1))))))); exfalso; lia.
+Qed.
+
 (** ** Le contexte du prologue survit à un tour qui ne touche pas au processus 0 *)
 Lemma PrologCtx_same ctxs ctxs' n :
   (forall k, (k < 36)%nat -> nth (36 * 0 + k) ctxs' (bits.of_Z 32 0) = nth (36 * 0 + k) ctxs (bits.of_Z 32 0)) ->
@@ -193,19 +206,16 @@ Lemma resume_prol ctxs ctxs' n (regs : regsT) pc :
   PrologCtx ctxs n ->
   pc = ZToReg (Z.land (Zmod.unsigned (nth (36 * 0 + 32) ctxs' (bits.of_Z 32 0))) (-4)) ->
   (forall r, In r save_regs -> getReg regs r = nth (36 * 0 + Z.to_nat r) ctxs' (bits.of_Z 32 0)) ->
-  getReg regs 2 = nth (36 * 0 + 2) ctxs' (bits.of_Z 32 0) ->
-  pc = pcZ n /\ ProlPc n /\ ProlRegs n regs.
+  pc = pcZ n /\ ProlPc n /\ exists R0, ProlRegs n R0 /\ (forall r, In r save_regs -> getReg R0 r = getReg regs r).
 Proof.
-intros Hs HP Hpc Hr Hr2. pose proof (PrologCtx_same _ _ _ Hs HP) as HP'.
+  intros Hs HP Hpc Hr. pose proof (PrologCtx_same _ _ _ Hs HP) as HP'.
   destruct HP' as (H32 & Hp & R & HRs & H2 & HR).
   assert (Hal : Z.land n 3 = 0) by (destruct Hp as [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | -> ] ] ] ] ] ] ] ]; reflexivity).
   assert (Hrg : 0 <= n < 2 ^ 32) by (destruct Hp as [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | -> ] ] ] ] ] ] ] ]; lia).
-  refine (conj _ (conj Hp _)).
+  refine (conj _ (conj Hp (ex_intro _ R (conj HR _)))).
   - rewrite Hpc. change (nth (36 * 0 + 32) ctxs' (bits.of_Z 32 0)) with (ctxw ctxs' 0 32). rewrite H32.
     unfold pcZ. rewrite unsigned_ZToReg32 by lia. rewrite (land_m4_aligned n Hal). reflexivity.
-  - assert (E2 : getReg regs 2 = getReg R 2).
-    { rewrite Hr2, H2. reflexivity. }
-    unfold ProlRegs in *. destruct HR as (HA & HB). rewrite E2. exact (conj HA HB).
+  - intros r Hrr. exact (eq_trans (HRs r Hrr) (eq_sym (Hr r Hrr))).
 Qed.
 
 (** ** Les cas de tour *)
