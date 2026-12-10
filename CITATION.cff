@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "Si vous utilisez Aizelin, merci de le citer. / If you use Aizelin, please cite it."
 title: "Aizelin: a RISC-V computer verified in Rocq, from processor to programs"
 type: software
-license: PolyForm-Noncommercial-1.0.0
+license: Apache-2.0
 date-released: "2026-11-08"
 repository-code: "https://github.com/aizelin/aizelin"
 abstract: >-

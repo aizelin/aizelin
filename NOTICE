@@ -1,7 +1,9 @@
+Aizelin — Copyright 2026 The Aizelin authors
+
 Aizelin — NOTICE
 
 Le code et les preuves propres à Aizelin sont sous la licence du fichier LICENSE
-(PolyForm Noncommercial 1.0.0). Les composants ci-dessous gardent leur licence
+(Apache License 2.0). Les composants ci-dessous gardent leur licence
 d'origine ; ce dépôt n'en modifie ni les termes ni les avis de copyright.
 
 Composants tiers
@@ -28,7 +30,10 @@ Composants tiers
 - Outils d'exécution non redistribués : Rocq, OCaml, Yosys, SymbiYosys, eqy, Yices,
   nextpnr, Verilator, riscv-arch-test, riscv-formal, QEMU : chacun sous sa licence.
 
-English: Aizelin's own code and proofs are under the LICENSE file (PolyForm
-Noncommercial 1.0.0). Third-party components above keep their original licences;
+English: Aizelin's own code and proofs are under the LICENSE file (Apache
+License 2.0). Third-party components above keep their original licences;
 submodules are pointers only (CompCert is not redistributed); the files under
 `patches/` are derivative works under the licence of the project they patch.
+
+CompCert : CompCert reste sous sa propre licence (INRIA : usage non commercial ; usage commercial : licence AbsInt) ; il n'est ni inclus ni redistribué ici (sous-module : simple pointeur de commit).
+CompCert: CompCert remains under its own licence (INRIA: non-commercial use; commercial use: AbsInt licence); it is neither included nor redistributed here (submodule: a commit pointer only).
