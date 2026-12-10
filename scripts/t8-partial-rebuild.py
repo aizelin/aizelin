@@ -27,9 +27,12 @@ for n in order:
 todo=[n for n in order if stale[n]]
 print('total',len(order),'stale',len(todo),flush=True)
 if '--list' in sys.argv: print(' '.join(todo)); sys.exit()
-B=H+'/irq-work/deps/bedrock2'; CC=H+'/compcert-dump'
-flags=['-Q',B+'/deps/coqutil/src/coqutil','coqutil','-Q',B+'/deps/riscv-coq/src/riscv','riscv','-Q',CC+'/lib','compcert.lib','-Q',CC+'/common','compcert.common','-Q',CC+'/riscV','compcert.riscV','-Q',CC+'/backend','compcert.backend','-Q',CC+'/flocq','Flocq','-Q',R,'t8',
- '-Q',B+'/processor/src/processor','processor','-Q',B+'/deps/kami/Kami','Kami','-Q',B+'/bedrock2/src/bedrock2','bedrock2','-Q',B+'/compiler/src/compiler','compiler','-Q',B+'/LiveVerif/src/LiveVerif','LiveVerif','-Q',H+'/irq-work-kb','""']
+LEDGER=os.environ.get('ROCQ_LEDGER','/mnt/d/aizelin/outils/rocq-ledger/rocq_ledger.py')
+HERE=os.path.dirname(os.path.abspath(__file__))
+flags=subprocess.run(['python3','-I',LEDGER,'env','t8','-c',HERE+'/../env/rocq-paths.toml',
+ '-D','bedrock2='+H+'/irq-work/deps/bedrock2','-D','out='+H+'/irq-work-kb','-D','t8dir='+R],
+ capture_output=True,text=True,check=True).stdout.strip()
+GUARD=HERE+'/rocq-guard.py'
 failed=set();res=[]
 for n in todo:
     if any(d in failed for d in deps[n]): failed.add(n); res.append((n,'SKIP',0)); continue
@@ -38,7 +41,7 @@ for n in todo:
         except: pass
     shutil.copy(f'{BR}/{n}.v',f'{R}/{n}.v')
     t0=time.time()
-    p=subprocess.run(['bash','-c','ulimit -c 0; ulimit -v 12000000; source %s/irq-work/env/versions.env; eval "$(opam env --switch=${OPAM_SWITCH})"; cd %s; rocq c %s %s.v > %s.log 2>&1'%(H,R,' '.join(flags),n,n)])
+    p=subprocess.run(['bash','-c','ulimit -c 0; source %s/irq-work/env/versions.env; eval "$(opam env --switch=${OPAM_SWITCH})"; cd %s; nice -n 10 python3 %s 12000000 rocq c %s %s.v > %s.log 2>&1'%(H,R,GUARD,flags,n,n)])
     ok=p.returncode==0 and os.path.exists(f'{R}/{n}.vo')
     dt=int(time.time()-t0)
     res.append((n,'ok' if ok else 'FAIL',dt)); print(n,'ok' if ok else 'FAIL',dt,flush=True)
