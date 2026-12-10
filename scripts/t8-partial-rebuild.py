@@ -27,9 +27,8 @@ for n in order:
 todo=[n for n in order if stale[n]]
 print('total',len(order),'stale',len(todo),flush=True)
 if '--list' in sys.argv: print(' '.join(todo)); sys.exit()
-LEDGER=os.environ.get('ROCQ_LEDGER','/mnt/d/aizelin/outils/rocq-ledger/rocq_ledger.py')
 HERE=os.path.dirname(os.path.abspath(__file__))
-flags=subprocess.run(['python3','-I',LEDGER,'env','t8','-c',HERE+'/../env/rocq-paths.toml',
+flags=subprocess.run(['python3','-I',HERE+'/rocq-paths.py','t8',
  '-D','bedrock2='+H+'/irq-work/deps/bedrock2','-D','out='+H+'/irq-work-kb','-D','t8dir='+R],
  capture_output=True,text=True,check=True).stdout.strip()
 GUARD=HERE+'/rocq-guard.py'

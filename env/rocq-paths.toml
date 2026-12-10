@@ -1,5 +1,6 @@
 # Source unique des options -Q de Rocq pour les scripts du dépôt.
-# Lecture : python3 -I rocq_ledger.py env PROFIL -c env/rocq-paths.toml [-D variable=valeur ...]
+# Lecture : python3 -I scripts/rocq-paths.py PROFIL [-D variable=valeur ...]
+# (même format que `rocq_ledger.py env`, outil autonome outils/rocq-ledger)
 # Les variables peuvent être surchargées avec -D ; ${HOME} vient de l'environnement.
 
 [vars]
