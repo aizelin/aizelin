@@ -177,6 +177,27 @@ Proof.
   - right. exists n. exact (PrologCtx_same ctxs ctxs' n Hs HP).
 Qed.
 
+(** Reprise du producteur dans le prologue (analogue de [KOutQS.resume_prod]). *)
+Lemma resume_prol ctxs ctxs' n (regs : regsT) pc :
+  (forall k, (k < 36)%nat -> nth (36 * 0 + k) ctxs' (bits.of_Z 32 0) = nth (36 * 0 + k) ctxs (bits.of_Z 32 0)) ->
+  PrologCtx ctxs n ->
+  pc = ZToReg (Z.land (Zmod.unsigned (nth (36 * 0 + 32) ctxs' (bits.of_Z 32 0))) (-4)) ->
+  (forall r, In r save_regs -> getReg regs r = nth (36 * 0 + Z.to_nat r) ctxs' (bits.of_Z 32 0)) ->
+  getReg regs 2 = nth (36 * 0 + 2) ctxs' (bits.of_Z 32 0) ->
+  pc = pcZ n /\ ProlPc n /\ ProlRegs n regs.
+Proof.
+intros Hs HP Hpc Hr Hr2. pose proof (PrologCtx_same _ _ _ Hs HP) as HP'.
+  destruct HP' as (H32 & Hp & R & HRs & H2 & HR).
+  assert (Hal : Z.land n 3 = 0) by (destruct Hp as [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | -> ] ] ] ] ] ] ] ]; reflexivity).
+  assert (Hrg : 0 <= n < 2 ^ 32) by (destruct Hp as [-> | [-> | [-> | [-> | [-> | [-> | [-> | [-> | -> ] ] ] ] ] ] ] ]; lia).
+  refine (conj _ (conj Hp _)).
+  - rewrite Hpc. change (nth (36 * 0 + 32) ctxs' (bits.of_Z 32 0)) with (ctxw ctxs' 0 32). rewrite H32.
+    unfold pcZ. rewrite unsigned_ZToReg32 by lia. rewrite (land_m4_aligned n Hal). reflexivity.
+  - assert (E2 : getReg regs 2 = getReg R 2).
+    { rewrite Hr2, H2. reflexivity. }
+    unfold ProlRegs in *. destruct HR as (HA & HB). rewrite E2. exact (conj HA HB).
+Qed.
+
 (** ** Les cas de tour *)
 Lemma case_XR k curp ctxs qs R m0 mc0 h0 t s' py cp hv rp rv q0n q1n :
   Dyn imgP curp ctxs qs R m0 mc0 h0 -> W2N curp = 1%nat -> RchX 1%nat py cp hv rp rv q0n q1n -> cp <> 0x3068 ->
