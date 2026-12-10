@@ -66,10 +66,11 @@ Section StepQD11.
   Lemma cycle_CCtx curp ctxs qs R (m0 : RiscvMachine.RiscvMachine) mc0 h0 (mem : _) (sf : MPrivMachine) :
     Dyn imgP curp ctxs qs R m0 mc0 h0 -> r_meie (of_hw h0) = 0 -> r_mtvm (of_hw h0) = 0 -> CfgInj (pr_npn imgP) ctxs ->
     CycPostI imgP 0%nat curp ctxs qs mem sf -> CsrKeepN (of_hw h0) (mpcsrs sf) ->
+    W2N curp <> 0%nat -> CtxAll (pr_npn imgP) ctxs ->
     ArmedC sf /\ CtxAllS sf.
   Proof.
-    intros HD Hme Hmv Hcfg HC HCKN.
-    destruct HC as (curp' & ctxs' & qs' & R' & m & mc & hc & Hs' & HD' & _ & _ & _ & _ & Hctx' & HCall & _ & _ & _ & _ & _ & _ & _ & _ & HW0).
+    intros HD Hme Hmv Hcfg HC HCKN Hne HCtx0.
+    destruct HC as (curp' & ctxs' & qs' & R' & m & mc & hc & Hs' & HD' & _ & _ & _ & _ & Hctx' & HCall & _ & Hslots & _ & _ & _ & _ & _ & _ & HW0).
     subst sf. cbn [mpcsrs] in HCKN.
     destruct HCKN as (_ & B2 & _ & _ & _ & _ & B7).
     split.
@@ -82,13 +83,17 @@ Section StepQD11.
     - intros c1 x1 q1 R1 m1 mc1 h1 Hs1 HD1.
       injection Hs1 as Em Emc _. subst m1 mc1.
       destruct (Dyn_wit_uniq _ _ _ _ _ _ _ _ _ _ _ _ _ HD' HD1) as (E1 & E2 & E3). subst c1 x1 q1.
-      exact HCall.
+      pose proof (Hslots Hne) as Hsl.
+      assert (Hp0 : (0 < pr_npn imgP)%nat) by (rewrite img_npn; lia).
+      refine (CtxAllI_CtxAll _ 0%nat ctxs' Hctx' Hp0 _).
+      unfold slot. rewrite (Hsl 32%nat ltac:(lia)), (Hsl 1%nat ltac:(lia)), (Hsl 8%nat ltac:(lia)).
+      exact (proj1 HCtx0 0%nat Hp0).
   Qed.
 
-  Theorem good2L_pre_offXIFC (cs : CS) k a : forall s, Good2L imgP cs s -> QInfoXT k a s -> Unch img_mem xs_img2 s -> IrqOffI s ->
+  Theorem good2L_pre_offXIFC (cs : CS) k a : forall s, Good2L imgP cs s -> QInfoXT k a s -> Unch img_mem xs_img2 s -> IrqOffI s -> ArmedC s ->
     tt_t a <> 0%nat -> tt_hv a = false ->
-    runsTo XSI s (PreM (fun s' => ((Good2L imgP cs s' /\ Unch img_mem xs_img2 s' /\ IrqOffI s') /\ PhaseIso imgP s s') /\ QInfoXT k (nxt a) s')).
-  Proof.     intros s Hg HQI HU HO Hnz Hhv.
+    runsTo XSI s (PreM (fun s' => ((Good2L imgP cs s' /\ Unch img_mem xs_img2 s' /\ IrqOffI s') /\ PhaseIso imgP s s') /\ QInfoXT k (nxt a) s' /\ ArmedC s' /\ CtxAllS s')).
+  Proof.     intros s Hg HQI HU HO HAC Hnz Hhv.
     pose proof (stat2_img E_pcode_ex) as HS2.
     destruct Hg as (curp & ctxs & qs & R & m0 & mc0 & h0 & Hs & HD & Hpmp & Hhi & Hnpc & Hust & Hctx & Hpcc & Habs).
     subst s.
@@ -96,6 +101,7 @@ Section StepQD11.
     injection Hs2 as Hm2 Hmc2 Hh. subst m2 mc2.
     destruct (Dyn_wit_uniq _ _ _ _ _ _ _ _ _ _ _ _ _ HD HD2) as (E1 & E2 & E3). subst curp2 ctxs2 qs2.
     clear HD2.
+    destruct (HAC curp ctxs qs R m0 mc0 h0 eq_refl HD) as (Hme0 & Hmv0 & Hcfg0).
     pose proof (UEnv_of_Dyn imgP curp ctxs qs R m0 mc0 h0 HS2 HD Hhi) as HE0.
     pose proof (prot_Dyn imgP curp ctxs qs R m0 mc0 h0 HS2 HD) as Hprot.
     pose proof (Dyn_hwok imgP curp ctxs qs R m0 mc0 h0 HD) as Hok.
@@ -127,7 +133,7 @@ Section StepQD11.
         assert (HPI : PhaseIso imgP s0 t')
           by exact (phiso_trapram imgP s0 t t' h0 eq_refl (proj1 (proj2 HPt)) (highsame_cycpost imgP 0%nat curp ctxs qs R m0 mc0 h0 t t' HS2 HD HC)).
         refine (conj (conj (conj (good2L_of_nextX cs curp ctxs qs t t' _ (nxt a) Hne0 Hctx Habs HNW Hg) (conj HUt' Hoff)) HPI) _).
-        exact (GoodXbaseT_QInfoXT _ _ _ Hg).
+        exact (conj (GoodXbaseT_QInfoXT _ _ _ Hg) (cycle_CCtx curp ctxs qs R m0 mc0 h0 _ t' HD Hme0 Hmv0 Hcfg0 HC HCKN Hne0 Hctx)).
       + intros u' b _ Hpc' _ _ _ Ht. exfalso.
         destruct Hpc' as (_ & Hcs & _).
         refine (IrqOffI_not_taken b u' _ Ht).
@@ -135,11 +141,11 @@ Section StepQD11.
         exact (conj (eq_trans (f_equal r_mtie Hcs) HO1) (eq_trans (f_equal r_msie Hcs) HO2)).
   Qed.
 
-  Theorem goodIBnL_preXIF0C (cs : CS) k a : forall s, GoodIBnLF imgP cs s -> QInfoXT k a s -> Unch img_mem xs_img2 s -> IrqOffI s ->
+  Theorem goodIBnL_preXIF0C (cs : CS) k a : forall s, GoodIBnLF imgP cs s -> QInfoXT k a s -> Unch img_mem xs_img2 s -> IrqOffI s -> ArmedC s -> CtxAllS s ->
     tt_hv a = false ->
     runsTo XSI s (PreM (fun s' => (((GoodIBnLF imgP cs s' \/ GoodIBrLF imgP cs s') /\ Unch img_mem xs_img2 s' /\ IrqOffI s') /\ PhaseIso imgP s s') /\
-                                  QInfoXT k (nxt a) s')).
-  Proof. intros s Hg HQI HU HO Hhv.
+                                  QInfoXT k (nxt a) s' /\ ArmedC s' /\ CtxAllS s')).
+  Proof. intros s Hg HQI HU HO HAC HCS Hhv.
     pose proof (stat2_img E_pcode_ex) as HS2.
     destruct Hg as (p0 & curp & ctxs & qs & R & m0 & mc0 & h0 & u & cs0 & hu & Hbody & Hne & Hust & Hpcc & Habs & Hf).
     destruct Hbody as (Hs & HD & Hpmp & Hhi & Hnpc & Hp0 & Hctx & Hcfg & Hpend & HCKb & Hmeie).
@@ -148,6 +154,8 @@ Section StepQD11.
     injection Hs2 as Hm2 Hmc2 Hh. subst m2 mc2.
     destruct (Dyn_wit_uniq _ _ _ _ _ _ _ _ _ _ _ _ _ HD HD2) as (E1 & E2 & E3). subst curp2 ctxs2 qs2.
     clear HD2.
+    destruct (HAC curp ctxs qs R m0 mc0 h0 eq_refl HD) as (Hme0 & Hmv0 & Hcfg0).
+    pose proof (HCS curp ctxs qs R m0 mc0 h0 eq_refl HD) as HCtxA.
     assert (Hp03 : (p0 < 3)%nat) by (rewrite img_npn in Hp0; exact Hp0).
     pose proof Hpend as Hpend0.
     destruct Hpend as (Hu & Hcsu & HUTu & Hsm & Hpcu & Hregu & Hnpcu & Hxa & HM & Hpmpu & Hx2u).
@@ -185,7 +193,7 @@ Section StepQD11.
                   (conj HUt' Hoff)) (phiso_trapram imgP s0 t t' h0 eq_refl (proj1 (proj2 HPt)) (highsame_cycpost imgP 0%nat curp ctxs qs R m0 mc0 h0 t t' HS2 HD HC)))
                   _).
       pose proof (cons_nextXT0 k curp ctxs qs R m0 mc0 h0 t t' a HD Hne0 HA Hhv Hlog (proj2 (proj2 HPt)) Hl HNW HX2) as Hg.
-      exact (GoodXbaseT_QInfoXT _ _ _ Hg).
+      exact (conj (GoodXbaseT_QInfoXT _ _ _ Hg) (cycle_CCtx curp ctxs qs R m0 mc0 h0 _ t' HD Hme0 Hmv0 Hcfg0 HC HCKN Hne0 HCtxA)).
     - intros u' b _ Hpc _ _ _ Ht. exfalso.
       destruct Hpc as (_ & Hcs & _).
       refine (IrqOffI_not_taken b u' _ Ht).
@@ -197,5 +205,19 @@ Section StepQD11.
 
   Theorem axs_cons_okC s : AXst 1%nat s -> ArmedC s -> CtxAllS s ->
     runsTo XSI s (PreM (fun s' => (AXst 2%nat s' /\ PhaseIso imgP s s') /\ ArmedC s' /\ CtxAllS s')).
-  Proof. Admitted.
+  Proof.
+    intros H1 HAC HCS. destruct (AXst_QInfoXT 1%nat s H1) as (cp & rp & HQ).
+    destruct H1 as ((Hqq & _) & _). destruct Hqq as (Hq & Hhn & _).
+    destruct (nxt_shape1 cp rp) as (cp' & Esh).
+    assert (Hfin : forall t, QQLF cs_img t -> PhaseIso imgP s t -> QInfoXT 0%nat (nxt (1%nat, false, cp, false, rp, false, 0%nat, 0%nat)) t ->
+                       ArmedC t -> CtxAllS t ->
+                       (AXst 2%nat t /\ PhaseIso imgP s t) /\ ArmedC t /\ CtxAllS t).
+    { intros t Ht HP HQt Ha Hc. rewrite Esh in HQt. exact (conj (conj (mkAXst2 cp' rp t Ht (hinone_phase s t Hhn HP) HQt) HP) (conj Ha Hc)). }
+    destruct Hq as [(Hg & HU & HO) | ([Hg | Hg] & HU & HO)].
+    - eapply pre_weaken; [ | exact (good2L_pre_offXIFC cs_img 0%nat _ s Hg HQ HU HO HAC ltac:(cbn; discriminate) eq_refl)].
+      intros t ((H1 & HP) & HQ' & Ha & Hc). exact (Hfin t (or_introl H1) HP HQ' Ha Hc).
+    - eapply pre_weaken; [ | exact (goodIBnL_preXIF0C cs_img 0%nat _ s Hg HQ HU HO HAC HCS eq_refl)].
+      intros t ((H1 & HP) & HQ' & Ha & Hc). exact (Hfin t (or_intror H1) HP HQ' Ha Hc).
+    - exfalso. exact (goodIBrLF_curp0 cs_img 0%nat _ s Hg HQ HU HO Hhn ltac:(cbn; discriminate)).
+  Qed.
 End StepQD11.
