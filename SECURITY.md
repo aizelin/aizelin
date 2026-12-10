@@ -8,11 +8,19 @@ Aizelin est un projet de recherche, sans version « en production ». Sont pourt
 - une **faille dans le matériel engendré** : un comportement du Verilog différent de la spécification ;
 - une **erreur dans la base de confiance** ([docs/tcb.md](docs/tcb.md)) : une hypothèse oubliée ou minimisée.
 
+## Versions concernées
+
+Le dernier tag `v*` et la branche `main`. Les tags plus anciens ne reçoivent pas de correction.
+
 ## Comment
 
 Utiliser le signalement privé de GitHub (*Security → Report a vulnerability*) sur le dépôt. À défaut, ouvrir une *issue* sans détail exploitable et demander un contact. Donner le commit, l'énoncé concerné et, si possible, la commande qui reproduit.
 
 Une correction ou une mention dans `docs/tcb.md` est publiée en créditant la personne qui a signalé, si elle le souhaite.
+
+## Délais
+
+Le projet est maintenu sans engagement de service : **aucun délai de réponse ni de correction n'est garanti**.
 
 ## Hors périmètre
 
