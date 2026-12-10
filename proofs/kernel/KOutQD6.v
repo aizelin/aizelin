@@ -87,9 +87,14 @@ Section StepQD6.
   Proof. Admitted.
 
   (** (b1) Reprise du producteur depuis le prologue sans interruption : on atteint [QOfin]. *)
-  Theorem axs_prol s : Good2L imgP cs_img s -> Unch img_mem xs_img2 s -> IrqOffI s -> ArmedS s -> HiNone s -> QInfoAX cs_img s ->
+  Theorem axs_prol s : Unch img_mem xs_img2 s -> IrqOffI s -> ArmedS s -> HiNone s -> QInfoAX cs_img s ->
     runsTo XSI s QOfin.
-  Proof. Admitted.
+  Proof.
+    intros HU HO Harm Hhn HQ.
+    eapply runsToNonDet.runsTo_weaken; [exact (pre_done s _ (prolA_preQIFX cs_img s HQ HU Harm HO Hhn))|].
+    intros s' (((H1 & H2 & H3) & HP) & HQ'). exists 0%nat.
+    exact (conj (qqiF_of _ s' (or_introl (conj H1 (conj H2 H3))) (hinone_phase s s' Hhn HP)) HQ').
+  Qed.
 
   (** (b2) L'état initial armé (producteur au prologue, interruption possible) : [SysInvQOD], sans [H_prol_irqoff] ([irq_AX0] fournit
       la branche interruption, [prolA_QO] le reste). *)
@@ -98,12 +103,36 @@ Section StepQD6.
 
   (** (c) Le pas de l'invariant. *)
   Theorem sysinvQOD_step s : SysInvQOD s -> XSI s SysInvQOD.
-  Proof. Admitted.
+  Proof.
+    intros H. destruct H as [HP | mid Hs Hmid].
+    - destruct HP as [HQ | HA].
+      + assert (HQ' : SysInvQO s) by (apply runsToNonDet.runsToDone; exact HQ).
+        refine (XSI_weaken s _ _ (sysinvQO_step s HQ') _). intros t Ht.
+        eapply runsToNonDet.runsTo_weaken; [exact Ht|]. intros t' H'. left. exact H'.
+      + assert (Hm : mpmode s = User).
+        { destruct HA as (_ & curp & ctxs & qs & R & m0 & mc0 & h0 & cp & rp & Hs0 & _). rewrite Hs0. reflexivity. }
+        destruct (axs_split s HA) as [H1 | H2].
+        * refine (XSI_weaken s _ _ (pre_step_XSI s _ Hm (axs_cons s H1)) _). intros t Ht.
+          eapply runsToNonDet.runsTo_weaken; [exact Ht|]. intros t' (H' & _). right. exact (proj1 H').
+        * refine (XSI_weaken s _ _ (pre_step_XSI s _ Hm (axs_relay s H2)) _). intros t Ht.
+          eapply runsToNonDet.runsTo_trans; [exact Ht|]. intros t' ((((_ & HU & HO) & Harm & Hhn) & HQA) & _).
+          eapply runsToNonDet.runsTo_weaken; [exact (axs_prol t' HU HO Harm Hhn HQA)|]. intros t'' H'. left. exact H'.
+    - exact (XSI_weaken s mid _ Hs Hmid).
+  Qed.
+
 End StepQD6.
 
 (** Le journal de tout état [SysInvQOD] est [outlog j] ([AXs] : journal [outlog 0]). *)
 Theorem sysinvQOD_log s : SysInvQOD s -> exists j, logOf s = outlog j.
-Proof. Admitted.
+Proof.
+  intros H. destruct (runsTo_existsI s _ (runsTo_LEI s _ H)) as (t & [(k & (_ & HQ)) | HA] & Hle).
+  - destruct HQ as (curp & ctxs & qs & R & m0 & mc0 & h0 & -> & _ & Hlog & _).
+    assert (Hle' : LogExt (logOf s) (outlog k)) by (rewrite <- Hlog; exact Hle).
+    exact (outlog_suffix k _ Hle').
+  - destruct HA as (_ & curp & ctxs & qs & R & m0 & mc0 & h0 & cp & rp & -> & _ & Hlog & _).
+    assert (Hle' : LogExt (logOf s) (outlog 0)) by (rewrite <- Hlog; exact Hle).
+    exact (outlog_suffix 0%nat _ Hle').
+Qed.
 
 Print Assumptions axs_split.
 Print Assumptions pre_step_XSI.
