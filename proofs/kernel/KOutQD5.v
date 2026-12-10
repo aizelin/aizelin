@@ -60,6 +60,24 @@ Proof.
   exists curp, ctxs, qs, R, m0, mc0, h0. exact (conj Hs (conj HD (conj Hl HA))).
 Qed.
 
+(** Variante avec multiplet nommé (lien d'arrivée [nxt], cf. [GoodXbaseT] de KOutQD4). *)
+Definition QInfoXT (k : nat) (a : TT) (s : MPrivMachine) : Prop :=
+  exists curp ctxs qs R m0 mc0 h0,
+    s = mkMPrivMachine (mkMetricRiscvMachine m0 mc0) (of_hw h0) User /\ Dyn imgP curp ctxs qs R m0 mc0 h0 /\
+    RiscvMachine.getLog m0 = outlog k /\ AutoXT k curp ctxs qs m0 a.
+
+Lemma GoodXbaseT_QInfoXT k a s : GoodXbaseT k a s -> QInfoXT k a s.
+Proof.
+  intros (curp & ctxs & qs & R & m0 & mc0 & h0 & Hs & HD & _ & _ & _ & _ & _ & _ & Hl & HA).
+  exists curp, ctxs, qs, R, m0, mc0, h0. exact (conj Hs (conj HD (conj Hl HA))).
+Qed.
+
+Lemma AutoXT_AutoXI k curp ctxs qs m0 a : AutoXT k curp ctxs qs m0 a -> AutoXI k curp ctxs qs m0.
+Proof.
+  destruct a as [ [ [ [ [ [ [t py] cp] hv] rp] rv] q0n] q1n]. intros (Ht & HR & HQ). subst t.
+  exists py, cp, hv, rp, rv, q0n, q1n. exact (conj HR HQ).
+Qed.
+
 Section P0X.
   Context {UC : UCon}.
   Local Notation USt3 := (@ust UC).
@@ -101,7 +119,7 @@ Lemma case_XPY k curp ctxs qs R m0 mc0 h0 t s' n j cp hv rp rv q0n q1n :
   QIfldX k curp ctxs qs m0 true cp hv rp rv q0n q1n -> psite n = 0x2094 -> px8 n j = ic (pidx k hv q1n rv q0n) -> 0 <= j <= 19 ->
   (exists mu mcu, TrapState h0 (sPP mu mcu (of_hw h0) User) t /\ RiscvMachine.getPc mu = pcZ (psite n) /\
      PW n j (psite n) (RiscvMachine.getRegs mu)) ->
-  logOf s' = outlog k -> NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbase k s'.
+  logOf s' = outlog k -> NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbaseT k (nxt (W2N curp, true, cp, hv, rp, rv, q0n, q1n)) s'.
 Proof.
   intros HD Hc HR HQ Hps Hpx Hjr (mu & mcu & HTS & Hpcu & HPW) Hlog HNW.
   destruct (RchX_facts _ _ _ _ _ _ _ _ HR) as (_ & Hq0n & Hq1n & Hcp3 & HP3 & _).
@@ -129,7 +147,7 @@ Proof.
     rewrite H32' in HU. pose proof (ust_2098 _ _ HU) as HRA.
     exact (eq_trans (eq_sym (Hs0 1 In_sr1)) HRA). }
   subst s'.
-  refine (mk_goodX k curp' ctxs' qs' R' m mc h2 false cp hv rp rv q0n q1n HD' Hpm Hhi Hnp HCI (Hpp ltac:(rewrite Hcur'; lia)) Hu Hlg _ _).
+  match goal with |- GoodXbaseT _ ?a0 _ => refine (mk_goodXT (a := a0) k curp' ctxs' qs' R' m mc h2 false cp hv rp rv q0n q1n HD' Hpm Hhi Hnp HCI (Hpp ltac:(rewrite Hcur'; lia)) Hu Hlg _ _ ltac:(lkX Hc Hcur')) end.
   - rewrite Hcur'. exact (RchX_P true cp hv rp rv q0n q1n HR).
   - refine (QIX_c1 k curp' ctxs' qs' m false cp hv rp rv q0n q1n Hcur' _ _ _ _ _ _ _).
     + rewrite Hpc, Hcur'. kp Hkeep 1%nat 32%nat. rewrite (HEo 1%nat 32%nat ltac:(lia) ltac:(lia)), Hc1. exact (al_cp cp Hcp3).
@@ -148,7 +166,7 @@ Lemma case_XPS k curp ctxs qs R m0 mc0 h0 t s' n j cp hv rp rv q1n :
   QIfldX k curp ctxs qs m0 false cp hv rp rv 0%nat q1n -> psite n = 0x2074 -> px8 n j = ic (pidx k hv q1n rv 0%nat) ->
   (exists mu mcu, TrapState h0 (sPP mu mcu (of_hw h0) User) t /\ RiscvMachine.getPc mu = pcZ (psite n) /\
      PW n j (psite n) (RiscvMachine.getRegs mu)) ->
-  logOf s' = outlog k -> NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbase k s'.
+  logOf s' = outlog k -> NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbaseT k (nxt (W2N curp, false, cp, hv, rp, rv, 0%nat, q1n)) s'.
 Proof.
   intros HD Hc HR HQ Hps Hpx (mu & mcu & HTS & Hpcu & HPW) Hlog HNW.
   destruct (RchX_facts _ _ _ _ _ _ _ _ HR) as (_ & Hq0n & Hq1n & Hcp3 & HP3 & _).
@@ -177,7 +195,7 @@ Proof.
     rewrite H32' in HU. pose proof (ust_2078 _ _ HU) as HRA.
     exact (eq_trans (eq_sym (Hs0 1 In_sr1)) HRA). }
   subst s'.
-  refine (mk_goodX k curp' ctxs' qs' R' m mc h2 true cp hv rp rv 1%nat q1n HD' Hpm Hhi Hnp HCI (Hpp ltac:(rewrite Hcur'; lia)) Hu Hlg _ _).
+  match goal with |- GoodXbaseT _ ?a0 _ => refine (mk_goodXT (a := a0) k curp' ctxs' qs' R' m mc h2 true cp hv rp rv 1%nat q1n HD' Hpm Hhi Hnp HCI (Hpp ltac:(rewrite Hcur'; lia)) Hu Hlg _ _ ltac:(lkX Hc Hcur')) end.
   - rewrite Hcur'. exact (RchX_P false cp hv rp rv 0%nat q1n HR).
   - refine (QIX_c1 k curp' ctxs' qs' m true cp hv rp rv 1%nat q1n Hcur' _ _ _ _ _ _ _).
     + rewrite Hpc, Hcur'. kp Hkeep 1%nat 32%nat. rewrite (HEo 1%nat 32%nat ltac:(lia) ltac:(lia)), Hc1. exact (al_cp cp Hcp3).
@@ -198,7 +216,7 @@ Lemma prod_nextX k curp ctxs qs R m0 mc0 h0 t s' n j py cp hv rp rv q0n q1n :
   psite n = siteI py -> px8 n j = ic (pidx k hv q1n rv q0n) ->
   (exists mu mcu, TrapState h0 (sPP mu mcu (of_hw h0) User) t /\ RiscvMachine.getPc mu = pcZ (psite n) /\ PW n j (psite n) (RiscvMachine.getRegs mu)) ->
   logOf s' = phase_log (RiscvMachine.getPc m0) (RiscvMachine.getRegs m0) (RiscvMachine.getLog m0) ->
-  NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbase k s'.
+  NextWI imgP 0%nat curp ctxs qs t s' -> GoodXbaseT k (nxt (W2N curp, py, cp, hv, rp, rv, q0n, q1n)) s'.
 Proof.
   intros HD Hc HR HQ Hlog Hpc HOK Hsite Hpx HQt Hl HN.
   destruct (ProdPcOK_range _ _ _ HOK) as (Hnr & Hjr).
@@ -220,9 +238,9 @@ Section StepQD5.
   Local Notation TrapAny := (TrapAnyG (@site UC_img)).
   Hypothesis Hled : isMMIOAddr (pcZ 0x1001200c) /\ isMMIOAligned 4 (pcZ 0x1001200c).
 
-  Theorem goodIBnL_preXIF (cs : CS) k : forall s, GoodIBnLF imgP cs s -> QInfoX k s -> Unch img_mem xs_img2 s -> IrqOffI s ->
+  Theorem goodIBnL_preXIF (cs : CS) k a : forall s, GoodIBnLF imgP cs s -> QInfoXT k a s -> Unch img_mem xs_img2 s -> IrqOffI s ->
     runsTo XSI s (PreM (fun s' => (((GoodIBnLF imgP cs s' \/ GoodIBrLF imgP cs s') /\ Unch img_mem xs_img2 s' /\ IrqOffI s') /\ PhaseIso imgP s s') /\
-                                  (QInfoX k s' \/ QInfoX (S k) s'))).
+                                  (QInfoXT k (nxt a) s' \/ QInfoXT (S k) (nxt a) s'))).
   Proof.
     intros s Hg HQI HU HO.
     pose proof (stat2_img E_pcode_ex) as HS2.
@@ -237,7 +255,7 @@ Section StepQD5.
     pose proof Hpend as Hpend0.
     destruct Hpend as (Hu & Hcsu & HUTu & Hsm & Hpcu & Hregu & Hnpcu & Hxa & HM & Hpmpu & Hx2u).
     assert (Hp00 : p0 = 0%nat).
-    { refine (p0_zero_nX k curp ctxs qs m0 p0 hu HA Hp03 Hne Hf Hpmpu _).
+    { refine (p0_zero_nX k curp ctxs qs m0 p0 hu (AutoXT_AutoXI _ _ _ _ _ _ HA) Hp03 Hne Hf Hpmpu _).
       exact (proj2 Hctx p0 Hp0). }
     subst p0.
     pose proof (UEnv_of_Dyn imgP curp ctxs qs R m0 mc0 h0 HS2 HD Hhi) as HE0.
@@ -269,9 +287,9 @@ Section StepQD5.
       refine (conj (conj (conj (goodIBnL_after_cycleF cs 0%nat curp ctxs qs R m0 mc0 h0 t t' u cs0 hu HS2 HD Hhi Hp0 Hcfg Hpend0 Hne HCKb Hmeie (proj1 (proj2 HPt)) HC HCKN HX2 Hf Habs)
                   (conj HUt' Hoff)) (phiso_trapram imgP s0 t t' h0 eq_refl (proj1 (proj2 HPt)) (highsame_cycpost imgP 0%nat curp ctxs qs R m0 mc0 h0 t t' HS2 HD HC)))
                   _).
-      pose proof (cons_nextX k curp ctxs qs R m0 mc0 h0 t t' HD Hne0 HA Hlog (proj2 (proj2 HPt)) Hl HNW) as [Hg | Hg].
-      + left. exact (GoodXbase_QInfoX _ _ Hg).
-      + right. exact (GoodXbase_QInfoX _ _ Hg).
+      pose proof (cons_nextXT k curp ctxs qs R m0 mc0 h0 t t' a HD Hne0 HA Hlog (proj2 (proj2 HPt)) Hl HNW) as [Hg | Hg].
+      + left. exact (GoodXbaseT_QInfoXT _ _ _ Hg).
+      + right. exact (GoodXbaseT_QInfoXT _ _ _ Hg).
     - intros u' b _ Hpc _ _ _ Ht. exfalso.
       destruct Hpc as (_ & Hcs & _).
       refine (IrqOffI_not_taken b u' _ Ht).
@@ -280,9 +298,9 @@ Section StepQD5.
   Qed.
 
   #[local] Existing Instance Words32Naive.
-  Theorem goodIBL_res_preXIF (cs : CS) k : forall s, GoodIBrLF imgP cs s -> QInfoX k s -> Unch img_mem xs_img2 s -> IrqOffI s ->
+  Theorem goodIBL_res_preXIF (cs : CS) k a : forall s, GoodIBrLF imgP cs s -> QInfoXT k a s -> Unch img_mem xs_img2 s -> IrqOffI s ->
     runsTo XSI s (PreM (fun s' => ((Good2L imgP cs s' /\ Unch img_mem xs_img2 s' /\ IrqOffI s') /\ PhaseIso imgP s s') /\
-                                  (QInfoX k s' \/ QInfoX (S k) s'))).
+                                  (QInfoXT k (nxt a) s' \/ QInfoXT (S k) (nxt a) s'))).
   Proof.
     intros s Hg HQI HU HO.
     pose proof (stat2_img E_pcode_ex) as HS2.
@@ -309,7 +327,7 @@ Section StepQD5.
     pose proof (land4_ge (Zmod.unsigned (nth (36 * p0 + 32) ctxs (bits.of_Z 32 0))) ltac:(lia)) as Hland.
     assert (Hpcm : Zmod.unsigned (RiscvMachine.getPc m0) = Z.land (Zmod.unsigned (nth (36 * p0 + 32) ctxs (bits.of_Z 32 0))) (-4)).
     { rewrite <- Hpcr, Hpcu. apply unsigned_ZToReg32. lia. }
-    destruct HA as (py & cp & hv & rp & rv & q0n & q1n & HR & HQ).
+    destruct a as [ [ [ [ [ [ [t0 py] cp] hv] rp] rv] q0n] q1n]. destruct HA as (Ht0 & HR & HQ). subst t0.
     destruct (RchX_facts _ _ _ _ _ _ _ _ HR) as (Ht3 & Hq0n & Hq1n & Hcp3 & HP3 & Hhv & Hrvf & Hq0z).
     pose proof HQ as HQ0.
     destruct HQ0 as (Q1 & Q2 & Q3 & Q4 & Q5 & Q6 & Q7 & Q8).
@@ -327,7 +345,7 @@ Section StepQD5.
     assert (Hp00 : p0 = 0%nat) by lia.
     rewrite Hp00 in Hctx, Hp0, Hcurp.
     rewrite Hc in HR.
-    destruct (Q5 Hc) as [(n & j & Hpc & HOK & HRW & Hsite & Hpx) | (n & regs & Hpc & Hpl & Hregs & Hag)]; [ | admit ].
+    destruct (Q5 Hc) as [(n & j & Hpc & HOK & HRW & Hsite & Hpx) | (n & regs & Hpc & Hpl & Hregs & Hag)]; [ | admit (* ADMIS : producteur courant dans le prologue ; attend le fait sp (session khw-sp) ; le lien nxt de cette branche s'y traitera *) ].
     assert (Hpc2 : RiscvMachine.getPc m0 = pcZ n) by exact Hpc. clear Hpc. rename Hpc2 into Hpc.
     destruct (ProdPcOK_range _ _ _ HOK) as (Hnr & Hjr).
     pose proof (ProdPcOK_al _ _ _ HOK) as Hnal.
@@ -370,7 +388,7 @@ Section StepQD5.
       refine (conj (conj (conj (Good2L_of_CycPostI _ cs 0%nat curp ctxs qs _ _ ltac:(rewrite img_npn; lia) Hp0 Hcurp Habs HC)
                   (conj HUt' Hoff)) (phiso_trapram imgP s0 t t' h0 eq_refl (proj1 (proj2 HPt)) (highsame_cycpost imgP 0%nat curp ctxs qs R m0 mc0 h0 t t' HS2 HD HC)))
                   _).
-      left. exact (GoodXbase_QInfoX _ _ (prod_nextX k curp ctxs qs R m0 mc0 h0 t t' n j py cp hv rp rv q0n q1n HD Hc HR HQ Hlog Hpc HOK Hsite Hpx (proj2 (proj2 HPt)) Hl HNW)).
+      left. exact (GoodXbaseT_QInfoXT _ _ _ (prod_nextX k curp ctxs qs R m0 mc0 h0 t t' n j py cp hv rp rv q0n q1n HD Hc HR HQ Hlog Hpc HOK Hsite Hpx (proj2 (proj2 HPt)) Hl HNW)).
     - intros u' b _ Hpc' _ _ _ Ht. exfalso.
       destruct Hpc' as (_ & Hcs & _).
       refine (IrqOffI_not_taken b u' _ Ht).
