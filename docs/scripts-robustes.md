@@ -14,6 +14,19 @@ Un script de vérification rend 0 seulement si l'outil qu'il appelle a réussi. 
 
 `pgrep -f "rocq c"` ne voit pas `rocqworker --kind=compile` : le verrou par nom de cible remplace ce contrôle.
 
+## Outils frères (`OUTILS`)
+
+Six outils tirés de ce dépôt vivent dans des dépôts frères (`../outils/<nom>`, ou le dossier que nomme `OUTILS`). Un script qui en a un équivalent interne délègue à l'outil s'il est présent et garde son contrôle interne sinon ; `OUTILS=interne` force le contrôle interne. Dans un clone WSL (`~/risc-v`), `../outils` n'existe pas : donner `OUTILS=/mnt/d/…/outils` ou cloner les outils à côté.
+
+| Outil | Branché dans | Résultat sur le projet |
+|---|---|---|
+| `doc-claims` | `scripts/claims-check.py` (repli : contrôle interne) | `docs/claims.toml` : 40 affirmations, 0 écart, par l'outil et par le repli |
+| `rocq-ledger` | `scripts/kernel-build.sh` : `$OUT/kernel-build.ledger` (`fresh`, `cost` avec `TIMING=1`) ; sauté sans l'outil | build de 150 `.vo` : 0 incohérent, 0 périmé ; somme 8 174 s, chemin critique 6 892 s (fin `KHwOutQ`) |
+| `qed-bisect` | à la main (`proofs/CLAUDE.md`) | `check_windowm` (`KHwMie.v`, `Qed` de 30 à 81 s) : `rewrite forallb_forall in S` +58 s, `split; lia` +22 s |
+| `nextpnr-netlist-check` | `scripts/t5-struct.py` (repli : contrôle interne) | `clint.v`, `uart_tx.v` routés : 1 310 et 140 formes canoniques, 0 écart, six mutants réfutés, outil et repli identiques |
+| `bsc-sched-check` | à la main (`verif/CLAUDE.md`) ; `scripts/formal-sched.py` reste le contrôle de `mkTop` | `mkTop` refusé (sous-module `mkBramInst`) ; colle T6 `mkG` (`SysMem_8`) enveloppée, relais en règles : acceptée (11 registres, 2 règles, 17 assertions), deux mutants `--mutate-fire` réfutés, preuve complète non conclue en 25 min (yices) |
+| `claude-guardrails` | crochets de `D:/aizelin/.claude/settings.json` (sessions ouvertes sur le dossier parent) | 15 tests passent ; refuse `until … sleep` et `ulimit -v`, laisse passer le reste |
+
 ## Mesures du lint
 
 | | avant (`main` fc24fd2) | après |
