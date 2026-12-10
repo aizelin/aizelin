@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Contrôle de la documentation bilingue (règle de CLAUDE.md, depuis le 2026-10-29).
 
-Pour chaque document suivi par git (`*.md`, hors `deps/` et `CLAUDE.md`) :
+Pour chaque document suivi par git (`*.md`, hors `deps/` et les `CLAUDE.md` de tout dossier) :
   - le document français `X.md` a sa traduction `X.en.md` (ou `X-full.en.md` s'il en existe une), et toute
     version anglaise a son document français ;
   - lien de langue dans les 12 premières lignes : « **Français** · [English](X.en.md) » côté français,
@@ -52,7 +52,7 @@ def main():
                    if f.endswith(".md") and not f.startswith("deps/") and os.path.exists(f))
     errs = []
     for f in files:
-        if f == "CLAUDE.md":
+        if os.path.basename(f) == "CLAUDE.md":
             continue
         lines = open(f, encoding="utf-8").read().split("\n")
         d = os.path.dirname(f)
@@ -92,7 +92,7 @@ def main():
     if since:
         changed = set(git("diff", "--name-only", since, "--").split()) | set(git("ls-files", "-o", "--exclude-standard").split())
         for f in sorted(changed):
-            if f.endswith(".md") and not f.endswith(".en.md") and f != "CLAUDE.md" and not f.startswith("deps/") \
+            if f.endswith(".md") and not f.endswith(".en.md") and os.path.basename(f) != "CLAUDE.md" and not f.startswith("deps/") \
                     and os.path.exists(f) and english_of(f)[0] not in changed:
                 errs.append("%s : modifié depuis %s sans sa version anglaise (%s)" % (f, since, english_of(f)[0]))
     for e in errs:
