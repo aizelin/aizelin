@@ -39,7 +39,7 @@ Require Import KOutQW.
 Require Import KOutQS KOutQT KOutQI KOutQI2 KOutQI3 KOutQK.
 Open Scope Z_scope. Open Scope string_scope. Open Scope ilist_scope.
 Require Import KUConProl KUConProlQI KOutQJ KOutQN KHwOutD KOutQD KOutQL.
-Open Scope Z_scope.
+Open Scope Z_scope. Close Scope ilist_scope. Close Scope string_scope.
 Local Notation word := (bits 32).
 Local Notation regsT := (@Interface.map.rep Z word KCompile.localsL32).
 Local Notation ic k := (Z.of_nat (k mod 20)).
@@ -51,19 +51,46 @@ Lemma RchX_facts t py cp hv rp rv q0n q1n : RchX t py cp hv rp rv q0n q1n ->
   (t < 3)%nat /\ (q0n = 0%nat \/ q0n = 1%nat) /\ (q1n <= 1)%nat /\
   (cp = 0x3000 \/ cp = 0x3068 \/ cp = 0x3078) /\ (rp = 0x1C00 \/ rp = 0x1C10 \/ rp = 0x1C24) /\
   (cp <> 0x3068 -> hv = false) /\ (rp <> 0x1C10 -> rv = false) /\ (t = 0%nat -> py = false -> q0n = 0%nat).
-Admitted.
+Proof.
+  intros [H | H].
+  - exact (Rch_facts _ _ _ _ _ _ _ _ H).
+  - unfold RLX0 in H. cbn [In] in H.
+    repeat (destruct H as [E | H]; [ inversion E; subst; clear E;
+      repeat split; try lia; try (intros; discriminate); try (left; reflexivity); try (right; left; reflexivity); try (right; right; reflexivity) | ]).
+    contradiction.
+Qed.
 Lemma RchX_CR py cp hv rp rv q0n q1n : RchX 1%nat py cp hv rp rv q0n q1n -> cp <> 0x3068 ->
   RchX 2%nat py 0x3068 (Nat.ltb 0 q1n) rp rv q0n 0%nat.
-Admitted.
+Proof.
+  intros H Hn. pose proof (RchX_nxt (1%nat, py, cp, hv, rp, rv, q0n, q1n) H) as H'. cbn [nxt] in H'.
+  assert (E : Z.eqb cp 0x3068 = false) by (apply Z.eqb_neq; exact Hn). rewrite E in H'.
+  apply in_app_or in H'. exact H'.
+Qed.
 Lemma RchX_CH py hv rp rv q0n q1n : RchX 1%nat py 0x3068 hv rp rv q0n q1n -> RchX 2%nat py 0x3078 false rp rv q0n q1n.
-Admitted.
+Proof.
+  intros H. pose proof (RchX_nxt (1%nat, py, 0x3068, hv, rp, rv, q0n, q1n) H) as H'.
+  change (nxt (1%nat, py, 0x3068, hv, rp, rv, q0n, q1n)) with (2%nat, py, 0x3078, false, rp, rv, q0n, q1n) in H'.
+  apply in_app_or in H'. exact H'.
+Qed.
 Lemma RchX_RR py cp hv rp rv q0n q1n : RchX 2%nat py cp hv rp rv q0n q1n -> (rp <> 0x1C10 \/ rv = false) ->
   RchX 0%nat py cp hv 0x1C10 (Nat.ltb 0 q0n) 0%nat q1n.
-Admitted.
+Proof.
+  intros H Hn. pose proof (RchX_nxt (2%nat, py, cp, hv, rp, rv, q0n, q1n) H) as H'. cbn [nxt] in H'.
+  assert (E : Z.eqb rp 0x1C10 && rv = false).
+  { destruct Hn as [Hn | ->]; [rewrite (proj2 (Z.eqb_neq _ _) Hn); reflexivity | apply Bool.andb_false_r]. }
+  rewrite E in H'. apply in_app_or in H'. exact H'.
+Qed.
 Lemma RchX_RS py cp hv q0n q1n : RchX 2%nat py cp hv 0x1C10 true q0n q1n -> RchX 0%nat py cp hv 0x1C24 false q0n 1%nat.
-Admitted.
+Proof.
+  intros H. pose proof (RchX_nxt (2%nat, py, cp, hv, 0x1C10, true, q0n, q1n) H) as H'.
+  change (nxt (2%nat, py, cp, hv, 0x1C10, true, q0n, q1n)) with (0%nat, py, cp, hv, 0x1C24, false, q0n, 1%nat) in H'.
+  apply in_app_or in H'. exact H'.
+Qed.
 Lemma RchX_send py cp hv q0n q1n : RchX 2%nat py cp hv 0x1C10 true q0n q1n -> q1n = 0%nat.
-Admitted.
+Proof.
+  intros [H | H]; [ exact (Rch_send _ _ _ _ _ H) | ].
+  unfold RLX0 in H. cbn [In] in H. repeat (destruct H as [E | H]; [ discriminate E | ]). contradiction.
+Qed.
 
 (** ** [QIfldX] : [QIfld] où le producteur (sauvé ou courant) peut être dans le prologue *)
 Definition ProdFldX (k : nat) (ctxs : list word) (py : bool) (hv : bool) (q1n : nat) (rv : bool) (q0n : nat) : Prop :=
@@ -101,14 +128,22 @@ Lemma mk_goodX k' curp' ctxs' qs' R' m mc h2 py cp hv rp rv q0n q1n :
   (W2N curp' <> 0%nat -> USt3 (RiscvMachine.getPc m) (getReg (RiscvMachine.getRegs m) 1) (getReg (RiscvMachine.getRegs m) 8)) ->
   RiscvMachine.getLog m = outlog k' -> RchX (W2N curp') py cp hv rp rv q0n q1n -> QIfldX k' curp' ctxs' qs' m py cp hv rp rv q0n q1n ->
   GoodXbase k' (mkMPrivMachine (mkMetricRiscvMachine m mc) (of_hw h2) User).
-Admitted.
+Proof.
+  intros H1 H2 H3 H4 H5 H6 H7 H8 H9 H10. exists curp', ctxs', qs', R', m, mc, h2.
+  refine (conj eq_refl (conj H1 (conj H2 (conj H3 (conj H4 (conj H5 (conj H6 (conj H7 (conj H8 _))))))))).
+  exists py, cp, hv, rp, rv, q0n, q1n. exact (conj H9 H10).
+Qed.
 
 Lemma QIX_c2 k curp ctxs qs m0 py cp hv rp rv q0n q1n :
   W2N curp = 2%nat -> RiscvMachine.getPc m0 = pcZ rp -> (rp = 0x1C10 -> getReg (RiscvMachine.getRegs m0) 11 = rvreg k hv q1n rv) ->
   ctxw ctxs 1 32 = pcZ cp -> (cp = 0x3068 -> ctxw ctxs 1 11 = hvreg k hv) ->
   ProdFldX k ctxs py hv q1n rv q0n ->
   q0of qs = q0cont k hv q1n rv q0n -> q1of qs = q1w k hv q1n -> QIfldX k curp ctxs qs m0 py cp hv rp rv q0n q1n.
-Admitted.
+Proof.
+  intros Hc Hpc Hr2 Hc1 Hr HP Hq0 Hq1. unfold QIfldX.
+  refine (conj (fun E => _) (conj (fun _ => conj Hc1 Hr) (conj (fun _ => conj Hpc Hr2) (conj (fun H => False_ind _ (H Hc))
+    (conj (fun E => _) (conj (fun _ => HP) (conj Hq0 Hq1))))))); exfalso; lia.
+Qed.
 
 Lemma QIX_c1 k curp ctxs qs m0 py cp hv rp rv q0n q1n :
   W2N curp = 1%nat -> RiscvMachine.getPc m0 = pcZ cp ->
@@ -116,18 +151,31 @@ Lemma QIX_c1 k curp ctxs qs m0 py cp hv rp rv q0n q1n :
   ctxw ctxs 2 32 = pcZ rp -> (rp = 0x1C10 -> ctxw ctxs 2 11 = rvreg k hv q1n rv) ->
   ProdFldX k ctxs py hv q1n rv q0n ->
   q0of qs = q0cont k hv q1n rv q0n -> q1of qs = q1w k hv q1n -> QIfldX k curp ctxs qs m0 py cp hv rp rv q0n q1n.
-Admitted.
+Proof.
+  intros Hc Hpc Hr Hc2 Hr2 HP Hq0 Hq1. unfold QIfldX.
+  refine (conj (fun _ => conj Hpc Hr) (conj (fun H => False_ind _ (H Hc)) (conj (fun E => _) (conj (fun _ => conj Hc2 Hr2)
+    (conj (fun E => _) (conj (fun _ => HP) (conj Hq0 Hq1))))))); exfalso; lia.
+Qed.
 
 (** ** Le contexte du prologue survit à un tour qui ne touche pas au processus 0 *)
 Lemma PrologCtx_same ctxs ctxs' n :
   (forall k, (k < 36)%nat -> nth (36 * 0 + k) ctxs' (bits.of_Z 32 0) = nth (36 * 0 + k) ctxs (bits.of_Z 32 0)) ->
   PrologCtx ctxs n -> PrologCtx ctxs' n.
-Admitted.
+Proof.
+  intros Hs (H32 & Hp & R & HRs & H2 & HR).
+  refine (conj (eq_trans (Hs 32%nat ltac:(lia)) H32) (conj Hp (ex_intro _ R (conj _ (conj _ HR))))).
+  - intros r Hr. exact (eq_trans (HRs r Hr) (eq_sym (Hs (Z.to_nat r) (save_lt r Hr)))).
+  - exact (eq_trans H2 (eq_sym (Hs 2%nat ltac:(lia)))).
+Qed.
 
 Lemma ProdFldX_same k ctxs ctxs' py hv q1n rv q0n :
   (forall k, (k < 36)%nat -> nth (36 * 0 + k) ctxs' (bits.of_Z 32 0) = nth (36 * 0 + k) ctxs (bits.of_Z 32 0)) ->
   ProdFldX k ctxs py hv q1n rv q0n -> ProdFldX k ctxs' py hv q1n rv q0n.
-Admitted.
+Proof.
+  intros Hs [(n & j & HP & Hsite & Hpx) | (n & HP)].
+  - left. exists n, j. exact (conj (PCtxW_same ctxs ctxs' n j Hs HP) (conj Hsite Hpx)).
+  - right. exists n. exact (PrologCtx_same ctxs ctxs' n Hs HP).
+Qed.
 
 (** ** Les cas de tour *)
 Lemma case_XR k curp ctxs qs R m0 mc0 h0 t s' py cp hv rp rv q0n q1n :
