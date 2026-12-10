@@ -3,6 +3,7 @@
 # « Hello from CompCert » répété, comme à deux processus.  Usage : nproc-sim.sh DOSSIER_IMAGE [CYCLES]
 # Variables : CLONE (arbre avec deps/bedrock2 construit), GEN (Verilog de mkTop), BSC_HOME, OUT.
 set -e
+set -o pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 IMG=$(readlink -f "$1"); CYCLES=${2:-3000000}
 CLONE=${CLONE:-$HOME/risc-v-final}; B=$CLONE/deps/bedrock2

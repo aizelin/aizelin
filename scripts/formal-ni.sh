@@ -3,6 +3,7 @@
 # de la fonction d'état suivant de mkTop (scripts/formal-sched.py), voir scripts/formal-ni.py et docs/t6-lien-systemv.md §5.
 # Usage : scripts/formal-ni.sh     GEN=<dossier de mkTop.v> (défaut hw/rtl/generated, sinon verif/formal/gen)  OUT=<dossier>
 set -e
+set -o pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 w=${OUT:-$root/tmp/formal-ni}
 export PATH="${FORMAL_TOOLS:-$HOME/formal-tools/inst}/bin:$PATH"
@@ -41,4 +42,6 @@ ni_ok.v
 ns_mut.v
 ni_mut.v
 EOS
-sby -f ni.sby 2>&1 | grep -E "DONE|Assert failed|summary: (Elapsed clock)|ERROR" | sed 's/^SBY *[0-9:]* //'
+rc=0; sby -f ni.sby > sby.out 2>&1 || rc=$?   # le code de sby est le verdict (jamais celui de grep/sed)
+{ grep -E "DONE|Assert failed|summary: (Elapsed clock)|ERROR" sby.out || true; } | sed 's/^SBY *[0-9:]* //'
+exit $rc

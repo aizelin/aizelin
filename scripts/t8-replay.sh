@@ -4,6 +4,7 @@
 #   MEMKB (plafond mémoire virtuelle, défaut 14000000 = ~11,4 Go : Rocq a échoué en silence à 6,5 Go), TMAX (secondes, défaut 14400).
 # Sur pc2 : lancer avec ~/bl.sh <Go> pour la borne de mémoire globale et réserver via ~/coord/claim.sh ; finir avant ~21:30.
 set -e
+set -o pipefail
 ulimit -c 0                              # pas de vidage mémoire (C: plein)
 head=${1:?commit}
 B=${2:-$HOME/repro-e5fd499/deps/bedrock2}

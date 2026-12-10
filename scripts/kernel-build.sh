@@ -35,7 +35,7 @@ mkdir -p "$OUT"
 # et leurs dépendants (un `cp` seul réécrivait tous les .v, donc tout se reconstruisait à chaque lancement)
 for f in "$HERE"/../proofs/kernel/*.v; do cmp -s "$f" "$OUT/${f##*/}" || cp "$f" "$OUT/"; done
 cd "$OUT"
-flags="-Q $B/deps/coqutil/src/coqutil coqutil -Q $B/deps/riscv-coq/src/riscv riscv -Q $B/bedrock2/src/bedrock2 bedrock2 -Q $B/bedrock2/src/bedrock2Examples bedrock2Examples -Q $B/compiler/src/compiler compiler -Q $B/LiveVerif/src/LiveVerif LiveVerif -Q $B/processor/src/processor processor -Q $B/deps/kami/Kami Kami -Q . ''"
+flags=$(python3 -I "$HERE/rocq-paths.py" kernel -D "bedrock2=$B") || { echo "rocq-paths.py a échoué" >&2; exit 2; }
 eval rocq dep $flags *.v > deps.mk 2> dep.err || { cat dep.err; exit 2; }
 # plan : ordre topologique, exclusions (avec dépendants), sélection ONLY
 EXCLUDE="$EXCLUDE" ONLY="$ONLY" python3 -I - <<'PY'

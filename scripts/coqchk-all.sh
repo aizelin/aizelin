@@ -30,6 +30,7 @@ for s in "$@"; do          # liaisons des bibliothèques à vérifier
   flags+=(-R "$d" "$p")
 done
 : > "$OUT/resume.txt"
+bad=0   # nombre de bibliothèques en échec : le code de sortie en dépend
 for s in "$@"; do
   n=${s%%=*}; r=${s#*=}; d=${r%%:*}; p=""; [[ "$r" == *:* ]] && p=${r#*:}
   mods=()
@@ -38,7 +39,7 @@ for s in "$@"; do
     [ -n "$p" ] && m="$p.$m"
     mods+=("$m")
   done < <(find "$d" -name '*.vo' | sort)
-  if [ ${#mods[@]} -eq 0 ]; then echo "$n : AUCUN .vo dans $d" | tee -a "$OUT/resume.txt"; continue; fi
+  if [ ${#mods[@]} -eq 0 ]; then echo "$n : AUCUN .vo dans $d" | tee -a "$OUT/resume.txt"; bad=$((bad + 1)); continue; fi
   t0=$(date +%s)
   GARDE_DELAI="${GARDE_DELAI:-14400}" python3 "$root/scripts/rocq-guard.py" "${MEMKB:-12000000}" \
     "${RCHK:-rocqchk}" -o -silent "${flags[@]}" "${mods[@]}" > "$OUT/$n.log" 2>&1
@@ -46,5 +47,6 @@ for s in "$@"; do
   # axiomes du contexte chargé : lignes indentées entre « Axioms: » et la ligne vide suivante
   awk '/^\* Axioms:/{a=1;next} a&&/^$/{a=0} a{gsub(/^ +/,"");print}' "$OUT/$n.log" | sort -u > "$OUT/$n.axiomes"
   echo "$n : $([ $rc -eq 0 ] && echo OK || echo "ÉCHEC rc=$rc") — ${#mods[@]} modules, $(( $(date +%s) - t0 )) s, $(wc -l < "$OUT/$n.axiomes") axiomes" | tee -a "$OUT/resume.txt"
-  [ $rc -eq 0 ] || { echo "  première erreur : $(grep -m1 -i -E 'error|anomaly|GARDE|not found|Cannot' "$OUT/$n.log")" | tee -a "$OUT/resume.txt"; }
+  [ $rc -eq 0 ] || { bad=$((bad + 1)); echo "  première erreur : $(grep -m1 -i -E 'error|anomaly|GARDE|not found|Cannot' "$OUT/$n.log")" | tee -a "$OUT/resume.txt"; }
 done
+[ "$bad" -eq 0 ]

@@ -4,6 +4,7 @@
 #   FID=<dossier de travail, défaut ~/fid-dev>   SCHED=<dossier de formal-sched.py, fifo2_ns.v, bram_ns.v et
 #   mkTop.order ; défaut : le dépôt s'il les a (verif/formal/), sinon $FID/sched>
 set -e
+set -o pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 FID=${FID:-$HOME/fid-dev}
 if [ -z "$SCHED" ]; then if [ -f "$ROOT/scripts/formal-sched.py" ]; then SCHED=$ROOT/scripts; else SCHED=$FID/sched; fi; fi

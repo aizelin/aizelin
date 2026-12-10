@@ -9,7 +9,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$root/env/versions.env"
 SW="${SWITCH:-$SAIL_OPAM_SWITCH}"
-if opam switch list --short | grep -qx "$SW"; then echo "switch $SW déjà présent"; exit 0; fi
+if grep -qx "$SW" <<<"$(opam switch list --short)"; then echo "switch $SW déjà présent"; exit 0; fi
 opam switch create "$SW" "ocaml-base-compiler.$OCAML_VERSION" -y
 opam repo add rocq-released https://rocq-prover.org/opam/released --switch "$SW" -y
 opam update --switch "$SW"

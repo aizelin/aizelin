@@ -44,7 +44,7 @@ if [ "$phase" = opam ] || [ "$phase" = all ]; then
   fi
 
   opam init --bare --disable-sandboxing -y
-  if ! opam switch list --short | grep -qx "${OPAM_SWITCH}"; then
+  if ! grep -qx "${OPAM_SWITCH}" <<<"$(opam switch list --short)"; then
     opam switch create "${OPAM_SWITCH}" "ocaml-base-compiler.${OCAML_VERSION}" -y
   fi
   eval "$(opam env --switch="${OPAM_SWITCH}")"

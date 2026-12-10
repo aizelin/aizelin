@@ -9,6 +9,7 @@
 # Usage : scripts/build-user.sh   (CCDIR = CompCert construit par setup-compcert.sh ; OUT = sortie ;
 #   PROGS = programmes C, défaut « producer consumer » ; X-relais.c se lie avec X.ld)
 set -e
+set -o pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CCDIR=${CCDIR:-$HOME/compcert}; OUT=${OUT:-$HOME/user-build}
 P=riscv64-unknown-elf
@@ -23,12 +24,12 @@ for p in ${PROGS:-producer consumer}; do
   $P-objcopy -O binary $p.elf $p.bin
   $P-objdump -d $p.elf > $p.dis
   # Gardes : les mêmes fichiers awk sont rejoués par scripts/test-guards-fp.sh (auto-test sans CompCert).
-  if { awk -f "$root/scripts/guard-fp-mn.awk" $p.dis; awk -f "$root/scripts/guard-fp-enc.awk" $p.dis; } | grep -q .; then
+  g1=$(awk -f "$root/scripts/guard-fp-mn.awk" $p.dis); g2=$(awk -f "$root/scripts/guard-fp-enc.awk" $p.dis); if [ -n "$g1$g2" ]; then
     echo "instruction flottante dans $p" >&2; exit 1
   fi
-  if awk -f "$root/scripts/guard-gptp.awk" $p.dis | grep -q .; then
+  g3=$(awk -f "$root/scripts/guard-gptp.awk" $p.dis); if [ -n "$g3" ]; then
     echo "gp ou tp utilisé dans $p" >&2; exit 1
   fi
-  if ! $P-readelf -h $p.elf | grep -Eq 'Flags: +0x0$'; then echo "fanions ELF non nuls dans $p" >&2; exit 1; fi
+  fl=$($P-readelf -h $p.elf); if ! grep -Eq 'Flags: +0x0$' <<<"$fl"; then echo "fanions ELF non nuls dans $p" >&2; exit 1; fi
   echo "$p : $(stat -c %s $p.bin) octets"
 done

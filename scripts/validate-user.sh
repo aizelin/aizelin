@@ -4,6 +4,7 @@
 # les .c, écrits à la main pour sys.s et crt0.s).  Prérequis : scripts/build-user.sh déjà lancé.
 # Usage : scripts/validate-user.sh [racine-bedrock2]   (défaut ~/risc-v/deps/bedrock2, sous WSL)
 set -e
+set -o pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$root/env/versions.env"; eval "$(opam env --switch="${OPAM_SWITCH}")"
 B=${1:-$HOME/risc-v/deps/bedrock2}
@@ -19,7 +20,8 @@ for p in producer:0x2000 consumer:0x3000; do
   python3 "$root/scripts/mk-validate-data.py" "$n" "$base" "$OUT/$n.bin" "$n.nm" \
      "crt0:_start:$OUT/crt0.s" "prog:main:$OUT/$n.s" "sys:sys_send:$OUT/sys.s" > "${n}Data.v"
   eval rocq c $flags "${n}Data.v" 2>&1 | filt
-  test -f "${n}Data.vo" && echo "$n : validé (crt0, programme, appels système)"
+  test -f "${n}Data.vo" || { echo "ÉCHEC : ${n}Data.vo absent" >&2; exit 1; }
+  echo "$n : validé (crt0, programme, appels système)"
 done
 
 # Contrôle de non-trivialité : un binaire falsifié (un octet d'une instruction de main) doit être refusé.

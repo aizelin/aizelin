@@ -29,6 +29,7 @@
 #   Sortie : OUT/system_formal.v, OUT/system_old.v, OUT/system_<tâche>/ (journaux et traces sby), OUT/top_<tâche>/,
 #   résumé sur stdout.
 set -e
+set -o pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 B=${B:-$root/deps/bedrock2}
 w=${OUT:-$root/tmp/formal}
@@ -48,13 +49,14 @@ echo "== sby $(date +%T) (yosys $(yosys -V | cut -d' ' -f2), $(yices-smt2 --vers
 rc=0
 # les tâches demandées (TASKS) qui appartiennent au fichier sby donné ; toutes si TASKS est vide
 tasks_of() { local f=$1 t; [ -z "${TASKS-}" ] && { echo all; return; }
-  for t in $TASKS; do sed -n '/^\[tasks\]/,/^$/p' "$f" | grep -qx "$t" && echo "$t"; done; return 0; }
+  for t in $TASKS; do sed -n '/^\[tasks\]/,/^$/p' "$f" | grep -x "$t" >/dev/null && echo "$t"; done; return 0; }
 run_sby() { local f=$1; local sel; sel=$(tasks_of "$f"); [ -z "$sel" ] && return 0
   if [ "$sel" = all ]; then sel=$(sed -n '/^\[tasks\]/,/^$/p' "$f" | grep -v "^\[\|^$")
     [ "${LONG-0}" = 1 ] || sel=$(echo "$sel" | grep -v "^top_csr_rf")   # top_csr_rf1..7 : ABC, longues, avec LONG=1
     [ "${RAPIDE-0}" = 1 ] && sel=$(echo "$sel" | grep -v "^top_mem_\|^top_wb_"); fi   # RAPIDE=1 : rien au-delà d'une minute
   # shellcheck disable=SC2086
-  sby -f "$f" $sel 2>&1 | grep -E "^SBY.*(DONE|FAIL|PASS|ERROR|Assert|Assume|summary|BMC|induction|Checking|Writing|Cover|Reached)|^(ERROR|Error)" | sed 's/^SBY *[0-9:]* //' || rc=${PIPESTATUS[0]}; }
+  local o=sby-$(basename "$f").out; sby -f "$f" $sel > "$o" 2>&1 || rc=$?   # le code de sby est le verdict
+  { grep -E "^SBY.*(DONE|FAIL|PASS|ERROR|Assert|Assume|summary|BMC|induction|Checking|Writing|Cover|Reached)|^(ERROR|Error)" "$o" || true; } | sed 's/^SBY *[0-9:]* //'; return 0; }
 run_sby system.sby
 # second volet : files de Top.bsv et protocole du processeur engendré
 FROZEN=$root/verif/formal/gen   # copie figée du Verilog engendré et de la bibliothèque de bsc (CI) : verif/formal/gen/README.md

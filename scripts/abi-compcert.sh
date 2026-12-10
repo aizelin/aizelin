@@ -7,6 +7,7 @@
 # Variables : CCDIR (CompCert, défaut ~/compcert), OUT (défaut ~/abi-compcert), EXTRA_PROC (dossier d'un KernelAbi.vo de plus).
 # Sortie : échoue si une dépendance autre que Archi.ptr64 (Parameter de CompCert, false pour rv32-linux) apparaît.
 set -e
+set -o pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$root/env/versions.env"; eval "$(opam env --switch="${OPAM_SWITCH}")"
 B=${1:-$HOME/risc-v/deps/bedrock2}; CC=${CCDIR:-$HOME/compcert}; OUT=${OUT:-$HOME/abi-compcert}
@@ -19,7 +20,7 @@ flags=(-Q "$B/deps/coqutil/src/coqutil" coqutil -Q "$B/deps/riscv-coq/src/riscv"
 rocq c "${flags[@]}" AbiCompCert.v > AbiCompCert.log 2>&1 || { grep -v "^Warning\|deprecated" AbiCompCert.log | head -40; exit 1; }
 grep -v "^Warning\|deprecated\|^\[\|^$\|^File.*characters" AbiCompCert.log || true
 # Axiomes : seul Archi.ptr64 est attendu (Parameter de CompCert).
-if grep -E "^[A-Za-z_.0-9']+ :" AbiCompCert.log | grep -Ev "^Archi\.ptr64 : bool" | grep -q .; then
+if [ -n "$(grep -E "^[A-Za-z_.0-9']+ :" AbiCompCert.log | grep -Ev "^Archi\.ptr64 : bool" || true)" ]; then
   echo "axiome inattendu :" >&2; grep -E "^[A-Za-z_.0-9']+ :" AbiCompCert.log | grep -Ev "^Archi\.ptr64 : bool" >&2; exit 1
 fi
 echo "AbiCompCert : les trois appels système respectent la convention d'appel externe de CompCert (hors Archi.ptr64)"

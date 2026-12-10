@@ -4,6 +4,7 @@
 # puis contrôles A-D et R sur l'interpréteur (nproc-check.py --relais) et sortie sur le RTL (nproc-sim.sh).
 # Variables : CCDIR, OUT (défaut ~/relais-step0), CLONE et GEN de nproc-sim.sh, CYCLES, SIM=0 pour sauter Verilator.
 set -e
+set -o pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT=${OUT:-$HOME/relais-step0}; mkdir -p "$OUT/img"
 P=riscv64-unknown-elf; AS="$P-as -march=rv32im -mabi=ilp32"

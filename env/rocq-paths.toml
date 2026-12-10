@@ -1,0 +1,51 @@
+# Source unique des options -Q de Rocq pour les scripts du dépôt.
+# Lecture : python3 -I scripts/rocq-paths.py PROFIL [-D variable=valeur ...]
+# (même format que `rocq_ledger.py env`, outil autonome outils/rocq-ledger)
+# Les variables peuvent être surchargées avec -D ; ${HOME} vient de l'environnement.
+
+[vars]
+bedrock2 = "${HOME}/risc-v/deps/bedrock2"      # arbre bedrock2 (processor déjà construit)
+compcert = "${HOME}/compcert-dump"
+out      = "${HOME}/irq-work-kb"               # dossier plat des .vo
+t8dir    = "${HOME}/t8irq-rocq"                # fichiers de la passerelle CompCert
+
+# bibliothèques bedrock2 communes à tous les profils
+[profile.bedrock2]
+paths = [
+  { dir = "${bedrock2}/deps/coqutil/src/coqutil",         logical = "coqutil" },
+  { dir = "${bedrock2}/deps/riscv-coq/src/riscv",         logical = "riscv" },
+  { dir = "${bedrock2}/bedrock2/src/bedrock2",            logical = "bedrock2" },
+  { dir = "${bedrock2}/compiler/src/compiler",            logical = "compiler" },
+  { dir = "${bedrock2}/LiveVerif/src/LiveVerif",          logical = "LiveVerif" },
+  { dir = "${bedrock2}/processor/src/processor",          logical = "processor" },
+  { dir = "${bedrock2}/deps/kami/Kami",                   logical = "Kami" },
+]
+
+# scripts/kernel-build.sh : preuves du micronoyau, compilées dans le dossier courant
+[profile.kernel]
+extends = "bedrock2"
+paths = [
+  { dir = "${bedrock2}/bedrock2/src/bedrock2Examples",    logical = "bedrock2Examples" },
+  { dir = ".",                                            logical = "" },
+]
+
+# scripts/t8-partial-rebuild.py : passerelle CompCert
+[profile.t8]
+extends = "bedrock2"
+paths = [
+  { dir = "${compcert}/lib",      logical = "compcert.lib" },
+  { dir = "${compcert}/common",   logical = "compcert.common" },
+  { dir = "${compcert}/riscV",    logical = "compcert.riscV" },
+  { dir = "${compcert}/backend",  logical = "compcert.backend" },
+  { dir = "${compcert}/flocq",    logical = "Flocq" },
+  { dir = "${t8dir}",             logical = "t8" },
+  { dir = "${out}",               logical = "" },
+]
+
+# serveur rocq-mcp (outils/rocq-mcp/cible.sh) : mêmes chemins que t8, .vo plats dans ${out}
+[profile.mcp]
+extends = "t8"
+
+# clone neuf d'irq-phase2 : -D bedrock2=~/irq-neuf-q/deps/bedrock2 -D out=~/irq-neuf-q-out/kb2
+[profile.neuf]
+extends = "mcp"
