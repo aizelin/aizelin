@@ -25,15 +25,15 @@ The proof stops somewhere, and this README says where. The reference list of wha
 
 ## The theorem
 
-> **From power-on, with the actual image in memory and the timer interrupts armed, every execution of the pipelined processor is that of a system in which no process writes into another's memory (no hypothesis) and in which the output port only receives a prefix of the repeated message, under a named hypothesis that is not proved, `H_prol_irqoff`.**
+> **From power-on, with the actual image in memory and the timer interrupts armed, every execution of the pipelined processor is that of a system in which no process writes into another's memory (no hypothesis) and in which the output port only receives a prefix of the repeated message (no hypothesis).**
 
 | Rocq statement | What it says |
 |---|---|
 | `KStepIG.hw_system_Q_iso` | every trace of the Kami processor `p4mm` from reset, interrupts armed, is the log of a machine whose every phase writes, above `pr_lo`, only into the stack of its own process; **no hypothesis** |
-| `KHwOutQ.hw_system_Q_out` | under `H_prol_irqoff`: the output log (port 0x1001200c) is a prefix of the repeated message |
+| `KOutQD12.hw_system_Q_out_D` | no hypothesis: the output log (port 0x1001200c) is a prefix of the repeated message |
 | `KFinalC.system_from_reset_C` | software part: from reset, every execution goes through `boot.s` and chains as many complete phases as desired |
 
-`H_prol_irqoff` (defined in `proofs/kernel/KHwOutQ.v`): a producer prologue interrupted before the first send leaves the steady-state invariant; the hypothesis says that the entry state of that interrupt satisfies the output invariant. It is not proved; porting it is in progress.
+The former statement `KHwOutQ.hw_system_Q_out` carried a named hypothesis, `H_prol_irqoff` (a producer prologue interrupted before the first send leaves the steady-state invariant). The KHw port removes it: the invariant `SysInvQOD` (`QOfinD := QOfin ∨ AX0 ∨ AXs`) covers that prologue, and `hw_system_Q_out_D` has no hypothesis. Axioms: `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`.
 
 **Not rebuilt by default.** The `KHw*` family (`KHw.hw_system`, `KHwIso.hw_system_iso`, `KHwOut.hw_output`, `KHwProg.p4mm_output_progress`…) states the system without interrupts: it holds on the version before interrupts were added (tag `v0.5-t9-abi`), but `kernel-build.sh` excludes it from the default build, because its static invariant became false with interrupts. Liveness ("every execution extends to one that writes as many characters as desired") and the cycle bound are not ported to the version with interrupts.
 
@@ -85,7 +85,7 @@ Even with all of this done, physics and the reference specification would remain
 ## Limits
 
 **Of the theorem**
-- **The output log is proved only under `H_prol_irqoff`** (not proved); only memory isolation with interrupts (`KStepIG.hw_system_Q_iso`) is proved without hypothesis. Liveness and the cycle bound are not ported to the version with interrupts: they hold on the interrupt-free version (`KHw*` family, tag `v0.5-t9-abi`).
+- **Memory isolation** (`KStepIG.hw_system_Q_iso`) **and the output log** (`KOutQD12.hw_system_Q_out_D`) with interrupts are proved without hypothesis. Liveness and the cycle bound are not ported to the version with interrupts: they hold on the interrupt-free version (`KHw*` family, tag `v0.5-t9-abi`).
 - It holds for **this image**: this kernel, these two programs and the idle loop of the third process. Another program needs its own proof.
 - The isolation proved in the execution is about **writes**. Confinement of reads and of fetch is proved locally, not in the final theorem.
 - The image **arms the timer interrupt**; the timer wire is an oracle (see below): the theorems hold whatever the timer does.
@@ -126,11 +126,11 @@ Irreducible: the foundry, the physics of the chip, and the fact that a reference
 
 ## Development status
 
-`main` carries the theorems above, including the output log under `H_prol_irqoff`. Ongoing work lives on branches and enters `main` only after a fresh-clone verification:
+`main` carries the theorems above, including the output log with interrupts (no hypothesis once the KHw port is merged). Ongoing work lives on branches and enters `main` only after a fresh-clone verification:
 
 | Workstream | Status |
 |---|---|
-| Asynchronous interrupts and 64 KiB memory (`irq-phase2`) | in `main`: 152 modules built, 0 failures, only the axioms `propositional_extensionality`, `functional_extensionality_dep` and `eq_rect_eq`; the 19 files of the "interrupts disabled" family (`KHw*`) are set aside from the default build. Remaining: prove `H_prol_irqoff` (port in progress), then port liveness and the cycle bound to the version with interrupts |
+| Asynchronous interrupts and 64 KiB memory (`irq-phase2`) | in `main`: 152 modules built, 0 failures, only the axioms `propositional_extensionality`, `functional_extensionality_dep` and `eq_rect_eq`; the 19 files of the "interrupts disabled" family (`KHw*`) are set aside from the default build. Remaining: port liveness and the cycle bound to the version with interrupts |
 | Ed25519 secure boot | signature verification proved (31,160 RV32IM bytes, 760 cross-checked tests); composition with the kernel in progress |
 | Repository checks | `claims-check`: 40 figures of `docs/tcb.md` tied to their source, 0 discrepancies (3 can only be checked in a fresh clone); mutation of the generated Verilog: 52 of 53 mutants rejected at the execute stage, the last one is equivalent |
 
