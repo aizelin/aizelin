@@ -30,7 +30,7 @@ Require Import KImageLayout KImageStat KChain8 KImageBoot KLayout KExist KImageM
 Require Import KImageWords KImageHex KImageHex2 KSafeImg KFinal.
 Require Import processor.KernelMT processor.KernelBootRT.
 Require Import KReset KRTEmbedQ KChain9.
-Require Import KStepIC KMemHi KStepIF KHwInvI KSafeO KOutQD3 KOutQD11 KOutQD12 KOutQP KUConProlQI KStepIG.
+Require Import KCfgInj KHiNone KHwOutQ KImageBoot KStepIC KMemHi KStepIF KHwInvI KSafeO KOutQD3 KOutQD11 KOutQD12 KOutQP KUConProlQI KStepIG.
 Open Scope Z_scope.
 
 Open Scope Z_scope.
@@ -81,7 +81,25 @@ Definition BootDoneD (s : MPrivMachine) : Prop :=
 Lemma boot_doneD (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
   forall s0, StRet (boot_regs regs h) img_mem xs_img2 nil (hboot h) s0 -> BootDoneD s0.
-Proof. Admitted.
+Proof.
+  intros Hok Hregs s0 Hs0. destruct (dynboot_hex2 regs Hregs) as (DB & Hhi).
+  assert (HU : Unch img_mem xs_img2 s0).
+  { destruct Hs0 as (_ & m & mc & -> & Hpc & Hnp & Hr & Hm & Hx & Hlg).
+    unfold Unch, UnchB. cbn [getMachine mpbase]. exact (conj (fun x Hx' => eq_rect _ (fun l => In x l) Hx' _ Hx) (fun x _ => f_equal (fun mm => map.get mm x) Hm)). }
+  assert (HG : Good2LAr (cs_of (Wd 0) ctxs_img qs_img) imgP s0).
+  { refine (boot_good2LAr imgP (mach_img2 regs) h (Wd 0) ctxs_img qs_img R_img eq_refl eq_refl _ Hok DB Hhi _ _ ctxs_img_cfginj s0 Hs0).
+    - vm_compute. reflexivity.
+    - exact ctxs_img_all.
+    - exact ctxs_img_cfg0. }
+  assert (E1 : ZToReg 0x840 = ctx_of (pr_cbase imgP) (W2N (Wd 0))) by (vm_compute; reflexivity).
+  assert (E4 : RiscvMachine.getLog (mach_img2 regs) = outlog 0) by (vm_compute; reflexivity).
+  destruct (boot_ctx imgP (mach_img2 regs) h (Wd 0) ctxs_img qs_img R_img eq_refl eq_refl E1 Hok DB Hhi ctxs_img_all ctxs_img_cfg0
+              ctxs_img_cfginj E4 s0 Hs0)
+    as (m0 & mc0 & h0 & Hs & HD & Hp & Hu & Hn & Hc & Ha & Hpc & Hl).
+  assert (HQ : QInfoAX cs_img s0).
+  { rewrite Hs. exact (QInfoAX_entry cs_img (Wd 0) ctxs_img qs_img R_img m0 mc0 h0 HD Hp Hu Hn Hc Ha Hl eq_refl eq_refl eq_refl Hpc). }
+  exact (conj (QInfoAX_QInfoAXI _ _ HQ) (conj HU (conj (Good2LAr_ArmedS _ _ HG) (hinone_StRet _ _ _ _ _ Hs0)))).
+Qed.
 
 Theorem system_from_reset_OND (h : HW) (regs : @Interface.map.rep Z word KCompile.localsL32) :
   @hw_okM 32 h -> compiler.regs_initialized.regs_initialized regs ->
@@ -103,3 +121,6 @@ Qed.
 
 Theorem boot_sysinvQOD_N (s0 : MPrivMachine) : BootDoneD s0 -> SysInvQODC s0.
 Proof. intros (H1 & H2 & H3 & H4). exact (prolA_QOD_okC s0 H1 H2 H3 H4). Qed.
+
+Print Assumptions reset_boot_stepsD.
+Print Assumptions boot_sysinvQOD_N.
