@@ -1,5 +1,7 @@
 # Revue de conception : `CtxAllS0` (khw-d29)
 
+**Français** · [English](port-khw-conception-ctxalls0.en.md)
+
 **Problème.** `CtxAllS s` exige `CtxAll` (donc `USt3` sur l'emplacement 32 de chaque processus). Un producteur interrompu en prologue (pc 0x2004..0x202c) est sauvé à ce pc : faux. De plus `QInfoAX` (KUConProlQI l.135) porte lui aussi `CtxAll`, or le producteur repris (GoodIBrLF) garde son emplacement 0 périmé (pc de prologue) : `QInfoAX` est donc aussi irréalisable après interruption en prologue.
 
 **Où `CtxAll` sert vraiment.**

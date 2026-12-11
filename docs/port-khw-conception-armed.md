@@ -1,5 +1,7 @@
 # Conception : invariant `ArmedC` (remplace `ArmedS` dans le relais) — khw-d19, 2026-12-10
 
+**Français** · [English](port-khw-conception-armed.en.md)
+
 ## FR
 **Défaut.** `ArmedS s` = `ArmedHW h0 ∧ CfgInj ctxs` avec `ArmedHW` = `pmpcfg0 = cfgP0 ∧ meie = 0 ∧ mtvm = 0` (KStepIC l.48-59). `pmpcfg0` est la config PMP du processus COURANT : `cfgP0` n'est vraie que si le producteur court. Dans `AXst 2` le consommateur 2 court (`cfgP2 ≠ cfgP0`) : `ArmedS s` y est faux (`armed_not_cons`, d18). Donc `axs_relay_ok` (d15) a des hypothèses contradictoires, et `relay_turn_G` (D9b) est vrai par absurde.
 
