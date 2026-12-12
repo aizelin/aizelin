@@ -9,7 +9,7 @@
 ![RISC-V RV32IM Zicsr](https://img.shields.io/badge/RISC--V-RV32IM__Zicsr-283272)
 ![Rocq 9.2](https://img.shields.io/badge/Rocq-9.2-c2410c)
 ![Axioms: 3 standard](https://img.shields.io/badge/axioms-3%20standard-2e7d32)
-![Admitted: 0](https://img.shields.io/badge/admitted%20lemmas-0-2e7d32)
+![Admitted: 0 in the final theorems' dependencies](https://img.shields.io/badge/admitted%20in%20final%20theorems-0-2e7d32)
 ![FPGA ECP5](https://img.shields.io/badge/FPGA-ECP5--85k-555555)
 ![ASIC sky130 (study)](https://img.shields.io/badge/ASIC-sky130%20(study)-555555)
 
@@ -31,13 +31,13 @@ The proof stops somewhere, and this README says where. The reference list of wha
 |---|---|
 | `KStepIG.hw_system_Q_iso` | every trace of the Kami processor `p4mm` from reset, interrupts armed, is the log of a machine whose every phase writes, above `pr_lo`, only into the stack of its own process; **no hypothesis** |
 | `KOutQD12.hw_system_Q_out_D` | no hypothesis: the output log (port 0x1001200c) is a prefix of the repeated message |
-| `KFinalC.system_from_reset_C` | software part: from reset, every execution goes through `boot.s` and chains as many complete phases as desired |
+| `KFinalC.system_from_reset_C` | software part: from reset, every execution goes through `boot.s` and chains as many complete phases as desired; premises: `hw_okM h` (well-formed hardware) and `regs_initialized regs` (defined registers); axioms: `propositional_extensionality`, `functional_extensionality_dep` |
 
 The former statement `KHwOutQ.hw_system_Q_out` carried a named hypothesis, `H_prol_irqoff` (a producer prologue interrupted before the first send leaves the steady-state invariant). The KHw port removes it: the invariant `SysInvQOD` (`QOfinD := QOfin ∨ AX0 ∨ AXs`) covers that prologue, and `hw_system_Q_out_D` has no hypothesis. Axioms: `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`.
 
 **Not rebuilt by default.** The `KHw*` family (`KHw.hw_system`, `KHwIso.hw_system_iso`, `KHwOut.hw_output`, `KHwProg.p4mm_output_progress`…) states the system without interrupts: it holds on the version before interrupts were added (tag `v0.5-t9-abi`), but `kernel-build.sh` excludes it from the default build, because its static invariant became false with interrupts. Liveness ("every execution extends to one that writes as many characters as desired") and the cycle bound are not ported to the version with interrupts.
 
-**Axioms**: `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`; no admitted lemma. Full statement of the interrupt-free theorems and their hypotheses: [docs/j8-theoreme-final.en.md](docs/j8-theoreme-final.en.md).
+**Axioms**: `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`; no admitted lemma among the dependencies of these theorems (`Print Assumptions`). The repository does contain 5 `Admitted` outside that chain: `proofs/kernel/KOutQD6.v` (3), `KOutQD9.v` (1), `KOutQD9c.v` (1), abandoned proof variants (replaced by `SysInvQODC` of `KOutQD11.v`), compiled but never used. Full statement of the interrupt-free theorems and their hypotheses: [docs/j8-theoreme-final.en.md](docs/j8-theoreme-final.en.md).
 
 ## The chain
 
@@ -104,7 +104,8 @@ Even with all of this done, physics and the reference specification would remain
 **Of the project**
 - Replaying the proofs needs Linux or WSL2, ≈ 3 h and 11 GB of memory.
 - Second checker: `rocqchk` accepts every proof library ([docs/trust-reduce/rocqchk-tout.txt](docs/trust-reduce/rocqchk-tout.txt)). Pinned environment: [env/Containerfile](env/Containerfile), image not built.
-- Licence: [Apache License 2.0](LICENSE) (free use, including commercial; patent licence included; see also [NOTICE](NOTICE)). Dependencies (CompCert, itself non-commercial, bedrock2, Kami…) keep their own licences.
+- Licence: [Apache License 2.0](LICENSE) (free use, including commercial; patent licence included; see also [NOTICE](NOTICE)). Dependencies (CompCert, itself non-commercial, bedrock2, Kami…) keep their own licences; CompCert (INRIA): non-commercial use, commercial use under an AbsInt licence; it is not redistributed here (submodule: a mere commit pointer).
+- Tools: developed with the assistance of Claude (Anthropic); every announced result is checked by Rocq, not by trust in the assistant.
 
 ## What can still be improved
 
@@ -130,7 +131,7 @@ Irreducible: the foundry, the physics of the chip, and the fact that a reference
 
 | Workstream | Status |
 |---|---|
-| Asynchronous interrupts and 64 KiB memory (`irq-phase2`) | in `main`: 152 modules built, 0 failures, only the axioms `propositional_extensionality`, `functional_extensionality_dep` and `eq_rect_eq`; the 19 files of the "interrupts disabled" family (`KHw*`) are set aside from the default build. Remaining: port liveness and the cycle bound to the version with interrupts |
+| Asynchronous interrupts and 64 KiB memory (`irq-phase2`) | in `main`: 152 modules built, 0 failures, only the axioms `propositional_extensionality`, `functional_extensionality_dep` and `eq_rect_eq`; the 19 modules of the "interrupts disabled" family (`KHw*`, `KServed`, `KSpecRun`, `KLive`, `KBound*`, `KResetN`, `KSafeN`…) are set aside from the default build. Remaining: port liveness and the cycle bound to the version with interrupts |
 | Ed25519 secure boot | signature verification proved (31,160 RV32IM bytes, 760 cross-checked tests); composition with the kernel in progress |
 | Repository checks | `claims-check`: 40 figures of `docs/tcb.md` tied to their source, 0 discrepancies (3 can only be checked in a fresh clone); mutation of the generated Verilog: 52 of 53 mutants rejected at the execute stage, the last one is equivalent |
 

@@ -9,7 +9,7 @@
 ![RISC-V RV32IM Zicsr](https://img.shields.io/badge/RISC--V-RV32IM__Zicsr-283272)
 ![Rocq 9.2](https://img.shields.io/badge/Rocq-9.2-c2410c)
 ![Axiomes : 3 standard](https://img.shields.io/badge/axiomes-3%20standard-2e7d32)
-![Admis : 0](https://img.shields.io/badge/lemmes%20admis-0-2e7d32)
+![Admis : 0 dans les dépendances des théorèmes finaux](https://img.shields.io/badge/admis%20dans%20les%20th%C3%A9or%C3%A8mes%20finaux-0-2e7d32)
 ![FPGA ECP5](https://img.shields.io/badge/FPGA-ECP5--85k-555555)
 ![ASIC sky130 (étude)](https://img.shields.io/badge/ASIC-sky130%20(%C3%A9tude)-555555)
 
@@ -31,13 +31,13 @@ La preuve s'arrête quelque part, et ce README dit où. La liste de référence 
 |---|---|
 | `KStepIG.hw_system_Q_iso` | toute trace du processeur Kami `p4mm` depuis le reset, interruptions armées, est le journal d'une machine dont chaque phase n'écrit, au-dessus de `pr_lo`, que dans la pile de son propre processus ; **aucune hypothèse** |
 | `KOutQD12.hw_system_Q_out_D` | sans hypothèse : le journal de sortie (port 0x1001200c) est un préfixe du message répété |
-| `KFinalC.system_from_reset_C` | partie logicielle : depuis le reset, toute exécution traverse `boot.s` et enchaîne autant de phases complètes qu'on veut |
+| `KFinalC.system_from_reset_C` | partie logicielle : depuis le reset, toute exécution traverse `boot.s` et enchaîne autant de phases complètes qu'on veut ; prémisses : `hw_okM h` (matériel bien formé) et `regs_initialized regs` (registres définis) ; axiomes : `propositional_extensionality`, `functional_extensionality_dep` |
 
 L'ancien énoncé `KHwOutQ.hw_system_Q_out` portait une hypothèse nommée, `H_prol_irqoff` (un prologue du producteur interrompu avant le premier envoi sort de l'invariant de régime). Le port KHw la supprime : l'invariant `SysInvQOD` (`QOfinD := QOfin ∨ AX0 ∨ AXs`) couvre ce prologue, et `hw_system_Q_out_D` n'a plus d'hypothèse. Axiomes : `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`.
 
 **Non reconstruits par défaut.** La famille `KHw*` (`KHw.hw_system`, `KHwIso.hw_system_iso`, `KHwOut.hw_output`, `KHwProg.p4mm_output_progress`…) énonce le système sans interruptions : elle vaut sur la version antérieure à l'ajout des interruptions (tag `v0.5-t9-abi`), mais `kernel-build.sh` l'exclut du build par défaut, car son invariant statique est devenu faux avec les interruptions. Vivacité (« toute exécution se prolonge en une exécution qui écrit autant de caractères qu'on veut ») et borne en cycles ne sont pas portées sur la version avec interruptions.
 
-**Axiomes** : `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq` ; aucun lemme admis. Énoncé complet des théorèmes sans interruptions et de leurs hypothèses : [docs/j8-theoreme-final.md](docs/j8-theoreme-final.md).
+**Axiomes** : `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq` ; aucun lemme admis dans les dépendances de ces théorèmes (`Print Assumptions`). Le dépôt contient pourtant 5 `Admitted` hors de cette chaîne : `proofs/kernel/KOutQD6.v` (3), `KOutQD9.v` (1), `KOutQD9c.v` (1), variantes de preuve abandonnées (remplacées par `SysInvQODC` de `KOutQD11.v`), compilées mais jamais utilisées. Énoncé complet des théorèmes sans interruptions et de leurs hypothèses : [docs/j8-theoreme-final.md](docs/j8-theoreme-final.md).
 
 ## La chaîne
 
@@ -104,7 +104,8 @@ Même tout cela fait, il resterait la physique et la spécification de référen
 **Du projet**
 - Reproduire les preuves demande Linux ou WSL2, ≈ 3 h et 11 Go de mémoire.
 - Second vérificateur : `rocqchk` accepte toutes les bibliothèques de preuves ([docs/trust-reduce/rocqchk-tout.txt](docs/trust-reduce/rocqchk-tout.txt)). Environnement figé : [env/Containerfile](env/Containerfile), image non construite.
-- Licence : [Apache License 2.0](LICENSE) (usage libre, y compris commercial ; licence de brevets incluse ; voir aussi [NOTICE](NOTICE)). Les dépendances (CompCert, lui non commercial, bedrock2, Kami…) gardent leurs licences.
+- Licence : [Apache License 2.0](LICENSE) (usage libre, y compris commercial ; licence de brevets incluse ; voir aussi [NOTICE](NOTICE)). Les dépendances (CompCert, lui non commercial, bedrock2, Kami…) gardent leurs licences ; CompCert (INRIA) : usage non commercial, usage commercial sous licence AbsInt ; il n'est pas redistribué ici (sous-module : simple pointeur de commit).
+- Outils : développé avec l'assistance de Claude (Anthropic) ; chaque résultat annoncé est vérifié par Rocq, non par confiance dans l'assistant.
 
 ## Ce qui peut encore être amélioré
 
@@ -130,7 +131,7 @@ Irréductible : la fonderie, la physique de la puce, et le fait qu'une spécific
 
 | Chantier | État |
 |---|---|
-| Interruptions asynchrones et mémoire de 64 Kio (`irq-phase2`) | dans `main` : 152 modules construits, 0 échec, seuls axiomes `propositional_extensionality`, `functional_extensionality_dep` et `eq_rect_eq` ; les 19 fichiers de la famille « interruptions désactivées » (`KHw*`) sont écartés du build par défaut. Reste à faire : reporter vivacité et borne en cycles sur la version avec interruptions |
+| Interruptions asynchrones et mémoire de 64 Kio (`irq-phase2`) | dans `main` : 152 modules construits, 0 échec, seuls axiomes `propositional_extensionality`, `functional_extensionality_dep` et `eq_rect_eq` ; les 19 modules de la famille « interruptions désactivées » (`KHw*`, `KServed`, `KSpecRun`, `KLive`, `KBound*`, `KResetN`, `KSafeN`…) sont écartés du build par défaut. Reste à faire : reporter vivacité et borne en cycles sur la version avec interruptions |
 | Démarrage sécurisé Ed25519 | vérification de signature prouvée (31 160 octets RV32IM, 760 tests croisés) ; composition avec le noyau en cours |
 | Contrôles du dépôt | `claims-check` : 40 chiffres de `docs/tcb.md` liés à leur source, 0 écart (3 se vérifient seulement en clone neuf) ; mutation du Verilog engendré : 52 mutants sur 53 rejetés à l'étage d'exécution, le dernier est équivalent |
 
