@@ -197,6 +197,10 @@ Print Assumptions KHwInvI.UT_XSI_I.
 Print Assumptions KHwMie.img_fetchm.
 Print Assumptions KHwMie.fetchokm_of_unch.
 Print Assumptions KHwOutQ.hw_system_Q_out.
+Require KOutQD12 KResetND.
+Print Assumptions KOutQD12.hw_system_Q_out_D.
+Print Assumptions KResetND.reset_boot_stepsD.
+Print Assumptions KResetND.boot_sysinvQOD_N.
 Print Assumptions KStepIG.hw_system_Q_iso.
 Require processor.KernelUserNI KHwNI.
 Print Assumptions processor.KernelUserNI.user_phase_ni.
