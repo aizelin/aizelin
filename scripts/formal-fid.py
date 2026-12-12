@@ -103,6 +103,7 @@ def main():
     else:
         assert len(vrule) == 1, (rule, vrule)
         vrule = vrule[0]
+    IA = [w for d, w, n in nsports if n == "bram_rf_ADDR_1"][0]  # IADDR (14 par defaut ; fid-scale.sh en essaie d'autres)
     state = sorted({n for d, w, n in nsports if d == "input" and n + "$D_IN" in nsw})
     L = ["`default_nettype none", "module fid_miter_%s(input wire CLK);" % rule]
     for v in state:
@@ -190,13 +191,13 @@ def main():
         _fv, _fsl, _ = KMAP["full_" + MUT.split(":")[1]]
         gx += " && !S_%s[%s]" % (_fv, _fsl)
     L.append("  wire G = %s;" % gx)
-    # mémoire programme : le tableau bram.pgm de Kami (1024 mots de 32 bits) est le banc RegFile de mkTop, extérieur à
+    # mémoire programme : le tableau bram.pgm de Kami (16384 mots de 32 bits) est le banc RegFile de mkTop, extérieur à
     # mkTop_ns (ports bram_rf_*) ; modèle de mémoire : lecture combinatoire à l'adresse demandée, écriture à l'adresse
     # donnée, comparée mot par mot par un indice quelconque J (jamais par copie du tableau)
-    L.append("  (* anyconst *) reg [32767:0] S_bram_pgm;")
-    L.append("  (* anyconst *) reg [9:0] J_bram;")
+    L.append("  (* anyconst *) reg [%d:0] S_bram_pgm;" % (32 * 2 ** IA - 1))
+    L.append("  (* anyconst *) reg [%d:0] J_bram;" % (IA - 1))
     L.append("  always @* assume (F_bram_rf_D_OUT_1 == S_bram_pgm[%s * 32 +: 32]);"
-             % ("(H_bram_rf_ADDR_1 + 10'd1)" if MUT == "bramdecal" else "H_bram_rf_ADDR_1"))
+             % ("(H_bram_rf_ADDR_1 + %d'd1)" % IA if MUT == "bramdecal" else "H_bram_rf_ADDR_1"))
     L.append("  always @* begin")
     L.append("    a_guard: assert (G == fire_h);")
     if COVER:
