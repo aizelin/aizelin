@@ -100,7 +100,7 @@ Even with all of this done, physics and the reference specification would remain
 
 **Of the project**
 - Replaying the proofs needs Linux or WSL2, ≈ 3 h and 11 GB of memory.
-- Second checker: `rocqchk` accepts every proof library ([docs/trust-reduce/rocqchk-tout.txt](docs/trust-reduce/rocqchk-tout.txt)). Pinned environment: [env/Containerfile](env/Containerfile), image not built.
+- Second checker: `rocqchk` accepts each proof library: kernel (175 modules) at the latest check, other groups at the date given per line ([docs/trust-reduce/rocqchk-tout.txt](docs/trust-reduce/rocqchk-tout.txt)). Pinned environment: [env/Containerfile](env/Containerfile), image not built.
 - Licence: [Apache License 2.0](LICENSE) (free use, including commercial; patent licence included; see also [NOTICE](NOTICE)). Dependencies (CompCert, itself non-commercial, bedrock2, Kami…) keep their own licences.
 
 ## What can still be improved
