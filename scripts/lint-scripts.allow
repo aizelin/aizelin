@@ -6,6 +6,7 @@
 scripts/check-boot.sh:pipe # verdict = diff du contenu (Coq vs assembleur) ; un od ou awk en échec laisse un fichier vide donc un écart
 scripts/check-progs.sh:pipe # verdict = diff du contenu ; head -$nw est un tube voulu (pipefail le ferait échouer par SIGPIPE)
 scripts/coqchk-all.sh:pipe # filtres de texte ; le code de rocqchk est lu dans $rc puis agrégé dans bad
+scripts/coqchk-tout.sh:pipe # filtres de texte du mode --txt ; le code de sortie des groupes est agrégé dans bad
 scripts/fid-cover.sh:pipe # filtres de texte sur les journaux de sby ; verdict = présence de « DONE (PASS/FAIL » par appel, sinon ERREUR et rc=1
 scripts/fid-miter.sh:pipe # affichage ; le code de sortie est celui de sby (rc capturé)
 scripts/fid-mut-miter.sh:pipe # filtres de texte ; verdict = contenu de la sortie des miters, rc=1 si le mutant n'est pas atteint

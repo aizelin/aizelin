@@ -53,7 +53,7 @@ one() {
     # repli : le SAT (minisat) de Yosys conclut sur les assertions que yices ne finit pas (pc, BTB, files de correction) ;
     # le registre factice f_tick (réservé à ABC) est retiré, sat n'accepte pas de $dff
     e=sat
-    (cd "$d" && timeout $((SAT_TMO + 100)) yosys -q -l sat.log -p "read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS fifo2_ns.v bram_ns.v mkTop_ns.v sched_miter.v; prep -flatten -top sched_miter; opt -full; delete t:\$dff; opt_clean; sat -verify -prove-asserts -set-assumes -timeout $SAT_TMO" >/dev/null 2>&1) || true
+    (cd "$d" && timeout $((SAT_TMO + 100)) yosys -q -l sat.log -p "read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS fifo2_ns.v bram_ns.v mkTop_ns.v sched_miter.v; prep -flatten -top sched_miter; opt -full; delete t:\$dff; opt_clean; chformal -lower; sat -verify -prove-asserts -set-assumes -timeout $SAT_TMO" >/dev/null 2>&1) || true
     if grep -q "no model found: SUCCESS" "$d/sat.log" 2>/dev/null; then v=PASS
     elif grep -q "model found: FAIL" "$d/sat.log" 2>/dev/null; then v=FAIL; fi
   fi

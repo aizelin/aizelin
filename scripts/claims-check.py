@@ -2,7 +2,9 @@
 """claims-check : vérifie que chaque chiffre de bilan de docs/claims.toml
 correspond à une commande rejouable (liste blanche : grep, wc, git, python -c).
 Jamais de rebuild Rocq. Code de sortie 1 si un écart ; 0 sinon (SKIP = ressource absente).
-Variable CLAIMS_KB : fichier kernel-build.summary d'un clone neuf construit."""
+Variable CLAIMS_KB : fichier kernel-build.summary d'un clone neuf construit.
+Délègue à doc-claims (outil autonome, $OUTILS/doc-claims/doc_claims.py, OUTILS défaut ../outils à côté du
+dépôt) s'il est présent ; sinon, ou avec OUTILS=interne, contrôle interne ci-dessous (même verdict)."""
 import os, re, shlex, subprocess, sys, shutil
 try:
     import tomllib
@@ -42,8 +44,19 @@ def run(cmd):
     p = subprocess.run([bash, "-c", cmd], cwd=ROOT, capture_output=True, text=True, timeout=120)
     return p.returncode, p.stdout.strip(), p.stderr.strip()
 
+def outil():
+    o = os.environ.get("OUTILS", os.path.join(os.path.dirname(ROOT), "outils"))
+    f = os.path.join(o, "doc-claims", "doc_claims.py")
+    return None if o == "interne" or not os.path.isfile(f) else f
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
+    f = outil()
+    if f:
+        print("(doc-claims : " + f + ")", flush=True)
+        env = dict(os.environ, CLAIMS_KB=KB)
+        return subprocess.run([sys.executable, "-I", f, os.path.join(ROOT, "docs", "claims.toml"), "--root", ROOT],
+                              env=env).returncode
     with open(os.path.join(ROOT, "docs", "claims.toml"), "rb") as f:
         claims = tomllib.load(f)["claim"]
     rows, bad = [], 0

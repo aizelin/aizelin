@@ -103,7 +103,7 @@ Même tout cela fait, il resterait la physique et la spécification de référen
 
 **Du projet**
 - Reproduire les preuves demande Linux ou WSL2, ≈ 3 h et 11 Go de mémoire.
-- Second vérificateur : `rocqchk` accepte toutes les bibliothèques de preuves ([docs/trust-reduce/rocqchk-tout.txt](docs/trust-reduce/rocqchk-tout.txt)). Environnement figé : [env/Containerfile](env/Containerfile), image non construite.
+- Second vérificateur : `rocqchk` accepte chaque bibliothèque de preuves : noyau (175 modules) au dernier contrôle, autres groupes à la date indiquée par ligne ([docs/trust-reduce/rocqchk-tout.txt](docs/trust-reduce/rocqchk-tout.txt)). Environnement figé : [env/Containerfile](env/Containerfile), image non construite.
 - Licence : [Apache License 2.0](LICENSE) (usage libre, y compris commercial ; licence de brevets incluse ; voir aussi [NOTICE](NOTICE)). Les dépendances (CompCert, lui non commercial, bedrock2, Kami…) gardent leurs licences ; CompCert (INRIA) : usage non commercial, usage commercial sous licence AbsInt ; il n'est pas redistribué ici (sous-module : simple pointeur de commit).
 - Outils : développé avec l'assistance de Claude (Anthropic) ; chaque résultat annoncé est vérifié par Rocq, non par confiance dans l'assistant.
 

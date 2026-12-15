@@ -75,9 +75,9 @@ def main():
     if mute:
         # instFetchRq adresse la mémoire d'instructions avec le pc écrit le même cycle par modifyPc ou instFetchRs
         # (lecture après écriture : l'ordre logique instFetchRq < instFetchRs < modifyPc est violé)
-        old = "  assign proc_m1_bram$readRq_idx = proc_m10_pc[11:2] ;"
+        old = "  assign proc_m1_bram$readRq_idx = proc_m10_pc[15:2] ;"
         assert text.count(old) == 1, "requête d'instruction introuvable"
-        text = text.replace(old, "  assign proc_m1_bram$readRq_idx = proc_m10_pc$EN ? proc_m10_pc$D_IN[11:2] : proc_m10_pc[11:2] ;")
+        text = text.replace(old, "  assign proc_m1_bram$readRq_idx = proc_m10_pc$EN ? proc_m10_pc$D_IN[15:2] : proc_m10_pc[15:2] ;")
     width = decls(text)
     state = re.findall(r"^  assign ([A-Za-z0-9_]+)\$EN =", text, re.M)
     rules = re.findall(r"^  assign WILL_FIRE_RL_([A-Za-z0-9_]+) =", text, re.M)
@@ -127,7 +127,7 @@ def main():
                   ".rf_D_OUT_1(bram_rf_D_OUT_1), .rf_ADDR_IN(bram_rf_ADDR_IN), .rf_D_IN(bram_rf_D_IN), .rf_WE(bram_rf_WE));\n"))
     ports += ["bram_s_data", "bram_n_data", "bram_rf_ADDR_1", "bram_rf_D_OUT_1", "bram_rf_ADDR_IN", "bram_rf_D_IN", "bram_rf_WE", "proc_m1_bram$EN_readRq"]
     pdecl += ["  input [31:0] bram_s_data, bram_rf_D_OUT_1;", "  output [31:0] bram_n_data, bram_rf_D_IN;",
-              "  output [9:0] bram_rf_ADDR_1, bram_rf_ADDR_IN;", "  output bram_rf_WE;", "  output proc_m1_bram$EN_readRq;"]
+              "  output [13:0] bram_rf_ADDR_1, bram_rf_ADDR_IN;", "  output bram_rf_WE;", "  output proc_m1_bram$EN_readRq;"]
     # 5. opérateurs arithmétiques coupés (extension M)
     cuts, operands = [], []
     for m in re.finditer(r"^  assign ([A-Za-z0-9_$]+) =(.*?);", text, re.M | re.S):
@@ -201,7 +201,7 @@ def main():
             d.append(f"  wire {name}_wf_{r};")
         for n, w in fifos:
             d += [f"  wire {name}_{n}_n_full, {name}_{n}_n_empty;", f"  wire {rng(w)}{name}_{n}_n_data0, {name}_{n}_n_data1;"]
-        d += [f"  wire [31:0] {name}_bram_n_data, {name}_rf_D_IN;", f"  wire [9:0] {name}_rf_ADDR_1, {name}_rf_ADDR_IN;", f"  wire {name}_rf_WE, {name}_rf_RD;"]
+        d += [f"  wire [31:0] {name}_bram_n_data, {name}_rf_D_IN;", f"  wire [13:0] {name}_rf_ADDR_1, {name}_rf_ADDR_IN;", f"  wire {name}_rf_WE, {name}_rf_RD;"]
         for o in operands:
             d.append(f"  wire {rng(width[o])}{name}_op_{o};")
         return d
