@@ -37,7 +37,7 @@ L'ancien énoncé `KHwOutQ.hw_system_Q_out` portait une hypothèse nommée, `H_p
 
 **Non reconstruits par défaut.** La famille `KHw*` (`KHw.hw_system`, `KHwIso.hw_system_iso`, `KHwOut.hw_output`, `KHwProg.p4mm_output_progress`…) énonce le système sans interruptions : elle vaut sur la version antérieure à l'ajout des interruptions (tag `v0.5-t9-abi`), mais `kernel-build.sh` l'exclut du build par défaut, car son invariant statique est devenu faux avec les interruptions. Vivacité (« toute exécution se prolonge en une exécution qui écrit autant de caractères qu'on veut ») et borne en cycles ne sont pas portées sur la version avec interruptions.
 
-**Axiomes** : `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq` ; aucun lemme admis dans les dépendances de ces théorèmes (`Print Assumptions`). Le dépôt contient pourtant 5 `Admitted` hors de cette chaîne : `proofs/kernel/KOutQD6.v` (3), `KOutQD9.v` (1), `KOutQD9c.v` (1), variantes de preuve abandonnées (remplacées par `SysInvQODC` de `KOutQD11.v`), compilées mais jamais utilisées. Énoncé complet des théorèmes sans interruptions et de leurs hypothèses : [docs/j8-theoreme-final.md](docs/j8-theoreme-final.md).
+**Axiomes** : `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq` ; aucun lemme admis dans les dépendances de ces théorèmes (`Print Assumptions` : ces trois axiomes standard, rien d'autre). Le dépôt contient pourtant 5 lemmes `Admitted`, dans des modules importés mais non utilisés par le théorème final : `proofs/kernel/KOutQD6.v` (3), `KOutQD9.v` (1), `KOutQD9c.v` (1), variantes de preuve abandonnées (remplacées par `SysInvQODC` de `KOutQD11.v`), compilées mais jamais utilisées. Énoncé complet des théorèmes sans interruptions et de leurs hypothèses : [docs/j8-theoreme-final.md](docs/j8-theoreme-final.md).
 
 ## La chaîne
 
@@ -133,7 +133,7 @@ Irréductible : la fonderie, la physique de la puce, et le fait qu'une spécific
 |---|---|
 | Interruptions asynchrones et mémoire de 64 Kio (`irq-phase2`) | dans `main` : 152 modules construits, 0 échec, seuls axiomes `propositional_extensionality`, `functional_extensionality_dep` et `eq_rect_eq` ; les 19 modules de la famille « interruptions désactivées » (`KHw*`, `KServed`, `KSpecRun`, `KLive`, `KBound*`, `KResetN`, `KSafeN`…) sont écartés du build par défaut. Reste à faire : reporter vivacité et borne en cycles sur la version avec interruptions |
 | Démarrage sécurisé Ed25519 | vérification de signature prouvée (31 160 octets RV32IM, 760 tests croisés) ; composition avec le noyau en cours |
-| Contrôles du dépôt | `claims-check` : 40 chiffres de `docs/tcb.md` liés à leur source, 0 écart (3 se vérifient seulement en clone neuf) ; mutation du Verilog engendré : 52 mutants sur 53 rejetés à l'étage d'exécution, le dernier est équivalent |
+| Contrôles du dépôt | `claims-check` : 40 chiffres de `docs/tcb.md` liés à leur source, 0 écart (3 se vérifient seulement en clone neuf) ; mutation du Verilog engendré : 52 mutants sur 53 rejetés à l'étage d'exécution, le dernier est équivalent ([docs/mcy.md](docs/mcy.md), `scripts/mcy-top.sh`) |
 
 ## En chiffres
 
@@ -153,7 +153,7 @@ Irréductible : la fonderie, la physique de la puce, et le fait qu'une spécific
 Toutes les versions sont épinglées dans [`env/versions.env`](env/versions.env) : OCaml **4.14.2**, Rocq **9.2.0** (`rocq-core` + `rocq-stdlib`) dans le switch opam **`riscv-verified`**, bedrock2 `f3d6551`, CompCert 3.18 (`14d6160`), Bluespec `bsc` 2026.07.1. Ne jamais lancer `opam upgrade` dans ce switch.
 
 ```bash
-git clone https://github.com/aizelin/aizelin.git ~/risc-v
+git clone https://github.com/aizelin/aizelin-riscv.git ~/risc-v
 cd ~/risc-v
 bash env/setup-ubuntu.sh       # paquets apt (demande sudo), opam, switch riscv-verified, Rocq 9.2.0
 ```

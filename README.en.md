@@ -37,7 +37,7 @@ The former statement `KHwOutQ.hw_system_Q_out` carried a named hypothesis, `H_pr
 
 **Not rebuilt by default.** The `KHw*` family (`KHw.hw_system`, `KHwIso.hw_system_iso`, `KHwOut.hw_output`, `KHwProg.p4mm_output_progress`…) states the system without interrupts: it holds on the version before interrupts were added (tag `v0.5-t9-abi`), but `kernel-build.sh` excludes it from the default build, because its static invariant became false with interrupts. Liveness ("every execution extends to one that writes as many characters as desired") and the cycle bound are not ported to the version with interrupts.
 
-**Axioms**: `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`; no admitted lemma among the dependencies of these theorems (`Print Assumptions`). The repository does contain 5 `Admitted` outside that chain: `proofs/kernel/KOutQD6.v` (3), `KOutQD9.v` (1), `KOutQD9c.v` (1), abandoned proof variants (replaced by `SysInvQODC` of `KOutQD11.v`), compiled but never used. Full statement of the interrupt-free theorems and their hypotheses: [docs/j8-theoreme-final.en.md](docs/j8-theoreme-final.en.md).
+**Axioms**: `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`; no admitted lemma among the dependencies of these theorems (`Print Assumptions`: these three standard axioms, nothing else). The repository does contain 5 `Admitted` lemmas, in modules that are imported but not used by the final theorem: `proofs/kernel/KOutQD6.v` (3), `KOutQD9.v` (1), `KOutQD9c.v` (1), abandoned proof variants (replaced by `SysInvQODC` of `KOutQD11.v`), compiled but never used. Full statement of the interrupt-free theorems and their hypotheses: [docs/j8-theoreme-final.en.md](docs/j8-theoreme-final.en.md).
 
 ## The chain
 
@@ -133,7 +133,7 @@ Irreducible: the foundry, the physics of the chip, and the fact that a reference
 |---|---|
 | Asynchronous interrupts and 64 KiB memory (`irq-phase2`) | in `main`: 152 modules built, 0 failures, only the axioms `propositional_extensionality`, `functional_extensionality_dep` and `eq_rect_eq`; the 19 modules of the "interrupts disabled" family (`KHw*`, `KServed`, `KSpecRun`, `KLive`, `KBound*`, `KResetN`, `KSafeN`…) are set aside from the default build. Remaining: port liveness and the cycle bound to the version with interrupts |
 | Ed25519 secure boot | signature verification proved (31,160 RV32IM bytes, 760 cross-checked tests); composition with the kernel in progress |
-| Repository checks | `claims-check`: 40 figures of `docs/tcb.md` tied to their source, 0 discrepancies (3 can only be checked in a fresh clone); mutation of the generated Verilog: 52 of 53 mutants rejected at the execute stage, the last one is equivalent |
+| Repository checks | `claims-check`: 40 figures of `docs/tcb.md` tied to their source, 0 discrepancies (3 can only be checked in a fresh clone); mutation of the generated Verilog: 52 of 53 mutants rejected at the execute stage, the last one is equivalent ([docs/mcy.en.md](docs/mcy.en.md), `scripts/mcy-top.sh`) |
 
 ## In numbers
 
@@ -153,7 +153,7 @@ Irreducible: the foundry, the physics of the chip, and the fact that a reference
 Every version is pinned in [`env/versions.env`](env/versions.env): OCaml **4.14.2**, Rocq **9.2.0** (`rocq-core` + `rocq-stdlib`) in the opam switch **`riscv-verified`**, bedrock2 `f3d6551`, CompCert 3.18 (`14d6160`), Bluespec `bsc` 2026.07.1. Never run `opam upgrade` in that switch.
 
 ```bash
-git clone https://github.com/aizelin/aizelin.git ~/risc-v
+git clone https://github.com/aizelin/aizelin-riscv.git ~/risc-v
 cd ~/risc-v
 bash env/setup-ubuntu.sh       # apt packages (asks for sudo), opam, switch riscv-verified, Rocq 9.2.0
 ```

@@ -4,6 +4,8 @@
 
 Ce document liste tout ce que le théorème final **suppose sans le démontrer**. Un écart y figure tant qu'il n'est pas fermé par une preuve ou une vérification indépendante ; un commit qui ouvre ou ferme un écart modifie ce fichier et [tcb-journal.md](tcb-journal.md) dans la même révision. On n'écrit jamais « vérifié de bout en bout » sans citer la liste d'axiomes ci-dessous.
 
+> **Portée.** Les théorèmes finaux actuels sont `KStepIG.hw_system_Q_iso` et `KOutQD12.hw_system_Q_out_D` (avec interruptions). Les lignes sur la famille `KHw*` sans interruptions valent pour le tag `v0.5-t9-abi` ; `kernel-build.sh` ne les reconstruit pas par défaut.
+
 ## En bref
 
 État au 2026-11-10. Une ligne par écart ; le détail daté, avec commandes et mesures, est dans [tcb-journal.md](tcb-journal.md).

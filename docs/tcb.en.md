@@ -4,6 +4,8 @@
 
 This document lists everything the final theorem **assumes without proving it**. A gap stays here until it is closed by a proof or an independent check; a commit that opens or closes a gap modifies this file and [tcb-journal.en.md](tcb-journal.en.md) in the same revision. We never write “verified end to end” without citing the list of axioms below.
 
+> **Scope.** The current final theorems are `KStepIG.hw_system_Q_iso` and `KOutQD12.hw_system_Q_out_D` (with interrupts). Lines about the interrupt-free `KHw*` family hold for tag `v0.5-t9-abi`; `kernel-build.sh` does not rebuild them by default.
+
 ## In short
 
 Status on 2026-11-10. One line per gap; the dated detail, with commands and measurements, is in [tcb-journal.en.md](tcb-journal.en.md).

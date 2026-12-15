@@ -32,7 +32,7 @@ Values: 11 GB of RAM, 6 processors, 8 GB of swap on `C:\WSL\swap.vhdx` (see [env
 
 ## 3. Git identity and access to the private repository, in WSL
 
-The repository `aizelin/aizelin` (formerly `kovarci/RISC-V`) is private; the `kovarci` account is an administrator of the organisation. WSL reuses Windows's `gh` login (account `kovarci`), without a second login. In the Ubuntu terminal:
+The repository `aizelin/aizelin-riscv` (formerly `kovarci/RISC-V`) is public; cloning needs no login. (On a private copy, WSL can reuse Windows's `gh` login, without a second login.) In the Ubuntu terminal:
 
 ```bash
 git config --global user.name "kovarci"
@@ -47,7 +47,7 @@ git config --global credential.helper '!"/mnt/c/Program Files/GitHub CLI/gh.exe"
 The Rocq builds produce thousands of files; on `/mnt/c/…` (the Windows file system seen from WSL) that is much slower than on the distribution's ext4. So we build in a clone under `~`, and **GitHub synchronises** the two sides:
 
 ```bash
-git clone https://github.com/aizelin/aizelin.git ~/risc-v
+git clone https://github.com/aizelin/aizelin-riscv.git ~/risc-v
 cd ~/risc-v
 ```
 
