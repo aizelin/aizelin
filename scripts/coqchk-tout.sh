@@ -32,7 +32,7 @@ ulimit -c 0
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ "${1:-}" = "--txt" ]; then
   shift; c="${1:?commit}"; shift
-  echo "rocqchk sur main $c ($(hostname), $(date +%F)), script scripts/coqchk-tout.sh"
+  echo "rocqchk sur $c ($(date +%F)), script scripts/coqchk-tout.sh"
   for j in "$@"; do cat "$j/resume.txt" 2>/dev/null || cat "$j/noyau/resume.txt" "$j/fid/resume.txt" "$j/sail/resume.txt" 2>/dev/null; done |
     awk '/^[A-Za-z0-9_-]+ : /{ if (r != "") print r; r=$0; next } /^  première erreur/{ r=r "\001" substr($0,3) } END{ if (r != "") print r }' |
     LC_ALL=C sort -u | tr '\001' '\n' | sed 's/^première erreur/  première erreur/'
