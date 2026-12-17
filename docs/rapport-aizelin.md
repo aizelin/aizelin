@@ -2,7 +2,7 @@
 
 **Français** · [English](rapport-aizelin.en.md)
 
-Rapport de synthèse destiné à un lecteur extérieur au projet. État au 2026-11-10. Ce document ne démontre rien : il résume, avec renvois, ce que les documents du dépôt établissent. En cas de divergence, les documents sources font référence ([tcb.md](tcb.md), [j8-theoreme-final.md](j8-theoreme-final.md), [j9-asic.md](j9-asic.md)) ; aucun chiffre ci-dessous n'est mesuré à nouveau pour ce rapport.
+Rapport de synthèse destiné à un lecteur extérieur au projet. État au 2026-11-10. Ce document ne démontre rien : il résume, avec renvois, ce que les documents du dépôt établissent. En cas de divergence, les documents sources font référence ([tcb.md](tcb.md), [j8-theoreme-final.md](j8-theoreme-final.md), [j9-asic.md](j9-asic.md)) ; aucun chiffre ci-dessous n'est mesuré à nouveau pour ce rapport. À cette date l'image comptait deux processus ; elle en compte trois aujourd'hui (producteur, consommateur, relais : [architecture.md](architecture.md)).
 
 > **Avertissement sur les mots.** « Vérifié » désigne ici des théorèmes de Rocq dont la liste d'axiomes est donnée au § 4.1 (`propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq` selon l'énoncé), et seulement eux. Plusieurs maillons de la chaîne ne sont pas prouvés (§ 5). Le projet n'est ni relu par des pairs ni public à ce jour ([etat-de-l-art.md](etat-de-l-art.md)).
 

@@ -2,7 +2,7 @@
 
 [Français](rapport-aizelin.md) · **English**
 
-Summary report for a reader outside the project. Status on 2026-11-10. This document proves nothing: it summarises, with references, what the repository's documents establish. If they diverge, the source documents are the reference ([tcb.en.md](tcb.en.md), [j8-theoreme-final.en.md](j8-theoreme-final.en.md), [j9-asic.en.md](j9-asic.en.md)); no figure below was measured again for this report.
+Summary report for a reader outside the project. Status on 2026-11-10. This document proves nothing: it summarises, with references, what the repository's documents establish. If they diverge, the source documents are the reference ([tcb.en.md](tcb.en.md), [j8-theoreme-final.en.md](j8-theoreme-final.en.md), [j9-asic.en.md](j9-asic.en.md)); no figure below was measured again for this report. At that date the image had two processes; it now has three (producer, consumer, relay: [architecture.en.md](architecture.en.md)).
 
 > **A warning about words.** “Verified” here means Rocq theorems whose list of axioms is given in § 4.1 (`propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`, depending on the statement), and only those. Several links in the chain are not proved (§ 5). The project is neither peer-reviewed nor public at this date ([etat-de-l-art.en.md](etat-de-l-art.en.md)).
 
