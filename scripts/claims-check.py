@@ -13,7 +13,7 @@ except ImportError:
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WHITE = {"grep", "wc", "git", "python", "python3", "tr", "sort", "uniq", "head", "tail", "cut"}
-KB = os.environ.get("CLAIMS_KB", os.path.expanduser("~/irq-neuf-r-out/kb/kernel-build.summary"))
+KB = os.environ.get("CLAIMS_KB", os.path.expanduser("~/kernel-build/kernel-build.summary"))
 
 def check_cmd(cmd):
     QRE = r'''\'[^\']*\'|"(?:\\.|[^"\\])*"'''.replace("\\'", "'")

@@ -6,8 +6,8 @@ seul Smoke.v est recompilé (contre les .vo déjà construits). Un mutant est «
 Sortie : un tableau, code de sortie 1 si un mutant survit ou si la base (sans mutation) ne compile pas.
 
 Usage : scripts/vacuity-mutants.py [--kb DIR] [--b2 DIR] [--wsl] [nom ...]
-  --kb   dossier des .vo des modules kernel (défaut ~/irq-neuf-r-out/kb ; copié, jamais modifié)
-  --b2   racine des dépendances bedrock2 (défaut ~/irq-neuf-r/deps/bedrock2)
+  --kb   dossier des .vo des modules kernel (défaut ~/kernel-build, sortie de kernel-build.sh ; copié, jamais modifié)
+  --b2   racine des dépendances bedrock2 (défaut <dépôt>/deps/bedrock2)
   --wsl  relance le script sous WSL (Ubuntu-24.04) si on est sous Windows
 """
 import os, re, shutil, subprocess, sys, tempfile, time
@@ -69,8 +69,8 @@ def compile_smoke(src_text, kb, b2, work):
 def main():
     args = sys.argv[1:]
     home = os.path.expanduser('~')
-    kb = os.environ.get('VG_KB', home + '/irq-neuf-r-out/kb')
-    b2 = os.environ.get('VG_B2', home + '/irq-neuf-r/deps/bedrock2')
+    kb = os.environ.get('VG_KB', home + '/kernel-build')
+    b2 = os.environ.get('VG_B2', os.path.join(HERE, '..', 'deps', 'bedrock2'))
     while args and args[0] in ('--kb', '--b2'):
         if args[0] == '--kb': kb = args[1]
         else: b2 = args[1]

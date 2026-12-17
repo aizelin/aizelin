@@ -10,7 +10,7 @@ CLAIMS_KB=path/kernel-build.summary python3 scripts/claims-check.py
 ```
 
 - Allowed commands: `grep`, `wc`, `git` (`ls-files`, `log`, `rev-list`, `grep`, `show`, `cat-file`), `python -c`, `tr`, `sort`, `uniq`, `head`, `tail`, `cut`. Redirections, `;`, `&&`, `$(…)` are refused. No Rocq rebuild.
-- `{kb}` is the `kernel-build.summary` of a freshly built clone (`CLAIMS_KB`, default `~/irq-neuf-r-out/kb/kernel-build.summary`); when absent, those entries are `SKIP`.
+- `{kb}` is the `kernel-build.summary` of a freshly built clone (`CLAIMS_KB`, default `~/kernel-build/kernel-build.summary`); when absent, those entries are `SKIP`.
 - The first numeric value of the output is compared with `expected` (absolute difference ≤ `tol`, default 0).
 
 ## State (branch `claims2`)

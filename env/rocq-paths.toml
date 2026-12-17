@@ -5,9 +5,9 @@
 
 [vars]
 bedrock2 = "${HOME}/risc-v/deps/bedrock2"      # arbre bedrock2 (processor déjà construit)
-compcert = "${HOME}/compcert-dump"
-out      = "${HOME}/irq-work-kb"               # dossier plat des .vo
-t8dir    = "${HOME}/t8irq-rocq"                # fichiers de la passerelle CompCert
+compcert = "${HOME}/compcert"        # CompCert patche par scripts/setup-compcert.sh
+out      = "${HOME}/kernel-build"              # dossier plat des .vo (sortie de kernel-build.sh)
+t8dir    = "${HOME}/t8-rocq"                   # fichiers de la passerelle CompCert
 
 # bibliothèques bedrock2 communes à tous les profils
 [profile.bedrock2]
@@ -46,6 +46,6 @@ paths = [
 [profile.mcp]
 extends = "t8"
 
-# clone neuf d'irq-phase2 : -D bedrock2=~/irq-neuf-q/deps/bedrock2 -D out=~/irq-neuf-q-out/kb2
+# autre clone : -D bedrock2=~/autre-clone/deps/bedrock2 -D out=~/autre-sortie
 [profile.neuf]
 extends = "mcp"

@@ -7,7 +7,7 @@
 #   NOM=DOSSIER[:PREFIXE] : une bibliothèque = tous les *.vo de DOSSIER (récursif), dont le chemin logique est PREFIXE
 #                           (vide par défaut : noyau compilé à plat). Les bibliothèques sont chargées les unes pour les autres
 #                           (toutes les liaisons -Q sont données à chaque appel) ; sail : prefixe Aizelin.Sail avec -R (voir SAILR).
-# Variables : CCDIR (CompCert construit, pour compcert-bridge ; défaut ~/compcert-dump), EXTRA (options -Q/-R supplémentaires),
+# Variables : CCDIR (CompCert construit, pour compcert-bridge ; défaut ~/compcert), EXTRA (options -Q/-R supplémentaires),
 #             MEMKB (plafond de la garde, défaut 12000000), GARDE_DELAI (défaut 14400 s), RCHK (défaut rocqchk).
 #             COQCHK_PAR (défaut 1 : bibliothèques en série ; N > 1 : au plus N rocqchk en parallèle, chacun avec son propre plafond MEMKB),
 #             COQCHK_MEMRES (Ko de MemAvailable requis pour lancer le suivant, défaut MEMKB), COQCHK_ESPACE (s entre deux lancements, défaut 60).
@@ -19,7 +19,7 @@ ulimit -c 0
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 B="${1:?bedrock2}"; OUT="${2:?sortie}"; shift 2
 mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
-CC="${CCDIR:-$HOME/compcert-dump}"
+CC="${CCDIR:-$HOME/compcert}"
 flags=(-Q "$B/deps/coqutil/src/coqutil" coqutil -Q "$B/deps/riscv-coq/src/riscv" riscv -Q "$B/deps/kami/Kami" Kami
        -Q "$B/processor/src/processor" processor -Q "$B/bedrock2/src/bedrock2" bedrock2
        -Q "$B/bedrock2/src/bedrock2Examples" bedrock2Examples -Q "$B/compiler/src/compiler" compiler

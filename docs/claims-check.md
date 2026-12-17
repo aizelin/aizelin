@@ -10,7 +10,7 @@ CLAIMS_KB=chemin/kernel-build.summary python3 scripts/claims-check.py
 ```
 
 - Commandes autorisées : `grep`, `wc`, `git` (`ls-files`, `log`, `rev-list`, `grep`, `show`, `cat-file`), `python -c`, `tr`, `sort`, `uniq`, `head`, `tail`, `cut`. Redirections, `;`, `&&`, `$(…)` refusés. Aucune reconstruction Rocq.
-- `{kb}` désigne le `kernel-build.summary` d'un clone neuf construit (`CLAIMS_KB`, défaut `~/irq-neuf-r-out/kb/kernel-build.summary`) ; absent, les entrées concernées sont `SKIP`.
+- `{kb}` désigne le `kernel-build.summary` d'un clone neuf construit (`CLAIMS_KB`, défaut `~/kernel-build/kernel-build.summary`) ; absent, les entrées concernées sont `SKIP`.
 - La première valeur numérique de la sortie est comparée à `expected` (écart absolu ≤ `tol`, 0 par défaut).
 
 ## État (branche `claims2`)

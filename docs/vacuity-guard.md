@@ -12,7 +12,7 @@ Contrôle de non-vacuité : les hypothèses et invariants centraux de la famille
 Lancement (WSL, `.vo` d'un clone neuf, copie de lecture seule) :
 
 ```
-python3 scripts/vacuity-mutants.py [--kb ~/irq-neuf-r-out/kb] [--b2 ~/irq-neuf-r/deps/bedrock2] [nom ...]
+python3 scripts/vacuity-mutants.py [--kb ~/kernel-build] [--b2 deps/bedrock2] [nom ...]
 ```
 
 ## Ce que `Smoke.v` établit
@@ -37,6 +37,6 @@ python3 scripts/vacuity-mutants.py [--kb ~/irq-neuf-r-out/kb] [--b2 ~/irq-neuf-r
 - Les mutants ne portent que sur `Smoke.v` : un mutant d'une définition centrale (`KImageWords`, `KReset`) imposerait de reconstruire une centaine de modules. Les contrôles comparent donc l'image réelle à des valeurs attendues, saisies une fois.
 - Les `.vo` utilisés viennent d'un clone neuf d'un autre commit que `irq-phase2` (mêmes fichiers pour `KHwOutQ`, `KOutQI`, `KImageHex2`, `KHwMem`, `KStepIE`, `KReset`, vérifiés par `cmp`).
 
-## Résultats (2026-12-07, `.vo` de `~/irq-neuf-r-out/kb`)
+## Résultats (2026-12-07, `.vo` d'un build neuf du noyau)
 
 Base : compile (34 s à froid). 5/5 mutants rejetés (1 s chacun : l'erreur tombe à la vérification de l'énoncé, `Unable to unify` pour les mots d'image, échec de typage pour `h_mie` et `kamiXAddrs`). Aucun défaut de non-vacuité trouvé sur l'image et le reset ; `H_prol_irqoff` reste le seul point non instancié.

@@ -12,7 +12,7 @@ Non-vacuity check: are the central hypotheses and invariants of the Q family (`H
 Run (WSL, `.vo` files of a fresh clone, read-only copy):
 
 ```
-python3 scripts/vacuity-mutants.py [--kb ~/irq-neuf-r-out/kb] [--b2 ~/irq-neuf-r/deps/bedrock2] [name ...]
+python3 scripts/vacuity-mutants.py [--kb ~/kernel-build] [--b2 deps/bedrock2] [name ...]
 ```
 
 ## What `Smoke.v` establishes
@@ -37,6 +37,6 @@ python3 scripts/vacuity-mutants.py [--kb ~/irq-neuf-r-out/kb] [--b2 ~/irq-neuf-r
 - Mutants only touch `Smoke.v`: mutating a central definition (`KImageWords`, `KReset`) would require rebuilding about a hundred modules. The checks therefore compare the real image to expected values entered once.
 - The `.vo` files come from a fresh clone at a different commit than `irq-phase2` (same files for `KHwOutQ`, `KOutQI`, `KImageHex2`, `KHwMem`, `KStepIE`, `KReset`, checked with `cmp`).
 
-## Results (2026-12-07, `.vo` files of `~/irq-neuf-r-out/kb`)
+## Results (2026-12-07, `.vo` files of a fresh kernel build)
 
 Base: compiles (34 s cold). 5/5 mutants rejected (1 s each: the error occurs when checking the statement, `Unable to unify` for image words, a typing failure for `h_mie` and `kamiXAddrs`). No non-vacuity defect found on the image and the reset; `H_prol_irqoff` remains the only uninstantiated point.
