@@ -1,19 +1,17 @@
-# Squelette : chaque cible dit à quel jalon elle sera câblée (voir PLAN.md).
+# Points d'entrée de l'installation et du contrôle de cohérence. Les autres étapes (noyau, matériel, synthèse,
+# simulation) se lancent par leurs scripts : voir README.md (Utilisation) et scripts/.
 # À exécuter sous WSL (Ubuntu 24.04), pas sous PowerShell.
 
 .DEFAULT_GOAL := help
-.PHONY: help setup check proofs hw synth sim sw clean
+.PHONY: help setup check proofs clean
 
 help:
 	@echo "Cibles :"
-	@echo "  setup   installe l'environnement (env/setup-ubuntu.sh)          [J0]"
-	@echo "  check   contrôles de cohérence du dossier (disponible)"
-	@echo "  proofs  compile bedrock2 + archive les axiomes (j0-build.sh)    [J0]"
-	@echo "  hw      génère le Verilog depuis Kami                           [J1]"
-	@echo "  synth   Yosys + équivalence RTL/netlist + nextpnr               [J2]"
-	@echo "  sim     simulation RTL et gate-level (Verilator)                [J1/J2]"
-	@echo "  sw      construit noyau (bedrock2) et programmes (CompCert)     [J5/J6]"
+	@echo "  setup   installe l'environnement (env/setup-ubuntu.sh)"
+	@echo "  check   contrôles de cohérence du dossier"
+	@echo "  proofs  compile bedrock2 + archive les axiomes (scripts/j0-build.sh)"
 	@echo "  clean   supprime les artefacts de build"
+	@echo "Le noyau, le Verilog, la synthèse et la simulation : voir README.md (Utilisation) et scripts/."
 
 setup:
 	bash env/setup-ubuntu.sh
@@ -34,23 +32,6 @@ check:
 
 proofs:
 	bash scripts/j0-build.sh
-	@echo "TODO(J3+): preuves propres au projet dans proofs/"
-
-hw:
-	@echo "TODO(J1): extraction Kami -> Bluespec -> bsc -> hw/rtl/generated/"
-	@exit 1
-
-synth:
-	@echo "TODO(J2): scripts de hw/synth/ (yosys, eqy, nextpnr-ecp5)"
-	@exit 1
-
-sim:
-	@echo "TODO(J1/J2): verilator sur hw/rtl/ puis sur la netlist"
-	@exit 1
-
-sw:
-	@echo "TODO(J5/J6): sw/kernel (bedrock2) et sw/user (CompCert)"
-	@exit 1
 
 clean:
 	find . -path ./deps -prune -o \( -name '*.vo' -o -name '*.vos' -o -name '*.vok' -o -name '*.glob' \) -print -delete
