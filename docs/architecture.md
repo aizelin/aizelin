@@ -7,7 +7,7 @@ Les couches, où elles sont dans le dépôt, et ce qui les relie. Les écarts no
 ## Couches
 
 ```
-Programmes C : producteur, consommateur
+Programmes utilisateur : producteur et consommateur (C), relais (assembleur)
     │  CompCert, as, ld : non reliés à la preuve ; la preuve porte sur le code machine
 Micronoyau bedrock2, stubs de trap en assembleur, boot.s
     │  compilateur bedrock2 prouvé ; stubs et boot.s prouvés sur l'ISA
@@ -28,7 +28,7 @@ Le théorème final, `KHw.hw_system`, couvre tout ce qui est au-dessus du proces
 
 | Couche | Où dans le dépôt | Garantie |
 |---|---|---|
-| Programmes utilisateur | `sw/user/` (`producer.c`, `consumer.c`, `sys.s`, `crt0.s`) ; `proofs/user/`, `proofs/compcert-bridge/` | prouvé sur le code machine (`KernelUSys.user_UT`) ; la sémantique `Asm` de CompCert n'est pas reliée à riscv-coq |
+| Programmes utilisateur | `sw/user/` (`producer.c`, `consumer-relais.c` (image), `relay.s`, `sys.s`, `crt0.s`) ; `proofs/user/`, `proofs/compcert-bridge/` | prouvé sur le code machine (`KernelUSys.user_UT`) ; la sémantique `Asm` de CompCert n'est pas reliée à riscv-coq |
 | Micronoyau | `proofs/kernel/Kernel.v`, `AbsKernel.v` ; stubs : `proofs/priv/KernelEntry.v`, `KernelExit.v`, `KernelTramp.v` | prouvé contre `AbsKernel.step`, compilé par `compiler_correct_wp` ; stubs prouvés sur l'ISA |
 | Amorçage et image | `sw/boot/` ; `proofs/priv/KernelBoot.v` ; `proofs/kernel/KImage*.v` | prouvé sur les octets de l'image ; la transcription `.hex` → Rocq est contrôlée par script |
 | Théorème final | `proofs/kernel/KHw*.v`, `KFinalC.v` | prouvé, trois axiomes standard |
@@ -45,12 +45,12 @@ Kami `p4mm` : pipeline à 4 étages, RV32IM + Zicsr, modes M et U, PMP à 4 entr
 
 ## Noyau et processus
 
-Noyau statique, deux processus, pas d'allocation. Trois appels système : `sys_send`, `sys_recv`, `sys_yield`. Pas de préemption : l'image désactive les interruptions, les processus se passent la main par `sys_yield`. À chaque sortie du noyau, le stub de sortie règle la PMP pour le processus qui reprend.
+Noyau statique, trois processus (producteur, consommateur et relais : le message va du producteur au relais, puis au consommateur ; tourniquet 0, 1, 2), pas d'allocation. Trois appels système : `sys_send`, `sys_recv`, `sys_yield`. Pas de préemption : l'image désactive les interruptions, chaque appel système rend la main (le relais n'appelle pas `sys_yield`). À chaque sortie du noyau, le stub de sortie règle la PMP pour le processus qui reprend.
 
 ## Interfaces entre couches
 
 - **Appel système.** `ecall` depuis le mode U ; numéro dans `a7`, endpoint dans `a0`, valeur dans `a1` (`sw/user/sys.s`). Convention et ce qui en est établi : [t9-abi.md](t9-abi.md).
-- **Plan mémoire.** Amorçage, stubs, noyau et ses données sous `0x2000` ; code du producteur à `0x2000`, du consommateur à `0x3000` ; piles de sommets `0x6000` et `0x8000`. Fixé par `sw/boot/boot.s` et les scripts d'édition de liens de `sw/user/`.
+- **Plan mémoire.** Amorçage, stubs, noyau et ses données sous `0x1C00` ; code du relais à `0x1C00` (ni pile ni accès mémoire) ; du producteur à `0x2000`, du consommateur à `0x3000` ; piles de sommets `0x6000` (producteur) et `0x8000` (consommateur). Fixé par `sw/boot/boot.s` et les scripts d'édition de liens de `sw/user/`.
 - **Sortie.** Le consommateur écrit sur le port MMIO `0x1001200c` ; `KHwOut.hw_output` porte sur le journal de ce port.
 - **Noyau ↔ spécification abstraite.** `AbsKernel.step` est la référence du noyau ; chaque passage dans le noyau y est relié.
 - **Logiciel ↔ matériel.** La spécification (riscv-coq + `proofs/priv/`) est la seule interface : le logiciel est prouvé contre elle, le processeur Kami la raffine.
