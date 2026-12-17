@@ -35,8 +35,8 @@ Valeurs : 11 Go de RAM, 6 processeurs, 8 Go de swap sur `C:\WSL\swap.vhdx` (voir
 Le dépôt `aizelin/aizelin-riscv` (ex-`kovarci/RISC-V`) est public ; le clone n'exige aucune connexion. (Si vous travaillez sur une copie privée, WSL peut réutiliser la connexion `gh` de Windows, sans second login.) Dans le terminal Ubuntu :
 
 ```bash
-git config --global user.name "kovarci"
-git config --global user.email "281711080+kovarci@users.noreply.github.com"
+git config --global user.name "<votre nom>"
+git config --global user.email "<votre e-mail>"   # ou <id>+<login>@users.noreply.github.com pour ne pas publier le vôtre
 git config --global credential.helper '!"/mnt/c/Program Files/GitHub CLI/gh.exe" auth git-credential'
 ```
 
@@ -66,4 +66,4 @@ make proofs    # sous-modules au commit épinglé, make de bedrock2, axiomes de 
 ## Dépannage
 - `wsl --install` indique que la virtualisation est désactivée : l'activer dans le BIOS/UEFI (Intel VT-x). Ici l'hyperviseur apparaît déjà actif.
 - Manque de place : `wsl --manage Ubuntu-24.04 --set-sparse true`, ou compacter le VHDX après nettoyage.
-- `git clone` demande un mot de passe : vérifier `gh auth status` côté Windows (compte actif `kovarci`) et la ligne `credential.helper` ci-dessus.
+- `git clone` demande un mot de passe : vérifier `gh auth status` côté Windows (le compte actif doit être le vôtre) et la ligne `credential.helper` ci-dessus.

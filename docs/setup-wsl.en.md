@@ -35,8 +35,8 @@ Values: 11 GB of RAM, 6 processors, 8 GB of swap on `C:\WSL\swap.vhdx` (see [env
 The repository `aizelin/aizelin-riscv` (formerly `kovarci/RISC-V`) is public; cloning needs no login. (On a private copy, WSL can reuse Windows's `gh` login, without a second login.) In the Ubuntu terminal:
 
 ```bash
-git config --global user.name "kovarci"
-git config --global user.email "281711080+kovarci@users.noreply.github.com"
+git config --global user.name "<your name>"
+git config --global user.email "<your e-mail>"   # or <id>+<login>@users.noreply.github.com to avoid publishing yours
 git config --global credential.helper '!"/mnt/c/Program Files/GitHub CLI/gh.exe" auth git-credential'
 ```
 
@@ -67,4 +67,4 @@ make proofs    # submodules at the pinned commit, bedrock2's make, axioms of end
 
 - `wsl --install` says virtualisation is disabled: enable it in the BIOS/UEFI (Intel VT-x).
 - Running out of space: `wsl --manage Ubuntu-24.04 --set-sparse true`, or compact the VHDX after cleaning up.
-- `git clone` asks for a password: check `gh auth status` on the Windows side (active account `kovarci`) and the `credential.helper` line above.
+- `git clone` asks for a password: check `gh auth status` on the Windows side (the active account must be yours) and the `credential.helper` line above.
