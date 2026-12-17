@@ -17,7 +17,7 @@ The versions of OCaml and Rocq are fixed in J0 from bedrock2's CI, in `env/versi
 
 ## Consequences
 - (+) Natively supported tooling, reproducible builds.
-- (−) Installing WSL requires administrator rights and a reboot: an action of the user.
+- (−) Installing WSL requires administrator rights and a reboot: an action of the project owner.
 - (−) The disk (29 GB free on D:) is tight; regular purging needed.
 - (−) 15.6 GB of RAM: WSL ceiling ≈ 11 GB (`.wslconfig`), builds with limited parallelism.
 
