@@ -31,5 +31,6 @@ Composants tiers
 
 English: Aizelin's own code and proofs are under the LICENSE file (Apache
 License 2.0). Third-party components above keep their original licences;
-submodules are pointers only (CompCert is not redistributed); the files under
-`patches/` are derivative works under the licence of the project they patch.
+submodules are pointers only (CompCert is not redistributed and remains under its
+own licence: INRIA for non-commercial use, AbsInt for commercial use); the files
+under `patches/` are derivative works under the licence of the project they patch.
