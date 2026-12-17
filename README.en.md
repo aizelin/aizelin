@@ -9,7 +9,7 @@
 ![RISC-V RV32IM Zicsr](https://img.shields.io/badge/RISC--V-RV32IM__Zicsr-283272)
 ![Rocq 9.2](https://img.shields.io/badge/Rocq-9.2-c2410c)
 ![Axioms: 3 standard](https://img.shields.io/badge/axioms-3%20standard-2e7d32)
-![Admitted: 0](https://img.shields.io/badge/admitted%20lemmas-0-2e7d32)
+![Admitted: 0 in the final theorems' dependencies](https://img.shields.io/badge/admitted%20in%20final%20theorems-0-2e7d32)
 ![FPGA ECP5](https://img.shields.io/badge/FPGA-ECP5--85k-555555)
 ![ASIC sky130 (study)](https://img.shields.io/badge/ASIC-sky130%20(study)-555555)
 
@@ -25,17 +25,19 @@ The proof stops somewhere, and this README says where. The reference list of wha
 
 ## The theorem
 
-> **From power-on, with the actual image in memory, every execution of the pipelined processor is that of a safe system: no process writes into another's memory, the output port only ever receives a prefix of "Hello from CompCert" repeated, and every execution extends to one that writes as many characters as desired.**
+> **From power-on, with the actual image in memory and the timer interrupts armed, every execution of the pipelined processor is that of a system in which no process writes into another's memory (no hypothesis) and in which the output port only receives a prefix of the repeated message (no hypothesis).**
 
 | Rocq statement | What it says |
 |---|---|
-| `KHw.hw_system` | every trace of the Kami processor `p4mm` from reset is the log of a machine that satisfies the system invariant |
-| `KHwIso.hw_system_iso` | in each phase, no process writes into another's RAM |
-| `KHwOut.hw_output` | port 0x1001200c only receives a prefix of the repeated message, nothing else |
-| `KHwProg.p4mm_output_progress` | every trace extends to a trace that writes at least `n` characters, for every `n` |
-| `KFinalC.system_from_reset_C` | software part: from reset, every execution goes through `boot.s` and chains as many complete phases as desired |
+| `KStepIG.hw_system_Q_iso` | every trace of the Kami processor `p4mm` from reset, interrupts armed, is the log of a machine whose every phase writes, above `pr_lo`, only into the stack of its own process; **no hypothesis** |
+| `KOutQD12.hw_system_Q_out_D` | no hypothesis: the output log (port 0x1001200c) is a prefix of the repeated message |
+| `KFinalC.system_from_reset_C` | software part: from reset, every execution goes through `boot.s` and chains as many complete phases as desired; premises: `hw_okM h` (well-formed hardware) and `regs_initialized regs` (defined registers); axioms: `propositional_extensionality`, `functional_extensionality_dep` |
 
-**Axioms**: `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`; no admitted lemma. Full statement and hypotheses: [docs/j8-theoreme-final.en.md](docs/j8-theoreme-final.en.md).
+The former statement `KHwOutQ.hw_system_Q_out` carried a named hypothesis, `H_prol_irqoff` (a producer prologue interrupted before the first send leaves the steady-state invariant). The KHw port removes it: the invariant `SysInvQOD` (`QOfinD := QOfin ∨ AX0 ∨ AXs`) covers that prologue, and `hw_system_Q_out_D` has no hypothesis. Axioms: `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`.
+
+**Not rebuilt by default.** The `KHw*` family (`KHw.hw_system`, `KHwIso.hw_system_iso`, `KHwOut.hw_output`, `KHwProg.p4mm_output_progress`…) states the system without interrupts: it holds on the version before interrupts were added (tag `v0.5-t9-abi`), but `kernel-build.sh` excludes it from the default build, because its static invariant became false with interrupts. Liveness ("every execution extends to one that writes as many characters as desired") and the cycle bound are not ported to the version with interrupts.
+
+**Axioms**: `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`; no admitted lemma among the dependencies of these theorems (`Print Assumptions`: these three standard axioms, nothing else). The repository does contain 5 `Admitted` lemmas, in modules that are imported but not used by the final theorem: `proofs/kernel/KOutQD6.v` (3), `KOutQD9.v` (1), `KOutQD9c.v` (1), abandoned proof variants (replaced by `SysInvQODC` of `KOutQD11.v`), compiled but never used. Full statement of the interrupt-free theorems and their hypotheses: [docs/j8-theoreme-final.en.md](docs/j8-theoreme-final.en.md).
 
 ## The chain
 
@@ -83,9 +85,10 @@ Even with all of this done, physics and the reference specification would remain
 ## Limits
 
 **Of the theorem**
+- **Memory isolation** (`KStepIG.hw_system_Q_iso`) **and the output log** (`KOutQD12.hw_system_Q_out_D`) with interrupts are proved without hypothesis. Liveness and the cycle bound are not ported to the version with interrupts: they hold on the interrupt-free version (`KHw*` family, tag `v0.5-t9-abi`).
 - It holds for **this image**: this kernel, these two programs and the idle loop of the third process. Another program needs its own proof.
 - The isolation proved in the execution is about **writes**. Confinement of reads and of fetch is proved locally, not in the final theorem.
-- The image **disables interrupts**: no preemption, processes yield to each other.
+- The image **arms the timer interrupt**; the timer wire is an oracle (see below): the theorems hold whatever the timer does.
 - Progress is proved in **Kami steps**. In clock cycles, only the generated Verilog is bounded (one instruction retired at least every 9 cycles): no bound on the system's response time.
 
 **Of the processor**
@@ -101,8 +104,8 @@ Even with all of this done, physics and the reference specification would remain
 **Of the project**
 - Replaying the proofs needs Linux or WSL2, ≈ 3 h and 11 GB of memory.
 - Second checker: `rocqchk` accepts each proof library: kernel (175 modules) at the latest check, other groups at the date given per line ([docs/trust-reduce/rocqchk-tout.txt](docs/trust-reduce/rocqchk-tout.txt)). Pinned environment: [env/Containerfile](env/Containerfile), image not built.
-- Licence: [Apache License 2.0](LICENSE) (free use, including commercial; patent licence included; see also [NOTICE](NOTICE)). Dependencies (CompCert, itself non-commercial, bedrock2, Kami…) keep their own licences.
-- Tooling: developed with the assistance of Claude (Anthropic); every announced result is checked by Rocq, not by trust in the assistant.
+- Licence: [Apache License 2.0](LICENSE) (free use, including commercial; patent licence included; see also [NOTICE](NOTICE)). Dependencies (CompCert, itself non-commercial, bedrock2, Kami…) keep their own licences; CompCert (INRIA): non-commercial use, commercial use under an AbsInt licence; it is not redistributed here (submodule: a mere commit pointer).
+- Tools: developed with the assistance of Claude (Anthropic); every announced result is checked by Rocq, not by trust in the assistant.
 
 ## What can still be improved
 
@@ -124,13 +127,13 @@ Irreducible: the foundry, the physics of the chip, and the fact that a reference
 
 ## Development status
 
-`main` carries the theorem above, verified in a fresh clone. Ongoing work lives on branches and enters `main` only after a fresh-clone verification:
+`main` carries the theorems above, including the output log with interrupts (no hypothesis once the KHw port is merged). Ongoing work lives on branches and enters `main` only after a fresh-clone verification:
 
 | Workstream | Status |
 |---|---|
-| Asynchronous interrupts and 64 KiB memory (`irq-phase2`) | verified in a fresh clone at `6a74c10`: 151 modules, 0 failures, only the axioms `functional_extensionality_dep` and `propositional_extensionality`; the 19 files of the "interrupts disabled" family are set aside, and with them the headline theorems above (`KHw.hw_system`, `KHwOut.hw_output`, `KHwProg.p4mm_output_progress`…), **not rebuilt on this branch**. They are replaced by isolation with interrupts (`KStepIG.hw_system_Q_iso`, proved) and the output log (`KHwOutQ.hw_system_Q_out`, under the named hypothesis `H_prol_irqoff`, not proved); liveness and the cycle bound are not rebuilt. Merge with `main`'s three-process relay in progress: `main` keeps the theorem above until the end-to-end output is ported to the relay |
+| Asynchronous interrupts and 64 KiB memory (`irq-phase2`) | in `main`: 152 modules built, 0 failures, only the axioms `propositional_extensionality`, `functional_extensionality_dep` and `eq_rect_eq`; the 19 modules of the "interrupts disabled" family (`KHw*`, `KServed`, `KSpecRun`, `KLive`, `KBound*`, `KResetN`, `KSafeN`…) are set aside from the default build. Remaining: port liveness and the cycle bound to the version with interrupts |
 | Ed25519 secure boot | signature verification proved (31,160 RV32IM bytes, 760 cross-checked tests); composition with the kernel in progress |
-| Repository checks | `claims-check`: 40 figures of `docs/tcb.md` tied to their source, 0 discrepancies (3 can only be checked in a fresh clone); mutation of the generated Verilog: 52 of 53 mutants rejected at the execute stage, the last one is equivalent |
+| Repository checks | `claims-check`: 40 figures of `docs/tcb.md` tied to their source, 0 discrepancies (3 can only be checked in a fresh clone); mutation of the generated Verilog: 52 of 53 mutants rejected at the execute stage, the last one is equivalent ([docs/mcy.en.md](docs/mcy.en.md), `scripts/mcy-top.sh`) |
 
 ## In numbers
 
@@ -150,7 +153,7 @@ Irreducible: the foundry, the physics of the chip, and the fact that a reference
 Every version is pinned in [`env/versions.env`](env/versions.env): OCaml **4.14.2**, Rocq **9.2.0** (`rocq-core` + `rocq-stdlib`) in the opam switch **`riscv-verified`**, bedrock2 `f3d6551`, CompCert 3.18 (`14d6160`), Bluespec `bsc` 2026.07.1. Never run `opam upgrade` in that switch.
 
 ```bash
-git clone https://github.com/aizelin/aizelin.git ~/risc-v
+git clone https://github.com/aizelin/aizelin-riscv.git ~/risc-v
 cd ~/risc-v
 bash env/setup-ubuntu.sh       # apt packages (asks for sudo), opam, switch riscv-verified, Rocq 9.2.0
 ```
@@ -175,7 +178,7 @@ then open `http://localhost:8765`. [Aizelin Lab](lab/README.en.md) replays a rea
 | 2. Kernel, image, final theorems | `bash scripts/kernel-build.sh ~/risc-v` | ≈ 1 h | one `Print Assumptions` per main result; summary in `~/kernel-build/kernel-build.summary`; exit code 0 |
 | 3. Fidelity of the generated Verilog | `bash scripts/fid-gen.sh --controle` | minutes | `fid_check: 24 règles, 23 traduites par tosv, 0 échec(s) de rule_ok` |
 
-By default `kernel-build.sh` skips the modules listed in `DEFAULT_EXCLUDE` at the top of the script (the `KHw*` hardware-level family, which does not build on the current `main`); `EXCLUDE="" bash scripts/kernel-build.sh ~/risc-v` tries everything. `bash scripts/kernel-build.sh --dry-run ~/risc-v` lists what would be built. Each result's axioms must match [docs/tcb.en.md](docs/tcb.en.md).
+By default `kernel-build.sh` skips the modules listed in `DEFAULT_EXCLUDE` at the top of the script (the `KHw*` hardware-level family, valid without interrupts and which does not build on the current `main`); `EXCLUDE="" bash scripts/kernel-build.sh ~/risc-v` tries everything. `bash scripts/kernel-build.sh --dry-run ~/risc-v` lists what would be built. Each result's axioms must match [docs/tcb.en.md](docs/tcb.en.md).
 
 **Quick checks** (under a minute):
 

@@ -49,7 +49,7 @@ Total 32–43 days, 4–6 weeks with parallel sessions. Parallelizable: 1, 2, 3;
 ```
 aizelin-secure-boot/
   README.md, README.en.md        status, statement, limits
-  AIZELIN_TAG                    pinned tag of aizelin/aizelin
+  AIZELIN_TAG                    pinned tag of aizelin/aizelin-riscv
   env/versions.env               Rocq, OCaml, Fiat Crypto (commit), taken from Aizelin
   deps/aizelin/                  submodule at the tag
   deps/fiat-crypto/              submodule at the commit
@@ -61,7 +61,7 @@ aizelin-secure-boot/
   scripts/                       build, fresh-clone reproduction, check-docs
   docs/                          tcb-boot.md, etat.md (bilingual)
 ```
-Aizelin is not modified from this repository: if composition requires changing the image or the kernel (RAM size, entry point), that change goes into `aizelin/aizelin` and the tag moves forward.
+Aizelin is not modified from this repository: if composition requires changing the image or the kernel (RAM size, entry point), that change goes into `aizelin/aizelin-riscv` and the tag moves forward.
 
 Sources: [Fiat Crypto README](https://github.com/mit-plv/fiat-crypto/blob/50cfe5014c6608955358cc56578a37c993d718ee/README.md), [HACL*](https://github.com/project-everest/hacl-star), [Rocq 9.2.0](https://rocq-prover.org/changelog/2026-03-30-rocq-9.2.0).
 

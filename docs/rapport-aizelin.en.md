@@ -184,4 +184,4 @@ bash scripts/demo.sh               # image, checks and Verilator simulation
 python3 scripts/check-docs.py      # check of the bilingual documentation
 ```
 
-Formal verification of `system.v` and `mkTop.v`: `scripts/formal-system.sh` (and `scripts/formal-m.sh`, `scripts/formal-sched-parts.sh`, [t6-system-formel.en.md](t6-system-formel.en.md)). The executable specification: `scripts/spec-check.sh`, `scripts/spec-random.sh` ([spec-executable.en.md](spec-executable.en.md)). Sail: [spec-sail.en.md](spec-sail.en.md). The ASIC study: § 9 of [j9-asic.en.md](j9-asic.en.md). The repository is `github.com/aizelin/aizelin`.
+Formal verification of `system.v` and `mkTop.v`: `scripts/formal-system.sh` (and `scripts/formal-m.sh`, `scripts/formal-sched-parts.sh`, [t6-system-formel.en.md](t6-system-formel.en.md)). The executable specification: `scripts/spec-check.sh`, `scripts/spec-random.sh` ([spec-executable.en.md](spec-executable.en.md)). Sail: [spec-sail.en.md](spec-sail.en.md). The ASIC study: § 9 of [j9-asic.en.md](j9-asic.en.md). The repository is `github.com/aizelin/aizelin-riscv`.

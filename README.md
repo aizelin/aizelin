@@ -9,7 +9,7 @@
 ![RISC-V RV32IM Zicsr](https://img.shields.io/badge/RISC--V-RV32IM__Zicsr-283272)
 ![Rocq 9.2](https://img.shields.io/badge/Rocq-9.2-c2410c)
 ![Axiomes : 3 standard](https://img.shields.io/badge/axiomes-3%20standard-2e7d32)
-![Admis : 0](https://img.shields.io/badge/lemmes%20admis-0-2e7d32)
+![Admis : 0 dans les dépendances des théorèmes finaux](https://img.shields.io/badge/admis%20dans%20les%20th%C3%A9or%C3%A8mes%20finaux-0-2e7d32)
 ![FPGA ECP5](https://img.shields.io/badge/FPGA-ECP5--85k-555555)
 ![ASIC sky130 (étude)](https://img.shields.io/badge/ASIC-sky130%20(%C3%A9tude)-555555)
 
@@ -25,17 +25,19 @@ La preuve s'arrête quelque part, et ce README dit où. La liste de référence 
 
 ## Le théorème
 
-> **Depuis la mise sous tension, avec l'image réelle en mémoire, toute exécution du processeur pipeliné est celle d'un système sûr : aucun processus n'écrit dans la mémoire d'un autre, le port de sortie ne reçoit qu'un préfixe de « Hello from CompCert » répété, et toute exécution se prolonge en une exécution qui en écrit autant de caractères qu'on veut.**
+> **Depuis la mise sous tension, avec l'image réelle en mémoire et les interruptions du minuteur armées, toute exécution du processeur pipeliné est celle d'un système où aucun processus n'écrit dans la mémoire d'un autre (sans hypothèse) et où le port de sortie ne reçoit qu'un préfixe du message répété (sans hypothèse).**
 
 | Énoncé Rocq | Ce qu'il dit |
 |---|---|
-| `KHw.hw_system` | toute trace du processeur Kami `p4mm` depuis le reset est le journal d'une machine qui satisfait l'invariant du système |
-| `KHwIso.hw_system_iso` | dans chaque phase, aucun processus n'écrit dans la RAM d'un autre |
-| `KHwOut.hw_output` | le port 0x1001200c ne reçoit qu'un préfixe du message répété, rien d'autre |
-| `KHwProg.p4mm_output_progress` | toute trace se prolonge en une trace qui écrit au moins `n` caractères, pour tout `n` |
-| `KFinalC.system_from_reset_C` | partie logicielle : depuis le reset, toute exécution traverse `boot.s` et enchaîne autant de phases complètes qu'on veut |
+| `KStepIG.hw_system_Q_iso` | toute trace du processeur Kami `p4mm` depuis le reset, interruptions armées, est le journal d'une machine dont chaque phase n'écrit, au-dessus de `pr_lo`, que dans la pile de son propre processus ; **aucune hypothèse** |
+| `KOutQD12.hw_system_Q_out_D` | sans hypothèse : le journal de sortie (port 0x1001200c) est un préfixe du message répété |
+| `KFinalC.system_from_reset_C` | partie logicielle : depuis le reset, toute exécution traverse `boot.s` et enchaîne autant de phases complètes qu'on veut ; prémisses : `hw_okM h` (matériel bien formé) et `regs_initialized regs` (registres définis) ; axiomes : `propositional_extensionality`, `functional_extensionality_dep` |
 
-**Axiomes** : `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq` ; aucun lemme admis. Énoncé complet et hypothèses : [docs/j8-theoreme-final.md](docs/j8-theoreme-final.md).
+L'ancien énoncé `KHwOutQ.hw_system_Q_out` portait une hypothèse nommée, `H_prol_irqoff` (un prologue du producteur interrompu avant le premier envoi sort de l'invariant de régime). Le port KHw la supprime : l'invariant `SysInvQOD` (`QOfinD := QOfin ∨ AX0 ∨ AXs`) couvre ce prologue, et `hw_system_Q_out_D` n'a plus d'hypothèse. Axiomes : `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`.
+
+**Non reconstruits par défaut.** La famille `KHw*` (`KHw.hw_system`, `KHwIso.hw_system_iso`, `KHwOut.hw_output`, `KHwProg.p4mm_output_progress`…) énonce le système sans interruptions : elle vaut sur la version antérieure à l'ajout des interruptions (tag `v0.5-t9-abi`), mais `kernel-build.sh` l'exclut du build par défaut, car son invariant statique est devenu faux avec les interruptions. Vivacité (« toute exécution se prolonge en une exécution qui écrit autant de caractères qu'on veut ») et borne en cycles ne sont pas portées sur la version avec interruptions.
+
+**Axiomes** : `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq` ; aucun lemme admis dans les dépendances de ces théorèmes (`Print Assumptions` : ces trois axiomes standard, rien d'autre). Le dépôt contient pourtant 5 lemmes `Admitted`, dans des modules importés mais non utilisés par le théorème final : `proofs/kernel/KOutQD6.v` (3), `KOutQD9.v` (1), `KOutQD9c.v` (1), variantes de preuve abandonnées (remplacées par `SysInvQODC` de `KOutQD11.v`), compilées mais jamais utilisées. Énoncé complet des théorèmes sans interruptions et de leurs hypothèses : [docs/j8-theoreme-final.md](docs/j8-theoreme-final.md).
 
 ## La chaîne
 
@@ -83,9 +85,10 @@ Même tout cela fait, il resterait la physique et la spécification de référen
 ## Limites
 
 **Du théorème**
+- **L'isolation mémoire** (`KStepIG.hw_system_Q_iso`) **et le journal de sortie** (`KOutQD12.hw_system_Q_out_D`) avec interruptions sont démontrés sans hypothèse. Vivacité et borne en cycles ne sont pas portées sur la version avec interruptions : elles valent sur la version sans interruptions (famille `KHw*`, tag `v0.5-t9-abi`).
 - Il vaut pour **cette image** : ce noyau, ces deux programmes et la boucle oisive du troisième processus. Un autre programme demande sa propre preuve.
 - L'isolation démontrée dans l'exécution porte sur les **écritures**. Le confinement des lectures et du fetch est démontré localement, pas dans le théorème final.
-- L'image **désactive les interruptions** : pas de préemption, les processus se passent la main.
+- L'image **arme l'interruption du minuteur** ; le fil du minuteur est un oracle (voir plus bas) : les théorèmes valent quoi que fasse le minuteur.
 - La progression est prouvée en **pas de Kami**. En cycles d'horloge, seul le Verilog engendré est borné (une instruction retirée au moins tous les 9 cycles) : aucune borne sur le temps de réponse du système.
 
 **Du processeur**
@@ -101,7 +104,7 @@ Même tout cela fait, il resterait la physique et la spécification de référen
 **Du projet**
 - Reproduire les preuves demande Linux ou WSL2, ≈ 3 h et 11 Go de mémoire.
 - Second vérificateur : `rocqchk` accepte chaque bibliothèque de preuves : noyau (175 modules) au dernier contrôle, autres groupes à la date indiquée par ligne ([docs/trust-reduce/rocqchk-tout.txt](docs/trust-reduce/rocqchk-tout.txt)). Environnement figé : [env/Containerfile](env/Containerfile), image non construite.
-- Licence : [Apache License 2.0](LICENSE) (usage libre, y compris commercial ; licence de brevets incluse ; voir aussi [NOTICE](NOTICE)). Les dépendances (CompCert, lui non commercial, bedrock2, Kami…) gardent leurs licences.
+- Licence : [Apache License 2.0](LICENSE) (usage libre, y compris commercial ; licence de brevets incluse ; voir aussi [NOTICE](NOTICE)). Les dépendances (CompCert, lui non commercial, bedrock2, Kami…) gardent leurs licences ; CompCert (INRIA) : usage non commercial, usage commercial sous licence AbsInt ; il n'est pas redistribué ici (sous-module : simple pointeur de commit).
 - Outils : développé avec l'assistance de Claude (Anthropic) ; chaque résultat annoncé est vérifié par Rocq, non par confiance dans l'assistant.
 
 ## Ce qui peut encore être amélioré
@@ -124,13 +127,13 @@ Irréductible : la fonderie, la physique de la puce, et le fait qu'une spécific
 
 ## État du développement
 
-`main` porte le théorème ci-dessus, vérifié en clone neuf. Les chantiers en cours vivent sur des branches et n'entrent dans `main` qu'après vérification en clone neuf :
+`main` porte les théorèmes ci-dessus, dont le journal de sortie avec interruptions (sans hypothèse après fusion du port KHw). Les chantiers en cours vivent sur des branches et n'entrent dans `main` qu'après vérification en clone neuf :
 
 | Chantier | État |
 |---|---|
-| Interruptions asynchrones et mémoire de 64 Kio (`irq-phase2`) | vérifié en clone neuf à `6a74c10` : 151 modules, 0 échec, seuls axiomes `functional_extensionality_dep` et `propositional_extensionality` ; les 19 fichiers de la famille « interruptions désactivées » sont écartés, et avec eux les théorèmes de tête ci-dessus (`KHw.hw_system`, `KHwOut.hw_output`, `KHwProg.p4mm_output_progress`…), **non reconstruits sur cette branche**. Les remplacent l'isolation avec interruptions (`KStepIG.hw_system_Q_iso`, prouvée) et le journal de sortie (`KHwOutQ.hw_system_Q_out`, sous l'hypothèse nommée `H_prol_irqoff`, non démontrée) ; vivacité et borne en cycles ne sont pas reconstruites. Fusion avec le relais à trois processus de `main` en cours : `main` garde le théorème ci-dessus tant que la sortie de bout en bout n'est pas portée au relais |
+| Interruptions asynchrones et mémoire de 64 Kio (`irq-phase2`) | dans `main` : 152 modules construits, 0 échec, seuls axiomes `propositional_extensionality`, `functional_extensionality_dep` et `eq_rect_eq` ; les 19 modules de la famille « interruptions désactivées » (`KHw*`, `KServed`, `KSpecRun`, `KLive`, `KBound*`, `KResetN`, `KSafeN`…) sont écartés du build par défaut. Reste à faire : reporter vivacité et borne en cycles sur la version avec interruptions |
 | Démarrage sécurisé Ed25519 | vérification de signature prouvée (31 160 octets RV32IM, 760 tests croisés) ; composition avec le noyau en cours |
-| Contrôles du dépôt | `claims-check` : 40 chiffres de `docs/tcb.md` liés à leur source, 0 écart (3 se vérifient seulement en clone neuf) ; mutation du Verilog engendré : 52 mutants sur 53 rejetés à l'étage d'exécution, le dernier est équivalent |
+| Contrôles du dépôt | `claims-check` : 40 chiffres de `docs/tcb.md` liés à leur source, 0 écart (3 se vérifient seulement en clone neuf) ; mutation du Verilog engendré : 52 mutants sur 53 rejetés à l'étage d'exécution, le dernier est équivalent ([docs/mcy.md](docs/mcy.md), `scripts/mcy-top.sh`) |
 
 ## En chiffres
 
@@ -150,7 +153,7 @@ Irréductible : la fonderie, la physique de la puce, et le fait qu'une spécific
 Toutes les versions sont épinglées dans [`env/versions.env`](env/versions.env) : OCaml **4.14.2**, Rocq **9.2.0** (`rocq-core` + `rocq-stdlib`) dans le switch opam **`riscv-verified`**, bedrock2 `f3d6551`, CompCert 3.18 (`14d6160`), Bluespec `bsc` 2026.07.1. Ne jamais lancer `opam upgrade` dans ce switch.
 
 ```bash
-git clone https://github.com/aizelin/aizelin.git ~/risc-v
+git clone https://github.com/aizelin/aizelin-riscv.git ~/risc-v
 cd ~/risc-v
 bash env/setup-ubuntu.sh       # paquets apt (demande sudo), opam, switch riscv-verified, Rocq 9.2.0
 ```
@@ -175,7 +178,7 @@ puis ouvrir `http://localhost:8765`. [Aizelin Lab](lab/README.md) rejoue une ex�
 | 2. Noyau, image, théorèmes finaux | `bash scripts/kernel-build.sh ~/risc-v` | ≈ 1 h | un `Print Assumptions` par résultat principal ; résumé dans `~/kernel-build/kernel-build.summary` ; code de sortie 0 |
 | 3. Fidélité du Verilog engendré | `bash scripts/fid-gen.sh --controle` | quelques minutes | `fid_check: 24 règles, 23 traduites par tosv, 0 échec(s) de rule_ok` |
 
-Par défaut, `kernel-build.sh` saute les modules de `DEFAULT_EXCLUDE`, en tête du script (la famille `KHw*` du niveau matériel, qui ne se construit pas sur le `main` actuel) ; `EXCLUDE="" bash scripts/kernel-build.sh ~/risc-v` tente tout. `bash scripts/kernel-build.sh --dry-run ~/risc-v` liste ce qui serait construit. Les axiomes de chaque résultat doivent correspondre à [docs/tcb.md](docs/tcb.md).
+Par défaut, `kernel-build.sh` saute les modules de `DEFAULT_EXCLUDE`, en tête du script (la famille `KHw*` du niveau matériel, valable sans interruptions et qui ne se construit pas sur le `main` actuel) ; `EXCLUDE="" bash scripts/kernel-build.sh ~/risc-v` tente tout. `bash scripts/kernel-build.sh --dry-run ~/risc-v` liste ce qui serait construit. Les axiomes de chaque résultat doivent correspondre à [docs/tcb.md](docs/tcb.md).
 
 **Contrôles rapides** (moins d'une minute) :
 
