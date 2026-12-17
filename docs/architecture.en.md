@@ -7,7 +7,7 @@ The layers, where they live in the repository, and what links them. The unproved
 ## Layers
 
 ```
-C programs: producer, consumer
+User programs: producer and consumer (C), relay (assembly)
     │  CompCert, as, ld: not linked to the proof; the proof is about the machine code
 bedrock2 microkernel, assembly trap stubs, boot.s
     │  proved bedrock2 compiler; stubs and boot.s proved on the ISA
@@ -28,7 +28,7 @@ The final theorem, `KHw.hw_system`, covers everything above the Kami processor, 
 
 | Layer | Where in the repository | Guarantee |
 |---|---|---|
-| User programs | `sw/user/` (`producer.c`, `consumer.c`, `sys.s`, `crt0.s`); `proofs/user/`, `proofs/compcert-bridge/` | proved on the machine code (`KernelUSys.user_UT`); CompCert's `Asm` semantics is not linked to riscv-coq |
+| User programs | `sw/user/` (`producer.c`, `consumer-relais.c` (image), `relay.s`, `sys.s`, `crt0.s`); `proofs/user/`, `proofs/compcert-bridge/` | proved on the machine code (`KernelUSys.user_UT`); CompCert's `Asm` semantics is not linked to riscv-coq |
 | Microkernel | `proofs/kernel/Kernel.v`, `AbsKernel.v`; stubs: `proofs/priv/KernelEntry.v`, `KernelExit.v`, `KernelTramp.v` | proved against `AbsKernel.step`, compiled by `compiler_correct_wp`; stubs proved on the ISA |
 | Boot and image | `sw/boot/`; `proofs/priv/KernelBoot.v`; `proofs/kernel/KImage*.v` | proved on the bytes of the image; the `.hex` → Rocq transcription is checked by a script |
 | Final theorem | `proofs/kernel/KHw*.v`, `KFinalC.v` | proved, three standard axioms |
@@ -45,12 +45,12 @@ Kami `p4mm`: 4-stage pipeline, RV32IM + Zicsr, M and U modes, 4-entry PMP on dat
 
 ## Kernel and processes
 
-Static kernel, two processes, no allocation. Three system calls: `sys_send`, `sys_recv`, `sys_yield`. No preemption: the image disables interrupts, and the processes hand over with `sys_yield`. On every kernel exit, the exit stub sets the PMP for the process that resumes.
+Static kernel, three processes (producer, consumer and relay: the message goes from the producer to the relay, then to the consumer; round robin 0, 1, 2), no allocation. Three system calls: `sys_send`, `sys_recv`, `sys_yield`. No preemption: the image disables interrupts, and every system call hands over (the relay does not call `sys_yield`). On every kernel exit, the exit stub sets the PMP for the process that resumes.
 
 ## Interfaces between layers
 
 - **System call.** `ecall` from U mode; number in `a7`, endpoint in `a0`, value in `a1` (`sw/user/sys.s`). Convention and what is established about it: [t9-abi.en.md](t9-abi.en.md).
-- **Memory map.** Boot code, stubs, kernel and its data below `0x2000`; producer code at `0x2000`, consumer code at `0x3000`; stacks with tops at `0x6000` and `0x8000`. Fixed by `sw/boot/boot.s` and the linker scripts in `sw/user/`.
+- **Memory map.** Boot code, stubs, kernel and its data below `0x1C00`; relay code at `0x1C00` (no stack, no memory access); producer code at `0x2000`, consumer code at `0x3000`; stacks with tops at `0x6000` (producer) and `0x8000` (consumer). Fixed by `sw/boot/boot.s` and the linker scripts in `sw/user/`.
 - **Output.** The consumer writes to the MMIO port `0x1001200c`; `KHwOut.hw_output` is about the log of that port.
 - **Kernel ↔ abstract specification.** `AbsKernel.step` is the reference for the kernel; every pass through the kernel is linked to it.
 - **Software ↔ hardware.** The specification (riscv-coq + `proofs/priv/`) is the only interface: the software is proved against it, the Kami processor refines it.

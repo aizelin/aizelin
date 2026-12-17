@@ -19,7 +19,7 @@
 
 ---
 
-Aizelin est une pile complète : un **processeur RISC-V pipeliné** décrit en Kami et prouvé conforme à l'ISA, un **micronoyau** bedrock2 prouvé contre sa spécification, **deux programmes C** compilés par CompCert dont le code machine est prouvé sûr (le noyau ordonnance trois processus : ces deux programmes et une boucle oisive), et l'**image réelle** qui les assemble, prouvée octet par octet depuis la mise sous tension. Le processeur est extrait en Verilog, synthétisé pour un FPGA ECP5 et étudié en ASIC sky130.
+Aizelin est une pile complète : un **processeur RISC-V pipeliné** décrit en Kami et prouvé conforme à l'ISA, un **micronoyau** bedrock2 prouvé contre sa spécification, **deux programmes C** compilés par CompCert dont le code machine est prouvé sûr (le noyau ordonnance trois processus : ces deux programmes et un relais en assembleur, qui transporte le message du producteur au consommateur), et l'**image réelle** qui les assemble, prouvée octet par octet depuis la mise sous tension. Le processeur est extrait en Verilog, synthétisé pour un FPGA ECP5 et étudié en ASIC sky130.
 
 La preuve s'arrête quelque part, et ce README dit où. La liste de référence de ce qui est supposé sans être démontré est [docs/tcb.md](docs/tcb.md).
 
@@ -86,7 +86,7 @@ Même tout cela fait, il resterait la physique et la spécification de référen
 
 **Du théorème**
 - **L'isolation mémoire** (`KStepIG.hw_system_Q_iso`) **et le journal de sortie** (`KOutQD12.hw_system_Q_out_D`) avec interruptions sont démontrés sans hypothèse. Vivacité et borne en cycles ne sont pas portées sur la version avec interruptions : elles valent sur la version sans interruptions (famille `KHw*`, tag `v0.5-t9-abi`).
-- Il vaut pour **cette image** : ce noyau, ces deux programmes et la boucle oisive du troisième processus. Un autre programme demande sa propre preuve.
+- Il vaut pour **cette image** : ce noyau, ces deux programmes et la relais du troisième processus. Un autre programme demande sa propre preuve.
 - L'isolation démontrée dans l'exécution porte sur les **écritures**. Le confinement des lectures et du fetch est démontré localement, pas dans le théorème final.
 - L'image **arme l'interruption du minuteur** ; le fil du minuteur est un oracle (voir plus bas) : les théorèmes valent quoi que fasse le minuteur.
 - La progression est prouvée en **pas de Kami**. En cycles d'horloge, seul le Verilog engendré est borné (une instruction retirée au moins tous les 9 cycles) : aucune borne sur le temps de réponse du système.

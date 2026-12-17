@@ -19,7 +19,7 @@
 
 ---
 
-Aizelin is a complete stack: a **pipelined RISC-V processor** described in Kami and proved to conform to the ISA, a bedrock2 **microkernel** proved against its specification, **two C programs** compiled by CompCert whose machine code is proved safe (the kernel schedules three processes: these two programs and an idle loop), and the **actual image** that assembles them, proved byte by byte from power-on. The processor is extracted to Verilog, synthesised for an ECP5 FPGA and studied as a sky130 ASIC.
+Aizelin is a complete stack: a **pipelined RISC-V processor** described in Kami and proved to conform to the ISA, a bedrock2 **microkernel** proved against its specification, **two C programs** compiled by CompCert whose machine code is proved safe (the kernel schedules three processes: these two programs and an assembly relay that carries the message from the producer to the consumer), and the **actual image** that assembles them, proved byte by byte from power-on. The processor is extracted to Verilog, synthesised for an ECP5 FPGA and studied as a sky130 ASIC.
 
 The proof stops somewhere, and this README says where. The reference list of what is assumed without proof is [docs/tcb.en.md](docs/tcb.en.md).
 
@@ -86,7 +86,7 @@ Even with all of this done, physics and the reference specification would remain
 
 **Of the theorem**
 - **Memory isolation** (`KStepIG.hw_system_Q_iso`) **and the output log** (`KOutQD12.hw_system_Q_out_D`) with interrupts are proved without hypothesis. Liveness and the cycle bound are not ported to the version with interrupts: they hold on the interrupt-free version (`KHw*` family, tag `v0.5-t9-abi`).
-- It holds for **this image**: this kernel, these two programs and the idle loop of the third process. Another program needs its own proof.
+- It holds for **this image**: this kernel, these two programs and the relay of the third process. Another program needs its own proof.
 - The isolation proved in the execution is about **writes**. Confinement of reads and of fetch is proved locally, not in the final theorem.
 - The image **arms the timer interrupt**; the timer wire is an oracle (see below): the theorems hold whatever the timer does.
 - Progress is proved in **Kami steps**. In clock cycles, only the generated Verilog is bounded (one instruction retired at least every 9 cycles): no bound on the system's response time.
