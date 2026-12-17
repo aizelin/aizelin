@@ -132,6 +132,8 @@ python3 -m http.server 8765 --directory lab
 
 Then open `http://localhost:8765/#en`: the example trace `traces/demo.trace` loads by itself. To write and simulate your own programs with the replay against the specification and Sail, serve the page with `scripts/lab-serve.py` instead (see *Your program*). When opening `index.html` directly (`file://`), the browser refuses to read the trace by itself: use the “Open a trace” button or drag and drop the file. Nothing is sent out of the browser.
 
+Network: the page loads its fonts (Geist, Geist Mono, Bricolage Grotesque) from Google Fonts when opened, which contacts a third party; offline or blocked, they are replaced by the system fonts (`--sans`, `--mono`, `--display` in `lab.css`) and nothing else changes. No other request leaves the page by itself (the links to GitHub act only on click).
+
 Shortcuts: space (play, pause), ← and → (one instruction), Shift+← and Shift+→ (previous or next character).
 
 ## Producing a trace

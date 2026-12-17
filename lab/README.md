@@ -132,6 +132,8 @@ python3 -m http.server 8765 --directory lab
 
 Puis ouvrir `http://localhost:8765` (ou `http://localhost:8765/#en` en anglais) : la trace d'exemple `traces/demo.trace` se charge seule. Pour écrire et simuler ses propres programmes, servir plutôt la page par `scripts/lab-serve.py` (voir *Votre programme*). En ouvrant `index.html` directement (`file://`), le navigateur refuse de lire la trace d'office : utiliser le bouton « Ouvrir une trace » ou glisser-déposer le fichier. Rien n'est envoyé hors du navigateur.
 
+Réseau : la page charge ses polices (Geist, Geist Mono, Bricolage Grotesque) depuis Google Fonts à l'ouverture, ce qui contacte un tiers ; hors ligne ou bloquées, elles sont remplacées par les polices du système (`--sans`, `--mono`, `--display` de `lab.css`) et rien d'autre ne change. Aucune autre requête vers l'extérieur ne part d'elle-même (les liens vers GitHub n'agissent qu'au clic).
+
 Raccourcis : espace (lecture, pause), ← et → (une instruction), Maj+← et Maj+→ (caractère précédent ou suivant).
 
 ## Produire une trace
