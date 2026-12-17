@@ -32,6 +32,6 @@ def pmpany_user(ctx):
 PREDICATES = [
     Pred("ArmedHW_user", "proofs/kernel/KStepIC.v:48-49 (ArmedHW), 58-60 (ArmedS) ; cfgP0 : proofs/priv/KernelPmpProc.v:21", armed_user,
          known="ArmedS n'est qu'une prémisse sur l'état de départ (Good2LAr_ArmedS, KOutQP.v:76), pas un invariant"),
-    Pred("ArmedHW_user_cur0", "proofs/kernel/KStepIC.v:48-49 ; usages RISC-V-portkhw-d:proofs/kernel/KOutQD6.v:85-90, KOutQD10.v:54", armed_user_cur0),
+    Pred("ArmedHW_user_cur0", "proofs/kernel/KStepIC.v:48-49 ; usages proofs/kernel/KOutQD6.v:85-90, KOutQD10.v:54", armed_user_cur0),
     Pred("PmpAny_user", "proofs/priv/KernelUProd.v:40 (PmpAny)", pmpany_user),
 ]

@@ -27,4 +27,4 @@ def axs(ctx):
         return "cur = %d hors de 0..2" % k
 
 
-PREDICATES = [Pred("AXs_or_prolog", "RISC-V-portkhw-d:proofs/kernel/KOutQD.v:58-81 (ProdSavedX, QXfld, AXsInfo, AXs) ; KUConProlQI.v:135 (QInfoAX) ; QOfinD KOutQD6.v:52 (même arbre portkhw-d)", axs)]
+PREDICATES = [Pred("AXs_or_prolog", "proofs/kernel/KOutQD.v:58-81 (ProdSavedX, QXfld, AXsInfo, AXs) ; KUConProlQI.v:135 (QInfoAX) ; QOfinD KOutQD6.v:52", axs)]

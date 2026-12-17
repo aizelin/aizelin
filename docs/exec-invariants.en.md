@@ -28,8 +28,8 @@ Exit code 1 if a predicate breaks, except expected breaks (field `known`: `stati
 | `HiNone_access` | `KMemHi.v` l.86, 99; `KChain8.v` l.99: no access outside RAM and the port | holds |
 | `PmpAny_user` | `KernelUProd.v` l.40: pmpcfg0 ∈ {cfgP0, cfgP1, cfgP2} in U mode | holds |
 | `ArmedHW_user` | `KStepIC.v` l.48-49, 58 (`ArmedHW`, `ArmedS`): pmpcfg0 = cfgP0, MEIE = 0, mtvec mode = 0, in every user state | breaks at step 355: pmpcfg0 = cfgP1 while the consumer (`cur` = 1) runs. `ArmedS` is therefore not true of every user state |
-| `ArmedHW_user_cur0` | same statement, restricted to `cur` = 0 (only use: `KOutQD6.v` l.85-90, `KOutQD10.v` l.54 in the `RISC-V-portkhw-d` tree) | holds |
-| `AXs_or_prolog` | `KOutQD.v` l.58-81 (`ProdSavedX`, `QXfld`, `AXsInfo`, `AXs`) and `QInfoAX` (`KUConProlQI.v` l.135), `RISC-V-portkhw-d` tree, read-only | holds (see below) |
+| `ArmedHW_user_cur0` | same statement, restricted to `cur` = 0 (only use: `KOutQD6.v` l.85-90, `KOutQD10.v` l.54 in `proofs/kernel/`) | holds |
+| `AXs_or_prolog` | `KOutQD.v` l.58-81 (`ProdSavedX`, `QXfld`, `AXsInfo`, `AXs`) and `QInfoAX` (`KUConProlQI.v` l.135), in `proofs/kernel/` | holds (see below) |
 
 `AXs_or_prolog`: at each `mret` to U mode, while the output port is empty and the producer has not made its `ecall` at 0x2074, either `cur` ∈ {1, 2} and the producer's saved pc (context 0, word 32, at 0x840 + 128) lies in 0x2000..0x2078, or `cur` = 0 and the pc lies in the prologue. Not translated: `Dyn`, the empty queues (`q0of`, `q1of`), `RchX`, `CfgInj`. Result: 66 `at:K` scenarios (K from 25 to 220, 30,000 steps), 6 of which actually take the prologue interrupt; no counterexample. Only the prologue runs with MTIE = 1: interrupts are possible there only in a short window.
 

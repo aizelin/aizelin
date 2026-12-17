@@ -28,8 +28,8 @@ Code de sortie 1 si un prédicat casse, hors casses attendues (champ `known` : `
 | `HiNone_access` | `KMemHi.v` l.86, 99 ; `KChain8.v` l.99 : aucun accès hors de la RAM et du port | tient |
 | `PmpAny_user` | `KernelUProd.v` l.40 : pmpcfg0 ∈ {cfgP0, cfgP1, cfgP2} en mode U | tient |
 | `ArmedHW_user` | `KStepIC.v` l.48-49, 58 (`ArmedHW`, `ArmedS`) : pmpcfg0 = cfgP0, MEIE = 0, mode de mtvec = 0, dans tout état utilisateur | casse au pas 355 : pmpcfg0 = cfgP1 quand le consommateur (`cur` = 1) tourne. `ArmedS` n'est donc pas vrai de tout état utilisateur |
-| `ArmedHW_user_cur0` | même énoncé, restreint à `cur` = 0 (seul usage : `KOutQD6.v` l.85-90, `KOutQD10.v` l.54 dans l'arbre `RISC-V-portkhw-d`) | tient |
-| `AXs_or_prolog` | `KOutQD.v` l.58-81 (`ProdSavedX`, `QXfld`, `AXsInfo`, `AXs`) et `QInfoAX` (`KUConProlQI.v` l.135), arbre `RISC-V-portkhw-d`, lecture seule | tient (voir ci-dessous) |
+| `ArmedHW_user_cur0` | même énoncé, restreint à `cur` = 0 (seul usage : `KOutQD6.v` l.85-90, `KOutQD10.v` l.54 dans `proofs/kernel/`) | tient |
+| `AXs_or_prolog` | `KOutQD.v` l.58-81 (`ProdSavedX`, `QXfld`, `AXsInfo`, `AXs`) et `QInfoAX` (`KUConProlQI.v` l.135), dans `proofs/kernel/` | tient (voir ci-dessous) |
 
 `AXs_or_prolog` : à chaque `mret` vers le mode U, tant que le port de sortie est vide et que le producteur n'a pas fait son `ecall` de 0x2074, soit `cur` ∈ {1, 2} et le pc sauvé du producteur (contexte 0, mot 32, à 0x840 + 128) est dans 0x2000..0x2078, soit `cur` = 0 et le pc est dans le prologue. Non traduits : `Dyn`, les files vides (`q0of`, `q1of`), `RchX`, `CfgInj`. Résultat : 66 scénarios `at:K` (K de 25 à 220, 30 000 pas), dont 6 où l'interruption du prologue est effectivement prise ; aucun contre-exemple. Seul le prologue tourne avec MTIE = 1 : les interruptions n'y sont possibles que dans une courte fenêtre.
 
