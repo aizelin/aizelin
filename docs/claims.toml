@@ -1,5 +1,5 @@
 # Chiffres de bilan de docs/tcb.md, chacun lié à une commande rejouable.
-# cmd : liste blanche (grep, wc, git ls-files/log, python -c, ...) ; la première valeur numérique de la sortie est comparée.
+# cmd : liste blanche (grep, wc, git ls-files/log, python3 -c, ...) ; la première valeur numérique de la sortie est comparée.
 # {kb} : kernel-build.summary d'un clone neuf construit (variable CLAIMS_KB).
 
 [[claim]]
@@ -35,7 +35,7 @@ id = "fid-regles"
 file = "docs/tcb.md"
 quote = "24 règles sur 24 égales à celles de Kami"
 expected = 24
-cmd = "python -c \"import re;print(len(re.search(r'RULES:-([^}]*)',open('scripts/fid-all.sh').read()).group(1).split()))\""
+cmd = "python3 -c \"import re;print(len(re.search(r'RULES:-([^}]*)',open('scripts/fid-all.sh').read()).group(1).split()))\""
 
 [[claim]]
 id = "postpnr-cycles"
@@ -49,7 +49,7 @@ id = "borne-9x12480"
 file = "docs/tcb.md"
 quote = "`9 · 12 480 = 112 320` cycles"
 expected = 112320
-cmd = "python -c \"print(9*12480)\""
+cmd = "python3 -c \"print(9*12480)\""
 
 [[claim]]
 id = "borne-12480-t14"
@@ -63,7 +63,7 @@ id = "plage-uart"
 file = "docs/tcb.md"
 quote = "`[0x6000, 0x10013000)` (268 488 704 octets)"
 expected = 268488704
-cmd = "python -c \"print(0x10013000-0x6000)\""
+cmd = "python3 -c \"print(0x10013000-0x6000)\""
 
 [[claim]]
 id = "tcb-lignes-ecarts"
@@ -168,7 +168,7 @@ id = "sail-20-restantes"
 file = "README.md"
 quote = "les 20 instructions restantes"
 expected = 20
-cmd = 'python -c "print(57-37)"'
+cmd = 'python3 -c "print(57-37)"'
 
 [[claim]]
 id = "sail-20-readme"
@@ -196,7 +196,7 @@ id = "random-1100"
 file = "README.md"
 quote = "1 100 programmes aléatoires rejoués sans écart"
 expected = 1100
-cmd = "python -c \"print(int(__import__('re').search(r'([0-9] [0-9]{3}) programmes al',open('README.md',encoding='utf-8').read()).group(1).replace(' ','')))\""
+cmd = "python3 -c \"print(int(__import__('re').search(r'([0-9] [0-9]{3}) programmes al',open('README.md',encoding='utf-8').read()).group(1).replace(' ','')))\""
 
 [[claim]]
 id = "fid-24-readme"
@@ -231,7 +231,7 @@ id = "die-mm2"
 file = "README.md"
 quote = "5,83 mm²"
 expected = 5.83
-cmd = "python -c \"print(3.075*1.895)\""
+cmd = "python3 -c \"print(3.075*1.895)\""
 tol = 0.01
 
 [[claim]]
@@ -253,7 +253,7 @@ id = "t14-borne-B"
 file = "docs/t14-borne-cycles.md"
 quote = "B = 4 · (17 + Bk_img) = 12 480, Bk_img = 3 103"
 expected = 12480
-cmd = "python -c \"print(4*(17+3103))\""
+cmd = "python3 -c \"print(4*(17+3103))\""
 
 [[claim]]
 id = "t14-caractere-4255"
@@ -267,7 +267,7 @@ id = "stack-8204"
 file = "docs/tcb.md"
 quote = "seuls 8 204 y sont câblés : sa pile (8 192) et trois registres GPIO (12)"
 expected = 8204
-cmd = "python -c \"print(8192+12)\""
+cmd = "python3 -c \"print(8192+12)\""
 
 [[claim]]
 id = "t8-ecart-n3"
@@ -281,4 +281,4 @@ id = "docs-courts-tcb-ecarts-fr-en"
 file = "docs/tcb.en.md"
 quote = "T1..T16 identiques"
 expected = 0
-cmd = "python -c \"import re;f=lambda p:len(re.findall(r'^[|] T[0-9]+ ',open(p,encoding='utf-8').read(),re.M));print(f('docs/tcb.md')-f('docs/tcb.en.md'))\""
+cmd = "python3 -c \"import re;f=lambda p:len(re.findall(r'^[|] T[0-9]+ ',open(p,encoding='utf-8').read(),re.M));print(f('docs/tcb.md')-f('docs/tcb.en.md'))\""
