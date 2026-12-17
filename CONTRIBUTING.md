@@ -24,4 +24,4 @@ Elles valent pour tout changement du dépôt. Une *issue* qui montre qu'une règ
 
 ## Construire et contrôler
 
-Voir [README.md](README.md#démarrer) et [docs/setup-wsl.md](docs/setup-wsl.md). Cloner sous l'ext4 de WSL, jamais sous `/mnt/c`. Contrôles légers rejoués par la CI : `python3 scripts/check-docs.py` et les tâches SymbiYosys rapides. Les gros calculs (noyau complet, environ 1 h ; reproduction complète, environ 3 h) se lancent à la main.
+Voir [README.md](README.md#installation) et [docs/setup-wsl.md](docs/setup-wsl.md). Cloner sous l'ext4 de WSL, jamais sous `/mnt/c`. Contrôles légers rejoués par la CI : `python3 scripts/check-docs.py` et les tâches SymbiYosys rapides. Les gros calculs (noyau complet, environ 1 h ; reproduction complète, environ 3 h) se lancent à la main.

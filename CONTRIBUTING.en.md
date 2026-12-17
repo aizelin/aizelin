@@ -24,4 +24,4 @@ They apply to every change to the repository. An *issue* showing that a rule is 
 
 ## Building and checking
 
-See [README.en.md](README.en.md#getting-started) and [docs/setup-wsl.en.md](docs/setup-wsl.en.md). Clone under WSL's ext4, never under `/mnt/c`. Light checks replayed by CI: `python3 scripts/check-docs.py` and the fast SymbiYosys tasks. Heavy computations (full kernel, about 1 h; full reproduction, about 3 h) are run by hand.
+See [README.en.md](README.en.md#installation) and [docs/setup-wsl.en.md](docs/setup-wsl.en.md). Clone under WSL's ext4, never under `/mnt/c`. Light checks replayed by CI: `python3 scripts/check-docs.py` and the fast SymbiYosys tasks. Heavy computations (full kernel, about 1 h; full reproduction, about 3 h) are run by hand.
