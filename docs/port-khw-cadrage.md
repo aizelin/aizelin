@@ -2,7 +2,7 @@
 
 **Français** · [English](port-khw-cadrage.en.md)
 
-État : cadrage (2026-12-09), `main` = cba0257, branche `port-khw`. Rien n'est prouvé ici ; les noms de lemmes ont été relevés par grep sur `proofs/kernel`, les estimations sont des ordres de grandeur. Contexte : [tcb.md](tcb.md) (T16), [tcb-journal.md](tcb-journal.md), [merge-irq-main-etat.md](merge-irq-main-etat.md), liste `DEFAULT_EXCLUDE` de `scripts/kernel-build.sh`.
+État : cadrage (2026-12-09), `main` = cba0257, branche `port-khw`. Rien n'est prouvé ici ; les noms de lemmes ont été relevés par grep sur `proofs/kernel`, les estimations sont des ordres de grandeur. Contexte : [tcb.md](tcb.md) (T16), [tcb-journal.md](tcb-journal.md), liste `DEFAULT_EXCLUDE` de `scripts/kernel-build.sh`.
 
 ## 0. Le problème
 

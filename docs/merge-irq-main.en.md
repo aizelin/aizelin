@@ -16,4 +16,4 @@ After the textual merge, neither chain proves the output of the merged image; me
 
 ## 3. Porting plan, T8, status
 
-See the French version for the five steps. T8: irq-phase2's adaptations are mechanical (`Require KTrapIrq`, `boot_head` → `boot_regs`, `KHwOut` → `KHwOutCore`) and were carried over to main's files, including those main added. Status and relaunch command: `docs/merge-irq-main-etat.en.md`.
+See the French version for the five steps. T8: irq-phase2's adaptations are mechanical (`Require KTrapIrq`, `boot_head` → `boot_regs`, `KHwOut` → `KHwOutCore`) and were carried over to main's files, including those main added. The merge is done; the build status is given in [tcb.en.md](tcb.en.md) (T16).

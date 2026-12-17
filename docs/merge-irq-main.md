@@ -41,4 +41,4 @@ Les adaptations d'irq-phase2 aux fichiers T8 sont mécaniques : `Require KTrapIr
 
 ## 5. État et relance
 
-Voir `docs/merge-irq-main-etat.md` pour la liste des fichiers résolus, des échecs du dernier build et la commande de relance (`outils/merge-build.sh`).
+La fusion est faite ; l'état du build est donné par [tcb.md](tcb.md) (T16).

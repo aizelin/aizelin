@@ -2,7 +2,7 @@
 
 [Français](port-khw-cadrage.md) · **English**
 
-Status: scoping (2026-12-09), `main` = cba0257, branch `port-khw`. Nothing is proved here; lemma names were found by grep on `proofs/kernel`, estimates are orders of magnitude. Context: [tcb.en.md](tcb.en.md) (T16), [tcb-journal.en.md](tcb-journal.en.md), [merge-irq-main-etat.en.md](merge-irq-main-etat.en.md), the `DEFAULT_EXCLUDE` list of `scripts/kernel-build.sh`.
+Status: scoping (2026-12-09), `main` = cba0257, branch `port-khw`. Nothing is proved here; lemma names were found by grep on `proofs/kernel`, estimates are orders of magnitude. Context: [tcb.en.md](tcb.en.md) (T16), [tcb-journal.en.md](tcb-journal.en.md), the `DEFAULT_EXCLUDE` list of `scripts/kernel-build.sh`.
 
 ## 0. The problem
 
