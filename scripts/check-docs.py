@@ -11,6 +11,8 @@ Pour chaque document suivi par git (`*.md`, hors `deps/` et les `CLAUDE.md` de t
     « French » (renvoi voulu à l'original).
 Avec `--depuis REV` : de plus, tout document français modifié entre REV et l'arbre de travail doit avoir sa
 version anglaise modifiée aussi.
+Sans dépôt git (arbre extrait par `git archive`, ZIP GitHub), les documents sont trouvés en parcourant les dossiers ;
+`--depuis` exige alors un dépôt git.
 Usage : scripts/check-docs.py [--depuis REV]      (depuis la racine du dépôt ; code 0 si tout est conforme)
 """
 import os
@@ -24,6 +26,20 @@ HEAD = 12
 
 def git(*a):
     return subprocess.check_output(["git", *a], text=True, encoding="utf-8")
+
+
+def markdown_files():
+    """Documents `*.md` du dépôt : `git ls-files` ; sans dépôt git (`git archive`, ZIP GitHub), parcours des dossiers
+    (même liste sur un arbre propre, sans les fichiers ignorés par git qu'un arbre extrait ne contient pas)."""
+    try:
+        out = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "*.md"], capture_output=True, text=True,
+                             encoding="utf-8", check=True).stdout.split("\n")
+    except (OSError, subprocess.CalledProcessError):
+        out = []
+        for d, dirs, names in os.walk("."):
+            dirs[:] = [x for x in dirs if x != ".git"]
+            out += [os.path.relpath(os.path.join(d, n)).replace(os.sep, "/") for n in names if n.endswith(".md")]
+    return sorted(f for f in out if f.endswith(".md") and not f.startswith("deps/") and os.path.exists(f))
 
 
 def french_of(en):
@@ -46,10 +62,11 @@ def main():
         since = sys.argv[2]
     elif len(sys.argv) != 1:
         sys.exit(__doc__)
+    if since and not os.path.isdir(".git") and not os.path.isfile(".git"):
+        sys.exit("--depuis demande un dépôt git (pas d'arbre extrait par `git archive` ou ZIP)")
     if since and subprocess.run(["git", "rev-parse", "-q", "--verify", since + "^{commit}"], capture_output=True).returncode:
         sys.exit("révision inconnue : %s (clone d'une seule branche ou trop peu profond ?)" % since)
-    files = sorted(f for f in git("ls-files", "-co", "--exclude-standard", "*.md").split("\n")
-                   if f.endswith(".md") and not f.startswith("deps/") and os.path.exists(f))
+    files = markdown_files()
     errs = []
     for f in files:
         if os.path.basename(f) == "CLAUDE.md":
