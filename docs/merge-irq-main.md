@@ -2,7 +2,7 @@
 
 **Français** · [English](merge-irq-main.en.md)
 
-Branche `mergetest` (worktree `RISC-V-mergetest`), partie de `main` b0162fa ; fusionne `irq-phase2` 3253285 (merge-base 1871ba6b0a).
+Branche `mergetest`, partie de `main` b0162fa ; fusionne `irq-phase2` 3253285 (merge-base 1871ba6b0a).
 `main` n'est modifié qu'après vérification en clone neuf (voir « Condition de fusion dans main »).
 
 ## 1. L'image : les deux lignées sont indépendantes
@@ -15,7 +15,7 @@ Différences de `KImageWords` par rapport au merge-base (adresses d'octets) :
 | irq-phase2 | 0x54, 0xD8–0xE4 (amorce : `boot_irq`), 0x270, 0x5D0–0x738 (noyau), et 8192 mots ajoutés au-dessus de 0x8000 (image de 64 Kio, jalon 6b) |
 
 Aucun recouvrement : l'image fusionnée est l'image d'irq-phase2 (16384 mots) avec les 13 mots de main reportés (génération mécanique, `hex-to-coq.py --check` vert ; empreintes des quatre voies dans l'en-tête de `KImageWords.v`).
-Décision consignée dans `DECISIONS-AUTONOMES.md`. Constantes dérivées reportées à la main :
+Constantes dérivées reportées à la main :
 - `KImageStat` : tables `[0; 2]`, `[2; 1]` (main) et taille de noyau 860 (irq) ;
 - `KImageEx`, `KHwIrq`, `KHwMie` : plage exécutable du relais 7168–7208 (main) avec les plages du noyau d'irq (96–232, 256–632, 640–1852) ;
 - fichiers propres à irq qui bornent la zone idle à 0x1C14 : `KFootFine`, `KFrameL4c`, `KXProg`, `KUtRelC` (0x1C14 → 0x1C28), `KProgBytes` et `KXProg` (longueur 5 → 10), tables de `KFootFine`.

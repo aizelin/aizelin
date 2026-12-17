@@ -2,7 +2,7 @@
 
 [Français](merge-irq-main.md) · **English**
 
-Branch `mergetest` (worktree `RISC-V-mergetest`), started from `main` b0162fa; merges `irq-phase2` 3253285 (merge base 1871ba6b0a).
+Branch `mergetest`, started from `main` b0162fa; merges `irq-phase2` 3253285 (merge base 1871ba6b0a).
 `main` is modified only after verification in a fresh clone (see the French version, section 3, step 5).
 
 ## 1. Image: the two lineages are independent
