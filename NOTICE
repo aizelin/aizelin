@@ -1,6 +1,5 @@
-Aizelin — Copyright 2026 The Aizelin authors
-
 Aizelin — NOTICE
+Copyright 2026 The Aizelin authors
 
 Le code et les preuves propres à Aizelin sont sous la licence du fichier LICENSE
 (Apache License 2.0). Les composants ci-dessous gardent leur licence
@@ -14,7 +13,7 @@ Composants tiers
   fournis, œuvres dérivées sous la licence d'origine de Kami.
 - riscv-coq (MIT, MIT CSAIL) : non copié ; correctifs `patches/riscv-coq/`, œuvres
   dérivées sous la licence d'origine.
-- CompCert (INRIA / AbsInt, licence non commerciale ou commerciale selon l'usage) :
+- CompCert (INRIA / AbsInt : usage non commercial sous licence INRIA, usage commercial sous licence AbsInt) :
   sous-module `deps/compcert` (pointeur de commit). Il n'est pas redistribué ici ;
   le correctif `patches/compcert/` est une œuvre dérivée sous la licence de CompCert.
 - sail-riscv (BSD-2-Clause, RISC-V International / Sail contributors) : modèle utilisé
@@ -34,6 +33,3 @@ English: Aizelin's own code and proofs are under the LICENSE file (Apache
 License 2.0). Third-party components above keep their original licences;
 submodules are pointers only (CompCert is not redistributed); the files under
 `patches/` are derivative works under the licence of the project they patch.
-
-CompCert : CompCert reste sous sa propre licence (INRIA : usage non commercial ; usage commercial : licence AbsInt) ; il n'est ni inclus ni redistribué ici (sous-module : simple pointeur de commit).
-CompCert: CompCert remains under its own licence (INRIA: non-commercial use; commercial use: AbsInt licence); it is neither included nor redistributed here (submodule: a commit pointer only).
