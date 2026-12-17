@@ -1,0 +1,52 @@
+# Exceptions de scripts/lint-scripts.py : « chemin-ou-glob:règle  # motif » (motif obligatoire).
+# Règle : un tube ou un motif signalé n'est excusé que si le verdict du script est pris ailleurs (code d'un outil
+# capturé, contenu d'un fichier comparé, résumé relu) ou si le script ne rend aucun verdict (mesure, affichage, construction).
+
+# --- tubes d'affichage ou de filtre ; le verdict est pris ailleurs
+scripts/check-boot.sh:pipe # verdict = diff du contenu (Coq vs assembleur) ; un od ou awk en échec laisse un fichier vide donc un écart
+scripts/check-progs.sh:pipe # verdict = diff du contenu ; head -$nw est un tube voulu (pipefail le ferait échouer par SIGPIPE)
+scripts/coqchk-all.sh:pipe # filtres de texte ; le code de rocqchk est lu dans $rc puis agrégé dans bad
+scripts/coqchk-tout.sh:pipe # filtres de texte du mode --txt ; le code de sortie des groupes est agrégé dans bad
+scripts/fid-cover.sh:pipe # filtres de texte sur les journaux de sby ; verdict = présence de « DONE (PASS/FAIL » par appel, sinon ERREUR et rc=1
+scripts/fid-miter.sh:pipe # affichage ; le code de sortie est celui de sby (rc capturé)
+scripts/fid-mut-miter.sh:pipe # filtres de texte ; verdict = contenu de la sortie des miters, rc=1 si le mutant n'est pas atteint
+scripts/fid-mut.sh:pipe # le mutant doit échouer : on lit le verdict dans la sortie de fid-miter.sh, jamais son code ; bad agrégé
+scripts/fid-mut3.sh:pipe # idem fid-mut.sh
+scripts/fid-svsem-yosys.sh:pipe # liste de règles par ls|sed ; verdict = compte des règles en échec (bad)
+scripts/irq-async.sh:pipe # filtres de texte ; verdict = résultats.txt relu par le bilan
+scripts/spec-random.sh:pipe # yes|head est un tube voulu (SIGPIPE normal) ; verdict = compte des graines en écart (bad)
+scripts/t6-equiv.sh:pipe # verdict lu sur le texte d'ABC (UNSAT/SAT), tout autre contenu est une erreur
+scripts/mcy-top.sh:pipe # campagne de mutants : le résultat est le fichier summary.txt, pas le code de sortie
+scripts/demo.sh:pipe # script de démonstration (construction et simulation), pas un script de vérification
+
+# --- mesures, constructions, affichage : aucun verdict par code de sortie
+scripts/fpga-demo.sh:pipe # démonstration
+scripts/lab-fpga.sh:pipe # filtre d'affichage du journal de placement-routage
+scripts/lab-prog.sh:pipe # liste de programmes ls|grep|sed
+scripts/lab-wasm.sh:pipe # affichage des versions
+scripts/t14-compile-cost.sh:pipe # mesure de coût ; les erreurs de Rocq ne sont pas filtrées
+scripts/t14-compile-cycle.sh:pipe # idem
+scripts/t14-compile-priv.sh:pipe # idem
+scripts/t14-compile-stubs.sh:pipe # idem
+scripts/t8-forms-census.sh:pipe # recensement affiché
+scripts/t8-rejeu-neuf.sh:pipe # affichage ; le verdict est le code de t8-validate.sh (capturé)
+scripts/t9-sondes.sh:pipe # sondes de compilation affichées
+scripts/tc-mesure.sh:pipe # mesure
+scripts/kernel-build-vos.sh:pipe # construction ; verdict = kernel-build.summary
+scripts/kernel-build.sh:pipe # make|tee|grep voulu tolérant ; verdict = kernel-build.summary lu par verifier-tout.sh
+
+# --- ulimit -v
+hw/asic/drc/run_tiles.sh:ulimit-v # limite de 4 Go posée sur Magic dans un sous-shell dédié pour le DRC par tuiles ; le garde-fou RSS ne s'applique pas à un processus lancé par ll_run
+hw/asic/drc/run_tiles.sh:pipe # printf|xargs -P : lanceur parallèle, les verdicts sont écrits par tuile
+
+# --- SIGPIPE : producteur d'une seule ligne ou affichage seul
+env/setup-bsc.sh:sigpipe # bsc -v | head -1 : affichage
+scripts/arch-test.sh:sigpipe # cat journal | head -5 dans une branche d'erreur
+scripts/asic-gatesim.sh:sigpipe # affichage
+scripts/fpga-postpnr-sim.sh:sigpipe # wc | head -2 : affichage
+scripts/mk-priv-bridge.sh:sigpipe # grep -n d'une ligne unique | head -1
+scripts/prog-gate-sim.sh:sigpipe # sed | head -1 sur une valeur unique
+scripts/sail-proof.sh:sigpipe # branches d'erreur : head de la fin d'un journal
+scripts/t4-blocs.sh:sigpipe # head -1 d'un journal
+scripts/t4-lecteur-sys.sh:sigpipe # affichage de 5 lignes d'un journal
+scripts/t4-lecteur.sh:sigpipe # idem

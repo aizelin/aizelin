@@ -25,7 +25,7 @@ if [ "$phase" = build ] || [ "$phase" = all ]; then
   echo "==> strict-concurrency ${STRICT_CONCURRENCY_VERSION} (bsc l'exige ; pas de paquet Ubuntu)"
   # Le cabal d'Ubuntu (3.8) ne valide plus les clés de signature actuelles de Hackage : on récupère
   # donc la source en HTTPS et on vérifie son hash épinglé, au lieu de désactiver la vérification.
-  if ! ghc-pkg list --simple-output strict-concurrency 2>/dev/null | grep -q strict-concurrency; then
+  if ! grep -q strict-concurrency <<<"$(ghc-pkg list --simple-output strict-concurrency 2>/dev/null)"; then
     tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
     curl -sSfL --proto '=https' --tlsv1.2 -o "$tmp/sc.tar.gz" \
       "https://hackage.haskell.org/package/strict-concurrency-${STRICT_CONCURRENCY_VERSION}/strict-concurrency-${STRICT_CONCURRENCY_VERSION}.tar.gz"

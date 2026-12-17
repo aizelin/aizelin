@@ -5,8 +5,8 @@
 [[claim]]
 id = "kb-construits"
 file = "docs/tcb.md"
-quote = "150 modules construits"
-expected = 150
+quote = "175 modules construits"
+expected = 175
 cmd = "grep -E '^construits' {kb}"
 
 [[claim]]
@@ -82,8 +82,8 @@ cmd = "grep -cE '^[|] T[0-9]+ ' docs/tcb.en.md"
 [[claim]]
 id = "tcb-en-150"
 file = "docs/tcb.en.md"
-quote = "152 modules built"
-expected = 152
+quote = "175 modules built"
+expected = 175
 cmd = "grep -oE '[0-9]+ modules built' docs/tcb.en.md | head -1"
 
 [[claim]]

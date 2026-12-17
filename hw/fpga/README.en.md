@@ -10,7 +10,7 @@ tested): [docs/fpga-postpnr-sim.en.md](../../docs/fpga-postpnr-sim.en.md).
 
 **Bitstream round trip**: `scripts/bit-roundtrip.sh system.bit system.config` reads the bitstream back (`ecpunpack`), re-encodes it (`ecppack`) and gets the same bytes; a configuration with one arc removed gives a different bitstream. The meaning of the bits comes from the Trellis database and remains assumed.
 
-**Routed netlist ≡ Yosys netlist**: `python3 scripts/t5-struct.py system.json routed.json` (the latter written by `nextpnr --write`) compares the two netlists at the 3,009 flip-flops, the RAM blocks, the multipliers and the outputs: 0 discrepancy, under the cell semantics described at the top of the script.
+**Routed netlist ≡ Yosys netlist**: `python3 scripts/t5-struct.py system.json routed.json` (the latter written by `nextpnr --write`) compares the two netlists at the 3,009 flip-flops, the RAM blocks, the multipliers and the outputs: 0 discrepancy, under the cell semantics described at the top of the script. If `../outils/nextpnr-netlist-check` exists (or `$OUTILS`), the script delegates to it (extra mutants `bbparam`, `bbpin` and `all`); `OUTILS=interne` keeps the internal check. The top module must be named `top` for the internal check (the tool has `--top`).
 
 ## Open gap: no board trial
 

@@ -1,10 +1,10 @@
-rocqchk sur main b9885e3 (la machine de calcul secondaire, 2026-11-25), script scripts/coqchk-all.sh
-bridge : OK — 167 modules, 1276 s, 81 axiomes
-fid : OK — 51 modules, 409 s, 11 axiomes
-kernel : OK — 76 modules, 1686 s, 69 axiomes
-model : OK — 3 modules, 41 s, 93 axiomes
-priv : OK — 81 modules, 1441 s, 66 axiomes
-sail : OK — 363 modules, 1468 s, 151 axiomes
-sailstdpp : OK — 29 modules, 34 s, 10 axiomes
-stdpp : OK — 58 modules, 25 s, 4 axiomes
+rocqchk 9.2, script scripts/coqchk-all.sh ; un commit contrôlé par ligne
+kernel : OK — 176 modules (175 + pa), 4530 s, 74 axiomes — integration 75fbe52 (.v du noyau identiques à ceux de 503cea5), 2026-12-12
+bridge : OK — 167 modules, 1276 s, 81 axiomes — main b9885e3, 2026-11-25
+fid : OK — 51 modules, 409 s, 11 axiomes — main b9885e3, 2026-11-25
+model : OK — 3 modules, 41 s, 93 axiomes — main b9885e3, 2026-11-25
+priv : OK — 81 modules, 1441 s, 66 axiomes — main b9885e3, 2026-11-25
+sail : OK — 363 modules, 1468 s, 151 axiomes — main b9885e3, 2026-11-25
+sailstdpp : OK — 29 modules, 34 s, 10 axiomes — main b9885e3, 2026-11-25
+stdpp : OK — 58 modules, 25 s, 4 axiomes — main b9885e3, 2026-11-25
 Les axiomes listés sont ceux de l'environnement chargé (dont Kami.Lib.CommonTactics.cheat, hérité de bedrock2), pas ceux utilisés par le théorème final (voir docs/axioms).

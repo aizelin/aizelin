@@ -20,6 +20,8 @@ initial des bascules, le contenu initial des blocs RAM (paramètres comparés se
 Usage : t5-struct.py <system.json de Yosys> <routed.json de nextpnr> [--mutant NOM]
         NOM : initval, permute, sd, regset, clkmux, cemux (altère la netlist routée ; le contrôle doit alors échouer)
 Code de sortie 0 si aucun écart.
+OUTILS : si $OUTILS/nextpnr-netlist-check existe (défaut ../outils à côté du dépôt), le contrôle lui est délégué
+(mêmes arguments ; --mutant accepte aussi bbparam, bbpin, all) ; OUTILS=interne garde le contrôle de ce fichier.
 """
 import collections
 import json
@@ -500,7 +502,22 @@ def compare(kind, a, b):
     return bad
 
 
+def outil():
+    """délègue à nextpnr-netlist-check (dépôt frère $OUTILS, défaut ../outils à côté du dépôt), même méthode,
+    mêmes mutants plus bbparam et bbpin ; OUTILS=interne ou outil absent : contrôle interne ci-dessous"""
+    import os
+    import subprocess
+    here = os.path.dirname(os.path.abspath(__file__))
+    o = os.environ.get("OUTILS") or os.path.join(here, "..", "..", "outils")
+    t = os.path.join(o, "nextpnr-netlist-check", "nextpnr_ecp5_equiv.py")
+    if o == "interne" or not os.path.isfile(t):
+        return
+    print("t5-struct : délégué à %s (OUTILS=interne pour le contrôle interne)" % os.path.normpath(t), flush=True)
+    sys.exit(subprocess.call([sys.executable, "-I", t] + sys.argv[1:]))
+
+
 def main():
+    outil()
     a = sys.argv[1:]
     mutant = a[a.index("--mutant") + 1] if "--mutant" in a else None
     sg, fg, og = views(a[0], "gold", True)

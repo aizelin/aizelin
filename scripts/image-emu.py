@@ -12,12 +12,19 @@ Interpréteur : mode M/U, CSR mstatus/mtvec/mscratch/mepc/mcause/mtval + pmpcfg0
 ne contraint que le mode U (comme T-priv : pas de verrou), faute de fetch de cause 1 (C4b).  Aucune
 confiance accordée au processeur Kami : c'est un contrôle croisé, pas une preuve.
 
+Interruptions (ajout exec-invariants, voir docs/exec-invariants.md) : CSR mie (0x304) et mip (0x344), entrée en interruption
+machine, minuteur CLINT (mtime, mtimecmp, msip).  Sémantique : proofs/priv/PrivPlatform.v l.279-313 (irq_pend, irq_takenR,
+irq_code, irq_final) et CsrSpec.v l.705 (mip_word : seul MSIP est lisible, en lecture seule l.740).  Le fil MTIP est un oracle
+dans la spécification : ici `timer_wire(pas)` (par défaut le comparateur mtime >= mtimecmp, mtime = nombre de pas).
+
 Usage : image-emu.py [--instrs N] [KImageWords.v | DOSSIER_DE_program*.hex]"""
+import os
 import re
 import sys
 
-RAM = 1 << 15
+RAM = 1 << 16
 OUT = 0x1001200C
+CLINT_MSIP, CLINT_CMP, CLINT_TIME = 0x02000000, 0x02004000, 0x0200BFF8
 MSG = b"Hello from CompCert\n"
 M32 = 0xFFFFFFFF
 
@@ -61,10 +68,48 @@ class Violation(Exception):
 class Cpu:
     def __init__(self, ram):
         self.ram, self.x, self.pc, self.priv = ram, [0] * 32, 0, 3
-        self.csr = {0x300: 0, 0x305: 0, 0x340: 0, 0x341: 0, 0x342: 0, 0x343: 0, 0x3A0: 0,
+        self.csr = {0x300: 0, 0x305: 0, 0x340: 0, 0x341: 0, 0x342: 0, 0x343: 0, 0x3A0: 0, 0x304: 0,
                     0x3B0: 0, 0x3B1: 0, 0x3B2: 0, 0x3B3: 0}
         self.out, self.traps = [], {}
         self.mmio_other = 0
+        self.steps, self.msip, self.mtimecmp = 0, 0, (1 << 64) - 1
+        self.timer_wire = None        # oracle MTIP : fonction pas -> bool ; None = comparateur CLINT seul
+        self.irqs = {}
+        self.fetch_log = None         # hook facultatif : appelé (pc, mot) avant exécution
+
+    def mtip(self):
+        w = bool(self.timer_wire(self.steps)) if self.timer_wire else False
+        return w or self.steps >= self.mtimecmp
+
+    def clint_read(self, a):
+        if a == CLINT_MSIP:
+            return self.msip
+        if a in (CLINT_CMP, CLINT_CMP + 4):
+            return (self.mtimecmp >> (32 * ((a - CLINT_CMP) // 4))) & M32
+        if a in (CLINT_TIME, CLINT_TIME + 4):
+            return (self.steps >> (32 * ((a - CLINT_TIME) // 4))) & M32
+        return None
+
+    def clint_write(self, a, v):
+        if a == CLINT_MSIP:
+            self.msip = v & 1
+        elif a in (CLINT_CMP, CLINT_CMP + 4):
+            sh = 32 * ((a - CLINT_CMP) // 4)
+            self.mtimecmp = (self.mtimecmp & ~(M32 << sh)) | ((v & M32) << sh)
+        else:
+            return False
+        return True
+
+    def irq_cause(self):
+        """irq_pend / irq_takenR / irq_code de PrivPlatform.v : MSI (3) l'emporte sur MTI (7) ; U toujours, M si MIE."""
+        mie, ms = self.csr[0x304], self.csr[0x300]
+        msi = bool(mie & 8) and self.msip == 1
+        mti = bool(mie & 0x80) and self.mtip()
+        if not (msi or mti):
+            return None
+        if self.priv == 3 and not (ms >> 3) & 1:
+            return None
+        return 3 if msi else 7
 
     # ---- PMP (TOR, quatre entrées, mode U seulement) ----
     def pmp_ok(self, addr, n, need):
@@ -87,6 +132,10 @@ class Cpu:
             raise Fault(1 if kind == "x" else 5, a)
         if a % n:
             raise Fault(4, a)
+        if self.priv == 3 and n == 4 and (a & ~7) in (CLINT_MSIP & ~7, CLINT_CMP, CLINT_TIME):
+            v = self.clint_read(a)
+            if v is not None:
+                return v
         if a + n <= RAM:
             return int.from_bytes(self.ram[a:a + n], "little")
         raise Violation("lecture hors RAM à %#x (pc %#x)" % (a, self.pc))
@@ -99,6 +148,8 @@ class Cpu:
         if a == OUT and n == 4:
             self.out.append(v & M32)
             return
+        if n == 4 and self.clint_write(a, v):
+            return
         if a + n <= RAM:
             self.ram[a:a + n] = (v & ((1 << (8 * n)) - 1)).to_bytes(n, "little")
             return
@@ -106,9 +157,11 @@ class Cpu:
 
     # ---- CSR ----
     def csr_rw(self, num, op, src, rd, imm_zero):
-        if self.priv != 3 or num not in self.csr:
+        if self.priv != 3 or (num not in self.csr and num != 0x344):
             raise Fault(2, 0)
-        old = self.csr[num]
+        old = self.msip << 3 if num == 0x344 else self.csr[num]
+        if num == 0x344:
+            return old                                      # mip : MSIP en lecture seule (CsrSpec.v l.740), MTIP non lu
         if op == 1:
             new = src
         elif op == 2:
@@ -119,6 +172,8 @@ class Cpu:
         if write:
             if num == 0x300:                       # mstatus : MIE, MPIE, MPP seuls (WARL)
                 new &= 0x1888
+            elif num == 0x304:                     # mie : MSIE, MTIE, MEIE (PrivPlatform.v l.14-15)
+                new &= 0x888
             elif num == 0x305:
                 new &= ~3
             elif num == 0x341:
@@ -133,10 +188,25 @@ class Cpu:
         self.csr[0x300] = (self.csr[0x300] & ~0x1888) | (mie << 7) | (self.priv << 11)
         self.priv, self.pc = 3, self.csr[0x305] & ~3
 
+    def take_irq(self, code):
+        """irq_final : mepc = pc, mtval = 0, MPIE <- MIE, MIE <- 0, MPP <- mode, mode <- M, pc <- base de mtvec."""
+        self.irqs[code] = self.irqs.get(code, 0) + 1
+        self.csr[0x341], self.csr[0x342], self.csr[0x343] = self.pc & ~3, (1 << 31) | code, 0
+        mie = (self.csr[0x300] >> 3) & 1
+        self.csr[0x300] = (self.csr[0x300] & ~0x1888) | (mie << 7) | (self.priv << 11)
+        self.priv, self.pc = 3, self.csr[0x305] & ~3
+
     def step(self):
         x = self.x
+        code = self.irq_cause()
+        self.steps += 1
+        if code is not None:
+            self.take_irq(code)
+            return "irq"
         try:
             ins = self.read(self.pc, 4, "x")
+            if self.fetch_log:
+                self.fetch_log(self.pc, ins)
             op, rd, f3, rs1, rs2, f7 = ins & 0x7F, (ins >> 7) & 31, (ins >> 12) & 7, (ins >> 15) & 31, (ins >> 20) & 31, ins >> 25
             a, b = x[rs1], x[rs2]
             npc, val = (self.pc + 4) & M32, None
@@ -263,7 +333,7 @@ def main():
     n = 3_000_000
     if args[:1] == ["--instrs"]:
         n, args = int(args[1]), args[2:]
-    path = args[0] if args else __file__.rsplit("/scripts/", 1)[0] + "/proofs/kernel/KImageWords.v"
+    path = args[0] if args else os.path.dirname(os.path.dirname(os.path.abspath(__file__))) + "/proofs/kernel/KImageWords.v"
     cpu = Cpu(load_hex(path) if not path.endswith(".v") else load_image(path))
     marks = []
     try:

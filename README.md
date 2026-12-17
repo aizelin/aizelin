@@ -13,7 +13,7 @@
 ![FPGA ECP5](https://img.shields.io/badge/FPGA-ECP5--85k-555555)
 ![ASIC sky130 (étude)](https://img.shields.io/badge/ASIC-sky130%20(%C3%A9tude)-555555)
 
-[Le théorème](#le-théorème) · [La chaîne](#la-chaîne) · [Du silicium au logiciel ?](#du-silicium-au-logiciel-) · [Limites](#limites) · [À améliorer](#ce-qui-peut-encore-être-amélioré) · [Démarrer](#démarrer) · [Documentation](#documentation)
+[Le théorème](#le-théorème) · [La chaîne](#la-chaîne) · [Du silicium au logiciel ?](#du-silicium-au-logiciel-) · [Limites](#limites) · [À améliorer](#ce-qui-peut-encore-être-amélioré) · [Installation](#installation) · [Utilisation](#utilisation) · [Documentation](#documentation)
 
 </div>
 
@@ -100,8 +100,8 @@ Même tout cela fait, il resterait la physique et la spécification de référen
 
 **Du projet**
 - Reproduire les preuves demande Linux ou WSL2, ≈ 3 h et 11 Go de mémoire.
-- Second vérificateur : `rocqchk` accepte toutes les bibliothèques de preuves ([docs/trust-reduce/rocqchk-tout.txt](docs/trust-reduce/rocqchk-tout.txt)). Environnement figé : [env/Containerfile](env/Containerfile), image non construite.
-- Licence : [Apache License 2.0](LICENSE) (usage libre, y compris commercial ; licence de brevets incluse). Les dépendances (CompCert, bedrock2, Kami…) gardent leurs licences ; CompCert reste sous sa propre licence (INRIA : usage non commercial ; usage commercial : licence AbsInt) ; il n'est ni inclus ni redistribué ici (sous-module : simple pointeur de commit).
+- Second vérificateur : `rocqchk` accepte chaque bibliothèque de preuves : noyau (175 modules) au dernier contrôle, autres groupes à la date indiquée par ligne ([docs/trust-reduce/rocqchk-tout.txt](docs/trust-reduce/rocqchk-tout.txt)). Environnement figé : [env/Containerfile](env/Containerfile), image non construite.
+- Licence : [Apache License 2.0](LICENSE) (usage libre, y compris commercial ; licence de brevets incluse ; voir aussi [NOTICE](NOTICE)). Les dépendances (CompCert, lui non commercial, bedrock2, Kami…) gardent leurs licences.
 - Outils : développé avec l'assistance de Claude (Anthropic) ; chaque résultat annoncé est vérifié par Rocq, non par confiance dans l'assistant.
 
 ## Ce qui peut encore être amélioré
@@ -143,9 +143,23 @@ Irréductible : la fonderie, la physique de la puce, et le fait qu'une spécific
 | Co-simulation | 1 100 programmes aléatoires rejoués sans écart contre la spécification extraite des théorèmes |
 | Reproduction | depuis zéro : 2 h 53 sur 6 cœurs |
 
-## Démarrer
+## Installation
 
-**Voir le processeur travailler** (Python 3 seulement) :
+**Prérequis** : Linux ou WSL2 avec **Ubuntu 24.04** (`env/setup-ubuntu.sh` refuse les autres versions), x86-64, au moins 11 Go de RAM pour WSL (valeurs dans `env/wslconfig.example`), plusieurs Go de disque, un accès réseau. Sous Windows, suivre d'abord [docs/setup-wsl.md](docs/setup-wsl.md) et cloner dans l'ext4 de WSL (`~/…`), jamais sous `/mnt/c` : `scripts/j0-build.sh` refuse d'y tourner.
+
+Toutes les versions sont épinglées dans [`env/versions.env`](env/versions.env) : OCaml **4.14.2**, Rocq **9.2.0** (`rocq-core` + `rocq-stdlib`) dans le switch opam **`riscv-verified`**, bedrock2 `f3d6551`, CompCert 3.18 (`14d6160`), Bluespec `bsc` 2026.07.1. Ne jamais lancer `opam upgrade` dans ce switch.
+
+```bash
+git clone https://github.com/aizelin/aizelin.git ~/risc-v
+cd ~/risc-v
+bash env/setup-ubuntu.sh       # paquets apt (demande sudo), opam, switch riscv-verified, Rocq 9.2.0
+```
+
+Les deux phases peuvent aussi tourner séparément : `sudo bash env/setup-ubuntu.sh apt`, puis `bash env/setup-ubuntu.sh opam` en utilisateur normal.
+
+## Utilisation
+
+**Voir le processeur travailler** (Python 3 seulement, sans build) :
 
 ```bash
 python3 -m http.server 8765 --directory lab
@@ -153,15 +167,25 @@ python3 -m http.server 8765 --directory lab
 
 puis ouvrir `http://localhost:8765`. [Aizelin Lab](lab/README.md) rejoue une exécution réelle du Verilog : la carte en 3D, le pipeline cycle par cycle, et pour chaque événement les énoncés Rocq qui le couvrent.
 
-**Rejouer les preuves** (Linux ou WSL2, Ubuntu 24.04) :
+**Vérifier les preuves** (depuis le clone, dans cet ordre) :
+
+| Étape | Commande | Durée (6 cœurs) | Résultat attendu |
+|---|---|---|---|
+| 1. Socle : Kami, bedrock2, processeur, `patches/` | `bash scripts/j0-build.sh` (`JOBS=4` si la mémoire manque) | ≈ 1 h 45 | se termine par `Print Assumptions end2end_lightbulb` : les 3 axiomes standard ; journaux dans `tmp/` |
+| 2. Noyau, image, théorèmes finaux | `bash scripts/kernel-build.sh ~/risc-v` | ≈ 1 h | un `Print Assumptions` par résultat principal ; résumé dans `~/kernel-build/kernel-build.summary` ; code de sortie 0 |
+| 3. Fidélité du Verilog engendré | `bash scripts/fid-gen.sh --controle` | quelques minutes | `fid_check: 24 règles, 23 traduites par tosv, 0 échec(s) de rule_ok` |
+
+Par défaut, `kernel-build.sh` saute les modules de `DEFAULT_EXCLUDE`, en tête du script (la famille `KHw*` du niveau matériel, qui ne se construit pas sur le `main` actuel) ; `EXCLUDE="" bash scripts/kernel-build.sh ~/risc-v` tente tout. `bash scripts/kernel-build.sh --dry-run ~/risc-v` liste ce qui serait construit. Les axiomes de chaque résultat doivent correspondre à [docs/tcb.md](docs/tcb.md).
+
+**Contrôles rapides** (moins d'une minute) :
 
 ```bash
-bash env/setup-ubuntu.sh       # OCaml, Rocq 9.2, outils
-bash scripts/j0-build.sh       # bedrock2, Kami, processeur
-bash scripts/kernel-build.sh   # noyau, image, théorème final, avec les axiomes de chaque résultat
+make check                        # cohérence du dépôt et de env/versions.env
+bash scripts/repro-env.sh check   # versions de Rocq, bsc, Yosys… = env/versions.env ; compile un fichier du noyau et le passe à rocqchk
+python3 scripts/check-docs.py     # documentation bilingue et liens
 ```
 
-Cloner sous l'ext4 de WSL, pas sous `/mnt/c` : [docs/setup-wsl.md](docs/setup-wsl.md).
+**Faire tourner le système en simulation** : après les étapes 1 et 2, `bash scripts/demo.sh` assemble l'image et l'exécute sur le Verilog régénéré sous Verilator (prérequis en tête du script). Flux FPGA et ASIC : [docs/README.md](docs/README.md). Une recette de conteneur est dans `env/Containerfile` (`bash scripts/repro-env.sh image`).
 
 ## Documentation
 

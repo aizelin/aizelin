@@ -6,6 +6,7 @@
 #   FID=<dossier de travail, défaut ~/fid-dev>   R=<clone construit de bedrock2, défaut ~/risc-v-fresh17>
 #   OPAM=<clone dont env/versions.env donne le switch opam, défaut ~/risc-v-mf>
 set -e
+set -o pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 FID=${FID:-$HOME/fid-dev}; R=${R:-$HOME/risc-v-fresh17}; OPAM=${OPAM:-$HOME/risc-v-mf}
 B=$R/deps/bedrock2
@@ -26,11 +27,9 @@ assert m, g
 open('fid_optest_%s.v' % g, 'w').write(m.group(1).replace('""', '"'))
 Y
   a=$(grep -c assert "fid_optest_$g.v"); n=$((n + a))
-  yosys -p "read_verilog -formal -sv fid_optest_$g.v; prep -top fid_optest; opt -full; sat -verify -prove-asserts" 2>&1 \
-    | grep -q "SUCCESS" && echo "$g : $a assertions prouvées" || { echo "$g : ÉCHEC"; exit 1; }
+  yosys -p "read_verilog -formal -sv fid_optest_$g.v; prep -top fid_optest; opt -full; sat -verify -prove-asserts" > yosys.log 2>&1; grep -q "SUCCESS" yosys.log && echo "$g : $a assertions prouvées" || { echo "$g : ÉCHEC"; exit 1; }
 done
 echo "total : $n assertions"
 sed 's/\$signed(\(t[0-9]*\)) >>> /\1 >> /' fid_optest_ops.v > fid_optest_mut.v
 cmp -s fid_optest_ops.v fid_optest_mut.v && { echo "contre-épreuve sans effet"; exit 1; }
-yosys -p "read_verilog -formal -sv fid_optest_mut.v; prep -top fid_optest; opt -full; sat -verify -prove-asserts" 2>&1 \
-  | grep -q "proof did fail" && echo "contre-épreuve (Sra logique) : réfutée" || { echo "contre-épreuve NON réfutée"; exit 1; }
+yosys -p "read_verilog -formal -sv fid_optest_mut.v; prep -top fid_optest; opt -full; sat -verify -prove-asserts" > yosys.log 2>&1; grep -q "proof did fail" yosys.log && echo "contre-épreuve (Sra logique) : réfutée" || { echo "contre-épreuve NON réfutée"; exit 1; }

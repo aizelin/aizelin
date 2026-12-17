@@ -59,7 +59,7 @@ Section HwSim52.
   Variable (instrMemSizeLg memSizeLg: Z).
   Hypotheses (Hinstr1: 3 <= instrMemSizeLg)
              (Hinstr2: instrMemSizeLg <= width - 2)
-             (Hkmem1: 2 + instrMemSizeLg < memSizeLg)
+             (Hkmem1: 2 + instrMemSizeLg <= memSizeLg)
              (Hkmem2: memSizeLg <= width)
              (Hkmemdisj: memSizeLg <= 16).
   Local Notation Hinstr := (conj Hinstr1 Hinstr2).

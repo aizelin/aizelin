@@ -10,7 +10,10 @@
 # Résultat : $OUT/parts.txt, une ligne « verdict durée assertion [solveur] » par tâche (PASS, FAIL, TIMEOUT) ; code de sortie 1
 # si une tâche n'est pas PASS (hors MUTE).
 set -e
+set -o pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
+# un seul lancement lourd à la fois, avec mémoire libre suffisante (BUILD_LOCK=0 pour s'en passer)
+if [ "${BUILD_LOCK-1}" != 0 ]; then . "$root/scripts/build-lock.sh"; build_lock_or_exit formal-sched-parts; fi
 w=${OUT:-$root/tmp/formal-sched-parts}
 FORMAL_TOOLS=${FORMAL_TOOLS:-$HOME/formal-tools/inst}
 export PATH=$FORMAL_TOOLS/bin:$PATH
@@ -50,7 +53,7 @@ one() {
     # repli : le SAT (minisat) de Yosys conclut sur les assertions que yices ne finit pas (pc, BTB, files de correction) ;
     # le registre factice f_tick (réservé à ABC) est retiré, sat n'accepte pas de $dff
     e=sat
-    (cd "$d" && timeout $((SAT_TMO + 100)) yosys -q -l sat.log -p "read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS fifo2_ns.v bram_ns.v mkTop_ns.v sched_miter.v; prep -flatten -top sched_miter; opt -full; delete t:\$dff; opt_clean; sat -verify -prove-asserts -set-assumes -timeout $SAT_TMO" >/dev/null 2>&1) || true
+    (cd "$d" && timeout $((SAT_TMO + 100)) yosys -q -l sat.log -p "read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS fifo2_ns.v bram_ns.v mkTop_ns.v sched_miter.v; prep -flatten -top sched_miter; opt -full; delete t:\$dff; opt_clean; chformal -lower; sat -verify -prove-asserts -set-assumes -timeout $SAT_TMO" >/dev/null 2>&1) || true
     if grep -q "no model found: SUCCESS" "$d/sat.log" 2>/dev/null; then v=PASS
     elif grep -q "model found: FAIL" "$d/sat.log" 2>/dev/null; then v=FAIL; fi
   fi

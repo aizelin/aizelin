@@ -9,6 +9,7 @@
 #   ORDER=<mkTop.sched de bsc -show-schedule, ou mkTop.order>  (défaut : $GEN/mkTop.sched, sinon verif/formal/gen/mkTop.order)
 #   OUT=<dossier de travail>  TASKS="sched_prove ..."  FORMAL_TOOLS=<SymbiYosys>
 set -e
+set -o pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 w=${OUT:-$root/tmp/formal-sched}
 FORMAL_TOOLS=${FORMAL_TOOLS:-$HOME/formal-tools/inst}
@@ -32,7 +33,8 @@ tasks=${TASKS:-"sched_prove sched_mut"}
 echo "== sby $(date +%T) (yosys $(yosys -V | cut -d' ' -f2), $(yices-smt2 --version | head -1)) : $tasks"
 rc=0
 # shellcheck disable=SC2086
-sby -f sched.sby $tasks 2>&1 | grep -E "^SBY.*(DONE|FAIL|PASS|ERROR|Assert|summary|BMC|Checking)|^(ERROR|Error)" | sed 's/^SBY *[0-9:]* //' || rc=${PIPESTATUS[0]}
+sby -f sched.sby $tasks > sby.out 2>&1 || rc=$?   # le code de sby est le verdict (jamais celui de grep/sed)
+{ grep -E "^SBY.*(DONE|FAIL|PASS|ERROR|Assert|summary|BMC|Checking)|^(ERROR|Error)" sby.out || true; } | sed 's/^SBY *[0-9:]* //'
 echo "== résumé"
 for d in sched_*; do test -d "$d" && printf "%-14s %s\n" "$d" "$(grep -h "DONE\|^summary: \(Elapsed\|engine\)" "$d/logfile.txt" 2>/dev/null | tail -1 | sed 's/^SBY *[0-9:]* //')"; done
 exit $rc

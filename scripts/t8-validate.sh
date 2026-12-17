@@ -14,6 +14,7 @@ ulimit -c 0
 # (bedrock2 construit par scripts/j0-build.sh ; B = racine de bedrock2, défaut ~/risc-v/deps/bedrock2), binutils riscv64-unknown-elf.
 # Usage : scripts/t8-validate.sh [racine-bedrock2]      Variables : CCDIR, OUT (défaut ~/t8-validate).
 set -e
+set -o pipefail
 ulimit -c 0
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 source "$root/env/versions.env"; eval "$(opam env --switch="${OPAM_SWITCH}")"
@@ -151,7 +152,7 @@ OKAX="^(Archi\.ptr64 : bool|Asm\.(high|low)_half|Events\.(external_functions_sem
 t=$(grep -c "^Print Assumptions" "$R/T8Assump.v" || true)
 n=$(grep -c "^Closed under the global context\|^Axioms:" "$R/T8Assump.log" || true)
 if [ "$n" != "$t" ]; then echo "relevé des axiomes incomplet ($n sur $t)" >&2; exit 1; fi
-if grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump.log" | grep -Ev "$OKAX" | grep -q .; then
+if [ -n "$(grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump.log" | grep -Ev "$OKAX" || true)" ]; then
   echo "axiome inattendu :" >&2; grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump.log" | grep -Ev "$OKAX" >&2; exit 1
 fi
 # Axiomes des théorèmes de T8Real (L3) et T8Kernel (L2) : les mêmes classiques/Parameters que ci-dessus, rien d'autre.
@@ -218,7 +219,7 @@ kf=(); [ $KERNEL = 1 ] && kf=(-Q "$KB" '')
 t2=$(grep -c "^Print Assumptions" "$R/T8Assump2.v" || true)
 n2=$(grep -c "^Closed under the global context\|^Axioms:" "$R/T8Assump2.log" || true)
 if [ "$n2" != "$t2" ]; then echo "relevé des axiomes de T8Real/T8Kernel incomplet ($n2 sur $t2)" >&2; exit 1; fi
-if grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump2.log" | grep -Ev "$OKAX" | grep -q .; then
+if [ -n "$(grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump2.log" | grep -Ev "$OKAX" || true)" ]; then
   echo "axiome inattendu (T8Real/T8Kernel) :" >&2; grep -E "^[A-Za-z_.0-9']+ :" "$R/T8Assump2.log" | grep -Ev "$OKAX" >&2; exit 1
 fi
 echo "T8Real : ia_restriction, run_restriction(_priv), cycle_restriction ; T8Kernel : $( [ $KERNEL = 1 ] && echo 'ecall_contract_img (hypothèses : Dyn de l état de départ, Hdiff, Hread, Rz ; Dyn et Hdiff déchargées au premier état utilisateur de l image après boot.s (ecall_exec_boot) et conservées par NextRound ; que l image contienne les binaires CompCert de T8Prod/T8Cons n est pas établi ; Hread n est pas déchargée : ecall_contract_conf_img la remplace par la confinement de la mémoire CompCert (Confined), non vérifié pour T8Prod/T8Cons ; le lien état réduit ↔ machine de la trappe (EcallLink) et la file vide du consommateur ne sont pas démontrés ; L1∘L2∘L3 non énoncée)' || echo 'non compilé' ) : $t2 relevés d'axiomes"
@@ -279,6 +280,6 @@ if [ "${DUMP_COVERAGE:-1}" = 1 ]; then CCDIR="$CC" OUT="$OUT/dump-coverage" bash
 echo "axiomes par nom (relevés Print Assumptions : blocs Axioms: / Closed under) :"
 for lg in T8Assump T8Assump2; do
   echo "  $lg.log : $(grep -c '^Axioms:' "$R/$lg.log" || true) avec axiomes, $(grep -c '^Closed under the global context' "$R/$lg.log" || true) clos"
-  grep -E "^[A-Za-z_.0-9']+ :" "$R/$lg.log" | sed -E "s/ :.*//" | sort | uniq -c | sed -E "s/^ *([0-9]+) (.*)/    \2 : \1/"
+  grep -E "^[A-Za-z_.0-9']+ :" "$R/$lg.log" | sed -E "s/ :.*//" | sort | uniq -c | sed -E "s/^ *([0-9]+) (.*)/    \2 : \1/" || true
 done
 echo "T8 : validation de traduction OK (hors confiance : voir docs/t8-compcert-riscv-coq-cadrage.md)"
