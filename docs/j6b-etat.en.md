@@ -22,7 +22,7 @@ Branch `j6b`, cut from `irq-phase2` (d7f3212). Plan: [j6b-cadrage.en.md](j6b-cad
 - **Holds on the initial state**: `hinone_img` (`img_dom` bounds the image by 0x10000, reset and `StRet` included), `hinone_St`, `hinone_StRet`; **on the known paths**: t8 (does not use `RelM`), `KStepIG`/`KStepIGF` (`phiso_of`, `hinone_phase`), `KHwOutQ` (through `HiNone`/`MemHi`, statements unchanged).
 - **Accepted limit.** The high RAM (stage 0, `verify`, 6a blob) is not protected against `cfgP1`; after boot the kernel neither reads nor executes it (proofs quantified over `R`, executable window closed on code < 0x3100) and other processes cannot see it. Possible hardening later: NAPOT PMP (stack `[0x6000, 0x8000)` and port, entries 2 and 3), to coordinate with `KernelPmpProc`, the `snip_prog` snippets, T8 and Sail. Recorded in `DECISIONS-AUTONOMES.md`.
 
-## C and F: build status (2026-12-07, end of session)
+## C and F: build status (2026-12-07)
 - `kernel-build.sh` (`OUT=~/j6b-f`, default EXCLUDE): **123 + 28 modules built, 0 failures**, including `KOwnHi`, `KMemHi`, `KHiNone`, `KIsoMem`, `KStepIE/IF/IG/IGF/IGH`, `KOutQ*`, `KHwOutQ`, `KUConLog`. Fixed on the way: `KStepIE.xs_img2_kami` (`kamiXAddrs 14`, 65536).
 - The 19 excluded modules (`KHwIrq KHw KHwL KHwSys KHwOut KHwIso KHwNI KHwProg KHwSysOut KHwLive KHwSimN KHwCycles KServed KSpecRun KLive KBoundSys KBoundDischarge KResetN KSafeN`) all depend on `KHwIrq.static_ok` (false: `mie` is written by the 0xDC primer and the 0x270 springboard): **decision: exclude them**; the Q family (`KHwInvI`, `KHwMie`, `KHwOutQ`, `KStepIG`) replaces them. Their consumers (output side of T8, `KSpecRun`) are to be rewired onto the Q family at milestone 7.
 

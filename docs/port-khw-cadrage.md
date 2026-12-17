@@ -71,7 +71,7 @@ Ordre de valeur/coût : A → C (hors `HP`) → B → D → fin ; E et F seuleme
 
 Sort des modules à la fin : les remplacés (KHwIrq, KHw, KHwOut, KHwIso) restent dans l'arbre sous un en-tête « OBSOLÈTE : remplacé par… » et dans `DEFAULT_EXCLUDE` (le tag `avant-fusion-irq-2026-12-09` garde leur état compilable) ; ceux de E/F idem si abandonnés. Aucun n'est supprimé.
 
-**État du lot C (branche port-khw-c).** Fait, compilé en clone de `~/merge-neuf-out/kb`, sans modifier d'original ni importer la famille exclue : `KSpecRunQ.v` (`spec_run_inv_Q`, `spec_run_output_Q` sur `HInvQO`) et `KServedQ.v` (`SysInvQOD`/`HInvQOD`, `sysinvQOD_step`, non-vacuité `hinvQOD_reset`, `hw_served_Q`). Seule hypothèse ajoutée : `H_prol_irqoff`. Axiomes : ceux des originaux (extensionnalité). Sans `run1_irq` ni `KIrqMem` : l'entrée d'interruption ne touche ni mémoire ni xaddrs, les autres pas passent par `sat_unch` puis `sat_dom`.
+**État du lot C (branche port-khw-c).** Fait, compilé contre une copie d'un build neuf du noyau, sans modifier d'original ni importer la famille exclue : `KSpecRunQ.v` (`spec_run_inv_Q`, `spec_run_output_Q` sur `HInvQO`) et `KServedQ.v` (`SysInvQOD`/`HInvQOD`, `sysinvQOD_step`, non-vacuité `hinvQOD_reset`, `hw_served_Q`). Seule hypothèse ajoutée : `H_prol_irqoff`. Axiomes : ceux des originaux (extensionnalité). Sans `run1_irq` ni `KIrqMem` : l'entrée d'interruption ne touche ni mémoire ni xaddrs, les autres pas passent par `sat_unch` puis `sat_dom`.
 
 ## 4. Positions
 

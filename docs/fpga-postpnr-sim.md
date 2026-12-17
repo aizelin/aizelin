@@ -28,7 +28,7 @@ les modèles de cellules ECP5 de Yosys 0.33 (`share/yosys/ecp5/cells_sim.v`, `DP
 | `TRELLIS_COMB` | les entrées `A`..`D` non connectées valent **1** : `nextpnr` déconnecte les entrées de LUT constantes et réécrit `INITVAL` comme si elles valaient 1 (les `CCU2C` de Yosys à `INIT0=96aa` avec `C0=0`, `D0=1` deviennent `66aa`, ceux à `C0=D0=1` restent `96aa`) ; 89 199 liaisons | liées à 1 (`fix_z1.py`) |
 | paramètres | `DATAMUX_*`, `C*MUX` (multiplieurs), etc., que les modèles ne déclarent pas | retirés (`strip_params.py`) : sans effet dans la configuration utilisée (multiplieurs combinatoires, `C=0`) |
 
-L'avant-dernière ligne (entrées non connectées à 1) a été établie par la session qui prépare l'équivalence formelle routé ↔ Yosys (T5) ; le défaut
+L'avant-dernière ligne (entrées non connectées à 1) a été établie lors de la préparation de l'équivalence formelle routé ↔ Yosys (T5) ; le défaut
 `IS_Z1` et les broches des `DP16KD` ont été trouvés en comparant la netlist routée à celle d'avant routage.
 
 ## Ce que ce résultat dit, et ne dit pas

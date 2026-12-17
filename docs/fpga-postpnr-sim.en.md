@@ -28,7 +28,7 @@ transitions, then nothing). The table lists the defects found and the fix for ea
 | `TRELLIS_COMB` | unconnected inputs `A`..`D` are **1**: `nextpnr` disconnects constant LUT inputs and rewrites `INITVAL` as if they were 1 (Yosys' `CCU2C` with `INIT0=96aa` and `C0=0`, `D0=1` become `66aa`, those with `C0=D0=1` stay `96aa`); 89,199 ties | tied to 1 (`fix_z1.py`) |
 | parameters | `DATAMUX_*`, `C*MUX` (multipliers), etc., which the models do not declare | removed (`strip_params.py`): no effect in the configuration used (combinational multipliers, `C=0`) |
 
-The second-to-last row (unconnected inputs are 1) was established by the session preparing the formal routed ↔ Yosys equivalence (T5); the `IS_Z1`
+The second-to-last row (unconnected inputs are 1) was established while preparing the formal routed ↔ Yosys equivalence (T5); the `IS_Z1`
 defect and the `DP16KD` pins were found by comparing the routed netlist with the pre-routing one.
 
 ## What this result says, and does not say

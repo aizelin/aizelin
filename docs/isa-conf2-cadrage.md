@@ -110,7 +110,7 @@ avec les droits du mode U.
   `MPP` = U, refusés puis permis selon la PMP, `mret` qui efface MPRV), `gen.py` (MPRV aléatoire en `GEN_PMP`),
   riscv-arch-test, Sail (qui implémente MPRV), rejeu.
 - **Coût estimé** : 1 à 2 jours, dont deux constructions complètes (environ 2 h chacune) et une vérification en clone
-  neuf (environ 3 h). Après le lot C, le Verilog est stable : la session du Lab refait portes, `sim.wasm` et
+  neuf (environ 3 h). Après le lot C, le Verilog est stable : le Lab refait portes, `sim.wasm` et
   `fpga-data.js`, et le flux FPGA est relancé.
 
 ## 7. Lot C : fait (2026-11-03)

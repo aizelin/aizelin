@@ -108,7 +108,7 @@ modes M and U exist: with MPRV = 1 and `MPP` = U, the PMP applies to the data of
   refused then allowed according to the PMP, `mret` that clears MPRV), `gen.py` (random MPRV in `GEN_PMP`),
   riscv-arch-test, Sail (which implements MPRV), replay.
 - **Estimated cost**: 1 to 2 days, including two full builds (about 2 h each) and a verification from a fresh clone
-  (about 3 h). After batch C, the Verilog is stable: the Lab's session redoes gates, `sim.wasm` and `fpga-data.js`,
+  (about 3 h). After batch C, the Verilog is stable: the Lab redoes gates, `sim.wasm` and `fpga-data.js`,
   and the FPGA flow is run again.
 
 ## 7. Batch C: done (2026-11-03)

@@ -70,7 +70,7 @@ Value/cost order: A → C (without `HP`) → B → D → end; E and F only on de
 
 Fate of modules at the end: the replaced ones (KHwIrq, KHw, KHwOut, KHwIso) stay in the tree under an "OBSOLETE: replaced by…" header and in `DEFAULT_EXCLUDE` (tag `avant-fusion-irq-2026-12-09` keeps their compilable state); E/F ones likewise if abandoned. None is deleted.
 
-**Batch C status (branch port-khw-c).** Done, compiled against a copy of `~/merge-neuf-out/kb`, no original module modified or excluded family imported: `KSpecRunQ.v` (`spec_run_inv_Q`, `spec_run_output_Q` on `HInvQO`) and `KServedQ.v` (`SysInvQOD`/`HInvQOD`, `sysinvQOD_step`, non-vacuity `hinvQOD_reset`, `hw_served_Q`). Only added hypothesis: `H_prol_irqoff`. Axioms: those of the originals (extensionality). No `run1_irq` or `KIrqMem` needed: interrupt entry leaves memory and xaddrs untouched, other steps go through `sat_unch` then `sat_dom`.
+**Batch C status (branch port-khw-c).** Done, compiled against a copy of a fresh kernel build, no original module modified or excluded family imported: `KSpecRunQ.v` (`spec_run_inv_Q`, `spec_run_output_Q` on `HInvQO`) and `KServedQ.v` (`SysInvQOD`/`HInvQOD`, `sysinvQOD_step`, non-vacuity `hinvQOD_reset`, `hw_served_Q`). Only added hypothesis: `H_prol_irqoff`. Axioms: those of the originals (extensionality). No `run1_irq` or `KIrqMem` needed: interrupt entry leaves memory and xaddrs untouched, other steps go through `sat_unch` then `sat_dom`.
 
 ## 4. Positions
 

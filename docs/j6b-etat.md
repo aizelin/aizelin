@@ -23,7 +23,7 @@ Branche `j6b`, partie de `irq-phase2` (d7f3212). Plan : [j6b-cadrage.md](j6b-cad
 - **Tient sur l'état initial** : `hinone_img` (`img_dom` borne l'image à 0x10000, reset et `StRet` inclus), `hinone_St`, `hinone_StRet` ; **sur les chemins connus** : t8 (n'utilise pas `RelM`), `KStepIG`/`KStepIGF` (`phiso_of`, `hinone_phase`), `KHwOutQ` (par `HiNone`/`MemHi` sans changement d'énoncé).
 - **Limite assumée.** La RAM haute (étage 0, `verify`, blob de 6a) n'est pas protégée contre `cfgP1` ; elle n'est ni lue ni exécutée par le noyau après le boot (preuves quantifiées sur `R`, fenêtre exécutable close sur le code < 0x3100) ni visible des autres processus. Durcissement possible plus tard : PMP en NAPOT (pile `[0x6000, 0x8000)` et port, entrées 2 et 3), à coordonner avec `KernelPmpProc`, les extraits `snip_prog`, T8 et Sail. Consigné dans `DECISIONS-AUTONOMES.md`.
 
-## C et F : état du build (2026-12-07, fin de session)
+## C et F : état du build (2026-12-07)
 - `kernel-build.sh` (`OUT=~/j6b-f`, EXCLUDE par défaut) : **123 + 28 modules construits, 0 échec**, dont `KOwnHi`, `KMemHi`, `KHiNone`, `KIsoMem`, `KStepIE/IF/IG/IGF/IGH`, `KOutQ*`, `KHwOutQ`, `KUConLog`. Correction au passage : `KStepIE.xs_img2_kami` (`kamiXAddrs 14`, 65536).
 - Les 19 modules exclus (`KHwIrq KHw KHwL KHwSys KHwOut KHwIso KHwNI KHwProg KHwSysOut KHwLive KHwSimN KHwCycles KServed KSpecRun KLive KBoundSys KBoundDischarge KResetN KSafeN`) dépendent tous de `KHwIrq.static_ok` (faux : `mie` écrit par l'amorce 0xDC et le tremplin 0x270) : **décision : les exclure**, la famille Q (`KHwInvI`, `KHwMie`, `KHwOutQ`, `KStepIG`) les remplace. Les consommateurs de ces modules (T8 côté sortie, `KSpecRun`) sont à rebrancher sur la famille Q au jalon 7.
 
