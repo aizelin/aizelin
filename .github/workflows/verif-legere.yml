@@ -44,6 +44,8 @@ jobs:
     env:
       # Publication d'OSS CAD Suite (yosys, sby, yices) : AAAAMMJJ ; à relever à la main
       SUITE: "20261031"
+      # Empreinte sha256 de oss-cad-suite-linux-x64-$SUITE.tgz (publiée par GitHub) ; à relever avec SUITE
+      SUITE_SHA256: "e0349f66547ca1ac9a24b5e06287d4719aa0213d431e1168eb319915340dc665"
       # Publication de bsc (B-Lang-org/bsc) : la version de env/setup-bsc.sh
       BSC_TAG: "2026.07.1"
     steps:
@@ -61,7 +63,14 @@ jobs:
           git -C deps/bedrock2/deps/kami rev-parse --short HEAD
       - name: bsc publié
         run: |
-          curl -sSL -o bsc.tgz "https://github.com/B-Lang-org/bsc/releases/download/$BSC_TAG/bsc-$BSC_TAG-ubuntu-$(lsb_release -rs).tar.gz"
+          rel="$(lsb_release -rs)"
+          case "$BSC_TAG/$rel" in   # empreintes publiées par GitHub pour les archives de BSC_TAG ; à relever avec BSC_TAG
+            2026.07.1/24.04) sum=4e69030f3a28cb819192a3780e20fd174ff7caf30cacf1cdbf2195cce913a933 ;;
+            2026.07.1/26.04) sum=dc710dff6d2e91b3797f5add5bf4f66e6b77b9b79d1d5a00df58cd6966e3340a ;;
+            *) echo "pas d'empreinte pour bsc $BSC_TAG sur Ubuntu $rel" >&2; exit 1 ;;
+          esac
+          curl -sSL -o bsc.tgz "https://github.com/B-Lang-org/bsc/releases/download/$BSC_TAG/bsc-$BSC_TAG-ubuntu-$rel.tar.gz"
+          echo "$sum  bsc.tgz" | sha256sum -c -
           tar xzf bsc.tgz
           echo "BSC=$PWD/$(ls -d bsc-*/bin/bsc)" >> "$GITHUB_ENV"
           "$(ls -d bsc-*/bin/bsc)" -v | head -1
@@ -69,6 +78,7 @@ jobs:
         run: |
           tag="${SUITE:0:4}-${SUITE:4:2}-${SUITE:6:2}"
           curl -sSL -o suite.tgz "https://github.com/YosysHQ/oss-cad-suite-build/releases/download/$tag/oss-cad-suite-linux-x64-$SUITE.tgz"
+          echo "$SUITE_SHA256  suite.tgz" | sha256sum -c -
           tar xzf suite.tgz
           ./oss-cad-suite/bin/yosys -V
           ./oss-cad-suite/bin/yices-smt2 --version | head -1
