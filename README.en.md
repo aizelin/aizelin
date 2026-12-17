@@ -160,6 +160,8 @@ bash env/setup-ubuntu.sh       # apt packages (asks for sudo), opam, switch risc
 
 The two phases can also run separately: `sudo bash env/setup-ubuntu.sh apt`, then `bash env/setup-ubuntu.sh opam` as a normal user.
 
+`setup-ubuntu.sh` installs neither `bsc` nor CompCert: steps 1 to 3 below do not need them. They serve the demonstration (`scripts/demo.sh`) and the regeneration of the Verilog (`scripts/regen-verilog.sh`), for `bsc`: `bash env/setup-bsc.sh`; and the T8 replay (`scripts/t8-validate.sh`), for CompCert: `bash scripts/setup-compcert.sh`.
+
 ## Usage
 
 **Watch the processor work** (Python 3 only, no build):
