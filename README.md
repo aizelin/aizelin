@@ -131,7 +131,7 @@ Irréductible : la fonderie, la physique de la puce, et le fait qu'une spécific
 
 | Chantier | État |
 |---|---|
-| Interruptions asynchrones et mémoire de 64 Kio (`irq-phase2`) | dans `main` : 152 modules construits, 0 échec, seuls axiomes `propositional_extensionality`, `functional_extensionality_dep` et `eq_rect_eq` ; les 19 modules de la famille « interruptions désactivées » (`KHw*`, `KServed`, `KSpecRun`, `KLive`, `KBound*`, `KResetN`, `KSafeN`…) sont écartés du build par défaut. Reste à faire : reporter vivacité et borne en cycles sur la version avec interruptions |
+| Interruptions asynchrones et mémoire de 64 Kio | dans `main` : 175 modules construits, 0 échec, seuls axiomes `propositional_extensionality`, `functional_extensionality_dep` et `eq_rect_eq` ; les 19 modules de la famille « interruptions désactivées » (`KHw*`, `KServed`, `KSpecRun`, `KLive`, `KBound*`, `KResetN`, `KSafeN`…) sont écartés du build par défaut. Reste à faire : reporter vivacité et borne en cycles sur la version avec interruptions |
 | Démarrage sécurisé Ed25519 | vérification de signature prouvée (31 160 octets RV32IM, 760 tests croisés) ; composition avec le noyau en cours |
 | Contrôles du dépôt | `claims-check` : 40 chiffres de `docs/tcb.md` liés à leur source, 0 écart (3 se vérifient seulement en clone neuf) ; mutation du Verilog engendré : 52 mutants sur 53 rejetés à l'étage d'exécution, le dernier est équivalent ([docs/mcy.md](docs/mcy.md), `scripts/mcy-top.sh`) |
 
