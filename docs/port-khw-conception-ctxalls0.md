@@ -1,4 +1,4 @@
-# Revue de conception : `CtxAllS0` (khw-d29)
+# Revue de conception : `CtxAllS0` (2026-12-10)
 
 **Français** · [English](port-khw-conception-ctxalls0.en.md)
 

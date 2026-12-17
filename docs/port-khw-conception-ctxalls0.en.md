@@ -1,4 +1,4 @@
-# Design review: `CtxAllS0` (khw-d29)
+# Design review: `CtxAllS0` (2026-12-10)
 
 [Français](port-khw-conception-ctxalls0.md) · **English**
 

@@ -16,16 +16,15 @@ A verification script returns 0 only if the tool it calls succeeded. The typical
 
 ## Sibling tools (`OUTILS`)
 
-Six tools extracted from this repository live in sibling repositories (`../outils/<name>`, or the folder named by `OUTILS`). A script with an internal equivalent delegates to the tool when it is present and keeps its internal check otherwise; `OUTILS=interne` forces the internal check. In a WSL clone (`~/risc-v`), `../outils` does not exist: set `OUTILS=/mnt/d/…/outils` or clone the tools next to it.
+Five tools extracted from this repository live in sibling repositories (`../outils/<name>`, or the folder named by `OUTILS`). A script with an internal equivalent delegates to the tool when it is present and keeps its internal check otherwise; `OUTILS=interne` forces the internal check. In a WSL clone (`~/risc-v`), `../outils` does not exist: set `OUTILS=/mnt/d/…/outils` or clone the tools next to it.
 
 | Tool | Hooked into | Result on the project |
 |---|---|---|
 | `doc-claims` | `scripts/claims-check.py` (fallback: internal check) | `docs/claims.toml`: 40 claims, 0 discrepancy, by the tool and by the fallback |
 | `rocq-ledger` | `scripts/kernel-build.sh`: `$OUT/kernel-build.ledger` (`fresh`, `cost` with `TIMING=1`); skipped without the tool | build of 150 `.vo`: 0 inconsistent, 0 stale; sum 8,174 s, critical path 6,892 s (ends at `KHwOutQ`) |
-| `qed-bisect` | by hand (`proofs/CLAUDE.md`) | `check_windowm` (`KHwMie.v`, `Qed` from 30 to 81 s): `rewrite forallb_forall in S` +58 s, `split; lia` +22 s |
+| `qed-bisect` | by hand | `check_windowm` (`KHwMie.v`, `Qed` from 30 to 81 s): `rewrite forallb_forall in S` +58 s, `split; lia` +22 s |
 | `nextpnr-netlist-check` | `scripts/t5-struct.py` (fallback: internal check) | routed `clint.v`, `uart_tx.v`: 1,310 and 140 canonical forms, 0 discrepancy, six mutants refuted, tool and fallback identical |
-| `bsc-sched-check` | by hand (`verif/CLAUDE.md`); `scripts/formal-sched.py` remains the check of `mkTop` | `mkTop` refused (sub-module `mkBramInst`); T6 glue `mkG` (`SysMem_8`) wrapped, relays as rules: accepted (11 registers, 2 rules, 17 assertions), two `--mutate-fire` mutants refuted, full proof not concluded in 25 min (yices) |
-| `claude-guardrails` | hooks of `D:/aizelin/.claude/settings.json` (sessions opened on the parent folder) | 15 tests pass; denies `until … sleep` and `ulimit -v`, lets the rest through |
+| `bsc-sched-check` | by hand; `scripts/formal-sched.py` remains the check of `mkTop` | `mkTop` refused (sub-module `mkBramInst`); T6 glue `mkG` (`SysMem_8`) wrapped, relays as rules: accepted (11 registers, 2 rules, 17 assertions), two `--mutate-fire` mutants refuted, full proof not concluded in 25 min (yices) |
 
 ## Lint measurements
 
