@@ -152,7 +152,7 @@ Irreducible: the foundry, the physics of the chip, and the fact that a reference
 
 ## Development status
 
-`main` carries the theorems above, including the output log with interrupts (no hypothesis once the KHw port is merged). Ongoing work lives on branches and enters `main` only after a fresh-clone verification:
+`main` carries the theorems above, including the output log with interrupts (no hypothesis). Ongoing work lives on branches and enters `main` only after a fresh-clone verification:
 
 | Workstream | Status |
 |---|---|

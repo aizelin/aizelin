@@ -152,7 +152,7 @@ Irréductible : la fonderie, la physique de la puce, et le fait qu'une spécific
 
 ## État du développement
 
-`main` porte les théorèmes ci-dessus, dont le journal de sortie avec interruptions (sans hypothèse après fusion du port KHw). Les chantiers en cours vivent sur des branches et n'entrent dans `main` qu'après vérification en clone neuf :
+`main` porte les théorèmes ci-dessus, dont le journal de sortie avec interruptions (sans hypothèse). Les chantiers en cours vivent sur des branches et n'entrent dans `main` qu'après vérification en clone neuf :
 
 | Chantier | État |
 |---|---|
