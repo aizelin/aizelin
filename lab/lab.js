@@ -52,7 +52,7 @@ let REGIONS = DEMO_REGIONS.concat(MMIO_REGIONS);
 const CLASS_ORDER = ["boot", "stub", "kernel", "p0", "p1", "prog"];
 const isUser = (cls) => cls === 3 || cls === 4;
 // Fichiers de preuve des modules cités (liens vers le dépôt GitHub du projet, privé : accès requis).
-const REPO = "https://github.com/aizelin/aizelin-riscv/blob/main/";
+const REPO = "https://github.com/aizelin/aizelin/blob/main/";
 const PROOF_FILES = {
   KernelBoot: "proofs/priv/KernelBoot.v", KernelBootRT: "proofs/priv/KernelBootRT.v", KernelPmpSnip: "proofs/priv/KernelPmpSnip.v",
   KernelMT2: "proofs/priv/KernelMT2.v", KernelUSysR: "proofs/priv/KernelUSysR.v", KernelUSys: "proofs/priv/KernelUSys.v",

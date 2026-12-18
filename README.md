@@ -153,7 +153,7 @@ Irréductible : la fonderie, la physique de la puce, et le fait qu'une spécific
 Toutes les versions sont épinglées dans [`env/versions.env`](env/versions.env) : OCaml **4.14.2**, Rocq **9.2.0** (`rocq-core` + `rocq-stdlib`) dans le switch opam **`riscv-verified`**, bedrock2 `f3d6551`, CompCert 3.18 (`14d6160`), Bluespec `bsc` 2026.07.1. Ne jamais lancer `opam upgrade` dans ce switch.
 
 ```bash
-git clone https://github.com/aizelin/aizelin-riscv.git ~/risc-v
+git clone https://github.com/aizelin/aizelin.git ~/risc-v
 cd ~/risc-v
 bash env/setup-ubuntu.sh       # paquets apt (demande sudo), opam, switch riscv-verified, Rocq 9.2.0
 ```

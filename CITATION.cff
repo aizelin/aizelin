@@ -4,7 +4,7 @@ title: "Aizelin: a RISC-V computer verified in Rocq, from processor to programs"
 type: software
 license: Apache-2.0
 date-released: "2026-11-08"
-repository-code: "https://github.com/aizelin/aizelin-riscv"
+repository-code: "https://github.com/aizelin/aizelin"
 abstract: >-
   Un processeur RISC-V pipeliné (Kami), un micronoyau (bedrock2) et deux programmes C (CompCert)
   démontrés corrects en Rocq depuis la mise sous tension, avec la base de confiance écrite.

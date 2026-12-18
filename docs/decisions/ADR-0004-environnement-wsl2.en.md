@@ -24,7 +24,7 @@ The versions of OCaml and Rocq are fixed in J0 from bedrock2's CI, in `env/versi
 ## Update of 2026-10-09 (new PC)
 The PC changed: Core Ultra 5 226V (8c/8t), 15.7 GB of RAM, **a single C: SSD**, 155 GB free. The lines above describe the old machine and are kept for the record; what changes:
 - The distribution **stays on C:**: no more `export`/`import` to D:, the space constraint disappears.
-- The reference repository is no longer a Windows folder but **GitHub** (`kovarci/RISC-V`, private at the time, replaced by the public repository `aizelin/aizelin-riscv`); builds are done in a clone `~/risc-v` on WSL's ext4, synchronisation goes through `git push`/`git pull` (end of `receive.denyCurrentBranch=updateInstead`).
+- The reference repository is no longer a Windows folder but **GitHub** (`kovarci/RISC-V`, private at the time, replaced by the public repository `aizelin/aizelin`); builds are done in a clone `~/risc-v` on WSL's ext4, synchronisation goes through `git push`/`git pull` (end of `receive.denyCurrentBranch=updateInstead`).
 - `.wslconfig`: 11 GB, 6 processors, 8 GB of swap on `C:\WSL`.
 
 ## Alternatives rejected

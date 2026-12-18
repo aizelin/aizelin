@@ -49,7 +49,7 @@ Total 32–43 jours, 4–6 semaines avec des sessions en parallèle. Parallélis
 ```
 aizelin-secure-boot/
   README.md, README.en.md        état, énoncé, limites
-  AIZELIN_TAG                    tag épinglé d'aizelin/aizelin-riscv
+  AIZELIN_TAG                    tag épinglé d'aizelin/aizelin
   env/versions.env               Rocq, OCaml, Fiat Crypto (commit), repris d'Aizelin
   deps/aizelin/                  sous-module au tag
   deps/fiat-crypto/              sous-module au commit
@@ -61,7 +61,7 @@ aizelin-secure-boot/
   scripts/                       build, reproduction en clone neuf, check-docs
   docs/                          tcb-boot.md, etat.md (bilingues)
 ```
-Aizelin n'est pas modifié depuis ce dépôt : si la composition exige de changer l'image ou le noyau (taille de RAM, point d'entrée), ce changement va dans `aizelin/aizelin-riscv` et le tag avance.
+Aizelin n'est pas modifié depuis ce dépôt : si la composition exige de changer l'image ou le noyau (taille de RAM, point d'entrée), ce changement va dans `aizelin/aizelin` et le tag avance.
 
 Sources : [README Fiat Crypto](https://github.com/mit-plv/fiat-crypto/blob/50cfe5014c6608955358cc56578a37c993d718ee/README.md), [HACL*](https://github.com/project-everest/hacl-star), [Rocq 9.2.0](https://rocq-prover.org/changelog/2026-03-30-rocq-9.2.0).
 

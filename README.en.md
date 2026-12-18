@@ -153,7 +153,7 @@ Irreducible: the foundry, the physics of the chip, and the fact that a reference
 Every version is pinned in [`env/versions.env`](env/versions.env): OCaml **4.14.2**, Rocq **9.2.0** (`rocq-core` + `rocq-stdlib`) in the opam switch **`riscv-verified`**, bedrock2 `f3d6551`, CompCert 3.18 (`14d6160`), Bluespec `bsc` 2026.07.1. Never run `opam upgrade` in that switch.
 
 ```bash
-git clone https://github.com/aizelin/aizelin-riscv.git ~/risc-v
+git clone https://github.com/aizelin/aizelin.git ~/risc-v
 cd ~/risc-v
 bash env/setup-ubuntu.sh       # apt packages (asks for sudo), opam, switch riscv-verified, Rocq 9.2.0
 ```
