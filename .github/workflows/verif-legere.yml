@@ -52,10 +52,11 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - name: bedrock2 (system.v) au commit épinglé, patch 0008 (RAM, T13)
+      - name: bedrock2 (system.v) au commit épinglé, patchs 0008 (RAM, T13) et 0010 (RAM de 64 Kio)
         run: |
           git submodule update --init --depth 1 deps/bedrock2
           git -C deps/bedrock2 apply "$GITHUB_WORKSPACE/patches/bedrock2/0008-ram-systeme-ecritures-partielles-non-alignees.patch"
+          git -C deps/bedrock2 apply "$GITHUB_WORKSPACE/patches/bedrock2/0010-ram-systeme-lgszw-14.patch"   # le Verilog figé a IADDR = 14 (jalon 6b)
           grep -c "rq_align" deps/bedrock2/processor/integration/system.v
       - name: Kami épinglé (MulDiv.bsv d'origine, pour formal-m.sh)
         run: |
