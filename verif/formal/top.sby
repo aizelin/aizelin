@@ -250,7 +250,7 @@ full_gap_prove: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS -DG
 full_load_prove: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS -DGAP_COMPOSE -DLOAD_GAP -DLOAD_N=8'd3 system_full.v FIFO2_formal.v RegFile.v mkBramInst.v mkTop_gap_full.v
 full_gap_prove: prep -top system
 full_load_prove: prep -top system
-full_load_mut: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS -DGAP_COMPOSE -DLOAD_GAP -DLOAD_N=8'd0 system_full.v FIFO2_formal.v RegFile.v mkBramInst.v mkTop_gap_full.v
+full_load_mut: read_verilog -formal -sv -DSYNTHESIS -DBSV_NO_INITIAL_BLOCKS -DGAP_COMPOSE -DLOAD_GAP -DLOAD_N=8'd3 -DLOAD_MUT_NOEV system_full.v FIFO2_formal.v RegFile.v mkBramInst.v mkTop_gap_full.v
 full_load_mut: prep -top system
 top_csr_rf1: read_verilog -formal -sv -DBSV_NO_INITIAL_BLOCKS -DCSR_F3=3'd1 -DCSR_SKIP_TRAP -DCSR_SKIP_PRIV -DCSR_SKIP_PC -DCSR_SKIP_RD1 FIFO2.v RegFile.v mkBramInst.v mkTop_csr.v
 top_csr_rf1: prep -top mkTop

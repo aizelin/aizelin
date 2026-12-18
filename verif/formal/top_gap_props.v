@@ -51,8 +51,14 @@
   // tire.  Comme le chargement compte au plus 2 · 2^instrMemSizeLg + 2 règles (les mesures KamiHwProg.MuIs), il finit en
   // au plus (LOAD_N + 1) · (2 · 2^instrMemSizeLg + 2) cycles.
   reg [7:0] f_lgap = 8'd0;
+`ifdef LOAD_MUT_NOEV
+  // Contre-épreuve (tâche full_load_mut) : le moniteur ne voit plus aucune règle de chargement ; f_lgap ne se remet à
+  // zéro qu'à la fin du chargement et doit donc dépasser LOAD_N en LOAD_N + 2 cycles.
+  wire f_load_ev = 1'b0;
+`else
   wire f_load_ev = WILL_FIRE_RL_proc_m10_pgmInitRq || WILL_FIRE_RL_proc_m10_pgmInitRqEnd ||
                    WILL_FIRE_RL_proc_m10_pgmInitRs || WILL_FIRE_RL_proc_m10_pgmInitRsEnd;
+`endif
   always @(posedge CLK)
     if (RST_N == 1'b0 || proc_m10_pinit || f_load_ev) f_lgap <= 8'd0;
     else if (f_lgap != 8'd255) f_lgap <= f_lgap + 8'd1;

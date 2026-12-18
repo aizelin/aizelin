@@ -23,7 +23,7 @@ La composition (cycle d'horloge → règle de Kami → pas de la spécification)
 | `hw_served` | `KServed` | toute trace de `p4mm` depuis la mise sous tension est reliée à une machine dont la mémoire n'a que des adresses < 32 768 (fenêtre RAM de `system.v`) et dont le journal est un `outlog j` (écritures au port seulement) ; `KernelDom.sat_dom` en est le cœur |
 | `hw_char_cycles` | `KHwCycles` | voir §3 |
 | `full_gap_prove` | `verif/formal/top_gap_props.v` | (M), induction sur `mkTop.v` avec le vrai `system.v` : `f_gap ≤ 8` après le chargement, tant qu'aucune requête ne vise une adresse non servie par `system.v` (`f_lost`) |
-| `full_load_prove`, `full_load_mut` | idem | pendant le chargement, une règle de chargement tire au moins tous les 4 cycles (`LOAD_N = 3`) ; la contre-épreuve `LOAD_N = 0` échoue comme attendu |
+| `full_load_prove`, `full_load_mut` | idem | pendant le chargement, une règle de chargement tire au moins tous les 4 cycles (`LOAD_N = 3`) ; la contre-épreuve (moniteur aveugle, `LOAD_MUT_NOEV` : aucune règle de chargement vue) échoue comme attendu ; le mutant `LOAD_N = 0` n'est pas réfutable dans l'image à `IADDR = 14` (une règle de chargement tire à chaque cycle) |
 
 Axiomes des théorèmes Rocq : `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq` (`KResetN.reset_boot_steps` : les deux premiers seulement ; relevé complet dans les `Print Assumptions` de `kernel-build.sh`).
 

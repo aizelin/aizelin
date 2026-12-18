@@ -23,7 +23,7 @@ The composition (clock cycle → Kami rule → specification step) is a **condit
 | `hw_served` | `KServed` | every `p4mm` trace from power-up is related to a machine whose memory has only addresses < 32,768 (RAM window of `system.v`) and whose log is an `outlog j` (writes to the port only); `KernelDom.sat_dom` is its core |
 | `hw_char_cycles` | `KHwCycles` | see §3 |
 | `full_gap_prove` | `verif/formal/top_gap_props.v` | (M), induction on `mkTop.v` with the real `system.v`: `f_gap ≤ 8` after loading, as long as no request targets an address `system.v` does not serve (`f_lost`) |
-| `full_load_prove`, `full_load_mut` | same | during loading, a loading rule fires at least every 4 cycles (`LOAD_N = 3`); the counter-check `LOAD_N = 0` fails as expected |
+| `full_load_prove`, `full_load_mut` | same | during loading, a loading rule fires at least every 4 cycles (`LOAD_N = 3`); the counter-check (blind monitor, `LOAD_MUT_NOEV`: no loading rule seen) fails as expected; the `LOAD_N = 0` mutant cannot be refuted in the image at `IADDR = 14` (a loading rule fires every cycle) |
 
 Axioms of the Rocq theorems: `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq` (`KResetN.reset_boot_steps`: the first two only; full list in the `Print Assumptions` of `kernel-build.sh`).
 
