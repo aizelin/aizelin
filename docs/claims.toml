@@ -151,84 +151,84 @@ cmd = "grep -oE '[0-9]+ instructions' docs/tcb.md | head -1"
 
 [[claim]]
 id = "sail-37-instr-readme"
-file = "README.md"
+file = "README.fr.md"
 quote = "37 instructions RV32IM sur 57"
 expected = 37
-cmd = "grep -oE '[0-9]+ instructions RV32IM sur' README.md | head -1"
+cmd = "grep -oE '[0-9]+ instructions RV32IM sur' README.fr.md | head -1"
 
 [[claim]]
 id = "sail-57-total"
-file = "README.md"
+file = "README.fr.md"
 quote = "37 instructions RV32IM sur 57"
 expected = 57
-cmd = "grep -oE 'RV32IM sur [0-9]+' README.md | cut -d' ' -f3"
+cmd = "grep -oE 'RV32IM sur [0-9]+' README.fr.md | cut -d' ' -f3"
 
 [[claim]]
 id = "sail-20-restantes"
-file = "README.md"
+file = "README.fr.md"
 quote = "les 20 instructions restantes"
 expected = 20
 cmd = 'python3 -c "print(57-37)"'
 
 [[claim]]
 id = "sail-20-readme"
-file = "README.md"
+file = "README.fr.md"
 quote = "les 20 instructions restantes"
 expected = 20
-cmd = "grep -oE 'les [0-9]+ instructions restantes' README.md | head -1"
+cmd = "grep -oE 'les [0-9]+ instructions restantes' README.fr.md | head -1"
 
 [[claim]]
 id = "sail-55-tests-readme"
-file = "README.md"
+file = "README.fr.md"
 quote = "55 tests, 1 000 programmes"
 expected = 55
-cmd = "grep -oE '[0-9]+ tests, 1 000' README.md | head -1"
+cmd = "grep -oE '[0-9]+ tests, 1 000' README.fr.md | head -1"
 
 [[claim]]
 id = "arch-55-sur-55"
-file = "README.md"
+file = "README.fr.md"
 quote = "riscv-arch-test : 55/55 identiques à Sail"
 expected = 55
-cmd = "grep -oE '[0-9]+/55 identiques' README.md | head -1"
+cmd = "grep -oE '[0-9]+/55 identiques' README.fr.md | head -1"
 
 [[claim]]
 id = "random-1100"
-file = "README.md"
+file = "README.fr.md"
 quote = "1 100 programmes aléatoires rejoués sans écart"
 expected = 1100
-cmd = "python3 -c \"print(int(__import__('re').search(r'([0-9] [0-9]{3}) programmes al',open('README.md',encoding='utf-8').read()).group(1).replace(' ','')))\""
+cmd = "python3 -c \"print(int(__import__('re').search(r'([0-9] [0-9]{3}) programmes al',open('README.fr.md',encoding='utf-8').read()).group(1).replace(' ','')))\""
 
 [[claim]]
 id = "fid-24-readme"
-file = "README.md"
+file = "README.fr.md"
 quote = "24 règles sur 24 égales à celles de Kami"
 expected = 24
-cmd = "grep -oE '[0-9]+ règles sur 24' README.md | head -1"
+cmd = "grep -oE '[0-9]+ règles sur 24' README.fr.md | head -1"
 
 [[claim]]
 id = "fid-24-readme-en"
-file = "README.en.md"
+file = "README.md"
 quote = "24 rules out of 24"
 expected = 24
-cmd = "grep -oE '[0-9]+ rules out of 24' README.en.md | head -1"
+cmd = "grep -oE '[0-9]+ rules out of 24' README.md | head -1"
 
 [[claim]]
 id = "postpnr-12m-en"
-file = "README.en.md"
+file = "README.md"
 quote = "simulated over 12 million cycles"
 expected = 12
-cmd = "grep -oE 'over [0-9]+ million cycles' README.en.md | head -1"
+cmd = "grep -oE 'over [0-9]+ million cycles' README.md | head -1"
 
 [[claim]]
 id = "postpnr-12m-fr"
-file = "README.md"
+file = "README.fr.md"
 quote = "simulée sur 12 millions de cycles"
 expected = 12
-cmd = "grep -oE 'sur [0-9]+ millions de cycles' README.md | head -1"
+cmd = "grep -oE 'sur [0-9]+ millions de cycles' README.fr.md | head -1"
 
 [[claim]]
 id = "die-mm2"
-file = "README.md"
+file = "README.fr.md"
 quote = "5,83 mm²"
 expected = 5.83
 cmd = "python3 -c \"print(3.075*1.895)\""
@@ -243,7 +243,7 @@ cmd = "grep -c '5,83 mm²' docs/j9-asic.md"
 
 [[claim]]
 id = "tt-73-mhz"
-file = "README.md"
+file = "README.fr.md"
 quote = "7,3 MHz au coin typique"
 expected = 3
 cmd = "grep -c '7,3 MHz' docs/j9-asic.md"

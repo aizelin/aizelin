@@ -40,4 +40,4 @@ L'avant-dernière ligne (entrées non connectées à 1) a été établie lors de
 - Une simulation n'est pas une preuve : l'outil d'équivalence en cours pour le routage est celui de T5 (`docs/tcb.md`) ; les deux résultats
   reposent sur les mêmes hypothèses de modèle de cellules.
 - Rien ici ne couvre le brochage réel (`UART_PIN`), la tension du banc 0, l'horloge de 12 MHz de la puce FTDI (JP2), l'UART physique, la mise sous
-  tension ni la programmation (`openFPGALoader`) : cela reste à faire sur la carte (`hw/fpga/README.md`).
+  tension ni la programmation (`openFPGALoader`) : cela reste à faire sur la carte (`hw/fpga/README.fr.md`).

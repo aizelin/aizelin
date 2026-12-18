@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Vérification d'achèvement de la pile (critères : PLAN-2.md §2). Un tableau OK / ÉCHEC / ABSENT / NON LANCÉ,
+# Vérification d'achèvement de la pile (critères : PLAN-2.fr.md §2). Un tableau OK / ÉCHEC / ABSENT / NON LANCÉ,
 # code de sortie 0 seulement si tous les critères du mode demandé sont OK.
 #
 # Usage : scripts/verifier-tout.sh [--rapide | --complet --clone DIR] [--sortie DIR]
@@ -9,7 +9,7 @@
 #   --clone DIR clone NEUF du dépôt (git clone --recursive), sur l'ext4 de WSL, commit à vérifier extrait ; jamais un dossier de travail.
 #   --sortie DIR journaux (défaut ~/verif-tout-AAAAMMJJ-HHMM)
 # Variables : FORMAL_TOOLS (défaut ~/oss-cad-suite), AXIOMES_OK (défaut les trois axiomes standard du README).
-# État de test : le mode --rapide est exercé ; le mode --complet n'a pas encore tourné de bout en bout (PLAN-2.md §5).
+# État de test : le mode --rapide est exercé ; le mode --complet n'a pas encore tourné de bout en bout (PLAN-2.fr.md §5).
 set -u
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MODE=rapide; CLONE=; OUT=
@@ -91,4 +91,4 @@ if [ "$MODE" = rapide ]; then
   [ "$ko" -eq 0 ]; exit $?
 fi
 if [ "$ko" -eq 0 ]; then echo "  TOUS LES CRITÈRES SONT OK sur $(git -C "$CLONE" rev-parse --short HEAD)."; exit 0; fi
-echo "  $ko critère(s) non OK : la pile n'est pas finie au sens de PLAN-2.md."; exit 1
+echo "  $ko critère(s) non OK : la pile n'est pas finie au sens de PLAN-2.fr.md."; exit 1

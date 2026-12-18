@@ -51,7 +51,7 @@ FPGA figures: about 50,000 LUT4 and 5.8 MHz after place and route on an ECP5 ([t
 
 ## 3. Aizelin Lab: watching the system work
 
-`lab/` is a web page that replays a Verilator simulation trace of the synthesisable processor (traces produced by `scripts/lab-trace.sh`, checked by `scripts/lab-trace.py`). It shows pipeline, registers, memory, kernel and output, with a 3D view, a guided tour, the bare programs of `verif/lab/prog/`, an English mode, and the possibility to write a program in the page, simulated by a local service (`scripts/lab-serve.py`). Each passage through the kernel is confronted there with the specification (`Kernel.kernel_trap_ok` / `AbsKernel.step`, `lab/lab.js`). The Lab also serves as a bench: its traces feed the co-simulation against the executable specification (§ 6). It is not a proof; it is an inspection and testing tool. Details: [lab/README.en.md](../lab/README.en.md).
+`lab/` is a web page that replays a Verilator simulation trace of the synthesisable processor (traces produced by `scripts/lab-trace.sh`, checked by `scripts/lab-trace.py`). It shows pipeline, registers, memory, kernel and output, with a 3D view, a guided tour, the bare programs of `verif/lab/prog/`, an English mode, and the possibility to write a program in the page, simulated by a local service (`scripts/lab-serve.py`). Each passage through the kernel is confronted there with the specification (`Kernel.kernel_trap_ok` / `AbsKernel.step`, `lab/lab.js`). The Lab also serves as a bench: its traces feed the co-simulation against the executable specification (§ 6). It is not a proof; it is an inspection and testing tool. Details: [lab/README.md](../lab/README.md).
 
 ## 4. What is proved
 

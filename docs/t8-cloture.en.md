@@ -46,7 +46,7 @@ State of T8 (code in `main`). Last green full replay: head `1e67fdd` (the second
 ## Lines to carry over at merge
 
 - `tcb.en.md`, T8 row: take both tables; do not write "closed" while `Hq` and the message path are not lifted.
-- `README.md`, limits: "the meaning of the user programs' C is tied to riscv-coq for the producer; for the consumer, only start-up and segments are; its rounds are under `Hq`".
+- `README.fr.md`, limits: "the meaning of the user programs' C is tied to riscv-coq for the producer; for the consumer, only start-up and segments are; its rounds are under `Hq`".
 
 **Consumer: `Hq` false from the first resume (2026-11-19).**`T8ConsQ.consumer_first_recv_not_nm` (with `T8KernelQ.kernel_switch_first_user_q`, queue 0 = `[msgw 0]` at the consumer's first user state): from the image's start state (`hw_okM`, `DynBoot`, `UHi`, `StRet`), every execution reaches the consumer's first resume (`PRSC … 0x3068 0x3030`, `ECONC 0x3064 0x3030`) with `~ NM` (the first `sys_recv` returns `msgw 0`, not `0xFFFFFFFF`). **Consequence: `Hq` is false from the first real resume, so `consumer_end_to_end` is empty for every real execution** (true ex falso: its hypotheses contradict each other). It establishes nothing beyond start-up; restricting `Hq` to the resumes actually reached does not save the statement, since the first one is already reached with `~ NM`. The real consumer is therefore tied to CompCert only up to its first `sys_recv` (segments, `PRSC`, `ECONC`); the message path stays out of scope. Compiled (parallel workstreams and locally; six standard axioms, none of the CompCert parameters), replayed in full (head `f1e47e7`).
 

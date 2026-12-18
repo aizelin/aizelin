@@ -2,7 +2,7 @@
 
 [Français](j4-modele-noyau.md) · **English** — translation of the French document, which remains the reference.
 
-Goal of the milestone ([PLAN.md](../PLAN.en.md)): a specification of the kernel running in M mode, interrupts masked, on the privileged platform (`proofs/priv/PrivPlatform.v`), and stubs `trap_entry` / `trap_exit` proved at ISA level, composable with `compiler.Pipeline.compiler_correct`.
+Goal of the milestone ([PLAN.md](../PLAN.md)): a specification of the kernel running in M mode, interrupts masked, on the privileged platform (`proofs/priv/PrivPlatform.v`), and stubs `trap_entry` / `trap_exit` proved at ISA level, composable with `compiler.Pipeline.compiler_correct`.
 
 ## 1. Findings from reading
 

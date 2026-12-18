@@ -36,7 +36,7 @@ The final theorem, `KHw.hw_system`, covers everything above the Kami processor, 
 | Kami processor | submodule `deps/bedrock2`, modified by `patches/`; proofs in `proofs/priv/Kami*.v` | proved refinement (`KamiPrivGlue.kamiStep_priv_sound`) |
 | Generated Verilog | produced by `scripts/regen-verilog.sh`; frozen copy `verif/formal/gen/mkTop.v`; `proofs/fid/`, `verif/formal/` | formally checked, rule by rule and stage by stage; `bsc` not verified |
 | Peripherals | `system.v` (bedrock2), `hw/rtl/clint.v`, `hw/rtl/uart_tx.v`; `verif/formal/` | checked with SymbiYosys |
-| Netlist, FPGA | `hw/rtl/ecp5_top.v`, `scripts/synth-ecp5.sh`, [hw/fpga/README.en.md](../hw/fpga/README.en.md) | simulated; Yosys and nextpnr not proved; never run on a board |
+| Netlist, FPGA | `hw/rtl/ecp5_top.v`, `scripts/synth-ecp5.sh`, [hw/fpga/README.md](../hw/fpga/README.md) | simulated; Yosys and nextpnr not proved; never run on a board |
 | ASIC | `hw/asic/`, [j9-asic.en.md](j9-asic.en.md) | study of the core alone, sky130, LibreLane |
 
 ## Processor

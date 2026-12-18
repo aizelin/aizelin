@@ -1,27 +1,27 @@
-# Contribuer à Aizelin
+# Contributing to Aizelin
 
-**Français** · [English](CONTRIBUTING.en.md)
+[Français](CONTRIBUTING.fr.md) · **English**
 
-Aizelin est un projet de vérification : un changement se juge à ce qu'il laisse d'honnête dans la **base de confiance** ([docs/tcb.md](docs/tcb.md)).
+Aizelin is a verification project: a change is judged by how honest it leaves the **trusted base** ([docs/tcb.en.md](docs/tcb.en.md)).
 
-**Pour l'instant, le projet n'accepte pas de contributions de code** : les demandes de fusion (*pull requests*) ne sont pas examinées. Les *issues* sont bienvenues.
+**For now the project does not accept code contributions**: pull requests are not reviewed. *Issues* are welcome.
 
-## Ce qui est bienvenu
+## What is welcome
 
-- **Un écart** : une hypothèse oubliée, une phrase de la documentation plus forte que la preuve, un lien cassé, une différence entre le français et l'anglais. Ouvrir une *issue* avec le modèle « Écart ou erreur », en donnant le fichier, l'énoncé et le commit.
-- **Une reproduction qui échoue** : la commande lancée, la machine et la fin du journal.
-- **Une faille de preuve ou de matériel** (contre-exemple à un théorème, axiome caché, Verilog qui s'écarte de la spécification) : d'abord en privé, voir [SECURITY.md](SECURITY.md).
-- **Une proposition de changement** : la décrire dans une *issue* ; si elle est retenue, le projet la traite lui-même.
+- **A gap**: a forgotten assumption, a sentence in the documentation stronger than the proof, a broken link, a difference between the French and the English. Open an *issue* with the "Écart ou erreur / Gap or error" template, giving the file, the statement and the commit.
+- **A reproduction that fails**: the command run, the machine and the end of the log.
+- **A proof or hardware flaw** (counterexample to a theorem, hidden axiom, Verilog deviating from the specification): privately first, see [SECURITY.md](SECURITY.md).
+- **A proposed change**: describe it in an *issue*; if it is accepted, the project makes it itself.
 
-## Les quatre règles
+## The four rules
 
-Elles valent pour tout changement du dépôt. Une *issue* qui montre qu'une règle n'est pas tenue est un écart à signaler.
+They apply to every change to the repository. An *issue* showing that a rule is not kept is a gap to report.
 
-1. **Aucun lemme admis, aucun axiome nouveau.** Un `Print Assumptions` sur tout résultat nouveau ne doit lister que `propositional_extensionality`, `functional_extensionality_dep` et `eq_rect_eq`.
-2. **Un écart reste écrit tant qu'il n'est pas fermé.** On n'écrit jamais « vérifié de bout en bout » sans citer ses hypothèses ; toute nouvelle hypothèse entre dans `docs/tcb.md`.
-3. **Documentation bilingue.** Chaque document `X.md` a sa traduction `X.en.md`, modifiée dans le même commit. Le français fait référence. Contrôle : `python3 scripts/check-docs.py --depuis main`.
-4. **Vérifié en clone neuf.** Avant de dire « fait », rejouer depuis un clone propre (`scripts/j0-build.sh`, puis `scripts/kernel-build.sh`) ou la partie touchée ; un résultat vu seulement dans un arbre de travail ne compte pas.
+1. **No admitted lemma, no new axiom.** A `Print Assumptions` on any new result must list only `propositional_extensionality`, `functional_extensionality_dep` and `eq_rect_eq`.
+2. **A gap stays written down until it is closed.** "Verified end to end" is never written without citing its assumptions; every new assumption goes into `docs/tcb.md`.
+3. **Bilingual documentation.** Every document `X.md` has its translation `X.en.md`, changed in the same commit. French is the reference. Check: `python3 scripts/check-docs.py --depuis main`.
+4. **Verified in a fresh clone.** Before saying "done", replay from a clean clone (`scripts/j0-build.sh`, then `scripts/kernel-build.sh`) or the part you touched; a result seen only in a working tree does not count.
 
-## Construire et contrôler
+## Building and checking
 
-Voir [README.md](README.md#installation) et [docs/setup-wsl.md](docs/setup-wsl.md). Cloner sous l'ext4 de WSL, jamais sous `/mnt/c`. Contrôles légers rejoués par la CI : `python3 scripts/check-docs.py` et les tâches SymbiYosys rapides. Les gros calculs (noyau complet, environ 1 h ; reproduction complète, environ 3 h) se lancent à la main.
+See [README.md](README.md#installation) and [docs/setup-wsl.en.md](docs/setup-wsl.en.md). Clone under WSL's ext4, never under `/mnt/c`. Light checks replayed by CI: `python3 scripts/check-docs.py` and the fast SymbiYosys tasks. Heavy computations (full kernel, about 1 h; full reproduction, about 3 h) are run by hand.

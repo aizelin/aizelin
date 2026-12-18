@@ -39,4 +39,4 @@ defect and the `DP16KD` pins were found by comparing the routed netlist with the
   meaning of `SD`, `DCCA` behaviour without `CE`, block-RAM behaviour (`scripts/mk-dp16kd-sim.py`).
 - A simulation is not a proof: the equivalence tool under way for routing is T5's (`docs/tcb.md`); both results rest on the same cell-model assumptions.
 - Nothing here covers the real pin assignment (`UART_PIN`), bank 0's voltage, the FTDI chip's 12 MHz clock (JP2), the physical UART, power-up or
-  programming (`openFPGALoader`): that remains to be done on the board (`hw/fpga/README.en.md`).
+  programming (`openFPGALoader`): that remains to be done on the board (`hw/fpga/README.md`).

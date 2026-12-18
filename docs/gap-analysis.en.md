@@ -1,6 +1,6 @@
 # Gap audit (J1, reading the code)
 
-[Français](gap-analysis.md) · **English** — translation of the French document, which remains the reference. It is a reading audit from the start of the project (2026-10-09, updated 2026-10-13): most of the “No” cells below have been filled since (M extension, Zicsr, traps, interrupts, U mode, PMP: see [README.en.md](../README.en.md)).
+[Français](gap-analysis.md) · **English** — translation of the French document, which remains the reference. It is a reading audit from the start of the project (2026-10-09, updated 2026-10-13): most of the “No” cells below have been filled since (M extension, Zicsr, traps, interrupts, U mode, PMP: see [README.md](../README.md)).
 
 Question: for each feature a microkernel needs, what do the ISA spec (riscv-coq) and the processor (Kami `p4mm`) already cover?
 

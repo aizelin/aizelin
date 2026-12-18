@@ -51,7 +51,7 @@ Chiffres de la réalisation matérielle sur FPGA : environ 50 000 LUT4 et 5,8 MH
 
 ## 3. Aizelin Lab : voir le système travailler
 
-`lab/` est une page web qui rejoue une trace de simulation Verilator du processeur synthétisable (traces produites par `scripts/lab-trace.sh`, contrôlées par `scripts/lab-trace.py`). Elle montre pipeline, registres, mémoire, noyau et sortie, avec une vue 3D, une visite guidée, des programmes nus de `verif/lab/prog/`, un mode anglais, et la possibilité d'écrire un programme dans la page, simulé par un service local (`scripts/lab-serve.py`). Chaque passage dans le noyau y est confronté à la spécification (`Kernel.kernel_trap_ok` / `AbsKernel.step`, `lab/lab.js`). Le Lab sert aussi de banc : ses traces alimentent la co-simulation contre la spécification exécutable (§ 6). Ce n'est pas une preuve ; c'est un outil d'inspection et de test. Détails : [lab/README.md](../lab/README.md).
+`lab/` est une page web qui rejoue une trace de simulation Verilator du processeur synthétisable (traces produites par `scripts/lab-trace.sh`, contrôlées par `scripts/lab-trace.py`). Elle montre pipeline, registres, mémoire, noyau et sortie, avec une vue 3D, une visite guidée, des programmes nus de `verif/lab/prog/`, un mode anglais, et la possibilité d'écrire un programme dans la page, simulé par un service local (`scripts/lab-serve.py`). Chaque passage dans le noyau y est confronté à la spécification (`Kernel.kernel_trap_ok` / `AbsKernel.step`, `lab/lab.js`). Le Lab sert aussi de banc : ses traces alimentent la co-simulation contre la spécification exécutable (§ 6). Ce n'est pas une preuve ; c'est un outil d'inspection et de test. Détails : [lab/README.fr.md](../lab/README.fr.md).
 
 ## 4. Ce qui est prouvé
 

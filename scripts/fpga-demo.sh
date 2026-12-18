@@ -5,7 +5,7 @@
 # Variables : CLK_HZ (horloge du système, défaut 1500000 = 12 MHz / 8, voir hw/rtl/ecp5_top.v), BAUD (défaut 115200), CYCLES (simulation),
 #             GEN (Verilog), CLONE, OUT.  Sortie : $OUT/fpga/ (system.json, system.bit si ecppack est disponible).
 # Les broches viennent de ecp5evn.lpf (horloge, LED) ; UART_PIN place `uart_tx` : P3 (voie B de la puce FTDI, après
-# modification de la carte) ou C6 (broche 1 du PMOD, adaptateur USB-série 3,3 V) ; voir hw/fpga/README.md.
+# modification de la carte) ou C6 (broche 1 du PMOD, adaptateur USB-série 3,3 V) ; voir hw/fpga/README.fr.md.
 set -e
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CLONE=${CLONE:-$HOME/risc-v}; B=$CLONE/deps/bedrock2
@@ -32,7 +32,7 @@ LPFOPT=--lpf-allow-unconstrained
 if [ -n "${UART_PIN:-}" ]; then
   printf 'LOCATE COMP "uart_tx" SITE "%s";\nIOBUF PORT "uart_tx" IO_TYPE=LVCMOS33;\n' "$UART_PIN" >> ecp5evn.lpf; LPFOPT=
 else
-  echo "AVERTISSEMENT : UART_PIN non fourni, la broche uart_tx n'est pas placée (voir hw/fpga/README.md)"
+  echo "AVERTISSEMENT : UART_PIN non fourni, la broche uart_tx n'est pas placée (voir hw/fpga/README.fr.md)"
 fi
 
 nextpnr-ecp5 --json system.json --textcfg system.config --um5g-85k --package CABGA381 --lpf ecp5evn.lpf $LPFOPT \

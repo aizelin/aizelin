@@ -137,7 +137,7 @@ matériel (`scripts/rv32i-random.sh` avec `GEN_TIMER`) ; les campagnes ci-dessou
 Depuis le 2026-10-30, le programme nu `minuteur` d'Aizelin Lab la confronte de nouveau à la spécification, sans accès
 au CLINT : le banc du Lab règle le comparateur à 0 juste après le reset (`#@ banc +mtimecmp=0`, `verif/lab/tb_lab.v`),
 le fil du timer est levé pendant toute l'exécution, et les 4 interruptions du programme (trois en mode M, une en mode
-U) se rejouent sans écart avec le reste de ses 30 657 retraits ([lab/README.md](../lab/README.md)). Pour une arrivée
+U) se rejouent sans écart avec le reste de ses 30 657 retraits ([lab/README.fr.md](../lab/README.fr.md)). Pour une arrivée
 asynchrone, `scripts/irq-async.sh` fait lever le fil au cycle N, N parcourant chaque cycle de deux tours d'une boucle
 de toutes les classes d'instructions (`verif/irq-async/async.s`) : 208 exécutions sur 208 concordent, une interruption
 chacune ; le matériel ne remplace jamais un chargement ni un rangement (il prend l'interruption à l'instruction « Nm »
@@ -154,7 +154,7 @@ La spécification calcule la sortie « Hello from CompCert », répétée. Sur l
 fautes PMP que le matériel, aux mêmes instructions, et n'écrit aucun caractère.
 
 **Programmes nus d'Aizelin Lab** (2026-10-28, `lab/traces/prog-*.trace`, `scripts/lab-prog.sh`, détail
-[lab/README.md](../lab/README.md)) : cinq programmes en mode machine sans noyau, simulés sur le Verilog de `main`
+[lab/README.fr.md](../lab/README.fr.md)) : cinq programmes en mode machine sans noyau, simulés sur le Verilog de `main`
 (`00464d6`) et rejoués par le `spec-check` construit au même commit. Aucun écart sur 49 064 retraits, 24 989
 registres, 637 rangements comparés au bus et 337 octets émis. Ils exercent ce que l'image vérifiée n'exerce pas :
 `mul`, `divu`, `remu` sur des valeurs jusqu'à 12!, la lecture de `misa` (0x40101100), des traps du mode M (`ecall`

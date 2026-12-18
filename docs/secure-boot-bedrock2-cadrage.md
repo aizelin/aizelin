@@ -48,7 +48,7 @@ Total 32–43 jours, 4–6 semaines avec des sessions en parallèle. Parallélis
 ## 5. Dépôt `aizelin-secure-boot` (proposé)
 ```
 aizelin-secure-boot/
-  README.md, README.en.md        état, énoncé, limites
+  README.fr.md, README.md        état, énoncé, limites
   AIZELIN_TAG                    tag épinglé d'aizelin/aizelin
   env/versions.env               Rocq, OCaml, Fiat Crypto (commit), repris d'Aizelin
   deps/aizelin/                  sous-module au tag

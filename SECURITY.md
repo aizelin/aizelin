@@ -1,27 +1,27 @@
-# Signaler un problème de sécurité ou de preuve
+# Reporting a security or proof issue
 
-**Français** · [English](SECURITY.en.md)
+[Français](SECURITY.fr.md) · **English**
 
-Aizelin est un projet de recherche, sans version « en production ». Sont pourtant à signaler, en privé d'abord :
+Aizelin is a research project with no "production" release. Please still report, privately first:
 
-- une **faille dans une preuve** : contre-exemple à un énoncé, axiome ou lemme admis non listé, écart entre ce que dit un document et ce que prouve le code ;
-- une **faille dans le matériel engendré** : un comportement du Verilog différent de la spécification ;
-- une **erreur dans la base de confiance** ([docs/tcb.md](docs/tcb.md)) : une hypothèse oubliée ou minimisée.
+- a **flaw in a proof**: a counterexample to a statement, an unlisted axiom or admitted lemma, a gap between what a document says and what the code proves;
+- a **flaw in the generated hardware**: Verilog behaving differently from the specification;
+- an **error in the trusted base** ([docs/tcb.en.md](docs/tcb.en.md)): an assumption forgotten or understated.
 
-## Versions concernées
+## Affected versions
 
-Le dernier tag `v*` et la branche `main`. Les tags plus anciens ne reçoivent pas de correction.
+The latest `v*` tag and the `main` branch. Older tags do not receive fixes.
 
-## Comment
+## How
 
-Utiliser le signalement privé de GitHub (*Security → Report a vulnerability*) sur le dépôt. À défaut, ouvrir une *issue* sans détail exploitable et demander un contact. Donner le commit, l'énoncé concerné et, si possible, la commande qui reproduit.
+Use GitHub's private reporting (*Security → Report a vulnerability*) on the repository. Failing that, open an *issue* without exploitable detail and ask for a contact. Give the commit, the statement concerned and, if possible, the command that reproduces it.
 
-Une correction ou une mention dans `docs/tcb.md` est publiée en créditant la personne qui a signalé, si elle le souhaite.
+A fix or a note in `docs/tcb.md` is published crediting the reporter, if they wish.
 
-## Délais
+## Response times
 
-Le projet est maintenu sans engagement de service : **aucun délai de réponse ni de correction n'est garanti**.
+The project is maintained with no service commitment: **no response or fix time is guaranteed**.
 
-## Hors périmètre
+## Out of scope
 
-Le projet n'est pas durci contre un attaquant physique ni contre les canaux auxiliaires (temps, consommation). C'est écrit dans la base de confiance : ce n'est pas un défaut à signaler.
+The project is not hardened against a physical attacker or side channels (timing, power). This is written in the trusted base: it is not a defect to report.

@@ -38,4 +38,4 @@ Choose A, B or C (or something else). The choice changes J3 to J8: A = current p
 Option **A**, with a fallback to B or C only if an obstacle proves blocking. Abandonment criteria fixed in advance, so as not to persist: (1) the specification of traps cannot be connected to the platform of the compiler's theorem without redoing the proofs of the bedrock2 compiler; (2) extending the pipeline to a “system” class of instruction requires redoing more than half of `ProcThreeStInv.v` without a reusable pattern; (3) more than four weeks without a first proved refinement of Zicsr.
 Split into steps, each delivering hardware + proof + tests: **A1** Zicsr instructions on a small set of CSRs, M mode; **A2** `ecall`/`ebreak`/illegal instruction, `mepc`/`mcause`/`mtvec`, `mret`; **A3** MMIO timer and interrupts; **A4** U mode and PMP. See `docs/j3b-zicsr-traps.md`.
 
-What happened next: option A was carried through (J3b, C4a–C4c), see [README.en.md](../../README.en.md).
+What happened next: option A was carried through (J3b, C4a–C4c), see [README.md](../../README.md).

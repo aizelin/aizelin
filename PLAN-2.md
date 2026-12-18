@@ -1,60 +1,60 @@
-# Plan 2 : quand la pile est-elle finie ?
+# Plan 2: when is the stack finished?
 
-**Français** · [English](PLAN-2.en.md)
+[Français](PLAN-2.fr.md) · **English**
 
-[PLAN.md](PLAN.md) est clos pour son périmètre (jalons J0–J9, 46 cases sur 50 cochées). Le travail depuis le 2026-11-10 (relais à trois processus, interruptions et mémoire de 64 Kio, preuve contre Sail, démarrage sécurisé Ed25519) n'y figure pas. Ce document définit « pile finie » par des critères que n'importe qui rejoue, chacun avec sa commande. Rédigé le 2026-12-08.
+[PLAN.md](PLAN.md) is closed for its scope (milestones J0–J9, 46 of 50 boxes ticked). Work since 2026-11-10 (three-process relay, interrupts and 64 KiB memory, proof against Sail, Ed25519 secure boot) is not in it. This document defines "stack finished" by criteria anyone can replay, each with its command. Written 2026-12-08.
 
-## 1. Périmètre
+## 1. Scope
 
-La pile : programmes C et noyau bedrock2 → image RV32IM → spécification de l'ISA → processeur Kami `p4mm` → Verilog engendré → netlist ECP5. Les écarts admis restent ceux de [docs/tcb.md](docs/tcb.md) (`bsc`, Yosys, nextpnr, noyau de Rocq, spécification de l'ISA hors Sail, physique). « Finie » ne veut pas dire « sans hypothèse » : elle veut dire que cette liste est écrite, vraie et ne grandit plus.
+The stack: C programs and bedrock2 kernel → RV32IM image → ISA specification → Kami processor `p4mm` → generated Verilog → ECP5 netlist. The admitted gaps remain those of [docs/tcb.md](docs/tcb.en.md) (`bsc`, Yosys, nextpnr, the Rocq kernel, the ISA specification outside Sail, physics). "Finished" does not mean "without assumptions": it means that list is written, true, and no longer growing.
 
-## 2. Critères
+## 2. Criteria
 
-`scripts/verifier-tout.sh` ([source](scripts/verifier-tout.sh)) les lance et affiche OK, ÉCHEC, ABSENT ou NON LANCÉ pour chacun. Le mode `--rapide` couvre R1 à R3 ; le mode `--complet --clone DIR` couvre tout, sur un clone neuf, en plusieurs heures.
+`scripts/verifier-tout.sh` ([source](scripts/verifier-tout.sh)) runs them and prints OK, ÉCHEC (failed), ABSENT (missing) or NON LANCÉ (not run) for each. The `--rapide` mode covers R1 to R3; `--complet --clone DIR` covers everything, on a fresh clone, in several hours.
 
-| Id | Critère | Commande | État au 2026-12-08 |
+| Id | Criterion | Command | Status on 2026-12-08 |
 |---|---|---|---|
-| R1 | documentation bilingue, liens valides | `scripts/check-docs.py` | OK sur `main` |
-| R2 | chaque chiffre de `docs/tcb.md` lié à sa source | `scripts/claims-check.py` | 40 chiffres, 0 écart, sur la branche `claims2` ; absent de `main` |
-| R3 | énoncés de tête relus par une personne autre que leur auteur | `docs/relecture-enonces.md` (ligne `Relu par :`) | absent |
-| C1 | socle bedrock2 construit depuis un clone neuf | `scripts/j0-build.sh` | OK sur `main` f7dc26f |
-| C2 | noyau : build intégral, aucun module exclu, 0 échec | `scripts/kernel-build.sh` avec `EXCLUDE=""` | OK sur `main` f7dc26f ; sur `irq-phase2`, 19 modules exclus |
-| C3 | seuls les trois axiomes standard sur tous les `Print Assumptions` | `PA=1`, contrôlé par le script | OK sur `main` ; sur `irq-phase2` (reconstruit en clone neuf, 50824eb) : `functional_extensionality_dep` et `propositional_extensionality` seulement |
-| C4 | second vérificateur (`rocqchk`) sur tous les `.vo` | `scripts/coqchk-all.sh` | noyau (336 modules) OK sur f7dc26f ; groupes restants à faire |
-| C5 | non-vacuité : les mutants de `Smoke.v` sont rejetés | `scripts/vacuity-mutants.py` | 5 sur 5 sur `vacuity-guard` ; mutation du Verilog : 52 sur 53 à l'étage d'exécution (branche `mcy`) |
-| F | tâches formelles légères de `system.v` et `mkTop.v` | `scripts/formal-system.sh`, `formal-tc.sh`, `formal-tc-sys.sh`, `formal-m.sh` (`RAPIDE=1`) | à rejouer à la taille de 64 Kio (`bram_ns.v`, ordonnanceur, NI, miters) |
+| R1 | bilingual documentation, valid links | `scripts/check-docs.py` | OK on `main` |
+| R2 | every figure of `docs/tcb.md` tied to its source | `scripts/claims-check.py` | 40 figures, 0 discrepancies, on branch `claims2`; absent from `main` |
+| R3 | headline statements read by someone other than their author | `docs/relecture-enonces.md` (`Relu par:` line) | absent |
+| C1 | bedrock2 base built from a fresh clone | `scripts/j0-build.sh` | OK on `main` f7dc26f |
+| C2 | kernel: full build, no module excluded, 0 failures | `scripts/kernel-build.sh` with `EXCLUDE=""` | OK on `main` f7dc26f; on `irq-phase2`, 19 modules excluded |
+| C3 | only the three standard axioms on every `Print Assumptions` | `PA=1`, checked by the script | OK on `main`; on `irq-phase2` (rebuilt in a fresh clone, 50824eb): `functional_extensionality_dep` and `propositional_extensionality` only |
+| C4 | second checker (`rocqchk`) on every `.vo` | `scripts/coqchk-all.sh` | kernel group (336 modules) OK on f7dc26f; remaining groups to do |
+| C5 | non-vacuity: the `Smoke.v` mutants are rejected | `scripts/vacuity-mutants.py` | 5 of 5 on `vacuity-guard`; Verilog mutation: 52 of 53 at the execute stage (branch `mcy`) |
+| F | light formal tasks on `system.v` and `mkTop.v` | `scripts/formal-system.sh`, `formal-tc.sh`, `formal-tc-sys.sh`, `formal-m.sh` (`RAPIDE=1`) | to replay at the 64 KiB size (`bram_ns.v`, scheduler, NI, miters) |
 
-## 3. Énoncés de tête requis
+## 3. Required headline statements
 
-| Énoncé | `main` (f7dc26f) | `irq-phase2` (3253285) |
+| Statement | `main` (f7dc26f) | `irq-phase2` (3253285) |
 |---|---|---|
-| `KHw.hw_system`, `KHwIso.hw_system_iso` | prouvés, interruptions désactivées | non reconstruits |
-| `KHwOut.hw_output` | prouvé | remplacé par `KHwOutQ.hw_system_Q_out`, sous l'hypothèse nommée `H_prol_irqoff` (non démontrée) |
-| `KHwProg.p4mm_output_progress`, `KHwLive.hw_output_live` | prouvés | non reconstruits |
-| `KFinalC.system_from_reset_C` | prouvé, image de 32 Kio | en cours sur l'image de 64 Kio (jalon 7) |
-| isolation avec interruptions | absente | `KStepIG.hw_system_Q_iso`, prouvée |
+| `KHw.hw_system`, `KHwIso.hw_system_iso` | proved, interrupts disabled | not rebuilt |
+| `KHwOut.hw_output` | proved | replaced by `KHwOutQ.hw_system_Q_out`, under the named hypothesis `H_prol_irqoff` (not proved) |
+| `KHwProg.p4mm_output_progress`, `KHwLive.hw_output_live` | proved | not rebuilt |
+| `KFinalC.system_from_reset_C` | proved, 32 KiB image | in progress on the 64 KiB image (milestone 7) |
+| isolation with interrupts | absent | `KStepIG.hw_system_Q_iso`, proved |
 
-La pile est finie quand ces énoncés (ou leurs remplaçants, avec la liste de ce qui disparaît) tiennent sur une seule base : relais à trois processus, interruptions, mémoire de 64 Kio, secure-boot. Reste à consigner si la vivacité et la borne en cycles sont portées ou retirées avec leur justification.
+The stack is finished when these statements (or their replacements, with the list of what disappears) hold on a single base: three-process relay, interrupts, 64 KiB memory, secure boot. Still to record: whether liveness and the cycle bound are ported or dropped, with the justification.
 
-## 4. Chantiers restants
+## 4. Remaining work
 
-Estimations du 2026-12-08, marge d'erreur de l'ordre de ×2.
+Estimates of 2026-12-08, error margin around ×2.
 
-| Ordre | Chantier | Durée |
+| Order | Work | Duration |
 |---|---|---|
-| 1 | fusion `irq-phase2` → `main` : famille Q portée au relais, rejeu T8, clone neuf | 3 à 5 jours |
-| 2 | jalon 7 : composition du secure-boot et du noyau de 64 Kio | 1,5 à 2 semaines |
-| 3 | fin de T8 : modules `T8*` dépendant de `KHw*`, rejeu en clone neuf | 3 à 5 jours |
-| 4 | `rocqchk` sur tous les groupes de bibliothèques ; tâches formelles à 64 Kio (en cours) | 3 à 5 jours, surtout du calcul |
-| 5 | T2 : instructions restantes de la spécification contre Sail (SRET, `mstatus` 64 bits, fetch, interruptions) | 3 à 5 semaines, ou limites listées |
-| 6 | build reproductible (conteneur figé) | 1 à 2 semaines |
-| 7 | essai sur carte FPGA (UART, contraintes, flux binaire) | 2 à 3 semaines, achat compris |
-| 8 | article | 3 à 4 semaines |
+| 1 | merge `irq-phase2` → `main`: family Q ported to the relay, T8 replay, fresh clone | 3 to 5 days |
+| 2 | milestone 7: composing secure boot with the 64 KiB kernel | 1.5 to 2 weeks |
+| 3 | finish T8: `T8*` modules depending on `KHw*`, replay in a fresh clone | 3 to 5 days |
+| 4 | `rocqchk` on every library group; formal tasks at 64 KiB (in progress) | 3 to 5 days, mostly compute |
+| 5 | T2: remaining instructions of the specification against Sail (SRET, 64-bit `mstatus`, fetch, interrupts) | 3 to 5 weeks, or limits listed |
+| 6 | reproducible build (frozen container) | 1 to 2 weeks |
+| 7 | trial on an FPGA board (UART, constraints, bitstream) | 2 to 3 weeks, purchase included |
+| 8 | paper | 3 to 4 weeks |
 
-Les critères C1 à C5, F et R1 à R3 de la section 2 deviennent verts après le chantier 4 ; les chantiers 5 à 8 ferment des écarts de [docs/tcb.md](docs/tcb.md) sans conditionner « finie » au sens de ce plan, sauf décision contraire consignée ici.
+Criteria C1 to C5, F and R1 to R3 of section 2 turn green after work item 4; items 5 to 8 close gaps of [docs/tcb.md](docs/tcb.en.md) without conditioning "finished" in the sense of this plan, unless a decision recorded here says otherwise.
 
-## 5. Ce que la vérification ne couvre pas
+## 5. What the verification does not cover
 
-- Le mode `--complet` de `scripts/verifier-tout.sh` n'a pas encore tourné de bout en bout : à exécuter une fois sur `main` après le chantier 1, et à corriger si un critère se révèle mal posé.
-- Un critère vert dit que les preuves sont acceptées par Rocq et son second vérificateur, pas que les énoncés disent ce qu'on veut : c'est R3, la relecture des énoncés de [README.md](README.md) (section « Le théorème ») avec [docs/tcb.md](docs/tcb.md).
-- Les écarts de [docs/tcb.md](docs/tcb.md) restent admis ; [docs/reduire-la-confiance.md](docs/reduire-la-confiance.md) dit ce qui a été réduit sans être fermé.
+- The `--complet` mode of `scripts/verifier-tout.sh` has not yet run end to end: run it once on `main` after item 1, and fix any criterion found ill-posed.
+- A green criterion says the proofs are accepted by Rocq and its second checker, not that the statements say what is wanted: that is R3, reading the statements of [README.md](README.md) ("The theorem" section) together with [docs/tcb.md](docs/tcb.en.md).
+- The gaps of [docs/tcb.md](docs/tcb.en.md) remain admitted; [docs/reduire-la-confiance.md](docs/reduire-la-confiance.en.md) says what was reduced without being closed.

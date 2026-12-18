@@ -105,7 +105,7 @@ La fréquence atteinte est l'inverse de (période − marge). Le chemin critique
 | Fréquence | 5,8 MHz (système complet placé-routé) | 7,3 MHz au coin typique, 3,6 MHz au coin lent, 11,6 MHz au coin rapide |
 | Ce qui limite | la division combinatoire | la division combinatoire, puis les fils |
 
-Les deux cibles ne se comparent qu'en ordre de grandeur : une LUT4 n'est pas une cellule standard, le multiplieur de l'ECP5 est un bloc dur, et la fréquence de l'ECP5 est celle d'un seul coin de nextpnr. Ce qui est commun : la fréquence est fixée par la division en un cycle (patch `kami/0005`, diviseur de largeur n), d'où la piste « diviseur multi-cycle » de `PLAN.md`. Les bascules se correspondent exactement : 2 841 − 36 (enveloppe : `sel`, `pend`, `hold`) = 2 805 = 2 837 − 32 (`bram_data`).
+Les deux cibles ne se comparent qu'en ordre de grandeur : une LUT4 n'est pas une cellule standard, le multiplieur de l'ECP5 est un bloc dur, et la fréquence de l'ECP5 est celle d'un seul coin de nextpnr. Ce qui est commun : la fréquence est fixée par la division en un cycle (patch `kami/0005`, diviseur de largeur n), d'où la piste « diviseur multi-cycle » de `PLAN.fr.md`. Les bascules se correspondent exactement : 2 841 − 36 (enveloppe : `sel`, `pend`, `hold`) = 2 805 = 2 837 − 32 (`bram_data`).
 
 ## 7. Hors preuve et limites
 

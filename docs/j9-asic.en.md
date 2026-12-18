@@ -105,7 +105,7 @@ The frequency reached is the inverse of (period − slack). The critical path st
 | Frequency | 5.8 MHz (complete system placed and routed) | 7.3 MHz at the typical corner, 3.6 MHz at the slow corner, 11.6 MHz at the fast corner |
 | Limiting factor | the combinational division | the combinational division, then the wires |
 
-The two targets compare only in order of magnitude: a LUT4 is not a standard cell, the ECP5 multiplier is a hard block, and the ECP5 frequency is nextpnr's at a single corner. What they share: the frequency is set by the one-cycle division (patch `kami/0005`, n-bit-wide divider), hence the "multi-cycle divider" item in `PLAN.en.md`. The flip-flops match exactly: 2,841 − 36 (wrapper: `sel`, `pend`, `hold`) = 2,805 = 2,837 − 32 (`bram_data`).
+The two targets compare only in order of magnitude: a LUT4 is not a standard cell, the ECP5 multiplier is a hard block, and the ECP5 frequency is nextpnr's at a single corner. What they share: the frequency is set by the one-cycle division (patch `kami/0005`, n-bit-wide divider), hence the "multi-cycle divider" item in `PLAN.md`. The flip-flops match exactly: 2,841 − 36 (wrapper: `sel`, `pend`, `hold`) = 2,805 = 2,837 − 32 (`bram_data`).
 
 ## 7. Outside the proofs, and limits
 

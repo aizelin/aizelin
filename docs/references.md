@@ -22,7 +22,7 @@
 - Tests d'architecture : https://github.com/riscv-non-isa/riscv-arch-test
 - OSS CAD Suite (Yosys, eqy, SymbiYosys, nextpnr, Verilator…) : https://github.com/YosysHQ/oss-cad-suite-build
 - Compilateur Bluespec open source (`bsc`) : https://github.com/B-Lang-org/bsc
-- Carte ECP5-5G Evaluation Board (`LFE5UM5G-85F-EVN`, choisie le 2026-10-30 pour l'essai) : https://www.latticesemi.com/Products/DevelopmentBoardsAndKits/ECP5EvaluationBoard ; broches relevées dans la définition de LiteX (https://github.com/litex-hub/litex-boards, `lattice_ecp5_evn.py`) ; programmation par openFPGALoader (https://github.com/trabucayre/openFPGALoader, carte `ecp5_evn`) ; voir [hw/fpga/README.md](../hw/fpga/README.md)
+- Carte ECP5-5G Evaluation Board (`LFE5UM5G-85F-EVN`, choisie le 2026-10-30 pour l'essai) : https://www.latticesemi.com/Products/DevelopmentBoardsAndKits/ECP5EvaluationBoard ; broches relevées dans la définition de LiteX (https://github.com/litex-hub/litex-boards, `lattice_ecp5_evn.py`) ; programmation par openFPGALoader (https://github.com/trabucayre/openFPGALoader, carte `ecp5_evn`) ; voir [hw/fpga/README.fr.md](../hw/fpga/README.fr.md)
 - Carte ULX3S (ECP5, d'abord envisagée) : https://github.com/emard/ulx3s
 - OpenLane (flot ASIC open source) : https://github.com/The-OpenROAD-Project/OpenLane
 

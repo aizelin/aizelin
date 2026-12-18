@@ -59,7 +59,7 @@ run_sby() { local f=$1; local sel; sel=$(tasks_of "$f"); [ -z "$sel" ] && return
   { grep -E "^SBY.*(DONE|FAIL|PASS|ERROR|Assert|Assume|summary|BMC|induction|Checking|Writing|Cover|Reached)|^(ERROR|Error)" "$o" || true; } | sed 's/^SBY *[0-9:]* //'; return 0; }
 run_sby system.sby
 # second volet : files de Top.bsv et protocole du processeur engendré
-FROZEN=$root/verif/formal/gen   # copie figée du Verilog engendré et de la bibliothèque de bsc (CI) : verif/formal/gen/README.md
+FROZEN=$root/verif/formal/gen   # copie figée du Verilog engendré et de la bibliothèque de bsc (CI) : verif/formal/gen/README.fr.md
 if [ -z "${GEN-}" ]; then GEN=$root/hw/rtl/generated; [ -f "$GEN/mkTop.v" ] || GEN=$FROZEN; fi
 if [ -z "${BSC_LIB-}" ]; then BSC_LIB=$HOME/bsc-src/inst/lib/Verilog; [ -f "$BSC_LIB/FIFO2.v" ] || BSC_LIB=$FROZEN; fi
 for f in mkTop.v mkBramInst.v; do   # la copie figée doit suivre le Verilog engendré, sinon la CI vérifie un autre matériel

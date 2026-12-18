@@ -48,7 +48,7 @@ Total 32–43 days, 4–6 weeks with parallel sessions. Parallelizable: 1, 2, 3;
 ## 5. `aizelin-secure-boot` repository (proposed)
 ```
 aizelin-secure-boot/
-  README.md, README.en.md        status, statement, limits
+  README.fr.md, README.md        status, statement, limits
   AIZELIN_TAG                    pinned tag of aizelin/aizelin
   env/versions.env               Rocq, OCaml, Fiat Crypto (commit), taken from Aizelin
   deps/aizelin/                  submodule at the tag

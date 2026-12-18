@@ -1,13 +1,13 @@
-# Copie figée du Verilog engendré, pour la CI
+# Frozen copy of the generated Verilog, for the CI
 
-**Français** · [English](README.en.md)
+[Français](README.fr.md) · **English**
 
-Le Verilog du processeur n'est pas versionné : `scripts/regen-verilog.sh` le régénère dans `hw/rtl/generated/` (ignoré par git) depuis la sortie Bluespec de Kami, avec `bsc`. La CI légère (`.github/workflows/verif-legere.yml`) n'a ni Kami compilé ni `bsc` : elle vérifie les propriétés de `verif/formal/top.sby` sur la copie figée de ce dossier, que `scripts/formal-system.sh` prend aussi par défaut quand `hw/rtl/generated/` ou `~/bsc-src` manquent.
+The processor's Verilog is not versioned: `scripts/regen-verilog.sh` regenerates it into `hw/rtl/generated/` (ignored by git) from Kami's Bluespec output, with `bsc`. The light CI (`.github/workflows/verif-legere.yml`) has neither a compiled Kami nor `bsc`: it verifies the properties of `verif/formal/top.sby` on the frozen copy in this folder, which `scripts/formal-system.sh` also takes by default when `hw/rtl/generated/` or `~/bsc-src` are missing.
 
-- `mkTop.v`, `mkBramInst.v` — sortie de `scripts/regen-verilog.sh` ; `PROVENANCE.txt` donne la date, la version de `bsc`, le commit de Kami et les empreintes SHA-256 des fichiers engendrés et de leurs sources Bluespec.
-- `FIFO2.v`, `RegFile.v` — bibliothèque Verilog de `bsc` (Bluespec Compiler 2026.07.1, build 63665af), copyright Bluespec Inc., licence BSD-3-Clause : `LICENSE-bsc.txt`.
+- `mkTop.v`, `mkBramInst.v` — output of `scripts/regen-verilog.sh`; `PROVENANCE.txt` gives the date, the `bsc` version, the Kami commit and the SHA-256 digests of the generated files and of their Bluespec sources.
+- `FIFO2.v`, `RegFile.v` — Verilog library of `bsc` (Bluespec Compiler 2026.07.1, build 63665af), copyright Bluespec Inc., BSD-3-Clause license: `LICENSE-bsc.txt`.
 
-Rafraîchir après toute régénération du Verilog (`formal-system.sh` échoue tant que la copie diffère du Verilog engendré présent) :
+Refresh after every regeneration of the Verilog (`formal-system.sh` fails as long as the copy differs from the generated Verilog present):
 
 ```bash
 cp hw/rtl/generated/{mkTop.v,mkBramInst.v,PROVENANCE.txt} verif/formal/gen/
