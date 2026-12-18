@@ -20,7 +20,7 @@
 # STEP (instants N, en cycles depuis le reset ; STEP défaut 1), CYCLES (défaut : ligne « #@ cycles » de la source),
 # JOBS (défaut 2), KEEP (non vide : garder toutes les traces ; sinon seulement celles en écart).  Code 0 si toutes les
 # exécutions concordent, avec une interruption chacune.
-# Mesure du 2026-10-30 (Verilog de main à 551e388, N de 4256 à 4463) : 208 exécutions sur 208 concordent, une
+# Mesure du 2026-10-30 (Verilog de main à 00464d6, N de 4256 à 4463) : 208 exécutions sur 208 concordent, une
 # interruption chacune, avec le spec-check de main comme avec celui d'isa-conf ; 27 des 34 instructions de la boucle
 # remplacées, de toutes les classes sauf les chargements et les rangements, jamais remplacés (genre du retrait : N ou
 # Z) : le matériel les laisse finir et prend l'interruption à l'instruction « Nm » suivante, 3 à 33 cycles après N,

@@ -2,7 +2,7 @@
 
 [Français](j6b-cadrage.md) · **English**
 
-Base: `irq-phase2` (d7f3212), family Q (`KHwInvI`, `KHwMie`, `KHwOutQ`, `KStepIG`); the IrqOff family is dropped. Decision D1: `LGSZW = IADDR = 14`, Kami instances `12 15` → `14 16`. Review by `grep`, nothing compiled.
+Base: `irq-phase2` (51e5de2), family Q (`KHwInvI`, `KHwMie`, `KHwOutQ`, `KStepIG`); the IrqOff family is dropped. Decision D1: `LGSZW = IADDR = 14`, Kami instances `12 15` → `14 16`. Review by `grep`, nothing compiled.
 
 ## 1. Findings that correct the milestone-6a plan
 - **"xaddrs" is a hardware window, not a proof-side list.** `KamiPrivEnd.m_reset` gives `kamiXAddrs instrMemSizeLg` = bytes `[0, 16384)`; `KHw.xs_img2_kami` (l. 90-99) shows `xs_img2 ⊆ kamiXAddrs 12` via `instrMemSize 12 = 16384` and the bound `x < 12412`. `xs_img2` (`KReset` l. 127: `rangeW 0 88 ++ xs_img`) holds only kernel code (< 0x3100). With the window `[0, 0x10000)`, a store from stage 0 or user mode into `0x4000–0x7FFF` removes addresses from the real window but none of `xs_img2`: `XLeM` (`KernelXLe` l. 126, `XLe` monotonicity) and the "executable bytes unchanged" invariants (`HInv` of `KHw`, `hinv_reset` l. 107) do not notice. **Reading point no. 1 closes with no new proof**; only the literal `16384` in `xs_img2_kami` becomes `65536`.

@@ -17,16 +17,16 @@ La pile : programmes C et noyau bedrock2 → image RV32IM → spécification de 
 | R1 | documentation bilingue, liens valides | `scripts/check-docs.py` | OK sur `main` |
 | R2 | chaque chiffre de `docs/tcb.md` lié à sa source | `scripts/claims-check.py` | 40 chiffres, 0 écart, sur la branche `claims2` ; absent de `main` |
 | R3 | énoncés de tête relus par une personne autre que leur auteur | `docs/relecture-enonces.md` (ligne `Relu par :`) | absent |
-| C1 | socle bedrock2 construit depuis un clone neuf | `scripts/j0-build.sh` | OK sur `main` b0162fa |
-| C2 | noyau : build intégral, aucun module exclu, 0 échec | `scripts/kernel-build.sh` avec `EXCLUDE=""` | OK sur `main` b0162fa ; sur `irq-phase2`, 19 modules exclus |
-| C3 | seuls les trois axiomes standard sur tous les `Print Assumptions` | `PA=1`, contrôlé par le script | OK sur `main` ; sur `irq-phase2` (reconstruit en clone neuf, 6a74c10) : `functional_extensionality_dep` et `propositional_extensionality` seulement |
-| C4 | second vérificateur (`rocqchk`) sur tous les `.vo` | `scripts/coqchk-all.sh` | noyau (336 modules) OK sur b0162fa ; groupes restants à faire |
+| C1 | socle bedrock2 construit depuis un clone neuf | `scripts/j0-build.sh` | OK sur `main` f7dc26f |
+| C2 | noyau : build intégral, aucun module exclu, 0 échec | `scripts/kernel-build.sh` avec `EXCLUDE=""` | OK sur `main` f7dc26f ; sur `irq-phase2`, 19 modules exclus |
+| C3 | seuls les trois axiomes standard sur tous les `Print Assumptions` | `PA=1`, contrôlé par le script | OK sur `main` ; sur `irq-phase2` (reconstruit en clone neuf, 50824eb) : `functional_extensionality_dep` et `propositional_extensionality` seulement |
+| C4 | second vérificateur (`rocqchk`) sur tous les `.vo` | `scripts/coqchk-all.sh` | noyau (336 modules) OK sur f7dc26f ; groupes restants à faire |
 | C5 | non-vacuité : les mutants de `Smoke.v` sont rejetés | `scripts/vacuity-mutants.py` | 5 sur 5 sur `vacuity-guard` ; mutation du Verilog : 52 sur 53 à l'étage d'exécution (branche `mcy`) |
 | F | tâches formelles légères de `system.v` et `mkTop.v` | `scripts/formal-system.sh`, `formal-tc.sh`, `formal-tc-sys.sh`, `formal-m.sh` (`RAPIDE=1`) | à rejouer à la taille de 64 Kio (`bram_ns.v`, ordonnanceur, NI, miters) |
 
 ## 3. Énoncés de tête requis
 
-| Énoncé | `main` (b0162fa) | `irq-phase2` (3253285) |
+| Énoncé | `main` (f7dc26f) | `irq-phase2` (3253285) |
 |---|---|---|
 | `KHw.hw_system`, `KHwIso.hw_system_iso` | prouvés, interruptions désactivées | non reconstruits |
 | `KHwOut.hw_output` | prouvé | remplacé par `KHwOutQ.hw_system_Q_out`, sous l'hypothèse nommée `H_prol_irqoff` (non démontrée) |

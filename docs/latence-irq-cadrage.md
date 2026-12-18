@@ -2,7 +2,7 @@
 
 **Français** · [English](latence-irq-cadrage.en.md)
 
-Projet 17 : borne prouvée, en cycles d'horloge, entre l'assertion de l'IRQ du minuteur et la première instruction du gestionnaire (puis la reprise du processus). Cadrage seul : aucune preuve touchée. Relevé par `grep` sur `main` (baaf9d1).
+Projet 17 : borne prouvée, en cycles d'horloge, entre l'assertion de l'IRQ du minuteur et la première instruction du gestionnaire (puis la reprise du processus). Cadrage seul : aucune preuve touchée. Relevé par `grep` sur `main` (e166233).
 
 ## 1. Ce qui existe
 - Bornes de cycles : `KBoundSys`, `KBoundDischarge`, `KSafeN` (caractère écrit en `6 (17 + Bk)` pas à N = 3, `Bk` = 3 103 pas de noyau) ; `KHwCycles.hw_char_cycles` (9 cycles par pas) sous `Hgap_K`, `Hcyc_mono`, `cyc` (T3).

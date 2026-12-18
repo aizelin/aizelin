@@ -34,7 +34,7 @@ Reading rule: “proved” means proved in Rocq (with no axiom beyond the three 
 
 ## 3. The T9 fixes checked for this document
 
-The three defects found when T9 was scoped (2026-11-08) were already fixed in `main` (merge 399c899). Checks:
+The three defects found when T9 was scoped (2026-11-08) were already fixed in `main` (merge 6e0c33b). Checks:
 
 | Defect | State in `main` | Before / after |
 |---|---|---|

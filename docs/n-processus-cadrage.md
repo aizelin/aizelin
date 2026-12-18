@@ -2,7 +2,7 @@
 
 **Français** · [English](n-processus-cadrage.en.md)
 
-Projet 7 : noyau et théorèmes finaux pour N processus au lieu de 2. Cadrage seul : aucune preuve n'est touchée. Relevé par `grep` ciblés sur `main` (2e21599).
+Projet 7 : noyau et théorèmes finaux pour N processus au lieu de 2. Cadrage seul : aucune preuve n'est touchée. Relevé par `grep` ciblés sur `main` (fcf0aff).
 
 ## 1. Où le « 2 » est codé en dur
 **Déjà générique.** `Kernel.v` : `kernel_trap` lit `np` en mémoire (`cur+4`), tourniquet `(p+1) mod np`, contextes de 144 octets à `cbase + 144·p`. `AbsKernel.v` (non-interférence), `KIso.v`, `KChain*.v` : paramétrés par `Params` (`pr_npn`, `Stat P` : `0 < npn`, `length doms = npn`, contextes disjoints du stub). `kernel_trap_compiled` ne change donc pas.

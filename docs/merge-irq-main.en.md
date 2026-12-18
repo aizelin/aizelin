@@ -2,7 +2,7 @@
 
 [Français](merge-irq-main.md) · **English**
 
-Branch `mergetest`, started from `main` b0162fa; merges `irq-phase2` 3253285 (merge base 1871ba6b0a).
+Branch `mergetest`, started from `main` f7dc26f; merges `irq-phase2` 3253285 (merge base 2f3abc7eb4).
 `main` is modified only after verification in a fresh clone (see the French version, section 3, step 5).
 
 ## 1. Image: the two lineages are independent

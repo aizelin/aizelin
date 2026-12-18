@@ -2,7 +2,7 @@
 
 [Français](secure-boot-cadrage.md) · **English** — translation of the French document, which remains the reference.
 
-Project 12 (the Ed25519-only bedrock2 scoping: [secure-boot-bedrock2-cadrage.en.md](secure-boot-bedrock2-cadrage.en.md)). Scoping only: no proof or code touched. Surveyed on `main` (baaf9d1), in the WSL clone `~/iso-clone-fc856d8/deps/bedrock2` and the repository; nothing downloaded.
+Project 12 (the Ed25519-only bedrock2 scoping: [secure-boot-bedrock2-cadrage.en.md](secure-boot-bedrock2-cadrage.en.md)). Scoping only: no proof or code touched. Surveyed on `main` (e166233), in the WSL clone `~/iso-clone-e3bcde4/deps/bedrock2` and the repository; nothing downloaded.
 
 ## 1. What exists
 - bedrock2 (submodule): `bedrock2Examples` has `chacha20`, `cswap`, `ct`, `full_add/sub/mul`, `u320_add`, `memequal`, `kyberslash`, but **neither SHA-256/512 nor Ed25519**. `fiat-crypto-bedrock2` is not in the repository. From the author's memory, not checked offline: it provides Curve25519 field arithmetic in bedrock2 and X25519, not Ed25519 verification (Edwards arithmetic, SHA-512, point decoding).

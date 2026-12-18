@@ -155,13 +155,13 @@ fautes PMP que le matériel, aux mêmes instructions, et n'écrit aucun caractè
 
 **Programmes nus d'Aizelin Lab** (2026-10-28, `lab/traces/prog-*.trace`, `scripts/lab-prog.sh`, détail
 [lab/README.md](../lab/README.md)) : cinq programmes en mode machine sans noyau, simulés sur le Verilog de `main`
-(`551e388`) et rejoués par le `spec-check` construit au même commit. Aucun écart sur 49 064 retraits, 24 989
+(`00464d6`) et rejoués par le `spec-check` construit au même commit. Aucun écart sur 49 064 retraits, 24 989
 registres, 637 rangements comparés au bus et 337 octets émis. Ils exercent ce que l'image vérifiée n'exerce pas :
 `mul`, `divu`, `remu` sur des valeurs jusqu'à 12!, la lecture de `misa` (0x40101100), des traps du mode M (`ecall`
 cause 11, `ebreak` 3, mot nul 2, saut vers une cible mal alignée 0 ; `mcause`, `mepc`, `mret`) et un `lw` mal aligné,
 que le cœur et la spécification exécutent tous deux sans trap (il rend 0x97000081).
 
-**Démo longue** (2026-10-28, `~/risc-v-fresh12` sur `main` `7b61e0f`, image vérifiée) : 10 000 000 cycles simulés
+**Démo longue** (2026-10-28, `~/risc-v-fresh12` sur `main` `3b88710`, image vérifiée) : 10 000 000 cycles simulés
 par `scripts/lab-trace.sh` (`CYCLES=10000000 PIPELEN=0`, trace de 161 Mo, contrôlée par `scripts/lab-trace.py`),
 puis rejouée en entier contre la spécification : 2 753 668 retraits, 1 734 892 registres et 781 775 rangements
 comparés au bus, 2 347 caractères identiques (« Hello from CompCert » répété), aucun écart, un seul état suivi.
@@ -184,7 +184,7 @@ Les retraits comptent la boucle d'arrêt (`jal x0, 0`) jusqu'à la fin des 20 00
 `GEN_PMP` exécutent du code en mode U : fautes PMP de données et de fetch, interruptions logicielles prises au
 milieu du programme.
 
-**Campagne étendue** (même jour, graines 21 à 220, 200 par variante, `~/risc-v-fresh12` sur `main` `98d4f88`) :
+**Campagne étendue** (même jour, graines 21 à 220, 200 par variante, `~/risc-v-fresh12` sur `main` `77ede3c`) :
 
 | Variante | Graines concordantes | Retraits rejoués | Registres comparés | Rangements comparés au bus | Fautes d'accès | Interruptions |
 |---|---|---|---|---|---|---|
@@ -368,12 +368,12 @@ riscv-arch-test sur le matériel, QEMU et la spécification (prérequis : `riscv
   mènent au même pc. Garder toutes les issues, mais n'essayer l'interruption du timer qu'en dernier recours
   (voir §4) ; `SPEC_DEBUG=1` affiche l'ensemble quand il a plus d'un état.
 
-**Vérifié depuis un clone neuf, premier palier** (`~/risc-v-fresh12`, commit `652e944`) : `scripts/mk-priv-bridge.sh` installe `SpecExec.v` dans `processor/`, `make` incrémental du dossier `processor` (rc=0, seul `SpecExec.vo` construit), puis `scripts/spec-check.sh` : les trois `Print Assumptions` donnent `functional_extensionality_dep` seulement, les deux traces concordent (7 min). Fusionné dans `main`.
+**Vérifié depuis un clone neuf, premier palier** (`~/risc-v-fresh12`, commit `7497ea2`) : `scripts/mk-priv-bridge.sh` installe `SpecExec.v` dans `processor/`, `make` incrémental du dossier `processor` (rc=0, seul `SpecExec.vo` construit), puis `scripts/spec-check.sh` : les trois `Print Assumptions` donnent `functional_extensionality_dep` seulement, les deux traces concordent (7 min). Fusionné dans `main`.
 
-**Vérifié depuis un clone neuf, second palier** (`~/risc-v-fresh12`, commit `3fb7d2c`) : `scripts/mk-priv-bridge.sh`, `make` incrémental du dossier `processor` (rc=0 ; seul `SpecExec.vo` reconstruit, au premier passage sur `7bd6c89`, le commit suivant ne changeant que le pilote), `scripts/spec-check.sh` (six `Print Assumptions` : `functional_extensionality_dep` seulement ; les deux traces concordent, rangements comparés au bus compris, 7 min), puis `scripts/spec-random.sh` sur les cinq variantes, 20 graines chacune : 100 / 100 concordent, 2 états suivis au plus (6 min). Fusionné dans `main`.
+**Vérifié depuis un clone neuf, second palier** (`~/risc-v-fresh12`, commit `65514f6`) : `scripts/mk-priv-bridge.sh`, `make` incrémental du dossier `processor` (rc=0 ; seul `SpecExec.vo` reconstruit, au premier passage sur `c9e3574`, le commit suivant ne changeant que le pilote), `scripts/spec-check.sh` (six `Print Assumptions` : `functional_extensionality_dep` seulement ; les deux traces concordent, rangements comparés au bus compris, 7 min), puis `scripts/spec-random.sh` sur les cinq variantes, 20 graines chacune : 100 / 100 concordent, 2 états suivis au plus (6 min). Fusionné dans `main`.
 
-**Vérifié depuis un clone neuf, troisième palier** (`~/risc-v-fresh12`, commit `494e624`) : `scripts/mk-priv-bridge.sh`, `make` incrémental du dossier `processor` (rc=0), construction de `spec-check` et `spec-run` par `scripts/spec-check.sh`, puis `scripts/arch-test.sh` avec `SPEC_RUN` : 38 signatures identiques à QEMU sur le matériel et sur la spécification, 9 tests ignorés (4 min). Fusionné dans `main`.
+**Vérifié depuis un clone neuf, troisième palier** (`~/risc-v-fresh12`, commit `3a09aa4`) : `scripts/mk-priv-bridge.sh`, `make` incrémental du dossier `processor` (rc=0), construction de `spec-check` et `spec-run` par `scripts/spec-check.sh`, puis `scripts/arch-test.sh` avec `SPEC_RUN` : 38 signatures identiques à QEMU sur le matériel et sur la spécification, 9 tests ignorés (4 min). Fusionné dans `main`.
 
-**Vérifié depuis un clone neuf, quatrième palier** (`~/risc-v-fresh12`, commit `a020687`) : construction de `spec-run`, puis `EXTS="I M privilege" MISALIGN=1 scripts/arch-test.sh` avec `SPEC_RUN` : matériel = QEMU sur 53 tests sur 54, spécification = QEMU = matériel sur 44, 10 tests hors du domaine de la spécification (4 min). Fusionné dans `main`.
+**Vérifié depuis un clone neuf, quatrième palier** (`~/risc-v-fresh12`, commit `515223a`) : construction de `spec-run`, puis `EXTS="I M privilege" MISALIGN=1 scripts/arch-test.sh` avec `SPEC_RUN` : matériel = QEMU sur 53 tests sur 54, spécification = QEMU = matériel sur 44, 10 tests hors du domaine de la spécification (4 min). Fusionné dans `main`.
 
-**Vérifié depuis un clone neuf, ligne « # spec » d'Aizelin Lab** (`~/risc-v-fresh12`, commit `dfc3a76`) : `STAMP=1 scripts/spec-check.sh` sur des copies des deux traces privées de leur ligne `# spec` : les traces produites sont identiques octet pour octet à celles du dépôt (7 min). Fusionné dans `main`.
+**Vérifié depuis un clone neuf, ligne « # spec » d'Aizelin Lab** (`~/risc-v-fresh12`, commit `eb6ab07`) : `STAMP=1 scripts/spec-check.sh` sur des copies des deux traces privées de leur ligne `# spec` : les traces produites sont identiques octet pour octet à celles du dépôt (7 min). Fusionné dans `main`.

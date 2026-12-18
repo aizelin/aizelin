@@ -2,7 +2,7 @@
 
 **Français** · [English](secure-boot-cadrage.en.md)
 
-Projet 12 (le cadrage voie bedrock2 d'Ed25519 seul : [secure-boot-bedrock2-cadrage.md](secure-boot-bedrock2-cadrage.md)).  Cadrage seul : aucune preuve ni aucun code touchés. Relevé sur `main` (baaf9d1), dans le clone WSL `~/iso-clone-fc856d8/deps/bedrock2` et le dépôt ; rien téléchargé.
+Projet 12 (le cadrage voie bedrock2 d'Ed25519 seul : [secure-boot-bedrock2-cadrage.md](secure-boot-bedrock2-cadrage.md)).  Cadrage seul : aucune preuve ni aucun code touchés. Relevé sur `main` (e166233), dans le clone WSL `~/iso-clone-e3bcde4/deps/bedrock2` et le dépôt ; rien téléchargé.
 
 ## 1. Ce qui existe
 - bedrock2 (sous-module) : `bedrock2Examples` contient `chacha20`, `cswap`, `ct`, `full_add/sub/mul`, `u320_add`, `memequal`, `kyberslash`, mais **ni SHA-256/512 ni Ed25519**. `fiat-crypto-bedrock2` n'est pas dans le dépôt. D'après la mémoire de l'auteur, non vérifié hors ligne : il fournit l'arithmétique de corps de Curve25519 en bedrock2 et X25519, pas la vérification Ed25519 (arithmétique d'Edwards, SHA-512, décodage des points).

@@ -28,7 +28,7 @@ Five tools extracted from this repository live in sibling repositories (`../outi
 
 ## Lint measurements
 
-| | before (`main` fc24fd2) | after |
+| | before (`main` 3ee5e22) | after |
 |---|---|---|
 | tracked `.sh` files | 113 | 113 |
 | files with a pipe and no `pipefail` | 52 (the figure 61 also counts `|` inside strings and `awk` programs) | 0 unexcused; 29 excused with a reason (display, measurement, build; verdict taken elsewhere) |

@@ -2,7 +2,7 @@
 
 [Français](latence-irq-cadrage.md) · **English**
 
-Project 17: a proved bound, in clock cycles, from the assertion of the timer IRQ to the first instruction of the handler (then to the process resuming). Scoping only: no proof is touched. Found by `grep` on `main` (baaf9d1).
+Project 17: a proved bound, in clock cycles, from the assertion of the timer IRQ to the first instruction of the handler (then to the process resuming). Scoping only: no proof is touched. Found by `grep` on `main` (e166233).
 
 ## 1. What exists
 - Cycle bounds: `KBoundSys`, `KBoundDischarge`, `KSafeN` (one character written in `6 (17 + Bk)` steps at N = 3, `Bk` = 3,103 kernel steps); `KHwCycles.hw_char_cycles` (9 cycles per step) under `Hgap_K`, `Hcyc_mono`, `cyc` (T3).

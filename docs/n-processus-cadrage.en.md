@@ -2,7 +2,7 @@
 
 [Français](n-processus-cadrage.md) · **English**
 
-Project 7: kernel and final theorems for N processes instead of 2. Scoping only: no proof is touched. Found by targeted `grep` on `main` (2e21599).
+Project 7: kernel and final theorems for N processes instead of 2. Scoping only: no proof is touched. Found by targeted `grep` on `main` (fcf0aff).
 
 ## 1. Where the "2" is hard-coded
 **Already generic.** `Kernel.v`: `kernel_trap` reads `np` from memory (`cur+4`), round robin `(p+1) mod np`, 144-byte contexts at `cbase + 144·p`. `AbsKernel.v` (non-interference), `KIso.v`, `KChain*.v`: parameterised by `Params` (`pr_npn`, `Stat P`: `0 < npn`, `length doms = npn`, contexts disjoint from the stub). `kernel_trap_compiled` does not change.

@@ -56,4 +56,4 @@ Estimate: 3 to 5 weeks for (a) and writing the reduction; (b) cannot be estimate
 
 ## 6. Replay of the merge with `main`
 
-Commit 52fcfcc (merge of `main` 171e44d, `UCon` contract) was replayed on the second PC (`~/cc-mine`, bedrock2 base from `~/iso-clone-5ac4e10`): `make processor` with no error (all counting files, `KamiHwLoaded` included), then the full `kernel-build.sh` with no error (`kernel-build rc=0`, 2026-11-14). The `Print Assumptions` of this replay (`~/cc-mine-kb.log`) are not read here; they are read by the fresh-clone verification before the merge into `main`.
+Commit 8eb6264 (merge of `main` 54426a0, `UCon` contract) was replayed on the second PC (`~/cc-mine`, bedrock2 base from `~/iso-clone-9f63f08`): `make processor` with no error (all counting files, `KamiHwLoaded` included), then the full `kernel-build.sh` with no error (`kernel-build rc=0`, 2026-11-14). The `Print Assumptions` of this replay (`~/cc-mine-kb.log`) are not read here; they are read by the fresh-clone verification before the merge into `main`.

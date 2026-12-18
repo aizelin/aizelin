@@ -28,7 +28,7 @@ Cinq outils tirés de ce dépôt vivent dans des dépôts frères (`../outils/<n
 
 ## Mesures du lint
 
-| | avant (`main` fc24fd2) | après |
+| | avant (`main` 3ee5e22) | après |
 |---|---|---|
 | fichiers `.sh` suivis | 113 | 113 |
 | fichiers avec tube sans `pipefail` | 52 (la mesure à 61 compte aussi les `|` des chaînes et des programmes `awk`) | 0 non excusé ; 29 excusés avec motif (affichage, mesure, construction ; verdict pris ailleurs) |

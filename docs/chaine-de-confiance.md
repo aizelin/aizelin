@@ -34,7 +34,7 @@ Règle de lecture : « prouvé » veut dire démontré dans Rocq (sans axiome au
 
 ## 3. Les corrections de T9 vérifiées pour ce document
 
-Les trois défauts relevés au cadrage de T9 (2026-11-08) étaient déjà corrigés dans `main` (fusion 399c899). Vérification :
+Les trois défauts relevés au cadrage de T9 (2026-11-08) étaient déjà corrigés dans `main` (fusion 6e0c33b). Vérification :
 
 | Défaut | État dans `main` | Avant / après |
 |---|---|---|

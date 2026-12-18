@@ -2,7 +2,7 @@
 
 [Français](port-khw-cadrage.md) · **English**
 
-Status: port done (2026-12-11), result in §8. §0 to §7 are the scoping of 2026-12-09 (`main` = cba0257); nothing is proved there; lemma names were found by grep on `proofs/kernel`, estimates are orders of magnitude. Context: [tcb.en.md](tcb.en.md) (T16), [tcb-journal.en.md](tcb-journal.en.md), the `DEFAULT_EXCLUDE` list of `scripts/kernel-build.sh`.
+Status: port done (2026-12-11), result in §8. §0 to §7 are the scoping of 2026-12-09 (`main` = 41ebf16); nothing is proved there; lemma names were found by grep on `proofs/kernel`, estimates are orders of magnitude. Context: [tcb.en.md](tcb.en.md) (T16), [tcb-journal.en.md](tcb-journal.en.md), the `DEFAULT_EXCLUDE` list of `scripts/kernel-build.sh`.
 
 ## 0. The problem
 

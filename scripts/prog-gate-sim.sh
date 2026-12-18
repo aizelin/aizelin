@@ -18,7 +18,7 @@
 # ligne d'en-tête « # portes … », affichée par Aizelin Lab, juste après la ligne « # spec » s'il y en a une.
 # Ligne « #@ banc +mtimecmp=<hex> » d'un programme : passée aux deux simulateurs, dont le banc règle le comparateur du
 # CLINT juste après le reset, comme verif/lab/tb_lab.v (programme minuteur).
-# Mesure du 2026-11-03 (Verilog final d'isa-conf2, d138237) : les huit programmes IDENTIQUES au RTL, sortie attendue comprise,
+# Mesure du 2026-11-03 (Verilog final d'isa-conf2, f8d6237) : les huit programmes IDENTIQUES au RTL, sortie attendue comprise,
 # 29 à 237 s de simulation de la netlist par programme (docs/j2-synthese-ecp5.md §3 quinquies).
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

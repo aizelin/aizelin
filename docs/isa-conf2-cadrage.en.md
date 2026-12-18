@@ -133,7 +133,7 @@ modes M and U exist: with MPRV = 1 and `MPP` = U, the PMP applies to the data of
   MPRV with `GEN_TRAP`, and U-mode blocks set MPRV before the `mret`, which must clear it; catalogue: case 56 (load in
   M mode with MPRV = 1 and `MPP` = U, no PMP entry: fault, `mtval` 0), 57 (with `MPP` = M: allowed), 58 (`mret` to M:
   MPRV kept).
-- **Verification from a fresh clone** (`~/risc-v-fresh17`, commit `d138237`): base build without an error (690 min, a
+- **Verification from a fresh clone** (`~/risc-v-fresh17`, commit `f8d6237`): base build without an error (690 min, a
   single thread), kernel proofs without an error (57 min); `Print Assumptions`: the 3 standard axioms only;
   riscv-arch-test: 54 signatures = QEMU (only difference: `misalign-jal-01`, already known), Sail = hardware =
   specification on the 55; catalogue (58 cases): hardware = specification on the 58, Sail different on 17 cases, the

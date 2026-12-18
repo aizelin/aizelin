@@ -67,14 +67,14 @@ Read line by line: `SC.v` (`pinst`), `ProcDec.v` (`pdec`), `ProcThreeStage.v` (`
 
 ## 6. Status
 - **A0 done.** **A1 designed** (§5).
-- **A1.1 + A1.2 done (2026-10-14, commit 471c8de)** with a **neutral instance** (state `Bool`, `isPriv ≡ false`):
+- **A1.1 + A1.2 done (2026-10-14, commit b834df3)** with a **neutral instance** (state `Bool`, `isPriv ≡ false`):
   - `patches/kami/0006`: fields `privK/privInit/privIs/privVal/privNpc/privNext` in `AbsExec`, register `priv` in `pinst`, `pdec` and `wb`, `execNm`/`execNmZ`/`wbNm`/`wbNmZ` with `isPriv`, `nextPcP`/`commitPcP`.
   - Proofs redone: `pdec ⊑ pinst` (`ProcDecSC`, 54 s); `p3st ⊑ pdec` (`ProcThreeStInv` 10 min + `ProcThreeStDec`); `p4st`, `p4mm` and the rest of Kami unchanged (150 s in all). Only two adjustments: (1) `"priv"` in `pdec_pinst_regRel` and in `p3st_pdec_regMap` — **in its place in the order of the registers of `pdec`**, otherwise the syntactic equality of the `+` of `FMap` fails (`meq` is not called); (2) an invariant `Hprivv` (the register `priv` exists with its type) in `p3st_pinit_inv`, indispensable because `decKind` does not reduce on an abstract `Kind`.
   - `patches/bedrock2/0003`: the bridge `KamiRiscvStep.v` unfolds `nextPcP`, `rv32Priv*` in `kami_cbn_*`; `rewrite H11` replaced by a pattern search (the number had slipped).
   - **Full bedrock2 `make` green (627 s), `Print Assumptions end2end_lightbulb` = the same 3 axioms** (`propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`).
   - Verilog regenerated: only differs from the old one by a one-bit register `proc_m13_priv`, never read (`D_IN = itself`), and by temporary names.
   - Lesson for abandonment criterion (2): **no rework of `ProcThreeStInv.v` beyond one invariant field**; 7 Kami files touched, 133 lines added.
-- **A1.3 done (2026-10-14, commit a0f797c)**: RV32 instance of the hook, Zicsr in M mode without traps.
+- **A1.3 done (2026-10-14, commit f6a0265)**: RV32 instance of the hook, Zicsr in M mode without traps.
   - Privileged state `rv32PrivK` = a structure of five 32-bit words: `mscratch` (0x340), `mtvec` (0x305), `mepc` (0x341), `mcause` (0x342), `mtval` (0x343), initialised to 0. Other addresses: read 0, write ignored (on the specification side it is a platform failure, hence excluded from the theorem).
   - `privIs` = `opcode = SYSTEM (115) ∧ funct3 ≠ 0`; `privVal` = old value of the CSR; `privNpc` = `pc + 4`; `privNext` = update according to CSRRW/S/C and immediate variants (CSRRW always writes; CSRRS/C only if the rs1/uimm field ≠ 0, like `ExecuteCSR.v`). `ecall`, `ebreak`, `mret` (funct3 = 0) are not privileged (A2).
   - **T-user: full bedrock2 `make` green (≈ 12 min for the bridge), `end2end_lightbulb` still at 3 standard axioms.** In the bridge (`patches/bedrock2/0003`): the SYSTEM opcode splits the last goal in two (CSR / others) in `execNm` (goals 61 and 62), and in `execNmZ` (goals 11 and 12); the steps for “M instructions with rd = 0” are now independent of goal numbers; two `execNmZ` goals (SYSTEM, rd = 0, e.g. `uret`, which riscv-coq executes as `pc + 4`) are closed by `destruct` of the `if` then `pc_related_plus4`.
@@ -300,7 +300,7 @@ Options:
 - **Proofs** (`KamiCsr.v`): hardware/specification relation extended from 13 to 18 fields; T-user (`end2end_lightbulb`) unchanged, 3 standard axioms; T-priv (`kamiStep_priv_sound`): `functional_extensionality_dep` and `eq_rect_eq` only.
 - **Tests**: `gen.py` draws the five CSRs in the CSR/TRAP/IRQ/TIMER modes and the Python reference applies the mask; base 40/40, `GEN_CSR` 60/60, `GEN_TRAP` 300/300, `GEN_IRQ` 200/200, `GEN_TIMER` 300/300. riscv-arch-test: 38 identical to QEMU, 0 failures, 9 skipped.
 - **ECP5 synthesis**: 49,701 LUT4 for the system, 5.78 MHz (below the 6 MHz target, as at palier A3.2: the limit is still the combinational division).
-- **Verified from a fresh clone** (`git clone` of `a4-wip` at commit `17aa804`, `scripts/j0-build.sh`, JOBS=4, in parallel with the synthesis: about 1 h 40): rc=0, 0 errors, `Print Assumptions end2end_lightbulb` = the 3 standard axioms.
+- **Verified from a fresh clone** (`git clone` of `a4-wip` at commit `58297ee`, `scripts/j0-build.sh`, JOBS=4, in parallel with the synthesis: about 1 h 40): rc=0, 0 errors, `Print Assumptions end2end_lightbulb` = the 3 standard axioms.
 - **No memory access is refused yet**: the registers exist, the check comes in A4.1 (specification) and A4.2 (hardware).
 
 ### 9.7 A4.1 done (2026-10-18, branch `a4-wip`): specification of the check
@@ -361,6 +361,6 @@ Options:
 **Tests** (Verilog regenerated, `scripts/rv32i-random.sh`): base 40/40, `GEN_CSR` 60/60, `GEN_TRAP` 300/300, `GEN_IRQ` 200/200, `GEN_TIMER` 300/300, **`GEN_PMP` 300/300** (blocks in U mode with an X boundary in the middle of the block: faults of cause 1; the handler resets `MPP` := M for a cause 1). **ECP5 synthesis**: 49,743 LUT4, 2,837 flip-flops, 5.81 MHz (6 MHz target not reached, as since A3.2).
 
 
-**Verification (2026-10-24).** From a fresh clone of `c4b-wip` (commit `fa7338c`): `scripts/j0-build.sh` rc=0 (113 min, `JOBS=3`), `end2end_lightbulb` at the same 3 standard axioms, `kamiStep_priv_sound` and `kamiStep_sound_q` at `functional_extensionality_dep` and `eq_rect_eq`; `scripts/kernel-build.sh` rc=0; regenerated Verilog identical (apart from comments) to the one of the synthesis; the six test modes, riscv-arch-test (38/0/9) and the RTL demo (“Hello from CompCert”) pass on it. Details in [tcb.md](tcb.en.md).
+**Verification (2026-10-24).** From a fresh clone of `c4b-wip` (commit `13ea1be`): `scripts/j0-build.sh` rc=0 (113 min, `JOBS=3`), `end2end_lightbulb` at the same 3 standard axioms, `kamiStep_priv_sound` and `kamiStep_sound_q` at `functional_extensionality_dep` and `eq_rect_eq`; `scripts/kernel-build.sh` rc=0; regenerated Verilog identical (apart from comments) to the one of the synthesis; the six test modes, riscv-arch-test (38/0/9) and the RTL demo (“Hello from CompCert”) pass on it. Details in [tcb.md](tcb.en.md).
 
 **Pitfall (proof).** The `Qed` of `kamiStep_priv_no_mem_FF` did not terminate for the rule `execLd` (whereas `execLdZ` and `execSt`, of the same form, passed in 3 s): the end of the proof (`assert` + `rewrite … in` + `cbn` + `discriminate`) was done in the context of the rule, huge for `execLd` (update of `rf` by `calcLdVal`). It is now in a lemma with a minimal context (`memFault_fetch_absurd`) applied by `exact`. Practical rule: conclude an absurd branch with a separate lemma rather than with `rewrite`/`cbn` in the context of a Kami rule.

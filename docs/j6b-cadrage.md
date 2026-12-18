@@ -2,7 +2,7 @@
 
 **Français** · [English](j6b-cadrage.en.md)
 
-Base : `irq-phase2` (d7f3212), famille Q (`KHwInvI`, `KHwMie`, `KHwOutQ`, `KStepIG`) ; la famille IrqOff est écartée. Décision D1 : `LGSZW = IADDR = 14`, instances Kami `12 15` → `14 16`. Revue par `grep`, rien compilé.
+Base : `irq-phase2` (51e5de2), famille Q (`KHwInvI`, `KHwMie`, `KHwOutQ`, `KStepIG`) ; la famille IrqOff est écartée. Décision D1 : `LGSZW = IADDR = 14`, instances Kami `12 15` → `14 16`. Revue par `grep`, rien compilé.
 
 ## 1. Constats qui corrigent le plan du jalon 6a
 - **Le « xaddrs » est une fenêtre matérielle, pas une liste de preuve.** `KamiPrivEnd.m_reset` donne `kamiXAddrs instrMemSizeLg` = octets `[0, 16384)` ; `KHw.xs_img2_kami` (l. 90-99) montre `xs_img2 ⊆ kamiXAddrs 12` avec `E : instrMemSize 12 = 16384` et la borne `x < 12412`. `xs_img2` (`KReset` l. 127 : `rangeW 0 88 ++ xs_img`) ne contient que le code du noyau (< 0x3100). Avec la fenêtre `[0, 0x10000)`, une écriture de l'étage 0 ou du mode U dans `0x4000–0x7FFF` retire des adresses de la fenêtre réelle, mais aucune de `xs_img2` : `XLeM` (`KernelXLe` l. 126, monotonie `XLe`) et les invariants « octets exécutables inchangés » (`HInv` de `KHw`, `hinv_reset` l. 107) ne s'en aperçoivent pas. **Le point de lecture n° 1 se ferme sans preuve nouvelle** ; seul le littéral `16384` de `xs_img2_kami` devient `65536`.

@@ -2,7 +2,7 @@
 
 **Français** · [English](merge-irq-main.en.md)
 
-Branche `mergetest`, partie de `main` b0162fa ; fusionne `irq-phase2` 3253285 (merge-base 1871ba6b0a).
+Branche `mergetest`, partie de `main` f7dc26f ; fusionne `irq-phase2` 3253285 (merge-base 2f3abc7eb4).
 `main` n'est modifié qu'après vérification en clone neuf (voir « Condition de fusion dans main »).
 
 ## 1. L'image : les deux lignées sont indépendantes

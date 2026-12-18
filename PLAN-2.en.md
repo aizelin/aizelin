@@ -17,16 +17,16 @@ The stack: C programs and bedrock2 kernel → RV32IM image → ISA specification
 | R1 | bilingual documentation, valid links | `scripts/check-docs.py` | OK on `main` |
 | R2 | every figure of `docs/tcb.md` tied to its source | `scripts/claims-check.py` | 40 figures, 0 discrepancies, on branch `claims2`; absent from `main` |
 | R3 | headline statements read by someone other than their author | `docs/relecture-enonces.md` (`Relu par:` line) | absent |
-| C1 | bedrock2 base built from a fresh clone | `scripts/j0-build.sh` | OK on `main` b0162fa |
-| C2 | kernel: full build, no module excluded, 0 failures | `scripts/kernel-build.sh` with `EXCLUDE=""` | OK on `main` b0162fa; on `irq-phase2`, 19 modules excluded |
-| C3 | only the three standard axioms on every `Print Assumptions` | `PA=1`, checked by the script | OK on `main`; on `irq-phase2` (rebuilt in a fresh clone, 6a74c10): `functional_extensionality_dep` and `propositional_extensionality` only |
-| C4 | second checker (`rocqchk`) on every `.vo` | `scripts/coqchk-all.sh` | kernel group (336 modules) OK on b0162fa; remaining groups to do |
+| C1 | bedrock2 base built from a fresh clone | `scripts/j0-build.sh` | OK on `main` f7dc26f |
+| C2 | kernel: full build, no module excluded, 0 failures | `scripts/kernel-build.sh` with `EXCLUDE=""` | OK on `main` f7dc26f; on `irq-phase2`, 19 modules excluded |
+| C3 | only the three standard axioms on every `Print Assumptions` | `PA=1`, checked by the script | OK on `main`; on `irq-phase2` (rebuilt in a fresh clone, 50824eb): `functional_extensionality_dep` and `propositional_extensionality` only |
+| C4 | second checker (`rocqchk`) on every `.vo` | `scripts/coqchk-all.sh` | kernel group (336 modules) OK on f7dc26f; remaining groups to do |
 | C5 | non-vacuity: the `Smoke.v` mutants are rejected | `scripts/vacuity-mutants.py` | 5 of 5 on `vacuity-guard`; Verilog mutation: 52 of 53 at the execute stage (branch `mcy`) |
 | F | light formal tasks on `system.v` and `mkTop.v` | `scripts/formal-system.sh`, `formal-tc.sh`, `formal-tc-sys.sh`, `formal-m.sh` (`RAPIDE=1`) | to replay at the 64 KiB size (`bram_ns.v`, scheduler, NI, miters) |
 
 ## 3. Required headline statements
 
-| Statement | `main` (b0162fa) | `irq-phase2` (3253285) |
+| Statement | `main` (f7dc26f) | `irq-phase2` (3253285) |
 |---|---|---|
 | `KHw.hw_system`, `KHwIso.hw_system_iso` | proved, interrupts disabled | not rebuilt |
 | `KHwOut.hw_output` | proved | replaced by `KHwOutQ.hw_system_Q_out`, under the named hypothesis `H_prol_irqoff` (not proved) |

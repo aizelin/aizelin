@@ -56,4 +56,4 @@ Estimation : 3 à 5 semaines pour (a) et la rédaction de la réduction ; (b) n'
 
 ## 6. Rejeu de la fusion avec `main`
 
-Le commit 52fcfcc (fusion de `main` 171e44d, contrat `UCon`) a été rejoué sur le second PC (`~/cc-mine`, base bedrock2 de `~/iso-clone-5ac4e10`) : `make processor` sans erreur (tous les fichiers de comptage, `KamiHwLoaded` compris), puis `kernel-build.sh` complet sans erreur (`kernel-build rc=0`, 2026-11-14). Les `Print Assumptions` de ce rejeu (`~/cc-mine-kb.log`) ne sont pas relevés ici ; ils le sont par la vérification en clone neuf avant fusion dans `main`.
+Le commit 8eb6264 (fusion de `main` 54426a0, contrat `UCon`) a été rejoué sur le second PC (`~/cc-mine`, base bedrock2 de `~/iso-clone-9f63f08`) : `make processor` sans erreur (tous les fichiers de comptage, `KamiHwLoaded` compris), puis `kernel-build.sh` complet sans erreur (`kernel-build rc=0`, 2026-11-14). Les `Print Assumptions` de ce rejeu (`~/cc-mine-kb.log`) ne sont pas relevés ici ; ils le sont par la vérification en clone neuf avant fusion dans `main`.

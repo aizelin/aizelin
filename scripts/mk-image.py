@@ -7,7 +7,7 @@ Usage : mk-image.py DOSSIER_COQ BOOT.bin PRODUCER.bin CONSUMER.bin SORTIE
         mk-image.py --n3 KImageWords.v IDLE.bin SORTIE
   Essai à trois processus (cadrage du projet 7, docs/n-processus-cadrage.md §5) : repart de l'image à deux
   processus (noyau, amorce, programmes pris tels quels), porte `np` à 3 et ajoute un processus 2 (IDLE.bin à 0x1C00,
-  sans pile, routine PMP à 0x7C0, domaine 2 sans endpoint ; les routines des processus 0 et 1 sont inchangées).  L'entrée KImageWords.v est celle de l'image à deux processus (git show 2e21599:proofs/kernel/KImageWords.v) ; la sortie, transcrite par hex-to-coq.py, est le KImageWords.v à trois processus.
+  sans pile, routine PMP à 0x7C0, domaine 2 sans endpoint ; les routines des processus 0 et 1 sont inchangées).  L'entrée KImageWords.v est celle de l'image à deux processus (git show fcf0aff:proofs/kernel/KImageWords.v) ; la sortie, transcrite par hex-to-coq.py, est le KImageWords.v à trois processus.
         mk-image.py --relais KImageWords.v CONSUMER.bin RELAY.bin CONSUMER_RELAIS.bin SORTIE
   Variante relais (docs/n-processus-relais.md) : repart de l'image à trois processus, contrôle que la région du
   consommateur contient CONSUMER.bin, puis y met CONSUMER_RELAIS.bin (reçoit sur l'endpoint 1), met RELAY.bin à

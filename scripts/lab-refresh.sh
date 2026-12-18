@@ -22,7 +22,7 @@
 #             async, async-trap, async-u ; binaire SPEC requis), bilans dans OUT/irq-*/resultats.txt.
 # Les prérequis de toutes les étapes choisies sont vérifiés avant la première ; une étape qui échoue arrête le script
 # (une trace sans sa ligne de concordance ne doit pas passer inaperçue).
-# Mesure du 2026-10-29 (Verilog de main à 551e388, clone neuf de lab-3d) : les sept traces refaites identiques à celles
+# Mesure du 2026-10-29 (Verilog de main à 00464d6, clone neuf de lab-3d) : les sept traces refaites identiques à celles
 # du dépôt, les cinq programmes nus avec en plus leur ligne « # sail », sim.js et sim.wasm identiques, fpga-data.js au
 # même placement (seule la note de provenance diffère), 12 programmes aléatoires identiques aux portes (SEEDS=2).
 # Variables : CLONE (system.v, défaut ~/risc-v), GEN (Verilog à mémoire programme de 2^12 mots, défaut

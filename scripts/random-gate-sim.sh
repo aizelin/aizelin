@@ -14,7 +14,7 @@
 # GATE_FROM (dossier d'un run de prog-gate-sim.sh dont reprendre gate.v et cells_beh.v, au lieu de refaire la synthèse),
 # JOBS (compilation, défaut 1), BSC_HOME.  Mémoire : la compilation de la netlist monte à ~9 Go même avec -j 1 (voir
 # scripts/prog-gate-sim.sh), GATE_FROM ne reprenant que la synthèse.
-# Mesure du 2026-10-29 (Verilog de main à 551e388, clone neuf de lab-3d à 83ff5e1, SEEDS=30) : 180 programmes sur 180
+# Mesure du 2026-10-29 (Verilog de main à 00464d6, clone neuf de lab-3d à ff9f7f9, SEEDS=30) : 180 programmes sur 180
 # identiques aux portes et en RTL, égaux à la référence, 9 à 86 s de netlist chacun (docs/j2-synthese-ecp5.md §3 sexies).
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
