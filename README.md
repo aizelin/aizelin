@@ -12,6 +12,8 @@
 ![Admitted: 0 in the final theorems' dependencies](https://img.shields.io/badge/admitted%20in%20final%20theorems-0-2e7d32)
 ![FPGA ECP5](https://img.shields.io/badge/FPGA-ECP5--85k-555555)
 ![ASIC sky130 (study)](https://img.shields.io/badge/ASIC-sky130%20(study)-555555)
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+[![CI: light verification](https://github.com/aizelin/aizelin/actions/workflows/verif-legere.yml/badge.svg)](https://github.com/aizelin/aizelin/actions/workflows/verif-legere.yml)
 
 [The theorem](#the-theorem) · [The chain](#the-chain) · [Silicon to software?](#silicon-to-software) · [Limits](#limits) · [What can still improve](#what-can-still-be-improved) · [Installation](#installation) · [Usage](#usage) · [Documentation](#documentation)
 
@@ -21,7 +23,20 @@
 
 Aizelin is a complete stack: a **pipelined RISC-V processor** described in Kami and proved to conform to the ISA, a bedrock2 **microkernel** proved against its specification, **two C programs** compiled by CompCert whose machine code is proved safe (the kernel schedules three processes: these two programs and an assembly relay that carries the message from the producer to the consumer), and the **actual image** that assembles them, proved byte by byte from power-on. The processor is extracted to Verilog, synthesised for an ECP5 FPGA and studied as a sky130 ASIC.
 
-The proof stops somewhere, and this README says where. The reference list of what is assumed without proof is [docs/tcb.en.md](docs/tcb.en.md).
+## At a glance
+
+| | |
+|---|---|
+| **What it is** | A pipelined RISC-V processor (Kami), a microkernel (bedrock2) and two C programs (CompCert), with their proofs in Rocq |
+| **What is proved** | From power-on, with the timer interrupts armed: no process writes into another's memory, and the output port only receives a prefix of the repeated message; no hypothesis ([the theorem](#the-theorem)) |
+| **What is assumed** | Written down, item by item: [docs/tcb.en.md](docs/tcb.en.md) |
+| **What it is not** | Never run on a real chip; the ASIC is a study ([Limits](#limits)) |
+| **See it** | `python3 -m http.server 8765 --directory lab`, then open `http://localhost:8765`: [Aizelin Lab](lab/README.md), no build, Python 3 only |
+| **Replay the proofs** | Linux or WSL2, ≈ 3 h and 11 GB of memory ([Installation](#installation)) |
+| **Licence** | [Apache License 2.0](LICENSE) |
+
+> [!NOTE]
+> The proof stops somewhere, and this README says where. The reference list of what is assumed without proof is [docs/tcb.en.md](docs/tcb.en.md).
 
 ## The theorem
 
@@ -35,7 +50,8 @@ The proof stops somewhere, and this README says where. The reference list of wha
 
 The former statement `KHwOutQ.hw_system_Q_out` carried a named hypothesis, `H_prol_irqoff` (a producer prologue interrupted before the first send leaves the steady-state invariant). The KHw port removes it: the invariant `SysInvQOD` (`QOfinD := QOfin ∨ AX0 ∨ AXs`) covers that prologue, and `hw_system_Q_out_D` has no hypothesis. Axioms: `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`.
 
-**Not rebuilt by default.** The `KHw*` family (`KHw.hw_system`, `KHwIso.hw_system_iso`, `KHwOut.hw_output`, `KHwProg.p4mm_output_progress`…) states the system without interrupts: it holds on the version before interrupts were added (tag `v0.5-t9-abi`), but `kernel-build.sh` excludes it from the default build, because its static invariant became false with interrupts. Liveness ("every execution extends to one that writes as many characters as desired") and the cycle bound are not ported to the version with interrupts.
+> [!NOTE]
+> **Not rebuilt by default.** The `KHw*` family (`KHw.hw_system`, `KHwIso.hw_system_iso`, `KHwOut.hw_output`, `KHwProg.p4mm_output_progress`…) states the system without interrupts: it holds on the version before interrupts were added (tag `v0.5-t9-abi`), but `kernel-build.sh` excludes it from the default build, because its static invariant became false with interrupts. Liveness ("every execution extends to one that writes as many characters as desired") and the cycle bound are not ported to the version with interrupts.
 
 **Axioms**: `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`; no admitted lemma among the dependencies of these theorems (`Print Assumptions`: these three standard axioms, nothing else). The repository does contain 5 `Admitted` lemmas, in modules that are imported but not used by the final theorem: `proofs/kernel/KOutQD6.v` (3), `KOutQD9.v` (1), `KOutQD9c.v` (1), abandoned proof variants (replaced by `SysInvQODC` of `KOutQD11.v`), compiled but never used. Full statement of the interrupt-free theorems and their hypotheses: [docs/j8-theoreme-final.en.md](docs/j8-theoreme-final.en.md).
 
@@ -80,9 +96,13 @@ No. The theorem is about two mathematical objects: the **Kami semantics** (the m
 
 Two background assumptions add to these: the **ISA specification** is hand-written (cross-checked against the official model, not proved equivalent) and the **Rocq kernel** is trusted.
 
-Even with all of this done, physics and the reference specification would remain: "verified from silicon to software" always means *relative to an explicit trusted base*. What would close each gap and at what cost: [docs/silicium-logiciel.en.md](docs/silicium-logiciel.en.md).
+> [!WARNING]
+> Even with all of this done, physics and the reference specification would remain: "verified from silicon to software" always means *relative to an explicit trusted base*. What would close each gap and at what cost: [docs/silicium-logiciel.en.md](docs/silicium-logiciel.en.md).
 
 ## Limits
+
+> [!CAUTION]
+> **Never run on a real chip.** Everything below the Verilog is simulated, and the ASIC is a study of the core alone.
 
 **Of the theorem**
 - **Memory isolation** (`KStepIG.hw_system_Q_iso`) **and the output log** (`KOutQD12.hw_system_Q_out_D`) with interrupts are proved without hypothesis. Liveness and the cycle bound are not ported to the version with interrupts: they hold on the interrupt-free version (`KHw*` family, tag `v0.5-t9-abi`).
@@ -111,6 +131,9 @@ Even with all of this done, physics and the reference specification would remain
 
 By increasing cost. Nothing here needs a new idea before the "research" line.
 
+<details>
+<summary>The full list</summary>
+
 | Improvement | Closes | Cost |
 |---|---|---|
 | Test on an ECP5 board (bitstream ready, [hw/fpga/README.md](hw/fpga/README.md)) | first contact with silicon (T5, T10) | a board, a few days |
@@ -122,6 +145,8 @@ By increasing cost. Nothing here needs a new idea before the "research" line.
 | Specification proved equivalent to Sail for the remaining 20 instructions and the full step | T2 | months |
 | CompCert linked to riscv-coq beyond the consumer's first receive (CompCert is stuck at the `sw` to the port), verified assembler | T7, T8 | months, research |
 | Independent second proof kernel | T1 | not feasible today ([docs/second-noyau.en.md](docs/second-noyau.en.md)) |
+
+</details>
 
 Irreducible: the foundry, the physics of the chip, and the fact that a reference specification cannot be proved.
 
@@ -158,9 +183,14 @@ cd ~/risc-v
 bash env/setup-ubuntu.sh       # apt packages (asks for sudo), opam, switch riscv-verified, Rocq 9.2.0
 ```
 
+<details>
+<summary>Separate phases, bsc and CompCert</summary>
+
 The two phases can also run separately: `sudo bash env/setup-ubuntu.sh apt`, then `bash env/setup-ubuntu.sh opam` as a normal user.
 
 `setup-ubuntu.sh` installs neither `bsc` nor CompCert: steps 1 to 3 below do not need them. They serve the demonstration (`scripts/demo.sh`) and the regeneration of the Verilog (`scripts/regen-verilog.sh`), for `bsc`: `bash env/setup-bsc.sh`; and the T8 replay (`scripts/t8-validate.sh`), for CompCert: `bash scripts/setup-compcert.sh`.
+
+</details>
 
 ## Usage
 
@@ -202,6 +232,9 @@ python3 scripts/check-docs.py     # bilingual documentation and links
 | the final theorem | [docs/j8-theoreme-final.en.md](docs/j8-theoreme-final.en.md) |
 | everything else, by topic | [docs/README.md](docs/README.md) |
 
+<details>
+<summary>Repository layout</summary>
+
 ```
 proofs/    Rocq proofs: priv/ (privileged specification, processor), kernel/ (kernel, image, final theorem), fid/ (fidelity of the Verilog)
 patches/   changes to Kami, bedrock2 and riscv-coq
@@ -212,6 +245,8 @@ scripts/   build, synthesis, tests, checks
 lab/       Aizelin Lab
 docs/      documentation
 ```
+
+</details>
 
 ## Contributing, citing
 
