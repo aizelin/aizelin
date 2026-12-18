@@ -1,6 +1,6 @@
-# Mises à jour automatiques : seulement les actions GitHub de .github/workflows/ (épinglées par SHA de commit avec la
-# version en commentaire : Dependabot met à jour les deux). Les sous-modules (bedrock2, CompCert), les outils et les
-# versions de env/versions.env sont épinglés à la main, avec leurs patches : aucune mise à jour automatique.
+# Automatic updates: only the GitHub Actions of .github/workflows/ (pinned by commit SHA with the version in a
+# comment: Dependabot updates both). The submodules (bedrock2, CompCert), the tools and the versions of
+# env/versions.env are pinned by hand, with their patches: no automatic update.
 version: 2
 updates:
   - package-ecosystem: "github-actions"

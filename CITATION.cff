@@ -1,14 +1,12 @@
 cff-version: 1.2.0
-message: "Si vous utilisez Aizelin, merci de le citer. / If you use Aizelin, please cite it."
+message: "If you use Aizelin, please cite it."
 title: "Aizelin: a RISC-V computer verified in Rocq, from processor to programs"
 type: software
 license: Apache-2.0
 date-released: "2026-11-08"
 repository-code: "https://github.com/aizelin/aizelin"
 abstract: >-
-  Un processeur RISC-V pipeliné (Kami), un micronoyau (bedrock2) et deux programmes C (CompCert)
-  démontrés corrects en Rocq depuis la mise sous tension, avec la base de confiance écrite.
-  / A pipelined RISC-V processor (Kami), a microkernel (bedrock2) and two C programs (CompCert)
+  A pipelined RISC-V processor (Kami), a microkernel (bedrock2) and two C programs (CompCert)
   proven correct in Rocq from power-on, with the trusted base written down.
 keywords:
   - RISC-V

@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
-  - name: Faille de preuve ou de matériel / Proof or hardware flaw
+  - name: Proof or hardware flaw
     url: https://github.com/aizelin/aizelin/security/advisories/new
-    about: Signalement privé, voir SECURITY.md
+    about: Private report, see SECURITY.md

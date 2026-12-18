@@ -1,15 +1,16 @@
-# Vérification légère à chaque poussée sur main (PLAN.md, piste « intégration continue ») : la documentation
-# bilingue (scripts/check-docs.py) et la vérification formelle par SymbiYosys (scripts/formal-system.sh,
-# docs/t6-system-formel.md) : les dix tâches de system.v (RAM, CLINT, décodage, émetteur série et leurs contre-épreuves)
-# et les tâches de moins d'une minute de mkTop.v (files de Top.bsv, protocole, composition, étages inlinés : T3,
-# docs/t3-m-formel.md ; RAPIDE=1 omet top_mem_*, top_wb_* et les top_csr_rf*) sur la copie figée du Verilog engendré
-# et de la bibliothèque de bsc, verif/formal/gen/ (le script échoue si elle diffère du Verilog engendré présent) ; et
-# l'extension M (scripts/formal-m.sh, cinq tâches) : MulDiv.bsv patché reconstruit depuis le Kami épinglé (sous-module de
-# bedrock2) et patches/kami/0005, enveloppes compilées par le bsc publié par B-Lang-org (BSC_TAG, même version que ~/bsc-src).
-# Les builds Rocq, la synthèse et les simulations restent hors CI (heures).
-# Durcissement : jeton en lecture seule, exécution périmée annulée, durée bornée par tâche, action tierce épinglée par SHA
-# de commit (version en commentaire) et jeton non conservé dans la copie de travail.
-name: Vérification légère
+# Light verification on every push to main (PLAN.md, "continuous integration" track): the bilingual documentation
+# (scripts/check-docs.py) and the formal verification with SymbiYosys (scripts/formal-system.sh,
+# docs/t6-system-formel.en.md): the ten tasks of system.v (RAM, CLINT, decoding, serial transmitter and their
+# counter-checks) and the mkTop.v tasks that take under a minute (Top.bsv queues, protocol, composition, inlined
+# stages: T3, docs/t3-m-formel.en.md; RAPIDE=1 skips top_mem_*, top_wb_* and the top_csr_rf* tasks) on the frozen copy
+# of the generated Verilog and of the bsc library, verif/formal/gen/ (the script fails if it differs from the
+# generated Verilog when that is present); and the M extension (scripts/formal-m.sh, five tasks): the patched
+# MulDiv.bsv rebuilt from the pinned Kami (bedrock2 submodule) and patches/kami/0005, wrappers compiled by the bsc
+# published by B-Lang-org (BSC_TAG, same version as ~/bsc-src). Rocq builds, synthesis and simulations stay outside
+# CI (hours).
+# Hardening: read-only token, stale runs cancelled, per-job time limit, third-party action pinned by commit SHA
+# (version in a comment) and token not kept in the working copy.
+name: Light verification
 
 on:
   push:
@@ -25,7 +26,7 @@ concurrency:
 
 jobs:
   docs:
-    name: Documentation bilingue
+    name: Bilingual documentation
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -34,41 +35,41 @@ jobs:
           persist-credentials: false
       - name: check-docs.py
         run: python3 scripts/check-docs.py
-      - name: gardes de build-user.sh (T9, sans CompCert)
+      - name: build-user.sh guards (T9, without CompCert)
         run: bash scripts/test-guards-fp.sh
 
   formel:
-    name: system.v, mkTop.v et extension M formels (SymbiYosys, bsc)
+    name: Formal checks of system.v, mkTop.v and the M extension (SymbiYosys, bsc)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      # Publication d'OSS CAD Suite (yosys, sby, yices) : AAAAMMJJ ; à relever à la main
+      # OSS CAD Suite release (yosys, sby, yices): YYYYMMDD; bump by hand
       SUITE: "20261031"
-      # Empreinte sha256 de oss-cad-suite-linux-x64-$SUITE.tgz (publiée par GitHub) ; à relever avec SUITE
+      # sha256 of oss-cad-suite-linux-x64-$SUITE.tgz (published by GitHub); bump together with SUITE
       SUITE_SHA256: "e0349f66547ca1ac9a24b5e06287d4719aa0213d431e1168eb319915340dc665"
-      # Publication de bsc (B-Lang-org/bsc) : la version de env/setup-bsc.sh
+      # bsc release (B-Lang-org/bsc): the version of env/setup-bsc.sh
       BSC_TAG: "2026.07.1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: bedrock2 (system.v) au commit épinglé, patchs 0008 (RAM, T13) et 0010 (RAM de 64 Kio)
+      - name: bedrock2 (system.v) at the pinned commit, patches 0008 (RAM, T13) and 0010 (64 KiB RAM)
         run: |
           git submodule update --init --depth 1 deps/bedrock2
           git -C deps/bedrock2 apply "$GITHUB_WORKSPACE/patches/bedrock2/0008-ram-systeme-ecritures-partielles-non-alignees.patch"
-          git -C deps/bedrock2 apply "$GITHUB_WORKSPACE/patches/bedrock2/0010-ram-systeme-lgszw-14.patch"   # le Verilog figé a IADDR = 14 (jalon 6b)
+          git -C deps/bedrock2 apply "$GITHUB_WORKSPACE/patches/bedrock2/0010-ram-systeme-lgszw-14.patch"   # the frozen Verilog has IADDR = 14 (milestone 6b)
           grep -c "rq_align" deps/bedrock2/processor/integration/system.v
-      - name: Kami épinglé (MulDiv.bsv d'origine, pour formal-m.sh)
+      - name: Pinned Kami (original MulDiv.bsv, for formal-m.sh)
         run: |
           git -C deps/bedrock2 submodule update --init --depth 1 deps/kami
           git -C deps/bedrock2/deps/kami rev-parse --short HEAD
-      - name: bsc publié
+      - name: Published bsc
         run: |
           rel="$(lsb_release -rs)"
-          case "$BSC_TAG/$rel" in   # empreintes publiées par GitHub pour les archives de BSC_TAG ; à relever avec BSC_TAG
+          case "$BSC_TAG/$rel" in   # checksums published by GitHub for the BSC_TAG archives; bump together with BSC_TAG
             2026.07.1/24.04) sum=4e69030f3a28cb819192a3780e20fd174ff7caf30cacf1cdbf2195cce913a933 ;;
             2026.07.1/26.04) sum=dc710dff6d2e91b3797f5add5bf4f66e6b77b9b79d1d5a00df58cd6966e3340a ;;
-            *) echo "pas d'empreinte pour bsc $BSC_TAG sur Ubuntu $rel" >&2; exit 1 ;;
+            *) echo "no checksum for bsc $BSC_TAG on Ubuntu $rel" >&2; exit 1 ;;
           esac
           curl -sSL -o bsc.tgz "https://github.com/B-Lang-org/bsc/releases/download/$BSC_TAG/bsc-$BSC_TAG-ubuntu-$rel.tar.gz"
           echo "$sum  bsc.tgz" | sha256sum -c -
@@ -83,14 +84,14 @@ jobs:
           tar xzf suite.tgz
           ./oss-cad-suite/bin/yosys -V
           ./oss-cad-suite/bin/yices-smt2 --version | head -1
-      - name: "formal-system.sh : system.v (dix tâches) et mkTop.v (tâches rapides, verif/formal/gen)"
+      - name: "formal-system.sh: system.v (ten tasks) and mkTop.v (fast tasks, verif/formal/gen)"
         run: RAPIDE=1 FORMAL_TOOLS="$PWD/oss-cad-suite" B="$PWD/deps/bedrock2" OUT="$PWD/tmp/formal" bash scripts/formal-system.sh
-      - name: "formal-tc.sh : temps constant (H), deux copies de mkTop.v figé, classes ALU, M, mémoire, système (12 tâches, contre-épreuves comprises)"
+      - name: "formal-tc.sh: constant time (H), two copies of the frozen mkTop.v, ALU, M, memory and system classes (12 tasks, counter-checks included)"
         run: FORMAL_TOOLS="$PWD/oss-cad-suite" OUT="$PWD/tmp/formal-tc" bash scripts/formal-tc.sh
-      - name: "formal-tc-sys.sh : temps constant (H), deux copies de system.v (quatre tâches)"
+      - name: "formal-tc-sys.sh: constant time (H), two copies of system.v (four tasks)"
         run: FORMAL_TOOLS="$PWD/oss-cad-suite" B="$PWD/deps/bedrock2" OUT="$PWD/tmp/formal-tc-sys" bash scripts/formal-tc-sys.sh
-      - name: "formal-m.sh : extension M compilée par bsc (cinq tâches)"
+      - name: "formal-m.sh: M extension compiled by bsc (five tasks)"
         run: FORMAL_TOOLS="$PWD/oss-cad-suite" KAMI="$PWD/deps/bedrock2/deps/kami" OUT="$PWD/tmp/formal-m" bash scripts/formal-m.sh
-      - name: journaux sby et bsc en cas d'échec
+      - name: sby and bsc logs on failure
         if: failure()
         run: for d in tmp/formal/system_*/ tmp/formal/top_*/ tmp/formal-m/m_*/; do [ -d "$d" ] || continue; echo "== $d"; tail -30 "$d/logfile.txt"; done; for f in tmp/formal-m/bsv_*/bsc.log; do [ -f "$f" ] && { echo "== $f"; tail -20 "$f"; }; done; true

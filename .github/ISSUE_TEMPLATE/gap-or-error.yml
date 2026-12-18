@@ -1,0 +1,19 @@
+name: Gap or error
+description: A forgotten assumption, a sentence in the documentation stronger than the proof, a broken link. Issues may be written in English or French.
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Where? (file, statement, commit)
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What is wrong
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
