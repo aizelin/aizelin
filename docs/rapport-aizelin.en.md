@@ -38,10 +38,10 @@ Overview: [architecture.en.md](architecture.en.md); full description of the soft
 
 | Layer | Realisation | Status |
 |---|---|---|
-| User programs (C) | two programs compiled by CompCert (a producer and a consumer; message “Hello from CompCert”) | `UT` proved on the **machine code** of the two binaries; CompCert's `Asm` semantics is not linked to riscv-coq (T8) |
+| User programs (C) | two programs compiled by CompCert (a producer and a consumer; message “Hello from CompCert”) | `UT` proved on the **machine code** of the two binaries; CompCert's `Asm` semantics is only partly linked to riscv-coq (T8) |
 | Microkernel | bedrock2 (sends and receives between two processes, round robin) and assembly stubs `trap_entry` / `trap_exit` / trampoline / `boot.s` | proved against an abstract specification `AbsKernel.step`; compiled with `compiler_correct_wp`; stubs proved at the ISA level |
 | Privileged specification | `proofs/priv/`: traps, CSRs, PMP, written in this project | **hand-written** (T2), cross-checked by tests (§ 6) |
-| Processor | Kami `p4mm` (4-stage pipeline), with M, Zicsr, traps, MTIP interrupt, four-entry TOR PMP on data and fetch | refinement to the privileged specification proved (`kamiStep_priv_sound`) |
+| Processor | Kami `p4mm` (4-stage pipeline), with M, Zicsr, traps, MTIP interrupt, four-entry TOR PMP on data and fetch | refinement proved: `p4mm` pipeline to `proc` (`p4mm_behavior_rel`), then `proc` to the privileged specification (`kamiStep_priv_sound`) |
 | RTL | extraction Kami → Bluespec → Verilog `mkTop.v` (by `bsc`), `system.v` (RAM, CLINT, UART, decoding) | **formally verified** rule by rule, not proved end to end (T3, T6) |
 | Gates, FPGA, ASIC | Yosys, nextpnr (ECP5), LibreLane (sky130) | **not proved** (T4, T5) |
 
@@ -57,27 +57,27 @@ FPGA figures: about 50,000 LUT4 and 5.8 MHz after place and route on an ECP5 ([t
 
 ### 4.1 The hardware theorem and its complements
 
-Central statement (`proofs/kernel/KHw.v`, read in [j8-theoreme-final.en.md](j8-theoreme-final.en.md) § 0):
+Central statement (`proofs/kernel/KOutQD12.v`, `hw_system_Q_out_D`):
 
 ```
 forall (t : list LabelT) (mFinal : KamiImplMachine),
-  Behavior (p4mm 12 15 _ _ img_vec) mFinal t ->
-  exists t' s, KamiLabelSeqR t t' /\ HInv s /\ traces_related t' (getLog s)
+  Behavior (p4mm 14 16 _ _ img_vec) mFinal t ->
+  exists t' s j, KamiLabelSeqR t t' /\ HInvQOD s /\ traces_related t' (getLog s) /\ getLog s = outlog j
 ```
 
-Reading: for every finite execution of the pipelined processor `p4mm` (2^12-word instruction memory, 2^15-byte RAM, initialised with the system image, the one whose Verilog is extracted) from power-on, the sequence of its labels is the log of a privileged specification machine that satisfies an invariant `HInv`. That invariant guarantees there is a “shadow” machine such that every execution reaches a good system state, the executable bytes remain those of the image, and interrupts are disabled. The timer wire is treated as an **oracle**: the theorem holds whatever the timer does.
+Reading: for every finite execution of the pipelined processor `p4mm` (2^14 instruction words, 2^16 bytes of RAM, the system image) from power-on, its I/O accesses are the first `j` characters of the repeated “Hello from CompCert”, written at 0x1001200c, and nothing else, whatever the timer does. It is safety only: a silent processor satisfies it. The machine `s` and its invariant say nothing about the processor state.
 
-Complements, all on the same processor and from power-on ([j8-theoreme-final.en.md](j8-theoreme-final.en.md) § 0 to 0 ter, [c4-isolation-memoire.en.md](c4-isolation-memoire.en.md), [c6-sortie.en.md](c6-sortie.en.md), [c7-vivacite.en.md](c7-vivacite.en.md), [t14-progres-pipeline.en.md](t14-progres-pipeline.en.md)). These statements link only the input/output log to the processor; the memory and abstract state they speak of are those of the specification machine.
+Complements (the processor only enters them through its I/O log):
 
 | Statement | What it adds |
 |---|---|
-| `KHwL.hw_system_abs` | the abstract state of every good state is reached from the initial abstract state by one and the same abstract execution: the abstract model's isolation (`KIso`, non-interference) applies to the states of the specification machine, not to the processor's memory |
-| `KHwIso.hw_system_iso` | on the specification machine, every complete phase only modifies, above 0x4000, the current process's stack: a process never writes into the other's stack nor elsewhere in user RAM |
-| `KHwOut.hw_output` (C6) | **output safety**: the I/O log of every trace is a prefix of the message “Hello from CompCert” repeated on port 0x1001200c, with no other event |
-| `KHwLive.hw_output_live` (C7) | from any point of a processor trace, the continuation of the output is inevitable *at the specification level* |
-| `KHwProg.p4mm_output_progress` (T14.5) | every `p4mm` trace extends, by a finite sequence of steps of Kami's semantics, to a trace that writes at least `n` characters of the message, for every `n` |
+| `KHwLQ.hw_system_abs_Q` | the processor's log is that of a specification machine satisfying the abstract invariant; the invariant does not constrain the log: nothing follows about the processor state |
+| `KIsoMem.good2L_iso_step` | **on the specification machine**, without interrupts: a phase only modifies, above 0x4000, the current process's stack and high RAM [0x8000, 0x10000) |
+| `KOutQD12.hw_system_Q_out_D` (C6) | **output safety**, on the processor: the central statement above |
 
-On the pure software side, `KFinalC.system_from_reset_C`: from any reset state of the privileged machine (any defined registers, any valid CSRs, RAM equal to the real bytes of the image), every execution goes through `boot.s`, reaches a good state, then chains as many complete phases (U-mode execution up to an `ecall`, then a cycle of the compiled kernel) as wanted, each phase being tied to the execution. That link was corrected on 2026-10-24: an earlier statement (`system_from_reset` with `Live`) only tied the first phase to the execution, as [j8-theoreme-final.en.md](j8-theoreme-final.en.md) § 1 documents.
+Liveness (`KHwLive`, `KHwProg`, `KLive`) is not ported to the image with interrupts: these modules are no longer built (it holds at tag `v0.5-t9-abi`).
+
+On the pure software side, `KFinalC.system_from_reset_C`: from any reset state of the privileged machine (any defined registers, any valid CSRs, RAM equal to the real bytes of the image), every execution in which no timer interrupt is taken goes through `boot.s`, reaches a good state, then chains as many complete phases (U-mode execution up to an `ecall`, then a cycle of the compiled kernel) as wanted, each phase being tied to the execution. That link was corrected on 2026-10-24: an earlier statement (`system_from_reset` with `Live`) only tied the first phase to the execution, as [j8-theoreme-final.en.md](j8-theoreme-final.en.md) § 1 documents.
 
 **Axioms** ([tcb.en.md](tcb.en.md), “Rocq axioms”; [tcb.en.md](tcb.en.md) for the summary):
 
@@ -85,10 +85,10 @@ On the pure software side, `KFinalC.system_from_reset_C`: from any reset state o
 |---|---|
 | `end2end_lightbulb` (base, after repairing T11 and T12) | `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`; no non-standard axiom, no admitted lemma |
 | `KamiPrivEnd.p4mm_priv_sound`, `kamiStep_priv_sound` | `functional_extensionality_dep`, `eq_rect_eq` |
-| `KHw.hw_system`, `KHwL.hw_system_abs`, `KHwIso.hw_system_iso`, `KHwOut.hw_output`, `KHwLive.hw_output_live`, `KHwProg.p4mm_output_progress`, `KHwProg.hw_output_progress` | `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq` |
-| `KFinalC.system_from_reset_C`, `KLive.system_output_live` (software part) | `propositional_extensionality`, `functional_extensionality_dep` |
+| `KHwLQ.hw_system_abs_Q`, `KHwLQ.hw_system_ni_Q`, `KHwSysQ.hw_system_Q_sys`, `KStepIG.hw_system_Q_iso`, `KOutQD12.hw_system_Q_out_D` | `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq` |
+| `KFinalC.system_from_reset_C` (software part) | `propositional_extensionality`, `functional_extensionality_dep` |
 
-These are the usual three axioms of classical logic and extensionality. `scripts/kernel-build.sh` prints the `Print Assumptions`; they are to be re-read at every change of version of bedrock2, Kami or Rocq.
+These are the usual three axioms of classical logic and extensionality. `PA=1 scripts/kernel-build.sh` prints the `Print Assumptions` of the modules it builds (the interrupt-free `KHw*` family and `KLive` no longer are by default); they are to be re-read at every change of version of bedrock2, Kami or Rocq.
 
 ### 4.2 Hypotheses of the software theorem
 
@@ -100,19 +100,19 @@ The reference list is [tcb.en.md](tcb.en.md) (dated detail: [tcb-journal.en.md](
 
 | # | Gap | State (per `tcb.md`) |
 |---|---|---|
-| T1 | Rocq's kernel and extraction | accepted; `rocqchk` accepts the whole context of `KHw`; an independent second kernel (MetaRocq) is not feasible as things stand ([reduire-la-confiance.en.md](reduire-la-confiance.en.md)) |
+| T1 | Rocq's kernel and extraction | accepted; `rocqchk` accepted the whole context of `KHw` on an earlier tree (a module no longer built by default); an independent second kernel (MetaRocq) is not feasible as things stand ([reduire-la-confiance.en.md](reduire-la-confiance.en.md)) |
 | T2 | Faithfulness of riscv-coq and of the privileged specification written here to the official RISC-V specification | open, mitigated (§ 6) |
-| T3 | Extraction Kami → Bluespec then `bsc` → Verilog; two unproved changes to the Bluespec printer and library for the M extension; ported printer `PP.ml` | open, mitigated: 24 rules out of 24 of `mkTop.v` proved equal to Kami's, SystemVerilog text validated in Rocq; `bsc`, Yosys and the SystemVerilog semantics written here remain outside the proof (§ 6) |
+| T3 | Extraction Kami → Bluespec then `bsc` → Verilog; two unproved changes to the Bluespec printer and library for the M extension; ported printer `PP.ml` | open, mitigated: 24 rules out of 24 of `mkTop.v` compared in Rocq with Kami's (equal, except two up to an extra guard and one refined), SystemVerilog text validated in Rocq; `bsc`, Yosys and the SystemVerilog semantics written here remain outside the proof (§ 6) |
 | T4 | Yosys synthesis RTL → gates | open, mitigated: no unbounded equivalence (bounded check of 140 cycles from reset); at gate level, 8 bare programs and 180 random programs out of 180 identical to the RTL; 154 register bits of the RTL absent from the netlist, in 3 registers |
 | T5 | nextpnr, bitstream, FPGA | **open, attention point**: no board test; the placed-and-routed netlist is identical to the RTL in simulation over 12,000,000 cycles, with cell models written or corrected in the repository ([fpga-postpnr-sim.en.md](fpga-postpnr-sim.en.md)) |
 | T6 | Models of the peripherals (UART, timer) and of the memory: the Kami modules `iom` and `mm` of the theorem are not extracted, their hardware counterparts are hand-written | open, mitigated by formal verification (§ 6) |
 | T7 | CompCert: C parser, assembly printing, assembler and linker | partial; per-program translation validator: the binaries contain exactly the instructions of the `.s` files; the theorems are about the image's bytes, not the C code |
-| T8 | CompCert's `Asm` semantics is not linked to riscv-coq | open; scope “binary of the two programs” |
-| T9 | Calling convention (CompCert's ILP32D vs what the kernel assumes) | partial: register footprint of the system calls checked in Rocq and compared with CompCert, hypothesis of no theorem; CompCert's half is T8; integer programs only |
+| T8 | CompCert's `Asm` semantics and riscv-coq: no general link | open, mitigated: linked for the instruction forms and loops of the programs ([tcb.en.md](tcb.en.md) T8); the proof is about the machine code |
+| T9 | Calling convention (CompCert's ILP32D vs what the kernel assumes) | partial: register footprint of the system calls checked in Rocq and compared with CompCert, preservation of `sp`, `ra`, `s0`–`s11` across an `ecall` proved under hypotheses ([tcb.en.md](tcb.en.md) T9); general ABI not covered; CompCert's half is T8; integer programs only |
 | T10 | Clock, power supply, physical hazards | accepted, outside the model |
 | T11, T12, T13, T14 | Kami proofs disabled in the published tree; four admitted lemmas; `system.v`'s RAM differing from Kami's memory for some partial writes; processor progress | **closed**; T14 only at the level of Kami's semantics |
 
-Outside this table, other assumptions are noted in `tcb.md`: the timer wire is an oracle; isolation of reads and fetch between processes is a local lemma about the PMP, not a statement about the execution; the abstract model `KIso` assumes an abstract user step only changes the current process's context; the implementation deliberately deviates from the ISA (no S mode, no NA4/NAPOT PMP modes nor lock bit, `mcycle` and `minstret` read as 0).
+Outside this table, other assumptions are noted in `tcb.md`: the timer wire is an oracle; isolation of reads and fetch is proved on the user phase of the specification machine (`KernelUserNI.user_phase_ni`, without interrupts), not on the processor nor between two whole runs; in `KIso`, the abstract user step (`CUser`) is built at every phase with its premises proved (`KChain8`); the implementation deliberately deviates from the ISA (no S mode, no NA4/NAPOT PMP modes nor lock bit, `mcycle` and `minstret` read as 0).
 
 A point of honesty on the history, as `tcb.md` records it: in bedrock2's published tree, `end2end_lightbulb` depended on a Kami `cheat` axiom (19 disabled proofs) and four `Admitted` lemmas. The repository re-enabled and proved them (`patches/kami/0001`, `patches/bedrock2/0001`); the base theorem then has only the three standard axioms.
 
@@ -126,7 +126,7 @@ These works **mitigate** gaps; they do not close them, unless stated.
 
 **Executable specification (T2, T3).** The privileged specification is extracted from Coq to an OCaml program (`SpecExec.exec_step`, proved conforming to `sat_step_irq`) and replayed against traces of the simulated Verilog ([spec-executable.en.md](spec-executable.en.md)): the demo and the security image agree, 1,100 random programs in five variants (stores compared at the bus, interrupts and faults included), no discrepancy. It runs 55 riscv-arch-test tests, 54 with the same signatures as QEMU (the 55th only differs by an absolute address).
 
-**Official Sail model (T2).** Confrontation with sail-riscv 0.16 configured like the core ([spec-sail.en.md](spec-sail.en.md)): same signatures on the 55 tests, same results on 1,000 random programs of the common domain. It brought to light deviations of the specification from the ISA (non-existent CSRs read without a trap, writable `mip.MSIP`, `fence` with reserved fields, 16-bit `mtval`…) that no program of the system exercised; they were fixed in the hardware and the specification, proofs redone (`isa-conf`, 2026-10-29), except `mcycle` / `minstret`. This is a confrontation by testing, not a proof linking the specification to Sail.
+**Official Sail model (T2).** Confrontation with sail-riscv 0.16 configured like the core ([spec-sail.en.md](spec-sail.en.md)): same signatures on the 55 tests, same results on 1,000 random programs of the common domain. It brought to light deviations of the specification from the ISA (non-existent CSRs read without a trap, writable `mip.MSIP`, `fence` with reserved fields, 16-bit `mtval`…) that no program of the system exercised; they were fixed in the hardware and the specification, proofs redone (`isa-conf`, 2026-10-29), except `mcycle` / `minstret`. This confrontation is a test. Part of it has since been proved in Rocq against the Sail model (`proofs/sail/`: execution equivalence for 51 of 57 instructions, under hypotheses; list and limits: [sail-theoremes-tete.en.md](sail-theoremes-tete.en.md), [tcb.en.md](tcb.en.md) T2).
 
 **Gates (T4).** The Lab's bare programs, the system image and the random programs of `gen.py` are simulated on the `synth_ecp5` netlist with outputs identical to the RTL; these are simulations.
 
@@ -134,7 +134,7 @@ These works **mitigate** gaps; they do not close them, unless stated.
 
 ## 7. ASIC study (J9)
 
-A study only ([j9-asic.en.md](j9-asic.en.md)): nothing fabricated. The `mkTop` core (2^12-word instruction memory, the theorem's, in 8 OpenRAM sky130 SRAM macros) goes through the open LibreLane 3.0.16 flow (sky130A PDK).
+A study only ([j9-asic.en.md](j9-asic.en.md)): nothing fabricated. The `mkTop` core (2^12-word instruction memory, the current theorems are about 2^14 words, in 8 OpenRAM sky130 SRAM macros) goes through the open LibreLane 3.0.16 flow (sky130A PDK).
 
 | Measure (2026-10-30 survey, `core12`) | Value |
 |---|---|
@@ -152,11 +152,11 @@ What is **not** established: Magic's DRC could only be run per tile, on a lighte
 ## 8. Limits and threats to validity
 
 - **Tiny software**: two programs and a 20-character message, against real systems ([etat-de-l-art.en.md](etat-de-l-art.en.md)).
-- **Privileged specification written in this project**: if it deviated from the ISA, the theorem would be true of another machine. Confrontation with QEMU, Sail and the hardware is test-grade, and it did find deviations, since fixed; more could remain outside the exercised domain.
+- **Privileged specification written in this project**: if it deviated from the ISA, the theorem would be true of another machine. Confrontation with QEMU and the hardware is test-grade, so is the one with Sail outside the proved part (`proofs/sail/`), and it did find deviations, since fixed; more could remain outside the exercised domain.
 - **The bottom of the stack is not proved** (T3 to T5, T10): the theorem stops at the Kami model. A defect of `bsc`, Yosys, nextpnr or silicon is not excluded. No board test has taken place.
-- **Limited liveness**: progress is proved in *Kami steps*, not cycles; Kami's semantics admits empty steps at any state, so the form “every long enough trace writes at least `n` characters” is false ([j8-theoreme-final.en.md](j8-theoreme-final.en.md) § 0 ter). Only simulation measures latency (never more than 8 cycles without a retirement observed, [tcb.en.md](tcb.en.md) T14).
+- **Liveness not established on the current image**: `KHwProg`, `KHwLive` and `KHwCycles` are no longer built; only output safety remains (`hw_system_Q_out_D`). Simulation observes at most 8 cycles without a retirement ([tcb.en.md](tcb.en.md) T14).
 - **Output safety, not the full semantics of programs**: the theorem says only the message prefix comes out, not that the programs compute anything else.
-- **Isolation**: inter-process reads and fetch are only confined by a local lemma about the PMP; the abstract isolation model rests on the `CUser` assumption.
+- **Isolation**: nothing is established about the processor state (`hw_system_iso` / `hw_system_Q_iso` only constrain the I/O log); on the specification machine, the writes of a phase (`good2L_iso_step`) and its reads and fetch (`user_phase_ni`), without interrupts.
 - **CompCert interface**: T7 to T9 (translation validator, unlinked `Asm` semantics, calling convention).
 - **Image fidelity**: the byte transcription into Coq is checked, not proved.
 - **Proofs written with an AI assistant**: Rocq is what checks, but the *statements* of the theorems remain what a reader should re-read first.
@@ -171,7 +171,7 @@ The comparisons below are those of [etat-de-l-art.en.md](etat-de-l-art.en.md) (s
 - **seL4**: reference microkernel, functional correctness on RV64 announced in 2020, proved down to executable code in 2021 ([announcement of 2021-05-05](https://microkerneldude.org/2021/05/05/sel4-on-risc-v-verified-to-binary-code/)). It assumes correct hardware, unlike Aizelin's chain which includes a processor model; its software is incomparably larger than Aizelin's.
 - The other works listed in [etat-de-l-art.en.md](etat-de-l-art.en.md) (MIT follow-ups on the same stack, CakeML on Silver, CHERIoT-Ibex, Parfait, TickTock, Serval/CertiKOS/Komodo, verified xv6) are not repeated here: their description in that document rests partly on abstracts, some texts not having been read in full.
 
-**What seems specific to Aizelin, to the author's knowledge and from this limited search** ([etat-de-l-art.en.md](etat-de-l-art.en.md), “What seems specific to Aizelin”): (1) the privileged mode (traps, timer interrupt, PMP on data and fetch) proved on the Kami pipeline against a privileged specification; (2) on that base, a multi-process microkernel with memory isolation, CompCert programs proved on their binary, and the composition with the processor from power-on; (3) theorems on the output (safety on every processor trace; liveness on the specification and progress in Kami steps). The privileged specification has the drawback of being written here, where other projects rely on the official Sail model (a weak point already recorded in `etat-de-l-art.en.md`).
+**What seems specific to Aizelin, to the author's knowledge and from this limited search** ([etat-de-l-art.en.md](etat-de-l-art.en.md), “What seems specific to Aizelin”): (1) the privileged mode (traps, timer interrupt, PMP on data and fetch) proved on the Kami pipeline against a privileged specification; (2) on that base, a multi-process microkernel with memory isolation proved on the specification machine, and CompCert programs proved on their binary; (3) an output safety theorem on every processor trace from power-on. The privileged specification has the drawback of being written here, where other projects rely on the official Sail model (a weak point already recorded in `etat-de-l-art.en.md`).
 
 ## 10. Reproduction
 
@@ -179,7 +179,7 @@ Everything builds under WSL2 / Ubuntu 24.04 (or Linux), in a clone on ext4, not 
 
 ```bash
 bash scripts/j0-build.sh           # builds the base (Kami, bedrock2) and applies patches/
-scripts/kernel-build.sh ~/risc-v   # compiles proofs/kernel then prints Print Assumptions
+PA=1 scripts/kernel-build.sh ~/risc-v   # compiles proofs/kernel (except DEFAULT_EXCLUDE) then prints Print Assumptions
 bash scripts/demo.sh               # image, checks and Verilator simulation
 python3 scripts/check-docs.py      # check of the bilingual documentation
 ```
