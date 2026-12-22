@@ -79,7 +79,7 @@ const V3 = (() => {
     csr: { t: "L'état privilégié : CSR, traps, PMP", one: "Les registres de contrôle du processeur, et la protection de la mémoire.",
       how: "Les CSR (mstatus, mtvec, mepc, mcause…) décident du mode (machine ou utilisateur) et de ce qui se passe lors d'un trap. La PMP vérifie, pour chaque accès du mode utilisateur (et, quand mstatus.MPRV vaut 1 avec MPP = U, pour les chargements et rangements du mode machine), que l'adresse est permise ; sinon elle déclenche un trap. Le noyau vérifié garde MPRV à 0 (invariant prouvé, hw_okM).",
       aiz: "rv32PrivStr dans Kami : quatre entrées PMP TOR, vérifiées sur les données et sur le fetch ; misa = 0x40101100.",
-      proof: "KHwIso.hw_system_iso : aucun processus n'écrit dans la RAM de l'autre ; KernelUSys.user_store_confined." },
+      proof: "KHwIso.hw_system_iso (machine de spécification) : aucun processus n'écrit dans la RAM de l'autre ; KernelUSys.user_store_confined." },
     e2w: { t: "La file e2w (exécution → écriture)", one: "Salle d'attente avant le retrait.", how: "", aiz: "proc_m9_pff_rv dans le Verilog.", proof: "" },
     wb: { t: "L'écriture et la mémoire (m13)", one: "L'étage où l'instruction se termine (« retrait »).",
       how: "Une instruction ordinaire écrit son résultat dans le banc de registres ; un chargement ou un rangement envoie sa requête au bus et attend la réponse ; un trap change le mode et le pc. Une instruction lue sur un mauvais chemin est jetée ici (wrongEpoch).",
@@ -164,7 +164,7 @@ const V3 = (() => {
     csr: { t: "Privileged state: CSRs, traps, PMP", one: "The processor's control registers, and memory protection.",
       how: "The CSRs (mstatus, mtvec, mepc, mcause…) decide the mode (machine or user) and what happens on a trap. The PMP checks, for every access in user mode (and, when mstatus.MPRV is 1 with MPP = U, for the loads and stores of machine mode), that the address is allowed; otherwise it raises a trap. The verified kernel keeps MPRV at 0 (proved invariant, hw_okM).",
       aiz: "rv32PrivStr in Kami: four PMP TOR entries, checked on data and on fetch; misa = 0x40101100.",
-      proof: "KHwIso.hw_system_iso: no process writes into the other's RAM; KernelUSys.user_store_confined." },
+      proof: "KHwIso.hw_system_iso (specification machine): no process writes into the other's RAM; KernelUSys.user_store_confined." },
     e2w: { t: "The e2w queue (execute → write-back)", one: "Waiting room before retirement.", aiz: "proc_m9_pff_rv in the Verilog." },
     wb: { t: "Write-back and memory (m13)", one: "The stage where the instruction ends (“retirement”).",
       how: "An ordinary instruction writes its result into the register file; a load or a store sends its request to the bus and waits for the response; a trap changes the mode and the pc. An instruction fetched on a wrong path is dropped here (wrongEpoch).",
@@ -1083,7 +1083,7 @@ const V3 = (() => {
       { t: "Boot", mode: "live", part: "csr", cyc: R.cyc[0],
         p: `<p>Cycle ${fr(R.cyc[0])}: first instruction, at address 0, in <b>machine mode</b> (all rights). It is <code>boot.s</code>: it sets up memory protection (PMP), the address of the trap handler (<code>mtvec</code>) and the contexts of the two programs.</p><p class="small">Proved: KernelBoot.boot_correct.</p>` },
       { t: "The producer starts", mode: "live", part: "csr", cyc: R.cyc[jUser],
-        p: `<p>Cycle ${fr(R.cyc[jUser])}: the instruction <code>mret</code> switches the processor to <b>user mode</b>, and the first program, the producer, starts. From now on the PMP locks it in: it writes only into its own stack, and can neither read nor execute the other program's code.</p><p class="small">Proved: KernelUSys.user_store_confined, KHwIso.hw_system_iso.</p>` },
+        p: `<p>Cycle ${fr(R.cyc[jUser])}: the instruction <code>mret</code> switches the processor to <b>user mode</b>, and the first program, the producer, starts. From now on the PMP locks it in: it writes only into its own stack, and can neither read nor execute the other program's code.</p><p class="small">Proved on the specification machine: KernelUSys.user_store_confined, KHwIso.hw_system_iso.</p>` },
       { t: "A system call", mode: "live", part: "pc_", cyc: R.cyc[jCall],
         p: `<p>Cycle ${fr(R.cyc[jCall])}: the producer wants to send a letter and executes <code>ecall</code>. The processor discards the instructions it had already started (“wrong path”), keeps the address of the call in <code>mepc</code> and jumps to the handler, which saves the 31 registers.</p><p class="small">Proved: KernelMT2.trap_entry_RT.</p>` },
       { t: "The kernel decides", mode: "live", part: "exe", cyc: R.cyc[jKern],
@@ -1091,7 +1091,7 @@ const V3 = (() => {
       { t: "“H” leaves the board", mode: "follow", k: jSt + 1,
         p: `<p>Cycle ${fr(T.C.cyc[0])}: the consumer received the letter and writes it to the output port. Follow it: from the program counter to the memory, then out of the chip, to the PC's terminal, the LEDs and the bulb. The detail of each step appears below; click a step to go back to it.</p>` },
       { t: "Proved, or observed?", mode: "explorer", level: "board", part: "pc", cyc: T.C.cyc[line],
-        p: `<p>What you saw is <b>one</b> execution, observed. What is proved holds for <b>all</b> of them: the port only receives a prefix of “Hello from CompCert” repeated (KHwOut.hw_output), the output always moves forward (KHwProg.p4mm_output_progress), no program writes into the other's memory (KHwIso.hw_system_iso).</p><p>Outside the proofs: the translation into Verilog, synthesis, and time. To go further: the other programs, above the scene, and the detailed lab, second tab.</p>` },
+        p: `<p>What you saw is <b>one</b> execution, observed. What is proved holds for <b>all</b> of them: the port only receives a prefix of “Hello from CompCert” repeated (KHwOut.hw_output), the output always moves forward (KHwProg.p4mm_output_progress), no program writes into the other's memory (KHwIso.hw_system_iso, on the specification machine).</p><p>Outside the proofs: the translation into Verilog, synthesis, and time. To go further: the other programs, above the scene, and the detailed lab, second tab.</p>` },
     ];
     return [
       { t: "La carte", mode: "explorer", level: "board", part: "fpga", k: 0,
@@ -1101,7 +1101,7 @@ const V3 = (() => {
       { t: "Amorçage", mode: "live", part: "csr", cyc: R.cyc[0],
         p: `<p>Cycle ${fr(R.cyc[0])} : première instruction, à l'adresse 0, en <b>mode machine</b> (tous les droits). C'est <code>boot.s</code> : il règle la protection mémoire (PMP), l'adresse du gestionnaire de traps (<code>mtvec</code>) et les contextes des deux programmes.</p><p class="small">Prouvé : KernelBoot.boot_correct.</p>` },
       { t: "Le producteur démarre", mode: "live", part: "csr", cyc: R.cyc[jUser],
-        p: `<p>Cycle ${fr(R.cyc[jUser])} : l'instruction <code>mret</code> fait passer le processeur en <b>mode utilisateur</b>, et le premier programme, le producteur, commence. Désormais la PMP l'enferme : il n'écrit que dans sa propre pile, et ne peut ni lire ni exécuter le code de l'autre programme.</p><p class="small">Prouvé : KernelUSys.user_store_confined, KHwIso.hw_system_iso.</p>` },
+        p: `<p>Cycle ${fr(R.cyc[jUser])} : l'instruction <code>mret</code> fait passer le processeur en <b>mode utilisateur</b>, et le premier programme, le producteur, commence. Désormais la PMP l'enferme : il n'écrit que dans sa propre pile, et ne peut ni lire ni exécuter le code de l'autre programme.</p><p class="small">Prouvé sur la machine de spécification : KernelUSys.user_store_confined, KHwIso.hw_system_iso.</p>` },
       { t: "Un appel système", mode: "live", part: "pc_", cyc: R.cyc[jCall],
         p: `<p>Cycle ${fr(R.cyc[jCall])} : le producteur veut envoyer une lettre et exécute <code>ecall</code>. Le processeur écarte les instructions qu'il avait déjà commencées (« mauvais chemin »), garde l'adresse de l'appel dans <code>mepc</code> et saute au gestionnaire, qui sauve les 31 registres.</p><p class="small">Prouvé : KernelMT2.trap_entry_RT.</p>` },
       { t: "Le noyau décide", mode: "live", part: "exe", cyc: R.cyc[jKern],
@@ -1109,7 +1109,7 @@ const V3 = (() => {
       { t: "« H » sort de la carte", mode: "follow", k: jSt + 1,
         p: `<p>Cycle ${fr(T.C.cyc[0])} : le consommateur a reçu la lettre et l'écrit sur le port de sortie. Suivez-la : du compteur ordinal à la mémoire, puis hors de la puce, jusqu'au terminal du PC, aux LED et à l'ampoule. Le détail de chaque étape s'affiche en dessous ; cliquez sur une étape pour y revenir.</p>` },
       { t: "Prouvé, ou observé ?", mode: "explorer", level: "board", part: "pc", cyc: T.C.cyc[line],
-        p: `<p>Ce que vous avez vu est <b>une</b> exécution, observée. Ce qui est démontré vaut pour <b>toutes</b> : le port ne reçoit qu'un préfixe de « Hello from CompCert » répété (KHwOut.hw_output), la sortie avance toujours (KHwProg.p4mm_output_progress), aucun programme n'écrit dans la mémoire de l'autre (KHwIso.hw_system_iso).</p><p>Hors des preuves : la traduction en Verilog, la synthèse, et le temps. Pour aller plus loin : les autres programmes, au-dessus de la scène, et le laboratoire détaillé, second onglet.</p>` },
+        p: `<p>Ce que vous avez vu est <b>une</b> exécution, observée. Ce qui est démontré vaut pour <b>toutes</b> : le port ne reçoit qu'un préfixe de « Hello from CompCert » répété (KHwOut.hw_output), la sortie avance toujours (KHwProg.p4mm_output_progress), aucun programme n'écrit dans la mémoire de l'autre (KHwIso.hw_system_iso, sur la machine de spécification).</p><p>Hors des preuves : la traduction en Verilog, la synthèse, et le temps. Pour aller plus loin : les autres programmes, au-dessus de la scène, et le laboratoire détaillé, second onglet.</p>` },
     ];
   }
   function startTour() {

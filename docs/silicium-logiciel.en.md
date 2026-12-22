@@ -6,7 +6,7 @@ Status as of 2026-11-27. What would it take for Aizelin to be verified **from si
 
 ## What is proven
 
-In Rocq, with the three standard axioms and no admitted lemma: from power-on, with the real image in memory, every execution of the Kami processor `p4mm` is that of a safe, isolated system whose output is the expected message and keeps progressing (`KHw.hw_system`, `KHwIso.hw_system_iso`, `KHwOut.hw_output`, `KHwProg.p4mm_output_progress`). This covers the programs' machine code, the microkernel, the image and the processor as described in Kami.
+In Rocq, with the three standard axioms and no admitted lemma: from power-on, with the real image in memory, every execution of the Kami processor `p4mm` sends to the output port only a prefix of the expected message (`KOutQD12.hw_system_Q_out_D`). Memory isolation (`KStepIG.sysinvQI_step`) is proved on the specification machine, not on the processor; output progress is proved on the interrupt-free version (`KHwProg`, tag `v0.5-t9-abi`). The proof covers the programs' machine code, the microkernel, the image and the processor as described in Kami.
 
 What remains therefore sits **at both ends**: below the Kami processor (Verilog, gates, chip) and above the machine code (the meaning of the C, the ISA specification), plus the proof tools.
 

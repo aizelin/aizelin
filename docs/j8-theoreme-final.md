@@ -8,7 +8,7 @@ cela vit dans `proofs/`, sous quelles hypothèses, et ce qui reste. Les écarts 
 [j5-micronoyau.md](j5-micronoyau.md), [j6-programmes-utilisateur.md](j6-programmes-utilisateur.md) et
 [c4-isolation-memoire.md](c4-isolation-memoire.md).
 
-> **Portée.** Les théorèmes `KHw*` de ce document valent sur la version antérieure à l'ajout des interruptions (tag `v0.5-t9-abi`) ; `kernel-build.sh` les exclut du build par défaut. Théorèmes actuels : `KStepIG.hw_system_Q_iso` (sans hypothèse) et `KHwOutQ.hw_system_Q_out` (sous `H_prol_irqoff`), voir [tcb.md](tcb.md) T16.
+> **Portée.** Les théorèmes `KHw*` de ce document valent sur la version antérieure à l'ajout des interruptions (tag `v0.5-t9-abi`) ; `kernel-build.sh` les exclut du build par défaut. Théorèmes actuels : `KStepIG.hw_system_Q_iso` (sans hypothèse) et `KHwOutQ.hw_system_Q_out` (sous `H_prol_irqoff`), voir [tcb.md](tcb.md) T16. Ils ne relient au processeur que le journal : l'isolation mémoire est démontrée sur la machine de spécification.
 
 ## 0. Le théorème matériel
 
@@ -45,12 +45,12 @@ utilisateur (contextes et files de l'image, processus 0). C'est la même exécut
 `KChain10.good2L_step` (une phase utilisateur puis un cycle du noyau ramènent à `Good2L P cs`, les `CRun` se
 concatènent) et `KChain10.boot_good2L` (le premier état utilisateur, exécution abstraite vide).
 `KFinal.abs_isolation` (non-interférence de `KIso.isolation_concrete`) s'applique donc aux états abstraits des bons
-états atteints par le processeur. Mêmes trois axiomes.
+états de la machine de spécification (seul le journal est relié au processeur). Mêmes trois axiomes.
 
 **Avec l'isolation mémoire** : `KHwIso.hw_system_iso` (`proofs/kernel/KHwIso.v`, 2026-10-25), même forme avec
 `HInvI` : depuis la machine ombre, toute exécution atteint un bon état `g` (lien abstrait compris) d'où **toute phase
 complète mène à un bon état qui ne diffère de `g` au-dessus de 0x4000 que dans la pile du processus courant**
-(`KIsoMem.PhaseIso`) : un processus n'écrit jamais dans la pile de l'autre ni ailleurs dans la RAM utilisateur
+(`KIsoMem.PhaseIso`) : sur la machine de spécification, un processus n'écrit jamais dans la pile de l'autre ni ailleurs dans la RAM utilisateur
 (`KIsoMem.good2L_iso_step` ; détail et portée : [c4-isolation-memoire.md](c4-isolation-memoire.md) §10). Mêmes trois
 axiomes.
 

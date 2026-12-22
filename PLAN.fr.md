@@ -216,7 +216,7 @@ Le théorème final `KHw.hw_system` et ses variantes sont démontrés (3 axiomes
 
 ## Limites connues
 
-Voir [docs/tcb.md](docs/tcb.md). En résumé : outils non prouvés (Rocq, Bluespec, Yosys, nextpnr, assembleur, CompCert) ; spécifications privilégiées écrites ici ; mémoire externe et son initialisation par les `.hex` modélisées (`img_vec`) ; fil de timer comme oracle ; l'isolation mémoire démontrée dans l'exécution (`hw_system_iso`) porte sur les écritures et passe par les preuves des deux binaires, le confinement des lectures et du fetch est local (`user_load_confined`, `user_fetch_confined`) ; interruptions modélisées mais désactivées par l'image (`IrqOff`, pas de préemption) ; ≈ 6 MHz, aucun essai sur carte.
+Voir [docs/tcb.md](docs/tcb.md). En résumé : outils non prouvés (Rocq, Bluespec, Yosys, nextpnr, assembleur, CompCert) ; spécifications privilégiées écrites ici ; mémoire externe et son initialisation par les `.hex` modélisées (`img_vec`) ; fil de timer comme oracle ; l'isolation mémoire démontrée dans l'exécution de la machine de spécification, pas sur le processeur (`hw_system_iso`), porte sur les écritures et passe par les preuves des deux binaires, le confinement des lectures et du fetch est local (`user_load_confined`, `user_fetch_confined`) ; interruptions modélisées mais désactivées par l'image (`IrqOff`, pas de préemption) ; ≈ 6 MHz, aucun essai sur carte.
 
 ## Pistes d'amélioration
 

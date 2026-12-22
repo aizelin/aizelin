@@ -67,12 +67,12 @@ forall (t : list LabelT) (mFinal : KamiImplMachine),
 
 Lecture : pour toute exécution finie du processeur pipeliné `p4mm` (mémoire d'instructions de 2^12 mots, RAM de 2^15 octets, initialisée avec l'image du système, celui dont le Verilog est extrait) depuis la mise sous tension, la suite de ses étiquettes est le journal d'une machine privilégiée de spécification qui vérifie un invariant `HInv`. Cet invariant garantit qu'il existe une machine « ombre » telle que toute exécution atteint un bon état du système, que les octets exécutables restent ceux de l'image, et que les interruptions sont désactivées. Le fil de timer est traité comme un **oracle** : le théorème vaut quoi que fasse le timer.
 
-Compléments, tous sur le même processeur et depuis la mise sous tension ([j8-theoreme-final.md](j8-theoreme-final.md) § 0 à 0 ter, [c4-isolation-memoire.md](c4-isolation-memoire.md), [c6-sortie.md](c6-sortie.md), [c7-vivacite.md](c7-vivacite.md), [t14-progres-pipeline.md](t14-progres-pipeline.md)) :
+Compléments, tous sur le même processeur et depuis la mise sous tension ([j8-theoreme-final.md](j8-theoreme-final.md) § 0 à 0 ter, [c4-isolation-memoire.md](c4-isolation-memoire.md), [c6-sortie.md](c6-sortie.md), [c7-vivacite.md](c7-vivacite.md), [t14-progres-pipeline.md](t14-progres-pipeline.md)). Au processeur, ces énoncés ne relient que le journal d'entrées-sorties ; la mémoire et l'état abstrait dont ils parlent sont ceux de la machine de spécification.
 
 | Énoncé | Ce qu'il ajoute |
 |---|---|
-| `KHwL.hw_system_abs` | l'état abstrait de chaque bon état est atteint depuis l'état abstrait initial par une même exécution abstraite : l'isolation du modèle abstrait (`KIso`, non-interférence) s'applique aux états atteints par le processeur |
-| `KHwIso.hw_system_iso` | toute phase complète ne modifie, au-dessus de 0x4000, que la pile du processus courant : un processus n'écrit jamais dans la pile de l'autre ni ailleurs dans la RAM utilisateur |
+| `KHwL.hw_system_abs` | l'état abstrait de chaque bon état est atteint depuis l'état abstrait initial par une même exécution abstraite : l'isolation du modèle abstrait (`KIso`, non-interférence) s'applique aux états de la machine de spécification, non à la mémoire du processeur |
+| `KHwIso.hw_system_iso` | sur la machine de spécification, toute phase complète ne modifie, au-dessus de 0x4000, que la pile du processus courant : un processus n'écrit jamais dans la pile de l'autre ni ailleurs dans la RAM utilisateur |
 | `KHwOut.hw_output` (C6) | **sûreté de la sortie** : le journal d'entrées-sorties de toute trace est un préfixe du message « Hello from CompCert » répété sur le port 0x1001200c, sans autre événement |
 | `KHwLive.hw_output_live` (C7) | depuis tout point d'une trace du processeur, la suite de la sortie est inévitable *au niveau de la spécification* |
 | `KHwProg.p4mm_output_progress` (T14.5) | toute trace de `p4mm` se prolonge, par une suite finie de pas de la sémantique de Kami, en une trace qui écrit au moins `n` caractères du message, pour tout `n` |

@@ -286,7 +286,7 @@ document.addEventListener("DOMContentLoaded", function () {
       &lt;ul&gt;
         &lt;li&gt;the output port only ever receives a prefix of “Hello from CompCert” repeated, and nothing else (&lt;code&gt;KHwOut.hw_output&lt;/code&gt;);&lt;/li&gt;
         &lt;li&gt;every trace extends to a trace that writes as many characters as one wants (&lt;code&gt;KHwProg.p4mm_output_progress&lt;/code&gt;);&lt;/li&gt;
-        &lt;li&gt;no process writes into the other's RAM (&lt;code&gt;KHwIso.hw_system_iso&lt;/code&gt;); the code of each can be neither read nor executed by the other (PMP, C4c).&lt;/li&gt;
+        &lt;li&gt;on the specification machine, no process writes into the other's RAM (&lt;code&gt;KHwIso.hw_system_iso&lt;/code&gt;); the code of each can be neither read nor executed by the other (PMP, C4c).&lt;/li&gt;
       &lt;/ul&gt;
       &lt;p&gt;&lt;b&gt;Outside the proofs&lt;/b&gt;: the extraction Kami → Bluespec → Verilog, Verilator, synthesis, and time: a number of cycles is a measurement, not a theorem.&lt;/p&gt;
       &lt;details class=&quot;hyp&quot;&gt;
@@ -307,7 +307,7 @@ document.addEventListener("DOMContentLoaded", function () {
       <ul>
         <li>le port de sortie ne reçoit qu'un préfixe de « Hello from CompCert » répété, et rien d'autre (<code>KHwOut.hw_output</code>) ;</li>
         <li>toute trace se prolonge en une trace qui en écrit autant de caractères qu'on veut (<code>KHwProg.p4mm_output_progress</code>) ;</li>
-        <li>aucun processus n'écrit dans la RAM de l'autre (<code>KHwIso.hw_system_iso</code>) ; le code de chacun n'est ni lisible ni exécutable par l'autre (PMP, C4c).</li>
+        <li>sur la machine de spécification, aucun processus n'écrit dans la RAM de l'autre (<code>KHwIso.hw_system_iso</code>) ; le code de chacun n'est ni lisible ni exécutable par l'autre (PMP, C4c).</li>
       </ul>
       <p><b>Hors des preuves</b> : l'extraction Kami → Bluespec → Verilog, Verilator, la synthèse, et le temps : un nombre de cycles est une mesure, pas un théorème.</p>
       <details class="hyp">

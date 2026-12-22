@@ -31,7 +31,7 @@ Aizelin is not the first verified stack “from the processor to the software”
 | Pipelined processor proved against the ISA | Verisoft (gates), lightbulb (Kami), Silver, CHERIoT-Ibex | Yes, the Kami pipeline (`p4mm`) |
 | Privileged mode in that processor (traps, interrupts, memory protection) | Verisoft (interrupts); CHERIoT (capabilities) | Yes: precise traps, timer interrupt (MTIP; MSIP read-only since 2026-10-29), PMP on data and fetch, proved on the pipeline (`kamiStep_priv_sound`) |
 | Multi-process kernel | Verisoft, seL4, CertiKOS, xv6 (AI) | Yes, a bedrock2 microkernel (messages, round robin) |
-| Isolation between processes | seL4, TickTock, Verisoft | Yes, down to the processor (`hw_system_iso`) |
+| Isolation between processes | seL4, TickTock, Verisoft | On the specification machine, not on the processor (`hw_system_iso`) |
 | Compiled programs proved on the binary | seL4 (binary), xv6 (binary) | Yes, two CompCert binaries (`UT` on the machine code) |
 | Theorem about the output | lightbulb (I/O), crypto server (network), xv6 (console) | Yes: prefix of the message (`hw_output`) |
 | Liveness of the output | — (xv6: not covered) | Yes on the specification (`system_output_live`); from any point of a processor trace, the rest of the output is unavoidable at the specification level (`hw_output_live`); and the pipelined processor produces it: every trace extends to a trace that writes at least `n` characters (`p4mm_output_progress`, T14, in Kami steps, without a time bound) |

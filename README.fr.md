@@ -28,7 +28,7 @@ Aizelin est une pile complète : un **processeur RISC-V pipeliné** décrit en K
 | | |
 |---|---|
 | **Ce que c'est** | Un processeur RISC-V pipeliné (Kami), un micronoyau (bedrock2) et deux programmes C (CompCert), avec leurs preuves en Rocq |
-| **Ce qui est démontré** | Depuis la mise sous tension, interruptions du minuteur armées : aucun processus n'écrit dans la mémoire d'un autre, et le port de sortie ne reçoit qu'un préfixe du message répété ; sans hypothèse ([le théorème](#le-théorème)) |
+| **Ce qui est démontré** | Depuis la mise sous tension, interruptions du minuteur armées : le port de sortie du processeur ne reçoit qu'un préfixe du message répété ; l'isolation mémoire est démontrée sur la machine de spécification, pas sur le processeur ([le théorème](#le-théorème)) |
 | **Ce qui est supposé** | Écrit point par point : [docs/tcb.md](docs/tcb.md) |
 | **Ce que ce n'est pas** | Jamais exécuté sur une vraie puce ; l'ASIC est une étude ([Limites](#limites)) |
 | **Le voir** | `python3 -m http.server 8765 --directory lab`, puis ouvrir `http://localhost:8765` : [Aizelin Lab](lab/README.fr.md), sans build, Python 3 seul |
@@ -40,11 +40,12 @@ Aizelin est une pile complète : un **processeur RISC-V pipeliné** décrit en K
 
 ## Le théorème
 
-> **Depuis la mise sous tension, avec l'image réelle en mémoire et les interruptions du minuteur armées, toute exécution du processeur pipeliné est celle d'un système où aucun processus n'écrit dans la mémoire d'un autre (sans hypothèse) et où le port de sortie ne reçoit qu'un préfixe du message répété (sans hypothèse).**
+> **Depuis la mise sous tension, avec l'image réelle en mémoire et les interruptions du minuteur armées, toute exécution du processeur pipeliné n'envoie sur le port de sortie qu'un préfixe du message répété (sans hypothèse). L'isolation mémoire (aucun processus n'écrit dans la mémoire d'un autre) est démontrée sur la machine de spécification, pas sur le processeur.**
 
 | Énoncé Rocq | Ce qu'il dit |
 |---|---|
-| `KStepIG.hw_system_Q_iso` | toute trace du processeur Kami `p4mm` depuis le reset, interruptions armées, est le journal d'une machine dont chaque phase n'écrit, au-dessus de `pr_lo`, que dans la pile de son propre processus ; **aucune hypothèse** |
+| `KStepIG.hw_system_Q_iso` | toute trace du processeur Kami `p4mm` depuis le reset, interruptions armées, est le journal d'un état de la machine de spécification qui vérifie l'invariant d'isolation `HInvQI` ; le journal est le seul lien entre cet état et le processeur ; **aucune hypothèse** |
+| `KStepIG.sysinvQI_reset`, `sysinvQI_step` | sur la machine de spécification, interruptions comprises : l'invariant d'isolation tient au reset et se conserve à chaque pas ; sous lui, une phase n'écrit, au-dessus de `pr_lo`, que dans la pile de son propre processus et dans la RAM haute `[0x8000, 0x10000)` |
 | `KOutQD12.hw_system_Q_out_D` | sans hypothèse : le journal de sortie (port 0x1001200c) est un préfixe du message répété |
 | `KFinalC.system_from_reset_C` | partie logicielle : depuis le reset, toute exécution traverse `boot.s` et enchaîne autant de phases complètes qu'on veut ; prémisses : `hw_okM h` (matériel bien formé) et `regs_initialized regs` (registres définis) ; axiomes : `propositional_extensionality`, `functional_extensionality_dep` |
 
@@ -105,9 +106,9 @@ S'y ajoutent deux hypothèses de fond : la **spécification de l'ISA** est écri
 > **Jamais exécuté sur une vraie puce.** Tout ce qui est en dessous du Verilog est simulé, et l'ASIC est une étude du cœur seul.
 
 **Du théorème**
-- **L'isolation mémoire** (`KStepIG.hw_system_Q_iso`) **et le journal de sortie** (`KOutQD12.hw_system_Q_out_D`) avec interruptions sont démontrés sans hypothèse. Vivacité et borne en cycles ne sont pas portées sur la version avec interruptions : elles valent sur la version sans interruptions (famille `KHw*`, tag `v0.5-t9-abi`).
+- Avec interruptions, **le journal de sortie** (`KOutQD12.hw_system_Q_out_D`, sur le processeur) et **l'isolation mémoire** (`KStepIG.sysinvQI_step`, sur la machine de spécification) sont démontrés sans hypothèse. Vivacité et borne en cycles ne sont pas portées sur la version avec interruptions : elles valent sur la version sans interruptions (famille `KHw*`, tag `v0.5-t9-abi`).
 - Il vaut pour **cette image** : ce noyau, ces deux programmes et la relais du troisième processus. Un autre programme demande sa propre preuve.
-- L'isolation démontrée dans l'exécution porte sur les **écritures**. Le confinement des lectures et du fetch est démontré localement, pas dans le théorème final.
+- **L'isolation n'est pas démontrée sur le processeur** : elle l'est sur la machine de spécification, et porte sur les **écritures**. Le confinement des lectures et du fetch est démontré localement, pas dans le théorème final.
 - L'image **arme l'interruption du minuteur** ; le fil du minuteur est un oracle (voir plus bas) : les théorèmes valent quoi que fasse le minuteur.
 - La progression est prouvée en **pas de Kami**. En cycles d'horloge, seul le Verilog engendré est borné (une instruction retirée au moins tous les 9 cycles) : aucune borne sur le temps de réponse du système.
 

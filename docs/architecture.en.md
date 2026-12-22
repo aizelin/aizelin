@@ -24,7 +24,7 @@ ECP5 netlist
 ECP5 FPGA (never run on a board)             sky130 ASIC: study with LibreLane
 ```
 
-The final theorem, `KHw.hw_system`, covers everything above the Kami processor, processor included: every trace of `p4mm` from reset, with the image in memory, is that of a safe system. Variants: `KHwIso.hw_system_iso` (isolation of writes), `KHwOut.hw_output` (output), `KHwProg.p4mm_output_progress` (progress), `KFinalC.system_from_reset_C` (software part). Three standard axioms, no admitted lemma. Statement: [j8-theoreme-final.en.md](j8-theoreme-final.en.md).
+The final theorems, `KStepIG.hw_system_Q_iso` and `KOutQD12.hw_system_Q_out_D`, are about every trace of `p4mm` from reset, with the image in memory. They link the processor to the specification machine through the output log only: on the processor, the output is a prefix of the message; memory isolation is proved on the specification machine (`KStepIG.sysinvQI_reset`, `sysinvQI_step`), not on the processor. Software part: `KFinalC.system_from_reset_C`. The interrupt-free `KHw*` family (tag `v0.5-t9-abi`) is not rebuilt by default. Three standard axioms, no admitted lemma. Statement: [j8-theoreme-final.en.md](j8-theoreme-final.en.md).
 
 | Layer | Where in the repository | Guarantee |
 |---|---|---|

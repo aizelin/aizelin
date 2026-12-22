@@ -32,7 +32,7 @@ The stack: C programs and bedrock2 kernel → RV32IM image → ISA specification
 | `KHwOut.hw_output` | proved | replaced by `KHwOutQ.hw_system_Q_out`, under the named hypothesis `H_prol_irqoff` (not proved) |
 | `KHwProg.p4mm_output_progress`, `KHwLive.hw_output_live` | proved | not rebuilt |
 | `KFinalC.system_from_reset_C` | proved, 32 KiB image | in progress on the 64 KiB image (milestone 7) |
-| isolation with interrupts | absent | `KStepIG.hw_system_Q_iso`, proved |
+| isolation with interrupts | absent | `KStepIG.sysinvQI_step`, proved on the specification machine |
 
 The stack is finished when these statements (or their replacements, with the list of what disappears) hold on a single base: three-process relay, interrupts, 64 KiB memory, secure boot. Still to record: whether liveness and the cycle bound are ported or dropped, with the justification.
 

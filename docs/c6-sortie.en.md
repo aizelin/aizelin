@@ -2,7 +2,7 @@
 
 [Français](c6-sortie.md) · **English** — translation of the French document, which remains the reference.
 
-**Goal.** The current theorems (`KHw.hw_system`, `KHwL.hw_system_abs`, `KHwIso.hw_system_iso`) say that every execution of the processor is that of a safe, isolated system that chains its phases; **none says what the system writes on the output port**. Target: every trace of `p4mm` from power-on contains only writes to the port 0x1001200c, and the values written are, in order, a prefix of `msg[0] << 16, msg[1] << 16, …` repeated (`msg` = “Hello from CompCert\n”).
+**Goal.** The current theorems (`KHw.hw_system`, `KHwL.hw_system_abs`, `KHwIso.hw_system_iso`) say that the log of every execution of the processor is that of a safe, isolated specification machine that chains its phases; **none says what the system writes on the output port**. Target: every trace of `p4mm` from power-on contains only writes to the port 0x1001200c, and the values written are, in order, a prefix of `msg[0] << 16, msg[1] << 16, …` repeated (`msg` = “Hello from CompCert\n”).
 
 **Why it is true.** Every trap switches process (`curp' = curp + 1 mod 2`): the producer sends `msg[i]` (trap, switch to the consumer), the consumer receives it (trap), the producer computes `i + 1` and yields (trap), the consumer writes the received character then yields (trap). The queue never holds more than one element; no character is lost.
 

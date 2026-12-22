@@ -28,7 +28,7 @@ Aizelin is a complete stack: a **pipelined RISC-V processor** described in Kami 
 | | |
 |---|---|
 | **What it is** | A pipelined RISC-V processor (Kami), a microkernel (bedrock2) and two C programs (CompCert), with their proofs in Rocq |
-| **What is proved** | From power-on, with the timer interrupts armed: no process writes into another's memory, and the output port only receives a prefix of the repeated message; no hypothesis ([the theorem](#the-theorem)) |
+| **What is proved** | From power-on, with the timer interrupts armed: the processor's output port only receives a prefix of the repeated message; memory isolation is proved on the specification machine, not on the processor ([the theorem](#the-theorem)) |
 | **What is assumed** | Written down, item by item: [docs/tcb.en.md](docs/tcb.en.md) |
 | **What it is not** | Never run on a real chip; the ASIC is a study ([Limits](#limits)) |
 | **See it** | `python3 -m http.server 8765 --directory lab`, then open `http://localhost:8765`: [Aizelin Lab](lab/README.md), no build, Python 3 only |
@@ -40,11 +40,12 @@ Aizelin is a complete stack: a **pipelined RISC-V processor** described in Kami 
 
 ## The theorem
 
-> **From power-on, with the actual image in memory and the timer interrupts armed, every execution of the pipelined processor is that of a system in which no process writes into another's memory (no hypothesis) and in which the output port only receives a prefix of the repeated message (no hypothesis).**
+> **From power-on, with the actual image in memory and the timer interrupts armed, every execution of the pipelined processor sends to the output port only a prefix of the repeated message (no hypothesis). Memory isolation (no process writes into another's memory) is proved on the specification machine, not on the processor.**
 
 | Rocq statement | What it says |
 |---|---|
-| `KStepIG.hw_system_Q_iso` | every trace of the Kami processor `p4mm` from reset, interrupts armed, is the log of a machine whose every phase writes, above `pr_lo`, only into the stack of its own process; **no hypothesis** |
+| `KStepIG.hw_system_Q_iso` | every trace of the Kami processor `p4mm` from reset, interrupts armed, is the log of some state of the specification machine satisfying the isolation invariant `HInvQI`; the log is the only link between that state and the processor; **no hypothesis** |
+| `KStepIG.sysinvQI_reset`, `sysinvQI_step` | on the specification machine, interrupts included: the isolation invariant holds at reset and is preserved by every step; under it, a phase writes, above `pr_lo`, only into the stack of its own process and into the high RAM `[0x8000, 0x10000)` |
 | `KOutQD12.hw_system_Q_out_D` | no hypothesis: the output log (port 0x1001200c) is a prefix of the repeated message |
 | `KFinalC.system_from_reset_C` | software part: from reset, every execution goes through `boot.s` and chains as many complete phases as desired; premises: `hw_okM h` (well-formed hardware) and `regs_initialized regs` (defined registers); axioms: `propositional_extensionality`, `functional_extensionality_dep` |
 
@@ -105,9 +106,9 @@ Two background assumptions add to these: the **ISA specification** is hand-writt
 > **Never run on a real chip.** Everything below the Verilog is simulated, and the ASIC is a study of the core alone.
 
 **Of the theorem**
-- **Memory isolation** (`KStepIG.hw_system_Q_iso`) **and the output log** (`KOutQD12.hw_system_Q_out_D`) with interrupts are proved without hypothesis. Liveness and the cycle bound are not ported to the version with interrupts: they hold on the interrupt-free version (`KHw*` family, tag `v0.5-t9-abi`).
+- With interrupts, **the output log** (`KOutQD12.hw_system_Q_out_D`, on the processor) and **memory isolation** (`KStepIG.sysinvQI_step`, on the specification machine) are proved without hypothesis. Liveness and the cycle bound are not ported to the version with interrupts: they hold on the interrupt-free version (`KHw*` family, tag `v0.5-t9-abi`).
 - It holds for **this image**: this kernel, these two programs and the relay of the third process. Another program needs its own proof.
-- The isolation proved in the execution is about **writes**. Confinement of reads and of fetch is proved locally, not in the final theorem.
+- **Isolation is not proved on the processor**: it is proved on the specification machine, and is about **writes**. Confinement of reads and of fetch is proved locally, not in the final theorem.
 - The image **arms the timer interrupt**; the timer wire is an oracle (see below): the theorems hold whatever the timer does.
 - Progress is proved in **Kami steps**. In clock cycles, only the generated Verilog is bounded (one instruction retired at least every 9 cycles): no bound on the system's response time.
 

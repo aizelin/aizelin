@@ -2,7 +2,7 @@
 
 **Français** · [English](c6-sortie.en.md)
 
-**But.** Les théorèmes actuels (`KHw.hw_system`, `KHwL.hw_system_abs`, `KHwIso.hw_system_iso`) disent que toute exécution du processeur est celle d'un système sûr, isolé, qui enchaîne ses phases ; **aucun ne dit ce que le système écrit sur le port de sortie**. Cible : toute trace de `p4mm` depuis la mise sous tension ne contient que des écritures sur le port 0x1001200c, et les valeurs écrites sont, dans l'ordre, un préfixe de `msg[0] << 16, msg[1] << 16, …` répété (`msg` = « Hello from CompCert\n »).
+**But.** Les théorèmes actuels (`KHw.hw_system`, `KHwL.hw_system_abs`, `KHwIso.hw_system_iso`) disent que le journal de toute exécution du processeur est celui d'une machine de spécification sûre, isolée, qui enchaîne ses phases ; **aucun ne dit ce que le système écrit sur le port de sortie**. Cible : toute trace de `p4mm` depuis la mise sous tension ne contient que des écritures sur le port 0x1001200c, et les valeurs écrites sont, dans l'ordre, un préfixe de `msg[0] << 16, msg[1] << 16, …` répété (`msg` = « Hello from CompCert\n »).
 
 **Pourquoi c'est vrai.** Chaque trap change de processus (`curp' = curp + 1 mod 2`) : le producteur envoie `msg[i]` (trap, passage au consommateur), le consommateur le reçoit (trap), le producteur calcule `i + 1` et cède (trap), le consommateur écrit le caractère reçu puis cède (trap). La file n'a jamais plus d'un élément ; aucun caractère n'est perdu.
 

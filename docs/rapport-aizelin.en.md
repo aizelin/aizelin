@@ -67,12 +67,12 @@ forall (t : list LabelT) (mFinal : KamiImplMachine),
 
 Reading: for every finite execution of the pipelined processor `p4mm` (2^12-word instruction memory, 2^15-byte RAM, initialised with the system image, the one whose Verilog is extracted) from power-on, the sequence of its labels is the log of a privileged specification machine that satisfies an invariant `HInv`. That invariant guarantees there is a “shadow” machine such that every execution reaches a good system state, the executable bytes remain those of the image, and interrupts are disabled. The timer wire is treated as an **oracle**: the theorem holds whatever the timer does.
 
-Complements, all on the same processor and from power-on ([j8-theoreme-final.en.md](j8-theoreme-final.en.md) § 0 to 0 ter, [c4-isolation-memoire.en.md](c4-isolation-memoire.en.md), [c6-sortie.en.md](c6-sortie.en.md), [c7-vivacite.en.md](c7-vivacite.en.md), [t14-progres-pipeline.en.md](t14-progres-pipeline.en.md)):
+Complements, all on the same processor and from power-on ([j8-theoreme-final.en.md](j8-theoreme-final.en.md) § 0 to 0 ter, [c4-isolation-memoire.en.md](c4-isolation-memoire.en.md), [c6-sortie.en.md](c6-sortie.en.md), [c7-vivacite.en.md](c7-vivacite.en.md), [t14-progres-pipeline.en.md](t14-progres-pipeline.en.md)). These statements link only the input/output log to the processor; the memory and abstract state they speak of are those of the specification machine.
 
 | Statement | What it adds |
 |---|---|
-| `KHwL.hw_system_abs` | the abstract state of every good state is reached from the initial abstract state by one and the same abstract execution: the abstract model's isolation (`KIso`, non-interference) applies to the states the processor reaches |
-| `KHwIso.hw_system_iso` | every complete phase only modifies, above 0x4000, the current process's stack: a process never writes into the other's stack nor elsewhere in user RAM |
+| `KHwL.hw_system_abs` | the abstract state of every good state is reached from the initial abstract state by one and the same abstract execution: the abstract model's isolation (`KIso`, non-interference) applies to the states of the specification machine, not to the processor's memory |
+| `KHwIso.hw_system_iso` | on the specification machine, every complete phase only modifies, above 0x4000, the current process's stack: a process never writes into the other's stack nor elsewhere in user RAM |
 | `KHwOut.hw_output` (C6) | **output safety**: the I/O log of every trace is a prefix of the message “Hello from CompCert” repeated on port 0x1001200c, with no other event |
 | `KHwLive.hw_output_live` (C7) | from any point of a processor trace, the continuation of the output is inevitable *at the specification level* |
 | `KHwProg.p4mm_output_progress` (T14.5) | every `p4mm` trace extends, by a finite sequence of steps of Kami's semantics, to a trace that writes at least `n` characters of the message, for every `n` |

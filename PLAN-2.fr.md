@@ -32,7 +32,7 @@ La pile : programmes C et noyau bedrock2 → image RV32IM → spécification de 
 | `KHwOut.hw_output` | prouvé | remplacé par `KHwOutQ.hw_system_Q_out`, sous l'hypothèse nommée `H_prol_irqoff` (non démontrée) |
 | `KHwProg.p4mm_output_progress`, `KHwLive.hw_output_live` | prouvés | non reconstruits |
 | `KFinalC.system_from_reset_C` | prouvé, image de 32 Kio | en cours sur l'image de 64 Kio (jalon 7) |
-| isolation avec interruptions | absente | `KStepIG.hw_system_Q_iso`, prouvée |
+| isolation avec interruptions | absente | `KStepIG.sysinvQI_step`, prouvée sur la machine de spécification |
 
 La pile est finie quand ces énoncés (ou leurs remplaçants, avec la liste de ce qui disparaît) tiennent sur une seule base : relais à trois processus, interruptions, mémoire de 64 Kio, secure-boot. Reste à consigner si la vivacité et la borne en cycles sont portées ou retirées avec leur justification.
 

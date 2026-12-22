@@ -6,7 +6,7 @@
 
 ## Ce qui est prouvé
 
-En Rocq, avec les trois axiomes standard et aucun lemme admis : depuis la mise sous tension, avec l'image réelle en mémoire, toute exécution du processeur Kami `p4mm` est celle d'un système sûr, isolé, dont la sortie est le message attendu et progresse (`KHw.hw_system`, `KHwIso.hw_system_iso`, `KHwOut.hw_output`, `KHwProg.p4mm_output_progress`). Cela couvre le code machine des programmes, le micronoyau, l'image et le processeur décrit en Kami.
+En Rocq, avec les trois axiomes standard et aucun lemme admis : depuis la mise sous tension, avec l'image réelle en mémoire, toute exécution du processeur Kami `p4mm` n'envoie sur le port de sortie qu'un préfixe du message attendu (`KOutQD12.hw_system_Q_out_D`). L'isolation mémoire (`KStepIG.sysinvQI_step`) est démontrée sur la machine de spécification, pas sur le processeur ; la progression de la sortie l'est sur la version sans interruptions (`KHwProg`, tag `v0.5-t9-abi`). La preuve couvre le code machine des programmes, le micronoyau, l'image et le processeur décrit en Kami.
 
 Ce qui reste est donc **aux deux extrémités** : sous le processeur Kami (Verilog, portes, puce) et au-dessus du code machine (le sens du C, la spécification de l'ISA), plus les outils de preuve.
 

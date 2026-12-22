@@ -4,7 +4,7 @@
 
 Status on 2026-11-10. This document gathers what milestones J4 to J8 established, where it lives in `proofs/`, under which assumptions, and what remains. The trust gaps are kept up to date in [tcb.md](tcb.en.md); the logs of each step are [j4-modele-noyau.md](j4-modele-noyau.en.md), [j5-micronoyau.md](j5-micronoyau.en.md), [j6-programmes-utilisateur.md](j6-programmes-utilisateur.en.md) and [c4-isolation-memoire.md](c4-isolation-memoire.en.md) (in French).
 
-> **Scope.** The `KHw*` theorems of this document hold on the version before interrupts were added (tag `v0.5-t9-abi`); `kernel-build.sh` excludes them from the default build. Current theorems: `KStepIG.hw_system_Q_iso` (no hypothesis) and `KHwOutQ.hw_system_Q_out` (under `H_prol_irqoff`), see [tcb.en.md](tcb.en.md) T16.
+> **Scope.** The `KHw*` theorems of this document hold on the version before interrupts were added (tag `v0.5-t9-abi`); `kernel-build.sh` excludes them from the default build. Current theorems: `KStepIG.hw_system_Q_iso` (no hypothesis) and `KHwOutQ.hw_system_Q_out` (under `H_prol_irqoff`), see [tcb.en.md](tcb.en.md) T16. They link only the log to the processor: memory isolation is proved on the specification machine.
 
 ## 0. The hardware theorem
 
@@ -22,7 +22,7 @@ Composition: T-priv on every execution (`KamiPrivEnd.p4mm_priv_sound`) with the 
 
 **With the abstract link**: `KHwL.hw_system_abs` (`proofs/kernel/KHwL.v`, 2026-10-25) has the same form, with `HInvL` instead of `HInv`: every execution from the shadow machine reaches a good state **whose abstract state is reached from `cs_img` by an execution `KIso.CRun`** (`Good2L imgP cs_img`), where `cs_img` is the abstract state of the first user state (contexts and queues of the image, process 0). It is the same abstract execution for all phases: `KChain10.good2L_step` (a user phase then a kernel cycle lead back to `Good2L P cs`, the `CRun`s concatenate) and `KChain10.boot_good2L` (the first user state, empty abstract execution). `KFinal.abs_isolation` (non-interference of `KIso.isolation_concrete`) therefore applies to the abstract states of the good states reached by the processor. Same three axioms.
 
-**With memory isolation**: `KHwIso.hw_system_iso` (`proofs/kernel/KHwIso.v`, 2026-10-25), same form with `HInvI`: from the shadow machine, every execution reaches a good state `g` (abstract link included) from which **every complete phase leads to a good state that differs from `g` above 0x4000 only in the stack of the current process** (`KIsoMem.PhaseIso`): a process never writes into the other's stack nor anywhere else in user RAM (`KIsoMem.good2L_iso_step`; details and scope: [c4-isolation-memoire.md](c4-isolation-memoire.en.md) §10). Same three axioms.
+**With memory isolation**: `KHwIso.hw_system_iso` (`proofs/kernel/KHwIso.v`, 2026-10-25), same form with `HInvI`: from the shadow machine, every execution reaches a good state `g` (abstract link included) from which **every complete phase leads to a good state that differs from `g` above 0x4000 only in the stack of the current process** (`KIsoMem.PhaseIso`): on the specification machine, a process never writes into the other's stack nor anywhere else in user RAM (`KIsoMem.good2L_iso_step`; details and scope: [c4-isolation-memoire.md](c4-isolation-memoire.en.md) §10). Same three axioms.
 
 ### 0 bis. What the system writes (C6, 2026-10-25)
 
