@@ -19,7 +19,7 @@ supposant justes les modèles de cellules (tirés de la base Trellis, reconstrui
 exercés : la lecture du flux binaire par la puce, la tenue temporelle réelle, l'horloge, le reset à la mise sous tension,
 les broches et l'UART physiques (écarts T5 et T10 de [docs/tcb.md](../../docs/tcb.md)).
 
-**Carte retenue : ECP5-5G Evaluation Board** (`LFE5UM5G-85F-EVN`), la moins chère des cartes 85F en vente. Aizelin y
+**Carte retenue : ECP5-5G Evaluation Board** (`LFE5UM5G-85F-EVN`), la moins chère des cartes 85F en vente. Aizelin (flux à 32 Kio de RAM) y
 occupe 49 % des cellules et 24 blocs RAM sur 208 ; puce en vitesse -8 (la plus rapide des ECP5) ; aucun portage ;
 36 E/S libres (connecteur Raspberry Pi : 28, PMOD : 8 ; tension du banc du connecteur Raspberry Pi à vérifier) ; flash
 SPI de 16 Mo. Ni Ethernet, ni microSD, ni DDR sur la carte : des modules sur les connecteurs les remplacent.
@@ -76,7 +76,7 @@ Relevé du 2026-10-30, sans carte : rien n'a encore été essayé sur le matéri
   logiques sur 83 640 (51 %), 3 007 bascules, 24 blocs RAM DP16KD, 15 broches ; horloge divisée à 5,86 MHz ;
   `ecppack` produit `system.bit` (890 Ko). **Refait sur le Verilog final** (2026-11-03, `isa-conf2` clos, clone neuf
   `~/risc-v-fresh17` à `f8d6237`, 11 min) : même sortie série ; 41 307 cellules logiques (49 %), 3 009 bascules,
-  24 blocs RAM DP16KD, 15 broches ; horloge divisée à 5,86 MHz ; `system.bit` de 875 Ko. C'est le flux à charger sur la
+  24 blocs RAM DP16KD, 15 broches ; horloge divisée à 5,86 MHz ; `system.bit` de 875 Ko. Flux du système à 32 Kio de RAM ; il est à refaire sur le Verilog courant (RAM de 64 Kio) avant tout essai sur la
   carte.
 - **Sources** : liste des cartes d'openFPGALoader (`ecp5_evn`), définition de la carte dans LiteX (`litex_boards/platforms/lattice_ecp5_evn.py` : `clk12` sur A10, `serial`
   avec tx sur P3 et rx sur P2, message sur R22/R23/R34/R35 et l'EEPROM, connecteur PMOD), exemple `ecp5_evn` de

@@ -19,7 +19,7 @@ cell models are right (taken from the Trellis database, rebuilt by reverse engin
 the bitstream, the real timing, the clock, power-on reset, the physical pins and UART (gaps T5 and T10 of
 [docs/tcb.md](../../docs/tcb.en.md)).
 
-**Chosen board: ECP5-5G Evaluation Board** (`LFE5UM5G-85F-EVN`), the cheapest 85F board on sale. Aizelin uses 49% of
+**Chosen board: ECP5-5G Evaluation Board** (`LFE5UM5G-85F-EVN`), the cheapest 85F board on sale. Aizelin (32 KiB RAM bitstream) uses 49% of
 its cells and 24 RAM blocks out of 208; speed grade -8 chip (the fastest ECP5); no port needed; 36 free I/Os (Raspberry
 Pi header: 28, PMOD: 8; the voltage of the Raspberry Pi header bank is to be checked); 16 MB SPI flash. No Ethernet, no
 microSD, no DDR on the board: modules on the headers replace them.
@@ -76,7 +76,7 @@ Survey of 2026-10-30, without a board: nothing has been tried on the hardware ye
   `system.bit` (890 KB). **Redone on the final Verilog**
   (2026-11-03, `isa-conf2` closed, fresh clone `~/risc-v-fresh17` at `f8d6237`, 11 min): same serial output; 41,307 logic
   cells (49 %), 3,009 flip-flops, 24 DP16KD RAM blocks, 15 pins; divided clock at 5.86 MHz; `system.bit` of 875 KB. This
-  is the bitstream to load on the board.
+  is the bitstream of the system with 32 KiB of RAM; it has to be rebuilt from the current Verilog (64 KiB RAM) before any board test.
 - **Sources**: openFPGALoader's board list (`ecp5_evn`), the board definition in LiteX (`litex_boards/platforms/lattice_ecp5_evn.py`: `clk12` on A10, `serial`
   with tx on P3 and rx on P2, message about R22/R23/R34/R35 and the EEPROM, PMOD connector), the `ecp5_evn` example of
   Project Trellis (JP2), banks of the balls read in Trellis's database (`iodb.json` of the LFE5UM5G-85F); the board's
