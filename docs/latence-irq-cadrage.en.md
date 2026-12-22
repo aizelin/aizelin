@@ -2,6 +2,8 @@
 
 [Français](latence-irq-cadrage.md) · **English**
 
+> Scoping note dated 2026-11-26, written before the interrupt port: the image now enables the timer interrupt, and `KHw*`, `KHwProg` and `KSafeN` are excluded from the build; current state: [tcb.en.md](tcb.en.md), T16.
+
 Project 17: a proved bound, in clock cycles, from the assertion of the timer IRQ to the first instruction of the handler (then to the process resuming). Scoping only: no proof is touched. Found by `grep` on `main` (e166233).
 
 ## 1. What exists

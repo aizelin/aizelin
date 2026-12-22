@@ -2,6 +2,8 @@
 
 **Français** · [English](latence-irq-cadrage.en.md)
 
+> Cadrage daté du 2026-11-26, antérieur au port des interruptions : l'image autorise désormais l'interruption du minuteur, `KHw*`, `KHwProg` et `KSafeN` sont exclus du build ; état actuel : [tcb.md](tcb.md), T16.
+
 Projet 17 : borne prouvée, en cycles d'horloge, entre l'assertion de l'IRQ du minuteur et la première instruction du gestionnaire (puis la reprise du processus). Cadrage seul : aucune preuve touchée. Relevé par `grep` sur `main` (e166233).
 
 ## 1. Ce qui existe
