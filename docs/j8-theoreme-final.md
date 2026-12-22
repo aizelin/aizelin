@@ -8,7 +8,7 @@ cela vit dans `proofs/`, sous quelles hypothèses, et ce qui reste. Les écarts 
 [j5-micronoyau.md](j5-micronoyau.md), [j6-programmes-utilisateur.md](j6-programmes-utilisateur.md) et
 [c4-isolation-memoire.md](c4-isolation-memoire.md).
 
-> **Portée.** Les théorèmes `KHw*` de ce document valent sur la version antérieure à l'ajout des interruptions (tag `v0.5-t9-abi`) ; `kernel-build.sh` les exclut du build par défaut. Théorèmes actuels : `KStepIG.hw_system_Q_iso` (sans hypothèse) et `KHwOutQ.hw_system_Q_out` (sous `H_prol_irqoff`), voir [tcb.md](tcb.md) T16. Ils ne relient au processeur que le journal : l'isolation mémoire est démontrée sur la machine de spécification.
+> **Portée.** Les théorèmes `KHw*` de ce document valent sur la version antérieure à l'ajout des interruptions (tag `v0.5-t9-abi`) ; `kernel-build.sh` les exclut du build par défaut. Théorèmes actuels : `KStepIG.hw_system_Q_iso` et `KOutQD12.hw_system_Q_out_D` (sortie, sans hypothèse), voir [tcb.md](tcb.md) T16. Ils ne relient au processeur que le journal : l'isolation mémoire est démontrée sur la machine de spécification.
 
 ## 0. Le théorème matériel
 

@@ -11,7 +11,7 @@ Every document exists in French, which is the reference, and in English. Back to
 | [rapport-aizelin.en.md](rapport-aizelin.en.md) | technical report for an outside reader: problem, architecture, what is proven, what is not |
 | [tcb.en.md](tcb.en.md) | the trusted base: every unproven gap in the chain and its status, on one page; dated detail in [tcb-journal.en.md](tcb-journal.en.md) |
 | [chaine-de-confiance.en.md](chaine-de-confiance.en.md) | the chain from program to silicon, link by link: proved, tested, assumed |
-| [j8-theoreme-final.en.md](j8-theoreme-final.en.md) | the final theorem: chain, invariants, assumptions, reproduction |
+| [j8-theoreme-final.en.md](j8-theoreme-final.en.md) | the final theorem: chain, invariants, assumptions, reproduction (written before interrupts) |
 | [silicium-logiciel.en.md](silicium-logiciel.en.md) | what is missing for a chain verified from silicon to software, layer by layer |
 | [architecture.en.md](architecture.en.md) | the layers of the stack and their interfaces |
 | [etat-de-l-art.en.md](etat-de-l-art.en.md) | where Aizelin stands relative to existing work |

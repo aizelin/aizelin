@@ -29,7 +29,7 @@ The stack: C programs and bedrock2 kernel → RV32IM image → ISA specification
 | Statement | `main` (f7dc26f) | `irq-phase2` (3253285) |
 |---|---|---|
 | `KHw.hw_system`, `KHwIso.hw_system_iso` | proved, interrupts disabled | not rebuilt |
-| `KHwOut.hw_output` | proved | replaced by `KHwOutQ.hw_system_Q_out`, under the named hypothesis `H_prol_irqoff` (not proved) |
+| `KHwOut.hw_output` | proved | replaced by `KOutQD12.hw_system_Q_out_D`, with no hypothesis |
 | `KHwProg.p4mm_output_progress`, `KHwLive.hw_output_live` | proved | not rebuilt |
 | `KFinalC.system_from_reset_C` | proved, 32 KiB image | in progress on the 64 KiB image (milestone 7) |
 | isolation with interrupts | absent | `KStepIG.sysinvQI_step`, proved on the specification machine |

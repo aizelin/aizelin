@@ -74,7 +74,7 @@ flowchart TB
 | User programs | **proved** on the machine code (`user_UT`) | the meaning of the C: CompCert is linked to riscv-coq only for the producer and the consumer's first receive (T8, ten named axioms) |
 | Microkernel | **proved** against `AbsKernel.step`, compiled by a proved compiler | its abstract specification |
 | Image and boot | **proved** on the bytes of `program0..3.hex` | the `.hex` → Rocq transcription (script) |
-| ISA specification | assumed, **cross-checked** against Sail (55 tests, 1,000 programs) and proved equivalent to the Sail model for 37 of 57 RV32IM instructions | its fidelity to the official ISA for the rest (T2) |
+| ISA specification | assumed, **cross-checked** against Sail (55 tests, 1,000 programs) and proved equivalent to the Sail model, under hypotheses, for the execution of 51 of 57 instructions (the 6 Zicsr ones: register by register) | its fidelity to the official ISA for the rest (T2) |
 | Kami processor | **proved**: pipeline refinement, traps, CSRs, PMP, progress | the Rocq kernel (T1) |
 | Generated Verilog | **formally checked**, not proved end to end: 24 rules out of 24 equal to Kami's, `bsc`'s scheduler, each stage against the ISA | `bsc`, Yosys reading the Verilog, the SystemVerilog semantics written here (T3) |
 | Peripherals | **formally checked**: RAM, CLINT, UART, decoding, composition with the processor | that `system.v` behaves like the Kami model `sysMem` (SymbiYosys miter proved at 256, 512 and 1,024 bytes of RAM; 32 KiB by an uniformity argument, not mechanised), which itself refines `iom ++ mm` in Rocq (T6) |
@@ -110,7 +110,7 @@ Two background assumptions add to these: the **ISA specification** is hand-writt
 - It holds for **this image**: this kernel, these two programs and the relay of the third process. Another program needs its own proof.
 - **Isolation is not proved on the processor**: it is proved on the specification machine, and is about **writes**. Confinement of reads and of fetch is proved locally, not in the final theorem.
 - The image **arms the timer interrupt**; the timer wire is an oracle (see below): the theorems hold whatever the timer does.
-- Progress is proved in **Kami steps**. In clock cycles, only the generated Verilog is bounded (one instruction retired at least every 9 cycles): no bound on the system's response time.
+- Progress is proved in **Kami steps**. In clock cycles, only the generated Verilog is bounded (one instruction retired at least every 9 cycles, after the image is loaded and as long as no request targets an address that `system.v` does not serve): no bound on the system's response time.
 
 **Of the processor**
 - RV32IM, Zicsr, M and U modes. No S mode, no virtual memory, no F/D, no compressed instructions, single core.
@@ -143,7 +143,7 @@ By increasing cost. Nothing here needs a new idea before the "research" line.
 | A bound in instructions on the software, to multiply by the hardware's 9 cycles per instruction | the system's response time (T14) | weeks |
 | Link `system.v` ↔ Kami model `sysMem` at the deployed size of 32 KiB (done at 256, 512 and 1,024 bytes; `bsc` exceeds 24 GB of memory at 32 KiB) | T6 | out of reach by this route |
 | Multi-cycle divider | frequency and area | weeks, proofs to redo |
-| Specification proved equivalent to Sail for the remaining 20 instructions and the full step | T2 | months |
+| Full Sail step assembled for every instruction word, step hypotheses lifted | T2 | months |
 | CompCert linked to riscv-coq beyond the consumer's first receive (CompCert is stuck at the `sw` to the port), verified assembler | T7, T8 | months, research |
 | Independent second proof kernel | T1 | not feasible today ([docs/second-noyau.en.md](docs/second-noyau.en.md)) |
 

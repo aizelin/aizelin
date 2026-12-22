@@ -29,7 +29,7 @@ La pile : programmes C et noyau bedrock2 → image RV32IM → spécification de 
 | Énoncé | `main` (f7dc26f) | `irq-phase2` (3253285) |
 |---|---|---|
 | `KHw.hw_system`, `KHwIso.hw_system_iso` | prouvés, interruptions désactivées | non reconstruits |
-| `KHwOut.hw_output` | prouvé | remplacé par `KHwOutQ.hw_system_Q_out`, sous l'hypothèse nommée `H_prol_irqoff` (non démontrée) |
+| `KHwOut.hw_output` | prouvé | remplacé par `KOutQD12.hw_system_Q_out_D`, sans hypothèse |
 | `KHwProg.p4mm_output_progress`, `KHwLive.hw_output_live` | prouvés | non reconstruits |
 | `KFinalC.system_from_reset_C` | prouvé, image de 32 Kio | en cours sur l'image de 64 Kio (jalon 7) |
 | isolation avec interruptions | absente | `KStepIG.sysinvQI_step`, prouvée sur la machine de spécification |

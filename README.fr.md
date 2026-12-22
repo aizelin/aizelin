@@ -74,7 +74,7 @@ flowchart TB
 | Programmes utilisateur | **prouvé** sur le code machine (`user_UT`) | le sens du C : CompCert n'est relié à riscv-coq que pour le producteur et la première réception du consommateur (T8, dix axiomes nommés) |
 | Micronoyau | **prouvé** contre `AbsKernel.step`, compilé par un compilateur prouvé | sa spécification abstraite |
 | Image et amorçage | **prouvé** sur les octets de `program0..3.hex` | la transcription `.hex` → Rocq (script) |
-| Spécification de l'ISA | supposée, **recoupée** avec Sail (55 tests, 1 000 programmes) et démontrée équivalente au modèle Sail pour 37 instructions RV32IM sur 57 | sa fidélité à l'ISA officielle pour le reste (T2) |
+| Spécification de l'ISA | supposée, **recoupée** avec Sail (55 tests, 1 000 programmes) et démontrée équivalente au modèle Sail, sous hypothèses, pour l'exécution de 51 instructions sur 57 (les 6 Zicsr : registre par registre) | sa fidélité à l'ISA officielle pour le reste (T2) |
 | Processeur Kami | **prouvé** : raffinement du pipeline, traps, CSR, PMP, progression | le noyau de Rocq (T1) |
 | Verilog engendré | **vérifié formellement**, pas prouvé de bout en bout : 24 règles sur 24 égales à celles de Kami, ordonnanceur de `bsc`, chaque étage contre l'ISA | `bsc`, la lecture du Verilog par Yosys, la sémantique SystemVerilog écrite ici (T3) |
 | Périphériques | **vérifié formellement** : RAM, CLINT, UART, décodage, composition avec le processeur | que `system.v` se comporte comme le modèle Kami `sysMem` (miter SymbiYosys prouvé à 256, 512 et 1 024 octets de RAM ; 32 Kio par argument d'uniformité non mécanisé), qui, lui, raffine `iom ++ mm` en Rocq (T6) |
@@ -110,7 +110,7 @@ S'y ajoutent deux hypothèses de fond : la **spécification de l'ISA** est écri
 - Il vaut pour **cette image** : ce noyau, ces deux programmes et la relais du troisième processus. Un autre programme demande sa propre preuve.
 - **L'isolation n'est pas démontrée sur le processeur** : elle l'est sur la machine de spécification, et porte sur les **écritures**. Le confinement des lectures et du fetch est démontré localement, pas dans le théorème final.
 - L'image **arme l'interruption du minuteur** ; le fil du minuteur est un oracle (voir plus bas) : les théorèmes valent quoi que fasse le minuteur.
-- La progression est prouvée en **pas de Kami**. En cycles d'horloge, seul le Verilog engendré est borné (une instruction retirée au moins tous les 9 cycles) : aucune borne sur le temps de réponse du système.
+- La progression est prouvée en **pas de Kami**. En cycles d'horloge, seul le Verilog engendré est borné (une instruction retirée au moins tous les 9 cycles, après le chargement de l'image et tant qu'aucune requête ne vise une adresse non servie par `system.v`) : aucune borne sur le temps de réponse du système.
 
 **Du processeur**
 - RV32IM, Zicsr, modes M et U. Pas de mode S, pas de mémoire virtuelle, pas de F/D, pas d'instructions compressées, un seul cœur.
@@ -143,7 +143,7 @@ Par coût croissant. Rien ici ne demande d'idée nouvelle avant la ligne « rech
 | Borne en instructions sur le logiciel, à multiplier par les 9 cycles par instruction du matériel | le temps de réponse du système (T14) | semaines |
 | Lien `system.v` ↔ modèle Kami `sysMem` à la taille déployée de 32 Kio (fait à 256, 512 et 1 024 octets ; `bsc` dépasse 24 Go de mémoire à 32 Kio) | T6 | hors de portée de cette voie |
 | Diviseur multi-cycle | fréquence et surface | semaines, preuves à reprendre |
-| Spécification démontrée équivalente à Sail pour les 20 instructions restantes et le pas complet | T2 | mois |
+| Pas complet Sail assemblé pour tout mot d'instruction, levée des hypothèses des pas | T2 | mois |
 | CompCert relié à riscv-coq au-delà de la première réception du consommateur (CompCert bloque au `sw` vers le port), assembleur vérifié | T7, T8 | mois, recherche |
 | Second noyau de preuve indépendant | T1 | non faisable aujourd'hui ([docs/second-noyau.md](docs/second-noyau.md)) |
 
