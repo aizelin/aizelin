@@ -4,7 +4,7 @@
 
 ## 1. Énoncé
 
-Un caractère de plus est écrit sur le port 0x1001200c au plus `9 · B` cycles d'horloge après tout bon état, où `B = 37 440` est une borne explicite en pas de la spécification. Ce chiffre vaut pour l'image à trois processus **sans interruptions** (commit `d131d5b3`) ; `KSafeN` et `KHwCycles` ne compilent pas sur l'image actuelle, pour laquelle cette borne par caractère n'est pas démontrée. Deux moitiés, qui ne vivent pas dans le même outil :
+Depuis un état du processeur relié à la phase `k` du programme (`GoodO k`), le processeur atteint au plus `9 · B` cycles d'horloge plus tard un état relié à la phase `k + 1`, où `B = 37 440` est une borne explicite en pas de la spécification. Ce chiffre vaut pour l'image à trois processus **sans interruptions** (commit `d131d5b3`) ; `KSafeN` et `KHwCycles` ne compilent pas sur l'image actuelle, pour laquelle cette borne n'est pas démontrée. Le théorème ne dit pas qu'un caractère est émis sur le port 0x1001200c dans ce délai (§3). Deux moitiés, qui ne vivent pas dans le même outil :
 
 - **(L) logiciel**, théorème Rocq sur la machine de spécification : depuis un état `GoodO k`, toute exécution atteint `GoodO (k+1)` en au plus `B` pas.
 - **(M) matériel**, propriété SymbiYosys sur le Verilog engendré : au moins un retrait tous les 9 cycles après le chargement.
@@ -29,7 +29,7 @@ Axiomes des théorèmes Rocq : `propositional_extensionality`, `functional_exten
 
 ## 3. Énoncé de `hw_char_cycles`
 
-Pour une exécution `os`, `us`, `ls` du processeur `p4mm` (un indice par pas de Kami) et un cycle d'horloge `cyc` par pas, depuis un indice `i` où `os i` est relié à une machine `s` au-dessus d'une machine ombre `s0` avec `GoodO k s0`, `Unch`, `IrqOff` : il existe `d ≥ i` avec `time d ≤ time i + 9 · 37 440` (336 960) tel que `os d` est relié à une machine au-dessus d'une ombre `GoodO (k + 1)`. `time i` est le cycle où l'état avant le pas `i` est disponible. « Un caractère de plus » s'entend de l'ombre `GoodO (k+1)` reliée par `RR` ; le lien avec l'écriture sur le port passe par `traces_related` et le journal (`KHwOut`).
+Pour une exécution `os`, `us`, `ls` du processeur `p4mm` (un indice par pas de Kami) et un cycle d'horloge `cyc` par pas, depuis un indice `i` où `os i` est relié à une machine `s` au-dessus d'une machine ombre `s0` avec `GoodO k s0`, `Unch`, `IrqOff` : il existe `d ≥ i` avec `time d ≤ time i + 9 · 37 440` (336 960) tel que `os d` est relié à une machine au-dessus d'une ombre `GoodO (k + 1)`. `time i` est le cycle où l'état avant le pas `i` est disponible. **Portée.** `RR` relie le compteur de programme, les registres et la mémoire du processeur à ceux de la machine, mais il ne relie pas le journal de la machine aux étiquettes `ls` : la trace qui porte ce journal est quantifiée existentiellement. Le théorème borne donc le passage d'une phase du programme à la suivante, pas l'émission d'un caractère. Sur la machine de spécification, `output_char_steps_img` porte bien sur le journal. `KHwOut.hw_output` relie les étiquettes au journal, sans borne de temps ; les deux ne sont pas composés.
 
 Hypothèses nommées :
 

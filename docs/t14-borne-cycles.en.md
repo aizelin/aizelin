@@ -4,7 +4,7 @@
 
 ## 1. Statement
 
-One more character is written on port 0x1001200c at most `9 · B` clock cycles after any good state, where `B = 37,440` is an explicit bound in specification steps. This figure holds for the three-process image **without interrupts** (commit `d131d5b3`); `KSafeN` and `KHwCycles` do not compile on the current image, for which this per-character bound is not proved. Two halves, which do not live in the same tool:
+From a processor state related to phase `k` of the program (`GoodO k`), the processor reaches, at most `9 · B` clock cycles later, a state related to phase `k + 1`, where `B = 37,440` is an explicit bound in specification steps. This figure holds for the three-process image **without interrupts** (commit `d131d5b3`); `KSafeN` and `KHwCycles` do not compile on the current image, for which this bound is not proved. The theorem does not say that a character leaves on port 0x1001200c within that time (§3). Two halves, which do not live in the same tool:
 
 - **(L) software**, a Rocq theorem about the specification machine: from a `GoodO k` state, every execution reaches `GoodO (k+1)` in at most `B` steps.
 - **(M) hardware**, a SymbiYosys property on the generated Verilog: at least one retirement every 9 cycles after loading.
@@ -29,7 +29,7 @@ Axioms of the Rocq theorems: `propositional_extensionality`, `functional_extensi
 
 ## 3. Statement of `hw_char_cycles`
 
-For a run `os`, `us`, `ls` of the `p4mm` processor (one index per Kami step) and a clock cycle `cyc` per step, from an index `i` where `os i` is related to a machine `s` above a shadow machine `s0` with `GoodO k s0`, `Unch`, `IrqOff`: there is `d ≥ i` with `time d ≤ time i + 9 · 37,440` (336,960) such that `os d` is related to a machine above a `GoodO (k + 1)` shadow. `time i` is the cycle at which the state before step `i` is available. "One more character" means the `GoodO (k+1)` shadow related by `RR`; the link with the write on the port goes through `traces_related` and the log (`KHwOut`).
+For a run `os`, `us`, `ls` of the `p4mm` processor (one index per Kami step) and a clock cycle `cyc` per step, from an index `i` where `os i` is related to a machine `s` above a shadow machine `s0` with `GoodO k s0`, `Unch`, `IrqOff`: there is `d ≥ i` with `time d ≤ time i + 9 · 37,440` (336,960) such that `os d` is related to a machine above a `GoodO (k + 1)` shadow. `time i` is the cycle at which the state before step `i` is available. **Scope.** `RR` relates the program counter, registers and memory of the processor to those of the machine, but it does not relate the log of the machine to the labels `ls`: the trace that carries this log is existentially quantified. The theorem therefore bounds the move from one phase of the program to the next, not the output of a character. On the specification machine, `output_char_steps_img` does speak of the log. `KHwOut.hw_output` relates the labels to the log, with no time bound; the two are not composed.
 
 Named hypotheses:
 
