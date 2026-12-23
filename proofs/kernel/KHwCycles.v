@@ -1,4 +1,5 @@
-(** * T14 lot 5.3 : assemblage final, une trace de [p4mm] écrit un caractère de plus en au plus [9 · 12 480] cycles.
+(** * T14 lot 5.3 : assemblage final, une trace de [p4mm] écrit un caractère de plus en au plus [9 · 12 (17 + Bk_img)] cycles
+    (sur l'image sans interruptions, compilé : 9 · 37 440 = 336 960 ; non compilé sur l'image actuelle).
 
     [hw_char_cycles] : voir le commentaire du théorème.  « Chargé reste chargé » est démontré ([KamiHwLoaded.loaded_stable]).
     Hypothèses : [Hgap_K] (la propriété matérielle des 9 cycles alignée sur les règles retirantes de Kami : SymbiYosys sur
@@ -99,7 +100,7 @@ Section Final.
              (Hgap_K : forall c, c0 <= c -> exists j, c <= cyc j /\ cyc j <= c + 8 /\ KamiHwSim.retb (ls j) = true).
 
   (** Depuis un état [os i] relié à une machine [s] au-dessus d'une machine ombre [s0] bonne ([GoodO k s0]), le
-      processeur écrit un caractère de plus avant le cycle [time i + 9 · 12 480] : l'état [os d] est relié à une
+      processeur écrit un caractère de plus avant le cycle [time i + 9 · 12 (17 + Bk_img)] (non compilé sur l'image actuelle) : l'état [os d] est relié à une
       machine au-dessus d'une machine ombre [GoodO (S k)]. *)
   Theorem hw_char_cycles i s s0 k :
     c0 <= KamiHwSim.time cyc i -> KamiHwSim.RR 14 16 Hi1 Hi2 img_vec os i s -> XLeM s0 s -> GoodO k s0 ->

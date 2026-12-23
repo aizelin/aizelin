@@ -6,7 +6,7 @@ Roadmap project 11: a program's execution time in cycles does not depend on its 
 
 ## 1. What exists, what is missing
 - **Values, not time.** `KHwNI.hw_system_ni` / `KernelUserNI.user_phase_ni`: in a user phase, registers, pc and log do not depend on memory outside the region. Kami's semantics has no clock: no timing statement can be written there.
-- **Upper bounds only.** `KHwCycles.hw_char_cycles`: one character in at most `9 · 12 480` cycles, under `Hgap_K` (≤ 8 cycles between retirements, SymbiYosys) and `cyc` (T3/T6, outside Rocq). A bound is not an equality of durations.
+- **Upper bounds only.** `KHwCycles.hw_char_cycles`: one character in at most `9 · 37 440` cycles (image without interrupts), under `Hgap_K` (≤ 8 cycles between retirements, SymbiYosys) and `cyc` (T3/T6, outside Rocq). A bound is not an equality of durations.
 - **Neighbouring technique.** `scripts/formal-ni.sh`: two copies of `mkTop.v`'s next-state function (`formal-sched.py`); the data of a store's reply is ignored (T6). The same scheme extended to all data is the hardware route (§3).
 - **Missing**: a leakage contract, a proof on the generated Verilog, a leakage trace on the specification side, the programs.
 

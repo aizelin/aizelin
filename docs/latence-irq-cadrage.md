@@ -7,7 +7,7 @@
 Projet 17 : borne prouvée, en cycles d'horloge, entre l'assertion de l'IRQ du minuteur et la première instruction du gestionnaire (puis la reprise du processus). Cadrage seul : aucune preuve touchée. Relevé par `grep` sur `main` (e166233).
 
 ## 1. Ce qui existe
-- Bornes de cycles : `KBoundSys`, `KBoundDischarge`, `KSafeN` (caractère écrit en `6 (17 + Bk)` pas à N = 3, `Bk` = 3 103 pas de noyau) ; `KHwCycles.hw_char_cycles` (9 cycles par pas) sous `Hgap_K`, `Hcyc_mono`, `cyc` (T3).
+- Bornes de cycles : `KBoundSys`, `KBoundDischarge`, `KSafeN` (caractère écrit en `12 (17 + Bk)` pas à N = 3, `Bk` = 3 103 pas de noyau, image sans interruptions) ; `KHwCycles.hw_char_cycles` (9 cycles par pas) sous `Hgap_K`, `Hcyc_mono`, `cyc` (T3).
 - Borne matérielle : `verif/formal/top_gap_props.v` (`full_gap_prove`) : un retrait tous les 9 cycles (`f_gap ≤ 8`) dans `mkTop.v` avec le vrai `system.v`, hors adresses non servies (`f_lost`).
 - Progrès du pipeline (T14.2–T14.5) : `KHwProg.p4mm_output_progress` ; `irqSample` = règle `Nondet`, hors retraits (`retiring`).
 - Interruptions co-simulées (Lab, `scripts/irq-async.sh`) : 208/208, 330/330, 416/416 exécutions concordent avec la spécification ; l'interruption remplace l'instruction au retrait, sauf chargements et rangements (le matériel les laisse finir : 3 à 33 cycles après le fil). `PrivPlatform.sat_step_irq` autorise ces deux issues.

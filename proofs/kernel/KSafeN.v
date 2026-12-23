@@ -293,7 +293,8 @@ Qed.
 
 (** Le dernier maillon rendu explicite : si l'exécution matérielle se projette sur la spécification par cycles
     ([HwSim XS exec ret], lot 5.1) et fait un pas toutes les 9 cycles, un caractère de plus est écrit avant
-    [c + 9 · 12 480] cycles. *)
+    [c + 9 · 12 (17 + Bk_img)] cycles
+    (sur l'image sans interruptions, compilé : 9 · 37 440 = 336 960 ; non compilé sur l'image actuelle). *)
 Theorem output_char_cycles_sim (exec : nat -> MPrivMachine) (ret : nat -> bool) :
   HwSim XS exec ret ->
   (forall i, exists j, i <= j /\ j <= i + 8 /\ ret j = true) ->

@@ -81,7 +81,7 @@ forall s, St (Wd 0) regs img_mem xs_img2 nil h s ->
 
 Depuis tout état de reset (journal vide), l'invariant de sortie tient (en tout état atteint, le journal est un
 `outlog j`) et, pour tout `n`, toute exécution de la machine de spécification atteint un état où `n` caractères ont
-été écrits. Mesure : `KOut.mu`, au plus quatre phases par caractère. Axiomes : `propositional_extensionality`,
+été écrits. Mesure : `KOut.mu`, au plus quatre phases par caractère (douze avec les trois processus ajoutés ensuite). Axiomes : `propositional_extensionality`,
 `functional_extensionality_dep`. Limite : l'énoncé porte sur la spécification ; la progression du processeur Kami
 est `p4mm_output_progress`, plus bas ; détail [c7-vivacite.md](c7-vivacite.md).
 

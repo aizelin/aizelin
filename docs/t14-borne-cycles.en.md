@@ -4,7 +4,7 @@
 
 ## 1. Statement
 
-One more character is written on port 0x1001200c at most `9 · B` clock cycles after any good state, where `B = 12,480` is an explicit bound in specification steps. Two halves, which do not live in the same tool:
+One more character is written on port 0x1001200c at most `9 · B` clock cycles after any good state, where `B = 37,440` is an explicit bound in specification steps. This figure holds for the three-process image **without interrupts** (commit `d131d5b3`); `KSafeN` and `KHwCycles` do not compile on the current image, for which this per-character bound is not proved. Two halves, which do not live in the same tool:
 
 - **(L) software**, a Rocq theorem about the specification machine: from a `GoodO k` state, every execution reaches `GoodO (k+1)` in at most `B` steps.
 - **(M) hardware**, a SymbiYosys property on the generated Verilog: at least one retirement every 9 cycles after loading.
@@ -15,7 +15,7 @@ The composition (clock cycle → Kami rule → specification step) is a **condit
 
 | Result | File | Statement |
 |---|---|---|
-| `output_char_steps_img` | `KSafeN` | (L): `B = 4 · (17 + Bk_img) = 12,480` steps, `Bk_img = 3,103`. At most four phases per character (measure `KOut.mu`); each: user phase ≤ 17 instructions, then a kernel cycle ≤ 3,103 (entry 42, trampoline 9, compiled kernel `2,466 + 133 · capn`, exit 54). No hardware hypothesis |
+| `output_char_steps_img` | `KSafeN` | (L): `B = 12 · (17 + Bk_img) = 37,440` steps, `Bk_img = 3,103`. At most twelve phases per character (three processes; measure `KOut.mu`, from 1 to 12); each: user phase ≤ 17 instructions, then a kernel cycle ≤ 3,103 (entry 42, trampoline 9, compiled kernel `2,466 + 133 · capn`, exit 54). No hardware hypothesis |
 | `kernel_trap_compiled_N` | `KKernelCost`, `KKernelCostLog` | the compiled kernel runs in `KERNEL_COST_B capn = 2,466 + 133 · capn` steps of the base platform (bound of bedrock2's cost model, loose: 331 at most measured) |
 | `p4mm_hwsimR`, `p4mm_cycles_bound` | `KamiHwSim`, `KernelHwSim` | a `p4mm` trace is a simulation of the specification (`HwSimR`); with a cycle `cyc` per step and `Hgap_K`, a specification state that reaches `P` in `n` steps is reached in `9 n` cycles |
 | `loaded_stable` | `KamiHwLoaded` | "loaded stays loaded": `pgmInit`/`pgmInitEnd` require `pinit` false, the seven execution rules and `irqSample` leave it unchanged |
@@ -29,7 +29,7 @@ Axioms of the Rocq theorems: `propositional_extensionality`, `functional_extensi
 
 ## 3. Statement of `hw_char_cycles`
 
-For a run `os`, `us`, `ls` of the `p4mm` processor (one index per Kami step) and a clock cycle `cyc` per step, from an index `i` where `os i` is related to a machine `s` above a shadow machine `s0` with `GoodO k s0`, `Unch`, `IrqOff`: there is `d ≥ i` with `time d ≤ time i + 9 · 12,480` (112,320) such that `os d` is related to a machine above a `GoodO (k + 1)` shadow. `time i` is the cycle at which the state before step `i` is available. "One more character" means the `GoodO (k+1)` shadow related by `RR`; the link with the write on the port goes through `traces_related` and the log (`KHwOut`).
+For a run `os`, `us`, `ls` of the `p4mm` processor (one index per Kami step) and a clock cycle `cyc` per step, from an index `i` where `os i` is related to a machine `s` above a shadow machine `s0` with `GoodO k s0`, `Unch`, `IrqOff`: there is `d ≥ i` with `time d ≤ time i + 9 · 37,440` (336,960) such that `os d` is related to a machine above a `GoodO (k + 1)` shadow. `time i` is the cycle at which the state before step `i` is available. "One more character" means the `GoodO (k+1)` shadow related by `RR`; the link with the write on the port goes through `traces_related` and the log (`KHwOut`).
 
 Named hypotheses:
 

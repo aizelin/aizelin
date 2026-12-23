@@ -45,7 +45,7 @@ forall s, St (Wd 0) regs img_mem xs_img2 nil h s ->
   SysInvO s /\ (forall n, runsTo XS s (fun s' => logOf s' = outlog n))
 ```
 
-From every reset state (empty log), the output invariant holds (in every state reached, the log is an `outlog j`) and, for every `n`, every execution of the specification machine reaches a state where `n` characters have been written. Measure: `KOut.mu`, at most four phases per character. Axioms: `propositional_extensionality`, `functional_extensionality_dep`. Limit: the statement is about the specification; the progress of the Kami processor is `p4mm_output_progress`, below; details [c7-vivacite.en.md](c7-vivacite.en.md).
+From every reset state (empty log), the output invariant holds (in every state reached, the log is an `outlog j`) and, for every `n`, every execution of the specification machine reaches a state where `n` characters have been written. Measure: `KOut.mu`, at most four phases per character (twelve with the three processes added later). Axioms: `propositional_extensionality`, `functional_extensionality_dep`. Limit: the statement is about the specification; the progress of the Kami processor is `p4mm_output_progress`, below; details [c7-vivacite.en.md](c7-vivacite.en.md).
 
 Seen from the processor, `KHwLive.hw_output_live` (`proofs/kernel/KHwLive.v`):
 

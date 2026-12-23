@@ -128,7 +128,7 @@ Section Count.
       + exact (rtnDone _ _ _ _ Hu).
   Qed.
 
-  (** Au plus douze phases (mesure [mu]) : un caractère de plus en au plus [6 (17 + Bk)] pas de la spécification. *)
+  (** Au plus douze phases (mesure [mu]) : un caractère de plus en au plus [12 (17 + Bk)] pas de la spécification. *)
   Theorem goodO_reach_cnt k s : GoodO k s -> runsToN XS (12 * (17 + Bk)) s (GoodO (S k)).
   Proof.
     intros Hg. apply (goodO_reach_mN 12 k s Hg).
@@ -146,7 +146,7 @@ Section Count.
   (** En cycles, sous l'hypothèse [KernelBound Bk] ET sous la propriété matérielle de verif/formal/top_gap_props.v
       (un retrait au moins tous les 9 cycles, résultat de SymbiYosys, pas de Rocq) : [ret] décrit les cycles de
       retrait ; le lien « un retrait = un pas de la spécification » reste hors de ce fichier (docs/t14-borne-cycles.md
-      §3).  Les [6 (17 + Bk)] pas d'un caractère se retirent avant le cycle [c + 9 · 4 (17 + Bk)]. *)
+      §3).  Les [12 (17 + Bk)] pas d'un caractère se retirent avant le cycle [c + 9 · 12 (17 + Bk)]. *)
   Theorem output_char_cycles (ret : nat -> Prop) :
     (forall i, exists j, i <= j /\ j <= i + 8 /\ ret j) ->
     forall k s, GoodO k s ->

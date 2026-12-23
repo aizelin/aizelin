@@ -4,7 +4,7 @@
 
 **But.** C6 (`KHwOut.hw_output`) est une propriété de sûreté : la sortie observée est toujours un préfixe du message répété, mais rien ne dit qu'elle avance. C7 démontre qu'elle avance : depuis le reset, pour tout `n`, **toute exécution** de la machine (plateforme privilégiée, pas `XS` = un `run1`) atteint un état dont le journal vaut `outlog n` — `n` caractères écrits.
 
-**Pourquoi c'est vrai.** L'automate de `KOut` (six états A–F) avance d'une transition par phase (phase utilisateur puis cycle du noyau) ; l'écriture a lieu sur la transition D → E. Mesure : le nombre de phases avant la prochaine écriture (D : 1 ; C : 2 ; B, F : 3 ; A, E : 4). Chaque phase sans écriture fait strictement décroître la mesure ; donc au plus quatre phases séparent deux écritures, et chaque phase est finie (`UT`, `RT` sont des « toute exécution atteint »).
+**Pourquoi c'est vrai.** L'automate de `KOut` (six états A–F dans cette version à deux processus ; trois processus : voir plus bas) avance d'une transition par phase (phase utilisateur puis cycle du noyau) ; l'écriture a lieu sur la transition D → E. Mesure : le nombre de phases avant la prochaine écriture (D : 1 ; C : 2 ; B, F : 3 ; A, E : 4). Chaque phase sans écriture fait strictement décroître la mesure ; donc au plus quatre phases séparent deux écritures, et chaque phase est finie (`UT`, `RT` sont des « toute exécution atteint »).
 
 **Étapes.**
 1. `mu` (mesure, par le pc du processus courant) ; `auto_next` renforcé : la phase écrit (`GoodO (k + 1)`) ou garde `k` en faisant décroître la mesure.
@@ -19,7 +19,7 @@
 - `proofs/kernel/KLive.v` : `goodO_reach_m` (récurrence sur la mesure), **`goodO_reach`** : depuis `GoodO k`, toute exécution atteint `GoodO (k + 1)` ; `goodO_reach_n` : `GoodO (n + k)` ; **`system_output_live`** : depuis tout état de reset (pc 0, mode M, CSR valides, registres définis, RAM = l'image, journal vide), pour tout `n`, toute exécution atteint `GoodO n` ; **`system_output`** : depuis le reset, `SysInvO` (donc, en tout état atteint, journal `outlog j`, C6) **et**, pour tout `n`, toute exécution atteint un état de journal `outlog n`.
 - Axiomes (`Print Assumptions`) : `goodO_step_m`, `goodO_reach`, `system_output_live`, `system_output` : `propositional_extensionality`, `functional_extensionality_dep`.
 
-« Toute exécution atteint » est `runsTo XS` : toutes les exécutions de la machine de spécification (pas `run1`, issues normales et traps), en un nombre fini de pas ; avec `sat_step_nv` (tout pas a une issue, C6), il en existe toujours au moins une. Le nombre de pas n'est pas borné par l'énoncé (au plus quatre phases par caractère).
+« Toute exécution atteint » est `runsTo XS` : toutes les exécutions de la machine de spécification (pas `run1`, issues normales et traps), en un nombre fini de pas ; avec `sat_step_nv` (tout pas a une issue, C6), il en existe toujours au moins une. Le nombre de pas n'est pas borné par l'énoncé (au plus quatre phases par caractère à deux processus, douze à trois).
 
 ## Complément : vu du processeur (`KHwLive.hw_output_live`, 2026-10-25)
 
@@ -33,4 +33,4 @@
 
 Vérifié depuis un clone neuf le 2026-10-25 (`~/risc-v-fresh12` : `c7-live` à `8728c4f`, 48 fichiers, 0 erreur, 24 min, démo RTL complète ; puis `c7-hw` à `8a0aed4`, `kernel-build.sh` rejoué en entier, 49 fichiers, 0 erreur, 23 min, mêmes axiomes) ; détail dans [docs/tcb.md](tcb.md).
 
-**À trois processus** (branche `n3-etape2`, [cadrage](n-processus-cadrage.md) §6) : l'automate de `KOut` compte neuf états (A–F plus GB, GD, GF pour le processus 2) et la mesure `mu` va de 1 à 6 (`mu_bounds`) ; les bornes deviennent `6 (17 + Bk)` pas.
+**À trois processus** (branche `n3-etape2`, [cadrage](n-processus-cadrage.md) §6) : l'automate de `KOut` compte neuf états (A–F plus GB, GD, GF pour le processus 2) et la mesure `mu` va de 1 à 6 (`mu_bounds`) ; les bornes deviennent `6 (17 + Bk)` pas. Avec le relais à trois processus, ajouté ensuite, `mu` va de 1 à 12 et la borne est `12 (17 + Bk)` pas.

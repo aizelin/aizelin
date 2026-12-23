@@ -4,7 +4,7 @@
 
 ## 1. Énoncé
 
-Un caractère de plus est écrit sur le port 0x1001200c au plus `9 · B` cycles d'horloge après tout bon état, où `B = 12 480` est une borne explicite en pas de la spécification. Deux moitiés, qui ne vivent pas dans le même outil :
+Un caractère de plus est écrit sur le port 0x1001200c au plus `9 · B` cycles d'horloge après tout bon état, où `B = 37 440` est une borne explicite en pas de la spécification. Ce chiffre vaut pour l'image à trois processus **sans interruptions** (commit `d131d5b3`) ; `KSafeN` et `KHwCycles` ne compilent pas sur l'image actuelle, pour laquelle cette borne par caractère n'est pas démontrée. Deux moitiés, qui ne vivent pas dans le même outil :
 
 - **(L) logiciel**, théorème Rocq sur la machine de spécification : depuis un état `GoodO k`, toute exécution atteint `GoodO (k+1)` en au plus `B` pas.
 - **(M) matériel**, propriété SymbiYosys sur le Verilog engendré : au moins un retrait tous les 9 cycles après le chargement.
@@ -15,7 +15,7 @@ La composition (cycle d'horloge → règle de Kami → pas de la spécification)
 
 | Résultat | Fichier | Énoncé |
 |---|---|---|
-| `output_char_steps_img` | `KSafeN` | (L) : `B = 4 · (17 + Bk_img) = 12 480` pas, `Bk_img = 3 103`. Quatre phases au plus par caractère (mesure `KOut.mu`) ; chacune : phase utilisateur ≤ 17 instructions, puis cycle du noyau ≤ 3 103 (entrée 42, tremplin 9, noyau compilé `2 466 + 133 · capn`, sortie 54). Sans hypothèse matérielle |
+| `output_char_steps_img` | `KSafeN` | (L) : `B = 12 · (17 + Bk_img) = 37 440` pas, `Bk_img = 3 103`. Douze phases au plus par caractère (trois processus ; mesure `KOut.mu`, de 1 à 12) ; chacune : phase utilisateur ≤ 17 instructions, puis cycle du noyau ≤ 3 103 (entrée 42, tremplin 9, noyau compilé `2 466 + 133 · capn`, sortie 54). Sans hypothèse matérielle |
 | `kernel_trap_compiled_N` | `KKernelCost`, `KKernelCostLog` | le noyau compilé s'exécute en `KERNEL_COST_B capn = 2 466 + 133 · capn` pas de la plateforme de base (borne du modèle de coût de bedrock2, large : mesure 331 au plus) |
 | `p4mm_hwsimR`, `p4mm_cycles_bound` | `KamiHwSim`, `KernelHwSim` | une trace de `p4mm` est une simulation de la spécification (`HwSimR`) ; avec un cycle `cyc` par pas et `Hgap_K`, un état de la spécification qui atteint `P` en `n` pas est atteint en `9 n` cycles |
 | `loaded_stable` | `KamiHwLoaded` | « chargé reste chargé » : `pgmInit`/`pgmInitEnd` exigent `pinit` faux, les sept règles d'exécution et `irqSample` ne le changent pas |
@@ -29,7 +29,7 @@ Axiomes des théorèmes Rocq : `propositional_extensionality`, `functional_exten
 
 ## 3. Énoncé de `hw_char_cycles`
 
-Pour une exécution `os`, `us`, `ls` du processeur `p4mm` (un indice par pas de Kami) et un cycle d'horloge `cyc` par pas, depuis un indice `i` où `os i` est relié à une machine `s` au-dessus d'une machine ombre `s0` avec `GoodO k s0`, `Unch`, `IrqOff` : il existe `d ≥ i` avec `time d ≤ time i + 9 · 12 480` (112 320) tel que `os d` est relié à une machine au-dessus d'une ombre `GoodO (k + 1)`. `time i` est le cycle où l'état avant le pas `i` est disponible. « Un caractère de plus » s'entend de l'ombre `GoodO (k+1)` reliée par `RR` ; le lien avec l'écriture sur le port passe par `traces_related` et le journal (`KHwOut`).
+Pour une exécution `os`, `us`, `ls` du processeur `p4mm` (un indice par pas de Kami) et un cycle d'horloge `cyc` par pas, depuis un indice `i` où `os i` est relié à une machine `s` au-dessus d'une machine ombre `s0` avec `GoodO k s0`, `Unch`, `IrqOff` : il existe `d ≥ i` avec `time d ≤ time i + 9 · 37 440` (336 960) tel que `os d` est relié à une machine au-dessus d'une ombre `GoodO (k + 1)`. `time i` est le cycle où l'état avant le pas `i` est disponible. « Un caractère de plus » s'entend de l'ombre `GoodO (k+1)` reliée par `RR` ; le lien avec l'écriture sur le port passe par `traces_related` et le journal (`KHwOut`).
 
 Hypothèses nommées :
 

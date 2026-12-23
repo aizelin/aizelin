@@ -6,7 +6,7 @@ Projet 11 de la feuille de route : le temps d'exécution en cycles d'un programm
 
 ## 1. Ce qui existe, ce qui manque
 - **Valeurs, pas temps.** `KHwNI.hw_system_ni` / `KernelUserNI.user_phase_ni` : dans une phase utilisateur, registres, pc, journal ne dépendent pas de la mémoire hors région. La sémantique de Kami n'a pas d'horloge : aucun énoncé de temps n'y est écrivable.
-- **Bornes supérieures seulement.** `KHwCycles.hw_char_cycles` : un caractère au plus `9 · 12 480` cycles, sous `Hgap_K` (≤ 8 cycles entre retraits, SymbiYosys) et `cyc` (T3/T6, hors Rocq). Une borne n'est pas une égalité de durée.
+- **Bornes supérieures seulement.** `KHwCycles.hw_char_cycles` : un caractère au plus `9 · 37 440` cycles (image sans interruptions), sous `Hgap_K` (≤ 8 cycles entre retraits, SymbiYosys) et `cyc` (T3/T6, hors Rocq). Une borne n'est pas une égalité de durée.
 - **Technique voisine.** `scripts/formal-ni.sh` : deux copies de la fonction d'état suivant de `mkTop.v` (`formal-sched.py`), la donnée de la réponse à un rangement est ignorée (T6). Même schéma, étendu à toutes les données = la voie matérielle (§3).
 - **Manque** : contrat de fuite, preuve sur le Verilog engendré, trace de fuite côté spécification, programmes.
 

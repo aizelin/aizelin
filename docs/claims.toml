@@ -45,18 +45,18 @@ expected = 12000000
 cmd = "grep -oE 'CYCLES=[$][{]CYCLES:-[0-9]+' scripts/fpga-postpnr-sim.sh | grep -oE '[0-9]+$'"
 
 [[claim]]
-id = "borne-9x12480"
+id = "borne-9x37440"
 file = "docs/tcb.md"
-quote = "`9 · 12 480 = 112 320` cycles"
-expected = 112320
-cmd = "python3 -c \"print(9*12480)\""
+quote = "`9 · 37 440 = 336 960` cycles"
+expected = 336960
+cmd = "python3 -c \"print(9*12*(17+3103))\""
 
 [[claim]]
-id = "borne-12480-t14"
+id = "borne-37440-t14"
 file = "docs/tcb.md"
-quote = "`9 · 12 480 = 112 320` cycles (12 480 dans docs/t14-borne-cycles.md)"
-expected = 12480
-cmd = "grep -oE '12 ?480' docs/t14-borne-cycles.md | head -1"
+quote = "`9 · 37 440 = 336 960` cycles (37 440 dans docs/t14-borne-cycles.md)"
+expected = 37440
+cmd = "grep -oE '37 ?440' docs/t14-borne-cycles.md | head -1"
 
 [[claim]]
 id = "plage-uart"
@@ -251,9 +251,9 @@ cmd = "grep -c '7,3 MHz' docs/j9-asic.md"
 [[claim]]
 id = "t14-borne-B"
 file = "docs/t14-borne-cycles.md"
-quote = "B = 4 · (17 + Bk_img) = 12 480, Bk_img = 3 103"
-expected = 12480
-cmd = "python3 -c \"print(4*(17+3103))\""
+quote = "B = 12 · (17 + Bk_img) = 37 440, Bk_img = 3 103"
+expected = 37440
+cmd = "python3 -c \"print(12*(17+3103))\""
 
 [[claim]]
 id = "t14-caractere-4255"

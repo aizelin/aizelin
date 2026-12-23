@@ -7,7 +7,7 @@
 Project 17: a proved bound, in clock cycles, from the assertion of the timer IRQ to the first instruction of the handler (then to the process resuming). Scoping only: no proof is touched. Found by `grep` on `main` (e166233).
 
 ## 1. What exists
-- Cycle bounds: `KBoundSys`, `KBoundDischarge`, `KSafeN` (one character written in `6 (17 + Bk)` steps at N = 3, `Bk` = 3,103 kernel steps); `KHwCycles.hw_char_cycles` (9 cycles per step) under `Hgap_K`, `Hcyc_mono`, `cyc` (T3).
+- Cycle bounds: `KBoundSys`, `KBoundDischarge`, `KSafeN` (one character written in `12 (17 + Bk)` steps at N = 3, `Bk` = 3,103 kernel steps, image without interrupts); `KHwCycles.hw_char_cycles` (9 cycles per step) under `Hgap_K`, `Hcyc_mono`, `cyc` (T3).
 - Hardware bound: `verif/formal/top_gap_props.v` (`full_gap_prove`): one retirement every 9 cycles (`f_gap ≤ 8`) in `mkTop.v` with the real `system.v`, except unserved addresses (`f_lost`).
 - Pipeline progress (T14.2–T14.5): `KHwProg.p4mm_output_progress`; `irqSample` is a `Nondet` rule, not a retirement (`retiring`).
 - Co-simulated interrupts (Lab, `scripts/irq-async.sh`): 208/208, 330/330, 416/416 runs agree with the specification; the interrupt replaces the instruction at retirement, except loads and stores (hardware lets them finish: 3 to 33 cycles after the wire). `PrivPlatform.sat_step_irq` allows both outcomes.
