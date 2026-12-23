@@ -58,16 +58,9 @@ L'ancien énoncé `KHwOutQ.hw_system_Q_out` portait une hypothèse nommée, `H_p
 
 ## La chaîne
 
-```mermaid
-flowchart TB
-  U["Programmes C"] -->|"CompCert · code machine prouvé sûr"| IMG
-  K["Micronoyau bedrock2"] -->|"compilateur prouvé"| IMG
-  IMG["Image RV32IM"] -->|"prouvée octet par octet"| SPEC
-  SPEC["Spécification de l'ISA"] -.->|"raffinement prouvé"| CPU
-  CPU["Processeur Kami p4mm"] -->|"bsc · vérifié règle par règle"| RTL
-  RTL["Verilog"] -->|"Yosys · vérifié étape par étape"| NET
-  NET["Netlist ECP5"] -->|"nextpnr · sortie comparée à l'entrée"| FPGA["FPGA · jamais essayé sur carte"]
-```
+<p align="center">
+  <img alt="La chaîne d'Aizelin : deux programmes C et un micronoyau bedrock2 sont prouvés jusqu'aux octets de l'image ; un processeur Kami est prouvé conforme à une spécification RISC-V écrite à la main ; son Verilog et sa netlist ECP5 sont vérifiés par solveurs ; la puce n'a jamais tourné sur une carte" src="docs/img/how-it-works.fr.svg" width="640">
+</p>
 
 | Couche | Garantie | Ce qui reste supposé |
 |---|---|---|

@@ -58,16 +58,9 @@ The former statement `KHwOutQ.hw_system_Q_out` carried a named hypothesis, `H_pr
 
 ## The chain
 
-```mermaid
-flowchart TB
-  U["C programs"] -->|"CompCert · machine code proved safe"| IMG
-  K["bedrock2 microkernel"] -->|"proved compiler"| IMG
-  IMG["RV32IM image"] -->|"proved byte by byte"| SPEC
-  SPEC["ISA specification"] -.->|"proved refinement"| CPU
-  CPU["Kami processor p4mm"] -->|"bsc · checked rule by rule"| RTL
-  RTL["Verilog"] -->|"Yosys · checked step by step"| NET
-  NET["ECP5 netlist"] -->|"nextpnr · output compared with input"| FPGA["FPGA · never run on a board"]
-```
+<p align="center">
+  <img alt="Aizelin's chain: two C programs and a bedrock2 microkernel are proved down to the image bytes; a Kami processor is proved to refine a hand-written RISC-V specification; its Verilog and ECP5 netlist are checked by solvers; the chip has never run on a board" src="docs/img/how-it-works.en.svg" width="640">
+</p>
 
 | Layer | Guarantee | What remains assumed |
 |---|---|---|
