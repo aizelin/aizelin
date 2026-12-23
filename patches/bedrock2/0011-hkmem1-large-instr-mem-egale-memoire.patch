@@ -21,54 +21,6 @@ diff --git a/processor/src/processor/Consistency.v b/processor/src/processor/Con
  
      assert (Z.ltb (Zmod.unsigned rpc) (Z.pow 2 memSizeLg) = true) as Hrpc0.
      { destruct H0 as [? _].
-diff --git a/processor/src/processor/KamiHwProg.v b/processor/src/processor/KamiHwProg.v
---- a/processor/src/processor/KamiHwProg.v
-+++ b/processor/src/processor/KamiHwProg.v
-@@ -119,7 +119,7 @@
-   Variable (instrMemSizeLg memSizeLg: Z).
-   Hypotheses (Hinstr1: 3 <= instrMemSizeLg)
-              (Hinstr2: instrMemSizeLg <= width - 2)
--             (Hkmem1: 2 + instrMemSizeLg < memSizeLg)
-+             (Hkmem1: 2 + instrMemSizeLg <= memSizeLg)
-              (Hkmem2: memSizeLg <= width)
-              (Hkmemdisj: memSizeLg <= 16).
-   Local Notation Hinstr := (conj Hinstr1 Hinstr2).
-diff --git a/processor/src/processor/KamiHwSim.v b/processor/src/processor/KamiHwSim.v
---- a/processor/src/processor/KamiHwSim.v
-+++ b/processor/src/processor/KamiHwSim.v
-@@ -59,7 +59,7 @@
-   Variable (instrMemSizeLg memSizeLg: Z).
-   Hypotheses (Hinstr1: 3 <= instrMemSizeLg)
-              (Hinstr2: instrMemSizeLg <= width - 2)
--             (Hkmem1: 2 + instrMemSizeLg < memSizeLg)
-+             (Hkmem1: 2 + instrMemSizeLg <= memSizeLg)
-              (Hkmem2: memSizeLg <= width)
-              (Hkmemdisj: memSizeLg <= 16).
-   Local Notation Hinstr := (conj Hinstr1 Hinstr2).
-diff --git a/processor/src/processor/KamiPrivEnd.v b/processor/src/processor/KamiPrivEnd.v
---- a/processor/src/processor/KamiPrivEnd.v
-+++ b/processor/src/processor/KamiPrivEnd.v
-@@ -59,7 +59,7 @@
-   Variable (instrMemSizeLg memSizeLg: Z).
-   Hypotheses (Hinstr1: 3 <= instrMemSizeLg)
-              (Hinstr2: instrMemSizeLg <= width - 2)
--             (Hkmem1: 2 + instrMemSizeLg < memSizeLg)
-+             (Hkmem1: 2 + instrMemSizeLg <= memSizeLg)
-              (Hkmem2: memSizeLg <= width)
-              (Hkmemdisj: memSizeLg <= 16).
-   Local Notation Hinstr := (conj Hinstr1 Hinstr2).
-diff --git a/processor/src/processor/KamiProgress.v b/processor/src/processor/KamiProgress.v
---- a/processor/src/processor/KamiProgress.v
-+++ b/processor/src/processor/KamiProgress.v
-@@ -57,7 +57,7 @@
-   Variable (instrMemSizeLg memSizeLg: Z).
-   Hypotheses (Hinstr1: 3 <= instrMemSizeLg)
-              (Hinstr2: instrMemSizeLg <= width - 2)
--             (Hkmem1: 2 + instrMemSizeLg < memSizeLg)
-+             (Hkmem1: 2 + instrMemSizeLg <= memSizeLg)
-              (Hkmem2: memSizeLg <= width)
-              (Hkmemdisj: memSizeLg <= 16).
-   Local Notation Hinstr := (conj Hinstr1 Hinstr2).
 diff --git a/processor/src/processor/KamiRiscv.v b/processor/src/processor/KamiRiscv.v
 --- a/processor/src/processor/KamiRiscv.v
 +++ b/processor/src/processor/KamiRiscv.v
