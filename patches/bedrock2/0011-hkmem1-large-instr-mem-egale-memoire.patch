@@ -95,3 +95,24 @@ diff --git a/processor/src/processor/KamiRiscvStep.v b/processor/src/processor/K
    Qed.
  
    Lemma RiscvXAddrsSafe_removeXAddr_sound:
+diff --git a/end2end/src/end2end/End2EndPipeline.v b/end2end/src/end2end/End2EndPipeline.v
+--- a/end2end/src/end2end/End2EndPipeline.v
++++ b/end2end/src/end2end/End2EndPipeline.v
+@@ -314,7 +314,7 @@
+     specialize_first P1 traceProp.
+     specialize_first P1 (ll_inv compile_ext_call ml spec).
+     specialize_first P1 B.
+-    specialize_first P1 (proj1 Hkmem).
++    specialize_first P1 (Z.lt_le_incl _ _ (proj1 Hkmem)).
+     specialize_first P1 memSizeLg_width_trivial.
+     specialize_first P1 (proj2 Hkmem).
+     (* destruct spec. TODO why "Error: sat is already used." ?? *)
+@@ -511,7 +511,7 @@
+       + simpl. split.
+         * apply @riscv_init_memory_undef_on_MMIO with (instrMemSizeLg:= instrMemSizeLg).
+           { apply instrMemSizeLg_bounds. }
+-          { apply Hkmem. }
++          { apply Z.lt_le_incl, Hkmem. }
+           { cbv [KamiProc.width]; lia. }
+           { apply Hkmem. }
+           { assumption. }
