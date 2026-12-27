@@ -18,7 +18,7 @@ Spécification : riscv-coq + spécification privilégiée
 Processeur Kami p4mm
     │  imprimeur Bluespec, bsc : vérifié règle par règle, pas prouvé de bout en bout
 Verilog : mkTop.v (processeur), system.v (RAM, CLINT, UART)
-    │  Yosys : simulations et contrôle borné
+    │  Yosys : synthèse démontrée étape par étape
 Netlist ECP5
     │  nextpnr : simulation
 FPGA ECP5 (jamais essayé sur carte)          ASIC sky130 : étude avec LibreLane

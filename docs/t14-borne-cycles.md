@@ -25,7 +25,7 @@ La composition (cycle d'horloge → règle de Kami → pas de la spécification)
 | `full_gap_prove` | `verif/formal/top_gap_props.v` | (M), induction sur `mkTop.v` avec le vrai `system.v` : `f_gap ≤ 8` après le chargement, tant qu'aucune requête ne vise une adresse non servie par `system.v` (`f_lost`) |
 | `full_load_prove`, `full_load_mut` | idem | pendant le chargement, une règle de chargement tire au moins tous les 4 cycles (`LOAD_N = 3`) ; la contre-épreuve (moniteur aveugle, `LOAD_MUT_NOEV` : aucune règle de chargement vue) échoue comme attendu ; le mutant `LOAD_N = 0` n'est pas réfutable dans l'image à `IADDR = 14` (une règle de chargement tire à chaque cycle) |
 
-Axiomes des théorèmes Rocq : `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq` (`KResetN.reset_boot_steps` : les deux premiers seulement ; relevé complet dans les `Print Assumptions` de `kernel-build.sh`).
+Axiomes des théorèmes Rocq : `propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq` (`KResetN.reset_boot_steps` : les deux premiers seulement ; relevé complet dans les `Print Assumptions` de `kernel-build.sh` au commit `d131d5b3`).
 
 ## 3. Énoncé de `hw_char_cycles`
 
@@ -52,7 +52,7 @@ Estimation : 3 à 5 semaines pour (a) et la rédaction de la réduction ; (b) n'
 
 ## 5. Reproduction
 
-`scripts/kernel-build.sh` compile `proofs/kernel` et relève les `Print Assumptions` (dont `KHwCycles.hw_char_cycles`, `KResetN.reset_boot_steps`, `KServed.hw_served`, `KamiHwLoaded.loaded_stable`). Les fichiers de comptage `KernelUTN`, `KernelUProdN`, `KernelUConsN`, `KernelUSysN`, `KernelMTN`, `KernelSnipN`, `KernelMT2N`, `KernelBootN`, `KCycleN`, `KSafeN`, `KResetN` sont engendrés par `scripts/mk-utn.py`, `mk-mtn.py`, `mk-bootn.py`, `mk-cyclen.py`, `mk-leafn.py`, `mk-resetn.py` ; `KHwCycles.v` est tenu à la main. Propriétés SymbiYosys : `scripts/formal-system.sh` (`top_gap_prove`, `full_gap_prove`) ; `full_load_prove` et `full_load_mut` (`verif/formal/top.sby`) se lancent à la main. Les 4 255 cycles par caractère mesurés sont dans `t14-progres-pipeline.md`.
+`scripts/kernel-build.sh` compile `proofs/kernel` et relève les `Print Assumptions` (dont `KHwCycles.hw_char_cycles`, `KResetN.reset_boot_steps`, `KServed.hw_served`, `KamiHwLoaded.loaded_stable`). Les fichiers de comptage `KernelUTN`, `KernelUProdN`, `KernelUConsN`, `KernelUSysN`, `KernelMTN`, `KernelSnipN`, `KernelMT2N`, `KernelBootN`, `KCycleN`, `KSafeN`, `KResetN` sont engendrés par `scripts/mk-utn.py`, `mk-mtn.py`, `mk-bootn.py`, `mk-cyclen.py`, `mk-leafn.py`, `mk-resetn.py` ; `KHwCycles.v` est tenu à la main. `KHwCycles`, `KResetN`, `KServed` et `KSafeN` sont exclus du build par défaut (`DEFAULT_EXCLUDE`) et ne compilent pas sur l'image actuelle ; les rejouer au commit `d131d5b3`. `KSafeN` a depuis été modifié à la main ; `mk-leafn.py` produit encore la version à 6 phases. Propriétés SymbiYosys : `scripts/formal-system.sh` (`top_gap_prove`, `full_gap_prove`) ; `full_load_prove` et `full_load_mut` (`verif/formal/top.sby`) se lancent à la main. Les 4 255 cycles par caractère mesurés sont dans `t14-progres-pipeline.md`.
 
 ## 6. Rejeu de la fusion avec `main`
 

@@ -4,7 +4,7 @@
 
 Rapport de synthèse destiné à un lecteur extérieur au projet. État au 2026-11-10. Ce document ne démontre rien : il résume, avec renvois, ce que les documents du dépôt établissent. En cas de divergence, les documents sources font référence ([tcb.md](tcb.md), [j8-theoreme-final.md](j8-theoreme-final.md), [j9-asic.md](j9-asic.md)) ; aucun chiffre ci-dessous n'est mesuré à nouveau pour ce rapport. À cette date l'image comptait deux processus ; elle en compte trois aujourd'hui (producteur, consommateur, relais : [architecture.md](architecture.md)).
 
-> **Avertissement sur les mots.** « Vérifié » désigne ici des théorèmes de Rocq dont la liste d'axiomes est donnée au § 4.1 (`propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq` selon l'énoncé), et seulement eux. Plusieurs maillons de la chaîne ne sont pas prouvés (§ 5). Le projet n'est ni relu par des pairs ni public à ce jour ([etat-de-l-art.md](etat-de-l-art.md)).
+> **Avertissement sur les mots.** « Vérifié » désigne ici des théorèmes de Rocq dont la liste d'axiomes est donnée au § 4.1 (`propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq` selon l'énoncé), et seulement eux. Plusieurs maillons de la chaîne ne sont pas prouvés (§ 5). Le projet n'est pas relu par des pairs ([etat-de-l-art.md](etat-de-l-art.md)).
 
 ## Table des matières
 
@@ -103,7 +103,7 @@ La liste de référence est [tcb.md](tcb.md) (détail daté : [tcb-journal.md](t
 | T1 | Noyau de Rocq et extraction | accepté ; `rocqchk` a accepté tout le contexte de `KHw` sur un arbre antérieur (module qui n'est plus construit par défaut) ; second noyau indépendant (MetaRocq) non faisable en l'état ([reduire-la-confiance.md](reduire-la-confiance.md)) |
 | T2 | Fidélité de riscv-coq et de la spécification privilégiée écrite ici à la spécification RISC-V officielle | ouvert, atténué (§ 6) |
 | T3 | Extraction Kami → Bluespec puis `bsc` → Verilog ; deux modifications non prouvées de l'imprimeur et de la bibliothèque Bluespec pour l'extension M ; imprimeur `PP.ml` porté | ouvert, atténué : 24 règles sur 24 de `mkTop.v` comparées en Rocq à celles de Kami (égales, sauf deux à une garde près et une raffinée), texte SystemVerilog validé en Rocq ; restent hors preuve `bsc`, Yosys et la sémantique SystemVerilog écrite ici (§ 6) |
-| T4 | Synthèse Yosys RTL → portes | ouvert, atténué : aucune équivalence non bornée (contrôle borné à 140 cycles depuis le reset) ; aux portes, 8 programmes nus et 180 programmes aléatoires sur 180 identiques au RTL ; 154 bits de registre du RTL absents de la netlist, dans 3 registres |
+| T4 | Synthèse Yosys RTL → portes | ouvert, atténué : synthèse démontrée étape par étape ; restent la lecture par Yosys, les modèles des blocs et quelques passes ; aux portes, 8 programmes nus et 180 programmes aléatoires sur 180 identiques au RTL ; 154 bits de registre du RTL absents de la netlist, dans 3 registres |
 | T5 | nextpnr, bitstream, FPGA | **ouvert, point d'attention** : aucun essai sur carte ; la netlist placée-routée est identique au RTL en simulation sur 12 000 000 cycles, avec des modèles de cellules écrits ou corrigés dans le dépôt ([fpga-postpnr-sim.md](fpga-postpnr-sim.md)) |
 | T6 | Modèles des périphériques (UART, timer) et de la mémoire : les modules Kami `iom` et `mm` du théorème ne sont pas extraits, leurs homologues matériels sont écrits à la main | ouvert, atténué par vérification formelle (§ 6) |
 | T7 | CompCert : parseur C, impression de l'assembleur, assembleur et éditeur de liens | partiel ; validateur de traduction par programme : les binaires contiennent exactement les instructions des `.s` ; les théorèmes portent sur les octets de l'image, non sur le code C |
@@ -111,6 +111,8 @@ La liste de référence est [tcb.md](tcb.md) (détail daté : [tcb-journal.md](t
 | T9 | Convention d'appel (ILP32D de CompCert contre ce que suppose le noyau) | partiel : empreinte en registres des appels système vérifiée en Rocq et comparée à CompCert, conservation de `sp`, `ra`, `s0`–`s11` à travers un `ecall` démontrée sous hypothèses ([tcb.md](tcb.md) T9) ; ABI générale non couverte ; la moitié CompCert est T8 ; programmes entiers seulement |
 | T10 | Horloge, alimentation, aléas physiques | accepté, hors modèle |
 | T11, T12, T13, T14 | Preuves de Kami désactivées dans l'arbre publié ; quatre lemmes admis ; RAM de `system.v` différente de la mémoire de Kami pour certaines écritures partielles ; progression du processeur | **fermés** ; T14 seulement au niveau de la sémantique de Kami |
+| T15 | Temps constant du pipeline | ouvert, atténué ([tcb.md](tcb.md)) |
+| T16 | Interruptions du timer dans le noyau prouvé | ouvert, partiel ([tcb.md](tcb.md)) |
 
 Hors de cette table, d'autres hypothèses sont notées dans `tcb.md` : le fil de timer est un oracle ; l'isolation des lectures et du fetch est démontrée sur la phase utilisateur de la machine de spécification (`KernelUserNI.user_phase_ni`, sans interruption), pas sur le processeur ni entre deux exécutions complètes ; dans `KIso`, le pas utilisateur abstrait (`CUser`) est construit à chaque phase avec ses prémisses démontrées (`KChain8`) ; l'implémentation s'écarte volontairement de l'ISA (pas de mode S, pas de modes PMP NA4/NAPOT ni de bit de verrouillage, `mcycle` et `minstret` lus 0).
 

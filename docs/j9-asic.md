@@ -11,9 +11,9 @@ Le jalon J9 du plan prévoyait « OpenLane 2, sky130 ou gf180, simulation gate-l
 **Entrée.** Le Verilog que `bsc` engendre depuis le processeur Kami (`scripts/regen-verilog.sh`), celui des tests et de la synthèse ECP5 : `mkTop.v` (processeur pipeliné `p4mm` et FIFO d'interface mémoire) et `mkBramInst.v` (mémoire d'instructions). Deux tailles de mémoire d'instructions existent :
 
 - `IADDR=10` (2^10 mots, 4 Kio), défaut de `hw/rtl/generated`, celle de la synthèse ECP5 (`scripts/pnr-ecp5.sh`, ≈ 49 700 LUT4, 5,8 MHz) ;
-- `IADDR=12` (2^12 mots, 16 Kio), celle de la démonstration et du **théorème final** (`KHw.hw_system` porte sur `p4mm` avec 2^12 mots d'instructions et 2^15 octets de RAM, `docs/tcb.md`, entrée J8 du 2026-10-25).
+- `IADDR=12` (2^12 mots, 16 Kio), celle de la démonstration. Les théorèmes actuels (`hw_system_Q_out_D`) portent sur 2^14 mots d'instructions et 2^16 octets de RAM ; l'étude ASIC est à 2^12.
 
-L'étude porte sur les deux : `IADDR=12` est le cœur du système prouvé, `IADDR=10` sert à comparer avec l'ECP5. La logique est la même, seules changent la largeur des index et la taille de la mémoire.
+L'étude porte sur les deux : `IADDR=12` est le cœur de la démonstration, `IADDR=10` sert à comparer avec l'ECP5. La logique est la même, seules changent la largeur des index et la taille de la mémoire.
 
 ## 2. Outils
 
@@ -109,7 +109,7 @@ Les deux cibles ne se comparent qu'en ordre de grandeur : une LUT4 n'est pas une
 
 ## 7. Hors preuve et limites
 
-**Rien de ce jalon n'est couvert par les théorèmes.** Le théorème final (`KHw.hw_system` et ses compléments, `docs/tcb.md`) porte sur le processeur Kami `p4mm` ; entre lui et le GDS il y a, comme pour l'ECP5 :
+**Rien de ce jalon n'est couvert par les théorèmes.** Les théorèmes actuels (`hw_system_Q_out_D`, `docs/tcb.md`) portent sur le processeur Kami `p4mm` ; entre lui et le GDS il y a, comme pour l'ECP5 :
 
 - l'extraction Kami → Bluespec → Verilog (écart **T3**), inchangée ;
 - la synthèse par Yosys (écart **T4**), ici celle de l'environnement de LibreLane, avec la bibliothèque `sky130_fd_sc_hd` et ABC ;

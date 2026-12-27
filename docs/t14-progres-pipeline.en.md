@@ -2,6 +2,8 @@
 
 [Français](t14-progres-pipeline.md) · **English** — translation of the French document, which remains the reference.
 
+> **Scope.** Holds for the version without interrupts (tag `v0.5-t9-abi`); not proved on the current image.
+
 **Starting point.** C6 (`KHwOut.hw_output`): every trace of the pipelined processor `p4mm` from power-on is linked to the log `outlog j` of a specification machine (a prefix of the message, nothing else). C7 (`KLive.system_output_live`, `KHwLive.hw_output_live`): from any point of a trace, every execution of the *specification* still writes as many characters as one wants. The last step was missing: that the *processor* actually executes instructions. That is gap **T14** of [tcb.md](tcb.en.md) (opened on 2026-10-25 with C7).
 
 ## 1. The target statement

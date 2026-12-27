@@ -150,32 +150,32 @@ expected = 37
 cmd = "grep -oE '[0-9]+ instructions' docs/tcb.md | head -1"
 
 [[claim]]
-id = "sail-37-instr-readme"
+id = "sail-51-instr-readme"
 file = "README.fr.md"
-quote = "37 instructions RV32IM sur 57"
-expected = 37
-cmd = "grep -oE '[0-9]+ instructions RV32IM sur' README.fr.md | head -1"
+quote = "51 instructions sur 57"
+expected = 51
+cmd = "grep -oE '[0-9]+ instructions sur [0-9]+' README.fr.md | head -1"
 
 [[claim]]
 id = "sail-57-total"
 file = "README.fr.md"
-quote = "37 instructions RV32IM sur 57"
+quote = "51 instructions sur 57"
 expected = 57
-cmd = "grep -oE 'RV32IM sur [0-9]+' README.fr.md | cut -d' ' -f3"
+cmd = "grep -oE 'instructions sur [0-9]+' README.fr.md | head -1"
 
 [[claim]]
-id = "sail-20-restantes"
+id = "sail-6-zicsr"
 file = "README.fr.md"
-quote = "les 20 instructions restantes"
-expected = 20
-cmd = 'python3 -c "print(57-37)"'
+quote = "les 6 Zicsr"
+expected = 6
+cmd = 'python3 -c "print(57-51)"'
 
 [[claim]]
-id = "sail-20-readme"
+id = "sail-6-zicsr-readme"
 file = "README.fr.md"
-quote = "les 20 instructions restantes"
-expected = 20
-cmd = "grep -oE 'les [0-9]+ instructions restantes' README.fr.md | head -1"
+quote = "les 6 Zicsr"
+expected = 6
+cmd = "grep -oE 'les [0-9]+ Zicsr' README.fr.md | head -1"
 
 [[claim]]
 id = "sail-55-tests-readme"

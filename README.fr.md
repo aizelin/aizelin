@@ -67,7 +67,7 @@ L'ancien énoncé `KHwOutQ.hw_system_Q_out` portait une hypothèse nommée, `H_p
 | Programmes utilisateur | **prouvé** sur le code machine (`user_UT`) | le sens du C : CompCert n'est relié à riscv-coq que pour le producteur et la première réception du consommateur (T8, dix axiomes nommés) |
 | Micronoyau | **prouvé** contre `AbsKernel.step`, compilé par un compilateur prouvé | sa spécification abstraite |
 | Image et amorçage | **prouvé** sur les octets de `program0..3.hex` | la transcription `.hex` → Rocq (script) |
-| Spécification de l'ISA | supposée, **recoupée** avec Sail (55 tests, 1 000 programmes) et démontrée équivalente au modèle Sail, sous hypothèses, pour l'exécution de 51 instructions sur 57 (les 6 Zicsr : registre par registre) | sa fidélité à l'ISA officielle pour le reste (T2) |
+| Spécification de l'ISA | supposée, **recoupée** avec Sail (55 tests, 1 000 programmes) et démontrée équivalente au modèle Sail, sous hypothèses, pour l'exécution de 51 instructions sur 57 (les 6 Zicsr : pour 11 CSR seulement) | sa fidélité à l'ISA officielle pour le reste (T2) |
 | Processeur Kami | **prouvé** : raffinement du pipeline, traps, CSR, PMP, progression | le noyau de Rocq (T1) |
 | Verilog engendré | **vérifié formellement**, pas prouvé de bout en bout : 24 règles sur 24 égales à celles de Kami, ordonnanceur de `bsc`, chaque étage contre l'ISA | `bsc`, la lecture du Verilog par Yosys, la sémantique SystemVerilog écrite ici (T3) |
 | Périphériques | **vérifié formellement** : RAM, CLINT, UART, décodage, composition avec le processeur | que `system.v` se comporte comme le modèle Kami `sysMem` (miter SymbiYosys prouvé à 256, 512 et 1 024 octets de RAM ; 32 Kio par argument d'uniformité non mécanisé), qui, lui, raffine `iom ++ mm` en Rocq (T6) |
@@ -130,7 +130,7 @@ Par coût croissant. Rien ici ne demande d'idée nouvelle avant la ligne « rech
 
 | Amélioration | Ferme | Coût |
 |---|---|---|
-| Essai sur une carte ECP5 (flux binaire prêt, [hw/fpga/README.fr.md](hw/fpga/README.fr.md)) | premier contact avec le silicium (T5, T10) | une carte, quelques jours |
+| Essai sur une carte ECP5 (flux binaire à reconstruire pour les 64 Kio, [hw/fpga/README.fr.md](hw/fpga/README.fr.md)) | premier contact avec le silicium (T5, T10) | une carte, quelques jours |
 | Temps des cellules sky130 : les autres cellules et les bascules (10 cellules faites, aux trois coins) | cohérence du PDK au-delà de 10 cellules | heures de calcul |
 | Second lecteur pour `system.v`, `RegFile.v` et les opérateurs `* / %` (Icarus ne les synthétise pas) | le reste de Yosys, pour ce dessin (T4) | semaines |
 | Borne en instructions sur le logiciel, à multiplier par les 9 cycles par instruction du matériel | le temps de réponse du système (T14) | semaines |
@@ -151,8 +151,8 @@ Irréductible : la fonderie, la physique de la puce, et le fait qu'une spécific
 | Chantier | État |
 |---|---|
 | Interruptions asynchrones et mémoire de 64 Kio | dans `main` : 175 modules construits, 0 échec, seuls axiomes `propositional_extensionality`, `functional_extensionality_dep` et `eq_rect_eq` ; les 19 modules de la famille « interruptions désactivées » (`KHw*`, `KServed`, `KSpecRun`, `KLive`, `KBound*`, `KResetN`, `KSafeN`…) sont écartés du build par défaut. Reste à faire : reporter vivacité et borne en cycles sur la version avec interruptions |
-| Démarrage sécurisé Ed25519 | vérification de signature prouvée (31 160 octets RV32IM, 760 tests croisés) ; composition avec le noyau en cours |
-| Contrôles du dépôt | `claims-check` : 40 chiffres de `docs/tcb.md` liés à leur source, 0 écart (3 se vérifient seulement en clone neuf) ; mutation du Verilog engendré : 52 mutants sur 53 rejetés à l'étage d'exécution, le dernier est équivalent ([docs/mcy.md](docs/mcy.md), `scripts/mcy-top.sh`) |
+| Démarrage sécurisé Ed25519 | hors de ce dépôt, non vérifiable ici : vérification de signature prouvée (31 160 octets RV32IM, 760 tests croisés) ; composition avec le noyau en cours |
+| Contrôles du dépôt | `claims-check` : 40 chiffres de la documentation liés à leur source, 0 écart (3 se vérifient seulement en clone neuf) ; mutation du Verilog engendré : 52 mutants sur 53 rejetés à l'étage d'exécution, le dernier est équivalent ([docs/mcy.md](docs/mcy.md), `scripts/mcy-top.sh`) |
 
 ## En chiffres
 
@@ -194,7 +194,7 @@ Les deux phases peuvent aussi tourner séparément : `sudo bash env/setup-ubuntu
 python3 -m http.server 8765 --directory lab
 ```
 
-puis ouvrir `http://localhost:8765`. [Aizelin Lab](lab/README.fr.md) rejoue une exécution réelle du Verilog : la carte en 3D, le pipeline cycle par cycle, et pour chaque événement les énoncés Rocq qui le couvrent.
+puis ouvrir `http://localhost:8765`. [Aizelin Lab](lab/README.fr.md) rejoue une exécution réelle du Verilog : la carte en 3D, le pipeline cycle par cycle, et pour chaque événement les énoncés Rocq qui le couvrent (traces d'une image antérieure, différente de celle des théorèmes).
 
 **Vérifier les preuves** (depuis le clone, dans cet ordre) :
 

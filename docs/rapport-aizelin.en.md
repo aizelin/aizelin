@@ -4,7 +4,7 @@
 
 Summary report for a reader outside the project. Status on 2026-11-10. This document proves nothing: it summarises, with references, what the repository's documents establish. If they diverge, the source documents are the reference ([tcb.en.md](tcb.en.md), [j8-theoreme-final.en.md](j8-theoreme-final.en.md), [j9-asic.en.md](j9-asic.en.md)); no figure below was measured again for this report. At that date the image had two processes; it now has three (producer, consumer, relay: [architecture.en.md](architecture.en.md)).
 
-> **A warning about words.** “Verified” here means Rocq theorems whose list of axioms is given in § 4.1 (`propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`, depending on the statement), and only those. Several links in the chain are not proved (§ 5). The project is neither peer-reviewed nor public at this date ([etat-de-l-art.en.md](etat-de-l-art.en.md)).
+> **A warning about words.** “Verified” here means Rocq theorems whose list of axioms is given in § 4.1 (`propositional_extensionality`, `functional_extensionality_dep`, `eq_rect_eq`, depending on the statement), and only those. Several links in the chain are not proved (§ 5). The project is not peer-reviewed ([etat-de-l-art.en.md](etat-de-l-art.en.md)).
 
 ## Contents
 
@@ -103,7 +103,7 @@ The reference list is [tcb.en.md](tcb.en.md) (dated detail: [tcb-journal.en.md](
 | T1 | Rocq's kernel and extraction | accepted; `rocqchk` accepted the whole context of `KHw` on an earlier tree (a module no longer built by default); an independent second kernel (MetaRocq) is not feasible as things stand ([reduire-la-confiance.en.md](reduire-la-confiance.en.md)) |
 | T2 | Faithfulness of riscv-coq and of the privileged specification written here to the official RISC-V specification | open, mitigated (§ 6) |
 | T3 | Extraction Kami → Bluespec then `bsc` → Verilog; two unproved changes to the Bluespec printer and library for the M extension; ported printer `PP.ml` | open, mitigated: 24 rules out of 24 of `mkTop.v` compared in Rocq with Kami's (equal, except two up to an extra guard and one refined), SystemVerilog text validated in Rocq; `bsc`, Yosys and the SystemVerilog semantics written here remain outside the proof (§ 6) |
-| T4 | Yosys synthesis RTL → gates | open, mitigated: no unbounded equivalence (bounded check of 140 cycles from reset); at gate level, 8 bare programs and 180 random programs out of 180 identical to the RTL; 154 register bits of the RTL absent from the netlist, in 3 registers |
+| T4 | Yosys synthesis RTL → gates | open, mitigated: synthesis proved step by step; Yosys's reading, the block models and a few passes remain; at gate level, 8 bare programs and 180 random programs out of 180 identical to the RTL; 154 register bits of the RTL absent from the netlist, in 3 registers |
 | T5 | nextpnr, bitstream, FPGA | **open, attention point**: no board test; the placed-and-routed netlist is identical to the RTL in simulation over 12,000,000 cycles, with cell models written or corrected in the repository ([fpga-postpnr-sim.en.md](fpga-postpnr-sim.en.md)) |
 | T6 | Models of the peripherals (UART, timer) and of the memory: the Kami modules `iom` and `mm` of the theorem are not extracted, their hardware counterparts are hand-written | open, mitigated by formal verification (§ 6) |
 | T7 | CompCert: C parser, assembly printing, assembler and linker | partial; per-program translation validator: the binaries contain exactly the instructions of the `.s` files; the theorems are about the image's bytes, not the C code |
@@ -111,6 +111,8 @@ The reference list is [tcb.en.md](tcb.en.md) (dated detail: [tcb-journal.en.md](
 | T9 | Calling convention (CompCert's ILP32D vs what the kernel assumes) | partial: register footprint of the system calls checked in Rocq and compared with CompCert, preservation of `sp`, `ra`, `s0`–`s11` across an `ecall` proved under hypotheses ([tcb.en.md](tcb.en.md) T9); general ABI not covered; CompCert's half is T8; integer programs only |
 | T10 | Clock, power supply, physical hazards | accepted, outside the model |
 | T11, T12, T13, T14 | Kami proofs disabled in the published tree; four admitted lemmas; `system.v`'s RAM differing from Kami's memory for some partial writes; processor progress | **closed**; T14 only at the level of Kami's semantics |
+| T15 | Constant time of the pipeline | open, mitigated ([tcb.en.md](tcb.en.md)) |
+| T16 | Timer interrupts in the proved kernel | open, partial ([tcb.en.md](tcb.en.md)) |
 
 Outside this table, other assumptions are noted in `tcb.md`: the timer wire is an oracle; isolation of reads and fetch is proved on the user phase of the specification machine (`KernelUserNI.user_phase_ni`, without interrupts), not on the processor nor between two whole runs; in `KIso`, the abstract user step (`CUser`) is built at every phase with its premises proved (`KChain8`); the implementation deliberately deviates from the ISA (no S mode, no NA4/NAPOT PMP modes nor lock bit, `mcycle` and `minstret` read as 0).
 

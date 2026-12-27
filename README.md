@@ -67,7 +67,7 @@ The former statement `KHwOutQ.hw_system_Q_out` carried a named hypothesis, `H_pr
 | User programs | **proved** on the machine code (`user_UT`) | the meaning of the C: CompCert is linked to riscv-coq only for the producer and the consumer's first receive (T8, ten named axioms) |
 | Microkernel | **proved** against `AbsKernel.step`, compiled by a proved compiler | its abstract specification |
 | Image and boot | **proved** on the bytes of `program0..3.hex` | the `.hex` → Rocq transcription (script) |
-| ISA specification | assumed, **cross-checked** against Sail (55 tests, 1,000 programs) and proved equivalent to the Sail model, under hypotheses, for the execution of 51 of 57 instructions (the 6 Zicsr ones: register by register) | its fidelity to the official ISA for the rest (T2) |
+| ISA specification | assumed, **cross-checked** against Sail (55 tests, 1,000 programs) and proved equivalent to the Sail model, under hypotheses, for the execution of 51 of 57 instructions (the 6 Zicsr ones: for 11 CSRs only) | its fidelity to the official ISA for the rest (T2) |
 | Kami processor | **proved**: pipeline refinement, traps, CSRs, PMP, progress | the Rocq kernel (T1) |
 | Generated Verilog | **formally checked**, not proved end to end: 24 rules out of 24 equal to Kami's, `bsc`'s scheduler, each stage against the ISA | `bsc`, Yosys reading the Verilog, the SystemVerilog semantics written here (T3) |
 | Peripherals | **formally checked**: RAM, CLINT, UART, decoding, composition with the processor | that `system.v` behaves like the Kami model `sysMem` (SymbiYosys miter proved at 256, 512 and 1,024 bytes of RAM; 32 KiB by an uniformity argument, not mechanised), which itself refines `iom ++ mm` in Rocq (T6) |
@@ -130,7 +130,7 @@ By increasing cost. Nothing here needs a new idea before the "research" line.
 
 | Improvement | Closes | Cost |
 |---|---|---|
-| Test on an ECP5 board (bitstream ready, [hw/fpga/README.md](hw/fpga/README.md)) | first contact with silicon (T5, T10) | a board, a few days |
+| Test on an ECP5 board (bitstream to be rebuilt for 64 KiB, [hw/fpga/README.md](hw/fpga/README.md)) | first contact with silicon (T5, T10) | a board, a few days |
 | sky130 cell timing: the other cells and the flip-flops (10 cells done, at the three corners) | PDK consistency beyond 10 cells | hours of computation |
 | A second reader for `system.v`, `RegFile.v` and the `* / %` operators (Icarus does not synthesise them) | the rest of Yosys, for this design (T4) | weeks |
 | A bound in instructions on the software, to multiply by the hardware's 9 cycles per instruction | the system's response time (T14) | weeks |
@@ -151,8 +151,8 @@ Irreducible: the foundry, the physics of the chip, and the fact that a reference
 | Workstream | Status |
 |---|---|
 | Asynchronous interrupts and 64 KiB memory | in `main`: 175 modules built, 0 failures, only the axioms `propositional_extensionality`, `functional_extensionality_dep` and `eq_rect_eq`; the 19 modules of the "interrupts disabled" family (`KHw*`, `KServed`, `KSpecRun`, `KLive`, `KBound*`, `KResetN`, `KSafeN`…) are set aside from the default build. Remaining: port liveness and the cycle bound to the version with interrupts |
-| Ed25519 secure boot | signature verification proved (31,160 RV32IM bytes, 760 cross-checked tests); composition with the kernel in progress |
-| Repository checks | `claims-check`: 40 figures of `docs/tcb.md` tied to their source, 0 discrepancies (3 can only be checked in a fresh clone); mutation of the generated Verilog: 52 of 53 mutants rejected at the execute stage, the last one is equivalent ([docs/mcy.en.md](docs/mcy.en.md), `scripts/mcy-top.sh`) |
+| Ed25519 secure boot | not in this repository, cannot be checked here: signature verification proved (31,160 RV32IM bytes, 760 cross-checked tests); composition with the kernel in progress |
+| Repository checks | `claims-check`: 40 figures of the documentation tied to their source, 0 discrepancies (3 can only be checked in a fresh clone); mutation of the generated Verilog: 52 of 53 mutants rejected at the execute stage, the last one is equivalent ([docs/mcy.en.md](docs/mcy.en.md), `scripts/mcy-top.sh`) |
 
 ## In numbers
 
@@ -194,7 +194,7 @@ The two phases can also run separately: `sudo bash env/setup-ubuntu.sh apt`, the
 python3 -m http.server 8765 --directory lab
 ```
 
-then open `http://localhost:8765`. [Aizelin Lab](lab/README.md) replays a real execution of the Verilog: the board in 3D, the pipeline cycle by cycle, and for each event the Rocq statements that cover it.
+then open `http://localhost:8765`. [Aizelin Lab](lab/README.md) replays a real execution of the Verilog: the board in 3D, the pipeline cycle by cycle, and for each event the Rocq statements that cover it (traces from an earlier image, not the one the theorems are about).
 
 **Check the proofs** (from the clone, in this order):
 

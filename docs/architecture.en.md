@@ -18,7 +18,7 @@ Specification: riscv-coq + privileged specification
 Kami processor p4mm
     │  Bluespec printer, bsc: checked rule by rule, not proved end to end
 Verilog: mkTop.v (processor), system.v (RAM, CLINT, UART)
-    │  Yosys: simulations and a bounded check
+    │  Yosys: synthesis proved step by step
 ECP5 netlist
     │  nextpnr: simulation
 ECP5 FPGA (never run on a board)             sky130 ASIC: study with LibreLane

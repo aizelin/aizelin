@@ -33,9 +33,9 @@ Aizelin is not the first verified stack “from the processor to the software”
 | Multi-process kernel | Verisoft, seL4, CertiKOS, xv6 (AI) | Yes, a bedrock2 microkernel (messages, round robin) |
 | Isolation between processes | seL4, TickTock, Verisoft | On the specification machine, not on the processor (`hw_system_iso`) |
 | Compiled programs proved on the binary | seL4 (binary), xv6 (binary) | Yes, two CompCert binaries (`UT` on the machine code) |
-| Theorem about the output | lightbulb (I/O), crypto server (network), xv6 (console) | Yes: prefix of the message (`hw_output`) |
-| Liveness of the output | — (xv6: not covered) | Yes on the specification (`system_output_live`); from any point of a processor trace, the rest of the output is unavoidable at the specification level (`hw_output_live`); and the pipelined processor produces it: every trace extends to a trace that writes at least `n` characters (`p4mm_output_progress`, T14, in Kami steps, without a time bound) |
-| Everything composed into one theorem from power-on | Verisoft, lightbulb | Yes (`hw_system`, `hw_output`) |
+| Theorem about the output | lightbulb (I/O), crypto server (network), xv6 (console) | Safety: yes, prefix of the message (`hw_system_Q_out_D`) |
+| Liveness of the output | — (xv6: not covered) | Only on the version without interrupts (tag `v0.5-t9-abi`) |
+| Everything composed into one theorem from power-on | Verisoft, lightbulb | Safety: yes (`hw_system_Q_out_D`); liveness: only on the version without interrupts (tag `v0.5-t9-abi`) |
 | Specification checked against real hardware and an independent model | xv6 and CHERIoT-Ibex (official Sail model) | Partly: the privileged specification, extracted from Coq as a program, replays the executions of the simulated Verilog (1,100 random programs and two system traces, no discrepancy) and produces the same signatures as QEMU on 54 of the 55 riscv-arch-test tests run, the last one only differing by an absolute address (`docs/spec-executable.md`); **checked against Sail on 2026-10-28** (sail-riscv 0.16 configured like the core): same signatures on the 55 tests (Sail = hardware = specification), same final memory on 1,000 random programs of the common domain, and the deviations of the specification from the ISA outside that domain listed ([spec-sail.en.md](spec-sail.en.md)), then fixed on 2026-10-29 in the hardware and the specification, proofs redone (`isa-conf`); checked, not tied by a proof |
 | Proofs written with an AI assistant | xv6 (Claude Code), AutoRocq tools, Leanstral | Yes |
 
@@ -43,7 +43,7 @@ Aizelin is not the first verified stack “from the processor to the software”
 
 1. The privileged mode (traps, timer interrupts, PMP on data and fetch) added to the pipelined Kami processor and proved against a privileged specification.
 2. On that basis: a multi-process microkernel with memory isolation, CompCert programs proved on their binary, and the composition of the whole with the processor from power-on.
-3. Theorems about what the system writes: the output is a prefix of the repeated message (safety, on every processor trace) and it moves forward (liveness, on the specification; from any point of a processor trace, its continuation is unavoidable at the specification level; and the pipelined processor produces it, in Kami steps).
+3. Theorems about what the system writes: the output is a prefix of the repeated message (safety, on every processor trace) and it moves forward (liveness, on the specification; from any point of a processor trace, its continuation is unavoidable at the specification level; and the pipelined processor produces it, in Kami steps). Liveness holds for the version without interrupts (tag `v0.5-t9-abi`).
 
 These points are new **to our knowledge**: the search is limited to the sources found on 2026-10-25.
 
@@ -52,7 +52,7 @@ These points are new **to our knowledge**: the search is limited to the sources 
 - **Tiny software**: two programs and a 20-character message, compared with xv6 or seL4.
 - **Privileged specification written here** ([tcb.md](tcb.en.md), T2): xv6 and CHERIoT-Ibex rely on the official Sail model. It is the first point a reviewer would attack. Mitigated on 2026-10-28: executed, it agrees with QEMU on 54 architecture tests out of 55 (the last one only differs by an absolute address) and with the hardware on 1,100 random programs; `fence` and reading `misa`, first outside its domain, entered it the same day ([misa-fence-cadrage.md](misa-fence-cadrage.en.md) §5). Checked against Sail the same day ([spec-sail.en.md](spec-sail.en.md)): agreement on the 55 architecture tests and on 1,000 random programs of the common domain; outside that domain, seven deviations from the ISA not listed until then, in the specification and therefore in the hardware, now are (non-existent CSRs without a trap, writable `mip.MSIP`, `fence` with reserved fields refused by riscv-coq's decoder…), none exercised by the system. They are fixed on 2026-10-29 in the hardware and the specification, proofs redone (`isa-conf`), except `mcycle`/`minstret`, read as 0 (no counters). The comparison remains a test: nothing ties the specification to Sail by a proof.
 - **The bottom of the stack is not proved**: Verisoft went down to the gates; Aizelin stops at the Kami model (extraction, synthesis, FPGA: T3, T4, T5, details in [tcb.md](tcb.en.md); T3 mitigated: the 24 rules of the generated Verilog are proved equal to Kami's, `bsc` and Yosys remaining outside the proof; T4: no unbounded equivalence, eight bare programs and 180 random programs identical at gate level; T5: no board test). The progress of the pipeline is proved in Kami steps (T14), without a real-time bound.
-- **Neither peer-reviewed nor public.**
+- **Not peer-reviewed.**
 
 ## What would most strengthen its value
 

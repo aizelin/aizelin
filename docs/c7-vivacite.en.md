@@ -2,6 +2,8 @@
 
 [Français](c7-vivacite.md) · **English** — translation of the French document, which remains the reference.
 
+> **Scope.** Holds for the version without interrupts (tag `v0.5-t9-abi`); not proved on the current image.
+
 **Goal.** C6 (`KHwOut.hw_output`, [c6-sortie.en.md](c6-sortie.en.md)) is a safety property: the observed output is always a prefix of the repeated message, but nothing says that it moves forward. C7 proves that it does: from reset, for every `n`, **every execution** of the machine (privileged platform, not `XS` = one `run1`) reaches a state whose log equals `outlog n` — `n` characters written.
 
 **Why it is true.** The automaton of `KOut` (six states A–F in this two-process version; three processes: see below) advances by one transition per phase (user phase then kernel cycle); the write happens on the transition D → E. Measure: the number of phases before the next write (D: 1; C: 2; B, F: 3; A, E: 4). Every phase without a write strictly decreases the measure; so at most four phases separate two writes, and every phase is finite (`UT`, `RT` are “every execution reaches”).
