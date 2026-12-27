@@ -2,6 +2,8 @@
 
 [Français](PLAN.fr.md) · **English** — translation of the French document, which remains the reference. The milestone checklists (J0–J9) keep the wording of the original plan; the current status is in the sections “End-of-project plan” and “Assessment” further down, and in [README.md](README.md).
 
+> **Scope.** The `KHw*` and `KLive` statements cited in this plan hold for the version without interrupts (tag `v0.5-t9-abi`). Current theorems: [docs/tcb.md](docs/tcb.en.md).
+
 Plan written on 2026-10-09, updated on 2026-11-10 (assessment, end of project, limits and leads at the end of the document; the J0–J9 milestone lists keep their original wording, completed by dated annotations). Each milestone delivers something usable on its own. J0–J2 already give a chain “verified CPU → logic gates”. J3–J8 form a long-haul research project (the PLDI'21 work we start from is a team's): the stopping points are deliberate.
 
 ## Architecture principles

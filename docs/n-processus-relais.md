@@ -2,6 +2,8 @@
 
 **Français** · [English](n-processus-relais.en.md)
 
+> **Portée.** Journal du chantier relais (novembre 2026) : les rubriques de reprise décrivent leur date, pas l'état actuel ([tcb.md](tcb.md)).
+
 Suite du [cadrage](n-processus-cadrage.md) (§4 : « un relais vient ensuite, séparément »). Le troisième processus ne cède plus seulement la main : il transporte le message du producteur au consommateur.
 
 ## Conception

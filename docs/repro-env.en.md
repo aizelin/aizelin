@@ -9,4 +9,4 @@
 - Verified 2026-11-25 on the secondary compute machine (Ubuntu 24.04, switch `riscv-verified`): `check` = OK.
 - Not tested: the image build (no podman, docker or Nix on the secondary compute machine).
 - Limits: the `ubuntu:24.04` base and apt packages (Yosys 0.33, nextpnr, Verilator, Icarus) are not digest-pinned; the formal tools (eqy, sby, yices, rIC3 from `versions.env`, `scripts/eqy-env.sh`) and the `sail` opam switch are not in the image.
-- The full proof build remains `scripts/j0-build.sh` then `scripts/kernel-build.sh` (~12 h).
+- The full proof build remains `scripts/j0-build.sh` then `scripts/kernel-build.sh` (durations: [README](../README.md#installation)).

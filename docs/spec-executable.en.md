@@ -2,6 +2,8 @@
 
 [Français](spec-executable.md) · **English** — translation of the French document, which remains the reference.
 
+> **Scope.** The `KSpecRun.*` and `KHwOut.*` theorems cited hold for the version without interrupts (tag `v0.5-t9-abi`); `kernel-build.sh` does not build them by default.
+
 Done on 2026-10-28, in four steps: branch `spec-exec` (the computation, the extraction, the Aizelin Lab traces), branch `spec-random` (separate outcomes, bus check, random programs), branch `spec-arch` (architecture tests run by the specification, compared with QEMU), then branch `spec-priv` (riscv-arch-test's `privilege` suite). Files: `proofs/priv/SpecExec.v` (installed in `processor/` by `scripts/mk-priv-bridge.sh`), `verif/spec/SpecExtract.v`, `verif/spec/spec_check.ml`, `verif/spec/spec_run.ml`, `scripts/spec-check.sh`, `scripts/spec-random.sh`, `scripts/arch-test.sh` (`SPEC_RUN`).
 
 ## 1. Why

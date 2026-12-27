@@ -2,6 +2,8 @@
 
 [Français](n-processus-relais.md) · **English**
 
+> **Scope.** Log of the relay work (November 2026): the resume sections describe their date, not the current state ([tcb.md](tcb.en.md)).
+
 Follows the [scoping](n-processus-cadrage.en.md) (§4: "a relay comes next, separately"). The third process no longer only yields: it carries the message from the producer to the consumer.
 
 ## Design

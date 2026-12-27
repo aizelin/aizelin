@@ -2,6 +2,8 @@
 
 **Français** · [English](vacuity-guard.en.md)
 
+> **Portée.** État au 2026-12-07. Depuis le 2026-12-11, `H_prol_irqoff` n'est plus une hypothèse du théorème de sortie (`KOutQD12.hw_system_Q_out_D`, [tcb.md](tcb.md)).
+
 Contrôle de non-vacuité : les hypothèses et invariants centraux de la famille Q (`HInvQO`, `SysInvQO`, `hw_system_Q_out`) sont-ils satisfaits par l'image réelle et l'état de reset réel ? Un invariant faux sur l'état initial rend un théorème vide (précédents : `static_ok`, `init_not_in_RL`).
 
 ## Contenu

@@ -2,6 +2,8 @@
 
 **Français** · [English](PLAN.md)
 
+> **Portée.** Les énoncés `KHw*` et `KLive` cités dans ce plan valent pour la version sans interruptions (tag `v0.5-t9-abi`). Théorèmes actuels : [docs/tcb.md](docs/tcb.md).
+
 Plan rédigé le 2026-10-09, mis à jour le 2026-11-10 (bilan, fin de projet, limites et pistes en fin de document ; les listes de jalons J0–J9 gardent leur libellé d'origine, complété par des annotations datées). Chaque jalon livre quelque chose d'utilisable seul. J0–J2 donnent déjà une chaîne « CPU vérifié → portes logiques ». J3–J8 forment un projet de recherche de longue haleine (le travail PLDI'21 dont on part est celui d'une équipe) : les points d'arrêt sont volontaires.
 
 ## Principes d'architecture

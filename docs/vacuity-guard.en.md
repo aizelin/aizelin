@@ -2,6 +2,8 @@
 
 [Français](vacuity-guard.md) · **English**
 
+> **Scope.** State as of 2026-12-07. Since 2026-12-11, `H_prol_irqoff` is no longer a hypothesis of the output theorem (`KOutQD12.hw_system_Q_out_D`, [tcb.md](tcb.en.md)).
+
 Non-vacuity check: are the central hypotheses and invariants of the Q family (`HInvQO`, `SysInvQO`, `hw_system_Q_out`) satisfied by the real image and the real reset state? An invariant that is false on the initial state makes a theorem vacuous (precedents: `static_ok`, `init_not_in_RL`).
 
 ## Contents
