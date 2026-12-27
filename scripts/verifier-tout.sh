@@ -48,6 +48,7 @@ if [ -f scripts/claims-check.py ]; then
   kb=; [ "$MODE" = complet ] && kb="$OUT/kb/kernel-build.summary"
   crit R2 "Chaque chiffre de docs/tcb.md lié à sa source (claims-check)" env CLAIMS_KB="${kb:-/nonexistent}" python3 scripts/claims-check.py
 else crit R2 "Chaque chiffre de docs/tcb.md lié à sa source (claims-check)" @absent scripts/claims-check.py; fi
+crit R4 "mk-leafn.py engendre KSafeN.v à l'identique" python3 scripts/test-mk-leafn.py
 if [ -f docs/relecture-enonces.md ] && grep -q "^Relu par :" docs/relecture-enonces.md; then
   manuel R3 "Énoncés de tête relus par un humain (docs/relecture-enonces.md)" "OK (à contrôler : date et commit relus)"
 else manuel R3 "Énoncés de tête relus par un humain (docs/relecture-enonces.md)" "ABSENT (relecture à faire)"; fi
